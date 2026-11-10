@@ -1094,6 +1094,14 @@ publishes — never the Daemon's internals. The name is the role, not the
 rendering: a web page and a terminal view are both the Dashboard.
 _Avoid_: monitor, console, UI, status page.
 
+**Published surface**:
+Data spindrift writes for readers outside its own process tree and promises
+to keep readable: the status file, the [[Events file]], `daemon status`, and
+`stats --json` (ADR 0074). Each carries a schema integer and is pinned by a
+fixture its producer writes; anything else spindrift writes is internal,
+however readable.
+_Avoid_: API (that names code), output, artifact, public data.
+
 **Quickstart**:
 The pre-CLI interactive scaffolder — a nix app (`nix run
 …#quickstart`, `apps.quickstart`), not a Harness subcommand — that takes an

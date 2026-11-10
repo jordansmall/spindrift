@@ -167,3 +167,11 @@ The Dashboard now follows the OS light/dark setting, and
 style.css's two theme blocks and dispatch.js's 16-colour ANSI palette and
 asserts WCAG 2.1 AA contrast ratios, still on Node built-ins only. It
 checks declared colours, not layout or rendering.
+
+## Amendment (ADR 0074): the contract generalises to every Published surface
+
+Decided, not yet landed. ADR 0074 makes this ADR's `schema`/`v` bump rule
+and its Daemon-written fixture the rule for every Published surface, and
+lists the status file and the Events file in VERSIONING.md. The fixture
+moves from `dashboard/testdata/contract/` to the top-level `contracts/`,
+and the Dashboard starts honouring `v` as it already honours `schema`.
