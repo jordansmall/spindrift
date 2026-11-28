@@ -263,7 +263,7 @@ rec {
         "no Connector"
       else
         "only ${builtins.concatStringsSep ", " (map (n: "'${n}'") registered)}"
-    }; no definition may discard another's registration, so write a plain list";
+    }; no stronger-priority definition may discard another's registration, so write a plain list";
 
   # `type`, an attrsOf element type, made to take from a definition only the
   # switches, and to build the row itself from `dataOf name`, the Connector's
