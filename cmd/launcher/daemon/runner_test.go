@@ -4230,13 +4230,21 @@ func TestSweepLateMerges_CancelKillsGrandchild(t *testing.T) {
 	if _, err := io.ReadFull(pr, buf); err != nil {
 		t.Fatalf("sweep never reported its grandchild started: %v", err)
 	}
-	_ = pw.Close()
 	cancel()
+	select {
+	case err := <-errc:
+		if err == nil {
+			t.Error("SweepLateMerges() = nil, want an error for a torn-down sweep")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("SweepLateMerges() did not return after its ctx was cancelled")
+	}
+	// Close pw only after the sweep returns: closing it earlier gives the race
+	// detector no happens-before edge with os/exec's Start reading pw.Fd().
+	_ = pw.Close()
+	_ = pr.SetReadDeadline(time.Now().Add(10 * time.Second))
 	if _, err := io.ReadAll(pr); err != nil {
 		t.Fatalf("grandchild outlived the cancelled sweep: %v", err)
-	}
-	if err := <-errc; err == nil {
-		t.Error("SweepLateMerges() = nil, want an error for a torn-down sweep")
 	}
 }
 
