@@ -15,6 +15,7 @@
 let
   inherit (pkgs.lib)
     assertMsg
+    mkDefault
     mkForce
     mkIf
     mkMerge
@@ -454,4 +455,26 @@ in
       "no definition may discard another's registration"
     ]) "the override refusal must name the surviving Connectors and the rule; got ${message}";
     pkgs.runCommand "connector-registration-refuses-data-override" { } "touch $out";
+
+  # A definition weaker than the default priority beside a default one is
+  # filtered out by nixpkgs before core's merge sees it: the documented limit
+  # (docs/reference.md Registration, ADR 0073 amendment for #7623), not a
+  # guarantee.
+  connector-registration-drops-weak-data-beside-default =
+    let
+      rowsWith =
+        weak:
+        builtins.attrNames
+          (configOf (consumerWith [
+            (registerData forgejoConnectorData)
+            { spindrift.connectorData = weak [ githubConnectorData ]; }
+          ])).connectors;
+    in
+    assert assertMsg (
+      rowsWith mkDefault == [ "forgejo" ]
+    ) "mkDefault data beside default data is no longer dropped; revisit the documented limit";
+    assert assertMsg (
+      rowsWith (mkOverride 1500) == [ "forgejo" ]
+    ) "mkOverride 1500 data beside default data is no longer dropped; revisit the documented limit";
+    pkgs.runCommand "connector-registration-drops-weak-data-beside-default" { } "touch $out";
 }
