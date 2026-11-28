@@ -12,6 +12,7 @@ import (
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/connectorruntime"
+	"spindrift.dev/launcher/internal/credsource"
 	"spindrift.dev/launcher/internal/doctor"
 )
 
@@ -31,6 +32,12 @@ func useConnectorRows(t *testing.T, rows ...backendrows.Row) {
 // row's baseEnv names; no Connector loads into it.
 func rowsRuntime(t *testing.T, lookup func(string) string, rows ...backendrows.Row) *connectorruntime.Runtime {
 	t.Helper()
+	return rowsRuntimeWithCreds(t, nil, lookup, rows...)
+}
+
+// rowsRuntimeWithCreds is rowsRuntime over creds, the rows' credential sources.
+func rowsRuntimeWithCreds(t *testing.T, creds map[string]credsource.Row, lookup func(string) string, rows ...backendrows.Row) *connectorruntime.Runtime {
+	t.Helper()
 	routeThroughConnector(t, "fixture")
 	raw, err := json.Marshal(rows)
 	if err != nil {
@@ -40,7 +47,7 @@ func rowsRuntime(t *testing.T, lookup func(string) string, rows ...backendrows.R
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt := connectorruntime.New(set, nil, nil)
+	rt := connectorruntime.New(set, creds, nil)
 	t.Cleanup(func() { _ = rt.Close() })
 	return rt
 }

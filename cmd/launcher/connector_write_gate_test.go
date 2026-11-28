@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,18 +17,42 @@ import (
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/rowcredential"
 )
 
 // ghTokenEnv is the github row's one credential: core's own GH_TOKEN.
 const ghTokenEnv = "GH_TOKEN"
 
-// useGithubConnectorRow is a runtime over a github row
-// with GH_TOKEN set; it swaps the github token hook for f.
+// useGithubConnectorRow is a runtime over a github row whose credential is
+// "connector-token"; it swaps the github token hook for f.
 func useGithubConnectorRow(t *testing.T, f backendkit.TokenIntrospector) *connectorruntime.Runtime {
 	t.Helper()
-	row := backendrows.Row{Name: "github", Module: "/x/github.wasm", CredentialEnv: ghTokenEnv, Routes: []connectorhost.Route{fixtureGetRepos}}
-	rt := rowsRuntime(t, noKnobs, row)
-	t.Setenv(ghTokenEnv, "connector-token")
+	return githubRowRuntimeWithEnv(t, map[string]string{ghTokenEnv: "connector-token"}, f)
+}
+
+// githubRow is the github row the write-gate tests run over.
+func githubRow() backendrows.Row {
+	return backendrows.Row{Name: "github", Module: "/x/github.wasm", CredentialEnv: ghTokenEnv, Routes: []connectorhost.Route{fixtureGetRepos}}
+}
+
+// githubRowRuntimeWithEnv is a runtime over a github row whose credential
+// source is chosen from env as a github-forge launch chooses it. The explicit
+// Lookup keeps an ambient GH_TOKEN / GH_TOKEN_REFRESH_FILE (a CI token
+// refresher's) out of the test; a GH_TOKEN_CMD of "echo x" yields "x". It
+// swaps the github token hook for f.
+func githubRowRuntimeWithEnv(t *testing.T, env map[string]string, f backendkit.TokenIntrospector) *connectorruntime.Runtime {
+	t.Helper()
+	row := githubRow()
+	res := rowcredential.Resolution{
+		Forge:  "github",
+		Lookup: func(k string) string { return env[k] },
+		Run:    func(cmd string) (string, error) { return strings.TrimPrefix(cmd, "echo "), nil },
+	}
+	sourced, err := res.Sources([]backendrows.Row{row})
+	if err != nil && !errors.Is(err, rowcredential.ErrUnset) {
+		t.Fatal(err)
+	}
+	rt := rowsRuntimeWithCreds(t, sourced.Rows, noKnobs, row)
 	swapIntrospector(t, "github", f)
 	return rt
 }
@@ -142,11 +168,10 @@ func TestConnectorWriteGate_PRSideOnlyUndeterminableWarnsWithFullSet(t *testing.
 }
 
 func TestConnectorWriteGate_PRSideOnlyInstallationTokenWarns(t *testing.T) {
-	rt := useGithubConnectorRow(t, func(*connectorruntime.Runtime, string, string) (forge.TokenIntrospection, error) {
+	rt := githubRowRuntimeWithEnv(t, map[string]string{ghTokenEnv: "ghs_installationtoken"}, func(*connectorruntime.Runtime, string, string) (forge.TokenIntrospection, error) {
 		t.Error("introspector called for an installation token, want it skipped")
 		return forge.TokenIntrospection{}, nil
 	})
-	t.Setenv(ghTokenEnv, "ghs_installationtoken")
 	out, err := walkConnectorWriteGate(rt, prSideOnlyConfig(), walkEnforce)
 	if err != nil {
 		t.Fatalf("err = %v, want nil", err)
@@ -244,11 +269,10 @@ func TestConnectorWriteGate_NotApplicable(t *testing.T) {
 
 func TestConnectorWriteGate_InstallationTokenWarnsWithoutIntrospecting(t *testing.T) {
 	called := false
-	rt := useGithubConnectorRow(t, func(*connectorruntime.Runtime, string, string) (forge.TokenIntrospection, error) {
+	rt := githubRowRuntimeWithEnv(t, map[string]string{ghTokenEnv: "ghs_installationtoken"}, func(*connectorruntime.Runtime, string, string) (forge.TokenIntrospection, error) {
 		called = true
 		return forge.TokenIntrospection{Introspectable: true, WriteCapable: false}, nil
 	})
-	t.Setenv(ghTokenEnv, "ghs_installationtoken")
 	out, err := walkConnectorWriteGate(rt, minimalValidConfig(), walkEnforce)
 	if err != nil {
 		t.Fatalf("err = %v, want nil: an installation token's Issues permission is undeterminable", err)
@@ -265,14 +289,68 @@ func TestConnectorWriteGate_InstallationTokenWarnsWithoutIntrospecting(t *testin
 
 func TestConnectorWriteGate_UnsetCredentialPassesSilently(t *testing.T) {
 	called := false
-	rt := useGithubConnectorRow(t, func(*connectorruntime.Runtime, string, string) (forge.TokenIntrospection, error) {
+	rt := githubRowRuntimeWithEnv(t, nil, func(*connectorruntime.Runtime, string, string) (forge.TokenIntrospection, error) {
 		called = true
 		return forge.TokenIntrospection{}, nil
 	})
-	t.Setenv(ghTokenEnv, "")
 	out, err := walkConnectorWriteGate(rt, minimalValidConfig(), walkEnforce)
 	if err != nil || called || strings.Contains(out, "WARNING") {
 		t.Errorf("err = %v, called = %v, output = %q, want a pass without a warning", err, called, out)
+	}
+}
+
+// The gate reads the credential the row's source holds, not the process env:
+// a refresh file wins over GH_TOKEN and supplies it alone, and GH_TOKEN_CMD
+// wins over a plain GH_TOKEN.
+func TestConnectorWriteGate_IntrospectsTheRowsCredentialSource(t *testing.T) {
+	cases := map[string]struct {
+		env, file, cmd, want string
+	}{
+		"env only":            {env: "env-token", want: "env-token"},
+		"refresh file only":   {file: "file-token", want: "file-token"},
+		"env and file differ": {env: "env-token", file: "file-token", want: "file-token"},
+		"command beats env":   {env: "env-token", cmd: "cmd-token", want: "cmd-token"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			env := map[string]string{}
+			if tc.env != "" {
+				env[ghTokenEnv] = tc.env
+			}
+			if tc.cmd != "" {
+				env[ghTokenEnv+"_CMD"] = "echo " + tc.cmd
+			}
+			if tc.file != "" {
+				path := filepath.Join(t.TempDir(), "token")
+				if err := os.WriteFile(path, []byte(tc.file+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				env["GH_TOKEN_REFRESH_FILE"] = path
+			}
+			var got string
+			rt := githubRowRuntimeWithEnv(t, env, func(_ *connectorruntime.Runtime, token, _ string) (forge.TokenIntrospection, error) {
+				got = token
+				return forge.TokenIntrospection{Introspectable: true, WriteCapable: true}, nil
+			})
+			if _, err := walkConnectorWriteGate(rt, minimalValidConfig(), walkEnforce); err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("introspected token = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestConnectorWriteGate_IgnoresTheProcessEnvWithoutASource(t *testing.T) {
+	t.Setenv(ghTokenEnv, "env-token")
+	rt := rowsRuntime(t, noKnobs, githubRow())
+	swapIntrospector(t, "github", func(*connectorruntime.Runtime, string, string) (forge.TokenIntrospection, error) {
+		t.Error("introspector called without a credential source, want the process env unread")
+		return forge.TokenIntrospection{}, nil
+	})
+	if _, err := walkConnectorWriteGate(rt, minimalValidConfig(), walkEnforce); err != nil {
+		t.Fatal(err)
 	}
 }
 

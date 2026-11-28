@@ -180,8 +180,11 @@ func (r *Runtime) getenv(row backendrows.Row) func(string) string {
 	}
 }
 
+// Credential is the token that row's source holds now; "" when unset.
+func (r *Runtime) Credential(row backendrows.Row) string { return r.secret(row).Value() }
+
 // CredentialSet is whether row's source holds a token now.
-func (r *Runtime) CredentialSet(row backendrows.Row) bool { return r.secret(row).Value() != "" }
+func (r *Runtime) CredentialSet(row backendrows.Row) bool { return r.Credential(row) != "" }
 
 // GitCredential is core's git credential for row, read from the row's source at
 // each use so a rotated token reaches the next git call. An unset token fails

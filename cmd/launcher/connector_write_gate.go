@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"spindrift.dev/launcher/internal/backend"
@@ -91,16 +90,15 @@ func warnConnectorWriteUndetermined(w io.Writer, c config, env, reason string) {
 // only after the claim. A credential whose capability cannot be read (a
 // fine-grained PAT, an installation token, an unsupported hook) warns rather
 // than refuses. An unset env passes silently: the Required backend-credential
-// row refuses it first. It reads the launch-time env, which parseFlags and
-// applySecretCmdFallback fill for every core secret before any verb runs; a
-// credential only a refresh file supplies is not seen, and so not introspected.
+// row refuses it first. It reads the credential from the row's source in the
+// Connector runtime, so a refresh file or command the launch chose is seen.
 func checkConnectorWriteGate(c config, w io.Writer) error {
 	row, ok := c.connectors.Row(backend.GitHub.Name)
 	if !ok {
 		return nil
 	}
 	env := row.CredentialEnv
-	token := os.Getenv(env)
+	token := c.connectors.Credential(row)
 	if token == "" {
 		return nil
 	}
