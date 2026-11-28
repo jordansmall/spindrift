@@ -281,3 +281,16 @@ func TestThirdPartyTracker(t *testing.T) {
 		t.Errorf("TrackerAxisSignals = %q %q %q, want the descriptor's %+v", r, w, f, d)
 	}
 }
+
+// Doctor's rename remedy names REPO_SLUG only for a tracker the slug scopes.
+func TestTrackerScopeKnob(t *testing.T) {
+	for name, want := range map[string]string{"github": "", "forgejo": "", "local": "", "jira": "jiraProjectKey"} {
+		d, ok := ByName(name)
+		if !ok {
+			t.Fatalf("ByName(%q) not found", name)
+		}
+		if d.TrackerScopeKnob != want {
+			t.Errorf("%s.TrackerScopeKnob = %q, want %q", name, d.TrackerScopeKnob, want)
+		}
+	}
+}
