@@ -3471,7 +3471,9 @@ itself fails outright. It only warns for the recommended fine-grained PAT,
 which cannot be introspected; for an App installation token (`ghs_`), whose
 introspection reports repository push (Contents write), not the Issues or Pull
 requests permissions; for a Connector that declares no `forge.tokenGrant`, so
-introspection is unsupported; and for an unset credential. The refusal and
+introspection is unsupported. An unset credential passes silently (the backend
+credential check refuses it first). The gate checks the credential from the
+row's source, a `GH_TOKEN_REFRESH_FILE` included. The refusal and
 every warning name the permission set above when `CODE_FORGE` is `github`; with
 only `ISSUE_TRACKER` on `github`, the Connector carries no PR writes, so they
 name Issues write and drop Pull requests and Contents. `spindrift doctor`
