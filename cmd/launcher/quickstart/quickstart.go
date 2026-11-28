@@ -625,26 +625,22 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 		if err != nil {
 			return postWriteFailure(doctorPostWriteStep, written, insideGitWorkTree, err)
 		}
-		tokenHint, slugHint, noLabelRegistry := doctorHints(a.tracker.name)
+		doctorCfg := doctorHints(a.tracker.name)
+		doctorCfg.IssueTracker = a.tracker.name
+		doctorCfg.Label = defaultDispatchLabels.Dispatchable
+		doctorCfg.InProgressLabel = defaultDispatchLabels.InProgress
+		doctorCfg.FailedLabel = defaultDispatchLabels.Failed
+		doctorCfg.CompleteLabel = defaultDispatchLabels.Complete
+		doctorCfg.Runtime = runtime
+		doctorCfg.MergePolicy = defaultMergePolicy
+		doctorCfg.BaseBranch = defaultBaseBranch
 		// launcherchecks carries no runtime row: doctor.Config.Runtime below
 		// reports runtime validity.
 		launcherRows := launcherchecks.All(quickstartCheckConfig(a), quickstartCheckDeps(connectors, a))
 		// Verbose: quickstart's finish line always reports in full, whatever
 		// `spindrift doctor`'s own quiet default does (issue #3777).
 		rep := doctor.NewReporter(w, true)
-		if err := doctor.Run(it, cf, doctor.Config{
-			IssueTracker:    a.tracker.name,
-			TokenHint:       tokenHint,
-			SlugHint:        slugHint,
-			NoLabelRegistry: noLabelRegistry,
-			Label:           defaultDispatchLabels.Dispatchable,
-			InProgressLabel: defaultDispatchLabels.InProgress,
-			FailedLabel:     defaultDispatchLabels.Failed,
-			CompleteLabel:   defaultDispatchLabels.Complete,
-			Runtime:         runtime,
-			MergePolicy:     defaultMergePolicy,
-			BaseBranch:      defaultBaseBranch,
-		}, rep, scanner, interactive, launcherRows); err != nil {
+		if err := doctor.Run(it, cf, doctorCfg, rep, scanner, interactive, launcherRows); err != nil {
 			return postWriteFailure(doctorPostWriteStep, written, insideGitWorkTree, err)
 		}
 	}
@@ -807,15 +803,22 @@ flake.nix.bak*
 
 const quickstartEnvrc = "use flake\n"
 
-// doctorHints resolves doctor.Config's TokenHint, SlugHint, and NoLabelRegistry.
+// doctorHints returns a doctor.Config with only TokenHint, SlugHint,
+// NoLabelRegistry, and NoRepoSlugScope set.
 // The token hint is the row's TokenEnvVar and an empty slug hint means
-// doctor.Run's github-shaped default; an unknown tracker keeps the label check.
-func doctorHints(issueTracker string) (tokenHint, slugHint string, noLabelRegistry bool) {
+// doctor.Run's github-shaped default; an unknown tracker yields the zero
+// Config, keeping the label check and the repo-slug scope.
+func doctorHints(issueTracker string) doctor.Config {
 	row, ok := backend.ByName(issueTracker)
 	if !ok {
-		return "", "", false
+		return doctor.Config{}
 	}
-	return row.TokenEnvVar, row.DoctorSlugHint, !row.LabelRegistry
+	return doctor.Config{
+		TokenHint:       row.TokenEnvVar,
+		SlugHint:        row.DoctorSlugHint,
+		NoLabelRegistry: !row.LabelRegistry,
+		NoRepoSlugScope: row.TrackerScopeKnob != "",
+	}
 }
 
 // backendChoice is the backend the wizard settled on, its Strategy row (set
