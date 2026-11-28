@@ -50,7 +50,12 @@ func newConnectorTracker(row backendrows.Row, s backendkit.Shared, k Knobs) (for
 			Labels:        s.Labels,
 			Route:         s.Route,
 			VerdictLabels: s.VerdictLabels,
-			WebHost:       connectortracker.HostOf(k.ForgejoBaseURL),
+			IssueURL:      issueURL(k.ForgejoBaseURL),
 		},
 	})
+}
+
+// issueURL is the Lifecycle.IssueURL template for a Forgejo base URL.
+func issueURL(base string) string {
+	return strings.TrimRight(base, "/") + "/{repo}/issues/{n}"
 }
