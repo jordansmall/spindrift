@@ -2326,8 +2326,13 @@ mean at runtime is issue #6751. The worked example is the fixture Connector in
   issue #7562). A name has one definer, however it is expressed. A second
   registration of a name fails evaluation with a `Connector '<name>' is
   registered twice` error naming both definers' files; importing a Connector
-  twice no longer dedups. An override (`lib.mkForce`, `lib.mkOverride`) of the
-  list is refused, so no definition discards another's registration. A
+  twice no longer dedups. An override stronger than the default (`lib.mkForce`,
+  `lib.mkOverride` below 100) of the list is refused. A registration weaker
+  than the default (`lib.mkDefault`, `lib.mkOverride 1500`, any priority above
+  100) is silently dropped whenever any default-priority definition exists,
+  because the module system filters it out before core's merge sees it
+  (issue #7623). The root `flakeModules.default`'s own github and forgejo
+  registration counts as one, so write a plain list. A
   definition of `spindrift.connectors.<name>` sets only the switches below,
   never another key of the row (`lib.mkForce` of the whole row or of one field
   included), or evaluation fails naming the Connector, the file and the rule, so

@@ -1530,7 +1530,8 @@ A name has one definer, however it is expressed:
   withdrawn on purpose, since a second registration may carry different data.
 - An override of the list (`lib.mkForce`, `lib.mkOverride`) is refused, because
   it would discard other definers' registrations before the duplicate check
-  ran.
+  ran. A weaker-priority definition is dropped instead; see the issue #7623
+  amendment.
 - A module may set only the switches `shadow`, `shadowEvery` and `primary` on
   `spindrift.connectors.<name>`. Any other key, a whole-row or field-level
   `lib.mkForce` included, fails naming the Connector, the file and the rule, so
@@ -1782,3 +1783,30 @@ rows from the runtime they are handed. The package-level `backendrows.Use`,
 row gate is the `RowGate` of its `backendkit.Strategy`, and callers pass
 `backendkit.RowGates()` to `Decode`, or just that `RowGate` when decoding one
 backend's row.
+
+## Amendment (issue #7623): a weaker-priority registration is dropped, not refused
+
+The "Registration is data" amendment, decision 11, refuses an override of
+`spindrift.connectorData`. That covers a definition stronger than the default
+(`lib.mkForce`, `lib.mkOverride` below 100). It does not cover a weaker one
+(`lib.mkDefault`, `lib.mkOverride 1500`, any priority above 100): the module
+system's `filterOverrides` keeps only the highest-priority definitions before
+`type.merge` runs, and `definitions`, `definitionsWithLocations` and
+`highestPrio` all derive from the filtered list. Whenever any default-priority
+definition exists, a weaker one is gone before core sees it, and nothing the
+option exposes can detect it. The root `flakeModules.default` registers github
+and forgejo with a plain definition, so a batteries Consumer writing
+`spindrift.connectorData = lib.mkDefault [ inputs.jira.connectorData ];` loses
+jira with no error, and a plain `spindrift.connectorData = [ ];` discards every
+weak registration the same way.
+
+Core documents the limit rather than refusing. A refusal keyed on
+`highestPrio` would catch only the case where every definition is weak, and
+its existence would imply a guarantee core cannot give. Comparing
+`definitionsWithLocations` fails the same way, as it is filtered too. Keying
+the option by name through `attrsOf` still loses a whole `mkDefault`
+definition, since the priority filter acts on the definition, not its
+entries. The advice is to always write a plain list. The exposure is limited to
+a Consumer's own modules: a Connector's export is pure data since #7562, so no
+Connector can write a weak definition on a Consumer's behalf. The check
+`connector-registration-drops-weak-data-beside-default` pins the behaviour.

@@ -452,7 +452,7 @@ in
     assert assertMsg (hasAll message [
       "'github'"
       "mkForce"
-      "no definition may discard another's registration"
+      "no stronger-priority definition may discard another's registration"
     ]) "the override refusal must name the surviving Connectors and the rule; got ${message}";
     pkgs.runCommand "connector-registration-refuses-data-override" { } "touch $out";
 

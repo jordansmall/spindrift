@@ -865,8 +865,9 @@ in
       description = ''
         The Connectors registered as data (lib/connector-data.nix): flat
         attribute sets core alone turns into their `spindrift.connectors.<name>`
-        rows. A name has one definer, and the list takes no override, so no
-        definition discards another's registration.
+        rows. A name has one definer, and an override stronger than the
+        default is refused. A definition weaker than the default is dropped
+        beside a default-priority one, so write a plain list.
       '';
     };
 
