@@ -305,9 +305,13 @@ func (r *Runtime) Tracker(row backendrows.Row, spec TrackerSpec) (forge.IssueTra
 	}
 	it, err := connectortracker.NewCalling(c, s.call, spec.Lifecycle, spec.Target, spec.Clock)
 	if err != nil {
-		// Unlike the Code Forge's compose, building the tracker can call the
-		// guest (the count interval), so a failure may mean a dead Connector.
-		s.drop(c)
+		// A refusal or guest error leaves the Connector serving the session's
+		// other consumers. Only a dead one (the count interval call can kill it)
+		// is dropped; live() then reloads without a reload note, since the
+		// failure is recorded below (or by the backend, under NotesOperations).
+		if c.Err() != nil {
+			s.drop(c)
+		}
 		s.note("compose the tracker", err)
 		return nil, err
 	}

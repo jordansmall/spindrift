@@ -34,12 +34,16 @@ import (
 const apiPath = "/api/v1"
 
 // sandbox is the in-process engine plus what a runtime test needs of it: the
-// Connectors it loaded, and a way to make the next loads fail.
+// Connectors it loaded, and ways to break the next loads: refused outright
+// (failLoads), or loaded but dying on their first call (abortLoads).
 type sandbox struct {
 	connectorsandbox.Loader
 	mu     sync.Mutex
 	loaded []*connectorhost.Connector
 	fail   error
+	// abort ends each Connector's module as it loads, so its first call
+	// fails fatally.
+	abort bool
 }
 
 func (s *sandbox) LoadNetwork(ctx context.Context, wasm []byte, n connectorhost.Network) (*connectorhost.Connector, error) {
@@ -51,8 +55,17 @@ func (s *sandbox) LoadNetwork(ctx context.Context, wasm []byte, n connectorhost.
 	c, err := s.Loader.LoadNetwork(ctx, wasm, n)
 	if err == nil {
 		s.loaded = append(s.loaded, c)
+		if s.abort {
+			c.Abort()
+		}
 	}
 	return c, err
+}
+
+func (s *sandbox) abortLoads(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.abort = on
 }
 
 func (s *sandbox) failLoads(err error) {
@@ -191,9 +204,6 @@ type axis struct {
 	otherWasm string
 	errNot    error
 	otherOp   string
-	// dropsOther is whether open closes the Connector it refused: a tracker's
-	// build can fail on a guest call, a Code Forge's compose never does.
-	dropsOther bool
 	// open is the runtime's handle for e.spec's session; read performs one
 	// operation through it.
 	open func(t *testing.T, e *env) (read func() error, err error)
@@ -210,7 +220,6 @@ var axes = []axis{
 		otherWasm:  "forge.wasm",
 		errNot:     connectortracker.ErrNotTracker,
 		otherOp:    "compose the tracker",
-		dropsOther: true,
 		open: func(t *testing.T, e *env) (func() error, error) {
 			tr, err := e.rt.Tracker(e.row, e.spec)
 			if err != nil {
@@ -538,10 +547,49 @@ func TestConnectorServingOnlyTheOtherAxisIsWrittenToTheFailureNote(t *testing.T)
 			t.Fatalf("loads = %d, want one", len(loaded))
 		}
 		err := loaded[0].Call(context.Background(), a.op, nil, nil)
-		if dropped := errors.Is(err, connectorhost.ErrUnusable); dropped != a.dropsOther {
-			t.Errorf("refused Connector's call = %v, want dropped = %v", err, a.dropsOther)
+		if errors.Is(err, connectorhost.ErrUnusable) {
+			t.Errorf("refused Connector's call = %v, want the Connector kept", err)
 		}
 	})
+}
+
+func TestTrackerRefusedForLackingTheCapabilityKeepsTheSharedConnector(t *testing.T) {
+	e := newEnv(t, "forge.wasm")
+	for range 3 {
+		if _, err := e.rt.Tracker(e.row, e.spec); !errors.Is(err, connectortracker.ErrNotTracker) {
+			t.Fatalf("Tracker err = %v, want ErrNotTracker", err)
+		}
+	}
+	cf, err := e.rt.CodeForge(e.row, e.forgeSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := readMain(t, cf); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.sb.loads()); n != 1 {
+		t.Errorf("loads = %d, want the one Connector reused", n)
+	}
+}
+
+func TestTrackerBuildKillingTheConnectorDropsItForTheNextRequest(t *testing.T) {
+	e := newEnv(t, "tracker.wasm")
+	e.spec.Record = "fixture"
+	e.sb.abortLoads(true)
+	if _, err := e.rt.Tracker(e.row, e.spec); err == nil {
+		t.Fatal("Tracker succeeded over a Connector that died in the count interval call")
+	}
+	e.sb.abortLoads(false)
+	if err := readFirst(t, e.tracker(t)); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.sb.loads()); n != 2 {
+		t.Errorf("loads = %d, want a fresh Connector after the dead one", n)
+	}
+	// drop already cleared s.cur, so live() had no dead Connector to note reloading.
+	if n := strings.Count(connectorLog(t), `"op":"reload the Connector"`); n != 0 {
+		t.Errorf("log has %d reload notes, want none: the dead Connector was dropped, not reloaded", n)
+	}
 }
 
 func TestFailedRetryRestartsTheCooldownAndASuccessResetsTheCount(t *testing.T) {
