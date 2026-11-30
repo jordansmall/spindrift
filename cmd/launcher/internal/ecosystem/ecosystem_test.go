@@ -101,3 +101,24 @@ func TestNestedConfigPaths(t *testing.T) {
 		t.Errorf("NestedConfigPaths without NestedConfigs = %q, want nil", got)
 	}
 }
+
+func TestConfigLocations(t *testing.T) {
+	t.Parallel()
+	parser := func(string) ([]Declaration, bool, error) { return nil, false, nil }
+	rooted := Strategy{Name: "r", DiscoveryConfigPaths: []string{"a.cfg", "b.cfg"}, ConfigParser: parser}
+	nested := Strategy{Name: "n", DiscoveryConfigPaths: []string{"N.cfg"}, NestedConfigs: true, ConfigParser: parser}
+	for name, tc := range map[string]struct {
+		rows []Strategy
+		want string
+	}{
+		"root only":   {[]Strategy{rooted}, "`a.cfg` or `b.cfg` at the repo root"},
+		"nested only": {[]Strategy{nested}, "`N.cfg` in any directory"},
+		"both":        {[]Strategy{rooted, nested}, "`a.cfg` or `b.cfg` at the repo root and `N.cfg` in any directory"},
+		"no parser":   {[]Strategy{{Name: "p", DiscoveryConfigPaths: []string{"a.cfg"}}}, ""},
+		"none":        {nil, ""},
+	} {
+		if got := ConfigLocations(tc.rows); got != tc.want {
+			t.Errorf("%s: ConfigLocations = %q, want %q", name, got, tc.want)
+		}
+	}
+}

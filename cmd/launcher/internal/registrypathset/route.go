@@ -18,9 +18,9 @@ func ApplyToRoute(route registryproxy.Route, sets map[string]HostPathSet, rows [
 	hp, ok := sets[registryvocab.HostKey(route.MatchHost)]
 	if !ok && route.UpstreamOrigin == "" {
 		if label := declaredPathAloneLabel(route, rows); label != "" {
-			return registryproxy.Route{}, fmt.Errorf("registry proxy: route %q is host-rooted but the Target repo declares no registry on that host; %s alone cannot establish a host-rooted route's upstream origin -- declare a discoverable %s registry on this host in the Target repo's committed config, or set the route's upstream-origin", route.MatchHost, label, discoverableNames(rows))
+			return registryproxy.Route{}, fmt.Errorf("registry proxy: route %q is host-rooted but the Target repo declares no registry on that host; %s alone cannot establish a host-rooted route's upstream origin -- declare a discoverable %s registry on this host in the Target repo's committed config, or set the route's upstream-origin (registries are read from %s)", route.MatchHost, label, discoverableNames(rows), ecosystem.ConfigLocations(rows))
 		}
-		return registryproxy.Route{}, fmt.Errorf("registry proxy: route %q is host-rooted but the Target repo declares no registry on that host; declare a discoverable registry on this host in the Target repo's committed config, or set the route's upstream-origin", route.MatchHost)
+		return registryproxy.Route{}, fmt.Errorf("registry proxy: route %q is host-rooted but the Target repo declares no registry on that host; declare a discoverable registry on this host in the Target repo's committed config, or set the route's upstream-origin (registries are read from %s)", route.MatchHost, ecosystem.ConfigLocations(rows))
 	}
 	route.Upstream = strings.TrimSuffix(hp.Origin, "/")
 	if route.UpstreamOrigin != "" {
