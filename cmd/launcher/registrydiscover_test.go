@@ -11,6 +11,7 @@ import (
 	"spindrift.dev/launcher/internal/ecosystemtest/synthetic"
 	"spindrift.dev/launcher/internal/registrydiscover"
 	"spindrift.dev/launcher/internal/registryroutes"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 // These tests drive the discover command over the synthetic Strategy alone;
@@ -165,7 +166,7 @@ func TestRunRegistryDiscover_EndToEnd_WritesParseableRoutesFile(t *testing.T) {
 		t.Errorf("Credential = %+v, want FromFile=/fake/.netrc FileFormat=netrc", r.Credential)
 	}
 
-	if !strings.Contains(stdout, "route registry.example.com (auth bearer, credential netrc)") {
+	if want := "route registry.example.com (auth bearer, credential netrc) from " + synthetic.Strategy.InTreeConfigPath; !strings.Contains(stdout, want) {
 		t.Errorf("stdout = %q, want a route summary line", stdout)
 	}
 	if strings.Contains(stdout, "https://registry.example.com/index") {
@@ -656,5 +657,23 @@ func TestRunRegistryDiscover_PublicBesideRealRoute_CommentsLandInFile(t *testing
 	}
 	if routes, err := registryroutes.Parse(data, nil); err != nil || len(routes) != 1 {
 		t.Errorf("Parse = %d routes, %v; want 1, nil", len(routes), err)
+	}
+}
+
+// The route line names the nested config the host was declared in.
+func TestRunRegistryDiscover_RouteLineNamesNestedConfig(t *testing.T) {
+	repoDir := t.TempDir()
+	testutil.GitRun(t, repoDir, "init", "-q")
+	testutil.WriteFixture(t, repoDir, "src/app/nested.cfg", "a = https://nested.example.test/repo\n")
+	testutil.GitRun(t, repoDir, "add", "-A")
+	outPath := filepath.Join(t.TempDir(), "routes.toml")
+
+	rows := []ecosystem.Strategy{synthetic.Nested("nested", "nested.cfg")}
+	code, stdout, stderr := discoverOver(rows, repoDir, outPath, false, nil, discoverNoMatch)
+	if code != 0 {
+		t.Fatalf("code = %d, want 0; stdout=%s stderr=%s", code, stdout, stderr)
+	}
+	if want := "route nested.example.test (auth bearer, credential env) from src/app/nested.cfg\n"; !strings.Contains(stdout, want) {
+		t.Errorf("stdout = %q, want it to contain %q", stdout, want)
 	}
 }

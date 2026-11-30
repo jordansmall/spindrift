@@ -60,7 +60,7 @@ func runRegistryDiscover(stdout, stderr io.Writer, rows []ecosystem.Strategy, re
 	}
 
 	for _, r := range proposed {
-		fmt.Fprintf(stdout, "route %s (auth %s, credential %s)\n", r.MatchHost, r.AuthScheme, r.CredentialSource)
+		fmt.Fprintf(stdout, "route %s (auth %s, credential %s) from %s\n", r.MatchHost, r.AuthScheme, r.CredentialSource, strings.Join(r.ConfigPaths, ", "))
 	}
 	printRegistryDiscoverPublic(stdout, public)
 	printRegistryDiscoverReport(stdout, report)
