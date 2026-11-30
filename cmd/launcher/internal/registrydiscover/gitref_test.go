@@ -358,3 +358,122 @@ func TestParseCatFileBatch_LoopPayloadThenBlob(t *testing.T) {
 		t.Errorf("parseCatFileBatch blobs[1] = %q, want %q", blobs[1], "hello")
 	}
 }
+
+func materializeNested(t *testing.T, repo, ref string) string {
+	t.Helper()
+	dir, cleanup, err := MaterializeRef(repo, ref, nestedRows)
+	t.Cleanup(cleanup)
+	if err != nil {
+		t.Fatalf("MaterializeRef: %v", err)
+	}
+	return dir
+}
+
+func TestMaterializeRef_NestedConfigWrittenAtSubpath(t *testing.T) {
+	bare, _ := testutil.BareRepoWithConfigs(t, "main", map[string]string{
+		nestedConfig: declFor(nestedHost),
+	}, nil)
+
+	dir := materializeNested(t, bare, "main")
+	got, err := os.ReadFile(filepath.Join(dir, nestedConfig))
+	if err != nil {
+		t.Fatalf("read nested config: %v", err)
+	}
+	if string(got) != declFor(nestedHost) {
+		t.Errorf("nested config = %q, want the committed content", got)
+	}
+	hosts, err := UncoveredHostsFromGitRef(bare, "main", nil, nestedRows)
+	if err != nil {
+		t.Fatalf("UncoveredHostsFromGitRef: %v", err)
+	}
+	if !slices.Equal(hosts, []string{nestedHost}) {
+		t.Errorf("UncoveredHostsFromGitRef = %v, want [%s]", hosts, nestedHost)
+	}
+}
+
+// A ref spelled as an expression or a path must reach ls-tree and
+// cat-file intact.
+func TestMaterializeRef_NestedConfigWithOddRef(t *testing.T) {
+	bare, _ := testutil.BareRepoWithConfigs(t, "main", map[string]string{
+		nestedConfig: declFor(nestedHost),
+	}, nil)
+	testutil.GitRun(t, bare, "branch", "-f", "feature/x", "main")
+	for _, ref := range []string{"refs/heads/feature/x", "main~0", "main^{tree}"} {
+		dir := materializeNested(t, bare, ref)
+		if _, err := os.Stat(filepath.Join(dir, nestedConfig)); err != nil {
+			t.Errorf("ref %q: nested config not written: %v", ref, err)
+		}
+	}
+}
+
+// Only committed content counts: a working-tree or staged-only nested config
+// never enters, though a committed nested one beside it does.
+func TestMaterializeRef_NestedConfigUncommittedNeverEnters(t *testing.T) {
+	_, src := testutil.BareRepoWithConfigs(t, "main", map[string]string{
+		nestedConfig: declFor(nestedHost),
+	}, nil)
+	const untracked, staged = "lib/untracked/nested.cfg", "lib/staged/nested.cfg"
+	testutil.WriteFixture(t, src, untracked, declFor("untracked.example.test"))
+	testutil.WriteFixture(t, src, staged, declFor("staged.example.test"))
+	testutil.GitRun(t, src, "add", staged)
+
+	dir := materializeNested(t, src, "HEAD")
+	if _, err := os.Stat(filepath.Join(dir, nestedConfig)); err != nil {
+		t.Errorf("committed nested config not written: %v", err)
+	}
+	mustNotExist(t, filepath.Join(dir, untracked))
+	mustNotExist(t, filepath.Join(dir, staged))
+}
+
+func TestMaterializeRef_NestedSymlinkSkips(t *testing.T) {
+	bare, _ := testutil.BareRepoWithConfigs(t, "main",
+		map[string]string{
+			"real/nested.cfg": declFor("target.example.test"),
+		},
+		map[string]string{
+			"src/intree/nested.cfg":  "../../real/nested.cfg",
+			"src/outside/nested.cfg": "/etc/hostname",
+		},
+	)
+
+	dir := materializeNested(t, bare, "main")
+	mustNotExist(t, filepath.Join(dir, "src/intree/nested.cfg"))
+	mustNotExist(t, filepath.Join(dir, "src/intree"))
+	mustNotExist(t, filepath.Join(dir, "src/outside/nested.cfg"))
+	// The target is itself a regular nested file, so it still lands.
+	if _, err := os.Stat(filepath.Join(dir, "real/nested.cfg")); err != nil {
+		t.Errorf("regular nested config not written: %v", err)
+	}
+}
+
+// One config per directory, the first spelling in probe order. The spellings
+// differ beyond case: case variants would fold into one file in the fixture's
+// working tree on a case-insensitive host such as macOS.
+func TestMaterializeRef_NestedFirstSpellingPerDirectory(t *testing.T) {
+	bare, _ := testutil.BareRepoWithConfigs(t, "main", map[string]string{
+		"src/nested.ini": declFor("second.example.test"),
+		"src/nested.cfg": declFor("first.example.test"),
+	}, nil)
+
+	dir := materializeNested(t, bare, "main")
+	got, err := os.ReadFile(filepath.Join(dir, "src/nested.cfg"))
+	if err != nil {
+		t.Fatalf("read first spelling: %v", err)
+	}
+	if string(got) != declFor("first.example.test") {
+		t.Errorf("src/nested.cfg = %q, want the first spelling's content", got)
+	}
+	entries, _ := os.ReadDir(filepath.Join(dir, "src"))
+	if len(entries) != 1 {
+		t.Errorf("src holds %d files, want 1", len(entries))
+	}
+}
+
+func TestMaterializeRef_NestedIgnoredForRowWithoutNestedConfigs(t *testing.T) {
+	bare, _ := testutil.BareRepoWithConfigs(t, "main", map[string]string{
+		"sub/" + cfgPath: hostDecl,
+	}, nil)
+
+	dir := mustMaterializeRef(t, bare, "main")
+	mustNotExist(t, filepath.Join(dir, "sub"))
+}
