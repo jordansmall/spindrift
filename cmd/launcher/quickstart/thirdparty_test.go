@@ -1,12 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
@@ -237,15 +239,25 @@ func bothAxesFixtureJSON() string {
 // sandbox, reading data as the -connector flake's connectorData.
 func quickstartWithConnector(t *testing.T, env fakeEnvironment, data string, lines ...string) (dir, transcript string, err error) {
 	t.Helper()
+	dir = t.TempDir()
+	_, transcript, err = quickstartConnectorIn(t, dir, env, data, lines...)
+	return dir, transcript, err
+}
+
+// quickstartConnectorIn is quickstartWithConnector over a directory the
+// caller has prepared, returning the command runner so a test can see whether
+// the build ran.
+func quickstartConnectorIn(t *testing.T, dir string, env fakeEnvironment, data string, lines ...string) (*fakeCommandRunner, string, error) {
+	t.Helper()
 	t.Setenv("FIXTURE_TOKEN", "") // restore what the finish line exports
 	env.connectorData = []byte(data)
-	dir = t.TempDir()
 	rt := connectorruntime.New(bakedRows, nil, nil)
 	t.Cleanup(func() { _ = rt.Close() })
 	var out strings.Builder
+	cmds := &fakeCommandRunner{}
 	stdin := strings.NewReader(strings.Join(lines, "\n") + "\n")
-	err = runQuickstart(rt, dir, env, &fakeCommandRunner{}, fakeForgeBuilder(passingForge()), &out, stdin, true, false, "github:o/fixture")
-	return dir, out.String(), err
+	err := runQuickstart(rt, dir, env, cmds, fakeForgeBuilder(passingForge()), &out, stdin, true, false, "github:o/fixture")
+	return cmds, out.String(), err
 }
 
 func fixtureEnv() fakeEnvironment {
@@ -324,5 +336,124 @@ func TestRunQuickstart_ThirdPartyConnector_ReusesAmbientCredential(t *testing.T)
 	}
 	if !strings.Contains(readScaffold(t, dir, "harness.env"), "FIXTURE_TOKEN=ambient-fixture\n") {
 		t.Errorf("ambient credential not written")
+	}
+}
+
+// bothAxesAnswers drives the fixture Connector on both axes through to the
+// baseline prompt, whose answer is the last line.
+var bothAxesAnswers = []string{"", "", "owner/repo", "", "Ada Lovelace", "ada@example.com", "fixture-faketoken"}
+
+// The whole grant prints before the baseline prompt, and a yes writes the
+// entry that grant describes.
+func TestRunQuickstart_ThirdPartyConnector_YesWritesBaselineAfterShowingGrant(t *testing.T) {
+	dir := t.TempDir()
+	env := fixtureEnv()
+	env.insideGitWorkTree = true
+	cmds, transcript, err := quickstartConnectorIn(t, dir, env, bothAxesFixtureJSON(), append(bothAxesAnswers, "y")...)
+	if err != nil {
+		t.Fatalf("runQuickstart: %v\n%s", err, transcript)
+	}
+	prompt := strings.Index(transcript, "[y/N]: ")
+	for _, want := range []string{"GET api.fixture.test /repos", "FIXTURE_TOKEN", "bearer", "https://git.fixture.test", "tracker, forge"} {
+		i := strings.Index(transcript, want)
+		if i < 0 {
+			t.Errorf("grant does not show %q:\n%s", want, transcript)
+		} else if want == "GET api.fixture.test /repos" && i > prompt {
+			t.Errorf("grant printed after the prompt:\n%s", transcript)
+		}
+	}
+	if !strings.Contains(transcript, "wrote: "+backendrows.BaselineFile) {
+		t.Errorf("no wrote line for the baseline:\n%s", transcript)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, backendrows.BaselineFile))
+	if err != nil {
+		t.Fatalf("baseline not written: %v", err)
+	}
+	c, err := parseThirdPartyConnector("github:o/fixture", []byte(bothAxesFixtureJSON()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := backendrows.MergeBaseline(nil, c.Row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("baseline = %s\nwant %s", got, want)
+	}
+	for _, s := range []string{`"fixture"`, `"credentialEnv": "FIXTURE_TOKEN"`, `"axes": ["tracker","forge"]`, `"host":"api.fixture.test"`} {
+		if !strings.Contains(string(got), s) {
+			t.Errorf("baseline missing %s:\n%s", s, got)
+		}
+	}
+	if len(cmds.calls) != 1 {
+		t.Errorf("build calls = %v, want one", cmds.calls)
+	}
+	if !strings.Contains(transcript, "git add flake.nix .gitignore .envrc "+backendrows.BaselineFile) {
+		t.Errorf("git add reminder omits the baseline file:\n%s", transcript)
+	}
+}
+
+// A declined prompt leaves the setup written, no baseline entry, and names
+// the command that accepts the grant; the build would fail until then.
+func TestRunQuickstart_ThirdPartyConnector_NoWritesNoBaselineAndNamesAccept(t *testing.T) {
+	dir := t.TempDir()
+	cmds, transcript, err := quickstartConnectorIn(t, dir, fixtureEnv(), bothAxesFixtureJSON(), append(bothAxesAnswers, "n")...)
+	if err != nil {
+		t.Fatalf("runQuickstart: %v\n%s", err, transcript)
+	}
+	if !strings.Contains(transcript, "GET api.fixture.test /repos") {
+		t.Errorf("grant not shown:\n%s", transcript)
+	}
+	if _, err := os.Stat(filepath.Join(dir, backendrows.BaselineFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("baseline written on decline: %v", err)
+	}
+	for _, f := range []string{"flake.nix", "harness.env"} {
+		readScaffold(t, dir, f)
+	}
+	if !strings.Contains(transcript, "nix run .#connectors-accept") {
+		t.Errorf("accept command not named:\n%s", transcript)
+	}
+	if len(cmds.calls) != 0 {
+		t.Errorf("build ran without a baseline entry: %v", cmds.calls)
+	}
+}
+
+// Accepting adds this Connector's entry and keeps every other one's text.
+func TestRunQuickstart_ThirdPartyConnector_YesKeepsExistingBaselineEntries(t *testing.T) {
+	dir := t.TempDir()
+	const other = `{"credentialEnv": "JIRA_API_TOKEN", "routes": []}`
+	if err := os.WriteFile(filepath.Join(dir, backendrows.BaselineFile), []byte("{\n  \"jira\": "+other+"\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, transcript, err := quickstartConnectorIn(t, dir, fixtureEnv(), bothAxesFixtureJSON(), append(bothAxesAnswers, "y")...)
+	if err != nil {
+		t.Fatalf("runQuickstart: %v\n%s", err, transcript)
+	}
+	var entries map[string]json.RawMessage
+	got, _ := os.ReadFile(filepath.Join(dir, backendrows.BaselineFile))
+	if err := json.Unmarshal(got, &entries); err != nil {
+		t.Fatalf("baseline not JSON: %v\n%s", err, got)
+	}
+	if string(entries["jira"]) != other {
+		t.Errorf("jira entry changed: %s", entries["jira"])
+	}
+	if _, ok := entries["fixture"]; !ok {
+		t.Errorf("fixture entry missing:\n%s", got)
+	}
+}
+
+// A baseline file that is not an object is reported, not overwritten.
+func TestRunQuickstart_ThirdPartyConnector_NonObjectBaselineIsRefusedUntouched(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, backendrows.BaselineFile)
+	if err := os.WriteFile(path, []byte("[]"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, transcript, err := quickstartConnectorIn(t, dir, fixtureEnv(), bothAxesFixtureJSON(), append(bothAxesAnswers, "y")...)
+	if err == nil || !strings.Contains(err.Error(), backendrows.BaselineFile) {
+		t.Fatalf("err = %v, want it to name %s\n%s", err, backendrows.BaselineFile, transcript)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "[]" {
+		t.Errorf("file changed: %s", got)
 	}
 }

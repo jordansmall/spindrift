@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"spindrift.dev/launcher/internal/backend"
+	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectorsandbox"
@@ -171,7 +172,18 @@ const quickstartRerunCmd = "nix run github:jordansmall/spindrift#quickstart"
 // gitAddReminder is printed twice (issue #2567): inside a git work tree `nix
 // develop` resolves `.` via `git+file://` and silently excludes untracked
 // files, and the early print scrolls off during the doctor and build steps.
-const gitAddReminder = "\nRun `git add flake.nix .gitignore .envrc` — an untracked flake.nix is invisible to `nix develop`/direnv."
+//
+// extra names more files the flake must see: a flake evaluates only
+// git-tracked files, so an untracked baseline file leaves the Connector beyond
+// its accepted baseline.
+func gitAddReminder(extra ...string) string {
+	files := strings.Join(append([]string{"flake.nix", ".gitignore", ".envrc"}, extra...), " ")
+	return "\nRun `git add " + files + "` — an untracked flake.nix is invisible to `nix develop`/direnv."
+}
+
+// connectorsAcceptCmd is the command that writes the Route baseline, quoted
+// once so the decline notice and the failure hint name the same one.
+const connectorsAcceptCmd = "nix run .#connectors-accept"
 
 // defaultDispatchLabels are the launcher's own label defaults, which the
 // generated flake relies on implicitly because the wizard never prompts for
@@ -633,6 +645,28 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 		written = append(written, f.path)
 	}
 
+	// A third-party Connector does not run without a baseline entry, and an
+	// entry is a grant the operator accepts, so it is shown before it is written.
+	baselineWritten, baselineDeclined := false, false
+	if tpc != nil && (trackerChoice.name == tpc.Row.Name || forgeChoice.name == tpc.Row.Name) {
+		fmt.Fprint(w, tpc.grantText())
+		accept := strings.ToLower(strings.TrimSpace(prompt(fmt.Sprintf("Accept this grant into %s? [y/N]", backendrows.BaselineFile))))
+		if accept == "y" {
+			if err := tpc.writeBaseline(dir); err != nil {
+				return fmt.Errorf("record the %s grant in %s: %w — the scaffold files are written; fix that file or run `%s` once flake.nix is tracked", tpc.Row.Name, backendrows.BaselineFile, err, connectorsAcceptCmd)
+			}
+			fmt.Fprintf(w, "wrote: %s\n", backendrows.BaselineFile)
+			written = append(written, backendrows.BaselineFile)
+			baselineWritten = true
+		} else {
+			baselineDeclined = true
+		}
+	}
+	reminder := gitAddReminder()
+	if baselineWritten {
+		reminder = gitAddReminder(backendrows.BaselineFile)
+	}
+
 	// The gh CLI and a Connector row's requests read their credential from the
 	// process environment. Keyed off the descriptor so each chosen backend's
 	// token is exported under its own env var name.
@@ -646,7 +680,7 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 	}
 	insideGitWorkTree := env.InsideGitWorkTree(dir)
 	if insideGitWorkTree {
-		fmt.Fprintln(w, gitAddReminder)
+		fmt.Fprintln(w, reminder)
 	}
 
 	if deferChecks {
@@ -676,9 +710,13 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 		}
 	}
 
-	fmt.Fprintln(w, "==> the first image build can take a while — building now")
-	if err := cmdRunner.Run(spindriftBuildArgs[0], spindriftBuildArgs[1:]...); err != nil {
-		return postWriteFailure(buildPostWriteStep, written, insideGitWorkTree, err)
+	if baselineDeclined {
+		fmt.Fprintln(w, "==> skipping the first image build: the flake refuses a Connector beyond its accepted baseline")
+	} else {
+		fmt.Fprintln(w, "==> the first image build can take a while — building now")
+		if err := cmdRunner.Run(spindriftBuildArgs[0], spindriftBuildArgs[1:]...); err != nil {
+			return postWriteFailure(buildPostWriteStep, written, insideGitWorkTree, err)
+		}
 	}
 
 	fmt.Fprintln(w, "\nQuickstart complete. Wrote:")
@@ -686,7 +724,11 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 		fmt.Fprintf(w, "  %s\n", f)
 	}
 	if insideGitWorkTree {
-		fmt.Fprintln(w, gitAddReminder)
+		fmt.Fprintln(w, reminder)
+	}
+	if baselineDeclined {
+		fmt.Fprintf(w, "\nThe %s grant is not accepted yet, so the flake will not evaluate. Run `%s` (the `spindrift connectors accept` verb) in this directory, review and commit the diff, then run `spindrift build` and `spindrift dispatch`.\n", tpc.Row.Name, connectorsAcceptCmd)
+		return nil
 	}
 	fmt.Fprintln(w, "\nNext: run `spindrift dispatch`.")
 

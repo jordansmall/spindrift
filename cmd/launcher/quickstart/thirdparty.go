@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -305,4 +307,54 @@ func knobDefault(v any) string {
 	}
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// grantText is the Connector's whole grant as the operator reviews it before
+// accepting it into the Route baseline: the parts the baseline records, plus
+// the identity variable.
+func (c *thirdPartyConnector) grantText() string {
+	r := c.Row
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n%s (%s) is a third-party Connector and runs only within the grant below, from %s:\n", r.DisplayName, r.Name, c.Ref)
+	b.WriteString("  Routes:\n")
+	for _, route := range r.Routes {
+		// A Connector-authored path may carry escapes that hide the Route
+		// beneath it on a terminal while the baseline still records it.
+		text := route.String()
+		if strings.ContainsFunc(text, unicode.IsControl) {
+			text = strconv.Quote(text)
+		}
+		fmt.Fprintf(&b, "    %s\n", text)
+	}
+	fmt.Fprintf(&b, "  Credential: %s (%s)\n", r.CredentialEnv, r.Scheme())
+	for _, kv := range []struct{ label, val string }{
+		{"Identity variable", r.IdentityEnv},
+		{"Base URL variable", r.BaseEnv},
+		{"Git remote", r.GitRemote},
+	} {
+		if kv.val != "" {
+			fmt.Fprintf(&b, "  %s: %s\n", kv.label, kv.val)
+		}
+	}
+	if r.GitRemoteEnv != "" {
+		fmt.Fprintf(&b, "  Git remote: env %s\n", r.GitRemoteEnv)
+	}
+	fmt.Fprintf(&b, "  Axes: %s\n", strings.Join(r.Axes, ", "))
+	return b.String()
+}
+
+// writeBaseline records the Connector's grant in dir's Route baseline file,
+// leaving every other Connector's entry as it was. A file it cannot merge into
+// stays untouched.
+func (c *thirdPartyConnector) writeBaseline(dir string) error {
+	path := filepath.Join(dir, backendrows.BaselineFile)
+	existing, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	out, err := backendrows.MergeBaseline(existing, c.Row)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, out, 0o644)
 }
