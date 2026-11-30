@@ -1,0 +1,227 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"spindrift.dev/launcher/internal/connectorhost"
+	"spindrift.dev/launcher/internal/connectorruntime"
+	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
+)
+
+// fixtureConnectorJSON is the projection the host reads for the fixture
+// Connector (nix/fixtures/connector/data.nix), as hostEnvironment.ConnectorData
+// returns it.
+const fixtureConnectorJSON = `{
+  "name": "fixture",
+  "displayName": "Fixture",
+  "axes": ["tracker"],
+  "backend": true,
+  "routes": [{"method": "GET", "host": "api.fixture.test", "path": "/repos"}],
+  "scheme": "bearer",
+  "identity": null,
+  "base": null,
+  "gitRemote": null,
+  "knobs": {
+    "fixtureGreeting": {"env": "FIXTURE_GREETING", "secret": false, "default": "hello", "doc": "greeting"},
+    "fixtureToken": {"env": "FIXTURE_TOKEN", "secret": true, "default": null, "doc": "token"}
+  }
+}`
+
+func TestParseThirdPartyConnector_FixtureDerivesBackendRow(t *testing.T) {
+	c, err := parseThirdPartyConnector("path:/x", []byte(fixtureConnectorJSON))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if c.Row.Name != "fixture" || c.Row.DisplayName != "Fixture" {
+		t.Errorf("name/displayName = %q/%q", c.Row.Name, c.Row.DisplayName)
+	}
+	if c.Row.CredentialEnv != "FIXTURE_TOKEN" {
+		t.Errorf("CredentialEnv = %q, want FIXTURE_TOKEN (derived from the name)", c.Row.CredentialEnv)
+	}
+	if c.Row.CredentialScheme != "" {
+		t.Errorf("CredentialScheme = %q, want it omitted for bearer", c.Row.CredentialScheme)
+	}
+	if got, want := c.Row.Axes, []string{"tracker"}; len(got) != 1 || got[0] != want[0] {
+		t.Errorf("Axes = %v", got)
+	}
+	wantRoute := connectorhost.Route{Method: "GET", Host: "api.fixture.test", Path: "/repos"}
+	if len(c.Row.Routes) != 1 || c.Row.Routes[0].Method != wantRoute.Method || c.Row.Routes[0].Host != wantRoute.Host || c.Row.Routes[0].Path != wantRoute.Path {
+		t.Errorf("Routes = %+v", c.Row.Routes)
+	}
+	if k := c.Knobs["fixtureToken"]; k.Env != "FIXTURE_TOKEN" || !k.Secret {
+		t.Errorf("knob fixtureToken = %+v", k)
+	}
+}
+
+func TestParseThirdPartyConnector_HyphenatedNameDerivesCredentialEnv(t *testing.T) {
+	c, err := parseThirdPartyConnector("path:/x", []byte(withName(t, "my-thing")))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if c.Row.CredentialEnv != "MY_THING_TOKEN" {
+		t.Errorf("CredentialEnv = %q, want MY_THING_TOKEN", c.Row.CredentialEnv)
+	}
+}
+
+func TestParseThirdPartyConnector_ResolvesKnobKeysToEnvs(t *testing.T) {
+	const data = `{
+  "name": "jirax", "displayName": "Jira X", "axes": ["tracker", "forge"], "backend": true,
+  "routes": [{"method": "GET", "host": "{base}", "path": "/rest"}],
+  "scheme": "basic", "identity": "jiraxEmail", "base": "jiraxUrl", "gitRemote": "jiraxWeb",
+  "knobs": {
+    "jiraxEmail": {"env": "JIRAX_EMAIL"},
+    "jiraxUrl": {"env": "JIRAX_URL"},
+    "jiraxWeb": {"env": "JIRAX_WEB"}
+  }
+}`
+	c, err := parseThirdPartyConnector("path:/x", []byte(data))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	r := c.Row
+	if r.CredentialScheme != "basic" || r.IdentityEnv != "JIRAX_EMAIL" || r.BaseEnv != "JIRAX_URL" || r.GitRemoteEnv != "JIRAX_WEB" || r.GitRemote != "" {
+		t.Errorf("row = %+v", r)
+	}
+}
+
+func TestParseThirdPartyConnector_LiteralOriginStaysGitRemote(t *testing.T) {
+	const data = `{
+  "name": "forgex", "displayName": "Forge X", "axes": ["forge"], "backend": true,
+  "routes": [{"method": "GET", "host": "forgex.example", "path": "/api"}],
+  "scheme": "bearer", "gitRemote": "https://forgex.example", "knobs": {}
+}`
+	c, err := parseThirdPartyConnector("path:/x", []byte(data))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if c.Row.GitRemote != "https://forgex.example" || c.Row.GitRemoteEnv != "" {
+		t.Errorf("GitRemote/Env = %q/%q", c.Row.GitRemote, c.Row.GitRemoteEnv)
+	}
+}
+
+// withName is the fixture JSON under another row name.
+func withName(t *testing.T, name string) string {
+	t.Helper()
+	return strings.Replace(fixtureConnectorJSON, `"name": "fixture"`, `"name": "`+name+`"`, 1)
+}
+
+func TestParseThirdPartyConnector_Refusals(t *testing.T) {
+	cases := []struct {
+		name string
+		data string
+		want error
+		msg  string
+	}{
+		{"no connectorData", `null`, errNoConnectorData, "connectorData"},
+		{"first-party name", withName(t, "github"), errFirstPartyConnectorName,
+			"is not the first-party github Connector; a first-party backend name always means the first-party Connector (ADR 0073), so a third-party Connector must take another name"},
+		{"no backend row", strings.Replace(fixtureConnectorJSON, `"backend": true`, `"backend": false`, 1), errNoBackendRow, "module"},
+		{"no axes", strings.Replace(fixtureConnectorJSON, `"axes": ["tracker"]`, `"axes": []`, 1), errBadAxes, "axes"},
+		{"unknown axis", strings.Replace(fixtureConnectorJSON, `"axes": ["tracker"]`, `"axes": ["chat"]`, 1), errBadAxes, `"chat"`},
+		{"duplicate axis", strings.Replace(fixtureConnectorJSON, `"axes": ["tracker"]`, `"axes": ["tracker", "tracker"]`, 1), errBadAxes, `"tracker"`},
+		{"unsafe name", withName(t, `a\"b`), errBadConnectorName, `a\"b`},
+		{"uppercase name", withName(t, "Fixture"), errBadConnectorName, "Fixture"},
+		{"identity not a knob", strings.Replace(fixtureConnectorJSON, `"identity": null`, `"identity": "nope"`, 1), errUnknownKnobKey, "identity"},
+		{"base not a knob", strings.Replace(fixtureConnectorJSON, `"base": null`, `"base": "nope"`, 1), errUnknownKnobKey, "base"},
+		{"gitRemote not a knob", strings.Replace(fixtureConnectorJSON, `"gitRemote": null`, `"gitRemote": "nope"`, 1), errUnknownKnobKey, "gitRemote"},
+		{"not json", `{`, nil, "connector data"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parseThirdPartyConnector("github:o/r", []byte(tc.data))
+			if err == nil {
+				t.Fatal("want an error")
+			}
+			if tc.want != nil && !errors.Is(err, tc.want) {
+				t.Errorf("err = %v, want errors.Is %v", err, tc.want)
+			}
+			if !strings.Contains(err.Error(), tc.msg) {
+				t.Errorf("err = %q, want it to contain %q", err, tc.msg)
+			}
+		})
+	}
+}
+
+func TestParseThirdPartyConnector_NoConnectorDataNamesTheRef(t *testing.T) {
+	_, err := parseThirdPartyConnector("github:o/r", []byte(`null`))
+	if err == nil || !strings.Contains(err.Error(), "github:o/r") {
+		t.Errorf("err = %v, want it to name the ref", err)
+	}
+}
+
+// A refused Connector stops quickstart before any prompt or write.
+func TestRunQuickstart_ConnectorRefusedBeforeAnyWrite(t *testing.T) {
+	cases := []struct {
+		name string
+		data string
+		want error
+	}{
+		{"no connectorData", `null`, errNoConnectorData},
+		{"first-party name", withName(t, "github"), errFirstPartyConnectorName},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			rt := connectorruntime.New(bakedRows, nil, connectorsandboxtest.InProcess())
+			t.Cleanup(func() { _ = rt.Close() })
+			env := withPodman()
+			env.connectorData = []byte(tc.data)
+			var gotRef string
+			env.connectorRef = &gotRef
+			var out strings.Builder
+			err := runQuickstart(rt, dir, env, &fakeCommandRunner{}, fakeForgeBuilder(passingForge()), &out, strings.NewReader(""), true, false, "github:o/conn")
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want errors.Is %v", err, tc.want)
+			}
+			if gotRef != "github:o/conn" {
+				t.Errorf("ConnectorData ref = %q", gotRef)
+			}
+			if out.Len() != 0 {
+				t.Errorf("prompted before refusing: %q", out.String())
+			}
+			if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+				t.Errorf("wrote files before refusing: %v", entries)
+			}
+		})
+	}
+}
+
+func TestRunQuickstart_ConnectorReadErrorSurfaces(t *testing.T) {
+	dir := t.TempDir()
+	rt := connectorruntime.New(bakedRows, nil, connectorsandboxtest.InProcess())
+	t.Cleanup(func() { _ = rt.Close() })
+	boom := errors.New("nix eval failed")
+	env := withPodman()
+	env.connectorDataErr = boom
+	err := runQuickstart(rt, dir, env, &fakeCommandRunner{}, fakeForgeBuilder(passingForge()), &strings.Builder{}, strings.NewReader(""), true, false, "github:o/conn")
+	if !errors.Is(err, boom) {
+		t.Errorf("err = %v, want %v", err, boom)
+	}
+}
+
+func TestAbsoluteFlakeRef(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		"./foo":               filepath.Join(cwd, "foo"),
+		"../foo":              filepath.Join(filepath.Dir(cwd), "foo"),
+		".":                   cwd,
+		"path:./foo":          "path:" + filepath.Join(cwd, "foo"),
+		"/abs/foo":            "/abs/foo",
+		"path:/abs/foo":       "path:/abs/foo",
+		"github:o/r":          "github:o/r",
+		"git+https://h/r.git": "git+https://h/r.git",
+	}
+	for in, want := range cases {
+		got, err := absoluteFlakeRef(in)
+		if err != nil || got != want {
+			t.Errorf("absoluteFlakeRef(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+}

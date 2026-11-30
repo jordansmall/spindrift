@@ -49,6 +49,12 @@ type Environment interface {
 	// untracked flake.nix is invisible to `nix develop`/direnv, so the
 	// wizard warns the operator to `git add` the scaffold (issue #2567).
 	InsideGitWorkTree(dir string) bool
+
+	// ConnectorData reads the `connectorData` the Connector flake at ref
+	// exports, as the JSON projection thirdPartyConnector parses (functions
+	// dropped), or JSON null when the flake exports none. The wizard reads it
+	// before it prompts or writes.
+	ConnectorData(ref string) ([]byte, error)
 }
 
 // validateRepoSlug rejects anything but the single-slash "owner/name" shape
@@ -336,7 +342,7 @@ func rollbackAndFail(backedUp []backupRecord, restore func(bakPath, path string)
 // runQuickstart drives the wizard end-to-end over injected I/O and seams.
 // Interactive-only for v1: a non-TTY stdin is a fatal error that directs
 // scripted setups to write flake.nix and harness.env directly.
-func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environment, cmdRunner CommandRunner, forgeBuilder ForgeBuilder, w io.Writer, stdin io.Reader, interactive, force bool) error {
+func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environment, cmdRunner CommandRunner, forgeBuilder ForgeBuilder, w io.Writer, stdin io.Reader, interactive, force bool, connectorRef string) error {
 	if !interactive {
 		return fmt.Errorf("quickstart requires an interactive terminal — for scripted setups, write flake.nix and harness.env directly (see docs/flake-options.md)")
 	}
@@ -350,6 +356,12 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 	}
 	if len(clobbered) > 0 && !force {
 		return fmt.Errorf("refusing to overwrite existing %s — rerun with --force to back each up and regenerate", strings.Join(clobbered, ", "))
+	}
+
+	// Read the -connector flake before any prompt or write, so a Connector
+	// quickstart must refuse costs the operator no answered questions.
+	if _, err := readThirdPartyConnector(env, connectorRef); err != nil {
+		return err
 	}
 
 	driverName, _ := env.LookupEnv("DRIVER")

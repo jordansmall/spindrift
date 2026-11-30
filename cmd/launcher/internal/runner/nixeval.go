@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -31,4 +32,19 @@ func (NixEvaluator) Eval(pwd, rev, attr string) (string, error) {
 		return "", fmt.Errorf("nix eval %s: %w: %s", ref, err, strings.TrimSpace(stderr.String()))
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// EvalImpureJSON runs `nix eval --impure --json --expr expr` with env (KEY=VALUE
+// pairs) layered over the process environment, returning the JSON. Callers pass
+// values through env rather than interpolating them, so they cannot inject Nix.
+func EvalImpureJSON(expr string, env ...string) ([]byte, error) {
+	cmd := execCommand("nix", "eval", "--impure", "--json", "--expr", expr)
+	cmd.Env = append(os.Environ(), env...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("nix eval: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return out, nil
 }
