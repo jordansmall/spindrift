@@ -506,6 +506,33 @@ func TestConnectorMissingARequiredCapabilityIsRefusedAtLoad(t *testing.T) {
 	})
 }
 
+func TestSharedSessionRefusesALaterCallWhoseRequirementsTheConnectorLacks(t *testing.T) {
+	eachAxis(t, func(t *testing.T, a axis) {
+		e := newEnv(t, a.wasm)
+		e.spec.Record = "fixture"
+		read := a.mustOpen(t, e)
+		e.spec.Requires = a.requires
+		_, err := a.open(t, e)
+		if !errors.Is(err, connectorruntime.ErrMissingCapabilities) {
+			t.Fatalf("err = %v, want ErrMissingCapabilities", err)
+		}
+		want := "fixture Connector lacks required capabilities: " + strings.Join(a.requires, ", ")
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to contain %q", err, want)
+		}
+		log := connectorLog(t)
+		if strings.Contains(log, `"op":"load the Connector"`) || !strings.Contains(log, `"op":"check the Connector capabilities"`) {
+			t.Errorf("log = %q, want the refusal noted as a capability check, not a load failure", log)
+		}
+		if err := read(); err != nil {
+			t.Errorf("first caller's read after the refusal = %v, want the shared Connector left open", err)
+		}
+		if n := len(e.sb.loads()); n != 1 {
+			t.Errorf("loads = %d, want the one Connector reused", n)
+		}
+	})
+}
+
 func TestConnectorAdvertisingEveryRequiredCapabilityLoads(t *testing.T) {
 	eachAxis(t, func(t *testing.T, a axis) {
 		e := newEnv(t, a.okWasm)
