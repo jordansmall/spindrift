@@ -129,3 +129,11 @@ func Spellings(name string, paths ...string) ecosystem.Strategy {
 	r.DiscoveryConfigPaths = paths
 	return r
 }
+
+// Nested is Spellings with NestedConfigs on: the spellings are read in the
+// repo root and in every subdirectory below it.
+func Nested(name string, paths ...string) ecosystem.Strategy {
+	r := Spellings(name, paths...)
+	r.NestedConfigs = true
+	return r
+}
