@@ -25,6 +25,19 @@ var trackerAxisCapabilities = []string{
 	connectorprotocol.CapTracker, connectortracker.CapTransition, connectortracker.CapEditLabels,
 }
 
+// ErrForgeAxisUncovered is a Connector whose handshake does not cover the
+// forge axis its row declares.
+var ErrForgeAxisUncovered = errors.New("Connector does not cover the forge axis its row declares")
+
+// forgeAxisCapabilities is the least a Connector must advertise to serve the
+// forge axis: the PR surface connectorforge composes, plus forge.draftPRs
+// (forge.openPR), without which core cannot host-mediate a read-only Box's
+// hand-off and the descriptor's relay-capable claim would be false.
+var forgeAxisCapabilities = []string{
+	connectorprotocol.CapForge, connectorprotocol.CapForgeBranches, connectorprotocol.CapForgeProbe,
+	connectorprotocol.CapForgePrs, connectorprotocol.CapForgeDraftPRs,
+}
+
 // Resolve is the Strategy for a backend name: the registered first-party one
 // when there is one, so a first-party name always selects the first-party
 // Connector, else the generic Connector backend of the row of that name that
@@ -41,17 +54,22 @@ func Resolve(name string, rows backendrows.Set) (Strategy, bool) {
 
 // Connector is the one generic backend serving every document row that
 // declares axes, not one per name. It has a tracker only when the row declares
-// the tracker axis. Credentials are never captured here: the runtime reads the
-// row's variable at each request.
+// the tracker axis, and a Code Forge only when it declares the forge axis.
+// Credentials are never captured here: the runtime reads the row's variable at
+// each request.
 func Connector(row backendrows.Row) Strategy {
-	if !declaresTrackerAxis(row) {
-		return Strategy{Descriptor: backend.Descriptor{Name: row.Name, DisplayName: row.DisplayName}, ConnectorRouted: true}
+	hasTracker, hasForge := declaresTrackerAxis(row), declaresForgeAxis(row)
+	s := Strategy{Descriptor: backend.ThirdParty(row.Name, row.DisplayName, hasTracker, hasForge), ConnectorRouted: true}
+	if hasTracker {
+		s.NewIssueTracker = func(sh Shared, _ Lookup) (forge.IssueTracker, error) { return newConnectorTracker(row, sh) }
 	}
-	return Strategy{
-		Descriptor:      backend.ThirdPartyTracker(row.Name, row.DisplayName),
-		ConnectorRouted: true,
-		NewIssueTracker: func(sh Shared, _ Lookup) (forge.IssueTracker, error) { return newConnectorTracker(row, sh) },
+	if hasForge {
+		s.LandedBanner = func(sh Shared) string { return "branches pushed and PRs opened on " + sh.RepoSlug }
+		s.NewCodeForge = func(sh Shared, _ Lookup, _ forge.SanitizedParent, _ forge.IssueTracker) (forge.CodeForge, error) {
+			return newConnectorCodeForge(row, sh)
+		}
 	}
+	return s
 }
 
 // connectorOptions is the transport and address check the generic backend's
@@ -81,6 +99,26 @@ func newConnectorTracker(row backendrows.Row, sh Shared) (forge.IssueTracker, er
 		return nil, fmt.Errorf("%w: backend %q: %w", ErrTrackerAxisUncovered, row.Name, err)
 	}
 	return it, err
+}
+
+// newConnectorCodeForge composes the Code Forge from row's Connector with
+// core's own git doing every git operation, over the clone URL core derives
+// from the row's Git remote.
+func newConnectorCodeForge(row backendrows.Row, sh Shared) (forge.CodeForge, error) {
+	row.Routes = connectortracker.Routes(row.Routes, sh.RepoSlug)
+	cf, err := sh.Connectors.CodeForge(row, connectorruntime.ForgeSpec{
+		SessionSpec: connectorruntime.SessionSpec{
+			Target:   connectortracker.Target{API: connectorAPI(row), Repo: sh.RepoSlug},
+			Requires: forgeAxisCapabilities,
+			Options:  connectorOptions,
+		},
+		WebBase:  row.GitRemote,
+		Plumbing: sh.GitPlumbing,
+	})
+	if errors.Is(err, connectorruntime.ErrMissingCapabilities) {
+		return nil, fmt.Errorf("%w: backend %q: %w", ErrForgeAxisUncovered, row.Name, err)
+	}
+	return cf, err
 }
 
 // connectorAPI is the Target.API a Connector builds its requests on: the row's
@@ -124,6 +162,21 @@ func TrackerReadsThroughConnector(row backendrows.Row) bool {
 	return declaresTrackerAxis(row)
 }
 
+// ForgeReadsThroughConnector reports whether the Code Forge of row is built
+// from its Connector: the registered first-party backend of that name, else the
+// row itself when it declares the forge axis (the choice Resolve makes). The
+// launcher gates credential resolution on it.
+func ForgeReadsThroughConnector(row backendrows.Row) bool {
+	if s, ok := ByName(row.Name); ok {
+		return s.ConnectorRouted
+	}
+	return declaresForgeAxis(row)
+}
+
 func declaresTrackerAxis(row backendrows.Row) bool {
 	return slices.Contains(row.Axes, string(connectorprotocol.AxisTracker))
+}
+
+func declaresForgeAxis(row backendrows.Row) bool {
+	return slices.Contains(row.Axes, string(connectorprotocol.AxisForge))
 }

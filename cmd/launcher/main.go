@@ -600,7 +600,7 @@ func issueScope(c config) string {
 // An unregistered name panics (unreachable post-validate); a constructor error
 // is returned, since a Connector row can fail at runtime.
 func newCodeForge(c config, parent local.SanitizedParent, it forge.IssueTracker) (forge.CodeForge, error) {
-	s, ok := backendkit.ByName(c.CodeForge)
+	s, ok := backendkit.Resolve(c.CodeForge, launcherBackendRows)
 	if !ok || s.NewCodeForge == nil {
 		panic(fmt.Sprintf("newCodeForge: CODE_FORGE=%q is not a registered code forge (validate should have rejected it)", c.CodeForge))
 	}

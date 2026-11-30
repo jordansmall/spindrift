@@ -19,6 +19,7 @@ import (
 	"spindrift.dev/launcher/internal/credsource/credsourcetest"
 	"spindrift.dev/launcher/internal/fixturebuild"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/forge/local"
 )
 
 // fixtureTrackerBackend is the REST backend the fixture tracker Connector
@@ -152,4 +153,53 @@ func fixtureModule(t *testing.T, file string) string {
 		t.Fatal(err)
 	}
 	return filepath.Join(dir, file)
+}
+
+// useThirdPartyForgeRow applies a document-style forge row named "fixture"
+// over module and returns the config selecting it as CODE_FORGE.
+func useThirdPartyForgeRow(t *testing.T, module string) config {
+	t.Helper()
+	row := backendrows.Row{
+		Name: "fixture", DisplayName: "Fixture", Module: module, Axes: []string{"forge"},
+		CredentialEnv: "FIXTURE_TOKEN", GitRemote: "https://git.example",
+	}
+	restoreLauncherInput(t)
+	launcherBackendRows = backendrows.NewSet(row)
+	rt := connectorruntime.New(launcherBackendRows, credsourcetest.EnvRows(row), connectorsandboxtest.InProcess())
+	t.Cleanup(func() { _ = rt.Close() })
+	c := minimalValidConfig()
+	c.CodeForge, c.RepoSlug, c.connectors = "fixture", "o/r", rt
+	return c
+}
+
+// A CODE_FORGE naming a registered forge row builds through the generic
+// Connector backend, composing the PR forge over core's own git.
+func TestNewCodeForge_ThirdPartyRowThroughGenericConnector(t *testing.T) {
+	c := useThirdPartyForgeRow(t, fixtureModule(t, "forge-pr.wasm"))
+	t.Setenv("FIXTURE_TOKEN", "tok")
+
+	cf, err := newCodeForge(c, local.SanitizedParent{}, nil)
+	if err != nil || cf == nil {
+		t.Fatalf("newCodeForge = %v, %v; want a Code Forge", cf, err)
+	}
+	if _, ok := forge.AsCodeForge[forge.BundleRelay](cf); !ok {
+		t.Errorf("composed forge %T offers no BundleRelay", cf)
+	}
+}
+
+// A module whose handshake lacks the PR surface cannot serve the forge axis
+// its row declares, and the build fails at load naming the row.
+func TestNewCodeForge_ThirdPartyRowMissingCapabilityFailsAtLoad(t *testing.T) {
+	c := useThirdPartyForgeRow(t, fixtureModule(t, "forge.wasm"))
+	t.Setenv("FIXTURE_TOKEN", "tok")
+
+	_, err := newCodeForge(c, local.SanitizedParent{}, nil)
+	if !errors.Is(err, backendkit.ErrForgeAxisUncovered) || !errors.Is(err, connectorruntime.ErrMissingCapabilities) {
+		t.Fatalf("newCodeForge err = %v, want ErrForgeAxisUncovered wrapping ErrMissingCapabilities", err)
+	}
+	for _, want := range []string{`"fixture"`, "forge.prs", "forge.draftPRs"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to name %s", err, want)
+		}
+	}
 }

@@ -47,6 +47,10 @@ type Shared struct {
 	Tracker dispatchkind.Tracker
 	// Connectors hosts the Connectors a backend factory builds its trackers on.
 	Connectors *connectorruntime.Runtime
+	// GitPlumbing is core's git over a clone URL and the credential scoped to
+	// it, for a Code Forge built from a Connector. Injected because the git
+	// backend imports this package.
+	GitPlumbing func(cloneURL string, cred gitexec.Credential) forge.CodeForge
 }
 
 // LedgerSite is where a butler Ledger lives. A hosted forge names a URL (with
@@ -273,14 +277,4 @@ func ReplaceRegistryForTest(ss []Strategy) (restore func()) {
 	original := registry
 	registry = append([]Strategy(nil), ss...)
 	return func() { registry = original }
-}
-
-// ForgeReadsThroughConnector reports whether the Code Forge of the backend row
-// named name is built from its Connector (the adapter's ConnectorRouted). The
-// launcher gates credential resolution on it. It takes a name, not a row:
-// CODE_FORGE has no third-party row, so a forge only ever resolves by name.
-func ForgeReadsThroughConnector(name string) bool {
-	// An unknown name yields the zero Strategy: not routed.
-	strat, _ := ByName(name)
-	return strat.ConnectorRouted
 }

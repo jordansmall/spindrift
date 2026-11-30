@@ -7,6 +7,7 @@ import (
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/butler"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/forge/git"
 	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/launcherchecks"
 	"spindrift.dev/launcher/internal/ledger"
@@ -83,6 +84,9 @@ func backendShared(c config) backendkit.Shared {
 		SyncMethod:    c.SyncMethod,
 		Tracker:       c.kind().Tracker,
 		Connectors:    c.connectors,
+		GitPlumbing: func(cloneURL string, cred gitexec.Credential) forge.CodeForge {
+			return git.NewGitClient(cloneURL, c.BaseBranch, c.GitUserName, c.GitUserEmail, git.WithCredential(cred))
+		},
 	}
 }
 
