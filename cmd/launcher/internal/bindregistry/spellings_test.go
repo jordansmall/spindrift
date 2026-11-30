@@ -25,32 +25,32 @@ func TestInTreeBindings_IncludesDiscoveryConfigPathsStrategy(t *testing.T) {
 	}
 }
 
-func TestBoundInTreeRow(t *testing.T) {
+func TestBoundInTreeRows(t *testing.T) {
 	spellings := synthetic.Spellings("spellings", "first.cfg", "second.cfg", "third.cfg")
 
 	t.Run("first existing spelling", func(t *testing.T) {
 		dir := t.TempDir()
 		writeConfig(t, dir, "second.cfg", "x\n", false)
 		writeConfig(t, dir, "third.cfg", "x\n", false)
-		if got := BoundInTreeRow(dir, spellings).InTreeConfigPath; got != "second.cfg" {
+		if got := boundRow(t, dir, spellings).InTreeConfigPath; got != "second.cfg" {
 			t.Errorf("InTreeConfigPath = %q, want second.cfg", got)
 		}
 	})
 	t.Run("none exists falls back to first spelling", func(t *testing.T) {
-		if got := BoundInTreeRow(t.TempDir(), spellings).InTreeConfigPath; got != "first.cfg" {
+		if got := boundRow(t, t.TempDir(), spellings).InTreeConfigPath; got != "first.cfg" {
 			t.Errorf("InTreeConfigPath = %q, want first.cfg", got)
 		}
 	})
 	t.Run("fixed path unchanged", func(t *testing.T) {
 		dir := t.TempDir()
 		writeConfig(t, dir, "first.cfg", "x\n", false)
-		got := BoundInTreeRow(dir, synthetic.Strategy)
+		got := boundRow(t, dir, synthetic.Strategy)
 		if got.InTreeConfigPath != synthetic.Strategy.InTreeConfigPath {
 			t.Errorf("InTreeConfigPath = %q, want %q", got.InTreeConfigPath, synthetic.Strategy.InTreeConfigPath)
 		}
 	})
 	t.Run("does not mutate the shared row", func(t *testing.T) {
-		BoundInTreeRow(t.TempDir(), spellings)
+		boundRow(t, t.TempDir(), spellings)
 		if spellings.InTreeConfigPath != "" {
 			t.Errorf("input row InTreeConfigPath = %q, want empty", spellings.InTreeConfigPath)
 		}
@@ -62,7 +62,7 @@ func TestApplyInTreeBinding_RewritesTheSpellingThatExists(t *testing.T) {
 	spellings := synthetic.Spellings("spellings", "first.cfg", "second.cfg")
 	writeConfig(t, dir, "second.cfg", spellingsOriginal, true)
 
-	row := BoundInTreeRow(dir, spellings)
+	row := boundRow(t, dir, spellings)
 	outcome, err := ApplyInTreeBinding(dir, row, spellingsRewrite)
 	if err != nil {
 		t.Fatalf("ApplyInTreeBinding: %v", err)
@@ -84,7 +84,7 @@ func TestRevertInTreeBindings_CoversEverySpelling(t *testing.T) {
 	spellings := synthetic.Spellings("spellings", "first.cfg", "second.cfg", "third.cfg")
 	writeConfig(t, dir, "second.cfg", spellingsOriginal, true)
 
-	if _, err := ApplyInTreeBinding(dir, BoundInTreeRow(dir, spellings), spellingsRewrite); err != nil {
+	if _, err := ApplyInTreeBinding(dir, boundRow(t, dir, spellings), spellingsRewrite); err != nil {
 		t.Fatalf("ApplyInTreeBinding: %v", err)
 	}
 
@@ -113,25 +113,25 @@ func TestRevertInTreeBindings_CoversEverySpelling(t *testing.T) {
 	}
 }
 
-func TestBoundInTreeRow_SkipsADirectorySpelling(t *testing.T) {
+func TestBoundInTreeRows_SkipsADirectorySpelling(t *testing.T) {
 	spellings := synthetic.Spellings("spellings", "first.cfg", "second.cfg")
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "first.cfg"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	writeConfig(t, dir, "second.cfg", "x\n", false)
-	if got := BoundInTreeRow(dir, spellings).InTreeConfigPath; got != "second.cfg" {
+	if got := boundRow(t, dir, spellings).InTreeConfigPath; got != "second.cfg" {
 		t.Errorf("InTreeConfigPath = %q, want second.cfg", got)
 	}
 }
 
 // On a case-insensitive filesystem os.Stat("first.cfg") finds First.cfg, so
 // only an exact-name match keeps the binding on the tracked spelling.
-func TestBoundInTreeRow_IgnoresACaseVariant(t *testing.T) {
+func TestBoundInTreeRows_IgnoresACaseVariant(t *testing.T) {
 	spellings := synthetic.Spellings("spellings", "first.cfg", "First.cfg")
 	dir := t.TempDir()
 	writeConfig(t, dir, "First.cfg", "x\n", false)
-	if got := BoundInTreeRow(dir, spellings).InTreeConfigPath; got != "First.cfg" {
+	if got := boundRow(t, dir, spellings).InTreeConfigPath; got != "First.cfg" {
 		t.Errorf("InTreeConfigPath = %q, want First.cfg", got)
 	}
 }
@@ -142,8 +142,8 @@ func TestApplyInTreeBinding_RejectsAnUnboundRow(t *testing.T) {
 	writeConfig(t, dir, "first.cfg", spellingsOriginal, true)
 
 	_, err := ApplyInTreeBinding(dir, spellings, spellingsRewrite)
-	if err == nil || !strings.Contains(err.Error(), "BoundInTreeRow") {
-		t.Fatalf("err = %v, want one pointing at BoundInTreeRow", err)
+	if err == nil || !strings.Contains(err.Error(), "BoundInTreeRows") {
+		t.Fatalf("err = %v, want one pointing at BoundInTreeRows", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(dir, "first.cfg")); string(got) != spellingsOriginal {
 		t.Errorf("first.cfg changed: %q", got)
@@ -156,7 +156,7 @@ func TestRevertInTreeBindings_LeavesAnUnboundSpellingsEdits(t *testing.T) {
 	writeConfig(t, dir, "first.cfg", spellingsOriginal, true)
 	writeConfig(t, dir, "second.cfg", spellingsOriginal, true)
 
-	if _, err := ApplyInTreeBinding(dir, BoundInTreeRow(dir, spellings), spellingsRewrite); err != nil {
+	if _, err := ApplyInTreeBinding(dir, boundRow(t, dir, spellings), spellingsRewrite); err != nil {
 		t.Fatalf("ApplyInTreeBinding: %v", err)
 	}
 	const agentEdit = "agent edit\n"

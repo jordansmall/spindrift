@@ -128,10 +128,10 @@ type Strategy struct {
 
 	// DiscoveryConfigPaths lists, in probe order, the spellings of an in-tree
 	// config, for a tool that reads whichever exists first. Discovery and the
-	// in-tree binding both take the first that exists
-	// (bindregistry.BoundInTreeRow); revert covers every spelling, since an
-	// agent may create another mid-run. A Strategy sets this or
-	// InTreeConfigPath, never both.
+	// in-tree binding both take the first that exists (per directory under
+	// NestedConfigs; bindregistry.BoundInTreeRows); revert covers every
+	// spelling, since an agent may create another mid-run. A Strategy sets
+	// this or InTreeConfigPath, never both.
 	DiscoveryConfigPaths []string
 
 	// NestedConfigs makes the DiscoveryConfigPaths spellings count in every

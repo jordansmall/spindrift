@@ -158,7 +158,13 @@ func (c *replay) inTreeRewrite(rewrites []bindregistry.HostRewrite) (*inTreeOutp
 	}
 	defer cleanup()
 
-	row := bindregistry.BoundInTreeRow(work, c.row)
+	// The replay corpus holds one config per case, so the first bound row is
+	// the one under test.
+	rows, err := bindregistry.BoundInTreeRows(work, c.row)
+	if err != nil {
+		return nil, err
+	}
+	row := rows[0]
 	outcome, err := bindregistry.ApplyInTreeBinding(work, row, rewrites)
 	if err != nil {
 		return nil, err

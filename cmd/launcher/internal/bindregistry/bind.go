@@ -408,27 +408,37 @@ func applyInTree(stdout io.Writer, workDir string, rows []ecosystem.Strategy, ga
 	}
 
 	failed := applyEachRow(InTreeBindings(rows), func(row ecosystem.Strategy) error {
-		row = BoundInTreeRow(workDir, row)
-		outcome, err := ApplyInTreeBinding(workDir, row, rewrites)
+		bound, err := BoundInTreeRows(workDir, row)
 		if err != nil {
-			fmt.Fprintln(stdout, "driver-exec bind-registry: apply in-tree "+row.InTreeConfigPath+":", err)
+			fmt.Fprintln(stdout, "driver-exec bind-registry: apply in-tree "+row.Name+" config:", err)
 			return err
 		}
-		switch outcome {
-		case ApplyMissing:
-			fmt.Fprintln(stdout, "==> "+row.Name+" config "+row.InTreeConfigPath+" not found — the in-tree registry rewrite is skipped, ecosystems fall back to the public registry")
-		case ApplyNotRegular:
-			fmt.Fprintln(stdout, "==> WARNING: "+row.Name+" config "+row.InTreeConfigPath+" exists but is not a regular file — the in-tree registry rewrite is skipped, ecosystems fall back to the public registry")
-		case ApplyUntracked:
-			fmt.Fprintln(stdout, "==> WARNING: "+row.Name+" config "+row.InTreeConfigPath+" exists but is not tracked by git — skipping the in-tree registry rewrite for it")
-		case ApplySkipWorktreeSet:
-			fmt.Fprintln(stdout, "==> WARNING: "+row.Name+" config "+row.InTreeConfigPath+" already has the skip-worktree bit set — its content was not re-checked, so if a prior run crashed between tagging the bit and rewriting the content, it may still point at the real upstream while hidden from git status")
-		case ApplyNoopContent:
-			fmt.Fprintln(stdout, "==> WARNING: "+row.Name+" config "+row.InTreeConfigPath+" no longer references upstream host "+rewriteHostNames(rewrites)+" — the in-tree registry rewrite is skipped, verify the registry proxy manifest's route upstream host is set correctly")
-		case ApplyApplied:
-			fmt.Fprintln(stdout, "==> in-tree "+row.Name+" config "+row.InTreeConfigPath+" rewritten to point at the local registry proxy Forwarder (127.0.0.1:"+strconv.Itoa(port)+") and hidden from git via skip-worktree")
+		var firstErr error
+		for _, b := range bound {
+			outcome, err := ApplyInTreeBinding(workDir, b, rewrites)
+			if err != nil {
+				fmt.Fprintln(stdout, "driver-exec bind-registry: apply in-tree "+b.InTreeConfigPath+":", err)
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			switch outcome {
+			case ApplyMissing:
+				fmt.Fprintln(stdout, "==> "+b.Name+" config "+b.InTreeConfigPath+" not found — the in-tree registry rewrite is skipped, ecosystems fall back to the public registry")
+			case ApplyNotRegular:
+				fmt.Fprintln(stdout, "==> WARNING: "+b.Name+" config "+b.InTreeConfigPath+" exists but is not a regular file — the in-tree registry rewrite is skipped, ecosystems fall back to the public registry")
+			case ApplyUntracked:
+				fmt.Fprintln(stdout, "==> WARNING: "+b.Name+" config "+b.InTreeConfigPath+" exists but is not tracked by git — skipping the in-tree registry rewrite for it")
+			case ApplySkipWorktreeSet:
+				fmt.Fprintln(stdout, "==> WARNING: "+b.Name+" config "+b.InTreeConfigPath+" already has the skip-worktree bit set — its content was not re-checked, so if a prior run crashed between tagging the bit and rewriting the content, it may still point at the real upstream while hidden from git status")
+			case ApplyNoopContent:
+				fmt.Fprintln(stdout, "==> WARNING: "+b.Name+" config "+b.InTreeConfigPath+" no longer references upstream host "+rewriteHostNames(rewrites)+" — the in-tree registry rewrite is skipped, verify the registry proxy manifest's route upstream host is set correctly")
+			case ApplyApplied:
+				fmt.Fprintln(stdout, "==> in-tree "+row.Name+" config "+row.InTreeConfigPath+" rewritten to point at the local registry proxy Forwarder (127.0.0.1:"+strconv.Itoa(port)+") and hidden from git via skip-worktree")
+			}
 		}
-		return nil
+		return firstErr
 	})
 
 	return !failed

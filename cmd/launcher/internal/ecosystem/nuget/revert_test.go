@@ -61,7 +61,11 @@ func nugetRepo(t *testing.T) string {
 
 func applyNuGetBinding(t *testing.T, dir string) {
 	t.Helper()
-	row := bindregistry.BoundInTreeRow(dir, nuget.Strategy)
+	rows, err := bindregistry.BoundInTreeRows(dir, nuget.Strategy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := rows[0]
 	rewrites := []bindregistry.HostRewrite{{UpstreamHost: "artifactory.example.test", LocalURL: "http://127.0.0.1:27182/r0"}}
 	outcome, err := bindregistry.ApplyInTreeBinding(dir, row, rewrites)
 	if err != nil {
