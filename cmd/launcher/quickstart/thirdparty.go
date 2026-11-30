@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -206,32 +207,16 @@ func absoluteFlakeRef(ref string) (string, error) {
 	return prefix + abs, nil
 }
 
+// connectorProjectionNix projects a Connector's `connectorData` to JSON; the
+// quickstart-golden check applies the same file to the fixture Connector.
+//
+//go:embed connector-data-projection.nix
+var connectorProjectionNix string
+
 // connectorDataExpr evaluates to the projection, or null for a flake with no
 // `connectorData`. The ref arrives through the environment, never spliced in.
-const connectorDataExpr = `
-let
-  flake = builtins.getFlake (builtins.getEnv "SPINDRIFT_CONNECTOR_REF");
-  d = flake.connectorData;
-  knob = k: {
-    env = k.env or "";
-    secret = k.secret or false;
-    default = k.default or null;
-    doc = k.doc or "";
-  };
-in
-if !(flake ? connectorData) then null else {
-  name = d.name;
-  displayName = d.displayName or "";
-  axes = d.axes or [ ];
-  backend = d ? module;
-  routes = d.routes or [ ];
-  scheme = d.scheme or "bearer";
-  identity = d.identity or "";
-  base = d.base or "";
-  gitRemote = d.gitRemote or "";
-  knobs = builtins.mapAttrs (_: knob) (d.knobs or { });
-}
-`
+var connectorDataExpr = `let flake = builtins.getFlake (builtins.getEnv "SPINDRIFT_CONNECTOR_REF"); in
+if flake ? connectorData then (` + connectorProjectionNix + `) flake.connectorData else null`
 
 // readThirdPartyConnector reads and validates the Connector flake at ref; an
 // empty ref is no -connector flag and returns nil.

@@ -1,0 +1,11 @@
+{
+  "fixture": {
+    "credentialEnv": "FIXTURE_TOKEN",
+    "credentialScheme": "bearer",
+    "gitRemote": "https://git.fixture.test",
+    "axes": ["tracker","forge"],
+    "routes": [
+      {"method":"GET","host":"api.fixture.test","path":"/repos"}
+    ]
+  }
+}
