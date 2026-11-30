@@ -75,6 +75,10 @@ const (
 // per-ecosystem path declarations this engine cannot guess.
 type Route struct {
 	MatchHost string
+	// ConfigPaths is every config file declaring this host, deduped, in
+	// extraction order. It is not a routes file key: it only tells the operator
+	// where each route came from.
+	ConfigPaths []string
 	// UpstreamBaseURL is not a routes file key: Render distills an upstream
 	// origin from it only when scheme or port says something match-host does
 	// not. It feeds the probe and the store match.
@@ -158,6 +162,11 @@ func Discover(repoDir string, rows []ecosystem.Strategy, stores []Store, lookup 
 		route := Route{
 			MatchHost:       host,
 			UpstreamBaseURL: d.UpstreamBaseURL,
+		}
+		for _, hd := range byHost[host] {
+			if !slices.Contains(route.ConfigPaths, hd.ConfigPath) {
+				route.ConfigPaths = append(route.ConfigPaths, hd.ConfigPath)
+			}
 		}
 		res := probe(d.UpstreamBaseURL)
 		route.AuthScheme = normalizeAuthScheme(res.Scheme)

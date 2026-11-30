@@ -42,6 +42,7 @@ func TestDiscover_SingleRegistryMatchedRoute(t *testing.T) {
 	}
 	want := Route{
 		MatchHost:        "registry.example.com",
+		ConfigPaths:      []string{synthetic.Strategy.InTreeConfigPath},
 		UpstreamBaseURL:  "https://registry.example.com/index",
 		AuthScheme:       "bearer",
 		CredentialSource: "netrc",
