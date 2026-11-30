@@ -1,0 +1,33 @@
+{
+  "axes": [
+    "tracker"
+  ],
+  "backend": true,
+  "base": "",
+  "displayName": "Fixture",
+  "gitRemote": "",
+  "identity": "",
+  "knobs": {
+    "fixtureGreeting": {
+      "default": "hello",
+      "doc": "greeting the fixture Connector announces; host-only, exists to prove a Connector row's knob reaches the env schema",
+      "env": "FIXTURE_GREETING",
+      "secret": false
+    },
+    "fixtureToken": {
+      "default": null,
+      "doc": "bearer token the fixture network Connector's backend row authorizes with; host-only, exists to prove a Connector row's credential knob reaches the backend row",
+      "env": "FIXTURE_TOKEN",
+      "secret": true
+    }
+  },
+  "name": "fixture",
+  "routes": [
+    {
+      "host": "api.fixture.test",
+      "method": "GET",
+      "path": "/repos"
+    }
+  ],
+  "scheme": "bearer"
+}

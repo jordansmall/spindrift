@@ -19,6 +19,7 @@ cmd/launcher/internal/driver/bundle_guard_test.go
 cmd/launcher/internal/forge/jira/jira.go
 cmd/launcher/internal/inputdoc/inputdoc.go
 cmd/launcher/internal/promptassembly/*.go
+cmd/launcher/quickstart/connector-data-projection.nix
 cmd/launcher/quickstart/testdata/golden/*/flake.nix
 flake.nix
 lib/flakeModule.nix

@@ -33,6 +33,33 @@ let
     inherit (import ../../core) lib;
     flakeModules.default = mod;
   };
+  # The fixture Connector's real data, as the third-party golden's
+  # `inputs.fixture.connectorData`, with the overlay of connector-backend-rows'
+  # `forgeRow`: it serves the forge axis too, which needs a Git remote (issue
+  # #7650) and so ships the fragments serving it (issue #7647).
+  # nix/fixtures/connector/data.nix itself stays tracker-only, its row pinned
+  # by the first-party renders.
+  fixtureDataFor = core: ((import ../fixtures/connector).lib.connector { inherit core; }).data;
+  fixtureGoldenDataFor =
+    core:
+    (fixtureDataFor core)
+    // {
+      axes = [
+        "tracker"
+        "forge"
+      ];
+      gitRemote = "https://git.fixture.test";
+      fragments = import ../fixtures/connector-fragments-rows.nix {
+        name = "fixture";
+        axes = [
+          "tracker"
+          "forge"
+        ];
+      };
+    };
+  quickstartDir = ../../cmd/launcher/quickstart;
+  # The function the wizard embeds to read a Connector flake's `connectorData`.
+  connectorDataProjection = import (quickstartDir + "/connector-data-projection.nix");
   # The Connector inputs a golden's `inputs` block declares: one per backend
   # row whose Consumer stanza declares a flakeInput, built on the same core
   # stub the golden's `spindrift` input is.
@@ -47,19 +74,33 @@ let
         (
           builtins.filter (row: row.consumerStanza.flakeInput != null) (import ../../lib/backends/default.nix)
         )
-    );
-  evalGoldenWith =
-    spindriftInputArg: goldenPath:
+    )
+    // {
+      fixture.connectorData = fixtureGoldenDataFor core;
+    };
+  # A golden that ships its own Route baseline (a third-party Connector's
+  # accepted grant) is read from its own directory; every other golden keeps
+  # the repo root, whose baseline holds the dogfood Connectors'.
+  outPathFor =
+    goldenPath:
+    let
+      dir = dirOf goldenPath;
+    in
+    if builtins.pathExists (dir + "/spindrift-connector-routes.json") then dir else ../../.;
+  evalGoldenUsing =
+    flakePartsInput: spindriftInputArg: goldenPath:
     let
       connectors = connectorInputs spindriftInputArg;
     in
     (import goldenPath).outputs (
       {
-        inherit nixpkgs flake-parts;
+        inherit nixpkgs;
+        flake-parts = flakePartsInput;
         self = {
-          outPath = ../../.;
+          outPath = outPathFor goldenPath;
           inputs = {
-            inherit nixpkgs flake-parts;
+            inherit nixpkgs;
+            flake-parts = flakePartsInput;
             spindrift = spindriftInputArg;
           }
           // connectors;
@@ -68,8 +109,17 @@ let
       }
       // connectors
     );
+  evalGoldenWith = evalGoldenUsing flake-parts;
   spindriftInput = mkSpindriftInput ../../lib/flakeModule.nix;
   evalGolden = evalGoldenWith spindriftInput;
+  # flake-parts' `debug` output exposes the evaluated flake config, which the
+  # plain outputs hide; a golden's own `mkFlake` call is made to set it.
+  flakePartsDebug = flake-parts // {
+    lib = flake-parts.lib // {
+      mkFlake = args: module: flake-parts.lib.mkFlake args (module // { debug = true; });
+    };
+  };
+  evalGoldenDebug = evalGoldenUsing flakePartsDebug spindriftInput;
 
   # Simulates a schema rename for the two checks below. An option can't be
   # removed by module composition, so the only way to make the real
@@ -289,4 +339,53 @@ in
     mkEvaluatesCheckWith (evalGoldenWith patchedSpindriftInput)
       "quickstart-golden-github-with-renamed-runtime-option-evaluates"
       githubGoldenRenamedRuntime;
+
+  # nix/fixtures/connector's data, projected by the file the wizard embeds, is
+  # the JSON its Go tests read: a change to the fixture, or to the projection,
+  # that leaves the committed copy behind fails here.
+  quickstart-golden-connector-data-projection =
+    let
+      committed = builtins.fromJSON (
+        builtins.readFile (quickstartDir + "/testdata/fixture-connector-data.json")
+      );
+    in
+    assert assertMsg (connectorDataProjection (fixtureDataFor (import ../../core)) == committed)
+      "cmd/launcher/quickstart/testdata/fixture-connector-data.json is not the projection of nix/fixtures/connector/data.nix by cmd/launcher/quickstart/connector-data-projection.nix — regenerate it";
+    pkgs.runCommand "quickstart-golden-connector-data-projection" { } "touch $out";
+
+  # The third-party pairing selects the fixture on both axes, and its
+  # harness.env holds only knobs the evaluated Consumer's env schema declares:
+  # the Connector's own (FIXTURE_TOKEN, FIXTURE_GREETING) beside core's.
+  quickstart-golden-fixture-fixture-selects-fixture =
+    let
+      name = "quickstart-golden-fixture-fixture-selects-fixture";
+      outputs = evalGoldenDebug (pairingGolden "fixture-fixture");
+      knownEnvs = builtins.filter (e: e != null) (
+        map (k: k.env or null) (builtins.attrValues outputs.debug.config.spindrift.envSchema)
+      );
+      assigned = builtins.concatMap (
+        line:
+        let
+          m = builtins.match "#? ?([A-Z][A-Z0-9_]*)=.*" line;
+        in
+        pkgs.lib.optional (m != null) (pkgs.lib.removeSuffix "_CMD" (builtins.head m))
+      ) (pkgs.lib.splitString "\n" (builtins.readFile (goldenDir + "/fixture-fixture/harness.env")));
+      unknown = builtins.filter (k: !builtins.elem k knownEnvs) assigned;
+    in
+    assert assertMsg (unknown == [ ])
+      "${name}: harness.env assigns ${builtins.concatStringsSep ", " unknown}, which the evaluated Consumer's env schema does not declare";
+    assert assertMsg (
+      builtins.elem "FIXTURE_TOKEN" assigned && builtins.elem "FIXTURE_GREETING" assigned
+    ) "${name}: harness.env must carry the fixture Connector's credential and its greeting knob";
+    pkgs.runCommand name
+      {
+        nativeBuildInputs = [ pkgs.jq ];
+        launcher = outputs.apps.${system}.default.program;
+      }
+      ''
+        input=$(grep -o -- '--input [^ ]*' "$launcher" | head -n 1 | cut -d' ' -f2)
+        jq -e '.artifacts | .FORGE_BACKEND == "FIXTURE" and .TRACKER_AXIS_READ == "FIXTURE" and .TRACKER_AXIS_WRITE == "FIXTURE"' "$input"
+        jq -e '.backends[0] | .axes == ["tracker", "forge"] and .gitRemote == "https://git.fixture.test"' "$input"
+        touch $out
+      '';
 }

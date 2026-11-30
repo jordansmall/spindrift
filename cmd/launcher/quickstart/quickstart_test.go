@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/backend"
+	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectorsandbox"
@@ -2342,6 +2343,7 @@ var goldenPairings = []struct{ tracker, forge string }{
 	{"jira", "github"},
 	{"local", "git"},
 	{"local", "local"},
+	{"fixture", "fixture"},
 }
 
 // Every golden directory (bar the deliberately broken one) has a goldenPairings
@@ -2375,10 +2377,28 @@ func TestGoldenPairings_MatchGoldenDirs(t *testing.T) {
 	}
 }
 
+// goldenFixtureConnector is the fixture Connector as the third-party golden
+// pairing sees it: the real fixture's projection with both axes and a literal
+// Git remote, the overlay nix/checks/quickstart-golden.nix applies to the
+// fixture's data so CODE_FORGE=fixture evaluates (a forge row declares a Git
+// remote).
+func goldenFixtureConnector(t *testing.T) thirdPartyConnector {
+	t.Helper()
+	c, err := parseThirdPartyConnector("github:example/connector-fixture", []byte(bothAxesFixtureJSON(t)))
+	if err != nil {
+		t.Fatalf("parse fixture connector: %v", err)
+	}
+	return c
+}
+
 // goldenChoice is the fixture backendChoice for a backend: the knobs its
 // Strategy would derive from a self-hosted remote.
-func goldenChoice(name string) backendChoice {
+func goldenChoice(t *testing.T, name string) backendChoice {
+	t.Helper()
 	switch name {
+	case "fixture":
+		c := goldenFixtureConnector(t)
+		return c.choice(c.strategy())
 	case "forgejo":
 		return firstPartyChoice(name, map[string]string{"FORGEJO_BASE_URL": "https://git.example.com"})
 	case "git":
@@ -2399,9 +2419,9 @@ func TestRender_PairingGoldens(t *testing.T) {
 				runtime:      "podman",
 				gitUserName:  "Ada Lovelace",
 				gitUserEmail: "ada@example.com",
-				tracker:      goldenChoice(p.tracker),
-				forge:        goldenChoice(p.forge),
-				tokens:       map[string]string{"github": "ghp_faketoken", "forgejo": "forgejo-faketoken", "jira": "jira-faketoken"},
+				tracker:      goldenChoice(t, p.tracker),
+				forge:        goldenChoice(t, p.forge),
+				tokens:       map[string]string{"github": "ghp_faketoken", "forgejo": "forgejo-faketoken", "jira": "jira-faketoken", "fixture": "fixture-faketoken"},
 				credentials:  []credential{{env: "CLAUDE_CODE_OAUTH_TOKEN", value: "claude-oauth-faketoken"}},
 			}
 			files := mustRender(t, a)
@@ -2418,6 +2438,21 @@ func TestRender_PairingGoldens(t *testing.T) {
 				}
 				if got[name] != string(want) {
 					t.Errorf("%s does not match testdata/golden/%s/%s\n--- got ---\n%s\n--- want ---\n%s", name, dir, name, got[name], want)
+				}
+			}
+
+			if slices.Contains([]string{p.tracker, p.forge}, "fixture") {
+				c := goldenFixtureConnector(t)
+				want, err := backendrows.MergeBaseline(nil, c.Row)
+				if err != nil {
+					t.Fatal(err)
+				}
+				gotBaseline, err := os.ReadFile(filepath.Join("testdata", "golden", dir, backendrows.BaselineFile))
+				if err != nil {
+					t.Fatalf("reading golden baseline: %v", err)
+				}
+				if string(gotBaseline) != string(want) {
+					t.Errorf("testdata/golden/%s/%s does not match the baseline quickstart writes\n--- golden ---\n%s\n--- want ---\n%s", dir, backendrows.BaselineFile, gotBaseline, want)
 				}
 			}
 
@@ -4458,8 +4493,8 @@ func TestRender_MixedPairings_KeepOnlyChosenAxisKnobs(t *testing.T) {
 				runtime:      "podman",
 				gitUserName:  "Ada Lovelace",
 				gitUserEmail: "ada@example.com",
-				tracker:      goldenChoice(c.tracker),
-				forge:        goldenChoice(c.forge),
+				tracker:      goldenChoice(t, c.tracker),
+				forge:        goldenChoice(t, c.forge),
 				tokens:       map[string]string{"github": "ghp_faketoken", "forgejo": "forgejo-faketoken"},
 				credentials:  []credential{{env: "CLAUDE_CODE_OAUTH_TOKEN", value: "claude-oauth-faketoken"}},
 			}))
