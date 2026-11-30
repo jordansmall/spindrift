@@ -7,6 +7,9 @@
 package ecosystem
 
 import (
+	"path"
+	"slices"
+
 	"spindrift.dev/launcher/internal/registrymanifest"
 	"spindrift.dev/launcher/internal/registryvocab"
 )
@@ -51,6 +54,38 @@ func (s Strategy) ConfigPaths() []string {
 		return []string{s.InTreeConfigPath}
 	}
 	return s.DiscoveryConfigPaths
+}
+
+// NestedConfigPaths picks, from repo-relative slash-separated candidates, the
+// subdirectory configs a NestedConfigs Strategy binds: per directory the first
+// DiscoveryConfigPaths spelling by exact basename, sorted by path. Root files
+// are left out because the root keeps its own probe (symlink-following, with
+// a directory spelling an error). Every lister (filesystem walk, git ls-tree,
+// git ls-files) feeds this one picker so they cannot disagree.
+func (s Strategy) NestedConfigPaths(candidates []string) []string {
+	if !s.NestedConfigs {
+		return nil
+	}
+	best := map[string]int{} // directory -> index of the winning spelling
+	for _, c := range candidates {
+		dir, base := path.Split(c)
+		if dir == "" {
+			continue
+		}
+		i := slices.Index(s.DiscoveryConfigPaths, base)
+		if i < 0 {
+			continue
+		}
+		if cur, ok := best[dir]; !ok || i < cur {
+			best[dir] = i
+		}
+	}
+	var out []string
+	for dir, i := range best {
+		out = append(out, dir+s.DiscoveryConfigPaths[i])
+	}
+	slices.Sort(out)
+	return out
 }
 
 // ConfigParser returns every registry declaration named in the content of a
@@ -98,6 +133,12 @@ type Strategy struct {
 	// agent may create another mid-run. A Strategy sets this or
 	// InTreeConfigPath, never both.
 	DiscoveryConfigPaths []string
+
+	// NestedConfigs makes the DiscoveryConfigPaths spellings count in every
+	// subdirectory too, not only at the repo root: NuGet reads the config
+	// beside a solution or project and each folder above it (issue #7682).
+	// Only valid alongside DiscoveryConfigPaths.
+	NestedConfigs bool
 
 	// InTreeRewrite is nil for every Strategy whose in-tree binding is host
 	// substitution alone. When set, bindregistry.ApplyInTreeBinding calls it

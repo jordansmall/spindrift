@@ -349,6 +349,24 @@ func TestOnlyNuGetSetsInTreeRewrite(t *testing.T) {
 	}
 }
 
+// NestedConfigs is generic, but only nuget reads its config beside a solution
+// or project in a subdirectory (issue #7682); every other ecosystem stays
+// root-only, and the axis has no meaning without DiscoveryConfigPaths.
+func TestOnlyNuGetSetsNestedConfigs(t *testing.T) {
+	t.Parallel()
+	for _, s := range ecosystem.Registered() {
+		if s.Name != nuget.Strategy.Name && s.NestedConfigs {
+			t.Errorf("Strategy %q sets NestedConfigs; only nuget may", s.Name)
+		}
+		if s.NestedConfigs && len(s.DiscoveryConfigPaths) == 0 {
+			t.Errorf("Strategy %q sets NestedConfigs without DiscoveryConfigPaths", s.Name)
+		}
+	}
+	if !nuget.Strategy.NestedConfigs {
+		t.Error("nuget must set NestedConfigs")
+	}
+}
+
 func TestUnregisteredStrategiesClassifiesPlantedInput(t *testing.T) {
 	t.Parallel()
 	eco := t.TempDir()
