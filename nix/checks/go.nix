@@ -1193,7 +1193,9 @@ driverGoTests
         # daemon's demand test builds a forgejo tracker from its Connector row.
         export SPINDRIFT_FORGEJO_CONNECTOR_WASM=${(connectorFor ../../connectors/forgejo).package pkgs}/forgejo.wasm
         go vet ${binaryPkgs}
-        go test ${binaryPkgs}
+        # The root package runs ~250s green on aarch64-darwin and past Go's 10m
+        # default on a loaded runner; 30m matches the core go tests.
+        go test -timeout 30m ${binaryPkgs}
         guard() {
           local pkg=$1 name=$2 log status=0
           log=$(go test -v "$pkg" -run "^$name\$" 2>&1) || status=$?
