@@ -159,16 +159,23 @@ func fixtureModule(t *testing.T, file string) string {
 // over module and returns the config selecting it as CODE_FORGE.
 func useThirdPartyForgeRow(t *testing.T, module string) config {
 	t.Helper()
-	row := backendrows.Row{
+	return useForgeRow(t, backendrows.Row{
 		Name: "fixture", DisplayName: "Fixture", Module: module, Axes: []string{"forge"},
 		CredentialEnv: "FIXTURE_TOKEN", GitRemote: "https://git.example",
-	}
+	})
+}
+
+// useForgeRow installs row as the only backend row, with a Connector runtime
+// reading its credential at use, and returns the config selecting it as
+// CODE_FORGE.
+func useForgeRow(t *testing.T, row backendrows.Row) config {
+	t.Helper()
 	restoreLauncherInput(t)
 	launcherBackendRows = backendrows.NewSet(row)
 	rt := connectorruntime.New(launcherBackendRows, credsourcetest.EnvRows(row), connectorsandboxtest.InProcess())
 	t.Cleanup(func() { _ = rt.Close() })
 	c := minimalValidConfig()
-	c.CodeForge, c.RepoSlug, c.connectors = "fixture", "o/r", rt
+	c.CodeForge, c.RepoSlug, c.connectors = row.Name, "o/r", rt
 	return c
 }
 
