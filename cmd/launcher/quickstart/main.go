@@ -14,11 +14,14 @@ import (
 	"spindrift.dev/launcher/internal/credsource"
 	"spindrift.dev/launcher/internal/driver/bundle" // the bundled Drivers; its init registers the backends and runner families
 	"spindrift.dev/launcher/internal/driver/driverrows"
+	"spindrift.dev/launcher/internal/runner"
 )
 
 // forceFlagUsage deliberately names no fixed "*.bak" backup file: the scheme
 // uses numbered suffixes like .bak.000001 so each backup is unique (ADR 0027).
 const forceFlagUsage = "overwrite an existing flake.nix/harness.env, backing each up first"
+
+const connectorFlagUsage = "flake reference of a third-party Connector whose connectorData quickstart reads and offers as a backend"
 
 // hostEnvironment is the real Environment: host PATH, ambient env vars, host
 // git config, and the git remote repoSlug guess (ADR 0027).
@@ -77,6 +80,21 @@ func (hostEnvironment) InsideGitWorkTree(dir string) bool {
 	return strings.TrimSpace(string(out)) == "true"
 }
 
+// ConnectorData evaluates the Connector flake's `connectorData` output with an
+// impure `nix eval` (getFlake needs an absolute path, and the ref reaches the
+// expression through the environment so it cannot inject Nix).
+func (hostEnvironment) ConnectorData(ref string) ([]byte, error) {
+	abs, err := absoluteFlakeRef(ref)
+	if err != nil {
+		return nil, err
+	}
+	out, err := runner.EvalImpureJSON(connectorDataExpr, "SPINDRIFT_CONNECTOR_REF="+abs)
+	if err != nil {
+		return nil, fmt.Errorf("reading connectorData of %s: %w", ref, err)
+	}
+	return out, nil
+}
+
 // hostCommandRunner is the real CommandRunner: it runs the named command on
 // the process's own stdio, so `claude setup-token` can prompt the operator
 // (ADR 0027).
@@ -92,6 +110,7 @@ func (hostCommandRunner) Run(name string, args ...string) error {
 
 func main() {
 	force := flag.Bool("force", false, forceFlagUsage)
+	connectorRef := flag.String("connector", "", connectorFlagUsage)
 	flag.Parse()
 
 	dir, err := os.Getwd()
@@ -117,7 +136,7 @@ func main() {
 	connectors.UseDriverRows(rows)
 	interactive := term.IsTerminal(os.Stdin.Fd())
 
-	err = runQuickstart(connectors, dir, hostEnvironment{}, hostCommandRunner{}, buildForge, os.Stdout, os.Stdin, interactive, *force)
+	err = runQuickstart(connectors, dir, hostEnvironment{}, hostCommandRunner{}, buildForge, os.Stdout, os.Stdin, interactive, *force, *connectorRef)
 	_ = connectors.Close() // os.Exit skips defers
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "quickstart: %s\n", err)

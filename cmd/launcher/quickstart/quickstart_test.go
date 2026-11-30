@@ -37,6 +37,11 @@ type fakeEnvironment struct {
 	// last called with, so tests can pin that runQuickstart probes the
 	// SCAFFOLD directory rather than some other path (issue #2567).
 	insideGitWorkTreeDir *string
+	// connectorData is what ConnectorData returns, after recording the ref in
+	// connectorRef when that is non-nil.
+	connectorData    []byte
+	connectorDataErr error
+	connectorRef     *string
 }
 
 func (f fakeEnvironment) LookPath(file string) (string, error) {
@@ -59,6 +64,13 @@ func (f fakeEnvironment) InsideGitWorkTree(dir string) bool {
 		*f.insideGitWorkTreeDir = dir
 	}
 	return f.insideGitWorkTree
+}
+
+func (f fakeEnvironment) ConnectorData(ref string) ([]byte, error) {
+	if f.connectorRef != nil {
+		*f.connectorRef = ref
+	}
+	return f.connectorData, f.connectorDataErr
 }
 
 func withPodman() fakeEnvironment {
@@ -4424,7 +4436,7 @@ func runQuickstartOn(t *testing.T, rt *connectorruntime.Runtime, dir string, env
 			t.Setenv(d.TokenEnvVar, os.Getenv(d.TokenEnvVar))
 		}
 	}
-	return runQuickstart(rt, dir, env, cmdRunner, forgeBuilder, w, stdin, interactive, force)
+	return runQuickstart(rt, dir, env, cmdRunner, forgeBuilder, w, stdin, interactive, force, "")
 }
 
 // A row chosen on only one axis keeps just the knobs that axis reads: a knob

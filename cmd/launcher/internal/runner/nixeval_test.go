@@ -2,6 +2,7 @@ package runner
 
 import (
 	"os/exec"
+	"strings"
 	"testing"
 
 	"spindrift.dev/launcher/internal/runner/runnertest"
@@ -61,5 +62,46 @@ func TestNixEvaluatorEval_SuccessReturnsTrimmedOutput(t *testing.T) {
 	}
 	if want := "/nix/store/abc-drv"; got != want {
 		t.Errorf("Eval() = %q, want %q", got, want)
+	}
+}
+
+func TestEvalImpureJSON_PassesExprAndReturnsOutput(t *testing.T) {
+	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0, Stdout: `{"a":1}`})
+	orig := execCommand
+	t.Cleanup(func() { execCommand = orig })
+	var gotName string
+	execCommand = func(name string, args ...string) *exec.Cmd {
+		gotName = name
+		return exec.Command(script, args...)
+	}
+
+	out, err := EvalImpureJSON("1 + 1", "X=y")
+
+	if err != nil {
+		t.Fatalf("EvalImpureJSON() error = %v", err)
+	}
+	if gotName != "nix" {
+		t.Errorf("execCommand called with %q, want %q", gotName, "nix")
+	}
+	if string(out) != `{"a":1}` {
+		t.Errorf("output = %q, want %q", out, `{"a":1}`)
+	}
+	call := runnertest.ReadCall(t, dir, 0)
+	want := []string{"eval", "--impure", "--json", "--expr", "1 + 1"}
+	if strings.Join(call, " ") != strings.Join(want, " ") {
+		t.Errorf("args = %v, want %v", call, want)
+	}
+}
+
+func TestEvalImpureJSON_FailureIsAnError(t *testing.T) {
+	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 1})
+	orig := execCommand
+	t.Cleanup(func() { execCommand = orig })
+	execCommand = func(name string, args ...string) *exec.Cmd {
+		return exec.Command(script, args...)
+	}
+
+	if _, err := EvalImpureJSON("1"); err == nil {
+		t.Error("expected error from failing nix eval, got nil")
 	}
 }
