@@ -898,6 +898,7 @@ let
       // lib.optionalAttrs (r ? gitRemote) { inherit (r) gitRemote; }
       // lib.optionalAttrs (r ? gitRemoteEnv) { inherit (r) gitRemoteEnv; }
       // lib.optionalAttrs (r ? axes) { inherit (r) axes; }
+      // lib.optionalAttrs (r ? displayName) { inherit (r) displayName; }
     ) checkedBackendRows;
   checkedBackendRows = lib.mapAttrs checkBackendRow backendRows;
   # A third-party Connector row beyond its accepted baseline must not run
@@ -951,7 +952,19 @@ let
   # capability bit then reads false) rather than throwing: Go's own validate()
   # already rejects an invalid CODE_FORGE/ISSUE_TRACKER at runtime.
   codeForgeRow = lib.findFirst (r: r.name == mergedDefaults.codeForge) { } backends;
-  issueTrackerRow = lib.findFirst (r: r.name == mergedDefaults.issueTracker) { } backends;
+  # A tracker no first-party row owns is a registered Connector row declaring
+  # the tracker axis, and takes core's one fixed descriptor (ADR 0073, issue
+  # #7649). A first-party name always finds its first-party row first.
+  thirdPartyTrackerNames = connectorNames.thirdPartyTrackerNames {
+    inherit backendRows;
+    firstParty = backendFirstParty;
+  };
+  issueTrackerRow = lib.findFirst (r: r.name == mergedDefaults.issueTracker) (
+    if lib.elem mergedDefaults.issueTracker thirdPartyTrackerNames then
+      connectorNames.thirdPartyTrackerRow mergedDefaults.issueTracker
+    else
+      { }
+  ) backends;
 
   # Threaded into the Launcher input document's `run` artifacts as
   # HOST_MEDIATED_REMOTE / OUTBOX_RELAY_CAPABLE / IN_BOX_UNREACHABLE_TRACKER /
@@ -986,18 +999,11 @@ let
   choiceViolations = lib.filter (issue: issue != null) (
     lib.mapAttrsToList (
       key: entry:
-      let
-        choices = entry.choices or null;
+      connectorNames.choiceRefusal {
+        inherit key entry backendRows;
         value = mergedDefaults.${key} or null;
-        # toString null == "" would otherwise render as an empty-quoted
-        # value ("") indistinguishable from a legitimate empty string,
-        # hiding exactly which value was rejected.
-        displayValue = if value == null then "null" else "\"${toString value}\"";
-      in
-      if choices == null || lib.elem value choices then
-        null
-      else
-        "${entry.env or key}=${displayValue} (valid: ${lib.concatStringsSep ", " choices})"
+        firstParty = backendFirstParty;
+      }
     ) flakeOptionEntries
   );
   choicesCheckOk =
@@ -1244,7 +1250,13 @@ let
   researchRelayChecksFragment =
     issueTrackerRow ? name
     && !builtins.pathExists (
-      fragmentPaths.fileOf fragmentsDir "${fragmentPaths.folderOf "tracker" issueTrackerRow}/research-verdict-relay.md"
+      fragmentPaths.fileOf fragmentsDir "${
+        # A third-party tracker's folder is its name, not its lowercased signal.
+        if lib.elem issueTrackerRow.name thirdPartyTrackerNames then
+          issueTrackerRow.name
+        else
+          fragmentPaths.folderOf "tracker" issueTrackerRow
+      }/research-verdict-relay.md"
     );
   buildTimeRejectVerdicts = promptContract.buildTimeRejectVerdicts {
     staticGates = {
