@@ -81,8 +81,8 @@ sandbox](#connector-sandbox)); the sweep never changes its verdict.
   `code-forge` row names the new slug only when Forgejo is the code forge
   alone (a different tracker), as the first failure stops the run.
 - `recover kind`, always ok: reports whether the daemon's recover kind is on
-  (`CODE_FORGE` github or forgejo with a read-only Box, which relays the
-  outbox bundle) or off, and when off, the `CODE_FORGE` and
+  (`CODE_FORGE` github, forgejo or a third-party forge with a read-only Box,
+  which relays the outbox bundle) or off, and when off, the `CODE_FORGE` and
   `BOX_FORGE_AND_ISSUE_ACCESS` in effect and that a stranded issue needs
   `spindrift recover <n>` (issue #4656).
 - Container runtime readiness — advisory only (issue #2561).
@@ -3884,7 +3884,7 @@ template's `<name>ConnectorToken` knob carries that env.
 every third-party row one fixed, host-mediated descriptor, the same for all of
 them, with its signal derived from the row name as the credential variable is
 (its Box side is the Box's arm below, and selecting it as
-`ISSUE_TRACKER` is the tracker selection below). The capability facts are
+`ISSUE_TRACKER` or `CODE_FORGE` is the tracker and forge selection below). The capability facts are
 core's to set, so the data holds none (ADR 0073, issue #7647). Both
 fields are required on a third-party row. `mkHarness` fails evaluation naming
 the row on a missing or empty one, on an `axes` that is no list or names an
@@ -3907,7 +3907,23 @@ its signal derived on every axis, and no route kinds, so `ISSUE_ROUTE` is
 refused beside it. The Launcher reads the derived `<NAME>_TOKEN` at each
 request, and `doctor` skips the label check. A name no row registers is refused
 with the valid names listed, and a registered row without the `tracker` axis is
-refused by name. `CODE_FORGE` still selects only a first-party forge.
+refused by name.
+
+**Forge selection.** `CODE_FORGE` may likewise name a registered third-party
+Connector whose row declares the `forge` axis; a first-party name always selects
+the first-party Connector. Such a Connector must declare a Git remote
+(`gitRemote`, a bare https origin or an env-schema knob key), or evaluation
+refuses the row by name: core builds the clone URL from it plus the repo slug
+and runs the git work itself, and its git credential answers only for that
+exact repository URL. The Connector must advertise `forge`, `forge.branches`,
+`forge.probe`, `forge.prs` and `forge.draftPRs`, or the load fails with
+`ErrForgeAxisUncovered` naming the row. The row gets core's fixed forge
+descriptor: relay-capable like forgejo, so a read-only Box hands its branch off
+through the host and `recover` is on, with its forge signal derived from the
+name. Core cannot tell whether such a forge parses `Closes #N`, so, as for any
+other pairing under the closing keyword rules, the PR body carries no closing
+keyword. A name no row registers is refused with the valid names listed, and a
+registered row without the `forge` axis is refused by name.
 
 **The Box's arm.** A name no first-party row owns is third-party; only an
 empty `ISSUE_TRACKER` or `CODE_FORGE` means github. Its signal is the row name
@@ -3955,9 +3971,9 @@ Consumer's core and list its `connectorData` output in the flake-level
 [`templates/core-connector/flake.nix`](../templates/core-connector/flake.nix)
 does for github. A name has one definer, so listing the same Connector twice
 fails evaluation. A Connector not named after a core backend can be selected as
-`ISSUE_TRACKER` once its row declares the `tracker` axis (see Tracker selection
-above). It cannot yet be selected as `CODE_FORGE`, so a forge Connector is
-checked and built but not dispatched against.
+`ISSUE_TRACKER` once its row declares the `tracker` axis, and as `CODE_FORGE`
+once it declares the `forge` axis (see Tracker selection and Forge selection
+above).
 
 For maintainers: the templates are
 [`templates/connector-tracker/`](../templates/connector-tracker/) and
@@ -5182,7 +5198,7 @@ When a vault's naming isn't uniform, fall back to the per-secret
 | `ANTHROPIC_API_KEY`       | —                      | alternative to the OAuth token (secret; env only) |
 | `GIT_USER_NAME`           | host `git config`; baked via `git.user.name` | commit author name (applied repo-locally inside the Box — see [Hermetic git config](#hermetic-git-config); the `github` Code Forge's host-side Rebase also pins it on its throwaway clone) |
 | `GIT_USER_EMAIL`          | host `git config`; baked via `git.user.email` | commit author email (applied repo-locally inside the Box — see [Hermetic git config](#hermetic-git-config); the `github` Code Forge's host-side Rebase also pins it on its throwaway clone) |
-| `CODE_FORGE`              | `github` (baked)       | code-landing backend: `github` (open PR, watch CI, merge), `git` (push-only to `CODE_FORGE_REMOTE_URL`; no PR, CI-watch, or merge gate — see [ADR 0013](../docs/adr/0013-issue-tracker-and-code-forge-are-independent-seams.md)), `local` (host-mediated landing onto the Accumulation repo's Integration branch; no PR, CI-watch, or network — see [ADR 0033](../docs/adr/0033-host-mediated-local-code-forge.md)), or `forgejo` (open a PR, watch the CI rollup, and merge under `MERGE_MODE` on a Forgejo/Gitea instance through the forgejo Connector, with `FORGEJO_TOKEN` authorizing Connector requests and git — the second full `PRForge` backend beside `github`; see [ADR 0038](../docs/adr/0038-the-forgejo-backend-decision-set.md)) |
+| `CODE_FORGE`              | `github` (baked)       | code-landing backend: `github` (open PR, watch CI, merge), `git` (push-only to `CODE_FORGE_REMOTE_URL`; no PR, CI-watch, or merge gate — see [ADR 0013](../docs/adr/0013-issue-tracker-and-code-forge-are-independent-seams.md)), `local` (host-mediated landing onto the Accumulation repo's Integration branch; no PR, CI-watch, or network — see [ADR 0033](../docs/adr/0033-host-mediated-local-code-forge.md)), `forgejo` (open a PR, watch the CI rollup, and merge under `MERGE_MODE` on a Forgejo/Gitea instance through the forgejo Connector, with `FORGEJO_TOKEN` authorizing Connector requests and git — the second full `PRForge` backend beside `github`; see [ADR 0038](../docs/adr/0038-the-forgejo-backend-decision-set.md)), or the name of a registered third-party forge Connector whose row declares the `forge` axis and a `gitRemote` (see [Authoring a Connector](#authoring-a-connector)) |
 | `CODE_FORGE_REMOTE_URL`   | — (required when `CODE_FORGE=git`) | plain git remote URL to clone from and push to (self-hosted git, gitea, GitLab-without-MRs, a bare server repo) |
 | `CODE_FORGE_ACCUMULATION_REPO_DIR` | `.spindrift/accum.git` under the launcher's working directory when `CODE_FORGE=local` (auto-created and seeded); an explicit value overrides it | host path to the bare Accumulation repo, mounted read-only into the Box and landed into host-side |
 | `BOX_FORGE_AND_ISSUE_ACCESS` | `read-only` (baked; issue #6899)   | a third axis, orthogonal to `CODE_FORGE`/`ISSUE_TRACKER` (issue #1914): `read-only` is the only value, and the default: the Launcher host-mediates every write — see [Read-only Box](#read-only-box-box_forge_and_issue_accessread-only). `read-write` was removed in issue #6901 and is rejected at build, dispatch, daemon start and `spindrift doctor` (see [MIGRATING.md](../MIGRATING.md)). The selection is coherence-checked against the selected forge/tracker's registry capability bits at `nix build` (Consumer eval) time (issue #2526) — the selected forge must implement bundle-relay (and host-side draft-PR-create when it has pull requests) and the selected tracker must implement host-posted comments; `local`, `github`, and `forgejo` satisfy both sides of the check today, the plain `git` forge satisfies the forge side by bundle relay alone (issue #6898), and the `jira` tracker satisfies the tracker side (paired with a `github`, `forgejo`, or `git` Code Forge, issues #6355, #6898); a Go startup gate remains only as a backstop for a runtime override past what nix already validated |
@@ -11454,7 +11470,8 @@ who has opted into no Chore sees the same daemon as before; naming `butler`
 explicitly with an empty `BUTLER_CHORES` fails startup instead of running a
 kind that could only ever report no work (`daemon: butler selected but no
 chores enabled (BUTLER_CHORES is empty)`). The same holds for `recover`: it
-is on only when `CODE_FORGE` is `github` or `forgejo` (one predicate,
+is on only when `CODE_FORGE` is `github`, `forgejo` or a registered
+third-party forge (one predicate,
 `OutboxRelayCapable`, since only then does a Box leave a pull-request
 bundle in the outbox), never on `CODE_FORGE=local` (ADR 0039). The bare default includes
 it where enabled and silently drops it elsewhere; naming `recover` where it is
