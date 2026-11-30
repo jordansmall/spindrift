@@ -43,7 +43,11 @@ func Derive(repoDir string, rows []ecosystem.Strategy) ([]HostPathSet, error) {
 	if err != nil {
 		return nil, err
 	}
+	return fromDeclarations(declared), nil
+}
 
+// fromDeclarations folds declarations into one HostPathSet per host.
+func fromDeclarations(declared []ecosystem.Declaration) []HostPathSet {
 	var out []HostPathSet
 	index := make(map[string]int, len(declared))
 	seen := make(map[dedupeKey]int, len(declared)) // key -> index in its host's Subtrees
@@ -88,7 +92,7 @@ func Derive(repoDir string, rows []ecosystem.Strategy) ([]HostPathSet, error) {
 		out[i].Subtrees = append(out[i].Subtrees, subtree)
 	}
 
-	return out, nil
+	return out
 }
 
 // normalizePath renders a declaration's URL path as a subtree root: a leading

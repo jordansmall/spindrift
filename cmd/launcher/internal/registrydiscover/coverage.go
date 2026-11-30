@@ -15,7 +15,10 @@ func UncoveredHosts(repoDir string, covered []string, rows []ecosystem.Strategy)
 	if err != nil {
 		return nil, err
 	}
+	return uncoveredHosts(declared, covered), nil
+}
 
+func uncoveredHosts(declared []ecosystem.Declaration, covered []string) []string {
 	coveredSet := make(map[string]bool, len(covered))
 	for _, h := range covered {
 		coveredSet[registryvocab.HostKey(h)] = true
@@ -33,5 +36,5 @@ func UncoveredHosts(repoDir string, covered []string, rows []ecosystem.Strategy)
 			uncovered = append(uncovered, host)
 		}
 	}
-	return uncovered, nil
+	return uncovered
 }

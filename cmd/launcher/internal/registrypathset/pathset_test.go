@@ -353,3 +353,21 @@ func TestDerive_ScopedTwinsStayScoped(t *testing.T) {
 		t.Errorf("Derive = %+v, want one scoped subtree", got)
 	}
 }
+
+func TestDerive_NestedConfigNeedsGitTracking(t *testing.T) {
+	row := synthetic.Nested("nested", "nested.cfg")
+	const body = "a = https://host.example.com/repo\n"
+	dir := t.TempDir()
+	testutil.GitRun(t, dir, "init", "-q")
+	testutil.WriteFixture(t, dir, "tracked/nested.cfg", body)
+	testutil.GitRun(t, dir, "add", "-A")
+	testutil.WriteFixture(t, dir, "untracked/nested.cfg", "a = https://untracked.example.com/repo\n")
+
+	got, err := Derive(dir, []ecosystem.Strategy{row})
+	if err != nil {
+		t.Fatalf("Derive: %v", err)
+	}
+	if len(got) != 1 || got[0].Host != "host.example.com" {
+		t.Errorf("Derive = %+v, want only host.example.com", got)
+	}
+}

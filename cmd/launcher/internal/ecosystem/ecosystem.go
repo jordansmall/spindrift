@@ -60,8 +60,8 @@ func (s Strategy) ConfigPaths() []string {
 // subdirectory configs a NestedConfigs Strategy binds: per directory the first
 // DiscoveryConfigPaths spelling by exact basename, sorted by path. Root files
 // are left out because the root keeps its own probe (symlink-following, with
-// a directory spelling an error). Every lister (filesystem walk, git ls-tree,
-// git ls-files) feeds this one picker so they cannot disagree.
+// a directory spelling an error). Every lister (the git index for a working
+// tree, git ls-tree for a ref) feeds this one picker, so they pick alike.
 func (s Strategy) NestedConfigPaths(candidates []string) []string {
 	if !s.NestedConfigs {
 		return nil
