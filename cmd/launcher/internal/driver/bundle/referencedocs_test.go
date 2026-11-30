@@ -72,17 +72,11 @@ func renderLockfileClassification() string {
 }
 
 func renderRegistryDiscoverySources() string {
-	var configs []string
-	for _, row := range ecosystem.Registered() {
-		if paths := row.ConfigPaths(); len(paths) > 0 {
-			configs = append(configs, "`"+strings.Join(paths, "` or `")+"`")
-		}
-	}
 	var stores []string
 	for _, k := range credresolver.StoreKinds() {
 		stores = append(stores, fmt.Sprintf("`%s` (`~/%s`)", k.SourceKey, strings.Join(k.StorePath, "/")))
 	}
-	return "- Config files read from the Target repo: " + strings.Join(configs, ", ") + "\n" +
+	return "- Config files read from the Target repo: " + ecosystem.ConfigLocations(ecosystem.Registered()) + "\n" +
 		"- Credential stores, searched **in this order**: " + strings.Join(stores, ", ") + "\n"
 }
 
