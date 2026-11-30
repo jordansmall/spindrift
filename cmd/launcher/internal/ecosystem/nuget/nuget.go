@@ -23,7 +23,8 @@ import (
 // drops its packageSourceCredentials entry, and the run's revert restores the
 // committed file. The binding takes the first spelling present in
 // DiscoveryConfigPaths, NuGet's own probe order on a case-sensitive
-// filesystem. With no route-declaration hook, a route's ecosystems block
+// filesystem; NestedConfigs extends that to a config in any subdirectory, where
+// NuGet also looks. With no route-declaration hook, a route's ecosystems block
 // accepts only the generic path key. A repo's own
 // packageSourceCredentials is never read, only removed from a routed source so
 // NuGet's client-side credential handling cannot abort before the request
@@ -34,6 +35,7 @@ var Strategy = ecosystem.Strategy{
 	LockfileNames:        []string{"packages.lock.json"},
 	Classification:       "dotnet",
 	DiscoveryConfigPaths: []string{"nuget.config", "NuGet.config", "NuGet.Config"},
+	NestedConfigs:        true,
 	ConfigParser:         parseNuGetConfig,
 	InTreeRewrite:        rewriteNuGetConfig,
 	RewriteRows:          []registryvocab.RewriteRow{serviceIndexRow, registrationRow},

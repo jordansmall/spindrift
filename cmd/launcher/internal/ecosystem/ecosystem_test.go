@@ -1,6 +1,7 @@
 package ecosystem
 
 import (
+	"slices"
 	"testing"
 
 	"spindrift.dev/launcher/internal/registrymanifest"
@@ -67,5 +68,36 @@ func TestRowByRetiredRouteKey(t *testing.T) {
 	}
 	if _, ok := RowByRetiredRouteKey("", rows); ok {
 		t.Error(`RowByRetiredRouteKey("", rows): ok = true, want false`)
+	}
+}
+
+func TestNestedConfigPaths(t *testing.T) {
+	t.Parallel()
+	nested := Strategy{
+		DiscoveryConfigPaths: []string{"nuget.config", "NuGet.config", "NuGet.Config"},
+		NestedConfigs:        true,
+	}
+	candidates := []string{
+		"nuget.config",           // root: the root probe owns it
+		"src/NuGet.Config",       // later spelling loses to the earlier one beside it
+		"src/nuget.config",       // first spelling wins in src
+		"src/app/NuGet.Config",   // only spelling in its dir
+		"src/app/Program.cs",     // unrelated basename
+		"docs/NUGET.CONFIG",      // case variant not listed
+		"docs/nuget.config.bak",  // not an exact basename
+		"tools/NuGet.config",     // sorted after src
+		"tools/NuGet.config",     // repeat
+		"nuget.config/other.txt", // a directory named like a spelling is not a file match
+		"a/nuget.config/NuGet.Config",
+	}
+	want := []string{"a/nuget.config/NuGet.Config", "src/app/NuGet.Config", "src/nuget.config", "tools/NuGet.config"}
+	if got := nested.NestedConfigPaths(candidates); !slices.Equal(got, want) {
+		t.Errorf("NestedConfigPaths = %q, want %q", got, want)
+	}
+
+	rootOnly := nested
+	rootOnly.NestedConfigs = false
+	if got := rootOnly.NestedConfigPaths(candidates); got != nil {
+		t.Errorf("NestedConfigPaths without NestedConfigs = %q, want nil", got)
 	}
 }
