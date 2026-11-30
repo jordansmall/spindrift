@@ -37,6 +37,24 @@ func TestProductionCallBudgetIsFiveSeconds(t *testing.T) {
 	}
 }
 
+func TestCallBudgetForTestIsRefusedOutsideATestBinary(t *testing.T) {
+	if _, err := connectorhost.SetCallBudgetIn(time.Minute, false); err == nil {
+		t.Fatal("setting the call budget outside a test binary succeeded")
+	}
+	if budget, _, _ := connectorhost.LimitsFor(0); budget != connectorhost.CallBudget {
+		t.Fatalf("base call budget after a refused set = %v, want %v", budget, connectorhost.CallBudget)
+	}
+	restore := connectorhost.CallBudgetForTest(time.Minute)
+	if budget, _, _ := connectorhost.LimitsFor(0); budget != time.Minute {
+		restore()
+		t.Fatalf("base call budget in a test binary = %v, want 1m", budget)
+	}
+	restore()
+	if budget, _, _ := connectorhost.LimitsFor(0); budget != connectorhost.CallBudget {
+		t.Fatalf("base call budget after restore = %v, want %v", budget, connectorhost.CallBudget)
+	}
+}
+
 // A correct Connector's decode time grows with the line, so a line the launcher
 // legally reads (logscan takes up to 4 MiB) must not trip the base call budget
 // and close the Connector under every later line.

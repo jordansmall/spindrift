@@ -213,11 +213,7 @@ const ShortCallBudget = 500 * time.Millisecond
 // and returns the restore. The process and remote engines enforce the budget on
 // the launcher side, so it bounds them too. A process engine's child keeps its
 // own 5 s budget; only the launcher-side budget is lowered.
-func SetCallBudget(d time.Duration) (restore func()) {
-	old := callBudgetBase
-	callBudgetBase = d
-	return func() { callBudgetBase = old }
-}
+func SetCallBudget(d time.Duration) (restore func()) { return CallBudgetForTest(d) }
 
 // SetHTTPTimeCap sets the cap on the time one call spends in http_requests and
 // returns the restore. The launcher-side budget enforces it on every engine.
@@ -327,6 +323,12 @@ func SetInterpreterCache(shared bool) (restore func()) {
 
 // PublicAddress is the address classifier a literal Route host is checked by.
 var PublicAddress = publicAddress
+
+// SetCallBudgetIn is setCallBudget, so a test can pass the testBinary a
+// production binary would see.
+func SetCallBudgetIn(d time.Duration, testBinary bool) (restore func(), err error) {
+	return setCallBudget(d, testBinary)
+}
 
 // CheckSeams is checkSeams, so a test can pass the testBinary a production
 // binary would see.
