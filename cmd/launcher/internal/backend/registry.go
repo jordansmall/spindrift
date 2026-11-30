@@ -247,3 +247,18 @@ func RelaysOutbox(codeForge string) bool {
 	d, ok := ByName(codeForge)
 	return ok && d.OutboxRelayCapable
 }
+
+// ThirdPartyTracker is the one descriptor core gives a tracker Connector no
+// first-party row owns, the Go mirror of lib/connector-names.nix's
+// thirdPartyTrackerRow: host-mediated like jira, every axis the derived signal,
+// and no route kinds (core cannot know which a third-party Route translates).
+// IssuesWearLabels stays false although the row requires editLabels: body
+// markers still count, so a labelless read errs safe.
+func ThirdPartyTracker(name, displayName string) Descriptor {
+	s := ThirdPartySignal(name)
+	return Descriptor{
+		Name: name, DisplayName: displayName,
+		ValidAsTracker: true, ConnectorOnly: true, InBoxUnwritableTracker: true, HostPostingCapable: true,
+		TrackerAxisRead: s, TrackerAxisWrite: s, TrackerAxisFiler: s,
+	}
+}

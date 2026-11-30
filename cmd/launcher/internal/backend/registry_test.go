@@ -262,3 +262,22 @@ func TestRelaysBundle(t *testing.T) {
 		t.Error("RelaysBundle of a relay-incapable forge = true, want false")
 	}
 }
+
+// TestThirdPartyTracker pins the Go mirror of lib/connector-names.nix's
+// thirdPartyTrackerRow: the one descriptor every registered tracker Connector
+// shares, its axes the derived signal.
+func TestThirdPartyTracker(t *testing.T) {
+	d := ThirdPartyTracker("my-thing", "My Thing")
+	want := Descriptor{
+		Name: "my-thing", DisplayName: "My Thing",
+		ValidAsTracker: true, ConnectorOnly: true, InBoxUnwritableTracker: true, HostPostingCapable: true,
+		TrackerAxisRead: "MY_THING", TrackerAxisWrite: "MY_THING", TrackerAxisFiler: "MY_THING",
+	}
+	if !reflect.DeepEqual(d, want) {
+		t.Errorf("ThirdPartyTracker = %+v, want %+v", d, want)
+	}
+	r, w, f := TrackerAxisSignals("my-thing")
+	if r != d.TrackerAxisRead || w != d.TrackerAxisWrite || f != d.TrackerAxisFiler {
+		t.Errorf("TrackerAxisSignals = %q %q %q, want the descriptor's %+v", r, w, f, d)
+	}
+}

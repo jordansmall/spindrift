@@ -855,3 +855,27 @@ func use(t *testing.T, raw json.RawMessage, lookup func(string) string) backendr
 	}
 	return set
 }
+
+func TestDecode_ThirdPartyRowDisplayNameAndBaseURL(t *testing.T) {
+	raw := `[{"name":"my-thing","module":"/m.wasm","credentialEnv":"MY_THING_TOKEN","axes":["tracker"],"displayName":"My Thing",
+		"baseEnv":"MY_BASE","routes":[{"method":"GET","host":"{base}","path":"/api"}]}]`
+	set, err := backendrows.Decode([]byte(raw), func(env string) string {
+		if env == "MY_BASE" {
+			return "https://thing.example/sub/"
+		}
+		return ""
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, ok := set.Lookup("my-thing")
+	if !ok {
+		t.Fatal("row my-thing missing")
+	}
+	if row.DisplayName != "My Thing" {
+		t.Errorf("DisplayName = %q, want %q", row.DisplayName, "My Thing")
+	}
+	if want := "https://thing.example/sub"; row.BaseURL != want {
+		t.Errorf("BaseURL = %q, want %q", row.BaseURL, want)
+	}
+}

@@ -281,3 +281,52 @@ func TestSourcedRefresh(t *testing.T) {
 		t.Errorf("value=%q warned=%v; want new and no warning", v, warned)
 	}
 }
+
+// A third-party row no backend is registered under is read when ISSUE_TRACKER
+// names it and the row declares the tracker axis, and only then.
+func TestReadsThirdPartyTrackerRow(t *testing.T) {
+	routed(t)
+	third := backendrows.Row{Name: "fixture", CredentialEnv: env, Axes: []string{"tracker"}}
+	if !Reads(third, "github", "fixture") {
+		t.Error("a third-party tracker row selected as ISSUE_TRACKER is not read")
+	}
+	if Reads(third, "github", "jira") {
+		t.Error("a third-party row no setting selects is read")
+	}
+	if Reads(third, "fixture", "jira") {
+		t.Error("a third-party row selected as CODE_FORGE is read; forge selection stays first-party")
+	}
+	forgeOnly := backendrows.Row{Name: "fixture", CredentialEnv: env, Axes: []string{"forge"}}
+	if Reads(forgeOnly, "github", "fixture") {
+		t.Error("a row without the tracker axis is read as the tracker")
+	}
+}
+
+func TestSourcesThirdPartyTrackerRowRunsItsCommandAndTemplate(t *testing.T) {
+	routed(t)
+	third := backendrows.Row{Name: "fixture", CredentialEnv: "FIXTURE_TOKEN", Axes: []string{"tracker"}}
+	unset(t, "FIXTURE_TOKEN")
+
+	r := &runner{out: map[string]string{"mint": "from-cmd"}}
+	res := Resolution{Tracker: "fixture", Run: r.run, Lookup: lookupOf(map[string]string{"FIXTURE_TOKEN_CMD": "mint"})}
+	got, err := res.Sources([]backendrows.Row{third})
+	if err != nil || got.Rows["fixture"].Secret.Value() != "from-cmd" || len(got.Commands) != 1 {
+		t.Fatalf("_CMD: got %v, %v", got.Rows, err)
+	}
+
+	r = &runner{out: map[string]string{"vault get fixture-token": "templated"}}
+	res = Resolution{Tracker: "fixture", Template: "vault get {name}", Run: r.run, Lookup: lookupOf(nil)}
+	if got, err = res.Sources([]backendrows.Row{third}); err != nil || got.Rows["fixture"].Secret.Value() != "templated" {
+		t.Fatalf("template: got %v, %v", got.Rows, err)
+	}
+
+	if _, err = (Resolution{Tracker: "fixture", Lookup: lookupOf(nil)}).Sources([]backendrows.Row{third}); !errors.Is(err, ErrUnset) {
+		t.Fatalf("unset credential: err = %v, want ErrUnset", err)
+	}
+
+	r = &runner{}
+	res = Resolution{Tracker: "jira", Run: r.run, Lookup: lookupOf(map[string]string{"FIXTURE_TOKEN_CMD": "mint"})}
+	if _, err = res.Sources([]backendrows.Row{third}); err != nil || len(r.calls) != 0 {
+		t.Fatalf("unselected row: err = %v, ran %v; want nothing run", err, r.calls)
+	}
+}

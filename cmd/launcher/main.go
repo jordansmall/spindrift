@@ -539,11 +539,12 @@ func researchVerdictLabels(c config) forge.VerdictLabels {
 
 // newIssueTracker returns the IssueTracker adapter selected by ISSUE_TRACKER
 // (default "github"), carrying c.dispatchKind's label and verdict families
-// (ADR 0022). An unregistered name or constructor-less Strategy is unreachable
-// post-validate and panics; a constructor error (a Connector that will
-// not load) is the caller's.
+// (ADR 0022); a registered tracker Connector row resolves to the generic
+// Connector backend. An unregistered name or constructor-less Strategy is
+// unreachable post-validate and panics; a constructor error (a Connector that
+// will not load) is the caller's.
 func newIssueTracker(c config) (forge.IssueTracker, error) {
-	s, ok := backendkit.ByName(c.IssueTracker)
+	s, ok := backendkit.Resolve(c.IssueTracker, launcherBackendRows)
 	if !ok || s.NewIssueTracker == nil {
 		panic(fmt.Sprintf("newIssueTracker: ISSUE_TRACKER=%q is not a registered tracker (validate should have rejected it)", c.IssueTracker))
 	}

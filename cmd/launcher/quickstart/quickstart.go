@@ -492,8 +492,8 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 	// Code Forge defers its finish-line checks to `spindrift doctor`, as does
 	// the token probe of any chosen row whose tracker side is the Connector.
 	deferChecks := !connectors.HasSandbox() &&
-		(backendkit.TrackerReadsThroughConnector(trackerChoice.name) ||
-			backendkit.ForgeReadsThroughConnector(forgeChoice.name))
+		(trackerChoice.row.ConnectorRouted ||
+			forgeChoice.row.ConnectorRouted)
 	tokens := map[string]string{}
 	for _, c := range a.chosen() {
 		row, knobs := c.row, c.knobs
@@ -511,7 +511,7 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 				PromptMasked: promptMasked,
 				AmbientToken: env.GHAuthToken,
 				Probe: func(token string) error {
-					if deferChecks && backendkit.TrackerReadsThroughConnector(row.Name) {
+					if deferChecks && row.ConnectorRouted {
 						return connectorsandbox.ErrNoConnectorSandbox
 					}
 					// A Connector row authorizes from the process environment,

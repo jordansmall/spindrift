@@ -1,0 +1,111 @@
+package backendkit
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"spindrift.dev/launcher/internal/backend"
+	"spindrift.dev/launcher/internal/backend/backendrows"
+	"spindrift.dev/launcher/internal/connectorprotocol"
+	"spindrift.dev/launcher/internal/connectorruntime"
+	"spindrift.dev/launcher/internal/connectortracker"
+	"spindrift.dev/launcher/internal/forge"
+)
+
+// ErrTrackerAxisUncovered is a Connector whose handshake does not cover the
+// tracker axis its row declares.
+var ErrTrackerAxisUncovered = errors.New("Connector does not cover the tracker axis its row declares")
+
+// trackerAxisCapabilities is the least a Connector must advertise to serve the
+// tracker axis: reads, and the transition and label writes core's lifecycle
+// claims and settles through. Everything else a tracker offers is optional and
+// reaches core as a capability the tracker either has or lacks.
+var trackerAxisCapabilities = []string{
+	connectorprotocol.CapTracker, connectortracker.CapTransition, connectortracker.CapEditLabels,
+}
+
+// Resolve is the Strategy for a backend name: the registered first-party one
+// when there is one, so a first-party name always selects the first-party
+// Connector, else the generic Connector backend of the row of that name that
+// declares axes. ok is false when neither exists.
+func Resolve(name string, rows backendrows.Set) (Strategy, bool) {
+	if s, ok := ByName(name); ok {
+		return s, true
+	}
+	if row, ok := rows.Lookup(name); ok && len(row.Axes) > 0 {
+		return Connector(row), true
+	}
+	return Strategy{}, false
+}
+
+// Connector is the one generic backend serving every document row that
+// declares axes, not one per name. It has a tracker only when the row declares
+// the tracker axis. Credentials are never captured here: the runtime reads the
+// row's variable at each request.
+func Connector(row backendrows.Row) Strategy {
+	if !declaresTrackerAxis(row) {
+		return Strategy{Descriptor: backend.Descriptor{Name: row.Name, DisplayName: row.DisplayName}, ConnectorRouted: true}
+	}
+	return Strategy{
+		Descriptor:      backend.ThirdPartyTracker(row.Name, row.DisplayName),
+		ConnectorRouted: true,
+		NewIssueTracker: func(sh Shared, _ Lookup) (forge.IssueTracker, error) { return newConnectorTracker(row, sh) },
+	}
+}
+
+// connectorOptions is the transport and address check the generic backend's
+// loads use; zero in production. Tests swap it through ConnectorOptionsForTest.
+var connectorOptions backendrows.Options
+
+// ConnectorOptionsForTest swaps the loading options of the generic Connector
+// backend (a test backend listens on a loopback address, which the default
+// check refuses) and returns the func that restores them.
+func ConnectorOptionsForTest(o backendrows.Options) (restore func()) {
+	old := connectorOptions
+	connectorOptions = o
+	return func() { connectorOptions = old }
+}
+
+func newConnectorTracker(row backendrows.Row, sh Shared) (forge.IssueTracker, error) {
+	row.Routes = connectortracker.Routes(row.Routes, sh.RepoSlug)
+	it, err := sh.Connectors.Tracker(row, connectorruntime.TrackerSpec{
+		SessionSpec: connectorruntime.SessionSpec{
+			Target:   connectortracker.Target{API: connectorAPI(row), Repo: sh.RepoSlug},
+			Requires: trackerAxisCapabilities,
+			Options:  connectorOptions,
+		},
+		Lifecycle: connectortracker.Lifecycle{Labels: sh.Labels, VerdictLabels: sh.VerdictLabels, Route: sh.Route},
+	})
+	if errors.Is(err, connectorruntime.ErrMissingCapabilities) {
+		return nil, fmt.Errorf("%w: backend %q: %w", ErrTrackerAxisUncovered, row.Name, err)
+	}
+	return it, err
+}
+
+// connectorAPI is the Target.API a Connector builds its requests on: the row's
+// base URL, else the origin of its first route.
+func connectorAPI(row backendrows.Row) string {
+	if row.BaseURL != "" {
+		return row.BaseURL
+	}
+	if len(row.Routes) > 0 {
+		return "https://" + row.Routes[0].Host
+	}
+	return ""
+}
+
+// TrackerReadsThroughConnector reports whether the issue tracker of row reads
+// through its Connector: the registered first-party backend of that name,
+// else the row itself when it declares the tracker axis (the choice Resolve
+// makes).
+func TrackerReadsThroughConnector(row backendrows.Row) bool {
+	if s, ok := ByName(row.Name); ok {
+		return s.ConnectorRouted
+	}
+	return declaresTrackerAxis(row)
+}
+
+func declaresTrackerAxis(row backendrows.Row) bool {
+	return slices.Contains(row.Axes, string(connectorprotocol.AxisTracker))
+}
