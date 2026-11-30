@@ -3878,8 +3878,9 @@ template's `<name>ConnectorToken` knob carries that env.
 `displayName` and nothing else about what it is: the rule is that core gives
 every third-party row one fixed, host-mediated descriptor, the same for all of
 them, with its signal derived from the row name as the credential variable is
-(core wires that descriptor in later tickets). The capability facts are core's
-to set, so the data holds none (ADR 0073, issue #7647). Both
+(its Box side is the Box's arm below; evaluation and the
+Launcher do not yet select a third-party name). The capability facts are
+core's to set, so the data holds none (ADR 0073, issue #7647). Both
 fields are required on a third-party row. `mkHarness` fails evaluation naming
 the row on a missing or empty one, on an `axes` that is no list or names an
 axis other than `tracker` and `forge`, and on a `displayName` that is no
@@ -3889,6 +3890,19 @@ not take a first-party name either: `github`, `forgejo` and `jira` always mean
 the first-party Connector. The declared `axes` are part of the accepted
 baseline ([Reviewing a widened grant](#reviewing-a-widened-grant)), so adding
 an axis is a widening the Operator accepts, as adding a Route is.
+
+**The Box's arm.** A name no first-party row owns is third-party; only an
+empty `ISSUE_TRACKER` or `CODE_FORGE` means github. Its signal is the row name
+upper-cased with `-` mapped to `_`. Its fragments come from `fragments/<name>/`
+on each axis. The Box places it from the name and ignores github-shaped
+forwarded axis facts. The arm is host-mediated: the Box holds no client or
+credential for it. Filing and comments go through the host relay, and the
+tracker is unwritable from the Box. Linked-issue reads and searches use only
+the Signal-socket verbs, when the host forwards them. The forge always takes
+the relayed draft-PR step and the outbox-bundle push. No github, forgejo or
+local gate fires, and the PR body takes no bare `Closes #N`. The declared
+`displayName` reaches the Box as `BOX_TRACKER_DISPLAY_NAME` and
+`BOX_FORGE_DISPLAY_NAME`, and names the backend in shared fragments.
 
 **Fragments.** The Connector's own fragment folder, `fragments/<name>/`, is
 accepted on each axis the row declares and refused on any other. Declaring an
