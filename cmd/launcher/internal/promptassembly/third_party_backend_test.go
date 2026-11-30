@@ -178,3 +178,70 @@ func TestAssembleThirdPartyBackendRendersOwnFolder(t *testing.T) {
 		t.Errorf("Prompt = %q, want %q", got, want)
 	}
 }
+
+// A third-party backend's forwarded display name reaches ${FORGE_DISPLAY_NAME}
+// on every row that resolves to its folder, and on a plain row and the base
+// template; the name falls back to the folder name when none is forwarded.
+func TestAssembleThirdPartyBackendDisplayName(t *testing.T) {
+	const zeta = "zeta-forge"
+	for _, tc := range []struct {
+		name                string
+		tracker, forge      string
+		mutate              func(*Env)
+		tracker2, filer, fg string // expected axis, filer and forge rows
+		plain               string
+	}{
+		{
+			name: "same third-party tracker and forge", tracker: thirdPartyName, forge: thirdPartyName,
+			mutate:   func(e *Env) { e.TrackerDisplayName, e.ForgeDisplayName = "Acme Hub", "Acme Hub" },
+			tracker2: "Acme Hub", filer: "Acme Hub", fg: "Acme Hub", plain: "Acme Hub",
+		},
+		{
+			name: "third-party tracker, github forge", tracker: thirdPartyName, forge: "github",
+			mutate:   func(e *Env) { e.TrackerDisplayName = "Acme Hub" },
+			tracker2: "Acme Hub", filer: "Acme Hub", fg: "GitHub", plain: "Acme Hub",
+		},
+		{
+			name: "github tracker, third-party forge", tracker: "github", forge: zeta,
+			mutate:   func(e *Env) { e.ForgeDisplayName = "Zeta Forge" },
+			tracker2: "GitHub", filer: "GitHub", fg: "Zeta Forge", plain: "GitHub",
+		},
+		{
+			name: "split third-party tracker and forge", tracker: thirdPartyName, forge: zeta,
+			mutate:   func(e *Env) { e.TrackerDisplayName, e.ForgeDisplayName = "Acme Hub", "Zeta Forge" },
+			tracker2: "Acme Hub", filer: "Acme Hub", fg: "Zeta Forge", plain: "Acme Hub",
+		},
+		{
+			name: "no forwarded display name falls back to the name", tracker: thirdPartyName, forge: zeta,
+			mutate:   func(e *Env) {},
+			tracker2: thirdPartyName, filer: thirdPartyName, fg: zeta, plain: thirdPartyName,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg, env := syntheticRegistry(t,
+				[]FragmentRow{
+					{Axis: "tracker", Fragment: "a.md", Shared: true, Var: "A", ExtraSubstVars: []string{"FORGE_DISPLAY_NAME"}},
+					{Axis: "filer", Fragment: "b.md", Shared: true, Var: "B", ExtraSubstVars: []string{"FORGE_DISPLAY_NAME"}},
+					{Axis: "forge", Fragment: "c.md", Shared: true, Var: "C", ExtraSubstVars: []string{"FORGE_DISPLAY_NAME"}},
+					{Fragment: "d.md", Var: "D", ExtraSubstVars: []string{"FORGE_DISPLAY_NAME"}},
+				},
+				map[string]string{
+					"issue-prompt.md": "${A}|${B}|${C}|${D}|${FORGE_DISPLAY_NAME}\n",
+					"fragments/a.md":  "${FORGE_DISPLAY_NAME}",
+					"fragments/b.md":  "${FORGE_DISPLAY_NAME}",
+					"fragments/c.md":  "${FORGE_DISPLAY_NAME}",
+					"fragments/d.md":  "${FORGE_DISPLAY_NAME}",
+				})
+			env.IssueTracker, env.CodeForge = tc.tracker, tc.forge
+			tc.mutate(&env)
+			result, err := Assemble(env, reg)
+			if err != nil {
+				t.Fatalf("Assemble: %v", err)
+			}
+			want := strings.Join([]string{tc.tracker2, tc.filer, tc.fg, tc.plain, tc.plain}, "|")
+			if got := strings.TrimSpace(strings.ReplaceAll(result.Prompt, "\n\n", "")); got != want {
+				t.Errorf("Prompt = %q, want %q", got, want)
+			}
+		})
+	}
+}
