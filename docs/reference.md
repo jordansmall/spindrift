@@ -3805,7 +3805,7 @@ semantics). The fields:
 | `module`     | function of pkgs                | the wasm's path; declares a [backend row](#backend-rows-on-a-connector) |
 | `routes`     | list, with `module`             | the Route table, the Connector's whole network authority |
 | `axes`       | list, third-party backend row   | the axes the row serves, a non-empty subset of `tracker` and `forge`; refused on a first-party row |
-| `displayName`| string, third-party backend row | the backend's human-facing name, not yet read by core; refused on a first-party row |
+| `displayName`| string, third-party backend row | the backend's human-facing name, which reaches the Box as `BOX_TRACKER_DISPLAY_NAME`; refused on a first-party row |
 | `credential` | string, with `module`           | a first-party row's token knob; a third-party row names none |
 | `scheme`     | string                          | how the token authorizes: `bearer` (default) or `basic` |
 | `identity`   | string or null                  | the knob for the account name a `basic` scheme sends |
@@ -3878,8 +3878,8 @@ template's `<name>ConnectorToken` knob carries that env.
 `displayName` and nothing else about what it is: the rule is that core gives
 every third-party row one fixed, host-mediated descriptor, the same for all of
 them, with its signal derived from the row name as the credential variable is
-(its Box side is the Box's arm below; evaluation and the
-Launcher do not yet select a third-party name). The capability facts are
+(its Box side is the Box's arm below, and selecting it as
+`ISSUE_TRACKER` is the tracker selection below). The capability facts are
 core's to set, so the data holds none (ADR 0073, issue #7647). Both
 fields are required on a third-party row. `mkHarness` fails evaluation naming
 the row on a missing or empty one, on an `axes` that is no list or names an
@@ -3890,6 +3890,19 @@ not take a first-party name either: `github`, `forgejo` and `jira` always mean
 the first-party Connector. The declared `axes` are part of the accepted
 baseline ([Reviewing a widened grant](#reviewing-a-widened-grant)), so adding
 an axis is a widening the Operator accepts, as adding a Route is.
+
+**Tracker selection.** `ISSUE_TRACKER` may name a registered third-party
+Connector whose row declares the `tracker` axis. Evaluation, `spindrift
+doctor`, preflight and the daemon's demand scan accept the name, and the
+Launcher serves it through one generic backend built from the Connector's
+tracker session. The Connector must advertise the tracker capability plus
+`transition` and `editLabels`, or the load fails with `ErrTrackerAxisUncovered`
+naming the row. The row gets core's fixed descriptor: host-mediated like jira,
+its signal derived on every axis, and no route kinds, so `ISSUE_ROUTE` is
+refused beside it. The Launcher reads the derived `<NAME>_TOKEN` at each
+request, and `doctor` skips the label check. A name no row registers is refused
+with the valid names listed, and a registered row without the `tracker` axis is
+refused by name. `CODE_FORGE` still selects only a first-party forge.
 
 **The Box's arm.** A name no first-party row owns is third-party; only an
 empty `ISSUE_TRACKER` or `CODE_FORGE` means github. Its signal is the row name
@@ -3936,9 +3949,10 @@ Consumer's core and list its `connectorData` output in the flake-level
 `spindrift.connectorData`, as
 [`templates/core-connector/flake.nix`](../templates/core-connector/flake.nix)
 does for github. A name has one definer, so listing the same Connector twice
-fails evaluation. A Connector not named after a core backend cannot yet be
-selected as `ISSUE_TRACKER` or `CODE_FORGE` (a follow-up spec covers it), so
-today it is checked and built but not dispatched against.
+fails evaluation. A Connector not named after a core backend can be selected as
+`ISSUE_TRACKER` once its row declares the `tracker` axis (see Tracker selection
+above). It cannot yet be selected as `CODE_FORGE`, so a forge Connector is
+checked and built but not dispatched against.
 
 For maintainers: the templates are
 [`templates/connector-tracker/`](../templates/connector-tracker/) and
@@ -5172,7 +5186,7 @@ When a vault's naming isn't uniform, fall back to the per-secret
 | `LABEL`                   | `ready-for-agent` (baked) | issues to pick up                     |
 | `ISSUE_NUMBER`            | — (empty = discover)   | dispatch only this one issue, bypassing the `LABEL` query (per-run only; not bakeable) |
 | `ISSUE_ROUTE`             | — (empty = no narrowing; baked via `issues.route`) | narrows this instance to one slice of its tracker: comma-joined `kind=value` pairs, e.g. `label=orders-api`, or the attrset `{ label = "orders-api"; }` in the flake option (ADR 0075). `local`, `github` and `forgejo` declare `label`, and `jira` declares `label` and `component` (Jira filing sets the route's labels and `fields.components`); no other tracker declares a route kind today, and a kind the tracker has not declared fails evaluation. It narrows the work and research queues, the Daemon demand count, and the findings dedup index, and stamps every issue the instance files; reads of one issue by key (blockers included) and the Box's issue search stay unrouted, as does the reconcile scan of open issues for landings (it reads the whole scope; a foreign issue's landing is simply not found in this repo). Selective dispatch (`spindrift dispatch <n>...`) checks each named issue against the route and confirms an off-route one like an unlabeled one: a prompt naming it on a terminal, a refusal without one unless `--yes`. Turning a route on for an existing instance drops earlier findings filed without the route's label or Component out of the dedup index, so one may be refiled once. A routed Daemon runs each queue's routed query once at startup: a tracker rejection halts it (`config-invalid`, naming the route), and success logs how many issues the route matches, zero included, and it warns, without halting, when the tracker reports that the status `complete` maps to (`JIRA_STATUS_MAPPING`) is in the Done category, since closing on a green PR releases cross-route dependents before the PR merges; a resumed self-update rolls back instead of halting, and a route the tracker does not declare is not probed (the Daemon warns the kind has no Demand source and schedules it from child exits). A set route requires `REPO_SLUG` even on a fully local run (an explicitly empty `repoSlug` fails evaluation), and the routed Box is told that repo as the boundary of its change; a spec needing changes outside it halts through the pre-implement gate as `agent-ambiguous-spec`, with a request to split the ticket into per-repo routed tickets linked as blockers |
-| `ISSUE_TRACKER`           | `github` (baked)       | IssueTracker backend: `github`, `local` (private Markdown + YAML frontmatter files — see [Local issue tracker](#local-issue-tracker-issue_trackerlocal)), `jira`, or `forgejo` (see [Issue Tracker backends](#issue-tracker-backends)) |
+| `ISSUE_TRACKER`           | `github` (baked)       | IssueTracker backend: `github`, `local` (private Markdown + YAML frontmatter files — see [Local issue tracker](#local-issue-tracker-issue_trackerlocal)), `jira`, `forgejo` (see [Issue Tracker backends](#issue-tracker-backends)), or the name of a registered third-party tracker Connector (see [Authoring a Connector](#authoring-a-connector)) |
 | `LOCAL_ISSUES_DIR`        | `.spindrift/issues` (baked) | directory scanned for issue files when `ISSUE_TRACKER=local`; git-ignored by default |
 | `BASE_BRANCH`             | `main` (baked)         | branch to cut from and PR into           |
 | `MAX_PARALLEL`            | `3` (baked)            | concurrent containers                    |
