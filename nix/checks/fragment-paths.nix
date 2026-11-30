@@ -221,18 +221,24 @@ let
   ) trackerOwn;
   # The same two through mkHarness, which joins the row's axes onto the
   # Connector's contribution.
-  thirdPartyRow = axes: {
-    module = p: "${fixtures.connectorWasm}/network.wasm";
-    routes = [
-      {
-        method = "GET";
-        host = "api.fixture.test";
-        path = "/repos";
-      }
-    ];
-    inherit axes;
-    displayName = "Acme";
-  };
+  thirdPartyRow =
+    axes:
+    {
+      module = p: "${fixtures.connectorWasm}/network.wasm";
+      routes = [
+        {
+          method = "GET";
+          host = "api.fixture.test";
+          path = "/repos";
+        }
+      ];
+      inherit axes;
+      displayName = "Acme";
+    }
+    # A forge-axis row owes a Git remote (issue #7650).
+    // pkgs.lib.optionalAttrs (builtins.elem "forge" axes) {
+      gitRemote = "https://git.acme.test";
+    };
   thirdPartyHarness =
     axes: frags:
     import ../../lib/mkHarness.nix {

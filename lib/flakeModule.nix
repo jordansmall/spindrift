@@ -179,6 +179,7 @@ let
           or (throw "Connector '${name}': backend base '${b.base}' is not an env-schema knob");
       gitRemoteErr = names.gitRemoteError {
         inherit backends name;
+        inherit (b) axes;
         value = b.gitRemote;
         knobKnown = b.gitRemote != null && config.spindrift.envSchema ? ${b.gitRemote};
       };
@@ -251,15 +252,15 @@ let
   # flagKind, so `kind = "int"` types a knob with no default (issue #4420); bool
   # still infers from the default: every `kind = "bool"` entry carries one, so
   # honouring that kind would change no option type.
-  # ISSUE_TRACKER also takes a registered tracker Connector (issue #7649). The
-  # registered names live in config.spindrift.connectors, which an option type
-  # cannot read without recursing, so it stays a plain string and mkHarness's
-  # choice check (the direct path's too) decides the set.
+  # ISSUE_TRACKER and CODE_FORGE also take a registered Connector (issues #7649,
+  # #7650). The registered names live in config.spindrift.connectors, which an
+  # option type cannot read without recursing, so they stay a plain string and
+  # mkHarness's choice check (the direct path's too) decides the set.
   mkKnobOption =
     key: entry:
     mkOption {
       type =
-        if key == "issueTracker" then
+        if names.knobAxis ? ${key} then
           types.nullOr types.str
         else if entry ? choices then
           types.nullOr (types.enum (entry.choices ++ builtins.attrNames (entry.removedChoices or { })))
