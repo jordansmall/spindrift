@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/backend"
+	"spindrift.dev/launcher/internal/backend/backendrows"
 )
 
 func reset(t *testing.T) {
@@ -114,5 +115,30 @@ func TestRowGatesKeysTheGatedStrategiesByName(t *testing.T) {
 	gates := RowGates()
 	if len(gates) != 1 || gates["gated"] == nil {
 		t.Fatalf("RowGates() = %v, want only the gated strategy's gate", gates)
+	}
+}
+
+func TestResolve(t *testing.T) {
+	reset(t)
+	Register(strategy("alpha"))
+	thirdParty := backendrows.Row{Name: "fixture", DisplayName: "Fixture", Axes: []string{"tracker"}}
+	rows := backendrows.NewSet(
+		thirdParty,
+		backendrows.Row{Name: "alpha", Axes: []string{"tracker"}},
+		backendrows.Row{Name: "forge-only", Axes: []string{"forge"}},
+		backendrows.Row{Name: "no-axes"},
+	)
+
+	if s, ok := Resolve("alpha", rows); !ok || s.ValidAsTracker || s.NewIssueTracker != nil {
+		t.Errorf("Resolve(alpha) = %+v, %v; want the registered Strategy even with a same-named row", s.Descriptor, ok)
+	}
+	s, ok := Resolve("fixture", rows)
+	if !ok || s.NewIssueTracker == nil || !s.ValidAsTracker || s.DisplayName != "Fixture" || !s.ConnectorOnly {
+		t.Errorf("Resolve(fixture) = %+v, %v; want the generic tracker Connector Strategy", s.Descriptor, ok)
+	}
+	for _, name := range []string{"forge-only", "no-axes", "absent"} {
+		if s, ok := Resolve(name, rows); ok && s.NewIssueTracker != nil {
+			t.Errorf("Resolve(%q) built a tracker Strategy, want none: no tracker axis declared", name)
+		}
 	}
 }

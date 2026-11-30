@@ -24,6 +24,7 @@ import (
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/rowcredential"
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 const (
@@ -351,5 +352,41 @@ func TestRuntimeWithoutDriverRowsOffersNoDrivers(t *testing.T) {
 	defer rt.Close()
 	if rt.Drivers().HasNative("claude") {
 		t.Error("a runtime given no rows offers a native Driver")
+	}
+}
+
+// A third-party tracker row, which no backend is registered under, is read
+// through production credential sourcing: its `_CMD` runs, and an unset
+// credential is refused when the program requires one.
+func TestThirdPartyTrackerRowCredentialIsSourced(t *testing.T) {
+	t.Cleanup(backendkit.ReplaceRegistryForTest(nil))
+	rows, err := backendrows.Decode([]byte(testutil.ThirdPartyTrackerRowJSON("thirdparty", credEnv)), func(string) string { return "" }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := func(m map[string]string) connectorsetup.Input {
+		return connectorsetup.Input{Rows: rows, Tracker: "thirdparty", Setting: func(env string) string { return m[env] }}
+	}
+
+	if _, err := connectorsetup.New(in(nil), connectorsetup.Options{RequireCredential: true, Sandbox: connectorsandboxtest.InProcess()}); !errors.Is(err, rowcredential.ErrUnset) {
+		t.Fatalf("err = %v, want ErrUnset", err)
+	}
+
+	var ran []string
+	rt, err := connectorsetup.New(in(map[string]string{credEnv + "_CMD": "mint"}), connectorsetup.Options{
+		RequireCredential: true,
+		Sandbox:           connectorsandboxtest.InProcess(),
+		Run:               func(cmd string) (string, error) { ran = append(ran, cmd); return "tok", nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+	if !slices.Equal(ran, []string{"mint"}) {
+		t.Errorf("ran %v, want the row's _CMD", ran)
+	}
+	row, _ := rt.Row("thirdparty")
+	if !rt.CredentialSet(row) {
+		t.Error("the third-party row's credential reads as unset")
 	}
 }

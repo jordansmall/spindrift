@@ -75,6 +75,13 @@ type Row struct {
 	// by a third-party row and never by a first-party one. Doctor diffs them
 	// against the accepted baseline: an axis the baseline lacks is a widening.
 	Axes []string `json:"axes,omitempty"`
+	// DisplayName is a third-party row's human-facing name, which core cannot
+	// derive from the module; a first-party row has none (its name is core's fact).
+	DisplayName string `json:"displayName,omitempty"`
+	// BaseURL is BaseEnv's resolved site URL, without a trailing "/"; Decode
+	// sets it and a document never carries it. Empty for a row naming no
+	// BaseEnv.
+	BaseURL string `json:"-"`
 }
 
 // Grant is the accepted non-Route parts of a Row's grant, named as the Row names
@@ -320,6 +327,7 @@ func resolveBase(row Row, lookup func(string) string) (_ Row, unusable, _ error)
 		u, prefix, unusable = &url.URL{Scheme: "https", Host: unsetHost}, "", err
 	}
 	host := u.Host
+	row.BaseURL = strings.TrimSuffix(u.String(), "/")
 	apply := func(routes []connectorhost.Route) ([]connectorhost.Route, error) {
 		out := slices.Clone(routes)
 		for i := range out {

@@ -277,18 +277,10 @@ func ReplaceRegistryForTest(ss []Strategy) (restore func()) {
 
 // ForgeReadsThroughConnector reports whether the Code Forge of the backend row
 // named name is built from its Connector (the adapter's ConnectorRouted). The
-// launcher gates credential resolution on it. It takes the row's name, not a
-// backendrows.Row, so backendkit stays out of the Connector sandbox's import
-// closure.
+// launcher gates credential resolution on it. It takes a name, not a row:
+// CODE_FORGE has no third-party row, so a forge only ever resolves by name.
 func ForgeReadsThroughConnector(name string) bool {
 	// An unknown name yields the zero Strategy: not routed.
-	strat, _ := ByName(name)
-	return strat.ConnectorRouted
-}
-
-// TrackerReadsThroughConnector reports whether the issue tracker of the
-// backend row named name reads through its Connector.
-func TrackerReadsThroughConnector(name string) bool {
 	strat, _ := ByName(name)
 	return strat.ConnectorRouted
 }

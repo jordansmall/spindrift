@@ -60,7 +60,7 @@ func (r Resolution) refreshFile(env string) string {
 // ISSUE_TRACKER backend and that backend reads through its Connector.
 func Reads(row backendrows.Row, forge, tracker string) bool {
 	return (row.Name == forge && backendkit.ForgeReadsThroughConnector(row.Name)) ||
-		(row.Name == tracker && backendkit.TrackerReadsThroughConnector(row.Name))
+		(row.Name == tracker && backendkit.TrackerReadsThroughConnector(row))
 }
 
 func (r Resolution) lookup(env string) string {
