@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -22,7 +23,7 @@ import (
 //
 // A NestedConfigs row also gets its committed subdirectory configs, one per
 // directory, written at their real subpaths. A nested symlink is skipped
-// outright, as Extract's walk ignores one below the root.
+// outright, as the working-tree path never reads one below the root.
 //
 // An in-tree symlink resolves to its target, as in a checkout. These skip like
 // a missing file: a directory at the config path (Extract hard-errors on it in
@@ -30,10 +31,17 @@ import (
 // absolute or out-of-tree symlink (a snapshot must never read the host file it
 // names), and a dangling link.
 func MaterializeRef(repoDir, ref string, rows []ecosystem.Strategy) (dir string, cleanup func(), err error) {
+	dir, _, cleanup, err = materialize(repoDir, ref, rows)
+	return dir, cleanup, err
+}
+
+// materialize is MaterializeRef that also returns the nested config paths it
+// wrote, since the snapshot dir is no git work tree to list them from.
+func materialize(repoDir, ref string, rows []ecosystem.Strategy) (dir string, nested []string, cleanup func(), err error) {
 	noop := func() {}
 
 	if err := ResolveRef(repoDir, ref); err != nil {
-		return "", noop, err
+		return "", nil, noop, err
 	}
 
 	// Walking the same Strategies Extract walks keeps the file sets in step.
@@ -51,13 +59,10 @@ func MaterializeRef(repoDir, ref string, rows []ecosystem.Strategy) (dir string,
 		}
 	}
 	var tree []string
-	for _, row := range rows {
-		if row.NestedConfigs {
-			var terr error
-			if tree, terr = listTreeFiles(repoDir, ref); terr != nil {
-				return "", noop, terr
-			}
-			break
+	if slices.ContainsFunc(rows, func(r ecosystem.Strategy) bool { return r.NestedConfigs }) {
+		var terr error
+		if tree, terr = listTreeFiles(repoDir, ref); terr != nil {
+			return "", nil, noop, terr
 		}
 	}
 	for i, row := range rows {
@@ -73,16 +78,16 @@ func MaterializeRef(repoDir, ref string, rows []ecosystem.Strategy) (dir string,
 	cmd.Stdin = &stdin
 	out, cerr := cmd.Output()
 	if cerr != nil {
-		return "", noop, fmt.Errorf("read config files at ref %q in repo %q: %w", ref, repoDir, cerr)
+		return "", nil, noop, fmt.Errorf("read config files at ref %q in repo %q: %w", ref, repoDir, cerr)
 	}
 	blobs, perr := parseCatFileBatch(out, len(cands))
 	if perr != nil {
-		return "", noop, fmt.Errorf("read config files at ref %q in repo %q: %w", ref, repoDir, perr)
+		return "", nil, noop, fmt.Errorf("read config files at ref %q in repo %q: %w", ref, repoDir, perr)
 	}
 
 	tmp, err := os.MkdirTemp("", "registrydiscover-gitref-")
 	if err != nil {
-		return "", noop, fmt.Errorf("create snapshot dir for ref %q in repo %q: %w", ref, repoDir, err)
+		return "", nil, noop, fmt.Errorf("create snapshot dir for ref %q in repo %q: %w", ref, repoDir, err)
 	}
 	cleanup = func() { os.RemoveAll(tmp) }
 
@@ -94,21 +99,23 @@ func MaterializeRef(repoDir, ref string, rows []ecosystem.Strategy) (dir string,
 		if blobs[i] == nil || (!c.nested && done[c.row]) {
 			continue
 		}
-		if !c.nested {
+		if c.nested {
+			nested = append(nested, c.path)
+		} else {
 			done[c.row] = true
 		}
 		dest := filepath.Join(tmp, c.path)
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			cleanup()
-			return "", noop, fmt.Errorf("materialize snapshot dir for %q: %w", c.path, err)
+			return "", nil, noop, fmt.Errorf("materialize snapshot dir for %q: %w", c.path, err)
 		}
 		if err := os.WriteFile(dest, blobs[i], 0o644); err != nil {
 			cleanup()
-			return "", noop, fmt.Errorf("materialize snapshot file %q: %w", c.path, err)
+			return "", nil, noop, fmt.Errorf("materialize snapshot file %q: %w", c.path, err)
 		}
 	}
 
-	return tmp, cleanup, nil
+	return tmp, nested, cleanup, nil
 }
 
 // listTreeFiles returns the repo-relative path of every regular committed file
@@ -131,6 +138,10 @@ func listTreeFiles(repoDir, ref string) ([]string, error) {
 		}
 		// A newline would split the cat-file stdin line, desyncing its replies.
 		if strings.Contains(path, "\n") {
+			continue
+		}
+		// A crafted tree can list "../x", which cat-file would die on.
+		if slices.ContainsFunc(strings.Split(path, "/"), func(c string) bool { return c == ".." || c == "." }) {
 			continue
 		}
 		paths = append(paths, path)
@@ -194,10 +205,21 @@ func ResolveRef(repoDir, ref string) error {
 // rather than a checkout on disk, so the result reflects what ref has committed
 // and nothing an uncommitted or divergent working tree might contribute.
 func UncoveredHostsFromGitRef(repoDir, ref string, covered []string, rows []ecosystem.Strategy) ([]string, error) {
-	dir, cleanup, err := MaterializeRef(repoDir, ref, rows)
-	defer cleanup()
+	declared, _, err := ExtractFromGitRef(repoDir, ref, rows)
 	if err != nil {
 		return nil, err
 	}
-	return UncoveredHosts(dir, covered, rows)
+	return uncoveredHosts(declared, covered), nil
+}
+
+// ExtractFromGitRef is Extract for a ref: it materializes the committed
+// configs and reads them with the nested paths the snapshot wrote, since a
+// snapshot dir is no work tree for Extract to ask git about.
+func ExtractFromGitRef(repoDir, ref string, rows []ecosystem.Strategy) ([]ecosystem.Declaration, []ecosystem.Note, error) {
+	dir, nested, cleanup, err := materialize(repoDir, ref, rows)
+	defer cleanup()
+	if err != nil {
+		return nil, nil, err
+	}
+	return extract(dir, rows, nested)
 }

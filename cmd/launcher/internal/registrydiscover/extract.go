@@ -6,10 +6,11 @@ package registrydiscover
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
+	"spindrift.dev/launcher/internal/bindregistry"
 	"spindrift.dev/launcher/internal/ecosystem"
 )
 
@@ -18,7 +19,27 @@ import (
 // rather than mutate a global. Order is deterministic: Strategy order, then
 // root file before nested ones (sorted by path), then declaration order within
 // a file (cargo's TOML map has no source order, so its parser sorts by name).
+//
+// Nested configs come from the git index, never a filesystem walk, so an
+// untracked, ignored, or submodule file cannot widen what discovery reads: the
+// same set the in-tree binding binds. Outside a work tree only the root is read.
+// A nested symlink is never read (the index drops mode 120000), unlike the
+// root probe, which follows an in-tree symlink: a nested link could name a
+// file outside the checkout.
 func Extract(repoDir string, rows []ecosystem.Strategy) ([]ecosystem.Declaration, []ecosystem.Note, error) {
+	var tracked []string
+	if slices.ContainsFunc(rows, func(r ecosystem.Strategy) bool { return r.NestedConfigs }) {
+		var err error
+		if tracked, err = bindregistry.TrackedRegularFiles(repoDir); err != nil {
+			return nil, nil, fmt.Errorf("registrydiscover: %w", err)
+		}
+	}
+	return extract(repoDir, rows, tracked)
+}
+
+// extract is Extract over an explicit nested candidate list, which a ref
+// snapshot supplies itself because its directory is not a git work tree.
+func extract(repoDir string, rows []ecosystem.Strategy, nestedCandidates []string) ([]ecosystem.Declaration, []ecosystem.Note, error) {
 	var declared []ecosystem.Declaration
 	var notes []ecosystem.Note
 
@@ -42,12 +63,12 @@ func Extract(repoDir string, rows []ecosystem.Strategy) ([]ecosystem.Declaration
 			files = append(files, path)
 			break
 		}
-		if row.NestedConfigs {
-			nested, err := nestedConfigs(repoDir, row)
-			if err != nil {
-				return nil, nil, err
+		for _, path := range row.NestedConfigPaths(nestedCandidates) {
+			// Tracked but deleted, or swapped for a symlink or directory, in the
+			// working tree: nothing to read there, and not worth failing over.
+			if info, err := os.Lstat(filepath.Join(repoDir, path)); err == nil && info.Mode().IsRegular() {
+				files = append(files, path)
 			}
-			files = append(files, nested...)
 		}
 
 		for _, path := range files {
@@ -93,36 +114,4 @@ func extractFile(repoDir, path string, row ecosystem.Strategy) ([]ecosystem.Decl
 		return nil, &ecosystem.Note{ConfigPath: path, Ecosystem: row.Name, Skipped: namedAny, Public: public}, nil
 	}
 	return routed, nil, nil
-}
-
-// nestedConfigs lists row's subdirectory configs under repoDir. Only regular
-// files count: a symlink, in-tree or not, could name a file outside the
-// checkout, and the root probe's follow-symlinks read is not extended below it.
-// .git holds objects and hooks, never a committed config.
-func nestedConfigs(repoDir string, row ecosystem.Strategy) ([]string, error) {
-	var candidates []string
-	err := filepath.WalkDir(repoDir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if d.Name() == ".git" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		rel, err := filepath.Rel(repoDir, p)
-		if err != nil {
-			return err
-		}
-		candidates = append(candidates, filepath.ToSlash(rel))
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("registrydiscover: walking %s: %w", repoDir, err)
-	}
-	return row.NestedConfigPaths(candidates), nil
 }

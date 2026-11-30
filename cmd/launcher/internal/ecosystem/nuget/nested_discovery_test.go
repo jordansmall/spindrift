@@ -13,9 +13,11 @@ import (
 // Issue #7682: a solution in a subdirectory with its nuget.config beside it,
 // nothing at the repo root, still declares its registry.
 func TestNestedConfig_ExtractReadsSolutionConfig(t *testing.T) {
-	dir := t.TempDir()
+	dir := emptyRepo(t)
 	writeFile(t, dir, "src/Acme.Widgets/Acme.Widgets.sln", "")
+	// Discovery reads git-tracked files only; tracking needs no commit.
 	writeFile(t, dir, solutionConfig, nestedNuGetConfig)
+	gitIn(t, dir, "add", solutionConfig)
 
 	decls, notes, err := registrydiscover.Extract(dir, []ecosystem.Strategy{nuget.Strategy})
 	if err != nil {
