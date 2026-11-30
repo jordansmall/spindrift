@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/butler"
@@ -99,7 +100,7 @@ func issueRoute(c config) forge.Route {
 // An unregistered tracker is left to the ISSUE_TRACKER checks, so only the
 // route's syntax is checked then.
 func validateIssueRoute(c config) error {
-	s, ok := backendkit.ByName(c.IssueTracker)
+	s, ok := trackerStrategy(c.IssueTracker)
 	if !ok {
 		_, err := forge.ParseIssueRoute(c.IssueRoute)
 		return err
@@ -147,8 +148,24 @@ func strategyNames(keep func(backendkit.Strategy) bool) []string {
 	return names
 }
 
+// trackerStrategy is the Strategy ISSUE_TRACKER names: a registered backend,
+// else the generic Connector backend of a document row declaring the tracker
+// axis. Every host-side tracker lookup goes through it, so a third-party
+// tracker is resolved in one place rather than per call site.
+func trackerStrategy(name string) (backendkit.Strategy, bool) {
+	return backendkit.Resolve(name, launcherBackendRows)
+}
+
+// validTrackerNames is the registered trackers, then the document's tracker
+// rows no registered backend owns.
 func validTrackerNames() []string {
-	return strategyNames(func(s backendkit.Strategy) bool { return s.ValidAsTracker })
+	names := strategyNames(func(s backendkit.Strategy) bool { return s.ValidAsTracker })
+	for _, row := range launcherBackendRows.All() {
+		if s, ok := trackerStrategy(row.Name); ok && s.ValidAsTracker && !slices.Contains(names, row.Name) {
+			names = append(names, row.Name)
+		}
+	}
+	return names
 }
 
 func validCodeForgeNames() []string {
@@ -172,7 +189,7 @@ func (e *unregisteredBackendError) Error() string { return e.msg }
 // and newCodeForge panic on such a name, so a caller that builds them before
 // validate() runs must check here first.
 func checkBackendsRegistered(c config) error {
-	if s, ok := backendkit.ByName(c.IssueTracker); !ok || !s.ValidAsTracker {
+	if s, ok := trackerStrategy(c.IssueTracker); !ok || !s.ValidAsTracker {
 		return &unregisteredBackendError{launcherchecks.NotValidError("ISSUE_TRACKER", c.IssueTracker, validTrackerNames()).Error()}
 	}
 	if s, ok := backendkit.ByName(c.CodeForge); !ok || !s.ValidAsCodeForge {

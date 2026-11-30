@@ -325,7 +325,7 @@ func resolveCapabilitySignals(codeForge, issueTracker string) capabilitySignals 
 		}
 	}
 	codeForgeRow, _ := backendkit.ByName(codeForge)
-	trackerRow, _ := backendkit.ByName(issueTracker)
+	trackerRow, _ := trackerStrategy(issueTracker)
 	hostMediatedRemote := codeForgeRow.HostMediatedRemote
 	inBoxUnreachableTracker := trackerRow.InBoxUnreachableTracker
 	return capabilitySignals{
@@ -557,7 +557,7 @@ func newIssueTracker(c config) (forge.IssueTracker, error) {
 // hook but resolved none is a misconfiguration: the warning reports it, and the
 // unset BOX_SIGNAL_ISSUE_READ makes the prompt withhold the verb.
 func issueReader(c config, it forge.IssueTracker, warn io.Writer) signalsocket.IssueReader {
-	s, ok := backendkit.ByName(c.IssueTracker)
+	s, ok := trackerStrategy(c.IssueTracker)
 	if !ok {
 		return nil
 	}
@@ -587,7 +587,7 @@ func issueSearcher(reader signalsocket.IssueReader, caps forge.Capabilities, war
 // issueScope names where the tracker's issues live for the discovery lines:
 // the tracker's own scope when its Strategy has one, else the repo slug.
 func issueScope(c config) string {
-	if s, ok := backendkit.ByName(c.IssueTracker); ok {
+	if s, ok := trackerStrategy(c.IssueTracker); ok {
 		return s.IssueScopeText(backendShared(c), c.knobLookup)
 	}
 	return c.RepoSlug
@@ -1001,7 +1001,7 @@ func checkReadOnlyCapabilityGate(c config) error {
 	if !forgeRow.RelayCapable {
 		return newLaunchGateConfigError("BOX_FORGE_AND_ISSUE_ACCESS=read-only: the selected CODE_FORGE=%q does not implement bundle-relay for the Box's finished branch hand-off", c.CodeForge)
 	}
-	trackerRow, ok := backendkit.ByName(c.IssueTracker)
+	trackerRow, ok := trackerStrategy(c.IssueTracker)
 	if !ok {
 		return newLaunchGateConfigError("BOX_FORGE_AND_ISSUE_ACCESS=read-only: ISSUE_TRACKER=%q is not a registered backend", c.IssueTracker)
 	}
@@ -1607,7 +1607,8 @@ func runContinuousDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, 
 	// Resolved fresh rather than threaded in (issue #2946): unlike run's
 	// lc.capabilities, this argument list carries no aggregate context.
 	forgeDesc, _ := backend.ByName(c.CodeForge)
-	trackerDesc, _ := backend.ByName(c.IssueTracker)
+	tracker, _ := trackerStrategy(c.IssueTracker)
+	trackerDesc := tracker.Descriptor
 	caps := forge.ResolveCapabilities(cf, it, forgeDesc, trackerDesc)
 	art, err := c.artifact()
 	if err != nil {

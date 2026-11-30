@@ -745,3 +745,16 @@ func TestBuildBoxEnvForwardsIssueSignals(t *testing.T) {
 		})
 	}
 }
+
+// A third-party tracker's declared displayName reaches the Box; a first-party
+// tracker's does not, so its Box env is unchanged.
+func TestBuildBoxEnvForwardsThirdPartyTrackerDisplayName(t *testing.T) {
+	env := mustBuildBoxEnv(t, Config{TrackerDescriptor: backend.ThirdPartyTracker("fixture", "Fixture")}, "3", "T", 0, "", "")
+	if got := env["BOX_TRACKER_DISPLAY_NAME"]; got != "Fixture" {
+		t.Errorf("BOX_TRACKER_DISPLAY_NAME: got %q, want %q", got, "Fixture")
+	}
+	env = mustBuildBoxEnv(t, Config{TrackerDescriptor: backend.GitHub}, "3", "T", 0, "", "")
+	if _, ok := env["BOX_TRACKER_DISPLAY_NAME"]; ok {
+		t.Error("BOX_TRACKER_DISPLAY_NAME should be absent for a first-party tracker")
+	}
+}

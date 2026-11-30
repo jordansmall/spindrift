@@ -350,6 +350,13 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 	if trackerInBoxUnreachable {
 		env["BOX_IN_BOX_UNREACHABLE_TRACKER"] = "1"
 	}
+	// A first-party tracker's display name is baked into the prompt; only a
+	// third-party one (no registry row) needs the Box told.
+	if d := cfg.TrackerDescriptor; d.DisplayName != "" {
+		if _, firstParty := backend.ByName(d.Name); !firstParty {
+			env["BOX_TRACKER_DISPLAY_NAME"] = d.DisplayName
+		}
+	}
 	// TrackerAxisWrite is legitimately empty for a local (read-only) tracker,
 	// so its guard leaves BOX_TRACKER_AXIS_WRITE absent there (issue #2533).
 	if cfg.TrackerAxisRead != "" {

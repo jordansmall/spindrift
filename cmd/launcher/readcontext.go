@@ -47,7 +47,8 @@ func newReadContext(connectors *connectorruntime.Runtime, kind *dispatchkind.Des
 	// CODE_FORGE and ISSUE_TRACKER select their backend.Descriptor rows
 	// independently (ADR 0013).
 	forgeDesc, _ := backend.ByName(c.CodeForge)
-	trackerDesc, _ := backend.ByName(c.IssueTracker)
+	tracker, _ := trackerStrategy(c.IssueTracker)
+	trackerDesc := tracker.Descriptor
 	caps := forge.ResolveCapabilities(cf, it, forgeDesc, trackerDesc)
 
 	return readContext{

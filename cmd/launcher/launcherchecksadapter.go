@@ -88,7 +88,7 @@ func launcherCheckDeps(c config) launcherchecks.Deps {
 			}
 		},
 		Backend: func(name string) (launcherchecks.Backend, bool) {
-			row, ok := backendkit.ByName(name)
+			row, ok := backendkit.Resolve(name, launcherBackendRows)
 			if !ok {
 				return launcherchecks.Backend{}, false
 			}
