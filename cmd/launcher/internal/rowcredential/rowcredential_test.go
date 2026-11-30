@@ -283,7 +283,8 @@ func TestSourcedRefresh(t *testing.T) {
 }
 
 // A third-party row no backend is registered under is read when ISSUE_TRACKER
-// names it and the row declares the tracker axis, and only then.
+// names it and the row declares the tracker axis, or CODE_FORGE names it and
+// the row declares the forge axis, and only then.
 func TestReadsThirdPartyTrackerRow(t *testing.T) {
 	routed(t)
 	third := backendrows.Row{Name: "fixture", CredentialEnv: env, Axes: []string{"tracker"}}
@@ -294,11 +295,14 @@ func TestReadsThirdPartyTrackerRow(t *testing.T) {
 		t.Error("a third-party row no setting selects is read")
 	}
 	if Reads(third, "fixture", "jira") {
-		t.Error("a third-party row selected as CODE_FORGE is read; forge selection stays first-party")
+		t.Error("a row without the forge axis is read as the forge")
 	}
 	forgeOnly := backendrows.Row{Name: "fixture", CredentialEnv: env, Axes: []string{"forge"}}
 	if Reads(forgeOnly, "github", "fixture") {
 		t.Error("a row without the tracker axis is read as the tracker")
+	}
+	if !Reads(forgeOnly, "fixture", "jira") {
+		t.Error("a third-party forge row selected as CODE_FORGE is not read")
 	}
 }
 

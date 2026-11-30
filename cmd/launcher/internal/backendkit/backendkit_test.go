@@ -160,3 +160,41 @@ func TestTrackerNames(t *testing.T) {
 		t.Errorf("TrackerNames = %v, want %v: registered trackers, then unregistered tracker rows", got, want)
 	}
 }
+
+// A row declaring the forge axis resolves to a generic Code Forge Strategy with
+// the host-mediated facets a third-party forge can derive; one declaring both
+// axes gets both halves; a tracker-only row gets no forge.
+func TestConnectorForgeAxis(t *testing.T) {
+	forgeOnly := Connector(backendrows.Row{Name: "fixture", DisplayName: "Fixture", Axes: []string{"forge"}})
+	if !forgeOnly.ValidAsCodeForge || !forgeOnly.RelayCapable || !forgeOnly.ConnectorOnly || forgeOnly.ValidAsTracker {
+		t.Errorf("forge-only descriptor = %+v, want the third-party forge one", forgeOnly.Descriptor)
+	}
+	if forgeOnly.NewCodeForge == nil || forgeOnly.LandedBanner == nil || forgeOnly.NewIssueTracker != nil || !forgeOnly.ConnectorRouted {
+		t.Errorf("forge-only Strategy facets wrong: forge=%v banner=%v tracker=%v", forgeOnly.NewCodeForge != nil, forgeOnly.LandedBanner != nil, forgeOnly.NewIssueTracker != nil)
+	}
+	both := Connector(backendrows.Row{Name: "fixture", Axes: []string{"tracker", "forge"}})
+	if !both.ValidAsTracker || !both.ValidAsCodeForge || both.NewIssueTracker == nil || both.NewCodeForge == nil {
+		t.Errorf("both-axes Strategy = %+v, want both halves", both.Descriptor)
+	}
+	trackerOnly := Connector(backendrows.Row{Name: "fixture", Axes: []string{"tracker"}})
+	if trackerOnly.ValidAsCodeForge || trackerOnly.NewCodeForge != nil || trackerOnly.LandedBanner != nil {
+		t.Errorf("tracker-only Strategy has a forge half: %+v", trackerOnly.Descriptor)
+	}
+	if got := forgeOnly.LandedBanner(Shared{RepoSlug: "o/r"}); got != "branches pushed and PRs opened on o/r" {
+		t.Errorf("LandedBanner = %q", got)
+	}
+}
+
+func TestForgeReadsThroughConnector(t *testing.T) {
+	reset(t)
+	Register(strategy("alpha"))
+	if ForgeReadsThroughConnector(backendrows.Row{Name: "alpha", Axes: []string{"forge"}}) {
+		t.Error("a registered unrouted backend reads through its Connector")
+	}
+	if !ForgeReadsThroughConnector(backendrows.Row{Name: "fixture", Axes: []string{"forge"}}) {
+		t.Error("a third-party forge row does not read through its Connector")
+	}
+	if ForgeReadsThroughConnector(backendrows.Row{Name: "fixture", Axes: []string{"tracker"}}) {
+		t.Error("a tracker-only row reads as a forge")
+	}
+}

@@ -48,7 +48,7 @@ func githubSides(c config) []githubSide {
 // call: the row lives in c.connectors, the config's own runtime.
 func githubApplies(c config) bool {
 	row, ok := c.connectors.Row(backend.GitHub.Name)
-	readsThroughConnector := ok && backendkit.ForgeReadsThroughConnector(row.Name)
+	readsThroughConnector := ok && backendkit.ForgeReadsThroughConnector(row)
 	return readsThroughConnector && len(githubSides(c)) > 0
 }
 

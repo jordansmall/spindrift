@@ -59,7 +59,7 @@ func (r Resolution) refreshFile(env string) string {
 // Reads reports whether this run reads through row: it is the CODE_FORGE or
 // ISSUE_TRACKER backend and that backend reads through its Connector.
 func Reads(row backendrows.Row, forge, tracker string) bool {
-	return (row.Name == forge && backendkit.ForgeReadsThroughConnector(row.Name)) ||
+	return (row.Name == forge && backendkit.ForgeReadsThroughConnector(row)) ||
 		(row.Name == tracker && backendkit.TrackerReadsThroughConnector(row))
 }
 
