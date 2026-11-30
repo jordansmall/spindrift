@@ -101,6 +101,17 @@ func signalFolder(signal string) string {
 	return strings.ToLower(signal)
 }
 
+// backendFolder is the fragments/ folder of the backend `name` whose axis
+// signal is `signal`. A third-party backend (a non-empty name no first-party
+// row owns) keeps its fragments in a folder named for the row (ADR 0073), not
+// its upper-cased signal, so folder and signal are derived apart.
+func backendFolder(name, signal string) string {
+	if _, ok := backend.ByName(name); !ok && name != "" {
+		return name
+	}
+	return signalFolder(signal)
+}
+
 // forgeSignal is Env's pre-resolved CODE_FORGE backend suffix, re-derived from
 // CodeForge for a host launcher older than #2533 that never sets ForgeBackend
 // (git and local ride the "GH" arm).
