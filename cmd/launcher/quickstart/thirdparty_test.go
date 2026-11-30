@@ -225,3 +225,104 @@ func TestAbsoluteFlakeRef(t *testing.T) {
 		}
 	}
 }
+
+// bothAxesFixtureJSON is the fixture Connector declaring both axes, its Git
+// remote a literal origin.
+func bothAxesFixtureJSON() string {
+	s := strings.Replace(fixtureConnectorJSON, `"axes": ["tracker"]`, `"axes": ["tracker", "forge"]`, 1)
+	return strings.Replace(s, `"gitRemote": null`, `"gitRemote": "https://git.fixture.test"`, 1)
+}
+
+// quickstartWithConnector drives the wizard over a runtime with no Connector
+// sandbox, reading data as the -connector flake's connectorData.
+func quickstartWithConnector(t *testing.T, env fakeEnvironment, data string, lines ...string) (dir, transcript string, err error) {
+	t.Helper()
+	t.Setenv("FIXTURE_TOKEN", "") // restore what the finish line exports
+	env.connectorData = []byte(data)
+	dir = t.TempDir()
+	rt := connectorruntime.New(bakedRows, nil, nil)
+	t.Cleanup(func() { _ = rt.Close() })
+	var out strings.Builder
+	stdin := strings.NewReader(strings.Join(lines, "\n") + "\n")
+	err = runQuickstart(rt, dir, env, &fakeCommandRunner{}, fakeForgeBuilder(passingForge()), &out, stdin, true, false, "github:o/fixture")
+	return dir, out.String(), err
+}
+
+func fixtureEnv() fakeEnvironment {
+	return fakeEnvironment{
+		env:      map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "claude-oauth-faketoken"},
+		runtimes: map[string]bool{"podman": true},
+	}
+}
+
+// A Connector is offered only on the axes it declares.
+func TestRunQuickstart_ThirdPartyConnector_OfferedOnlyOnItsAxes(t *testing.T) {
+	_, transcript, err := quickstartWithConnector(t, fixtureEnv(), fixtureConnectorJSON,
+		"", "github", "owner/repo", "", "Ada Lovelace", "ada@example.com", "fixture-faketoken", "gh-faketoken")
+	if err != nil {
+		t.Fatalf("runQuickstart: %v\n%s", err, transcript)
+	}
+	var trackerPrompt, forgePrompt string
+	for _, line := range strings.Split(transcript, "\n") {
+		switch {
+		case strings.Contains(line, "Issue tracker ("):
+			trackerPrompt = line
+		case strings.Contains(line, "Code forge ("):
+			forgePrompt = line
+		}
+	}
+	if !strings.Contains(trackerPrompt, "/fixture)") || !strings.Contains(trackerPrompt, "[fixture]") {
+		t.Errorf("tracker prompt does not offer fixture as the default: %q", trackerPrompt)
+	}
+	if strings.Contains(forgePrompt, "fixture") {
+		t.Errorf("a tracker-only Connector is offered as a Code forge: %q", forgePrompt)
+	}
+}
+
+// A Connector on both axes renders its flake input, its connectorData and its
+// credential and knobs into harness.env.
+func TestRunQuickstart_ThirdPartyConnector_BothAxesScaffold(t *testing.T) {
+	dir, transcript, err := quickstartWithConnector(t, fixtureEnv(), bothAxesFixtureJSON(),
+		"", "", "owner/repo", "", "Ada Lovelace", "ada@example.com", "fixture-faketoken")
+	if err != nil {
+		t.Fatalf("runQuickstart: %v\n%s", err, transcript)
+	}
+	flake := readScaffold(t, dir, "flake.nix")
+	for _, want := range []string{
+		"    fixture = {\n      url = \"github:o/fixture\";\n      inputs.core.follows = \"spindrift\";\n    };\n",
+		"spindrift.connectorData = [ inputs.fixture.connectorData ];",
+		`issues.tracker = "fixture";`,
+		`forge.backend = "fixture";`,
+	} {
+		if !strings.Contains(flake, want) {
+			t.Errorf("flake.nix missing %q:\n%s", want, flake)
+		}
+	}
+	env := readScaffold(t, dir, "harness.env")
+	for _, want := range []string{
+		"# Fixture backend (fixture)\n",
+		"FIXTURE_TOKEN=fixture-faketoken\n",
+		"# FIXTURE_GREETING=hello\n",
+	} {
+		if !strings.Contains(env, want) {
+			t.Errorf("harness.env missing %q:\n%s", want, env)
+		}
+	}
+	if strings.Count(env, "FIXTURE_TOKEN=") != 1 {
+		t.Errorf("credential written more than once:\n%s", env)
+	}
+}
+
+// An ambient credential is reused rather than prompted for.
+func TestRunQuickstart_ThirdPartyConnector_ReusesAmbientCredential(t *testing.T) {
+	e := fixtureEnv()
+	e.env["FIXTURE_TOKEN"] = "ambient-fixture"
+	dir, transcript, err := quickstartWithConnector(t, e, bothAxesFixtureJSON(),
+		"", "", "owner/repo", "", "Ada Lovelace", "ada@example.com")
+	if err != nil {
+		t.Fatalf("runQuickstart: %v\n%s", err, transcript)
+	}
+	if !strings.Contains(readScaffold(t, dir, "harness.env"), "FIXTURE_TOKEN=ambient-fixture\n") {
+		t.Errorf("ambient credential not written")
+	}
+}

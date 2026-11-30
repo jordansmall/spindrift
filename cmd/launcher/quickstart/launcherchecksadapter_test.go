@@ -20,8 +20,8 @@ func validAnswers() answers {
 		runtime:      "podman",
 		gitUserName:  "Ada Lovelace",
 		gitUserEmail: "ada@example.com",
-		tracker:      backendChoice{name: "github"},
-		forge:        backendChoice{name: "github"},
+		tracker:      firstPartyChoice("github", nil),
+		forge:        firstPartyChoice("github", nil),
 		tokens:       map[string]string{"github": "ghp_faketoken"},
 		drivers:      driver.NewSet(),
 		credentials:  []credential{{env: "CLAUDE_CODE_OAUTH_TOKEN", value: "claude-oauth-faketoken"}},
@@ -167,8 +167,8 @@ func TestQuickstartCheckConfig_CredentialsMirrorHarnessEnv(t *testing.T) {
 	} {
 		t.Run(tc.issueTracker+"/"+tc.codeForge, func(t *testing.T) {
 			a := validAnswers()
-			a.tracker.name = tc.issueTracker
-			a.forge.name = tc.codeForge
+			a.tracker = firstPartyChoice(tc.issueTracker, nil)
+			a.forge = firstPartyChoice(tc.codeForge, nil)
 			a.tokens = tc.tokens
 
 			c := quickstartCheckConfig(a)
@@ -214,8 +214,8 @@ func TestHarnessEnvTokenEnvVar_MatchesRenderedFile(t *testing.T) {
 // harnessEnvFor renders harness.env for one backend on both axes.
 func harnessEnvFor(name, token string, creds []credential) string {
 	return renderHarnessEnv(answers{
-		tracker:     backendChoice{name: name},
-		forge:       backendChoice{name: name},
+		tracker:     firstPartyChoice(name, nil),
+		forge:       firstPartyChoice(name, nil),
 		tokens:      map[string]string{name: token},
 		credentials: creds,
 	})
@@ -275,7 +275,7 @@ func TestQuickstartCheckDeps_BlankSlugFailsOnlyRepoSlugRow(t *testing.T) {
 // test can blank one at a time.
 func forgejoAnswers() answers {
 	a := validAnswers()
-	a.tracker = backendChoice{name: "forgejo", knobs: map[string]string{"FORGEJO_BASE_URL": "https://codeberg.org"}}
+	a.tracker = firstPartyChoice("forgejo", map[string]string{"FORGEJO_BASE_URL": "https://codeberg.org"})
 	a.forge = a.tracker
 	a.tokens = map[string]string{"forgejo": "forgejo-faketoken"}
 	return a
@@ -301,7 +301,7 @@ func TestQuickstartCheckDeps_ForgejoBindsValidator(t *testing.T) {
 		wantErr string
 	}{
 		{name: "blank base URL", mutate: func(a *answers) {
-			a.tracker = backendChoice{name: "forgejo", knobs: map[string]string{"FORGEJO_BASE_URL": ""}}
+			a.tracker = firstPartyChoice("forgejo", map[string]string{"FORGEJO_BASE_URL": ""})
 			a.forge = a.tracker
 		}, wantErr: "--forgejo-base-url"},
 	} {
