@@ -11,7 +11,7 @@
 // Connector asks for it. It owns, for every backend, the
 // load, the reload of a Connector that died, the cooldown after repeated load
 // failures, the failure note (unless the backend notes its own), and the
-// one-time check of the capabilities the backend requires.
+// check, on every call, of the capabilities that call's backend requires.
 package connectorruntime
 
 import (
@@ -266,12 +266,12 @@ func (r *Runtime) Close() error {
 }
 
 // SessionSpec names a (row, Target) session and how it loads. Its loading
-// fields (Requires, Record, Options) are those of the call that first opened
-// the session, whichever axis made it.
+// fields Record and Options are those of the call that first opened the
+// session, whichever axis made it; Requires is checked on every call.
 type SessionSpec struct {
 	Target connectortracker.Target
-	// Requires are the capabilities the backend requires; a Connector missing
-	// one is refused at load.
+	// Requires are the capabilities the backend requires; a call whose
+	// Connector lacks one is refused.
 	Requires []string
 	// Record names the connectorrecord files the failure note goes to; empty
 	// means the row's name.
@@ -301,9 +301,8 @@ func (r *Runtime) Tracker(row backendrows.Row, spec TrackerSpec) (forge.IssueTra
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.live()
+	c, err := s.liveCovering(spec.Requires)
 	if err != nil {
-		s.note("load the Connector", err)
 		return nil, err
 	}
 	it, err := connectortracker.NewCalling(c, s.call, spec.Lifecycle, spec.Target, spec.Clock)
@@ -341,9 +340,8 @@ func (r *Runtime) CodeForge(row backendrows.Row, spec ForgeSpec) (forge.CodeForg
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.live()
+	c, err := s.liveCovering(spec.Requires)
 	if err != nil {
-		s.note("load the Connector", err)
 		return nil, err
 	}
 	// Dialect is tracker-only: the forge axis keys on API and Repo.
@@ -369,9 +367,8 @@ func (r *Runtime) ForgeReader(row backendrows.Row, spec SessionSpec, webHost str
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.live()
+	c, err := s.liveCovering(spec.Requires)
 	if err != nil {
-		s.note("load the Connector", err)
 		return nil, err
 	}
 	target := connectorforge.Target{API: spec.Target.API, Repo: spec.Target.Repo}
@@ -393,9 +390,8 @@ func (r *Runtime) Connector(row backendrows.Row, spec SessionSpec) (*connectorho
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.live()
+	c, err := s.liveCovering(spec.Requires)
 	if err != nil {
-		s.note("load the Connector", err)
 		return nil, err
 	}
 	return c, nil
@@ -464,6 +460,30 @@ func (s *session) live() (*connectorhost.Connector, error) {
 	return c, nil
 }
 
+// liveCovering is live, refusing a Connector that lacks one of requires. A load
+// failure is noted as a load, a refusal under the capability check. A refused
+// Connector stays open: the call that opened the session may still need it.
+func (s *session) liveCovering(requires []string) (*connectorhost.Connector, error) {
+	c, err := s.live()
+	if err != nil {
+		s.note("load the Connector", err)
+		return nil, err
+	}
+	if err := s.covers(c, requires); err != nil {
+		s.note("check the Connector capabilities", err)
+		return nil, err
+	}
+	return c, nil
+}
+
+// covers is nil when c advertises every capability in requires.
+func (s *session) covers(c *connectorhost.Connector, requires []string) error {
+	if absent := missing(requires, c.Capabilities); len(absent) > 0 {
+		return fmt.Errorf("%s %w: %s", s.record, ErrMissingCapabilities, strings.Join(absent, ", "))
+	}
+	return nil
+}
+
 // sandboxFor is where the named row loads: its own sandbox when the loader
 // starts them, else the loader itself; ErrNoConnectorSandbox when the runtime
 // has none.
@@ -499,9 +519,9 @@ func (s *session) load() (*connectorhost.Connector, error) {
 	if err != nil {
 		return nil, err
 	}
-	if absent := missing(s.requires, c.Capabilities); len(absent) > 0 {
+	if err := s.covers(c, s.requires); err != nil {
 		_ = c.Close(context.Background())
-		return nil, fmt.Errorf("%s %w: %s", s.record, ErrMissingCapabilities, strings.Join(absent, ", "))
+		return nil, err
 	}
 	return c, nil
 }

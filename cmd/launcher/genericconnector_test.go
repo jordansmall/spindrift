@@ -73,16 +73,25 @@ func newFixtureTrackerBackend(t *testing.T) *fixtureTrackerBackend {
 // "fixture" over module and returns the config selecting it, with a Connector
 // runtime that reads the row's derived credential FIXTURE_TOKEN at use.
 func useThirdPartyTrackerRow(t *testing.T, module string, b *fixtureTrackerBackend) config {
+	return useFixtureRowAxes(t, module, b, "tracker")
+}
+
+// useFixtureRowAxes is useThirdPartyTrackerRow with the row declaring axes; a
+// "forge" axis also gives the row a GitRemote.
+func useFixtureRowAxes(t *testing.T, module string, b *fixtureTrackerBackend, axes ...string) config {
 	t.Helper()
 	host := strings.TrimPrefix(b.URL, "https://")
 	row := backendrows.Row{
-		Name: "fixture", DisplayName: "Fixture", Module: module, Axes: []string{"tracker"},
+		Name: "fixture", DisplayName: "Fixture", Module: module, Axes: axes,
 		CredentialEnv: "FIXTURE_TOKEN",
 		Routes: []connectorhost.Route{
 			{Method: http.MethodGet, Host: host, Path: "/repos/{repo}"},
 			{Method: http.MethodPost, Host: host, Path: "/repos/{repo}"},
 			{Method: http.MethodDelete, Host: host, Path: "/repos/{repo}"},
 		},
+	}
+	if slices.Contains(axes, "forge") {
+		row.GitRemote = "https://git.example"
 	}
 	restoreLauncherInput(t)
 	launcherBackendRows = backendrows.NewSet(row)
@@ -142,6 +151,24 @@ func TestNewIssueTracker_ThirdPartyRowMissingCapabilityFailsAtLoad(t *testing.T)
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %q, want it to name %s", err, want)
 		}
+	}
+}
+
+// A row declaring both axes over a module covering only the tracker axis
+// serves the tracker, but the forge build still fails at load, though the
+// tracker already opened the row's shared session.
+func TestNewCodeForge_BothAxesRowMissingForgeCapabilityFailsAfterTracker(t *testing.T) {
+	b := newFixtureTrackerBackend(t)
+	c := useFixtureRowAxes(t, fixtureModule(t, "tracker-writes.wasm"), b, "tracker", "forge")
+	c.CodeForge = c.IssueTracker
+	t.Setenv("FIXTURE_TOKEN", "tok")
+
+	if _, err := newIssueTracker(c); err != nil {
+		t.Fatalf("newIssueTracker: %v", err)
+	}
+	_, err := newCodeForge(c, local.SanitizedParent{}, nil)
+	if !errors.Is(err, backendkit.ErrForgeAxisUncovered) || !errors.Is(err, connectorruntime.ErrMissingCapabilities) {
+		t.Fatalf("newCodeForge err = %v, want ErrForgeAxisUncovered wrapping ErrMissingCapabilities", err)
 	}
 }
 
