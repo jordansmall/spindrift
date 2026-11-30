@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/backend"
+	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/daemon"
@@ -73,12 +74,14 @@ func buildDemandSources(connectors *connectorruntime.Runtime, doc *inputdoc.Docu
 // buildTrackerSources is the DemandTrackerProbe half of buildDemandSources.
 func buildTrackerSources(connectors *connectorruntime.Runtime, doc *inputdoc.Document, probed []*dispatchkind.Descriptor) (demandSources, missingSources) {
 	name := issueTrackerName(doc)
-	strat, ok := backendkit.ByName(name)
+	rows := backendrows.NewSet(connectors.Rows()...)
+	strat, ok := backendkit.Resolve(name, rows)
+	valid := strings.Join(backendkit.TrackerNames(rows), ", ")
 	if !ok {
-		return nil, allMissing(probed, fmt.Sprintf("unknown ISSUE_TRACKER %q (valid: %s)", name, strings.Join(trackerNames(), ", ")))
+		return nil, allMissing(probed, fmt.Sprintf("unknown ISSUE_TRACKER %q (valid: %s)", name, valid))
 	}
 	if strat.NewIssueTracker == nil {
-		return nil, allMissing(probed, fmt.Sprintf("%q is not a valid ISSUE_TRACKER (valid: %s)", name, strings.Join(trackerNames(), ", ")))
+		return nil, allMissing(probed, fmt.Sprintf("%q is not a valid ISSUE_TRACKER (valid: %s)", name, valid))
 	}
 	lookup := childLookup(doc)
 	// The branch prefix is left blank: it only names agent branches, which
@@ -142,18 +145,6 @@ func buildTrackerSources(connectors *connectorruntime.Runtime, doc *inputdoc.Doc
 		sources[daemon.KindOf(d)] = counter
 	}
 	return sources, missing
-}
-
-// trackerNames lists the registered backends that build an Issue Tracker, in
-// registry order.
-func trackerNames() []string {
-	var names []string
-	for _, s := range backendkit.Strategies() {
-		if s.NewIssueTracker != nil {
-			names = append(names, s.Name)
-		}
-	}
-	return names
 }
 
 // childEnvValue is the daemon's backendkit.Lookup body, resolving key as a

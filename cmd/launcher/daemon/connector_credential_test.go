@@ -22,6 +22,8 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/forge/github"
 	"spindrift.dev/launcher/internal/inputdoc"
+	"spindrift.dev/launcher/internal/rowcredential"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 // ghTokenEnv is the github row's one credential: core's own GH_TOKEN.
@@ -638,5 +640,32 @@ func TestConnectorRuntime_RefreshFileRotatesGitCredential(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A third-party tracker row, which no backend is registered under, is read
+// when ISSUE_TRACKER names it: its `_CMD` fills the credential and an unset one
+// is refused.
+func TestConnectorRuntime_ThirdPartyTrackerRowCredentialIsRead(t *testing.T) {
+	clearKnobEnvT(t)
+	const env = "FIXTURE_TOKEN"
+	useRows(t, []byte(testutil.ThirdPartyTrackerRowJSON("fixture", env)), func(string) string { return "" })
+	doc := demandDocT(map[string]string{"ISSUE_TRACKER": "fixture"})
+
+	t.Setenv(env, "")
+	t.Setenv(env+"_CMD", "")
+	if _, err := connectorRuntimeT(t, doc, workKinds); !errors.Is(err, rowcredential.ErrUnset) {
+		t.Fatalf("unset credential: err = %v, want ErrUnset", err)
+	}
+
+	t.Setenv(env+"_CMD", "fetch-token")
+	var ran string
+	stubSecretCmd(t, func(cmd string) (string, error) { ran = cmd; return "tok-1\n", nil })
+	rt, err := connectorRuntimeT(t, doc, workKinds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tokenOf(rt, "fixture"); ran != "fetch-token" || got != "tok-1" {
+		t.Errorf("ran %q, credential %q; want fetch-token and tok-1", ran, got)
 	}
 }

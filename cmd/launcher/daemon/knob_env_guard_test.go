@@ -26,6 +26,9 @@ var knobEnvGuardAllowlist = map[string]string{
 	"warnStrippedChildEnv": "os.Getenv",
 	"childEnvValue":        "os.Getenv",
 	"backendRowSetting":    ".Lookup",
+	// backendkit.Resolve names a backend, not a knob; the guard matches on the
+	// method name alone.
+	"buildTrackerSources": ".Resolve",
 }
 
 // knobEnvGuardMethods are the inputdoc.Document knob readers matched on any

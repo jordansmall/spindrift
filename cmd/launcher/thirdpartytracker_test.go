@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
 	"spindrift.dev/launcher/internal/backend/backendrows"
+	"spindrift.dev/launcher/internal/connectorruntime"
+	"spindrift.dev/launcher/internal/forge"
 )
 
 func withRows(t *testing.T, rows ...backendrows.Row) {
@@ -73,5 +76,36 @@ func TestCheckReadOnlyCapabilityGate_AcceptsThirdPartyTracker(t *testing.T) {
 	c.IssueTracker = "fixture"
 	if err := checkReadOnlyCapabilityGate(c); err != nil {
 		t.Errorf("checkReadOnlyCapabilityGate() = %v, want nil", err)
+	}
+}
+
+// doctor takes a third-party tracker name: the config check passes, the label
+// section is skipped (the generic backend has no label registry), and an auth
+// failure names the row's credential variable since the Descriptor has none.
+func TestDoctorReport_ThirdPartyTracker(t *testing.T) {
+	withRows(t, backendrows.Row{Name: "fixture", Module: "m", Axes: []string{"tracker"}, CredentialEnv: "FIXTURE_TOKEN"})
+	c := minimalValidConfig()
+	c.IssueTracker = "fixture"
+	c.connectors = connectorruntime.New(launcherBackendRows, nil, nil)
+	t.Cleanup(func() { _ = c.connectors.Close() })
+
+	f := forge.NewFake()
+	f.ProbeRepo = "owner/repo"
+	var stdout, stderr bytes.Buffer
+	if got := doctorReport(doctorReadContext(c, f), &stdout, &stderr, strings.NewReader(""), doctorOptions{verbose: true}); got != 0 {
+		t.Fatalf("doctorReport = %d, want 0; stderr: %q", got, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "label check skipped: ISSUE_TRACKER=fixture") {
+		t.Errorf("report = %q, want the label check skipped for a tracker with no label registry", stdout.String())
+	}
+
+	f.ProbeErr = forge.ErrAuthFailure
+	stdout.Reset()
+	stderr.Reset()
+	if got := doctorReport(doctorReadContext(c, f), &stdout, &stderr, strings.NewReader(""), doctorOptions{verbose: true}); got != 3 {
+		t.Fatalf("doctorReport = %d, want 3 (connectivity); stderr: %q", got, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "FIXTURE_TOKEN") {
+		t.Errorf("stderr = %q, want it to name the row's credential variable", stderr.String())
 	}
 }
