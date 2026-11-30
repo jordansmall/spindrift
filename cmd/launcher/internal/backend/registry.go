@@ -266,3 +266,32 @@ func ThirdPartyTracker(name, displayName string) Descriptor {
 		TrackerAxisRead: s, TrackerAxisWrite: s, TrackerAxisFiler: s,
 	}
 }
+
+// ThirdPartyForge is the one descriptor core gives a Code Forge Connector no
+// first-party row owns, the Go mirror of lib/connector-names.nix's
+// thirdPartyForgeRow: relay-capable like forgejo, so a read-only Box's finished
+// branch hands off through the host, and its signal the derived one.
+func ThirdPartyForge(name, displayName string) Descriptor {
+	s := ThirdPartySignal(name)
+	return Descriptor{
+		Name: name, DisplayName: displayName,
+		ValidAsCodeForge: true, ConnectorOnly: true, RelayCapable: true, OutboxRelayCapable: true,
+		ForgeBackend: s,
+	}
+}
+
+// ThirdParty is the descriptor of a third-party row declaring the tracker axis,
+// the forge axis, or both, as Nix's `thirdPartyTrackerRow // thirdPartyForgeRow`:
+// the shared keys (name, connectorOnly) agree, so the merge is a union.
+func ThirdParty(name, displayName string, tracker, forge bool) Descriptor {
+	d := Descriptor{Name: name, DisplayName: displayName, ConnectorOnly: true}
+	if tracker {
+		d = ThirdPartyTracker(name, displayName)
+	}
+	if forge {
+		f := ThirdPartyForge(name, displayName)
+		d.ValidAsCodeForge, d.RelayCapable, d.OutboxRelayCapable, d.ForgeBackend =
+			f.ValidAsCodeForge, f.RelayCapable, f.OutboxRelayCapable, f.ForgeBackend
+	}
+	return d
+}
