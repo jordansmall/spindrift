@@ -38,6 +38,14 @@ var forgeAxisCapabilities = []string{
 	connectorprotocol.CapForgePrs, connectorprotocol.CapForgeDraftPRs,
 }
 
+// RelaysOutbox reports whether the Code Forge named resolves to a forge that
+// relays the Box's outbox bundle; the one predicate behind the recover kind's
+// enablement, shared by the daemon's gateKinds and doctor.
+func RelaysOutbox(name string, rows backendrows.Set) bool {
+	s, _ := Resolve(name, rows)
+	return s.OutboxRelayCapable
+}
+
 // Resolve is the Strategy for a backend name: the registered first-party one
 // when there is one, so a first-party name always selects the first-party
 // Connector, else the generic Connector backend of the row of that name that
@@ -137,14 +145,23 @@ func connectorAPI(row backendrows.Row) string {
 // registered trackers in registry order, then the rows' tracker names no
 // registered backend owns. It is the one "valid ISSUE_TRACKER" list.
 func TrackerNames(rows backendrows.Set) []string {
+	return validNames(rows, func(s Strategy) bool { return s.ValidAsTracker })
+}
+
+// ForgeNames is TrackerNames' twin: the one "valid CODE_FORGE" list.
+func ForgeNames(rows backendrows.Set) []string {
+	return validNames(rows, func(s Strategy) bool { return s.ValidAsCodeForge })
+}
+
+func validNames(rows backendrows.Set, valid func(Strategy) bool) []string {
 	var names []string
 	for _, s := range Strategies() {
-		if s.ValidAsTracker {
+		if valid(s) {
 			names = append(names, s.Name)
 		}
 	}
 	for _, row := range rows.All() {
-		if s, ok := Resolve(row.Name, rows); ok && s.ValidAsTracker && !slices.Contains(names, row.Name) {
+		if s, ok := Resolve(row.Name, rows); ok && valid(s) && !slices.Contains(names, row.Name) {
 			names = append(names, row.Name)
 		}
 	}

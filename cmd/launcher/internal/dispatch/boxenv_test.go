@@ -758,3 +758,20 @@ func TestBuildBoxEnvForwardsThirdPartyTrackerDisplayName(t *testing.T) {
 		t.Error("BOX_TRACKER_DISPLAY_NAME should be absent for a first-party tracker")
 	}
 }
+
+// A third-party forge's descriptor tells the Box it relays a PR hand-off and
+// carries the derived backend signal, and mounts the outbox bundle.
+func TestBuildBoxEnvThirdPartyForge(t *testing.T) {
+	d := backend.ThirdPartyForge("fixture", "Fixture")
+	cfg := Config{ForgeDescriptor: d, ForgeBackend: d.ForgeBackend}
+	env := mustBuildBoxEnv(t, cfg, "3", "T", 0, "", "")
+	if got := env["BOX_FORGE_BACKEND"]; got == "" || got != backend.ThirdPartySignal("fixture") {
+		t.Errorf("BOX_FORGE_BACKEND = %q, want the derived signal %q", got, backend.ThirdPartySignal("fixture"))
+	}
+	if env["BOX_OUTBOX_RELAY_CAPABLE"] != "1" {
+		t.Error("BOX_OUTBOX_RELAY_CAPABLE should be set for a third-party forge")
+	}
+	if !needsOutbox(cfg) {
+		t.Error("needsOutbox = false, want true: a third-party forge's Box hands its bundle to the host")
+	}
+}

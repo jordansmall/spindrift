@@ -126,6 +126,15 @@ func TestClosesRef(t *testing.T) {
 	}
 }
 
+// A third-party Connector's forge may not parse `Closes #N`, and the Box's
+// PR_BODY_CLOSES gate cannot see its row, so host and Box agree on false.
+func TestClosesRefThirdPartyIsFalse(t *testing.T) {
+	acme := ThirdParty("acme", "Acme", true, true)
+	if ClosesRef(acme, acme) {
+		t.Error("ClosesRef(third-party forge, same third-party tracker) = true, want false")
+	}
+}
+
 // TestDescriptorFieldsMatchNixRows pins the hand-written Descriptor struct to
 // the field table lib/renderers.nix renders registry_gen.go from, so a field
 // added on only one side fails here instead of silently never being set.
@@ -233,19 +242,6 @@ func TestSlugIssueRefTrackerIsLocalOnly(t *testing.T) {
 		want := d.Name == "local"
 		if d.SlugIssueRefTracker != want {
 			t.Errorf("%s.SlugIssueRefTracker = %v, want %v", d.Name, d.SlugIssueRefTracker, want)
-		}
-	}
-}
-
-// TestRelaysOutbox pins the one predicate for "a Box's outbox bundle gets
-// relayed into a PR" (issue #4656): an OutboxRelayCapable CODE_FORGE.
-func TestRelaysOutbox(t *testing.T) {
-	for codeForge, want := range map[string]bool{
-		"github": true, "forgejo": true,
-		"local": false, "git": false, "nope": false, "": false,
-	} {
-		if got := RelaysOutbox(codeForge); got != want {
-			t.Errorf("RelaysOutbox(%q) = %v, want %v", codeForge, got, want)
 		}
 	}
 }

@@ -65,8 +65,13 @@ func (r *boxRun) codeForge() string {
 }
 
 // forgeDescriptor is codeForge's registry row. An unregistered name gets a zero
-// Descriptor, so every in-box capability reads false.
+// Descriptor, so every in-box capability reads false. The host's forwarded relay
+// fact, when set, marks the forge relay-capable whatever its name; it exists for
+// a third-party forge because the Box holds no backend rows.
 func (r *boxRun) forgeDescriptor() backend.Descriptor {
 	desc, _ := backend.ByName(r.codeForge())
+	if r.env.OutboxRelayCapable {
+		desc.OutboxRelayCapable, desc.RelayCapable = true, true
+	}
 	return desc
 }

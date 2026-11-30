@@ -11455,7 +11455,7 @@ explicitly with an empty `BUTLER_CHORES` fails startup instead of running a
 kind that could only ever report no work (`daemon: butler selected but no
 chores enabled (BUTLER_CHORES is empty)`). The same holds for `recover`: it
 is on only when `CODE_FORGE` is `github` or `forgejo` (one predicate,
-`backend.RelaysOutbox`, since only then does a Box leave a pull-request
+`OutboxRelayCapable`, since only then does a Box leave a pull-request
 bundle in the outbox), never on `CODE_FORGE=local` (ADR 0039). The bare default includes
 it where enabled and silently drops it elsewhere; naming `recover` where it is
 disabled fails startup (`daemon: recover selected but CODE_FORGE=<x>: no

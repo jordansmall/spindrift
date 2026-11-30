@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 
-	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/connectorruntime"
@@ -218,13 +217,13 @@ func runDoctor(it forge.IssueTracker, cf forge.CodeForge, c config, rep *doctor.
 	}, rep, bufio.NewScanner(stdin), interactive, extraChecks); err != nil {
 		return err
 	}
-	// Kinds are picked by the same Enablement row and backend.RelaysOutbox
+	// Kinds are picked by the same Enablement row and backendkit.RelaysOutbox
 	// predicate the daemon's gateKinds uses, so doctor cannot disagree with
 	// it. Off is a normal configuration, hence Success rather than a finding.
 	for _, d := range dispatchkind.All {
 		switch d.Enablement {
 		case dispatchkind.EnabledByOutboxRelay:
-			if backend.RelaysOutbox(c.CodeForge) {
+			if backendkit.RelaysOutbox(c.CodeForge, launcherBackendRows) {
 				rep.Success("%s kind: on — CODE_FORGE=%s relays the Box's outbox bundle", d.Name, c.CodeForge)
 			} else {
 				rep.Success("%s kind: off — CODE_FORGE=%s is not a pull-request forge; run `spindrift %s <n>` by hand", d.Name, c.CodeForge, d.Verb)

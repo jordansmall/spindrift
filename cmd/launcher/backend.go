@@ -162,9 +162,16 @@ func trackerStrategy(name string) (backendkit.Strategy, bool) {
 // validTrackerNames is every name ISSUE_TRACKER accepts.
 func validTrackerNames() []string { return backendkit.TrackerNames(launcherBackendRows) }
 
-func validCodeForgeNames() []string {
-	return strategyNames(func(s backendkit.Strategy) bool { return s.ValidAsCodeForge })
+// forgeStrategy is trackerStrategy's twin for CODE_FORGE: a registered
+// backend, else the generic Connector backend of a row declaring the forge
+// axis. Launch-path callers needing the Strategy go through it; some others
+// still read the first-party row by ByName.
+func forgeStrategy(name string) (backendkit.Strategy, bool) {
+	return backendkit.Resolve(name, launcherBackendRows)
 }
+
+// validCodeForgeNames is every name CODE_FORGE accepts.
+func validCodeForgeNames() []string { return backendkit.ForgeNames(launcherBackendRows) }
 
 // ledgerCapableNames is butlerPreflight's "supported" list.
 func ledgerCapableNames() []string {
@@ -186,7 +193,7 @@ func checkBackendsRegistered(c config) error {
 	if s, ok := trackerStrategy(c.IssueTracker); !ok || !s.ValidAsTracker {
 		return &unregisteredBackendError{launcherchecks.NotValidError("ISSUE_TRACKER", c.IssueTracker, validTrackerNames()).Error()}
 	}
-	if s, ok := backendkit.ByName(c.CodeForge); !ok || !s.ValidAsCodeForge {
+	if s, ok := forgeStrategy(c.CodeForge); !ok || !s.ValidAsCodeForge {
 		return &unregisteredBackendError{launcherchecks.NotValidError("CODE_FORGE", c.CodeForge, validCodeForgeNames()).Error()}
 	}
 	return nil
