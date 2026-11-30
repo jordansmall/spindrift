@@ -12,13 +12,11 @@ import (
 func trackerGates(e Env) map[string]bool {
 	g := map[string]bool{}
 
-	// Only a host launcher predating #2533 leaves itRead empty. Fall back to
-	// e.IssueTracker's own arm, not to github, which would contradict itself
-	// for a local or forgejo tracker.
-	itRead, itWrite := e.TrackerAxisRead, e.TrackerAxisWrite
-	if itRead == "" {
-		itRead, itWrite, _ = issueTrackerAxisFallback(e.IssueTracker)
-	}
+	// A host launcher predating #2533 leaves itRead empty, and a third-party
+	// tracker's forwarded facts are not its own. Either way derive from
+	// e.IssueTracker's own arm, not github, which would contradict itself for a
+	// local or forgejo tracker.
+	itRead, itWrite, _ := trackerSignals(e)
 
 	trackerName := e.IssueTracker
 	if trackerName == "" {
@@ -39,7 +37,9 @@ func trackerGates(e Env) map[string]bool {
 	// axis but no write token reaches it (issue #5263). Local (itWrite empty)
 	// renders neither write-axis gate.
 	row, _ := backend.ByName(trackerName)
-	unwritable := row.InBoxUnwritableTracker
+	// A third-party tracker is host-mediated: the Box holds no client or
+	// credential for it (issue #7648).
+	unwritable := row.InBoxUnwritableTracker || thirdParty(trackerName)
 	// The backend-agnostic form of "the Box can read the tracker": gates a
 	// slot whose shared fragment serves every reachable tracker.
 	g["ISSUE_TRACKER_REACHABLE"] = !row.InBoxUnreachableTracker

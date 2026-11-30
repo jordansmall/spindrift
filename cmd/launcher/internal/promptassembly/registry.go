@@ -106,30 +106,40 @@ func signalFolder(signal string) string {
 // row owns) keeps its fragments in a folder named for the row (ADR 0073), not
 // its upper-cased signal, so folder and signal are derived apart.
 func backendFolder(name, signal string) string {
-	if _, ok := backend.ByName(name); !ok && name != "" {
+	if thirdParty(name) {
 		return name
 	}
 	return signalFolder(signal)
 }
 
+// thirdParty reports whether name is a backend no first-party row owns. Only an
+// empty name means github, so any other unplaced name is third-party and the Box
+// places it from the name alone, ignoring the axis facts the host forwards
+// (github-shaped for an unknown name).
+func thirdParty(name string) bool {
+	_, ok := backend.ByName(name)
+	return name != "" && !ok
+}
+
 // forgeSignal is Env's pre-resolved CODE_FORGE backend suffix, re-derived from
-// CodeForge for a host launcher older than #2533 that never sets ForgeBackend
-// (git and local ride the "GH" arm).
+// CodeForge for a host launcher older than #2533 that never sets ForgeBackend,
+// and for a third-party forge whose forwarded ForgeBackend is not its own (git
+// and local ride the "GH" arm).
 func forgeSignal(e Env) string {
-	if e.ForgeBackend != "" {
+	if e.ForgeBackend != "" && !thirdParty(e.CodeForge) {
 		return e.ForgeBackend
 	}
 	return backend.ForgeBackendSignal(e.CodeForge)
 }
 
-// trackerReadFilerSignals is Env's tracker read and filer axis signals,
-// re-derived from IssueTracker for a host launcher that never sets them.
-func trackerReadFilerSignals(e Env) (read, filer string) {
-	read, filer = e.TrackerAxisRead, e.TrackerAxisFiler
-	if read == "" {
-		read, _, filer = issueTrackerAxisFallback(e.IssueTracker)
+// trackerSignals is Env's tracker read, write and filer axis signals,
+// re-derived from IssueTracker for a host launcher that never sets them, and
+// for a third-party tracker whose forwarded axes are not its own.
+func trackerSignals(e Env) (read, write, filer string) {
+	if e.TrackerAxisRead == "" || thirdParty(e.IssueTracker) {
+		return issueTrackerAxisFallback(e.IssueTracker)
 	}
-	return read, filer
+	return e.TrackerAxisRead, e.TrackerAxisWrite, e.TrackerAxisFiler
 }
 
 // axisFolder is the fragments/ folder an axis row reads from: the folder of
@@ -141,13 +151,13 @@ func (r FragmentRow) axisFolder(e Env) (string, error) {
 	case "":
 		return "", nil
 	case "tracker", "filer":
-		read, filer := trackerReadFilerSignals(e)
+		read, _, filer := trackerSignals(e)
 		if r.Axis == "filer" {
-			return signalFolder(filer), nil
+			return backendFolder(e.IssueTracker, filer), nil
 		}
-		return signalFolder(read), nil
+		return backendFolder(e.IssueTracker, read), nil
 	case "forge":
-		return signalFolder(forgeSignal(e)), nil
+		return backendFolder(e.CodeForge, forgeSignal(e)), nil
 	default:
 		return "", fmt.Errorf("fragment %s (var %s): unknown axis %q", r.Fragment, r.Var, r.Axis)
 	}
