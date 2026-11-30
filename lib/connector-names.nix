@@ -144,6 +144,95 @@ rec {
     in
     builtins.replaceStrings lower upper name;
 
+  # The refusal of a knob value outside its `choices`. `noTrackerAxisRow` names
+  # a registered backend row selected as ISSUE_TRACKER that does not declare the
+  # tracker axis, else null (issue #7649).
+  choiceViolation =
+    {
+      env,
+      displayValue,
+      choices,
+      noTrackerAxisRow ? null,
+    }:
+    "${env}=${displayValue} (${
+      if noTrackerAxisRow == null then
+        ""
+      else
+        "backendRows.${noTrackerAxisRow} does not declare the tracker axis; "
+    }valid: ${builtins.concatStringsSep ", " choices})";
+
+  # The registered Connector rows ISSUE_TRACKER may name beyond the first-party
+  # rows: those no first-party row owns that declare the tracker axis (issue
+  # #7649). `firstParty` maps each row name to whether it is first-party. Read
+  # from the raw rows: a row refused elsewhere must not fail every evaluation
+  # that only asks which trackers exist.
+  thirdPartyTrackerNames =
+    { backendRows, firstParty }:
+    builtins.filter (
+      n:
+      !firstParty.${n}
+      && builtins.isList (backendRows.${n}.axes or null)
+      && builtins.elem "tracker" backendRows.${n}.axes
+    ) (builtins.attrNames backendRows);
+
+  # Why mkHarness refuses `value` for the env-schema knob `key` (`entry`), or
+  # null when it is a valid choice (issues #2519, #7649). mkHarness's one choice
+  # check, so a check can pin the wording and the wiring: ISSUE_TRACKER also
+  # takes any registered tracker Connector, and a registered row that lacks the
+  # tracker axis says so.
+  choiceRefusal =
+    {
+      key,
+      entry,
+      value,
+      backendRows,
+      firstParty,
+    }:
+    let
+      isTracker = key == "issueTracker";
+      choices =
+        if isTracker then
+          entry.choices ++ thirdPartyTrackerNames { inherit backendRows firstParty; }
+        else
+          entry.choices or null;
+      # toString null == "" would otherwise render as an empty-quoted value
+      # ("") indistinguishable from a legitimate empty string, hiding exactly
+      # which value was rejected.
+      displayValue = if value == null then "null" else "\"${toString value}\"";
+    in
+    if choices == null || builtins.elem value choices then
+      null
+    else
+      choiceViolation {
+        env = entry.env or key;
+        inherit displayValue choices;
+        # Reached only when `value` is no choice, so a registered row here lacks
+        # the tracker axis; a null value names no row.
+        noTrackerAxisRow =
+          if isTracker && builtins.isString value && backendRows ? ${value} then value else null;
+      };
+
+  # The one descriptor core gives every third-party tracker row (ADR 0073, issue
+  # #7649): host-mediated and the same for all of them, so no row's data sets a
+  # capability fact. The Box holds no client or credential for it (filing and
+  # comments relay through the host, as jira's do), and its signal derives from
+  # the name on every axis (backend.TrackerAxisSignals is the Go mirror).
+  # `routeKinds` is empty: core cannot know which kinds the Connector's Route
+  # translates, so an ISSUE_ROUTE on a third-party tracker is refused.
+  # `issuesWearLabels` is left false on purpose: body markers still count, so a
+  # labelless read errs safe.
+  thirdPartyTrackerRow = name: {
+    inherit name;
+    validAsTracker = true;
+    connectorOnly = true;
+    inBoxUnwritableTracker = true;
+    hostPostingCapable = true;
+    trackerAxisRead = derivedSignal name;
+    trackerAxisWrite = derivedSignal name;
+    trackerAxisFiler = derivedSignal name;
+    routeKinds = [ ];
+  };
+
   # The credential variable core derives for a third-party backend row from its
   # name alone: `my-thing` -> `MY_THING_TOKEN` (issue #7560). Only a row mkHarness
   # marks first-party (its wasm is the batteries build of that name) names its
