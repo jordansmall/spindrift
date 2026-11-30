@@ -20,6 +20,10 @@ import (
 // never leak in. cleanup is always non-nil and a no-op on the error return,
 // so defer it at once.
 //
+// A NestedConfigs row also gets its committed subdirectory configs, one per
+// directory, written at their real subpaths. A nested symlink is skipped
+// outright, as Extract's walk ignores one below the root.
+//
 // An in-tree symlink resolves to its target, as in a checkout. These skip like
 // a missing file: a directory at the config path (Extract hard-errors on it in
 // a checkout, but a snapshot has no failing read, only nothing to declare), an
@@ -34,14 +38,31 @@ func MaterializeRef(repoDir, ref string, rows []ecosystem.Strategy) (dir string,
 
 	// Walking the same Strategies Extract walks keeps the file sets in step.
 	type candidate struct {
-		path string
-		row  int
+		path   string
+		row    int
+		nested bool
 	}
 	var cands []candidate
 	var stdin bytes.Buffer
 	for i, row := range rows {
 		for _, path := range row.ConfigPaths() {
-			cands = append(cands, candidate{path, i})
+			cands = append(cands, candidate{path, i, false})
+			fmt.Fprintf(&stdin, "%s:%s\n", ref, path)
+		}
+	}
+	var tree []string
+	for _, row := range rows {
+		if row.NestedConfigs {
+			var terr error
+			if tree, terr = listTreeFiles(repoDir, ref); terr != nil {
+				return "", noop, terr
+			}
+			break
+		}
+	}
+	for i, row := range rows {
+		for _, path := range row.NestedConfigPaths(tree) {
+			cands = append(cands, candidate{path, i, true})
 			fmt.Fprintf(&stdin, "%s:%s\n", ref, path)
 		}
 	}
@@ -65,14 +86,17 @@ func MaterializeRef(repoDir, ref string, rows []ecosystem.Strategy) (dir string,
 	}
 	cleanup = func() { os.RemoveAll(tmp) }
 
-	// Only a row's first present spelling is written: on a case-insensitive
+	// Only a row's first present root spelling is written: on a case-insensitive
 	// filesystem a second spelling would clobber the one Extract must read.
+	// Nested candidates are already one per directory.
 	done := make(map[int]bool)
 	for i, c := range cands {
-		if blobs[i] == nil || done[c.row] {
+		if blobs[i] == nil || (!c.nested && done[c.row]) {
 			continue
 		}
-		done[c.row] = true
+		if !c.nested {
+			done[c.row] = true
+		}
 		dest := filepath.Join(tmp, c.path)
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			cleanup()
@@ -85,6 +109,33 @@ func MaterializeRef(repoDir, ref string, rows []ecosystem.Strategy) (dir string,
 	}
 
 	return tmp, cleanup, nil
+}
+
+// listTreeFiles returns the repo-relative path of every regular committed file
+// at ref, leaving out symlinks (mode 120000) and submodules.
+func listTreeFiles(repoDir, ref string) ([]string, error) {
+	// "--" keeps a ref that starts with "-" from reading as an option.
+	out, err := exec.Command("git", "-C", repoDir, "ls-tree", "-r", "-z", "--full-tree", "--", ref+"^{tree}").Output()
+	if err != nil {
+		return nil, fmt.Errorf("list files at ref %q in repo %q: %w", ref, repoDir, err)
+	}
+	var paths []string
+	for _, rec := range strings.Split(string(out), "\x00") {
+		meta, path, ok := strings.Cut(rec, "\t")
+		if !ok {
+			continue
+		}
+		f := strings.Fields(meta) // "<mode> <type> <oid>"
+		if len(f) != 3 || f[1] != "blob" || f[0] == "120000" {
+			continue
+		}
+		// A newline would split the cat-file stdin line, desyncing its replies.
+		if strings.Contains(path, "\n") {
+			continue
+		}
+		paths = append(paths, path)
+	}
+	return paths, nil
 }
 
 // parseCatFileBatch splits n `git cat-file --batch --follow-symlinks` replies,

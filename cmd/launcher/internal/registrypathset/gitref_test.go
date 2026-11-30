@@ -190,3 +190,23 @@ func TestDeriveFromGitRef_WalksSuppliedRow(t *testing.T) {
 		t.Errorf("DeriveFromGitRef = %+v, want %+v", got, want)
 	}
 }
+
+func TestDeriveFromGitRef_NestedConfigDerives(t *testing.T) {
+	row := synthetic.Nested("nested", "nested.cfg")
+	bare, _ := testutil.BareRepoWithConfigs(t, "main", map[string]string{
+		"src/app/nested.cfg": "a = https://host.example.com/repo\n",
+	}, nil)
+
+	got, err := DeriveFromGitRef(bare, "main", []ecosystem.Strategy{row})
+	if err != nil {
+		t.Fatalf("DeriveFromGitRef: unexpected error: %v", err)
+	}
+	want := []HostPathSet{{
+		Host:     "host.example.com",
+		Origin:   "https://host.example.com",
+		Subtrees: []registryvocab.Subtree{{Ecosystem: row.Name, Path: "/repo", RegistryName: "a"}},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("DeriveFromGitRef = %+v, want %+v", got, want)
+	}
+}
