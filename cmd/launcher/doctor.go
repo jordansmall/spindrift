@@ -87,10 +87,11 @@ func kindForDoctorFlag(flag string) *dispatchkind.Descriptor {
 // tier only while that Chore is in BUTLER_CHORES.
 func requiredLabels(opts doctorOptions, rc readContext) []string {
 	c := rc.config
-	// local and jira have no label registry to list or create from, so doctor.Run
-	// skips the label section there (NoLabelRegistry, issue #5460); adding none
-	// keeps this answer honest for any caller that reads it directly.
-	if row, _ := backendkit.ByName(c.IssueTracker); !row.LabelRegistry {
+	// local, jira, and a third-party tracker have no label registry to list or
+	// create from, so doctor.Run skips the label section there (NoLabelRegistry,
+	// issue #5460); adding none keeps this answer honest for any caller that
+	// reads it directly.
+	if row, _ := trackerStrategy(c.IssueTracker); !row.LabelRegistry {
 		return nil
 	}
 	var labels []string
@@ -196,13 +197,13 @@ func doctorExitCodeFor(configErr, runErr error) int {
 // AdvisoryWriter() so a passing gate's prose (e.g. the Connector write
 // gate's WARNING: line) obeys the same quiet gate as an advisory row (#3777).
 func runDoctor(it forge.IssueTracker, cf forge.CodeForge, c config, rep *doctor.Reporter, checkW io.Writer, stdin io.Reader, interactive bool, extraChecks []doctor.Check, requiredLabels ...string) error {
-	row, _ := backendkit.ByName(c.IssueTracker)
+	row, _ := trackerStrategy(c.IssueTracker)
 	if err := doctor.Run(it, cf, doctor.Config{
 		IssueTracker:     c.IssueTracker,
 		NoLabelRegistry:  !row.LabelRegistry,
 		RequiredLabels:   requiredLabels,
 		ResearchVerdicts: doctorResearchVerdicts(c),
-		TokenHint:        row.TokenEnvVar,
+		TokenHint:        trackerTokenHint(c, row),
 		SlugHint:         row.DoctorSlugHint,
 		Label:            c.Label,
 		InProgressLabel:  c.InProgressLabel,
@@ -234,4 +235,16 @@ func runDoctor(it forge.IssueTracker, cf forge.CodeForge, c config, rep *doctor.
 	// gateRegistry's raw declaration order, so doctor cannot report a different
 	// set or order from what gatedContext enforces.
 	return walkSplitGateRegistry(gateRegistry, c, checkW, rep, walkReport)
+}
+
+// trackerTokenHint is the variable doctor names when the tracker rejects its
+// credential: a registered backend's token variable, else (a third-party
+// tracker, whose Descriptor has none) the credential variable of its row in
+// the config's own runtime.
+func trackerTokenHint(c config, s backendkit.Strategy) string {
+	if _, registered := backendkit.ByName(s.Name); registered {
+		return s.TokenEnvVar
+	}
+	r, _ := c.connectors.Row(s.Name)
+	return r.CredentialEnv
 }

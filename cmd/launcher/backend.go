@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"slices"
 
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/butler"
@@ -156,17 +155,8 @@ func trackerStrategy(name string) (backendkit.Strategy, bool) {
 	return backendkit.Resolve(name, launcherBackendRows)
 }
 
-// validTrackerNames is the registered trackers, then the document's tracker
-// rows no registered backend owns.
-func validTrackerNames() []string {
-	names := strategyNames(func(s backendkit.Strategy) bool { return s.ValidAsTracker })
-	for _, row := range launcherBackendRows.All() {
-		if s, ok := trackerStrategy(row.Name); ok && s.ValidAsTracker && !slices.Contains(names, row.Name) {
-			names = append(names, row.Name)
-		}
-	}
-	return names
-}
+// validTrackerNames is every name ISSUE_TRACKER accepts.
+func validTrackerNames() []string { return backendkit.TrackerNames(launcherBackendRows) }
 
 func validCodeForgeNames() []string {
 	return strategyNames(func(s backendkit.Strategy) bool { return s.ValidAsCodeForge })

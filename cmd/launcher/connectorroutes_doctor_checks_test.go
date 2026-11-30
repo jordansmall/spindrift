@@ -463,3 +463,27 @@ func TestConnectorRoutesChecks_GithubTrackerWritesShowAsWidening(t *testing.T) {
 		}
 	}
 }
+
+// A third-party tracker row, which no backend is registered under, is the row
+// the run reads through when ISSUE_TRACKER names it: it gets both rows, and a
+// widened grant is reported.
+func TestConnectorRoutesChecks_ThirdPartyTrackerRowIsRead(t *testing.T) {
+	row := connectorRow([]connectorhost.Route{fixtureGetRepos}, []connectorhost.Route{fixtureGetRepos, fixturePostRepos})
+	row.Axes = []string{"tracker"}
+	rt := rowsRuntime(t, noKnobs, row)
+	t.Cleanup(backendkit.ReplaceRegistryForTest(nil))
+	c := minimalValidConfig()
+	c.connectors = rt
+	c.CodeForge, c.IssueTracker = "git", "fixture"
+	checks := connectorRoutesChecks(c)
+	var names []string
+	for _, ch := range checks {
+		names = append(names, ch.Name)
+	}
+	if got, want := strings.Join(names, ","), "connector-routes[fixture],connector-routes-widened[fixture]"; got != want {
+		t.Fatalf("checks = %s, want %s", got, want)
+	}
+	if out := runConnectorRows(t, checks); !strings.Contains(out, "grant beyond the accepted baseline") {
+		t.Errorf("report lacks the widening finding:\n%s", out)
+	}
+}

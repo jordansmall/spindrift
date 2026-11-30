@@ -2,6 +2,7 @@ package backendkit
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -140,5 +141,22 @@ func TestResolve(t *testing.T) {
 		if s, ok := Resolve(name, rows); ok && s.NewIssueTracker != nil {
 			t.Errorf("Resolve(%q) built a tracker Strategy, want none: no tracker axis declared", name)
 		}
+	}
+}
+
+func TestTrackerNames(t *testing.T) {
+	reset(t)
+	tracker := strategy("alpha")
+	tracker.ValidAsTracker = true
+	Register(tracker)
+	Register(strategy("beta"))
+	rows := backendrows.NewSet(
+		backendrows.Row{Name: "fixture", Axes: []string{"tracker"}},
+		backendrows.Row{Name: "alpha", Axes: []string{"tracker"}},
+		backendrows.Row{Name: "forge-only", Axes: []string{"forge"}},
+	)
+	got := TrackerNames(rows)
+	if want := []string{"alpha", "fixture"}; !slices.Equal(got, want) {
+		t.Errorf("TrackerNames = %v, want %v: registered trackers, then unregistered tracker rows", got, want)
 	}
 }

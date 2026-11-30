@@ -1142,3 +1142,47 @@ func demandRuntime(t *testing.T) *connectorruntime.Runtime {
 	t.Cleanup(func() { _ = rt.Close() })
 	return rt
 }
+
+// A tracker-axis Connector row's name is a valid ISSUE_TRACKER: the scan gets
+// past name resolution to building the tracker, which loads the row's module
+// (here not a wasm, so the build fails there and not on the name). An
+// unregistered name is still refused, and the refusal lists the row beside the
+// built-in trackers.
+func TestBuildDemandSources_ThirdPartyTrackerRow(t *testing.T) {
+	clearKnobEnvT(t)
+	module := filepath.Join(t.TempDir(), "x.wasm")
+	if err := os.WriteFile(module, []byte("not wasm"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rt := connectorruntime.New(backendrows.NewSet(
+		backendrows.Row{Name: "fixture", Module: module, Axes: []string{"tracker"}},
+		backendrows.Row{Name: "forgeonly", Module: "m", Axes: []string{"forge"}},
+	), nil, connectorsandboxtest.InProcess())
+	settings := func(name string) map[string]string {
+		return map[string]string{"ISSUE_TRACKER": name, "REPO_SLUG": "o/r", "LABEL": "ready-for-agent"}
+	}
+
+	_, missing := buildDemandSources(rt, demandDocT(settings("fixture")), workKinds)
+	for _, k := range workKinds {
+		got := missing[k]
+		if !strings.Contains(got, "handshake") || strings.Contains(got, "ISSUE_TRACKER") {
+			t.Errorf("%s reason = %q, want the Connector load failure, not a refusal of the name", k, got)
+		}
+	}
+
+	for _, name := range []string{"bogus", "forgeonly"} {
+		src, missing := buildDemandSources(rt, demandDocT(settings(name)), workKinds)
+		if len(src) != 0 {
+			t.Errorf("ISSUE_TRACKER=%s got sources %v", name, src)
+		}
+		want := fmt.Sprintf("unknown ISSUE_TRACKER %q (valid: github, forgejo, jira, local, fixture)", name)
+		if name == "forgeonly" {
+			want = fmt.Sprintf("%q is not a valid ISSUE_TRACKER (valid: github, forgejo, jira, local, fixture)", name)
+		}
+		for _, k := range workKinds {
+			if got := missing[k]; !strings.Contains(got, want) {
+				t.Errorf("ISSUE_TRACKER=%s %s reason = %q, want it to contain %q", name, k, got, want)
+			}
+		}
+	}
+}

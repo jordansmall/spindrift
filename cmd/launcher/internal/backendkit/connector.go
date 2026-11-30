@@ -95,6 +95,24 @@ func connectorAPI(row backendrows.Row) string {
 	return ""
 }
 
+// TrackerNames lists every name Resolve builds an Issue Tracker for: the
+// registered trackers in registry order, then the rows' tracker names no
+// registered backend owns. It is the one "valid ISSUE_TRACKER" list.
+func TrackerNames(rows backendrows.Set) []string {
+	var names []string
+	for _, s := range Strategies() {
+		if s.ValidAsTracker {
+			names = append(names, s.Name)
+		}
+	}
+	for _, row := range rows.All() {
+		if s, ok := Resolve(row.Name, rows); ok && s.ValidAsTracker && !slices.Contains(names, row.Name) {
+			names = append(names, row.Name)
+		}
+	}
+	return names
+}
+
 // TrackerReadsThroughConnector reports whether the issue tracker of row reads
 // through its Connector: the registered first-party backend of that name,
 // else the row itself when it declares the tracker axis (the choice Resolve
