@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -21,8 +22,8 @@ const intreebindingTempFilePattern = ".intreebinding-*"
 // tracked config file rather than an env var (ADR 0044), in Strategies order:
 // npm's .npmrc, yarn berry's .yarnrc.yml (issue #2856), pnpm's
 // pnpm-workspace.yaml (issue #2855), and nuget's nuget.config spellings.
-// A row naming only DiscoveryConfigPaths is admitted too; BoundInTreeRow picks
-// the spelling it binds.
+// A row naming only DiscoveryConfigPaths is admitted too; BoundInTreeRows picks
+// the spellings it binds.
 func InTreeBindings(all []ecosystem.Strategy) []ecosystem.Strategy {
 	var rows []ecosystem.Strategy
 	for _, row := range all {
@@ -38,28 +39,80 @@ func InTreeBindings(all []ecosystem.Strategy) []ecosystem.Strategy {
 }
 
 // discoversInTreeConfig reports whether row has no fixed InTreeConfigPath and
-// instead names DiscoveryConfigPaths spellings for BoundInTreeRow to choose from.
+// instead names DiscoveryConfigPaths spellings for BoundInTreeRows to choose from.
 func discoversInTreeConfig(row ecosystem.Strategy) bool {
 	return row.InTreeConfigPath == "" && len(row.DiscoveryConfigPaths) > 0
 }
 
-// BoundInTreeRow returns row with InTreeConfigPath naming the file Apply
-// rewrites. A row with a fixed InTreeConfigPath is returned as is; one with
-// DiscoveryConfigPaths binds the first spelling that is a regular file in
-// repoDir under exactly that name, or the first spelling when none is, so a
-// not-found message still names a path.
-func BoundInTreeRow(repoDir string, row ecosystem.Strategy) ecosystem.Strategy {
+// BoundInTreeRows returns the rows Apply rewrites for row, each with
+// InTreeConfigPath naming one file. A row with a fixed InTreeConfigPath is
+// returned as is; one with DiscoveryConfigPaths binds at the repo root the
+// first spelling that is a regular file under exactly that name, or the first
+// spelling when none is, so a not-found message still names a path. A
+// NestedConfigs row also binds one config per subdirectory (the per-directory
+// first spelling, see Strategy.NestedConfigPaths), from git-tracked regular
+// blobs only: an untracked file is never bound, and a symlink or submodule
+// could point outside the repo. A nested binding without a root file omits the
+// root placeholder, whose not-found message would contradict it.
+func BoundInTreeRows(repoDir string, row ecosystem.Strategy) ([]ecosystem.Strategy, error) {
 	if !discoversInTreeConfig(row) {
-		return row
+		return []ecosystem.Strategy{row}, nil
 	}
-	row.InTreeConfigPath = row.DiscoveryConfigPaths[0]
+	root := row
+	root.InTreeConfigPath = row.DiscoveryConfigPaths[0]
+	rootFound := false
 	for _, p := range row.DiscoveryConfigPaths {
 		if regularFileSpelled(repoDir, p) {
-			row.InTreeConfigPath = p
+			root.InTreeConfigPath = p
+			rootFound = true
 			break
 		}
 	}
-	return row
+	rows := []ecosystem.Strategy{root}
+	if !row.NestedConfigs {
+		return rows, nil
+	}
+	tracked, err := TrackedRegularFiles(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	var nested []ecosystem.Strategy
+	for _, p := range row.NestedConfigPaths(tracked) {
+		n := row
+		n.InTreeConfigPath = p
+		nested = append(nested, n)
+	}
+	if len(nested) > 0 && !rootFound {
+		return nested, nil
+	}
+	return append(rows, nested...), nil
+}
+
+// TrackedRegularFiles lists the index's regular-file paths under dir, relative
+// to dir, dropping symlinks (mode 120000) and submodules (160000; ls-files does
+// not recurse into one, so a submodule's own files never appear). A dir outside
+// any work tree lists nothing; any other git failure, a corrupt or locked index
+// included, is an error so a broken repo never reads as "nothing tracked".
+func TrackedRegularFiles(dir string) ([]string, error) {
+	if err := exec.Command("git", "-C", dir, "rev-parse", "--is-inside-work-tree").Run(); err != nil {
+		if _, ok := err.(*exec.ExitError); ok {
+			return nil, nil
+		}
+		return nil, err
+	}
+	out, err := exec.Command("git", "-C", dir, "ls-files", "-s", "-z").Output()
+	if err != nil {
+		return nil, fmt.Errorf("list tracked files in %q: %w", dir, err)
+	}
+	var paths []string
+	for _, rec := range strings.Split(string(out), "\x00") {
+		meta, p, ok := strings.Cut(rec, "\t")
+		if !ok || strings.HasPrefix(meta, "120000 ") || strings.HasPrefix(meta, "160000 ") {
+			continue
+		}
+		paths = append(paths, p)
+	}
+	return paths, nil
 }
 
 // regularFileSpelled reports whether rel's file name exists in its directory
@@ -226,7 +279,7 @@ func replaceAllFold(s, old, repl string) string {
 // npmScopes, pnpm-workspace.yaml's registries; ADR 0044).
 func ApplyInTreeBinding(repoDir string, row ecosystem.Strategy, rewrites []HostRewrite) (ApplyOutcome, error) {
 	if row.InTreeConfigPath == "" {
-		return 0, fmt.Errorf("bindregistry: ApplyInTreeBinding called with %s row that has no bound config path; resolve it with BoundInTreeRow first", row.Name)
+		return 0, fmt.Errorf("bindregistry: ApplyInTreeBinding called with %s row that has no bound config path; resolve it with BoundInTreeRows first", row.Name)
 	}
 	// Contract guards: the verb layer already drops hostless and shared-host
 	// routes (issue #3142). Errors, not outcomes, so a violation never reads
@@ -507,9 +560,9 @@ func RevertInTreeBinding(repoDir string, row ecosystem.Strategy) (reverted bool,
 // spelling is left alone, its dirty content being the agent's.
 func RevertInTreeBindings(workDir string, rows []ecosystem.Strategy, who string, w io.Writer) (failed bool) {
 	for _, row := range rows {
-		targets, probed, err := revertTargets(workDir, row)
+		targets, err := revertTargets(workDir, row)
 		if err != nil {
-			fmt.Fprintln(w, who+": revert in-tree "+probed+":", err)
+			fmt.Fprintln(w, who+": revert in-tree "+row.Name+" config:", err)
 			failed = true
 			continue
 		}
@@ -529,21 +582,30 @@ func RevertInTreeBindings(workDir string, rows []ecosystem.Strategy, who string,
 }
 
 // revertTargets returns the rows to revert for row: row itself when it names a
-// fixed InTreeConfigPath, else one row per DiscoveryConfigPaths spelling whose
-// skip-worktree bit is set. On a probe error it also returns the spelling probed.
-func revertTargets(workDir string, row ecosystem.Strategy) (targets []ecosystem.Strategy, probed string, err error) {
+// fixed InTreeConfigPath, else one row per path carrying the skip-worktree bit
+// whose name is one of DiscoveryConfigPaths (any depth for NestedConfigs, the
+// root otherwise). Every spelling counts, not only the per-directory first, as
+// an agent may have created another mid-run.
+func revertTargets(workDir string, row ecosystem.Strategy) ([]ecosystem.Strategy, error) {
 	if !discoversInTreeConfig(row) {
-		return []ecosystem.Strategy{row}, "", nil
+		return []ecosystem.Strategy{row}, nil
 	}
-	for _, p := range row.DiscoveryConfigPaths {
-		set, err := skipWorktreeBitSet(workDir, p)
-		if err != nil {
-			return nil, p, err
-		}
-		if set {
-			row.InTreeConfigPath = p
-			targets = append(targets, row)
-		}
+	out, err := exec.Command("git", "-C", workDir, "ls-files", "-v", "-z").Output()
+	if err != nil {
+		return nil, err
 	}
-	return targets, "", nil
+	var targets []ecosystem.Strategy
+	for _, rec := range strings.Split(string(out), "\x00") {
+		p, ok := strings.CutPrefix(rec, "S ")
+		if !ok || !slices.Contains(row.DiscoveryConfigPaths, path.Base(p)) {
+			continue
+		}
+		if !row.NestedConfigs && path.Dir(p) != "." {
+			continue
+		}
+		t := row
+		t.InTreeConfigPath = p
+		targets = append(targets, t)
+	}
+	return targets, nil
 }
