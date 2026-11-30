@@ -144,6 +144,25 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+func TestRelaysOutbox(t *testing.T) {
+	reset(t)
+	relay := strategy("relay")
+	relay.OutboxRelayCapable = true
+	Register(relay)
+	Register(strategy("plain"))
+	rows := backendrows.NewSet(
+		backendrows.Row{Name: "fixture", Axes: []string{"forge"}},
+		backendrows.Row{Name: "tracker-only", Axes: []string{"tracker"}},
+	)
+	for name, want := range map[string]bool{
+		"relay": true, "plain": false, "fixture": true, "tracker-only": false, "absent": false,
+	} {
+		if got := RelaysOutbox(name, rows); got != want {
+			t.Errorf("RelaysOutbox(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestTrackerNames(t *testing.T) {
 	reset(t)
 	tracker := strategy("alpha")
@@ -196,5 +215,22 @@ func TestForgeReadsThroughConnector(t *testing.T) {
 	}
 	if ForgeReadsThroughConnector(backendrows.Row{Name: "fixture", Axes: []string{"tracker"}}) {
 		t.Error("a tracker-only row reads as a forge")
+	}
+}
+
+func TestForgeNames(t *testing.T) {
+	reset(t)
+	forge := strategy("alpha")
+	forge.ValidAsCodeForge = true
+	Register(forge)
+	Register(strategy("beta"))
+	rows := backendrows.NewSet(
+		backendrows.Row{Name: "fixture", Axes: []string{"forge"}},
+		backendrows.Row{Name: "alpha", Axes: []string{"forge"}},
+		backendrows.Row{Name: "tracker-only", Axes: []string{"tracker"}},
+	)
+	got := ForgeNames(rows)
+	if want := []string{"alpha", "fixture"}; !slices.Equal(got, want) {
+		t.Errorf("ForgeNames = %v, want %v: registered forges, then unregistered forge rows", got, want)
 	}
 }

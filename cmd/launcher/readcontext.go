@@ -1,7 +1,6 @@
 package main
 
 import (
-	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/doctor"
@@ -46,7 +45,8 @@ func newReadContext(connectors *connectorruntime.Runtime, kind *dispatchkind.Des
 
 	// CODE_FORGE and ISSUE_TRACKER select their backend.Descriptor rows
 	// independently (ADR 0013).
-	forgeDesc, _ := backend.ByName(c.CodeForge)
+	fs, _ := forgeStrategy(c.CodeForge)
+	forgeDesc := fs.Descriptor
 	tracker, _ := trackerStrategy(c.IssueTracker)
 	trackerDesc := tracker.Descriptor
 	caps := forge.ResolveCapabilities(cf, it, forgeDesc, trackerDesc)

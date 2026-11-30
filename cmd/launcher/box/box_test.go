@@ -1263,6 +1263,8 @@ func TestFirstRun_ManifestPathOnlyWhenOutboxMounted(t *testing.T) {
 		{"forge with no outbox relay", func(f *fixture) { f.env.CodeForge = "unregistered" }, false},
 		{"host-mediated remote", func(f *fixture) { f.env.HostMediatedRemote = true }, true},
 		{"read-only outbox-relay-capable box", func(f *fixture) { f.readOnlyRelay() }, true},
+		// No registry row names a third-party forge; the host forwards its relay fact.
+		{"third-party forge", func(f *fixture) { f.env.CodeForge = "fixture"; f.readOnlyRelay() }, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)

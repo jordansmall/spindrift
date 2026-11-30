@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/daemon"
@@ -4813,5 +4814,22 @@ func TestMainRun_RejectsReadWriteBoxAccess(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A forge-axis Connector row relays the outbox like a pull-request forge, so a
+// bare invocation keeps recover on it; a tracker-only row relays nothing.
+func TestGateKinds_ThirdPartyForgeRow(t *testing.T) {
+	rows := backendrows.NewSet(
+		backendrows.Row{Name: "fixture", Module: "m", Axes: []string{"forge"}},
+		backendrows.Row{Name: "trackeronly", Module: "m", Axes: []string{"tracker"}},
+	)
+	recoverKind := daemon.KindOf(dispatchkind.Recover)
+	got, err := gateKinds([]daemon.Kind{recoverKind}, true, gateKnobs{codeForge: "fixture", rows: rows})
+	if err != nil || len(got) != 1 {
+		t.Errorf("gateKinds(fixture) = %v, %v; want recover kept", got, err)
+	}
+	if _, err := gateKinds([]daemon.Kind{recoverKind}, true, gateKnobs{codeForge: "trackeronly", rows: rows}); !errors.Is(err, errNoOutboxRelay) {
+		t.Errorf("gateKinds(trackeronly) error = %v; want errNoOutboxRelay", err)
 	}
 }

@@ -324,7 +324,7 @@ func resolveCapabilitySignals(codeForge, issueTracker string) capabilitySignals 
 			}
 		}
 	}
-	codeForgeRow, _ := backendkit.ByName(codeForge)
+	codeForgeRow, _ := forgeStrategy(codeForge)
 	trackerRow, _ := trackerStrategy(issueTracker)
 	hostMediatedRemote := codeForgeRow.HostMediatedRemote
 	inBoxUnreachableTracker := trackerRow.InBoxUnreachableTracker
@@ -637,7 +637,7 @@ func dispatchCompletionBanner(c config, outcomes []settle.DispatchOutcome) strin
 
 // forgeLandedLine is the all-delivered banner for a kind that lands code.
 func forgeLandedLine(c config) string {
-	s, ok := backendkit.ByName(c.CodeForge)
+	s, ok := forgeStrategy(c.CodeForge)
 	if !ok || s.LandedBanner == nil {
 		// validate restricts c.CodeForge to a registered Code Forge, so a
 		// backend missing its banner fails loud here rather than printing a
@@ -994,7 +994,7 @@ func newLaunchGateConfigError(format string, args ...any) error {
 // readOnlyCapabilityOk assert (issue #2526) proves this at build time; this
 // gate backstops a runtime override of those knobs.
 func checkReadOnlyCapabilityGate(c config) error {
-	forgeRow, ok := backendkit.ByName(c.CodeForge)
+	forgeRow, ok := forgeStrategy(c.CodeForge)
 	if !ok {
 		return newLaunchGateConfigError("BOX_FORGE_AND_ISSUE_ACCESS=read-only: CODE_FORGE=%q is not a registered backend", c.CodeForge)
 	}
@@ -1606,7 +1606,8 @@ func continuousDispatchErr(err, firstQueryErr error) error {
 func runContinuousDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, pwd string, f *dispatch.Factory, s settle.Settler, terminated *terminate.Registry, eval freshness.Evaluator, realize freshness.Realizer, lp reconcile.LivenessProbe, stdout, stderr io.Writer) error {
 	// Resolved fresh rather than threaded in (issue #2946): unlike run's
 	// lc.capabilities, this argument list carries no aggregate context.
-	forgeDesc, _ := backend.ByName(c.CodeForge)
+	fs, _ := forgeStrategy(c.CodeForge)
+	forgeDesc := fs.Descriptor
 	tracker, _ := trackerStrategy(c.IssueTracker)
 	trackerDesc := tracker.Descriptor
 	caps := forge.ResolveCapabilities(cf, it, forgeDesc, trackerDesc)

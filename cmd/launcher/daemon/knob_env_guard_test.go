@@ -29,6 +29,7 @@ var knobEnvGuardAllowlist = map[string]string{
 	// backendkit.Resolve names a backend, not a knob; the guard matches on the
 	// method name alone.
 	"buildTrackerSources": ".Resolve",
+	"gateKinds":           ".Resolve",
 }
 
 // knobEnvGuardMethods are the inputdoc.Document knob readers matched on any

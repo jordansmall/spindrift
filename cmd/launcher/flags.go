@@ -10,7 +10,6 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
-	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/connectorsetup"
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/inputdoc"
@@ -541,8 +540,8 @@ func secretRequiredThisRun(env string, rules []driver.CredentialRule) bool {
 		return !rule.Satisfied(os.Getenv)
 	}
 	codeForge, issueTracker := resolvedKnob("CODE_FORGE"), resolvedKnob("ISSUE_TRACKER")
-	forgeRow, _ := backendkit.ByName(codeForge)
-	trackerRow, _ := backendkit.ByName(issueTracker)
+	forgeRow, _ := forgeStrategy(codeForge)
+	trackerRow, _ := trackerStrategy(issueTracker)
 	// A backend's token is required exactly when a selected backend names it as
 	// its TokenEnvVar; local and git name none, so a fully-local run needs none.
 	return env != "" && (forgeRow.TokenEnvVar == env || trackerRow.TokenEnvVar == env)

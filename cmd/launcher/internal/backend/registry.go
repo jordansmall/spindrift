@@ -54,7 +54,7 @@ type Descriptor struct {
 
 	// OutboxRelayCapable is true for a backend whose CODE_FORGE has pull
 	// requests: the promptassembly IF BLOCKED PR gates and recover-kind
-	// enablement (RelaysOutbox) read it. The outbox mount and relay follow
+	// enablement read it. The outbox mount and relay follow
 	// RelaysBundle instead (issues #1918, #6898).
 	// TestRelayCapableMatchesForgeInterfaces (cmd/launcher) fails when it
 	// diverges from the forge implementing DraftPRCreator.
@@ -216,14 +216,18 @@ func ForgeBackendSignal(codeForge string) string {
 // tracker's issue N: forge has pull requests and is the same backend as the
 // tracker, so the two share an issue namespace. Any other pairing names a
 // foreign tracker's number, or a key the forge never parses. An unknown
-// name's zero row is false. Settle's host append (closeOnlyOwnIssue), the
-// prompt's PR_BODY_CLOSES gate, and the closing-keyword defuse of the
-// Box-authored PR body (#7079) all read it.
+// name's zero row is false, and so is a third-party row: core cannot know
+// whether its forge parses `Closes #N`. Settle's host append
+// (closeOnlyOwnIssue), the prompt's PR_BODY_CLOSES gate, and the
+// closing-keyword defuse of the Box-authored PR body (#7079) all read it.
 func ClosesRef(forge, tracker Descriptor) bool {
-	return forge.OutboxRelayCapable && tracker.ValidAsTracker && forge.Name == tracker.Name
+	_, firstParty := ByName(forge.Name)
+	return firstParty && forge.OutboxRelayCapable && tracker.ValidAsTracker && forge.Name == tracker.Name
 }
 
-// OutboxRelayBackends lists, sorted, the CODE_FORGE names RelaysOutbox accepts.
+// OutboxRelayBackends lists, sorted, the first-party CODE_FORGE names recover-kind
+// enablement accepts; a registered forge-axis Connector row is accepted too but
+// has no Registry entry to list.
 func OutboxRelayBackends() []string {
 	var names []string
 	for _, d := range Registry {
@@ -241,15 +245,6 @@ func OutboxRelayBackends() []string {
 // backstop all decide through this.
 func RelaysBundle(d Descriptor) bool {
 	return d.HostMediatedRemote || d.RelayCapable
-}
-
-// RelaysOutbox reports whether a Box under codeForge is a pull-request forge's
-// Box, whose outbox bundle the host relays into a PR (issue #4656). It gates
-// the recover kind, so `git`, which relays a bundle but opens no PR, is false.
-// An unset CODE_FORGE is not defaulted here: "" relays nothing.
-func RelaysOutbox(codeForge string) bool {
-	d, ok := ByName(codeForge)
-	return ok && d.OutboxRelayCapable
 }
 
 // ThirdPartyTracker is the one descriptor core gives a tracker Connector no

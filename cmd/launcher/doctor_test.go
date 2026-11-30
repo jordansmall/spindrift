@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/backend"
+	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/forge"
@@ -665,7 +666,7 @@ func TestTuningChoreLabel_IsInButlerLabelNames(t *testing.T) {
 	}
 }
 
-// The daemon's auto-recover kind is on only where backend.RelaysOutbox holds;
+// The daemon's auto-recover kind is on only where the forge is OutboxRelayCapable;
 // doctor reports which side this configuration is on, and why, as a plain ok:
 // row — off is a normal configuration, never a warning.
 func TestRunDoctor_ReportsRecoverKind(t *testing.T) {
@@ -767,4 +768,24 @@ func TestKindForDoctorFlag(t *testing.T) {
 		}
 	}()
 	kindForDoctorFlag("--no-such-flag")
+}
+
+// A registered forge Connector row relays the outbox like a first-party
+// pull-request forge, so doctor reports the recover kind on.
+func TestRunDoctor_ReportsRecoverKindForThirdPartyForge(t *testing.T) {
+	withRows(t, backendrows.Row{Name: "fixture", Module: "m", Axes: []string{"forge"}})
+	f := forge.NewFake()
+	f.ProbeRepo = "owner/repo"
+	f.Labels = []string{"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"}
+	c := minimalValidConfig()
+	c.Label, c.InProgressLabel, c.FailedLabel, c.CompleteLabel =
+		"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"
+	c.CodeForge, c.MaxRecoverAttempts = "fixture", 3
+
+	var buf bytes.Buffer
+	_ = runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, nil)
+	want := "ok: recover kind: on — CODE_FORGE=fixture relays the Box's outbox bundle\n"
+	if !strings.Contains(buf.String(), want) {
+		t.Errorf("runDoctor() output = %q, want it to contain %q", buf.String(), want)
+	}
 }
