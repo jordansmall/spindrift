@@ -2310,4 +2310,53 @@ in
       jq -e '.artifacts | .TRACKER_AXIS_READ == "MY_THING" and .TRACKER_AXIS_FILER == "MY_THING"' ${hyphen.internals.runInputDocumentFile}
       touch $out
     '';
+
+  # Issue #7649: the flake option accepts and refuses the same ISSUE_TRACKER
+  # names as the direct mkHarness path; mkHarness's choice check is the one
+  # decider, the option type only passes the string through.
+  connector-backend-rows-tracker-selection-flake =
+    let
+      consumerWith = modules: fixtures.connectorConsumerVia ([ ../../lib/flakeModule.nix ] ++ modules);
+      selecting =
+        tracker: rows:
+        consumerWith (
+          map (n: fixtures.rowAsData n { backend = rows.${n}; }) (builtins.attrNames rows)
+          ++ [ { perSystem.spindrift.issues.tracker = tracker; } ]
+        );
+      flakeEvaluates =
+        c: (builtins.tryEval (builtins.seq c.apps.${system}.connectors-accept.program true)).success;
+      forgeOnly = {
+        fixture = row // {
+          axes = [ "forge" ];
+        };
+      };
+      both = tracker: rows: {
+        flake = flakeEvaluates (selecting tracker rows);
+        direct = evaluates (mkHarness {
+          backendRows = rows;
+          defaults.issueTracker = tracker;
+        });
+      };
+      accepted = {
+        flake = true;
+        direct = true;
+      };
+      refused = {
+        flake = false;
+        direct = false;
+      };
+    in
+    assert assertMsg (
+      both "fixture" { fixture = row; } == accepted
+    ) "the flake option and mkHarness must both accept a registered tracker-axis row";
+    assert assertMsg (
+      both "nope" { fixture = row; } == refused
+    ) "the flake option and mkHarness must both refuse an unregistered tracker name";
+    assert assertMsg (
+      both "fixture" forgeOnly == refused
+    ) "the flake option and mkHarness must both refuse a forge-only row as tracker";
+    assert assertMsg (
+      both "local" { fixture = row; } == accepted
+    ) "a first-party tracker must still be accepted beside a registered row";
+    pkgs.runCommand "connector-backend-rows-tracker-selection-flake" { } "touch $out";
 }

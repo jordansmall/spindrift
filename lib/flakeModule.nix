@@ -251,11 +251,17 @@ let
   # flagKind, so `kind = "int"` types a knob with no default (issue #4420); bool
   # still infers from the default: every `kind = "bool"` entry carries one, so
   # honouring that kind would change no option type.
+  # ISSUE_TRACKER also takes a registered tracker Connector (issue #7649). The
+  # registered names live in config.spindrift.connectors, which an option type
+  # cannot read without recursing, so it stays a plain string and mkHarness's
+  # choice check (the direct path's too) decides the set.
   mkKnobOption =
-    _key: entry:
+    key: entry:
     mkOption {
       type =
-        if entry ? choices then
+        if key == "issueTracker" then
+          types.nullOr types.str
+        else if entry ? choices then
           types.nullOr (types.enum (entry.choices ++ builtins.attrNames (entry.removedChoices or { })))
         else if entry.attrsOfStrings or false then
           types.nullOr (types.attrsOf types.str)
