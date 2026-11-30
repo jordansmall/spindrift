@@ -294,3 +294,60 @@ func TestTrackerScopeKnob(t *testing.T) {
 		}
 	}
 }
+
+// TestThirdPartyForge pins the Go mirror of lib/connector-names.nix's
+// thirdPartyForgeRow, and ThirdParty's merge of the two axes.
+func TestThirdPartyForge(t *testing.T) {
+	d := ThirdPartyForge("my-thing", "My Thing")
+	want := Descriptor{
+		Name: "my-thing", DisplayName: "My Thing",
+		ValidAsCodeForge: true, ConnectorOnly: true, RelayCapable: true, OutboxRelayCapable: true,
+		ForgeBackend: "MY_THING",
+	}
+	if !reflect.DeepEqual(d, want) {
+		t.Errorf("ThirdPartyForge = %+v, want %+v", d, want)
+	}
+}
+
+func TestThirdParty(t *testing.T) {
+	both := Descriptor{
+		Name: "my-thing", DisplayName: "My Thing",
+		ValidAsTracker: true, ValidAsCodeForge: true, ConnectorOnly: true,
+		InBoxUnwritableTracker: true, HostPostingCapable: true,
+		RelayCapable: true, OutboxRelayCapable: true,
+		TrackerAxisRead: "MY_THING", TrackerAxisWrite: "MY_THING", TrackerAxisFiler: "MY_THING",
+		ForgeBackend: "MY_THING",
+	}
+	for _, tc := range []struct {
+		name           string
+		tracker, forge bool
+		want           Descriptor
+	}{
+		{"tracker only", true, false, ThirdPartyTracker("my-thing", "My Thing")},
+		{"forge only", false, true, ThirdPartyForge("my-thing", "My Thing")},
+		{"both", true, true, both},
+		{"neither", false, false, Descriptor{Name: "my-thing", DisplayName: "My Thing", ConnectorOnly: true}},
+	} {
+		if got := ThirdParty("my-thing", "My Thing", tc.tracker, tc.forge); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: ThirdParty = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// ThirdParty merges the two axis descriptors field by field; a Descriptor field
+// ThirdPartyForge sets but the merge forgets would vanish for a both-axes row.
+func TestThirdPartyCarriesEveryForgeField(t *testing.T) {
+	bare := Descriptor{Name: "x", DisplayName: "X", ConnectorOnly: true}
+	forge, both := reflect.ValueOf(ThirdPartyForge("x", "X")), reflect.ValueOf(ThirdParty("x", "X", true, true))
+	base := reflect.ValueOf(bare)
+	typ := forge.Type()
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		if reflect.DeepEqual(forge.Field(i).Interface(), base.Field(i).Interface()) {
+			continue
+		}
+		if !reflect.DeepEqual(both.Field(i).Interface(), forge.Field(i).Interface()) {
+			t.Errorf("ThirdParty(tracker, forge) drops Descriptor.%s that ThirdPartyForge sets", f.Name)
+		}
+	}
+}

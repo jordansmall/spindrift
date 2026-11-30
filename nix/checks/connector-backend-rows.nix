@@ -2585,4 +2585,53 @@ in
       }
       touch $out
     '';
+
+  # Issue #7650: the forge twin of the check above (`thirdPartyForgeRow` and
+  # `backend.ThirdPartyForge`), plus the both-axes merge: a row declaring both
+  # axes renders `thirdPartyTrackerRow // thirdPartyForgeRow`, whose fields must
+  # be exactly the union of the two Go literals, so a key the two disagree on
+  # (one overwriting the other in the merge) trips it.
+  connector-backend-rows-third-party-forge-go-parity =
+    let
+      render =
+        row:
+        pkgs.writeText "third-party-forge.go" (
+          (import ../../lib/renderers.nix).renderBackendRegistryGo [
+            (
+              row
+              // {
+                displayName = "My Thing";
+                goVar = "MyThing";
+              }
+            )
+          ]
+        );
+      forgeOnly = render (names.thirdPartyForgeRow "my-thing");
+      both = render (names.thirdPartyTrackerRow "my-thing" // names.thirdPartyForgeRow "my-thing");
+    in
+    pkgs.runCommand "connector-backend-rows-third-party-forge-go-parity" { } ''
+      shape() { sed -E 's/^[[:space:]]*([A-Za-z]+):[[:space:]]*/\1: /; s/,$//' | sort; }
+      nixShape() {
+        awk '/^var MyThing = Descriptor\{/{on=1; next} on && /^\}/{exit} on' "$1" \
+          | sed -E 's/"my-thing"/name/; s/"My Thing"/displayName/; s/"MY_THING"/s/' | shape
+      }
+      goShape() {
+        awk -v fn="$1" '$0 ~ "^func " fn "\\("{on=1} on && /return Descriptor\{/{lit=1; sub(/.*return Descriptor\{/, "")} lit && /^\t\}$/{exit} lit' ${../../cmd/launcher/internal/backend/registry.go} \
+          | tr ',' '\n' | sed '/^[[:space:]]*$/d' | shape
+      }
+      nixShape ${forgeOnly} > nix.forge
+      goShape ThirdPartyForge > go.forge
+      nixShape ${both} > nix.both
+      { goShape ThirdPartyTracker; cat go.forge; } | sort -u > go.both
+      test -s nix.forge && test -s go.forge && test -s go.both
+      diff nix.forge go.forge || {
+        echo "lib/connector-names.nix thirdPartyForgeRow and backend.ThirdPartyForge (cmd/launcher/internal/backend/registry.go) must set the same Descriptor fields and values" >&2
+        exit 1
+      }
+      diff nix.both go.both || {
+        echo "thirdPartyTrackerRow // thirdPartyForgeRow must set exactly the union of backend.ThirdPartyTracker and backend.ThirdPartyForge's Descriptor fields" >&2
+        exit 1
+      }
+      touch $out
+    '';
 }
