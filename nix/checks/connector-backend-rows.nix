@@ -635,17 +635,17 @@ in
       ''
         doc=${(withRows { fixture = row; }).internals.runInputDocumentFile}
         jq -e '.backends | length == 1
-          and (.[0] | keys == ["axes", "credentialEnv", "module", "name", "routes"])
+          and (.[0] | keys == ["axes", "credentialEnv", "displayName", "module", "name", "routes"])
           and .[0].name == "fixture"
           and .[0].credentialEnv == "FIXTURE_TOKEN"
           and .[0].routes == [{method: "GET", host: "api.fixture.test", path: "/repos"}]
           and (.[0].module | endswith("/network.wasm"))' "$doc"
         test -f "$(jq -r '.backends[0].module' "$doc")"
-        jq -e '.backends[0] | keys == ["axes", "credentialEnv", "credentialScheme", "identityEnv", "module", "name", "routes"]
+        jq -e '.backends[0] | keys == ["axes", "credentialEnv", "credentialScheme", "displayName", "identityEnv", "module", "name", "routes"]
           and .credentialScheme == "basic" and .identityEnv == "FIXTURE_EMAIL"' ${
             (withRows { fixture = basicRow; }).internals.runInputDocumentFile
           }
-        jq -e '.backends[0] | keys == ["axes", "baseEnv", "credentialEnv", "module", "name", "routes"]
+        jq -e '.backends[0] | keys == ["axes", "baseEnv", "credentialEnv", "displayName", "module", "name", "routes"]
           and .baseEnv == "FIXTURE_BASE_URL" and .routes[0].host == "{base}"' ${
             (withRows { fixture = baseRow; }).internals.runInputDocumentFile
           }
@@ -973,7 +973,7 @@ in
       ''
         jq -e '.backends | map({key: .name, value: .credentialEnv}) | from_entries
           == {"my-thing": "MY_THING_TOKEN", "fixture": "FIXTURE_TOKEN"}' ${doc}
-        jq -e '.backends | all(.[]; keys == ["axes", "credentialEnv", "module", "name", "routes"])' ${doc}
+        jq -e '.backends | all(.[]; keys == ["axes", "credentialEnv", "displayName", "module", "name", "routes"])' ${doc}
         touch $out
       '';
 
@@ -1654,7 +1654,8 @@ in
           routes: [{method: "GET", host: "api.fixture.test", path: "/repos"}],
           credentialEnv: "FIXTURE_TOKEN",
           credentialKnob: "fixtureToken",
-          axes: ["tracker"]
+          axes: ["tracker"],
+          displayName: "Fixture"
         }] and (.backends[0].module | endswith("/network.wasm"))' "$doc"
       test -f "$(jq -r '.backends[0].module' "$doc")"
       ${fixtures.runInputDocOf (
@@ -1671,7 +1672,8 @@ in
           credentialScheme: "basic",
           identityEnv: "PROBE_EMAIL",
           baseEnv: "PROBE_BASE_URL",
-          axes: ["tracker"]
+          axes: ["tracker"],
+          displayName: "Probe"
         }]' "$doc"
       ${fixtures.runInputDocOf (
         programOf (probe {
@@ -2228,4 +2230,84 @@ in
         jq -e '.backends[0] | .routes == [{method: "GET", host: "api.fixture.test", path: "/repos"}] and .acceptedRoutes == []' ${widened.internals.runInputDocumentFile}
         touch $out
       '';
+
+  # Issue #7649: ISSUE_TRACKER selects a registered Connector row that declares
+  # the tracker axis. A thrown message is invisible to tryEval, so the refusal
+  # wording is pinned on the pure `choiceViolation` mkHarness builds it with.
+  connector-backend-rows-tracker-selection =
+    let
+      inherit (fixtures) hasAll;
+      selecting =
+        tracker: rows:
+        mkHarness {
+          backendRows = rows;
+          defaults.issueTracker = tracker;
+        };
+      forgeOnly = {
+        fixture = row // {
+          axes = [ "forge" ];
+        };
+      };
+      selected = selecting "fixture" { fixture = row; };
+      accepted = selecting "fixture" {
+        fixture = row // {
+          acceptedRoutes = [ goodRoute ];
+          acceptedGrant = {
+            credentialEnv = "FIXTURE_TOKEN";
+            credentialScheme = "bearer";
+            axes = [ "tracker" ];
+          };
+        };
+      };
+      hyphen = selecting "my-thing" { my-thing = row; };
+      firstPartyTrackers = (import ../../lib/env-schema.nix).issueTracker.choices;
+      choices = firstPartyTrackers ++ [ "fixture" ];
+    in
+    assert assertMsg (evaluates selected)
+      "a registered tracker-axis row must be selectable as ISSUE_TRACKER";
+    assert assertMsg (bothRun accepted)
+      "a tracker-axis row within its accepted baseline must run as ISSUE_TRACKER";
+    assert assertMsg (evaluates hyphen)
+      "a hyphenated tracker-axis row must be selectable as ISSUE_TRACKER";
+    assert assertMsg (
+      !(evaluates (selecting "nope" { fixture = row; }))
+    ) "an unregistered tracker name must fail evaluation";
+    assert assertMsg (
+      !(evaluates (selecting "fixture" forgeOnly))
+    ) "a forge-only row selected as tracker must fail evaluation";
+    assert assertMsg (
+      !(evaluates (selecting "github" { github = row; }))
+    ) "a third-party row on a first-party name must fail evaluation, not select it";
+    assert assertMsg (hasAll
+      (names.choiceViolation {
+        env = "ISSUE_TRACKER";
+        displayValue = ''"nope"'';
+        inherit choices;
+      })
+      [
+        ''ISSUE_TRACKER="nope"''
+        "valid: ${pkgs.lib.concatStringsSep ", " choices}"
+      ]
+    ) "the unregistered refusal must list the first-party and registered choices";
+    assert assertMsg (hasAll
+      (names.choiceViolation {
+        env = "ISSUE_TRACKER";
+        displayValue = ''"fixture"'';
+        choices = firstPartyTrackers;
+        noTrackerAxisRow = "fixture";
+      })
+      [
+        ''ISSUE_TRACKER="fixture"''
+        "backendRows.fixture does not declare the tracker axis"
+        "valid: ${pkgs.lib.concatStringsSep ", " firstPartyTrackers})"
+      ]
+    ) "the forge-only refusal must name the row and the missing axis";
+    pkgs.runCommand "connector-backend-rows-tracker-selection" { nativeBuildInputs = [ pkgs.jq ]; } ''
+      jq -e '.artifacts | .TRACKER_AXIS_READ == "FIXTURE" and .TRACKER_AXIS_WRITE == "FIXTURE"
+        and .TRACKER_AXIS_FILER == "FIXTURE" and .FULLY_LOCAL == "false"
+        and .IN_BOX_UNREACHABLE_TRACKER == "false"' ${selected.internals.runInputDocumentFile}
+      jq -e '.backends[0] | .displayName == "Fixture" and .axes == ["tracker"]' ${selected.internals.runInputDocumentFile}
+      jq -e '.artifacts | .TRACKER_AXIS_READ == "MY_THING" and .TRACKER_AXIS_FILER == "MY_THING"' ${hyphen.internals.runInputDocumentFile}
+      touch $out
+    '';
 }
