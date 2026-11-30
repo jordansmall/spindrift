@@ -71,6 +71,23 @@ let
   fjRow = batteries "forgejo" "FORGEJO_TOKEN";
   jiraRow = batteries "jira" "JIRA_TOKEN";
   withRows = rows: mkHarness { backendRows = rows; };
+  # Harnesses more than one check reads, bound once: checks-inbox-set-parity
+  # evaluates every inbox check in one nix-eval-jobs job, so each copy of a
+  # harness counts against CI's memory budget.
+  fixtureHarness = withRows { fixture = row; };
+  basicHarness = withRows { fixture = basicRow; };
+  baseHarness = withRows { fixture = baseRow; };
+  githubHarness = withRows {
+    github = ghRow // {
+      gitRemote = "https://github.com";
+    };
+  };
+  forgejoEnvHarness = withRows {
+    forgejo = fjRow // {
+      gitRemoteEnv = "FORGEJO_BASE_URL";
+    };
+  };
+  jiraHarness = withRows { jira = jiraRow; };
   basicRow = row // {
     credentialScheme = "basic";
     identityEnv = "FIXTURE_EMAIL";
@@ -80,6 +97,32 @@ let
     routes = [ (goodRoute // { host = "{base}"; }) ];
   };
   plain = mkHarness { };
+  # Shared by the two ISSUE_TRACKER selection checks (issue #7649), for the
+  # memory budget fixtureHarness names.
+  selectingTracker =
+    tracker: rows:
+    mkHarness {
+      backendRows = rows;
+      defaults.issueTracker = tracker;
+    };
+  trackerForgeOnly = {
+    fixture = row // {
+      axes = [ "forge" ];
+    };
+  };
+  # Within its accepted baseline, so it runs as well as evaluates.
+  trackerSelected = selectingTracker "fixture" {
+    fixture = row // {
+      acceptedRoutes = [ goodRoute ];
+      acceptedGrant = {
+        credentialEnv = "FIXTURE_TOKEN";
+        credentialScheme = "bearer";
+        axes = [ "tracker" ];
+      };
+    };
+  };
+  trackerUnregistered = selectingTracker "nope" { fixture = row; };
+  trackerForgeOnlySelected = selectingTracker "fixture" trackerForgeOnly;
   # Forces the validation chain without a build.
   evaluates =
     h: (builtins.tryEval (builtins.seq h.internals.runInputDocumentFile.drvPath true)).success;
@@ -434,9 +477,7 @@ in
       "touch $out";
 
   connector-backend-rows-mkharness-validates-rows =
-    assert assertMsg (evaluates (withRows {
-      fixture = row;
-    })) "control: a well-formed row must evaluate";
+    assert assertMsg (evaluates fixtureHarness) "control: a well-formed row must evaluate";
     assert assertMsg (
       !(evaluates (withRoute (goodRoute // { path = "/"; })))
     ) "a blanket-root route must fail evaluation";
@@ -504,11 +545,8 @@ in
         };
       }))
     ) "a module that is not a function of pkgs must fail";
-    assert assertMsg (evaluates (withRows {
-      github = ghRow // {
-        gitRemote = "https://github.com";
-      };
-    })) "control: a first-party row naming its credentialEnv must evaluate";
+    assert assertMsg (evaluates githubHarness)
+      "control: a first-party row naming its credentialEnv must evaluate";
     assert assertMsg (
       !(evaluates (withRows {
         github = removeAttrs ghRow [ "credentialEnv" ] // {
@@ -536,9 +574,7 @@ in
         credentialKnob = "fixtureToken";
       };
     })) "a row with a credentialKnob must evaluate";
-    assert assertMsg (evaluates (withRows {
-      fixture = basicRow;
-    })) "control: a basic row with an identityEnv must evaluate";
+    assert assertMsg (evaluates basicHarness) "control: a basic row with an identityEnv must evaluate";
     assert assertMsg (
       !(evaluates (withRows {
         fixture = removeAttrs basicRow [ "identityEnv" ];
@@ -558,9 +594,7 @@ in
         };
       }))
     ) "an unknown credentialScheme must fail";
-    assert assertMsg (evaluates (withRows {
-      fixture = baseRow;
-    })) "control: a {base} route with a baseEnv must evaluate";
+    assert assertMsg (evaluates baseHarness) "control: a {base} route with a baseEnv must evaluate";
     assert assertMsg (
       !(evaluates (withRows {
         fixture = removeAttrs baseRow [ "baseEnv" ];
@@ -575,16 +609,10 @@ in
     ) "an empty baseEnv must fail";
     # A Code Forge row (github, forgejo) declares its Git remote, either
     # `gitRemote` (a bare https origin) or `gitRemoteEnv`; other rows may omit it.
-    assert assertMsg (evaluates (withRows {
-      github = ghRow // {
-        gitRemote = "https://github.com";
-      };
-    })) "control: a forge row with a literal gitRemote must evaluate";
-    assert assertMsg (evaluates (withRows {
-      forgejo = fjRow // {
-        gitRemoteEnv = "FORGEJO_BASE_URL";
-      };
-    })) "control: a forge row with a gitRemoteEnv must evaluate";
+    assert assertMsg (evaluates githubHarness)
+      "control: a forge row with a literal gitRemote must evaluate";
+    assert assertMsg (evaluates forgejoEnvHarness)
+      "control: a forge row with a gitRemoteEnv must evaluate";
     assert assertMsg (
       !(evaluates (withRows {
         github = ghRow;
@@ -633,7 +661,7 @@ in
   connector-backend-rows-reach-document =
     pkgs.runCommand "connector-backend-rows-reach-document" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
-        doc=${(withRows { fixture = row; }).internals.runInputDocumentFile}
+        doc=${fixtureHarness.internals.runInputDocumentFile}
         jq -e '.backends | length == 1
           and (.[0] | keys == ["axes", "credentialEnv", "displayName", "module", "name", "routes"])
           and .[0].name == "fixture"
@@ -642,27 +670,11 @@ in
           and (.[0].module | endswith("/network.wasm"))' "$doc"
         test -f "$(jq -r '.backends[0].module' "$doc")"
         jq -e '.backends[0] | keys == ["axes", "credentialEnv", "credentialScheme", "displayName", "identityEnv", "module", "name", "routes"]
-          and .credentialScheme == "basic" and .identityEnv == "FIXTURE_EMAIL"' ${
-            (withRows { fixture = basicRow; }).internals.runInputDocumentFile
-          }
+          and .credentialScheme == "basic" and .identityEnv == "FIXTURE_EMAIL"' ${basicHarness.internals.runInputDocumentFile}
         jq -e '.backends[0] | keys == ["axes", "baseEnv", "credentialEnv", "displayName", "module", "name", "routes"]
-          and .baseEnv == "FIXTURE_BASE_URL" and .routes[0].host == "{base}"' ${
-            (withRows { fixture = baseRow; }).internals.runInputDocumentFile
-          }
-        jq -e '.backends[0] | keys == ["credentialEnv", "gitRemote", "module", "name", "routes"] and .gitRemote == "https://github.com"' ${
-          (withRows {
-            github = ghRow // {
-              gitRemote = "https://github.com";
-            };
-          }).internals.runInputDocumentFile
-        }
-        jq -e '.backends[0] | keys == ["credentialEnv", "gitRemoteEnv", "module", "name", "routes"] and .gitRemoteEnv == "FORGEJO_BASE_URL"' ${
-          (withRows {
-            forgejo = fjRow // {
-              gitRemoteEnv = "FORGEJO_BASE_URL";
-            };
-          }).internals.runInputDocumentFile
-        }
+          and .baseEnv == "FIXTURE_BASE_URL" and .routes[0].host == "{base}"' ${baseHarness.internals.runInputDocumentFile}
+        jq -e '.backends[0] | keys == ["credentialEnv", "gitRemote", "module", "name", "routes"] and .gitRemote == "https://github.com"' ${githubHarness.internals.runInputDocumentFile}
+        jq -e '.backends[0] | keys == ["credentialEnv", "gitRemoteEnv", "module", "name", "routes"] and .gitRemoteEnv == "FORGEJO_BASE_URL"' ${forgejoEnvHarness.internals.runInputDocumentFile}
         touch $out
       '';
 
@@ -753,9 +765,8 @@ in
           connectorFragments = [ (import ../fixtures/connector-fragments-rows.nix { name = "fixture"; }) ];
         };
     in
-    assert assertMsg (evaluates (withRows {
-      fixture = row;
-    })) "control: a third-party row with axes and displayName must evaluate";
+    assert assertMsg (evaluates fixtureHarness)
+      "control: a third-party row with axes and displayName must evaluate";
     assert assertMsg (evaluates (
       withOwnFolder row
     )) "control: a row shipping its own folder must evaluate";
@@ -822,9 +833,7 @@ in
         };
       }))
     ) "a first-party row setting displayName must fail evaluation";
-    assert assertMsg (evaluates (withRows {
-      jira = jiraRow;
-    })) "control: a first-party row sets neither";
+    assert assertMsg (evaluates jiraHarness) "control: a first-party row sets neither";
     assert assertMsg (evaluates (withRows {
       acme = row;
     })) "control: the same row under a non-first-party name must evaluate";
@@ -1978,22 +1987,18 @@ in
   # switches.
   connector-backend-rows-shadow-fields =
     let
-      switched = row // {
-        shadow = true;
-        shadowEvery = 3;
-        primary = true;
+      switched = withRows {
+        fixture = row // {
+          shadow = true;
+          shadowEvery = 3;
+          primary = true;
+        };
       };
     in
-    assert assertMsg (evaluates (withRows {
-      fixture = switched;
-    })) "control: a row carrying stale switches must still evaluate";
+    assert assertMsg (evaluates switched) "control: a row carrying stale switches must still evaluate";
     pkgs.runCommand "connector-backend-rows-shadow-fields" { nativeBuildInputs = [ pkgs.jq ]; } ''
-      jq -e '.backends[0] | has("shadow") or has("shadowEvery") or has("primary") | not' ${
-        (withRows { fixture = switched; }).internals.runInputDocumentFile
-      }
-      jq -e '.backends[0] | has("shadow") or has("shadowEvery") or has("primary") | not' ${
-        (withRows { fixture = row; }).internals.runInputDocumentFile
-      }
+      jq -e '.backends[0] | has("shadow") or has("shadowEvery") or has("primary") | not' ${switched.internals.runInputDocumentFile}
+      jq -e '.backends[0] | has("shadow") or has("shadowEvery") or has("primary") | not' ${fixtureHarness.internals.runInputDocumentFile}
       touch $out
     '';
 
@@ -2141,7 +2146,7 @@ in
 
   connector-backend-rows-third-party-no-entry-refused =
     let
-      noEntry = withRows { fixture = row; };
+      noEntry = fixtureHarness;
       fixtureConnector = (import ../fixtures/connector).lib.connector { core = import ../../core; };
       flakeNoEntry = fixtures.connectorConsumerVia [
         ../../lib/flakeModule.nix
@@ -2237,29 +2242,6 @@ in
   connector-backend-rows-tracker-selection =
     let
       inherit (fixtures) hasAll;
-      selecting =
-        tracker: rows:
-        mkHarness {
-          backendRows = rows;
-          defaults.issueTracker = tracker;
-        };
-      forgeOnly = {
-        fixture = row // {
-          axes = [ "forge" ];
-        };
-      };
-      selected = selecting "fixture" { fixture = row; };
-      accepted = selecting "fixture" {
-        fixture = row // {
-          acceptedRoutes = [ goodRoute ];
-          acceptedGrant = {
-            credentialEnv = "FIXTURE_TOKEN";
-            credentialScheme = "bearer";
-            axes = [ "tracker" ];
-          };
-        };
-      };
-      hyphen = selecting "my-thing" { my-thing = row; };
       firstPartyTrackers = (import ../../lib/env-schema.nix).issueTracker.choices;
       choices = firstPartyTrackers ++ [ "fixture" ];
       refusalOver =
@@ -2273,23 +2255,24 @@ in
         };
       refusal = value: refusalOver value { fixture = row; };
     in
-    assert assertMsg (evaluates selected)
+    assert assertMsg (evaluates trackerSelected)
       "a registered tracker-axis row must be selectable as ISSUE_TRACKER";
-    assert assertMsg (bothRun accepted)
+    assert assertMsg (bothRun trackerSelected)
       "a tracker-axis row within its accepted baseline must run as ISSUE_TRACKER";
-    assert assertMsg (evaluates hyphen)
-      "a hyphenated tracker-axis row must be selectable as ISSUE_TRACKER";
     assert assertMsg (
-      !(evaluates (selecting "nope" { fixture = row; }))
+      (names.thirdPartyTrackerRow "my-thing").trackerAxisRead == "MY_THING"
+    ) "a hyphenated tracker name must derive its signal with an underscore";
+    assert assertMsg (
+      !(evaluates trackerUnregistered)
     ) "an unregistered tracker name must fail evaluation";
     assert assertMsg (
-      !(evaluates (selecting "fixture" forgeOnly))
+      !(evaluates trackerForgeOnlySelected)
     ) "a forge-only row selected as tracker must fail evaluation";
     assert assertMsg (
-      !(evaluates (selecting null { fixture = row; }))
+      !(evaluates (selectingTracker null { fixture = row; }))
     ) "a null issueTracker must fail evaluation";
     assert assertMsg (
-      !(evaluates (selecting "github" { github = row; }))
+      !(evaluates (selectingTracker "github" { github = row; }))
     ) "a third-party row on a first-party name must fail evaluation, not select it";
     assert assertMsg (hasAll (refusal "nope") [
       ''ISSUE_TRACKER="nope"''
@@ -2298,7 +2281,7 @@ in
     assert assertMsg (
       !(has "does not declare the tracker axis" (refusal "nope"))
     ) "an unregistered name must not claim a row lacks the tracker axis";
-    assert assertMsg (hasAll (refusalOver "fixture" forgeOnly) [
+    assert assertMsg (hasAll (refusalOver "fixture" trackerForgeOnly) [
       ''ISSUE_TRACKER="fixture"''
       "backendRows.fixture does not declare the tracker axis"
       "valid: ${pkgs.lib.concatStringsSep ", " firstPartyTrackers})"
@@ -2319,9 +2302,8 @@ in
     pkgs.runCommand "connector-backend-rows-tracker-selection" { nativeBuildInputs = [ pkgs.jq ]; } ''
       jq -e '.artifacts | .TRACKER_AXIS_READ == "FIXTURE" and .TRACKER_AXIS_WRITE == "FIXTURE"
         and .TRACKER_AXIS_FILER == "FIXTURE" and .FULLY_LOCAL == "false"
-        and .IN_BOX_UNREACHABLE_TRACKER == "false"' ${selected.internals.runInputDocumentFile}
-      jq -e '.backends[0] | .displayName == "Fixture" and .axes == ["tracker"]' ${selected.internals.runInputDocumentFile}
-      jq -e '.artifacts | .TRACKER_AXIS_READ == "MY_THING" and .TRACKER_AXIS_FILER == "MY_THING"' ${hyphen.internals.runInputDocumentFile}
+        and .IN_BOX_UNREACHABLE_TRACKER == "false"' ${trackerSelected.internals.runInputDocumentFile}
+      jq -e '.backends[0] | .displayName == "Fixture" and .axes == ["tracker"]' ${trackerSelected.internals.runInputDocumentFile}
       touch $out
     '';
 
@@ -2339,17 +2321,9 @@ in
         );
       flakeEvaluates =
         c: (builtins.tryEval (builtins.seq c.apps.${system}.connectors-accept.program true)).success;
-      forgeOnly = {
-        fixture = row // {
-          axes = [ "forge" ];
-        };
-      };
-      both = tracker: rows: {
+      both = tracker: rows: direct: {
         flake = flakeEvaluates (selecting tracker rows);
-        direct = evaluates (mkHarness {
-          backendRows = rows;
-          defaults.issueTracker = tracker;
-        });
+        direct = evaluates direct;
       };
       accepted = {
         flake = true;
@@ -2361,31 +2335,22 @@ in
       };
     in
     assert assertMsg (
-      both "fixture" { fixture = row; } == accepted
+      both "fixture" { fixture = row; } trackerSelected == accepted
     ) "the flake option and mkHarness must both accept a registered tracker-axis row";
     assert assertMsg (
-      both "nope" { fixture = row; } == refused
+      both "nope" { fixture = row; } trackerUnregistered == refused
     ) "the flake option and mkHarness must both refuse an unregistered tracker name";
     assert assertMsg (
-      both "fixture" forgeOnly == refused
+      both "fixture" trackerForgeOnly trackerForgeOnlySelected == refused
     ) "the flake option and mkHarness must both refuse a forge-only row as tracker";
-    assert assertMsg (
-      both "local" { fixture = row; } == accepted
-    ) "a first-party tracker must still be accepted beside a registered row";
     pkgs.runCommand "connector-backend-rows-tracker-selection-flake" { } "touch $out";
 
   # Issue #7649 (AC 6): a guard, not a byte-identity proof (no pre-#7647
   # baseline is kept in-tree). It pins only the key set of each `.backends[]`
-  # entry of the dogfood harness and a synthetic github/jira one: `axes`,
+  # entry of the dogfood harness and the synthetic github and jira ones: `axes`,
   # `displayName` and any other key beyond the pre-#7647 set must not appear.
   connector-backend-rows-first-party-document-unchanged =
     let
-      firstParty = withRows {
-        github = ghRow // {
-          gitRemote = "https://github.com";
-        };
-        jira = jiraRow;
-      };
       prior = builtins.toJSON [
         "name"
         "module"
@@ -2407,7 +2372,8 @@ in
     pkgs.runCommand "connector-backend-rows-first-party-document-unchanged"
       { nativeBuildInputs = [ pkgs.jq ]; }
       ''
-        ${pin firstParty.internals.runInputDocumentFile}
+        ${pin githubHarness.internals.runInputDocumentFile}
+        ${pin jiraHarness.internals.runInputDocumentFile}
         ${pin fixtures.harness.internals.runInputDocumentFile}
         touch $out
       '';

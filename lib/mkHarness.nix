@@ -999,11 +999,24 @@ let
   choiceViolations = lib.filter (issue: issue != null) (
     lib.mapAttrsToList (
       key: entry:
-      connectorNames.choiceRefusal {
-        inherit key entry backendRows;
+      let
         value = mergedDefaults.${key} or null;
-        firstParty = backendFirstParty;
-      }
+      in
+      # A first-party choice cannot be refused, so skip the call: it runs for
+      # every knob of every harness, and the inbox set's evaluation is held
+      # under CI's nix-eval-jobs memory budget by checks-inbox-set-parity.
+      if !(entry ? choices) || lib.elem value entry.choices then
+        null
+      else
+        connectorNames.choiceRefusal {
+          inherit
+            key
+            entry
+            value
+            backendRows
+            ;
+          firstParty = backendFirstParty;
+        }
     ) flakeOptionEntries
   );
   choicesCheckOk =
