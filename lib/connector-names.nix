@@ -74,23 +74,35 @@ rec {
   # repository path itself (the Go side, backendrows, refuses the rest).
   isGitOrigin = v: builtins.isString v && builtins.match "https://[^/?#@[:space:]]+" v != null;
 
-  # Whether `backends` (the core registry) lists `name` as a Code Forge backend.
+  # Whether `name` is a Code Forge backend: core's registry `backends` lists it,
+  # or it is a third-party row (`axes`, null when undeclared) declaring the
+  # forge axis (issue #7650).
   isCodeForgeRow =
-    backends: name: builtins.any (b: b.name == name && (b.validAsCodeForge or false)) backends;
+    backends: name: axes:
+    builtins.any (b: b.name == name && (b.validAsCodeForge or false)) backends
+    || (builtins.isList axes && builtins.elem "forge" axes);
+
+  # mkHarness's refusal of a Code Forge row carrying neither `gitRemote` nor
+  # `gitRemoteEnv`; a function so a check can pin the wording.
+  codeForgeRowRemoteMissing =
+    name:
+    "mkHarness: backendRows.${name} is a Code Forge row and must carry `gitRemote` or `gitRemoteEnv`";
 
   # Why a backend row's `gitRemote` cannot stand, or null. `value` is the
-  # declaration (null when absent), `knobKnown` whether it names an env-schema
-  # knob. Only a row of a Code Forge backend must declare one.
+  # declaration (null when absent), `axes` the row's declared axes (null when
+  # absent), `knobKnown` whether it names an env-schema knob. Only a row of a
+  # Code Forge backend must declare one.
   gitRemoteError =
     {
       backends,
       name,
+      axes,
       value,
       knobKnown,
     }:
     let
       fail = why: "Connector '${name}': backend gitRemote '${value}' ${why}";
-      isForge = isCodeForgeRow backends name;
+      isForge = isCodeForgeRow backends name axes;
     in
     if value == null then
       if isForge then
@@ -144,42 +156,51 @@ rec {
     in
     builtins.replaceStrings lower upper name;
 
-  # The refusal of a knob value outside its `choices`. `noTrackerAxisRow` names
-  # a registered backend row selected as ISSUE_TRACKER that does not declare the
-  # tracker axis, else null (issue #7649).
+  # The refusal of a knob value outside its `choices`. `lacksAxis`, when set, is
+  # `{ row; axis; }`: a registered backend row selected as that knob that does
+  # not declare the axis, else null (issues #7649, #7650).
   choiceViolation =
     {
       env,
       displayValue,
       choices,
-      noTrackerAxisRow ? null,
+      lacksAxis ? null,
     }:
     "${env}=${displayValue} (${
-      if noTrackerAxisRow == null then
+      if lacksAxis == null then
         ""
       else
-        "backendRows.${noTrackerAxisRow} does not declare the tracker axis; "
+        "backendRows.${lacksAxis.row} does not declare the ${lacksAxis.axis} axis; "
     }valid: ${builtins.concatStringsSep ", " choices})";
 
-  # The registered Connector rows ISSUE_TRACKER may name beyond the first-party
-  # rows: those no first-party row owns that declare the tracker axis (issue
-  # #7649). `firstParty` maps each row name to whether it is first-party. Read
-  # from the raw rows: a row refused elsewhere must not fail every evaluation
-  # that only asks which trackers exist.
-  thirdPartyTrackerNames =
+  # The registered Connector rows a knob may name beyond the first-party rows:
+  # those no first-party row owns that declare `axis` (issues #7649, #7650).
+  # `firstParty` maps each row name to whether it is first-party. Read from the
+  # raw rows: a row refused elsewhere must not fail every evaluation that only
+  # asks which trackers or forges exist.
+  thirdPartyAxisNames =
+    axis:
     { backendRows, firstParty }:
     builtins.filter (
       n:
       !firstParty.${n}
       && builtins.isList (backendRows.${n}.axes or null)
-      && builtins.elem "tracker" backendRows.${n}.axes
+      && builtins.elem axis backendRows.${n}.axes
     ) (builtins.attrNames backendRows);
+  thirdPartyTrackerNames = thirdPartyAxisNames "tracker";
+  thirdPartyForgeNames = thirdPartyAxisNames "forge";
+
+  # The axis a knob's registered Connector choices must declare.
+  knobAxis = {
+    issueTracker = "tracker";
+    codeForge = "forge";
+  };
 
   # Why mkHarness refuses `value` for the env-schema knob `key` (`entry`), or
-  # null when it is a valid choice (issues #2519, #7649). mkHarness's one choice
-  # check, so a check can pin the wording and the wiring: ISSUE_TRACKER also
-  # takes any registered tracker Connector, and a registered row that lacks the
-  # tracker axis says so.
+  # null when it is a valid choice (issues #2519, #7649, #7650). mkHarness's one
+  # choice check, so a check can pin the wording and the wiring: ISSUE_TRACKER
+  # and CODE_FORGE also take any registered Connector declaring the matching
+  # axis, and a registered row that lacks it says so.
   choiceRefusal =
     {
       key,
@@ -189,10 +210,10 @@ rec {
       firstParty,
     }:
     let
-      isTracker = key == "issueTracker";
+      axis = knobAxis.${key} or null;
       choices =
-        if isTracker then
-          entry.choices ++ thirdPartyTrackerNames { inherit backendRows firstParty; }
+        if axis != null then
+          entry.choices ++ thirdPartyAxisNames axis { inherit backendRows firstParty; }
         else
           entry.choices or null;
       # toString null == "" would otherwise render as an empty-quoted value
@@ -207,9 +228,15 @@ rec {
         env = entry.env or key;
         inherit displayValue choices;
         # Reached only when `value` is no choice, so a registered row here lacks
-        # the tracker axis; a null value names no row.
-        noTrackerAxisRow =
-          if isTracker && builtins.isString value && backendRows ? ${value} then value else null;
+        # the axis; a null value names no row.
+        lacksAxis =
+          if axis != null && builtins.isString value && backendRows ? ${value} then
+            {
+              row = value;
+              inherit axis;
+            }
+          else
+            null;
       };
 
   # The one descriptor core gives every third-party tracker row (ADR 0073, issue
@@ -231,6 +258,21 @@ rec {
     trackerAxisWrite = derivedSignal name;
     trackerAxisFiler = derivedSignal name;
     routeKinds = [ ];
+  };
+
+  # The one descriptor core gives every third-party Code Forge row (ADR 0073,
+  # issue #7650), the forge twin of `thirdPartyTrackerRow`: relay-capable like
+  # forgejo, so a read-only Box's finished branch hands off through the host,
+  # and its signal derives from the name (backend.ForgeBackendSignal is the Go
+  # mirror). A row declaring both axes takes both descriptors merged with `//`;
+  # the shared keys agree.
+  thirdPartyForgeRow = name: {
+    inherit name;
+    validAsCodeForge = true;
+    connectorOnly = true;
+    relayCapable = true;
+    outboxRelayCapable = true;
+    forgeBackend = derivedSignal name;
   };
 
   # The credential variable core derives for a third-party backend row from its

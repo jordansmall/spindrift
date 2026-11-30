@@ -860,8 +860,11 @@ let
       throw "mkHarness: backendRows.${name} `gitRemote` must be a bare https origin (`https://host[:port]`, no path)"
     else if row ? gitRemoteEnv && !isNonEmptyStr row.gitRemoteEnv then
       throw "mkHarness: backendRows.${name} `gitRemoteEnv` must be a non-empty string"
-    else if !(row ? gitRemote || row ? gitRemoteEnv) && connectorNames.isCodeForgeRow backends name then
-      throw "mkHarness: backendRows.${name} is a Code Forge row and must carry `gitRemote` or `gitRemoteEnv`"
+    else if
+      !(row ? gitRemote || row ? gitRemoteEnv)
+      && connectorNames.isCodeForgeRow backends name (row.axes or null)
+    then
+      throw (connectorNames.codeForgeRowRemoteMissing name)
     else
       row
       // {
@@ -951,7 +954,18 @@ let
   # per-backend facts. Falls back to `{ }` on an unregistered name (every
   # capability bit then reads false) rather than throwing: Go's own validate()
   # already rejects an invalid CODE_FORGE/ISSUE_TRACKER at runtime.
-  codeForgeRow = lib.findFirst (r: r.name == mergedDefaults.codeForge) { } backends;
+  # A forge no first-party row owns is a registered Connector row declaring the
+  # forge axis, and takes core's one fixed descriptor (ADR 0073, issue #7650).
+  thirdPartyForgeNames = connectorNames.thirdPartyForgeNames {
+    inherit backendRows;
+    firstParty = backendFirstParty;
+  };
+  codeForgeRow = lib.findFirst (r: r.name == mergedDefaults.codeForge) (
+    if lib.elem mergedDefaults.codeForge thirdPartyForgeNames then
+      connectorNames.thirdPartyForgeRow mergedDefaults.codeForge
+    else
+      { }
+  ) backends;
   # A tracker no first-party row owns is a registered Connector row declaring
   # the tracker axis, and takes core's one fixed descriptor (ADR 0073, issue
   # #7649). A first-party name always finds its first-party row first.

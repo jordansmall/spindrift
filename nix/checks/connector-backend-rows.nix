@@ -123,6 +123,33 @@ let
   };
   trackerUnregistered = selectingTracker "nope" { fixture = row; };
   trackerForgeOnlySelected = selectingTracker "fixture" trackerForgeOnly;
+  # Shared by the CODE_FORGE selection checks (issue #7650), for the same memory
+  # budget. The rows are built here, not in nix/fixtures/connector/data.nix,
+  # whose tracker row the first-party renders pin.
+  selectingForge =
+    forge: rows:
+    mkHarness {
+      backendRows = rows;
+      defaults.codeForge = forge;
+    };
+  forgeRow = row // {
+    axes = [ "forge" ];
+    gitRemote = "https://git.fixture.test";
+  };
+  forgeSelected = selectingForge "fixture" {
+    fixture = forgeRow // {
+      acceptedRoutes = [ goodRoute ];
+      acceptedGrant = {
+        credentialEnv = "FIXTURE_TOKEN";
+        credentialScheme = "bearer";
+        inherit (forgeRow) gitRemote;
+        axes = [ "forge" ];
+      };
+    };
+  };
+  forgeNoRemote = selectingForge "fixture" { fixture = removeAttrs forgeRow [ "gitRemote" ]; };
+  forgeTrackerOnlySelected = selectingForge "fixture" { fixture = row; };
+  forgeUnregistered = selectingForge "nope" { fixture = forgeRow; };
   # Forces the validation chain without a build.
   evaluates =
     h: (builtins.tryEval (builtins.seq h.internals.runInputDocumentFile.drvPath true)).success;
@@ -772,6 +799,7 @@ in
     )) "control: a row shipping its own folder must evaluate";
     assert assertMsg (evaluates (withRows {
       fixture = row // {
+        gitRemote = "https://git.fixture.test";
         axes = [
           "tracker"
           "forge"
@@ -1482,6 +1510,7 @@ in
           names.gitRemoteError {
             backends = coreBackends;
             inherit name value;
+            axes = null;
             knobKnown = value == "forgejoBaseURL";
           };
       in
@@ -2085,8 +2114,13 @@ in
             "tracker"
             "forge"
           ];
+          # The added forge axis owes a Git remote; the grant already holds it,
+          # so the refusal is the axis alone.
+          gitRemote = forgeRow.gitRemote;
           acceptedRoutes = [ goodRoute ];
-          acceptedGrant = grant;
+          acceptedGrant = grant // {
+            inherit (forgeRow) gitRemote;
+          };
         };
       };
       axisWithin = withRows {
@@ -2344,6 +2378,145 @@ in
       both "fixture" trackerForgeOnly trackerForgeOnlySelected == refused
     ) "the flake option and mkHarness must both refuse a forge-only row as tracker";
     pkgs.runCommand "connector-backend-rows-tracker-selection-flake" { } "touch $out";
+
+  # Issue #7650: CODE_FORGE selects a registered Connector row that declares the
+  # forge axis, which must carry a Git remote. A thrown message is invisible to
+  # tryEval, so the wording is pinned on `choiceRefusal`, `gitRemoteError` and
+  # `codeForgeRowRemoteMissing`, the functions mkHarness's checks call.
+  connector-backend-rows-forge-selection =
+    let
+      inherit (fixtures) hasAll;
+      firstPartyForges = (import ../../lib/env-schema.nix).codeForge.choices;
+      refusalOver =
+        value: rows:
+        names.choiceRefusal {
+          key = "codeForge";
+          entry = (import ../../lib/env-schema.nix).codeForge;
+          inherit value;
+          backendRows = rows;
+          firstParty = builtins.mapAttrs (_: _: false) rows;
+        };
+      remoteError =
+        axes:
+        names.gitRemoteError {
+          backends = import ../../lib/backends/default.nix;
+          name = "fixture";
+          inherit axes;
+          value = null;
+          knobKnown = false;
+        };
+      # A row naming both axes, selected on both.
+      bothAxes = mkHarness {
+        backendRows.fixture = forgeRow // {
+          axes = [
+            "tracker"
+            "forge"
+          ];
+        };
+        defaults = {
+          codeForge = "fixture";
+          issueTracker = "fixture";
+        };
+      };
+      forgeDesc = names.thirdPartyForgeRow "my-thing";
+    in
+    assert assertMsg (evaluates forgeSelected)
+      "a registered forge-axis row must be selectable as CODE_FORGE";
+    assert assertMsg (bothRun forgeSelected)
+      "a forge-axis row within its accepted baseline must run as CODE_FORGE";
+    assert assertMsg (evaluates bothAxes) "a row naming tracker and forge must be selectable as both";
+    assert assertMsg (
+      !(evaluates forgeNoRemote)
+    ) "a forge-axis row without a Git remote must fail evaluation";
+    assert assertMsg (
+      !(evaluates forgeTrackerOnlySelected)
+    ) "a tracker-only row selected as CODE_FORGE must fail evaluation";
+    assert assertMsg (!(evaluates forgeUnregistered)) "an unregistered forge name must fail evaluation";
+    assert assertMsg (
+      !(evaluates (selectingForge "github" { github = forgeRow; }))
+    ) "a third-party row on a first-party name must fail evaluation, not select it";
+    assert assertMsg (hasAll (remoteError [ "forge" ]) [
+      "Connector 'fixture'"
+      "must declare `gitRemote`"
+    ]) "a forge-axis row without a Git remote must be refused by name";
+    assert assertMsg (remoteError [ "tracker" ] == null) "a tracker-only row owes no Git remote";
+    assert assertMsg (hasAll (names.codeForgeRowRemoteMissing "fixture") [
+      "backendRows.fixture"
+      "`gitRemote`"
+    ]) "mkHarness's direct refusal of a remoteless forge row must name the row and `gitRemote`";
+    assert assertMsg (hasAll (refusalOver "nope" { fixture = forgeRow; }) [
+      ''CODE_FORGE="nope"''
+      "valid: ${pkgs.lib.concatStringsSep ", " (firstPartyForges ++ [ "fixture" ])})"
+    ]) "the unregistered refusal must list the first-party and registered choices";
+    assert assertMsg (hasAll (refusalOver "fixture" { fixture = row; }) [
+      ''CODE_FORGE="fixture"''
+      "backendRows.fixture does not declare the forge axis"
+      "valid: ${pkgs.lib.concatStringsSep ", " firstPartyForges})"
+    ]) "the tracker-only refusal must name the row and the missing axis";
+    assert assertMsg (
+      !(has "does not declare" (refusalOver "nope" { fixture = forgeRow; }))
+    ) "an unregistered name must not claim a row lacks an axis";
+    assert assertMsg (
+      refusalOver "my-thing" { my-thing = forgeRow; } == null
+    ) "a registered hyphenated forge-axis name must pass the choice check";
+    assert assertMsg (
+      forgeDesc.forgeBackend == "MY_THING"
+    ) "a hyphenated forge name must derive its signal with an underscore";
+    assert assertMsg (
+      forgeDesc.validAsCodeForge && forgeDesc.relayCapable && forgeDesc.outboxRelayCapable
+    ) "the third-party forge descriptor must pass the read-only capability gate";
+    assert assertMsg (
+      let
+        both = names.thirdPartyTrackerRow "x" // names.thirdPartyForgeRow "x";
+      in
+      both.validAsTracker && both.validAsCodeForge && both.trackerAxisRead == both.forgeBackend
+    ) "a row's tracker and forge descriptors must merge without conflict";
+    pkgs.runCommand "connector-backend-rows-forge-selection" { nativeBuildInputs = [ pkgs.jq ]; } ''
+      jq -e '.artifacts | .FORGE_BACKEND == "FIXTURE" and .TRACKER_AXIS_READ == "GITHUB"' ${forgeSelected.internals.runInputDocumentFile}
+      jq -e '.backends[0] | .axes == ["forge"] and .gitRemote == "https://git.fixture.test"' ${forgeSelected.internals.runInputDocumentFile}
+      jq -e '.artifacts | .FORGE_BACKEND == "FIXTURE" and .TRACKER_AXIS_READ == "FIXTURE"' ${bothAxes.internals.runInputDocumentFile}
+      touch $out
+    '';
+
+  # Issue #7650: the flake option accepts and refuses the same CODE_FORGE names
+  # and the same missing Git remote as the direct mkHarness path.
+  connector-backend-rows-forge-selection-flake =
+    let
+      consumerWith = modules: fixtures.connectorConsumerVia ([ ../../lib/flakeModule.nix ] ++ modules);
+      selecting =
+        forge: rows:
+        consumerWith (
+          map (n: fixtures.rowAsData n { backend = rows.${n}; }) (builtins.attrNames rows)
+          ++ [ { perSystem.spindrift.forge.backend = forge; } ]
+        );
+      flakeEvaluates =
+        c: (builtins.tryEval (builtins.seq c.apps.${system}.connectors-accept.program true)).success;
+      both = forge: rows: direct: {
+        flake = flakeEvaluates (selecting forge rows);
+        direct = evaluates direct;
+      };
+      accepted = {
+        flake = true;
+        direct = true;
+      };
+      refused = {
+        flake = false;
+        direct = false;
+      };
+    in
+    assert assertMsg (
+      both "fixture" { fixture = forgeRow; } forgeSelected == accepted
+    ) "the flake option and mkHarness must both accept a registered forge-axis row";
+    assert assertMsg (
+      both "nope" { fixture = forgeRow; } forgeUnregistered == refused
+    ) "the flake option and mkHarness must both refuse an unregistered forge name";
+    assert assertMsg (
+      both "fixture" { fixture = row; } forgeTrackerOnlySelected == refused
+    ) "the flake option and mkHarness must both refuse a tracker-only row as forge";
+    assert assertMsg (
+      both "fixture" { fixture = removeAttrs forgeRow [ "gitRemote" ]; } forgeNoRemote == refused
+    ) "the flake option and mkHarness must both refuse a forge-axis row without a Git remote";
+    pkgs.runCommand "connector-backend-rows-forge-selection-flake" { } "touch $out";
 
   # Issue #7649 (AC 6): a guard, not a byte-identity proof (no pre-#7647
   # baseline is kept in-tree). It pins only the key set of each `.backends[]`
