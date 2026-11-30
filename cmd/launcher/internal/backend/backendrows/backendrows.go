@@ -191,6 +191,9 @@ func (r Row) GrantChanges() []GrantChange {
 	return out
 }
 
+// Scheme is the row's authorization scheme, "bearer" when it declares none.
+func (r Row) Scheme() string { return schemeOf(r.CredentialScheme) }
+
 func schemeOf(s string) string {
 	if s == "" {
 		return SchemeBearer
@@ -579,19 +582,60 @@ func Baseline(raw json.RawMessage) ([]byte, error) {
 		return nil, errors.New("no Connector backend rows in the configuration to accept")
 	}
 	slices.SortFunc(rows, func(a, b Row) int { return strings.Compare(a.Name, b.Name) })
-	var buf bytes.Buffer
-	buf.WriteString("{\n")
+	entries := make([][]byte, len(rows))
 	for i, row := range rows {
-		if err := writeBaselineEntry(&buf, row); err != nil {
+		var entry bytes.Buffer
+		if err := writeBaselineEntry(&entry, row); err != nil {
 			return nil, err
 		}
-		if i < len(rows)-1 {
-			buf.WriteByte(',')
-		}
-		buf.WriteByte('\n')
+		entries[i] = entry.Bytes()
 	}
-	buf.WriteString("}\n")
-	return buf.Bytes(), nil
+	return frameBaseline(entries), nil
+}
+
+// BaselineFile is the Route baseline's name in the Consumer flake's root.
+const BaselineFile = "spindrift-connector-routes.json"
+
+// MergeBaseline renders the baseline file with row's entry inserted or
+// replaced in existing, the file's current bytes (empty for none). Every other
+// Connector's entry keeps its text, so accepting one Connector never rewrites
+// another's reviewed grant; keys come out sorted. A file that is not a JSON
+// object is an error, for the caller to leave untouched.
+func MergeBaseline(existing []byte, row Row) ([]byte, error) {
+	if len(bytes.TrimSpace(existing)) == 0 {
+		raw, err := json.Marshal([]Row{row})
+		if err != nil {
+			return nil, err
+		}
+		return Baseline(raw)
+	}
+	var entries map[string]json.RawMessage
+	if err := json.Unmarshal(existing, &entries); err != nil {
+		return nil, fmt.Errorf("existing %s is not a JSON object of Connector entries: %w", BaselineFile, err)
+	}
+	if entries == nil {
+		return nil, fmt.Errorf("existing %s is not a JSON object of Connector entries", BaselineFile)
+	}
+	var own bytes.Buffer
+	if err := writeBaselineValue(&own, row); err != nil {
+		return nil, err
+	}
+	entries[row.Name] = own.Bytes()
+	var framed [][]byte
+	for _, name := range slices.Sorted(maps.Keys(entries)) {
+		key, err := marshalPlain(name)
+		if err != nil {
+			return nil, err
+		}
+		framed = append(framed, fmt.Appendf(nil, "  %s: %s", key, entries[name]))
+	}
+	return frameBaseline(framed), nil
+}
+
+// frameBaseline joins rendered `  "name": {…}` entries into the file's JSON
+// object, the one framing Baseline and MergeBaseline share.
+func frameBaseline(entries [][]byte) []byte {
+	return []byte("{\n" + string(bytes.Join(entries, []byte(",\n"))) + "\n}\n")
 }
 
 func writeBaselineEntry(buf *bytes.Buffer, row Row) error {
@@ -599,7 +643,12 @@ func writeBaselineEntry(buf *bytes.Buffer, row Row) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(buf, "  %s: {\n", name)
+	fmt.Fprintf(buf, "  %s: ", name)
+	return writeBaselineValue(buf, row)
+}
+
+func writeBaselineValue(buf *bytes.Buffer, row Row) error {
+	buf.WriteString("{\n")
 	for _, kv := range []struct {
 		key, val string
 		always   bool
