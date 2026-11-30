@@ -333,7 +333,7 @@ func folderDisplayName(folder string) string {
 
 // trackerReadDisplayName is the display name of the tracker read axis's arm.
 func trackerReadDisplayName(e Env) string {
-	read, _ := trackerReadFilerSignals(e)
+	read, _, _ := trackerSignals(e)
 	return folderDisplayName(signalFolder(read))
 }
 
