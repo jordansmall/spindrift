@@ -6,7 +6,7 @@ import (
 	"strconv"
 )
 
-// EnvFromEnviron reads Env's 49 Box-env-sourced fields directly from the
+// EnvFromEnviron reads Env's 51 Box-env-sourced fields directly from the
 // process environment (lib/promptassembly-boxenv.nix, issue #2979): fields
 // driver-exec/assembleprompt_cmd.go previously populated from a
 // hand-declared CLI flag that agent/entrypoint.sh forwarded 1:1 from the
@@ -32,9 +32,11 @@ func EnvFromEnviron() Env {
 		TrackerAxisRead:      os.Getenv("BOX_TRACKER_AXIS_READ"),
 		TrackerAxisWrite:     os.Getenv("BOX_TRACKER_AXIS_WRITE"),
 		TrackerAxisFiler:     os.Getenv("BOX_TRACKER_AXIS_FILER"),
+		TrackerDisplayName:   os.Getenv("BOX_TRACKER_DISPLAY_NAME"),
 		LocalIssueReference:  os.Getenv("LOCAL_ISSUE_REFERENCE") != "",
 		CodeForge:            os.Getenv("CODE_FORGE"),
 		ForgeBackend:         os.Getenv("BOX_FORGE_BACKEND"),
+		ForgeDisplayName:     os.Getenv("BOX_FORGE_DISPLAY_NAME"),
 		DispatchKind:         os.Getenv("DISPATCH_KIND"),
 		DispatchKey:          os.Getenv("DISPATCH_KEY"),
 		DispatchKeying:       os.Getenv("DISPATCH_KEYING"),
@@ -88,9 +90,11 @@ var BoxEnvVarNames = []string{
 	"BOX_TRACKER_AXIS_READ",
 	"BOX_TRACKER_AXIS_WRITE",
 	"BOX_TRACKER_AXIS_FILER",
+	"BOX_TRACKER_DISPLAY_NAME",
 	"LOCAL_ISSUE_REFERENCE",
 	"CODE_FORGE",
 	"BOX_FORGE_BACKEND",
+	"BOX_FORGE_DISPLAY_NAME",
 	"DISPATCH_KIND",
 	"DISPATCH_KEY",
 	"DISPATCH_KEYING",

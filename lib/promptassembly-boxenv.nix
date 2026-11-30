@@ -78,6 +78,11 @@
     kind = "string";
   }
   {
+    field = "TrackerDisplayName";
+    env = "BOX_TRACKER_DISPLAY_NAME";
+    kind = "string";
+  }
+  {
     field = "LocalIssueReference";
     env = "LOCAL_ISSUE_REFERENCE";
     kind = "presence";
@@ -90,6 +95,11 @@
   {
     field = "ForgeBackend";
     env = "BOX_FORGE_BACKEND";
+    kind = "string";
+  }
+  {
+    field = "ForgeDisplayName";
+    env = "BOX_FORGE_DISPLAY_NAME";
     kind = "string";
   }
   {

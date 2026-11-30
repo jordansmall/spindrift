@@ -319,14 +319,24 @@ func rowDisplayName(row FragmentRow, e Env) (string, error) {
 	if folder == "" {
 		return trackerReadDisplayName(e), nil
 	}
-	return folderDisplayName(folder), nil
+	return folderDisplayName(folder, e), nil
 }
 
 // folderDisplayName is the DisplayName of the backend named folder, or folder
-// itself when none is registered.
-func folderDisplayName(folder string) string {
+// itself when none is registered. A third-party folder takes the display name
+// the host forwarded for its tracker or forge, when there is one; the
+// tracker's wins when both share the name.
+func folderDisplayName(folder string, e Env) string {
 	if d, ok := backend.ByName(folder); ok && d.DisplayName != "" {
 		return d.DisplayName
+	}
+	if thirdParty(folder) {
+		if folder == e.IssueTracker && e.TrackerDisplayName != "" {
+			return e.TrackerDisplayName
+		}
+		if folder == e.CodeForge && e.ForgeDisplayName != "" {
+			return e.ForgeDisplayName
+		}
 	}
 	return folder
 }
@@ -334,7 +344,7 @@ func folderDisplayName(folder string) string {
 // trackerReadDisplayName is the display name of the tracker read axis's arm.
 func trackerReadDisplayName(e Env) string {
 	read, _, _ := trackerSignals(e)
-	return folderDisplayName(signalFolder(read))
+	return folderDisplayName(backendFolder(e.IssueTracker, read), e)
 }
 
 // extraSubstRaw is the raw source of each extraSubstVars substitution var.

@@ -70,6 +70,12 @@ type Env struct {
 	TrackerAxisWrite string
 	TrackerAxisFiler string
 
+	// TrackerDisplayName and ForgeDisplayName are a third-party backend's
+	// declared displayName. A first-party backend's comes from its core row,
+	// so these are read only when the tracker or forge is a third-party name.
+	TrackerDisplayName string
+	ForgeDisplayName   string
+
 	// HostMediatedRemote and OutboxRelayCapable are per-dispatch presence facts
 	// the launcher forwards: the CODE_FORGE has no writable remote at all, and
 	// it is a PR-shaped forge (github, forgejo), which the PR gates key on.
