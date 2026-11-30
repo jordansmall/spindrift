@@ -77,6 +77,11 @@ pass `--force`. It never replaces an existing `.gitignore` or `.envrc`: it
 appends only the missing spindrift entries to `.gitignore` and leaves `.envrc`
 as it is.
 
+To set up a third-party Connector, pass its flake reference with
+`-- -connector <flake-ref>`; the wizard offers it as a backend and asks you to
+accept its grant (see [Quickstart and a third-party
+Connector](docs/reference.md#quickstart-and-a-third-party-connector)).
+
 <details>
 <summary>Prefer to start from a commented template and edit it by hand?</summary>
 

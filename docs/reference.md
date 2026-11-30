@@ -3975,6 +3975,13 @@ fails evaluation. A Connector not named after a core backend can be selected as
 once it declares the `forge` axis (see Tracker selection and Forge selection
 above).
 
+**Hand it to a Consumer.** `nix run github:jordansmall/spindrift#quickstart --
+-connector <flake-ref>` does this wiring from your Connector's flake reference
+and offers the Connector on the axes it declares. It also writes its knobs into
+`harness.env` and asks the Operator to accept its grant into
+`spindrift-connector-routes.json`; see [Quickstart and a third-party
+Connector](#quickstart-and-a-third-party-connector).
+
 For maintainers: the templates are
 [`templates/connector-tracker/`](../templates/connector-tracker/) and
 [`templates/connector-forge/`](../templates/connector-forge/), with
@@ -7042,6 +7049,8 @@ collect that row's credential: `github`, `forgejo` and `local` on both axes,
 `git` as a forge only, and `jira` as a tracker only. A jira pick also adds the
 jira Connector's flake input and `spindrift.connectorData` entry to the generated
 `flake.nix` (see [Running jira through its Connector](#running-jira-through-its-connector)).
+A third-party Connector is offered the same way through `-connector`; see
+[Quickstart and a third-party Connector](#quickstart-and-a-third-party-connector).
 
 - **`github`** (default) — the label lifecycle described above.
 - **`local`** — a private, file-based tracker; see [Local issue
@@ -7321,6 +7330,45 @@ jira Connector's flake input and `spindrift.connectorData` entry to the generate
   configured repo (compared case-insensitively; the host is ignored), so a
   Record or in-flight run holding a pre-rename/transfer `html_url` errors
   instead of resolving by index; settle's late-merge sweep warns and skips it.
+
+#### Quickstart and a third-party Connector
+
+`nix run github:jordansmall/spindrift#quickstart -- -connector <flake-ref>`
+sets up a Consumer with a third-party Connector from its flake reference (see
+[Authoring a Connector](#authoring-a-connector)). Quickstart evaluates the
+flake's exported `connectorData`, so the Connector needs no output of its own
+for this. It refuses, naming the cause, before it prompts or writes anything:
+
+- a flake that exports no `connectorData`
+- a row under a first-party backend name (`github`, `forgejo`, `jira`, `git`, `local`, or any other first-party backend name)
+- a row with no backend (a `module` only)
+- invalid `axes` (empty, unknown, or a duplicate axis), or a name that does not match `^[a-z][a-z0-9-]*$`
+- a name that is an input the Consumer flake already declares (`nixpkgs`, `flake-parts`, `spindrift`, `self`)
+- a backend field that names a knob the Connector does not own
+- a forge-axis Connector that declares no Git remote
+- a knob whose `env` is not a shell variable name (`^[A-Z_][A-Z0-9_]*$`), since `harness.env` is shell-sourced
+- a control or format character (a bidi override, say) in `displayName`, `scheme`, `gitRemote`, or a knob default, since quickstart prints that text and writes it into the shell-sourced `harness.env`
+
+The Connector is offered, and pre-selected, on each axis its row declares and
+no other: a tracker-only Connector is not offered as the Code Forge. Its
+credential variable is core's `<NAME>_TOKEN`; quickstart reuses it from the
+environment or asks for it masked. It writes:
+
+- the flake input, `url = <flake-ref>` with `inputs.core.follows = "spindrift"`,
+  and `spindrift.connectorData = [ inputs.<name>.connectorData ];` in
+  `flake.nix`
+- the Connector's knobs in `harness.env`, the credential filled in and each
+  defaulted knob commented out
+
+The first-party stanzas stay generated as before. After writing, quickstart
+prints the Connector's whole grant: its Routes with their headers and
+documents, the credential variable and scheme, identity, base, Git remote and
+axes. It then asks `Accept this grant into spindrift-connector-routes.json?
+[y/N]`. Yes merges the Connector's entry into the baseline, keeping every other
+Connector's entry, and the closing `git add` reminder names the file. No leaves
+the setup written, skips the image build and names `nix run .#connectors-accept`
+as the way to accept it later ([Reviewing a widened
+grant](#reviewing-a-widened-grant)).
 
 #### No in-Box forgejo tooling
 
