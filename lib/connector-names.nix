@@ -133,18 +133,22 @@ rec {
     else
       "Connector '${name}': `${builtins.concatStringsSep "`, `" set}` cannot be set on a backend row: ${name} is Connector-only, with no native backend to shadow or replace. Delete the setting from spindrift.connectors.${name}.";
 
-  # The credential variable core derives for a third-party backend row from its
-  # name alone: `my-thing` -> `MY_THING_TOKEN` (issue #7560). Only a row mkHarness
-  # marks first-party (its wasm is the batteries build of that name) names its
-  # own credential; `backendCredentialError` refuses any other row's.
-  derivedCredentialEnv =
+  # The axis signal core derives for a third-party backend row from its name
+  # alone: `my-thing` -> `MY_THING`. The Go side is backend.ThirdPartySignal.
+  derivedSignal =
     name:
     let
       chars = s: builtins.genList (i: builtins.substring i 1 s) (builtins.stringLength s);
       lower = chars "abcdefghijklmnopqrstuvwxyz-";
       upper = chars "ABCDEFGHIJKLMNOPQRSTUVWXYZ_";
     in
-    builtins.replaceStrings lower upper name + "_TOKEN";
+    builtins.replaceStrings lower upper name;
+
+  # The credential variable core derives for a third-party backend row from its
+  # name alone: `my-thing` -> `MY_THING_TOKEN` (issue #7560). Only a row mkHarness
+  # marks first-party (its wasm is the batteries build of that name) names its
+  # own credential; `backendCredentialError` refuses any other row's.
+  derivedCredentialEnv = name: derivedSignal name + "_TOKEN";
 
   # Why a mkHarness backend row's credential cannot stand, or null; the rule is
   # on `derivedCredentialEnv`. `coreEnvs` maps each core knob's env to its

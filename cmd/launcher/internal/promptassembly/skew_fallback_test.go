@@ -14,7 +14,8 @@ func TestSkewFallbacksMatchShippedBackends(t *testing.T) {
 		{"jira", "JIRA", "GITHUB", "GH"},
 		{"local", "LOCAL", "", "GH"},
 		{"forgejo", "FORGEJO", "FORGEJO", "FORGEJO"},
-		{"unknown", "GITHUB", "GITHUB", "GH"},
+		{"unknown", "UNKNOWN", "UNKNOWN", "UNKNOWN"},
+		{"my-thing", "MY_THING", "MY_THING", "MY_THING"},
 	}
 	for _, c := range trackers {
 		r, w, f := issueTrackerAxisFallback(c.name)
@@ -22,7 +23,7 @@ func TestSkewFallbacksMatchShippedBackends(t *testing.T) {
 			t.Errorf("issueTrackerAxisFallback(%q) = %q,%q,%q; want %q,%q,%q", c.name, r, w, f, c.read, c.write, c.filer)
 		}
 	}
-	forges := map[string]string{"": "GH", "github": "GH", "git": "GH", "local": "GH", "forgejo": "FORGEJO"}
+	forges := map[string]string{"": "GH", "github": "GH", "git": "GH", "local": "GH", "forgejo": "FORGEJO", "unknown": "UNKNOWN", "my-thing": "MY_THING"}
 	for forge, want := range forges {
 		if got := forgeSignal(Env{CodeForge: forge}); got != want {
 			t.Errorf("forgeSignal(CodeForge=%q) = %q; want %q", forge, got, want)

@@ -10,6 +10,7 @@
 # (issue #5726).
 let
   backends = import ./backends/default.nix;
+  connectorNames = import ./connector-names.nix;
 
   # An axis picks its folder by signal, not backend name (mirroring the Go
   # assembler's axisFolder and the gates), so a backend riding another's arm
@@ -43,11 +44,29 @@ let
     in
     uniq folders;
 
+  # A fixture row for a name no first-party row owns, so the parity table pins
+  # the third-party rule: the signal derives from the name, and the folder is the
+  # name itself (ADR 0073), not the lowercased signal.
+  thirdPartyFixture =
+    let
+      name = "acme-hub";
+      arm = {
+        signal = connectorNames.derivedSignal name;
+        folder = name;
+      };
+    in
+    {
+      inherit name;
+      tracker = arm;
+      filer = arm;
+      forge = arm;
+    };
+
   # Per backend row, the raw signal and folder each axis it is valid for
   # resolves to. The Go defaults are applied in backend's runtime accessors, not
   # rendered into registry_gen.go, so the promptassembly parity test asserts
   # them against this table (issue #5727).
-  axisSignals = map (
+  firstPartyAxisSignals = map (
     b:
     {
       inherit (b) name;
@@ -66,6 +85,7 @@ let
       }) (builtins.filter (axis: b.${axes.${axis}.valid} or false) (builtins.attrNames axes))
     )
   ) backends;
+  axisSignals = firstPartyAxisSignals ++ [ thirdPartyFixture ];
 
   # A row's files across the given axis folders; a shared row's root file is
   # the one every other folder reads, so it is always listed.

@@ -5,7 +5,10 @@
 // (cmd/launcher/backend.go).
 package backend
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // Descriptor is the config-independent metadata for one registered backend.
 type Descriptor struct {
@@ -152,19 +155,34 @@ func ByName(name string) (Descriptor, bool) {
 	return Descriptor{}, false
 }
 
+// ThirdPartySignal is the axis signal core derives for a backend no first-party
+// row owns: the name upper-cased with `-` as `_` (`my-thing` -> `MY_THING`),
+// the credential variable's rule (lib/connector-names.nix) minus `_TOKEN`.
+func ThirdPartySignal(name string) string {
+	return strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+}
+
 // TrackerAxisSignals reads the tracker-axis facts off the matching Registry
 // entry rather than a name switch, so nix and Go can never drift (issue
 // #2533). renderBackendRegistryGo rejects a row that sets write/filer without
 // read, so the early return never drops a declared axis (issue #4183), and
 // read without write, so past it "" is a declared empty write axis (issue
-// #2673).
+// #2673). An empty name is github; a non-empty name no row owns is a
+// third-party backend and takes ThirdPartySignal on every axis.
 func TrackerAxisSignals(issueTracker string) (read, write, filer string) {
-	row, ok := ByName(issueTracker)
-	if !ok || row.TrackerAxisRead == "" {
+	if issueTracker == "" {
 		return "GITHUB", "GITHUB", "GH"
 	}
-	// The "GITHUB" fallback above and filer's "GH" default mirror
-	// lib/mkHarness.nix's `or "GITHUB"` / `or "GH"`.
+	row, ok := ByName(issueTracker)
+	if !ok {
+		s := ThirdPartySignal(issueTracker)
+		return s, s, s
+	}
+	if row.TrackerAxisRead == "" {
+		return "GITHUB", "GITHUB", "GH"
+	}
+	// The "GITHUB" fallbacks above and filer's "GH" default mirror
+	// lib/mkHarness.nix's `or "GITHUB"` / `or "GH"` for a registered row.
 	filer = row.TrackerAxisFiler
 	if filer == "" {
 		filer = "GH"
@@ -173,10 +191,18 @@ func TrackerAxisSignals(issueTracker string) (read, write, filer string) {
 }
 
 // ForgeBackendSignal mirrors lib/backends/default.nix's registry rows, the
-// same registry-driven shape as TrackerAxisSignals (issue #2533).
+// same registry-driven shape as TrackerAxisSignals (issue #2533). An empty or
+// registered-without-signal name rides "GH"; an unregistered one takes
+// ThirdPartySignal.
 func ForgeBackendSignal(codeForge string) string {
+	if codeForge == "" {
+		return "GH"
+	}
 	row, ok := ByName(codeForge)
-	if !ok || row.ForgeBackend == "" {
+	if !ok {
+		return ThirdPartySignal(codeForge)
+	}
+	if row.ForgeBackend == "" {
 		return "GH"
 	}
 	return row.ForgeBackend

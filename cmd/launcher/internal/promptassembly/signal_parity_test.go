@@ -42,7 +42,7 @@ func TestAxisSignalsMatchNix(t *testing.T) {
 		if gotSignal != want.Signal {
 			t.Errorf("%s: %s signal = %q, nix says %q", row, axis, gotSignal, want.Signal)
 		}
-		if got := signalFolder(gotSignal); got != want.Folder {
+		if got := backendFolder(row, gotSignal); got != want.Folder {
 			t.Errorf("%s: %s folder = %q, nix says %q", row, axis, got, want.Folder)
 		}
 	}

@@ -146,9 +146,11 @@ func TestTrackerAxisAndForgeBackendSignals(t *testing.T) {
 		{"local", "LOCAL", "", "GH", "GH"},
 		{"forgejo", "FORGEJO", "FORGEJO", "FORGEJO", "FORGEJO"},
 		{"jira", "JIRA", "GITHUB", "GH", "GH"},
-		// Unregistered: ByName returns a zero-value Descriptor, a branch
-		// distinct from a registered row with unset fields (issue #2533).
-		{"not-a-real-backend", "GITHUB", "GITHUB", "GH", "GH"},
+		// Only an empty name means github; a name no first-party row owns is a
+		// third-party row, whose signal core derives from the name (ADR 0073).
+		{"", "GITHUB", "GITHUB", "GH", "GH"},
+		{"not-a-real-backend", "NOT_A_REAL_BACKEND", "NOT_A_REAL_BACKEND", "NOT_A_REAL_BACKEND", "NOT_A_REAL_BACKEND"},
+		{"acme-hub", "ACME_HUB", "ACME_HUB", "ACME_HUB", "ACME_HUB"},
 	}
 
 	for _, tc := range cases {
@@ -161,6 +163,18 @@ func TestTrackerAxisAndForgeBackendSignals(t *testing.T) {
 				t.Errorf("ForgeBackendSignal(%q) = %q, want %q", tc.name, got, tc.forge)
 			}
 		})
+	}
+}
+
+func TestThirdPartySignal(t *testing.T) {
+	for name, want := range map[string]string{
+		"my-thing": "MY_THING",
+		"acme":     "ACME",
+		"a-b-c":    "A_B_C",
+	} {
+		if got := ThirdPartySignal(name); got != want {
+			t.Errorf("ThirdPartySignal(%q) = %q, want %q", name, got, want)
+		}
 	}
 }
 
