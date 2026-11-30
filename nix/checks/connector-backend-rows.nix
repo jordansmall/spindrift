@@ -2233,7 +2233,7 @@ in
 
   # Issue #7649: ISSUE_TRACKER selects a registered Connector row that declares
   # the tracker axis. A thrown message is invisible to tryEval, so the refusal
-  # wording is pinned on the pure `choiceViolation` mkHarness builds it with.
+  # wording is pinned on `choiceRefusal`, the one function mkHarness's choice check calls.
   connector-backend-rows-tracker-selection =
     let
       inherit (fixtures) hasAll;
@@ -2262,6 +2262,16 @@ in
       hyphen = selecting "my-thing" { my-thing = row; };
       firstPartyTrackers = (import ../../lib/env-schema.nix).issueTracker.choices;
       choices = firstPartyTrackers ++ [ "fixture" ];
+      refusalOver =
+        value: rows:
+        names.choiceRefusal {
+          key = "issueTracker";
+          entry = (import ../../lib/env-schema.nix).issueTracker;
+          inherit value;
+          backendRows = rows;
+          firstParty = builtins.mapAttrs (_: _: false) rows;
+        };
+      refusal = value: refusalOver value { fixture = row; };
     in
     assert assertMsg (evaluates selected)
       "a registered tracker-axis row must be selectable as ISSUE_TRACKER";
@@ -2276,32 +2286,36 @@ in
       !(evaluates (selecting "fixture" forgeOnly))
     ) "a forge-only row selected as tracker must fail evaluation";
     assert assertMsg (
+      !(evaluates (selecting null { fixture = row; }))
+    ) "a null issueTracker must fail evaluation";
+    assert assertMsg (
       !(evaluates (selecting "github" { github = row; }))
     ) "a third-party row on a first-party name must fail evaluation, not select it";
-    assert assertMsg (hasAll
-      (names.choiceViolation {
-        env = "ISSUE_TRACKER";
-        displayValue = ''"nope"'';
-        inherit choices;
-      })
-      [
-        ''ISSUE_TRACKER="nope"''
-        "valid: ${pkgs.lib.concatStringsSep ", " choices}"
-      ]
-    ) "the unregistered refusal must list the first-party and registered choices";
-    assert assertMsg (hasAll
-      (names.choiceViolation {
-        env = "ISSUE_TRACKER";
-        displayValue = ''"fixture"'';
-        choices = firstPartyTrackers;
-        noTrackerAxisRow = "fixture";
-      })
-      [
-        ''ISSUE_TRACKER="fixture"''
-        "backendRows.fixture does not declare the tracker axis"
-        "valid: ${pkgs.lib.concatStringsSep ", " firstPartyTrackers})"
-      ]
-    ) "the forge-only refusal must name the row and the missing axis";
+    assert assertMsg (hasAll (refusal "nope") [
+      ''ISSUE_TRACKER="nope"''
+      "valid: ${pkgs.lib.concatStringsSep ", " choices})"
+    ]) "the unregistered refusal must list the first-party and registered choices";
+    assert assertMsg (
+      !(has "does not declare the tracker axis" (refusal "nope"))
+    ) "an unregistered name must not claim a row lacks the tracker axis";
+    assert assertMsg (hasAll (refusalOver "fixture" forgeOnly) [
+      ''ISSUE_TRACKER="fixture"''
+      "backendRows.fixture does not declare the tracker axis"
+      "valid: ${pkgs.lib.concatStringsSep ", " firstPartyTrackers})"
+    ]) "the forge-only refusal must name the row and the missing axis";
+    assert assertMsg (
+      refusalOver "fixture" { fixture = row; } == null
+    ) "a registered tracker-axis name must pass the choice check";
+    assert assertMsg (
+      refusalOver "my-thing" { my-thing = row; } == null
+    ) "a registered hyphenated tracker-axis name must pass the choice check";
+    assert assertMsg (hasAll (refusalOver null { fixture = row; }) [
+      "ISSUE_TRACKER=null"
+      "valid: ${pkgs.lib.concatStringsSep ", " choices})"
+    ]) "a null issueTracker must refuse with the null wording, not fail on a coercion";
+    assert assertMsg (
+      !(has "does not declare the tracker axis" (refusalOver null { fixture = row; }))
+    ) "a null issueTracker names no row";
     pkgs.runCommand "connector-backend-rows-tracker-selection" { nativeBuildInputs = [ pkgs.jq ]; } ''
       jq -e '.artifacts | .TRACKER_AXIS_READ == "FIXTURE" and .TRACKER_AXIS_WRITE == "FIXTURE"
         and .TRACKER_AXIS_FILER == "FIXTURE" and .FULLY_LOCAL == "false"
@@ -2359,4 +2373,77 @@ in
       both "local" { fixture = row; } == accepted
     ) "a first-party tracker must still be accepted beside a registered row";
     pkgs.runCommand "connector-backend-rows-tracker-selection-flake" { } "touch $out";
+
+  # Issue #7649 (AC 6): a guard, not a byte-identity proof (no pre-#7647
+  # baseline is kept in-tree). It pins only the key set of each `.backends[]`
+  # entry of the dogfood harness and a synthetic github/jira one: `axes`,
+  # `displayName` and any other key beyond the pre-#7647 set must not appear.
+  connector-backend-rows-first-party-document-unchanged =
+    let
+      firstParty = withRows {
+        github = ghRow // {
+          gitRemote = "https://github.com";
+        };
+        jira = jiraRow;
+      };
+      prior = builtins.toJSON [
+        "name"
+        "module"
+        "routes"
+        "credentialEnv"
+        "acceptedRoutes"
+        "acceptedGrant"
+        "credentialKnob"
+        "credentialScheme"
+        "identityEnv"
+        "baseEnv"
+        "gitRemote"
+        "gitRemoteEnv"
+      ];
+      pin = doc: ''
+        jq -e '.backends | length > 0 and all(.[]; (keys - ${prior}) == [])' ${doc}
+      '';
+    in
+    pkgs.runCommand "connector-backend-rows-first-party-document-unchanged"
+      { nativeBuildInputs = [ pkgs.jq ]; }
+      ''
+        ${pin firstParty.internals.runInputDocumentFile}
+        ${pin fixtures.harness.internals.runInputDocumentFile}
+        touch $out
+      '';
+
+  # Issue #7649: core's fixed third-party tracker descriptor is written twice,
+  # as `thirdPartyTrackerRow` here and `backend.ThirdPartyTracker` in Go. The
+  # renderer behind registry_gen.go renders the Nix row; its `Field: value`
+  # pairs must equal those of the Go function's literal, once the three values
+  # the Go literal spells as variables (`name`, `displayName`, the derived
+  # signal `s`) are read back from the rendered strings. The literal is scraped
+  # with awk, so a reflow that moves it off `return Descriptor{` trips `test -s`.
+  connector-backend-rows-third-party-tracker-go-parity =
+    let
+      rendered = pkgs.writeText "third-party-tracker.go" (
+        (import ../../lib/renderers.nix).renderBackendRegistryGo [
+          (
+            names.thirdPartyTrackerRow "my-thing"
+            // {
+              displayName = "My Thing";
+              goVar = "MyThing";
+            }
+          )
+        ]
+      );
+    in
+    pkgs.runCommand "connector-backend-rows-third-party-tracker-go-parity" { } ''
+      shape() { sed -E 's/^[[:space:]]*([A-Za-z]+):[[:space:]]*/\1: /; s/,$//' | sort; }
+      awk '/^var MyThing = Descriptor\{/{on=1; next} on && /^\}/{exit} on' ${rendered} \
+        | sed -E 's/"my-thing"/name/; s/"My Thing"/displayName/; s/"MY_THING"/s/' | shape > nix.shape
+      awk '/^func ThirdPartyTracker/{on=1} on && /return Descriptor\{/{lit=1; sub(/.*return Descriptor\{/, "")} lit && /^\t\}$/{exit} lit' ${../../cmd/launcher/internal/backend/registry.go} \
+        | tr ',' '\n' | sed '/^[[:space:]]*$/d' | shape > go.shape
+      test -s nix.shape && test -s go.shape
+      diff nix.shape go.shape || {
+        echo "lib/connector-names.nix thirdPartyTrackerRow and backend.ThirdPartyTracker (cmd/launcher/internal/backend/registry.go) must set the same Descriptor fields and values" >&2
+        exit 1
+      }
+      touch $out
+    '';
 }
