@@ -100,7 +100,7 @@ func offeredOn(axis string, rows []backendkit.Strategy) []backendkit.Strategy {
 		if axis == axisForge {
 			valid = s.ValidAsCodeForge
 		}
-		if valid && (harnessEnvTokenEnvVar(s.Name) == "" || s.AcquireToken != nil) {
+		if valid && (s.TokenEnvVar == "" || s.AcquireToken != nil) {
 			offered = append(offered, s)
 		}
 	}
@@ -360,7 +360,8 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 
 	// Read the -connector flake before any prompt or write, so a Connector
 	// quickstart must refuse costs the operator no answered questions.
-	if _, err := readThirdPartyConnector(env, connectorRef); err != nil {
+	tpc, err := readThirdPartyConnector(env, connectorRef)
+	if err != nil {
 		return err
 	}
 
@@ -421,6 +422,9 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 	remoteURL := env.GitRemoteURL()
 	host, repoSlugDefault := gitremote.ParseHostSlug(remoteURL)
 	rows := quickstartStrategies()
+	if tpc != nil {
+		rows = append(rows, tpc.strategy())
+	}
 	trackers, forges := offeredOn(axisTracker, rows), offeredOn(axisForge, rows)
 	if len(trackers) == 0 || len(forges) == 0 {
 		return errors.New("quickstart offers no issue tracker or no code forge")
@@ -442,13 +446,29 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 			}
 		}
 	}
+	// The operator named the Connector, so it is the default on each axis it
+	// serves, ahead of the detected host.
+	if tpc != nil {
+		if slices.Contains(tpc.Row.Axes, axisTracker) {
+			trackerDefault = tpc.Row.Name
+		}
+		if slices.Contains(tpc.Row.Axes, axisForge) {
+			forgeDefault = tpc.Row.Name
+		}
+	}
 	pickBackend := func(label, def string, offered []backendkit.Strategy) (backendChoice, error) {
 		names := strategyNames(offered)
 		name, err := promptValidated(fmt.Sprintf("%s (%s)", label, strings.Join(names, "/")), def, validateBackendChoice(names))
 		if err != nil {
 			return backendChoice{}, err
 		}
-		return backendChoice{name: name, row: offered[slices.Index(names, name)]}, nil
+		row := offered[slices.Index(names, name)]
+		if tpc != nil && name == tpc.Row.Name {
+			return tpc.choice(row), nil
+		}
+		c := firstPartyChoice(name, nil)
+		c.row = row
+		return c, nil
 	}
 	trackerChoice, err := pickBackend("Issue tracker", trackerDefault, trackers)
 	if err != nil {
@@ -466,7 +486,7 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 		trackerChoice.knobs = remoteKnobs(trackerChoice.row, remoteURL)
 	} else if trackerChoice.row.KnobsFromRemote != nil {
 		// Blank keeps the default instance, left as a commented default in flake.nix.
-		label := fmt.Sprintf("%s issue tracker repo URL (blank for the default instance)", consumerStanzas[trackerChoice.name].DisplayName)
+		label := fmt.Sprintf("%s issue tracker repo URL (blank for the default instance)", trackerChoice.stanza.DisplayName)
 		trackerURL, err := promptValidated(label, "", func(u string) error {
 			if u != "" && trackerChoice.row.KnobsFromRemote(u) == nil {
 				return fmt.Errorf("cannot read an instance from %q — give the tracker's repo URL, or leave blank", u)
@@ -509,7 +529,7 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 	tokens := map[string]string{}
 	for _, c := range a.chosen() {
 		row, knobs := c.row, c.knobs
-		tokenEnv := harnessEnvTokenEnvVar(c.name)
+		tokenEnv := c.tokenEnv
 		if tokenEnv == "" {
 			continue
 		}
@@ -617,11 +637,10 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 	// process environment. Keyed off the descriptor so each chosen backend's
 	// token is exported under its own env var name.
 	for _, c := range a.chosen() {
-		tokenEnv := harnessEnvTokenEnvVar(c.name)
-		if tokenEnv == "" {
+		if c.tokenEnv == "" {
 			continue
 		}
-		if err := exportToken(tokenEnv, tokens[c.name]); err != nil {
+		if err := exportToken(c.tokenEnv, tokens[c.name]); err != nil {
 			return err
 		}
 	}
@@ -840,6 +859,20 @@ type backendChoice struct {
 	name  string
 	row   backendkit.Strategy
 	knobs map[string]string
+	// stanza and tokenEnv are the Consumer facts of this backend, resolved when
+	// it is chosen: the generated table and descriptor for a first-party
+	// backend, the -connector flake's data for a third-party one.
+	stanza   consumerStanza
+	tokenEnv string
+	// defaults are env defaults harness.env shows commented out, so each still
+	// applies until the operator sets it.
+	defaults map[string]string
+}
+
+// firstPartyChoice is the choice of a first-party backend, its Consumer facts
+// read from the generated stanza table and the descriptor.
+func firstPartyChoice(name string, knobs map[string]string) backendChoice {
+	return backendChoice{name: name, knobs: knobs, stanza: consumerStanzas[name], tokenEnv: harnessEnvTokenEnvVar(name)}
 }
 
 // answers holds every operator decision, detected defaults folded in, so
@@ -873,8 +906,8 @@ func (a answers) lookup() backendkit.Lookup {
 	knobs, secrets := map[string]string{}, map[string]string{}
 	for _, c := range a.chosen() {
 		maps.Copy(knobs, c.knobs)
-		if env := harnessEnvTokenEnvVar(c.name); env != "" {
-			secrets[env] = a.tokens[c.name]
+		if c.tokenEnv != "" {
+			secrets[c.tokenEnv] = a.tokens[c.name]
 		}
 	}
 	return knobLookup(knobs, secrets)
@@ -915,7 +948,7 @@ func renderFlakeNix(a answers) (string, error) {
 	settingsLines := fmt.Sprintf("            %s = \"%s\";\n", pathIssueTracker, nixEscape(a.tracker.name)) +
 		fmt.Sprintf("            %s = \"%s\";\n", pathCodeForge, nixEscape(a.forge.name))
 	for _, choice := range a.chosen() {
-		stanza := consumerStanzas[choice.name]
+		stanza := choice.stanza
 		for env := range choice.knobs {
 			if !slices.ContainsFunc(stanza.Settings, func(s stanzaSetting) bool { return s.Env == env }) {
 				return "", fmt.Errorf("backend %q derives knob %s from the remote, but its Consumer stanza has no setting for it", choice.name, env)
@@ -932,7 +965,7 @@ func renderFlakeNix(a answers) (string, error) {
 		if len(settings) == 0 {
 			continue
 		}
-		settingsLines += "\n" + backendHeader("            ", choice.name)
+		settingsLines += "\n" + backendHeader("            ", choice)
 		for _, knob := range settings {
 			if v := choice.knobs[knob.Env]; v != "" {
 				if lit := `"` + nixEscape(v) + `"`; lit != knob.Default {
@@ -946,7 +979,7 @@ func renderFlakeNix(a answers) (string, error) {
 
 	var extraInputs, connectorData string
 	for _, choice := range a.chosen() {
-		stanza := consumerStanzas[choice.name]
+		stanza := choice.stanza
 		if stanza.FlakeInput != "" {
 			for _, line := range strings.Split(strings.TrimSuffix(stanza.FlakeInput, "\n"), "\n") {
 				extraInputs += "    " + line + "\n"
@@ -1032,8 +1065,8 @@ func nixEscape(s string) string {
 
 // backendHeader is the "# <DisplayName> backend (<name>)" line that opens a
 // backend's group.
-func backendHeader(indent, name string) string {
-	return indent + fmt.Sprintf(backendHeaderFormat, consumerStanzas[name].DisplayName, name)
+func backendHeader(indent string, c backendChoice) string {
+	return indent + fmt.Sprintf(backendHeaderFormat, c.stanza.DisplayName, c.name)
 }
 
 // renderHarnessEnv writes, for each chosen backend whose Consumer stanza has
@@ -1045,16 +1078,15 @@ func backendHeader(indent, name string) string {
 func renderHarnessEnv(a answers) string {
 	out := harnessEnvPreamble
 	for _, c := range a.chosen() {
-		stanza := consumerStanzas[c.name]
+		stanza, tokenEnv := c.stanza, c.tokenEnv
 		if len(stanza.Secrets) == 0 {
 			continue
 		}
-		out += backendHeader("", c.name) + "\n"
-		tokenEnv := harnessEnvTokenEnvVar(c.name)
+		out += backendHeader("", c) + "\n"
 		for _, s := range stanza.Secrets {
 			// A credential that is the backend's own token has no separate
 			// token to swap in, so the note would mislead.
-			if own := ownCredential(c.name, stanza); own != "" && s.Env == own {
+			if own := ownCredential(tokenEnv, stanza); own != "" && s.Env == own {
 				out += connectorCredentialNote
 			}
 			value := ""
@@ -1066,6 +1098,9 @@ func renderHarnessEnv(a answers) string {
 			} else {
 				out += s.Env + "=" + value + "\n\n"
 			}
+		}
+		for _, env := range slices.Sorted(maps.Keys(c.defaults)) {
+			out += "# " + env + "=" + c.defaults[env] + "\n\n"
 		}
 	}
 	for _, c := range a.credentials {
@@ -1085,11 +1120,11 @@ func harnessEnvTokenEnvVar(backendName string) string {
 	return ""
 }
 
-// ownCredential is the Connector credential env var that backend name's stanza
-// names as a secret of its own, or "" when the backend has none or its
-// credential is the backend's core token.
-func ownCredential(name string, stanza consumerStanza) string {
-	if stanza.Credential == harnessEnvTokenEnvVar(name) {
+// ownCredential is the Connector credential env var that stanza names as a
+// secret of its own, or "" when the backend has none or its credential is its
+// core token, tokenEnv.
+func ownCredential(tokenEnv string, stanza consumerStanza) string {
+	if stanza.Credential == tokenEnv {
 		return ""
 	}
 	return stanza.Credential

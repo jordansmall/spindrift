@@ -2127,8 +2127,8 @@ func TestRender_HappyPath_ReturnsFourFiles(t *testing.T) {
 		runtime:      "podman",
 		gitUserName:  "Ada Lovelace",
 		gitUserEmail: "ada@example.com",
-		tracker:      backendChoice{name: "github"},
-		forge:        backendChoice{name: "github"},
+		tracker:      firstPartyChoice("github", nil),
+		forge:        firstPartyChoice("github", nil),
 		tokens:       map[string]string{"github": "ghp_faketoken"},
 		credentials:  []credential{{env: "CLAUDE_CODE_OAUTH_TOKEN", value: "claude-oauth-faketoken"}},
 	}
@@ -2184,8 +2184,8 @@ func TestRender_ForgejoCodeberg_ConfiguresBothSeamsOmitsDefaultBaseURL(t *testin
 		runtime:      "podman",
 		gitUserName:  "Ada",
 		gitUserEmail: "ada@example.com",
-		tracker:      backendChoice{name: "forgejo", knobs: map[string]string{"FORGEJO_BASE_URL": "https://codeberg.org"}},
-		forge:        backendChoice{name: "forgejo", knobs: map[string]string{"FORGEJO_BASE_URL": "https://codeberg.org"}},
+		tracker:      firstPartyChoice("forgejo", map[string]string{"FORGEJO_BASE_URL": "https://codeberg.org"}),
+		forge:        firstPartyChoice("forgejo", map[string]string{"FORGEJO_BASE_URL": "https://codeberg.org"}),
 		tokens:       map[string]string{"forgejo": "forgejo-faketoken"},
 		credentials:  []credential{{env: "CLAUDE_CODE_OAUTH_TOKEN", value: "claude-oauth-faketoken"}},
 	}
@@ -2251,7 +2251,7 @@ func TestRenderHarnessEnv_WritesConnectorCredentialForEveryRow(t *testing.T) {
 			out := harnessEnvFor(name, "faketoken", nil)
 			wants := []string{env + "=faketoken\n", env + "_CMD="}
 			// A core-token credential has no separate token to point at.
-			if ownCredential(name, stanza) != "" {
+			if ownCredential(harnessEnvTokenEnvVar(name), stanza) != "" {
 				wants = append(wants, "docs/reference.md#backend-connectors")
 			}
 			for _, want := range wants {
@@ -2316,8 +2316,8 @@ func TestRender_ForgejoSelfHosted_EmitsBaseURL(t *testing.T) {
 		runtime:      "podman",
 		gitUserName:  "Ada",
 		gitUserEmail: "ada@example.com",
-		tracker:      backendChoice{name: "forgejo", knobs: map[string]string{"FORGEJO_BASE_URL": "https://git.example.com"}},
-		forge:        backendChoice{name: "forgejo", knobs: map[string]string{"FORGEJO_BASE_URL": "https://git.example.com"}},
+		tracker:      firstPartyChoice("forgejo", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com"}),
+		forge:        firstPartyChoice("forgejo", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com"}),
 		tokens:       map[string]string{"forgejo": "forgejo-faketoken"},
 		credentials:  []credential{{env: "CLAUDE_CODE_OAUTH_TOKEN", value: "claude-oauth-faketoken"}},
 	}
@@ -2380,11 +2380,11 @@ func TestGoldenPairings_MatchGoldenDirs(t *testing.T) {
 func goldenChoice(name string) backendChoice {
 	switch name {
 	case "forgejo":
-		return backendChoice{name: name, knobs: map[string]string{"FORGEJO_BASE_URL": "https://git.example.com"}}
+		return firstPartyChoice(name, map[string]string{"FORGEJO_BASE_URL": "https://git.example.com"})
 	case "git":
-		return backendChoice{name: name, knobs: map[string]string{"CODE_FORGE_REMOTE_URL": "https://git.example.com/jordansmall/spindrift-consumer-example.git"}}
+		return firstPartyChoice(name, map[string]string{"CODE_FORGE_REMOTE_URL": "https://git.example.com/jordansmall/spindrift-consumer-example.git"})
 	}
-	return backendChoice{name: name}
+	return firstPartyChoice(name, nil)
 }
 
 // Byte-compares the flake.nix and harness.env render writes for each pairing
@@ -2553,8 +2553,8 @@ func TestRender_AnthropicAPIKey_WrittenWhenNoOAuthToken(t *testing.T) {
 		runtime:      "podman",
 		gitUserName:  "Ada Lovelace",
 		gitUserEmail: "ada@example.com",
-		tracker:      backendChoice{name: "github"},
-		forge:        backendChoice{name: "github"},
+		tracker:      firstPartyChoice("github", nil),
+		forge:        firstPartyChoice("github", nil),
 		tokens:       map[string]string{"github": "ghp_faketoken"},
 		credentials:  []credential{{env: "ANTHROPIC_API_KEY", value: "sk-ant-faketoken"}},
 	}
@@ -2579,8 +2579,8 @@ func TestRender_NixSpecialChars_AreEscaped(t *testing.T) {
 		runtime:      "podman",
 		gitUserName:  "Ada Lovelace",
 		gitUserEmail: "ada@example.com",
-		tracker:      backendChoice{name: "github"},
-		forge:        backendChoice{name: "github"},
+		tracker:      firstPartyChoice("github", nil),
+		forge:        firstPartyChoice("github", nil),
 		tokens:       map[string]string{"github": "ghp_faketoken"},
 	}
 
@@ -3007,7 +3007,7 @@ func TestHarnessEnvSecretLine_MatchesTemplateHarnessEnvExample(t *testing.T) {
 	// token is already in the schema count.
 	credentials := 0
 	for name, stanza := range consumerStanzas {
-		if ownCredential(name, stanza) != "" {
+		if ownCredential(harnessEnvTokenEnvVar(name), stanza) != "" {
 			credentials++
 		}
 	}

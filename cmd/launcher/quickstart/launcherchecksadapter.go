@@ -15,8 +15,8 @@ func quickstartCheckConfig(a answers) launcherchecks.Config {
 		creds = map[string]string{}
 	}
 	for _, c := range a.chosen() {
-		if env := harnessEnvTokenEnvVar(c.name); env != "" {
-			creds[env] = a.tokens[c.name]
+		if c.tokenEnv != "" {
+			creds[c.tokenEnv] = a.tokens[c.name]
 		}
 	}
 	return launcherchecks.Config{

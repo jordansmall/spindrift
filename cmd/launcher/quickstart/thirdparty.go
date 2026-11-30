@@ -4,13 +4,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backend/backendrows"
+	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/connectorhost"
 )
 
@@ -23,12 +26,19 @@ var (
 	errNoBackendRow            = errors.New("Connector declares no backend row")
 	errBadAxes                 = errors.New("Connector declares invalid axes")
 	errUnknownKnobKey          = errors.New("backend field does not name one of the Connector's own knobs")
+	errKnobNoEnv               = errors.New("backend field names a knob with no env")
+	errBadKnobEnv              = errors.New("knob env is not an upper-case env name")
+	errBadKnobDefault          = errors.New("knob default holds a control character")
+	errNoGitRemote             = errors.New("forge-axis Connector declares no `gitRemote`")
 )
 
 // connectorNamePattern is what the name becomes: a Nix attribute name
 // (`inputs.<name>`) and the stem core upper-cases into the axis signal and
 // credential variable (backend.ThirdPartySignal), so lowercase, digits and `-`.
 var connectorNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// knobEnvPattern is a name safe to write as a harness.env assignment.
+var knobEnvPattern = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 
 // gitOriginPattern is a literal https origin (lib/connector-names.nix
 // isGitOrigin): scheme and host[:port] only.
@@ -93,13 +103,23 @@ func parseThirdPartyConnector(ref string, data []byte) (thirdPartyConnector, err
 	if err := checkAxes(name, p.Axes); err != nil {
 		return thirdPartyConnector{}, err
 	}
+	if err := checkKnobs(name, p.Knobs); err != nil {
+		return thirdPartyConnector{}, err
+	}
+	if slices.Contains(p.Axes, axisForge) && p.GitRemote == "" {
+		return thirdPartyConnector{}, fmt.Errorf("%w: %s names the \"forge\" axis, so it must declare `gitRemote` (a literal https origin, or the key of the knob holding the forge's https base URL)", errNoGitRemote, name)
+	}
 
+	display := p.DisplayName
+	if display == "" {
+		display = name
+	}
 	row := backendrows.Row{
 		Name:          name,
 		Routes:        p.Routes,
 		CredentialEnv: backend.ThirdPartySignal(name) + "_TOKEN",
 		Axes:          p.Axes,
-		DisplayName:   p.DisplayName,
+		DisplayName:   display,
 	}
 	if p.Scheme != "" && p.Scheme != backendrows.SchemeBearer {
 		row.CredentialScheme = p.Scheme
@@ -134,6 +154,22 @@ func checkAxes(name string, axes []string) error {
 	return nil
 }
 
+// checkKnobs refuses a knob that could break out of a harness.env line:
+// harness.env is shell-sourced, and the wizard writes each knob's env and
+// default into it.
+func checkKnobs(name string, knobs map[string]connectorKnob) error {
+	for _, key := range slices.Sorted(maps.Keys(knobs)) {
+		k := knobs[key]
+		if k.Env != "" && !knobEnvPattern.MatchString(k.Env) {
+			return fmt.Errorf("%w: %s's knob %q has env %q, which must match %s", errBadKnobEnv, name, key, k.Env, knobEnvPattern)
+		}
+		if k.Default != nil && strings.ContainsFunc(knobDefault(k.Default), unicode.IsControl) {
+			return fmt.Errorf("%w: %s's knob %q has a default with a control character; a default is one line of text", errBadKnobDefault, name, key)
+		}
+	}
+	return nil
+}
+
 // knobEnv resolves the knob key a backend field names to the Connector's own
 // knob env; "" is a field the data leaves unset.
 func knobEnv(name, field, key string, knobs map[string]connectorKnob) (string, error) {
@@ -145,7 +181,7 @@ func knobEnv(name, field, key string, knobs map[string]connectorKnob) (string, e
 		return "", fmt.Errorf("%w: %s's `%s` names %q, which is not in its `knobs`", errUnknownKnobKey, name, field, key)
 	}
 	if k.Env == "" {
-		return "", fmt.Errorf("%w: %s's `%s` knob %q has no `env`", errUnknownKnobKey, name, field, key)
+		return "", fmt.Errorf("%w: %s's `%s` knob %q has no `env`", errKnobNoEnv, name, field, key)
 	}
 	return k.Env, nil
 }
@@ -210,4 +246,63 @@ func readThirdPartyConnector(env Environment, ref string) (*thirdPartyConnector,
 		return nil, err
 	}
 	return &c, nil
+}
+
+// strategy is the generic Connector backend for c's row, with an
+// AcquireToken that collects the derived credential. It carries no probe:
+// quickstart has no Connector sandbox, so `spindrift doctor` checks the
+// credential.
+func (c *thirdPartyConnector) strategy() backendkit.Strategy {
+	s := backendkit.Connector(c.Row)
+	env := c.Row.CredentialEnv
+	s.AcquireToken = func(_ backendkit.Shared, _ backendkit.Lookup, p backendkit.TokenPrompt) (string, error) {
+		if v := p.Getenv(env); v != "" {
+			fmt.Fprintf(p.Out, "reusing ambient %s\n", env)
+			return v, nil
+		}
+		token := p.PromptMasked(fmt.Sprintf("%s credential (%s)", c.Row.DisplayName, env))
+		if token == "" {
+			return "", fmt.Errorf("no %s provided — rerun `%s` and paste one when prompted", env, p.RerunCmd)
+		}
+		return token, nil
+	}
+	return s
+}
+
+// choice resolves the Consumer facts of c chosen as backend row: the flake
+// input and connectorData that import it, and a harness.env group of its
+// credential, then its other knobs by env. A knob with a default is written
+// commented out, so the default still applies; the flake settings block has
+// no entry, a third-party knob being a host env knob.
+func (c *thirdPartyConnector) choice(row backendkit.Strategy) backendChoice {
+	name, env := c.Row.Name, c.Row.CredentialEnv
+	stanza := consumerStanza{
+		DisplayName:   c.Row.DisplayName,
+		Secrets:       []stanzaSecret{{Env: env, Secret: true}},
+		Credential:    env,
+		FlakeInput:    fmt.Sprintf("%s = {\n  url = \"%s\";\n  inputs.core.follows = \"spindrift\";\n};\n", name, nixEscape(c.Ref)),
+		ConnectorData: "inputs." + name + ".connectorData",
+	}
+	defaults := map[string]string{}
+	for _, k := range slices.SortedFunc(maps.Values(c.Knobs), func(a, b connectorKnob) int { return strings.Compare(a.Env, b.Env) }) {
+		switch {
+		case k.Env == "" || k.Env == env:
+		case k.Secret:
+			stanza.Secrets = append(stanza.Secrets, stanzaSecret{Env: k.Env, Secret: true})
+		case k.Default == nil:
+			stanza.Secrets = append(stanza.Secrets, stanzaSecret{Env: k.Env})
+		default:
+			defaults[k.Env] = knobDefault(k.Default)
+		}
+	}
+	return backendChoice{name: name, row: row, stanza: stanza, tokenEnv: env, defaults: defaults}
+}
+
+// knobDefault is a knob's default as harness.env spells it.
+func knobDefault(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
 }
