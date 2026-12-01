@@ -5,10 +5,6 @@
 let
   inherit (fixtures)
     nonRustHarness
-    forgejoHarness
-    forgejoForgeHarness
-    forgejoBothHarness
-    jiraHarness
     customHarness
     scoutOnlyHarness
     reviewerOnlyHarness
@@ -1206,6 +1202,9 @@ in
   # token in the image Env is a regression whichever backend the Consumer
   # picks. Scans the image's layers rather than agentEnv alone, so a CLI
   # pulled in through extraClosures or a transitive dependency is caught too.
+  # Env is built from fixed constants and knobs, never agentEnv or a backend
+  # selection; the backend axis is covered by forge-cli-closure.nix's agentEnv
+  # assert and agentFiles closure scan, not per-backend images (issue #7730).
   box-has-no-forge-cli-or-token =
     let
       inherit (import ./forge-clis.nix pkgs.lib)
@@ -1215,10 +1214,6 @@ in
         ;
       cases = {
         github-default = nonRustHarness;
-        forgejo-tracker = forgejoHarness;
-        forgejo-forge = forgejoForgeHarness;
-        forgejo-both-axes = forgejoBothHarness;
-        jira-tracker = jiraHarness;
         # The only images whose closure grows through extraClosures and
         # connector rows.
         dogfood = harness;
