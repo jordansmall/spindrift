@@ -1112,15 +1112,6 @@ every prompt), and finishes through `spindrift doctor` and `spindrift build`
 _Avoid_: init, wizard (names the UI, not the role), bootstrap (the launcher's
 internal launch-context wiring).
 
-**Answers**:
-The Quickstart's collected operator decisions — one value (runtime, driver,
-repo slug, git identity, tracker settings, …) produced by the wizard's
-prompt/detect phase and consumed by a pure scaffold render that returns the
-generated files as values, with the injection-guarding nix escaping applied
-on that single seam. The wizard keeps the writes, the clobber/backup policy,
-and the doctor/build finish line. Decided 2026-07-18 (#1548).
-_Avoid_: config (that names the generated files), wizard state, form.
-
 **Reconcile**:
 The bookkeeping sweep that, on the `local` tracker, makes a local issue's
 native open/closed axis match Code Forge reality — the sole authority that
@@ -1383,14 +1374,3 @@ The launcher's detection that a PR was merged by an actor other than itself
 while the issue was `InProgress` — evidence the Agent (or someone else) merged
 around the gate. Detection only, no prevention; surfaces for human triage.
 _Avoid_: audit, alert, monitor.
-
-**internals**:
-`mkHarness`'s return-value attrset holding the outputs checks/fixtures reach
-for but that aren't themselves part of the Consumer contract (contract
-files, `driverExecBin`, `roster`, …) — the counterpart to the
-Consumer-facing `image`/`spindrift`/`packages`/`apps` keys. The versioned
-Consumer contract (ADR 0010) scopes to that small Consumer surface;
-`internals` sits outside it and is free to churn, the nix-attrset analogue of
-`cmd/launcher/internal/*` (issue #2529). Some `internals` keys (manpage,
-completions) are also separately reachable via `packages.spindrift-*`.
-_Avoid_: private outputs, test outputs.
