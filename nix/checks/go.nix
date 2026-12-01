@@ -51,6 +51,8 @@ let
   bundledBackendNames = builtins.filter (n: !builtins.elem n coreBackendNames) backendNames;
   bundledBackendDirs = map (n: launcherDir + "/internal/forge/${n}") bundledBackendNames;
   runnerDir = name: launcherDir + "/internal/runner/${name}";
+  # Whether a file set holds any file under `dir`.
+  holds = set: dir: fs.toList (fs.intersection set dir) != [ ];
   bundleDir = launcherDir + "/internal/driver/bundle";
   allRunnerDirs = map runnerDir runnerNames;
   # One Ecosystem package per directory beneath internal/ecosystem, so a new
@@ -189,10 +191,13 @@ let
   # `pkgFor name` is the adapter's package directory under cmd/launcher,
   # `sharedFor name` the extra packages its tests reach, `setupFor name` shell
   # run after the copy for files outside cmd/launcher its tests read. `files`
-  # is the fileset every source is cut from (the independence check perturbs
-  # it). coreFiles keeps the core backends (git, local), so editing one moves
-  # every backend's drvPath, though not its outPath. Each also gofmts and vets
-  # its own package, so launcher-go-fmt and launcher-go-vet need not.
+  # is the fileset every source is cut from. coreFiles keeps the core backends
+  # (git, local), so editing one moves every backend's drvPath, though not its
+  # outPath. Each also gofmts and vets its own package, so launcher-go-fmt and
+  # launcher-go-vet need not. The independence checks read only each
+  # derivation's `passthru.fileset`, so a cross-adapter dependency arriving
+  # through a `setupFor` path interpolation or `nativeBuildInputs` is
+  # unguarded.
   adapterGoTests =
     {
       files,
@@ -211,31 +216,39 @@ let
         name = adapterGoTestAttr prefix name;
         value =
           let
+            fileset = fs.intersection files (
+              fs.unions (
+                [
+                  (launcherDir + "/go.mod")
+                  (launcherDir + "/go.sum")
+                  (launcherDir + "/${pkgFor name}")
+                ]
+                ++ sharedFor name
+              )
+            );
             src = fs.toSource {
               root = launcherDir;
-              fileset = fs.intersection files (
-                fs.unions (
-                  [
-                    (launcherDir + "/go.mod")
-                    (launcherDir + "/go.sum")
-                    (launcherDir + "/${pkgFor name}")
-                  ]
-                  ++ sharedFor name
-                )
-              );
+              inherit fileset;
             };
           in
-          pkgs.runCommand (adapterGoTestAttr prefix name) { inherit nativeBuildInputs; } ''
-            mkdir -p src/cmd
-            cp -r ${src} src/cmd/launcher
-            chmod -R +w src
-            ${setupFor name}
-            ${goTestPrologueWith vendor}
-            ${gofmtCheck "./${pkgFor name}"}
-            go vet ./${pkgFor name}/...
-            go test ./${pkgFor name}/...
-            touch $out
-          '';
+          pkgs.runCommand (adapterGoTestAttr prefix name)
+            {
+              inherit nativeBuildInputs;
+              # The independence check reads the source set without forcing
+              # the toSource copy that drvPath would.
+              passthru = { inherit fileset; };
+            }
+            ''
+              mkdir -p src/cmd
+              cp -r ${src} src/cmd/launcher
+              chmod -R +w src
+              ${setupFor name}
+              ${goTestPrologueWith vendor}
+              ${gofmtCheck "./${pkgFor name}"}
+              go vet ./${pkgFor name}/...
+              go test ./${pkgFor name}/...
+              touch $out
+            '';
       }) names
     );
   # The pi Connector's non-test Go source, of which the pi Driver's
@@ -527,12 +540,15 @@ let
   # derivation with no other edit (issues #5508, #5637, #5688); only attr names
   # are forced, since building the stub's derivation would fail on its missing
   # package directory.
-  # With `independence = { dirFor, noun; }`, editing one adapter leaves every
-  # other adapter's and every core check's derivation path unchanged (issues
-  # #5508, #5545, #5562, #5688): coreFiles strips the adapter directories. Each
-  # adapter in turn has one file removed; the sensitivity assert keeps the
-  # check from passing vacuously. `others` lists further
-  # `{ prefix, testsFor, names }` registries the edit must not move either.
+  # With `independence = { dirFor, noun; }`, no other adapter's go test source
+  # holds files under an adapter's directory (issues #5508, #5545, #5562,
+  # #5688); core checks need no comparison, as coreFiles strips those
+  # directories. The check reads file sets, not drvPaths, which would copy the
+  # whole tree to the store per adapter. `others` lists further
+  # `{ prefix, testsFor, names }` registries held to the same rule. An
+  # adapter's own set must hold its directory, and, given two adapters (or
+  # `others`), a planted foreign directory must be reported, so no assert
+  # passes vacuously.
   adapterRegistryChecks =
     {
       prefix,
@@ -545,60 +561,59 @@ let
       inherit (pkgs.lib)
         assertMsg
         concatStringsSep
-        filterAttrs
         optionalAttrs
         ;
       stubName = "${prefix}-go-test-stub-row-yields-derivation";
       independentName = "${prefix}-go-test-independent";
-      baseline = testsFor {
-        files = launcherDir;
-        inherit names;
-      };
-      drv = set: n: set.${adapterGoTestAttr prefix n}.drvPath;
+      attrOf = adapterGoTestAttr prefix;
+      # Go test source sets by attr, over this registry and `others`.
+      setsOf =
+        r:
+        builtins.mapAttrs (_: t: t.fileset) (
+          r.testsFor {
+            files = launcherDir;
+            inherit (r) names;
+          }
+        );
+      sets = builtins.foldl' (a: r: a // setsOf r) { } ([ { inherit testsFor names; } ] ++ others);
+      # The attrs of `held` whose source holds files under `dir`.
+      leakers = dir: held: builtins.filter (a: holds held.${a} dir) (builtins.attrNames held);
       # The pattern rejects an `independence` missing either key at the call,
       # not later when a failing assert first builds its message.
       independent =
         { dirFor, noun }:
         p:
         let
-          file = builtins.head (
-            builtins.attrNames (filterAttrs (_: t: t == "regular") (builtins.readDir (dirFor p)))
-          );
-          edited = fs.difference launcherDir (dirFor p + "/${file}");
-          after = testsFor {
-            files = edited;
-            inherit names;
-          };
-          moved = builtins.filter (n: n != p && drv baseline n != drv after n) names;
-          coreMoved = coreChecksMovedBy edited;
-          othersMoved = pkgs.lib.concatMap (
-            o:
-            let
-              at =
-                files:
-                o.testsFor {
-                  inherit files;
-                  inherit (o) names;
-                };
-              before = at launcherDir;
-              now = at edited;
-            in
-            builtins.filter (attr: before.${attr}.drvPath != now.${attr}.drvPath) (
-              map (adapterGoTestAttr o.prefix) o.names
-            )
-          ) others;
+          foreign = leakers (dirFor p) (removeAttrs sets [ (attrOf p) ]);
         in
-        assertMsg (drv baseline p != drv after p)
-          "removing ${file} from the ${p} ${noun} did not change its own go test derivation; the perturbation is inert"
+        assertMsg (
+          leakers (dirFor p) { ${attrOf p} = sets.${attrOf p}; } != [ ]
+        ) "the ${p} ${noun} go test source holds none of its files; the check is inert"
         && assertMsg (
-          moved == [ ]
-        ) "editing the ${p} ${noun} changed the go test derivation of: ${concatStringsSep ", " moved}"
-        && assertMsg (
-          coreMoved == [ ]
-        ) "editing the ${p} ${noun} changed: ${concatStringsSep ", " coreMoved}"
-        && assertMsg (
-          othersMoved == [ ]
-        ) "editing the ${p} ${noun} changed: ${concatStringsSep ", " othersMoved}";
+          foreign == [ ]
+        ) "the ${p} ${noun} directory is in the go test source of: ${concatStringsSep ", " foreign}";
+      # A planted foreign directory must be reported, as a leak would be.
+      plantedLeak =
+        { dirFor, ... }:
+        let
+          p = builtins.elemAt names 0;
+          q = attrOf (builtins.elemAt names 1);
+        in
+        assertMsg (
+          leakers (dirFor p) { ${q} = fs.union sets.${q} (dirFor p); } == [ q ]
+        ) "a go test source with the ${p} directory planted was not reported";
+      # The same, into a set merged from `others`, which `sets` must carry.
+      plantedOther =
+        { dirFor, ... }:
+        let
+          p = builtins.elemAt names 0;
+          r = builtins.head others;
+          o = adapterGoTestAttr r.prefix (builtins.head r.names);
+        in
+        assertMsg (
+          leakers (dirFor p) (removeAttrs sets [ (attrOf p) ] // { ${o} = fs.union sets.${o} (dirFor p); })
+          == [ o ]
+        ) "a go test source of ${r.prefix} with the ${p} directory planted was not reported";
     in
     {
       ${stubName} =
@@ -615,6 +630,8 @@ let
     // optionalAttrs (independence != null) {
       ${independentName} =
         assert builtins.all (independent independence) names;
+        assert builtins.length names < 2 || plantedLeak independence;
+        assert others == [ ] || plantedOther independence;
         pkgs.runCommand independentName { } "touch $out";
     };
   # go test guards config-parsing regressions (#112). docs/, .github/,
