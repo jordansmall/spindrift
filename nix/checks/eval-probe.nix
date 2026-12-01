@@ -3,7 +3,7 @@
 # attr the probe forces would break it silently. The assertion forces every
 # element of `one`: the list is lazy, so a bare isList would not reach them.
 # Forcing `one` costs one lean harness instance (~195k calls), cheap enough to
-# stay out of evalHeavyCheckNames.
+# stay in `checks`.
 {
   pkgs,
   nixpkgs,

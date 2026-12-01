@@ -240,6 +240,15 @@ jobs:
         if: github.ref == 'refs/heads/main' && matrix.nix-system == 'x86_64-linux'
         run: nix build .#packages.${{ matrix.nix-system }}.agent-image --print-build-logs --out-link "$RUNNER_TEMP/check-roots/agent-image"
 
+      # Main pushes only (issue #7726): docs-edit-isolation guards cache
+      # reuse (a docs edit must not rebuild check derivations), not PR
+      # correctness, and re-evaluates the whole checkset twice. A regression
+      # still turns main red within one merge. One leg suffices: the check
+      # compares derivation paths on one system, arch-agnostic.
+      - name: Docs-edit isolation (main pushes only)
+        if: github.ref == 'refs/heads/main' && matrix.nix-system == 'x86_64-linux'
+        run: nix build .#legacyPackages.${{ matrix.nix-system }}.docs-edit-isolation --no-link --print-build-logs
+
   # The image set of checks plus the natively realized OCI image, split off
   # `check` so the long image chain builds in parallel with the main set.
   image:

@@ -154,9 +154,9 @@ let
       clause = "overrides any acceptance criteria";
     }
     {
-      name = "eval-heavy-check-skipped";
+      name = "docs-edit-isolation-main-only";
       # Pinned because a surface that loses it leaves an agent unaware that
-      # checks-inbox skips docs-edit-isolation (issue #5849).
+      # the gate and PR CI skip docs-edit-isolation (issues #5849, #7726).
       clause = "re-evaluating the whole checkset twice";
     }
     {
