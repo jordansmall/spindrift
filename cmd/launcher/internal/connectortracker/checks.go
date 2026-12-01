@@ -2,7 +2,9 @@ package connectortracker
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"spindrift.dev/launcher/internal/connectorcall"
@@ -68,10 +70,18 @@ func trackerChecks(t *reads) connectorcall.Checks {
 			}
 			return nil
 		}),
-		connectorprotocol.CheckIdList: connectorcall.Typed(func(_ numberedParams, r *wireIDs) error {
+		connectorprotocol.CheckIdList: connectorcall.Typed(func(p numberedParams, r *wireIDs) error {
 			var ids []string
 			seen := map[string]bool{}
 			for _, id := range r.IDs {
+				if repo, local, ok := strings.Cut(id, "#"); ok && qualifiedRepo.MatchString(repo) && t.ids.valid(local) {
+					// A Connector may qualify its own repo's refs; those are local.
+					if !strings.EqualFold(repo, t.target.Repo) {
+						forge.WarnCrossRepo(p.Number, id)
+						continue
+					}
+					id = local
+				}
 				if !t.ids.valid(id) {
 					return fmt.Errorf("%w: %s id %q is not %s", ErrAnswer, r.method, id, t.ids.name)
 				}
@@ -186,3 +196,7 @@ func (t *reads) issueAnswerBody(p numberedParams, w *wireIssue) error {
 	}
 	return nil
 }
+
+// qualifiedRepo matches the repository part of an owner/repo#id ref: two or more
+// slash-separated segments, none empty and none "." or "..".
+var qualifiedRepo = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+$`)

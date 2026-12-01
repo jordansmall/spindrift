@@ -183,6 +183,30 @@ func TestNativeDeps(t *testing.T) {
 	}
 }
 
+// A dependency in another repository numbers into that repo, so returning it
+// bare would name an unrelated local issue.
+func TestNativeDepsQualifiesOtherRepositories(t *testing.T) {
+	const u = "https://api.github.com/repos/o/r/issues/5/dependencies/%s?per_page=100&page=1"
+	body := `[{"number":3,"repository_url":"https://api.github.com/repos/O/R"},
+		{"number":3,"repository_url":"https://api.github.com/repos/o/other"},
+		{"number":9,"repository_url":"https://api.github.com/repos/x/o/r"},
+		{"number":4,"repository_url":"https://api.github.com/repos/p/r"},
+		{"number":5,"repository_url":"https://api.github.com/repos/repos/bar"},
+		{"number":6},
+		{"number":7,"repository_url":"https://api.github.com/odd"},
+		{"number":8,"repository_url":"https://api.github.com/repos/"}]`
+	stub(t, map[string]connector.Response{
+		fmt.Sprintf(u, "blocked_by"): ok(body),
+		fmt.Sprintf(u, "blocking"):   ok(body),
+	})
+	for name, fn := range map[string]func(tracker.Target, string) ([]string, error){"blocked_by": nativeDeps, "blocking": blocks} {
+		ids, err := fn(tgt, "5")
+		if err != nil || !reflect.DeepEqual(ids, []string{"3", "o/other#3", "x/o/r#9", "p/r#4", "repos/bar#5", "6", "7", "8"}) {
+			t.Errorf("%s: ids = %v, %v; want same-repo and unlocatable ones bare, the rest owner/repo#N", name, ids, err)
+		}
+	}
+}
+
 func TestErrors(t *testing.T) {
 	stub(t, map[string]connector.Response{
 		"https://api.github.com/repos/o/r/issues/5": {Status: 403, Body: []byte("no")},

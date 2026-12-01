@@ -332,7 +332,7 @@ const (
 	CheckFiledURL = "filedURL"
 	// CheckGuestEvents: connectorhost.guestEvents decodes strictly: an unknown field, an unknown kind or a host_op rejects the answer.
 	CheckGuestEvents = "guestEvents"
-	// CheckIdList: connectortracker's body refuses an id outside the Connector's id grammar and drops a repeated one.
+	// CheckIdList: connectortracker's body refuses an id outside the Connector's id grammar, except that an owner/repo#id id (a foreign issue) is warned about (forge.WarnCrossRepo) and dropped, and drops a repeated one.
 	CheckIdList = "idList"
 	// CheckIssueAnswer: connectortracker's body applies issueShape, then refuses an issue other than the one asked for.
 	CheckIssueAnswer = "issueAnswer"
@@ -442,9 +442,9 @@ const (
 	MethodTrackerIssue = "tracker.issue"
 	// MethodTrackerComments: The issue's comments, oldest first.
 	MethodTrackerComments = "tracker.comments"
-	// MethodTrackerNativeDeps: The ids of the issues `number` is blocked on, in the API's order.
+	// MethodTrackerNativeDeps: The ids of the issues `number` is blocked on, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it.
 	MethodTrackerNativeDeps = "tracker.nativeDeps"
-	// MethodTrackerBlocks: The ids of the issues `number` blocks, in the API's order.
+	// MethodTrackerBlocks: The ids of the issues `number` blocks, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it.
 	MethodTrackerBlocks = "tracker.blocks"
 	// MethodTrackerProbe: The HTTP status of one authenticated read; an error only when the request could not be sent.
 	MethodTrackerProbe = "tracker.probe"
