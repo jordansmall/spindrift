@@ -176,6 +176,7 @@ let
       ++ labels.butlerFinding
       ++ labels.butlerPatch
       ++ labels.tuningFinding
+      ++ labels.flakeFinding
     )
     ++ labels.triggerOnly;
   # The finding and patch labels the launcher's settle filers write, read from
@@ -631,8 +632,9 @@ mapAttrs (
     in
     # The shared `return []string{` marker also matches ButlerLabelNames()'s
     # untouched "agent-butler-finding", "agent-butler-patch" and
-    # "agent-tuning-finding" literals (ADRs 0056, 0057, 0062), so the doctored
-    # source yields all four, in file order.
+    # "agent-tuning-finding" literals (ADRs 0056, 0057, 0062) and
+    # FlakeLabelNames()'s "agent-flake-finding", so the doctored
+    # source yields all five, in file order.
     assert assertMsg
       (
         extractedLabels == [
@@ -640,9 +642,10 @@ mapAttrs (
           "agent-butler-finding"
           "agent-butler-patch"
           "agent-tuning-finding"
+          "agent-flake-finding"
         ]
       )
-      "label-registry-covers-harness-writes-ambiguous-label-drift-regression: expected extractReturnStringSliceLabels to find [ \"agent-unregistered-label\" \"agent-butler-finding\" \"agent-butler-patch\" \"agent-tuning-finding\" ] on the doctored AmbiguousLabelNames() literal (not [ ]), but got: ${concatStringsSep ", " extractedLabels}";
+      "label-registry-covers-harness-writes-ambiguous-label-drift-regression: expected extractReturnStringSliceLabels to find [ \"agent-unregistered-label\" \"agent-butler-finding\" \"agent-butler-patch\" \"agent-tuning-finding\" \"agent-flake-finding\" ] on the doctored AmbiguousLabelNames() literal (not [ ]), but got: ${concatStringsSep ", " extractedLabels}";
     assert assertMsg (!result.success)
       "label-registry-covers-harness-writes-ambiguous-label-drift-regression: expected assertHarnessWritesInRegistry to reject a synthetic doctor.go with AmbiguousLabelNames()'s agent-ambiguous-spec literal renamed to agent-unregistered-label, but it evaluated successfully";
     pkgs.runCommand "label-registry-covers-harness-writes-ambiguous-label-drift-regression" { }
@@ -674,9 +677,10 @@ mapAttrs (
           "agent-butler-finding"
           "agent-unregistered-label"
           "agent-tuning-finding"
+          "agent-flake-finding"
         ]
       )
-      "label-registry-covers-harness-writes-butler-patch-drift-regression: expected extractReturnStringSliceLabels to find [ \"agent-ambiguous-spec\" \"agent-butler-finding\" \"agent-unregistered-label\" \"agent-tuning-finding\" ] on the doctored ButlerLabelNames() literal, but got: ${concatStringsSep ", " extractedLabels}";
+      "label-registry-covers-harness-writes-butler-patch-drift-regression: expected extractReturnStringSliceLabels to find [ \"agent-ambiguous-spec\" \"agent-butler-finding\" \"agent-unregistered-label\" \"agent-tuning-finding\" \"agent-flake-finding\" ] on the doctored ButlerLabelNames() literal, but got: ${concatStringsSep ", " extractedLabels}";
     assert assertMsg (!result.success)
       "label-registry-covers-harness-writes-butler-patch-drift-regression: expected assertHarnessWritesInRegistry to reject a synthetic doctor.go with ButlerLabelNames()'s agent-butler-patch literal renamed to agent-unregistered-label, but it evaluated successfully";
     pkgs.runCommand "label-registry-covers-harness-writes-butler-patch-drift-regression" { }

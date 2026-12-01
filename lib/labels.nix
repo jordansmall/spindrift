@@ -180,6 +180,17 @@ in
     }
   ];
 
+  # Flake finding provenance: settle files one when a no-op fix pass's single CI
+  # re-run at an unchanged head goes green. Never carries a dispatch label.
+  flakeFinding = [
+    {
+      role = "FlakeFinding";
+      name = "agent-flake-finding";
+      color = "006b75";
+      description = "Filed from a CI check that failed then passed on a re-run at the same head";
+    }
+  ];
+
   # A local-only frontmatter marker, never a real created GitHub/Forgejo label:
   # forge.DispatchLabels.AllLabels() (cmd/launcher/internal/forge/dispatch.go)
   # excludes it, and the Go renderer must not emit it into TriageLabelMeta or

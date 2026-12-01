@@ -44,6 +44,14 @@ var findingLabels = func() []string {
 			seen[l] = true
 		}
 	}
+	// agent-flake-finding is likewise no Descriptor's FindingLabel; settle's
+	// flake filer dedups against it.
+	for _, l := range doctor.FlakeLabelNames() {
+		if !seen[l] {
+			labels = append(labels, l)
+			seen[l] = true
+		}
+	}
 	return labels
 }()
 

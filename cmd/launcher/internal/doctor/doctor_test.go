@@ -36,6 +36,7 @@ func TestAdvisoryLabelNames_MatchesTierFuncsConcatenatedInOrder(t *testing.T) {
 	want = append(want, PriorityLabelNames()...)
 	want = append(want, AmbiguousLabelNames()...)
 	want = append(want, ButlerLabelNames()...)
+	want = append(want, FlakeLabelNames()...)
 
 	got := AdvisoryLabelNames()
 	if !reflect.DeepEqual(got, want) {
@@ -62,7 +63,7 @@ func TestRefSuffix(t *testing.T) {
 
 // Pinned to cmd/launcher/testdata/golden/doctor-healthy-report.txt's wording.
 func TestAllLabelsPresentMessage_ExactString(t *testing.T) {
-	const want = "all triage, research, priority, ambiguous-spec, and butler labels present"
+	const want = "all triage, research, priority, ambiguous-spec, butler, and flake labels present"
 	if got := allLabelsPresentMessage(); got != want {
 		t.Fatalf("allLabelsPresentMessage() = %q, want %q", got, want)
 	}
@@ -957,6 +958,7 @@ func mixedMissingLabelsFake() (f *forge.Fake, workMissing, advisoryMissing []str
 	present = append(present, research[:len(research)-1]...)
 	present = append(present, priority[:len(priority)-1]...)
 	present = append(present, butler[:len(butler)-1]...)
+	present = append(present, FlakeLabelNames()...)
 	f.Labels = present
 
 	workMissing = []string{"agent-failed", "agent-complete"}
@@ -1355,8 +1357,8 @@ func TestRun_RequiredLabels_InteractivePrompt(t *testing.T) {
 		f := forge.NewFake()
 		f.ProbeRepo = "owner/repo"
 		f.RequireLabelsExist = true
-		f.Labels = append(append([]string{}, workLabelsOnly...),
-			append(append(ResearchLabelNames(), PriorityLabelNames()...), AmbiguousLabelNames()...)...)
+		f.Labels = slices.Concat(workLabelsOnly, ResearchLabelNames(),
+			PriorityLabelNames(), AmbiguousLabelNames(), FlakeLabelNames())
 		return f
 	}
 	cfg := defaultDoctorConfig()

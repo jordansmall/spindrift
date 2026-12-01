@@ -106,6 +106,13 @@ func ButlerLabelNames() []string {
 	return []string{"agent-butler-finding", "agent-butler-patch", "agent-tuning-finding"}
 }
 
+// FlakeLabelNames returns the single fixed flake-finding label name, advisory:
+// settle files a CI flake finding under it, and it never carries a dispatch
+// label.
+func FlakeLabelNames() []string {
+	return []string{"agent-flake-finding"}
+}
+
 // labelTier is one optional label family; each name is advisory unless
 // Config.RequiredLabels names it. The work tier is always Required, and
 // its names come from Config, so it stays outside this table.
@@ -135,6 +142,7 @@ var advisoryTiers = []labelTier{
 	{noun: "priority", ref: "(ADR 0040)", names: func(Config) []string { return PriorityLabelNames() }},
 	{noun: "ambiguous-spec", ref: "", names: func(Config) []string { return AmbiguousLabelNames() }},
 	{noun: "butler", ref: "(ADR 0056)", names: func(Config) []string { return ButlerLabelNames() }},
+	{noun: "flake", ref: "", names: func(Config) []string { return FlakeLabelNames() }},
 }
 
 // AdvisoryLabelNames returns every advisory-tier label name in advisoryTiers
