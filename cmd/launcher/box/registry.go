@@ -52,7 +52,7 @@ func realRegistryDeps() registryDeps {
 			return bindregistry.ApplyInTree(w, workDir, ecosystem.Registered(), gate, publish)
 		},
 		Revert: func(workDir string, w io.Writer) bool {
-			return !bindregistry.RevertInTreeBindings(workDir, bindregistry.InTreeBindings(ecosystem.Registered()), "driver-exec bind-registry", w)
+			return !bindregistry.RevertInTreeBindings(workDir, bindregistry.InTreeBindings(ecosystem.Registered()), "box", w)
 		},
 		Setenv: os.Setenv,
 	}
@@ -85,17 +85,17 @@ func (r *boxRun) bindRegistry() (revert func()) {
 	}
 
 	step(func(p bindregistry.PublishFunc) bool { return reg.BindHomes(w, gate, p) },
-		"==> WARNING: driver-exec bind-registry failed (exit 1) — skipping registry proxy bindings")
+		"==> WARNING: registry proxy home binding failed — skipping registry proxy bindings")
 	if r.env.SelfContained {
 		return func() {}
 	}
 	revert = func() {
 		if !reg.Revert(r.in.WorkDir, w) {
-			r.say("==> WARNING: driver-exec bind-registry (in-tree revert) failed (exit 1)")
+			r.say("==> WARNING: in-tree registry binding revert failed")
 		}
 	}
 	if !step(func(p bindregistry.PublishFunc) bool { return reg.ApplyInTree(w, r.in.WorkDir, gate, p) },
-		"==> WARNING: driver-exec bind-registry (in-tree apply) failed (exit 1) — skipping in-tree registry binding") {
+		"==> WARNING: in-tree registry binding apply failed — skipping in-tree registry binding") {
 		// No partial apply may stay on disk (issues #2932, #3027).
 		revert()
 	}

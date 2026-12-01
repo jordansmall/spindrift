@@ -160,14 +160,14 @@ func resolveHomeConfigPath(stdout io.Writer, row ecosystem.Strategy, getenv func
 	if home == "" {
 		home = getenv("HOME")
 		if home == "" {
-			fmt.Fprintf(stdout, "driver-exec bind-registry: %s and HOME are both unset, cannot resolve a %s home\n", hc.HomeEnvVar, row.Name)
+			fmt.Fprintf(stdout, "registry binding: %s and HOME are both unset, cannot resolve a %s home\n", hc.HomeEnvVar, row.Name)
 			return "", false
 		}
 		home = filepath.Join(home, hc.HomeRelativeDefault)
 	}
 	path := filepath.Join(home, hc.ConfigPath)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		fmt.Fprintf(stdout, "driver-exec bind-registry: create %s home directory: %v\n", row.Name, err)
+		fmt.Fprintf(stdout, "registry binding: create %s home directory: %v\n", row.Name, err)
 		return "", false
 	}
 	return path, true
@@ -227,7 +227,7 @@ func BindHomes(stdout io.Writer, rows []ecosystem.Strategy, gate Gate, publish P
 		}
 		content, bound := row.HomeConfig.Render(port, prefix, gate.manifest.Routes)
 		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			fmt.Fprintf(stdout, "driver-exec bind-registry: write %s home config: %v\n", row.Name, err)
+			fmt.Fprintf(stdout, "registry binding: write %s home config: %v\n", row.Name, err)
 			return false
 		}
 		if bound {
@@ -410,14 +410,14 @@ func applyInTree(stdout io.Writer, workDir string, rows []ecosystem.Strategy, ga
 	failed := applyEachRow(InTreeBindings(rows), func(row ecosystem.Strategy) error {
 		bound, err := BoundInTreeRows(workDir, row)
 		if err != nil {
-			fmt.Fprintln(stdout, "driver-exec bind-registry: apply in-tree "+row.Name+" config:", err)
+			fmt.Fprintln(stdout, "registry binding: apply in-tree "+row.Name+" config:", err)
 			return err
 		}
 		var firstErr error
 		for _, b := range bound {
 			outcome, err := ApplyInTreeBinding(workDir, b, rewrites)
 			if err != nil {
-				fmt.Fprintln(stdout, "driver-exec bind-registry: apply in-tree "+b.InTreeConfigPath+":", err)
+				fmt.Fprintln(stdout, "registry binding: apply in-tree "+b.InTreeConfigPath+":", err)
 				if firstErr == nil {
 					firstErr = err
 				}
@@ -568,7 +568,7 @@ func applyRepoAwareHomeConfigs(stdout io.Writer, workDir string, rows []ecosyste
 		case os.IsNotExist(err):
 			// No in-tree config: no named registry, the common case.
 		default:
-			fmt.Fprintf(stdout, "driver-exec bind-registry: read %s repo config: %v\n", row.Name, err)
+			fmt.Fprintf(stdout, "registry binding: read %s repo config: %v\n", row.Name, err)
 			failed = true
 			continue
 		}
@@ -584,7 +584,7 @@ func applyRepoAwareHomeConfigs(stdout io.Writer, workDir string, rows []ecosyste
 			continue
 		}
 		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			fmt.Fprintf(stdout, "driver-exec bind-registry: write %s home config: %v\n", row.Name, err)
+			fmt.Fprintf(stdout, "registry binding: write %s home config: %v\n", row.Name, err)
 			failed = true
 			continue
 		}

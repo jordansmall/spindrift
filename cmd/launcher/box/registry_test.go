@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	bindWarning   = "==> WARNING: driver-exec bind-registry failed (exit 1) — skipping registry proxy bindings"
-	applyWarning  = "==> WARNING: driver-exec bind-registry (in-tree apply) failed (exit 1) — skipping in-tree registry binding"
-	revertWarning = "==> WARNING: driver-exec bind-registry (in-tree revert) failed (exit 1)"
+	bindWarning   = "==> WARNING: registry proxy home binding failed — skipping registry proxy bindings"
+	applyWarning  = "==> WARNING: in-tree registry binding apply failed — skipping in-tree registry binding"
+	revertWarning = "==> WARNING: in-tree registry binding revert failed"
 )
 
 // regFake stands in for the registry proxy steps and records the order they

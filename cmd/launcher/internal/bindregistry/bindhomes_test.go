@@ -112,3 +112,30 @@ func TestBindHomes_InertHomeConfigIsWrittenButNotSummarized(t *testing.T) {
 		t.Errorf("BindHomes output =\n%s\nwant\n%s", got, want)
 	}
 }
+
+// The engine runs in-process inside box, so its failure lines name the step
+// ("registry binding:"), never the retired driver-exec verb.
+func TestBindHomes_FailureLineIsPrefixedRegistryBinding(t *testing.T) {
+	rows := []ecosystem.Strategy{{
+		Name: "stub-home",
+		HomeConfig: &ecosystem.HomeConfig{
+			HomeEnvVar: "STUB_HOME",
+			ConfigPath: "config",
+			Render: func(int, string, []registrymanifest.Route) (string, bool) {
+				return "content\n", true
+			},
+		},
+	}}
+
+	var out strings.Builder
+	if BindHomes(&out, rows, ReadyGate(bindHomesManifest()), nil, noEnv) {
+		t.Fatalf("BindHomes = true with HOME and STUB_HOME unset; output:\n%s", out.String())
+	}
+	got := out.String()
+	if !strings.Contains(got, "registry binding: STUB_HOME and HOME are both unset") {
+		t.Errorf("output = %q, want a %q-prefixed failure line", got, "registry binding:")
+	}
+	if strings.Contains(got, "driver-exec") {
+		t.Errorf("output = %q, must not name driver-exec", got)
+	}
+}
