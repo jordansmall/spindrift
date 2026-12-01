@@ -25,6 +25,8 @@ let
   # builtins.tryEval cannot read a thrown message.
   rootConfigWith =
     modules: (fixtures.connectorConsumerVia ([ rootFlakeModule ] ++ modules)).debug.config.spindrift;
+  rootControl = (rootConfigWith [ ]).connectors;
+  rootModuleConsumer = fixtures.moduleConsumerVia rootFlakeModule;
   inherit (fixtures) fails hasAll;
   rootAndConnectorDataRefused =
     {
@@ -37,9 +39,7 @@ let
         { file = "consumer.nix"; }
       ];
     in
-    assert assertMsg (
-      !(fails (rootConfigWith [ ]).connectors)
-    ) "control: the root module alone must evaluate";
+    assert assertMsg (!(fails rootControl)) "control: the root module alone must evaluate";
     assert assertMsg (fails
       (rootConfigWith [
         {
@@ -65,9 +65,7 @@ in
   core-entry-root-module-carries-github-row =
     pkgs.runCommand "core-entry-root-module-carries-github-row" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
-        ${fixtures.runInputDocOf
-          (fixtures.moduleConsumerVia rootFlakeModule).apps.${system}.default.program
-        }
+        ${fixtures.runInputDocOf rootModuleConsumer.apps.${system}.default.program}
         jq -e '[.backends[] | select(.credentialKnob == "ghToken")]
           | length == 1 and (.[0] | (has("primary") | not) and (has("shadow") | not))' "$doc"
         touch $out
@@ -78,9 +76,7 @@ in
   core-entry-root-module-carries-forgejo-row =
     pkgs.runCommand "core-entry-root-module-carries-forgejo-row" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
-        ${fixtures.runInputDocOf
-          (fixtures.moduleConsumerVia rootFlakeModule).apps.${system}.default.program
-        }
+        ${fixtures.runInputDocOf rootModuleConsumer.apps.${system}.default.program}
         jq -e '[.backends[] | select(.credentialKnob == "forgejoToken")]
           | length == 1 and (.[0] | (has("primary") | not) and (has("shadow") | not))' "$doc"
         touch $out
