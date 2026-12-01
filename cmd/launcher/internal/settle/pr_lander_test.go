@@ -25,6 +25,7 @@ const (
 	shapeForgejo                       // forgejo's tracker (no LandingRecorder)
 	shapeLocalPR                       // local's tracker (LandingRecorder)
 	shapeGithubReadOnly                // github's tracker (no LandingRecorder), so its PRs carry a Closes reference
+	shapeGithubFiler                   // the bare fake plus HostPostedIssueFiler
 )
 
 func (sh prShape) build(fc *forge.Fake) (forge.IssueTracker, forge.CodeForge) {
@@ -33,6 +34,8 @@ func (sh prShape) build(fc *forge.Fake) (forge.IssueTracker, forge.CodeForge) {
 		return fc.AsForgejoShaped(), fc.AsGithub()
 	case shapeLocalPR:
 		return fc.AsLocalShaped(), fc.AsGithub()
+	case shapeGithubFiler:
+		return fc.AsIssueFiler(), fc.AsGithub()
 	case shapeGithubReadOnly:
 		return fc.AsNoLandingRecorder(), fc.AsGithub()
 	}
@@ -349,6 +352,7 @@ func TestSettle_PRLander(t *testing.T) {
 	cases = append(cases, unreviewedCases()...)
 	cases = append(cases, ciWaitCases()...)
 	cases = append(cases, ciStateCases()...)
+	cases = append(cases, flakeLanderCases()...)
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
