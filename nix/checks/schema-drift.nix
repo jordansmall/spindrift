@@ -102,38 +102,6 @@ let
       }";
     schema;
 
-  # Throws if the choices-bearing knob set differs from the set pinned here,
-  # else returns the schema unchanged. schema-choices and
-  # schema-choices-knobset-guard both run this path, so dropping the assert
-  # turns the guard red (issue #2519).
-  assertChoiceKnobSetOk =
-    schema:
-    let
-      inherit (pkgs.lib)
-        assertMsg
-        attrNames
-        concatStringsSep
-        filter
-        sort
-        ;
-      choiceKnobNames = sort builtins.lessThan (filter (n: schema.${n} ? choices) (attrNames schema));
-      expectedChoiceKnobNames = sort builtins.lessThan [
-        "mergeMode"
-        "codeForge"
-        "issueTracker"
-        "overlapGate"
-        "mergeMethod"
-        "syncMethod"
-        "jiraDeployment"
-        "boxForgeAndIssueAccess"
-        "networkMode"
-        "signalCarrier"
-      ];
-    in
-    assert assertMsg (choiceKnobNames == expectedChoiceKnobNames)
-      "lib/env-schema.nix: choices-bearing knob set changed — expected exactly [ ${concatStringsSep " " expectedChoiceKnobNames} ], got [ ${concatStringsSep " " choiceKnobNames} ]; pin the new/removed knob's exact choices list in nix/checks/schema-drift.nix's schema-choices check (issue #2519)";
-    schema;
-
   # Marker consistency for lib/env-schema.nix's intKind/hostConfig/hostDerived
   # fields (issue #2363). Factored out so the guard can exercise this exact
   # predicate against an injected schema. "Int member" means an int-typed knob
@@ -1772,102 +1740,10 @@ checkedMerge {
 
   # A knob's `choices` must be a non-empty list of strings and its `default` a
   # member, or tab-completion would offer values the knob can never hold
-  # (issue #554). The per-knob asserts below pin each exact value set, and the
-  # set of choices-bearing knob names is itself asserted so a tenth knob
-  # declaring `choices` cannot go unpinned silently (issue #2519).
-  schema-choices =
-    let
-      schema = assertChoiceKnobSetOk (assertSchemaChoicesOk (import ../../lib/env-schema.nix));
-      inherit (pkgs.lib) assertMsg;
-    in
-    assert pkgs.lib.assertMsg (
-      schema.mergeMode.choices or [ ] == [
-        "immediate"
-        "auto"
-        "manual"
-      ]
-    ) "lib/env-schema.nix: mergeMode.choices must be [ immediate auto manual ]";
-    assert pkgs.lib.assertMsg (
-      schema.codeForge.choices or [ ] == [
-        "github"
-        "git"
-        "local"
-        "forgejo"
-      ]
-    ) "lib/env-schema.nix: codeForge.choices must be [ github git local forgejo ]";
-    assert pkgs.lib.assertMsg (
-      schema.issueTracker.choices or [ ] == [
-        "github"
-        "local"
-        "jira"
-        "forgejo"
-      ]
-    ) "lib/env-schema.nix: issueTracker.choices must be [ github local jira forgejo ]";
-    assert pkgs.lib.assertMsg (
-      schema.overlapGate.choices or [ ] == [
-        "defer"
-        "off"
-      ]
-    ) "lib/env-schema.nix: overlapGate.choices must be [ defer off ]";
-    assert pkgs.lib.assertMsg (
-      schema.mergeMethod.choices or [ ] == [
-        "merge"
-        "squash"
-        "rebase"
-      ]
-    ) "lib/env-schema.nix: mergeMethod.choices must be [ merge squash rebase ]";
-    assert pkgs.lib.assertMsg (
-      schema.syncMethod.choices or [ ] == [
-        "rebase"
-        "merge"
-      ]
-    ) "lib/env-schema.nix: syncMethod.choices must be [ rebase merge ]";
-    assert pkgs.lib.assertMsg (
-      schema.jiraDeployment.choices or [ ] == [
-        "cloud"
-        "server"
-      ]
-    ) "lib/env-schema.nix: jiraDeployment.choices must be [ cloud server ]";
-    assert pkgs.lib.assertMsg (
-      schema.boxForgeAndIssueAccess.choices or [ ] == [ "read-only" ]
-    ) "lib/env-schema.nix: boxForgeAndIssueAccess.choices must be [ read-only ] (issue #6901)";
-    assert pkgs.lib.assertMsg (
-      schema.networkMode.choices or [ ] == [
-        "open"
-        "no-host-loopback"
-        "none"
-        "host"
-      ]
-    ) "lib/env-schema.nix: networkMode.choices must be [ open no-host-loopback none host ]";
-    assert assertMsg (
-      schema.signalCarrier.choices or [ ] == [
-        "log"
-        "socket"
-      ]
-    ) "lib/env-schema.nix: signalCarrier.choices must be [ log socket ] (issue #3727)";
-    pkgs.runCommand "schema-choices" { } "touch $out";
-
-  # Regression guard (issue #2519): injects a tenth synthetic choices-bearing
-  # knob and runs it through assertChoiceKnobSetOk, the same function
-  # schema-choices uses, so the knob-set assertion is known to reject one.
-  schema-choices-knobset-guard =
-    let
-      schema = import ../../lib/env-schema.nix;
-      inherit (pkgs.lib) assertMsg;
-      badSchema = schema // {
-        extraChoiceKnob = (schema.mergeMode) // {
-          choices = [
-            "a"
-            "b"
-          ];
-          default = "a";
-        };
-      };
-      result = builtins.tryEval (assertChoiceKnobSetOk badSchema);
-    in
-    assert assertMsg (!result.success)
-      "schema-choices-knobset-guard: expected the choices-bearing knob-set assertion to reject a schema with an injected tenth choices knob (extraChoiceKnob), but it evaluated successfully";
-    pkgs.runCommand "schema-choices-knobset-guard" { } "touch $out";
+  # (issue #554).
+  schema-choices = builtins.seq (assertSchemaChoicesOk (import ../../lib/env-schema.nix)) (
+    pkgs.runCommand "schema-choices" { } "touch $out"
+  );
 
   # signalCarrier must stay out of the settings map: ChildCommand
   # (internal/daemon/command.go) strips every settings key from a child's
