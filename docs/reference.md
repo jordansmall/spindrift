@@ -2556,14 +2556,14 @@ renaming it, yields no mark. The mark rests on that store path, so on the Nix
 store and its substituters.
 
 The mark has one purpose. A Driver Connector decodes in-process inside the Box,
-which holds the agent's model credential and the repo, plus a forge token until
-#6757. The Box entry (`connectorruntime.InProcess`, which driver-exec, the
-orchestrator and the box build from the Box's row file) still accepts an
-unmarked module row, but loading that Driver fails with `driverrows.ErrNotFirstParty`, and there is no
-in-process fallback. The Box's other Drivers run normally, and an unmarked
-shadow row is skipped with that reason and never fails the run. So a Consumer's
-outside Driver row reaches the Launcher and is refused only when the Box loads
-it; third-party Driver Connectors wait for a design that decodes somewhere
+which holds the agent's model credential and the repo; it has held no forge
+token since #6757. The Box entry (`connectorruntime.InProcess`, which
+driver-exec, the orchestrator and the box build from the Box's row file) still
+accepts an unmarked module row, but loading that Driver fails with
+`driverrows.ErrNotFirstParty`, and there is no in-process fallback. The Box's
+other Drivers run normally, and an unmarked shadow row is skipped with that
+reason and never fails the run. So a Consumer's outside Driver row reaches the
+Launcher and is refused only when the Box loads it; third-party Driver Connectors wait for a design that decodes somewhere
 empty. The mark does not touch the Launcher: host-side `Hosted` is ungated,
 Backend Connectors (`github`, `jira`) carry none, and the mandatory Connector
 sandbox (#6763, not yet landed) will take every Launcher-hosted Connector with
@@ -3471,29 +3471,19 @@ it fails evaluation and launch ([MIGRATING.md](../MIGRATING.md)).
 
 `GH_TOKEN` must write, so every github run needs it write-capable: issues, PRs
 and branches through the Connector, and core's own git (push, relay, rebase,
-mirror seed and Ledger push) presents it too. Use a fine-grained personal access
-token scoped to the one repository with these repository permissions:
-
-| Permission | Access | Why |
-|---|---|---|
-| Metadata | read | repository lookup; GitHub grants it to every token |
-| Issues | read and write | issue comments, labels, the claim and settle transitions, research verdicts, filed issues; PR comments, which post through the issue comments endpoint |
-| Pull requests | read and write | draft PR creation and the PR reads |
-| Contents | read and write | the ready/draft flip: GitHub refuses `markPullRequestReadyForReview` and `convertPullRequestToDraft` to a fine-grained PAT without it, even with Pull requests write; branch deletes; also core's own git (push, relay, rebase, mirror seed, Ledger push) |
-| Checks | read | the CI state reads |
-| Commit statuses | read | the CI state reads |
-| Actions | read and write | optional: lets self-heal re-run failed CI jobs once when a fix pass pushed no commit. Without it the re-run is refused (403 or 404) and the settle ends `fix-no-op` with the error in the comment |
-
-A classic token needs the `repo` scope (`public_repo` for a public repository).
+mirror seed and Ledger push) presents it too. Both run host-side; the Box never
+holds it. Use a fine-grained personal access token scoped to the one repository
+with the repository permissions in [GitHub token
+permissions](#github-token-permissions), the canonical table.
 
 The Route table admits `POST /graphql`, but only for the documents it declares
 (see Network Connectors under [Connector protocol](#connector-protocol)), so
-the untrusted Connector can send only the GraphQL operations the github
+a misbehaving Connector can send only the GraphQL operations the github
 Connector ships. GraphQL variables stay free: a declared mutation such as
 `closeIssue` can still target any issue the token reaches. So the Connector can
 exercise a credential that can push to the repository, not only write issues
-and PRs, and the token's scope is the barrier on what those operations touch. [ADR 0073's #7209
-amendment](adr/0073-backends-and-drivers-are-trust-no-one-wasm-connectors.md#amendment-issue-7209-a-primary-github-connector-holds-a-push-capable-credential)
+and PRs, and the token's scope is the barrier on what those operations touch.
+[ADR 0073's #7209 amendment](adr/0073-backends-and-drivers-are-trust-no-one-wasm-connectors.md#amendment-issue-7209-a-primary-github-connector-holds-a-push-capable-credential)
 records the trade-off.
 
 The `connector-write-github` gate checks the credential at startup when
@@ -7616,13 +7606,12 @@ drift after the hand-off is not handled.
 The changed-path list is read **host-side**, the same way the merge gate
 reads CI state — never from anything the Box produced — so an injected
 Agent following its normal flow cannot make the guard see a clean diff. It
-does not, however, defend against a fully adversarial Agent. Under the
-`github` Code Forge, [the launcher — never the Agent — owns the merge
-decision](#how-a-run-works): the Agent must not run `gh pr merge`. What
-follows describes what breaks that contract, not what a cooperative Agent
-does — the GitHub token that opens the PR is the same token that can merge
-it, so an Agent that defies the contract and runs `gh pr merge` against its
-own PR bypasses the launcher-side check entirely. See
+bounds drift, not adversaries. Under the `github` Code Forge, [the launcher — never the Agent — owns the merge
+decision](#how-a-run-works). The Agent holds no forge token and the Box ships
+no forge CLI, so it cannot run `gh pr merge` itself. The gap the guard does
+not cover is a host-side holder of the token (the token that opens the PR can
+also merge it) or a misbehaving Connector, either of which can merge without
+passing the launcher-side check. See
 [ADR 0016](adr/0016-merge-guard-bounds-drift-not-adversaries.md) for that
 boundary and the retired two-actor-separation hard mode.
 
@@ -8360,13 +8349,12 @@ Code Forge for the fully private loop, or with `github` to keep opening PRs
 against a real repo while keeping the issue backlog itself private.
 
 A local issue has no in-box reachability — there's no server to reach, and
-`gh issue view` inside the Box either fails or, for a numeric slug, silently
-fetches an unrelated real issue on the Target repo. Neither the subject
-issue's own body nor its linked issues need an in-box read any more: the
-launcher resolves the subject issue's whole `## Blocked by`/`parent` link
-chain host-side at dispatch, transitively, and renders it into the prompt's
-`# ISSUE TEXT` section as a `## Linked issues` block after the subject body
-(issue #3469), following on from the subject-issue-only injection (issue
+the Box holds neither a forge CLI (issue #6902) nor a forge token (issue
+#6900) to reach one with. Neither the subject issue's own body nor its linked
+issues need an in-box read any more: the launcher resolves the subject issue's
+whole `## Blocked by`/`parent` link chain host-side at dispatch, transitively,
+and renders it into the prompt's `# ISSUE TEXT` section as a `## Linked issues`
+block after the subject body (issue #3469), following on from the subject-issue-only injection (issue
 #3445). Each linked issue in that block carries its status and body; an
 unresolved reference and any entry omitted for size are listed too, all
 within one 64KB injection budget, and a linked issue the launcher can't read
@@ -9224,24 +9212,35 @@ boundary does and does not promise.
 The `agent-dispatch.yml` and `agent-recover.yml` workflows now authenticate via
 a short-lived **GitHub App installation token** (see [GitHub App installation
 token](#github-app-installation-token-recommended) below) rather than this PAT.
-The permission table here is still the canonical list of scopes the agent needs
-— the App is granted the same set — and the fine-grained PAT remains in use for
-the host-side `spindrift dispatch` CLI and as the research fallback.
+The permission table here is still the canonical list of scopes the harness
+needs, host-side — the App is granted the same set — and the fine-grained PAT
+remains in use for the host-side `spindrift dispatch` CLI and as the research
+fallback.
 
 Use a **fine-grained personal access token** with access to **only the Target
-repository**. That scoping is what bounds `--dangerously-skip-permissions`: even
-if an agent misbehaves, the token can touch nothing but that one repo. The same
-token is used by `gh` inside each container and by `spindrift dispatch` to list
-issues on the host.
+repository**. The token never reaches the Box (see [Read-only Box
+token](#read-only-box-token)). Its only users are the Launcher (core's own git
+push, relay, rebase, mirror seed and Ledger push, and `spindrift dispatch`
+listing issues) and the github Connector, which presents it through the
+host-attached credential and can use it only on the Routes in
+`connectors/github/routes.nix`. The one-repo scoping bounds what a stolen host
+token, or a misbehaving Connector, can touch. Routes limit endpoints, not
+target repos, so the Connector can aim a declared GraphQL mutation at anything
+the token reaches, which is why the one-repo scoping matters. It does not
+bound the agent, which holds no token. A classic token needs the `repo` scope
+(`public_repo` for a public repository).
 
-| permission        | level          | why                                          |
-| ----------------- | -------------- | -------------------------------------------- |
-| Contents          | Read and write | clone the repo + push the branch             |
-| Pull requests     | Read and write | open PRs (including drafts) + merge via rebase |
-| Issues            | Read and write | read the issue; write to swap the dispatch labels (`agent-in-progress`/`agent-complete`/`agent-failed`) and post the per-issue usage/cost comment |
-| Metadata          | Read           | mandatory baseline, auto-selected            |
-| Actions           | Read and write | **optional** — lets self-heal re-run failed CI jobs once when a fix pass pushed no commit; without it the re-run is refused and the run ends `fix-no-op` |
-| Workflows         | Read and write | **off by default** — grant only when an issue edits `.github/workflows/*`; agent branches run in-repo so `pull_request` events carry repository secrets; with this permission an injected agent can rewrite CI or exfiltrate those secrets |
+| Permission | Access | Why |
+|---|---|---|
+| Metadata | read | repository lookup; GitHub grants it to every token |
+| Issues | read and write | issue comments, labels, the claim and settle transitions, research verdicts, filed issues, the per-issue usage/cost comment; PR comments, which post through the issue comments endpoint |
+| Pull requests | read and write | draft PR creation, the PR reads, the rebase merge (`PUT /pulls/{number}/merge`, with Contents write) and enabling auto-merge |
+| Contents | read and write | the ready/draft flip: GitHub refuses `markPullRequestReadyForReview` and `convertPullRequestToDraft` to a fine-grained PAT without it, even with Pull requests write; the rebase merge; branch deletes; also core's own git (push, relay, rebase, mirror seed, Ledger push) |
+| Checks | read | the CI state reads |
+| Commit statuses | read | the CI state reads |
+| Actions | read and write | **optional**: read lets the Connector fetch CI job logs (`GET /actions/jobs/{id}/logs`) for the failure excerpt; without it the excerpt is silently dropped. Write lets self-heal re-run failed CI jobs once when a fix pass pushed no commit; without it the re-run is refused (403 or 404) and the settle ends `fix-no-op` with the error in the comment |
+| Administration | read | **optional**: doctor's `branch-protection` row reads the classic protection rule (`GET /branches/{branch}/protection`). Without it the classic rule stays unread, so only a repository ruleset is definitive and a classic-only repo reports an error, never "unprotected" |
+| Workflows | read and write | **off by default**: grant only when an issue edits `.github/workflows/*`. Agent branches run in-repo, so `pull_request` events carry repository secrets, and the Launcher pushes the agent-authored branch: with this permission an injected agent's commits touching `.github/workflows/*` get pushed and can rewrite CI or exfiltrate those secrets; without it the push is refused |
 
 ### Read-only Box token
 
@@ -9265,11 +9264,8 @@ the whole token seam is `gh` reading `GH_TOKEN` from the environment, so this
 is a source-only swap at the mint step.
 
 Provision a **worker App** installed on **only the Target repository**, granting
-the same scopes the PAT table above lists (Contents RW, Pull requests RW, Issues
-RW, Workflows RW — off by default, Checks R, Commit statuses R, Metadata R, and
-optionally Actions RW for the self-heal CI re-run), and
-store its App ID as a repository variable and its private key as a
-repository secret:
+the same scopes [the PAT table](#github-token-permissions) lists, and store its
+App ID as a repository variable and its private key as a repository secret:
 
 | name                                       | kind     | value                              |
 | ------------------------------------------ | -------- | ---------------------------------- |
@@ -9284,9 +9280,10 @@ bucket**, isolated from every personal PAT on the account. The
 dispatch / CI-polling / merge burst that was tripping GitHub's 403 / secondary
 rate limits now draws on that dedicated bucket. Confirm from a run with `gh api
 rate_limit` — the calls should draw down the installation's quota, not the
-user's. The single-repo installation is still what bounds
-`--dangerously-skip-permissions`: like the PAT, the App can touch nothing but
-the one repo it is installed on.
+user's. Like the PAT's one-repo scoping, the single-repo installation bounds
+what a stolen installation token, or a misbehaving Connector, can touch:
+nothing but the one repo the App is installed on. The agent holds no
+installation token.
 
 **Token lifetime on long runs.** An installation token expires **~1h after
 minting**, which used to mean a run exceeding that window would fail at `gh pr
@@ -9348,22 +9345,25 @@ repository variable and its private key as the
 | Metadata          | Read      | mandatory baseline, auto-selected          |
 
 This is the enforcement boundary that makes advise-only real: with Contents
-read-only, a fully injection-steered researcher cannot push a branch, open a
-PR, or merge, regardless of what the prompt tells it to do — the blast radius
-collapses to a bad comment a human reads anyway. The installation token is
-short-lived (expires ~1h after minting) and draws on the research
-installation's own rate-limit bucket, isolated from the work App and any
-personal PAT.
+read-only, neither the Launcher nor anyone holding a stolen research token can
+push a branch, open a PR, or merge, whatever an injection-steered researcher's
+output asks for. The researcher itself holds no token ([Read-only Box
+token](#read-only-box-token)), so the blast radius collapses to a bad comment
+a human reads anyway. The installation token is short-lived (expires ~1h after
+minting) and draws on the research installation's own rate-limit bucket,
+isolated from the work App and any personal PAT.
 
 The research App is optional. Leave the `SPINDRIFT_AGENT_RESEARCH_APP_ID`
 variable unset and `agent-research.yml` skips the mint step and falls back to
-the `SPINDRIFT_GH_TOKEN` PAT (Contents/Pull requests/Issues RW + Metadata R,
-above) — research still works, but gives up the read-only guarantee: a
-compromised researcher could push to a branch or open a PR with the broader
-token, even though nothing in the research flow asks it to. An App ID stored
-as a secret instead of a variable reads as empty, exactly like an unset one, and
-silently takes the same fallback. Configure the dedicated App when the blast
-radius matters more than one extra repo variable and secret to manage.
+the `SPINDRIFT_GH_TOKEN` PAT (the [GitHub token
+permissions](#github-token-permissions) table above) — research still works,
+but gives up the read-only guarantee: the Launcher then holds a token that can
+push a branch or open a PR, so a stolen token or a Launcher bug reaches further
+than the research flow ever needs. An App ID stored as a secret instead of a
+variable reads as empty, exactly like an unset one, and silently takes the same
+fallback. Configure the dedicated App
+when the blast radius matters more than one extra repo variable and secret to
+manage.
 
 ### Threat model
 
@@ -9371,9 +9371,10 @@ The isolation story leaves a few trust assumptions on the repo side. They are
 deliberate, not oversights — write them down so you can honour them:
 
 1. **The label is the launch button.** Anyone who can apply the label on the
-   Target repo dispatches an Agent holding a repo-write token. GitHub requires
-   the triage role to label, so treat every label-applier (triage and up) as a
-   trusted operator — the label *is* the authorization step.
+   Target repo dispatches an Agent whose output the Launcher pushes with a
+   repo-write token. GitHub requires the triage role to label, so treat every
+   label-applier (triage and up) as a trusted operator — the label *is* the
+   authorization step.
 2. **Issue body and comments are attacker-writable input.** Reading the issue is
    the Agent's whole job, so prompt injection is inherent to the design, not a
    bug to patch. The label gates *which* issues get dispatched — but once
@@ -9415,16 +9416,20 @@ deliberate, not oversights — write them down so you can honour them:
    history. Branch protection requires a public repo or a paid GitHub plan —
    **do not point the harness at a private repo on GitHub Free** where branch
    protection is unavailable.
-4. **A fine-grained single-repo PAT is required, not recommended.** A
-   broadly-scoped classic PAT or a multi-repo fine-grained PAT gives an
-   injected agent write access to every repo the token reaches. Use a
-   fine-grained PAT restricted to the single Target repo (Issues RW, Contents
-   RW, Pull requests RW, Metadata R). That restriction is what turns "the Agent
-   can do anything" into "anything, to one repo."
+4. **A fine-grained single-repo PAT is required, not recommended.** The token
+   is host-only: the Launcher and the github Connector use it, and the Box
+   never holds it. A broadly-scoped classic PAT or a multi-repo fine-grained
+   PAT lets a stolen host token, or a misbehaving Connector, write to every
+   repo the token reaches. Use a fine-grained PAT restricted to the single
+   Target repo with the permissions in the [token permission
+   table](#github-token-permissions), which also covers why Routes do not
+   bound the target repo. That restriction bounds a stolen token or a
+   misbehaving Connector to "anything, to one repo."
 5. **Workflows:RW is off by default and carries elevated risk.** Agent PR
    branches live in-repo (not forks), so `pull_request` workflow events run
-   with repository secrets. With Workflows:RW, an injected agent can rewrite
-   CI to auto-pass status checks or exfiltrate Actions secrets. Grant it only
+   with repository secrets. With Workflows:RW the Launcher pushes an injected
+   agent's `.github/workflows/*` commits, which can rewrite CI to auto-pass
+   status checks or exfiltrate Actions secrets. Grant it only
    when an issue explicitly edits `.github/workflows/*`, and treat that grant
    as escalated trust. See the [token permission table](#github-token-permissions)
    above. Without it, a push touching `.github/workflows/*` is refused; a
