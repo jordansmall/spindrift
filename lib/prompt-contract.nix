@@ -400,15 +400,10 @@ rec {
         ]
     ) fragmentRows;
 
-  # Folds a buildTimeRejectVerdicts verdict to "must the runtime validator NOT
-  # block" (issue #2320, parent #2244). The runtime validator sees a resolved
-  # gate and has no "advise" state, so only "reject" folds to "must block".
-  parityFold = verdict: verdict != "reject";
-
   # One fixture per (validateMarkers row) x gate x markerPresent, driving
-  # promptassembly's TestValidatorMatchesParityFold against the real runtime validator
-  # (issue #2320, widened to every row by issue #2356). A warn row's verdict
-  # is "advise" by construction rather than by calling
+  # promptassembly's TestValidatorMatchesParityFixtures against the real
+  # runtime validator (issue #2320, widened to every row by issue #2356). A
+  # warn row's verdict is "advise" by construction rather than by calling
   # buildTimeRejectVerdicts, since its runtime validator never blocks.
   parityFixtures =
     let

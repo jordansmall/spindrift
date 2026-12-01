@@ -177,7 +177,7 @@ in
       );
     in
     assert assertMsg (gotWarnIds == wantWarnIds)
-      "prompt-contract: the set of severity==\"warn\" validateMarkers row ids changed from [${concatStringsSep ", " wantWarnIds}] to [${concatStringsSep ", " gotWarnIds}] -- promoting a warn row to \"reject\" (or adding/removing a warn row) is a deliberate design decision (issue #2996), not a silent flip: update this check's wantWarnIds, and revisit the promoted row's fixtures in nix/checks/prompt-contract-parity.nix, whose prompt-contract-parity-warn-rows-never-reject derives its warn set from severityById and so starts demanding a different verdict for them";
+      "prompt-contract: the set of severity==\"warn\" validateMarkers row ids changed from [${concatStringsSep ", " wantWarnIds}] to [${concatStringsSep ", " gotWarnIds}] -- promoting a warn row to \"reject\" (or adding/removing a warn row) is a deliberate design decision (issue #2996), not a silent flip: update this check's wantWarnIds; prompt-contract-parity-rejects-when-gate-true-and-marker-absent in nix/checks/prompt-contract-parity.nix then covers the promoted row with no edit, since parityFixtures routes it through buildTimeRejectVerdicts";
     pkgs.runCommand "prompt-contract-validate-markers-warn-row-ids" { } "touch $out";
 
   # issue #3726: exactly the four signal-channel rows carry socketMarker (what
