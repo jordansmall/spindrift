@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"modernc.org/sqlite"
@@ -272,8 +273,30 @@ var migrations = []string{
 // no real claim time, is replaced.
 type Store struct {
 	db      *sql.DB
+	writer  *os.File // the lock file write flocks
 	root    string
 	drivers *driver.Set
+}
+
+// write runs fn holding an exclusive flock that every Store handle on the
+// root, in any process, takes before writing. SQLite's busy handler polls
+// with a growing backoff under a fixed budget, so under sustained contention
+// a handle could lose every poll and fail with SQLITE_BUSY while the lock
+// kept changing hands; a blocked flock sleeps in the kernel until it is free.
+// It wraps write transactions only, never a log parse, and is not re-entrant:
+// a nested call's LOCK_UN on the shared fd would drop the outer hold.
+func (s *Store) write(fn func() error) error {
+	for {
+		err := syscall.Flock(int(s.writer.Fd()), syscall.LOCK_EX)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, syscall.EINTR) {
+			return fmt.Errorf("dispatchrecord: lock %s: %w", s.writer.Name(), err)
+		}
+	}
+	defer syscall.Flock(int(s.writer.Fd()), syscall.LOCK_UN)
+	return fn()
 }
 
 // forceReparseSize never matches a real file's size, so the row's stat check
@@ -312,9 +335,15 @@ func Open(root string, drivers *driver.Set) (*Store, error) {
 	// One connection: WAL still lets other processes read, and it keeps the
 	// per-connection pragmas and transactions trivially consistent.
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db, root: root, drivers: drivers}
-	if err := s.migrate(); err != nil {
+	// Never removed: deleting it would race a handle opening it.
+	writer, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
 		db.Close()
+		return nil, err
+	}
+	s := &Store{db: db, writer: writer, root: root, drivers: drivers}
+	if err := s.write(s.migrate); err != nil {
+		s.Close()
 		return nil, err
 	}
 	return s, nil
@@ -375,8 +404,8 @@ func (s *Store) migrateOnce() (done bool, err error) {
 	return false, tx.Commit()
 }
 
-// Close releases the database handle.
-func (s *Store) Close() error { return s.db.Close() }
+// Close releases the database handle and the writer lock file.
+func (s *Store) Close() error { return errors.Join(s.db.Close(), s.writer.Close()) }
 
 // Ingest parses every pass log under the root's log directory that is new or
 // changed since it was last ingested and upserts its Record: a chain log's
@@ -600,8 +629,10 @@ func (s *Store) forgetMissing(dir, chainKey string, seen []string) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec("DELETE FROM ingested_files WHERE path NOT IN (SELECT value FROM json_each(?))", string(keep))
-	return err
+	return s.write(func() error {
+		_, err := s.db.Exec("DELETE FROM ingested_files WHERE path NOT IN (SELECT value FROM json_each(?))", string(keep))
+		return err
+	})
 }
 
 // forgetMissingChain is forgetMissing for one chain key: it drops the rows of
@@ -636,8 +667,10 @@ func (s *Store) forgetMissingChain(dir, chainKey string, seen []string) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec("DELETE FROM ingested_files WHERE path IN (SELECT value FROM json_each(?))", string(drop))
-	return err
+	return s.write(func() error {
+		_, err := s.db.Exec("DELETE FROM ingested_files WHERE path IN (SELECT value FROM json_each(?))", string(drop))
+		return err
+	})
 }
 
 // The window rule placing a satellite log on a Dispatch: the latest claim at or
@@ -681,6 +714,14 @@ func (s *Store) isIngested(path string, info fs.FileInfo) (bool, error) {
 // live primary's discarded first-sighting parse can leave a stable satellite of
 // its key standing as its own Record until the next ingest replaces it.
 func (s *Store) upsert(path string, info fs.FileInfo, rec *Record, segment time.Time, provisional bool, role logRole) (shifted string, err error) {
+	err = s.write(func() error {
+		shifted, err = s.upsertLocked(path, info, rec, segment, provisional, role)
+		return err
+	})
+	return shifted, err
+}
+
+func (s *Store) upsertLocked(path string, info fs.FileInfo, rec *Record, segment time.Time, provisional bool, role logRole) (shifted string, err error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return "", err

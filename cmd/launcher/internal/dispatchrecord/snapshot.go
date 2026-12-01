@@ -23,9 +23,12 @@ type Snapshot struct {
 // (snap.Chore, snap.RecordID): a Record ID is minted once per sweep, so a
 // second write would mean two sweeps shared an ID.
 func (s *Store) PutSnapshot(snap Snapshot) error {
-	_, err := s.db.Exec(
-		`INSERT INTO snapshots (chore, record_id, sha256, rendered, created_at) VALUES (?, ?, ?, ?, ?)`,
-		snap.Chore, snap.RecordID, snap.SHA256, snap.Rendered, snap.CreatedAt.UnixMilli())
+	err := s.write(func() error {
+		_, err := s.db.Exec(
+			`INSERT INTO snapshots (chore, record_id, sha256, rendered, created_at) VALUES (?, ?, ?, ?, ?)`,
+			snap.Chore, snap.RecordID, snap.SHA256, snap.Rendered, snap.CreatedAt.UnixMilli())
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("dispatchrecord: store %s snapshot %s: %w", snap.Chore, snap.RecordID, err)
 	}

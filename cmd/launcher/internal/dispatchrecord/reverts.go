@@ -79,8 +79,11 @@ func (s *Store) FillMaturity(clone string, now time.Time) error {
 		if !matured {
 			continue
 		}
-		if _, err := s.db.Exec(`UPDATE records SET reverted = ?, churn_14d = ?, matured_at = ? WHERE record_id = ?`,
-			m.reverted, m.churn, now.UnixMilli(), p.id); err != nil {
+		if err := s.write(func() error {
+			_, err := s.db.Exec(`UPDATE records SET reverted = ?, churn_14d = ?, matured_at = ? WHERE record_id = ?`,
+				m.reverted, m.churn, now.UnixMilli(), p.id)
+			return err
+		}); err != nil {
 			return err
 		}
 	}
