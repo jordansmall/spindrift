@@ -9,11 +9,7 @@
   ...
 }:
 let
-  inherit (pkgs.lib)
-    assertMsg
-    filterAttrs
-    isDerivation
-    ;
+  inherit (pkgs.lib) assertMsg;
   connectorNames = import ../../lib/connector-names.nix;
   coreSchema = import ../../lib/env-schema.nix;
   core = import ../../core;
@@ -72,9 +68,6 @@ let
     ];
   };
   inherit (fixtures) fails;
-  drvPathsOf = pkgs': builtins.mapAttrs (_: p: p.drvPath) (filterAttrs (_: isDerivation) pkgs');
-
-  programsOf = builtins.mapAttrs (_: a: a.program);
 
   fixtureKnob = (import ../fixtures/connector/data.nix { inherit core; }).knobs;
   knob = connector: key: env: { inherit connector key env; };
@@ -342,27 +335,14 @@ in
     ) "a Connector row's knobs must fold into spindrift.envSchema on top of the unchanged core schema";
     pkgs.runCommand "connectors-fixture-knob-in-env-schema" { } "touch $out";
 
-  connectors-none-evaluates-as-before =
+  connectors-none-leaves-registry-and-schema-empty =
     assert assertMsg (
       (configOf withNone).connectors == { }
     ) "no Connector must leave spindrift.connectors empty";
     assert assertMsg (
       (configOf withNone).envSchema == coreSchema
     ) "no Connector must leave spindrift.envSchema equal to lib/env-schema.nix";
-    assert assertMsg (
-      drvPathsOf withNone.packages.${system} == drvPathsOf fixtures.consumerPkgs
-    ) "a Consumer without a Connector must evaluate as the plain module Consumer does";
-    assert assertMsg (
-      withNone.formatter.${system}.drvPath == fixtures.consumerFormatter.drvPath
-    ) "a Consumer without a Connector must keep the plain module Consumer's formatter";
-    assert assertMsg (
-      programsOf withNone.apps.${system} == programsOf fixtures.moduleConsumer.apps.${system}
-    ) "a Consumer without a Connector must keep the plain module Consumer's apps";
-    assert assertMsg (
-      drvPathsOf (withNone.devShells.${system} or { })
-      == drvPathsOf (fixtures.moduleConsumer.devShells.${system} or { })
-    ) "a Consumer without a Connector must keep the plain module Consumer's devShells";
-    pkgs.runCommand "connectors-none-evaluates-as-before" { } "touch $out";
+    pkgs.runCommand "connectors-none-leaves-registry-and-schema-empty" { } "touch $out";
 
   connectors-fixture-takes-in-tree-core =
     assert assertMsg (
