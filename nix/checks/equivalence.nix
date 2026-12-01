@@ -103,6 +103,15 @@ let
   };
   byString = a: b: a < b;
   packagelessDirect = import ../../lib/mkHarness.nix { inherit nixpkgs system; };
+  # Shared by the two mkharness-byname-* checks.
+  filerByName = {
+    filer.model = defaultModelFixture.dogfoodPins.filer;
+  };
+  filerByNameDirect = import ../../lib/mkHarness.nix {
+    inherit nixpkgs system;
+    packages = p: [ p.hello ];
+    byName = filerByName;
+  };
 in
 {
   # The image store path is substituted into the generated Launcher input
@@ -2488,14 +2497,7 @@ in
   # change the resolved roster, so the value has an effect at all.
   mkharness-byname-overrides-default-roster =
     let
-      testByName = {
-        filer.model = defaultModelFixture.dogfoodPins.filer;
-      };
-      direct = import ../../lib/mkHarness.nix {
-        inherit nixpkgs system;
-        packages = p: [ p.hello ];
-        byName = testByName;
-      };
+      direct = filerByNameDirect;
     in
     assert pkgs.lib.assertMsg
       (modelOf "filer" direct.internals.roster == defaultModelFixture.dogfoodPins.filer)
@@ -2508,17 +2510,10 @@ in
   # routes the value through defaultRoster rather than some other path.
   mkharness-byname-matches-direct-defaultroster-call =
     let
-      testByName = {
-        filer.model = defaultModelFixture.dogfoodPins.filer;
-      };
-      direct = import ../../lib/mkHarness.nix {
-        inherit nixpkgs system;
-        packages = p: [ p.hello ];
-        byName = testByName;
-      };
+      direct = filerByNameDirect;
       rosterLib = import ../../lib/roster.nix { inherit (pkgs) lib; };
       expected = rosterLib.dropOptedOut (
-        rosterLib.normalizeRoster (rosterLib.defaultRoster { byName = testByName; })
+        rosterLib.normalizeRoster (rosterLib.defaultRoster { byName = filerByName; })
       );
     in
     assert pkgs.lib.assertMsg (direct.internals.roster == expected)
