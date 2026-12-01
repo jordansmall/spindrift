@@ -593,7 +593,7 @@ func TestBacklogDedupIndex_PrefersLabeledBacklogLister(t *testing.T) {
 	if len(stub.calls) != 2 {
 		t.Fatalf("ListIssuesWithLabels calls = %d, want 2 (one per state)", len(stub.calls))
 	}
-	want := []string{dispatchkind.Work.FindingLabel, dispatchkind.Research.FindingLabel, dispatchkind.Butler.FindingLabel, "agent-butler-patch", "agent-tuning-finding"}
+	want := []string{dispatchkind.Work.FindingLabel, dispatchkind.Research.FindingLabel, dispatchkind.Butler.FindingLabel, "agent-butler-patch", "agent-tuning-finding", "agent-flake-finding"}
 	for _, state := range []forge.IssueState{forge.IssueOpen, forge.IssueClosed} {
 		call := stub.callFor(state)
 		if call == nil {

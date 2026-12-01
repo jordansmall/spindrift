@@ -1415,7 +1415,9 @@ rec {
         + "\n"
         + concatStrings (map mapEntryLit labels.butlerPatch)
         + "\n"
-        + concatStrings (map mapEntryLit labels.tuningFinding);
+        + concatStrings (map mapEntryLit labels.tuningFinding)
+        + "\n"
+        + concatStrings (map mapEntryLit labels.flakeFinding);
       findingTypeEntries = concatStrings (map mapEntryLit labels.findingType);
       reviewFindingEntries = concatStrings (map mapEntryLit labels.reviewFinding);
     in

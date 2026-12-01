@@ -106,6 +106,11 @@ row.
 - `agent-tuning-finding` (ADR 0062), advisory unless `--butler` promotes it,
   and then only while `tuning` is in `BUTLER_CHORES` on a tracker with a
   label registry (`github`/`forgejo`).
+- `agent-flake-finding`, advisory. Settle files it when a no-op fix pass's
+  single CI re-run at an unchanged head turns green (a CI flake). It is
+  deduplicated on check and test, so a repeat comments on the existing issue,
+  and it never carries a dispatch label: a human promotes it to
+  `ready-for-agent`.
 - When run interactively (TTY attached) and labels are missing, doctor
   offers to create them, with the prompt itself stating the
   required/advisory tier counts and what declining each means; in CI (no
@@ -7929,7 +7934,8 @@ forgejo, jira, local — does) is asked directly, closed then open, for
 issues wearing any dispatch kind's finding label (`agent-review-finding`,
 `agent-research-finding`, `agent-butler-finding`) or one of the further
 labels `doctor.ButlerLabelNames()` adds (`agent-butler-patch`,
-`agent-tuning-finding`), each with bodies and newest-first; the github
+`agent-tuning-finding`) or `doctor.FlakeLabelNames()` adds
+(`agent-flake-finding`), each with bodies and newest-first; the github
 adapter caps each label at a larger scan limit than plain
 `ListOpenIssues()` allows, while forgejo, jira and local read every
 matching issue; a tracker without the capability (a test fake) falls back
@@ -8219,6 +8225,19 @@ manually:
 
 ```sh
 gh label create agent-tuning-finding --repo owner/repo --color 1d76db --description "Filed from a tuning Chore finding; a PR closing it merges by hand (ADR 0062)"
+```
+
+#### Create the flake-finding label on the Target repo
+
+The `agent-flake-finding` label is a single fixed, non-configurable provenance
+label on a finding settle files when a no-op fix pass's single CI re-run at an
+unchanged head goes green. It never carries a dispatch label; a human promotes
+it to `ready-for-agent`. `spindrift doctor` checks and, in interactive mode,
+offers to create it, but treats it as advisory: a missing
+`agent-flake-finding` label never fails the check. To create it manually:
+
+```sh
+gh label create agent-flake-finding --repo owner/repo --color 006b75 --description "Filed from a CI check that failed then passed on a re-run at the same head"
 ```
 
 #### Configuring the research verdict vocabulary (`RESEARCH_VERDICTS`)

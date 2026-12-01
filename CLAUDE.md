@@ -36,11 +36,11 @@ lifecycle](docs/reference.md#jira-lifecycle-status)).
 | `agent-ambiguous-spec` | the pre-implement gate halted on a contradictory spec and posted questions; resolve them, then re-apply `agent-trigger` |
 
 The provenance labels `agent-review-finding`, `agent-research-finding`,
-`agent-butler-finding`, `agent-butler-patch`, and `agent-tuning-finding` mark
-issues the host filed from a finding. They never carry a dispatch label: a
-human promotes them to `ready-for-agent`, except for the butler's opt-in
-promotion and patch PRs ([Butler](docs/reference.md#butler)). A PR closing an
-`agent-tuning-finding` issue always merges by hand ([Merge
+`agent-butler-finding`, `agent-butler-patch`, `agent-tuning-finding`, and
+`agent-flake-finding` mark issues the host filed from a finding. They never
+carry a dispatch label: a human promotes them to `ready-for-agent`, except for
+the butler's opt-in promotion and patch PRs ([Butler](docs/reference.md#butler)).
+A PR closing an `agent-tuning-finding` issue always merges by hand ([Merge
 guard](docs/reference.md#merge-guard)).
 
 Research (ADR 0022, `.github/workflows/agent-research.yml`) uses a disjoint
