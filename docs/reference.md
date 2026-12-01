@@ -1468,16 +1468,17 @@ Driver entry declares:
   `runners-<name>-go-test` or `backends-<name>-go-test` in place of the
   Driver's check. None of the three reruns the core checks
   (`launcher-go-test`, `launcher-go-test-fixtures`, `launcher-go-fmt` and
-  `launcher-go-vet`), which
-  `drivers-go-test-independent`, `runners-go-test-independent` and
-  `backends-go-test-independent` pin.
+  `launcher-go-vet`).
   Those build from a source without any Driver, runner family, bundled
   backend, bundle or binary, and each adapter's check gofmts and vets its own
   package instead. A
   Driver, runner-family or bundled-backend edit never reruns another
   Driver's, family's or bundled backend's check either (the bundled backends
   that build on another, `forgejo` and `github`, build on the core `git`
-  backend), and a runner-family edit never reruns a backend check, which
+  backend). `drivers-go-test-independent`, `runners-go-test-independent` and
+  `backends-go-test-independent` pin this on file sets: no adapter's go test
+  source holds another adapter's directory.
+  A runner-family edit never reruns a backend check either, which
   `backends-go-test-independent` also pins. If
   the tests import an internal package missing from that check's fileset, add
   it to `driverGoTestShared` in `nix/checks/go.nix`. The check vendors from a
@@ -1489,8 +1490,8 @@ Driver entry declares:
   An Ecosystem package (`internal/ecosystem/<name>`) works the same way: each
   directory beneath `internal/ecosystem` other than `ecosystemkit` and
   `testdata` yields an `ecosystems-<name>-go-test` derivation with no hand-named
-  attribute, and the core checks and every other adapter's check are cut from a
-  source without it, which `ecosystems-go-test-independent` pins. An
+  attribute, and no other adapter's check holds its directory, which
+  `ecosystems-go-test-independent` pins. An
   `ecosystemkit` edit reruns every ecosystem's check
   (`ecosystems-go-test-kit-edit-reruns-every-package`), and
   `ecosystems-go-test-every-package-has-derivation` fails for a package

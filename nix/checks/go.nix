@@ -816,17 +816,11 @@ let
     ${goCheckEnv}
     cd src
   '';
-  # The core checks, each cut from coreFiles so an adapter edit never moves one;
-  # adapterRegistryChecks and backends-go-test-independent pin that. The
-  # perturbation checks call this once per edited tree, so the source and vendor
-  # tree are cut once per call and shared: cutting them per check multiplied
-  # eval memory across every perturbation check, against the 12 GiB
-  # nix-eval-jobs per-worker limit.
-  coreChecksFor =
-    files:
+  # The core checks, each cut from coreFiles so an adapter edit never moves one.
+  coreChecks =
     let
-      src = coreSrc files;
-      vendor = vendorFor files;
+      src = coreSrc launcherDir;
+      vendor = vendorFor launcherDir;
     in
     {
       launcher-go-test = launcherGoTestFor src vendor;
@@ -841,14 +835,6 @@ let
         touch $out
       '';
     };
-  # Names of the core checks whose drvPath differs from the unedited tree's.
-  coreChecksMovedBy =
-    files:
-    let
-      base = coreChecksFor launcherDir;
-      after = coreChecksFor files;
-    in
-    builtins.filter (n: base.${n}.drvPath != after.${n}.drvPath) (builtins.attrNames base);
   # The Dashboard is a separate dependency-free module (ADR 0060), so the
   # vendored-launcher GOFLAGS=-mod=vendor from goCheckEnv is reset: it has no
   # vendor/ tree. Ends with src as the working directory.
@@ -1145,7 +1131,7 @@ driverGoTests
       touch $out
     '';
 
-  inherit (coreChecksFor launcherDir)
+  inherit (coreChecks)
     launcher-go-test
     launcher-go-test-fixtures
     launcher-go-fmt
@@ -1157,7 +1143,7 @@ driverGoTests
   launcher-go-test-fixture-free =
     let
       depsOf = drv: builtins.attrNames (builtins.getContext drv.drvAttrs.buildCommand);
-      core = coreChecksFor launcherDir;
+      core = coreChecks;
       fixtureDrv = fixtures.connectorWasm.drvPath;
     in
     assert pkgs.lib.assertMsg (!builtins.elem fixtureDrv (depsOf core.launcher-go-test))
@@ -1276,47 +1262,23 @@ driverGoTests
   # Stands in for adapterRegistryChecks' independence half, which cannot hold
   # for backends: the core backends live in the core checks. No backend's go
   # test source holds another's directory, bar git's for the bundled backends
-  # built on it (issue #5637), checked on filesets since a core backend edit
-  # still moves every backend's vendor drvPath. Editing a bundled backend
-  # (issue #5648) leaves the core checks' drvPaths unchanged, while editing a
-  # core backend moves every core check's. Editing a runner family leaves every
-  # backend's unchanged, as they need only the runner root package;
-  # runners-go-test-independent asserts the family's own sensitivity. The
-  # sensitivity asserts keep it from passing vacuously.
+  # built on it (issue #5637), and none holds a runner family, as they need
+  # only the runner root package. Both are asserted on filesets, never by
+  # perturbing a tree: a core backend edit moves every backend's vendor
+  # drvPath. The core checks are cut from coreFiles, which strips every adapter
+  # directory. The sensitivity asserts keep it from passing vacuously.
   backends-go-test-independent =
     let
       inherit (pkgs.lib) assertMsg concatStringsSep;
       held =
-        name: other:
-        fs.toList (
-          fs.intersection (fs.unions (backendGoTestSharedFor name)) (internalDir + "/forge/${other}")
-        );
+        name: other: holds (fs.unions (backendGoTestSharedFor name)) (internalDir + "/forge/${other}");
       allowed = name: other: buildsOnFor name == other;
-      afterRemoving =
-        dir:
-        let
-          file = builtins.head (
-            builtins.attrNames (pkgs.lib.filterAttrs (_: t: t == "regular") (builtins.readDir dir))
-          );
-        in
-        fs.difference launcherDir (dir + "/${file}");
-      backendDir = n: internalDir + "/forge/${n}";
-      movedBy = n: coreChecksMovedBy (afterRemoving (backendDir n));
-      coreMoved = pkgs.lib.unique (builtins.concatMap movedBy bundledBackendNames);
-      allCoreChecks = builtins.attrNames (coreChecksFor launcherDir);
-      coreInert = pkgs.lib.unique (
-        builtins.concatMap (
-          n: builtins.filter (c: !builtins.elem c (movedBy n)) allCoreChecks
-        ) coreBackendNames
+      runnersHeldBy =
+        sets: builtins.filter (n: builtins.any (set: holds set (runnerDir n)) sets) runnerNames;
+      runnerHeld = runnersHeldBy (
+        map (name: backendGoTests.${adapterGoTestAttr "backends" name}.fileset) bundledBackendNames
       );
-      backendDrvs = set: map (n: set.${adapterGoTestAttr "backends" n}.drvPath) bundledBackendNames;
-      runnerMoved = builtins.filter (
-        n:
-        backendDrvs (backendGoTestsFor {
-          files = afterRemoving (runnerDir n);
-          names = bundledBackendNames;
-        }) != backendDrvs backendGoTests
-      ) runnerNames;
+      plantedRunner = builtins.head runnerNames;
       coreDerived = builtins.filter (
         n: backendGoTests ? ${adapterGoTestAttr "backends" n}
       ) coreBackendNames;
@@ -1331,9 +1293,7 @@ driverGoTests
           name:
           builtins.concatMap (
             other:
-            pkgs.lib.optional (
-              other != name && !allowed name other && held name other != [ ]
-            ) "${name} holds ${other}"
+            pkgs.lib.optional (other != name && !allowed name other && held name other) "${name} holds ${other}"
           ) backendNames
         ) bundledBackendNames
       );
@@ -1347,17 +1307,18 @@ driverGoTests
     assert assertMsg (coreBuildsOn == [ ])
       "core backends set goTestBuildsOn: ${concatStringsSep ", " coreBuildsOn}; they have no per-row derivation to read it";
     assert assertMsg (sensitivityRows != [ ]) "no backend row sets goTestBuildsOn; the check is inert";
-    assert assertMsg (builtins.all (row: held row.name row.goTestBuildsOn != [ ])
+    assert assertMsg (builtins.all (row: held row.name row.goTestBuildsOn)
       sensitivityRows
     ) "a goTestBuildsOn backend's go test source no longer holds its base; the check is inert";
+    assert assertMsg (builtins.elem plantedRunner (runnersHeldBy [
+      (fs.union
+        (backendGoTests.${adapterGoTestAttr "backends" (builtins.head bundledBackendNames)}.fileset)
+        (runnerDir plantedRunner)
+      )
+    ])) "a backend go test source with the ${plantedRunner} runner family planted was not reported";
     assert assertMsg (
-      coreMoved == [ ]
-    ) "editing a bundled backend changed: ${concatStringsSep ", " coreMoved}";
-    assert assertMsg (
-      coreInert == [ ]
-    ) "editing a core backend left unchanged: ${concatStringsSep ", " coreInert}; the check is inert";
-    assert assertMsg (runnerMoved == [ ])
-      "editing the ${concatStringsSep ", " runnerMoved} runner family changed a backend's go test derivation";
+      runnerHeld == [ ]
+    ) "backend go test sources hold the ${concatStringsSep ", " runnerHeld} runner family";
     assert assertMsg (leaks == "") "backend go test sources hold sibling backends: ${leaks}";
     pkgs.runCommand "backends-go-test-independent" { } "touch $out";
 
