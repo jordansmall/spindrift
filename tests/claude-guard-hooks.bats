@@ -24,12 +24,13 @@ setup() {
 }
 
 # Prints each PreToolUse command with the baked hooks dir pointed at $HOOKS
-# and the wrapper's bound shrunk so the hang tests are quick (the
-# literal-present test keeps this rewrite from silently no-opping).
+# and the wrapper's bound shrunk to HOOK_BOUND seconds (default 1) so the hang
+# tests are quick (the literal-present test keeps this rewrite from silently
+# no-opping).
 commands() {
   jq -r '.hooks.PreToolUse[].hooks[].command' "$SETTINGS" |
     sed -e "s#/home/agent/.claude/hooks/#$HOOKS/#g" \
-      -e "s#$BAKED_BOUND#timeout -k 1 1 #"
+      -e "s#$BAKED_BOUND#timeout -k 1 ${HOOK_BOUND:-1} #"
 }
 
 # Runs every PreToolUse command with the hook body in $1 (or no file when
@@ -110,7 +111,10 @@ exit 0" 0 "$deny"
 }
 
 @test "a hook that ignores TERM while hanging is killed and still refuses the call" {
-  each_hook $'#!/bin/sh\ntrap \'\' TERM\nwhile :; do sleep 1; done' 2 '*guard hook @NAME@ failed (exit 137)*refusing the call*'
+  # On a starved runner the bound can expire before the hook reaches its trap,
+  # so TERM kills it (124). With the bound out of reach, the hook expires it
+  # itself once TERM is ignored: SIGALRM is how timeout(1) learns its bound is up.
+  HOOK_BOUND=300 each_hook $'#!/bin/sh\ntrap \'\' TERM\nkill -ALRM "$PPID"\nwhile :; do sleep 1; done' 2 '*guard hook @NAME@ failed (exit 137)*refusing the call*'
 }
 
 @test "a missing timeout refuses the call with exit 2 even though the hook would allow" {
