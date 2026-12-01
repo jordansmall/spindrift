@@ -56,12 +56,20 @@ func runGit(t *testing.T, dir string, args ...string) {
 	}
 }
 
-func newTestRepo(t *testing.T) string {
+// newEmptyTestRepo returns a fresh local git repo with no commits and no
+// remote; skip-worktree and checkout are purely local operations.
+func newEmptyTestRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	runGit(t, dir, "init")
 	runGit(t, dir, "config", "user.email", "test@example.com")
 	runGit(t, dir, "config", "user.name", "Test")
+	return dir
+}
+
+func newTestRepo(t *testing.T) string {
+	t.Helper()
+	dir := newEmptyTestRepo(t)
 
 	tracked := filepath.Join(dir, "tracked.txt")
 	if err := os.WriteFile(tracked, []byte("tracked\n"), 0o644); err != nil {
@@ -697,11 +705,15 @@ func gitOutput(t *testing.T, dir string, args ...string) string {
 // merge` conflicts rather than fast-forwards.
 func newUnmergedTestRepo(t *testing.T, relPath string) string {
 	t.Helper()
-	dir := t.TempDir()
-	runGit(t, dir, "init")
-	runGit(t, dir, "config", "user.email", "test@example.com")
-	runGit(t, dir, "config", "user.name", "Test")
+	dir := newEmptyTestRepo(t)
+	makeUnmerged(t, dir, relPath)
+	return dir
+}
 
+// makeUnmerged leaves relPath genuinely unmerged in dir. Commit any other
+// files first: a commit is impossible mid-merge.
+func makeUnmerged(t *testing.T, dir, relPath string) {
+	t.Helper()
 	full := filepath.Join(dir, relPath)
 	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 		t.Fatal(err)
@@ -740,8 +752,6 @@ func newUnmergedTestRepo(t *testing.T, relPath string) string {
 	if err != nil || !strings.HasPrefix(string(status), "UU ") {
 		t.Fatalf("git status --porcelain %s = %q, err %v; want \"UU \" (unmerged)", relPath, status, err)
 	}
-
-	return dir
 }
 
 // Issue #2932: on an unmerged config path `git update-index --skip-worktree`
