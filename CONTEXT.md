@@ -441,10 +441,10 @@ _Avoid_: proxy (that is the launcher-side half), shim, tunnel.
 The seam that supplies work and carries dispatch state: listing dispatchable
 issues, reading an issue's body/title/state, transitioning its Dispatch state,
 and posting comments. One of two independent axes (the other is the Code Forge).
-Implemented adapters: `github` (issues via `gh`), `forgejo` (Forgejo/Gitea REST
-API; Codeberg the default instance), `jira` (through its Connector), and
-`local` (issues as files in the Target repo, no server). The launcher reasons
-in canonical Dispatch states, never in a backend's native mechanism.
+Implemented adapters: Connector-backed `github`, `forgejo` (Codeberg the default
+instance) and `jira`; plus `local` (issues as files in the Target repo, no
+server). The launcher reasons in canonical Dispatch states, never in a backend's
+native mechanism.
 _Avoid_: issue source, ticketing, backlog.
 
 **Tracker scope**:
@@ -473,11 +473,12 @@ _Avoid_: issue data, payload.
 
 **Remote / local (in-box reachability)**:
 The organizing split on *both* backend axes: whether a backend is reachable from
-inside the Box. **Remote** backends (`github`; `gitlab`/`bitbucket`/`jira` as
-they land; the `git` code forge) are reached in-box — over the network via their
-own client — so the Box reads and lands directly. **`local`** is unreachable
-in-box (no server, git-ignored, absent from the fresh clone), so it is
-**host-mediated**, but the two axes are no longer host-mediated the same way.
+inside the Box. **Remote** backends (`github`, `forgejo`, `jira`;
+`gitlab`/`bitbucket` as they land; the `git` code forge) are reached in-box —
+over the network via their own client — so the Box reads and lands directly.
+**`local`** is unreachable in-box (no server, git-ignored, absent from the
+fresh clone), so it is **host-mediated**, but the two axes are no longer
+host-mediated the same way.
 On the issue plane the Box's read is host-injected text, not a mount: the
 Launcher resolves the subject issue and its transitive linked-issue chain
 host-side and renders them into the prompt as `ISSUE_TEXT`, and the Box still
@@ -499,9 +500,9 @@ split — like the Issue Tracker — by in-box reachability: **reachable** endpo
 **host-mediated** endpoint (`local`) is not reachable in-box, so the Launcher
 mediates. Four values:
 
-- `github` — the full flow: open a PR, watch the CI rollup, rebase, merge. The
-  `gh`-exec adapter; one of two values (with `forgejo`) that additionally
-  implements **PRForge** (see below).
+- `github` — the full flow: open a PR, watch the CI rollup, rebase, merge. Built
+  only from the github Connector; one of two values (with `forgejo`) that
+  additionally implements **PRForge** (see below).
 - `forgejo` — the same full flow (open a PR, watch the CI rollup, rebase, merge)
   against a Forgejo/Gitea instance (Codeberg by default). The second value that
   implements **PRForge**; built only from the forgejo Connector (ADR 0038, ADR 0073).
@@ -686,12 +687,12 @@ main-package glue Guard absorbs); naming its outcome type Verdict.
 **Conformance contract**:
 The executable contract for the forge seams: a shared `forgetest` suite that
 every adapter of a seam interface — the shared test Fake included — must pass,
-run hermetically via per-adapter scripted-backend harnesses (stubbed `gh`
-exec, the compiled jira Connector over `httptest` Jira, tempdir local tracker)
-with seeding and fault-injection hooks. Replaces fidelity-by-comment in the Fake ("mirroring the real
-adapter's…") with a test failure on drift. Three contracts, landed in order:
-Issue Tracker (#1544), Code Forge (#1545), PRForge (#1546). Decided
-2026-07-18.
+run hermetically via per-adapter scripted-backend harnesses (the github
+Connector over `httptest` GitHub, the compiled jira Connector over `httptest`
+Jira, tempdir local tracker) with seeding and fault-injection hooks. Replaces
+fidelity-by-comment in the Fake ("mirroring the real adapter's…") with a test
+failure on drift. Three contracts, landed in order: Issue Tracker (#1544), Code
+Forge (#1545), PRForge (#1546). Decided 2026-07-18.
 _Avoid_: parity test, integration suite (it is hermetic), mock verification.
 
 **Backend matrix**:
@@ -771,7 +772,8 @@ its own grant (ADR 0073). _Avoid_: allowlist, lockfile, accepted routes.
 **Git remote declaration**:
 The web base a forge Connector's row declares, from which core alone builds
 the URL its git pushes to: a literal https origin or the name of an
-Operator-set knob. Decided 2026-11-23 and not yet built (ADR 0073).
+Operator-set knob, declared as the row's `gitRemote` or `gitRemoteEnv` field.
+Decided 2026-11-23 (ADR 0073).
 _Avoid_: clone URL (core derives that), remote (the git remote itself).
 
 **First-party Connector** / **third-party Connector**:
@@ -1511,10 +1513,9 @@ harness-owned nix registry, consumed by a single prompt-assembly loop that also
 derives the substitution allowlist from the same rows. Gates are normalized
 to env-nonempty on launcher-delivered Box plumbing; computed gates (skills
 discovery, filer, caveman) are precomputed into variables before the loop.
-Replaces the six hand-unrolled "conditional residue" blocks in
-`phase_prompt_assembly`. Decided 2026-07-13; lands with the prompt-registry
-work. A row's gate must name an entry in the [[Gate vocabulary]]; what the
-rendered step must still say is a [[Clause contract]].
+Decided 2026-07-13; landed as the `lib/fragments.nix` registry (issue #622). A
+row's gate must name an entry in the [[Gate vocabulary]]; what the rendered
+step must still say is a [[Clause contract]].
 _Avoid_: prompt toggle, feature flag, optional section.
 
 **Gate vocabulary**:
@@ -1578,9 +1579,10 @@ applied between green CI and merge: if the change touches a guarded path, the
 merge downgrades to manual — regardless of `MERGE_MODE` — and a note on the PR
 says why. It bounds injection-induced *drift* (an agent following its normal
 flow), not a fully adversarial Agent. No Box holds a forge token now, so the
-Box has no merge capability to bypass the guard with (see Two-actor
-separation). Downgrade, never block: the cost of a hit is one human read.
-_Avoid_: path filter, merge block, review gate.
+Box has no merge capability to bypass the guard with. Downgrade, never block:
+the cost of a hit is one human read.
+_Avoid_: path filter, merge block, review gate, two-actor separation (retired
+by issue #6901).
 
 **Instruction surface**:
 The repo-carried files a Driver reads as trusted instructions on every fresh
@@ -1589,13 +1591,6 @@ under `.github/` and `.forgejo/`. The cross-run persistence vector: a poisoned
 instruction file merged once feeds every future Agent as trusted input. Guarded
 by the Merge guard's default path set.
 _Avoid_: config files, dotfiles, prompt files.
-
-**Two-actor separation**:
-Retired by issue #6901. It was the opt-in hard mode where a read-write Box's
-token user could not update the base branch (repository ruleset) and only a
-second, launcher-held token could merge. No Box holds a forge token now, so
-the guarantee holds by capability alone.
-_Avoid_: dual token, split credentials, bot pair.
 
 **Tripwire**:
 The launcher's detection that a PR was merged by an actor other than itself
