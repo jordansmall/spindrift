@@ -133,6 +133,7 @@ let
     // (import ./baked-skills.nix common)
     // (import ./seccomp.nix common)
     // (import ./adr-numbers.nix common)
+    // (import ./context-entry-shape.nix common)
     // (import ./seam-fixtures.nix common)
     // (import ./seam-fixtures-store-paths.nix common)
     // (import ./event-stream-parity.nix common)
@@ -378,6 +379,7 @@ let
     "connector-scaffold"
     # Reads .release-please-manifest.json, on the docs allowlist.
     "connector-ownership"
+    "context-entry-shape"
     "driver-map"
     "event-stream-parity"
     "go"
