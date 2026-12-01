@@ -7,11 +7,11 @@
   # Keys match lib/env-schema.nix's attrset keys 1:1, so a check can zip the
   # two key-for-key.
   schemaDefaults = {
-    model = "claude-sonnet-5";
+    model = "claude-sonnet-5-5";
     scoutModel = "claude-haiku-5-5";
-    reviewModel = "claude-opus-5";
+    reviewModel = "claude-opus-5-5";
     filerModel = "";
-    workerModel = "claude-sonnet-5";
+    workerModel = "claude-sonnet-5-5";
   };
   # Separate from schemaDefaults, not merged in (issue #2514 AC4):
   # nix/dogfood-defaults.nix pins these and leaves scout on the schema default,

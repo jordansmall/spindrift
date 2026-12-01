@@ -60,13 +60,13 @@
             #           };
             #         };
             #         # main/coordinator Claude model for the agent (zero-rebuild runtime switch); worker-tier defaults are unaffected
-            #         default = "claude-sonnet-5";
+            #         default = "claude-sonnet-5-5";
             #         # main/coordinator reasoning-effort level for the agent (zero-rebuild runtime switch); pass-through only, no normalization -- the value must be valid for the active Driver: claude accepts low/medium/high/xhigh/max (appended as --effort <level>), opencode's cross-provider variant selector accepts a provider-specific set (appended as --variant <level>); pi passes the value to --thinking (off/minimal/low/medium/high/xhigh/max); unset emits no argument for any Driver, leaving the Driver's own default effort in place
             #         effort = "";
             #         # filer subagent model tier; empty (default) omits the filer entry from --agents and means the filer is not provisioned at all — setting a model is the opt-in (recommended: claude-haiku-5-5). Image-time only: baked into the image's AGENTS_JSON_TEMPLATE at eval time, so a change needs a Consumer config change and a rebuild (spindrift build); a dispatch-time value neither retiers, adds, nor drops the filer subagent, though on an image with no loaded input document it still steers which subagent prompt fragments render, so the two can disagree. DEPRECATED: superseded by the byName/roster options (agents.drivers.<name>.models.byName for a one-agent override, agents.drivers.<name>.models.roster for the full list; see docs/reference.md); these per-agent knobs still work but will be removed.
             #         filer = "";
             #         # reviewer subagent model tier; empty omits the reviewer entry from --agents; the flag itself is omitted only when no subagent model is set. Its --agents roster entry, which only the butler keeps (see below), is image-time only: baked into the image's AGENTS_JSON_TEMPLATE at eval time, so a change needs a Consumer config change and a rebuild (spindrift build); a dispatch-time value neither retiers, adds, nor drops the reviewer entry. DEPRECATED as an image-time knob: superseded by the byName/roster options (agents.drivers.<name>.models.byName for a one-agent override, agents.drivers.<name>.models.roster for the full list; see docs/reference.md); the dispatch-time override below is not deprecated. The code-owned review pass, not an inline reviewer subagent, consumes the roster reviewer entry: it binds its model from this value (captured before the entry is removed from the roster, falling back to the coordinator model when unset); only a kind with its own reviewer prompt (the butler) keeps the entry as an inline reviewer subagent. An explicit dispatch-time --review-model ... sets the review pass's model, overriding even that baked extraction, on an already-built image, no rebuild needed (issue #3171) -- precedence is dispatch-time flag > baked roster reviewer entry > coordinator-model fallback; unset or empty at dispatch leaves the baked chain unchanged. Under a Driver that reads effort from a model suffix (pi) a dispatch-time value ending in a :<level> suffix also sets the review pass's effort to that level unless REVIEW_EFFORT is set.
-            #         review = "claude-opus-5";
+            #         review = "claude-opus-5-5";
             #         # value for the orchestrator's code-owned review pass's own --effort flag (issue #2387); pass-through only, no normalization, same accepted values as EFFORT for the active Driver. Overrides the roster reviewer entry's own effort (rosterDefaults.reviewer.effort by default), regardless of whether the roster is the built-in default or a Consumer-supplied explicit one (lib/mkHarness.nix applies the override post-normalize, issue #2512) -- empty means follow the roster, a non-empty value overrides it. Unlike the four legacy per-agent model knobs (scoutModel/reviewModel/filerModel/workerModel), which an explicit roster arg always wins over, this override applies regardless of roster source (lib/roster.nix). The resolved value reaches the orchestrator via the prompt-assembly Handoff's ReviewEffort field (issue #2512), mirroring how ReviewModel reaches it. Like REVIEW_MODEL, an explicit dispatch-time --review-effort ... overrides the baked value on an already-built image, no rebuild needed (issue #3171) -- precedence is dispatch-time flag > baked roster reviewer entry > coordinator fallback; unset or empty at dispatch leaves the baked chain unchanged (see MIGRATING.md). Under a Driver that reads effort from a model suffix (pi) an explicit value also wins over a :<level> suffix on a dispatch-time --review-model.
             #         reviewEffort = "";
             #         # Subagent roster (issue #264): the first-class N-agent list. Supersedes the four deprecated per-agent model knobs (filer/review above, scout/worker below) and the byName shorthand above (agents.drivers.<name>.models.byName), when set. An explicit roster like this one replaces defaultRoster wholesale, so a Consumer copying this scout/reviewer/review-axis example verbatim drops filer/worker. Add entries for them too, and keep review-axis alongside reviewer or mkHarness fires its explicit-roster warning (rosterWarnings). The reviewer's `spawns` scopes what it can spawn under opencode.
@@ -82,7 +82,7 @@
             #           }
             #           {
             #             name = "reviewer";
-            #             model = "claude-opus-5";
+            #             model = "claude-opus-5-5";
             #             mode = "subagent";
             #             description = "Review the branch diff for spec compliance and coding standards";
             #             tools = [ "Read" "Bash" "WebFetch" "Agent" ];
@@ -92,7 +92,7 @@
             #           }
             #           {
             #             name = "review-axis";
-            #             model = "claude-opus-5";
+            #             model = "claude-opus-5-5";
             #             mode = "subagent";
             #             description = "Run one axis (Standards or Spec) of the code-review skill's two-axis fan-out";
             #             tools = [ "Read" "Bash" "Glob" "Grep" ];
@@ -103,7 +103,7 @@
             #         # scout subagent model tier; empty omits the scout entry from --agents; the flag itself is omitted only when no subagent model is set. Image-time only: baked into the image's AGENTS_JSON_TEMPLATE at eval time, so a change needs a Consumer config change and a rebuild (spindrift build); a dispatch-time value neither retiers, adds, nor drops the scout subagent, though on an image with no loaded input document it still steers which subagent prompt fragments render, so the two can disagree. DEPRECATED: superseded by the byName/roster options (agents.drivers.<name>.models.byName for a one-agent override, agents.drivers.<name>.models.roster for the full list; see docs/reference.md); these per-agent knobs still work but will be removed.
             #         scout = "claude-haiku-5-5";
             #         # implement-capable worker subagent model tier; empty omits the worker entry from --agents. When set, the implementor runs IMPLEMENT as a coordinator and delegates one slice at a time to this subagent (fragments/coordinator.md). Image-time only: baked into the image's AGENTS_JSON_TEMPLATE at eval time, so a change needs a Consumer config change and a rebuild (spindrift build); a dispatch-time value neither retiers, adds, nor drops the worker subagent, though on an image with no loaded input document it still steers which subagent prompt fragments render, so the two can disagree. DEPRECATED: superseded by the byName/roster options (agents.drivers.<name>.models.byName for a one-agent override, agents.drivers.<name>.models.roster for the full list; see docs/reference.md); these per-agent knobs still work but will be removed.
-            #         worker = "claude-sonnet-5";
+            #         worker = "claude-sonnet-5-5";
             #       };
             #     };
             #   };
