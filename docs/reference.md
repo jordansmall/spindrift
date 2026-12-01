@@ -6851,6 +6851,14 @@ ready-for-agent ──dispatch──▶ agent-in-progress ───landing settl
   swaps `ready-for-agent` → `agent-in-progress`. Because the issue query matches
   only `ready-for-agent`, re-running `dispatch` while PRs are still in the merge
   gate re-dispatches nothing — in-progress issues are no longer selected.
+- **`agent-trigger` is the CI entry point.** Applying it fires one CI dispatch
+  run (`.github/workflows/agent-dispatch.yml`), whose claim swaps
+  `agent-trigger` and `ready-for-agent` for `agent-in-progress` (it also strips
+  any stale `agent-recover`, `agent-complete`, `agent-failed`, or
+  `agent-ambiguous-spec`). `agent-ambiguous-spec` means the pre-implement gate
+  halted on a contradictory spec and posted questions: resolve them, then
+  re-apply `agent-trigger` to retry (see [Create the ambiguous-spec
+  label](#create-the-ambiguous-spec-label-on-the-target-repo)).
 - **Green is labelled only once the landing path settles; merge is a separate
   policy.** When CI confirms green the launcher applies `MERGE_MODE` first:
   `immediate` rebase-merges the PR (retrying rebase conflicts, dispatching an
