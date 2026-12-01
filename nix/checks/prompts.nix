@@ -236,6 +236,7 @@ let
     "read every caller, not just the definition"
     "name the shared state and walk one interleaving by hand"
     "trace where it propagates to"
+    "a retry masks the failure by construction"
   ];
 
   # Issue #3228: same drift-prevention rationale as
@@ -778,7 +779,7 @@ in
       '';
 
   # Issue #3228: the CORRECTNESS/SECURITY-before-STANDARDS & SMELLS ordering
-  # sentence and the four trace obligations are the same always-inline
+  # sentence and the trace obligations are the same always-inline
   # contract as the hunt dimensions above; gating either behind
   # CODE_REVIEW_BAKED/UNBAKED would make it vanish on exactly the baked runs
   # that defer to the pinned upstream skill.

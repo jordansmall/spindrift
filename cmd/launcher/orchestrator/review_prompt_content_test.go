@@ -161,7 +161,8 @@ func TestReviewPromptCorrectnessCoverageClause(t *testing.T) {
 // (issue #3215): the main loop reads a --stat summary plus targeted hunks from
 // a diff written to disk, never the whole diff into its own conversation. The
 // `/code-review` reviewer subagents still each read the full diff in their own
-// context, so this pins the main loop's prose only.
+// context, so this pins the main loop's prose only. #7702 adds the commit-body
+// read, which carries the evidence the widened-bound obligation asks for.
 func TestReviewPromptInputsDiffDiscipline(t *testing.T) {
 	repoRoot := filepath.Join("..", "..", "..")
 	normalized := normalizeWhitespace(readPromptFile(t, repoRoot, "review-prompt.md"))
@@ -182,6 +183,10 @@ func TestReviewPromptInputsDiffDiscipline(t *testing.T) {
 			name:   "targeted hunks, never the whole file",
 			clause: "grep or read targeted hunks out of /tmp/review-diff.patch — never read that file whole into context",
 		},
+		{
+			name:   "#7702 commit bodies read, not just subjects",
+			clause: "git log origin/${BASE_BRANCH}..HEAD --format='%h %s%n%n%b'",
+		},
 	}
 
 	for _, c := range cases {
@@ -190,6 +195,18 @@ func TestReviewPromptInputsDiffDiscipline(t *testing.T) {
 				t.Errorf("review-prompt.md no longer states %q", c.clause)
 			}
 		})
+	}
+
+	_, inputs, found := strings.Cut(normalized, "Inputs:")
+	if !found {
+		t.Fatal(`review-prompt.md lost the "Inputs:" anchor; the --oneline check below would be vacuous`)
+	}
+	inputs, _, found = strings.Cut(inputs, "Read the --stat summary")
+	if !found {
+		t.Fatal(`review-prompt.md lost the "Read the --stat summary" anchor; the --oneline check below would be vacuous`)
+	}
+	if strings.Contains(inputs, "--oneline") {
+		t.Errorf("review-prompt.md Inputs block still reads commit subjects only (--oneline): %q", inputs)
 	}
 }
 
@@ -253,11 +270,11 @@ func TestReviewPromptPhasedHunt(t *testing.T) {
 	}
 }
 
-// TestReviewPromptTraceObligations guards the four trace obligations (issue
-// #3228), the diff shapes a reviewer must read beyond the hunk to judge. The
-// #3142 escape behind the rename bullet was a `ReplaceAll` whose new form
-// collided with an existing host name, which only a tree-wide search for both
-// forms would have caught. Each obligation is a separate case.
+// TestReviewPromptTraceObligations guards the trace obligations (issue #3228),
+// the diff shapes a reviewer must read beyond the hunk to judge. The #3142
+// escape behind the rename bullet was a `ReplaceAll` whose new form collided
+// with an existing host name, which only a tree-wide search for both forms
+// would have caught. Each obligation is a separate case.
 func TestReviewPromptTraceObligations(t *testing.T) {
 	repoRoot := filepath.Join("..", "..", "..")
 	normalized := normalizeWhitespace(readPromptFile(t, repoRoot, "review-prompt.md"))
@@ -282,6 +299,34 @@ func TestReviewPromptTraceObligations(t *testing.T) {
 			name:   "new error path: trace propagation",
 			clause: "trace where it propagates to",
 		},
+		{
+			name:   "#7702 retries and production limits are Blocking with no exemption",
+			clause: "adds or raises a retry count, or loosens a production limit such as a call budget or memory cap, is Blocking with no exemption",
+		},
+		{
+			name:   "#7702 test-owned timeout, wait, or budget needs pure-hang-guard evidence",
+			clause: "raises a timeout, wait, or budget the test owns (a test's own per-case value of a production budget is the test's; editing the production default is loosening a production limit) is Blocking unless its commit message says the bound is a pure hang guard for what the test proves",
+		},
+		{
+			name:   "#7702 evidence names the layer, shows enforcement, reports contended red/green",
+			clause: "names the layer that fired, shows the widened bound is enforced at that layer, and reports a contended reproduction's red and green",
+		},
+		{
+			name:   "#7702 contended reproduction uses the single-copy recipe",
+			clause: "(one copy pinned to one core beside two busy loops)",
+		},
+		{
+			name:   "#7702 reviewer verifies the layer from the diff or the tree",
+			clause: "Verify the named layer enforces the bound from the diff or the tree.",
+		},
+		{
+			name:   "#7702 commit bodies are claims to verify, not proof",
+			clause: "Commit bodies are the implementor's own claims: verify each against the diff or the tree rather than taking it as proof.",
+		},
+		{
+			name:   "#7702 missing evidence is not a commit-message wording finding",
+			clause: "Missing evidence is this correctness finding, not a commit-message wording one.",
+		},
 	}
 
 	for _, c := range cases {
@@ -290,6 +335,20 @@ func TestReviewPromptTraceObligations(t *testing.T) {
 				t.Errorf("review-prompt.md no longer states %q", c.clause)
 			}
 		})
+	}
+}
+
+// TestReviewPromptRecipeParentheticalMatchesFragment keeps the review prompt's
+// hand-kept recipe parenthetical (issue #7702) from drifting off the recipe in
+// the check-hygiene fragment it summarises.
+func TestReviewPromptRecipeParentheticalMatchesFragment(t *testing.T) {
+	repoRoot := filepath.Join("..", "..", "..")
+	fragment := normalizeWhitespace(readPromptFile(t, repoRoot, "fragments/check-hygiene-unbaked.md"))
+
+	for _, want := range []string{"pinned to one core", "two busy loops on that same core"} {
+		if !strings.Contains(fragment, want) {
+			t.Errorf("check-hygiene-unbaked.md no longer says %q: update the review prompt's recipe parenthetical %q alongside the fragment", want, "(one copy pinned to one core beside two busy loops)")
+		}
 	}
 }
 
