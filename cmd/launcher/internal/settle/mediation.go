@@ -53,7 +53,9 @@ func relayFailureParkable(err error) bool {
 // errCreateDraftPR is the CreateDraftPR analog of errRelayBundle.
 var errCreateDraftPR = errors.New("draft PR create failed")
 
-// Mediation coordinates the host-mediated relay-then-create-PR hand-off.
+// Mediation coordinates the host-mediated relay-then-create-PR hand-off: relay
+// the bundle, read the PR intent, apply the closes-ref, then create or adopt
+// the draft PR, all behind Open.
 type Mediation struct {
 	it         forge.IssueTracker
 	forgeRow   backend.Descriptor

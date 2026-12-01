@@ -60,7 +60,9 @@ type Issue struct {
 }
 
 // Batch is discovery's sealed result: the candidate issues plus the blocker
-// graph resolved for them, kept together so the fields do not drift apart.
+// graph resolved for them, kept together so the fields do not drift apart. It
+// is discovery-time data (what to dispatch and why it is ready), embedded in
+// Input and Plan; a Wave is launch-time scheduling (what launches together).
 type Batch struct {
 	Issues  []Issue
 	Edges   map[string][]string

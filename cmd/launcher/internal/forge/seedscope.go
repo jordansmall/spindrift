@@ -11,7 +11,8 @@ type SeedScope struct {
 }
 
 // NewSeedScope pairs a resolver's sanitized parent token with the
-// adapter-rendered branch label. Only the local loop's resolver builds one.
+// adapter-rendered branch label. Production code builds a non-zero one only
+// in package localloop; tests build scopes directly.
 func NewSeedScope(parent, branch string) SeedScope { return SeedScope{parent: parent, branch: branch} }
 
 // String renders the adapter-supplied branch label for hold diagnostics.

@@ -2,6 +2,8 @@
 // construction, outbox resolution, parent resolution, and the reconcile/surface
 // hookup) behind one Wire constructor, so the launcher's command path and the
 // composed loop test drive the same composition (issue #1806, campaign #1803).
+// A regression in any gate then names itself in one place instead of in two
+// independently maintained copies drifting apart.
 package localloop
 
 import (
@@ -39,7 +41,10 @@ type Wired struct {
 	resolved map[string]local.SanitizedParent
 }
 
-// Wire builds the local-loop wiring from cfg and an issue tracker.
+// Wire builds the local-loop wiring from cfg and an issue tracker. Each
+// issue's parent resolves to one local.SanitizedParent, and that one value
+// feeds the Code Forge constructor, the launcher's BASE_BRANCH resolver, and
+// surface grouping (issue #1810).
 func Wire(cfg Config, it forge.IssueTracker) *Wired {
 	return &Wired{cfg: cfg, it: it, resolved: map[string]local.SanitizedParent{}}
 }
@@ -59,7 +64,8 @@ func ResolveParent(it forge.IssueTracker, num string) local.SanitizedParent {
 // SeedScopeOf resolves num to the opaque forge.SeedScope its blocker gate is
 // checked against under CODE_FORGE=local (issue #2150). The dispatch paths
 // (through SeedScopeResolver) and reconcile (through Wired) both consume this
-// seam, so they cannot disagree about which blocker landing gates a dependent.
+// seam, and both build through seedScopeFor, so they cannot disagree about
+// which blocker landing gates a dependent.
 func SeedScopeOf(it forge.IssueTracker, num string) forge.SeedScope {
 	return seedScopeFor(ResolveParent(it, num))
 }
@@ -69,8 +75,8 @@ func (w *Wired) SeedScopeOf(num string) forge.SeedScope {
 	return seedScopeFor(w.ResolveParent(num))
 }
 
-// seedScopeFor is the single NewSeedScope construction site, so the package
-// SeedScopeOf and its memoized method stay in lockstep.
+// seedScopeFor is production's single NewSeedScope construction site, so the
+// package SeedScopeOf and the memoized Wired.SeedScopeOf stay in lockstep.
 func seedScopeFor(p local.SanitizedParent) forge.SeedScope {
 	return forge.NewSeedScope(p.String(), local.IntegrationBranch(p))
 }
