@@ -3,12 +3,21 @@ package forge
 import (
 	"fmt"
 	"os"
+	"sync"
 )
 
 // NativeDepsReader is the optional IssueTracker capability for a tracker with
 // native dependency relationships, which DepsOf prefers over the issue body.
 type NativeDepsReader interface {
 	NativeDepsOf(num string) ([]string, error)
+}
+
+// TargetRepoNamer is the optional IssueTracker capability naming the owner/repo
+// its issue numbers belong to. DepsOf uses it to tell a body ref into the Target
+// repo from one into another repo; a tracker without it names none, so every
+// qualified ref counts as foreign.
+type TargetRepoNamer interface {
+	TargetRepo() string
 }
 
 // BodyGrammar names how a tracker's raw issue body declares dependencies and
@@ -35,14 +44,14 @@ type BodyGrammarer interface {
 
 // grammarRules is what core does differently per BodyGrammar.
 type grammarRules struct {
-	nativeOnly bool                  // native links are the only dependency source; a native error passes through
-	descOnly   bool                  // only the description above "## Comments" counts for touches
-	parseDeps  func(string) []string // body dependency parser; nil when nativeOnly
+	nativeOnly bool                                             // native links are the only dependency source; a native error passes through
+	descOnly   bool                                             // only the description above "## Comments" counts for touches
+	parseDeps  func(body, repo string) (deps, foreign []string) // body dependency parser; nil when nativeOnly
 }
 
 var grammars = map[BodyGrammar]grammarRules{
 	BodyGrammarIssueRefs:      {parseDeps: ParseBlockerRefs},
-	BodyGrammarLocal:          {descOnly: true, parseDeps: ParseBlockerSlugs},
+	BodyGrammarLocal:          {descOnly: true, parseDeps: slugDeps},
 	BodyGrammarNativeDepsOnly: {nativeOnly: true},
 }
 
@@ -86,7 +95,29 @@ func DepsOf(it IssueTracker, num string) ([]Dependency, error) {
 	if err != nil {
 		return nil, err
 	}
-	return WithSource(rules.parseDeps(iss.Body), DepSourceBody), nil
+	repo := ""
+	if rn, ok := As[TargetRepoNamer](it); ok {
+		repo = rn.TargetRepo()
+	}
+	deps, foreign := rules.parseDeps(iss.Body, repo)
+	for _, ref := range foreign {
+		WarnCrossRepo(num, ref)
+	}
+	return WithSource(deps, DepSourceBody), nil
+}
+
+// warnedCrossRepo remembers the (num, ref) pairs already warned about, so a
+// wave loop re-reading the same dependent does not repeat the warning.
+var warnedCrossRepo sync.Map
+
+// WarnCrossRepo reports that issue num's issue ref names another repo's
+// issue, which is skipped: only the Target repo's issues are tracked. It warns
+// once per (num, ref) per process.
+func WarnCrossRepo(num, ref string) {
+	if _, seen := warnedCrossRepo.LoadOrStore(num+"\x00"+ref, true); seen {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "WARNING: issue %s: skipping cross-repo issue ref %s; only the Target repo's issues are tracked\n", num, ref)
 }
 
 // TouchesOf returns the path globs issue num's body names as the files its
@@ -104,3 +135,6 @@ func TouchesOf(it IssueTracker, num string) ([]string, error) {
 	}
 	return ParseTouchPaths(body), nil
 }
+
+// slugDeps adapts ParseBlockerSlugs, which has no notion of a foreign repo.
+func slugDeps(body, _ string) ([]string, []string) { return ParseBlockerSlugs(body), nil }

@@ -240,7 +240,9 @@ func TestParseBlockerSlugs(t *testing.T) {
 	}
 }
 
-func TestDepsOfFallbackWarnsOnStderr(t *testing.T) {
+// captureStderr returns what fn writes to os.Stderr.
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -248,18 +250,23 @@ func TestDepsOfFallbackWarnsOnStderr(t *testing.T) {
 	orig := os.Stderr
 	os.Stderr = w
 	t.Cleanup(func() { os.Stderr = orig })
-
-	f := NewFake()
-	f.SetIssue(Issue{Number: "9", Body: "Depends on #7\n"})
-	f.NativeDepsErr = map[string]error{"9": errors.New("graphql down")}
-	deps, depsErr := DepsOf(f, "9")
-
+	fn()
 	os.Stderr = orig
 	w.Close()
 	out, err := io.ReadAll(r)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return string(out)
+}
+
+func TestDepsOfFallbackWarnsOnStderr(t *testing.T) {
+	f := NewFake()
+	f.SetIssue(Issue{Number: "9", Body: "Depends on #7\n"})
+	f.NativeDepsErr = map[string]error{"9": errors.New("graphql down")}
+	var deps []Dependency
+	var depsErr error
+	out := captureStderr(t, func() { deps, depsErr = DepsOf(f, "9") })
 	if depsErr != nil || !reflect.DeepEqual(ids(deps), []string{"7"}) {
 		t.Fatalf("deps = %v, err = %v; want [7], nil", ids(deps), depsErr)
 	}
@@ -267,5 +274,38 @@ func TestDepsOfFallbackWarnsOnStderr(t *testing.T) {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("stderr = %q, want it to contain %q", out, want)
 		}
+	}
+}
+
+type repoStub struct {
+	*depsStub
+	repo string
+}
+
+func (s repoStub) TargetRepo() string { return s.repo }
+
+func TestDepsOfSkipsForeignBodyRefsAndWarns(t *testing.T) {
+	body := "## Blocked by\n\n* codymikol/multiverse#100\n* o/r#7\n* #8\n"
+	var deps []Dependency
+	var depsErr error
+	out := captureStderr(t, func() { deps, depsErr = DepsOf(repoStub{&depsStub{body: body}, "o/r"}, "9") })
+	if depsErr != nil || !reflect.DeepEqual(ids(deps), []string{"7", "8"}) {
+		t.Fatalf("deps = %v, err = %v; want [7 8], nil", ids(deps), depsErr)
+	}
+	want := "WARNING: issue 9: skipping cross-repo issue ref codymikol/multiverse#100; only the Target repo's issues are tracked\n"
+	if out != want {
+		t.Errorf("stderr = %q, want %q", out, want)
+	}
+}
+
+func TestWarnCrossRepoWarnsOncePerRef(t *testing.T) {
+	out := captureStderr(t, func() {
+		WarnCrossRepo("4242", "once/repo#1")
+		WarnCrossRepo("4242", "once/repo#1")
+		WarnCrossRepo("4242", "once/repo#2")
+		WarnCrossRepo("4243", "once/repo#1")
+	})
+	if got := strings.Count(out, "\n"); got != 3 {
+		t.Errorf("stderr has %d warnings, want 3 (one per distinct num/ref): %q", got, out)
 	}
 }

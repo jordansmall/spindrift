@@ -7155,6 +7155,12 @@ A third-party Connector is offered the same way through `-connector`; see
   is empty or unavailable (older GHES, missing token scope, API error); Jira
   has no such fallback.
 
+  A cross-repo blocker is skipped, never read as a same-repo issue number: a
+  `## Blocked by` bullet `owner/repo#N` yields `N` only when it names the
+  Target repo, and any other is skipped with a stderr warning. The GitHub and
+  Forgejo Connectors drop a native dependency into another repo without one.
+  Cross-repo readiness is tracked in #7751.
+
   Every operator-facing blocker rendering — `preview`'s blocker annotations,
   a selective dispatch's blocked-skip notices, and the blocked-claim marker
   (and the release comment posted from it) — tags each ref with the source

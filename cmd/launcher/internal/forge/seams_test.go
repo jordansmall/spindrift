@@ -1,6 +1,7 @@
 package forge_test
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -655,48 +656,95 @@ func TestFake_PriorClaimState_Err(t *testing.T) {
 	}
 }
 
+// blockerRefs is ParseBlockerRefs for a body with no Target repo, keeping only
+// the resolved refs.
+func blockerRefs(body string) []string {
+	refs, _ := forge.ParseBlockerRefs(body, "")
+	return refs
+}
+
+func TestParseBlockerRefs_QualifiedBulletRefs(t *testing.T) {
+	foreignBody := "## Blocked by\n\n* codymikol/multiverse#100 - the engine\n* codymikol/nvim#42\n* codymikol/nvim#42 again\n"
+	tests := []struct {
+		name        string
+		body        string
+		repo        string
+		wantRefs    []string
+		wantForeign []string
+	}{
+		{"foreign refs never yield a bare number", foreignBody, "o/r", nil, []string{"codymikol/multiverse#100", "codymikol/nvim#42"}},
+		{"same-repo ref resolves, compared case-insensitively", "## Blocked by\n\n* o/r#7\n", "O/R", []string{"7"}, nil},
+		{"no Target repo makes every qualified ref foreign", "## Blocked by\n\n* o/r#7\n", "", nil, []string{"o/r#7"}},
+		{"bare and qualified refs mix", "## Blocked by\n\n- #3\n- other/x#9\n- o/r#4\n", "o/r", []string{"3", "4"}, []string{"other/x#9"}},
+		{"inline qualified ref is not a blocker", "depends on other/repo#7", "o/r", nil, nil},
+		{"foreign issue URL bullet", "## Blocked by\n\n* https://github.com/other/repo/issues/100\n", "o/r", nil, []string{"other/repo#100"}},
+		{"foreign Markdown link is judged by its URL, not its text", "## Blocked by\n\n* [#100](https://github.com/other/repo/issues/100)\n", "o/r", nil, []string{"other/repo#100"}},
+		{"same-repo issue URL resolves", "## Blocked by\n\n* https://github.com/O/R/issues/7\n", "o/r", []string{"7"}, nil},
+		{"same-repo Markdown link resolves once", "## Blocked by\n\n* [#7](https://github.com/o/r/issues/7)\n", "o/r", []string{"7"}, nil},
+		{"link text number does not leak beside a foreign URL", "## Blocked by\n\n* [see #5](https://github.com/other/repo/issues/9) and #6\n", "o/r", []string{"6"}, []string{"other/repo#9"}},
+		{"nested qualifier is compared whole", "## Blocked by\n\n* x/o/r#9\n* group/sub/repo#8\n", "o/r", nil, []string{"x/o/r#9", "group/sub/repo#8"}},
+		{"nested qualifier equal to repo resolves", "## Blocked by\n\n* group/sub/repo#8\n", "group/sub/repo", []string{"8"}, nil},
+		{"GitLab nested URL strips the /- separator", "## Blocked by\n\n* https://gitlab.com/group/sub/repo/-/issues/12\n* [#13](https://gitlab.com/group/sub/repo/-/issues/13)\n", "group/sub/repo", []string{"12", "13"}, nil},
+		{"GitLab foreign nested URL", "## Blocked by\n\n* https://gitlab.com/group/sub/other/-/issues/12\n", "group/sub/repo", nil, []string{"group/sub/other#12"}},
+		{"control character in a URL repo path yields no ref", "## Blocked by\n\n* https://github.com/o\x1b[2J/r/issues/5\n", "o/r", nil, nil},
+		{"foreign PR link is judged by its URL, not its text", "## Blocked by\n\n* [#100](https://github.com/other/repo/pull/100)\n", "o/r", nil, []string{"other/repo#100"}},
+		{"same-repo PR URL resolves", "## Blocked by\n\n* https://github.com/o/r/pull/7\n", "o/r", []string{"7"}, nil},
+		{"GitLab foreign merge request URL", "## Blocked by\n\n* [!5](https://gitlab.com/group/sub/other/-/merge_requests/5)\n", "group/sub/repo", nil, []string{"group/sub/other#5"}},
+		{"malformed double-slash qualifier stays foreign", "## Blocked by\n\n* a//b#9\n", "o/r", nil, []string{"a//b#9"}},
+		{"non-issue link keeps its text ref", "## Blocked by\n\n* [#4](https://example.com/page)\n", "o/r", []string{"4"}, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			refs, foreign := forge.ParseBlockerRefs(tc.body, tc.repo)
+			if !reflect.DeepEqual(refs, tc.wantRefs) || !reflect.DeepEqual(foreign, tc.wantForeign) {
+				t.Errorf("refs, foreign = %v, %v; want %v, %v", refs, foreign, tc.wantRefs, tc.wantForeign)
+			}
+		})
+	}
+}
+
 func TestParseBlockerRefs_Empty(t *testing.T) {
-	refs := forge.ParseBlockerRefs("")
+	refs := blockerRefs("")
 	if len(refs) != 0 {
 		t.Errorf("expected [], got %v", refs)
 	}
 }
 
 func TestParseBlockerRefs_NoRefs(t *testing.T) {
-	refs := forge.ParseBlockerRefs("This is just a regular issue body with no blockers.")
+	refs := blockerRefs("This is just a regular issue body with no blockers.")
 	if len(refs) != 0 {
 		t.Errorf("expected [], got %v", refs)
 	}
 }
 
 func TestParseBlockerRefs_DependsOn(t *testing.T) {
-	refs := forge.ParseBlockerRefs("This issue depends on #12 to work correctly.")
+	refs := blockerRefs("This issue depends on #12 to work correctly.")
 	if len(refs) != 1 || refs[0] != "12" {
 		t.Errorf("expected [12], got %v", refs)
 	}
 }
 
 func TestParseBlockerRefs_BlockedBy(t *testing.T) {
-	refs := forge.ParseBlockerRefs("blocked by #1")
+	refs := blockerRefs("blocked by #1")
 	if len(refs) != 1 || refs[0] != "1" {
 		t.Errorf("expected [1], got %v", refs)
 	}
 }
 
 func TestParseBlockerRefs_CaseInsensitive(t *testing.T) {
-	refs := forge.ParseBlockerRefs("DEPENDS ON #5")
+	refs := blockerRefs("DEPENDS ON #5")
 	if len(refs) != 1 || refs[0] != "5" {
 		t.Errorf("expected [5], got %v", refs)
 	}
 
-	refs2 := forge.ParseBlockerRefs("Blocked By #7")
+	refs2 := blockerRefs("Blocked By #7")
 	if len(refs2) != 1 || refs2[0] != "7" {
 		t.Errorf("expected [7], got %v", refs2)
 	}
 }
 
 func TestParseBlockerRefs_MultipleRefsOnOneLine(t *testing.T) {
-	refs := forge.ParseBlockerRefs("blocked by #12 and #13")
+	refs := blockerRefs("blocked by #12 and #13")
 	if len(refs) != 2 {
 		t.Fatalf("want 2 refs, got %v", refs)
 	}
@@ -716,7 +764,7 @@ func TestParseBlockerRefs_MultipleRefsOnOneLine(t *testing.T) {
 
 func TestParseBlockerRefs_HeaderListFormat(t *testing.T) {
 	body := "## Blocked by\n- #56 (some issue)\n- #57"
-	refs := forge.ParseBlockerRefs(body)
+	refs := blockerRefs(body)
 	if len(refs) != 2 {
 		t.Fatalf("want 2 refs, got %v", refs)
 	}
@@ -736,7 +784,7 @@ func TestParseBlockerRefs_HeaderListFormat(t *testing.T) {
 
 func TestParseBlockerRefs_HeaderListWithColon(t *testing.T) {
 	body := "## Blocked by:\n- #3\n- #4"
-	refs := forge.ParseBlockerRefs(body)
+	refs := blockerRefs(body)
 	if len(refs) != 2 {
 		t.Fatalf("want 2 refs, got %v", refs)
 	}
@@ -756,7 +804,7 @@ func TestParseBlockerRefs_HeaderListWithColon(t *testing.T) {
 
 func TestParseBlockerRefs_HeaderSectionEndsOnNextHeading(t *testing.T) {
 	body := "## Blocked by\n- #1\n## Other section\n- #2"
-	refs := forge.ParseBlockerRefs(body)
+	refs := blockerRefs(body)
 	if len(refs) != 1 || refs[0] != "1" {
 		t.Errorf("expected [1], got %v", refs)
 	}
@@ -764,21 +812,21 @@ func TestParseBlockerRefs_HeaderSectionEndsOnNextHeading(t *testing.T) {
 
 func TestParseBlockerRefs_IssueRefLineDoesNotEndSection(t *testing.T) {
 	body := "## Blocked by\n- #5\n#6 is related\n- #7\n"
-	refs := forge.ParseBlockerRefs(body)
+	refs := blockerRefs(body)
 	if !slices.Equal(refs, []string{"5", "7"}) {
 		t.Errorf("expected [5 7], got %v", refs)
 	}
 }
 
 func TestParseBlockerRefs_NoDuplicates(t *testing.T) {
-	refs := forge.ParseBlockerRefs("depends on #5 and blocked by #5")
+	refs := blockerRefs("depends on #5 and blocked by #5")
 	if len(refs) != 1 || refs[0] != "5" {
 		t.Errorf("expected [5] (deduplicated), got %v", refs)
 	}
 }
 
 func TestParseBlockerRefs_SeeAlsoDoesNotBleed(t *testing.T) {
-	refs := forge.ParseBlockerRefs("depends on #12. See also #99")
+	refs := blockerRefs("depends on #12. See also #99")
 	if len(refs) != 1 || refs[0] != "12" {
 		t.Errorf("expected [12] only (not #99), got %v", refs)
 	}
@@ -786,14 +834,14 @@ func TestParseBlockerRefs_SeeAlsoDoesNotBleed(t *testing.T) {
 
 func TestParseBlockerRefs_IgnoresTriggerInFencedBlock(t *testing.T) {
 	body := "```\nblocked by #99\n```"
-	if refs := forge.ParseBlockerRefs(body); len(refs) != 0 {
+	if refs := blockerRefs(body); len(refs) != 0 {
 		t.Errorf("expected [], got %v", refs)
 	}
 }
 
 func TestParseBlockerRefs_IgnoresHeaderSectionInFencedBlock(t *testing.T) {
 	body := "```\n## Blocked by\n- #1\n```\n## Blocked by\n- #2"
-	refs := forge.ParseBlockerRefs(body)
+	refs := blockerRefs(body)
 	if len(refs) != 1 || refs[0] != "2" {
 		t.Errorf("expected [2] only, got %v", refs)
 	}
@@ -801,7 +849,7 @@ func TestParseBlockerRefs_IgnoresHeaderSectionInFencedBlock(t *testing.T) {
 
 func TestParseBlockerRefs_CRLFBody(t *testing.T) {
 	body := "```\r\n## Blocked by\r\n- #1\r\n```\r\n## Blocked by\r\n- #2\r\n"
-	refs := forge.ParseBlockerRefs(body)
+	refs := blockerRefs(body)
 	if len(refs) != 1 || refs[0] != "2" {
 		t.Errorf("expected [2] only, got %v", refs)
 	}
@@ -809,21 +857,21 @@ func TestParseBlockerRefs_CRLFBody(t *testing.T) {
 
 func TestParseBlockerRefs_UnclosedFenceDropsRest(t *testing.T) {
 	body := "```\n## Blocked by\n- #1"
-	if refs := forge.ParseBlockerRefs(body); len(refs) != 0 {
+	if refs := blockerRefs(body); len(refs) != 0 {
 		t.Errorf("expected [], got %v", refs)
 	}
 }
 
 func TestParseBlockerRefs_IgnoresTriggerInTildeFencedBlock(t *testing.T) {
 	body := "~~~\nblocked by #99\n~~~"
-	if refs := forge.ParseBlockerRefs(body); len(refs) != 0 {
+	if refs := blockerRefs(body); len(refs) != 0 {
 		t.Errorf("expected [], got %v", refs)
 	}
 }
 
 func TestParseBlockerRefs_IgnoresTriggerInInlineCodeSpan(t *testing.T) {
 	body := "This quotes `blocked by #99` mid-sentence, but depends on #12 is real."
-	refs := forge.ParseBlockerRefs(body)
+	refs := blockerRefs(body)
 	if len(refs) != 1 || refs[0] != "12" {
 		t.Errorf("expected [12] only, got %v", refs)
 	}
@@ -831,7 +879,7 @@ func TestParseBlockerRefs_IgnoresTriggerInInlineCodeSpan(t *testing.T) {
 
 func TestParseBlockerRefs_MultipleInlineSpansOnOneLine(t *testing.T) {
 	body := "depends on #12, not `blocked by #98` nor `blocked by #97`, see also #99"
-	refs := forge.ParseBlockerRefs(body)
+	refs := blockerRefs(body)
 	if len(refs) != 1 || refs[0] != "12" {
 		t.Errorf("expected [12] only, got %v", refs)
 	}
@@ -842,7 +890,7 @@ func TestParseBlockerRefs_MultipleInlineSpansOnOneLine(t *testing.T) {
 // inline keyword matcher used to capture as real refs.
 func TestParseBlockerRefs_Issue847FencedExampleDoesNotWedge(t *testing.T) {
 	body := "## Blocked by\nNone\n\nExample dispatch log:\n```\n~~ #12 blocked by #13; skipping\n~~ #12 blocked by #14; skipping\n```\n"
-	if refs := forge.ParseBlockerRefs(body); len(refs) != 0 {
+	if refs := blockerRefs(body); len(refs) != 0 {
 		t.Errorf("expected [], got %v", refs)
 	}
 }
@@ -851,7 +899,7 @@ func TestParseBlockerRefs_Issue847FencedExampleDoesNotWedge(t *testing.T) {
 // as explanatory prose must not yield that ref.
 func TestParseBlockerRefs_SentinelNoneBulletIgnoresInlineRef(t *testing.T) {
 	body := "## Blocked by\n\n- None — can start immediately. Follow-up cleanup to #1277 (merged).\n"
-	if refs := forge.ParseBlockerRefs(body); len(refs) != 0 {
+	if refs := blockerRefs(body); len(refs) != 0 {
 		t.Errorf("expected [], got %v", refs)
 	}
 }
@@ -860,7 +908,7 @@ func TestParseBlockerRefs_SentinelNoneBulletIgnoresInlineRef(t *testing.T) {
 // another bullet of the same section still counts.
 func TestParseBlockerRefs_SentinelBulletDoesNotSuppressOtherBullets(t *testing.T) {
 	body := "## Blocked by\n\n- None\n- #42\n"
-	refs := forge.ParseBlockerRefs(body)
+	refs := blockerRefs(body)
 	if len(refs) != 1 || refs[0] != "42" {
 		t.Errorf("expected [42], got %v", refs)
 	}
@@ -871,7 +919,7 @@ func TestParseBlockerRefs_SentinelBulletDoesNotSuppressOtherBullets(t *testing.T
 // "## Blocked by" section is a sentinel.
 func TestParseBlockerRefs_SentinelBulletDoesNotAffectInlineFormat(t *testing.T) {
 	body := "## Blocked by\n\n- None\n\nUnrelated prose that depends on #99 for context.\n"
-	refs := forge.ParseBlockerRefs(body)
+	refs := blockerRefs(body)
 	if len(refs) != 1 || refs[0] != "99" {
 		t.Errorf("expected [99], got %v", refs)
 	}
@@ -880,7 +928,7 @@ func TestParseBlockerRefs_SentinelBulletDoesNotAffectInlineFormat(t *testing.T) 
 // The sentinel also accepts the "N/A" spelling, case-insensitively.
 func TestParseBlockerRefs_SentinelBulletNA(t *testing.T) {
 	body := "## Blocked by\n\n- n/a\n"
-	if refs := forge.ParseBlockerRefs(body); len(refs) != 0 {
+	if refs := blockerRefs(body); len(refs) != 0 {
 		t.Errorf("expected [], got %v", refs)
 	}
 }
@@ -890,7 +938,7 @@ func TestParseBlockerRefs_SentinelBulletNA(t *testing.T) {
 // "none" hyphen-joined into a longer word is not a sentinel.
 func TestParseBlockerRefs_HyphenatedWordIsNotSentinel(t *testing.T) {
 	body := "## Blocked by\n\n- None-existent blocker, see #42\n"
-	refs := forge.ParseBlockerRefs(body)
+	refs := blockerRefs(body)
 	if len(refs) != 1 || refs[0] != "42" {
 		t.Errorf("expected [42], got %v", refs)
 	}
@@ -900,7 +948,7 @@ func TestParseBlockerRefs_HyphenatedWordIsNotSentinel(t *testing.T) {
 // inline trigger phrase on the same line, not just via bare prose.
 func TestParseBlockerRefs_SentinelBulletIgnoresSameLineInlineKeyword(t *testing.T) {
 	body := "## Blocked by\n\n- None — blocked by #7\n"
-	if refs := forge.ParseBlockerRefs(body); len(refs) != 0 {
+	if refs := blockerRefs(body); len(refs) != 0 {
 		t.Errorf("expected [], got %v", refs)
 	}
 }
@@ -909,7 +957,7 @@ func TestParseBlockerRefs_SentinelBulletIgnoresSameLineInlineKeyword(t *testing.
 // names, so the sentinel's dash continuation must tolerate it.
 func TestParseBlockerRefs_SentinelBulletEnDashContinuation(t *testing.T) {
 	body := "## Blocked by\n\n- None – see #5\n"
-	if refs := forge.ParseBlockerRefs(body); len(refs) != 0 {
+	if refs := blockerRefs(body); len(refs) != 0 {
 		t.Errorf("expected [], got %v", refs)
 	}
 }

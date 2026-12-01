@@ -70,3 +70,10 @@ func TestGithubRow_DefaultHostStillRoutes(t *testing.T) {
 		})
 	}
 }
+
+func TestExecClientNamesItsTargetRepo(t *testing.T) {
+	rn, ok := forge.As[forge.TargetRepoNamer](NewExecClient(connectorRepo, forge.DispatchLabels{}))
+	if !ok || rn.TargetRepo() != connectorRepo {
+		t.Errorf("TargetRepoNamer = %v, %v; want %q", rn, ok, connectorRepo)
+	}
+}

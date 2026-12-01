@@ -99,7 +99,13 @@ func (e *execClient) CompleteVerdict(num string, verdict forge.Verdict) error {
 	return e.completeVerdict(row, num, verdict)
 }
 
-var _ forge.NativeDepsReader = (*execClient)(nil)
+var (
+	_ forge.NativeDepsReader = (*execClient)(nil)
+	_ forge.TargetRepoNamer  = (*execClient)(nil)
+)
+
+// TargetRepo implements forge.TargetRepoNamer.
+func (e *execClient) TargetRepo() string { return e.repo }
 
 // NativeDepsOf reads issue num's blocked_by relationships from GitHub's
 // native issue-dependencies API.

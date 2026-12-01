@@ -7,8 +7,19 @@ import (
 )
 
 var (
-	blockKeyword    = regexp.MustCompile(`(?i)(?:depends on|blocked by)\s*:?\s*`)
-	issueRef        = regexp.MustCompile(`#([0-9]+)`)
+	blockKeyword = regexp.MustCompile(`(?i)(?:depends on|blocked by)\s*:?\s*`)
+	issueRef     = regexp.MustCompile(`#([0-9]+)`)
+	// bulletRef also captures the optional "owner/repo" qualifier that issueRef
+	// would drop, leaving a foreign ref indistinguishable from a bare "#N". The
+	// qualifier takes the whole slash path so "x/o/r#9" is not read as "o/r#9".
+	// It is deliberately looser than connectortracker's qualifiedRepo: a strict
+	// qualifier would fail on a malformed "a//b#9" and fall back to a bare "#9",
+	// collapsing onto the local issue.
+	bulletRef = regexp.MustCompile(`([A-Za-z0-9_./-]+/[A-Za-z0-9_.-]+)?#([0-9]+)`)
+	// bulletIssueURL matches a bare issue or PR/MR URL or a Markdown link to one,
+	// whole: a link's text ("#100") must not also yield a ref. Group 1 is the repo
+	// path, which on GitLab ends in "/-".
+	bulletIssueURL  = regexp.MustCompile(`(?:\[[^\]]*\]\()?https?://[^/\s)]+/([A-Za-z0-9_./-]+?)/(?:issues|pulls?|merge_requests)/([0-9]+)(?:[/?#][^\s)]*)?\)?`)
 	blockedByHeader = regexp.MustCompile(`(?i)^#+\s*blocked by\s*:?\s*$`)
 	anyHeading      = regexp.MustCompile(`^#{1,6}(?:[ \t]|$)`)
 	bulletItem      = regexp.MustCompile(`^[ \t]*[-*][ \t]*`)
@@ -88,13 +99,24 @@ func ExtractBulletContent(line string) string {
 // ("depends on #N", "blocked by #N") and under a "## Blocked by" header. An
 // inline ref list ends at the first prose token, so prose that follows cannot
 // add false blockers.
-func ParseBlockerRefs(body string) []string {
+//
+// A section bullet's "owner/repo#N" ref, issue URL or Markdown link to one
+// yields N only when owner/repo is targetRepo (case-insensitively). Any other
+// qualified ref, or any at all when targetRepo is empty, is returned in foreign as
+// "owner/repo#N": N numbers an issue in another repo, not targetRepo's own.
+func ParseBlockerRefs(body, targetRepo string) (refs, foreign []string) {
 	seen := map[string]bool{}
-	var refs []string
-	addRef := func(n string) {
-		if !seen[n] {
-			seen[n] = true
-			refs = append(refs, n)
+	add := func(dst *[]string, s string) {
+		if !seen[s] {
+			seen[s] = true
+			*dst = append(*dst, s)
+		}
+	}
+	addQualified := func(qual, n string) {
+		if qual == "" || strings.EqualFold(qual, targetRepo) {
+			add(&refs, n)
+		} else {
+			add(&foreign, qual+"#"+n)
 		}
 	}
 
@@ -114,8 +136,13 @@ func ParseBlockerRefs(body string) []string {
 			if IsSentinelBullet(ExtractBulletContent(line)) {
 				continue
 			}
-			for _, m := range issueRef.FindAllStringSubmatch(line, -1) {
-				addRef(m[1])
+			rest := bulletIssueURL.ReplaceAllStringFunc(line, func(u string) string {
+				m := bulletIssueURL.FindStringSubmatch(u)
+				addQualified(strings.TrimSuffix(m[1], "/-"), m[2])
+				return " "
+			})
+			for _, m := range bulletRef.FindAllStringSubmatch(rest, -1) {
+				addQualified(m[1], m[2])
 			}
 		}
 
@@ -128,12 +155,12 @@ func ParseBlockerRefs(body string) []string {
 			after := remaining[loc[1]:]
 			listStr := refListPrefix.FindString(after)
 			for _, m := range issueRef.FindAllStringSubmatch(listStr, -1) {
-				addRef(m[1])
+				add(&refs, m[1])
 			}
 			remaining = after
 		}
 	}
-	return refs
+	return refs, foreign
 }
 
 // ParseBlockerSlugs returns the filename slugs under body's "## Blocked by"

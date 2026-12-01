@@ -390,6 +390,9 @@ func (t *reads) WalksAllPages() bool { return false }
 // are resolved through.
 func (t *reads) StateLabels() forge.DispatchLabels { return t.lifecycle.Labels }
 
+// TargetRepo implements forge.TargetRepoNamer: the repo its issue numbers belong to.
+func (t *reads) TargetRepo() string { return t.target.Repo }
+
 // commentsLayer serves forge.CommentLister from the Connector. It exists only
 // when the Connector advertises CapComments.
 type commentsLayer struct {
