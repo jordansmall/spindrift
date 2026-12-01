@@ -244,197 +244,106 @@ _Avoid_: packages, baked toolchain, dependencies.
 **Registry proxy**:
 The launcher-side authenticating proxy that lets the Project toolchain resolve
 dependencies from a private registry without the credential ever entering the
-Box (ADR 0044). Holds the credential in launcher memory, attaches it on the way
-upstream, and exposes an unauthenticated endpoint to the Box over a per-Box unix
-socket. A **read-only mirror**: `GET`/`HEAD` only, credential attached only for
-the configured upstream host, and never carried across a redirect. The Agent can
-*use* the channel and can never *read* the secret — the guarantee is structural,
-not a denylist, which is what distinguishes it from the Driver-credential scrub
-hooks (`agent/env-credential-scrub.sh`) it deliberately does not reuse.
-ADR 0045 supersedes the scalar model described by ADR 0044: the proxy serves
-Registry routes and gains a shape-keyed response-rewrite table (a cargo
-index's `dl`, an npm packument's tarball URLs, a NuGet service index's
-resources and registration URLs, re-pointed at the Forwarder) so that URLs
-a registry embeds in its responses stay on the credentialed path too. The
-rows of that table are declared by each Ecosystem Strategy and handed to the
-proxy, which never reads an ecosystem's committed config itself (ADR 0048).
+Box (ADR 0044). It holds the credential in launcher memory, attaches it on the
+way upstream, and serves the Box an unauthenticated endpoint. A **read-only
+mirror**: `GET`/`HEAD` only, each route's credential attached only for that
+route's own host, and never carried across a redirect. The Agent can *use* the
+channel and can never *read* the secret — the guarantee is structural, not a
+denylist, which distinguishes it from the Driver-credential scrub hooks it
+deliberately does not reuse. It serves Registry routes and rewrites the URLs a
+registry embeds in its responses so they stay on the credentialed path too
+(ADR 0045, 0048).
 _Avoid_: mirror, cache, credential helper, MITM (it does not intercept TLS).
 
 **Credential reference**:
-What a Consumer declares to feed the Registry proxy: a Registry route's
-`credential` table names exactly one documented source key (`env`, `file`,
-`netrc`, `cargo-credentials`, `exec`, `npmrc`, `gradle-properties`) and the
-env var name or file path to read it from — never a value. A route may omit
-the table entirely — that is how an unauthenticated pass-through route is
-declared — but a table it does write must name a source. The rule that
-keeps secrets out of the nix store by construction rather than by
-discipline, since nothing secret is ever evaluable. Extends to each route's
-`match-host` and optional `upstream-origin`, which are not credentials but
-are still private, and so are runtime inputs rather than flake values.
-Resolved once at launcher
-startup, and unset from the launcher's own environment immediately after, so
-the ambient environment cannot carry it into a Box. Within that resolution
-step, every `env` source is unset before any `exec` source runs, so
-there an `exec` helper never observes another route's `env` credential.
-On every path an `exec` helper's environment is drawn from a fixed
-allowlist, never the launcher's own tokens. Peek paths never unset
-anything, and two of them run `exec` helpers: the `validate`-time
-cross-knob check, which runs before that step, and doctor's route gate,
-part of a separate command outside it entirely. On those two paths a
-credential stored under an allowlisted name stays readable by a sibling
-route's `exec` helper (issue #3151). ADR 0045 is the full record; change
-it and this entry together.
+What a Consumer declares to feed the Registry proxy: it names a source (an
+env var, a file, a netrc, an `exec` helper, …) and where to read from — never a
+value. That is what keeps secrets out of the nix store by construction rather
+than by discipline, since nothing secret is ever evaluable. Resolved once at
+launcher startup and unset from the launcher's own environment immediately
+after, so the ambient environment cannot carry it into a Box; only the earlier
+`validate` and `doctor` peeks never unset. A route may omit it to declare an
+unauthenticated pass-through (ADR 0045).
 _Avoid_: secret, credential (the value itself), token path.
 
 **Registry route**:
-One record in the routes file (ADR 0045; landing via its spec A): a private
-registry the Registry proxy serves, declared as `match-host`, an optional
-`upstream-origin`, `auth-scheme`, and a Credential
-reference — bound in the *same record*, so the Box can select a route but can
-never pair one route's credential with another route's host. Replaces the
-retired scalar `REGISTRY_PROXY_*` knob family; N routes share one proxy and
-one Forwarder, disambiguated by a per-route path prefix slugged from the
-route's own `match-host` and minted once at route synthesis, never
-re-derived mid-run; the proxy
-routes strictly by that prefix, refusing a request under no known prefix
-before dialling any upstream. Every route is host-rooted (ADR 0047): it
-serves the whole matched host, and every request is checked, with no off
-switch, against a path-set derived from the Target repo's own committed
-config, which an optional `allow` list is the only way to widen. A route may
-also carry one **ecosystem declaration** per Ecosystem Strategy (ADR 0048): a
-block keyed by the ecosystem's name holding what that ecosystem needs and
-the repo's committed config cannot say — a declared path for an ecosystem
-with nothing committed to scan (go, gradle), or which of the repo's named
-registries the route serves (cargo, which binds by source replacement
-rather than by rewriting the repo's config). The declared path joins the
-route's enforced path-set as operator-owned policy; the Ecosystem Strategy
-validates the rest. A route's credential and auth scheme are per host and
-shared by every ecosystem on it, never declared per ecosystem. The
-routes file is a runtime input (private hostnames stay out of the nix store)
-and carries credential references, never values.
+One record in the routes file: a private registry the Registry proxy serves,
+with its host, auth scheme and Credential reference bound in the *same record*,
+so the Box can select a route but can never pair one route's credential with
+another's host (ADR 0045). Every route is host-rooted (ADR 0047): it serves the
+whole matched host, and every request is checked against a path-set derived
+from the Target repo's own committed config, which an optional `allow` list is
+the only way to widen. A route may also carry per-ecosystem declarations for
+what the repo's committed config cannot say (ADR 0048), but its credential and
+auth scheme are per host, shared by every ecosystem on it. The routes file is a
+runtime input (hostnames stay out of the nix store) carrying references, never
+values.
 _Avoid_: registry config, upstream (alone), credential map, per-ecosystem
 route.
 
 **Ecosystem Strategy**:
 The one record per dependency ecosystem (cargo, npm, yarn, pnpm, go, gradle,
-nuget) holding everything the Harness knows about it: the lockfiles that
-identify it, how to read its committed registry config, what a Registry route
-may declare for it, how its registry's responses are rewritten, and how it is
-bound to the Registry proxy (ADR 0048). Each Strategy lives in its own package
-under `cmd/launcher/internal/ecosystem/<name>` (the npm family shares
-`npmfamily`; go's is `gomod`); the core `internal/ecosystem` package holds
-the Strategy type and its hook types, the shared record types (`Declaration`,
-`Note`), `EnvExport` with `ExportValue`, `RouteLocalURL`, the registry
-(`Register`/`Registered`), and the route keys `registryroutes` reads without
-importing a Strategy (the three frozen retired keys and cargo's live
-`registries` key) — no ecosystem's file-format code, and no import of an
-ecosystem package. The precedence order is the one `Register`
-call in the Bundle's `ecosystems.go`, and every consumer walks the Strategies
-in that order; none spells an ecosystem's name, so adding an ecosystem takes
-a package, its corpus, and an import plus one `Register` argument in
-`ecosystems.go`. A capability the ecosystem lacks is simply absent from its
-Strategy — an absence, not a stub.
+nuget) holding everything the Harness knows about it: its lockfiles, how to read
+its committed registry config, what a Registry route may declare for it, how its
+registry's responses are rewritten, and how it is bound to the Registry proxy
+(ADR 0048). Each ecosystem's Strategy lives in its own package (the npm
+family's three share one), and no consumer spells an ecosystem's name:
+consumers walk the Strategies in one registered precedence order. A
+capability an ecosystem lacks is simply absent from its Strategy — an absence,
+not a stub.
 _Avoid_: Ecosystem row (its former name), ecosystem support, extractor table,
 plugin, driver (that is the agent CLI seam).
 
 **Ecosystem corpus**:
 The worked examples that prove one Ecosystem Strategy: small Target-repo trees
-with their committed registry config, each with the routes, enforced
-path-set, binding, lockfile scan, bindings summary and proxy rewrites it
-must produce. It lives in `testdata/corpus` under each ecosystem's package,
-replayed by that package's tests through `ecosystemtest`. The ecosystem
-counterpart of a Driver's corpus (ADR 0048 amendment).
+with their committed registry config, each with the routes, path-set, binding,
+lockfile scan and response rewrites it must produce. The ecosystem counterpart
+of a Driver's corpus (ADR 0048).
 _Avoid_: ecosystem fixtures, registry test data.
 
 **Route discovery**:
-How a routes file gets written without hand-transcription (ADR 0045):
-`spindrift registry discover` parses the Target repo's own git-tracked
-registry config (the files committed at a ref, when given one) — for npm,
-yarn, pnpm and nuget the same files the in-tree rewrite substitutes (nuget's,
-in each directory, the first of `nuget.config`, `NuGet.config` and
-`NuGet.Config`; an untracked or ignored file is never read); for cargo,
-`.cargo/config.toml` left exactly as the repo wrote it, since cargo binds by
-source replacement rather than a rewrite — to extract hosts and base URLs
-(plus, for cargo, registry names), matches credentials in host-keyed stores,
-searched in this documented order (netrc, npmrc, cargo credentials.toml,
-gradle.properties), probes the auth scheme, and writes Registry routes.
-Setup-time only, by the operator: discovery is never fed from inside the Box,
-because Box-influenced route creation would let an Agent steer a real
-credential toward any host the operator's stores hold. `doctor` re-runs it in
-check mode and reports drift; the in-Box scan may *warn* that a host is
-uncovered, never add a route.
+How a routes file gets written without hand-transcription (ADR 0045): it reads
+the Target repo's own git-tracked registry config, matches credentials in the
+operator's host-keyed stores, probes the auth scheme, and writes Registry
+routes (docs/reference.md, "Registry route discovery"). Setup-time only, by the
+operator: it is never fed from inside the Box, because Box-influenced route
+creation would let an Agent steer a real credential toward any host the
+operator's stores hold. `doctor` re-runs it in check mode and reports drift;
+the in-Box scan may *warn* that a host is uncovered, never add a route.
 _Avoid_: auto-configuration, zero-config, runtime discovery.
 
 **Host profile**:
-Advisory knowledge about an upstream registry host product such as
-Artifactory (ADR 0071): one value-only row per product, matched by host
-pattern, declared-URL path prefix, or probe response header, first row
-winning, carrying a default auth scheme, the `basic` username convention,
-per-ecosystem sibling paths, a credential-helper hint, and a note. Read only
-by Route discovery, which writes its advice into the proposed routes file, and
-`doctor`, which warns on drift; the Registry proxy, route parsing and route
-resolution never read it, so the routes file stays the only declaration
-surface. Not a Driver's Strategy, which is the agent CLI seam.
+Advisory knowledge about an upstream registry host product such as Artifactory
+(ADR 0071): one value-only row per product, covering things like its default
+auth scheme and sibling paths. Read only by Route discovery and `doctor`; the
+Registry proxy and route resolution never read it, so the routes file stays the
+only declaration surface. Not a Driver's Strategy, which is the agent CLI seam.
 _Avoid_: host strategy, host adapter, plugin.
 
 **Binding**:
-How a Project toolchain is pointed at the Registry proxy. The engine lives in
-`cmd/launcher/internal/bindregistry/bind.go`; box calls it in-process
-(`cmd/launcher/box/registry.go`, issue #4298); `driver-exec bind-registry`
-(`cmd/launcher/driver-exec/bindregistry_cmd.go`) wraps the same engine but no
-production caller remains, kept for its CLI and test callers — not per-ecosystem
-bash phases.
-Independent modes, not one shared apply/revert. Lockfile classification is no
-longer a mode: `bindregistry.Classify` is called in-process by box's toolchain
-decision (`cmd/launcher/internal/toolchain`, issue #4297). Bindings mode
-(`bindregistry.BindHomes`) yields go/npm/pnpm/yarn berry env overrides as
-typed exports — box sets them in its own environment, the verb writes them to
-a sourceable env file (`-bindings-env-output`) — plus two direct home-level
-writes with no revert of their own: a user-level `$CARGO_HOME/config.toml`
-(`cargo`'s `cargoConfigTOML`, cargo's own mechanism, issue #2849) and a
-Gradle init script under `$GRADLE_USER_HOME/init.d/`
-(`gradle`'s `initScript`: `beforeSettings`/`projectsEvaluated`/
-`settingsEvaluated`, plus a plain top-level hook for buildscript classpath).
-In-tree mode (`bindregistry.ApplyInTree`, `bindregistry.RevertInTreeBindings`;
-the verb's `-intree-action=apply|revert`) is the only mode with a revert.
-Its rewrite is a textual host substitution of a tracked config file for cargo,
-npm, yarn, and pnpm, tagged `skip-worktree`
-so the Agent neither sees nor commits it, table-driven off one binding per
-ecosystem in `bindregistry.InTreeBindings`
-(`cmd/launcher/internal/bindregistry/intreebinding.go`), itself a filtered
-view of the registered Strategies (`ecosystem.Registered()`), so an ecosystem's
-name is spelled once — but apply first probes for an already-listening
-Forwarder and spawns one if needed, gating the whole rewrite all-or-nothing
-on TCP readiness (AC5: a Forwarder that never becomes ready leaves every
-in-tree file untouched, no partial rewrite; the gate is
-`bindregistry.ResolveGate`, resolved once and shared by both modes).
-Appliedness has no sentinel of its own — `ApplyInTreeBinding`/
-`RevertInTreeBinding` derive it purely from the `skip-worktree` bit plus
-working-tree-vs-HEAD content on each call, never from state left over from a
-prior run. box binds before its toolchain decision, applies once on the tree
-box's clone, branch recovery and rebase left, and reverts on every
-exit after the apply; its conflict-resolve pass (`cmd/launcher/box/conflict.go`)
-also makes a defensive best-effort revert in its rebase-abort path.
+How a Project toolchain is pointed at the Registry proxy (ADR 0044, 0045), by
+one in-process engine rather than per-ecosystem bash phases. Two independent
+modes, both applied only once the Forwarder is ready and both skipped when none
+comes up. Home-level bindings set env overrides and write user-level config
+through each tool's own mechanism (cargo's and Gradle's, for instance) and have
+no revert. In-tree bindings textually substitute the host in a tracked config
+file, hidden from the Agent by `skip-worktree`; this is the only mode with a
+revert, run on every exit. Appliedness is derived from the tree each time,
+never from state left over from a prior run. Distinct from the Forwarder and
+the proxy it reaches.
 _Avoid_: adapter, registry config, ecosystem support.
 
 **Forwarder**:
 The small in-Box process that presents the Registry proxy's endpoint as a
 local TCP endpoint, because package managers take a URL and not a socket.
-Transport is probed per Dispatch, not assumed (ADR 0044, #3111 amendment):
-where the configured runtime carries a unix socket across, the Forwarder is
-`socat` over the mounted socket and no host TCP port opens; where it cannot
-(macOS VM sharing layers, remote-context daemons), the launcher serves
-secret-gated TCP on every interface instead and the Forwarder is the
-`forward-registry-tcp` verb (`bindregistry.SpawnHTTPForwarder`,
-`cmd/launcher/internal/bindregistry/tcpforwarder.go`) attaching the per-run
-secret — mutually exclusive with `networkMode=no-host-loopback`, which fails
-the Dispatch loudly rather than composing. Spawned by the Binding engine's
-gate (`bindregistry.SpawnSocat`,
-`cmd/launcher/internal/bindregistry/forwarder.go`), not a separate bash phase.
-Readiness is probed in-process by the same gate (`EnsureForwarderReady`):
-spawn only if nothing is already listening, then poll the TCP port until
-ready or a timeout elapses — readiness is never an external convention
-crossing a process boundary.
+Transport is probed per Dispatch, not assumed (ADR 0044): `socat` over the
+mounted socket where the runtime carries a unix socket across, else secret-gated
+TCP from the launcher. That TCP transport binds every host interface, so the
+per-run secret is its only gate, and it is mutually exclusive with
+`networkMode=no-host-loopback`, which fails the Dispatch loudly. The Binding
+engine spawns the Forwarder only if nothing is already listening and probes its
+readiness in-process, never through an external convention crossing a process
+boundary.
 _Avoid_: proxy (that is the launcher-side half), shim, tunnel.
 
 **Issue Tracker**:

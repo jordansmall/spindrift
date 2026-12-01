@@ -436,8 +436,7 @@ file, and an `exec` helper's own environment is the allowlist above
 regardless of route order either way. The peek paths described below —
 the `validate` cross-knob check and doctor's route gate — never unset
 anything, so an allowlisted name doubling as an `env` credential source
-stays readable there; CONTEXT.md's Credential reference entry summarizes
-this, so change the two together.
+stays readable there.
 
 The trade-off is deliberate and has no per-route override today: a helper
 that needs some other ambient variable — a service-account token like
