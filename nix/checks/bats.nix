@@ -86,6 +86,8 @@ let
     CI_OK_SH = ../../.github/scripts/ci-ok.sh;
     # Issue #7523: the image/main check partitioner.
     CI_PARTITION_SH = ../../.github/scripts/ci-partition-checks.sh;
+    # Issue #7724: the named image check group.
+    CI_IMAGE_SET_SH = ../../.github/scripts/ci-image-set.sh;
     # Eval-cost table renderer and marginal-cost probe runner (issue #5860),
     # and the eval-profile top-N renderer (issue #5861).
     EVAL_STATS_RENDER_SH = ../../.github/scripts/eval-stats-render.sh;
@@ -199,6 +201,7 @@ in
           ${../../.github/scripts/ci-changes.sh} \
           ${../../.github/scripts/ci-ok.sh} \
           ${../../.github/scripts/ci-partition-checks.sh} \
+          ${../../.github/scripts/ci-image-set.sh} \
           ${../../.github/scripts/eval-stats-render.sh} \
           ${../../.github/scripts/eval-probe.sh} \
           ${../../nix/gate.sh} \

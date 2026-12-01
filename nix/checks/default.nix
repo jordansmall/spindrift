@@ -165,6 +165,31 @@ let
 
   imageChecks = pkgs.lib.optionalAttrs pkgs.stdenv.isLinux (import ./image.nix common);
 
+  # The checks whose closure realises an OCI image, by name: CI's image job
+  # builds this group directly (issue #7724) instead of re-partitioning the
+  # whole checkset. ci-partition-checks.sh still derives the same set by
+  # closure in the `check` job and fails when the two drift, so a new image
+  # check missing here (or a stale name) breaks CI rather than skipping it.
+  # This is CI image-job membership, not imageOnlyCheckNames' in-box exclusion.
+  imageSetCheckNames = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+    "box-has-no-forge-cli-or-token"
+    "box-runs-as-non-root"
+    "connector-host-escapeprobe-absent-from-release"
+    "connector-sandbox-image-declares-no-env"
+    "extra-closure-in-image-contents"
+    "extra-closure-registered-in-db"
+    "hooks-run-in-image"
+    "nix-conf-in-image"
+    "nix-store-writable-chown"
+    "nix-store-writable-env-marker"
+    "nix-var-owned-by-agent"
+    "opencode-agent-files-writable-in-image"
+    "output-cap-env-marker"
+    "projects-mountpoint-baked"
+    "session-cache-mountpoint-baked-opencode"
+    "session-cache-mountpoint-baked-pi"
+  ];
+
   # Checks that realize the OCI image, directly or by asserting facts about the
   # box's own baked toolchain. Re-running them inside the box built from that
   # image is redundant and heavy (issue #581), so `checks-inbox` excludes them
@@ -1348,6 +1373,8 @@ in
       n: _: builtins.hasAttr n sourceChecks
     ) stampClasses.platformDependent;
   };
+
+  checks-image-set-names = imageSetCheckNames;
 
   # CI's docs-only lane (issue #5155): the checks whose modules read docs
   # files, plus the guards that keep that membership and the comment-only
