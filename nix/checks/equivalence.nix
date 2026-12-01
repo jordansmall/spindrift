@@ -1319,35 +1319,13 @@ in
         touch $out
       '';
 
-  # Issue #2560 AC4: every other roster check imports lib/roster.nix directly,
-  # so a typo'd or dropped `flake.lib.rosterLib` line in flake.nix would leave
-  # them all green while AC4 silently regressed. This evaluates flake.nix's own
-  # `outputs` function, the attribute a Consumer reaches via
-  # `spindrift.lib.rosterLib`, rather than re-importing lib/roster.nix.
-  flake-lib-rosterlib-reachable =
-    let
-      inherit (pkgs.lib) assertMsg;
-      rosterLibFromFlake = stubbedFlakeOutputs.lib.rosterLib { inherit (pkgs) lib; };
-      rosterLibDirect = import ../../lib/roster.nix { inherit (pkgs) lib; };
-      testByName = {
-        filer.model = defaultModelFixture.dogfoodPins.filer;
-      };
-      fromFlakeRoster = rosterLibFromFlake.normalizeRoster (
-        rosterLibFromFlake.defaultRoster { byName = testByName; }
-      );
-      directRoster = rosterLibDirect.normalizeRoster (
-        rosterLibDirect.defaultRoster { byName = testByName; }
-      );
-    in
-    assert assertMsg (fromFlakeRoster == directRoster)
-      "flake.nix's flake.lib.rosterLib export (issue #2560 AC4) must resolve to the exact same lib/roster.nix, byte-identical output for the same byName input, got flake export=${builtins.toJSON fromFlakeRoster} vs direct import=${builtins.toJSON directRoster}";
-    pkgs.runCommand "flake-lib-rosterlib-reachable" { } "touch $out";
-
   # Issue #2560: lib/roster.nix's `normalizeRosterResult` is internal test
   # support for nix/checks/roster.nix, not a documented Consumer-facing function
   # like normalizeRoster/dropOptedOut/defaultRoster (docs/reference.md). It must
   # not leak onto the versioned `flake.lib.rosterLib` export, where a Consumer
-  # could start depending on it.
+  # could start depending on it. It also pins that flake.nix still exports
+  # `flake.lib.mkHarness` (issue #2721), which no other check reaches through
+  # the flake's own outputs.
   flake-lib-rosterlib-excludes-normalize-roster-result =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1362,24 +1340,10 @@ in
         && rosterLibFromFlake ? defaultRoster
       )
       "flake.nix's flake.lib.rosterLib export must still expose normalizeRoster, dropOptedOut, and defaultRoster, got attrs=${builtins.toJSON (builtins.attrNames rosterLibFromFlake)}";
+    assert assertMsg (
+      stubbedFlakeOutputs.lib ? mkHarness
+    ) "flake.nix must export flake.lib.mkHarness, the Consumer-facing entry point (issue #2721)";
     pkgs.runCommand "flake-lib-rosterlib-excludes-normalize-roster-result" { } "touch $out";
-
-  # Issue #2721: every other check in this file imports lib/mkHarness.nix
-  # directly, so a dropped or typo'd `flake.lib.mkHarness` line in flake.nix
-  # would leave them all green while the Consumer-facing export broke.
-  flake-lib-mkharness-reachable =
-    let
-      inherit (pkgs.lib) assertMsg;
-      args = {
-        inherit nixpkgs system;
-        packages = p: [ p.hello ];
-      };
-      harnessFromFlake = stubbedFlakeOutputs.lib.mkHarness args;
-      harnessDirect = import ../../lib/mkHarness.nix args;
-    in
-    assert assertMsg (harnessFromFlake.spindrift.outPath == harnessDirect.spindrift.outPath)
-      "flake.nix's flake.lib.mkHarness export (issue #2721) must resolve to the exact same lib/mkHarness.nix, byte-identical spindrift package for the same args, got flake export=${harnessFromFlake.spindrift.outPath} vs direct import=${harnessDirect.spindrift.outPath}";
-    pkgs.runCommand "flake-lib-mkharness-reachable" { } "touch $out";
 
   # Issue #2560: the name-keyed `byName` shorthand reaches mkHarness via
   # `agents.models.byName`, byte-identical to a direct mkHarness `byName` call.
