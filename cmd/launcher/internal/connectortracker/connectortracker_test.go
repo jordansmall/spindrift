@@ -676,3 +676,13 @@ func hasCap[T any](tr forge.IssueTracker) bool {
 	_, ok := forge.As[T](tr)
 	return ok
 }
+
+func TestTrackerNamesItsTargetRepoThroughTheLayers(t *testing.T) {
+	call, _ := stubGuest(t, nil)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+
+	rn, ok := forge.As[forge.TargetRepoNamer](tr)
+	if !ok || rn.TargetRepo() != testTarget.Repo {
+		t.Errorf("TargetRepoNamer = %v, %v; want the Target repo %q", rn, ok, testTarget.Repo)
+	}
+}
