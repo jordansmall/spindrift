@@ -14,6 +14,7 @@
   rootFlakeModule,
   githubConnectorData,
   forgejoConnectorData,
+  flakeSystems,
 }:
 let
   buildConstants = import ../../lib/build-constants.nix;
@@ -183,14 +184,14 @@ let
   # `nix flake check` still runs them.
   evalHeavyCheckNames = [ "docs-edit-isolation" ];
 
-  # Starts from portableSourceChecks so a darwin eval also drops
+  # Starts from exposedSourceChecks so a darwin eval also drops
   # linuxOnlyCheckNames; otherwise mkharness-agent-closure-package's own
   # assert throws there (bwrapHarness.packages lacks agent-closure).
   # The bats shards push a cold checks-inbox past Claude Code's stock 10-minute
   # Bash cap (dogfood raises it to 30, issue #4409; unmeasured whether the
   # suite fits). CI's `nix flake check` still runs them; fold them back in once
   # the Box Go port (issue #4275) has shrunk the suite.
-  checksInboxSet = removeAttrs portableSourceChecks (
+  checksInboxSet = removeAttrs exposedSourceChecks (
     imageOnlyCheckNames ++ evalHeavyCheckNames ++ batsShardNames
   );
 
@@ -245,8 +246,100 @@ let
     "connector-driver-rows-claude-hosted-row-needs-evaluating-module"
   ];
 
+  # System-independent stamps (derived in classifyStamps below) evaluate to the
+  # same check on every system, so every CI leg re-evaluating them is waste:
+  # only this system exposes them.
+  homeSystem = "x86_64-linux";
+
+  # What a system-independent module may be given, and nothing else. Importing
+  # a member's module with just these makes a read of anything per-system
+  # (fixtures, config, a platform off pkgs) fail to evaluate here.
+  restrictedModules =
+    p:
+    let
+      # intersectAttrs would drop a systemFreeArgs name that `common` renamed.
+      absent = builtins.filter (a: !(common ? ${a})) systemFreeArgs;
+      args =
+        assert pkgs.lib.assertMsg (
+          absent == [ ]
+        ) "systemFreeArgs names argument(s) absent from common: ${pkgs.lib.concatStringsSep ", " absent}";
+        builtins.intersectAttrs (pkgs.lib.genAttrs systemFreeArgs (_: null)) common // { pkgs = p; };
+    in
+    pkgs.lib.genAttrs (pkgs.lib.unique (builtins.attrValues stampClasses.owners)) (
+      owner:
+      let
+        file = ./. + "/${owner}.nix";
+      in
+      import file (builtins.intersectAttrs (builtins.functionArgs (import file)) args)
+    );
+
+  # A runCommand that is only data, so a member's definition can be compared
+  # across systems. Restricting pkgs and the arguments cannot see a read that
+  # reaches the platform through runCommand (or a helper handed it), but here
+  # such a read returns this system's name, and the member differs. It poses as
+  # a derivation so a read guarded by `? outPath` or isDerivation is still
+  # reached; only using its outPath or drvPath (interpolation, toString)
+  # throws. A guard this fake fails (`? stdenv`, `? drvAttrs`, tryEval of the
+  # path) skips what it guards, so an assert behind one is not proven here.
+  fakeRunCommand =
+    sys: name: env: buildCommand:
+    let
+      noPath = throw "check ${name}: a system-independent check cannot use the path of its own stamp";
+    in
+    {
+      type = "derivation";
+      outPath = noPath;
+      drvPath = noPath;
+      inherit name env buildCommand;
+      system = sys;
+    };
+  fakePkgs = sys: {
+    inherit (pkgs) lib;
+    runCommand = fakeRunCommand sys;
+  };
+  fakeModules = pkgs.lib.genAttrs flakeSystems (sys: restrictedModules (fakePkgs sys));
+
+  # What fakeRunCommand records for a bare stamp, and the one place its shape
+  # is spelled out; systemFreeChecks builds the real member from it too.
+  bareStamp = n: {
+    name = n;
+    env = { };
+    buildCommand = "touch $out";
+  };
+
+  # The proof for one member: modAt gives the member's module output as `sys`
+  # would build it, forced once per system so the member's leading asserts run
+  # as each system sees them. It must be the bare stamp on all of them.
+  stampIsSystemFree =
+    n: modAt:
+    builtins.all (
+      sys:
+      pkgs.lib.assertMsg (
+        builtins.intersectAttrs (bareStamp n) (modAt sys).${n} == bareStamp n
+      ) "check ${n} is not the bare stamp on ${sys}, so it is not system-independent"
+    ) flakeSystems;
+
+  # Per member, not one guard over all of them: forcing hundreds of asserts in a
+  # single eval worker is the memory shape this split exists to remove. Once
+  # the proof holds the member is the literal stamp, so it is built directly
+  # rather than taken from a module instance.
+  systemFreeChecks = pkgs.lib.genAttrs systemIndependentCheckNames (
+    n:
+    assert stampIsSystemFree n (sys: fakeModules.${sys}.${stampClasses.owners.${n}});
+    pkgs.runCommand n (bareStamp n).env (bareStamp n).buildCommand
+  );
+
   portableSourceChecks =
-    if pkgs.stdenv.isLinux then sourceChecks else removeAttrs sourceChecks linuxOnlyCheckNames;
+    if pkgs.stdenv.isLinux then
+      sourceChecks // systemFreeChecks
+    else
+      removeAttrs (sourceChecks // systemFreeChecks) linuxOnlyCheckNames;
+
+  exposedSourceChecks =
+    if system == homeSystem then
+      portableSourceChecks
+    else
+      removeAttrs portableSourceChecks systemIndependentCheckNames;
 
   # CI's docs lane (issue #5155) builds only these modules' checks when a PR
   # touches nothing outside the docs allowlist in .github/scripts/ci-changes.sh.
@@ -294,6 +387,9 @@ let
     m: builtins.attrNames (import (./. + "/${m}.nix") common)
   ) docsCheckModules;
 
+  # Reads portableSourceChecks, not exposedSourceChecks: CI's docs lane builds
+  # checks-docs on aarch64-linux (ci.yml), and its adr-numbers and changelog
+  # checks are stamps.
   checksDocsSet = builtins.intersectAttrs (pkgs.lib.genAttrs docsCheckNames (_: null)) (
     removeAttrs portableSourceChecks imageOnlyCheckNames
   );
@@ -312,6 +408,7 @@ let
   # args), so it cannot be named in docsCheckModules itself.
   driverModule = name: text: {
     owner = "drivers";
+    args = [ ];
     key = "drivers/${name}";
     dir = driversRel;
     inherit text;
@@ -324,6 +421,7 @@ let
         map (f: {
           owner = pkgs.lib.removeSuffix ".nix" f;
           dir = checksRel;
+          args = argsOfModule (./. + "/${f}");
           text = builtins.readFile (./. + "/${f}");
         }) (nixFilesIn ./.)
         ++ map (
@@ -339,6 +437,124 @@ let
         == builtins.length driverFiles
     ) "scannedModules must hold one `drivers` record per file in nix/checks/drivers";
     mods;
+
+  # Text scan for system-independent stamps: a literal
+  # `runCommand "<name>" { } "touch $out"` is the same derivation on every
+  # system unless its module reads something per-system, and scanning text
+  # keeps a non-home system from forcing any check, whose leading assert is the
+  # eval cost this removes. A module qualifies only if it
+  #   - takes system-free arguments only, with no `@` that would reach the rest,
+  #   - uses `pkgs` for nothing but lib and runCommand, and
+  #   - names no platform (`system` must be a whole identifier, so
+  #     `filesystem` does not count).
+  # systemFreeChecks then proves the text scan by evaluating each member from a
+  # module imported with those arguments alone. Fixture and config readers stay
+  # on every system: only stamps that provably read no per-system input qualify.
+  systemFreeArgs = [
+    "pkgs"
+    "goCheckEnv"
+    "imageNixCores"
+    "imageNixMaxJobs"
+    "dotPath"
+    "dotDotPath"
+  ];
+  platformTokenRe = "isLinux|isDarwin|isAarch64|isx86|hostPlatform|buildPlatform|targetPlatform|currentSystem|[^A-Za-z0-9_'-]system[^A-Za-z0-9_'-]";
+  stampRe = ''runCommand[[:space:]]+"([^"]+)"[[:space:]]*[{][[:space:]]*[}][[:space:]]*"touch [$]out"'';
+  # Every `pkgs` use that is not lib or runCommand; the pieces those two
+  # leave are joined with a space so a use cannot hide behind one.
+  pkgsOkRe = "pkgs[.](lib|runCommand)[^A-Za-z0-9_'-]|[(]pkgs[)][[:space:]]+lib[[:space:]]*;";
+  pkgsUseRe = "[^A-Za-z0-9_'-]pkgs[^A-Za-z0-9_'-]";
+
+  matches = re: s: builtins.length (builtins.split re s) > 1;
+
+  # Whole-line comments dropped, so prose about a platform does not count. The
+  # newlines pad the ends so the boundary classes need no `^`/`$`.
+  codeOf =
+    m:
+    pkgs.lib.concatStrings (
+      builtins.filter builtins.isString (builtins.split "\n[[:space:]]*#[^\n]*" "\n${m.text}\n")
+    );
+  stampNames =
+    m: map builtins.head (builtins.filter builtins.isList (builtins.split stampRe (codeOf m)));
+  # Argument names of a module's function header; none for a non-function.
+  argsOfModule =
+    file:
+    let
+      fn = import file;
+    in
+    if builtins.isFunction fn then builtins.attrNames (builtins.functionArgs fn) else [ ];
+
+  # Why a module's stamps stay on every system, or null if they do not.
+  platformReason =
+    m:
+    let
+      code = codeOf m;
+      # Up to the first `:`, which ends the header of every checks module. The
+      # bound only keeps the split off a whole module. A default argument
+      # holding a `:` cuts the header short and can hide an `@`; the re-import
+      # in systemFreeChecks then fails loudly on any read through it, since it
+      # gets systemFreeArgs alone.
+      header = builtins.head (builtins.split ":" (builtins.substring 0 2000 code));
+      body = builtins.substring (builtins.stringLength header) (-1) code;
+      foreign = builtins.filter (a: !builtins.elem a systemFreeArgs) m.args;
+    in
+    if m.dir != checksRel then
+      "in nix/checks/drivers"
+    else if matches platformTokenRe code then
+      "reads a platform token"
+    else if m.args == [ ] then
+      "no set-pattern header"
+    else if foreign != [ ] then
+      "takes ${pkgs.lib.concatStringsSep ", " foreign}"
+    else if matches "@" header then
+      "args@ header"
+    else if
+      matches pkgsUseRe (
+        pkgs.lib.concatStringsSep " " (builtins.filter builtins.isString (builtins.split pkgsOkRe body))
+      )
+    then
+      "passes pkgs on"
+    else
+      null;
+
+  # Names are not yet filtered to real checks, so hand-made records can drive
+  # it. `owners` says which module each member came from. A name stamped in
+  # more than one module is kept: either module may be the one that wins the
+  # `//`.
+  classifyStamps =
+    mods:
+    let
+      inherit (pkgs.lib) groupBy mapAttrs partition;
+      stamped = pkgs.lib.concatMap (
+        m:
+        let
+          reason = platformReason m;
+        in
+        map (name: { inherit name reason m; }) (pkgs.lib.unique (stampNames m))
+      ) mods;
+      verdict =
+        name: es:
+        if builtins.length es > 1 then
+          "stamped in more than one module"
+        else if builtins.elem name linuxOnlyCheckNames then
+          "linux-only"
+        else
+          (builtins.head es).reason;
+      verdicts = mapAttrs verdict (groupBy (e: e.name) stamped);
+      split = partition (n: verdicts.${n} == null) (builtins.attrNames verdicts);
+    in
+    {
+      members = split.right;
+      platformDependent = removeAttrs verdicts split.right;
+      owners = pkgs.lib.genAttrs split.right (
+        n: (builtins.head (builtins.filter (e: e.name == n) stamped)).m.owner
+      );
+    };
+
+  stampClasses = classifyStamps scannedModules;
+  systemIndependentCheckNames = builtins.filter (
+    n: builtins.hasAttr n sourceChecks
+  ) stampClasses.members;
 
   # A `../` per component of `dir` reaches the repo root from a module in it,
   # as a regex fragment.
@@ -838,6 +1054,219 @@ let
     ) "linuxOnlyCheckNames names a check absent from sourceChecks: ${concatStringsSep ", " stale}";
     pkgs.runCommand "linux-only-check-names-exist" { } "touch $out";
 
+  # Guard for the system-independent split (see classifyStamps): the stamps are
+  # exposed on the home system only, and checks-docs keeps them everywhere, so
+  # each system's CI leg runs this against its own `checks`.
+  system-independent-checks-on-one-system =
+    let
+      inherit (pkgs.lib) assertMsg concatStringsSep filter;
+      names = systemIndependentCheckNames;
+      home = system == homeSystem;
+      missing = filter (n: !(builtins.hasAttr n exposedChecks)) names;
+      leaked = filter (n: builtins.hasAttr n exposedChecks || builtins.hasAttr n checksInboxSet) names;
+      docsDropped = filter (
+        n: builtins.elem n docsCheckNames && !(builtins.hasAttr n checksDocsSet)
+      ) names;
+    in
+    # A broken scan must not pass by classifying nothing.
+    assert assertMsg (
+      names != [ ]
+    ) "no system-independent check classified: the stamp scan found nothing";
+    assert assertMsg (!home || missing == [ ])
+      "system-independent checks missing from checks on ${homeSystem}: ${concatStringsSep ", " missing}";
+    assert assertMsg (home || leaked == [ ])
+      "system-independent checks must be absent from checks and checks-inbox on ${system}: ${concatStringsSep ", " leaked}";
+    assert assertMsg (docsDropped == [ ])
+      "checks-docs must keep system-independent checks on every system: ${concatStringsSep ", " docsDropped}";
+    pkgs.runCommand "system-independent-checks-on-one-system" { } "touch $out";
+
+  # Guard for the classifier itself: a system-independent check's module takes
+  # only system-free arguments and uses `pkgs` for nothing but lib and
+  # runCommand, so its stamps cannot differ between systems. The proof that
+  # backs it is systemFreeChecks, which evaluates each member from a restricted
+  # import that fails on any per-system read; these controls pin the text rules
+  # that choose the members.
+  system-independent-checks-read-no-platform =
+    let
+      inherit (pkgs.lib) assertMsg;
+      classes =
+        mods:
+        classifyStamps (
+          map (
+            m:
+            {
+              owner = "ctl";
+              dir = checksRel;
+              args = [ "pkgs" ];
+            }
+            // m
+          ) mods
+        );
+      classify = text: (classes [ { inherit text; } ]).members;
+      reason = m: (classes [ m ]).platformDependent.ctl or null;
+      stamp = ''pkgs.runCommand "ctl" { } "touch $out"'';
+      under = header: "${header}: ${stamp}";
+      free = under "{ pkgs, ... }";
+      linuxOnly = builtins.head linuxOnlyCheckNames;
+    in
+    # Regression anchors: both read per-system inputs
+    # (config.packages, fixtures, checksAt) yet name no platform.
+    assert assertMsg (
+      !(builtins.elem "image-compression" systemIndependentCheckNames)
+    ) "regression: image-compression reads config.packages and fixtures, so it is per-system";
+    assert assertMsg (
+      !(builtins.elem "docs-edit-isolation" systemIndependentCheckNames)
+    ) "regression: docs-edit-isolation reads checksAt and baselineChecks, so it is per-system";
+    assert assertMsg (builtins.elem homeSystem flakeSystems)
+      "control: homeSystem must be one of the flake's systems";
+    # The cross-system proof itself: a lambda reading the platform off the
+    # runCommand it is handed, past the token scan, must fail on some system.
+    assert assertMsg
+      (
+        let
+          proves =
+            body:
+            let
+              r = builtins.tryEval (
+                stampIsSystemFree "ctl" (sys: ({ pkgs, ... }: { ctl = body pkgs; }) { pkgs = fakePkgs sys; })
+              );
+            in
+            r.success && r.value;
+          readsPlatform =
+            test: pkgs:
+            assert test (builtins.getAttr ("sys" + "tem") (pkgs.runCommand "z" { } ""));
+            pkgs.runCommand "ctl" { } "touch $out";
+          # The read hides behind a check that a bare attrset would fail, so
+          # only a fake that looks like a derivation reaches it.
+          guardedRead =
+            guard: pkgs:
+            assert
+              let
+                d = pkgs.runCommand "z" { } "";
+              in
+              guard d -> builtins.getAttr ("sys" + "tem") d == homeSystem;
+            pkgs.runCommand "ctl" { } "touch $out";
+        in
+        proves (pkgs: pkgs.runCommand "ctl" { } "touch $out")
+        && !proves (guardedRead (d: d ? outPath))
+        && !proves (guardedRead pkgs.lib.isDerivation)
+        && !proves (readsPlatform (s: s != "aarch64-linux"))
+        && !proves (readsPlatform (s: s == homeSystem))
+        && !proves (readsPlatform (s: s == "aarch64-linux"))
+        && !proves (pkgs: pkgs.runCommand "ctl" { buildInputs = [ ]; } "touch $out")
+      )
+      "control: the cross-system proof must pass a plain stamp and fail one that reads its runCommand's system";
+    assert assertMsg (
+      classify free == [ "ctl" ]
+    ) "control: a literal stamp in a system-free module must be classified";
+    assert assertMsg (
+      classify (under "{ pkgs, ... }" + "\n") == [ "ctl" ]
+      &&
+        classify ''
+          { pkgs, ... }:
+          pkgs.runCommand
+            "ctl"
+            { }
+            "touch $out"
+        '' == [ "ctl" ]
+    ) "control: a stamp split across lines must be classified";
+    assert assertMsg (
+      classify "${free} pkgs.stdenv.isLinux" == [ ]
+      && reason { text = "${free} pkgs.stdenv.isLinux"; } == "reads a platform token"
+    ) "negative control: a module naming isLinux must not be classified";
+    assert assertMsg (
+      classify "${free} inherit system;" == [ ]
+    ) "negative control: a module naming `system` as an identifier must not be classified";
+    assert assertMsg (
+      classify "${free} \"\${system}\"" == [ ]
+    ) "negative control: a module interpolating `system` must not be classified";
+    assert assertMsg (
+      classify "${free} filesystem systems" == [ "ctl" ]
+    ) "control: `filesystem` and `systems` are not the identifier `system`";
+    assert assertMsg (
+      classify "${free}\n  # runs on any system, isLinux or not\n" == [ "ctl" ]
+    ) "control: a platform word in a whole-line comment must not count";
+    assert assertMsg (
+      classify ''{ pkgs, ... }: pkgs.runCommand "ctl" { buildInputs = [ pkgs.jq ]; } "touch $out"'' == [ ]
+    ) "negative control: a stamp carrying inputs must not be classified";
+    assert assertMsg (
+      reason {
+        text = free;
+        args = [
+          "pkgs"
+          "fixtures"
+        ];
+      } == "takes fixtures"
+    ) "negative control: an argument outside the system-free allowlist must not be classified";
+    assert assertMsg (
+      reason {
+        text = free;
+        args = [ ];
+      } != null
+    ) "negative control: a module without a set-pattern header must not be classified";
+    assert assertMsg (
+      reason { text = under "args@{ pkgs, ... }"; } == "args@ header"
+      && reason { text = under "{ pkgs, ... }@args"; } == "args@ header"
+    ) "negative control: an `@` header reaches every argument and must not be classified";
+    assert assertMsg (
+      reason { text = "${free} inherit pkgs;"; } == "passes pkgs on"
+      && reason { text = "${free} pkgs.jq"; } == "passes pkgs on"
+      && reason { text = "${free} f { inherit pkgs; }"; } == "passes pkgs on"
+    ) "negative control: a body using pkgs for more than lib and runCommand must not be classified";
+    assert assertMsg (
+      classify "${free} inherit (pkgs) lib;" == [ "ctl" ]
+      && classify "${free} pkgs.lib.concatStrings" == [ "ctl" ]
+    ) "control: `inherit (pkgs) lib;` and `pkgs.lib.x` read nothing per-system";
+    assert assertMsg (
+      reason {
+        text = free;
+        dir = driversRel;
+      } == "in nix/checks/drivers"
+    ) "negative control: a drivers check file is imported with extra args and must not be classified";
+    assert assertMsg (
+      (classes [
+        {
+          text = under "{ pkgs, ... }" + "\n";
+          owner = "a";
+        }
+      ]).members == [ "ctl" ]
+      &&
+        (classes [
+          { text = free; }
+          {
+            text = free;
+            owner = "b";
+          }
+        ]).platformDependent.ctl == "stamped in more than one module"
+    ) "negative control: a name stamped in two modules must not be classified";
+    assert assertMsg (
+      (classifyStamps [
+        {
+          owner = "a";
+          dir = checksRel;
+          args = [ "pkgs" ];
+          text = under "{ pkgs, ... }";
+        }
+        {
+          owner = "b";
+          dir = checksRel;
+          args = [ "pkgs" ];
+          text = "${free} pkgs.stdenv.isLinux";
+        }
+      ]).members == [ ]
+    ) "negative control: a name also stamped in a platform-reading module must not be classified";
+    assert assertMsg (
+      (classifyStamps [
+        {
+          owner = "a";
+          dir = checksRel;
+          args = [ "pkgs" ];
+          text = ''{ pkgs, ... }: pkgs.runCommand "${linuxOnly}" { } "touch $out"'';
+        }
+      ]).platformDependent.${linuxOnly} == "linux-only"
+    ) "negative control: a name in linuxOnlyCheckNames must not be classified";
+    pkgs.runCommand "system-independent-checks-read-no-platform" { } "touch $out";
+
   # Regression guard (issues #581, #5849): each excluded name must name a check
   # that exists, or a renamed entry silently does nothing, and none of them may
   # leak into checksInboxSet, or the exclusion itself has regressed.
@@ -886,23 +1315,39 @@ let
     names = evalHeavyCheckNames;
     kind = "eval-heavy";
   };
-in
-{
-  checks =
-    portableSourceChecks
+
+  # Bound here so the one-system guard can look at the set it is exposed in.
+  exposedChecks =
+    exposedSourceChecks
     // imageChecks
     // {
       inherit
         checks-inbox-excludes-image-checks
         checks-inbox-excludes-eval-heavy-checks
         linux-only-check-names-exist
+        system-independent-checks-on-one-system
+        system-independent-checks-read-no-platform
         checks-docs-covers-docs-readers
         ci-comment-readers-cover-checks
         ci-connector-contract-covers-reads
         ;
     };
+in
+{
+  checks = exposedChecks;
 
   inherit checks-inbox checks-inbox-set;
+
+  # Both sides of the stamp split, for a reader to list (see classifyStamps):
+  # only the home system exposes the first, and the second names why each
+  # literal stamp kept on every system did. No check is forced.
+  checkSystemSplit = {
+    home = homeSystem;
+    systemIndependent = systemIndependentCheckNames;
+    platformDependent = pkgs.lib.filterAttrs (
+      n: _: builtins.hasAttr n sourceChecks
+    ) stampClasses.platformDependent;
+  };
 
   # CI's docs-only lane (issue #5155): the checks whose modules read docs
   # files, plus the guards that keep that membership and the comment-only

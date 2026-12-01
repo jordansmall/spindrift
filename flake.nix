@@ -53,6 +53,14 @@
       # `nix flake check`. Overriding `inputs.nixpkgs` for mkFlake extends the
       # sharing to lib/flakeModule.nix, which falls back to `inputs.nixpkgs`.
       nixpkgsShared = (import ./lib/nixpkgs-shared.nix).withSharedInstances nixpkgs;
+
+      # One list for mkFlake and for the checkset, which proves its
+      # system-independent checks against every system named here.
+      flakeSystems = [
+        "aarch64-darwin"
+        "aarch64-linux"
+        "x86_64-linux"
+      ];
     in
     flake-parts.lib.mkFlake
       {
@@ -61,11 +69,7 @@
         };
       }
       {
-        systems = [
-          "aarch64-darwin"
-          "aarch64-linux"
-          "x86_64-linux"
-        ];
+        systems = flakeSystems;
 
         # Dogfood the declarative options: our own packages and apps come from
         # the flake-parts shim, not a direct mkHarness call.
@@ -167,7 +171,7 @@
                   ;
                 baselineChecks = checksResult.checks;
                 rootFlakeModule = inputs.self.flakeModules.default;
-                inherit githubConnectorData forgejoConnectorData;
+                inherit githubConnectorData forgejoConnectorData flakeSystems;
                 fixtures = fixturesAt root;
                 nixpkgs = nixpkgsShared;
               };
@@ -233,6 +237,10 @@
             # The inbox checks as an attrset (issue #5862), outside `packages`
             # because `nix flake check` requires derivations there.
             legacyPackages.checks-inbox-set = checksResult.checks-inbox-set;
+
+            # Which literal stamps only the home system exposes, and why the
+            # rest stay on every system.
+            legacyPackages.checkSystemSplit = checksResult.checkSystemSplit;
 
             packages = {
               # Scoped in-box gate (issue #581): the source-level checks only,
