@@ -10975,12 +10975,12 @@ every-interface TCP — is a separate, cached decision; see [Registry transport
 probe cache](#registry-transport-probe-cache).
 
 The routes file it writes is references-only, matching every other
-Registry route input (see the **Credential reference** glossary entry in
-[`CONTEXT.md`](../CONTEXT.md)): each route's `credential` table names a
-store path (plus, for `cargo-credentials`, the registry name, or for
-`gradle-properties`, the property key) rather than the credential value
-itself. A written route otherwise carries only `match-host` and
-`auth-scheme`, plus `allow` when a matched Host profile names sibling
+Registry route input (see
+[ADR 0045](adr/0045-registry-routes-declared-table-protocol-aware-mirror.md)):
+each route's `credential` table names a store path (plus, for
+`cargo-credentials`, the registry name, or for `gradle-properties`, the
+property key) rather than the credential value itself. A written route
+otherwise carries only `match-host` and `auth-scheme`, plus `allow` when a matched Host profile names sibling
 paths — the base URLs and cargo registry names discovery scanned out of
 the repo's config drive the auth-scheme probe and the credential match,
 not the file's contents, so no base URL ever lands in it, and the only
