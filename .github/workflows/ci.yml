@@ -323,8 +323,9 @@ jobs:
       # optionalAttrs-gated to Linux in nix/checks/default.nix), so this runs
       # the source-level checks — go test/vet/fmt, shellcheck, the bats suite
       # (driven through fakes, no real image), schema/equivalence/prompt eval —
-      # natively. The launcher commands and skillsDir build from hostPkgs
-      # (lib/mkHarness.nix), so no Linux builder is required.
+      # natively; system-independent stamps run on x86_64-linux only. The
+      # launcher commands and skillsDir build from hostPkgs (lib/mkHarness.nix),
+      # so no Linux builder is required.
       - name: nix flake check
         run: nix flake check --print-build-logs
 
