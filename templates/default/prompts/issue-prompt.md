@@ -109,7 +109,7 @@ earlier gate's terminal stop until its `SPINDRIFT_OUTCOME` line has been
 printed; a pass told to stop right after COMMIT prints none unless it hit
 IF BLOCKED.
 
-${CHECK_HYGIENE_STEP}${NIX_CHECKS_STEP}${PRINCIPLE_FIX_ROOT_CAUSES_STEP}${AUTO_FORMAT_STEP}${AUTO_LINT_STEP}# COMMIT
+${CHECK_HYGIENE_STEP}${CHECK_HYGIENE_UNBAKED_STEP}${NIX_CHECKS_STEP}${PRINCIPLE_FIX_ROOT_CAUSES_STEP}${AUTO_FORMAT_STEP}${AUTO_LINT_STEP}# COMMIT
 
 ${COMMIT_BAKED_STEP}${COMMIT_UNBAKED_STEP}Prefer several small focused commits over one big one — commit each logical
 unit (domain change, then wiring, then tests) so each stands alone.

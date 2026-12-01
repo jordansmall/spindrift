@@ -1,3 +1,4 @@
+check-hygiene-unbaked.md
 code-review-unbaked.md
 commit-push-outbox.md
 commit-rework-orchestrator.md

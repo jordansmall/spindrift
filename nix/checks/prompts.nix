@@ -865,6 +865,63 @@ in
     touch $out
   '';
 
+  # Issue #7699: a check that fails intermittently or on time is diagnosed
+  # under CPU contention on one core, never with parallel copies (those can
+  # exhaust the Box's pids/memory), and fixed by removing work or waiting on
+  # the real event before any bound is widened. Retries are never the fix.
+  check-hygiene-skill-timing-failure = pkgs.runCommand "check-hygiene-skill-timing-failure" { } ''
+    grep -qF 'pinned to one core' ${checkHygieneSkill}
+    grep -qF 'Never run parallel copies' ${checkHygieneSkill}
+    grep -qF "trap 'exit 1' INT TERM HUP" ${checkHygieneSkill}
+    grep -qF 'three questions' ${checkHygieneSkill}
+    grep -qF 'What work runs under the bound that fired' ${checkHygieneSkill}
+    grep -qF 'Which layer enforces that bound' ${checkHygieneSkill}
+    grep -qF "Is the test's claim about time at all" ${checkHygieneSkill}
+    grep -qF 'Remove the work' ${checkHygieneSkill}
+    grep -qF 'wait on the actual event' ${checkHygieneSkill}
+    grep -qF 'Move the bound to the layer that fires' ${checkHygieneSkill}
+    grep -qF 'Look for twins' ${checkHygieneSkill}
+    grep -qF 'Never add retries' ${checkHygieneSkill}
+    touch $out
+  '';
+
+  # Issue #7699: the recipe must pass the Box's own background-Bash hook. Its
+  # `&` is only allowed because the body sits in a quoted-delimiter heredoc
+  # the hook masks, so a bare `&` leaking outside the heredoc would be denied.
+  check-hygiene-skill-timing-recipe-passes-hook =
+    pkgs.runCommand "check-hygiene-skill-timing-recipe-passes-hook"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.jq
+          pkgs.shellcheck
+        ];
+      }
+      ''
+        # Only the fenced block that opens the REPRO heredoc: the skill has
+        # other sh blocks that are not the recipe.
+        awk '/^```sh$/{f=1; b=""; next} /^```$/{if (f && b ~ /<<.REPRO.\n/) printf "%s", b; f=0} f{b = b $0 "\n"}' ${checkHygieneSkill} > block.sh
+        [ -s block.sh ]
+        [ "$(grep -c "^REPRO$" block.sh)" = 1 ]
+        # The nix-shell fallback the skill tells a Box without taskset to use.
+        sed "1s|^sh <<|nix shell nixpkgs#util-linux -c sh <<|" block.sh > wrapped.sh
+        grep -q '^nix shell nixpkgs#util-linux -c sh <<' wrapped.sh
+        for f in block.sh wrapped.sh; do
+          jq -n --rawfile c "$f" '{tool_name:"Bash",tool_input:{command:$c}}' > call.json
+          bash ${../../agent/reject-background-bash.sh} < call.json > verdict.json
+          if jq -e '.hookSpecificOutput.permissionDecision == "deny"' verdict.json >/dev/null; then
+            echo "the timing recipe ($f) is denied by reject-background-bash.sh:" >&2
+            cat verdict.json >&2
+            exit 1
+          fi
+        done
+        # Body between the heredoc markers, with the placeholder made runnable.
+        sed '1d;/^REPRO$/d' block.sh | sed 's/<one test command>/true/' > body.sh
+        [ -s body.sh ]
+        shellcheck -s sh body.sh
+        touch $out
+      '';
+
   # The scoped-check-target steering moved into the dogfood-only nix-checks
   # skill (issue #3223), so it is pinned there now, not on the CHECK slice.
   mkharness-prompt-check-scoped-target = pkgs.runCommand "mkharness-prompt-check-scoped-target" { } ''

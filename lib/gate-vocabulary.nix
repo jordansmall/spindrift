@@ -54,6 +54,7 @@ let
   literal = {
     TDD_UNBAKED = "the tdd skill is not baked, so the inline red/green/refactor fallback renders";
     COMMIT_UNBAKED = "the commit skill is not baked, so the inline Conventional Commits rules render";
+    CHECK_HYGIENE_UNBAKED = "the check-hygiene skill is not baked, so the inline timing-failure guidance renders";
     CODE_REVIEW_UNBAKED = "the code-review skill is not baked, so the hunt runs solo";
 
     FILER_ENABLED = "the Filer is on the roster";

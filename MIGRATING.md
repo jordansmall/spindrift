@@ -1,5 +1,25 @@
 # Migration Guide
 
+## CHECK renders the timing-failure guidance inline when `/check-hygiene` is not baked (issue #7699)
+
+`issue-prompt.md`'s CHECK section now carries `${CHECK_HYGIENE_UNBAKED_STEP}`
+right after `${CHECK_HYGIENE_STEP}`. When the `check-hygiene` skill is baked
+the new variable renders empty; when it is not (an operator's skills-mount
+override shadows it, or it is human-only), it renders
+`fragments/check-hygiene-unbaked.md`, the skill's guidance for a check that
+fails intermittently or on time. The fix pass's FIX step points at that
+guidance too.
+
+No action is needed unless you override the prompt directory. A
+`SPINDRIFT_PROMPT_DIR` (or `perSystem.spindrift.agents.promptDir`) override
+that ships its own `issue-prompt.md` keeps working but silently loses the
+inline fallback when the skill is unbaked: no error, just a CHECK section
+with no timing-failure guidance. Restore it by adding
+`${CHECK_HYGIENE_UNBAKED_STEP}` immediately after `${CHECK_HYGIENE_STEP}` in
+your CHECK section; diff `templates/default/prompts/issue-prompt.md` against
+your copy for the exact placement. Adding it is safe in either bakedness
+state.
+
 ## A third-party backend Connector declares its axes and display name (issue #7647)
 
 **A third-party Connector's backend row must now set `axes` and

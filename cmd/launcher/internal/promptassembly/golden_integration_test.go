@@ -366,6 +366,16 @@ func goldenCells() []goldenCell {
 			c.provisionAgents(roster)
 			c.dropSkill("commit")
 		}},
+		// The fix pass renders the same CHECK slice, so both passes show the
+		// inline timing-failure guidance (issue #7699).
+		{name: "check-hygiene-skill-absent", mode: modeInitial, setup: func(c *cellInputs) {
+			c.provisionAgents(roster)
+			c.dropSkill("check-hygiene")
+		}},
+		{name: "check-hygiene-skill-absent-fix-pass", mode: modeResume, setup: func(c *cellInputs) {
+			c.export("FIX_PASS", "1")
+			c.dropSkill("check-hygiene")
+		}},
 		{name: "code-review-skill-absent", mode: modeInitial, setup: func(c *cellInputs) {
 			c.provisionAgents(roster)
 			// The gate renders into .agents.json's reviewer.prompt, not the prompt.
