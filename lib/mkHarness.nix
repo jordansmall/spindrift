@@ -26,8 +26,8 @@
   reviewAxisPrompt ? builtins.readFile ../templates/default/prompts/review-axis-prompt.md,
   # Provisioned only when filerModel is non-empty (see agentsJsonTemplate).
   filerPrompt ? builtins.readFile ../templates/default/prompts/filer-prompt.md,
-  # Provisioned by default (issue #2054: workerModel defaults to
-  # claude-sonnet-5); empty only when workerModel is set to "".
+  # Provisioned by default (issue #2054: the workerModel schema default is
+  # non-empty); empty only when workerModel is set to "".
   workerPrompt ? builtins.readFile ../templates/default/prompts/worker-prompt.md,
   # The N-agent roster (issue #264, lib/roster.nix), rendered by the selected
   # Driver into --agents JSON (claude) or on-disk agents/*.md (opencode).

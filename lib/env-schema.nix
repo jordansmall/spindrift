@@ -204,7 +204,7 @@ withRowKnobs {
   model = {
     env = "MODEL";
     group = "agents";
-    default = "claude-sonnet-5";
+    default = "claude-sonnet-5-5";
     doc = "main/coordinator Claude model for the agent (zero-rebuild runtime switch); worker-tier defaults are unaffected";
     flakeOption = true;
     hostConfig = true;
@@ -227,7 +227,7 @@ withRowKnobs {
   reviewModel = {
     env = "REVIEW_MODEL";
     group = "agents";
-    default = "claude-opus-5";
+    default = "claude-opus-5-5";
     doc = "reviewer subagent model tier; empty omits the reviewer entry from --agents; the flag itself is omitted only when no subagent model is set. Its --agents roster entry, which only the butler keeps (see below), is image-time only: ${imageTimeRosterClause "reviewer entry"}. DEPRECATED as an image-time knob: superseded by the byName/roster options (agents.drivers.<name>.models.byName for a one-agent override, agents.drivers.<name>.models.roster for the full list; see docs/reference.md); the dispatch-time override below is not deprecated. The code-owned review pass, not an inline reviewer subagent, consumes the roster reviewer entry: it binds its model from this value (captured before the entry is removed from the roster, falling back to the coordinator model when unset); only a kind with its own reviewer prompt (the butler) keeps the entry as an inline reviewer subagent. An explicit dispatch-time --review-model ... sets the review pass's model, overriding even that baked extraction, on an already-built image, no rebuild needed (issue #3171) -- precedence is dispatch-time flag > baked roster reviewer entry > coordinator-model fallback; unset or empty at dispatch leaves the baked chain unchanged. Under a Driver that reads effort from a model suffix (pi) a dispatch-time value ending in a :<level> suffix also sets the review pass's effort to that level unless REVIEW_EFFORT is set.";
     flakeOption = true;
     nixSubPath = "models.review";
@@ -260,7 +260,7 @@ withRowKnobs {
   workerModel = {
     env = "WORKER_MODEL";
     group = "agents";
-    default = "claude-sonnet-5";
+    default = "claude-sonnet-5-5";
     doc = "implement-capable worker subagent model tier; empty omits the worker entry from --agents. When set, the implementor runs IMPLEMENT as a coordinator and delegates one slice at a time to this subagent (fragments/coordinator.md). ${imageTimeModelClause "worker"} DEPRECATED: superseded by the byName/roster options (agents.drivers.<name>.models.byName for a one-agent override, agents.drivers.<name>.models.roster for the full list; see docs/reference.md); these per-agent knobs still work but will be removed.";
     flakeOption = true;
     nixSubPath = "models.worker";

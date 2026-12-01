@@ -2649,7 +2649,7 @@ in
       touch $out
     '';
 
-  # Issue #5331: the inherited schema default (workerModel claude-sonnet-5) is
+  # Issue #5331: the inherited schema default for workerModel is
   # not Provider-namespaced, so a default-roster opencode Harness provisions no
   # worker.
   mkharness-worker-provisioned-false-for-opencode-inherited-default =

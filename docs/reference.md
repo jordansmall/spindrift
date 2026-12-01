@@ -462,9 +462,9 @@ dispatch.maxParallel   = 3;
 dispatch.maxJobs       = 0;
 # END GENERATED SETTINGS EXAMPLE CONFIG
 # BEGIN GENERATED SETTINGS EXAMPLE MODELS -- nix run .#regen -- DO NOT EDIT
-agents.drivers.claude.models.default = "claude-sonnet-5";
+agents.drivers.claude.models.default = "claude-sonnet-5-5";
 agents.drivers.claude.models.scout   = "claude-haiku-5-5";
-agents.drivers.claude.models.review  = "claude-opus-5";
+agents.drivers.claude.models.review  = "claude-opus-5-5";
 agents.drivers.claude.models.filer   = "";
 # END GENERATED SETTINGS EXAMPLE MODELS
 git.user.name  = "bot";
@@ -1094,11 +1094,11 @@ pass-through described earlier in this section.
 <!-- BEGIN GENERATED DEFAULT MODELS -- nix run .#regen -- DO NOT EDIT -->
 | Agent | Default model |
 | --- | --- |
-| `MODEL` (coordinator) | `claude-sonnet-5` |
+| `MODEL` (coordinator) | `claude-sonnet-5-5` |
 | `scout` | `claude-haiku-5-5` |
-| `reviewer` | `claude-opus-5` |
+| `reviewer` | `claude-opus-5-5` |
 | `filer` | *(empty; dogfood pins `claude-haiku-5-5`)* |
-| `worker` | `claude-sonnet-5` |
+| `worker` | `claude-sonnet-5-5` |
 <!-- END GENERATED DEFAULT MODELS -->
 
 #### Several Drivers side by side

@@ -25,10 +25,10 @@ import (
 	"spindrift.dev/launcher/internal/secretcmd"
 )
 
-// MODEL must stay sonnet-5 and not regress to opus-4-8 or an older release
-// (issue #2240). SCOUT_MODEL, REVIEW_MODEL, FILER_MODEL and WORKER_MODEL are
-// generated into the fixture (defaultmodels_gen_test.go) and must be asserted
-// too (issue #2514).
+// MODEL must match the fixture's schema default and not regress to opus-4-8
+// or an older release (issue #2240). SCOUT_MODEL, REVIEW_MODEL, FILER_MODEL and
+// WORKER_MODEL are generated into the fixture (defaultmodels_gen_test.go) and
+// must be asserted too (issue #2514).
 func TestSchemaFlags_DefaultModelsMatchFixture(t *testing.T) {
 	for env, want := range expectedDefaultModels {
 		t.Run(env, func(t *testing.T) {

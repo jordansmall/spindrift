@@ -31,8 +31,9 @@ no per-Driver default table.**
 
 **Coordinator.** Not a roster entry — `MODEL`/`EFFORT` are runtime knobs, not
 a `rosterDefaults` row, and issue #2240 pins the default model to
-`claude-sonnet-5` specifically so a new Consumer's first run is not on a
-weaker tier by omission. It owns turn assembly and every loop-control
+`claude-sonnet-5` (issue #7750, 2026-12-01: now `claude-sonnet-5-5`, same tier)
+specifically so a new Consumer's first run is not on a weaker tier by
+omission. It owns turn assembly and every loop-control
 decision (advance, retry, stop) against the `Handoff` document (ADR 0046) and
 the run-state artifact across N passes — sustained instruction-following
 against a long, structured contract, plus reliable follow-through on
