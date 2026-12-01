@@ -9,6 +9,8 @@
 #
 # usage: ci-partition-checks.sh SYSTEM image|main [FLAKE_REF]    (default ".")
 # env: CI_PARTITION_WORKERS sets the nix-eval-jobs worker count (default 2).
+#      CI_PARTITION_EXPECT_IMAGE names a file of installables (ci-image-set.sh's
+#      output); any difference from the closure's image set exits non-zero.
 set -euo pipefail
 
 usage() {
@@ -55,9 +57,29 @@ if [ -s "$tmp/layers" ]; then
   nix-store --query --referrers-closure "${layers[@]}" >"$tmp/dependents"
 fi
 
-jq -r '[.attr, .drvPath] | @tsv' "$tmp/jobs" |
-  prefix="$flake#checks.$system." awk -F'\t' -v set="$set_name" -v deps="$tmp/dependents" '
-    BEGIN { while ((getline d < deps) > 0) dep[d] }
-    (($2 in dep) ? "image" : "main") == set { print ENVIRON["prefix"] $1 }
-  ' |
-  sort
+partition() {
+  jq -r '[.attr, .drvPath] | @tsv' "$tmp/jobs" |
+    prefix="$flake#checks.$system." awk -F'\t' -v set="$1" -v deps="$tmp/dependents" '
+      BEGIN { while ((getline d < deps) > 0) dep[d] }
+      (($2 in dep) ? "image" : "main") == set { print ENVIRON["prefix"] $1 }
+    ' |
+    sort
+}
+
+if [ -n "${CI_PARTITION_EXPECT_IMAGE:-}" ]; then
+  partition image >"$tmp/image"
+  sort "$CI_PARTITION_EXPECT_IMAGE" >"$tmp/expect"
+  comm -23 "$tmp/image" "$tmp/expect" | sed 's/^/ci-partition-checks: in the image set but not the group: /' >"$tmp/drift"
+  comm -13 "$tmp/image" "$tmp/expect" | sed 's/^/ci-partition-checks: in the group but not the image set: /' >>"$tmp/drift"
+  if [ -s "$tmp/drift" ]; then
+    cat "$tmp/drift" >&2
+    echo "ci-partition-checks: the expected image group ($CI_PARTITION_EXPECT_IMAGE) differs from the closure image set" >&2
+    exit 1
+  fi
+fi
+
+if [ "$set_name" = image ] && [ -f "$tmp/image" ]; then
+  cat "$tmp/image"
+else
+  partition "$set_name"
+fi
