@@ -374,6 +374,89 @@ rec {
     else
       "mkHarness: backendRows.${name} is not the first-party ${name} Connector; a first-party backend name always means the first-party Connector (ADR 0073), so a third-party Connector must take another name";
 
+  # Every reason a mkHarness backend row cannot stand, in the order mkHarness
+  # reports them (it throws the head). `firstPartyNames` are the batteries'
+  # rows; `backends` is the core backend registry (lib/backends/default.nix),
+  # which `isCodeForgeRow` and the built-in-name check both read; the rest is
+  # `backendCredentialError`'s.
+  backendRowProblems =
+    {
+      name,
+      row,
+      firstParty,
+      coreEnvs,
+      otherEnvs,
+      firstPartyNames,
+      backends,
+    }:
+    let
+      coreBackendNames = map (b: b.name) (builtins.filter (b: b.core or false) backends);
+      fail = why: "mkHarness: backendRows.${name} ${why}";
+      scheme = row.credentialScheme or "bearer";
+      nonEmptyStr = v: builtins.isString v && v != "";
+      problem = cond: msg: if cond then [ msg ] else [ ];
+      orNull = err: if err == null then [ ] else [ err ];
+    in
+    problem (builtins.elem name coreBackendNames) (
+      fail "is a built-in backend and cannot be replaced by a Connector row"
+    )
+    ++ problem (!(builtins.isFunction (row.module or null))) (
+      fail "must carry `module`, a function of pkgs returning the Connector's wasm path"
+    )
+    ++ orNull (firstPartyNameError {
+      inherit name firstParty firstPartyNames;
+    })
+    ++ orNull (backendCredentialError {
+      inherit
+        name
+        firstParty
+        row
+        coreEnvs
+        otherEnvs
+        ;
+    })
+    ++ orNull (backendFactsError {
+      inherit name firstParty row;
+    })
+    ++ problem (
+      !(builtins.elem scheme [
+        "bearer"
+        "basic"
+      ])
+    ) (fail "`credentialScheme` must be \"bearer\" or \"basic\"")
+    ++ problem (scheme == "basic" && !nonEmptyStr (row.identityEnv or null)) (
+      fail "with the basic `credentialScheme` must carry a non-empty string `identityEnv`"
+    )
+    ++ problem (scheme == "bearer" && row ? identityEnv) (
+      fail "`identityEnv` applies only to the basic `credentialScheme`"
+    )
+    ++ problem (row ? baseEnv && !nonEmptyStr row.baseEnv) (fail "`baseEnv` must be a non-empty string")
+    ++ problem (
+      !(row ? baseEnv)
+      &&
+        builtins.any
+          (t: builtins.isList t && builtins.any (r: builtins.isAttrs r && (r.host or null) == "{base}") t)
+          [
+            (row.routes or null)
+            (row.acceptedRoutes or null)
+          ]
+    ) (fail "has a route host of {base} but no `baseEnv` naming the site's base URL")
+    ++ problem (row ? credentialKnob && !nonEmptyStr row.credentialKnob) (
+      fail "`credentialKnob` must be a non-empty string"
+    )
+    ++ problem (row ? gitRemote && row ? gitRemoteEnv) (
+      fail "sets both `gitRemote` and `gitRemoteEnv`; declare one"
+    )
+    ++ problem (row ? gitRemote && !isGitOrigin row.gitRemote) (
+      fail "`gitRemote` must be a bare https origin (`https://host[:port]`, no path)"
+    )
+    ++ problem (row ? gitRemoteEnv && !nonEmptyStr row.gitRemoteEnv) (
+      fail "`gitRemoteEnv` must be a non-empty string"
+    )
+    ++ problem (
+      !(row ? gitRemote || row ? gitRemoteEnv) && isCodeForgeRow backends name (row.axes or null)
+    ) (codeForgeRowRemoteMissing name);
+
   # Why a derived credential variable is refused because another Connector's
   # knob carries it (the host would attach that value to the row's routes), or
   # null.
