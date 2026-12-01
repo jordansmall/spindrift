@@ -369,17 +369,25 @@ func TestRunQuickstart_ThirdPartyConnector_YesWritesBaselineAfterShowingGrant(t 
 	dir := t.TempDir()
 	env := fixtureEnv()
 	env.insideGitWorkTree = true
-	cmds, transcript, err := quickstartConnectorIn(t, dir, env, bothAxesFixtureJSON(t), append(bothAxesAnswers, "y")...)
+	data := fixtureWith(t, "axes", []string{"tracker", "forge"}, "gitRemote", "https://git.fixture.test",
+		"routes", []map[string]any{
+			{"method": "GET", "host": "api.fixture.test", "path": "/repos",
+				"requestHeaders": []string{"X-Fixture-Req"}, "responseHeaders": []string{"X-Fixture-Resp"}},
+			{"method": "POST", "host": "api.fixture.test", "path": "/graphql",
+				"documents": map[string]string{"Viewer": "query { viewer { login } }"}},
+		})
+	cmds, transcript, err := quickstartConnectorIn(t, dir, env, data, append(bothAxesAnswers, "y")...)
 	if err != nil {
 		t.Fatalf("runQuickstart: %v\n%s", err, transcript)
 	}
 	prompt := strings.Index(transcript, "[y/N]: ")
-	for _, want := range []string{"GET api.fixture.test /repos", "FIXTURE_TOKEN", "bearer", "https://git.fixture.test", "tracker, forge"} {
+	// The credential prompt names FIXTURE_TOKEN too, so match the grant's own line.
+	for _, want := range []string{"GET api.fixture.test /repos", "(sends X-Fixture-Req)", "(reads X-Fixture-Resp)", "(documents Viewer@", "Credential: FIXTURE_TOKEN (bearer)", "https://git.fixture.test", "tracker, forge"} {
 		i := strings.Index(transcript, want)
 		if i < 0 {
 			t.Errorf("grant does not show %q:\n%s", want, transcript)
-		} else if want == "GET api.fixture.test /repos" && i > prompt {
-			t.Errorf("grant printed after the prompt:\n%s", transcript)
+		} else if i > prompt {
+			t.Errorf("grant line %q printed after the prompt:\n%s", want, transcript)
 		}
 	}
 	if !strings.Contains(transcript, "wrote: "+backendrows.BaselineFile) {
@@ -389,7 +397,7 @@ func TestRunQuickstart_ThirdPartyConnector_YesWritesBaselineAfterShowingGrant(t 
 	if err != nil {
 		t.Fatalf("baseline not written: %v", err)
 	}
-	c, err := parseThirdPartyConnector("github:o/fixture", []byte(bothAxesFixtureJSON(t)))
+	c, err := parseThirdPartyConnector("github:o/fixture", []byte(data))
 	if err != nil {
 		t.Fatal(err)
 	}
