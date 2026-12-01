@@ -8,9 +8,10 @@ vulnerability](https://github.com/jordansmall/spindrift/security/advisories/new)
 a report within a few days and will coordinate a fix and disclosure timeline with
 you.
 
-Because spindrift dispatches agents holding a repo-write token in response to
-GitHub labels, please flag anything that could let an unprivileged party trigger a
-dispatch, widen the token's blast radius, or reach the host from inside a Box.
+Because spindrift dispatches agents in response to GitHub labels and pushes
+their output with a repo-write token, please flag anything that could let an
+unprivileged party trigger a dispatch, widen the token's blast radius, or reach
+the host from inside a Box.
 
 ## Supported versions
 
@@ -29,9 +30,9 @@ Driver leaking its own secrets, not an adversarial issue). The full
 rationale is in [`docs/reference.md`](docs/reference.md#threat-model).
 
 - **The Box is the isolation boundary.** Each issue runs in a disposable
-  container with a fresh clone, a scoped token, and no host access. That is what
+  container with a fresh clone, no forge token, and no host access. That is what
   makes `--dangerously-skip-permissions` safe: the agent can do anything it
-  likes, but only inside the box, and only to what the token allows. Prompt
+  likes, but only inside the box, and holding no forge credential. Prompt
   injection is therefore inherent to the design, not a bug to patch — reading the
   issue *is* the job.
 - **The label is the launch button.** Applying the dispatch label (`agent-trigger`
@@ -107,14 +108,17 @@ labels, but these are on you:
   an external approving review — a bot can't approve its own PR, so that rule
   deadlocks self-merge. Branch protection needs a public repo or a paid plan; do
   not point the harness at a private repo on GitHub Free.
-- **Use a fine-grained single-repo PAT.** A broadly-scoped or multi-repo token
-  gives an injected agent write access to every repo it reaches. Restrict to the
-  one Target repo (Issues RW, Contents RW, Pull requests RW, Metadata R). See the
+- **Use a fine-grained single-repo PAT.** The token is host-only (the Launcher
+  and the github Connector use it; the Box never holds it). A broadly-scoped or
+  multi-repo token lets a stolen host token, or a misbehaving Connector, write
+  to every repo it reaches. Restrict it to the one Target repo with the
+  permissions in the
   [token permission table](docs/reference.md#github-token-permissions).
 - **Workflows:RW is off by default and is escalated trust.** Agent PR branches
   live in-repo, so `pull_request` events run with repository secrets; with
-  Workflows:RW an injected agent can rewrite CI to auto-pass checks or exfiltrate
-  those secrets. Grant it only for an issue that edits `.github/workflows/*`.
+  Workflows:RW the Launcher pushes an injected agent's `.github/workflows/*`
+  commits, which can rewrite CI to auto-pass checks or exfiltrate those
+  secrets. Grant it only for an issue that edits `.github/workflows/*`.
 - **The launcher owns the merge, the Box never does — by contract, not by
   default enforcement.** A Box implements and returns a bundle; the host
   launcher pushes it, makes the CI-green decision and applies `MERGE_MODE`.
@@ -138,9 +142,12 @@ labels, but these are on you:
 ## Out of scope
 
 - **Prompt injection into the agent is inherent, not a vulnerability.** The
-  mitigation is token scope plus container isolation, not content sanitization.
-  Reports that the agent "followed instructions in an issue" describe the design;
-  reports that it did so *outside* the Box or *beyond* the token's scope are bugs.
+  mitigation is container isolation and a Box that holds no forge token (see
+  [GitHub token permissions](docs/reference.md#github-token-permissions)), not
+  content sanitization. Reports that the agent "followed instructions in an
+  issue" describe the design; reports that it did so *outside* the Box, or that
+  the Box reached or wrote forge state *beyond* what the Launcher applies, are
+  bugs.
 - **Operator secrets and host configuration.** `harness.env` is expected to
   hold fetch recipes (`<SECRET>_CMD`) rather than live credentials — see
   [Secret exposure model](docs/reference.md#secret-exposure-model) — but the
