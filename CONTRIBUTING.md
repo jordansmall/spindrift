@@ -76,6 +76,27 @@ For a self-time breakdown, label the PR `eval-profile` or dispatch
 for bash changes, a Go test for launcher and `box` changes, or a nix fixture
 check for the declarative surface.
 
+A test earns its place by guarding a property a Consumer, a Box or CI depends
+on. Test new behavior once, at the highest seam that shows it. These shapes
+are not wanted, in a new test or an old one (ADR 0077):
+
+- **A test that restates its subject.** It compares a value with the
+  expression that produced it, or pins the literal text of its own source.
+- **A tombstone with no expiry.** A test that something removed stays removed
+  names the release it expires at, six minor releases after the removal. A
+  removal no Consumer can observe gets no test at all.
+- **A test of a fake.** A fake is proven by the contract suite that also runs
+  against the real adapter; a case the contract lacks is added there.
+- **A second copy guarded by a parity check.** A fact needed in two places is
+  rendered by `nix run .#regen`. A parity check is for a copy regen must not
+  write, such as text in a workflow file. A parser kept in both Nix and Go
+  shares one file of cases instead of being compared with its twin.
+- **A prompt phrase pinned outside the Clause contract table.** A phrase a
+  prompt must (or must not) say is one Clause contract, with its reason.
+
+A check helper is proven able to fail once, by one table of rejected inputs;
+a new call site of the helper adds no self-test.
+
 spindrift's own dogfood Consumer config opts into `nixStoreWritable` and bakes
 the check/dev closure via `extraClosures` (ADR 0018, issue #470), so a Box
 working a spindrift issue has a writable `/nix/store` and can run real checks

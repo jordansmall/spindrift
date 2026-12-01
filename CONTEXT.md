@@ -1154,6 +1154,13 @@ _Avoid_: narrative log, running log, log.
 
 ## Settle and landing
 
+**Check row**:
+The one statement of why a file of spindrift's own Nix checks exists: what
+it guards, who depends on that property (a Consumer, a [[Box]], or CI),
+where it runs, and how many checks it may hold. A check file without one is
+not part of the checkset. Decided 2026-12-01 (ADR 0077).
+_Avoid_: ledger (a [[Chore]]'s record), manifest, check metadata.
+
 **Settle**:
 Driving a Dispatch from Box-exit to its terminal lifecycle state, whatever
 that takes: interpreting the Outcome line, watching CI, self-heal fix passes,
