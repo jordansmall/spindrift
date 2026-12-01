@@ -304,7 +304,7 @@ func (t *reads) CheckState(prURL string) (forge.RollupState, error) {
 	return forge.RollupState(ro.State), nil
 }
 
-// The failing sets match the native github adapter's (ci_rollup.go): a CheckRun
+// The failing sets match forge/github's (ci_rollup.go): a CheckRun
 // conclusion excludes SUCCESS, NEUTRAL and SKIPPED; a StatusContext fails on
 // FAILURE or ERROR.
 var (
