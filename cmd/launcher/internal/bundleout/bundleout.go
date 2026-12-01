@@ -2,7 +2,8 @@
 // #1808, #2082) for a Box whose outbox is mounted host-side —
 // CODE_FORGE=local, or a read-only relay: it bundles the base..branch commit
 // range into the outbox instead of asking the Agent to run `git bundle
-// create` itself.
+// create` itself, so the Agent's contract is just "commit on the branch,"
+// identical to every other Code Forge.
 package bundleout
 
 import (
