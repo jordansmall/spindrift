@@ -871,12 +871,10 @@ the launch button) → `InProgress` (a Box has been dispatched; re-runs skip it)
 `Complete` (the agent has nothing left to do — its landing path has settled:
 a merged/handed-off PR on `github`, a landed branch when the Code Forge is
 push-only/absent, or a posted verdict for a research dispatch), `Failed`
-(the Box crashed, never reached green past MAX_FIX_ATTEMPTS, or — on `github`
-— a force-pushed head from rebase-retry or an agent conflict-resolve box
-could not be brought back to green; human triage, re-transition to retry),
-`Recoverable` (stranded but salvageable work on a push-only `local` Code
-Forge; see [[Recoverable]]), or `Ambiguous` (a work Box stopped
-`status=ambiguous` because the pre-implement gate found the spec
+(the Box crashed, or never reached green within its fix budget; human triage,
+re-transition to retry), `Recoverable` (stranded but salvageable work on a
+push-only `local` Code Forge; see [[Recoverable]]), or `Ambiguous` (a work Box
+stopped `status=ambiguous` because the pre-implement gate found the spec
 contradictory; never `Failed` — a human resolves the spec and re-triggers).
 Each Issue Tracker adapter maps these states to its native mechanism:
 
@@ -893,24 +891,7 @@ Each Issue Tracker adapter maps these states to its native mechanism:
   than a real label. Independently, a local issue also carries a native
   open/closed axis (a `closed:` field, absent = open), the same way a GitHub
   issue is open/closed independent of its dispatch labels; it is driven not by
-  the launcher's lifecycle but by Reconcile (ADR 0029).
-
-On `github`, `Complete` is swapped once the landing path settles, not at first
-green: `immediate` mode can still do real agent work after green (rebase-retry,
-an agent-dispatched conflict-resolve box, a post-force-push CI re-wait), and
-the issue stays `InProgress` throughout that work so the label never claims
-"nothing left to do" while a Box may still run. MERGE_MODE governs that
-landing path: `immediate` merges automatically (locally, via a push that
-updates a clean checked-out branch); `manual` (default) leaves the branch/PR
-for a human; `auto` is the forge's native auto-merge — meaningful on any
-`PRForge` backend (`github`, `forgejo`). A merge failure after green leaves the
-issue `Complete` with a merge-blocked note — never `Failed` — once that landing
-attempt settles, except when the force-pushed head never goes green. A
-post-force-push re-wait (after rebase or conflict-resolve) that ends red takes
-a fix pass drawn from the same MAX_FIX_ATTEMPTS budget as a pre-merge red, and
-a head the fix turns green re-enters the merge gate afresh. The issue ends
-`Failed` only when that budget is spent, the re-wait times out, or the
-conflict-resolve dispatch or its relay fails.
+  the launcher's lifecycle but by [[Reconcile]] (ADR 0029).
 _Was_: "Label lifecycle" — labels were GitHub's storage mechanism, mistaken for
 the states themselves.
 _Avoid_: status, queue, state machine.
@@ -928,54 +909,36 @@ _Avoid_: issue number, sequence.
 
 **Dispatch priority**:
 The primary sort key over the dispatchable pool, layered above [[Dispatch
-order]]: the launcher orders ready issues by priority tier first, oldest-first
-*within* a tier. Four tiers — Critical > High > **Normal** > Low — where Normal
-is the default an *unlabeled* issue occupies, so priority both boosts
-(Critical/High) and buries (Low) relative to the untouched middle. Carried by a
-disjoint label family (`agent-priority-critical` / `-high` / `-low`,
-`agent-`-namespaced to never collide with a repo's own `priority-*` project
-labels) that each Issue Tracker adapter resolves into one canonical `Priority`
-value on the returned issue — the same shape as dispatch-state labels becoming a
-canonical [[Dispatch lifecycle]] state — so the launcher sorts once, centrally
-(in the plan), never in a backend's mechanism. Applies to the discovered pool
-(queue-drain and continuous-refill hydration); a
-hand-picked selective list keeps the operator's typed order (ADR 0011), and it
-is a no-op on the single-issue workflow trigger. Strictly a sort key: it never
-overrides a dependency edge (a blocker runs before its dependent regardless of
-tier, and a blocker does **not** inherit its dependents' priority — a [[Wave]]'s
-ready set is ordered by each issue's own tier), never authorizes a dispatch (an
-issue still needs the launch-button label; a `priority-*` label is not a
-trigger), and applies no aging — lower tiers starve under sustained higher-tier
-inflow, which *is* the meaning of a low tier. Highest label wins if an issue
-carries more than one.
+order]]: ready issues are ordered by priority tier first, oldest-first *within*
+a tier. Four tiers — Critical > High > **Normal** > Low — where Normal is the
+default an *unlabeled* issue occupies, so priority both boosts (Critical/High)
+and buries (Low) relative to the untouched middle. Carried by a disjoint,
+`agent-`-namespaced label family that each Issue Tracker adapter resolves into
+one canonical value on the returned issue — the same shape as dispatch-state
+labels becoming a canonical [[Dispatch lifecycle]] state — so the launcher
+sorts once, centrally. Strictly a sort key: it never overrides a dependency
+edge (a blocker runs before its dependent regardless of tier and does **not**
+inherit its dependents' priority — a [[Wave]]'s ready set is ordered by each
+issue's own tier), never authorizes a dispatch (an issue still needs the
+launch-button label), and applies no aging (ADR 0040) — lower tiers starve under
+sustained higher-tier inflow, which *is* the meaning of a low tier.
 _Avoid_: severity (an issue-quality axis, not a dispatch-order axis), rank,
 weight, SLA.
 
 **Wave**:
 One batch of Dispatches launched concurrently. With no blocker edges the whole
 ready-set is a single wave; declared edges split a run into dependency waves.
-Edges come from core's `DepsOf`, composed over each Issue Tracker adapter's
-raw issue read and optional native dependency read: `github`, `forgejo` and
-`jira` offer native dependency relationships (GitHub's and Forgejo's
-dependencies APIs, Jira's "is blocked by" issue links), and body/prose refs
-are only a fallback where the adapter's body grammar has one — native wins
-whenever it's non-empty, never merged with body text. `DepsOf` tags each ref
-with the source it resolved from (native vs body), carried alongside the edges
-as `Sources` and surfaced in every operator-facing blocker rendering —
-`preview`'s blocker annotations, blocked-skip notices, and the blocked-claim
-marker (and the release comment posted from it) — so drift between a stale body
-section and changed native links is visible instead of silent.
-Every dispatch invocation runs at most one wave (ADR 0019): `MAX_PARALLEL`
-caps the number of concurrent Boxes within a wave (default 3); `MAX_JOBS`
-caps the wave size (default 0 = uncapped). Held issues stay on the dispatch
-label and are picked up by the next invocation — a driving loop (the
-[[Daemon]], CI, or a human re-running) drains a dependency graph wave by
-fresh wave; no in-process poll waits for later waves. No label-based gate
-serializes issues; ordering is purely by dispatch order and blocker edges.
+Edges come from each Issue Tracker's native dependency relationships where it
+has them, falling back to body refs; native wins whenever it's non-empty and the
+two are never merged. Every dispatch invocation runs at most one wave (ADR
+0019): `MAX_PARALLEL` caps the concurrent Boxes within it and `MAX_JOBS` its
+size. Held issues stay on the dispatch label and are picked up by the next
+invocation — a driving loop (the [[Daemon]], CI, or a human re-running) drains
+a dependency graph wave by fresh wave. No label-based gate serializes issues;
+ordering is purely by dispatch order and blocker edges.
 _Was_: "fan-out" — the launch act and the batch carried two names; unified on
 the batch noun.
-_Avoid_: fan-out, batch (as loose prose for a wave — `waves.Batch` is a
-distinct type), round.
+_Avoid_: fan-out, batch (as loose prose for a wave), round.
 
 **Readiness**:
 The query seam answering "may this issue dispatch now, and if not, why"
@@ -1113,48 +1076,30 @@ _Avoid_: init, wizard (names the UI, not the role), bootstrap (the launcher's
 internal launch-context wiring).
 
 **Reconcile**:
-The bookkeeping sweep that, on the `local` tracker, makes a local issue's
-native open/closed axis match Code Forge reality — the sole authority that
-closes a landed local issue (ADR 0029); settle closes an already-resolved one
-directly (issue #4017). On any PR-capable Code Forge, whatever the tracker, it
-also records late merges: a Dispatch Record settled `complete` with its PR
-left open whose PR has since merged gets a second `dispatch_settled` (reason
-`merged`), so `spindrift stats` counts the landing. Observational: it never
-lands code. Per open issue it closes the issue when its recorded landing PR
-is merged, discovers a PR by agent branch when no landing was recorded (a box
-that died before its outcome line), flags one whose PR was closed unmerged,
-and — only behind a composite
-death signal (no PR/branch, a stale Box log, and an absent container when the
-runtime is reachable) — resets an orphaned `InProgress` to `Dispatchable`,
-supplying the liveness signal #600 required before any such reset. Against a
-push-only `local` Code Forge it parses the recorded string into a
-[[Landing]] instead: an `IntegrationRef` closes on a confirmed merge exactly
-like a PR; a `BranchRef` still an ancestor of its own Integration branch is
-repaired in place (landing upgraded, seam closed) rather than left stuck
-open, and one that isn't prints a stuck verdict naming the branch (issue
-#1809). Auto-invoked at the end of a `dispatch` run that names no issues on
-the command line (one-shot, continuous, or a single `ISSUE_NUMBER`), and
-available standalone (`spindrift reconcile`) for the between-runs cases: a
-runner that died, or a PR in approval limbo. Does not itself merge — landing
-stays with `dispatch` and the explicit `recover` gesture. _Avoid_: sync, sweep,
-cleanup, recover (the operator's explicit per-issue adopt-and-merge gesture, a
-different act).
+The bookkeeping sweep that makes recorded state match Code Forge reality. On
+the `local` tracker it sets a local issue's native open/closed axis — the sole
+authority that closes a landed local issue (ADR 0029) — and, behind a composite
+death signal, resets an orphaned `InProgress` to `Dispatchable`. On any
+PR-capable Code Forge, whatever the tracker, it also records late merges so
+`spindrift stats` counts the landing. Observational: it never lands code.
+Auto-invoked at the end of a `dispatch` run that names no issues, and available
+standalone (`spindrift reconcile`) for the between-runs cases: a runner that
+died, or a PR in approval limbo. [[Recoverable]] work it skips; landing stays
+with `dispatch` and the explicit `recover` gesture.
+_Avoid_: sync, sweep, cleanup, recover (the operator's explicit per-issue
+adopt-and-merge gesture, a different act).
 
 **Recoverable**:
 A first-class terminal lifecycle state (ADR 0039) a `CODE_FORGE=local`
 push-only Dispatch reaches when its work is stranded but salvageable: a bundle
 is in the outbox and the driver's advisory self-report says success, yet no
-genuine `status=ready` [[Outcome line]] ever settled it — the
-Window-3 false-`blocked` and the die-with-a-bundle cases. Settle transitions
+genuine `status=ready` [[Outcome line]] ever settled it. Settle transitions
 into it *instead of* `Failed`, so the deliverable is neither auto-landed on an
-unauthenticated signal (a local fast-forward has no draft-PR review catch,
-unlike the PR-shaped forge that auto-adopts) nor lost to the `Failed` triage
-queue. [[Reconcile]] skips it — never resets it toward `Dispatchable`, so it is
-never silently re-dispatched — and `spindrift recover` (the
-`Recover` entry point, issue #2225) is what lands it; `doctor` surfaces a
-count. The operator's action becomes *recover*, not
-*restart*. _Avoid_: stranded, salvageable, failed-recoverable (it is a state of
-its own, not a flavor of `Failed`).
+unauthenticated signal nor lost to the `Failed` triage queue. [[Reconcile]]
+skips it, so it is never silently re-dispatched; `spindrift recover` is what
+lands it. The operator's action becomes *recover*, not *restart*.
+_Avoid_: stranded, salvageable, failed-recoverable (it is a state of its own,
+not a flavor of `Failed`).
 
 **Pass log**:
 One Box pass's log — the initial pass, each fix pass, or the conflict-resolve
