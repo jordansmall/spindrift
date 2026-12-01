@@ -70,6 +70,11 @@ let
   ghRow = batteries "github" "GH_TOKEN";
   fjRow = batteries "forgejo" "FORGEJO_TOKEN";
   jiraRow = batteries "jira" "JIRA_TOKEN";
+  firstPartyNames = builtins.attrNames {
+    github = ghRow;
+    forgejo = fjRow;
+    jira = jiraRow;
+  };
   withRows = rows: mkHarness { backendRows = rows; };
   # Harnesses more than one check reads, bound once: a nix-eval-jobs worker
   # evaluates many checks, so each copy of a harness counts against CI's
@@ -475,6 +480,15 @@ let
     )
   ];
   problemsOf = r: routes.problems "fixture" [ r ];
+  envSchema = import ../../lib/env-schema.nix;
+  coreEnvs = builtins.listToAttrs (
+    builtins.concatMap (
+      k:
+      pkgs.lib.optional ((envSchema.${k}.env or null) != null) (
+        pkgs.lib.nameValuePair envSchema.${k}.env k
+      )
+    ) (builtins.attrNames envSchema)
+  );
   has = sub: s: builtins.match ".*${pkgs.lib.escapeRegex sub}.*" s != null;
   # Evaluation-only: forcing an app's program path forces its derivation.
   forces = v: (builtins.tryEval (builtins.seq v true)).success;
@@ -761,11 +775,6 @@ in
           firstParty = true;
           row = r;
         };
-      firstPartyNames = builtins.attrNames {
-        github = ghRow;
-        forgejo = fjRow;
-        jira = jiraRow;
-      };
       nameErr =
         name:
         names.firstPartyNameError {
@@ -1019,15 +1028,6 @@ in
   # invisible to tryEval).
   connector-backend-rows-credential-refusals =
     let
-      envSchema = import ../../lib/env-schema.nix;
-      coreEnvs = builtins.listToAttrs (
-        builtins.concatMap (
-          k:
-          pkgs.lib.optional ((envSchema.${k}.env or null) != null) (
-            pkgs.lib.nameValuePair envSchema.${k}.env k
-          )
-        ) (builtins.attrNames envSchema)
-      );
       decide =
         {
           name,
@@ -1255,6 +1255,484 @@ in
       ]
     ) "the refusal must name the row, the derived name, the other row and its field";
     pkgs.runCommand "connector-backend-rows-credential-refusals" { } "touch $out";
+
+  # mkHarness refuses a row with the head of `backendRowProblems`, so each
+  # case pins that head (a thrown message is invisible to tryEval). Every
+  # case is a row field the harness-level checks above reject by evaluation.
+  connector-backend-rows-row-problems =
+    let
+      coreBackends = import ../../lib/backends/default.nix;
+      problems =
+        {
+          name ? "fixture",
+          r,
+          firstParty ? false,
+          otherEnvs ? [ ],
+        }:
+        names.backendRowProblems {
+          inherit
+            name
+            firstParty
+            coreEnvs
+            otherEnvs
+            ;
+          row = r;
+          inherit firstPartyNames;
+          backends = coreBackends;
+        };
+      headOf =
+        args:
+        let
+          ps = problems args;
+        in
+        if ps == [ ] then null else builtins.head ps;
+      baseRoute = goodRoute // {
+        host = "{base}";
+      };
+      ghFirst = {
+        name = "github";
+        firstParty = true;
+      };
+      fjFirst = {
+        name = "forgejo";
+        firstParty = true;
+      };
+      ghWithRemote = ghRow // {
+        gitRemote = "https://github.com";
+      };
+      # Each case: the row, then the substrings the head problem must carry.
+      refused = [
+        {
+          why = "a built-in name (git)";
+          args = {
+            name = "git";
+            r = row;
+          };
+          subs = [ "built-in backend" ];
+        }
+        {
+          why = "a built-in name (local)";
+          args = {
+            name = "local";
+            r = row;
+          };
+          subs = [ "built-in backend" ];
+        }
+        {
+          why = "a row without a module";
+          args.r = removeAttrs row [ "module" ];
+          subs = [ "must carry `module`" ];
+        }
+        {
+          why = "a module that is not a function";
+          args.r = row // {
+            module = "/x.wasm";
+          };
+          subs = [ "must carry `module`" ];
+        }
+        {
+          why = "a third-party row on a first-party name";
+          args = {
+            name = "github";
+            r = row;
+          };
+          subs = [
+            "first-party github Connector"
+            "ADR 0073"
+          ];
+        }
+        {
+          why = "a first-party row without a credentialEnv";
+          args = ghFirst // {
+            r = removeAttrs ghWithRemote [ "credentialEnv" ];
+          };
+          subs = [ "must carry a non-empty string `credentialEnv`" ];
+        }
+        {
+          why = "a first-party row with an empty credentialEnv";
+          args = ghFirst // {
+            r = ghWithRemote // {
+              credentialEnv = "";
+            };
+          };
+          subs = [ "must carry a non-empty string `credentialEnv`" ];
+        }
+        {
+          why = "a third-party row naming its own credentialEnv";
+          args.r = row // {
+            credentialEnv = "GH_TOKEN";
+          };
+          subs = [
+            "cannot name its own `credentialEnv`"
+            "`FIXTURE_TOKEN`"
+          ];
+        }
+        {
+          why = "a third-party row setting firstParty";
+          args.r = row // {
+            firstParty = true;
+          };
+          subs = [ "sets `firstParty`" ];
+        }
+        {
+          why = "a first-party row setting firstParty";
+          args = ghFirst // {
+            r = ghWithRemote // {
+              firstParty = true;
+            };
+          };
+          subs = [ "sets `firstParty`" ];
+        }
+        {
+          why = "a derived credential variable that is no valid name";
+          args = {
+            name = "my.thing";
+            r = row;
+          };
+          subs = [
+            "`MY.THING_TOKEN`"
+            "not a valid environment variable name"
+          ];
+        }
+        {
+          why = "a derived credential variable that is a core knob's env";
+          args = {
+            name = "gh";
+            r = row;
+          };
+          subs = [
+            "`GH_TOKEN`"
+            "core knob `ghToken`"
+          ];
+        }
+        {
+          why = "a derived credential variable that is another row's identityEnv";
+          args = {
+            r = row;
+            otherEnvs = [
+              {
+                row = "basic";
+                field = "identityEnv";
+                env = "FIXTURE_TOKEN";
+              }
+            ];
+          };
+          subs = [
+            "`FIXTURE_TOKEN`"
+            "backendRows.basic's `identityEnv`"
+          ];
+        }
+        {
+          why = "a third-party row without axes";
+          args.r = removeAttrs row [ "axes" ];
+          subs = [
+            "`axes`"
+            "third-party"
+          ];
+        }
+        {
+          why = "a third-party row with empty axes";
+          args.r = row // {
+            axes = [ ];
+          };
+          subs = [
+            "`axes`"
+            "non-empty"
+          ];
+        }
+        {
+          why = "a third-party row with an unknown axis";
+          args.r = row // {
+            axes = [ "driver" ];
+          };
+          subs = [
+            "`axes`"
+            "'driver'"
+          ];
+        }
+        {
+          why = "a third-party row naming an axis twice";
+          args.r = row // {
+            axes = [
+              "tracker"
+              "tracker"
+            ];
+          };
+          subs = [ "'tracker' twice" ];
+        }
+        {
+          why = "a third-party row without displayName";
+          args.r = removeAttrs row [ "displayName" ];
+          subs = [ "`displayName`" ];
+        }
+        {
+          why = "a third-party row with a non-string displayName";
+          args.r = row // {
+            displayName = 1;
+          };
+          subs = [
+            "`displayName`"
+            "non-empty string"
+          ];
+        }
+        {
+          why = "a first-party row setting axes";
+          args = {
+            name = "jira";
+            firstParty = true;
+            r = jiraRow // {
+              axes = [ "forge" ];
+            };
+          };
+          subs = [
+            "first-party"
+            "`axes`"
+          ];
+        }
+        {
+          why = "a first-party row setting displayName";
+          args = {
+            name = "jira";
+            firstParty = true;
+            r = jiraRow // {
+              displayName = "Jira";
+            };
+          };
+          subs = [
+            "first-party"
+            "`displayName`"
+          ];
+        }
+        {
+          why = "an empty credentialKnob";
+          args.r = row // {
+            credentialKnob = "";
+          };
+          subs = [ "`credentialKnob` must be a non-empty string" ];
+        }
+        {
+          why = "a non-string credentialKnob";
+          args.r = row // {
+            credentialKnob = 1;
+          };
+          subs = [ "`credentialKnob` must be a non-empty string" ];
+        }
+        {
+          why = "an unknown credentialScheme";
+          args.r = row // {
+            credentialScheme = "digest";
+          };
+          subs = [ "`credentialScheme` must be \"bearer\" or \"basic\"" ];
+        }
+        {
+          why = "a basic row without an identityEnv";
+          args.r = removeAttrs basicRow [ "identityEnv" ];
+          subs = [ "non-empty string `identityEnv`" ];
+        }
+        {
+          why = "a basic row with an empty identityEnv";
+          args.r = basicRow // {
+            identityEnv = "";
+          };
+          subs = [ "non-empty string `identityEnv`" ];
+        }
+        {
+          why = "an identityEnv on a bearer row";
+          args.r = row // {
+            identityEnv = "FIXTURE_EMAIL";
+          };
+          subs = [ "`identityEnv` applies only to the basic `credentialScheme`" ];
+        }
+        {
+          why = "an empty baseEnv";
+          args.r = baseRow // {
+            baseEnv = "";
+          };
+          subs = [ "`baseEnv` must be a non-empty string" ];
+        }
+        {
+          why = "a {base} route without a baseEnv";
+          args.r = removeAttrs baseRow [ "baseEnv" ];
+          subs = [
+            "route host of {base}"
+            "`baseEnv`"
+          ];
+        }
+        {
+          why = "a {base} accepted route without a baseEnv";
+          args.r = row // {
+            acceptedRoutes = [ baseRoute ];
+          };
+          subs = [ "route host of {base}" ];
+        }
+        {
+          why = "a forge row with no Git remote declaration";
+          args = ghFirst // {
+            r = ghRow;
+          };
+          subs = [ "Code Forge row and must carry `gitRemote` or `gitRemoteEnv`" ];
+        }
+        {
+          why = "a third-party forge-axis row with no Git remote declaration";
+          args.r = row // {
+            axes = [ "forge" ];
+          };
+          subs = [ "Code Forge row and must carry `gitRemote` or `gitRemoteEnv`" ];
+        }
+        {
+          why = "a gitRemote with a path";
+          args = ghFirst // {
+            r = ghRow // {
+              gitRemote = "https://github.com/o";
+            };
+          };
+          subs = [ "`gitRemote` must be a bare https origin" ];
+        }
+        {
+          why = "a non-https gitRemote";
+          args = ghFirst // {
+            r = ghRow // {
+              gitRemote = "http://github.com";
+            };
+          };
+          subs = [ "`gitRemote` must be a bare https origin" ];
+        }
+        {
+          why = "a non-string gitRemote";
+          args = ghFirst // {
+            r = ghRow // {
+              gitRemote = 1;
+            };
+          };
+          subs = [ "`gitRemote` must be a bare https origin" ];
+        }
+        {
+          why = "both gitRemote and gitRemoteEnv";
+          args = ghFirst // {
+            r = ghWithRemote // {
+              gitRemoteEnv = "GITHUB_URL";
+            };
+          };
+          subs = [ "sets both `gitRemote` and `gitRemoteEnv`" ];
+        }
+        {
+          why = "an empty gitRemoteEnv";
+          args = fjFirst // {
+            r = fjRow // {
+              gitRemoteEnv = "";
+            };
+          };
+          subs = [ "`gitRemoteEnv` must be a non-empty string" ];
+        }
+      ];
+      accepted = [
+        {
+          why = "a plain third-party row";
+          args.r = row;
+        }
+        {
+          why = "a third-party row with a credentialKnob";
+          args.r = row // {
+            credentialKnob = "fixtureToken";
+          };
+        }
+        {
+          why = "a basic row with an identityEnv";
+          args.r = basicRow;
+        }
+        {
+          why = "a {base} route with a baseEnv";
+          args.r = baseRow;
+        }
+        {
+          why = "a third-party row on both axes with a gitRemote";
+          args.r = row // {
+            gitRemote = "https://git.fixture.test";
+            axes = [
+              "tracker"
+              "forge"
+            ];
+          };
+        }
+        {
+          why = "a first-party forge row with a literal gitRemote";
+          args = ghFirst // {
+            r = ghWithRemote;
+          };
+        }
+        {
+          why = "a first-party forge row with a gitRemoteEnv";
+          args = fjFirst // {
+            r = fjRow // {
+              gitRemoteEnv = "FORGEJO_BASE_URL";
+            };
+          };
+        }
+        {
+          why = "a first-party non-forge row with no Git remote";
+          args = {
+            name = "jira";
+            firstParty = true;
+            r = jiraRow;
+          };
+        }
+      ];
+      pinned =
+        c:
+        let
+          msg = headOf c.args;
+        in
+        msg != null
+        && builtins.all (s: has s msg) ([ "mkHarness: backendRows.${c.args.name or "fixture"}" ] ++ c.subs);
+      whys = cs: pkgs.lib.concatStringsSep ", " (map (c: c.why) cs);
+      notPinned = builtins.filter (c: !(pinned c)) refused;
+      notClean = builtins.filter (c: problems c.args != [ ]) accepted;
+      # The list forces every condition, where the old chain stopped at the
+      # first failure, so a hostile row must still come back as messages.
+      hostile = {
+        module = "/x.wasm";
+        axes = "tracker";
+        displayName = 1;
+        credentialScheme = 3;
+        credentialKnob = [ ];
+        identityEnv = 1;
+        baseEnv = 1;
+        gitRemote = 1;
+        gitRemoteEnv = 1;
+        routes = "x";
+        acceptedRoutes = 1;
+      };
+    in
+    assert assertMsg (
+      notPinned == [ ]
+    ) "rows not refused with the pinned head problem: ${whys notPinned}";
+    assert assertMsg (notClean == [ ]) "rows drawing a problem: ${whys notClean}";
+    assert assertMsg (
+      let
+        ps = problems {
+          r = removeAttrs basicRow [
+            "module"
+            "identityEnv"
+          ];
+        };
+      in
+      builtins.length ps > 1 && has "must carry `module`" (builtins.head ps)
+    ) "a row with several faults must list the first failing branch first";
+    # `gitRemote` short-circuits the Code Forge check, so the cases without it
+    # and with `firstParty` reach paths the plain hostile row skips.
+    assert assertMsg (builtins.all
+      (args: (builtins.tryEval (builtins.deepSeq (problems args) true)).success)
+      [
+        { r = hostile; }
+        { r = removeAttrs hostile [ "gitRemote" ]; }
+        {
+          r = hostile;
+          name = "github";
+          firstParty = true;
+        }
+      ]
+    ) "a hostile row must yield problems, not throw";
+    pkgs.runCommand "connector-backend-rows-row-problems" { } "touch $out";
 
   # No backend row: the document has no `backends` key and is the plain
   # Harness's own derivation, so existing Consumers build unchanged.
