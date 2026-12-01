@@ -349,6 +349,8 @@ type PassLog struct {
 
 // Resolved is the result of Resolve: the selected outcome, the tier that
 // produced it, and the normalized dispatch kind the caller asked about.
+// dispatch.Result carries the whole value, and settle branches on it
+// (Provenance, SelfReport) without scanning a log itself.
 type Resolved struct {
 	Outcome    Outcome
 	Provenance Provenance
@@ -381,8 +383,11 @@ func (r Resolved) IsGenuineOrSynthetic() bool {
 // Resolve picks among the SPINDRIFT_OUTCOME tiers (a genuine driver-authored
 // line, the backstop's synthetic one, then the unauthenticated self-report as a
 // last resort) and reports the winner as Resolved.Provenance, so no caller
-// reimplements that order. Every walk is last-pass-wins. An unparsed
-// self-report fills only Outcome.Status, so a caller must not assume the rest.
+// reimplements that order. The per-log scanners the tiers walk are unexported,
+// so Resolve is the one seam that decides what a Dispatch's outcome evidence
+// says across every pass log (LastSelfReport is the single-log exception).
+// Every walk is last-pass-wins. An unparsed self-report fills only
+// Outcome.Status, so a caller must not assume the rest.
 func Resolve(logs []PassLog, kind string) (Resolved, error) {
 	if kind == "" {
 		kind = dispatchkind.Default.Name

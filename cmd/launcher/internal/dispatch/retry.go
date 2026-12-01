@@ -175,9 +175,11 @@ func logIsEmpty(logPath string, stampLen int64) bool {
 }
 
 // successResult parses logPath's outcome line after a zero-exit dispatch,
-// falling back to a best-effort classification when no line parses. The scan is
-// not nonce-gated (ADR 0055): the freshness boundary is structural, since the
-// in-box extractor guarantees the line leads the box's log.
+// falling back to a best-effort classification when no line parses. It settles
+// only on a genuine or synthetic outcome, never the unauthenticated self-report
+// tier. The scan is not nonce-gated (ADR 0055): the freshness boundary is
+// structural, since the in-box extractor guarantees the line leads the box's
+// log.
 func (d *Dispatch) successResult(logPath string) Result {
 	resolved, err := outcome.Resolve([]outcome.PassLog{{Path: logPath}}, d.cfg.Kind)
 	if err != nil {
@@ -297,8 +299,9 @@ func (d *Dispatch) reclaimAttemptLog(logPath string) string {
 // settledOutcome returns the Result for an outcome line printed before a
 // NON-ZERO exit, so a run that finished its work and died after emitting its
 // verdict (issue #2075) settles on it instead of re-spending the tokens a resume
-// preserved. ok=false when none parses, and the caller classifies instead. Not
-// nonce-gated (ADR 0055), same leading-line boundary as successResult.
+// preserved. ok=false when none parses, and the caller classifies instead. Like
+// successResult it excludes the self-report tier, and is not nonce-gated (ADR
+// 0055), with the same leading-line boundary.
 func (d *Dispatch) settledOutcome(logPath string) (Result, bool) {
 	resolved, err := outcome.Resolve([]outcome.PassLog{{Path: logPath}}, d.cfg.Kind)
 	if err != nil || !resolved.Found || !resolved.IsGenuineOrSynthetic() {

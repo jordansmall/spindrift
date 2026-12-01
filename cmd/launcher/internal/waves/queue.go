@@ -20,7 +20,10 @@ type Claimer interface {
 	Claim(num string) error
 }
 
-// Queue is the wave engine's work-supply seam (issue #2937, spec #2919).
+// Queue is the wave engine's work-supply seam (issue #2937, spec #2919): where
+// dispatchable work comes from, how it is claimed, how many candidates remain
+// queued, and where a finished stale-drain report goes. NewHeadlessQueue is the
+// real implementation.
 type Queue interface {
 	Claimer
 
@@ -42,6 +45,7 @@ type Queue interface {
 
 	// EnsureLogDirExists idempotently makes the Queue's on-disk log directory,
 	// so RunContinuous need not derive it from a threaded pwd (issue #3036).
+	// An implementation with no log directory makes this a no-op.
 	EnsureLogDirExists() error
 }
 

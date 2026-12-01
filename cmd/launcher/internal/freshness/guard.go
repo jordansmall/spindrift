@@ -12,7 +12,9 @@ import (
 	"spindrift.dev/launcher/internal/hostpaths"
 )
 
-// Disposition classifies a stale Probe Result under continuous dispatch.
+// Disposition classifies a stale Probe Result under continuous dispatch. It is
+// deliberately not named a Verdict, so it is not confused with
+// localloop.Verdict.
 type Disposition int
 
 const (
@@ -20,7 +22,8 @@ const (
 	Rebuild Disposition = iota
 	// HostTainted is a non-converging divergence: the same base tip a caller
 	// already rebuilt against is still stale, which is the signature of a
-	// host-system derivation reaching the image graph.
+	// host-system derivation reaching the image graph. The launcher maps it to
+	// exitcode.HostTainted, which halts the driving loop.
 	HostTainted
 )
 

@@ -109,15 +109,10 @@ in arbitrary chunkings against `stream.golden.txt`. _Avoid_: log filter,
 stdout rewriter.
 
 **driverkit**:
-The shared leaf package under the Driver seam's host-side half (ADR 0009,
-0065, 0066) that every Driver Strategy, the parent driver package, and the
-orchestrator import, so the substrate every Strategy needs is declared once
-instead of hand-mirrored per Driver. Owns the canonical event vocabulary and
-the readers over it (classification, heartbeat, usage, transcript, result,
-Dispatch Record ingestion), the Strategy type, the conformance kit, and the
-role constants. It imports nothing from the driver package, so a new Driver
-author inherits the seam instead of copying the `claude` Strategy. _Avoid_:
-driver core, shared driver lib.
+The shared leaf package under the Driver seam's host-side half: the canonical
+event vocabulary, the readers over it, the Strategy type, and the
+[[Conformance kit]].
+_Avoid_: driver core, shared driver lib.
 
 **Provider**:
 The model backend a Driver talks to. Distinct from the Driver: the `claude`
@@ -523,75 +518,15 @@ ambiguous once the typed value is in scope).
 
 **localloop**:
 The `cmd/launcher/internal/localloop` package: CODE_FORGE=local's per-issue
-Code Forge construction, outbox resolution, and parent resolution, plus the
-reconcile/surface hookup, behind one `Wire` constructor (issue #1806,
-campaign #1803 T1). The launcher's command path and the package's own
-composed **local loop** test (seeded Accumulation repo → fixture commit →
-bundle in the outbox → settle → reconcile → surface) drive the identical
-composition, so a regression in any gate names itself in one place instead
-of two independently maintained copies drifting apart. `Wire` resolves each
-issue's parent exactly once, sealed as `local.SanitizedParent` — a struct
-mintable only by the parent-resolution function — and hands that one value
-to the forge constructor, the launcher's BASE_BRANCH resolver, and surface
-grouping; `IntegrationBranch` and its siblings accept only the sealed type,
-so an unsanitized string can't reach a branch name (issue #1810).
-_Avoid_: local-loop glue, launcher wiring (both too vague — `localloop` is
-the package name).
-
-**SeedScope**:
-`forge.SeedScope` (issue #2150, spec #2144 D2) — the opaque seed-branch
-scope a dependent's blocker gate is resolved against under CODE_FORGE=local.
-The wave engine holds it via `waves.Config.SeedScopeOf` and hands the whole
-value to the local Code Forge's containment query, but never constructs or
-parses the `integration/<parent>` ref grammar itself — the local adapter's
-`local.IntegrationBranch` renders the branch label the scope prints, so the
-operator-facing hold diagnostic names the Integration branch while the wave
-engine stays adapter-neutral. `localloop.SeedScopeOf` is the single seam that
-builds it, so no caller can disagree about which blocker landing gates a
-dependent.
-_Avoid_: seed parent, `ParentOf` (the pre-#2150 name of the now-deleted
-resolver closure and Config field).
+wiring behind one `Wire` constructor. Names the package; "local loop" is the
+composed test over it.
+_Avoid_: local-loop glue, launcher wiring (too vague).
 
 **Verdict**:
-`localloop.Verdict` (issue #1811, campaign #1803 C4) — Surface's
-one-line-per-broad-ticket report, printed by both Reconcile entry points (the
-auto-run after dispatch and the standalone `spindrift reconcile`) so no
-touched broad ticket is ever silent. Two shapes: `VerdictSurfaced` names the
-branch Surface made current and how many seams it took
-(`surfaced → branch <name> (N seams)`); `VerdictHeld` names the first unmet
-gate, in order — stuck landing (reusing the wording of the typed
-**Landing**'s stuck-verdict repair check), open seam, never landed, target
-branch checked out, diverged — (`held — <reason>`). The first two are judged
-only on the group's first open seam, so a stuck landing on a later seam is
-never reported, and a broad-ticket issue excluded from its own group (issue
-#3439) never produces a `stuck landing` verdict for its own landing —
-`reconcile`'s `status=stuck` line reports that instead (issue #3440). A
-parented broad ticket's surfaced branch keeps ADR 0033's sanitized-parent
-name; a parentless one surfaces under its own sanitized ticket title
-instead (falling back to its slug when the title sanitizes empty), while
-the Integration branch key stays the stable sanitized slug in every case,
-so an edited title never shifts a ticket's identity mid-flight.
-_Avoid_: surface notice, skip reason (both pre-#1811 names for the scattered
-prints Verdict consolidates).
-
-**Guard**:
-`freshness.Guard` (issue #2155, campaign #2144 D5) — the sealed home of the
-continuous-dispatch host-taint halt rule and its prior-rev memory. It wraps
-the single-line persisted prior-stale-rev file and classifies a stale
-`freshness.Probe` `Result` directly, so the empty-tip-tag post-condition (an
-empty derived tag means a stuck eval/derive failure, never structural host
-taint) lives beside the same-rev non-convergence check it guards. `Classify`
-returns a `Disposition` — `Rebuild` (content staleness: record the rev, the
-loop rebuilds and retries) or `HostTainted` (the same base tip was already
-rebuilt against yet is still stale: clear the memory, the loop halts) — with
-record and clear kept internal so a future edit cannot reintroduce the
-perpetual-rebuild loop (#2113, #2128) by clearing state at the wrong moment;
-the launcher merely maps `HostTainted` to exit code 5 and `Reset` clears the
-memory on the queue-drained path. The outcome type is deliberately a
-`Disposition`, **not** a Verdict — that term stays reserved for the localloop
-Surface report above and research verdicts.
-_Avoid_: staleRevTracker, classifyStaleOutcome (both pre-#2155 names for the
-main-package glue Guard absorbs); naming its outcome type Verdict.
+`localloop.Verdict`: Surface's one-line-per-broad-ticket report, `surfaced` or
+`held`. Not the [[Review verdict marker]] (a review-loop marker), nor the
+`freshness.Disposition` classification `freshness.Guard.Classify` returns.
+_Avoid_: surface notice, skip reason; naming a freshness outcome Verdict.
 
 **Conformance contract**:
 The executable contract for the forge seams: a shared `forgetest` suite that
@@ -774,7 +709,7 @@ The opaque value `dispatch.Run` and `dispatch.Fix` return: a Result payload
 tagged skipped, failed or succeeded, reachable only through `dispatch.Route`,
 which takes an arm per kind. Skipped means another run already holds the
 issue; it is a successful no-op, never a failure (#3705). Unrelated to
-`freshness.Disposition` (see [[Guard]]).
+`freshness.Disposition` (the `freshness.Guard` classification).
 _Avoid_: bare "Disposition" (ambiguous with the freshness one), success flag.
 
 **Dispatch kind**:
@@ -1040,38 +975,7 @@ serializes issues; ordering is purely by dispatch order and blocker edges.
 _Was_: "fan-out" — the launch act and the batch carried two names; unified on
 the batch noun.
 _Avoid_: fan-out, batch (as loose prose for a wave — `waves.Batch` is a
-distinct type, see [[Batch]]), round.
-
-**Batch** (`waves.Batch`):
-Discovery's sealed result type — the candidate Issues plus the blocker graph
-resolved for them (Edges, Sources, Failed) — carried by a Discoverer's
-return, and embedded in Input and Plan, so those four fields move and stay
-in sync as one value instead of drifting independently. Distinct from
-[[Wave]]: Batch is discovery-time data (what to dispatch and why it's
-ready), Wave is launch-time scheduling (what actually launches together).
-
-**Queue** (`waves.Queue`):
-The wave engine's work-supply seam (`cmd/launcher/internal/waves/queue.go`,
-issues #2937/#2938/#2939): where dispatchable work comes from, how it's
-claimed, how many candidates remain queued, and where a finished stale-drain
-report goes. Five methods, each with a fuller doc comment on the interface
-itself: `Discover` returns the current dispatchable [[Batch]]; `Claim`
-(embedded via the one-method `Claimer` interface, so the one-shot `Dispatch`
-entry point can take just that subset) marks an issue claimed immediately
-before dispatch; `Pending` is a quiet, side-effect-free count of how many
-candidates remain queued, taking the caller's own claimed set as a
-parameter (issue #3035); `ReportStaleDrain` delivers a finished stale-drain
-report to wherever an implementation's operator watches; `EnsureLogDirExists`
-idempotently makes the on-disk log directory the Queue writes to, a documented
-no-op for an implementation with none (issue #3036). The real
-implementation is the headless adapter (`NewHeadlessQueue`, same file); it
-performs the real `Dispatchable`→`InProgress` claim, creates the
-`.spindrift/logs` directory, and owns the operator-facing stale-drain stdout
-print plus log-file append.
-_Was_: the per-caller Config closures `PreResolved`, `PendingCount`,
-`DiscoverReporting`, `OnStaleDrainReport`, and the label-zeroing convention
-(`Label`/`InProgressLabel` left empty to mean no-op claim) — all deleted
-from `waves.Config`.
+distinct type), round.
 
 **Readiness**:
 The query seam answering "may this issue dispatch now, and if not, why"
@@ -1375,33 +1279,6 @@ accepted body in memory, and performs the write at settle. It carries the
 *content* of a write, never its destination, and shares the registry proxy's
 transport plumbing without sharing its listener (ADR 0052).
 _Avoid_: relay (the bundle act, see [[Mediation]]), control socket, RPC.
-
-**Resolved outcome**:
-The value `outcome.Resolve` (issue #2260) returns: the one seam that decides
-what a Dispatch's [[Outcome line]] evidence actually says, across every pass
-log, in a single call a test can drive end-to-end. Before it existed, the
-`outcome` package hosted six log scanners with overlapping-but-divergent
-nonce/synthetic/last-wins selection rules, and "what really happened in the
-Box" fell out of four layers spread across three packages with no single seam
-to pin down (issue #2251) — Resolve is that seam. It walks a Dispatch's
-ordered pass logs once, choosing among three tiers in strict precedence — a
-genuine driver-authored outcome line, the outcome backstop's synthetic line
-(ADR 0036), and, only when neither turns up anywhere, the driver's
-unauthenticated self-report fallback (structurally scoped, never nonce-gated —
-ADR 0055) — and names which tier won on `Resolved.Provenance` (`ProvenanceGenuine` /
-`ProvenanceSynthetic` / `ProvenanceSelfReport`). The per-log scanners the
-tiers walk (`lastInLog`, `lastSelfReportInLog`) are unexported now, reachable
-only through Resolve; the one door left open beside it is the exported
-`LastSelfReport`, a single-log read for a caller that wants the self-report
-signal unconditionally, alongside a possibly already-found genuine outcome,
-rather than adjudicated against it as Resolve's own last-resort tier does.
-The seam's consumers now read through it: `dispatch.Result` carries the
-whole `Resolved` value, settle branches on `Result.Resolved`
-(`Provenance`, `SelfReport`) without ever scanning a log itself, and
-dispatch's own single-log scans (`successResult`, `settledOutcome`)
-deliberately exclude the self-report tier, settling only on a genuine or
-synthetic outcome.
-_Avoid_: box truth, verdict.
 
 **Guardrail prompt**:
 The harness-owned prompt carried in the system slot of every harness-issued
