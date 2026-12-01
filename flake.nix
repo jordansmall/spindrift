@@ -234,6 +234,11 @@
               inherit system;
             };
 
+            # CI builds it on main pushes only (issue #7726). Under
+            # legacyPackages so `nix flake check` skips it. Linux-only:
+            # forcing it on darwin throws.
+            legacyPackages.docs-edit-isolation = checksResult.docs-edit-isolation;
+
             # The inbox checks as an attrset (issue #5862), outside `packages`
             # because `nix flake check` requires derivations there.
             legacyPackages.checks-inbox-set = checksResult.checks-inbox-set;

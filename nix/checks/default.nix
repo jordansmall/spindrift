@@ -133,7 +133,6 @@ let
     // (import ./baked-skills.nix common)
     // (import ./seccomp.nix common)
     // (import ./adr-numbers.nix common)
-    // (import ./docs-edit-isolation.nix (common // { inherit checksAt baselineChecks; }))
     // (import ./seam-fixtures.nix common)
     // (import ./seam-fixtures-store-paths.nix common)
     // (import ./event-stream-parity.nix common)
@@ -205,10 +204,6 @@ let
     "drivers-claude-cli-knows-disable-background-tasks-env"
   ];
 
-  # Checks too costly to evaluate in a Box (issue #5849); CI's
-  # `nix flake check` still runs them.
-  evalHeavyCheckNames = [ "docs-edit-isolation" ];
-
   # Starts from exposedSourceChecks so a darwin eval also drops
   # linuxOnlyCheckNames; otherwise mkharness-agent-closure-package's own
   # assert throws there (bwrapHarness.packages lacks agent-closure).
@@ -216,9 +211,7 @@ let
   # Bash cap (dogfood raises it to 30, issue #4409; unmeasured whether the
   # suite fits). CI's `nix flake check` still runs them; fold them back in once
   # the Box Go port (issue #4275) has shrunk the suite.
-  checksInboxSet = removeAttrs exposedSourceChecks (
-    imageOnlyCheckNames ++ evalHeavyCheckNames ++ batsShardNames
-  );
+  checksInboxSet = removeAttrs exposedSourceChecks (imageOnlyCheckNames ++ batsShardNames);
 
   # A narrower axis than imageOnlyCheckNames: source checks that only evaluate
   # on Linux, e.g. bats harness internals, the Linux-twin driverExecBin build
@@ -227,9 +220,6 @@ let
   # twin of the host system, so a darwin eval still demands a Linux builder and
   # fails with "Required system: aarch64-linux".
   linuxOnlyCheckNames = batsShardNames ++ [
-    # Evaluates the bats shards, which are Linux-only (issue #5154). Also in
-    # evalHeavyCheckNames, which only checks-inbox drops.
-    "docs-edit-isolation"
     # flake.nix only exposes apps.regen-goldens under isLinux, because it pulls
     # in fixtures.seamFixtures, rendered off the Linux-only batsHarness. On darwin it is absent
     # from config.apps, so this check's own existence assert would throw.
@@ -1292,7 +1282,7 @@ let
     ) "negative control: a name in linuxOnlyCheckNames must not be classified";
     pkgs.runCommand "system-independent-checks-read-no-platform" { } "touch $out";
 
-  # Regression guard (issues #581, #5849): each excluded name must name a check
+  # Regression guard (issue #581): each excluded name must name a check
   # that exists, or a renamed entry silently does nothing, and none of them may
   # leak into checksInboxSet, or the exclusion itself has regressed.
   mkInboxExclusionGuard =
@@ -1334,12 +1324,11 @@ let
     kind = "image-realizing";
   };
 
-  checks-inbox-excludes-eval-heavy-checks = mkInboxExclusionGuard {
-    drvName = "checks-inbox-excludes-eval-heavy-checks";
-    listName = "evalHeavyCheckNames";
-    names = evalHeavyCheckNames;
-    kind = "eval-heavy";
-  };
+  # Outside `checks` (issue #7726): it guards cache reuse, not PR correctness,
+  # and evaluates the checkset twice. flake.nix exposes it under legacyPackages.
+  inherit (import ./docs-edit-isolation.nix (common // { inherit checksAt baselineChecks; }))
+    docs-edit-isolation
+    ;
 
   # Bound here so the one-system guard can look at the set it is exposed in.
   exposedChecks =
@@ -1348,7 +1337,6 @@ let
     // {
       inherit
         checks-inbox-excludes-image-checks
-        checks-inbox-excludes-eval-heavy-checks
         linux-only-check-names-exist
         system-independent-checks-on-one-system
         system-independent-checks-read-no-platform
@@ -1359,9 +1347,15 @@ let
     };
 in
 {
-  checks = exposedChecks;
+  # Issue #7726: docs-edit-isolation stays out of `checks`; it is built on
+  # main pushes only, via legacyPackages.
+  checks =
+    assert pkgs.lib.assertMsg (
+      !(exposedChecks ? docs-edit-isolation)
+    ) "docs-edit-isolation must not be in `checks` (issue #7726); expose it under legacyPackages";
+    exposedChecks;
 
-  inherit checks-inbox checks-inbox-set;
+  inherit checks-inbox checks-inbox-set docs-edit-isolation;
 
   # Both sides of the stamp split, for a reader to list (see classifyStamps):
   # only the home system exposes the first, and the second names why each
