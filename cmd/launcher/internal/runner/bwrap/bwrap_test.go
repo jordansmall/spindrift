@@ -1495,10 +1495,9 @@ func TestResolvedRunEnv_DropsUndeclaredAmbientVariable(t *testing.T) {
 	}
 }
 
-// Opt-in two-actor separation (ADR 0016, issue #380) under the allowlist:
-// buildArgs's --setenv loop skips GH_TOKEN (OffArgvKeys) to keep it off argv
-// and bwrap has no --clearenv, so resolvedRunEnv is the only path left for a
-// box.Env GH_TOKEN to reach the sandbox.
+// Under the allowlist, buildArgs's --setenv loop skips GH_TOKEN (OffArgvKeys)
+// to keep it off argv and bwrap has no --clearenv, so resolvedRunEnv is the
+// only path left for a box.Env GH_TOKEN to reach the sandbox.
 func TestResolvedRunEnv_ForwardsGHTokenFromBoxEnv(t *testing.T) {
 	boxEnv := map[string]string{"GH_TOKEN": "box-token"}
 
@@ -1600,10 +1599,10 @@ func TestResolvedRunEnv_IssueTextAbsentOrEmpty(t *testing.T) {
 }
 
 // Run itself, not just resolvedRunEnv, must set the launched process's
-// GH_TOKEN from box.Env rather than the launcher's ambient one, proving the
-// two-actor override (ADR 0016, issue #380) reaches the sandbox. With
-// cmd.Env=nil the sandbox inherited the ambient value whatever buildBoxEnv
-// computed, a gap a box-env-assembly test alone would miss.
+// GH_TOKEN from box.Env rather than the launcher's ambient one, proving a
+// box.Env GH_TOKEN override reaches the sandbox. With cmd.Env=nil the sandbox
+// inherited the ambient value whatever buildBoxEnv computed, a gap a
+// box-env-assembly test alone would miss.
 func TestBwrapRun_SandboxGHTokenReflectsBoxEnvOverride(t *testing.T) {
 	t.Setenv("GH_TOKEN", "launcher-token")
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
