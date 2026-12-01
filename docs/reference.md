@@ -6965,7 +6965,12 @@ ready-for-agent ──dispatch──▶ agent-in-progress ───landing settl
   check registration window elapses. The re-run costs no `MAX_FIX_ATTEMPTS`
   slot and happens once per head SHA: a second no-op on that head, a forge
   without the capability, or a failed re-run ends `fix-no-op` (the last names
-  the error in the comment).
+  the error in the comment). A re-run that goes green at the same head is a
+  CI flake: settle files an `agent-flake-finding` issue per failing check
+  naming the check, its platform leg, the first failing Go or bats test the
+  log names, and the captured log excerpt, deduplicated on the check and test
+  so a repeat comments on the existing finding instead. Filing is
+  best-effort and never changes the PR's or the work issue's lifecycle.
 - **The fix box is told which checks failed, not left to guess.** At the
   moment genuine-red is declared, `selfHeal` fetches each failing check's name,
   its conclusion or state, its check-run summary or status description, and a

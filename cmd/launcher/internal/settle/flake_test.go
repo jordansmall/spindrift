@@ -152,24 +152,9 @@ func TestFlakeDedupTerm(t *testing.T) {
 	})
 }
 
-func TestFlakeSameCheckOnTwoLegsDedupsOnce(t *testing.T) {
-	log := "--- FAIL: TestA (0s)"
-	d := renderFlake(
-		forge.FailureDetailEntry{Name: "flake check (x86_64-linux)", State: "FAILURE", Log: log},
-		forge.FailureDetailEntry{Name: "flake check (aarch64-darwin)", State: "FAILURE", Log: log},
-	)
-	got := parseFlakeChecks(d)
-	if len(got) != 2 {
-		t.Fatalf("got %d checks, want 2", len(got))
-	}
-	if flakeDedupTerm(got[0]) != flakeDedupTerm(got[1]) {
-		t.Errorf("terms differ: %q vs %q", flakeDedupTerm(got[0]), flakeDedupTerm(got[1]))
-	}
-}
-
 func TestFlakeBody(t *testing.T) {
 	fc := flakeCheck{check: "flake check + main set", leg: "x86_64-linux", test: "TestLander", excerpt: "flake check + main set (x86_64-linux): FAILURE\n" + flakeGoLog}
-	body := flakeBody(fc, "https://example.test/pr/7", "abc1234")
+	body := flakeBody([]flakeCheck{fc}, "https://example.test/pr/7", "abc1234")
 	for _, want := range []string{"flake check + main set", "x86_64-linux", "TestLander", "https://example.test/pr/7", "abc1234", flakeGoLog, "ready-for-agent"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %q:\n%s", want, body)
@@ -188,8 +173,8 @@ func TestFlakeBody(t *testing.T) {
 func TestFlakeExcerptFence(t *testing.T) {
 	fc := flakeCheck{check: "c", excerpt: "c: FAILURE\nsaw ```` four ticks and ``` three"}
 	for name, out := range map[string]string{
-		"body":    flakeBody(fc, "pr", "sha"),
-		"comment": flakeComment(fc, "pr", "sha"),
+		"body":    flakeBody([]flakeCheck{fc}, "pr", "sha"),
+		"comment": flakeComment([]flakeCheck{fc}, "pr", "sha"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !strings.Contains(out, "\n`````\nc: FAILURE\n") || !strings.Contains(out, "\n`````\n") {
@@ -197,14 +182,14 @@ func TestFlakeExcerptFence(t *testing.T) {
 			}
 		})
 	}
-	if out := flakeComment(flakeCheck{check: "c", excerpt: "c: FAILURE"}, "pr", "sha"); !strings.Contains(out, "\n```\nc: FAILURE\n```") {
+	if out := flakeComment([]flakeCheck{{check: "c", excerpt: "c: FAILURE"}}, "pr", "sha"); !strings.Contains(out, "\n```\nc: FAILURE\n```") {
 		t.Errorf("want a plain three-backtick fence:\n%s", out)
 	}
 }
 
 func TestFlakeComment(t *testing.T) {
 	fc := flakeCheck{check: "build", leg: "aarch64-darwin", test: "TestA", excerpt: "build (aarch64-darwin): FAILURE\nx"}
-	out := flakeComment(fc, "https://example.test/pr/9", "def5678")
+	out := flakeComment([]flakeCheck{fc}, "https://example.test/pr/9", "def5678")
 	for _, want := range []string{"aarch64-darwin", "TestA", "https://example.test/pr/9", "def5678", "build (aarch64-darwin): FAILURE"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("comment lacks %q:\n%s", want, out)
@@ -224,5 +209,65 @@ func TestFlakeTitle(t *testing.T) {
 	}
 	if got := flakeTitle(flakeCheck{check: strings.Repeat("é", 400)}); len(got) > flakeTitleMax || !strings.HasSuffix(got, "…") {
 		t.Errorf("title not bounded: %d bytes", len(got))
+	}
+}
+
+func TestParseFlakeChecksRedactsCredentials(t *testing.T) {
+	for name, log := range map[string]string{
+		"plain":          "fatal: unable to access 'https://ci:glpat-XXXX@git.example/o/r'\n--- FAIL: TestX (0s)",
+		"bare-separator": "ok\n---\nfatal: unable to access 'https://ci:glpat-XXXX@git.example/o/r'\n--- FAIL: TestX (0s)",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := parseFlakeChecks(renderFlake(forge.FailureDetailEntry{Name: "go", State: "FAILURE", Log: log}))
+			if len(got) != 1 {
+				t.Fatalf("got %d checks, want 1", len(got))
+			}
+			for name, out := range map[string]string{
+				"excerpt": got[0].excerpt,
+				"body":    flakeBody(got, "pr", "sha"),
+				"comment": flakeComment(got, "pr", "sha"),
+			} {
+				if strings.Contains(out, "glpat-XXXX") {
+					t.Errorf("%s leaks the credential:\n%s", name, out)
+				}
+			}
+		})
+	}
+}
+
+func TestFlakeGroupsTwoLegsUnderOneKey(t *testing.T) {
+	log := "--- FAIL: TestX (0s)"
+	checks := parseFlakeChecks(renderFlake(
+		forge.FailureDetailEntry{Name: "go (x86_64-linux)", State: "FAILURE", Log: log + " linux-only"},
+		forge.FailureDetailEntry{Name: "go (aarch64-darwin)", State: "FAILURE", Log: log + " darwin-only"},
+		forge.FailureDetailEntry{Name: "lint", State: "FAILURE", Log: "bad"},
+	))
+	groups := groupFlakeChecks(checks)
+	if len(groups) != 2 || len(groups[0].checks) != 2 || len(groups[1].checks) != 1 || groups[1].checks[0].check != "lint" {
+		t.Fatalf("groups = %+v, want [go x2, lint] in first-seen order", groups)
+	}
+	body := flakeBody(groups[0].checks, "pr", "sha")
+	for _, want := range []string{"x86_64-linux", "aarch64-darwin", "linux-only", "darwin-only", "TestX"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body lacks %q:\n%s", want, body)
+		}
+	}
+	if got := len(parseDedupMarker(body)); got != 1 {
+		t.Errorf("marker terms = %d, want 1", got)
+	}
+	c := flakeComment(groups[0].checks, "pr", "sha")
+	if !strings.Contains(c, "x86_64-linux") || !strings.Contains(c, "darwin-only") {
+		t.Errorf("comment omits a leg:\n%s", c)
+	}
+	for name, out := range map[string]string{"body": body, "comment": c} {
+		if n := strings.Count(out, "- Check:"); n != 1 {
+			t.Errorf("%s names the check %d times, want once:\n%s", name, n, out)
+		}
+		if n := strings.Count(out, "- Test:"); n != 1 {
+			t.Errorf("%s names the test %d times, want once:\n%s", name, n, out)
+		}
+		if n := strings.Count(out, "- Leg:"); n != 2 {
+			t.Errorf("%s names %d legs, want 2:\n%s", name, n, out)
+		}
 	}
 }

@@ -108,11 +108,11 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 	// the failure comment; non-zero also tells gateRedRetry that this red
 	// follows such a fix pass.
 	forcePushFixes := 0
-	// rerunHead is the head whose failed CI jobs were re-run, so one head draws
-	// one re-run; justRerun marks the gate that follows it.
-	rerunHead, justRerun := "", false
+	// rerun.head is the head whose failed CI jobs were re-run, so one head draws
+	// one re-run; rerun.just marks the gate that follows it.
+	rerun := rerunState{}
 	for attempt := 0; ; attempt++ {
-		obs, gateReason := s.gateToGreen(num, gen, pr, gateOpts{requireRegistration: requireRegistration && attempt == 0, afterRerun: justRerun})
+		obs, gateReason := s.gateToGreen(num, gen, pr, gateOpts{requireRegistration: requireRegistration && attempt == 0, afterRerun: rerun.just})
 		// A Reclaim mark already released num back to Dispatchable, so no
 		// arm past this point may commit tracker state or dispatch further
 		// work for num (issue #3523).
@@ -125,6 +125,9 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 			// before MarkReady's idempotent ready flip below.
 			if s.terminated(num, gen) {
 				return landingFailed, "", errAbandoned
+			}
+			if rerun.just {
+				s.fileFlakeFindings(num, pr, rerun.head, rerun.detail)
 			}
 			// The launcher, never the Driver, owns the draft-to-ready flip at
 			// green (issues #1651, #1653, #1654, #1614, #1625). MarkReady is
@@ -165,11 +168,11 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 						return landingFailed, "", errAbandoned
 					}
 					s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusPostForcePushRed})
-					fs := s.fixPass(d, num, gen, pr, attempt, rerunHead)
+					fs := s.fixPass(d, num, gen, pr, attempt, rerun.head)
 					if fs.stop {
 						return fs.landing, fs.note, fs.err
 					}
-					rerunHead, justRerun = fs.nextRerunState(rerunHead)
+					rerun = fs.nextRerunState(rerun)
 					forcePushFixes++
 					continue
 				}
@@ -235,11 +238,11 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 				s.transitionState(num, ForReason(exhaustedReason), reason)
 				return landingFailed, reason, nil
 			}
-			fs := s.fixPass(d, num, gen, pr, attempt, rerunHead)
+			fs := s.fixPass(d, num, gen, pr, attempt, rerun.head)
 			if fs.stop {
 				return fs.landing, fs.note, fs.err
 			}
-			rerunHead, justRerun = fs.nextRerunState(rerunHead)
+			rerun = fs.nextRerunState(rerun)
 			if forcePushFixes > 0 {
 				forcePushFixes++
 			}
@@ -304,15 +307,26 @@ type fixStop struct {
 	err       error
 	stop      bool
 	rerunHead string
+	// rerunDetail is the CI failure detail the re-run answers, kept for the
+	// flake finding should the re-run go green.
+	rerunDetail string
 }
 
-// nextRerunState returns the next (rerunHead, justRerun) given the prior
-// rerunHead: this pass's head when it re-ran CI, else prev unchanged.
-func (f fixStop) nextRerunState(prev string) (head string, justRerun bool) {
+// rerunState is selfHealGate's memory of CI re-runs: the head whose failed
+// jobs were re-run, the failure detail that re-run answered, and whether the
+// gate about to run follows it.
+type rerunState struct {
+	head, detail string
+	just         bool
+}
+
+// nextRerunState returns the next rerunState given the prior one: this pass's
+// head and detail when it re-ran CI, else prev's head alone.
+func (f fixStop) nextRerunState(prev rerunState) rerunState {
 	if f.rerunHead != "" {
-		return f.rerunHead, true
+		return rerunState{head: f.rerunHead, detail: f.rerunDetail, just: true}
 	}
-	return prev, false
+	return rerunState{head: prev.head}
 }
 
 // fixPass runs one red-CI fix pass for attempt (zero-based).
@@ -436,7 +450,7 @@ func (s prLander) fixPass(d dispatch.Dispatcher, num string, gen uint64, pr stri
 						msg += "; re-running failed CI jobs once"
 						s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusCIRerun, Detail: "~~ " + msg})
 						s.it.Comment(num, msg)
-						return fixStop{rerunHead: headBefore}
+						return fixStop{rerunHead: headBefore, rerunDetail: detail}
 					}
 				}
 				s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusFixNoOp, Detail: "!! " + msg + " — aborting self-heal"})
