@@ -1,1 +1,1 @@
-{"oneInstanceFunctionCalls":100000,"twoInstancesFunctionCalls":105000,"marginalFunctionCalls":5000}
+{"oneInstanceFunctionCalls":100000,"twoInstancesFunctionCalls":105000,"marginalFunctionCalls":5000,"checkAttrs":{"aarch64-linux":929,"x86_64-linux":1108},"systemIndependentChecks":179,"homeSystem":"x86_64-linux"}

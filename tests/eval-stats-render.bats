@@ -159,3 +159,73 @@ setup() {
   run bash "$EVAL_STATS_RENDER_SH" a b c
   [ "$status" -eq 2 ]
 }
+
+@test "a baseline renders one Checks row per system with the attribute-count drop" {
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json" \
+    "$FX/baseline-big.stats.json" "$FX/baseline-big.probe.json" abc1234
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Checks (aarch64-linux) | 929 | 1106 | -16.0% |"* ]]
+  [[ "$output" == *"| Checks (x86_64-linux) | 1108 | 1000 | +10.8% |"* ]]
+}
+
+@test "without a baseline the Checks rows show only the current counts" {
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Checks (aarch64-linux) | 929 |"* ]]
+  [[ "$output" == *"| Checks (x86_64-linux) | 1108 |"* ]]
+}
+
+@test "a baseline probe without checkAttrs renders the Checks rows n/a" {
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json" \
+    "$FX/baseline-noise.stats.json" "$FX/baseline-noise.probe.json" abc1234
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Checks (aarch64-linux) | 929 | n/a | n/a |"* ]]
+}
+
+@test "a current probe without checkAttrs renders no Checks rows" {
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/baseline-noise.probe.json" \
+    "$FX/baseline-big.stats.json" "$FX/baseline-big.probe.json" abc1234
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Checks ("* ]]
+}
+
+@test "a baseline renders the x86_64-linux-only check count against the baseline" {
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json" \
+    "$FX/baseline-big.stats.json" "$FX/baseline-big.probe.json" abc1234
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Checks on x86_64-linux only | 179 | 100 | +79.0% |"* ]]
+}
+
+@test "without a baseline the x86_64-linux-only row shows only the current count" {
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Checks on x86_64-linux only | 179 |"* ]]
+}
+
+@test "a baseline probe without the field renders the x86_64-linux-only row n/a" {
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json" \
+    "$FX/baseline-noise.stats.json" "$FX/baseline-noise.probe.json" abc1234
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Checks on x86_64-linux only | 179 | n/a | n/a |"* ]]
+}
+
+@test "a current probe without the field renders no x86_64-linux-only row" {
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/baseline-noise.probe.json" \
+    "$FX/baseline-big.stats.json" "$FX/baseline-big.probe.json" abc1234
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"x86_64-linux only"* ]]
+}
+
+@test "the only-row label names the probe's home system" {
+  jq '.homeSystem = "aarch64-linux"' "$FX/current.probe.json" >"$BATS_TEST_TMPDIR/home.probe.json"
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$BATS_TEST_TMPDIR/home.probe.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Checks on aarch64-linux only | 179 |"* ]]
+}
+
+@test "a current probe without homeSystem labels the only-row x86_64-linux" {
+  jq 'del(.homeSystem)' "$FX/current.probe.json" >"$BATS_TEST_TMPDIR/nohome.probe.json"
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$BATS_TEST_TMPDIR/nohome.probe.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Checks on x86_64-linux only | 179 |"* ]]
+}

@@ -72,5 +72,13 @@ jq -nr \
       row("Function calls"; $cur_stats.nrFunctionCalls; $base_stats.nrFunctionCalls; calls),
       row("CPU time"; $cur_stats.cpuTime; $base_stats.cpuTime; secs),
       row("Heap"; heap($cur_stats); heap($base_stats); mib),
-      row("Marginal instance cost"; $cur_probe.marginalFunctionCalls; $base_probe.marginalFunctionCalls; calls)
+      row("Marginal instance cost"; $cur_probe.marginalFunctionCalls; $base_probe.marginalFunctionCalls; calls),
+      # One row per system in the current probe; a baseline from before
+      # checkAttrs existed degrades to n/a.
+      (($cur_probe.checkAttrs | if type == "object" then to_entries[] else empty end) as $e
+       | row("Checks (\($e.key))"; $e.value; ($base_probe.checkAttrs | if type == "object" then .[$e.key] else null end); calls)),
+      # Checks only the home system evaluates: the drop in the per-system rows above.
+      if ($cur_probe.systemIndependentChecks | num) != null then
+        row("Checks on \($cur_probe.homeSystem // "x86_64-linux") only"; $cur_probe.systemIndependentChecks; $base_probe.systemIndependentChecks; calls)
+      else empty end
     end'
