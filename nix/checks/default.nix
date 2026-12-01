@@ -93,6 +93,7 @@ let
     // (import ./network-mode.nix common)
     // (import ./nix-store-writable.nix common)
     // (import ./image-compression.nix common)
+    // (import ./forge-cli-closure.nix common)
     // (import ./row-knobs.nix common)
     // (import ./consumer-stanzas.nix common)
     // (import ./runner-names-guard.nix common)
@@ -259,6 +260,9 @@ let
     "connector-driver-rows-primary-driver"
     "connector-driver-rows-claude-row-always-rendered"
     "connector-driver-rows-claude-hosted-row-needs-evaluating-module"
+    # Closure-scans each backend's agentFiles, which mkHarness renders with the
+    # Linux twin's pkgs, so a darwin build demands a Linux builder.
+    "box-agent-files-have-no-forge-cli-or-token"
   ];
 
   # System-independent stamps (derived in classifyStamps below) evaluate to the
