@@ -159,8 +159,9 @@
                   ;
                 nixpkgs = nixpkgsShared;
               };
-            checksAt =
-              root:
+            # `fixtures` must be `fixturesAt root`.
+            checksWith =
+              root: fixtures:
               import (root + "/nix/checks") {
                 inherit
                   pkgs
@@ -172,11 +173,14 @@
                 baselineChecks = checksResult.checks;
                 rootFlakeModule = inputs.self.flakeModules.default;
                 inherit githubConnectorData forgejoConnectorData flakeSystems;
-                fixtures = fixturesAt root;
+                inherit fixtures;
                 nixpkgs = nixpkgsShared;
               };
+            checksAt = root: checksWith root (fixturesAt root);
             fixtures = fixturesAt ./.;
-            checksResult = checksAt ./.;
+            # Nix does not memoize function applications: `checksAt ./.` would
+            # evaluate fixtures.nix a second time (issue #7733).
+            checksResult = checksWith ./. fixtures;
           in
           {
             # The same leaf values feed fixtures.nix's direct mirror
