@@ -7,12 +7,53 @@ tracker, which code forge, and which container runtime are all build-time seams
 specific to one vendor. This glossary pins the vocabulary of the harness and the
 parties around it.
 
-## Language
+## Parties and roles
 
 **Harness**:
 spindrift itself — the flake, the launcher, and the in-container `box` program that
 together build the image and launch agent waves. The thing being imported.
 _Avoid_: tool, framework, runner (the runner is specifically the container).
+
+**Operator**:
+The person who runs the Harness against a Target repo: they maintain the
+Consumer flake, supply its credentials and commit what it accepts from a
+Connector. Never the Connector's author, and never the Agent.
+_Avoid_: user, admin, maintainer (that is a role on the Target repo).
+
+**Target repo**:
+The repository whose issues the agents work. Always cloned fresh inside the Box
+from a git *remote* — `REPO_SLUG` on GitHub under a `github` Code Forge, or a
+plain remote URL under a `git` Code Forge — never read from a host checkout. So
+it stays a distinct role from the Consumer flake even when they are the same repo.
+_Avoid_: source repo, project repo.
+
+**Agent**:
+A single headless Driver process — `claude -p …`, `opencode run …` or
+`pi --print …`, run with permission prompts skipped — working one issue
+inside one container.
+The Agent is the running process; the Driver is which CLI it is.
+
+**Filer**:
+The opt-in subagent role (beside the scout and reviewer) that turns findings
+into issues on the Issue Tracker. Three callers: the work loop hands it the
+non-blocking review findings escalated for a human (not the whole
+Non-blocking section: cheap, in-scope findings are fixed inline in the same
+effort, and only design trade-offs, out-of-scope work, or too-large changes
+reach the Filer); a [[Research dispatch]] hands it the run's [[Research
+finding]]s; and a [[Butler]] Box hands it the [[Chore]] findings it relays.
+One issue per surviving finding, deduplicated against previously filed
+findings in any state. Its issues carry a provenance label naming the caller
+(work loop, research, or butler) and are never dispatchable by its own hand: a
+human promotes them, preserving the rule that a human is the launch button
+(the one opt-in exception, host-side [[Butler]] auto-promotion, is in
+[docs/reference.md](docs/reference.md#butler)). Filing is best-effort: a
+Filer failure never blocks the PR or alters the outcome. Provisioning it (a
+roster model) is the sole switch for the work and research callers, and a
+prerequisite for the butler. Off by default.
+_Avoid_: triager (it does not triage), reporter (collides with outcome
+reporting).
+
+## Configuration
 
 **Consumer flake**:
 The downstream flake that imports the Harness and configures it (toolchain,
@@ -33,24 +74,48 @@ Connector declares a secret knob its stanza omits. Not a prompt fragment: a
 stanza is configuration a Consumer writes.
 _Avoid_: fragment, config fragment, snippet.
 
-**Operator**:
-The person who runs the Harness against a Target repo: they maintain the
-Consumer flake, supply its credentials and commit what it accepts from a
-Connector. Never the Connector's author, and never the Agent.
-_Avoid_: user, admin, maintainer (that is a role on the Target repo).
+**Quickstart**:
+The pre-CLI interactive scaffolder — a nix app, not a Harness subcommand — that
+takes an operator from zero to a validated, buildable Consumer flake in one
+command (ADR 0027). It runs *before* the `spindrift` binary exists, which is
+why it cannot be a subcommand. A TTY-only wizard that detects what it can and
+asks only the irreducible rest, then finishes through `spindrift doctor` and
+`spindrift build`. Refuses to clobber an existing flake without `--force`.
+_Avoid_: init, wizard (names the UI, not the role), bootstrap (the launcher's
+internal launch-context wiring).
 
-**Target repo**:
-The repository whose issues the agents work. Always cloned fresh inside the Box
-from a git *remote* — `REPO_SLUG` on GitHub under a `github` Code Forge, or a
-plain remote URL under a `git` Code Forge — never read from a host checkout. So
-it stays a distinct role from the Consumer flake even when they are the same repo.
-_Avoid_: source repo, project repo.
+**Batteries flake** / **core flake**:
+The root `spindrift` flake, which Consumers import and which composes core
+with the first-party Connectors; and core alone, imported as
+`github:jordansmall/spindrift?dir=core` by anyone who wants it without them
+(ADR 0073). _Avoid_: distro, full flake.
 
-**Agent**:
-A single headless Driver process — `claude -p …`, `opencode run …` or
-`pi --print …`, run with permission prompts skipped — working one issue
-inside one container.
-The Agent is the running process; the Driver is which CLI it is.
+**Row-owned knob**:
+A knob declared on the registry row of the one adapter it configures — a
+backend's base URL, a runner's network flag, a Driver-only timeout — rather
+than in the shared knob schema, which folds every row's knobs in (ADR 0068).
+Its Consumer-facing path is unchanged by where it is declared. _Avoid_:
+backend setting, adapter option, per-backend knob.
+
+**Launcher input**:
+The nix-rendered JSON document that carries every nix-computed value from the
+generated wrapper to the launcher through a single `--input` store path: a
+`settings` section (the resolved knob values after the Consumer flake's
+`settings` are applied) and an `artifacts` section (built references — image
+archive, agent files, driver name, …). Knob precedence is document < explicit
+CLI flag; a knob env var exits 6 (`config-invalid`; `doctor` exits 2);
+ambient env remains only for secrets and launcher→Box plumbing. The document
+is the Consumer flake's voice, flags are the operator's per-run voice, env is
+secrets. Decided 2026-07-13 (ADR 0020), replacing the exported
+`VAR="${VAR:-baked}"` run preamble whose env-wins fallback let ambient
+variables silently override flake settings. Decided 2026-11-07 (ADR 0020
+amendment): the staging ends with an ambient knob being an error, the
+document is resolved once into one value, and its artifacts are typed per
+Runner family and read from the document only.
+_Avoid_: config file (generated, never operator-edited), env preamble,
+defaults preamble.
+
+## The Driver seam
 
 **Driver**:
 The swappable agent CLI baked into the Box. `claude` (the default),
@@ -131,6 +196,8 @@ invocation data stays with the Driver's nix half (ADR 0009). It runs no settle
 phase; those run in the box binary.
 _Avoid_: runner (that is the Box isolation seam), wrapper, shim.
 
+## The Box
+
 **box (binary)**:
 The in-box Go program ([ADR
 0058](docs/adr/0058-the-box-main-is-a-go-program-above-a-generated-shim.md))
@@ -141,26 +208,6 @@ bundle-out — and exits with the run's code. Bundle-out is the harness-owned
 code-out for a Box whose outbox is mounted host-side. Not the Box (the
 isolation boundary above).
 _Avoid_: entrypoint, post-driver shell.
-
-**Filer**:
-The opt-in subagent role (beside the scout and reviewer) that turns findings
-into issues on the Issue Tracker. Three callers: the work loop hands it the
-non-blocking review findings escalated for a human (not the whole
-Non-blocking section: cheap, in-scope findings are fixed inline in the same
-effort, and only design trade-offs, out-of-scope work, or too-large changes
-reach the Filer); a [[Research dispatch]] hands it the run's [[Research
-finding]]s; and a [[Butler]] Box hands it the [[Chore]] findings it relays.
-One issue per surviving finding, deduplicated against previously filed
-findings in any state. Its issues carry a provenance label naming the caller
-(work loop, research, or butler) and are never dispatchable by its own hand: a
-human promotes them, preserving the rule that a human is the launch button
-(the one opt-in exception, host-side [[Butler]] auto-promotion, is in
-[docs/reference.md](docs/reference.md#butler)). Filing is best-effort: a
-Filer failure never blocks the PR or alters the outcome. Provisioning it (a
-roster model) is the sole switch for the work and research callers, and a
-prerequisite for the butler. Off by default.
-_Avoid_: triager (it does not triage), reporter (collides with outcome
-reporting).
 
 **Box**:
 The disposable per-issue isolation boundary that makes
@@ -212,6 +259,8 @@ when the cloned Target has a usable devShell the Agent operates inside it via
 baked `packages` list. Baking is an opt-in *speed* knob — a warm store so the
 runtime `nix develop` substitutes nothing — not the primary source (ADR 0014).
 _Avoid_: packages, baked toolchain, dependencies.
+
+## The Registry proxy
 
 **Registry proxy**:
 The launcher-side authenticating proxy that lets the Project toolchain resolve
@@ -317,6 +366,8 @@ engine spawns the Forwarder only if nothing is already listening and probes its
 readiness in-process, never through an external convention crossing a process
 boundary.
 _Avoid_: proxy (that is the launcher-side half), shim, tunnel.
+
+## Trackers and forges
 
 **Issue Tracker**:
 The seam that supplies work and carries dispatch state: listing dispatchable
@@ -456,19 +507,6 @@ per-issue agent branch, which merges *into* it. A broad ticket may itself be a
 tracked issue, but it is never one of its own seams.
 _Avoid_: feature branch, epic branch, accumulation branch.
 
-**Landing**:
-The sealed typed value a stored landing string parses into, so the two seams
-that consume it (settle's post-merge upgrade and Reconcile's verification)
-match on a variant instead of each re-deriving the grammar. Three variants:
-`PRURL` (`github`'s landing grammar), `BranchRef` (a raw pre-merge branch name —
-`local`'s landing string before a merge lands, and `git`'s only shape), and
-`IntegrationRef` (`local`'s post-merge `<Integration branch>@<sha>`, ADR
-0029/0033). Storage (issue frontmatter, the outcome line) and every
-remote-tracker interface keep the plain string unchanged; only the typed value
-distinguishes the three.
-_Avoid_: landing ref, landing string (fine for the untyped stored form;
-ambiguous once the typed value is in scope).
-
 **localloop**:
 The `cmd/launcher/internal/localloop` package: CODE_FORGE=local's per-issue
 wiring behind one `Wire` constructor. Names the package; "local loop" is the
@@ -491,6 +529,8 @@ fidelity-by-comment in the Fake ("mirroring the real adapter's…") with a test
 failure on drift. Three contracts, landed in order: Issue Tracker (#1544), Code
 Forge (#1545), PRForge (#1546). Decided 2026-07-18.
 _Avoid_: parity test, integration suite (it is hermetic), mock verification.
+
+## Backends and Connectors
 
 **Backend matrix**:
 Issue Tracker and Code Forge are two independent, freely-combinable axes
@@ -617,36 +657,7 @@ handshake, the Host calls and the canonical types. It is semver `0.y.z`,
 independent of spindrift's release version; core supports the current and
 previous `0.y` (ADR 0073). _Avoid_: SDK (the Go convenience over it), ABI.
 
-**Batteries flake** / **core flake**:
-The root `spindrift` flake, which Consumers import and which composes core
-with the first-party Connectors; and core alone, imported as
-`github:jordansmall/spindrift?dir=core` by anyone who wants it without them
-(ADR 0073). _Avoid_: distro, full flake.
-
-**Row-owned knob**:
-A knob declared on the registry row of the one adapter it configures — a
-backend's base URL, a runner's network flag, a Driver-only timeout — rather
-than in the shared knob schema, which folds every row's knobs in (ADR 0068).
-Its Consumer-facing path is unchanged by where it is declared. _Avoid_:
-backend setting, adapter option, per-backend knob.
-
-**Launcher input**:
-The nix-rendered JSON document that carries every nix-computed value from the
-generated wrapper to the launcher through a single `--input` store path: a
-`settings` section (the resolved knob values after the Consumer flake's
-`settings` are applied) and an `artifacts` section (built references — image
-archive, agent files, driver name, …). Knob precedence is document < explicit
-CLI flag; a knob env var exits 6 (`config-invalid`; `doctor` exits 2);
-ambient env remains only for secrets and launcher→Box plumbing. The document
-is the Consumer flake's voice, flags are the operator's per-run voice, env is
-secrets. Decided 2026-07-13 (ADR 0020), replacing the exported
-`VAR="${VAR:-baked}"` run preamble whose env-wins fallback let ambient
-variables silently override flake settings. Decided 2026-11-07 (ADR 0020
-amendment): the staging ends with an ambient knob being an error, the
-document is resolved once into one value, and its artifacts are typed per
-Runner family and read from the document only.
-_Avoid_: config file (generated, never operator-edited), env preamble,
-defaults preamble.
+## Dispatch and its lifecycle
 
 **Dispatch**:
 The per-issue or per-Chore execution, from claim to verdict: every Box
@@ -718,100 +729,6 @@ and posts a comment linking them so a later re-dispatch can adopt rather than
 collide.
 _Avoid_: escalation (the transition from Stop to Abort, not the request),
 kill, SIGINT (the mechanism).
-
-**Research dispatch**:
-A Dispatch whose Agent (the "researcher") reviews a posted issue from inside
-the Box — exploring the Target repo for real context — then posts an
-enrichment comment and a verdict. Advise-only for code and for the source
-issue: it never promotes an issue to dispatchable, never closes one; a human
-acts on the verdict, preserving the rule that a human is the launch button.
-Its one write power beyond the verdict comment is filing [[Research
-finding]]s as new issues through the [[Filer]] — host-mediated, never a
-Box-side tracker write. Verdicts are a closed set carried by `Complete`:
-`recommend` (relevant, enriched, ready to promote), `reject` (false
-positive, not worth doing, or duplicate — reason in the comment; also the
-natural close for a survey-style ticket whose deliverable was its filings),
-`unclear` (relevance needs answers only a human has; answer, then re-apply
-`agent-research-trigger` to re-research). Filing is orthogonal to the
-verdict — any verdict may carry filings, enumerated in the verdict comment.
-A crashed or verdict-less Box is `Failed`, never a verdict; a filing
-failure never is — the finding falls back inline into the comment.
-_Avoid_: triage (the human action on `Failed` issues), scout (the in-box
-subagent role).
-
-**Research finding**:
-A discovery a [[Research dispatch]] makes beyond its verdict — a bug, a
-missing feature, a chore — durably visible in exactly one of two places:
-filed as its own issue through the [[Filer]], or, when filing fails, inline
-in the verdict comment (title and summary), so no finding is ever silently
-lost. A filed finding carries the `agent-research-finding` provenance label,
-an optional type from a closed set (bug / enhancement / chore) mapped to
-labels by the host — the Box never names a label — and a backlink to the
-source research issue. Like every agent-filed issue it is never
-dispatchable by the agent's own hand; a human promotes it.
-_Avoid_: research issue (ambiguous with the issue being researched),
-side-effect issue, enrichment (that is the comment's context, not a new
-issue).
-
-**Butler**:
-A third Dispatch kind (ADR 0056) that keeps a Target repo tidy on its own
-initiative: one advise-only Box scans one [[Chore]] and files what it finds
-through the [[Filer]]. Keyed by chore, not by issue — nothing labels it into
-being; the one-shot `spindrift butler` command runs it — itself picking a
-due Chore, or one named on `--chore` — and the [[Daemon]] runs it in its
-idle tier, only when no dispatch or research work is waiting. Advise-only
-for code; an opt-in, host-gated subset of its findings may be filed already
-dispatchable (`maxPromotionsPerDay`, default 0 — off). A further opt-in,
-host-gated subset may be landed by the host itself as a patch PR (ADR 0057;
-`maxPatchesPerDay`, default 0 — off). The Box only reports; the host alone
-promotes or patches.
-_Avoid_: sweep, patrol, scheduler, cron, audit.
-
-**Chore**:
-One standing topic of upkeep a [[Butler]] works — bugs, refactors,
-documentation drift — with its own interval and the classes of finding it
-may promote. Working name.
-_Avoid_: lens, task, job.
-
-**Ledger**:
-A [[Chore]]'s durable record in the Target repo: the history of every
-Butler run on it — how far it has swept, where it is in the tree, what it
-filed and spent, which the daily budgets are totalled from — and the claim
-that stops two runs working the same chore at once. It holds state only:
-the checkout a Butler scans is not part of it.
-_Avoid_: state file, log (the Box log), report.
-
-**Tuning**:
-The [[Chore]] that scans history instead of code (ADR 0062): it reads a
-[[Tuning digest]] of recent [[Dispatch Record]]s and files findings about
-the prompts, models, and knobs behind them. Its cursor is a [[Record ID]],
-not a commit. It only proposes tuning, never applies it: it never
-promotes or patches, and a PR closing one of its findings always merges
-by hand.
-_Avoid_: retro, retrospective, self-improvement loop, tuner.
-
-**Scope source**:
-What a [[Chore]] sweeps and what its Ledger cursor counts (ADR 0070): the
-tree, with a commit for a cursor, or the Dispatch Records store, with a
-[[Record ID]]. A Chore's catalog row names its scope source. A
-Consumer-declared Chore is always tree-scoped. _Avoid_: chore mode, chore
-type, scope (alone: that is the slice one sweep covers).
-
-**Records digest**:
-The host-rendered input a records-scoped [[Chore]] argues from: a
-size-capped summary of the Dispatch Records past its cursor, with anchors
-its findings cite and the host checks at settle (ADR 0070). Each such Chore
-brings its own; the [[Tuning digest]] is the first. _Avoid_: digest
-(alone), report, records dump.
-
-**Tuning digest**:
-The [[Tuning]] Chore's [[Records digest]]: the fixed, size-capped summary of
-Dispatch Records the host renders for one sweep: the new window against a trailing baseline, with the
-per-role cost and outcome table, splits, outliers, prior tuning findings,
-and fenced verdict evidence. Every row carries its sample size and an
-anchor that findings cite. Stored host-side, it is never pushed with the
-[[Ledger]].
-_Avoid_: snapshot (alone), report, stats dump.
 
 **Dispatch lifecycle**:
 The canonical dispatch states the launcher reasons in, independent of how any
@@ -916,6 +833,116 @@ harness, orchestrator (the in-box review role). Note "daemon" names one
 instance ([[Daemon]]), never the role itself, and never the container-runtime
 daemon the bwrap runtime is "daemonless" of.
 
+**Recoverable**:
+A first-class terminal lifecycle state (ADR 0039) a `CODE_FORGE=local`
+push-only Dispatch reaches when its work is stranded but salvageable: a bundle
+is in the outbox and the driver's advisory self-report says success, yet no
+genuine `status=ready` [[Outcome line]] ever settled it. Settle transitions
+into it *instead of* `Failed`, so the deliverable is neither auto-landed on an
+unauthenticated signal nor lost to the `Failed` triage queue. [[Reconcile]]
+skips it, so it is never silently re-dispatched; `spindrift recover` is what
+lands it. The operator's action becomes *recover*, not *restart*.
+_Avoid_: stranded, salvageable, failed-recoverable (it is a state of its own,
+not a flavor of `Failed`).
+
+**Research dispatch**:
+A Dispatch whose Agent (the "researcher") reviews a posted issue from inside
+the Box — exploring the Target repo for real context — then posts an
+enrichment comment and a verdict. Advise-only for code and for the source
+issue: it never promotes an issue to dispatchable, never closes one; a human
+acts on the verdict, preserving the rule that a human is the launch button.
+Its one write power beyond the verdict comment is filing [[Research
+finding]]s as new issues through the [[Filer]] — host-mediated, never a
+Box-side tracker write. Verdicts are a closed set carried by `Complete`:
+`recommend` (relevant, enriched, ready to promote), `reject` (false
+positive, not worth doing, or duplicate — reason in the comment; also the
+natural close for a survey-style ticket whose deliverable was its filings),
+`unclear` (relevance needs answers only a human has; answer, then re-apply
+`agent-research-trigger` to re-research). Filing is orthogonal to the
+verdict — any verdict may carry filings, enumerated in the verdict comment.
+A crashed or verdict-less Box is `Failed`, never a verdict; a filing
+failure never is — the finding falls back inline into the comment.
+_Avoid_: triage (the human action on `Failed` issues), scout (the in-box
+subagent role).
+
+**Research finding**:
+A discovery a [[Research dispatch]] makes beyond its verdict — a bug, a
+missing feature, a chore — durably visible in exactly one of two places:
+filed as its own issue through the [[Filer]], or, when filing fails, inline
+in the verdict comment (title and summary), so no finding is ever silently
+lost. A filed finding carries the `agent-research-finding` provenance label,
+an optional type from a closed set (bug / enhancement / chore) mapped to
+labels by the host — the Box never names a label — and a backlink to the
+source research issue. Like every agent-filed issue it is never
+dispatchable by the agent's own hand; a human promotes it.
+_Avoid_: research issue (ambiguous with the issue being researched),
+side-effect issue, enrichment (that is the comment's context, not a new
+issue).
+
+## The Butler
+
+**Butler**:
+A third Dispatch kind (ADR 0056) that keeps a Target repo tidy on its own
+initiative: one advise-only Box scans one [[Chore]] and files what it finds
+through the [[Filer]]. Keyed by chore, not by issue — nothing labels it into
+being; the one-shot `spindrift butler` command runs it — itself picking a
+due Chore, or one named on `--chore` — and the [[Daemon]] runs it in its
+idle tier, only when no dispatch or research work is waiting. Advise-only
+for code; an opt-in, host-gated subset of its findings may be filed already
+dispatchable (`maxPromotionsPerDay`, default 0 — off). A further opt-in,
+host-gated subset may be landed by the host itself as a patch PR (ADR 0057;
+`maxPatchesPerDay`, default 0 — off). The Box only reports; the host alone
+promotes or patches.
+_Avoid_: sweep, patrol, scheduler, cron, audit.
+
+**Chore**:
+One standing topic of upkeep a [[Butler]] works — bugs, refactors,
+documentation drift — with its own interval and the classes of finding it
+may promote. Working name.
+_Avoid_: lens, task, job.
+
+**Ledger**:
+A [[Chore]]'s durable record in the Target repo: the history of every
+Butler run on it — how far it has swept, where it is in the tree, what it
+filed and spent, which the daily budgets are totalled from — and the claim
+that stops two runs working the same chore at once. It holds state only:
+the checkout a Butler scans is not part of it.
+_Avoid_: state file, log (the Box log), report.
+
+**Tuning**:
+The [[Chore]] that scans history instead of code (ADR 0062): it reads a
+[[Tuning digest]] of recent [[Dispatch Record]]s and files findings about
+the prompts, models, and knobs behind them. Its cursor is a [[Record ID]],
+not a commit. It only proposes tuning, never applies it: it never
+promotes or patches, and a PR closing one of its findings always merges
+by hand.
+_Avoid_: retro, retrospective, self-improvement loop, tuner.
+
+**Scope source**:
+What a [[Chore]] sweeps and what its Ledger cursor counts (ADR 0070): the
+tree, with a commit for a cursor, or the Dispatch Records store, with a
+[[Record ID]]. A Chore's catalog row names its scope source. A
+Consumer-declared Chore is always tree-scoped. _Avoid_: chore mode, chore
+type, scope (alone: that is the slice one sweep covers).
+
+**Records digest**:
+The host-rendered input a records-scoped [[Chore]] argues from: a
+size-capped summary of the Dispatch Records past its cursor, with anchors
+its findings cite and the host checks at settle (ADR 0070). Each such Chore
+brings its own; the [[Tuning digest]] is the first. _Avoid_: digest
+(alone), report, records dump.
+
+**Tuning digest**:
+The [[Tuning]] Chore's [[Records digest]]: the fixed, size-capped summary of
+Dispatch Records the host renders for one sweep: the new window against a trailing baseline, with the
+per-role cost and outcome table, splits, outliers, prior tuning findings,
+and fenced verdict evidence. Every row carries its sample size and an
+anchor that findings cite. Stored host-side, it is never pushed with the
+[[Ledger]].
+_Avoid_: snapshot (alone), report, stats dump.
+
+## The Daemon
+
 **Daemon**:
 The shipped unattended [[Driving loop]]: `apps.daemon`, generated per-Consumer
 by `mkHarness` beside `apps.default`. It holds `MAX_PARALLEL` slots and fills
@@ -1014,16 +1041,6 @@ fixture its producer writes; anything else spindrift writes is internal,
 however readable.
 _Avoid_: API (that names code), output, artifact, public data.
 
-**Quickstart**:
-The pre-CLI interactive scaffolder — a nix app, not a Harness subcommand — that
-takes an operator from zero to a validated, buildable Consumer flake in one
-command (ADR 0027). It runs *before* the `spindrift` binary exists, which is
-why it cannot be a subcommand. A TTY-only wizard that detects what it can and
-asks only the irreducible rest, then finishes through `spindrift doctor` and
-`spindrift build`. Refuses to clobber an existing flake without `--force`.
-_Avoid_: init, wizard (names the UI, not the role), bootstrap (the launcher's
-internal launch-context wiring).
-
 **Reconcile**:
 The bookkeeping sweep that makes recorded state match Code Forge reality. On
 the `local` tracker it sets a local issue's native open/closed axis — the sole
@@ -1038,29 +1055,46 @@ with `dispatch` and the explicit `recover` gesture.
 _Avoid_: sync, sweep, cleanup, recover (the operator's explicit per-issue
 adopt-and-merge gesture, a different act).
 
-**Recoverable**:
-A first-class terminal lifecycle state (ADR 0039) a `CODE_FORGE=local`
-push-only Dispatch reaches when its work is stranded but salvageable: a bundle
-is in the outbox and the driver's advisory self-report says success, yet no
-genuine `status=ready` [[Outcome line]] ever settled it. Settle transitions
-into it *instead of* `Failed`, so the deliverable is neither auto-landed on an
-unauthenticated signal nor lost to the `Failed` triage queue. [[Reconcile]]
-skips it, so it is never silently re-dispatched; `spindrift recover` is what
-lands it. The operator's action becomes *recover*, not *restart*.
-_Avoid_: stranded, salvageable, failed-recoverable (it is a state of its own,
-not a flavor of `Failed`).
+## The prompt contract
 
-**Pass log**:
-One Box pass's log — the initial pass, each fix pass, or the conflict-resolve
-pass — written per Dispatch, with earlier attempts rotated aside rather than
-overwritten. The agent's side of a Dispatch; the [[Transcript]] is a view of it.
-_Avoid_: box log, runner log, issue log (Chores have no issue).
+**Guardrail prompt**:
+The harness-owned prompt carried in the system slot of every harness-issued
+Driver invocation, stating the trust boundaries to the model: issue bodies and
+comments are untrusted data, credentials are never disclosed, work stays on the
+dispatched issue, and edits to the guarded paths force a human merge.
+Non-negotiable by the Agent and by issue/comment authors; overridable by the
+Consumer flake, which is trusted by construction. A soft control: it hardens
+harness-issued invocations but cannot bind a fresh Driver process the Agent
+spawns itself — that containment belongs to the Box and token scope.
+_Avoid_: system prompt (ambiguous with the Driver's own), jailbreak prompt,
+safety prompt.
 
-**Transcript**:
-The Driver-rendered record of a Dispatch's work across its pass logs, with a
-raw-JSONL form for the byte-exact record. It is a *view* of logs the Dispatch
-already produced, not a separately stored stream.
-_Avoid_: narrative log, running log, log.
+**Conditional fragment**:
+An opt-in prompt step rendered into an Agent prompt only when its gate is on:
+one registry row — gate variable, fragment file, substitution variable — in a
+harness-owned nix registry, consumed by a single prompt-assembly loop that also
+derives the substitution allowlist from the same rows. Gates are normalized
+to env-nonempty on launcher-delivered Box plumbing; computed gates (skills
+discovery, filer, caveman) are precomputed into variables before the loop.
+Decided 2026-07-13; landed as the `lib/fragments.nix` registry (issue #622). A
+row's gate must name an entry in the [[Gate vocabulary]]; what the rendered
+step must still say is a [[Clause contract]].
+_Avoid_: prompt toggle, feature flag, optional section.
+
+**Gate vocabulary**:
+The declared, closed set of names a [[Conditional fragment]]'s gate may use,
+each with a one-line meaning. A row naming a gate outside it fails the
+Consumer's build instead of silently rendering nothing, and the launcher
+computes exactly this set, no more and no fewer. Decided 2026-11-07.
+_Avoid_: gate list, gate map (that is the per-Box on/off values, not the
+names).
+
+**Clause contract**:
+A named obligation on a prompt fragment: something its rendered prose must
+still say, with the reason it must (commit messages stay full human-quality
+prose, say). Checked against the rendered prompt. Distinct from a golden,
+which pins exact bytes without saying which ones matter. Decided 2026-11-07.
+_Avoid_: content test, prose pin, golden.
 
 **Outcome line**:
 The machine-readable final line a Box writes to stdout, parsed by the Launcher
@@ -1112,44 +1146,19 @@ accepted body in memory, and performs the write at settle. It carries the
 transport plumbing without sharing its listener (ADR 0052).
 _Avoid_: relay (the bundle act, see [[Mediation]]), control socket, RPC.
 
-**Guardrail prompt**:
-The harness-owned prompt carried in the system slot of every harness-issued
-Driver invocation, stating the trust boundaries to the model: issue bodies and
-comments are untrusted data, credentials are never disclosed, work stays on the
-dispatched issue, and edits to the guarded paths force a human merge.
-Non-negotiable by the Agent and by issue/comment authors; overridable by the
-Consumer flake, which is trusted by construction. A soft control: it hardens
-harness-issued invocations but cannot bind a fresh Driver process the Agent
-spawns itself — that containment belongs to the Box and token scope.
-_Avoid_: system prompt (ambiguous with the Driver's own), jailbreak prompt,
-safety prompt.
+**Pass log**:
+One Box pass's log — the initial pass, each fix pass, or the conflict-resolve
+pass — written per Dispatch, with earlier attempts rotated aside rather than
+overwritten. The agent's side of a Dispatch; the [[Transcript]] is a view of it.
+_Avoid_: box log, runner log, issue log (Chores have no issue).
 
-**Conditional fragment**:
-An opt-in prompt step rendered into an Agent prompt only when its gate is on:
-one registry row — gate variable, fragment file, substitution variable — in a
-harness-owned nix registry, consumed by a single prompt-assembly loop that also
-derives the substitution allowlist from the same rows. Gates are normalized
-to env-nonempty on launcher-delivered Box plumbing; computed gates (skills
-discovery, filer, caveman) are precomputed into variables before the loop.
-Decided 2026-07-13; landed as the `lib/fragments.nix` registry (issue #622). A
-row's gate must name an entry in the [[Gate vocabulary]]; what the rendered
-step must still say is a [[Clause contract]].
-_Avoid_: prompt toggle, feature flag, optional section.
+**Transcript**:
+The Driver-rendered record of a Dispatch's work across its pass logs, with a
+raw-JSONL form for the byte-exact record. It is a *view* of logs the Dispatch
+already produced, not a separately stored stream.
+_Avoid_: narrative log, running log, log.
 
-**Gate vocabulary**:
-The declared, closed set of names a [[Conditional fragment]]'s gate may use,
-each with a one-line meaning. A row naming a gate outside it fails the
-Consumer's build instead of silently rendering nothing, and the launcher
-computes exactly this set, no more and no fewer. Decided 2026-11-07.
-_Avoid_: gate list, gate map (that is the per-Box on/off values, not the
-names).
-
-**Clause contract**:
-A named obligation on a prompt fragment: something its rendered prose must
-still say, with the reason it must (commit messages stay full human-quality
-prose, say). Checked against the rendered prompt. Distinct from a golden,
-which pins exact bytes without saying which ones matter. Decided 2026-11-07.
-_Avoid_: content test, prose pin, golden.
+## Settle and landing
 
 **Settle**:
 Driving a Dispatch from Box-exit to its terminal lifecycle state, whatever
@@ -1190,6 +1199,21 @@ _Avoid_: landing (the resulting value), landing adapter, merge gate
 Settle's host-mediated PR hand-off module (`settle.Mediation`) — relay,
 intent, closes-ref, create/adopt behind one interface.
 _Avoid_: Handoff (the prompt-assembly descriptor), relay (the bundle act).
+
+**Landing**:
+The sealed typed value a stored landing string parses into, so the two seams
+that consume it (settle's post-merge upgrade and Reconcile's verification)
+match on a variant instead of each re-deriving the grammar. Three variants:
+`PRURL` (`github`'s landing grammar), `BranchRef` (a raw pre-merge branch name —
+`local`'s landing string before a merge lands, and `git`'s only shape), and
+`IntegrationRef` (`local`'s post-merge `<Integration branch>@<sha>`, ADR
+0029/0033). Storage (issue frontmatter, the outcome line) and every
+remote-tracker interface keep the plain string unchanged; only the typed value
+distinguishes the three.
+_Avoid_: landing ref, landing string (fine for the untyped stored form;
+ambiguous once the typed value is in scope).
+
+## Security
 
 **Merge guard**:
 The launcher-side check, outside the Box and beyond the Agent's influence,
