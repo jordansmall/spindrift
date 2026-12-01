@@ -720,10 +720,11 @@ let
   # A minimal flake-parts consumer (#5), evaluated in-repo through a nested
   # `mkFlake` so it needs no separate lock and no network. The checks compare
   # its outputs to the equivalent direct `mkHarness` call.
-  minimalDirect = import ../lib/mkHarness.nix {
+  minimalDirectArgs = {
     inherit nixpkgs system;
     packages = p: [ p.hello ];
   };
+  minimalDirect = import ../lib/mkHarness.nix minimalDirectArgs;
   # `selfPath` is the Consumer's source tree; the flake module reads the
   # accepted Route baseline (spindrift-connector-routes.json) from it.
   consumerAtVia =
@@ -975,6 +976,7 @@ in
     skillsHarness
     noSkillsHarness
     minimalDirect
+    minimalDirectArgs
     moduleConsumer
     moduleConsumerVia
     moduleConsumerWith

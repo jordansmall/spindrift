@@ -22,6 +22,7 @@ let
     bwrapHarnessArgs
     skillsHarness
     minimalDirect
+    minimalDirectArgs
     consumerPkgs
     templatePkgs
     coreConnectorTemplateOutputs
@@ -30,10 +31,7 @@ let
   # Shared by the mkharness-image-attr-name / mkharness-daemon-app-refs checks
   # (ADR 0064, issue #5049): a minimal OCI mkHarness call, and a shell
   # extractor asserting one baked run-document setting.
-  ociHarnessArgs = {
-    inherit nixpkgs system;
-    packages = p: [ p.hello ];
-  };
+  ociHarnessArgs = minimalDirectArgs;
   # The mkharness-defaults run-document assertion for one runtime (see its
   # comment): exact jq matches on the `artifacts` section against what the
   # runtime's row renders, and absence of what only the other rows render.
@@ -727,6 +725,8 @@ in
           packages = p: [ p.hello ];
         };
       mkHarnessEvaluates = defaults: (builtins.tryEval ((mkHarnessWith defaults) ? spindrift)).success;
+      consumerControl = evaluates (consumerWith { });
+      mkHarnessControl = mkHarnessEvaluates { };
       # Pins the helper's message choice, not mkHarness's wiring of it.
       defaultsKeyError = import ../../lib/defaults-key-error.nix {
         lib = pkgs.lib;
@@ -802,15 +802,11 @@ in
         assert assertMsg (
           !(schema ? ${key})
         ) "${key} is in lib/env-schema.nix, so it is not removed: drop its lib/removed-knobs.nix row";
-        assert assertMsg (evaluates (
-          consumerWith { }
-        )) "control: a consumer with ${key} unset must evaluate";
         assert assertMsg (
           !(row ? flakePath) || !(evaluates (consumerWith nested))
         ) "setting perSystem.spindrift.${pathOf row} must fail eval (${key} was removed)";
         assert assertMsg (!hasLegacy || !(evaluates (consumerWith legacy)))
           "setting perSystem.spindrift.settings.${row.legacySection}.${key} must fail eval (${key} was removed)";
-        assert assertMsg (mkHarnessEvaluates { }) "control: mkHarness with no defaults must evaluate";
         assert assertMsg (
           !(mkHarnessEvaluates { ${key} = true; })
         ) "mkHarness defaults.${key} must fail eval (${key} was removed)";
@@ -823,6 +819,8 @@ in
       schema = import ../../lib/env-schema.nix;
     in
     assert assertMsg (removedKnobs != { }) "lib/removed-knobs.nix must not be empty";
+    assert assertMsg consumerControl "control: a consumer with no removed knob set must evaluate";
+    assert assertMsg mkHarnessControl "control: mkHarness with no defaults must evaluate";
     assert assertMsg (defaultsKeyError { } == null) "control: no defaults keys must raise no error";
     assert builtins.all (k: perKnob k removedKnobs.${k}) (builtins.attrNames removedKnobs);
     # An env-only row (a Connector-declared knob with no flake option) omits
@@ -2082,7 +2080,7 @@ in
   # the DAEMON_APP / DAEMON_SELF_APP knobs, which the daemon resolves from it.
   mkharness-daemon-app-refs =
     let
-      defaultHarness = import ../../lib/mkHarness.nix ociHarnessArgs;
+      defaultHarness = minimalDirect;
       namedHarness = import ../../lib/mkHarness.nix (
         ociHarnessArgs
         // {
@@ -2474,10 +2472,7 @@ in
   # reviewer entry's effort untouched. The override is opt-in.
   mkharness-review-effort-empty-leaves-reviewer-effort-untouched =
     let
-      direct = import ../../lib/mkHarness.nix {
-        inherit nixpkgs system;
-        packages = p: [ p.hello ];
-      };
+      direct = minimalDirect;
       rosterHelper = import ../../lib/roster-schema-defaults.nix { inherit (pkgs) lib; };
     in
     assert pkgs.lib.assertMsg
