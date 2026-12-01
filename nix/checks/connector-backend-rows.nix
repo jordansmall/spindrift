@@ -522,18 +522,9 @@ in
     assert assertMsg (
       !(evaluates (withRoute (goodRoute // { path = "/"; })))
     ) "a blanket-root route must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRoute (goodRoute // { path = "/a/"; })))
-    ) "a non-canonical route must fail evaluation";
     assert assertMsg (evaluates (
       withRoute (goodRoute // { requestHeaders = [ "X-Trace" ]; })
     )) "control: a route declaring an ordinary request header must evaluate";
-    assert assertMsg (
-      !(evaluates (withRoute (goodRoute // { requestHeaders = [ "Cookie" ]; })))
-    ) "a route declaring a never-declarable request header must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRoute (goodRoute // { responseHeaders = [ "Set-Cookie" ]; })))
-    ) "a route declaring a never-declarable response header must fail evaluation";
     assert assertMsg (evaluates (
       withRoute (
         goodRoute
@@ -546,63 +537,17 @@ in
       )
     )) "control: a POST route declaring documents must evaluate";
     assert assertMsg (
-      !(evaluates (
-        withRoute (
-          goodRoute
-          // {
-            documents = {
-              a = "query{a}";
-            };
-          }
-        )
-      ))
-    ) "a GET route declaring documents must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          routes = [ ];
-        };
-      }))
-    ) "an empty Route table must fail evaluation";
-    assert assertMsg (
       !(evaluates (withRows {
         git = row;
       }))
     ) "a row replacing git must fail";
     assert assertMsg (
       !(evaluates (withRows {
-        local = row;
-      }))
-    ) "a row replacing local must fail";
-    assert assertMsg (
-      !(evaluates (withRows {
         fixture = removeAttrs row [ "module" ];
       }))
     ) "a row without a module must fail";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          module = "/x.wasm";
-        };
-      }))
-    ) "a module that is not a function of pkgs must fail";
     assert assertMsg (evaluates githubHarness)
       "control: a first-party row naming its credentialEnv must evaluate";
-    assert assertMsg (
-      !(evaluates (withRows {
-        github = removeAttrs ghRow [ "credentialEnv" ] // {
-          gitRemote = "https://github.com";
-        };
-      }))
-    ) "a first-party row without a credentialEnv must fail";
-    assert assertMsg (
-      !(evaluates (withRows {
-        github = ghRow // {
-          gitRemote = "https://github.com";
-          credentialEnv = "";
-        };
-      }))
-    ) "a first-party row with an empty credentialEnv must fail";
     assert assertMsg (
       !(evaluates (withRows {
         fixture = row // {
@@ -666,13 +611,6 @@ in
         };
       }))
     ) "a gitRemote with a path must fail";
-    assert assertMsg (
-      !(evaluates (withRows {
-        github = ghRow // {
-          gitRemote = "http://github.com";
-        };
-      }))
-    ) "a non-https gitRemote must fail";
     assert assertMsg (
       !(evaluates (withRows {
         github = ghRow // {
@@ -820,32 +758,6 @@ in
         fixture = removeAttrs row [ "axes" ];
       }))
     ) "a third-party row without axes must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = removeAttrs row [ "displayName" ];
-      }))
-    ) "a third-party row without displayName must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          axes = [ ];
-        };
-      }))
-    ) "a row with empty axes must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          axes = [ "driver" ];
-        };
-      }))
-    ) "a row with an unknown axis must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          displayName = 1;
-        };
-      }))
-    ) "a row with a non-string displayName must fail evaluation";
     # The folder ships either way, so the fragment gate must not read the
     # row's axes before its facts are refused (the message is invisible here).
     assert assertMsg (
@@ -856,20 +768,6 @@ in
         (removeAttrs row [ "displayName" ])
       ])
     ) "a row shipping its own folder with bad facts must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRows {
-        jira = jiraRow // {
-          axes = [ "forge" ];
-        };
-      }))
-    ) "a first-party row setting axes must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRows {
-        jira = jiraRow // {
-          displayName = "Jira";
-        };
-      }))
-    ) "a first-party row setting displayName must fail evaluation";
     assert assertMsg (evaluates jiraHarness) "control: a first-party row sets neither";
     assert assertMsg (evaluates (withRows {
       acme = row;
@@ -926,16 +824,6 @@ in
         "'tracker' twice"
       ]
     ) "the duplicate-axis refusal must name the row, the field and the axis";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          axes = [
-            "tracker"
-            "tracker"
-          ];
-        };
-      }))
-    ) "a row naming an axis twice must fail evaluation";
     assert assertMsg (hasAll (factsRefusal (row // { displayName = 1; })) [
       "backendRows.fixture"
       "`displayName`"
@@ -978,15 +866,6 @@ in
     assert assertMsg (
       !(builds (probe (removeAttrs row [ "axes" ])))
     ) "backend data without axes must fail evaluation";
-    assert assertMsg (
-      !(builds (probe (row // { axes = [ ]; })))
-    ) "backend data with empty axes must fail evaluation";
-    assert assertMsg (
-      !(builds (probe (row // { axes = [ "driver" ]; })))
-    ) "backend data with an unknown axis must fail evaluation";
-    assert assertMsg (
-      !(builds (probe (row // { displayName = 1; })))
-    ) "backend data with a non-string displayName must fail evaluation";
     # A first-party name through the registration path: the data becomes its
     # `spindrift.connectors.<name>` row, which the Consumer hands mkHarness as
     # `backendRows`, where checkBackendRow refuses it.
@@ -1068,13 +947,6 @@ in
       } == null
     ) "control: a first-party row naming its credentialEnv must pass the decision";
     # A third-party row naming a core knob's env as its credential.
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          credentialEnv = "GH_TOKEN";
-        };
-      }))
-    ) "a third-party row naming a core knob's env must fail evaluation";
     assert assertMsg (pinned
       {
         name = "fixture";
@@ -1089,14 +961,6 @@ in
       ]
     ) "the refusal must name the row, the rule and the derived name";
     # A third-party row naming another row's variable.
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          credentialEnv = "OTHER_TOKEN";
-        };
-        other = row;
-      }))
-    ) "a third-party row naming another row's variable must fail evaluation";
     assert assertMsg (pinned
       {
         name = "fixture";
@@ -1117,11 +981,6 @@ in
       ]
     ) "the refusal must name the row and the rule, not the variable it tried to claim";
     # A row name deriving something no shell can export.
-    assert assertMsg (
-      !(evaluates (withRows {
-        "my.thing" = row;
-      }))
-    ) "a row whose derived credential variable is not a valid name must fail evaluation";
     assert assertMsg (pinned
       {
         name = "my.thing";
@@ -1157,21 +1016,6 @@ in
       ]
     ) "the clash refusal must name the row, the derived name, the owner and the fix";
     # A row claiming the mark in data.
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          firstParty = true;
-        };
-      }))
-    ) "a third-party row setting firstParty must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRows {
-        github = ghRow // {
-          gitRemote = "https://github.com";
-          firstParty = true;
-        };
-      }))
-    ) "a first-party row setting firstParty must fail evaluation";
     assert assertMsg (pinned
       {
         name = "fixture";
@@ -1192,16 +1036,22 @@ in
     } [ "must carry a non-empty string `credentialEnv`" ]) "the refusal must name the row and the rule";
     # A derived name that is a core knob's env: a third-party row named for a
     # core backend (forgejo, jira) would otherwise shadow that backend's token.
+    # `gh` is no first-party name, so its harness reject reaches this branch.
     assert assertMsg (
       !(evaluates (withRows {
-        forgejo = forgejoRow;
+        gh = row;
       }))
-    ) "a third-party row named forgejo (FORGEJO_TOKEN) must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRows {
-        jira = row;
-      }))
-    ) "a third-party row named jira (JIRA_TOKEN) must fail evaluation";
+    ) "a third-party row named gh (GH_TOKEN, core knob ghToken) must fail evaluation";
+    assert assertMsg (pinned
+      {
+        name = "gh";
+        r = row;
+      }
+      [
+        "`GH_TOKEN`"
+        "core knob `ghToken`"
+      ]
+    ) "the refusal must name the row, the derived name and the core knob";
     assert assertMsg (pinned
       {
         name = "forgejo";
@@ -1223,12 +1073,6 @@ in
       ]
     ) "the refusal must name the row, the derived name and the core knob";
     # A derived name that is another row's variable.
-    assert assertMsg (
-      !(evaluates (withRows {
-        a-b = row;
-        a_b = row;
-      }))
-    ) "two third-party rows deriving the same variable must fail evaluation";
     assert assertMsg (
       !(evaluates (withRows {
         fixture = row;
@@ -1257,8 +1101,9 @@ in
     pkgs.runCommand "connector-backend-rows-credential-refusals" { } "touch $out";
 
   # mkHarness refuses a row with the head of `backendRowProblems`, so each
-  # case pins that head (a thrown message is invisible to tryEval). Every
-  # case is a row field the harness-level checks above reject by evaluation.
+  # case pins that head (a thrown message is invisible to tryEval). The
+  # harness-level checks above keep one rejected row per validator path to
+  # prove the wiring; this matrix holds the rest.
   connector-backend-rows-row-problems =
     let
       coreBackends = import ../../lib/backends/default.nix;
@@ -1907,12 +1752,6 @@ in
     assert assertMsg (
       !(builds (thirdPartyRow "github" "ghToken"))
     ) "a third-party row named github must not name GH_TOKEN";
-    assert assertMsg (
-      !(builds (thirdPartyRow "forgejo" "forgejoToken"))
-    ) "a third-party row named forgejo must not name its core token";
-    assert assertMsg (
-      !(builds (thirdPartyRow "jira" "jiraToken"))
-    ) "a third-party row named jira must not name its core token";
     assert assertMsg (
       !(builds (probeBackendRow "github" (firstParty "github" // { credential = null; })))
     ) "a first-party row must name its credential";
