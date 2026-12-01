@@ -52,13 +52,11 @@ func connectorCall(ptr, length uint32) uint64 {
 		for spin {
 		}
 	case "memory":
-		for { // far past the host's cap; the host stops it
-			b := make([]byte, 1<<20)
-			for i := 0; i < len(b); i += 4096 {
-				b[i] = 1 // one write per page; a byte loop is too slow under the interpreter
-			}
-			sink = append(sink, b)
-		}
+		// One request far past the host's cap, so the refused memory.grow is the
+		// guest's first. Filling the heap toward the cap cost ~200 ms in the
+		// interpreter, which a starved CI runner stretched past the process
+		// host's own 5 s call budget, one a test cannot raise.
+		sink = append(sink, make([]byte, 1<<30))
 	case "oversize":
 		result = make([]byte, 16<<20) // within memory, over the output cap; the host checks the length before reading the bytes
 	case "malformed":

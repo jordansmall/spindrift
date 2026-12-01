@@ -58,10 +58,13 @@ const roomyCallBudget = time.Minute
 // expect ErrBudget: it lowers the call budget to ShortCallBudget, and its
 // engines and cases run in parallel so the kills overlap instead of queueing.
 // "roomy" holds the rest under roomyCallBudget, so a loaded runner cannot push
-// their legitimate work past the launcher-side budget. They touch no other
+// their legitimate work past the launcher-side budget. The process engine's
+// child still enforces its own 5 s budget, so a roomy case's guest work must
+// stay far inside that on its own. They touch no other
 // process-global state, so they run in parallel too unless overlapRoomy is
-// false: cases whose legitimate work is heavy, like a Go-built fixture filling
-// its memory cap in the interpreter, starve one another when they overlap.
+// false: cases whose legitimate work is heavy, like a Go-built fixture
+// allocating a 16 MiB result in the interpreter, starve one another when they
+// overlap.
 //
 // The budget is written only on each group's own goroutine. Go resumes a
 // group's parallel children after its body returns, and a serial t.Run returns
