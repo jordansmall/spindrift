@@ -1012,7 +1012,7 @@ func seamHeadBlob(t *testing.T, workDir, path string) string {
 // reverts the in-tree npm rewrite so the tree ends pristine.
 func assertRegistryBound(t *testing.T, workDir, home, stdout string) {
 	t.Helper()
-	if strings.Contains(stdout, "bind-registry") {
+	if strings.Contains(stdout, "bind-registry") || strings.Contains(stdout, "driver-exec") {
 		t.Errorf("a bind-registry step warned:\n%s", stdout)
 	}
 	cargoHome := string(readSeamFile(t, filepath.Join(home, ".cargo", "config.toml")))

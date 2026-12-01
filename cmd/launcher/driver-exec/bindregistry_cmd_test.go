@@ -2039,7 +2039,7 @@ func TestBindRegistry_IntreeApplyUnreadableRepoConfigFails(t *testing.T) {
 		t.Fatalf("bind-registry apply exit = %d, want non-zero when a repo config is unreadable (stdout=%q)", rc, stdout)
 	}
 
-	if want := "driver-exec bind-registry: read stub-repo-aware repo config:"; !strings.Contains(stdout, want) {
+	if want := "registry binding: read stub-repo-aware repo config:"; !strings.Contains(stdout, want) {
 		t.Errorf("stdout = %q, want it to contain %q", stdout, want)
 	}
 
