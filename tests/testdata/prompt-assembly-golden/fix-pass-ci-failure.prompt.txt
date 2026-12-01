@@ -58,9 +58,14 @@ No SCOUT, no implement-from-scratch. Go straight to:
      Box's own nix config (experimental features CI does not enable, for
      one).
    - Never stress-run tests in parallel copies; that can exhaust the
-     Box's pids or memory limits and kill the pass.
-2. Make the smallest change that fixes it. Do not refactor, redesign, or
-   touch anything the failure doesn't implicate.
+     Box's pids or memory limits and kill the pass. For a check that
+     fails intermittently or on time, reproduce it with the single-copy
+     recipe CHECK below points you to instead — one copy pinned to one
+     core beside a few busy loops.
+2. Make the smallest change that fixes the root cause. Do not refactor,
+   redesign, or touch anything the failure doesn't implicate. For a
+   timing failure, answer the three questions and follow the fix order
+   CHECK below points you to before you edit anything.
 3. Re-run the checks that were failing to confirm the fix.
 
 Everything from COMMS onward below is the shared contract every box runs on
