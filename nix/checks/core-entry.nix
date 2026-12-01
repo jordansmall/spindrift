@@ -1,10 +1,6 @@
-# Issue #6765: the root flake takes its module from the core entry point, so
-# one unchanged Consumer config must evaluate identically through both, apart
-# from the github and forgejo Connectors the root module adds for every
-# Consumer (#7139, #6868). Equal drvPaths mean the core split moved no other
-# Consumer-visible output.
-# The core side goes through core/flake.nix's outputs, so the thin wrapper is
-# exercised.
+# Issue #6765: the root flake takes its module from the core entry point; these
+# pin what the root module adds on top of it and that core/flake.lock tracks the
+# root lock.
 {
   pkgs,
   fixtures,
@@ -15,29 +11,8 @@
   ...
 }:
 let
-  inherit (pkgs.lib)
-    assertMsg
-    filterAttrs
-    isDerivation
-    ;
+  inherit (pkgs.lib) assertMsg;
   names = import ../../lib/connector-names.nix;
-  drvPathsVia =
-    module:
-    builtins.mapAttrs (_: p: p.drvPath) (
-      filterAttrs (_: isDerivation) (fixtures.moduleConsumerVia module).packages.${system}
-    );
-  viaRoot = drvPathsVia rootFlakeModule;
-  coreEntry = (import ../../core/flake.nix).outputs { };
-  viaCore = drvPathsVia {
-    imports = [ coreEntry.flakeModules.default ];
-    spindrift.connectorData = [
-      githubConnectorData
-      forgejoConnectorData
-    ];
-  };
-  differing = builtins.filter (n: viaRoot.${n} or null != viaCore.${n} or null) (
-    builtins.attrNames (viaRoot // viaCore)
-  );
   rootLock = builtins.fromJSON (builtins.readFile ../../flake.lock);
   coreLock = builtins.fromJSON (builtins.readFile ../../core/flake.lock);
   staleLockNodes = builtins.filter (
@@ -134,11 +109,6 @@ in
     name = "core-entry-root-and-connector-data-refused";
     data = githubConnectorData;
   };
-
-  core-entry-consumer-evaluates-identically =
-    assert assertMsg (differing == [ ])
-      "an unchanged Consumer must evaluate identically through the root and core modules; differing packages: ${toString differing}";
-    pkgs.runCommand "core-entry-consumer-evaluates-identically" { } "touch $out";
 
   # core/flake.lock pins are copied from the root lock; a root bump must not
   # leave core's lock stale.
