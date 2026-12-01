@@ -60,7 +60,18 @@ ${FILER_DEDUP_STEP}${FILER_FILE_RELAY_STEP}${FILER_FILE_RELAY_SOCKET_STEP}4. Eac
      Box scrubs, can never be met there: make it a human-supplied input
      ("a human supplies <X>; apply it if provided") or leave it out and say
      why in the body. Carry through any "outside this Box" qualifier the
-     finding already carries. For a work-path
+     finding already carries. For a finding about an intermittent,
+     timing-dependent, or load-dependent failure, write the criteria
+     around the single-copy recipe from the CHECK guidance: one copy of
+     the test pinned to one core, next to two busy loops on that core,
+     repeated to get a failure rate. Require that the recipe reproduces
+     the failure before the fix, and that it passes after the fix at a
+     repeat count you state (the recipe's default is 20 runs). Name the
+     bound that fired and the layer enforcing it when the finding shows
+     them; otherwise require the PR to name them. Never write a criterion
+     that requires parallel stress copies: the Box forbids them, and an
+     unmeetable criterion pushes the fix toward widening a bound to close
+     green. For a work-path
      delegation, also add a provenance line. The branch form,
      `Found by review during #<issue> (branch <name>)`, is the primary
      case — you're delegated before the PR opens, and `CODE_FORGE=git` /

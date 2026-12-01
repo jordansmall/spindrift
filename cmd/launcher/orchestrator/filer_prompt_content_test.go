@@ -100,3 +100,36 @@ func TestFilerPromptBoxAchievableCriteriaContract(t *testing.T) {
 		},
 	})
 }
+
+// TestFilerPromptContendedReproCriteriaContract pins filer-prompt.md's step 4
+// rule for intermittent, timing-dependent, or load-dependent findings (issue
+// #7701): #7100 asked for "passes under 12-way parallel execution", which the
+// Box forbids, so the agent widened a bound to close green.
+func TestFilerPromptContendedReproCriteriaContract(t *testing.T) {
+	assertPromptClauses(t, "filer-prompt.md", []promptClause{
+		{
+			name:   "the rule targets intermittent, timing-dependent, or load-dependent failures",
+			clause: "a finding about an intermittent, timing-dependent, or load-dependent failure",
+		},
+		{
+			name:   "the criteria are written around the CHECK guidance's single-copy recipe",
+			clause: "write the criteria around the single-copy recipe from the CHECK guidance",
+		},
+		{
+			name:   "the recipe must reproduce the failure before the fix",
+			clause: "Require that the recipe reproduces the failure before the fix",
+		},
+		{
+			name:   "the recipe must pass after the fix at a repeat count the filer states",
+			clause: "it passes after the fix at a repeat count you state",
+		},
+		{
+			name:   "the filer names the bound and its enforcing layer, else the PR must",
+			clause: "Name the bound that fired and the layer enforcing it when the finding shows them; otherwise require the PR to name them",
+		},
+		{
+			name:   "a parallel-stress-copies criterion is never written",
+			clause: "Never write a criterion that requires parallel stress copies",
+		},
+	})
+}
