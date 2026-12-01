@@ -92,16 +92,6 @@ let
       dup == [ ]
     ) "nix/checks/drivers.nix: check attr(s) defined twice: ${concatStringsSep ", " dup}";
     a // b;
-  # The old mixed-check names survive as Driver-free aggregates over each
-  # Driver's half, kept so existing attr names keep their meaning. `-both` /
-  # `-both-drivers` is legacy wording from the two-Driver era, kept for attr
-  # stability: every aggregate covers every registered Driver.
-  aggregateSuffixes = {
-    drivers-declare-bash-timeout-env = "declare-bash-timeout-env";
-    drivers-render-empty-roster = "render-empty-roster";
-    drivers-render-custom-roster-both = "render-custom-roster";
-    drivers-roster-custom-agent-both-drivers = "roster-custom-agent";
-  };
   driverChecksFor =
     {
       entries,
@@ -122,24 +112,11 @@ let
           )
         )
       ) { } names;
-      # A Driver may lack a half (bashTimeoutEnv is optional), but an aggregate
-      # with no half at all would pass vacuously.
-      aggregates = builtins.mapAttrs (
-        old: suffix:
-        let
-          halves = map (n: perDriver."drivers-${n}-${suffix}") (
-            filter (n: perDriver ? "drivers-${n}-${suffix}") names
-          );
-        in
-        assert assertMsg (halves != [ ])
-          "nix/checks/drivers.nix: aggregate ${old} has no Driver half; expected a drivers-<name>-${suffix} check from at least one Driver";
-        pkgs.runCommand old { inherit halves; } "touch $out"
-      ) aggregateSuffixes;
     in
     if missing != [ ] then
       throw "nix/checks/drivers.nix: registered Driver(s) have no Nix check file; add ${concatStringsSep ", " missing}"
     else
-      mergeDisjoint perDriver aggregates;
+      perDriver;
 in
 mergeDisjoint (driverChecksFor { inherit (driverRegistry) entries; }) {
   drivers-assert-shape-missing-attribute-throws =

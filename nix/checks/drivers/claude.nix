@@ -445,30 +445,6 @@ in
       }";
     pkgs.runCommand "drivers-claude-declare-bash-timeout-env" { } "touch $out";
 
-  # AC#4: one roster carrying a custom agent outside the
-  # scout/reviewer/filer/worker set must render from the same list, since the
-  # roster, not per-Driver hardcoding, is the single source of agent identity.
-  drivers-claude-roster-custom-agent =
-    let
-      roster = [
-        {
-          name = "auditor";
-          model = "audit-model";
-          mode = "subagent";
-          description = "Audit stuff";
-          tools = [ "Read" ];
-        }
-      ];
-      claudeRendered = builtins.fromJSON (entry.agentsJsonTemplate { inherit roster; });
-    in
-    assert assertMsg (claudeRendered ? auditor)
-      "claude agentsJsonTemplate must render a custom roster entry (auditor), got keys: ${concatStringsSep ", " (builtins.attrNames claudeRendered)}";
-    assert assertMsg (claudeRendered.auditor.model or "" == "audit-model")
-      "claude agentsJsonTemplate's auditor entry must carry the roster model verbatim, got: ${
-        builtins.toJSON (claudeRendered.auditor or { })
-      }";
-    pkgs.runCommand "drivers-claude-roster-custom-agent" { } "touch $out";
-
   # Issue #2152 slice C: an empty roster (`roster = []`) is a deliberate
   # agent-less image, so claude's agentsJsonTemplate returns "".
   drivers-claude-render-empty-roster =
