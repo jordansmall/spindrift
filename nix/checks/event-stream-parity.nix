@@ -31,7 +31,7 @@
 #     `func Events() []string {` and the next `}` line) and must equal the set of
 #     emitted names, each listed once.
 # `drift` is pure -- text in, mismatch messages out -- so rejection cases can
-# feed it doctored inputs.
+# feed it doctored copies of a small synthetic fixture, not the real sources.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)
@@ -371,30 +371,124 @@ let
     inherit goSources;
   };
 
+  # What every rejection case edits instead of the real ~4.5 MB of Go and the
+  # huge reference.md: one row or emit line per shape a case names, excerpted from
+  # the real sources. `event-stream-parity-fixture-clean` keeps it honest -- a
+  # fixture that drifted from the scrapers would let every case pass vacuously.
+  synthetic = {
+    docsText = ''
+      | event | fields | when |
+      |-------|--------|------|
+      | `awake_close` | `time`, `slot`, `wait`, `reason` | the first slot parks on a shut Awake window |
+      | `awake_open` | `time`, `slot`, `reason` | the Awake window reopens |
+      | `preflight` | `time`, `revision`, `exit`, `outcome` (`reason` instead of `exit` on the paths with no doctor exit code) | emitted once, at startup |
+      | `box` | `time`, `kind`, `issue` or `chore`, `phase`, `pass_log`, `record_id`, `revision`, `slot` | once per Box |
+      | `idle` | `time`, `kind`, `wait`, `slot` | recording a no-work result |
+      | `jam` | `time`, `kind`, `revision`, `slot`, `wait`, `reason` | nothing dispatchable anywhere |
+    '';
+    goSources = [
+      {
+        file = eventsFile;
+        text = ''
+          package daemon
+
+          type Event struct {
+          	Event string `json:"event"`
+          	Kind  Kind   `json:"kind,omitempty"`
+          	// Key is a box event's Dispatch key.
+          	Key dispatchkey.Key `json:"-"`
+          	Phase    string `json:"phase,omitempty"`
+          	Revision string `json:"revision,omitempty"`
+          	PassLog string `json:"pass_log,omitempty"`
+          	RecordID string `json:"record_id,omitempty"`
+          	Slot      *int   `json:"slot,omitempty"`
+          	Exit      *int   `json:"exit,omitempty"`
+          	Outcome   string `json:"outcome,omitempty"`
+          	Reason    string `json:"reason,omitempty"`
+          	Wait      string `json:"wait,omitempty"`
+          }
+        '';
+      }
+      {
+        file = reportFile;
+        text = ''
+          package report
+
+          const (
+          	EventBox     = "box"
+          	EventSettled = "settled"
+          	EventNotDue  = "not_due"
+          )
+
+          const (
+          	EventAwakeClose = "awake_close"
+          	EventAwakeOpen  = "awake_open"
+          	EventIdle       = "idle"
+          	EventJam        = "jam"
+          	EventPreflight  = "preflight"
+          )
+
+          func Events() []string {
+          	return []string{
+          		EventBox, EventAwakeClose, EventAwakeOpen, EventIdle,
+          		EventJam, EventPreflight,
+          	}
+          }
+        '';
+      }
+      {
+        file = "cmd/launcher/internal/daemon/pool.go";
+        text = ''
+          package daemon
+
+          func f() {
+          	return []Event{{Event: report.EventJam, Kind: kind, Revision: revision, Slot: intPtr(slot), Wait: wait.String(), Reason: "no work is dispatchable and no sibling slot is doing anything that could unblock it"}}
+          	return []Event{{Event: report.EventIdle, Kind: kind, Wait: wait.String(), Slot: intPtr(slot)}}
+          	evs = []Event{{Event: report.EventBox, Kind: sf.kind, Revision: sf.revision, Key: rec.Key, Phase: rec.Phase, PassLog: rec.PassLog, RecordID: rec.RecordID, Slot: slot}}
+          	return []Event{{Event: report.EventAwakeClose, Slot: intPtr(slot), Wait: wait.String(), Reason: reason}}
+          	return []Event{{Event: report.EventAwakeOpen, Slot: intPtr(slot), Reason: "the Awake window reopened"}}
+          }
+        '';
+      }
+      {
+        file = "cmd/launcher/daemon/main.go";
+        text = ''
+          package main
+
+          func g() {
+          	em.Emit(daemon.Event{Event: report.EventPreflight, Revision: revision, Exit: &exit, Outcome: v.Outcome})
+          	em.Emit(daemon.Event{Event: report.EventPreflight, Revision: revision, Outcome: outcome, Reason: h.String()})
+          }
+        '';
+      }
+    ];
+  };
+
   mismatches = drift realInputs;
+  fixtureMismatches = drift synthetic;
 
   # ---- rejection cases ---------------------------------------------------
 
   # A replacement that changes nothing would leave the case feeding `drift` the
-  # real inputs, so a reworded source must fail loudly, not pass vacuously.
+  # fixture unchanged, so a reworded fixture must fail loudly, not pass vacuously.
   editDocs =
     from: to:
     let
-      out = builtins.replaceStrings [ from ] [ to ] realInputs.docsText;
+      out = builtins.replaceStrings [ from ] [ to ] synthetic.docsText;
     in
-    if out == realInputs.docsText then
-      throw "${me}: rejection case no longer applies: `${from}` is not in ${docsFile} -- update the case."
+    if out == synthetic.docsText then
+      throw "${me}: rejection case no longer applies: `${from}` is not in the synthetic ${docsFile} fixture -- update the case."
     else
-      realInputs // { docsText = out; };
+      synthetic // { docsText = out; };
   editGo =
     from: to:
     let
-      out = map (s: s // { text = builtins.replaceStrings [ from ] [ to ] s.text; }) realInputs.goSources;
+      out = map (s: s // { text = builtins.replaceStrings [ from ] [ to ] s.text; }) synthetic.goSources;
     in
-    if out == realInputs.goSources then
-      throw "${me}: rejection case no longer applies: `${from}` is in no scanned Go source -- update the case."
+    if out == synthetic.goSources then
+      throw "${me}: rejection case no longer applies: `${from}` is in no synthetic Go source -- update the case."
     else
-      realInputs // { goSources = out; };
+      synthetic // { goSources = out; };
 
   # Edits report.go alone, where the event-name consts live.
   editReport =
@@ -403,12 +497,12 @@ let
       out = map (
         s:
         if s.file == reportFile then s // { text = builtins.replaceStrings [ from ] [ to ] s.text; } else s
-      ) realInputs.goSources;
+      ) synthetic.goSources;
     in
-    if out == realInputs.goSources then
-      throw "${me}: rejection case no longer applies: `${from}` is not in ${reportFile} -- update the case."
+    if out == synthetic.goSources then
+      throw "${me}: rejection case no longer applies: `${from}` is not in the synthetic ${reportFile} fixture -- update the case."
     else
-      realInputs // { goSources = out; };
+      synthetic // { goSources = out; };
 
   # jamRow ends at the when cell, so `dup |` completes the inserted row.
   jamRow = "| `jam` | `time`, `kind`, `revision`, `slot`, `wait`, `reason` | ";
@@ -473,7 +567,7 @@ let
     }
     {
       name = "event-stream-parity-events-lists-unemitted";
-      inputs = editGo "EventBox, EventSettled, EventModel" "EventBox, EventSettled, EventNotDue, EventModel";
+      inputs = editGo "EventBox, EventAwakeClose" "EventBox, EventNotDue, EventAwakeClose";
       expect = [ "report.Events() lists event `not_due`" ];
     }
     {
@@ -559,6 +653,11 @@ in
     assert assertMsg (mismatches == [ ])
       "event-stream-parity: ${docsFile}'s daemon event-stream table and the Go emit sites disagree (issue #3765):\n  - ${concatStringsSep "\n  - " mismatches}";
     pkgs.runCommand "event-stream-parity" { } "touch $out";
+
+  event-stream-parity-fixture-clean =
+    assert assertMsg (fixtureMismatches == [ ])
+      "event-stream-parity-fixture-clean: the synthetic fixture drifts:\n  - ${concatStringsSep "\n  - " fixtureMismatches}";
+    pkgs.runCommand "event-stream-parity-fixture-clean" { } "touch $out";
 }
 // builtins.listToAttrs (map mismatchCase mismatchCases)
 // builtins.listToAttrs (map throwCase throwCases)
