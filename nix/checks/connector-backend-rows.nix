@@ -71,9 +71,9 @@ let
   fjRow = batteries "forgejo" "FORGEJO_TOKEN";
   jiraRow = batteries "jira" "JIRA_TOKEN";
   withRows = rows: mkHarness { backendRows = rows; };
-  # Harnesses more than one check reads, bound once: checks-inbox-set-parity
-  # evaluates every inbox check in one nix-eval-jobs job, so each copy of a
-  # harness counts against CI's memory budget.
+  # Harnesses more than one check reads, bound once: a nix-eval-jobs worker
+  # evaluates many checks, so each copy of a harness counts against CI's
+  # memory budget.
   fixtureHarness = withRows { fixture = row; };
   basicHarness = withRows { fixture = basicRow; };
   baseHarness = withRows { fixture = baseRow; };

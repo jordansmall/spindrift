@@ -802,8 +802,9 @@ let
   # The core checks, each cut from coreFiles so an adapter edit never moves one;
   # adapterRegistryChecks and backends-go-test-independent pin that. The
   # perturbation checks call this once per edited tree, so the source and vendor
-  # tree are cut once per call and shared: cutting them per check pushed
-  # checks-inbox-set-parity past CI's 12 GiB nix-eval-jobs worker budget.
+  # tree are cut once per call and shared: cutting them per check multiplied
+  # eval memory across every perturbation check, against the 12 GiB
+  # nix-eval-jobs per-worker limit.
   coreChecksFor =
     files:
     let

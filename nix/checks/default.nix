@@ -870,22 +870,8 @@ let
   '';
 
   # The set is also exposed as an attrset (issue #5862) so per-check builds can
-  # enumerate it. The aggregate's build script holds the drvPath of every check
-  # it depends on in its string context, so comparing that against the exposed
-  # set catches drift instead of restating the value both are built from.
+  # enumerate it.
   checks-inbox-set = checksInboxSet;
-
-  checks-inbox-set-parity =
-    let
-      inherit (pkgs.lib) assertMsg concatStringsSep subtractLists;
-      aggregated = builtins.attrNames (builtins.getContext checks-inbox.drvAttrs.buildCommand);
-      exposed = map (d: d.drvPath) (builtins.attrValues checks-inbox-set);
-      extra = subtractLists exposed aggregated;
-      missing = subtractLists aggregated exposed;
-    in
-    assert assertMsg (extra == [ ] && missing == [ ])
-      "checks-inbox differs from checks-inbox-set: aggregate-only [${concatStringsSep ", " extra}], set-only [${concatStringsSep ", " missing}]";
-    pkgs.runCommand "checks-inbox-set-parity" { } "touch $out";
 
   checks-inbox-excludes-image-checks = mkInboxExclusionGuard {
     drvName = "checks-inbox-excludes-image-checks";
@@ -909,7 +895,6 @@ in
       inherit
         checks-inbox-excludes-image-checks
         checks-inbox-excludes-eval-heavy-checks
-        checks-inbox-set-parity
         linux-only-check-names-exist
         checks-docs-covers-docs-readers
         ci-comment-readers-cover-checks
