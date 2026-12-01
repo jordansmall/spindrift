@@ -222,9 +222,12 @@ let
           value.scout.model = "y";
         }
       ];
-  outputs = spindrift: (evalModule spindrift).packages.${system};
-  appsOf = spindrift: (evalModule spindrift).apps.${system};
-  evaluates = spindrift: (builtins.tryEval (outputs spindrift ? spindrift)).success;
+  # Take an `evalModule` result (unlike `evaluates`, which takes a raw config): Nix
+  # does not memoize function applications, so a check binds each
+  # config's eval once and reads both its packages and apps from it.
+  outputs = evaluated: evaluated.packages.${system};
+  appsOf = evaluated: evaluated.apps.${system};
+  evaluates = spindrift: (builtins.tryEval (outputs (evalModule spindrift) ? spindrift)).success;
   drvPaths = mapAttrs (_: p: p.drvPath);
   programs = mapAttrs (_: a: a.program);
   bakedSettingCheck = ''
@@ -606,35 +609,42 @@ in
           }
         ];
       };
+      oldFormEval = evalModule oldForm;
+      mapFormEval = evalModule mapForm;
+      oldRosterEval = evalModule oldRoster;
+      mapRosterEval = evalModule mapRoster;
+      bareEval = evalModule { };
+      bareApps = appsOf bareEval;
+      barePkgs = outputs bareEval;
       same =
         a: b: drvPaths (outputs a) == drvPaths (outputs b) && programs (appsOf a) == programs (appsOf b);
     in
-    assert assertMsg (same oldForm mapForm)
+    assert assertMsg (same oldFormEval mapFormEval)
       "agents.drivers.claude must resolve to the same default harness as the single-Driver form";
-    assert assertMsg (same oldRoster mapRoster)
+    assert assertMsg (same oldRosterEval mapRosterEval)
       "agents.drivers.claude.models.roster must resolve to the same default harness as agents.models.roster";
     assert assertMsg (
-      (outputs mapForm).spindrift.drvPath == directForm.spindrift.drvPath
+      (outputs mapFormEval).spindrift.drvPath == directForm.spindrift.drvPath
     ) "a Driver-map entry must equal the direct mkHarness call with the same values";
     assert assertMsg (
-      (outputs mapRoster).spindrift.drvPath == directRoster.spindrift.drvPath
+      (outputs mapRosterEval).spindrift.drvPath == directRoster.spindrift.drvPath
     ) "a Driver-map roster must equal the direct mkHarness call with the same roster";
     assert assertMsg (
-      (outputs oldForm).spindrift.drvPath != (outputs { }).spindrift.drvPath
+      (outputs oldFormEval).spindrift.drvPath != barePkgs.spindrift.drvPath
     ) "anti-vacuity: the Driver-valued settings must change the harness";
     # The shorthand keeps today's outputs and gains the default Driver's aliases.
     assert assertMsg (
-      (outputs { }).spindrift.drvPath == (direct { }).spindrift.drvPath
+      barePkgs.spindrift.drvPath == (direct { }).spindrift.drvPath
     ) "the shorthand must equal the direct mkHarness call";
     assert assertMsg (
-      (appsOf { }).claude == (appsOf { }).default && (appsOf { }).claude-daemon == (appsOf { }).daemon
+      bareApps.claude == bareApps.default && bareApps.claude-daemon == bareApps.daemon
     ) "the default Driver must alias apps.default and apps.daemon under its name";
     assert assertMsg (
       !pkgs.stdenv.hostPlatform.isLinux
-      || (outputs { }).agent-image-claude.drvPath == (outputs { }).agent-image.drvPath
+      || barePkgs.agent-image-claude.drvPath == barePkgs.agent-image.drvPath
     ) "the default Driver's image alias must be the same derivation as agent-image";
     assert assertMsg (
-      (appsOf mapForm).claude == (appsOf mapForm).default
+      (appsOf mapFormEval).claude == (appsOf mapFormEval).default
     ) "a Driver-map default must alias its own name";
     pkgs.runCommand "flakemodule-driver-map-equivalence"
       {
@@ -813,10 +823,12 @@ in
         agents.drivers.opencode = ocModels;
       };
       names = x: sort builtins.lessThan (attrNames x);
-      twoApps = appsOf two;
-      twoPkgs = outputs two;
-      onePkgs = outputs claude;
-      bwrapPkgs = outputs (recursiveUpdate two { infra.runtime = storeClosureRuntime; });
+      twoEval = evalModule two;
+      twoApps = appsOf twoEval;
+      twoPkgs = outputs twoEval;
+      oneEval = evalModule claude;
+      onePkgs = outputs oneEval;
+      bwrapPkgs = outputs (evalModule (recursiveUpdate two { infra.runtime = storeClosureRuntime; }));
     in
     assert assertMsg
       (
@@ -841,13 +853,15 @@ in
     # A second Driver turns on harness.<driver>.env layering, which lives in
     # the wrapper, so the default's apps change; a lone Driver's do not.
     assert assertMsg (
-      twoApps.default.program != (appsOf claude).default.program
-      && twoApps.daemon.program != (appsOf claude).daemon.program
+      twoApps.default.program != (appsOf oneEval).default.program
+      && twoApps.daemon.program != (appsOf oneEval).daemon.program
     ) "declaring a second Driver must turn on the default Driver's harness.<driver>.env layering";
     assert assertMsg (
-      programs (appsOf claude) == programs (appsOf {
-        agents.drivers.claude.models.default = "x";
-      })
+      programs (appsOf oneEval) == programs (
+        appsOf (evalModule {
+          agents.drivers.claude.models.default = "x";
+        })
+      )
     ) "a one-entry Driver map must not enable harness.<driver>.env layering";
     # Only the image attribute is contributed; base packages stay the default's.
     assert assertMsg
@@ -888,8 +902,9 @@ in
         agents.defaultDriver = "claude";
         agents.drivers.opencode = ocModels;
       };
-      withTop = recursiveUpdate base { dispatch.daemonApp = ".#custom"; };
-      bwrap = recursiveUpdate base { infra.runtime = storeClosureRuntime; };
+      baseApps = appsOf (evalModule base);
+      withTopApps = appsOf (evalModule (recursiveUpdate base { dispatch.daemonApp = ".#custom"; }));
+      bwrapApps = appsOf (evalModule (recursiveUpdate base { infra.runtime = storeClosureRuntime; }));
       ocBwrap = direct (
         ocArgs
         // {
@@ -910,29 +925,30 @@ in
           }
           // defaults;
         };
+      defaultClaude = claudeDirect { };
+      customClaude = claudeDirect { daemonApp = ".#custom"; };
     in
-    assert assertMsg (sameApps (appsOf base) oc)
+    assert assertMsg (sameApps baseApps oc)
       "the module's opencode apps must equal a direct mkHarness call with its own image attribute and daemon refs";
-    assert assertMsg (sameApps (appsOf withTop) oc)
+    assert assertMsg (sameApps withTopApps oc)
       "a top-level daemonApp must not reach a non-default Driver";
     assert assertMsg (
-      (appsOf withTop).default.program != (appsOf base).default.program
-      &&
-        (appsOf withTop).default.program == (claudeDirect { daemonApp = ".#custom"; }).apps.default.program
+      withTopApps.default.program != baseApps.default.program
+      && withTopApps.default.program == customClaude.apps.default.program
     ) "a top-level daemonApp must reach the default Driver";
     assert assertMsg (
-      !pkgs.stdenv.hostPlatform.isLinux || sameApps (appsOf bwrap) ocBwrap
+      !pkgs.stdenv.hostPlatform.isLinux || sameApps bwrapApps ocBwrap
     ) "under bwrap the opencode Harness must probe agent-closure-opencode";
     pkgs.runCommand "flakemodule-driver-map-baked"
       {
         ocDoc = oc.internals.runInputDocumentFile;
         bwrapDoc = ocBwrap.internals.runInputDocumentFile;
-        ocProgram = (appsOf base).opencode.program;
-        claudeProgram = (appsOf base).default.program;
-        ocDaemonProgram = (appsOf base).opencode-daemon.program;
-        claudeDaemonProgram = (appsOf base).daemon.program;
-        defaultDoc = (claudeDirect { }).internals.runInputDocumentFile;
-        customDoc = (claudeDirect { daemonApp = ".#custom"; }).internals.runInputDocumentFile;
+        ocProgram = baseApps.opencode.program;
+        claudeProgram = baseApps.default.program;
+        ocDaemonProgram = baseApps.opencode-daemon.program;
+        claudeDaemonProgram = baseApps.daemon.program;
+        defaultDoc = defaultClaude.internals.runInputDocumentFile;
+        customDoc = customClaude.internals.runInputDocumentFile;
       }
       ''
         ${bakedSettingCheck}
@@ -965,8 +981,9 @@ in
         agents.defaultDriver = "claude";
         agents.drivers.pi = ocModels;
       };
-      apps = appsOf withPi;
-      pkgsOut = outputs withPi;
+      withPiEval = evalModule withPi;
+      apps = appsOf withPiEval;
+      pkgsOut = outputs withPiEval;
     in
     assert assertMsg (apps ? pi && apps ? pi-daemon)
       "a Consumer declaring agents.drivers.pi must publish .#pi and .#pi-daemon, got ${builtins.toJSON (attrNames apps)}";
