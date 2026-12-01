@@ -196,6 +196,12 @@ func runDaemonSandboxes(t *testing.T, runtime string, o daemonSandboxOpts) {
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("daemon stdout:\n%s\ndaemon stderr:\n%s", p.Stdout(), p.Stderr())
+			// The event stream says only that a run never settled; its Child
+			// log says where it stopped.
+			for _, log := range daemonChildLogs(t, rig.workDir, p.Stdout()) {
+				b, _ := os.ReadFile(log)
+				t.Logf("child log %s:\n%s", log, b)
+			}
 		}
 	})
 	runnertest.Eventually(t, time.Minute, fmt.Sprintf("%d Boxes to be in flight", slots), func() bool {

@@ -203,8 +203,13 @@ func newSandboxRig(t *testing.T, runtime string, o sandboxRigOpts) sandboxRig {
 		if runs[i].HoldUntil != "" {
 			runs[i].HoldUntil = release
 		}
-		runs[i].Files = map[string]string{
-			filepath.Join(hostpaths.OutboxDir(workDir, "7"), seambundle.FileName): seamBundle(t, bare),
+		// The bundle is #7's work, written into #7's outbox. A second Box
+		// scripted beside the first would rewrite it there while #7's settle
+		// relays it, and a torn read costs that relay a 35s retry.
+		if len(runs) == 1 {
+			runs[i].Files = map[string]string{
+				filepath.Join(hostpaths.OutboxDir(workDir, "7"), seambundle.FileName): seamBundle(t, bare),
+			}
 		}
 	}
 	for _, tool := range []string{"podman", "docker"} {
