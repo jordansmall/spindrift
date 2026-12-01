@@ -7,6 +7,13 @@ tracker, which code forge, and which container runtime are all build-time seams
 specific to one vendor. This glossary pins the vocabulary of the harness and the
 parties around it.
 
+An entry is a definition, the distinctions that keep it apart from neighbouring
+terms, and an `_Avoid_` line of names not to use. It carries no file paths,
+function names or issue numbers; those belong in doc comments, ADRs and
+`docs/reference.md`. A `_Was_` line names a former name only while it still
+circulates. Entries are grouped by area, so a reader can load only the sections
+they work in.
+
 ## Parties and roles
 
 **Harness**:
@@ -106,14 +113,9 @@ archive, agent files, driver name, …). Knob precedence is document < explicit
 CLI flag; a knob env var exits 6 (`config-invalid`; `doctor` exits 2);
 ambient env remains only for secrets and launcher→Box plumbing. The document
 is the Consumer flake's voice, flags are the operator's per-run voice, env is
-secrets. Decided 2026-07-13 (ADR 0020), replacing the exported
-`VAR="${VAR:-baked}"` run preamble whose env-wins fallback let ambient
-variables silently override flake settings. Decided 2026-11-07 (ADR 0020
-amendment): the staging ends with an ambient knob being an error, the
-document is resolved once into one value, and its artifacts are typed per
-Runner family and read from the document only.
-_Avoid_: config file (generated, never operator-edited), env preamble,
-defaults preamble.
+secrets (ADR 0020). The document is resolved once into one value, and its
+artifacts are typed per Runner family and read from the document only.
+_Avoid_: config file (generated, never operator-edited).
 
 ## The Driver seam
 
@@ -312,8 +314,8 @@ family's three share one), and no consumer spells an ecosystem's name:
 consumers walk the Strategies in one registered precedence order. A
 capability an ecosystem lacks is simply absent from its Strategy — an absence,
 not a stub.
-_Avoid_: Ecosystem row (its former name), ecosystem support, extractor table,
-plugin, driver (that is the agent CLI seam).
+_Avoid_: Ecosystem row, ecosystem support, extractor table, plugin, driver
+(that is the agent CLI seam).
 
 **Ecosystem corpus**:
 The worked examples that prove one Ecosystem Strategy: small Target-repo trees
@@ -397,10 +399,10 @@ _Avoid_: filter, JQL, board.
 An issue's body and comments — the text a Dispatch reads to do its work and
 the comment it writes back — as distinct from the Dispatch lifecycle (its
 state transitions). The Launcher is the sole writer on both planes; the
-subject issue is host-injected as `ISSUE_TEXT` for every tracker (issue
-#3445), and reads beyond it are per-tracker — in-box for a remote tracker,
+subject issue is host-injected as `ISSUE_TEXT` for every tracker, and
+reads beyond it are per-tracker — in-box for a remote tracker,
 host-injected as well for `local`, whose whole link chain rides that same
-var (ADR 0050, superseding ADR 0032's read half).
+var (ADR 0050).
 _Avoid_: issue data, payload.
 
 **Remote / local (in-box reachability)**:
@@ -409,8 +411,8 @@ inside the Box. **Remote** backends (`github`, `forgejo`, `jira`;
 `gitlab`/`bitbucket` as they land; the `git` code forge) are reached in-box —
 over the network via their own client — so the Box reads and lands directly.
 **`local`** is unreachable in-box (no server, git-ignored, absent from the
-fresh clone), so it is **host-mediated**, but the two axes are no longer
-host-mediated the same way.
+fresh clone), so it is **host-mediated**, but the two axes are host-mediated
+differently.
 On the issue plane the Box's read is host-injected text, not a mount: the
 Launcher resolves the subject issue and its transitive linked-issue chain
 host-side and renders them into the prompt as `ISSUE_TEXT`, and the Box still
@@ -418,7 +420,7 @@ never writes the tracker, emitting a comment for the Launcher to post instead
 (ADR 0050). On the code plane the Box still clones a read-only mount of the
 Accumulation repo and emits a bundle for the Launcher to land (ADR 0033).
 These code-plane mounts, plus the writable outbox, remain the documented
-exceptions to zero-shared-host-filesystem — the issue plane is no longer one
+exceptions to zero-shared-host-filesystem — the issue plane is not one
 of them.
 _Avoid_: online/offline, connected/disconnected.
 
@@ -462,15 +464,12 @@ _Avoid_: GitHub adapter, API layer, client wrapper.
 **PRForge**:
 The optional PR, CI-rollup, and auto-merge surface (`OpenPRForBranch`,
 `PRForBranch`, `PRState`, `CheckState`, `FailureDetail`, `ListPRFiles`,
-`CanAutoMerge`, `EnqueueAutoMerge`) split out of Code Forge (ADR 0013
-amendment, issue #517). The `github` and `forgejo` adapters implement it; callers
+`CanAutoMerge`, `EnqueueAutoMerge`) split out of Code Forge (ADR 0013).
+The `github` and `forgejo` adapters implement it; callers
 discover it with a type assertion — `pr, ok := cf.(forge.PRForge)` — the
-standard Go optional-interface pattern, rather than a `PushOnly()` capability
-flag. `internal/settle` is the primary consumer: it resolves `PRForge` once at
-construction and, when it is absent, picks the push-only Lander, which skips
-the CI-wait/merge-gate entirely.
-_Was_: a `PushOnly()` bool on the combined Code Forge interface, plus six
-stubbed methods on the `git` adapter.
+standard Go optional-interface pattern. `internal/settle` is the primary
+consumer: it resolves `PRForge` once at construction and, when it is absent,
+picks the push-only Lander, which skips the CI-wait/merge-gate entirely.
 _Avoid_: PR client, GitHub-only interface.
 
 **Accumulation repo**:
@@ -524,10 +523,9 @@ The executable contract for the forge seams: a shared `forgetest` suite that
 every adapter of a seam interface — the shared test Fake included — must pass,
 run hermetically via per-adapter scripted-backend harnesses (the github
 Connector over `httptest` GitHub, the compiled jira Connector over `httptest`
-Jira, tempdir local tracker) with seeding and fault-injection hooks. Replaces
-fidelity-by-comment in the Fake ("mirroring the real adapter's…") with a test
-failure on drift. Three contracts, landed in order: Issue Tracker (#1544), Code
-Forge (#1545), PRForge (#1546). Decided 2026-07-18.
+Jira, tempdir local tracker) with seeding and fault-injection hooks. Drift
+between the Fake and the real adapter is a test failure rather than a comment.
+Three contracts are covered: Issue Tracker, Code Forge and PRForge.
 _Avoid_: parity test, integration suite (it is hermetic), mock verification.
 
 ## Backends and Connectors
@@ -609,8 +607,8 @@ its own grant (ADR 0073). _Avoid_: allowlist, lockfile, accepted routes.
 **Git remote declaration**:
 The web base a forge Connector's row declares, from which core alone builds
 the URL its git pushes to: a literal https origin or the name of an
-Operator-set knob, declared as the row's `gitRemote` or `gitRemoteEnv` field.
-Decided 2026-11-23 (ADR 0073).
+Operator-set knob, declared as the row's `gitRemote` or `gitRemoteEnv` field
+(ADR 0073).
 _Avoid_: clone URL (core derives that), remote (the git remote itself).
 
 **First-party Connector** / **third-party Connector**:
@@ -645,10 +643,10 @@ The migration stage after Shadow mode, in which a Driver's Connector is the
 Driver in place of the native Strategy, with no fallback: a Connector that
 fails to load fails the run. Only a Driver row takes `primary`. github, jira
 and forgejo are backend rows with no native path left: their Connectors are
-always the implementation, and a row that sets `primary` fails evaluation
-(#6858, #6888, #7122, #7456). Dropping a Driver row's `primary` restores the
-native Strategy; the native Strategy is deleted (cut-over) after 20
-consecutive dogfood runs with no divergence (ADR 0073). _Avoid_: cut-over (the
+always the implementation, and a row that sets `primary` fails evaluation.
+Dropping a Driver row's `primary` restores the native Strategy; the native
+Strategy is deleted (cut-over) after 20 consecutive dogfood runs with no
+divergence (ADR 0073). _Avoid_: cut-over (the
 later deletion of the native path), promotion.
 
 **Connector protocol**:
@@ -672,7 +670,7 @@ _Avoid_: session (collides with the Driver's conversation session), run, job.
 The opaque value `dispatch.Run` and `dispatch.Fix` return: a Result payload
 tagged skipped, failed or succeeded, reachable only through `dispatch.Route`,
 which takes an arm per kind. Skipped means another run already holds the
-issue; it is a successful no-op, never a failure (#3705). Unrelated to
+issue; it is a successful no-op, never a failure. Unrelated to
 `freshness.Disposition` (the `freshness.Guard` classification).
 _Avoid_: bare "Disposition" (ambiguous with the freshness one), success flag.
 
@@ -811,11 +809,10 @@ The query seam answering "may this issue dispatch now, and if not, why"
 before anything launches: per-issue blocker status (ready / blocked-by /
 check-failed) with the native-vs-body `Sources` tags carried through. The
 pre-dispatch consumer, `preview`'s blocker annotations, uses it; the wave
-engine keeps its own internal gate, which now always runs — a caller that has
+engine keeps its own internal gate, which always runs — a caller that has
 already resolved readiness through this seam simply hands back an empty
 blocker graph, so the gate has nothing left to check rather than
-needing to be told to skip it. Decided 2026-07-18 (#1547), replacing
-the exported blocker primitives and the empty-edges construction.
+needing to be told to skip it.
 _Avoid_: blocker check, gate (that is the engine's internal act), preflight
 (collides with the stale-base preflight).
 
@@ -826,7 +823,7 @@ deciding whether to run again — the thing that outlives a single launcher
 invocation. ADR 0019 makes the invocation the image-freshness boundary, so
 every driving loop exists to supply the other half of that boundary.
 Instances differ by who decides to re-run — the
-[[Daemon]] (`dogfood.sh` before it), a workflow (CI), or an operator
+[[Daemon]], a workflow (CI), or an operator
 re-running by hand — not by what the role is.
 _Avoid_: scheduler, cron, supervisor, runner (that is the Box sandbox seam),
 harness, orchestrator (the in-box review role). Note "daemon" names one
@@ -1012,7 +1009,7 @@ systemd, in a foreground terminal, or anything else. The stream on stdout is
 unchanged; the file is a second home for the same lines. The status file is
 the present; the Events file is the history. Its shape is the [[Dashboard]]'s
 contract, versioned and pinned by a fixture the Daemon itself writes
-(decided 2026-11-07, ADR 0060 amendment).
+(ADR 0060).
 _Avoid_: journal (that is systemd's copy, absent outside systemd), audit log.
 
 **Child log**:
@@ -1076,8 +1073,7 @@ harness-owned nix registry, consumed by a single prompt-assembly loop that also
 derives the substitution allowlist from the same rows. Gates are normalized
 to env-nonempty on launcher-delivered Box plumbing; computed gates (skills
 discovery, filer, caveman) are precomputed into variables before the loop.
-Decided 2026-07-13; landed as the `lib/fragments.nix` registry (issue #622). A
-row's gate must name an entry in the [[Gate vocabulary]]; what the rendered
+A row's gate must name an entry in the [[Gate vocabulary]]; what the rendered
 step must still say is a [[Clause contract]].
 _Avoid_: prompt toggle, feature flag, optional section.
 
@@ -1085,7 +1081,7 @@ _Avoid_: prompt toggle, feature flag, optional section.
 The declared, closed set of names a [[Conditional fragment]]'s gate may use,
 each with a one-line meaning. A row naming a gate outside it fails the
 Consumer's build instead of silently rendering nothing, and the launcher
-computes exactly this set, no more and no fewer. Decided 2026-11-07.
+computes exactly this set, no more and no fewer.
 _Avoid_: gate list, gate map (that is the per-Box on/off values, not the
 names).
 
@@ -1093,7 +1089,7 @@ names).
 A named obligation on a prompt fragment: something its rendered prose must
 still say, with the reason it must (commit messages stay full human-quality
 prose, say). Checked against the rendered prompt. Distinct from a golden,
-which pins exact bytes without saying which ones matter. Decided 2026-11-07.
+which pins exact bytes without saying which ones matter.
 _Avoid_: content test, prose pin, golden.
 
 **Outcome line**:
@@ -1112,8 +1108,6 @@ verdict: the Launcher is the sole authority that decides a run's disposition
 self-report, and the Box exit class — so a synthetic `blocked` or an absent
 line whose work landed is promoted from that evidence rather than taken at
 face value. The Box advises; the Launcher decides.
-_Was_: `pr=<url>` — renamed once the field carried branch refs and comment
-URLs; PR-vs-issue is a GitHub-ism that confuses on split backends.
 _Avoid_: result line, output line, status line.
 
 **Review verdict marker**:
@@ -1173,7 +1167,7 @@ _Avoid_: gate (a checkpoint — narrower than the whole settle), finalize, repor
 What one Settle yields: the lifecycle state it drove the Dispatch to, its
 [[Settle reason]], the PR it worked if any, and a note. Callers act on it,
 tally it and record it; progress along the way is reported separately, as
-it happens. Decided 2026-11-07.
+it happens.
 _Avoid_: result (the Box's dispatch Result), outcome (the Box's
 [[Outcome line]]).
 
@@ -1190,8 +1184,7 @@ _Avoid_: cause, status (that is the Box's self-report).
 The part of Settle that takes a green-ready branch or PR to its
 [[Landing]]. The PR Lander watches CI, runs fix passes and merges under
 `MERGE_MODE` and the Merge guard; the push-only Lander pushes and records.
-Chosen once per Settle from the Code Forge's capabilities. Decided
-2026-11-07.
+Chosen once per Settle from the Code Forge's capabilities.
 _Avoid_: landing (the resulting value), landing adapter, merge gate
 (informal, and PR-only).
 
@@ -1223,8 +1216,7 @@ says why. It bounds injection-induced *drift* (an agent following its normal
 flow), not a fully adversarial Agent. No Box holds a forge token now, so the
 Box has no merge capability to bypass the guard with. Downgrade, never block:
 the cost of a hit is one human read.
-_Avoid_: path filter, merge block, review gate, two-actor separation (retired
-by issue #6901).
+_Avoid_: path filter, merge block, review gate, two-actor separation.
 
 **Instruction surface**:
 The repo-carried files a Driver reads as trusted instructions on every fresh

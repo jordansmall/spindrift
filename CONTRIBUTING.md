@@ -2,9 +2,9 @@
 
 Thanks for your interest. spindrift is a nix-based harness that fans out headless
 coding agents into disposable, nix-built containers — one per issue.
-Before any non-trivial change, read [`CONTEXT.md`](CONTEXT.md) for the vocabulary
-(Harness, Consumer flake, Target repo, Box, Issue Tracker, Code Forge, Driver)
-and [`docs/reference.md`](docs/reference.md) for how a run actually works. The
+Before any non-trivial change, read the sections of [`CONTEXT.md`](CONTEXT.md)
+for the area you touch, not the whole file, and
+[`docs/reference.md`](docs/reference.md) for how a run actually works. The
 words matter here: most review friction comes from mixing up the seams.
 
 ## Workflow
