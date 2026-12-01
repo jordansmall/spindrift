@@ -33,6 +33,7 @@ var (
 	errBadKnobEnv              = errors.New("knob env is not an upper-case env name")
 	errBadKnobDefault          = errors.New("knob default holds a control or format character")
 	errBadPlainText            = errors.New("Connector text holds a control or format character")
+	errReservedConnectorName   = errors.New("Connector name is an input the Consumer flake already declares")
 	errNoGitRemote             = errors.New("forge-axis Connector declares no `gitRemote`")
 )
 
@@ -40,6 +41,11 @@ var (
 // (`inputs.<name>`) and the stem core upper-cases into the axis signal and
 // credential variable (backend.ThirdPartySignal), so lowercase, digits and `-`.
 var connectorNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// reservedConnectorNames are the inputs quickstart's Consumer flake template
+// declares itself (plus `self`), so a Connector input of the same name would
+// duplicate the attribute.
+var reservedConnectorNames = []string{"nixpkgs", "flake-parts", "spindrift", "self"}
 
 // hiddenRune is a rune that can hide or reorder text on a terminal: a control
 // character, or a format character such as a bidi override (category Cf).
@@ -101,6 +107,9 @@ func parseThirdPartyConnector(ref string, data []byte) (thirdPartyConnector, err
 	name := p.Name
 	if !connectorNamePattern.MatchString(name) {
 		return thirdPartyConnector{}, fmt.Errorf("%w: %q must match %s", errBadConnectorName, name, connectorNamePattern)
+	}
+	if slices.Contains(reservedConnectorNames, name) {
+		return thirdPartyConnector{}, fmt.Errorf("%w: %s is one of %s; a third-party Connector must take another name", errReservedConnectorName, name, strings.Join(reservedConnectorNames, ", "))
 	}
 	if _, ok := backend.ByName(name); ok {
 		return thirdPartyConnector{}, fmt.Errorf("%w: %s is not the first-party %[2]s Connector; a first-party backend name always means the first-party Connector (ADR 0073), so a third-party Connector must take another name", errFirstPartyConnectorName, name)
