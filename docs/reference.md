@@ -1458,8 +1458,7 @@ Driver entry declares:
   and the registry's cross-Driver guards); and every derivation built from
   the whole `cmd/launcher` tree or from the launcher binaries, such as the
   binary packages (and so the image, the image-derived checks and the bats
-  shards), `launcher-go-seam-test`, `launcher-runner-family-isolation` and
-  the cross-build.
+  shards), `launcher-go-seam-test` and the cross-build.
   `launcher-go-seam-test` stays whole-tree because its seam fixtures name the
   image built from the bundle-linking box binary, and several of its
   integration-tagged packages (the root, `box`, `driver-exec`, the runner
