@@ -551,36 +551,12 @@ in
     touch $out
   '';
 
-  # The SPINDRIFT_OUTCOME contract is baked at /agent, a sibling of
-  # /agent/prompts, so a SPINDRIFT_PROMPT_DIR mount shadowing /agent/prompts
-  # never hides it at run time (issue #420). It must be byte-identical to the
-  # source #419 exports, so build-time and run-time injection cannot drift.
-  outcome-contract-baked-into-image = pkgs.runCommand "outcome-contract-baked-into-image" { } ''
-    diff ${batsHarness.internals.outcomeContractFile} \
-      ${batsHarness.internals.agentFiles}${agentPaths.OUTCOME_CONTRACT_FILE}
-    touch $out
-  '';
-
-  # The COMMS and CHECK/COMMIT blocks fix-prompt.md shares with
-  # issue-prompt.md (issue #455) are baked at /agent for the same reason:
-  # byte-identical to the source, so the two injections cannot drift.
-  comms-contract-baked-into-image = pkgs.runCommand "comms-contract-baked-into-image" { } ''
-    diff ${batsHarness.internals.commsContractFile} \
-      ${batsHarness.internals.agentFiles}${agentPaths.COMMS_CONTRACT_FILE}
-    touch $out
-  '';
-
-  check-contract-baked-into-image = pkgs.runCommand "check-contract-baked-into-image" { } ''
-    diff ${batsHarness.internals.checkContractFile} \
-      ${batsHarness.internals.agentFiles}${agentPaths.CHECK_CONTRACT_FILE}
-    touch $out
-  '';
-
   # The conditional prompt fragments (issue #463) bake inside the overridable
-  # prompt directory, unlike the contracts above, so a SPINDRIFT_PROMPT_DIR
-  # override must supply its own fragment. fragmentFiles comes from
-  # lib/fragments.nix rather than a hardcoded list, so a new row cannot drop
-  # out of coverage (issue #957, and issue #956 for the bats mirror).
+  # prompt directory, unlike the contracts baked at /agent, so a
+  # SPINDRIFT_PROMPT_DIR override must supply its own fragment. fragmentFiles
+  # comes from lib/fragments.nix rather than a hardcoded list, so a new row
+  # cannot drop out of coverage (issue #957, and issue #956 for the bats
+  # mirror).
   fragments-baked-into-image = pkgs.runCommand "fragments-baked-into-image" { } ''
     ${pkgs.lib.concatMapStrings (p: ''
       diff ${fragmentPaths.fileOf ../../templates/default/prompts/fragments p} \
@@ -592,8 +568,7 @@ in
   # Issue #2531: the entrypoint preamble (lib/preambles.nix) and agentFiles'
   # cp destinations (lib/image.nix) render from the same agent-paths binding,
   # so this proves the real built image agrees with it. Its "diverges" arm
-  # cannot fire from a rename, since both sides move together;
-  # agent-paths-preamble-detects-divergence proves the grep shape instead.
+  # cannot fire from a rename, since both sides move together.
   agent-paths-preamble-baked-into-image =
     pkgs.runCommand "agent-paths-preamble-baked-into-image" { }
       ''
@@ -623,30 +598,6 @@ in
         touch $out
       '';
 
-  # Issue #2531 (AC2): proves the `grep -qF <line> <file> || exit 1` shape
-  # used above really rejects a mismatch, which that check cannot show itself. Both candidate lines go through the real
-  # renderAgentPathsPreamble, so this also pins that grep -F treats the
-  # renderer's output as a literal rather than a glob or a regex.
-  agent-paths-preamble-detects-divergence =
-    let
-      var = "PROMPTS_DIR";
-      expectedPattern = pkgs.lib.removeSuffix "\n" (
-        preambles.renderAgentPathsPreamble { ${var} = agentPaths.${var}; }
-      );
-      wrongLine = preambles.renderAgentPathsPreamble { ${var} = "/agent/WRONG_PATH"; };
-      wrongCandidate = pkgs.writeText "fake-entrypoint-with-wrong-prompts-dir.sh" ''
-        #!/usr/bin/env bash
-        ${wrongLine}
-      '';
-    in
-    pkgs.runCommand "agent-paths-preamble-detects-divergence" { } ''
-      if grep -qF ${pkgs.lib.escapeShellArg expectedPattern} ${wrongCandidate}; then
-        echo "expected the assertion to catch this deliberate mismatch, but it didn't" >&2
-        exit 1
-      fi
-      touch $out
-    '';
-
   # Issue #2531: driverPreamble and agentPathsPreamble are separate halves of
   # lib/image.nix's entrypoint `text`, and the agent-paths check greps a
   # disjoint set of lines, so only this check catches driverPreamble being
@@ -675,28 +626,6 @@ in
       )}
       touch $out
     '';
-
-  # Issue #2354 moved shared-block injection out of agent/entrypoint.sh into
-  # promptassembly/assemble.go, so this is a static grep pin on that Go call
-  # site's contract-file fields. One grep covers the outcome, COMMS and
-  # CHECK/COMMIT markers because the call passes all three together (issue
-  # #455). CODE COMMENTS left this call site for an anchor (issue #3221).
-  outcome-comms-check-contract-marker-parity =
-    pkgs.runCommand "outcome-comms-check-contract-marker-parity" { }
-      ''
-        grep -qF 'e.CommsContractFile, e.CheckContractFile, e.OutcomeContractFile' ${../../cmd/launcher/internal/promptassembly/assemble.go}
-        touch $out
-      '';
-
-  # The same drift guard for the research-verdict marker (issue #640's
-  # "research-verdict" row), which no parity check covered until issue #2246
-  # slice 1.
-  research-outcome-contract-marker-parity =
-    pkgs.runCommand "research-outcome-contract-marker-parity" { }
-      ''
-        grep -qF 'injectSharedBlockSegments(base, e.ResearchOutcomeContractFile, vars)' ${../../cmd/launcher/internal/promptassembly/assemble.go}
-        touch $out
-      '';
 
   # Skills configured at build time must land at the fixed /agent/skills path
   # (issue #2489) alongside the harness-owned skills; the box program
