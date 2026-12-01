@@ -223,9 +223,11 @@ func TestDriverStreamFilterFlushWaitsForAnInFlightWrite(t *testing.T) {
 }
 
 // The flood is compiled because under the interpreter writing it takes most of
-// the 5 s call budget, so a loaded machine fails it on time, not on output.
+// the 5 s call budget. Even compiled, encoding the over-cap output is ~150 ms
+// of guest work, which a starved runner stretched past 5 s, so the test runs
+// serially under roomyCallBudget: the budget only guards it against a hang.
 func TestDriverStreamFilterFailsClosedOnOversizedOutput(t *testing.T) {
-	t.Parallel()
+	t.Cleanup(connectorhost.SetCallBudget(roomyCallBudget))
 	c, err := connectorhost.LoadCompiled(context.Background(), fixture(t, "driver.wasm"), sharedCache)
 	if err != nil {
 		t.Fatal(err)
