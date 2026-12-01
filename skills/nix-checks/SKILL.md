@@ -22,8 +22,8 @@ flake check` only if no scoped target exists.
 That scoped gate also skips `docs-edit-isolation`, which proves a docs-only
 edit leaves the non-docs checks alone by re-evaluating the whole checkset
 twice — a large share of a cold inbox evaluation — and which guards
-CI's docs-lane membership, something a Box rarely changes; CI's full `nix flake
-check` still runs it. On aarch64-linux and darwin it also skips the
+CI's docs-lane membership, something a Box rarely changes; CI runs it on pushes
+to main only (issue #7726). On aarch64-linux and darwin it also skips the
 system-independent stamps (`checkSystemSplit`), which live under
 `checks.x86_64-linux` only, so build one of them there.
 
