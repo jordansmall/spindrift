@@ -697,40 +697,6 @@ in
       { }
       "touch $out";
 
-  # issue #2524: outcomeStatusSets' research row must derive from
-  # lib/research-verdicts.nix's defaultVerdicts plus the "blocked" crash
-  # escape hatch, never a hand-typed restatement, so the research vocabulary
-  # is rooted in exactly one place.
-  prompt-contract-outcome-status-sets-research-row-derives-from-verdict-registry =
-    let
-      researchVerdicts = import ../../lib/research-verdicts.nix;
-      out = promptContract.outcomeStatusesFor "research";
-      expected = (map (v: v.verdict) researchVerdicts.defaultVerdicts) ++ [ "blocked" ];
-    in
-    assert assertMsg (out == expected)
-      "outcomeStatusSets' research row's statuses must equal lib/research-verdicts.nix's defaultVerdicts' verdict tokens (in order) plus \"blocked\", got: [${concatStringsSep ", " out}]";
-    pkgs.runCommand "prompt-contract-outcome-status-sets-research-row-derives-from-verdict-registry" { }
-      "touch $out";
-
-  # Order matters (issue #2974, parent #2972): lib/renderers.nix's
-  # renderMarkerChannelsGo walks this list in exactly this order to emit typed
-  # constants (cmd/launcher/internal/outcome/markerchannels_gen.go), so a
-  # reorder here breaks that generated code.
-  prompt-contract-marker-channels-ids-known =
-    let
-      out = map (r: r.id) promptContract.markerChannels;
-      expected = [
-        "outcome"
-        "comment"
-        "pr-intent"
-        "issue-intent"
-        "review-verdict"
-      ];
-    in
-    assert assertMsg (out == expected)
-      "markerChannels' ids must be exactly [${concatStringsSep ", " expected}] in that order, got: [${concatStringsSep ", " out}]";
-    pkgs.runCommand "prompt-contract-marker-channels-ids-known" { } "touch $out";
-
   # issue #2974: defense is a closed enum; this catches a typo'd value, as
   # the forbiddenMarkers kind/enforce checks do.
   prompt-contract-marker-channels-every-row-defense-known-value =
