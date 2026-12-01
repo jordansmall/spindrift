@@ -218,7 +218,10 @@ in
         "-"
         "/"
       ]);
-      deny = patterns: lib.genAttrs (lib.unique patterns) (_: "deny");
+      # No lib.unique: it is quadratic over thousands of patterns, and
+      # listToAttrs already keeps the first of any duplicate key, all valued
+      # "deny".
+      deny = patterns: lib.genAttrs patterns (_: "deny");
     in
     {
       ".config/opencode/opencode.json" = builtins.toJSON {
