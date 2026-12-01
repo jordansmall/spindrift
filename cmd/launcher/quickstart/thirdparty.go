@@ -31,7 +31,8 @@ var (
 	errUnknownKnobKey          = errors.New("backend field does not name one of the Connector's own knobs")
 	errKnobNoEnv               = errors.New("backend field names a knob with no env")
 	errBadKnobEnv              = errors.New("knob env is not an upper-case env name")
-	errBadKnobDefault          = errors.New("knob default holds a control character")
+	errBadKnobDefault          = errors.New("knob default holds a control or format character")
+	errBadPlainText            = errors.New("Connector text holds a control or format character")
 	errNoGitRemote             = errors.New("forge-axis Connector declares no `gitRemote`")
 )
 
@@ -39,6 +40,10 @@ var (
 // (`inputs.<name>`) and the stem core upper-cases into the axis signal and
 // credential variable (backend.ThirdPartySignal), so lowercase, digits and `-`.
 var connectorNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// hiddenRune is a rune that can hide or reorder text on a terminal: a control
+// character, or a format character such as a bidi override (category Cf).
+func hiddenRune(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }
 
 // knobEnvPattern is a name safe to write as a harness.env assignment.
 var knobEnvPattern = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
@@ -99,6 +104,14 @@ func parseThirdPartyConnector(ref string, data []byte) (thirdPartyConnector, err
 	}
 	if _, ok := backend.ByName(name); ok {
 		return thirdPartyConnector{}, fmt.Errorf("%w: %s is not the first-party %[2]s Connector; a first-party backend name always means the first-party Connector (ADR 0073), so a third-party Connector must take another name", errFirstPartyConnectorName, name)
+	}
+	// These fields are single-line text written to harness.env and flake.nix or
+	// printed raw in the grant, so a hidden character is refused. Route text is
+	// structured and only displayed, so the grant quotes it instead.
+	for _, f := range []struct{ field, text string }{{"displayName", p.DisplayName}, {"scheme", p.Scheme}, {"gitRemote", p.GitRemote}} {
+		if strings.ContainsFunc(f.text, hiddenRune) {
+			return thirdPartyConnector{}, fmt.Errorf("%w: %s's `%s` is one line of plain text", errBadPlainText, name, f.field)
+		}
 	}
 	if !p.Backend {
 		return thirdPartyConnector{}, fmt.Errorf("%w: %s sets no `module`, so there is no backend to offer", errNoBackendRow, name)
@@ -166,8 +179,8 @@ func checkKnobs(name string, knobs map[string]connectorKnob) error {
 		if k.Env != "" && !knobEnvPattern.MatchString(k.Env) {
 			return fmt.Errorf("%w: %s's knob %q has env %q, which must match %s", errBadKnobEnv, name, key, k.Env, knobEnvPattern)
 		}
-		if k.Default != nil && strings.ContainsFunc(knobDefault(k.Default), unicode.IsControl) {
-			return fmt.Errorf("%w: %s's knob %q has a default with a control character; a default is one line of text", errBadKnobDefault, name, key)
+		if k.Default != nil && strings.ContainsFunc(knobDefault(k.Default), hiddenRune) {
+			return fmt.Errorf("%w: %s's knob %q has a default with a control or format character; a default is one line of text", errBadKnobDefault, name, key)
 		}
 	}
 	return nil
@@ -306,7 +319,7 @@ func (c *thirdPartyConnector) grantText() string {
 		// A Connector-authored path may carry escapes that hide the Route
 		// beneath it on a terminal while the baseline still records it.
 		text := route.String()
-		if strings.ContainsFunc(text, unicode.IsControl) {
+		if strings.ContainsFunc(text, hiddenRune) {
 			text = strconv.Quote(text)
 		}
 		fmt.Fprintf(&b, "    %s\n", text)
