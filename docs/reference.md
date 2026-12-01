@@ -9560,6 +9560,17 @@ header note naming its old number: `CHANGELOG.md` is
 release-please-generated and is left as shipped, so its release notes
 keep citing whatever number the ADR was published under.
 
+**Glossary entry shape.** `nix/checks/context-entry-shape.nix` enforces, at
+evaluation time, `CONTEXT.md`'s no-issue-number clause plus a 40-line cap of
+its own: `context-entry-shape` fails on an entry longer than 40 lines or one
+citing an issue number, naming the entry and the rule. An entry starts at a
+`**Term**:` line standing alone after a blank line, so a one-line
+`**Term**: text` entry, or a term line with no blank line before it, is read
+as part of the previous entry. File paths and function names stay unchecked,
+because no precise rule detects them. It reaches the gate through
+`sourceChecks` and the docs lane through `docsCheckModules`, both in
+`nix/checks/default.nix`.
+
 **System-independent checks.** A literal `runCommand "<name>" { } "touch $out"`
 stamp that provably reads no per-system input cannot differ between systems,
 so `nix/checks/default.nix` exposes it under `checks.x86_64-linux` only. A
@@ -9578,7 +9589,7 @@ them; CI's x86_64-linux leg does. `checks-docs` keeps them on every system,
 since the docs lane builds on aarch64-linux. `nix eval
 .#legacyPackages.x86_64-linux.checkSystemSplit --json` lists
 `systemIndependent` and, for every check kept on all systems,
-`platformDependent` with the reason. The set (179 names) is smaller than
+`platformDependent` with the reason. The set (180 names) is smaller than
 issue #7721's audit figure of about 576 because the audit judged verdicts by
 hand and the derivation admits only stamps that provably read no per-system
 input. `system-independent-checks-on-one-system` and
