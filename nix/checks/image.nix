@@ -1208,41 +1208,11 @@ in
   # pulled in through extraClosures or a transitive dependency is caught too.
   box-has-no-forge-cli-or-token =
     let
-      forgeCLIs = [
-        "gh"
-        "fj"
-        "tea"
-        "glab"
-        "hub"
-        "jira"
-        "acli"
-      ];
-      # Store-path pnames of those CLIs; exact names, so ghc or ghostscript
-      # never match.
-      forgeCLIPackages = [
-        "gh"
-        "forgejo-cli"
-        "tea"
-        "glab"
-        "hub"
-        "jira-cli"
-        "acli"
-      ];
-      rowTokens = builtins.concatMap (r: pkgs.lib.optional (r ? tokenEnvVar) r.tokenEnvVar) (
-        import ../../lib/backends/default.nix
-      );
-      forgeTokens = pkgs.lib.unique (
-        rowTokens
-        ++ [
-          "GITHUB_TOKEN"
-          "BOX_GH_TOKEN"
-          "BOX_FORGEJO_TOKEN"
-          "SPINDRIFT_GH_TOKEN"
-          "SPINDRIFT_FORGEJO_CONNECTOR_TOKEN"
-          "SPINDRIFT_JIRA_CONNECTOR_TOKEN"
-        ]
-      );
-      alt = pkgs.lib.concatStringsSep "|";
+      inherit (import ./forge-clis.nix pkgs.lib)
+        forgeCLIBinRe
+        forgeCLIPackageRe
+        forgeTokens
+        ;
       cases = {
         github-default = nonRustHarness;
         forgejo-tracker = forgejoHarness;
@@ -1261,11 +1231,11 @@ in
         for layer in $(jq -r '.[0].Layers[]' img/manifest.json); do
           tar -tf "img/$layer" >> listing
         done
-        ! grep -E '(^|/)bin/(${alt forgeCLIs})$' listing || {
+        ! grep -E '${forgeCLIBinRe}' listing || {
           echo "${label}: a forge CLI is on the Box's PATH" >&2
           exit 1
         }
-        ! grep -E 'nix/store/[a-z0-9]{32}-(${alt forgeCLIPackages})-[0-9]' listing || {
+        ! grep -E '${forgeCLIPackageRe}' listing || {
           echo "${label}: a forge CLI package is in the image closure" >&2
           exit 1
         }
