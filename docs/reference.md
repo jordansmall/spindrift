@@ -2577,7 +2577,8 @@ seam (ADR 0073 point 8).
 
 `nix/checks/connectors.nix` pins the registry: the fixture's row registers,
 its knob reaches `spindrift.envSchema`, a Consumer without a Connector
-evaluates as before, the fixture takes the core it is handed, a row name
+leaves the registry empty and the schema at `lib/env-schema.nix`, the
+fixture takes the core it is handed, a row name
 registered twice fails, and a knob that reuses a core env fails naming the
 Connector. `nix/checks/connector-driver-rows.nix` pins the Driver rows: the
 fixture's row reaches the input document and the Box rows file, and each
