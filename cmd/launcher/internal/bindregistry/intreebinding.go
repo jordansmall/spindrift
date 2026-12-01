@@ -554,22 +554,23 @@ func RevertInTreeBinding(repoDir string, row ecosystem.Strategy) (reverted bool,
 
 // RevertInTreeBindings reverts every Strategy in rows, continuing past a
 // per-Strategy error, and reports whether any failed. Each outcome is narrated
-// to w; who prefixes a failure line. A DiscoveryConfigPaths row is reverted at each spelling whose
+// to w; a failure line is prefixed "registry binding:", like the apply path's.
+// A DiscoveryConfigPaths row is reverted at each spelling whose
 // skip-worktree bit is set, not a re-resolved one: the bit marks the bound
 // spelling even if the agent since created an earlier one. An unmarked
 // spelling is left alone, its dirty content being the agent's.
-func RevertInTreeBindings(workDir string, rows []ecosystem.Strategy, who string, w io.Writer) (failed bool) {
+func RevertInTreeBindings(workDir string, rows []ecosystem.Strategy, w io.Writer) (failed bool) {
 	for _, row := range rows {
 		targets, err := revertTargets(workDir, row)
 		if err != nil {
-			fmt.Fprintln(w, who+": revert in-tree "+row.Name+" config:", err)
+			fmt.Fprintln(w, "registry binding: revert in-tree "+row.Name+" config:", err)
 			failed = true
 			continue
 		}
 		for _, target := range targets {
 			reverted, err := RevertInTreeBinding(workDir, target)
 			if err != nil {
-				fmt.Fprintln(w, who+": revert in-tree "+target.InTreeConfigPath+":", err)
+				fmt.Fprintln(w, "registry binding: revert in-tree "+target.InTreeConfigPath+":", err)
 				failed = true
 				continue
 			}
