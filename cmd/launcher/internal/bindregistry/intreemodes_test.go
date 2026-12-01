@@ -64,7 +64,7 @@ func applyIntree(dir string, rows []ecosystem.Strategy, deps GateDeps) bindOutco
 // nothing failed.
 func revertIntree(dir string, rows []ecosystem.Strategy) bindOutcome {
 	var out bytes.Buffer
-	ok := !RevertInTreeBindings(dir, InTreeBindings(rows), "box", &out)
+	ok := !RevertInTreeBindings(dir, InTreeBindings(rows), &out)
 	return bindOutcome{ok: ok, out: out.String()}
 }
 

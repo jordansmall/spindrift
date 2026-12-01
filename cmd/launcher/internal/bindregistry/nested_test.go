@@ -79,7 +79,7 @@ func TestRevertInTreeBindings_NestedCoversEverySpelling(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if failed := RevertInTreeBindings(dir, []ecosystem.Strategy{row}, "who", &out); failed {
+	if failed := RevertInTreeBindings(dir, []ecosystem.Strategy{row}, &out); failed {
 		t.Fatalf("RevertInTreeBindings failed: %s", out.String())
 	}
 	assertReverted(t, dir, "sub/second.cfg", spellingsOriginal)
@@ -92,7 +92,7 @@ func TestRevertInTreeBindings_FlatRowIgnoresATaggedNestedSpelling(t *testing.T) 
 	runGit(t, dir, "update-index", "--skip-worktree", "sub/first.cfg")
 
 	var out bytes.Buffer
-	if failed := RevertInTreeBindings(dir, []ecosystem.Strategy{row}, "who", &out); failed {
+	if failed := RevertInTreeBindings(dir, []ecosystem.Strategy{row}, &out); failed {
 		t.Fatalf("failed: %s", out.String())
 	}
 	if !skipWorktreeSet(t, dir, "sub/first.cfg") {

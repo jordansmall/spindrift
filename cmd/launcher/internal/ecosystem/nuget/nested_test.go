@@ -94,7 +94,7 @@ func revertNuGet(t *testing.T, dir string) string {
 	t.Helper()
 	var out bytes.Buffer
 	rows := bindregistry.InTreeBindings([]ecosystem.Strategy{nuget.Strategy})
-	if failed := bindregistry.RevertInTreeBindings(dir, rows, "who", &out); failed {
+	if failed := bindregistry.RevertInTreeBindings(dir, rows, &out); failed {
 		t.Fatalf("RevertInTreeBindings failed: %s", out.String())
 	}
 	return out.String()

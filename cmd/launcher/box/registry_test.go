@@ -255,3 +255,23 @@ func TestSpawnTCPForwarder_MissingDriverExecIsAnError(t *testing.T) {
 		t.Fatalf("err = %v, want exec.ErrNotFound", err)
 	}
 }
+
+// Both production revert paths run the engine in-process, so a failure line
+// names the step ("registry binding:") like the apply path, not box.
+func TestRegistry_RevertFailureIsPrefixedRegistryBinding(t *testing.T) {
+	// A file standing in for the work dir makes the stat of every config fail
+	// with ENOTDIR, which is not "does not exist".
+	notADir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notADir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if realRegistryDeps().Revert(notADir, &out) {
+		t.Fatal("Revert = true, want false")
+	}
+	abortRebase(notADir, &out)
+	got := out.String()
+	if !strings.Contains(got, "registry binding: revert in-tree ") || strings.Contains(got, "box: revert") {
+		t.Errorf("revert output = %q, want the %q prefix and no process name", got, "registry binding:")
+	}
+}

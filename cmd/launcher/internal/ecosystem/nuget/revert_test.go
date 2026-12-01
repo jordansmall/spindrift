@@ -93,7 +93,7 @@ func TestRevert_RestoresTheCommittedNuGetConfigByteForByte(t *testing.T) {
 
 	var out bytes.Buffer
 	rows := bindregistry.InTreeBindings([]ecosystem.Strategy{nuget.Strategy})
-	if failed := bindregistry.RevertInTreeBindings(dir, rows, "who", &out); failed {
+	if failed := bindregistry.RevertInTreeBindings(dir, rows, &out); failed {
 		t.Fatalf("RevertInTreeBindings failed: %s", out.String())
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "nuget.config"))
@@ -122,10 +122,10 @@ func TestRevert_FailureSurfacesLikeNpms(t *testing.T) {
 
 	var out bytes.Buffer
 	rows := bindregistry.InTreeBindings([]ecosystem.Strategy{nuget.Strategy})
-	if failed := bindregistry.RevertInTreeBindings(notADir, rows, "who", &out); !failed {
+	if failed := bindregistry.RevertInTreeBindings(notADir, rows, &out); !failed {
 		t.Fatal("failed = false, want true")
 	}
-	if got := strings.Count(out.String(), "who: revert in-tree "); got != 1 {
+	if got := strings.Count(out.String(), "registry binding: revert in-tree "); got != 1 {
 		t.Errorf("failure lines = %d, want 1: %q", got, out.String())
 	}
 }

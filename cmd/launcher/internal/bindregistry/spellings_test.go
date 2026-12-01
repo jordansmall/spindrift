@@ -92,7 +92,7 @@ func TestRevertInTreeBindings_CoversEverySpelling(t *testing.T) {
 	writeConfig(t, dir, "first.cfg", "x\n", false)
 
 	var out bytes.Buffer
-	if failed := RevertInTreeBindings(dir, []ecosystem.Strategy{spellings}, "who", &out); failed {
+	if failed := RevertInTreeBindings(dir, []ecosystem.Strategy{spellings}, &out); failed {
 		t.Fatalf("RevertInTreeBindings failed: %s", out.String())
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "second.cfg"))
@@ -165,7 +165,7 @@ func TestRevertInTreeBindings_LeavesAnUnboundSpellingsEdits(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if failed := RevertInTreeBindings(dir, []ecosystem.Strategy{spellings}, "who", &out); failed {
+	if failed := RevertInTreeBindings(dir, []ecosystem.Strategy{spellings}, &out); failed {
 		t.Fatalf("RevertInTreeBindings failed: %s", out.String())
 	}
 	if got, _ := os.ReadFile(filepath.Join(dir, "first.cfg")); string(got) != spellingsOriginal {

@@ -52,7 +52,7 @@ func realRegistryDeps() registryDeps {
 			return bindregistry.ApplyInTree(w, workDir, ecosystem.Registered(), gate, publish)
 		},
 		Revert: func(workDir string, w io.Writer) bool {
-			return !bindregistry.RevertInTreeBindings(workDir, bindregistry.InTreeBindings(ecosystem.Registered()), "box", w)
+			return !bindregistry.RevertInTreeBindings(workDir, bindregistry.InTreeBindings(ecosystem.Registered()), w)
 		},
 		Setenv: os.Setenv,
 	}

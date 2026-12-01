@@ -1596,12 +1596,12 @@ func TestRevertInTreeBindingsNarratesAndContinuesPastFailure(t *testing.T) {
 	broken.InTreeConfigPath = "bad\x00path"
 
 	var out strings.Builder
-	failed := RevertInTreeBindings(dir, []ecosystem.Strategy{broken, synthetic.Strategy}, "who", &out)
+	failed := RevertInTreeBindings(dir, []ecosystem.Strategy{broken, synthetic.Strategy}, &out)
 	if !failed {
 		t.Error("failed = false, want true after a row error")
 	}
 	for _, want := range []string{
-		"who: revert in-tree bad\x00path:",
+		"registry binding: revert in-tree bad\x00path:",
 		"==> in-tree " + synthetic.Strategy.Name + " config " + synthetic.Strategy.InTreeConfigPath + " restored and un-hidden from git\n",
 	} {
 		if !strings.Contains(out.String(), want) {
@@ -1617,7 +1617,7 @@ func TestRevertInTreeBindingsNarratesAndContinuesPastFailure(t *testing.T) {
 	}
 
 	out.Reset()
-	if RevertInTreeBindings(dir, []ecosystem.Strategy{synthetic.Strategy}, "who", &out) || out.Len() != 0 {
+	if RevertInTreeBindings(dir, []ecosystem.Strategy{synthetic.Strategy}, &out) || out.Len() != 0 {
 		t.Errorf("second revert: failed or wrote %q, want a silent no-op", out.String())
 	}
 }
