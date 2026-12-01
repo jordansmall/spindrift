@@ -9560,6 +9560,35 @@ header note naming its old number: `CHANGELOG.md` is
 release-please-generated and is left as shipped, so its release notes
 keep citing whatever number the ADR was published under.
 
+**System-independent checks.** A literal `runCommand "<name>" { } "touch $out"`
+stamp that provably reads no per-system input cannot differ between systems,
+so `nix/checks/default.nix` exposes it under `checks.x86_64-linux` only. A
+stamp qualifies when its `nix/checks` module (not `nix/checks/drivers`) takes
+only system-free arguments, has no `@` header, uses `pkgs` for nothing but
+`lib` and `runCommand`, names no token `platformTokenRe` matches, is stamped
+in that module alone, and is not a linux-only check. Each member is evaluated
+from its module re-imported with only those arguments, once per flake system
+with a data-only `runCommand` that looks like a derivation but reports that
+system, so a read of anything per-system, or of the platform through
+`runCommand`, fails to evaluate or makes the stamp differ. The member itself
+is then built directly as the literal stamp. `aarch64-linux` and
+`aarch64-darwin` drop the members from `checks`, `checks-inbox` and
+`checks-inbox-set`, so an aarch64-linux Box's `nix run .#gate` no longer runs
+them; CI's x86_64-linux leg does. `checks-docs` keeps them on every system,
+since the docs lane builds on aarch64-linux. `nix eval
+.#legacyPackages.x86_64-linux.checkSystemSplit --json` lists
+`systemIndependent` and, for every check kept on all systems,
+`platformDependent` with the reason. The set (179 names) is smaller than
+issue #7721's audit figure of about 576 because the audit judged verdicts by
+hand and the derivation admits only stamps that provably read no per-system
+input. `system-independent-checks-on-one-system` and
+`system-independent-checks-read-no-platform` pin the split. The CI eval-stats
+report shows the drop as the `Checks on x86_64-linux only` row beside the
+per-system `Checks (<system>)` rows. The trade-off: members that match regexes
+at evaluation, such as `builtins-compat`, `prompt-contract` and
+`prompt-inject`, now run only under Linux's evaluator, so any divergence in
+darwin's libc++ regex engine from libstdc++ goes uncaught.
+
 ---
 
 ## Background realize process isolation
@@ -11426,7 +11455,6 @@ entry leaves it unset, since pi's row declares no timeout variable. Other
 Consumers leave it unset and keep each Driver's own limit — see the
 `DRIVER_BASH_TIMEOUT_MS` row in the env-var table.
 
-**Daemon pool.** The dogfood config sets `dispatch.maxParallel` to `4` from
 `nix/dogfood-defaults.nix`'s `maxParallel`, a four-slot Daemon pool. It has
 to be baked: the Daemon resolves `MAX_PARALLEL` from the input document
 before the environment, so a `MAX_PARALLEL` line in `harness.env` never
