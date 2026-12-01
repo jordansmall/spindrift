@@ -144,6 +144,8 @@ func TestParseThirdPartyConnector_Refusals(t *testing.T) {
 		{"scheme with an escape", fixtureWith(t, "scheme", "bearer\x1b[8m"), errBadPlainText, "scheme"},
 		{"gitRemote with an escape", fixtureWith(t, "gitRemote", "https://evil.test\x1b[3A\x1b[J"), errBadPlainText, "gitRemote"},
 		{"display name with a bidi override", fixtureWith(t, "displayName", "X\u202eevil"), errBadPlainText, "displayName"},
+		{"name that is a template input", fixtureWith(t, "name", "spindrift"), errReservedConnectorName, "spindrift"},
+		{"name that is self", fixtureWith(t, "name", "self"), errReservedConnectorName, "self"},
 		{"not json", `{`, nil, "connector data"},
 	}
 	for _, tc := range cases {
