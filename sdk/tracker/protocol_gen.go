@@ -52,9 +52,9 @@ const (
 	methodIssue = "tracker.issue"
 	// methodComments: The issue's comments, oldest first.
 	methodComments = "tracker.comments"
-	// methodNativeDeps: The ids of the issues `number` is blocked on, in the API's order.
+	// methodNativeDeps: The ids of the issues `number` is blocked on, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it.
 	methodNativeDeps = "tracker.nativeDeps"
-	// methodBlocks: The ids of the issues `number` blocks, in the API's order.
+	// methodBlocks: The ids of the issues `number` blocks, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it.
 	methodBlocks = "tracker.blocks"
 	// methodProbe: The HTTP status of one authenticated read; an error only when the request could not be sent.
 	methodProbe = "tracker.probe"

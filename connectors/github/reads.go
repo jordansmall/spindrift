@@ -218,12 +218,27 @@ func dependencies(t tracker.Target, number, direction string) ([]string, error) 
 	}
 	type rawDep struct {
 		Number int `json:"number"`
+		// An entry without repository info cannot be told from a local one, so it
+		// stays a bare number (fails open toward the Target repo).
+		RepositoryURL string `json:"repository_url"`
 	}
 	ids := []string{}
 	path := fmt.Sprintf("%s/dependencies/%s?per_page=%d", base, direction, pageSize)
 	err = pages(t.API, path, func(raw []rawDep) bool {
 		for _, r := range raw {
-			ids = append(ids, strconv.Itoa(r.Number))
+			id := strconv.Itoa(r.Number)
+			// A foreign dep's bare number would name an unrelated local issue,
+			// so it is reported as owner/repo#N for the host to skip.
+			// A repository_url with no repo to read is kept bare like an
+			// absent one: a URL-shaped id would fail the whole lookup.
+			repo := ""
+			if i := strings.Index(r.RepositoryURL, "/repos/"); i >= 0 {
+				repo = r.RepositoryURL[i+len("/repos/"):]
+			}
+			if repo != "" && !strings.EqualFold(repo, t.Repo) {
+				id = repo + "#" + id
+			}
+			ids = append(ids, id)
 		}
 		return false
 	})

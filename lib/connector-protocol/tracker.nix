@@ -64,10 +64,10 @@ in
     comments = t.list (t.ref "comment");
   }) retryable "commentShape" "The issue's comments, oldest first.")
   (method "tracker.nativeDeps" "tracker.nativeDeps" numbered ids retryable "idList"
-    "The ids of the issues `number` is blocked on, in the API's order."
+    "The ids of the issues `number` is blocked on, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it."
   )
   (method "tracker.blocks" "tracker.blocks" numbered ids retryable "idList"
-    "The ids of the issues `number` blocks, in the API's order."
+    "The ids of the issues `number` blocks, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it."
   )
   (method "tracker.probe" "tracker.probe" targeted (t.open { status = t.integer; }) retryable
     "probeStatus"

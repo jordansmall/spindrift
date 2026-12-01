@@ -180,6 +180,27 @@ func TestNativeDepsAndBlocks(t *testing.T) {
 	}
 }
 
+// A link into another repository is qualified as owner/repo#N, so it cannot
+// dedup against or shadow the local #3.
+func TestLinksQualifyOtherRepositories(t *testing.T) {
+	body := `[{"number":3,"repository":{"full_name":"p/r"}},
+		{"number":3,"repository":{"full_name":"O/R"}},
+		{"number":4,"repository":{"full_name":"o/other"}},
+		{"number":5},
+		{"number":6,"repository":{"full_name":""}}]`
+	link := func(kind string) string { return repoAPI + "/issues/7/" + kind + "?limit=100&page=" }
+	stub(t, map[string]connector.Response{
+		link("dependencies") + "1": ok(body), link("dependencies") + "2": ok(`[]`),
+		link("blocks") + "1": ok(body), link("blocks") + "2": ok(`[]`),
+	})
+	for name, fn := range map[string]func(tracker.Target, string) ([]string, error){"dependencies": nativeDeps, "blocks": blocks} {
+		ids, err := fn(ttgt, "7")
+		if err != nil || !reflect.DeepEqual(ids, []string{"p/r#3", "3", "o/other#4", "5", "6"}) {
+			t.Errorf("%s: ids = %v, %v; want [p/r#3 3 o/other#4 5 6]", name, ids, err)
+		}
+	}
+}
+
 var orders = []tracker.Selector{{Kind: "label", Value: "orders-api"}}
 
 // A route label joins the query label in the native labels filter, and an

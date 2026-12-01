@@ -7157,8 +7157,10 @@ A third-party Connector is offered the same way through `-connector`; see
 
   A cross-repo blocker is skipped, never read as a same-repo issue number: a
   `## Blocked by` bullet `owner/repo#N` yields `N` only when it names the
-  Target repo, and any other is skipped with a stderr warning. The GitHub and
-  Forgejo Connectors drop a native dependency into another repo without one.
+  Target repo, and any other is skipped with a stderr warning; an issue or PR
+  URL or Markdown link in a bullet is judged by its URL's repo. The GitHub and
+  Forgejo Connectors report a native dependency into another repo as
+  `owner/repo#N`, which the host skips with the same warning.
   Cross-repo readiness is tracked in #7751.
 
   Every operator-facing blocker rendering — `preview`'s blocker annotations,

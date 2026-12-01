@@ -23,6 +23,10 @@ type rawIssue struct {
 	} `json:"labels"`
 	// A pointer, not json.RawMessage: a plain issue carries "pull_request": null.
 	PullRequest *struct{} `json:"pull_request"`
+	// Read only by links.
+	Repository *struct {
+		FullName string `json:"full_name"`
+	} `json:"repository"`
 }
 
 // key is the pagination identity pageUntilEmpty compares across pages.
@@ -169,7 +173,16 @@ func links(t tracker.Target, number, endpoint string) ([]string, error) {
 	}
 	ids := []string{}
 	for _, r := range raw {
-		if id := strconv.Itoa(r.Number); !slices.Contains(ids, id) {
+		id := strconv.Itoa(r.Number)
+		// A foreign link's bare number would name an unrelated local issue, so
+		// it is reported as owner/repo#N for the host to skip; the qualified
+		// id also keeps it from deduplicating against a local issue. A nil or
+		// empty full_name cannot be told from a local entry, so it stays bare
+		// (fails open toward the Target repo).
+		if r.Repository != nil && r.Repository.FullName != "" && !strings.EqualFold(r.Repository.FullName, t.Repo) {
+			id = r.Repository.FullName + "#" + id
+		}
+		if !slices.Contains(ids, id) {
 			ids = append(ids, id)
 		}
 	}
