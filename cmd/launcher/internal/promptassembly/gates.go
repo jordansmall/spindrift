@@ -31,6 +31,10 @@ func Gates(e Env) map[string]bool {
 	// rules rather than deferring to the skill on top of them (issue #3222).
 	g["COMMIT_UNBAKED"] = !e.CommitSkillBaked
 
+	// The skill carries the timing-failure diagnosis; without it the CHECK
+	// slice restates it inline (issue #7699).
+	g["CHECK_HYGIENE_UNBAKED"] = !e.CheckHygieneSkillBaked
+
 	// The hunt dimensions render unconditionally (issue #3226), so this pair
 	// only picks execution mode: fan out to the baked skill's two axes, or
 	// hunt every dimension solo (issue #3222).

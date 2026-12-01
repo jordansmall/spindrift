@@ -76,6 +76,7 @@ let
     // (import ./gate-vocabulary.nix common)
     // (import ./tdd-fragment-parity.nix common)
     // (import ./commit-fragment-parity.nix common)
+    // (import ./check-hygiene-fragment-parity.nix common)
     // (import ./mk-fragment-parity-rejects.nix common)
     // (import ./nix-checks-lore-parity.nix common)
     // (import ./scout-rationale-parity.nix common)

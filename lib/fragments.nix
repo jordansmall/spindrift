@@ -128,12 +128,21 @@ let
     }
     # The CHECK anchor for the harness-owned /check-hygiene skill
     # (issue #3220). Gated on bakedness because a prompt naming a skill the
-    # box does not carry is dead text (issue #120). No inverseOf partner: the
-    # relocated guidance is not restated inline, so there is no off arm.
+    # box does not carry is dead text (issue #120). The foreground and log
+    # rules stay inline in CHECK, so this row has no off arm of its own; the
+    # skill's timing-failure guidance does, in the row below (issue #7699).
     {
       gate = "CHECK_HYGIENE_BAKED";
       fragment = "check-hygiene-default.md";
       var = "CHECK_HYGIENE_STEP";
+    }
+    # check-hygiene-unbaked.md restates the skill's timing-failure section
+    # byte for byte; nix/checks/prompts.nix pins the two together.
+    {
+      gate = "CHECK_HYGIENE_UNBAKED";
+      fragment = "check-hygiene-unbaked.md";
+      var = "CHECK_HYGIENE_UNBAKED_STEP";
+      inverseOf = "CHECK_HYGIENE_BAKED";
     }
     # The CHECK anchor for the dogfood-only /nix-checks skill (issue #3223),
     # same bakedness gate and no off arm. Unlike the row above this gate is

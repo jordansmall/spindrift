@@ -114,45 +114,23 @@ in
   # lib/fragments.nix's own row order, not alphabetical.
   fragment-pairs-real-registry-declares-declared-pairs =
     let
+      pair = on: off: { inherit on off; };
+      declared = [
+        (pair "TDD_BAKED" "TDD_UNBAKED")
+        (pair "COMMIT_BAKED" "COMMIT_UNBAKED")
+        (pair "CODE_REVIEW_BAKED" "CODE_REVIEW_UNBAKED")
+        (pair "CHECK_HYGIENE_BAKED" "CHECK_HYGIENE_UNBAKED")
+        (pair "FILER_ENABLED" "FILER_ABSENT")
+        (pair "SCOUT_PROVISIONED" "SCOUT_ABSENT")
+        (pair "ISSUE_TRACKER_WRITABLE" "ISSUE_TRACKER_UNWRITABLE")
+        (pair "ISSUE_TRACKER_SEARCHABLE" "ISSUE_TRACKER_UNSEARCHABLE")
+        (pair "ISSUE_TRACKER_LINKS_READABLE" "ISSUE_TRACKER_LINKS_UNREADABLE")
+      ];
       out = fragmentPairs.pairsOf (import ../../lib/fragments.nix);
     in
-    assert assertMsg
-      (
-        out == [
-          {
-            on = "TDD_BAKED";
-            off = "TDD_UNBAKED";
-          }
-          {
-            on = "COMMIT_BAKED";
-            off = "COMMIT_UNBAKED";
-          }
-          {
-            on = "CODE_REVIEW_BAKED";
-            off = "CODE_REVIEW_UNBAKED";
-          }
-          {
-            on = "FILER_ENABLED";
-            off = "FILER_ABSENT";
-          }
-          {
-            on = "SCOUT_PROVISIONED";
-            off = "SCOUT_ABSENT";
-          }
-          {
-            on = "ISSUE_TRACKER_WRITABLE";
-            off = "ISSUE_TRACKER_UNWRITABLE";
-          }
-          {
-            on = "ISSUE_TRACKER_SEARCHABLE";
-            off = "ISSUE_TRACKER_UNSEARCHABLE";
-          }
-          {
-            on = "ISSUE_TRACKER_LINKS_READABLE";
-            off = "ISSUE_TRACKER_LINKS_UNREADABLE";
-          }
-        ]
-      )
-      "lib/fragments.nix must declare exactly the TDD_BAKED/TDD_UNBAKED, COMMIT_BAKED/COMMIT_UNBAKED, CODE_REVIEW_BAKED/CODE_REVIEW_UNBAKED, FILER_ENABLED/FILER_ABSENT, SCOUT_PROVISIONED/SCOUT_ABSENT, ISSUE_TRACKER_WRITABLE/ISSUE_TRACKER_UNWRITABLE, ISSUE_TRACKER_SEARCHABLE/ISSUE_TRACKER_UNSEARCHABLE, and ISSUE_TRACKER_LINKS_READABLE/ISSUE_TRACKER_LINKS_UNREADABLE pairs";
+    assert assertMsg (out == declared)
+      "lib/fragments.nix must declare exactly the ${
+        pkgs.lib.concatMapStringsSep ", " (p: "${p.on}/${p.off}") declared
+      } pairs";
     pkgs.runCommand "fragment-pairs-real-registry-declares-declared-pairs" { } "touch $out";
 }

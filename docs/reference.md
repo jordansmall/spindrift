@@ -11477,9 +11477,11 @@ on the `AUTO_FORMAT`/`AUTO_LINT` knobs instead; `check-hygiene` gates on the
 skill's own presence (`CHECK_HYGIENE_BAKED`) exactly like the
 Consumer-configured deferrals above — on a stock image that gate is satisfied
 as soon as the skill bakes, so it only reads false if an operator's
-skills-mount override shadows the skill away. `code-comments` is not a
-prompt-side deferral at all (issue #3505): its policy body is inlined
-verbatim in the four prompts that need it, unconditionally.
+skills-mount override shadows the skill away. Its inverse,
+`CHECK_HYGIENE_UNBAKED`, renders the skill's timing-failure guidance inline
+in CHECK (`fragments/check-hygiene-unbaked.md`) when the skill is not baked.
+`code-comments` is not a prompt-side deferral at all (issue #3505): its policy
+body is inlined verbatim in the four prompts that need it, unconditionally.
 `CODE_COMMENTS_BAKED` is still computed
 (`cmd/launcher/internal/promptassembly/gates.go`) and handed to prompt
 assembly, but it now gates no fragment row — only the skill invocation
