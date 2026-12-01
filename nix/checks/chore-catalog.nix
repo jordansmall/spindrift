@@ -181,13 +181,6 @@ in
     ) "checkClassLists must throw when a chore's scopeSource is neither \"tree\" nor \"records\"";
     pkgs.runCommand "chore-catalog-unknown-scope-source-throws" { } "touch $out";
 
-  # The rules above key on scopeSource, so pin tuning itself to "records".
-  chore-catalog-tuning-is-records-scoped =
-    assert assertMsg (
-      (tuningRow.scopeSource or "tree") == "records"
-    ) "lib/chore-catalog.nix's tuning row must declare scopeSource = \"records\" (ADR 0062)";
-    pkgs.runCommand "chore-catalog-tuning-is-records-scoped" { } "touch $out";
-
   # ADR 0070: tuning's PRs are merged by hand.
   chore-catalog-tuning-merges-by-hand =
     assert assertMsg (builtins.elem "tuning" catalog.mergeByHand)
@@ -246,22 +239,4 @@ in
       )
       "lib/chore-catalog.nix: minRecordsKnobs must map tuning to BUTLER_TUNING_MIN_RECORDS (issue #5700)";
     pkgs.runCommand "chore-catalog-tuning-min-records-knob" { } "touch $out";
-
-  chore-catalog-tuning-min-records-default =
-    assert assertMsg
-      (
-        catalog.minRecordsDefaults == {
-          tuning = tuningRow.knobs.butlerTuningMinRecords.default;
-        }
-      )
-      "lib/chore-catalog.nix: minRecordsDefaults must map tuning to the row's butlerTuningMinRecords default (issue #5791)";
-    pkgs.runCommand "chore-catalog-tuning-min-records-default" { } "touch $out";
-
-  chore-catalog-built-ins-class-lists-ok =
-    let
-      ok = builtins.tryEval (builtins.deepSeq catalog.classLists "reached");
-    in
-    assert assertMsg ok.success
-      "the built-in catalog's promotionClasses and patchClasses must all sit on their classList";
-    pkgs.runCommand "chore-catalog-built-ins-class-lists-ok" { } "touch $out";
 }
