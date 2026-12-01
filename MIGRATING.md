@@ -1,5 +1,38 @@
 # Migration Guide
 
+## The coordinator, reviewer, and worker default to the 5.5 models (issue #7750)
+
+Three default models moved to the 5.5 generation:
+
+| Role | Old default | New default |
+| --- | --- | --- |
+| Coordinator (`MODEL`) | `claude-sonnet-5` | `claude-sonnet-5-5` |
+| Reviewer (`REVIEW_MODEL`) | `claude-opus-5` | `claude-opus-5-5` |
+| Worker (`WORKER_MODEL`) | `claude-sonnet-5` | `claude-sonnet-5-5` |
+
+A Consumer that relies on the defaults now gets the new models after
+upgrading; nothing needs to change unless you want the old ones. The scout
+(`claude-haiku-5-5`) and the opt-in Filer (empty) are unchanged.
+
+To keep a previous model, pin it explicitly in the flake and rebuild the image:
+
+```nix
+# Coordinator
+perSystem.spindrift.agents.drivers.claude.models.default = "claude-sonnet-5";
+# Reviewer (the roster reviewer entry, review-axis, and the review pass)
+perSystem.spindrift.agents.drivers.claude.models.byName.reviewer.model =
+  "claude-opus-5";
+# Worker
+perSystem.spindrift.agents.drivers.claude.models.byName.worker.model =
+  "claude-sonnet-5";
+```
+
+On another Driver, put its name in place of `claude` in those paths.
+
+Only the worker's model is fixed when the image is built. The coordinator can
+also be switched back per dispatch by setting `MODEL`, and the review pass by
+passing `--review-model claude-opus-5`, with no rebuild.
+
 ## The review pass blocks a fix that only widens a timing bound (issue #7702)
 
 `review-prompt.md` now reads each commit's body (`git log
