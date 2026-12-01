@@ -28,10 +28,6 @@ let
   checkOnly = {
     inherit (fixtures)
       nonRustHarness
-      forgejoHarness
-      forgejoForgeHarness
-      forgejoBothHarness
-      jiraHarness
       extraClosuresHarness
       nixStoreWritableHarness
       opencodeHarness

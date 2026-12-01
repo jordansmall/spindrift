@@ -488,12 +488,12 @@ let
     packages = p: [ p.hello ];
   };
 
-  # One harness per non-default backend axis combination, so an image check
-  # can prove none of them bakes a forge CLI or token into the Box (issue
-  # #6902). Eval-only, consumed by box-has-no-forge-cli-or-token.
+  # One harness per non-default backend axis combination, kept for
+  # forge-cli-closure.nix, which needs each backend's agent files and agentEnv
+  # to prove none of them reaches a forge CLI or token (issues #6902, #7730).
+  # No check builds their images.
   forgejoHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
-    imageCompressor = "none";
     defaults = {
       issueTracker = "forgejo";
     };
@@ -504,7 +504,6 @@ let
   # default.
   forgejoForgeHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
-    imageCompressor = "none";
     defaults = {
       codeForge = "forgejo";
     };
@@ -513,7 +512,6 @@ let
 
   forgejoBothHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
-    imageCompressor = "none";
     defaults = {
       issueTracker = "forgejo";
       codeForge = "forgejo";
@@ -523,7 +521,6 @@ let
 
   jiraHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
-    imageCompressor = "none";
     defaults = {
       issueTracker = "jira";
     };
