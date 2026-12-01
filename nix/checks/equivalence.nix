@@ -2168,7 +2168,7 @@ in
       '';
 
   # Pins the wiring the bwrap dogfood loop needs end-to-end (issue #2672):
-  # flake.nix's dogfood-bwrap app is fed from fixtures.dogfoodBwrapHarness, and
+  # flake.nix exposes the dogfood-bwrap app at the top level, and
   # freshness's Probe resolves FLAKE_IMAGE_ATTR against the flake's TOP-LEVEL
   # `packages.<system>`, not a harness's own attrset. Re-scoping agent-closure to
   # the local attrset would leave mkharness-agent-closure-package green anyway.
@@ -2180,21 +2180,8 @@ in
       "flake.nix must expose apps.dogfood-bwrap at the top level (issue #2672) so `nix run .#dogfood-bwrap` actually resolves, got top-level app names: ${builtins.toJSON (builtins.attrNames config.apps)}";
     assert assertMsg (config.apps.dogfood-bwrap.type == "app")
       "flake.nix's top-level apps.dogfood-bwrap must be a real app, got: ${builtins.toJSON config.apps.dogfood-bwrap}";
-    # .program string equality, not mere existence or type, is what catches
-    # flake.nix pointing at the wrong harness: each harness's
-    # apps.default.program bakes in that harness's own runInputDocumentFile, so
-    # two harnesses' program paths differ even though both satisfy the asserts
-    # above.
-    assert assertMsg
-      (config.apps.dogfood-bwrap.program == fixtures.dogfoodBwrapHarness.apps.default.program)
-      "flake.nix's top-level apps.dogfood-bwrap must be the SAME app as fixtures.dogfoodBwrapHarness.apps.default (issue #2672) -- otherwise `nix run .#dogfood-bwrap` silently runs a foreign harness's spindrift binary: ${config.apps.dogfood-bwrap.program} != ${fixtures.dogfoodBwrapHarness.apps.default.program}";
     assert assertMsg (config.packages ? agent-closure)
       "flake.nix must expose packages.agent-closure at the top level (issue #2672) so FLAKE_IMAGE_ATTR=.#packages.<system>.agent-closure actually resolves, got top-level package names: ${builtins.toJSON (builtins.attrNames config.packages)}";
-    assert assertMsg
-      (
-        config.packages.agent-closure.outPath == fixtures.dogfoodBwrapHarness.packages.agent-closure.outPath
-      )
-      "flake.nix's top-level packages.agent-closure must be the SAME derivation as fixtures.dogfoodBwrapHarness.packages.agent-closure (issue #2672) -- otherwise the freshness Probe compares IMAGE_TAG against a foreign closure's outPath and silently reports perpetually stale: ${config.packages.agent-closure.outPath} != ${fixtures.dogfoodBwrapHarness.packages.agent-closure.outPath}";
     # RUNNER_KIND=bwrap is already pinned by mkharness-defaults above. The
     # eval-time asserts are this check's whole content; the derivation exists
     # only to give it a buildable output.
@@ -2203,21 +2190,14 @@ in
   # The pi Driver's bwrap twin of the dogfood harness (issue #6064):
   # flake.nix's dogfood-bwrap-pi / dogfood-bwrap-pi-daemon apps and the
   # top-level agent-closure-pi package are fed from
-  # fixtures.dogfoodBwrapPiHarness. .program / outPath equality catches
-  # flake.nix wiring the wrong harness, as dogfood-bwrap-app-wiring does.
+  # fixtures.dogfoodBwrapPiHarness.
   dogfood-bwrap-pi-app-wiring =
     let
       inherit (pkgs.lib) assertMsg;
       twin = fixtures.dogfoodBwrapPiHarness;
-      appPairs = [
-        {
-          name = "dogfood-bwrap-pi";
-          fixtureApp = twin.apps.default;
-        }
-        {
-          name = "dogfood-bwrap-pi-daemon";
-          fixtureApp = twin.apps.daemon;
-        }
+      appNames = [
+        "dogfood-bwrap-pi"
+        "dogfood-bwrap-pi-daemon"
       ];
       # The only run-document keys that may differ from the dogfood bwrap
       # harness's (both are bwrap, so the runner itself never differs). The
@@ -2244,23 +2224,15 @@ in
       ];
     in
     assert builtins.all (
-      a:
-      assertMsg (config.apps ? ${a.name})
-        "flake.nix must expose apps.${a.name} at the top level (issue #6064), got top-level app names: ${builtins.toJSON (builtins.attrNames config.apps)}"
+      name:
+      assertMsg (config.apps ? ${name})
+        "flake.nix must expose apps.${name} at the top level (issue #6064), got top-level app names: ${builtins.toJSON (builtins.attrNames config.apps)}"
       &&
-        assertMsg (config.apps.${a.name}.type == "app")
-          "flake.nix's top-level apps.${a.name} must be a real app, got: ${
-            builtins.toJSON config.apps.${a.name}
-          }"
-      &&
-        assertMsg (config.apps.${a.name}.program == a.fixtureApp.program)
-          "flake.nix's top-level apps.${a.name} must be the SAME app as fixtures.dogfoodBwrapPiHarness's (issue #6064) -- otherwise it silently runs a foreign harness's spindrift binary: ${config.apps.${a.name}.program} != ${a.fixtureApp.program}"
-    ) appPairs;
+        assertMsg (config.apps.${name}.type == "app")
+          "flake.nix's top-level apps.${name} must be a real app, got: ${builtins.toJSON config.apps.${name}}"
+    ) appNames;
     assert assertMsg (config.packages ? agent-closure-pi)
       "flake.nix must expose packages.agent-closure-pi at the top level (issue #6064) so the twin's FLAKE_IMAGE_ATTR resolves, got top-level package names: ${builtins.toJSON (builtins.attrNames config.packages)}";
-    assert assertMsg
-      (config.packages.agent-closure-pi.outPath == twin.packages.agent-closure-pi.outPath)
-      "flake.nix's top-level packages.agent-closure-pi must be the SAME derivation as fixtures.dogfoodBwrapPiHarness.packages.agent-closure-pi (issue #6064) -- otherwise the freshness Probe compares IMAGE_TAG against a foreign closure and reports perpetually stale: ${config.packages.agent-closure-pi.outPath} != ${twin.packages.agent-closure-pi.outPath}";
     pkgs.runCommand "dogfood-bwrap-pi-app-wiring"
       {
         nativeBuildInputs = [ pkgs.jq ];

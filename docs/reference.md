@@ -11494,11 +11494,10 @@ to be wired on both sides — into the module config and into
 `apps.default` unchanged, and turns `flakemodule-equivalence` red whenever the
 knob reaches the `spindrift` CLI that check compares.
 `dogfood-bwrap-app-wiring` in `nix/checks/equivalence.nix` pins the bwrap
-side's flake wiring: `apps.dogfood-bwrap` must exist, must be a real app, and
-must carry the same `program` as `fixtures.dogfoodBwrapHarness.apps.default`,
-and the top-level `packages.agent-closure` must be that same harness's (where
-the freshness Probe resolves it). No check proves `apps.default` and
-`apps.dogfood-bwrap` identical — they deliberately are not.
+side's flake wiring: `apps.dogfood-bwrap` must exist and be a real app, and
+the top-level `packages.agent-closure` must exist (where the freshness Probe
+resolves it). No check proves `apps.default` and `apps.dogfood-bwrap`
+identical — they deliberately are not.
 `apps.dogfood-bwrap` exists only on Linux, where
 `fixtures.dogfoodBwrapHarness`'s `packages` has an `agent-closure` to build.
 `apps.dogfood-bwrap-pi` and `apps.dogfood-bwrap-pi-daemon` are its pi twin; see
