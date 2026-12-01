@@ -17,7 +17,8 @@ used below.
 
 1. **The Box is the isolation boundary.** The agent runs with permission
    prompts skipped. That is safe because the Box is thrown away after each
-   issue, and the agent can reach only what its token allows.
+   issue, and the Box holds no forge token, so the agent can reach only what
+   the Launcher relays.
 2. **The toolchain is a nix image.** The Box is built from the same pinned
    nixpkgs as your dev shell, so the agent gets the tools you have. There is
    no Dockerfile to maintain.
@@ -40,7 +41,8 @@ picks one option for each of these at build time:
   enough RAM for all the Boxes you run at once. See
   [Podman machine RAM](docs/reference.md#podman-machine-ram).
 - A GitHub credential scoped to the one Target repo. Use a fine-grained PAT
-  with Issues RW, Contents RW, Pull requests RW, and Metadata R. In CI, a
+  with the permissions in
+  [GitHub token permissions](docs/reference.md#github-token-permissions). In CI, a
   [GitHub App installation token](docs/reference.md#github-app-installation-token-recommended)
   is the recommended alternative.
 - Agent auth. Run `claude setup-token` to get a `CLAUDE_CODE_OAUTH_TOKEN`, or
@@ -217,9 +219,9 @@ Consumers want.
    can also push to the base branch. Block direct pushes and require CI status
    checks. Don't require an approving review, because a bot can't approve its
    own PR. Without branch protection, the harness is not safe to deploy.
-2. **Scope the token to one repo.** If a malicious issue injects instructions
-   into the agent, a broad token lets it write to every repo the token
-   reaches. See
+2. **Scope the token to one repo.** The token stays on the host, but if it is
+   stolen or the Connector misbehaves, a broad token lets either write to
+   every repo the token reaches. See
    [GitHub token permissions](docs/reference.md#github-token-permissions).
 3. **Treat issue bodies and comments as untrusted input.** Anyone who can
    comment can put text in the agent's prompt. The only gate is who can apply
