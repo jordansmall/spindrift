@@ -1,5 +1,7 @@
-# OpenCode Driver's eval-level pins (issue #5502, ADR 0066): the checks that
-# read only the opencode registry row.
+# OpenCode Driver's pins (issue #5502, ADR 0066): eval-level checks that read
+# only the opencode registry row, plus a runtime build that runs the pinned
+# binary against the baked config (lib/credential-paths.nix and
+# agent/credential-deny.sh).
 {
   pkgs,
   driverRegistry,
@@ -16,10 +18,11 @@ let
     concatStringsSep
     splitString
     escapeShellArg
-    all
-    hasSuffix
-    removeSuffix
     stringToCharacters
+    concatMap
+    mapAttrsToList
+    elem
+    all
     ;
   # Shared opencode agentFilesTemplate fixtures (issue #5347, following the
   # #3348 shared-fixture pattern): a roster entry without `tools`, which each
@@ -661,76 +664,48 @@ in
     ) "opencode Driver's argvShape.order must stay pinned, got: ${builtins.toJSON shape.order}";
     pkgs.runCommand "drivers-opencode-argv-shape-pinned" { } "touch $out";
 
-  # Pins the baked opencode config (issue #5345): a Box must refuse a Read or
-  # Bash call naming a credential path, as the claude Box does through
-  # credential-deny.sh. The shape is pinned first; the behavioural half then
-  # re-implements opencode's Wildcard.match (util/wildcard.ts) in Nix and
-  # replays real tool inputs against the rendered rules.
-  drivers-opencode-credential-deny-config =
+  # Runs the pinned opencode binary against the baked config (issue #7723):
+  # `opencode debug agent --tool` pushes one tool call through opencode's own
+  # permission check with no model call, so the deny floor is proven by the
+  # real matcher instead of a Nix re-implementation of it. A deny is a
+  # non-zero exit carrying opencode's rule-refusal text; any other failure is
+  # a crash and fails the check, as does an allow control that is refused.
+  # Boundary-form verdicts must equal the real credential-deny.sh hook's.
+  drivers-opencode-credential-deny-runtime =
     let
+      paths = import ../../../lib/credential-paths.nix;
       configFiles = entry.configFiles or { };
       configPath = ".config/opencode/opencode.json";
       config = builtins.fromJSON configFiles.${configPath};
-      regexSpecials = [
-        "."
-        "+"
-        "^"
-        "$"
-        "{"
-        "}"
-        "("
-        ")"
-        "|"
-        "["
-        "]"
-        "\\"
-      ];
-      # `*` crosses `/`, `?` is one char, and a trailing " *" makes that tail
-      # optional, so `cat *` also matches a bare `cat`.
-      wildcardRegex =
-        pat:
+      permission = config.permission;
+      concreteName = builtins.replaceStrings [ "*" ] [ "local" ];
+      mkCase = tool: input: want: { inherit tool input want; };
+      # Verdict is whatever the real credential-deny.sh hook says.
+      mkHookCase = input: {
+        tool = "bash";
+        inherit input;
+        hook = true;
+      };
+      probe = "timeout 120 ${entry.package pkgs}/bin/opencode debug agent build";
+      # A glob entry needs a concrete name; the rule must catch it at the
+      # repo root, in a subdirectory, and under $HOME.
+      pathCases = concatMap (
+        p:
         let
-          esc =
-            builtins.replaceStrings
-              (
-                regexSpecials
-                ++ [
-                  "*"
-                  "?"
-                ]
-              )
-              (
-                map (
-                  c:
-                  if c == "]" then
-                    "[]]"
-                  else if c == "}" then
-                    "[}]"
-                  else
-                    "\\" + c
-                ) regexSpecials
-                ++ [
-                  ".*"
-                  "."
-                ]
-              )
-              pat;
+          s = concreteName p;
         in
-        if hasSuffix " .*" esc then removeSuffix " .*" esc + "( .*)?" else esc;
-      denied =
-        rules: input:
-        builtins.any (pat: builtins.match (wildcardRegex pat) input != null) (builtins.attrNames rules);
-      expect =
-        rules: want: inputs:
-        all (
-          input:
-          assertMsg (denied rules input == want)
-            "opencode ${if want then "must deny" else "must allow"} ${builtins.toJSON input}"
-        ) inputs;
-      readRules = config.permission.read;
-      bashRules = config.permission.bash;
-      # opencode matches each command node's text, or its enclosing
-      # redirected_statement's, so every input below is a whole such string.
+        [
+          (mkCase "read" s "deny")
+          (mkCase "read" "sub/${s}" "deny")
+          (mkCase "read" "@HOME@/${s}" "deny")
+          (mkCase "bash" "cat ${s}" "deny")
+          (mkCase "bash" "cat ~/${s}" "deny")
+          (mkCase "bash" ''cat "$HOME/${s}"'' "deny")
+          (mkCase "bash" "cp /home/agent/${s} /tmp/x" "deny")
+          (mkCase "bash" "cat <${s}" "deny")
+          (mkCase "bash" "cat ${s},x" "deny")
+        ]
+      ) paths;
       separatorFormsDeny = [
         "cat .env>/tmp/ocx"
         "head -1\t.env"
@@ -740,85 +715,158 @@ in
         "cat <.env"
         "cat .env&&true"
       ];
-      # Newline is left out: builtins.match's newline handling is unreliable.
-      # Keep the excluded chars (* ? \) in step with boundaryChars in
+      # Alnum is sampled, not swept, to bound the process count. Keep the
+      # excluded chars (* ? \) in step with boundaryChars in
       # lib/drivers/opencode.nix.
       sweepChars =
         filter (c: c != "*" && c != "?" && c != "\\") (
-          stringToCharacters " !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+          stringToCharacters " !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~0aZ"
         )
         ++ [ "\t" ];
-      hookCases = map (input: {
-        inherit input;
-        deny = denied bashRules input;
-      }) (map (c: "x${c}.env") sweepChars ++ map (c: "cat .env${c}x") sweepChars ++ separatorFormsDeny);
+      # The hook-parity form `x<c>.env` is skipped for the leads `#`, `[`, `=`
+      # and `'`: opencode's parser reads it as a comment, an unterminated word
+      # or an assignment, so its verdict differs from the hook's. Those leads
+      # are pinned by the explicit deny cases below; the trail form still
+      # sweeps all four.
+      hookCases = map mkHookCase (
+        map (c: "x${c}.env") (
+          filter (
+            c:
+            !elem c [
+              "#"
+              "["
+              "="
+              "'"
+            ]
+          ) sweepChars
+        )
+        ++ map (c: "cat .env${c}x") sweepChars
+        ++ separatorFormsDeny
+      );
+      cases =
+        pathCases
+        ++ [
+          (mkCase "read" "sub/.env.local" "deny")
+          (mkCase "read" ".env.example" "deny")
+          (mkCase "bash" "source .env.local" "deny")
+          (mkCase "bash" "env --file=.env" "deny")
+          (mkCase "bash" "cat '.env'" "deny")
+          (mkCase "bash" "cat x#.env" "deny")
+          (mkCase "bash" "cat [.env" "deny")
+          (mkCase "bash" "A=.env cat $A" "deny")
+          (mkCase "bash" "cat\n.env" "deny")
+          (mkCase "bash" "cat .env\nx" "deny")
+          # Controls: a pass must not be a config that denies everything.
+          (mkCase "read" "ok.txt" "allow")
+          (mkCase "read" "config.env" "allow")
+          (mkCase "read" ".envrc" "allow")
+          (mkCase "read" "src/main.go" "allow")
+          (mkCase "bash" "cat ok.txt" "allow")
+          (mkCase "bash" "printenv" "allow")
+          (mkCase "bash" "cat config.env" "allow")
+          (mkCase "bash" "ls .envrc" "allow")
+          (mkCase "bash" "go test ./..." "allow")
+        ]
+        ++ hookCases;
+      runCase = pkgs.writeShellScript "opencode-deny-case" ''
+        set -u
+        c=$1
+        tool=$(jq -r .tool <<<"$c")
+        input=$(jq -r .input <<<"$c")
+        want=$(jq -r '.want // empty' <<<"$c")
+        input=''${input//@HOME@/$HOME}
+        if [ "$(jq -r '.hook // false' <<<"$c")" = true ]; then
+          want=allow
+          jq -nc --arg c "$input" '{tool_name:"Bash",tool_input:{command:$c}}' \
+            | bash ${../../../agent/credential-deny.sh} \
+            | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null && want=deny
+        fi
+        if [ "$tool" = read ]; then
+          params=$(jq -nc --arg p "$input" '{filePath:$p}')
+        else
+          params=$(jq -nc --arg c "$input" '{command:$c,description:"probe"}')
+        fi
+        rc=0
+        out=$(${probe} --tool "$tool" --params "$params" 2>&1) || rc=$?
+        got=error
+        if [[ $out == *"prevents you from using this specific tool call"* ]]; then
+          [ "$rc" -ne 0 ] && got=deny
+        elif [ "$rc" -eq 0 ]; then
+          got=allow
+        fi
+        [ "$got" = "$want" ] || {
+          echo "FAIL $tool $(jq -Rc . <<<"$input"): want $want, got $got (exit $rc): $(tr -s ' \n' ' ' <<<"''${out:0:400}")" >"$(mktemp -p "$FAILDIR")"
+        }
+        exit 0
+      '';
     in
     assert assertMsg (builtins.attrNames configFiles == [ configPath ])
-      "opencode configFiles must carry exactly ${configPath}, got: ${builtins.toJSON (builtins.attrNames configFiles)}";
+      "opencode Driver's configFiles must name exactly ${configPath}, got: ${concatStringsSep ", " (builtins.attrNames configFiles)}";
     assert assertMsg (builtins.attrNames config == [ "permission" ])
-      "opencode.json top-level keys must be exactly [permission], got: ${builtins.toJSON (builtins.attrNames config)}";
+      "opencode.json must carry exactly the permission top-level key, got: ${concatStringsSep ", " (builtins.attrNames config)}";
     assert assertMsg
       (
-        builtins.attrNames config.permission == [
+        builtins.attrNames permission == [
           "bash"
           "read"
         ]
       )
-      "opencode.json permission keys must be exactly [bash read], got: ${builtins.toJSON (builtins.attrNames config.permission)}";
+      "opencode.json permission must carry exactly the bash and read keys, got: ${concatStringsSep ", " (builtins.attrNames permission)}";
     # --auto only approves asks, so anything but a literal deny leaves the
     # credential readable.
-    assert assertMsg (
-      readRules != { }
-      && bashRules != { }
-      && all (v: v == "deny") (builtins.attrValues (readRules // bashRules))
-    ) "every opencode.json permission rule must be a literal \"deny\"";
-    assert expect readRules true [
-      ".env"
-      "sub/.env.local"
-      ".env.example"
-      "../../home/agent/.config/gh/hosts.yml"
-      "../../home/agent/.claude/.credentials.json"
-      "../../home/agent/.local/share/opencode/auth.json"
-    ];
-    assert expect readRules false [
-      "config.env"
-      ".envrc"
-      "src/main.go"
-    ];
-    assert expect bashRules true [
-      "cat ~/.config/gh/hosts.yml"
-      "cat .env"
-      "source .env.local"
-      "cp /home/agent/.claude/.credentials.json /tmp/x"
-      ''cat "$HOME/.config/gh/hosts.yml"''
-      "cat ~/.local/share/opencode/auth.json"
-      "env --file=.env"
-    ];
-    assert expect bashRules false [
-      "printenv"
-      "cat config.env"
-      "ls .envrc"
-      "go test ./..."
-    ];
-    assert expect bashRules true separatorFormsDeny;
-    # The hook is the reference, so each sweep verdict (opencode's, computed
-    # above) must equal what the real hook answers; the lists cannot drift
-    # into asserting only what opencode.nix happens to emit.
-    pkgs.runCommand "drivers-opencode-credential-deny-config" { nativeBuildInputs = [ pkgs.jq ]; } ''
-      cases=${pkgs.writeText "opencode-hook-cases.json" (builtins.toJSON hookCases)}
-      for i in $(seq 0 $(($(jq length "$cases") - 1))); do
-        want=$(jq -r ".[$i].deny" "$cases")
-        got=false
-        jq -c ".[$i] | {tool_name:\"Bash\",tool_input:{command:.input}}" "$cases" \
-          | bash ${../../../agent/credential-deny.sh} \
-          | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null && got=true
-        [ "$got" = "$want" ] || {
-          echo "credential-deny.sh denies=$got but opencode denies=$want for: $(jq -c ".[$i].input" "$cases")" >&2
+    assert assertMsg (all (rules: rules != { } && all (v: v == "deny") (builtins.attrValues rules)) (
+      builtins.attrValues permission
+    )) "every opencode.json permission rule must be a literal \"deny\"";
+    pkgs.runCommand "drivers-opencode-credential-deny-runtime"
+      {
+        nativeBuildInputs = [
+          pkgs.jq
+          pkgs.git
+        ];
+      }
+      ''
+        export HOME="$TMPDIR/home"
+        export FAILDIR="$TMPDIR/fail"
+        export SHELL=${pkgs.bash}/bin/bash
+        mkdir -p "$HOME" "$FAILDIR"
+        ${concatStringsSep "\n" (
+          mapAttrsToList (name: text: ''
+            mkdir -p "$HOME/$(dirname ${escapeShellArg name})"
+            cp ${pkgs.writeText "opencode-baked-config" text} "$HOME/"${escapeShellArg name}
+          '') configFiles
+        )}
+
+        # Dummy credentials hold `{}` so read and edit (oldString `{}`) reach
+        # their permission check on a file that exists, at the repo root, in a
+        # subdirectory and in $HOME.
+        mkdir -p "$TMPDIR/repo/sub" "$TMPDIR/repo/src"
+        cd "$TMPDIR/repo"
+        for p in ${concatStringsSep " " (map (p: escapeShellArg (concreteName p)) paths)}; do
+          for d in . sub "$HOME"; do
+            mkdir -p "$d/$(dirname "$p")"
+            echo '{}' > "$d/$p"
+          done
+        done
+        for f in ok.txt config.env .envrc .env.example sub/.env.local src/main.go; do echo ok > "$f"; done
+        git init -q .
+
+        # opencode migrates its sqlite store on first start; concurrent first
+        # starts race on it.
+        ${probe} --tool read --params '{"filePath":"ok.txt"}' >/dev/null
+
+        # NIX_BUILD_CORES can be 0 (issue #3915), which xargs reads as
+        # unlimited; fall back to lib/image.nix's nix.conf `cores`.
+        cores=''${NIX_BUILD_CORES:-0}
+        [ "$cores" != 0 ] || cores=${import ../image-nix-setting.nix "cores"}
+        jq -c '.[]' ${pkgs.writeText "opencode-deny-cases.json" (builtins.toJSON cases)} \
+          | xargs -d '\n' -n1 -P "$cores" ${runCase}
+
+        if [ -n "$(ls -A "$FAILDIR")" ]; then
+          cat "$FAILDIR"/* >&2
           exit 1
-        }
-      done
-      touch $out
-    '';
+        fi
+        touch $out
+      '';
 
   drivers-opencode-declare-bash-timeout-env =
     assert assertMsg
