@@ -2084,25 +2084,27 @@ and the guard plugin described after this list (issue #5346):
 - **opencode credential deny config (issue #5345).** Under the opencode
   Driver the hooks above do not run directly; the guard plugin below runs
   `credential-deny.sh` on opencode's `bash` and `read` calls. The Driver entry
-  (`lib/drivers/opencode.nix`) also bakes
-  `~/.config/opencode/opencode.json` with `permission.read` and
-  `permission.bash` rules, all literal `"deny"`, generated from
-  `lib/credential-paths.nix` (the hook's paths, pinned to it by a parity
-  check, including opencode's own auth store,
+  (`lib/drivers/opencode.nix`) also bakes `~/.config/opencode/opencode.json`
+  with `permission.read`, `permission.edit` and `permission.bash` rules, all
+  literal `"deny"`, generated from `lib/credential-paths.nix` (the hook's
+  paths, pinned to it by a parity check, including opencode's own auth store,
   `.local/share/opencode/auth.json`) as a floor beneath the plugin. The Box
-  runs opencode with
-  `--auto`, which approves only asks that no rule denies, and a deny wins
-  over opencode's built-in read defaults because its permission evaluation
-  takes the last matching rule and user config follows its defaults. Read
-  rules match the worktree-relative path (`P` and `*/P`); bash rules match
-  each parsed command's text, with the hook's lead/trail boundary classes
-  enumerated character by character (a check sweeps each one against the real
-  hook), so `config.env`, `.envrc`, and `printenv` stay allowed. The config
-  alone is not at parity with the hook, and the plugin covers what it misses:
-  opencode builds bash patterns only from simple commands, so a redirect on a
-  compound command, a bare `x=$(<file)`, or a `*` or `?` next to the path
-  (`cat .env*`) never reaches its matcher, but the hook sees the
-  raw command text and refuses all of them. Residuals stay open:
+  runs opencode with `--auto`, which approves only asks that no rule denies,
+  and a deny wins over opencode's built-in read defaults because its
+  permission evaluation takes the last matching rule and user config follows
+  its defaults. Read and edit rules match the worktree-relative path
+  (`P` and `*/P`); `permission.edit` gates opencode's edit, write and
+  apply_patch tools, which the plugin does not cover, so it is their only
+  guard (the runtime check exercises edit and write, not apply_patch); bash
+  rules match each parsed command's text, with the hook's lead/trail boundary
+  classes enumerated character by character (a check sweeps them against the
+  real hook, and explicit deny cases pin `#`, `[`, `=` and `'`), so
+  `config.env`, `.envrc`, and `printenv` stay allowed. The config alone is not
+  at parity with the hook, and the plugin covers what it misses: opencode
+  builds bash patterns only from simple commands, so a redirect on a compound
+  command, a bare `x=$(<file)`, or a `*` or `?` next to the path (`cat .env*`)
+  never reaches its matcher, but the hook sees the raw command text and
+  refuses all of them. Residuals stay open:
   - Like the hook, it is a text match: a path split across arguments or
     built from a variable escapes it.
   - opencode merges a Target repo's own project config (`opencode.json`,

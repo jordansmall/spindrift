@@ -180,7 +180,8 @@ in
 
   # Files baked under /home/agent (issue #5345). These deny rules are a floor
   # beneath the guard plugin's credential-deny.sh, holding the plain forms if
-  # the plugin cannot load. They must be a literal "deny": --auto
+  # the plugin cannot load; the plugin does not cover edits, so the edit rules
+  # are their only guard. They must be a literal "deny": --auto
   # (flagsCommon) approves every ask. opencode globs have no character classes,
   # so the bash boundaries enumerate credential-deny.sh's lead and trail
   # classes char by char, minus `*` and `?` (wildcards here) and `\` (opencode
@@ -222,18 +223,23 @@ in
       # listToAttrs already keeps the first of any duplicate key, all valued
       # "deny".
       deny = patterns: lib.genAttrs patterns (_: "deny");
+      # Read and edit match the path relative to the worktree, so a credential
+      # under $HOME arrives as ../../home/agent/...
+      fileDeny = deny (
+        lib.concatMap (p: [
+          p
+          "*/${p}"
+        ]) paths
+      );
     in
     {
       ".config/opencode/opencode.json" = builtins.toJSON {
         permission = {
-          # Read matches the path relative to the worktree, so a credential
-          # under $HOME arrives as ../../home/agent/...
-          read = deny (
-            lib.concatMap (p: [
-              p
-              "*/${p}"
-            ]) paths
-          );
+          read = fileDeny;
+          # Gates edit, write and apply_patch. The runtime check covers only
+          # edit and write: the pinned opencode enables apply_patch for gpt-*
+          # models alone, which `opencode debug agent build` cannot reach.
+          edit = fileDeny;
           bash = deny (
             lib.concatMap (
               p:

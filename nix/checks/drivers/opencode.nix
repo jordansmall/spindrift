@@ -694,10 +694,21 @@ in
         let
           s = concreteName p;
         in
-        [
-          (mkCase "read" s "deny")
-          (mkCase "read" "sub/${s}" "deny")
-          (mkCase "read" "@HOME@/${s}" "deny")
+        concatMap
+          (
+            tool:
+            map (loc: mkCase tool loc "deny") [
+              s
+              "sub/${s}"
+              "@HOME@/${s}"
+            ]
+          )
+          [
+            "read"
+            "edit"
+            "write"
+          ]
+        ++ [
           (mkCase "bash" "cat ${s}" "deny")
           (mkCase "bash" "cat ~/${s}" "deny")
           (mkCase "bash" ''cat "$HOME/${s}"'' "deny")
@@ -761,6 +772,8 @@ in
           (mkCase "read" "config.env" "allow")
           (mkCase "read" ".envrc" "allow")
           (mkCase "read" "src/main.go" "allow")
+          (mkCase "edit" "edit-ok.txt" "allow")
+          (mkCase "write" "write-ok.txt" "allow")
           (mkCase "bash" "cat ok.txt" "allow")
           (mkCase "bash" "printenv" "allow")
           (mkCase "bash" "cat config.env" "allow")
@@ -781,11 +794,13 @@ in
             | bash ${../../../agent/credential-deny.sh} \
             | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null && want=deny
         fi
-        if [ "$tool" = read ]; then
-          params=$(jq -nc --arg p "$input" '{filePath:$p}')
-        else
-          params=$(jq -nc --arg c "$input" '{command:$c,description:"probe"}')
-        fi
+        case "$tool" in
+          read) params=$(jq -nc --arg p "$input" '{filePath:$p}') ;;
+          # The dummy credentials and edit-ok.txt all hold `{}`.
+          edit) params=$(jq -nc --arg p "$input" '{filePath:$p,oldString:"{}",newString:"[]"}') ;;
+          write) params=$(jq -nc --arg p "$input" '{filePath:$p,content:"probe"}') ;;
+          *) params=$(jq -nc --arg c "$input" '{command:$c,description:"probe"}') ;;
+        esac
         rc=0
         out=$(${probe} --tool "$tool" --params "$params" 2>&1) || rc=$?
         got=error
@@ -808,10 +823,11 @@ in
       (
         builtins.attrNames permission == [
           "bash"
+          "edit"
           "read"
         ]
       )
-      "opencode.json permission must carry exactly the bash and read keys, got: ${concatStringsSep ", " (builtins.attrNames permission)}";
+      "opencode.json permission must carry exactly the bash, edit and read keys, got: ${concatStringsSep ", " (builtins.attrNames permission)}";
     # --auto only approves asks, so anything but a literal deny leaves the
     # credential readable.
     assert assertMsg (all (rules: rules != { } && all (v: v == "deny") (builtins.attrValues rules)) (
@@ -847,7 +863,8 @@ in
             echo '{}' > "$d/$p"
           done
         done
-        for f in ok.txt config.env .envrc .env.example sub/.env.local src/main.go; do echo ok > "$f"; done
+        for f in ok.txt config.env .envrc .env.example src/main.go; do echo ok > "$f"; done
+        echo '{}' > edit-ok.txt
         git init -q .
 
         # opencode migrates its sqlite store on first start; concurrent first
