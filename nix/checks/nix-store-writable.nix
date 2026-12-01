@@ -2,8 +2,7 @@
 # #6136): a writable /nix/store needs the in-box nix the image bakes, so the
 # pair nixInBox = false + nixStoreWritable = true must throw at eval time on
 # every runner. `evaluates` forces only `.spindrift.drvPath`, which walks the
-# assert chain without paying for a real build (see
-# nix/checks/read-only-capability.nix).
+# assert chain without paying for a real build.
 {
   pkgs,
   nixpkgs,
