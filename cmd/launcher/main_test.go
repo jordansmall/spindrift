@@ -2099,7 +2099,7 @@ func TestResolveAgentPresenceSignals_ScoutNoDocumentOpencodeDriverFallsBackToSco
 }
 
 // validate() requires neither REPO_SLUG nor GH_TOKEN when both CODE_FORGE and
-// ISSUE_TRACKER are local (issue #1895): the github gh-exec client that reads
+// ISSUE_TRACKER are local (issue #1895): the github Connector that reads
 // them is never constructed. The capability fields stay at their zero value,
 // so this exercises resolveCapabilitySignals' registry-fallback derivation
 // rather than a directly-set, tautological config field.
@@ -2604,7 +2604,7 @@ func TestValidateIssueTracker_AcceptsKnown(t *testing.T) {
 }
 
 // ISSUE_TRACKER=local selects a tracker reading from the LOCAL_ISSUES_DIR knob
-// instead of the GitHub gh-exec adapter.
+// instead of the github Connector.
 func TestNewIssueTracker_Local(t *testing.T) {
 	dir := t.TempDir()
 	issueFile := `---
@@ -2797,7 +2797,7 @@ func TestValidateBoxForgeAndIssueAccess_AcceptsKnown(t *testing.T) {
 }
 
 // CODE_FORGE=git wires newCodeForge to the push-only git adapter, one with no
-// PRForge methods at all, instead of the github gh-exec adapter.
+// PRForge methods at all, instead of the github Connector.
 func TestNewCodeForge_Git_ReturnsPushOnlyAdapter(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "git"
