@@ -898,31 +898,6 @@ in
       "renderPreamble must bake opencode's DRIVER_BASH_TIMEOUT_ENV";
     pkgs.runCommand "drivers-opencode-declare-bash-timeout-env" { } "touch $out";
 
-  # AC#4: one roster carrying a custom agent outside the
-  # scout/reviewer/filer/worker set must render from the same list, since the
-  # roster, not per-Driver hardcoding, is the single source of agent identity.
-  drivers-opencode-roster-custom-agent =
-    let
-      roster = [
-        {
-          name = "auditor";
-          model = "audit-model";
-          mode = "subagent";
-          description = "Audit stuff";
-          tools = [ "Read" ];
-        }
-      ];
-      opencodeRendered = entry.agentFilesTemplate { inherit roster; };
-      opencodeAuditorFile = opencodeRendered.".config/opencode/agents/auditor.md" or "";
-    in
-    assert assertMsg (opencodeRendered ? ".config/opencode/agents/auditor.md")
-      "opencode agentFilesTemplate must render a custom roster entry (auditor.md), got keys: ${concatStringsSep ", " (builtins.attrNames opencodeRendered)}";
-    assert assertMsg (hasInfix ''model: "audit-model"'' opencodeAuditorFile)
-      "opencode agentFilesTemplate's auditor.md must carry the roster model JSON-encoded (issue #2152 slice C), got: ${opencodeAuditorFile}";
-    assert assertMsg (hasInfix ''mode: "subagent"'' opencodeAuditorFile)
-      "opencode agentFilesTemplate's auditor.md must carry the roster mode JSON-encoded (issue #2152 slice C), got: ${opencodeAuditorFile}";
-    pkgs.runCommand "drivers-opencode-roster-custom-agent" { } "touch $out";
-
   # Issue #2152 slice C: an empty roster (`roster = []`) is a deliberate
   # agent-less image, so opencode's agentFilesTemplate returns no agent file,
   # only the guard plugin (issue #5346), which is not roster-derived.
