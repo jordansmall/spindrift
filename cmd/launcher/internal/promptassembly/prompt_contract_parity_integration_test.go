@@ -126,13 +126,11 @@ func parityCell(t *testing.T, f parityFixture) promptassembly.Env {
 	return env
 }
 
-// TestValidatorMatchesParityFold drives the real validator, over the real
-// prompt-contract registry, through every fixture lib/prompt-contract.nix
-// resolved and asserts it blocks exactly when parityFold(verdict) says it must:
-// only "reject" blocks, "ok" and "advise" never do. This is the cross-language
-// proof that the pure-Nix fold (nix/checks/prompt-contract-parity.nix) matches
-// the runtime validator.
-func TestValidatorMatchesParityFold(t *testing.T) {
+// TestValidatorMatchesParityFixtures drives the real validator, over the
+// real prompt-contract registry, through every fixture
+// lib/prompt-contract.nix resolved and asserts it blocks exactly when the
+// fixture's verdict is "reject": "ok" and "advise" never block.
+func TestValidatorMatchesParityFixtures(t *testing.T) {
 	var fixtures []parityFixture
 	raw, err := os.ReadFile(seamtest.Path(t, "prompt-contract-parity-fixtures.json"))
 	if err != nil {
