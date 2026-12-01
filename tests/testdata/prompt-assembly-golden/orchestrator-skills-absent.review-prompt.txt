@@ -24,10 +24,12 @@ upstream commits look like part of this branch:
 Inputs:
   git diff origin/main...HEAD --stat          # shape of the change
   git diff origin/main...HEAD > /tmp/review-diff.patch  # full diff, written once
-  git log origin/main..HEAD --oneline         # commit messages
+  git log origin/main..HEAD --format='%h %s%n%n%b'  # commit messages, bodies included
 
 Read the --stat summary for shape, then grep or read targeted hunks out of
-/tmp/review-diff.patch — never read that file whole into context.
+/tmp/review-diff.patch — never read that file whole into context. Commit
+bodies are the implementor's own claims: verify each against the diff or the
+tree rather than taking it as proof.
 
 No review skill is baked — run every dimension below yourself in this one context; there are no reviewer subagents to fan out to.
 
@@ -74,6 +76,22 @@ beyond the diff hunk, not a hunch to weigh from the hunk alone:
 - **Concurrency-adjacent change** — name the shared state and walk one
   interleaving by hand.
 - **New error path** — trace where it propagates to.
+- **Widened bound as a check fix** — a diff whose only fix for a failing or
+  flaky check adds or raises a retry count, or loosens a production limit such
+  as a call budget or memory cap, is Blocking with no exemption: the CHECK
+  guidance forbids both, and a retry masks the failure by construction, so no
+  red and green can clear it. A diff whose only such fix raises a timeout,
+  wait, or budget the test owns (a test's own per-case value of a production
+  budget is the test's; editing the production default is loosening a
+  production limit) is Blocking unless its commit message says the bound is a
+  pure hang guard for what the test proves, names the layer that fired, shows
+  the widened bound is enforced at that layer, and reports a contended
+  reproduction's red and green, using the single-copy recipe the CHECK
+  guidance points to (one copy pinned to one core beside two busy loops). The
+  failure scenario: the check still fails under load, because the wider bound
+  never reaches the layer that fires. Verify the named layer enforces the
+  bound from the diff or the tree. Missing evidence is this correctness
+  finding, not a commit-message wording one.
 
 Severity, so the fix loop converges — reconcile every finding, however it
 surfaced, into exactly one of the two buckets below:
