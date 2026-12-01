@@ -94,14 +94,14 @@ pattern.
 
 ## Nix edits
 
-spindrift dogfoods `nixStoreWritable` + `extraClosures` (ADR 0018, issues
-#469 and #470), so a Box working this repo has a writable `/nix/store` and the
-check closure pre-baked: run real checks rather than guessing. The
+spindrift dogfoods `nixStoreWritable` + `extraClosures` (ADR 0018), so a Box
+working this repo has a writable `/nix/store` and the check closure pre-baked:
+run real checks rather than guessing. The
 `/nix-checks` skill (`skills/nix-checks/SKILL.md`) mirrors this section —
 change one and change the other; `nix/checks/nix-checks-lore-parity.nix`
 pins the shared clauses.
 
-Run the **scoped** gate, not the full flake check (issue #581):
+Run the **scoped** gate, not the full flake check:
 
 ```sh
 nix run .#gate >"$TMPDIR/checks.log" 2>&1; echo "exit=$?"
@@ -112,13 +112,13 @@ It builds the inbox set (go test/vet/fmt, shellcheck, nil-clean,
 marker/parity checks) in parallel `nix-eval-jobs` workers, prints a `gate:`
 line per failure plus a summary, and exits non-zero on any failure. It skips
 the bats suite — build `.#checks.<system>.bats-shard-N` when you change bash
-under test — the OCI image checks (the Box already is that image; issue #565),
+under test — the OCI image checks (the Box already is that image),
 and `docs-edit-isolation`, which costs a large share of a cold eval by
-re-evaluating the whole checkset twice (issue #5849). `nix build
+re-evaluating the whole checkset twice. `nix build
 .#checks-inbox` is the same set evaluated single-threaded, for CI and humans.
 A `gate:` line saying paths "exist in this Box's store but not in its
-database" means the host realised them after the Box started (issue #6095),
-not a regression: start a fresh Box or leave it to CI.
+database" means the host realised them after the Box started, not a
+regression: start a fresh Box or leave it to CI.
 
 Checks run in two tiers. While iterating, run the narrowest check: `go test`
 on one package, one bats shard, or `nix build .#checks.<system>.<name> -L`
@@ -152,7 +152,7 @@ Nix flakes only evaluate git-tracked files: `git add` any new file before the
 first build that touches it, or it aborts with "is not tracked by Git".
 
 The full `nix flake check` is what CI runs (a docs-only PR builds just
-`checks-docs`; issue #5155). Run it in-box only if you touched
+`checks-docs`). Run it in-box only if you touched
 `nix/checks/image.nix`, `lib/image.nix`, or anything else baked into the
 image. Preferring the scoped gate is a firm rule, and it **overrides** any
 acceptance criteria in an issue that ask for `nix flake check` more loosely.
@@ -170,15 +170,7 @@ row in `lib/drivers/default.nix`; `nix/checks/go.nix` generates its
 
 The Go version floor is `cmd/launcher/go.mod`'s `go` directive; Go comes from
 the locked `nixpkgs` input, so a bump only needs that input's `go.version` to
-meet it. Bump `dashboard/go.mod`, `sdk/go.mod`, `connectors/claude/go.mod`,
-`connectors/forgejo/go.mod`, `connectors/github/go.mod`,
-`connectors/jira/go.mod`, `connectors/opencode/go.mod`,
-`connectors/pi/go.mod`, `nix/fixtures/connector-echo/go.mod`,
-`nix/fixtures/connector-wasm/go.mod`,
-`nix/fixtures/connector/go.mod`,
-`templates/connector-tracker/go.mod`,
-`templates/connector-driver/go.mod`, and
-`templates/connector-forge/go.mod` alongside.
+meet it. Bump every `go.mod` that `git ls-files '*go.mod'` lists alongside.
 
 ## Shell edits
 
