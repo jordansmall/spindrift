@@ -25,8 +25,7 @@ let
     };
     # review-axis has no schema key of its own: lib/roster.nix's defaultRoster
     # resolves its model by tracking the reviewer entry. reviewModel here only
-    # keeps this table's key column consistent and keeps nix/checks/roster.nix's
-    # env-schema pin total. Issue #3447, effort per ADR 0049.
+    # keeps this table's key column consistent. Issue #3447, effort per ADR 0049.
     "review-axis" = {
       schemaKey = "reviewModel";
       effort = "high";
