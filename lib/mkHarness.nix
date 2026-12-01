@@ -738,7 +738,6 @@ let
   # Backend rows (issue #6805): the Go side refuses a built-in name, a row
   # missing its module or credential env, and a bad Route table; refusing them
   # here too fails the build naming the Connector.
-  coreBackendNames = map (b: b.name) (lib.filter (b: b.core or false) backends);
   # The Consumer's accepted baseline may be empty (nothing accepted yet) but
   # not malformed: a blanket path in it would accept every route on a host, so
   # a non-empty table passes the same rules as a live one.
@@ -754,7 +753,6 @@ let
         accepted
       else
         throw "mkHarness: the accepted baseline (spindrift-connector-routes.json) is invalid:\n${lib.concatStringsSep "\n" ps}";
-  isNonEmptyStr = v: builtins.isString v && v != "";
   connectorNames = import ./connector-names.nix;
   coreEnvs = lib.listToAttrs (
     lib.concatMap (
@@ -801,70 +799,20 @@ let
   checkBackendRow =
     name: row:
     let
-      scheme = row.credentialScheme or "bearer";
-      nameErr = connectorNames.firstPartyNameError {
-        inherit name;
-        firstParty = backendFirstParty.${name};
-        firstPartyNames = lib.attrNames batteriesBackendRows;
-      };
-      credentialErr = connectorNames.backendCredentialError {
-        inherit name row coreEnvs;
+      problems = connectorNames.backendRowProblems {
+        inherit
+          name
+          row
+          coreEnvs
+          backends
+          ;
         firstParty = backendFirstParty.${name};
         otherEnvs = otherBackendEnvs name;
-      };
-      factsErr = connectorNames.backendFactsError {
-        inherit name row;
-        firstParty = backendFirstParty.${name};
+        firstPartyNames = lib.attrNames batteriesBackendRows;
       };
     in
-    if lib.elem name coreBackendNames then
-      throw "mkHarness: backendRows.${name} is a built-in backend and cannot be replaced by a Connector row"
-    else if !(builtins.isFunction (row.module or null)) then
-      throw "mkHarness: backendRows.${name} must carry `module`, a function of pkgs returning the Connector's wasm path"
-    else if nameErr != null then
-      throw nameErr
-    else if credentialErr != null then
-      throw credentialErr
-    else if factsErr != null then
-      throw factsErr
-    else if
-      !(lib.elem scheme [
-        "bearer"
-        "basic"
-      ])
-    then
-      throw "mkHarness: backendRows.${name} `credentialScheme` must be \"bearer\" or \"basic\""
-    else if scheme == "basic" && !isNonEmptyStr (row.identityEnv or null) then
-      throw "mkHarness: backendRows.${name} with the basic `credentialScheme` must carry a non-empty string `identityEnv`"
-    else if scheme == "bearer" && row ? identityEnv then
-      throw "mkHarness: backendRows.${name} `identityEnv` applies only to the basic `credentialScheme`"
-    else if row ? baseEnv && !isNonEmptyStr row.baseEnv then
-      throw "mkHarness: backendRows.${name} `baseEnv` must be a non-empty string"
-    else if
-      !(row ? baseEnv)
-      &&
-        lib.any (t: builtins.isList t && lib.any (r: builtins.isAttrs r && (r.host or null) == "{base}") t)
-          [
-            (row.routes or null)
-            (row.acceptedRoutes or null)
-          ]
-    then
-      throw "mkHarness: backendRows.${name} has a route host of {base} but no `baseEnv` naming the site's base URL"
-    else if
-      row ? credentialKnob && !(builtins.isString row.credentialKnob && row.credentialKnob != "")
-    then
-      throw "mkHarness: backendRows.${name} `credentialKnob` must be a non-empty string"
-    else if row ? gitRemote && row ? gitRemoteEnv then
-      throw "mkHarness: backendRows.${name} sets both `gitRemote` and `gitRemoteEnv`; declare one"
-    else if row ? gitRemote && !connectorNames.isGitOrigin row.gitRemote then
-      throw "mkHarness: backendRows.${name} `gitRemote` must be a bare https origin (`https://host[:port]`, no path)"
-    else if row ? gitRemoteEnv && !isNonEmptyStr row.gitRemoteEnv then
-      throw "mkHarness: backendRows.${name} `gitRemoteEnv` must be a non-empty string"
-    else if
-      !(row ? gitRemote || row ? gitRemoteEnv)
-      && connectorNames.isCodeForgeRow backends name (row.axes or null)
-    then
-      throw (connectorNames.codeForgeRowRemoteMissing name)
+    if problems != [ ] then
+      throw (builtins.head problems)
     else
       row
       // {
