@@ -27,6 +27,9 @@ type ScanResult struct {
 // Scan returns the verdict the loop should act on, reading the "[role]" line
 // format Driver.RenderTranscript produces (issue #2980). Each pass kind has its
 // own match rule, so the caller must pass the kind that produced the text.
+// Only a review pass states its verdict in its own top-level message; for every
+// other kind a verdict can arrive only inside a nested subagent's tool_result
+// (see scanSubagentReviewVerdict).
 func Scan(rendered string, kind PassKind) ScanResult {
 	if kind == KindReview {
 		return scanReviewVerdict(rendered)
@@ -81,7 +84,8 @@ var reviewerToolResultPrefixRe = regexp.MustCompile(`^\[[^\]]*\]   -> \[reviewer
 // scanSubagentReviewVerdict folds BLOCK-dominant over the reviewer-tagged
 // lines, not last-match-wins: an eligible line can still carry
 // attacker-influenced text after a genuine verdict (the report may quote
-// earlier tool output), so a BLOCK anywhere beats an APPROVE anywhere.
+// earlier tool output), so a BLOCK anywhere beats an APPROVE anywhere. The
+// reviewer-tag filter is the structural defense; this fold is defense in depth.
 func scanSubagentReviewVerdict(rendered string) ScanResult {
 	var sawBlock, sawApprove bool
 	sc := bufio.NewScanner(strings.NewReader(rendered))

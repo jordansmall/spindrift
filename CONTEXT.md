@@ -1173,82 +1173,29 @@ The machine-readable final line a Box writes to stdout, parsed by the Launcher
 to learn where the deliverable landed and whether the Dispatch is ready for
 settle, blocked, or failed. Grammar:
 `SPINDRIFT_OUTCOME issue=<num> landing=<landing-ref> status=<status> note=<text>`
-where `note` may contain spaces and `=`. The `outcome` row's `fieldShape` in
-`lib/prompt-contract.nix` is the source for this grammar; `issue-prompt.md`'s
-Grammar line is checked against it. `landing` is the landing reference —
-a PR URL (`github` Code Forge), a branch ref (push-only `git`), or a
-verdict-comment URL (research dispatch); `status` values are scoped to the
-Dispatch kind (`ready`/`blocked`/`ambiguous`/`already-resolved` for work, the
-verdicts plus `blocked` for research; `already-resolved` settles
-`agent-complete` and closes the issue as completed, but only with no commits
-or outbox bundle behind it — otherwise it is demoted to `blocked`, by a
-synthetic line in-box or by settle host-side). An optional
-`synthetic=true` field, placed before the free-text greedy `note=` tail
-(only a ` nonce=` suffix may follow the note), marks the line as the ADR
-0036 backstop the Launcher stitches in host-side when a
-Box never printed a real outcome line — the synthetic `blocked` mentioned
-below is one such line. Unlike the mid-run signal channels below, this line carries no
-per-run control nonce (`RUN_NONCE`, issues #1937/#1939): `SPINDRIFT_OUTCOME`
-is defended by **structure** instead. In-box, the Driver's shared Go result
-reader (`Driver.ResultText`, called from `box/box.go` and picked by its
-Strategy's `Result` axis) scopes to the agent's own final message — claude's
-`result` events, the last assistant message for opencode and pi — then
-`outcome.StripResultText` strips markdown wrapping and
-`outcome.ExtractOutcomeLine` re-emits one **bare, leading** line; host-side,
-`lastInLog` treats only a leading-token line as a candidate. Untrusted corpus
-reaches the log only as a `tool_result` (wrong event type) or buried mid-JSON
-in the raw transcript (non-leading), so it cannot win regardless of any nonce.
-ADR 0055 records the decision to retire the nonce here — structural scoping is
-the freshness boundary — while keeping it as the _sole_ replay defense for the
-mid-run signal channels (`SPINDRIFT_COMMENT` / `SPINDRIFT_PR_INTENT` /
-`SPINDRIFT_ISSUE_INTENT`), which cannot be structurally scoped because they
-survive only as a token embedded in one JSON-escaped line. The line carries only what the Launcher cannot know without the
-Box — never backend identity or other run config, which the Launcher already
-holds authoritatively. The `cmd/launcher/internal/outcome` package is the
-authoritative spec and implementation: `Parse` validates the grammar, `Line`
-produces the canonical form, and `lastInLog` scans a Box log while gracefully
-skipping lines too large for the scanner buffer. The line is *evidence*, not
-the verdict: the Launcher is the sole authority that decides a run's
-disposition (ADR 0039), reading it alongside the outbox bundle (present ⇒
-commits exist), the driver's advisory self-report, and the Box exit class —
-so a synthetic `blocked` or an absent line whose work landed is promoted from
-that evidence rather than taken at face value. The Box advises; the Launcher
-decides.
+where `note` may contain spaces and `=`. `landing` is the landing reference — a
+PR URL, a branch ref, or a verdict-comment URL — and `status` values are
+scoped to the Dispatch kind. A `synthetic=true` field marks the backstop line
+the Launcher stitches in host-side when a Box never printed a real one.
+Instead of a per-run nonce the line is defended by structure (ADR 0055): only
+the Agent's own final message can yield it. The line is *evidence*, not the
+verdict: the Launcher is the sole authority that decides a run's disposition
+(ADR 0039), reading it alongside the outbox bundle, the driver's advisory
+self-report, and the Box exit class — so a synthetic `blocked` or an absent
+line whose work landed is promoted from that evidence rather than taken at
+face value. The Box advises; the Launcher decides.
 _Was_: `pr=<url>` — renamed once the field carried branch refs and comment
 URLs; PR-vs-issue is a GitHub-ism that confuses on split backends.
 _Avoid_: result line, output line, status line.
 
 **Review verdict marker**:
-The `"VERDICT: APPROVE"` / `"VERDICT: BLOCK"` marker review-prompt.md
-contracts a review-owned pass's output to carry, scanned by
-`passmachine.Scan(rendered string, kind PassKind) ScanResult` (issue
-#2980) — the single owner of the match rule, replacing what used to be ad
-hoc scanning duplicated between `orchestrator/run.go`'s `scanPassLog` and
-`scanReviewLog` (now thin wrappers over it). Distinct from [[Verdict]]:
-that one is `localloop.Verdict`, Surface's per-broad-ticket report; this one
-is the orchestrator's own review-loop marker, produced by a Box mid-run —
-same English word, unrelated concepts, which is why this entry is named
-"Review verdict marker" rather than bare "verdict". `Scan` applies one of
-two match rules keyed by `PassKind`: `KindReview` gets the strict rule —
-first line, last-block-wins — because review-prompt.md's own contract puts
-the marker at the top of the review pass's own top-level message; every
-other kind falls back to a BLOCK-dominant fold, because a verdict can only
-otherwise reach a non-review pass's transcript through a nested subagent's
-`tool_result`, not a top-level message of its own. Issue #2980 scoped that
-fold structurally: the claude Driver's `RenderTranscript`
-(`connectors/claude/decode.go`) tags a `tool_result` line with a
-completed subagent's own role only when it structurally answers that
-subagent's Task/Agent spawn, and the fold now reads only lines tagged
-`[reviewer]` — a plain Bash/Read `tool_result`, or one tagged with some
-other subagent's role, can no longer satisfy a verdict, closing a
-prompt-injection gap where planted text anywhere in the transcript used to
-be able to flip a non-review pass's fold by substring match alone. The fold
-itself stays, layered on top as defense-in-depth, not the sole defense
-anymore. `lib/prompt-contract.nix`'s `markerChannels` registry carries this
-channel's trust model as the `review-verdict` row: `defense = "structural"`
-(its own extractor is the `[reviewer]` tag plus kind-scoped `Scan`, the same
-category outcome's row occupies for its own, different mechanism), `carrier
-= "subagent-first-line"`.
+The `"VERDICT: APPROVE"` / `"VERDICT: BLOCK"` marker a review-owned pass's
+output is contracted to carry. Distinct from [[Verdict]]: that one is Surface's
+per-broad-ticket report; this one is the orchestrator's own review-loop marker,
+produced by a Box mid-run — same English word, unrelated concepts, which is
+why this entry is named "Review verdict marker" rather than bare "verdict".
+The marker is defended structurally: only text attributable to the reviewer
+counts.
 _Avoid_: verdict marker (too easily read as the Surface [[Verdict]]).
 
 **Signal carrier**:

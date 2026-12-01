@@ -158,7 +158,9 @@ type Event struct {
 
 	// Subagent is the role of the subagent whose completed report a
 	// KindToolResult carries (a task or spawn tool), "" for an ordinary tool.
-	// Distinct from Role, which stays the loop the event is attributed to.
+	// Distinct from Role, which stays the loop the event is attributed to. Set
+	// only when the result structurally answers that subagent's spawn, so an
+	// ordinary tool's result cannot carry a subagent's tag.
 	Subagent string
 
 	// Tokens is the tally for KindUsage, and the totals a KindResult may carry

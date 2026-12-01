@@ -1,6 +1,13 @@
 // Package outcome owns the SPINDRIFT_OUTCOME grammar, parsing, and log scan:
 // the single source of truth for the per-Box result contract between the Agent
 // and the Harness (see CONTEXT.md, Outcome line).
+//
+// The line carries only what the Launcher cannot know without the Box, never
+// backend identity or other run config the Launcher already holds. It is
+// evidence, not the verdict (ADR 0039). It has no nonce: it is defended by
+// structure (ADR 0055), the Driver's ResultText scoped to the agent's own final
+// message and then StripResultText and ExtractOutcomeLine in-box, lastInLog's
+// leading-token rule host-side.
 package outcome
 
 import (
@@ -56,7 +63,9 @@ type Outcome struct {
 	Landing string
 	Status  string // ready | blocked | failed | merged | …
 	// Synthetic flags a line the outcome backstop generated (ADR 0036, issue
-	// #2223) rather than the driver authoring it.
+	// #2223) rather than the driver authoring it. Rendered before the greedy
+	// note= tail, which only a legacy " nonce=" suffix may follow (noteField
+	// strips it; a current line carries none).
 	Synthetic bool
 	Note      string // free text; may contain spaces and '='
 }
