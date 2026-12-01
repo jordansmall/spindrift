@@ -89,7 +89,6 @@ let
     // (import ./jira-status-mapping.nix common)
     // (import ./awake-window.nix common)
     // (import ./chore-catalog.nix common)
-    // (import ./read-only-capability.nix common)
     // (import ./issue-route.nix common)
     // (import ./network-mode.nix common)
     // (import ./nix-store-writable.nix common)

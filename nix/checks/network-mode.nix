@@ -2,7 +2,7 @@
 # mkHarness.nix accepts a valid choice, and the eval-time coherence asserts
 # throw when network.mode is combined with a raw per-runtime network knob.
 # mkHarnessWith forces only `.spindrift.drvPath`, which walks the assert chain
-# without paying for a real build (see nix/checks/read-only-capability.nix).
+# without paying for a real build.
 {
   pkgs,
   nixpkgs,
