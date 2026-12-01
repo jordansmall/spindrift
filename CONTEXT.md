@@ -165,23 +165,15 @@ Non-blocking section: cheap, in-scope findings are fixed inline in the same
 effort, and only design trade-offs, out-of-scope work, or too-large changes
 reach the Filer); a [[Research dispatch]] hands it the run's [[Research
 finding]]s; and a [[Butler]] Box hands it the [[Chore]] findings it relays.
-One issue per surviving finding, merging only findings that are the same
-change, after a dedup search over previously filed findings in any state (a
-closed finding is a human triage decision, never refiled); on the relay path
-the Launcher backstops this again, host-side, by site key against the backlog
-before filing — open and closed alike. Its issues carry a provenance label
-naming the caller — `agent-review-finding` from the work loop,
-`agent-research-finding` from research, `agent-butler-finding` from the
-butler — and are never dispatchable by its own hand: a human promotes them,
-preserving the rule that a human is the launch button. The one opt-in
-exception is a [[Butler]] finding: a Consumer may let the host auto-promote
-it to the work label at settle, gated on a class allow-list, a file-count
-limit, an in-Box reviewer's concurrence, and a daily budget
-(`maxPromotionsPerDay`, default 0 — off) — see docs/reference.md#butler. Filing is best-effort: a Filer
-failure never blocks the PR or alters the outcome. Provisioning it (a
+One issue per surviving finding, deduplicated against previously filed
+findings in any state. Its issues carry a provenance label naming the caller
+(work loop, research, or butler) and are never dispatchable by its own hand: a
+human promotes them, preserving the rule that a human is the launch button
+(the one opt-in exception, host-side [[Butler]] auto-promotion, is in
+[docs/reference.md](docs/reference.md#butler)). Filing is best-effort: a
+Filer failure never blocks the PR or alters the outcome. Provisioning it (a
 roster model) is the sole switch for the work and research callers, and a
-prerequisite for the butler, which refuses to start without one. Off by
-default.
+prerequisite for the butler. Off by default.
 _Avoid_: triager (it does not triage), reporter (collides with outcome
 reporting).
 
@@ -420,18 +412,13 @@ mediates. Four values:
   (ADR 0033): the Box clones from a read-only mount of the Accumulation repo and
   emits its branch as a git bundle through a writable outbox; the Launcher lands
   it host-side by rebasing it onto the per-ticket Integration branch's current
-  tip and fast-forwarding — linear history, never a merge commit, unconditionally
-  (issue #1889). No network on the code plane. Shares the `git` adapter's
-  substrate for everything except landing (branch naming, `Rebase`, `Probe`,
-  `BranchExists`); `Merge` is its own rebase-and-fast-forward override, not the
-  shared adapter's `--no-ff` merge.
+  tip and fast-forwarding — linear history, never a merge commit,
+  unconditionally. No network on the code plane. Shares the `git` adapter's
+  substrate for everything except landing.
 
-The fully-local code path was **cut** by ADR 0013 ("a git remote is a hard
-requirement") and **reopened** by ADR 0033 on new terms: not a read-write mount
-of the operator's repo, but the host-mediated `local` value above — a read-only
-clone mount in, a Launcher-landed bundle out. Solo/private use is served either
-by `local` here (private issues *and* private local code) or by pairing `git`
-with `ISSUE_TRACKER=local` (private issues, published code).
+Solo/private use is served either by `local` here (private issues *and* private
+local code) or by pairing `git` with `ISSUE_TRACKER=local` (private issues,
+published code).
 _Was_: "Forge" (a single seam over the Target repo host); split into Issue
 Tracker + Code Forge once issues and code host became independent axes.
 _Avoid_: GitHub adapter, API layer, client wrapper.
@@ -472,47 +459,28 @@ a forge with neither has none.
 
 **Integration branch**:
 The branch in the Accumulation repo where all the seams of one broad ticket
-converge, keyed on *each seam's own* local issue's `parent` frontmatter
-(`integration/<sanitized-parent>`) — never a single knob shared across a run,
-so a mixed-parent dispatch batch converges each seam onto its own branch (ADR
-0033, issue #1734). An issue with no `parent:` set is its own broad ticket,
-keyed on its own sanitized slug instead of a shared fallback branch. `parent`
-is opaque and operator-authored — spindrift never resolves it against another
-tracker, it only sanitizes it into a git-ref-safe token (lowercased, each run
-of non-`[a-z0-9]` characters collapsed to a single dash, leading/trailing
-dashes trimmed) before forming the branch name. Each seam's landing is a
-host-side rebase-and-fast-forward onto it, unconditionally linear, never a
-merge commit (issue #1889); once every one
-of a broad ticket's seam issues is closed, the Launcher auto-surfaces its
-current tip into the operator's checkout as a local branch named after the
-ticket (issue #1730) — the operator still publishes the single team PR by
-hand. Distinct from a seam's per-issue agent branch, which merges *into* it.
-A broad ticket may itself be a tracked issue, but it is never one of its own
-seams: an issue is the broad ticket rather than a seam of itself exactly when
-its resolved key equals its own sanitized slug *and* at least one other issue
-resolves to that same key — unless excluding every such colliding issue
-would leave the group with none left, in which case none is excluded — so a
-middle issue in a three-level chain still gates its grandparent's group
-normally by carrying its own `parent:` key into it (issue #3439).
+converge, keyed on *each seam's own* local issue's `parent` frontmatter — never
+a single knob shared across a run, so a mixed-parent dispatch batch converges
+each seam onto its own branch (ADR 0033). An issue with no `parent:` set is its
+own broad ticket. Each seam's landing is a host-side rebase-and-fast-forward
+onto it, unconditionally linear, never a merge commit; once every one of a
+broad ticket's seam issues is closed, the Launcher auto-surfaces its current tip
+into the operator's checkout as a local branch named after the ticket — the
+operator still publishes the single team PR by hand. Distinct from a seam's
+per-issue agent branch, which merges *into* it. A broad ticket may itself be a
+tracked issue, but it is never one of its own seams.
 _Avoid_: feature branch, epic branch, accumulation branch.
 
 **Landing**:
-The sealed `forge.Landing` value (`cmd/launcher/internal/forge`, issue
-#1809) a stored landing string parses into, via one `ParseLanding` function,
-at the two seams that consume it: settle's post-merge upgrade and
-Reconcile's verification. Three variants: `PRURL` (`github`'s landing
-grammar), `BranchRef` (a raw pre-merge branch name — `local`'s landing
-string before a merge lands, and `git`'s only shape), and
+The sealed typed value a stored landing string parses into, so the two seams
+that consume it (settle's post-merge upgrade and Reconcile's verification)
+match on a variant instead of each re-deriving the grammar. Three variants:
+`PRURL` (`github`'s landing grammar), `BranchRef` (a raw pre-merge branch name —
+`local`'s landing string before a merge lands, and `git`'s only shape), and
 `IntegrationRef` (`local`'s post-merge `<Integration branch>@<sha>`, ADR
 0029/0033). Storage (issue frontmatter, the outcome line) and every
-remote-tracker interface keep the plain string unchanged; only the two
-consuming seams match on the typed variant instead of each re-deriving the
-three-grammars-in-one-string ambiguity itself. Finding a `BranchRef` already
-an ancestor of its Integration branch means the merge landed but the
-post-merge upgrade never ran — Reconcile repairs it in place (upgrades the
-recorded landing to `IntegrationRef`, closes the seam) instead of leaving it
-stuck open silently forever; not yet an ancestor prints a loud stuck verdict
-naming the branch.
+remote-tracker interface keep the plain string unchanged; only the typed value
+distinguishes the three.
 _Avoid_: landing ref, landing string (fine for the untyped stored form;
 ambiguous once the typed value is in scope).
 
@@ -782,11 +750,7 @@ natural close for a survey-style ticket whose deliverable was its filings),
 `agent-research-trigger` to re-research). Filing is orthogonal to the
 verdict — any verdict may carry filings, enumerated in the verdict comment.
 A crashed or verdict-less Box is `Failed`, never a verdict; a filing
-failure never is — the finding falls back inline into the comment. On
-`github` the label family is `agent-research-trigger` (fires one run; the
-claim self-clears it) plus the standing `agent-research` queue label (also
-stripped on claim) → `agent-research-in-progress` → terminals
-`agent-research-recommend` / `-reject` / `-unclear` / `-failed`.
+failure never is — the finding falls back inline into the comment.
 _Avoid_: triage (the human action on `Failed` issues), scout (the in-box
 subagent role).
 
