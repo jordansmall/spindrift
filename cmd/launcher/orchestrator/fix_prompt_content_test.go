@@ -15,8 +15,20 @@ func TestFixPromptWarmFixContract(t *testing.T) {
 			clause: "This is a warm fix pass, not a fresh implementation: do not re-scout, do not re-derive the issue from scratch",
 		},
 		{
-			name:   "#3225 smallest change that fixes the failure, no refactor/redesign",
-			clause: "Make the smallest change that fixes it. Do not refactor, redesign, or touch anything the failure doesn't implicate",
+			name:   "#3225 smallest change that fixes the root cause, no refactor/redesign",
+			clause: "Make the smallest change that fixes the root cause. Do not refactor, redesign, or touch anything the failure doesn't implicate",
+		},
+		{
+			name:   "#7699 never stress-run tests in parallel copies",
+			clause: "Never stress-run tests in parallel copies",
+		},
+		{
+			name:   "#7699 an intermittent or on-time failure reproduces with the single-copy recipe",
+			clause: "reproduce it with the single-copy recipe CHECK below points you to",
+		},
+		{
+			name:   "#7699 a timing failure answers the three questions and follows the fix order CHECK points to before editing",
+			clause: "For a timing failure, answer the three questions and follow the fix order CHECK below points you to before you edit anything",
 		},
 		{
 			name:   "#3225 one focused commit for the fix, not several",

@@ -979,11 +979,13 @@ failures (flaky, environment-specific, or checks the repo's local CHECK step
 doesn't run). When the failure will not reproduce in the Box, `fix-prompt.md`
 tells the pass to treat a check that fails identically on every platform leg as
 deterministic, to suspect the Box's sandbox-off builds and nix config first, and
-never to stress-run tests in parallel copies (which can exhaust the Box's pids
-or memory limits). The fetch is best-effort: a failure to fetch it never blocks
-the fix pass, and `CI_FAILURE_SUMMARY` unset or empty leaves `fix-prompt.md`
-byte-identical to the no-detail case; the fix prompt's own CI read then finds
-the failing checks.
+to reproduce an intermittent or on-time failure with `check-hygiene`'s
+single-copy recipe (one copy pinned to one core beside a few busy loops) and
+never by stress-running tests in parallel copies (which can exhaust the Box's
+pids or memory limits). The fetch is best-effort: a failure to fetch it never
+blocks the fix pass, and `CI_FAILURE_SUMMARY` unset or empty leaves
+`fix-prompt.md` byte-identical to the no-detail case; the fix prompt's own CI
+read then finds the failing checks.
 
 A fix box also resumes the *same Driver session* the initial run used,
 instead of cold-starting a fresh one: the launcher creates an ephemeral,
