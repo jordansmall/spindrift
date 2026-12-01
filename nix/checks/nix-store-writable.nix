@@ -10,9 +10,10 @@
   ...
 }:
 let
-  inherit (pkgs.lib) assertMsg concatMap;
+  inherit (pkgs.lib) assertMsg;
   runners = import ../../lib/runners/index.nix { };
-  runtimes = concatMap (row: row.runtimes) runners.rows;
+  # One runtime per row: nixStoreWritableCoherenceOk never reads the runtime.
+  runtimes = map (row: builtins.head row.runtimes) runners.rows;
   # nixInBox / nixStoreWritable / runtime are mkHarness function args, not
   # schema `defaults`.
   evaluates =

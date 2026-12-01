@@ -12,17 +12,17 @@
 let
   inherit (pkgs.lib) assertMsg concatMap;
   runners = import ../../lib/runners/index.nix { };
-  # Every (runtime, mode) pair, tagged with whether the runtime's runner row
-  # lists the mode in `networkModes`.
+  # Each runner row's first runtime crossed with every mode, tagged with
+  # whether the row lists the mode in `networkModes`. One runtime covers the
+  # row only while mkHarness.nix's networkModeCoherenceOk reads `runnerRow`,
+  # never the runtime name.
   pairs = concatMap (
     row:
-    concatMap (
-      runtime:
-      map (mode: {
-        inherit runtime mode;
-        listed = builtins.elem mode row.networkModes;
-      }) runners.networkModes
-    ) row.runtimes
+    map (mode: {
+      runtime = builtins.head row.runtimes;
+      inherit mode;
+      listed = builtins.elem mode row.networkModes;
+    }) runners.networkModes
   ) runners.rows;
   evaluates =
     { runtime, mode, ... }:
@@ -51,25 +51,6 @@ let
     }).spindrift.drvPath;
 in
 {
-  network-mode-none-does-not-throw =
-    let
-      ok = builtins.tryEval (builtins.seq (mkHarnessWith { networkMode = "none"; }) "reached");
-    in
-    assert assertMsg ok.success
-      "mkHarness.nix must not throw when networkMode is set to a valid choice (none)";
-    pkgs.runCommand "network-mode-none-does-not-throw" { } "touch $out";
-
-  # network.mode = "host" (issue #2666) is the bwrap-only opt-out back to the
-  # shared host netns, but it is a valid no-op choice on the OCI runtimes too,
-  # so podman must not throw on it.
-  network-mode-host-does-not-throw =
-    let
-      ok = builtins.tryEval (builtins.seq (mkHarnessWith { networkMode = "host"; }) "reached");
-    in
-    assert assertMsg ok.success
-      "mkHarness.nix must not throw when networkMode is set to a valid choice (host)";
-    pkgs.runCommand "network-mode-host-does-not-throw" { } "touch $out";
-
   # There is no precedence rule between network.mode and a raw network knob,
   # so the assert must throw rather than silently pick a winner.
   network-mode-and-raw-podman-network-both-set-throws =
@@ -129,7 +110,7 @@ in
     pkgs.runCommand "network-mode-and-raw-bwrap-unshare-net-both-set-throws" { } "touch $out";
 
   # The assert reads each runner row's `networkModes` with no family-name
-  # branch, so every (runtime, mode) pair a row lists must evaluate...
+  # branch, so every mode a row lists must evaluate...
   network-mode-every-row-listed-mode-does-not-throw =
     assert assertMsg (rejectedPairs == [ ])
       "mkHarness.nix must accept every network mode its runner row lists, but threw on: ${builtins.concatStringsSep ", " (map pairName rejectedPairs)}";
