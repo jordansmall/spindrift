@@ -918,7 +918,9 @@ func firstPartyChoice(name string, knobs map[string]string) backendChoice {
 }
 
 // answers holds every operator decision, detected defaults folded in, so
-// render can produce the scaffold without touching any I/O seam.
+// render can produce the scaffold without touching any I/O seam. The wizard
+// keeps the writes, the clobber/backup policy, and the doctor/build finish
+// line.
 type answers struct {
 	repoSlug     string
 	runtime      string

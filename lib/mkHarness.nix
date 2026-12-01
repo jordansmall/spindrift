@@ -2171,6 +2171,7 @@ else
     # Consumer contract (ADR 0010, scoped to image/spindrift/packages/apps,
     # issue #2529). The four completion and manpage outputs are also reachable
     # as `packages.spindrift-*`; this attrset is only where checks read them.
+    # Free to churn: the nix analogue of cmd/launcher/internal/*.
     internals = {
       inherit
         agentEnv
