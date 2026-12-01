@@ -86,7 +86,7 @@ full flake check (issue #581):
 nix run .#gate   # source-level checks only: go, shellcheck,
                  # nil-clean, marker/parity — no bats shards
                  # (CI runs them), no image build,
-                 # no docs-edit-isolation
+                 # no docs-edit-isolation (CI: main pushes only)
 ```
 
 The gate evaluates the `checks-inbox` set in parallel `nix-eval-jobs` workers
@@ -101,7 +101,8 @@ heavy/unreliable in a Box (issue #565 saw one killed with `EXIT:137`). Those
 checks still run in CI's full `nix flake check` below, so coverage isn't
 lost — just moved out of the box. It likewise skips
 `docs-edit-isolation`, too costly to evaluate in a Box; CLAUDE.md's "Nix
-edits" section says why (issue #5849).
+edits" section says why (issue #5849). CI runs it on pushes to main only, not
+in the full `nix flake check` (issue #7726).
 
 For faster, store-free per-file iteration (or as a fallback on a Box built
 without the self-test knobs), use `nil diagnostics path/to/file.nix` for
