@@ -102,6 +102,7 @@ let
     };
   };
   byString = a: b: a < b;
+  packagelessDirect = import ../../lib/mkHarness.nix { inherit nixpkgs system; };
 in
 {
   # The image store path is substituted into the generated Launcher input
@@ -2806,21 +2807,20 @@ in
   # but not buildable as a stand-in for "flags.go removed" (issue #2677).
   mkharness-launcher-currency-source-sensitive =
     let
+      # The harness sets no revision: launcher-currency comes from the
+      # revision-free lib/harness-core.nix (pinned by mkharness-launcher-currency-revision-independent).
       inherit (pkgs.lib) assertMsg;
-      direct1 = import ../../lib/mkHarness.nix {
-        inherit nixpkgs system;
-        revision = "aaaaaaa";
-      };
       launcherCurrencyPerturbedSrc = pkgs.lib.fileset.toSource {
         root = ../../cmd/launcher;
-        fileset = pkgs.lib.fileset.difference direct1.internals.launcherCurrencyFileset ../../cmd/launcher/flags.go;
+        fileset = pkgs.lib.fileset.difference packagelessDirect.internals.launcherCurrencyFileset ../../cmd/launcher/flags.go;
       };
-      launcherCurrencyPerturbed = direct1.packages.launcher-currency.overrideAttrs (_: {
+      launcherCurrencyPerturbed = packagelessDirect.packages.launcher-currency.overrideAttrs (_: {
         src = launcherCurrencyPerturbedSrc;
       });
     in
-    assert assertMsg (direct1.packages.launcher-currency.outPath != launcherCurrencyPerturbed.outPath)
-      "launcher-currency outPath must change when launcher source changes: dropping cmd/launcher/flags.go from launcherCurrencyFileset produced the same outPath (${direct1.packages.launcher-currency.outPath})";
+    assert assertMsg
+      (packagelessDirect.packages.launcher-currency.outPath != launcherCurrencyPerturbed.outPath)
+      "launcher-currency outPath must change when launcher source changes: dropping cmd/launcher/flags.go from launcherCurrencyFileset produced the same outPath (${packagelessDirect.packages.launcher-currency.outPath})";
     pkgs.runCommand "mkharness-launcher-currency-source-sensitive" { } "touch $out";
 
   # The two checks above only compare `.outPath` strings and never force a real
@@ -2828,14 +2828,10 @@ in
   # this, a cmd/launcher/go.mod bump could leave launcherCurrencyVendorHash
   # stale and checks-inbox would stay green. `test -x` forces realization
   # without invoking the binary, matching its "never invoked" contract.
-  mkharness-launcher-currency-builds =
-    let
-      direct1 = import ../../lib/mkHarness.nix { inherit nixpkgs system; };
-    in
-    pkgs.runCommand "mkharness-launcher-currency-builds" { } ''
-      test -x ${direct1.packages.launcher-currency}/bin/launcher
-      touch $out
-    '';
+  mkharness-launcher-currency-builds = pkgs.runCommand "mkharness-launcher-currency-builds" { } ''
+    test -x ${packagelessDirect.packages.launcher-currency}/bin/launcher
+    touch $out
+  '';
 
   # Guards daemonBin's `src` staying docs-free (issue #3621): a docs-only
   # commit must not move the daemon's program path. The positives pin `src` to
@@ -2844,8 +2840,7 @@ in
   # on an unrelated tree that merely lacks docs/.
   mkharness-daemon-src-excludes-docs =
     let
-      direct1 = import ../../lib/mkHarness.nix { inherit nixpkgs system; };
-      src = direct1.internals.daemonBin.src;
+      src = packagelessDirect.internals.daemonBin.src;
     in
     pkgs.runCommand "mkharness-daemon-src-excludes-docs" { } ''
       test ! -e ${src}/docs
@@ -2868,7 +2863,6 @@ in
   mkharness-daemon-source-sensitive =
     let
       inherit (pkgs.lib) assertMsg;
-      direct1 = import ../../lib/mkHarness.nix { inherit nixpkgs system; };
       srcOf =
         fileset:
         pkgs.lib.fileset.toSource {
@@ -2878,16 +2872,16 @@ in
       daemonPerturbedSrc = srcOf (
         pkgs.lib.fileset.difference ../../cmd/launcher ../../cmd/launcher/internal/daemon/pool.go
       );
-      daemonPerturbed = direct1.internals.daemonBin.overrideAttrs (_: {
+      daemonPerturbed = packagelessDirect.internals.daemonBin.overrideAttrs (_: {
         src = daemonPerturbedSrc;
       });
     in
     assert assertMsg (builtins.pathExists ../../cmd/launcher/internal/daemon/pool.go)
       "this check perturbs cmd/launcher/internal/daemon/pool.go, which no longer exists: point the perturbation at another file under internal/daemon.";
-    assert assertMsg ("${direct1.internals.daemonBin.src}" == "${srcOf ../../cmd/launcher}")
-      "daemonBin's src (${direct1.internals.daemonBin.src}) is no longer the whole-module fileset.toSource of cmd/launcher -- either it was narrowed, dropping a real input such as internal/daemon, or it was swapped for a non-fileset copy of cmd/launcher. Either way the sensitivity assertion below would prove nothing.";
-    assert assertMsg (direct1.internals.daemonBin.outPath != daemonPerturbed.outPath)
-      "daemon outPath must change when daemon source changes: dropping cmd/launcher/internal/daemon/pool.go produced the same outPath (${direct1.internals.daemonBin.outPath})";
+    assert assertMsg ("${packagelessDirect.internals.daemonBin.src}" == "${srcOf ../../cmd/launcher}")
+      "daemonBin's src (${packagelessDirect.internals.daemonBin.src}) is no longer the whole-module fileset.toSource of cmd/launcher -- either it was narrowed, dropping a real input such as internal/daemon, or it was swapped for a non-fileset copy of cmd/launcher. Either way the sensitivity assertion below would prove nothing.";
+    assert assertMsg (packagelessDirect.internals.daemonBin.outPath != daemonPerturbed.outPath)
+      "daemon outPath must change when daemon source changes: dropping cmd/launcher/internal/daemon/pool.go produced the same outPath (${packagelessDirect.internals.daemonBin.outPath})";
     pkgs.runCommand "mkharness-daemon-source-sensitive" { } "touch $out";
 
   # Neither check above realizes daemonBin itself -- the first only stats its
@@ -2895,12 +2889,8 @@ in
   # the checkset realizes it either. This proves the daemon actually compiles
   # from the docs-free src and that launcherVendorHash still vendors it
   # (issue #3621).
-  mkharness-daemon-builds =
-    let
-      direct1 = import ../../lib/mkHarness.nix { inherit nixpkgs system; };
-    in
-    pkgs.runCommand "mkharness-daemon-builds" { } ''
-      test -x ${direct1.internals.daemonBin}/bin/daemon
-      touch $out
-    '';
+  mkharness-daemon-builds = pkgs.runCommand "mkharness-daemon-builds" { } ''
+    test -x ${packagelessDirect.internals.daemonBin}/bin/daemon
+    touch $out
+  '';
 }
