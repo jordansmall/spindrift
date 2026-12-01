@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Marginal-cost eval probe runner (issue #5860): prints the function calls of
-# nix/eval-probe.nix's `one` and `two` plus the second instance's marginal cost
-# as JSON on stdout (see that file for why). Reported, never gated; an eval
+# nix/eval-probe.nix's `one` and `two` plus the second instance's marginal cost,
+# the per-system check attribute counts (`checkAttrs`), the number of checks
+# only the home system evaluates (`systemIndependentChecks`) and that system
+# (`homeSystem`) as JSON on stdout. The last three come from
+# nix/checks/default.nix (`checkSystemSplit`). Reported, never gated; an eval
 # failure is still a real failure and exits non-zero.
 #
 # usage: eval-probe.sh [FLAKE_REF]    (default ".")
@@ -26,5 +29,16 @@ calls() {
 one=$(calls one)
 two=$(calls two)
 
-jq -n --argjson one "$one" --argjson two "$two" \
-  '{oneInstanceFunctionCalls: $one, twoInstancesFunctionCalls: $two, marginalFunctionCalls: ($two - $one)}'
+# Spine only: counts attribute names without forcing any check.
+check_attrs=$(nix eval --json "$flake#checks" \
+  --apply 'cs: builtins.mapAttrs (_: c: builtins.length (builtins.attrNames c)) cs')
+
+# Any system yields the same list.
+system_independent=$(nix eval --json "$flake#legacyPackages.$system.checkSystemSplit.systemIndependent" \
+  --apply builtins.length)
+home_system=$(nix eval --raw "$flake#legacyPackages.$system.checkSystemSplit.home")
+
+jq -n --argjson one "$one" --argjson two "$two" --argjson checks "$check_attrs" \
+  --argjson si "$system_independent" --arg home "$home_system" \
+  '{oneInstanceFunctionCalls: $one, twoInstancesFunctionCalls: $two, marginalFunctionCalls: ($two - $one),
+    checkAttrs: $checks, systemIndependentChecks: $si, homeSystem: $home}'
