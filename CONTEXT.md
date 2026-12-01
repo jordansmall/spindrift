@@ -124,37 +124,22 @@ credential](docs/reference.md#opencode-driver-github-copilot-provider-credential
 _Avoid_: model host, vendor, backend.
 
 **driver-exec**:
-The in-box, nix-built Go unit that runs one Driver invocation. It reads the
-Driver's inputs — its bin and flags, the agents file, the default prompt path,
-and the devShell switch (set by the `assemble-prompt` verb's `--devshell`) —
-from the handoff file `assemble-prompt` writes. It spawns the Driver (via `nix
-develop --command` when asked), tees the stream to the Box log, filters
-heartbeats in-process (absorbing the former standalone heartbeat-filter
-binary), and returns the Driver's exit code. Owns process mechanics —
-invocation data stays with the Driver's nix half (ADR 0009). Replaced the old
-entrypoint's temp-file/eval marshalling across the devShell process boundary
-(issue #626). The settle phases (outcome backstop,
-marker gate, read-only guards, dispatch-kind posture, bundle-out) run
-in-process in the box binary, so driver-exec carries no verb for them.
+The in-box, nix-built Go unit that runs one Driver invocation: it spawns the
+Driver, tees its stream to the Box log, and returns the Driver's exit code. It
+takes its inputs from the handoff file and owns process mechanics only —
+invocation data stays with the Driver's nix half (ADR 0009). It runs no settle
+phase; those run in the box binary.
 _Avoid_: runner (that is the Box isolation seam), wrapper, shim.
 
 **box (binary)**:
-The in-box Go program (`cmd/launcher/box`, [ADR
+The in-box Go program ([ADR
 0058](docs/adr/0058-the-box-main-is-a-go-program-above-a-generated-shim.md))
-the generated shim `entrypoint.sh` `exec`s. box starts the Box (env guards, the
-Target-repo clone, branch recovery, prompt assembly), orchestrator runs passes,
-driver-exec serves a pass: box owns the outcome and PR-intent nudges, the
-synthetic outcome backstop, the already-resolved demotion, the lockfile scan
-and bundle-out, then exits with the run's code. That last phase
-(`internal/bundleout`, issue #1808; advise-only kinds skip it) is the
-harness-owned code-out for a Box whose outbox is mounted host-side
-(CODE_FORGE=local, or a read-only relay):
-after the Driver exits, box bundles the base..agent-branch range into the
-outbox itself instead of trusting the Agent to run `git bundle create`, so the
-Agent's contract shrinks to "commit on the branch," identical to every other
-Code Forge. An empty range against a claimed `ready` outcome gets a corrective
-`status=blocked` SPINDRIFT_OUTCOME line instead of settling as a false ready.
-Not the Box (the isolation boundary above).
+the generated shim execs. box starts the Box, orchestrator runs passes,
+driver-exec serves a pass, and box then settles the run — the marker nudges,
+the outcome backstop, the already-resolved demotion, the lockfile scan and
+bundle-out — and exits with the run's code. Bundle-out is the harness-owned
+code-out for a Box whose outbox is mounted host-side. Not the Box (the
+isolation boundary above).
 _Avoid_: entrypoint, post-driver shell.
 
 **Filer**:
@@ -1022,20 +1007,12 @@ rendering: a web page and a terminal view are both the Dashboard.
 _Avoid_: monitor, console, UI, status page.
 
 **Quickstart**:
-The pre-CLI interactive scaffolder — a nix app (`nix run
-…#quickstart`, `apps.quickstart`), not a Harness subcommand — that takes an
-operator from zero to a validated, buildable Consumer flake in one command. It
-runs *before* the `spindrift` binary exists (which is why it cannot be a
-subcommand: `runtime`/`driver` are baked into the wrapper the binary is built
-from, and the fields it sets live in `flake.nix`, not env). A TTY-only wizard
-that detects what it can (container runtime by `podman → docker →
-nerdctl(⇒ rancher) → bwrap`, host git identity, repoSlug from `git remote`,
-an ambient token) and asks only the
-irreducible rest, the issue tracker and the code forge as separate questions,
-then writes a minimal generated `flake.nix` + secrets-only
-`harness.env` + `.gitignore` + `.envrc` (no `prompts/` — the Harness defaults
-every prompt), and finishes through `spindrift doctor` and `spindrift build`
-(ADR 0027). Refuses to clobber an existing flake without `--force`.
+The pre-CLI interactive scaffolder — a nix app, not a Harness subcommand — that
+takes an operator from zero to a validated, buildable Consumer flake in one
+command (ADR 0027). It runs *before* the `spindrift` binary exists, which is
+why it cannot be a subcommand. A TTY-only wizard that detects what it can and
+asks only the irreducible rest, then finishes through `spindrift doctor` and
+`spindrift build`. Refuses to clobber an existing flake without `--force`.
 _Avoid_: init, wizard (names the UI, not the role), bootstrap (the launcher's
 internal launch-context wiring).
 
