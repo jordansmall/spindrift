@@ -11,8 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tetratelabs/wazero"
-
 	"spindrift.dev/launcher/internal/driver/driverkit"
 )
 
@@ -302,24 +300,9 @@ func TapExchanges(c *Connector) func() []Exchange {
 	}
 }
 
-// SetInterpreterCache makes every later interpreter load in this process share
-// one compiled form per module when shared, and run uncached (the production
-// path) when not; it returns the restore. The interpreter recompiles a
-// multi-megabyte fixture on each load otherwise.
-func SetInterpreterCache(shared bool) (restore func()) {
-	old := interpreterCache
-	var mine wazero.CompilationCache
-	if shared {
-		mine = wazero.NewCompilationCache()
-	}
-	interpreterCache = mine
-	return func() {
-		if mine != nil {
-			_ = mine.Close(context.Background())
-		}
-		interpreterCache = old
-	}
-}
+// InterpreterCacheShared reports whether interpreter loads share a compiled
+// form per module.
+func InterpreterCacheShared() bool { return interpreterCache != nil }
 
 // PublicAddress is the address classifier a literal Route host is checked by.
 var PublicAddress = publicAddress

@@ -32,9 +32,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	sharedCache = dir
-	restore := connectorhost.SetInterpreterCache(true)
 	code := m.Run()
-	restore()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }
@@ -67,13 +65,11 @@ func loadUsing(t *testing.T, ld loader, name string) (*connectorhost.Connector, 
 	return c, err
 }
 
-// TestLoadWithoutInterpreterCache runs the production load, which TestMain's
-// shared cache otherwise hides. It stays serial: top-level serial tests finish
-// before the paused parallel ones resume, so none loads under the nil cache.
-func TestLoadWithoutInterpreterCache(t *testing.T) {
-	t.Cleanup(connectorhost.SetInterpreterCache(false))
-	if _, err := load(t, "current.wasm"); err != nil {
-		t.Fatal(err)
+// Every package that loads a Connector in-process, not just this one, would
+// otherwise recompile a multi-megabyte module in the interpreter on each load.
+func TestInterpreterLoadsShareCompiledModules(t *testing.T) {
+	if !connectorhost.InterpreterCacheShared() {
+		t.Fatal("interpreter loads build their own compiled form, want one shared per module")
 	}
 }
 

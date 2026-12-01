@@ -51,20 +51,19 @@ var _ engine = (*wasmEngine)(nil)
 // Host calls it is granted, nil for none.
 type engineFactory func(ctx context.Context, wasm []byte, host hostCalls) (engine, error)
 
-// interpreterCache is nil in production, where every load builds its own
-// engine. A test sets it so loads of one module share the interpreter's
-// compiled form; it outlives each load, so no engine owns or closes it.
-var interpreterCache wazero.CompilationCache
+// interpreterCache holds one compiled form per module for the life of the
+// process, keyed by the module's hash; recompiling a multi-megabyte Go-built
+// Connector on every load costs about as much as the work it then does. It
+// holds no instance state: memory and its cap are per instantiation. It
+// outlives each load, so no engine owns or closes it.
+var interpreterCache = wazero.NewCompilationCache()
 
 // interpretedEngine is the engine under wazero's interpreter, not its
 // compiler: its per-line cost is well inside the heartbeat's line rate (ADR
 // 0073, amendment for #6798).
 func interpretedEngine() engineFactory {
 	return func(ctx context.Context, wasm []byte, host hostCalls) (engine, error) {
-		cfg := wazero.NewRuntimeConfigInterpreter()
-		if interpreterCache != nil {
-			cfg = cfg.WithCompilationCache(interpreterCache)
-		}
+		cfg := wazero.NewRuntimeConfigInterpreter().WithCompilationCache(interpreterCache)
 		return newWasmEngine(ctx, wasm, cfg, nil, host)
 	}
 }
