@@ -10,7 +10,7 @@ import (
 	"spindrift.dev/launcher/internal/registryvocab"
 )
 
-// The launcher and the bind-registry verb must agree on this name
+// The launcher and box must agree on this name
 // (ADR 0045). Go gives no compile-time link between an os.Setenv call and
 // a Getenv one, so a typo silently splits the two sides of the handoff.
 func TestEnvVar(t *testing.T) {
@@ -215,7 +215,7 @@ func TestParse_Absent(t *testing.T) {
 }
 
 // Malformed JSON must be a distinct, non-ErrAbsent error: the "manifest
-// present but bad" case the verb warns on.
+// present but bad" case box warns on.
 func TestParse_BadJSON(t *testing.T) {
 	_, err := Parse("{not json")
 	if err == nil {
@@ -226,7 +226,7 @@ func TestParse_BadJSON(t *testing.T) {
 	}
 }
 
-// Parse must pass the underlying *EndpointError through, so the verb can
+// Parse must pass the underlying *EndpointError through, so box can
 // warn naming the endpoint (ADR 0045) rather than reporting a bare JSON
 // error.
 func TestParse_BadEndpoint(t *testing.T) {
@@ -276,7 +276,7 @@ func TestParse_AllowsEmptyPrefix(t *testing.T) {
 }
 
 // Each rejection must return an *EndpointError naming the offending raw
-// string, so the bind-registry verb can warn with the endpoint identified
+// string, so box can warn with the endpoint identified
 // rather than a bare "invalid" message.
 func TestParseEndpoint_Rejects(t *testing.T) {
 	cases := []string{

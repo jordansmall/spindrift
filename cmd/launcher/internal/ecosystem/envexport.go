@@ -1,8 +1,8 @@
 package ecosystem
 
 // EnvExport is one name/value pair to export into the child process's environment.
-// Exports render as a sourceable "export NAME='value'" file, so a slice keeps
-// line order stable across runs; Go randomizes map iteration order.
+// A slice, not a map, keeps the order stable across runs: box applies exports in
+// order, so the last writer of a name wins, and Go randomizes map iteration.
 type EnvExport struct {
 	Name  string
 	Value string

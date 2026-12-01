@@ -33,10 +33,10 @@ type GateDeps struct {
 	PollInterval time.Duration
 }
 
-// PublishFunc receives the env exports a bind mode computed, at the point the
-// driver-exec verb writes its env file: BindHomes calls it before any home config is
-// written, ApplyInTree after every write succeeded. It returns false, having printed
-// why, to fail the mode. A nil PublishFunc is skipped.
+// PublishFunc receives the env exports a bind mode computed: BindHomes calls it
+// before any home config is written, ApplyInTree after every write succeeded.
+// It returns false, having printed why, to fail the mode. A nil PublishFunc is
+// skipped.
 type PublishFunc func([]ecosystem.EnvExport) bool
 
 // gateOutcome classifies how ResolveGate settled (#3141).
@@ -181,8 +181,8 @@ func ReadyGate(manifest registrymanifest.Manifest) Gate {
 
 // BindHomes is bindings mode: it computes each Strategy's env exports from
 // gate.port, hands them to publish, then writes each HomeConfig Strategy's home
-// config. publish runs first, so a failing home write still leaves the env file
-// behind; publish is not called when the gate is closed or the manifest has no
+// config. publish runs first, but box discards the exports when a later write
+// fails; publish is not called when the gate is closed or the manifest has no
 // route prefix. It returns false on a failed publish or write. Everything downstream
 // of a ready gate is transport-blind (issue #3141). getenv lets a replay supply
 // its own environment.

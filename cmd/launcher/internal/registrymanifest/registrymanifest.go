@@ -1,6 +1,6 @@
 // Package registrymanifest is the shared handoff type for the registry
 // proxy's Box-facing contract (ADR 0045). The launcher mints a Manifest and
-// encodes it into one environment variable, the bind-registry verb parses it
+// encodes it into one environment variable, box parses it
 // back, and both import this package so the shape cannot drift.
 package registrymanifest
 
@@ -160,7 +160,7 @@ type Manifest struct {
 }
 
 // ErrAbsent is Parse's distinct "no manifest" answer for an empty string, so
-// the verb can stay silent when REGISTRY_PROXY_MANIFEST is unset and warn
+// box can stay silent when REGISTRY_PROXY_MANIFEST is unset and warn
 // when one is present but malformed. Check it with errors.Is.
 var ErrAbsent = errors.New("registrymanifest: manifest absent")
 

@@ -35,8 +35,6 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		switch argv[0] {
 		case "assemble-prompt":
 			return runAssemblePrompt(argv[1:], stdout, stderr)
-		case "bind-registry":
-			return runBindRegistry(argv[1:], stdout)
 		case "probe-registry-socket":
 			return runProbeRegistrySocket(argv[1:], stdout)
 		case "probe-registry-tcp":

@@ -21,6 +21,20 @@ import (
 	"spindrift.dev/launcher/internal/promptassembly"
 )
 
+// TestMain points defaultHeartbeatLog off /tmp: a handoff without a
+// HeartbeatLog would otherwise write the Box's /tmp/heartbeat.log, which a
+// macOS Nix host shares across builds.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "driver-exec-test")
+	if err != nil {
+		panic(err)
+	}
+	defaultHeartbeatLog = filepath.Join(dir, "heartbeat.log")
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
 // writeHandoffFile builds the -handoff-file fixture (issue #2975 slice 3).
 func writeHandoffFile(t *testing.T, h promptassembly.Handoff) string {
 	t.Helper()
@@ -444,10 +458,11 @@ func TestMainRunRoutesVerbs(t *testing.T) {
 			wantStdout: "driver-exec assemble-prompt: -registry, -validate-markers-registry, -prompt-output, -agents-json-output, and -handoff-output are all required",
 		},
 		{
-			name:       "bind-registry",
-			argv:       []string{"bind-registry", "-intree-action", "bogus"},
+			name:       "bind-registry is no longer a verb",
+			argv:       []string{"bind-registry"},
 			wantRC:     1,
-			wantStdout: "driver-exec bind-registry: -intree-work-dir and -intree-action must be given together",
+			wantStderr: "-handoff-file is required",
+			wantAbsent: "bind-registry:",
 		},
 		{
 			name:       "probe-registry-socket",

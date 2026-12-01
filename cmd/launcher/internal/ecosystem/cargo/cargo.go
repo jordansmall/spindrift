@@ -612,8 +612,8 @@ registry = "sparse+http://127.0.0.1:%d/%s/"
 
 // cargoBareKeyPattern matches cargo/TOML's bare-key charset. A quoted
 // [registries."..."] name can carry arbitrary text ("$(...)") that would
-// become an env var name in box exports and driver-exec bind-registry's
-// sourceable env file, so a failing name must never reach a caller.
+// become an env var name box exports through os.Setenv, so a failing name
+// must never reach a caller.
 var cargoBareKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // cargoPlaceholderToken is the fixed, non-secret value emitted for every cargo

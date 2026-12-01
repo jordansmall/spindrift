@@ -410,10 +410,9 @@ func TestApplyInTreeBindingOverlappingHostsRewriteLongestFirst(t *testing.T) {
 	}
 }
 
-// The verb layer already checks the manifest for at least one route upstream
-// host before calling in, so an empty rewrites slice here is a contract
-// violation, not one of ApplyOutcome's operator-facing no-op cases (issue
-// #3142).
+// box already checks the manifest for at least one route upstream host before
+// calling in, so an empty rewrites slice here is a contract violation, not one
+// of ApplyOutcome's operator-facing no-op cases (issue #3142).
 func TestApplyInTreeBindingErrorsOnEmptyRewrites(t *testing.T) {
 	dir := newTestRepo(t)
 	content := "registry = \"https://upstream.example/index/\"\n"
@@ -1132,7 +1131,7 @@ func TestApplyInTreeBindingNoopsOnSymlinkToFifo(t *testing.T) {
 }
 
 // Issue #3082: an empty upstreamHost is an internal-consistency violation,
-// since the verb layer already checks the manifest's route upstream host
+// since box already checks the manifest's route upstream host
 // before calling in. It must surface as a real error, not render as
 // ApplyMissing ("config not found") for a file that may be perfectly fine.
 func TestApplyInTreeBindingErrorsOnEmptyUpstreamHost(t *testing.T) {
@@ -1153,7 +1152,7 @@ func TestApplyInTreeBindingErrorsOnEmptyUpstreamHost(t *testing.T) {
 // UpstreamHost with different LocalURLs cannot be told apart by host-only
 // matching, so whichever ReplaceAll runs first consumes every occurrence and
 // silently sends the second route's traffic to the first route's prefix. The
-// verb layer filters duplicates, so one reaching here violates the contract.
+// box filters duplicates, so one reaching here violates the contract.
 func TestApplyInTreeBindingErrorsOnDuplicateUpstreamHost(t *testing.T) {
 	dir := newTestRepo(t)
 	content := "registry = \"https://upstream.example/index/\"\n"
