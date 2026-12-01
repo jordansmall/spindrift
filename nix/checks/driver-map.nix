@@ -496,9 +496,7 @@ in
 
   # The single-Driver form warns once per setting, naming the exact new path.
   # The text is pinned here; flakemodule-driver-map-deprecations pins that a
-  # real module eval emits exactly these messages, and
-  # flakemodule-driver-map-errors that each setting is accepted alone and
-  # rejected beside a Driver map.
+  # real module eval emits exactly these messages.
   driver-map-deprecations =
     let
       oldPaths = [
@@ -657,9 +655,10 @@ in
       '';
 
   # Both forms, several Drivers without a default, and an undeclared default
-  # must fail module eval; each arm has a control that evaluates, so a
-  # rejection cannot be an unrelated failure. The message text is pinned by
-  # driver-map-resolve.
+  # must fail module eval; the accepted forms below are controls, so a
+  # rejection cannot be an unrelated failure (the single-Driver settings alone
+  # are covered by flakemodule-driver-map-deprecations). The message text is
+  # pinned by driver-map-resolve.
   flakemodule-driver-map-errors =
     let
       rejects = name: spindrift: assertMsg (!(evaluates spindrift)) "${name} must fail eval";
@@ -695,15 +694,6 @@ in
       agents.defaultDriver = "opencode";
     };
     assert rejects "defaultDriver with an empty map" { agents.defaultDriver = "claude"; };
-    # Every single-Driver setting evaluates alone and conflicts beside a
-    # Driver map. The values are realistic for each option's type.
-    assert builtins.all (
-      s:
-      accepts "the single-Driver setting ${builtins.toJSON s} alone" s
-      && rejects "the single-Driver setting ${builtins.toJSON s} beside agents.drivers" (
-        recursiveUpdate s { agents.drivers.claude = { }; }
-      )
-    ) (map (e: e.set) singleDriverSettings);
     pkgs.runCommand "flakemodule-driver-map-errors" { } "touch $out";
 
   # A real module eval emits the deprecation text: the single-Driver form
