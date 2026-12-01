@@ -242,6 +242,10 @@
             # rest stay on every system.
             legacyPackages.checkSystemSplit = checksResult.checkSystemSplit;
 
+            # The image-realising checks by name (issue #7724), read by
+            # ci-image-set.sh for CI's image job.
+            legacyPackages.checks-image-set-names = checksResult.checks-image-set-names;
+
             packages = {
               # Scoped in-box gate (issue #581): the source-level checks only,
               # skipping the OCI-image realization the full `checks` set above
