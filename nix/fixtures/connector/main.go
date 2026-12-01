@@ -88,11 +88,14 @@ func init() {
 // the guest's memory cap. streamfilter_test.go mirrors it as fixtureFloodBytes.
 const floodBytes = 7 << 20
 
+// hog keeps "filter-hog"'s allocation reachable, so it is not elided.
+var hog []byte
+
 // deltaFilter models pi's filter: it holds "delta " lines until a "done" line
 // drops them, and Flush writes back whatever is still open. A partial line is
 // held across writes. The hostile lines each break one host bound: "filter-trap"
 // panics, "filter-flood" overflows the output cap, "filter-spin" never returns
-// (the call budget) and "filter-hog" allocates until memory growth is refused.
+// (the call budget) and "filter-hog" asks for more memory than the cap allows.
 type deltaFilter struct {
 	w       io.Writer
 	partial []byte
@@ -122,10 +125,11 @@ func (f *deltaFilter) Write(p []byte) (int, error) {
 			for {
 			}
 		case string(line) == "filter-hog\n":
-			var hog [][]byte
-			for {
-				hog = append(hog, make([]byte, 1<<20))
-			}
+			// One request far past the host's cap, so the refused memory.grow is
+			// the guest's first. Filling the heap toward the cap 1 MiB at a time
+			// cost ~200 ms in the interpreter, which a starved CI runner
+			// stretched past the 5 s call budget.
+			hog = make([]byte, 1<<30)
 		default:
 			_, err = f.w.Write(line)
 		}
