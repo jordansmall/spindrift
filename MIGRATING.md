@@ -1,5 +1,23 @@
 # Migration Guide
 
+## The review pass blocks a fix that only widens a timing bound (issue #7702)
+
+`review-prompt.md` now reads each commit's body (`git log
+origin/${BASE_BRANCH}..HEAD --format='%h %s%n%n%b'`, not `--oneline`) and
+carries a diff-shape trace obligation, **Widened bound as a check fix**, that
+blocks a fix whose only change widens a bound; only a timeout, wait, or budget
+the test owns can clear, and only with the CHECK guidance's hang-guard evidence
+in its commit message.
+
+No action is needed unless you override the prompt directory. A
+`SPINDRIFT_PROMPT_DIR` (or `perSystem.spindrift.agents.promptDir`) override
+that ships its own `review-prompt.md` keeps working but silently loses both
+changes: the reviewer sees only commit subjects and never blocks a
+widened-bound fix. Restore them by switching the Inputs `git log` line to the
+`--format` form and adding the **Widened bound as a check fix** bullet beside
+**New error path**; diff `templates/default/prompts/review-prompt.md` against
+your copy for the exact text.
+
 ## CHECK renders the timing-failure guidance inline when `/check-hygiene` is not baked (issue #7699)
 
 `issue-prompt.md`'s CHECK section now carries `${CHECK_HYGIENE_UNBAKED_STEP}`
