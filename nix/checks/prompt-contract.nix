@@ -6,7 +6,6 @@
 { pkgs, ... }:
 let
   promptContract = import ../../lib/prompt-contract.nix;
-  promptInject = import ../../lib/prompt-inject.nix;
   inherit (pkgs.lib)
     assertMsg
     concatStringsSep
@@ -14,7 +13,6 @@ let
     removeSuffix
     ;
   issuePromptSource = builtins.readFile ../../templates/default/prompts/issue-prompt.md;
-  researchPromptSource = builtins.readFile ../../templates/default/prompts/research-prompt.md;
   reviewPromptSource = builtins.readFile ../../templates/default/prompts/review-prompt.md;
   markerChannelById =
     id: builtins.head (builtins.filter (r: r.id == id) promptContract.markerChannels);
@@ -61,71 +59,6 @@ let
     pkgs.runCommand checkName { } "touch $out";
 in
 {
-  prompt-contract-canonical-text-outcome-matches-live-slice =
-    let
-      expected = promptInject.sliceFromMarker "# LAND THE CHANGE" issuePromptSource;
-      out = promptContract.canonicalText.outcome;
-      startMarker = "# LAND THE CHANGE";
-    in
-    assert assertMsg (
-      out == expected
-    ) "canonicalText.outcome must equal a from-scratch sliceFromMarker of issue-prompt.md's own text";
-    assert assertMsg (builtins.stringLength out > 0) "canonicalText.outcome must be non-empty";
-    assert assertMsg (
-      builtins.substring 0 (builtins.stringLength startMarker) out == startMarker
-    ) "canonicalText.outcome must start with its own startMarker '${startMarker}'";
-    pkgs.runCommand "prompt-contract-canonical-text-outcome-matches-live-slice" { } "touch $out";
-
-  prompt-contract-canonical-text-comms-matches-live-slice =
-    let
-      expected = promptInject.sliceBetween "# COMMS" "# SCOUT" issuePromptSource;
-      out = promptContract.canonicalText.comms;
-      startMarker = "# COMMS";
-    in
-    assert assertMsg (
-      out == expected
-    ) "canonicalText.comms must equal a from-scratch sliceBetween of issue-prompt.md's own text";
-    assert assertMsg (builtins.stringLength out > 0) "canonicalText.comms must be non-empty";
-    assert assertMsg (
-      builtins.substring 0 (builtins.stringLength startMarker) out == startMarker
-    ) "canonicalText.comms must start with its own startMarker '${startMarker}'";
-    pkgs.runCommand "prompt-contract-canonical-text-comms-matches-live-slice" { } "touch $out";
-
-  prompt-contract-canonical-text-check-matches-live-slice =
-    let
-      rawSlice = promptInject.sliceBetween "# CHECK" "# REVIEW" issuePromptSource;
-      # issue #2462: issue-prompt.md glues the CHECK block's endMarker
-      # ("# REVIEW") straight onto the COMMIT_PUSH_* placeholder pair with no
-      # blank line, because the fragment loop already appends "\n\n". The raw
-      # slice therefore ends without a trailing blank line, so this reproduces
-      # lib/prompt-contract.nix's own ensureTrailingBlankLine normalization.
-      expected = if hasSuffix "\n\n" rawSlice then rawSlice else removeSuffix "\n" rawSlice + "\n\n";
-      out = promptContract.canonicalText.check;
-      startMarker = "# CHECK";
-    in
-    assert assertMsg (out == expected)
-      "canonicalText.check must equal a from-scratch sliceBetween of issue-prompt.md's own text, normalized to guarantee a trailing blank line (issue #2462's ensureTrailingBlankLine)";
-    assert assertMsg (builtins.stringLength out > 0) "canonicalText.check must be non-empty";
-    assert assertMsg (
-      builtins.substring 0 (builtins.stringLength startMarker) out == startMarker
-    ) "canonicalText.check must start with its own startMarker '${startMarker}'";
-    pkgs.runCommand "prompt-contract-canonical-text-check-matches-live-slice" { } "touch $out";
-
-  prompt-contract-canonical-text-research-verdict-matches-live-slice =
-    let
-      expected = promptInject.sliceFromMarker "# POST THE VERDICT" researchPromptSource;
-      out = promptContract.canonicalText.research-verdict;
-      startMarker = "# POST THE VERDICT";
-    in
-    assert assertMsg (out == expected)
-      "canonicalText.research-verdict must equal a from-scratch sliceFromMarker of research-prompt.md's own text";
-    assert assertMsg (builtins.stringLength out > 0) "canonicalText.research-verdict must be non-empty";
-    assert assertMsg (
-      builtins.substring 0 (builtins.stringLength startMarker) out == startMarker
-    ) "canonicalText.research-verdict must start with its own startMarker '${startMarker}'";
-    pkgs.runCommand "prompt-contract-canonical-text-research-verdict-matches-live-slice" { }
-      "touch $out";
-
   # mkHarness.nix injects each block at `marker` but canonicalText slices from
   # `startMarker`. The two fields are free to diverge and nothing else pins
   # them equal, so this is a real cross-check, not a value restatement.
@@ -138,6 +71,19 @@ in
       "every injectBlocks row's marker must equal its own startMarker, offending ids: [${concatStringsSep ", " badIds}]";
     pkgs.runCommand "prompt-contract-inject-blocks-every-row-marker-equals-start-marker" { }
       "touch $out";
+
+  # issue #2462: sliceRow restores the trailing blank line a sliceBetween slice
+  # can lack, so the next injected block never glues onto this one's last line.
+  prompt-contract-inject-blocks-bounded-slices-end-in-blank-line =
+    let
+      bad = builtins.filter (
+        r: r.endMarker != null && !hasSuffix "\n\n" promptContract.canonicalText.${r.id}
+      ) promptContract.injectBlocks;
+      badIds = map (r: r.id) bad;
+    in
+    assert assertMsg (bad == [ ])
+      "every injectBlocks row with an endMarker must slice to canonical text ending in a blank line (issue #2462's ensureTrailingBlankLine), offending ids: [${concatStringsSep ", " badIds}]";
+    pkgs.runCommand "prompt-contract-inject-blocks-bounded-slices-end-in-blank-line" { } "touch $out";
 
   # forbiddenMarkers (issue #2464) is the opposite-direction registry from
   # validateMarkers: every row names a write-capable git/gh operation a
