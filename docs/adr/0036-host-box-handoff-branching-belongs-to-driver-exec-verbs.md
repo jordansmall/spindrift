@@ -6,8 +6,9 @@
 > bundle-out (issue #4301), so the `bundle-out`, `outcome-backstop`,
 > `marker-gate`, and `readonly-guards` verbs no longer exist (issues #4450,
 > #4454). The rule itself still holds — an in-box decision tree is tested Go,
-> not entrypoint bash — and `assemble-prompt` and `bind-registry` remain
-> `driver-exec` verbs.
+> not entrypoint bash — and `assemble-prompt` remains a `driver-exec` verb.
+> `bind-registry` is gone too: `box` calls `internal/bindregistry` in-process
+> (issue #7691).
 
 ADR 0007 drew the runtime into three tiers: nix computes what is knowable at
 evaluation time, a nix-built Go binary orchestrates live state, and the

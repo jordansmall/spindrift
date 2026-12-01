@@ -31,7 +31,7 @@ type EnvExportRenderer func(port int, prefix string, getenv func(string) string,
 type HomeConfigRenderer func(port int, prefix string, routes []registrymanifest.Route) (content string, bound bool)
 
 // HomeConfig is one ecosystem's home-level (not in-tree) registry config.
-// HomeRelativeDefault and ConfigPath stay separate fields because the verb
+// HomeRelativeDefault and ConfigPath stay separate fields because box
 // resolves the home first, through HomeEnvVar or the fallback, and only then
 // joins ConfigPath onto it.
 type HomeConfig struct {

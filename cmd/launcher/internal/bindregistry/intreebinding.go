@@ -150,7 +150,7 @@ func isTracked(repoDir, relPath string) (bool, error) {
 // ApplyOutcome classifies why ApplyInTreeBinding did or did not rewrite
 // configPath. A registry proxy manifest (ADR 0045) with no route upstream
 // host and an unreachable manifest endpoint (issue #3082) suppress the rewrite
-// earlier, in the verb layer, so they have no value here.
+// earlier, in box, so they have no value here.
 type ApplyOutcome int
 
 const (
@@ -281,7 +281,7 @@ func ApplyInTreeBinding(repoDir string, row ecosystem.Strategy, rewrites []HostR
 	if row.InTreeConfigPath == "" {
 		return 0, fmt.Errorf("bindregistry: ApplyInTreeBinding called with %s row that has no bound config path; resolve it with BoundInTreeRows first", row.Name)
 	}
-	// Contract guards: the verb layer already drops hostless and shared-host
+	// Contract guards: box already drops hostless and shared-host
 	// routes (issue #3142). Errors, not outcomes, so a violation never reads
 	// as "config not found" (issue #3082).
 	if len(rewrites) == 0 {
