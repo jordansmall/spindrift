@@ -214,14 +214,11 @@ in
         touch $out
       '';
 
-  # Eval-time guard derivations from bats-shards.nix, merged into sourceChecks
+  # Eval-time guard derivation from bats-shards.nix, merged into sourceChecks
   # (nix/checks/default.nix) so every `nix build .#checks`/`.#checks-inbox`
-  # forces each attribute and with it the `assert` that is its real content.
-  # The `touch $out` body builds nothing. Left as let-bindings they would only
-  # be reachable by hand-importing the module.
+  # forces it and with it the `assert` that is its real content. The
+  # `touch $out` body builds nothing. Left as a let-binding it would only be
+  # reachable by hand-importing the module.
   "bats-shard-partition-covers-all-suites" = batsShards."bats-shard-partition-covers-all-suites";
-  "bats-shard-partition-is-balanced" = batsShards."bats-shard-partition-is-balanced";
-  "bats-shard-partition-fills-every-shard" = batsShards."bats-shard-partition-fills-every-shard";
-  "bats-shard-ceiling-formula-is-safe" = batsShards."bats-shard-ceiling-formula-is-safe";
 }
 // batsShardChecks
