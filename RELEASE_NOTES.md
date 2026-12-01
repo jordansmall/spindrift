@@ -9,14 +9,16 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
-## Unreleased
+## 0.36.0 — 2026-12-01
 
-A Connector is now registered only as data: a flake no longer imports a
-Connector's flake module, and core builds every Connector row from the data a
-Consumer lists.
+Third-party Connectors become first-class: you register any Connector as
+data, pick it by name as your tracker or forge, and core holds it to the
+grant you accepted. Built-in Connectors now read the usual token variables.
 
-**⚠ Breaking changes** this release: a Connector's flake no longer exports
-`flakeModules.default`, and `core.lib.connectorModule` is removed.
+**⚠ Breaking changes** this release: Connectors register only as data, the
+`SPINDRIFT_*_CONNECTOR_*` credential variables are gone, Jira Server sites
+must set `JIRA_DEPLOYMENT=server`, and Connector authors rebuild against
+protocol 0.4.
 
 - **⚠ Breaking: register a Connector as data.** A Consumer that imported a
   Connector's flake module (jira's `inputs.jira.flakeModules.default`, or a
@@ -31,6 +33,56 @@ Consumer lists.
   refused, and so is any setting on `spindrift.connectors.<name>` other than
   `shadow`, `shadowEvery` and `primary`, `mkForce` included, so a module can no
   longer adjust or replace a Connector's row.
+- **⚠ Breaking: Connector credentials use the usual token variables.**
+  github reads `GH_TOKEN`, forgejo reads `FORGEJO_TOKEN` (or
+  `FORGEJO_TOKEN_CMD`) for both its API calls and git, and jira reads
+  `JIRA_TOKEN`, `JIRA_EMAIL` and `JIRA_TOKEN_CMD`. Move any value you kept in
+  a `SPINDRIFT_<NAME>_CONNECTOR_*` variable; setting
+  `SPINDRIFT_GITHUB_CONNECTOR_TOKEN` now fails outright. A third-party
+  Connector's token is `<NAME>_TOKEN`, and its row can no longer pick a
+  different credential.
+- **⚠ Breaking: Jira Server sites set `JIRA_DEPLOYMENT=server`.** The API
+  dialect no longer depends on whether `JIRA_EMAIL` is empty, and it
+  defaults to Cloud. A Server or Data Center site that left `JIRA_EMAIL`
+  blank to get the Server dialect must now set `JIRA_DEPLOYMENT=server` (or
+  `issues.jira.deployment`). `JIRA_EMAIL` is the login on both: an email on
+  Cloud, a username on Server.
+- **⚠ Breaking: Connector authors rebuild against protocol 0.4.** Core
+  refuses a forge or Driver Connector built for 0.3. A forge Connector drops
+  `forge.remote`, must answer `forge.probe`, and declares its Git remote
+  (`gitRemote` or `gitRemoteEnv`) on its row. A Driver row lists its session
+  flag names in `argvShape.sessionFlags`, and a session-flag answer is now a
+  flag and a value. A third-party backend row sets `axes` and `displayName`
+  and ships the prompt fragments its axes need. [`MIGRATING.md`](MIGRATING.md)
+  walks through each step.
+- **⚠ Breaking: re-accept third-party Route baselines.** The baseline now
+  records which axes a third-party Connector serves, so one accepted before
+  this release reads those axes as a widening and evaluation fails. Re-run
+  `spindrift connectors accept` to fix it.
+- **Use a third-party tracker or forge.** `ISSUE_TRACKER`, `CODE_FORGE` and
+  `issues.tracker` accept any registered Connector by name, and doctor, the
+  daemon and every other host path follow that choice. Quickstart can read a
+  Connector from its flake ref, show the grant it asks for, and write its
+  setup once you say yes.
+- **Tighter Connector grants.** A new GraphQL query or request header now
+  counts as a widening, so a third-party Connector that asks for more than
+  you accepted is refused until you accept again. On the wire, core sends
+  only declared headers, hides undeclared response headers, refuses GraphQL
+  bodies that match no declared query, and dials only public addresses,
+  redirect hops included. The Connector sandbox runs from a pinned,
+  read-only image and restarts on its next use if it dies.
+- **A flaky CI run gets one retry.** When a fix pass finds nothing to change
+  on a red PR, spindrift now re-runs the failed CI jobs once on github before
+  giving up with `agent-failed`, so a flaked setup step no longer sinks the
+  issue.
+- **Two checkouts on one host no longer collide.** Box names now include a
+  hash of the checkout, so two Consumers dispatching the same issue number
+  on one machine can't stop or remove each other's Boxes.
+- **Smaller fixes.** A forgejo served under a subpath (like
+  `https://example.org/forgejo`) works, a URL with an explicit `:443` matches
+  one without it, registry discovery finds NuGet configs below the repo root,
+  and doctor and launcher hints name the exact flag or settings path to
+  change.
 
 ---
 
