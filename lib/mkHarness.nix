@@ -1017,8 +1017,8 @@ let
         value = mergedDefaults.${key} or null;
       in
       # A first-party choice cannot be refused, so skip the call: it runs for
-      # every knob of every harness, and the inbox set's evaluation is held
-      # under CI's nix-eval-jobs memory budget by checks-inbox-set-parity.
+      # every knob of every harness, and each nix-eval-jobs worker must stay
+      # under its 12 GiB --max-memory-size (nix/gate.sh, CI's partition step).
       if !(entry ? choices) || lib.elem value entry.choices then
         null
       else
