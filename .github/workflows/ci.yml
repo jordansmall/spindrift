@@ -144,12 +144,16 @@ jobs:
       # import-from-derivation inputs: `nix flake check --no-build` below
       # runs read-only and fails on any the restored store lacks. One
       # partition worker: a worker reaches ~10 GB over the check set, and
-      # two would risk overrunning the 16 GB runner.
+      # two would risk overrunning the 16 GB runner. It also checks the named
+      # image group against the closure split (imageSetCheckNames in
+      # nix/checks/default.nix).
       - name: Partition the checks
         env:
           CI_PARTITION_WORKERS: "1"
         run: |
-          nix shell --inputs-from . nixpkgs#nix-eval-jobs --command \
+          bash .github/scripts/ci-image-set.sh "${{ matrix.nix-system }}" >"$RUNNER_TEMP/image-set"
+          CI_PARTITION_EXPECT_IMAGE="$RUNNER_TEMP/image-set" \
+            nix shell --inputs-from . nixpkgs#nix-eval-jobs --command \
             bash .github/scripts/ci-partition-checks.sh "${{ matrix.nix-system }}" main >"$RUNNER_TEMP/main-set"
 
       # Schema and eval validation only: the main-set step below builds this
@@ -271,14 +275,11 @@ jobs:
           restore-prefixes-first-match: nix-${{ matrix.nix-system }}-
           save: false
 
-      # One partition worker, for the same 16 GB runner limit as `check`'s
-      # main set.
+      # Builds the named image group (imageSetCheckNames in
+      # nix/checks/default.nix).
       - name: Build the image set of checks
-        env:
-          CI_PARTITION_WORKERS: "1"
         run: |
-          nix shell --inputs-from . nixpkgs#nix-eval-jobs --command \
-            bash .github/scripts/ci-partition-checks.sh "${{ matrix.nix-system }}" image >"$RUNNER_TEMP/image-set"
+          bash .github/scripts/ci-image-set.sh "${{ matrix.nix-system }}" >"$RUNNER_TEMP/image-set"
           nix build --stdin --no-link --print-build-logs <"$RUNNER_TEMP/image-set"
 
       # Realize the Linux OCI image natively — the one thing the checks only

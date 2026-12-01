@@ -37,10 +37,12 @@ nix develop                     # host-side dev shell: git, gh, jq, and the spin
 
 CI (`.github/workflows/ci.yml`) builds every check `nix flake check` would and
 realises the Linux image. Each Linux system splits that across two parallel
-jobs: `check` runs `nix flake check --no-build` and builds the main set,
-`image` builds the image set and the image itself
-(`.github/scripts/ci-partition-checks.sh` draws the line). That holds on
-every push and every pull request, except a pull request touching only
+jobs: `check` runs `nix flake check --no-build` and builds the main set
+(`.github/scripts/ci-partition-checks.sh` draws the line), `image` builds
+the named image group (`.github/scripts/ci-image-set.sh`, from
+`imageSetCheckNames` in `nix/checks/default.nix`) and the image itself;
+`check` fails if that group drifts from the partitioner's image set. That
+holds on every push and every pull request, except a pull request touching only
 `docs/`, root `*.md`, or the release-please manifest, or editing only comments
 in `.go`/`.nix` files: that builds just `.#checks-docs`, the checks that read
 docs files (and gofmt, nixfmt and the Go tests). A comment edit still runs the
