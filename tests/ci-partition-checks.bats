@@ -141,6 +141,31 @@ attrs() { printf '.#checks.x86_64-linux.%s\n' "$@"; }
   [[ "$output" == *'path:/tmp/a\tb#checks.x86_64-linux.plain-a'* ]]
 }
 
+@test "an expected image set matching the closure passes and the requested set still prints" {
+  attrs image-direct image-transitive >"$BATS_TEST_TMPDIR/expect"
+  CI_PARTITION_EXPECT_IMAGE="$BATS_TEST_TMPDIR/expect" run --separate-stderr bash "$CI_PARTITION_SH" x86_64-linux main
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(attrs decoy-fetch decoy-stream plain-a plain-b)" ]
+}
+
+@test "an image check missing from the expected set fails and names it" {
+  attrs image-direct >"$BATS_TEST_TMPDIR/expect"
+  CI_PARTITION_EXPECT_IMAGE="$BATS_TEST_TMPDIR/expect" run --separate-stderr bash "$CI_PARTITION_SH" x86_64-linux image
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"ci-partition-checks:"*"image-transitive"* ]]
+  [[ "$stderr" != *"image-direct"* ]]
+  [[ "$stderr" == *"expected image group"* ]]
+  [ -z "$output" ]
+}
+
+@test "an expected check the closure does not put in the image set fails and names it" {
+  attrs image-direct image-transitive plain-a >"$BATS_TEST_TMPDIR/expect"
+  CI_PARTITION_EXPECT_IMAGE="$BATS_TEST_TMPDIR/expect" run --separate-stderr bash "$CI_PARTITION_SH" x86_64-linux main
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"ci-partition-checks:"*"plain-a"* ]]
+  [ -z "$output" ]
+}
+
 @test "bad arguments print usage and exit 2" {
   run --separate-stderr bash "$CI_PARTITION_SH"
   [ "$status" -eq 2 ]
