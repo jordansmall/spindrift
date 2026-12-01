@@ -295,25 +295,8 @@ in
   # "reject" row into ok, reject, or advise from whatever static gate and
   # content knowledge exists at build time. lib/mkHarness.nix supplies the
   # real inputs; these checks exercise the pure function with inline fixtures.
-  prompt-contract-build-time-reject-verdicts-reject-when-gate-true-and-marker-missing =
-    let
-      out = promptContract.buildTimeRejectVerdicts {
-        staticGates = {
-          reviewPrompt = true;
-        };
-        contentByRowId = {
-          reviewer-verdict = "no marker here";
-        };
-      };
-      row = builtins.head (builtins.filter (r: r.id == "reviewer-verdict") out);
-    in
-    assert assertMsg (row.verdict == "reject")
-      "buildTimeRejectVerdicts: reviewer-verdict must be 'reject' when reviewPrompt=true and its content lacks the marker, got: ${row.verdict}";
-    pkgs.runCommand
-      "prompt-contract-build-time-reject-verdicts-reject-when-gate-true-and-marker-missing"
-      { }
-      "touch $out";
-
+  # The parity checks only pin "reject" vs not-"reject"; these three keep "ok"
+  # (silent) apart from "advise" (build-time trace).
   prompt-contract-build-time-reject-verdicts-advise-when-gate-false-and-marker-missing =
     let
       out = promptContract.buildTimeRejectVerdicts {
@@ -361,24 +344,6 @@ in
     assert assertMsg (builtins.all (v: v == "advise") verdicts)
       "buildTimeRejectVerdicts: every row must be 'advise' when both staticGates and contentByRowId are entirely unresolved, got: [${concatStringsSep ", " verdicts}]";
     pkgs.runCommand "prompt-contract-build-time-reject-verdicts-advise-when-fully-unresolved" { }
-      "touch $out";
-
-  prompt-contract-build-time-reject-verdicts-covers-every-reject-row =
-    let
-      out = promptContract.buildTimeRejectVerdicts {
-        staticGates = { };
-        contentByRowId = { };
-      };
-      expectedIds = map (r: r.id) (
-        builtins.filter (r: r.severity == "reject") promptContract.validateMarkers
-      );
-      outIds = map (r: r.id) out;
-    in
-    assert assertMsg (builtins.length out == builtins.length expectedIds)
-      "buildTimeRejectVerdicts must return exactly one entry per severity==\"reject\" validateMarkers row (currently ${toString (builtins.length expectedIds)}), got: ${toString (builtins.length out)}";
-    assert assertMsg (outIds == expectedIds)
-      "buildTimeRejectVerdicts must iterate validateMarkers' own severity==\"reject\" rows in order rather than a hand-duplicated list, expected ids [${concatStringsSep ", " expectedIds}], got: [${concatStringsSep ", " outIds}]";
-    pkgs.runCommand "prompt-contract-build-time-reject-verdicts-covers-every-reject-row" { }
       "touch $out";
 
   # buildTimeSignalFragmentViolations (issue #3726) proves a _LOG/_SOCKET
