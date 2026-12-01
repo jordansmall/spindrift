@@ -6875,6 +6875,11 @@ ready-for-agent ──dispatch──▶ agent-in-progress ───landing settl
   non-conflict rebase failure (issue #7224). A PR that is already ready and
   then fails to merge keeps `agent-complete` with the merge-blocked note, so a
   merge-blocked hand-off is always a ready PR, never a draft.
+  A post-force-push re-wait that ends red takes a fix pass from the same
+  `MAX_FIX_ATTEMPTS` budget as a pre-merge red, and a head the fix turns green
+  re-enters the merge gate afresh; the issue ends `agent-failed` only when that
+  budget is spent, the re-wait times out, or the conflict-resolve dispatch or
+  its relay fails.
   (Dependency ordering keys off the PR actually being merged, not this label —
   see [`Readiness.Ready`](../cmd/launcher/internal/waves/blocker.go).)
   The conflict-resolve box runs under the repo's devShell when the
@@ -8536,6 +8541,14 @@ branch is still recorded, and a merged one closes the issue. Running it
 twice never double-acts: a closed issue drops out of `ListOpenIssues`, and an
 already-`abandoned` issue is skipped on later sweeps, so neither is ever
 revisited.
+
+Against a push-only `local` Code Forge, reconcile parses the recorded
+`landing` string instead of asking for a PR. An integration-ref landing closes
+the issue on a confirmed merge, as a PR does. A bare branch already contained
+in its Integration branch means the merge landed but the post-merge upgrade
+never ran: reconcile rewrites the record to the integration-ref form and
+closes the seam. A branch not contained prints `status=stuck` naming it and
+leaves the issue open (issue #1809).
 
 On a local tracker whose Code Forge has PRs (`github`, `forgejo`), reconcile
 also resets an orphaned `InProgress` issue to `Dispatchable`, so a later
