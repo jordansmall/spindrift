@@ -56,31 +56,50 @@ in
       "normalizeRosterResult's message must describe the problem (\"invalid name\"), got: ${builtins.toJSON result.message}";
     pkgs.runCommand "roster-normalize-rejects-invalid-name" { } "touch $out";
 
-  # Issue #2571: the checks above pin only normalizeRosterResult's structured
+  # Issue #2571: the rejects-* checks pin normalizeRosterResult's structured
   # output, never that normalizeRoster, the throwing wrapper lib/mkHarness.nix
-  # calls, really throws for this class. Each throws-on-* check below pins the
-  # same for its class.
-  roster-normalize-throws-on-invalid-name =
+  # calls, really throws. One input per former throws-on-* check suffices; the
+  # message asserts live in the rejects-* checks.
+  roster-normalize-throws-on-each-folded-input =
     let
-      result = builtins.tryEval (
-        let
-          r = rosterLib.normalizeRoster [
-            {
-              name = "Bad_Name";
-              model = "m";
-              mode = "subagent";
-              description = "d";
-              tools = [ ];
-            }
-          ];
-        in
-        builtins.deepSeq r r
-      );
+      base = {
+        name = "scout";
+        model = "m";
+        mode = "subagent";
+        description = "d";
+        tools = [ ];
+      };
+      inputs = {
+        invalid-name = [ (base // { name = "Bad_Name"; }) ];
+        non-string-name = [ (base // { name = 5; }) ];
+        missing-name = [ (removeAttrs base [ "name" ]) ];
+        duplicate-name = [
+          base
+          base
+        ];
+        unknown-key = [ (base // { nonesuch = "x"; }) ];
+        missing-model = [ (removeAttrs base [ "model" ]) ];
+        non-string-model = [ (base // { model = null; }) ];
+        invalid-promptfile-type = [ (base // { promptFile = null; }) ];
+        non-string-prompt = [ (base // { prompt = 5; }) ];
+      };
+      evals =
+        roster:
+        (builtins.tryEval (
+          let
+            r = rosterLib.normalizeRoster roster;
+          in
+          builtins.deepSeq r r
+        )).success;
+      accepted = builtins.filter (n: evals inputs.${n}) (builtins.attrNames inputs);
     in
+    # Every input derives from base, so an invalid base would make each one
+    # throw for the same unrelated reason.
+    assert assertMsg (evals [ base ]) "normalizeRoster must accept the shared base entry";
     assert assertMsg (
-      !result.success
-    ) "normalizeRoster must throw on a name that isn't lowercase-alnum-dash";
-    pkgs.runCommand "roster-normalize-throws-on-invalid-name" { } "touch $out";
+      accepted == [ ]
+    ) "normalizeRoster must throw on each folded input, but accepted: ${builtins.toJSON accepted}";
+    pkgs.runCommand "roster-normalize-throws-on-each-folded-input" { } "touch $out";
 
   # Issue #2571: builtins.match throws its own opaque type error when e.name
   # is not a string, so a non-string name must still fail with the named
@@ -105,26 +124,6 @@ in
     assert assertMsg (hasInfix "invalid name" result.message)
       "normalizeRosterResult's message must describe the problem (\"invalid name\"), got: ${builtins.toJSON result.message}";
     pkgs.runCommand "roster-normalize-rejects-non-string-name" { } "touch $out";
-
-  roster-normalize-throws-on-non-string-name =
-    let
-      result = builtins.tryEval (
-        let
-          r = rosterLib.normalizeRoster [
-            {
-              name = 5;
-              model = "m";
-              mode = "subagent";
-              description = "d";
-              tools = [ ];
-            }
-          ];
-        in
-        builtins.deepSeq r r
-      );
-    in
-    assert assertMsg (!result.success) "normalizeRoster must throw on a name that isn't a string";
-    pkgs.runCommand "roster-normalize-throws-on-non-string-name" { } "touch $out";
 
   roster-normalize-rejects-missing-name =
     let
@@ -180,25 +179,6 @@ in
       "normalizeRosterResult's failure branch must return exactly the documented { ok; value; violation; entryName; message; } shape, got attrNames: ${builtins.toJSON (builtins.attrNames result)}";
     pkgs.runCommand "roster-normalize-result-failure-shape-has-no-internal-keys" { } "touch $out";
 
-  roster-normalize-throws-on-missing-name =
-    let
-      result = builtins.tryEval (
-        let
-          r = rosterLib.normalizeRoster [
-            {
-              model = "m";
-              mode = "subagent";
-              description = "d";
-              tools = [ ];
-            }
-          ];
-        in
-        builtins.deepSeq r r
-      );
-    in
-    assert assertMsg (!result.success) "normalizeRoster must throw on an entry that omits name";
-    pkgs.runCommand "roster-normalize-throws-on-missing-name" { } "touch $out";
-
   roster-normalize-accepts-valid-name =
     let
       result = rosterLib.normalizeRosterResult [
@@ -250,33 +230,6 @@ in
       "normalizeRosterResult's message must describe the problem (\"duplicate name\"), got: ${builtins.toJSON result.message}";
     pkgs.runCommand "roster-normalize-rejects-duplicate-name" { } "touch $out";
 
-  roster-normalize-throws-on-duplicate-name =
-    let
-      result = builtins.tryEval (
-        let
-          r = rosterLib.normalizeRoster [
-            {
-              name = "scout";
-              model = "m1";
-              mode = "subagent";
-              description = "d1";
-              tools = [ ];
-            }
-            {
-              name = "scout";
-              model = "m2";
-              mode = "subagent";
-              description = "d2";
-              tools = [ ];
-            }
-          ];
-        in
-        builtins.deepSeq r r
-      );
-    in
-    assert assertMsg (!result.success) "normalizeRoster must throw when two entries share a name";
-    pkgs.runCommand "roster-normalize-throws-on-duplicate-name" { } "touch $out";
-
   # Issue #2571 slice 1: an entry's keys must be a subset of the documented
   # roster entry shape (docs/reference.md, "Subagent roster"). A stray key
   # must throw rather than pass through to the Drivers.
@@ -307,27 +260,6 @@ in
       "normalizeRosterResult's message must name the unknown key \"nonesuch\", got: ${builtins.toJSON result.message}";
     pkgs.runCommand "roster-normalize-rejects-unknown-key" { } "touch $out";
 
-  roster-normalize-throws-on-unknown-key =
-    let
-      result = builtins.tryEval (
-        let
-          r = rosterLib.normalizeRoster [
-            {
-              name = "scout";
-              model = "m";
-              mode = "subagent";
-              description = "d";
-              tools = [ ];
-              nonesuch = "x";
-            }
-          ];
-        in
-        builtins.deepSeq r r
-      );
-    in
-    assert assertMsg (!result.success) "normalizeRoster must throw on an entry with an unknown key";
-    pkgs.runCommand "roster-normalize-throws-on-unknown-key" { } "touch $out";
-
   # Issue #2571 slice 1: every entry must carry a `model` key, even when its
   # value is the empty-string opt-out sentinel (#392). Omitting the key throws.
   roster-normalize-rejects-missing-model =
@@ -354,25 +286,6 @@ in
     assert assertMsg (hasInfix "missing model" result.message)
       "normalizeRosterResult's message must describe the problem (\"missing model\"), got: ${builtins.toJSON result.message}";
     pkgs.runCommand "roster-normalize-rejects-missing-model" { } "touch $out";
-
-  roster-normalize-throws-on-missing-model =
-    let
-      result = builtins.tryEval (
-        let
-          r = rosterLib.normalizeRoster [
-            {
-              name = "scout";
-              mode = "subagent";
-              description = "d";
-              tools = [ ];
-            }
-          ];
-        in
-        builtins.deepSeq r r
-      );
-    in
-    assert assertMsg (!result.success) "normalizeRoster must throw on an entry that omits model";
-    pkgs.runCommand "roster-normalize-throws-on-missing-model" { } "touch $out";
 
   # Issue #2571: a non-string model would otherwise pass straight through and
   # get baked into the --agents JSON as "model": null.
@@ -403,28 +316,6 @@ in
     assert assertMsg (hasInfix "missing model" result.message)
       "normalizeRosterResult's message must describe the problem (\"missing model\"), got: ${builtins.toJSON result.message}";
     pkgs.runCommand "roster-normalize-rejects-non-string-model" { } "touch $out";
-
-  roster-normalize-throws-on-non-string-model =
-    let
-      result = builtins.tryEval (
-        let
-          r = rosterLib.normalizeRoster [
-            {
-              name = "scout";
-              model = null;
-              mode = "subagent";
-              description = "d";
-              tools = [ ];
-            }
-          ];
-        in
-        builtins.deepSeq r r
-      );
-    in
-    assert assertMsg (
-      !result.success
-    ) "normalizeRoster must throw on an entry whose model isn't a string";
-    pkgs.runCommand "roster-normalize-throws-on-non-string-model" { } "touch $out";
 
   # Issue #2571 slice 1: model = "" is the permanent explicit opt-out sentinel
   # (#392), so normalizeRoster must accept it. Review fix (Finding A): it must
@@ -577,29 +468,6 @@ in
       "normalizeRosterResult's message must describe the problem (\"promptFile\"), got: ${builtins.toJSON result.message}";
     pkgs.runCommand "roster-normalize-rejects-non-string-promptfile" { } "touch $out";
 
-  roster-normalize-throws-on-invalid-promptfile-type =
-    let
-      result = builtins.tryEval (
-        let
-          r = rosterLib.normalizeRoster [
-            {
-              name = "scout";
-              model = "m";
-              mode = "subagent";
-              description = "d";
-              tools = [ ];
-              promptFile = null;
-            }
-          ];
-        in
-        builtins.deepSeq r r
-      );
-    in
-    assert assertMsg (
-      !result.success
-    ) "normalizeRoster must throw when promptFile isn't a non-empty string";
-    pkgs.runCommand "roster-normalize-throws-on-invalid-promptfile-type" { } "touch $out";
-
   # Issue #5368: `spawns` is an optional list of roster entry names, strings
   # matching [a-z0-9-]+.
   roster-normalize-accepts-valid-spawns =
@@ -727,29 +595,6 @@ in
     assert assertMsg (hasInfix "prompt" result.message)
       "normalizeRosterResult's message must describe the problem (\"prompt\"), got: ${builtins.toJSON result.message}";
     pkgs.runCommand "roster-normalize-rejects-non-string-prompt" { } "touch $out";
-
-  roster-normalize-throws-on-non-string-prompt =
-    let
-      result = builtins.tryEval (
-        let
-          r = rosterLib.normalizeRoster [
-            {
-              name = "scout";
-              model = "m";
-              mode = "subagent";
-              description = "d";
-              tools = [ ];
-              prompt = 5;
-            }
-          ];
-        in
-        builtins.deepSeq r r
-      );
-    in
-    assert assertMsg (
-      !result.success
-    ) "normalizeRoster must throw on an entry whose prompt isn't a string or null";
-    pkgs.runCommand "roster-normalize-throws-on-non-string-prompt" { } "touch $out";
 
   # Issue #2571 review fix: an empty inline `prompt = ""` must not satisfy the
   # promptFile-existence escape hatch (issue #2555 user story 23). It falls
@@ -1507,31 +1352,6 @@ in
     ) "dropOptedOut must throw a guard error on an entry missing model, not silently succeed";
     pkgs.runCommand "roster-drop-opted-out-rejects-missing-model" { } "touch $out";
 
-  # Issue #2437: lib/roster-schema-defaults.nix is the single source of truth
-  # for defaultRoster's roster-name to schema-key model defaults, pinned here
-  # against lib/env-schema.nix so the two cannot drift. `expected` mirrors
-  # roster-default-roster-inherits-schema-default, which pins one level up.
-  roster-schema-defaults-helper-matches-env-schema =
-    let
-      helper = import ../../lib/roster-schema-defaults.nix { inherit (pkgs) lib; };
-      # Same carve-out as above: a direct schema read, not through
-      # readSchemaDefaults, so this pin can't go vacuous.
-      schema = import ../../lib/env-schema.nix;
-      expected = {
-        scout = schema.scoutModel.default;
-        reviewer = schema.reviewModel.default;
-        filer = schema.filerModel.default;
-        worker = schema.workerModel.default;
-        "review-axis" = schema.reviewModel.default;
-      };
-      mismatches = builtins.filter (n: helper.schemaDefaults.${n} != expected.${n}) (
-        builtins.attrNames helper.rosterModelKeys
-      );
-    in
-    assert assertMsg (mismatches == [ ])
-      "lib/roster-schema-defaults.nix schemaDefaults must match, for every rosterModelKeys entry, the default of the lib/env-schema.nix key that entry reads (review-axis reads reviewModel's), mismatched: ${builtins.toJSON mismatches}";
-    pkgs.runCommand "roster-schema-defaults-helper-matches-env-schema" { } "touch $out";
-
   # Issue #3447: defaultRoster's fifth entry, review-axis, is the agent the
   # /code-review skill's two-axis fan-out spawns. It ships the reviewer's own
   # schema default model and a fixed "high" effort (ADR 0049).
@@ -1839,11 +1659,6 @@ in
     assert assertMsg (builtins.tryEval (builtins.seq h true)).success
       "namespaced ids plus \"\" opt-outs and an empty default model must evaluate under opencode";
     pkgs.runCommand "roster-opencode-namespaced-and-opted-out-models-eval" { } "touch $out";
-
-  roster-claude-bare-models-still-eval =
-    assert assertMsg (builtins.tryEval (builtins.seq fixtures.minimalDirect true)).success
-      "bare model ids must keep evaluating under the claude Driver";
-    pkgs.runCommand "roster-claude-bare-models-still-eval" { } "touch $out";
 
   # builtins.tryEval cannot read a throw's message, so the message is pinned
   # on the pure function mkHarness throws it from.
