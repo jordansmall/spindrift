@@ -3,6 +3,7 @@ check-hygiene-default.md
 filer-file-relay-socket.md
 filer-label-relay-research.md
 github/filer-dedup.md
+markdown-site-key.md
 research-file-issues-relay-socket.md
 research-issue-read.md
 research-outcome-landing-relayed-socket.md

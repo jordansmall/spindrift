@@ -2951,10 +2951,10 @@ var sharedClauses = []sharedClause{
 		},
 	},
 	{
-		fragments: []string{"butler-file-issues-relay.md"},
+		fragments: []string{"markdown-site-key.md"},
 		clauseContract: clauseContract{
 			clause: "A Markdown site has no symbol: key it `path/to/file.md:<anchor>`, the anchor of the nearest heading above it (lowercased, punctuation dropped but hyphens and underscores kept, then each run of spaces and hyphens folded to one hyphen, a repeated heading taking a `-1`, `-2` suffix: `#### The pi Driver` is `the-pi-driver`), never a line number or a free word. Text above a file's first heading keys on the bare path `path/to/file.md`.",
-			reason: "a Markdown site keys on its heading anchor, never a line number; the log twin is pinned here and twinContracts holds the socket twin equal to it (issue #3812).",
+			reason: "a Markdown site keys on its heading anchor, never a line number; the Filer, the butler relays and the docs-drift and tuning Chores splice this one fragment so they all derive the same exact-match dedup key (issue #7794).",
 		},
 	},
 	{
@@ -3392,7 +3392,7 @@ const (
 func generatedTwinContracts() []twinContract {
 	var out []twinContract
 	for _, c := range []struct{ name, reason string }{
-		{"butler-file-issues-relay", "the carrier is chosen per dispatch and fragments share no include, so the butler relay's prose is mirrored by hand (issue #3927)."},
+		{"butler-file-issues-relay", "the carrier is chosen per dispatch and, past the shared ${MARKDOWN_SITE_KEY} splice, the butler relay's prose is mirrored by hand (issue #3927)."},
 		{"research-file-issues-relay", "the carrier is chosen per dispatch and fragments share no include, so the research relay's prose is mirrored by hand (issue #3947)."},
 	} {
 		out = append(out, twinContract{

@@ -4,6 +4,7 @@ filer-file-relay-socket.md
 filer-label-relay-butler-records.md
 filer-label-relay-butler.md
 github/filer-dedup.md
+markdown-site-key.md
 scout-issue-read.md
 skill-preamble.md
 tdd-baked.md
