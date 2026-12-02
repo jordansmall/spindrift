@@ -4,8 +4,10 @@
 # the per-system check attribute counts (`checkAttrs`), the number of checks
 # only the home system evaluates (`systemIndependentChecks`) and that system
 # (`homeSystem`) as JSON on stdout. The last three come from
-# nix/checks/default.nix (`checkSystemSplit`). Reported, never gated; an eval
-# failure is still a real failure and exits non-zero.
+# nix/checks/default.nix (`checkSystemSplit`). `goLines` (per Go package
+# directory) and `batsLines` count test and code lines of the git work tree at
+# a local FLAKE_REF, null otherwise. Reported, never gated; an eval failure is
+# still a real failure and exits non-zero.
 #
 # usage: eval-probe.sh [FLAKE_REF]    (default ".")
 set -euo pipefail
@@ -38,7 +40,33 @@ system_independent=$(nix eval --json "$flake#legacyPackages.$system.checkSystemS
   --apply builtins.length)
 home_system=$(nix eval --raw "$flake#legacyPackages.$system.checkSystemSplit.home")
 
+# Test-to-code line counts (ADR 0077). Null when the tree cannot be counted: the
+# probe's other fields must survive that, so this never aborts the script.
+# Go: _test.go is test, other .go is code, per package directory; testdata/ and
+# vendor/ are skipped. Bats: .bats and shell under tests/ is test, shell
+# elsewhere is code, so the code side is a proxy for "the bash the suite
+# exercises" (every tracked .sh/.bash outside tests/), not the bats.nix wiring.
+# Counts key by filename, so xargs splitting the list is safe; NUL framing keeps
+# paths with spaces intact.
+count_lines() {
+  [ -d "$flake" ] || return 1
+  git -C "$flake" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 1
+  git -C "$flake" ls-files -z -- '*.go' '*.sh' '*.bash' '*.bats' |
+    (cd "$flake" && xargs -0 -r awk '{ n[FILENAME]++ } END { for (f in n) print n[f] "\t" f }') |
+    jq -nR '
+      def sum(is_test): reduce .[] as $x ({test: 0, code: 0};
+        .[if ($x | is_test) then "test" else "code" end] += $x.lines);
+      def pkg: .path | if test("/") then sub("/[^/]*$"; "") else "." end;
+      [inputs | split("\t") | {lines: (.[0] | tonumber), path: (.[1:] | join("\t"))}] as $files
+      | {goLines: ([$files[] | select((.path | endswith(".go")) and (.path | test("(^|/)(testdata|vendor)/") | not))]
+           | group_by(pkg)
+           | map({key: (.[0] | pkg), value: sum(.path | endswith("_test.go"))}) | from_entries),
+         batsLines: ([$files[] | select(.path | test("\\.(bats|sh|bash)$"))]
+           | sum(.path | test("\\.bats$|^tests/")))}'
+}
+line_counts=$(count_lines) || line_counts='{"goLines": null, "batsLines": null}'
+
 jq -n --argjson one "$one" --argjson two "$two" --argjson checks "$check_attrs" \
-  --argjson si "$system_independent" --arg home "$home_system" \
+  --argjson si "$system_independent" --arg home "$home_system" --argjson lines "$line_counts" \
   '{oneInstanceFunctionCalls: $one, twoInstancesFunctionCalls: $two, marginalFunctionCalls: ($two - $one),
-    checkAttrs: $checks, systemIndependentChecks: $si, homeSystem: $home}'
+    checkAttrs: $checks, systemIndependentChecks: $si, homeSystem: $home} + $lines'

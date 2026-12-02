@@ -72,3 +72,42 @@ FAKE
   [ "$(jq -r .homeSystem <<<"$output")" = aarch64-linux ]
   grep -q 'github:o/r#legacyPackages.x86_64-linux.checkSystemSplit.home' "$NIX_LOG"
 }
+
+# Builds a tracked tree with known line counts; git ls-files reads the index,
+# so nothing is committed.
+make_line_repo() {
+  repo="$BATS_TEST_TMPDIR/repo"
+  mkdir -p "$repo/pkg/b" "$repo/pkg/testdata/hello" "$repo/testdata" "$repo/vendor/m" "$repo/tests" "$repo/with space" "$repo/only_test"
+  git -C "$repo" init -q
+  printf '1\n2\n3\n' >"$repo/pkg/a.go"
+  printf '1\n2\n' >"$repo/pkg/a_test.go"
+  printf '1\n2\n3\n4\n' >"$repo/pkg/b/c.go"
+  printf '1\n' >"$repo/only_test/z_test.go"
+  printf '1\n2\n3\n4\n5\n6\n' >"$repo/main.go"
+  printf '1\n2\n' >"$repo/pkg/testdata/hello/h.go"
+  printf '1\n2\n' >"$repo/testdata/t.go"
+  printf '1\n2\n' >"$repo/vendor/m/v.go"
+  printf '1\n2\n' >"$repo/with space/s p.go"
+  printf '1\n2\n3\n4\n5\n' >"$repo/x.sh"
+  printf '1\n2\n' >"$repo/lib.bash"
+  printf '1\n2\n3\n' >"$repo/tests/t.bats"
+  printf '1\n' >"$repo/tests/helper.bash"
+  printf 'untracked.go\n' >"$repo/untracked.go"
+  git -C "$repo" add pkg only_test testdata vendor main.go "with space" x.sh lib.bash tests
+}
+
+@test "reports Go test and code lines per package directory, and bats test lines against the bash they exercise" {
+  make_line_repo
+  run bash "$EVAL_PROBE_SH" "$repo"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c .goLines <<<"$output")" = '{".":{"test":0,"code":6},"only_test":{"test":1,"code":0},"pkg":{"test":2,"code":3},"pkg/b":{"test":0,"code":4},"with space":{"test":0,"code":2}}' ]
+  [ "$(jq -c .batsLines <<<"$output")" = '{"test":4,"code":7}' ]
+}
+
+@test "line counts are null outside a git work tree and the other fields survive" {
+  mkdir "$BATS_TEST_TMPDIR/plain"
+  GIT_CEILING_DIRECTORIES="$BATS_TEST_TMPDIR" run bash "$EVAL_PROBE_SH" "$BATS_TEST_TMPDIR/plain"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.goLines, .batsLines]' <<<"$output")" = '[null,null]' ]
+  [ "$(jq -r .marginalFunctionCalls <<<"$output")" = 750 ]
+}
