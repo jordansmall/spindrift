@@ -5417,6 +5417,35 @@ list (`lib/credential-paths.nix`), so the agent's own `read` and `bash` calls
 cannot open it. It has no flake option, since secrets are never baked into
 the image.
 
+#### Short-lived Provider tokens
+
+pi reads `models.json` once, at startup, so a token written into
+`PI_MODELS_CONTENT` is frozen for the life of the session: one that expires
+(a 60-minute token, say) fails a long run with 401s. Carry such a token in
+`PI_MODELS_TOKEN` instead and point the Provider's `apiKey` (or a header
+value) at the file the launcher keeps it in:
+
+```sh
+PI_MODELS_TOKEN_CMD='gcloud auth print-access-token'
+PI_MODELS_CONTENT='{"providers":{"llm":{"api":"openai-completions","apiKey":"!cat /credentials/pi-models-token","baseUrl":"https://llm.example.com/v1","models":[{"id":"my-model"}]}}}'
+```
+
+pi runs a leading-`!` `apiKey` as a command on every request, uncached, so
+each request reads the current file. The launcher writes the token to a
+per-process directory under `.spindrift/credentials/` (mode `0755` inside a
+`0700` root, so a rootless Box uid can read it and other host users cannot)
+and mounts it read-only at `/credentials` in every Box it starts. When the
+token comes from `PI_MODELS_TOKEN_CMD`/`--pi-models-token-cmd`, the launcher
+re-runs the command every 30 minutes and swaps the new value in by rename,
+reaching both a later Box and the pi already running. A failed refresh keeps
+the last good token and prints a warning that never contains it. A literal or
+`--pi-models-token-file` value is written once and never refreshed.
+
+`PI_MODELS_TOKEN` never enters the Box environment or argv, and
+`/credentials/pi-models-token` is on the credential-deny list, so the agent's
+own `read` and `bash` calls cannot open it; pi's own `!cat` is not an agent
+tool call and is not blocked.
+
 #### Lengthening pi's HTTP idle timeout
 
 pi aborts a request that receives no bytes for `httpIdleTimeoutMs`
