@@ -200,7 +200,7 @@
   dispatch-labels = {
     guards = "The label literals hand-maintained in the agent workflows agree with the label registry in both directions.";
     dependsOn = "CI";
-    attrs = 21;
+    attrs = 13;
   };
   docs-edit-isolation = {
     guards = "A docs-only edit rebuilds only the checks that read that doc.";
