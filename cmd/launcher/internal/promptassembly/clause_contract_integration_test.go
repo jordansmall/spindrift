@@ -1100,6 +1100,13 @@ var clauseContracts = []clauseContract{
 		reason:   "the anchor tells the agent to invoke the skill before its first gate run (issue #3227).",
 	},
 	{
+		fragment: "research-prompt.md",
+		from:     "# EXPLORE",
+		to:       "# VERDICT",
+		clause:   "CHECK_HYGIENE_STEP",
+		reason:   "EXPLORE has the researcher run the repo's own suite, a check gate that must still end in a printed SPINDRIFT_OUTCOME line, which is what /check-hygiene exists for (issue #3227).",
+	},
+	{
 		fragment: "research-self-contained-prompt.md",
 		clause:   "CHECK_HYGIENE_STEP",
 		absent:   true,
@@ -1526,6 +1533,56 @@ var clauseContracts = []clauseContract{
 		reason:   "the CHECK anchor renders from a bakedness-gated fragment, so the section carries the variable and this fragment carries the pointer to the skill (issue #3220).",
 	},
 	{
+		fragment: "issue-prompt.md",
+		from:     "# CHECK",
+		to:       "# REVIEW",
+		clause:   "NIX_CHECKS_STEP",
+		reason:   "the CHECK section's only remaining trace of the Nix lore is the anchor to the dogfood-only /nix-checks skill; an anchorless CHECK strands the relocated guidance entirely (issue #3223).",
+	},
+	{
+		fragment: "issue-prompt.md",
+		from:     "# CHECK",
+		to:       "# REVIEW",
+		clause:   "PRINCIPLE_FIX_ROOT_CAUSES_STEP",
+		reason:   principleFixRootCausesReason,
+	},
+	{
+		fragment: "issue-prompt.md",
+		from:     "# IMPLEMENT",
+		to:       "# CHECK",
+		clause:   "PRINCIPLE_LAZINESS_PROTOCOL_STEP",
+		reason:   "the implement phase anchors /principle-laziness-protocol through a bakedness-gated fragment; the variable trails the IMPLEMENT run, ahead of the CHECK heading, so the scope ends there (issue #6182).",
+	},
+	{
+		fragment: "issue-prompt.md",
+		from:     "# IMPLEMENT",
+		to:       "# CHECK",
+		clause:   "PRINCIPLE_REDESIGN_FROM_FIRST_PRINCIPLES_STEP",
+		reason:   "the implement phase anchors /principle-redesign-from-first-principles through a bakedness-gated fragment; the variable trails the IMPLEMENT run, ahead of the CHECK heading, so the scope ends there (issue #6182).",
+	},
+	{
+		fragment: "issue-prompt.md",
+		from:     "# CHECK",
+		to:       "# REVIEW",
+		clause:   "never stream a bare `git diff`",
+		reason:   checkDiffRedirectReason,
+	},
+	{
+		fragment: "issue-prompt.md",
+		from:     "# CHECK",
+		to:       "# REVIEW",
+		clause:   "`--stat` first for shape",
+		reason:   checkDiffRedirectReason + " The whole phrase is pinned so a stray `--stat` mention elsewhere cannot hollow the rule out.",
+	},
+	{
+		fragment: "issue-prompt.md",
+		from:     "# CHECK",
+		to:       "# REVIEW",
+		pattern:  regexp.MustCompile(`(?i)flake|devshell|nix build|nix develop|checks-inbox|git add`),
+		absent:   true,
+		reason:   "the CHECK section is ecosystem-neutral and the Nix lore lives in the dogfood-only /nix-checks skill; a regrown inline mention would pass every anchor pin (issue #3223).",
+	},
+	{
 		fragment: "fix-prompt.md",
 		from:     "# CHECK",
 		to:       "# LAND THE CHANGE",
@@ -1538,6 +1595,27 @@ var clauseContracts = []clauseContract{
 		to:       "# LAND THE CHANGE",
 		clause:   "NIX_CHECKS_STEP",
 		reason:   "the nix-checks lore moved into the skill (issue #3223); what the fix pass still needs here is the route to it.",
+	},
+	{
+		fragment: "fix-prompt.md",
+		clause:   "PRINCIPLE_FIX_ROOT_CAUSES_STEP",
+		reason:   principleFixRootCausesReason,
+	},
+	{
+		fragment: "fix-prompt.md",
+		clause:   "PRINCIPLE_REDESIGN_FROM_FIRST_PRINCIPLES_STEP",
+		absent:   true,
+		reason:   "fix-prompt.md step 2 says not to redesign, so an anchor there would contradict the prompt it renders in; a later \"add it everywhere\" edit is how the regression arrives (issue #6182).",
+	},
+	{
+		fragment: "nix-checks-default.md",
+		clause:   "/nix-checks",
+		reason:   "the CHECK anchor renders from a bakedness-gated fragment, so the section carries the variable and this fragment carries the pointer to the dogfood-only skill (issue #3223).",
+	},
+	{
+		fragment: "principle-fix-root-causes-default.md",
+		clause:   "/principle-fix-root-causes",
+		reason:   "the anchor names the skill the worker and the fix pass invoke when a check goes red (issue #6182).",
 	},
 
 	{
@@ -3240,6 +3318,12 @@ const (
 	fixDraftRevertReason = "the Driver never flips a PR to ready, so the fix prompt's override bullet must not tell a blocked fix pass to convert the PR back to draft; it never left draft (issue #1653)."
 	deadSkillReason      = "a prompt naming a skill the Box does not carry is dead text (issue #120)."
 	contractBlockReason  = "a prompt missing a harness-owned contract block ships an agent that never emits the outcome line (issue #419)."
+)
+
+// Reasons the CHECK-section anchor contracts share.
+const (
+	principleFixRootCausesReason = "/principle-fix-root-causes anchors both the worker path's CHECK section and the warm fix pass; the fix pass is the load-bearing half, since it exists only because a check went red, which is where a nil check or loosened assertion buys green CI and buries the bug."
+	checkDiffRedirectReason      = "the no-cat-log discipline covers build and test logs but not diffs, and a bare `git diff` hits the same tool-result truncation cap, so CHECK extends file-then-grep to diffs (issue #3215)."
 )
 
 // goldenRenders assembles every golden cell once and returns the fragment

@@ -11657,8 +11657,10 @@ assembly, but it now gates no fragment row — only the skill invocation
 itself stays baked and available.
 
 Issue #3223's "no flake/devShell text" rule scopes to one CHECK section:
-`mkharness-prompt-check-no-nix-wording` (`nix/checks/prompts.nix`) enforces it
-over the slice awked out of `issue-prompt.md` alone. The rendered fix prompt
+the absent-pattern Clause contract on `issue-prompt.md` (from `# CHECK` to
+`# REVIEW`,
+`cmd/launcher/internal/promptassembly/clause_contract_integration_test.go`)
+enforces it over that slice of `issue-prompt.md` alone. The rendered fix prompt
 inherits that slice byte for byte (`lib/prompt-contract.nix`'s `check` row,
 injected by `injectFixSharedBlocks`), so it is covered transitively, and the
 research prompts have no CHECK section to cover. What the rule leaves
