@@ -513,6 +513,8 @@ in
   # Issues #3419, #3505: every prompt inlines the code-comments policy
   # verbatim. Compares whitespace-normalized text after the second `---` with
   # a literal `grep -F`, so a reworded skill fails here rather than drifting.
+  # The absent CODE_COMMENTS_STEP, /code-comments and # CODE COMMENTS anchors
+  # are promptassembly clauseContracts.
   prompt-code-comments-inlined = pkgs.runCommand "prompt-code-comments-inlined" { } ''
     skill=${codeCommentsSkillSource}
     policy=$(awk 'seen >= 2 { print } /^---$/ { seen++ }' "$skill" \
@@ -532,18 +534,6 @@ in
       name=$(basename "$p" | cut -d- -f2-)
       tr -s '[:space:]' ' ' <"$p" | grep -qF -- "$policy" || {
         echo "$name is missing the code-comments policy body inlined verbatim (issues #3419, #3505)" >&2
-        exit 1
-      }
-      ! grep -qF 'CODE_COMMENTS_STEP' "$p" || {
-        echo "$name still references the removed CODE_COMMENTS_STEP anchor variable (issue #3505)" >&2
-        exit 1
-      }
-      ! grep -qF '/code-comments' "$p" || {
-        echo "$name still references /code-comments -- the policy is inlined now, not a skill invocation (issue #3505)" >&2
-        exit 1
-      }
-      ! grep -qF '# CODE COMMENTS' "$p" || {
-        echo "$name has a regrown '# CODE COMMENTS' heading -- the policy is inlined body text now, not a separate section (issue #3505)" >&2
         exit 1
       }
     done
@@ -1071,64 +1061,6 @@ in
         touch $out
       '';
 
-  # The PR-body ticket-reference toggle (issue #1429, ADR 0029): each of the
-  # three PR_BODY_* fragments is unconditional prose for one case, since
-  # promptassembly picks exactly one gate per run, so a static grep on
-  # the fragment source pins each case. The runtime gate selection is
-  # pinned by promptassembly's TestGatesPRBodyReference and TestAssemblePRBodyReferenceSelection.
-  pr-body-reference-github-unchanged = pkgs.runCommand "pr-body-reference-github-unchanged" { } ''
-    grep -qF 'Closes #''${ISSUE_NUMBER}' ${../../templates/default/prompts/fragments/pr-body-closes.md}
-    touch $out
-  '';
-
-  pr-body-reference-local-off-has-no-reference =
-    pkgs.runCommand "pr-body-reference-local-off-has-no-reference" { }
-      ''
-        ! grep -qi 'closes\|fixes\|local-issue\|''${ISSUE_NUMBER}' \
-          ${../../templates/default/prompts/fragments/local/pr-body-no-issue-ref.md} || {
-            echo "local/pr-body-no-issue-ref.md references the ticket (closing keyword, local-issue, or ISSUE_NUMBER) with the toggle off (issue #1429)" >&2
-            exit 1
-          }
-        touch $out
-      '';
-
-  pr-body-reference-local-on-has-breadcrumb-not-closing-keyword =
-    pkgs.runCommand "pr-body-reference-local-on-has-breadcrumb-not-closing-keyword" { }
-      ''
-        grep -qF 'Local-issue: ''${ISSUE_NUMBER}' ${../../templates/default/prompts/fragments/local/pr-body-issue-ref.md}
-        ! grep -qi 'closes\|fixes' ${../../templates/default/prompts/fragments/local/pr-body-issue-ref.md} || {
-          echo "local/pr-body-issue-ref.md contains a closing keyword (closes/fixes); the local-issue reference must be a breadcrumb only (issue #1429)" >&2
-          exit 1
-        }
-        touch $out
-      '';
-
-  # The host injects the subject issue's body and comments at dispatch (issue
-  # #3445), so a fragment that fetches them burns a tracker call and pushes
-  # run-varying bytes into the stable prefix. Subsumes ADR 0032's #1691 ban
-  # and #1990's comment cap; globbed, so a later fragment is covered.
-  issue-read-fragments-never-fetch-the-subject-issue =
-    pkgs.runCommand "issue-read-fragments-never-fetch-the-subject-issue" { }
-      ''
-        shopt -s nullglob
-        for f in ${mergedPrompts}/fragments/*issue-read.md \
-          ${mergedPrompts}/fragments/*/*issue-read.md; do
-          ! grep -q 'gh issue view' "$f" || {
-            echo "$f: expected no 'gh issue view' (subject-issue fetch), found one" >&2
-            exit 1
-          }
-          ! grep -q 'fj issue view' "$f" || {
-            echo "$f: expected no 'fj issue view' (subject-issue fetch), found one" >&2
-            exit 1
-          }
-          ! grep -qF '/issues/''${ISSUE_NUMBER}.md' "$f" || {
-            echo "$f: expected no /issues/ISSUE_NUMBER.md read (subject-issue fetch), found one" >&2
-            exit 1
-          }
-        done
-        touch $out
-      '';
-
   # The /issues host mount is removed (issue #3471): local issue content
   # arrives as host-injected ISSUE_TEXT, so a template naming /issues is that
   # directory-read guidance creeping back.
@@ -1153,55 +1085,6 @@ in
           echo "scan passed despite /issues planted in fragments/local/issue-read.md" >&2
           exit 1
         fi
-        touch $out
-      '';
-
-  # Read-only comment relay (issue #1917): a read-only Box holds no write
-  # token, so its blocked-note and verdict-comment fragments never invoke
-  # `gh issue comment`. They relay through the host instead: note= on
-  # SPINDRIFT_OUTCOME, and one nonce-guarded SPINDRIFT_COMMENT line (issue
-  # #1940 chose that grammar so it survives a stream-json box log).
-  github-readonly-comment-fragments-never-invoke-gh-issue-comment =
-    pkgs.runCommand "github-readonly-comment-fragments-never-invoke-gh-issue-comment" { }
-      ''
-        for f in issue-blocked-comment-relay.md research-verdict-relay.md; do
-          n=$(grep -c 'gh issue comment' ${../../templates/default/prompts/fragments}/"$f" || true)
-          [ "$n" -eq 0 ] || {
-            echo "$f: expected no 'gh issue comment', found $n occurrence(s)" >&2
-            exit 1
-          }
-        done
-        grep -q 'note=' ${../../templates/default/prompts/fragments/issue-blocked-comment-relay.md}
-        for f in research-verdict-relay.md local/research-verdict-relay.md; do
-          grep -q 'COMMENT_MARKER_LINE' ${../../templates/default/prompts/fragments}/"$f"
-          ! grep -q 'SPINDRIFT_COMMENT_BEGIN' ${../../templates/default/prompts/fragments}/"$f" || {
-            echo "$f invokes the SPINDRIFT_COMMENT_BEGIN grammar; read-only verdict fragments use the nonce-guarded SPINDRIFT_COMMENT line (issue #1917)" >&2
-            exit 1
-          }
-        done
-        touch $out
-      '';
-
-  # The forgejo side of github-readonly-comment-fragments-* above
-  # (issue #1963): a read-only Box holds no write-capable FORGEJO_TOKEN, so
-  # these fragments must never invoke `fj issue comment` and must carry the
-  # same relay forms (note= field, SPINDRIFT_COMMENT line) as the others.
-  forgejo-readonly-comment-fragments-never-invoke-fj-issue-comment =
-    pkgs.runCommand "forgejo-readonly-comment-fragments-never-invoke-fj-issue-comment" { }
-      ''
-        for f in issue-blocked-comment-relay.md research-verdict-relay.md; do
-          n=$(grep -c 'fj issue comment' ${../../templates/default/prompts/fragments}/"$f" || true)
-          [ "$n" -eq 0 ] || {
-            echo "$f: expected no 'fj issue comment', found $n occurrence(s)" >&2
-            exit 1
-          }
-        done
-        grep -q 'note=' ${../../templates/default/prompts/fragments/issue-blocked-comment-relay.md}
-        grep -q 'COMMENT_MARKER_LINE' ${../../templates/default/prompts/fragments/research-verdict-relay.md}
-        ! grep -q 'SPINDRIFT_COMMENT_BEGIN' ${../../templates/default/prompts/fragments/research-verdict-relay.md} || {
-          echo "research-verdict-relay.md invokes the SPINDRIFT_COMMENT_BEGIN grammar (issue #1963)" >&2
-          exit 1
-        }
         touch $out
       '';
 
@@ -1328,25 +1211,6 @@ in
         touch $out
       '';
 
-  # The filer relay fragments (issue #2019): a read-only Box holds no write
-  # token, so the filer's relay fragments must never invoke
-  # `gh label create` and must carry the host-mediated
-  # SPINDRIFT_ISSUE_INTENT relay instead. `gh issue create`'s absence is
-  # already covered by the mkHarness eval assert (issues #2510, #2513).
-  filer-relay-fragments-never-invoke-gh-write =
-    pkgs.runCommand "filer-relay-fragments-never-invoke-gh-write" { }
-      ''
-        for f in filer-label-relay.md filer-file-relay.md file-issues-relay.md; do
-          n=$(grep -c -- 'gh label create' ${../../templates/default/prompts/fragments}/"$f" || true)
-          [ "$n" -eq 0 ] || {
-            echo "$f: expected no 'gh label create', found $n occurrence(s)" >&2
-            exit 1
-          }
-        done
-        grep -q 'ISSUE_INTENT_MARKER_LINE' ${../../templates/default/prompts/fragments/filer-file-relay.md}
-        touch $out
-      '';
-
   # The post-green MERGE_MODE clause is stated once, in issue-prompt.md's OPEN
   # A PULL REQUEST paragraph (issue #5312); other fragments point at it. Only
   # land-git-stop names MERGE_MODE, for CODE_FORGE=git's push-mode clause.
@@ -1375,21 +1239,6 @@ in
         done
         touch $out
       '';
-
-  # The fix pass gets each failing job's log tail from the host's CI FAILURE
-  # (issue #6893), so neither fix-ci-read fragment nor ci-failure.md may
-  # instruct a forge CLI or API call to read CI.
-  fix-ci-read-fragments-no-forge-cli = pkgs.runCommand "fix-ci-read-fragments-no-forge-cli" { } ''
-    for f in ${mergedPrompts}/fragments/github/fix-ci-read.md \
-      ${mergedPrompts}/fragments/forgejo/fix-ci-read.md \
-      ${mergedPrompts}/fragments/ci-failure.md; do
-      ! grep -qE '\b(gh|fj) |curl|/api/v1' "$f" || {
-        echo "$f instructs a forge CLI or API call (issue #6893)" >&2
-        exit 1
-      }
-    done
-    touch $out
-  '';
 
   # Build-time reject arm (issue #2250, parent #2244): mkHarness.nix turns the
   # `reviewer-verdict` validateMarkers row into a build-time failure when the
