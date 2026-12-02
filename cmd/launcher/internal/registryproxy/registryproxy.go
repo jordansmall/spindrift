@@ -433,10 +433,36 @@ func New(routes []Route, rewriteRows []registryvocab.RewriteRow) (http.Handler, 
 // never buffers the body, so it needs no cap.
 const maxRewriteBodyBytes = 1 << 20 // 1 MiB
 
-// foreignHostSkipLogFormat is shared by the two sites that report a declined
-// value so both read identically in the log; fakerewriterow_test.go greps for
-// this exact text.
-const foreignHostSkipLogFormat = "registryproxy: %s: %q names a host other than the route's match-host, left unchanged"
+// foreignHostSkipLogFormat is the one summary line for a response's declined
+// values; only the first is named, so a packument of many foreign tarballs
+// stays one line. Both rewrite paths emit it through logSummary.
+const foreignHostSkipLogFormat = "registryproxy: %s: %d value(s) on %s name a host other than the route's match-host, left unchanged (first: %q)"
+
+// rewriteTally counts one response's edits so the log carries a summary per
+// response, not a line per edit (an npm packument has one edit per version).
+// firstDeclined is an edit's From, a URL, never the credential or the body.
+type rewriteTally struct {
+	rewrote, declined int
+	firstDeclined     string
+}
+
+func (t *rewriteTally) empty() bool { return t.rewrote+t.declined == 0 }
+
+func (t *rewriteTally) declinedValue(from string) {
+	t.declined++
+	if t.declined == 1 {
+		t.firstDeclined = from
+	}
+}
+
+func (t *rewriteTally) logSummary(row *registryvocab.RewriteRow, sel selectedRoute) {
+	if t.rewrote > 0 {
+		log.Printf("registryproxy: %s: rewrote %d URL(s) on %s", row.Name, t.rewrote, sel.requestPath())
+	}
+	if t.declined > 0 {
+		log.Printf(foreignHostSkipLogFormat, row.Name, t.declined, sel.requestPath(), t.firstDeclined)
+	}
+}
 
 // nothingRewritableLogFormat is shared by the buffered and streaming paths for
 // a matched row whose body held nothing to rewrite, so the two read alike.
@@ -504,14 +530,16 @@ func (h *routeLogHandler) modifyResponse(resp *http.Response) error {
 		// as a no-match just because the row named no value to blame.
 		switch result.Outcome {
 		case registryvocab.RewriteSkippedForeignHost:
-			// Every declined value gets its own line, naming only the edited
-			// value, never the credential or the rest of the body.
+			// Names only the first declined value, never the credential or
+			// the rest of the body.
 			if len(result.Edits) == 0 {
 				log.Printf("registryproxy: %s: skipped without naming a value, left unchanged", row.Name)
 			} else {
+				var tally rewriteTally
 				for _, edit := range result.Edits {
-					log.Printf(foreignHostSkipLogFormat, row.Name, edit.From)
+					tally.declinedValue(edit.From)
 				}
+				tally.logSummary(row, sel)
 			}
 		default:
 			// The shape matched a row but the body held nothing rewritable:
@@ -525,9 +553,11 @@ func (h *routeLogHandler) modifyResponse(resp *http.Response) error {
 		resp.Body = io.NopCloser(bytes.NewReader(body))
 		return nil
 	}
+	var tally rewriteTally
 	for _, edit := range result.Edits {
-		h.noteEdit(row, sel, edit)
+		h.noteEdit(&tally, sel, edit)
 	}
+	tally.logSummary(row, sel)
 	resp.Body = io.NopCloser(bytes.NewReader(result.Body))
 	resp.ContentLength = int64(len(result.Body))
 	if resp.Header.Get("Content-Length") != "" {
@@ -536,19 +566,18 @@ func (h *routeLogHandler) modifyResponse(resp *http.Response) error {
 	return nil
 }
 
-// noteEdit logs one edit and, unless it was declined, learns its target's
-// subtree. From and To are URLs, never the credential, which is off the
-// request and response by the time modifyResponse runs.
-func (h *routeLogHandler) noteEdit(row *registryvocab.RewriteRow, sel selectedRoute, edit registryvocab.RewriteEdit) {
+// noteEdit tallies one edit and, unless it was declined, learns its target's
+// subtree.
+func (h *routeLogHandler) noteEdit(tally *rewriteTally, sel selectedRoute, edit registryvocab.RewriteEdit) {
 	// An empty To declines this one value (a packument tarball naming a CDN,
 	// say) alongside others the row did rewrite. Never learned from, or its
 	// unset LearnedPath would normalize to "/" and admit the whole host
 	// (issue #3401).
 	if edit.To == "" {
-		log.Printf(foreignHostSkipLogFormat, row.Name, edit.From)
+		tally.declinedValue(edit.From)
 		return
 	}
-	log.Printf("registryproxy: %s: rewrote %s -> %s", row.Name, edit.From, edit.To)
+	tally.rewrote++
 	h.learnRewriteBase(sel.rs.prefix, edit.LearnedPath)
 }
 
@@ -563,17 +592,17 @@ func (h *routeLogHandler) streamRewrite(resp *http.Response, row *registryvocab.
 	pr, pw := io.Pipe()
 	var clientGone atomic.Bool
 	panicguard.Go(func() {
-		edits := 0
+		var tally rewriteTally
 		err := row.RewriteStream(pw, upstream, rc, func(edit registryvocab.RewriteEdit) {
-			edits++
-			h.noteEdit(row, sel, edit)
+			h.noteEdit(&tally, sel, edit)
 		})
 		upstream.Close()
+		tally.logSummary(row, sel)
 		// Every log line precedes the pipe close, so a reader that has seen
 		// EOF (or the error) can rely on the line already being written.
 		switch {
 		case err == nil:
-			if edits == 0 {
+			if tally.empty() {
 				log.Printf(nothingRewritableLogFormat, row.Name, sel.requestPath())
 			}
 			pw.Close()

@@ -3,6 +3,7 @@ package registryproxy
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -243,7 +244,7 @@ func TestFakeRewriteRow_EcosystemTagMismatchNeverMatches(t *testing.T) {
 // The result carries a list of edits, so a caller that only looked at the
 // first one would silently regress once a row needs to rewrite more than one
 // field.
-func TestFakeRewriteRow_MultipleEditsAllLoggedAndAllLearned(t *testing.T) {
+func TestFakeRewriteRow_MultipleEditsAllCountedAndAllLearned(t *testing.T) {
 	const manifestBody = `{"primary":"https://widget.example.com/primary/pkg.tar.gz","secondary":"https://widget.example.com/mirror/pkg.tar.gz"}`
 
 	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
@@ -274,8 +275,11 @@ func TestFakeRewriteRow_MultipleEditsAllLoggedAndAllLearned(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusOK)
 	}
 	logged := logBuf.String()
-	if got := strings.Count(logged, "widget manifest.json: rewrote"); got != 2 {
-		t.Errorf("rewrote log line occurred %d times, want exactly 2 (one per edit): %q", got, logged)
+	if got := strings.Count(logged, "widget manifest.json: rewrote"); got != 1 {
+		t.Errorf("rewrote log line occurred %d times, want exactly 1 summary: %q", got, logged)
+	}
+	if !strings.Contains(logged, "widget manifest.json: rewrote 2 URL(s) on /"+prefix+"/index/manifest.json") {
+		t.Errorf("summary missing edit count and path: %q", logged)
 	}
 
 	for _, relPath := range []string{"/primary/pkg.tar.gz", "/mirror/pkg.tar.gz"} {
@@ -367,10 +371,13 @@ func TestFakeRewriteRow_MixedAppliedAndDeclinedEdits(t *testing.T) {
 	}
 
 	logged := logBuf.String()
-	if !strings.Contains(logged, `"https://cdn.example.com/mirror/pkg.tar.gz" names a host other than the route's match-host, left unchanged`) {
+	if !strings.Contains(logged, `1 value(s) on /`+prefix+`/index/manifest.json name a host other than the route's match-host, left unchanged (first: "https://cdn.example.com/mirror/pkg.tar.gz")`) {
 		t.Errorf("declined edit not logged as a skip: %q", logged)
 	}
-	if strings.Contains(logged, "rewrote https://cdn.example.com") {
+	if !strings.Contains(logged, "widget manifest.json: rewrote 1 URL(s) on /"+prefix+"/index/manifest.json") {
+		t.Errorf("applied edit's summary missing: %q", logged)
+	}
+	if strings.Contains(logged, "rewrote 2 URL(s)") {
 		t.Errorf("declined edit logged as if it had been rewritten: %q", logged)
 	}
 
@@ -580,7 +587,10 @@ func TestStreamRewrite_LargeBodyRewrittenWithLearningAndNoContentLength(t *testi
 		t.Errorf("Content-Length = %q, want absent (streamed rewrite goes chunked)", got)
 	}
 	logged := logBuf.String()
-	if !strings.Contains(logged, foreign) || strings.Contains(logged, "rewrote "+foreign) {
+	if !strings.Contains(logged, "rewrote 1 URL(s) on") {
+		t.Errorf("applied edit's summary missing: %.300q", logged)
+	}
+	if !strings.Contains(logged, "1 value(s) on") || !strings.Contains(logged, `(first: "`+foreign+`")`) {
 		t.Errorf("declined edit not logged as a skip: %.300q", logged)
 	}
 	if strings.Contains(logged, "sekret-stream-token") {
@@ -626,5 +636,94 @@ func TestStreamRewrite_AbandonedStreamRelaysUnchangedAndLogsOnce(t *testing.T) {
 	want := "registryproxy: widget stream: stopped rewriting /" + prefix + "/index/manifest.json partway"
 	if n := strings.Count(logBuf.String(), want); n != 1 {
 		t.Errorf("log has %d %q lines, want exactly 1: %.400q", n, want, logBuf.String())
+	}
+}
+
+// A response with many edits logs one summary line, not a line per edit, and
+// names only the first declined value.
+func TestStreamRewrite_ManyEditsLogOneRewroteAndOneDeclinedSummary(t *testing.T) {
+	const n = 50
+	row := fakeStreamRow(func(dst io.Writer, src io.Reader, rc registryvocab.RewriteContext, onEdit func(registryvocab.RewriteEdit)) error {
+		for i := 0; i < n; i++ {
+			from := fmt.Sprintf("https://widget.example.com/a/%d.tgz", i)
+			onEdit(registryvocab.RewriteEdit{From: from, To: "http://" + rc.Forwarder.Host + "/a/" + fmt.Sprint(i), LearnedPath: "/a"})
+			onEdit(registryvocab.RewriteEdit{From: fmt.Sprintf("https://cdn.example.com/%d.tgz", i)})
+		}
+		_, err := io.Copy(dst, src)
+		return err
+	})
+	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("{}"))
+	})
+	p, routes := newProxy(t, []registryvocab.RewriteRow{row}, []Route{fakeStreamRoute(upstream.URL)})
+	prefix := routes[0].Prefix
+	logBuf := captureLog(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/"+prefix+"/index/manifest.json", nil)
+	req.Host = "forwarder.example:9999"
+	if rr := serve(p, req); rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rr.Code, http.StatusOK)
+	}
+	logged := logBuf.String()
+	if got := strings.Count(logged, "widget stream: rewrote"); got != 1 {
+		t.Errorf("rewrote lines = %d, want 1: %q", got, logged)
+	}
+	if !strings.Contains(logged, fmt.Sprintf("rewrote %d URL(s) on /%s/index/manifest.json", n, prefix)) {
+		t.Errorf("summary missing count: %q", logged)
+	}
+	if got := strings.Count(logged, "name a host other than"); got != 1 {
+		t.Errorf("foreign-host lines = %d, want 1: %q", got, logged)
+	}
+	if !strings.Contains(logged, fmt.Sprintf("%d value(s) on", n)) || !strings.Contains(logged, `(first: "https://cdn.example.com/0.tgz")`) || strings.Contains(logged, "cdn.example.com/1.tgz") {
+		t.Errorf("foreign summary should carry the count and only the first value: %q", logged)
+	}
+	if rr := serve(p, httptest.NewRequest(http.MethodGet, "/"+prefix+"/a/7", nil)); rr.Code != http.StatusOK {
+		t.Errorf("learned path: status = %d, want %d", rr.Code, http.StatusOK)
+	}
+}
+
+// The buffered path tallies a many-edit result into one rewrote summary and
+// one declined summary too, not a line per edit.
+func TestFakeRewriteRow_ManyEditsLogOneRewroteSummary(t *testing.T) {
+	const n = 50
+	row := fakeManifestRow(func(body []byte, rc registryvocab.RewriteContext) registryvocab.RewriteResult {
+		edits := make([]registryvocab.RewriteEdit, 0, 2*n)
+		for i := 0; i < n; i++ {
+			edits = append(edits,
+				registryvocab.RewriteEdit{From: fmt.Sprintf("https://widget.example.com/a/%d.tgz", i), To: "http://" + rc.Forwarder.Host + "/a/" + fmt.Sprint(i), LearnedPath: "/a"},
+				registryvocab.RewriteEdit{From: fmt.Sprintf("https://cdn.example.com/%d.tgz", i)})
+		}
+		return registryvocab.RewriteResult{Body: body, Edits: edits, Outcome: registryvocab.RewriteApplied}
+	})
+	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{}"))
+	})
+	p, routes := newProxy(t, []registryvocab.RewriteRow{row}, []Route{{
+		MatchHost:        "widget.example.com",
+		EnforcedPaths:    []string{"/index"},
+		EnforcedSubtrees: []registryvocab.Subtree{{Ecosystem: "widget", Path: "/index"}},
+		Upstream:         upstream.URL,
+	}})
+	prefix := routes[0].Prefix
+	logBuf := captureLog(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/"+prefix+"/index/manifest.json", nil)
+	req.Host = "forwarder.example:9999"
+	if rr := serve(p, req); rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rr.Code, http.StatusOK)
+	}
+	logged := logBuf.String()
+	if got := strings.Count(logged, "widget manifest.json: rewrote"); got != 1 {
+		t.Errorf("rewrote lines = %d, want 1: %q", got, logged)
+	}
+	if !strings.Contains(logged, fmt.Sprintf("rewrote %d URL(s) on /%s/index/manifest.json", n, prefix)) {
+		t.Errorf("summary missing count: %q", logged)
+	}
+	if got := strings.Count(logged, "name a host other than"); got != 1 {
+		t.Errorf("foreign-host lines = %d, want 1: %q", got, logged)
+	}
+	if rr := serve(p, httptest.NewRequest(http.MethodGet, "/"+prefix+"/a/7", nil)); rr.Code != http.StatusOK {
+		t.Errorf("learned path: status = %d, want %d", rr.Code, http.StatusOK)
 	}
 }
