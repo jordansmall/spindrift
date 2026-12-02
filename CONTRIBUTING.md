@@ -402,7 +402,9 @@ and in the in-box `box` program; the only bash left is the generated shim that
 - **`nix/`** — `checks/` (the flake-check suite; `checks/default.nix`
   defines `checks`, `checks-inbox`, and `checks-docs`). Adding a check file
   means writing its Check row in `checks/helpers/check-rows.nix`: a
-  one-sentence `guards`, a `dependsOn`, and an `attrs` budget. The row is all
+  one-sentence `guards`, a `dependsOn`, and an `attrs` budget, plus the
+  file's lane with a reason when it has one (`imageOnly`, `linuxOnly`,
+  `docsLane`), so no list in `default.nix` needs editing. The row is all
   it takes to import the file, unless the module takes more than `common`: then
   the row also lists `extraArgs`, and `checks/default.nix` must provide each in
   `extraArgPool`. A Driver author puts

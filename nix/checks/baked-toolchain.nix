@@ -1,6 +1,6 @@
 # Facts about the Box's baked toolchain, which only the built image (or the
-# harness that renders it) can settle. Image-only (default.nix's
-# imageOnlyCheckNames): `checks-inbox` skips them. The claude-code grep lives
+# harness that renders it) can settle. Image-only (its Check row's imageOnly):
+# `checks-inbox` skips them. The claude-code grep lives
 # here, not in drivers/claude.nix, because it asserts what the Box ships, not
 # the claude Driver's Nix surface.
 {

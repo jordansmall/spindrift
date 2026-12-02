@@ -1,5 +1,5 @@
 # Portable: lints the repo's bash scripts. Split from bats.nix, whose
-# bats-shard-N checks are Linux-only (see linuxOnlyCheckNames in default.nix).
+# bats-shard-N checks are Linux-only (its Check row's linuxOnly).
 { pkgs, ... }:
 let
   bashHooks = import ../../lib/bash-hooks.nix;

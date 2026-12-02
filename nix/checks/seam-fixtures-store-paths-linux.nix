@@ -1,5 +1,5 @@
 # Linux-only: scans fixtures.seamFixtures, rendered off the Linux-only
-# batsHarness (see linuxOnlyCheckNames in default.nix).
+# batsHarness (its Check row's linuxOnly).
 { pkgs, fixtures, ... }:
 let
   scan = import ./helpers/seam-fixtures-store-path-scan.nix { inherit pkgs fixtures; };

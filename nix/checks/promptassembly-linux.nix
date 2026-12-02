@@ -1,7 +1,7 @@
 # Linux-only: flake.nix only exposes apps.regen-goldens under isLinux, because
 # it pulls in fixtures.seamFixtures, rendered off the Linux-only batsHarness. On
 # darwin it is absent from config.apps, so this check's own existence assert
-# would throw (see linuxOnlyCheckNames in default.nix).
+# would throw (its Check row's linuxOnly).
 {
   pkgs,
   fixtures,
