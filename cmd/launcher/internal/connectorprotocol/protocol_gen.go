@@ -166,6 +166,8 @@ const (
 	BudgetPerMiBSeconds = 60
 	// CallBudgetSeconds: Base seconds of guest work per call, and for the handshake.
 	CallBudgetSeconds = 5
+	// DispatchablePoolLimit: Count of issues core asks for (limit) and keeps from the Dispatchable tracker.listIssues read, so priority (ADR 0040) orders the whole pool before core cuts it to resultPageLimit.
+	DispatchablePoolLimit = 1000
 	// InitBudgetSeconds: Seconds of guest work for _initialize.
 	InitBudgetSeconds = 30
 	// LabeledMaxBytes: Bytes of answers one tracker.labeled walk holds before core keeps what it has and warns.
@@ -210,7 +212,7 @@ const (
 	MemoryPerRequestByte = 16
 	// OutputPerRequestByte: Bytes of response a call adds per request byte.
 	OutputPerRequestByte = 6
-	// ResultPageLimit: Count of issues core keeps from one tracker list or search page, and the cap on a tracker.count answer. The Dispatchable tracker.listIssues read asks for a wider pool (1000) so priority orders it before core cuts it to this count.
+	// ResultPageLimit: Count of issues core keeps from one tracker list or search page, and the cap on a tracker.count answer. The Dispatchable tracker.listIssues read asks for the wider dispatchablePoolLimit instead.
 	ResultPageLimit = 100
 )
 

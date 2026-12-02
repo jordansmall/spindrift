@@ -3,6 +3,8 @@ package forge
 import (
 	"fmt"
 	"os"
+
+	"spindrift.dev/launcher/internal/connectorprotocol"
 )
 
 // ResultPageLimit bounds a single issue-tracker list/search page across
@@ -14,7 +16,7 @@ const ResultPageLimit = 100
 // DispatchablePoolLimit bounds the Dispatchable read. Priority (ADR 0040) must
 // order the whole pool before discovery cuts it to ResultPageLimit candidates
 // (issue #7819), so the read is far wider than the window.
-const DispatchablePoolLimit = 1000
+const DispatchablePoolLimit = connectorprotocol.DispatchablePoolLimit
 
 // WarnPageMayTruncateBacklog warns when a page of list/search results from
 // source hit ResultPageLimit, so the real backlog may be larger.
