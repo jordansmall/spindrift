@@ -1378,8 +1378,13 @@ in
       }
       ''
         g=${../../tests/testdata/prompt-assembly-golden}
-        for cell in forgejo-orchestrator-filer-on forgejo-readonly-orchestrator-filer-on local-tracker-orchestrator-filer-on; do
-          jq -r '.filer.prompt // empty' "$g/$cell.agents.json" >"$cell.txt"
+        for cell in forgejo-orchestrator-filer-on local-tracker-orchestrator-filer-on; do
+          # The golden test stores a roster once, under the first cell holding
+          # that content, so a deduped cell has no file of its own.
+          # Pinned by nixFilerRosterCells in promptassembly/golden_integration_test.go.
+          f="$g/$cell.agents.json"
+          [ -e "$f" ] || f="$g/orchestrator-filer-on.agents.json"
+          jq -r '.filer.prompt // empty' "$f" >"$cell.txt"
           [ -s "$cell.txt" ] || {
             echo "$cell: no filer prompt in the golden agents.json" >&2
             exit 1
@@ -1399,12 +1404,10 @@ in
           echo "jira-tracker-filer-signal-socket: filer prompt lost its issue-search dedup (issue #6924)" >&2
           exit 1
         }
-        for cell in forgejo-orchestrator-filer-on forgejo-readonly-orchestrator-filer-on; do
-          grep -q 'No tracker search reaches this Box' "$cell.txt" || {
-            echo "$cell: forgejo filer prompt under the log carrier lost its no-search dedup arm (issue #6895)" >&2
-            exit 1
-          }
-        done
+        grep -q 'No tracker search reaches this Box' forgejo-orchestrator-filer-on.txt || {
+          echo "forgejo-orchestrator-filer-on: forgejo filer prompt under the log carrier lost its no-search dedup arm (issue #6895)" >&2
+          exit 1
+        }
         touch $out
       '';
 
