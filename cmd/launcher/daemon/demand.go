@@ -156,8 +156,8 @@ func childEnvValue(doc *inputdoc.Document, key string) (string, bool) {
 
 // backendRowSetting resolves the knob a backend row names as its baseEnv: the
 // ambient env first, then the document. The launcher's backendRowSetting
-// (inputdoc.go) goes through flag, document and default instead. The
-// allowlist in knob_env_guard_test.go says why the key is not a literal.
+// (inputdoc.go) goes through flag, document and default instead. The key is a
+// parameter because a backend row names it.
 func backendRowSetting(doc *inputdoc.Document, stderr io.Writer, key string) string {
 	v, _ := doc.Lookup(key, stderr)
 	return v
@@ -383,9 +383,9 @@ func probeIntervals(src demandSources, override time.Duration) map[daemon.Kind]t
 
 // childKnob is the value a child launcher resolves for key: the document's
 // value when it counts (withoutKeys then strips the ambient one from the
-// child), else the inherited ambient value, else the schema default. Callers
-// pass ambient as a literal os.Getenv so knob_env_guard_test.go sees which
-// keys the daemon reads.
+// child), else the inherited ambient value, else the schema default. By
+// convention callers pass ambient as a literal os.Getenv, so a grep for the key
+// finds the read.
 func childKnob(doc *inputdoc.Document, key, ambient string) string {
 	if v, ok := childValue(doc, key, ambient); ok {
 		return v

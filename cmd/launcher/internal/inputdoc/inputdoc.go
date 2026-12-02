@@ -180,9 +180,7 @@ func DaemonOnlyKnobs() []string {
 // already warned about. Its value is DriverMarker(ambient, baked).
 const DriverWarnedEnv = "SPINDRIFT_DRIVER_WARNED"
 
-// DriverWarned reads the DriverWarnedEnv marker here, not inline at callers,
-// so the daemon's literal-key env guard (knob_env_guard_test.go) needs no
-// exemption for a non-knob read.
+// DriverWarned reads the DriverWarnedEnv marker.
 func DriverWarned() string { return os.Getenv(DriverWarnedEnv) }
 
 // DriverMarker is the DriverWarnedEnv value for an (ambient, baked) pair. It
