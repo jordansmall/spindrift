@@ -2508,17 +2508,20 @@ in
     touch $out
   '';
 
-  # Guards daemonBin's `src` staying docs-free (issue #3621): a docs-only
-  # commit must not move the daemon's program path. The positives pin `src` to
-  # the module root, so a revert to a docs-bearing tree (cmd/launcher/ +
-  # docs/) fails positives and negative together, and the negative cannot pass
-  # on an unrelated tree that merely lacks docs/.
-  mkharness-daemon-src-excludes-docs =
+  # Guards daemonBin's `src` staying free of docs/ (issue #3621) and of the
+  # prompt-assembly goldens (issue #7803): a docs-only or golden-only commit
+  # must not move the daemon's program path, or it halts or hands off a
+  # running daemon. The positives pin `src` to the module root, so a revert
+  # to a docs-bearing tree (cmd/launcher/ + docs/) fails positives and
+  # negative together, and the negative cannot pass on an unrelated tree
+  # that merely lacks docs/.
+  mkharness-daemon-src-excludes-docs-and-goldens =
     let
       src = packagelessDirect.internals.daemonBin.src;
     in
-    pkgs.runCommand "mkharness-daemon-src-excludes-docs" { } ''
+    pkgs.runCommand "mkharness-daemon-src-excludes-docs-and-goldens" { } ''
       test ! -e ${src}/docs
+      test ! -e ${src}/internal/promptassembly/testdata/prompt-assembly-golden
       test -f ${src}/daemon/main.go
       test -d ${src}/internal/daemon
       test -f ${src}/go.mod
@@ -2538,6 +2541,7 @@ in
   mkharness-daemon-source-sensitive =
     let
       inherit (pkgs.lib) assertMsg;
+      moduleFileset = pkgs.lib.fileset.difference ../../cmd/launcher ../../cmd/launcher/internal/promptassembly/testdata/prompt-assembly-golden;
       srcOf =
         fileset:
         pkgs.lib.fileset.toSource {
@@ -2545,7 +2549,7 @@ in
           inherit fileset;
         };
       daemonPerturbedSrc = srcOf (
-        pkgs.lib.fileset.difference ../../cmd/launcher ../../cmd/launcher/internal/daemon/pool.go
+        pkgs.lib.fileset.difference moduleFileset ../../cmd/launcher/internal/daemon/pool.go
       );
       daemonPerturbed = packagelessDirect.internals.daemonBin.overrideAttrs (_: {
         src = daemonPerturbedSrc;
@@ -2553,8 +2557,8 @@ in
     in
     assert assertMsg (builtins.pathExists ../../cmd/launcher/internal/daemon/pool.go)
       "this check perturbs cmd/launcher/internal/daemon/pool.go, which no longer exists: point the perturbation at another file under internal/daemon.";
-    assert assertMsg ("${packagelessDirect.internals.daemonBin.src}" == "${srcOf ../../cmd/launcher}")
-      "daemonBin's src (${packagelessDirect.internals.daemonBin.src}) is no longer the whole-module fileset.toSource of cmd/launcher -- either it was narrowed, dropping a real input such as internal/daemon, or it was swapped for a non-fileset copy of cmd/launcher. Either way the sensitivity assertion below would prove nothing.";
+    assert assertMsg ("${packagelessDirect.internals.daemonBin.src}" == "${srcOf moduleFileset}")
+      "daemonBin's src (${packagelessDirect.internals.daemonBin.src}) is no longer the golden-free whole-module fileset.toSource of cmd/launcher -- either it was narrowed, dropping a real input such as internal/daemon, or it was swapped for a non-fileset copy of cmd/launcher. Either way the sensitivity assertion below would prove nothing.";
     assert assertMsg (packagelessDirect.internals.daemonBin.outPath != daemonPerturbed.outPath)
       "daemon outPath must change when daemon source changes: dropping cmd/launcher/internal/daemon/pool.go produced the same outPath (${packagelessDirect.internals.daemonBin.outPath})";
     pkgs.runCommand "mkharness-daemon-source-sensitive" { } "touch $out";

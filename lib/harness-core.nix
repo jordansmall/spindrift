@@ -463,14 +463,17 @@ let
     meta.license = lib.licenses.mit;
   };
 
-  # The whole module is the src of both launcherBin and daemonBin, not a
-  # narrowed fileset like launcherCurrencyFileset below: a narrowed tree
-  # can vendor differently and would force a second vendorHash. docs/ sits
-  # outside the root, so a docs-only commit moves neither src nor daemonBin
-  # (which bakes no revision).
+  # The module minus its prompt-assembly goldens is the src of both
+  # launcherBin and daemonBin, not a narrowed fileset like
+  # launcherCurrencyFileset below: a narrowed tree can vendor differently
+  # and would force a second vendorHash. The excluded goldens are not Go
+  # sources, so that rationale still holds. docs/ sits outside the root, so
+  # a docs-only commit moves neither src nor daemonBin (which bakes no
+  # revision); likewise a golden edit moves neither binary, so it neither
+  # halts nor hands off a running daemon.
   launcherModuleSrc = lib.fileset.toSource {
     root = ../cmd/launcher;
-    fileset = ../cmd/launcher;
+    fileset = lib.fileset.difference ../cmd/launcher ../cmd/launcher/internal/promptassembly/testdata/prompt-assembly-golden;
   };
 
   # daemonBin feeds the wrapper whose $0 (SPINDRIFT_DAEMON_PROGRAM) runSlot
