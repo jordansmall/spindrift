@@ -1,8 +1,7 @@
 # Baked-skill end-to-end regression guards (issue #2532); "regen is clean"
 # (nix/checks/regen-clean.nix) guards each lib/documented-facts.nix span. This
-# file keeps the two a per-row string-diff cannot express, a
-# synthetic seventh row driven through every renderer and a missing BEGIN
-# marker that must throw, plus rowByName's own guard.
+# file keeps the one a per-row string-diff cannot express, a synthetic seventh
+# row driven through every renderer, plus rowByName's own guard.
 {
   pkgs,
   launcherGoModules,
@@ -12,23 +11,27 @@
 let
   renderers = import ../../lib/renderers.nix;
   bakedSkills = import ../../lib/baked-skills.nix;
-  # nix/checks/schema-drift.nix imports this same marker-splice and
-  # drift-comparison implementation (issue #2949).
-  documentedFactChecker = import ../../lib/documented-fact-checker.nix { inherit pkgs; };
-  inherit (documentedFactChecker) spliceShellFn;
+  # nix/checks/schema-drift.nix imports this same marker-splice
+  # implementation (issue #2949).
+  inherit (import ../../lib/documented-fact-splice.nix) spliceShellFn;
 
-  # The two guards below source their marker literals from these rows
+  # The add-row guard sources its marker literals from these rows
   # (issue #2949) instead of keeping a separate copy.
   documentedFacts = import ../../lib/documented-facts.nix { inherit (pkgs) lib; };
-  rowByName =
-    name:
+  # The documentedFacts registry keys on path and markers, not name, so this
+  # lookup is the only place a duplicate name would surface.
+  rowByNameIn =
+    rows: name:
     let
-      matches = builtins.filter (r: r.name == name) documentedFacts;
+      matches = builtins.filter (r: r.name == name) rows;
     in
     if matches == [ ] then
       throw "nix/checks/baked-skills.nix: no documentedFacts row named \"${name}\" (lib/documented-facts.nix row name may have been renamed)"
+    else if builtins.length matches > 1 then
+      throw "nix/checks/baked-skills.nix: ${toString (builtins.length matches)} documentedFacts rows are named \"${name}\" (lib/documented-facts.nix row names must be unique)"
     else
       builtins.head matches;
+  rowByName = rowByNameIn documentedFacts;
   probesRow = rowByName "baked-skills-probes-gen";
   flagsRow = rowByName "baked-skills-flags-gen";
   envRow = rowByName "baked-skills-env-assign-gen";
@@ -282,116 +285,24 @@ in
         touch $out
       '';
 
-  # Regression guard for the marker-presence bug (issue #2532): without
-  # it, a future edit could drop the eval-time missing-marker check again,
-  # exactly how the bug shipped undetected the first time, and no check would
-  # complain.
-  baked-skills-marker-guard =
-    let
-      inherit (pkgs.lib) assertMsg replaceStrings;
-      inherit (probesRow) beginMarker endMarker generated;
-
-      probesSrc = builtins.readFile ../../cmd/launcher/internal/promptassembly/skillprobe.go;
-      fieldsFile = ../../cmd/launcher/internal/promptassembly/env.go;
-      fieldsSrc = builtins.readFile fieldsFile;
-      probesSynthetic = pkgs.writeText "baked-skills-marker-guard-probes.go" (
-        replaceStrings [ beginMarker ] [ "" ] probesSrc
-      );
-      fieldsSynthetic = pkgs.writeText "baked-skills-marker-guard-env.go" (
-        replaceStrings [ fieldsRow.beginMarker ] [ "" ] fieldsSrc
-      );
-
-      markedBlock =
-        docSrc:
-        documentedFactChecker.assertMarkedBlockOk {
-          inherit (probesRow)
-            blockName
-            sourceDesc
-            beginMarker
-            endMarker
-            docPath
-            generated
-            ;
-          inherit docSrc;
-        };
-
-      splicedSpan =
-        file:
-        documentedFactChecker.assertSplicedSpanOk {
-          name = "baked-skills-marker-guard-fields-gen";
-          inherit file;
-          inherit (fieldsRow)
-            blockName
-            sourceDesc
-            beginMarker
-            endMarker
-            generated
-            ;
-          gofmt = true;
-        };
-
-      # Without an accepting case a guard that rejected everything would pass.
-      accepts = [
-        {
-          name = "the real probes source";
-          run = markedBlock probesSrc;
-        }
-        {
-          name = "the real fields source";
-          run = splicedSpan fieldsFile;
-        }
-      ];
-
-      rejects = [
-        # The guard must agree with the awk splice, which matches whole lines
-        # only: a re-indented or repeated marker is rejected here, not left to
-        # fall through silently at build time.
-        {
-          name = "a re-indented BEGIN marker";
-          run = markedBlock (replaceStrings [ beginMarker ] [ ("\t" + beginMarker) ] probesSrc);
-        }
-        {
-          name = "a repeated BEGIN marker";
-          run = markedBlock (replaceStrings [ beginMarker ] [ (beginMarker + beginMarker) ] probesSrc);
-        }
-        {
-          name = "a repeated END marker";
-          run = markedBlock (beginMarker + generated + endMarker + "\n" + endMarker + "\n");
-        }
-        {
-          name = "an END marker before BEGIN";
-          run = markedBlock (endMarker + "\n" + beginMarker + generated);
-        }
-        {
-          name = "a probes file missing its BEGIN marker";
-          run = markedBlock (builtins.readFile probesSynthetic);
-        }
-        {
-          name = "a fields file missing its BEGIN marker";
-          run = splicedSpan fieldsSynthetic;
-        }
-      ];
-
-      wrongRejected = builtins.filter (c: !(builtins.tryEval c.run).success) accepts;
-      wrongAccepted = builtins.filter (c: (builtins.tryEval c.run).success) rejects;
-      names = cases: pkgs.lib.concatMapStringsSep "\n  " (c: c.name) cases;
-    in
-    assert assertMsg (
-      wrongRejected == [ ]
-    ) "baked-skills-marker-guard: valid input wrongly rejected:\n  ${names wrongRejected}";
-    assert assertMsg (wrongAccepted == [ ])
-      "baked-skills-marker-guard: expected rejection, but these evaluated successfully:\n  ${names wrongAccepted}";
-    pkgs.runCommand "baked-skills-marker-guard" { } "touch $out";
-
   # Regression guard (issue #2949): rowByName used to call bare
   # builtins.head, so an unmatched name threw Nix's "list is empty" with no
-  # indication of which row it was looking for.
+  # indication of which row it was looking for. A duplicate name must throw
+  # too rather than silently resolving to the first row.
   baked-skills-row-by-name-guard =
     let
       inherit (pkgs.lib) assertMsg;
       result = builtins.tryEval (rowByName "no-such-row");
+      duplicate = builtins.tryEval (
+        rowByNameIn [
+          { name = "dup"; }
+          { name = "dup"; }
+        ] "dup"
+      );
     in
     assert assertMsg (!result.success)
       "baked-skills-row-by-name-guard: expected rowByName to throw for an unknown row name, but it evaluated successfully";
+    assert assertMsg (!duplicate.success)
+      "baked-skills-row-by-name-guard: expected rowByName to throw when two rows share a name, but it evaluated successfully";
     pkgs.runCommand "baked-skills-row-by-name-guard" { } "touch $out";
 }

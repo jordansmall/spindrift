@@ -19,12 +19,9 @@ let
   sdkBinding = import ../../lib/connector-protocol/sdk.nix;
   inherit (import ../../lib/driver-map.nix) placedPath exampleDriver;
   schema = import ../../lib/env-schema.nix;
-  # Shared with nix/regen.nix's marker-splice loop so a block's marker
-  # literals and renderer call are typed exactly once (issue #2948).
-  documentedFacts = import ../../lib/documented-facts.nix { inherit (pkgs) lib; };
   # Also imported by nix/checks/baked-skills.nix, so the two files never fork
   # hand-mirrored copies of the marker splice (issue #2949).
-  documentedFactChecker = import ../../lib/documented-fact-checker.nix { inherit pkgs; };
+  documentedFactSplice = import ../../lib/documented-fact-splice.nix;
   # regen-write-between-preserves-mode and its sibling exercise the exact
   # shell functions `nix run .#regen` uses (issue #2949).
   regen = import ../regen.nix { inherit pkgs; };
@@ -366,12 +363,6 @@ let
     assert assertMsg (mismatches == { })
       "lib/default-model-fixture.nix: schemaDefaults has drifted from lib/env-schema.nix's own .default values -- mismatched keys: ${concatStringsSep ", " (attrNames mismatches)} -- update the fixture (issue #2514)";
     fixtureSchemaDefaults;
-
-  # Each marker-delimited sub-block lives in its own host file (a doc example
-  # per ADR 0037, or a template, bash script, or Go source) and is checked the
-  # same way: split docSrc on the markers and compare the committed slice
-  # against generated, naming the blockName and sourceDesc that drifted.
-  inherit (documentedFactChecker) assertMarkedBlockOk;
 
   # Every key in `keys` must appear in `generated` as a line whose left-hand
   # path is exactly placedPath's output. The expected path is re-derived
@@ -2254,52 +2245,6 @@ in
       "default-model-fixture-schema-sync-completeness-guard: expected assertFixtureMatchesSchemaOk to reject a synthetic schema with a model-shaped key missing from the fixture, but it evaluated successfully";
     pkgs.runCommand "default-model-fixture-schema-sync-completeness-guard" { } "touch $out";
 
-  # Proves assertMarkedBlockOk rejects a drifted block rather than passing
-  # vacuously (issue #2948). Every row is exercised, not just the first, by
-  # appending a content-agnostic sentinel to its own docSrc. `postSplice ==
-  # "gofmt"` rows never take that path in production, so they drive
-  # assertSplicedSpanOk's expectMismatch instead (issue #2949).
-  documented-fact-guard =
-    let
-      inherit (pkgs.lib) assertMsg concatStringsSep filter;
-      markedBlockRows = filter (row: (row.postSplice or null) != "gofmt") documentedFacts;
-      gofmtRows = filter (row: (row.postSplice or null) == "gofmt") documentedFacts;
-      results = map (row: {
-        inherit (row) name;
-        result = builtins.tryEval (assertMarkedBlockOk {
-          inherit (row)
-            blockName
-            sourceDesc
-            beginMarker
-            endMarker
-            generated
-            ;
-          docPath = "<synthetic-test-doc>";
-          docSrc = row.beginMarker + row.generated + "DRIFTED-SENTINEL" + row.endMarker + "\n";
-        });
-      }) markedBlockRows;
-      unexpectedlySucceeded = map (r: r.name) (filter (r: r.result.success) results);
-      gofmtDriftGuards = map (
-        row:
-        documentedFactChecker.assertSplicedSpanOk {
-          name = "${row.name}-drift-guard";
-          file = ../../. + "/${row.docPath}";
-          generated = row.generated + "// DRIFTED-SENTINEL\n";
-          inherit (row)
-            blockName
-            sourceDesc
-            beginMarker
-            endMarker
-            ;
-          gofmt = true;
-          expectMismatch = true;
-        }
-      ) gofmtRows;
-    in
-    assert assertMsg (unexpectedlySucceeded == [ ])
-      "documented-fact-guard: expected assertMarkedBlockOk to reject a synthetic drifted docSrc for every documentedFacts row, but it evaluated successfully for: ${concatStringsSep ", " unexpectedlySucceeded}";
-    pkgs.runCommand "documented-fact-guard" { inherit gofmtDriftGuards; } "touch $out";
-
   # renderOptionSurfaceTableDoc must throw when a structuralPaths/extraOptionPaths
   # key has no matching table row, rather than letting it vanish from the
   # generated block (issues #2950, #3067). deepSeq forces the throw inside
@@ -2497,7 +2442,7 @@ in
         nativeBuildInputs = [ pkgs.gawk ];
       }
       ''
-        ${documentedFactChecker.spliceShellFn}
+        ${documentedFactSplice.spliceShellFn}
         ${regen.writeBetweenShellFn}
 
         root="$PWD"
@@ -2548,7 +2493,7 @@ in
         cat > harness.sh <<'HARNESS'
         set -euo pipefail
 
-        ${documentedFactChecker.spliceShellFn}
+        ${documentedFactSplice.spliceShellFn}
         ${regen.writeBetweenShellFn}
 
         root="$PWD"
@@ -2593,39 +2538,6 @@ in
     assert assertMsg (result.success && result.value == [ "a" ])
       "duplicate-names-finds-duplicate-guard: expected duplicateNames to return the offending duplicate name(s) rather than throwing or missing them, got: ${builtins.toJSON result}";
     pkgs.runCommand "duplicate-names-finds-duplicate-guard" { } "touch $out";
-
-  # builtins.split's pattern argument is a POSIX extended regex, so a marker
-  # carrying a metacharacter must still be treated as literal text rather than
-  # silently mis-split. Both the accepted and the rejected case are proved
-  # against synthetic markers (issue #2948).
-  marked-block-escaping-guard =
-    let
-      inherit (pkgs.lib) assertMsg;
-      beginMarker = "<!-- BEGIN (TEST).* -->\n";
-      endMarker = "<!-- END (TEST).* -->";
-      generated = "committed content line\n";
-      okDocSrc = beginMarker + generated + endMarker + "\n";
-      driftedDocSrc = beginMarker + "drifted content line\n" + endMarker + "\n";
-      okResult = builtins.tryEval (assertMarkedBlockOk {
-        blockName = "TEST";
-        sourceDesc = "synthetic";
-        docPath = "<synthetic-test-doc>";
-        inherit beginMarker endMarker generated;
-        docSrc = okDocSrc;
-      });
-      driftedResult = builtins.tryEval (assertMarkedBlockOk {
-        blockName = "TEST";
-        sourceDesc = "synthetic";
-        docPath = "<synthetic-test-doc>";
-        inherit beginMarker endMarker generated;
-        docSrc = driftedDocSrc;
-      });
-    in
-    assert assertMsg okResult.success
-      "marked-block-escaping-guard: expected assertMarkedBlockOk to accept a docSrc whose block content matches generated even with regex-metacharacter markers, but it threw";
-    assert assertMsg (!driftedResult.success)
-      "marked-block-escaping-guard: expected assertMarkedBlockOk to reject a synthetic doc whose block content has drifted, even with regex-metacharacter markers, but it evaluated successfully";
-    pkgs.runCommand "marked-block-escaping-guard" { } "touch $out";
 
   # The three settings-example renderers must derive each line's left-hand
   # path through resolveNixPath, never a hand-typed literal: otherwise a

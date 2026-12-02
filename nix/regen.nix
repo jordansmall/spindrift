@@ -22,8 +22,7 @@ let
   # write_between below builds on this shared marker-splice implementation
   # (issue #2949). nix/checks/schema-drift.nix and nix/checks/baked-skills.nix
   # import the same one, so no file hand-mirrors the marker-splitting logic.
-  documentedFactChecker = import ../lib/documented-fact-checker.nix { inherit pkgs; };
-  inherit (documentedFactChecker) spliceShellFn;
+  inherit (import ../lib/documented-fact-splice.nix) spliceShellFn;
   # write() is a named shell-function string for the same reason as
   # write_between below. It leaves the file mode alone: no committed generated
   # target is executable.
