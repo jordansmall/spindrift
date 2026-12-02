@@ -430,7 +430,8 @@ and in the in-box `box` program; the only bash left is the generated shim that
   from the baked opencode), and `regen-goldens.nix` (`nix run
   .#regen-goldens`, which reruns the Go golden test
   `cmd/launcher/internal/promptassembly/golden_integration_test.go` with
-  `UPDATE_GOLDENS=1` to overwrite `tests/testdata/prompt-assembly-golden/`,
+  `UPDATE_GOLDENS=1` to overwrite
+  `cmd/launcher/internal/promptassembly/testdata/prompt-assembly-golden/`,
   and also reruns the golden tests in `cmd/launcher/stats_test.go`,
   `cmd/launcher/stats_by_test.go`, `cmd/launcher/stats_reverts_test.go`, and
   `cmd/launcher/stats_churn_test.go`
@@ -488,7 +489,8 @@ A few invariants worth calling out:
   `tdd-baked.md` clause entry and the `absent: true` `tdd-unbaked.md` entry in
   `cmd/launcher/internal/promptassembly/clause_contract_integration_test.go` (a
   half-done reword leaves the `absent` entry passing), in the goldens under
-  `tests/testdata/prompt-assembly-golden/`, and in this bullet's own quote.
+  `cmd/launcher/internal/promptassembly/testdata/prompt-assembly-golden/`, and
+  in this bullet's own quote.
   The pair's other arm, `tdd-unbaked.md`, pins its opening line separately: a
   full-sentence grep, a `Work test-first, one slice` prefix grep that resolves
   a line number, a negated `commits\.Work test-first` regex that goes vacuous

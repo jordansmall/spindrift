@@ -50,9 +50,10 @@ pkgs.writeShellApplication {
 
     # The vendor tree has to sit inside the module, and the invoking checkout
     # has none, so run the test from a copy of the module. The tests read
-    # ../../tests, ../../templates, ../../docs, and ../../dashboard relative to
-    # the module, so those four are symlinks back into the checkout. So are the
-    # module's own testdata/golden, each Driver's corpus
+    # ../../templates, ../../docs, and ../../dashboard relative to the module,
+    # so those three are symlinks back into the checkout. So are the module's
+    # own testdata/golden, the promptassembly goldens
+    # (internal/promptassembly/testdata/prompt-assembly-golden), each Driver's corpus
     # (internal/driver/<driver>/testdata/corpus), each Digest corpus
     # (internal/*/testdata/digest, plus the digestkit's own testdata/corpus),
     # every Ecosystem corpus (internal/ecosystem{/*,test}/testdata/corpus),
@@ -62,7 +63,6 @@ pkgs.writeShellApplication {
     cp -r "$root/cmd/launcher" "$scratch/src/cmd/launcher"
     chmod -R +w "$scratch/src"
     cp -r ${launcherGoModules} "$scratch/src/cmd/launcher/vendor"
-    ln -s "$root/tests" "$scratch/src/tests"
     ln -s "$root/templates" "$scratch/src/templates"
     ln -s "$root/docs" "$scratch/src/docs"
     # The whole dashboard dir, not its contract fixture: TestContractFixture
@@ -70,6 +70,9 @@ pkgs.writeShellApplication {
     ln -s "$root/dashboard" "$scratch/src/dashboard"
     rm -rf "$scratch/src/cmd/launcher/testdata/golden"
     ln -s "$root/cmd/launcher/testdata/golden" "$scratch/src/cmd/launcher/testdata/golden"
+    golden_dir=internal/promptassembly/testdata/prompt-assembly-golden
+    rm -rf "$scratch/src/cmd/launcher/$golden_dir"
+    ln -s "$root/cmd/launcher/$golden_dir" "$scratch/src/cmd/launcher/$golden_dir"
     # The Driver list is whatever carries a corpus, so a new Driver is picked
     # up without touching this file.
     driver_pkgs=()
