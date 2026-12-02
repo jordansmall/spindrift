@@ -1,8 +1,9 @@
-# Shared by lib/documented-facts.nix and nix/checks/schema-drift.nix's
-# documented-fact-marker-shape-guard, so the marker-shape contract and its
-# regression test cannot drift (issue #2948). nix/regen.nix matches awk
-# records, which carry no trailing newline, against the markers and strips
-# beginMarker's newline itself, so a wrong shape below truncates the doc to EOF.
+# Shared by lib/documented-facts.nix, nix/checks/regen-clean.nix and
+# nix/checks/schema-drift.nix's documented-fact-marker-shape-guard, so the
+# marker-shape contract and its regression tests cannot drift (issue #2948).
+# nix/regen.nix matches awk records, which carry no trailing newline, against
+# the markers; documentedFactRow in nix/regen-artifacts.nix strips beginMarker's
+# newline, so a wrong shape below truncates the doc to EOF.
 let
   hasSuffix =
     suffix: s:
@@ -11,8 +12,30 @@ let
       lenSuffix = builtins.stringLength suffix;
     in
     lenS >= lenSuffix && builtins.substring (lenS - lenSuffix) lenSuffix s == suffix;
+  # Closed so a misspelled optional key (postSplise) fails evaluation instead
+  # of reading as absent, which would skip gofmt and write unformatted Go.
+  knownKeys = [
+    "name"
+    "docPath"
+    "blockName"
+    "sourceDesc"
+    "beginMarker"
+    "endMarker"
+    "generated"
+    "postSplice"
+  ];
 in
 {
+  assertKnownKeys =
+    row:
+    let
+      unknown = builtins.filter (k: !(builtins.elem k knownKeys)) (builtins.attrNames row);
+    in
+    if unknown != [ ] then
+      throw "documented-facts row '${row.name}': unknown key(s) ${builtins.concatStringsSep ", " unknown}; allowed: ${builtins.concatStringsSep ", " knownKeys}"
+    else
+      row;
+
   assertMarkerShape =
     row:
     if !(hasSuffix "\n" row.beginMarker) then

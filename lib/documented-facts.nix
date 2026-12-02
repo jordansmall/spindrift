@@ -32,9 +32,9 @@ let
   bashHooks = import ./bash-hooks.nix;
   connectorProtocol = import ./connector-protocol;
   connectorProtocolRender = import ./connector-protocol/render.nix;
-  inherit (import ./documented-fact-shape.nix) assertMarkerShape;
+  inherit (import ./documented-fact-shape.nix) assertKnownKeys assertMarkerShape;
 in
-map assertMarkerShape [
+map (row: assertMarkerShape (assertKnownKeys row)) [
   {
     name = "default-models-doc";
     docPath = "docs/reference.md";
