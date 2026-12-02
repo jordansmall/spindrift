@@ -58,6 +58,8 @@ let
   cliFlagsFile = renderers.renderCliFlagsGo cliFlags;
   promptContract = import ../lib/prompt-contract.nix;
   outcomeStatusGoFile = renderers.renderOutcomeStatusGo promptContract.outcomeStatusSets;
+  researchVerdicts = import ../lib/research-verdicts.nix;
+  researchVerdictLabelsGoFile = renderers.renderResearchVerdictLabelsGo researchVerdicts.defaultVerdicts;
   markerChannelsGoFile = renderers.renderMarkerChannelsGo promptContract.markerChannels;
   backendRegistry = import ../lib/backends/default.nix;
   backendRegistryFile = renderers.renderBackendRegistryGo backendRegistry;
@@ -129,6 +131,7 @@ let
     (whole "cmd/launcher/subcommands_gen.go" subcommandsFile)
     (whole "cmd/launcher/cliflags_gen.go" cliFlagsFile)
     (goFile "cmd/launcher/internal/outcome/status_gen.go" outcomeStatusGoFile)
+    (goFile "cmd/launcher/internal/forge/verdict_gen.go" researchVerdictLabelsGoFile)
     (goFile "cmd/launcher/internal/outcome/markerchannels_gen.go" markerChannelsGoFile)
     (goFile "cmd/launcher/internal/backend/registry_gen.go" backendRegistryFile)
     (goFile "dashboard/backendnames_gen_test.go" dashboardBackendNamesFile)

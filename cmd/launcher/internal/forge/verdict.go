@@ -118,31 +118,6 @@ func FamilyLabels(f dispatchkind.LabelFamily, configured DispatchLabels) Dispatc
 	}
 }
 
-// ResearchVerdictLabels returns the compiled-default verdict terminals (ADR
-// 0022), which ParseResearchVerdicts falls back to when RESEARCH_VERDICTS is
-// unset.
-func ResearchVerdictLabels() VerdictLabels {
-	return NewVerdictLabels(
-		VerdictLabel{
-			Verdict:     Recommend,
-			Label:       "agent-research-recommend",
-			Description: "relevant, now enriched with real context; promote it.",
-		},
-		VerdictLabel{
-			Verdict: Reject,
-			Label:   "agent-research-reject",
-			Description: "false positive, not worth doing, or a duplicate. " +
-				"Name the duplicate issue by number in your rationale; " +
-				"duplicate is a reason under `reject`, not a separate verdict.",
-		},
-		VerdictLabel{
-			Verdict:     Unclear,
-			Label:       "agent-research-unclear",
-			Description: "relevance can't be determined without a human's answer.",
-		},
-	)
-}
-
 // The prompt targets RenderPrompt rewrites, mirroring lib/research-verdicts.nix's
 // renderPrompt so a prompt-dir override renders the same as the baked prompt.
 const (
