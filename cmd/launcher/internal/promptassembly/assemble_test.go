@@ -2084,3 +2084,23 @@ func trimAll(ss []string) []string {
 	}
 	return out
 }
+
+// A chore body is a prompt template like any other: a ${VAR} in it expands
+// through the same vars. The chore body renders after the fragment rows' vars
+// are bound, so a fragment var expands in it.
+func TestAssembleButlerChoreBodySplicesFragmentVar(t *testing.T) {
+	reg, env := butlerStubRegistry(t,
+		[]FragmentRow{{Fragment: "shared-recipe.md", Var: "SHARED_RECIPE", Inline: true}},
+		map[string]string{
+			"fragments/shared-recipe.md": "shared recipe text\n",
+			"chores/bugs.md":             "bugs chore: ${SHARED_RECIPE} end ${CHORE_NAME}\n",
+		})
+
+	result, err := Assemble(env, reg)
+	if err != nil {
+		t.Fatalf("Assemble: %v", err)
+	}
+	if want := "bugs chore: shared recipe text end bugs"; !strings.Contains(result.Prompt, want) {
+		t.Errorf("Prompt missing %q:\n%s", want, result.Prompt)
+	}
+}

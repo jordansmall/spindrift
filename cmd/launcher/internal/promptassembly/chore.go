@@ -2,10 +2,8 @@ package promptassembly
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 
 	"spindrift.dev/launcher/internal/dispatchkind"
 )
@@ -23,24 +21,25 @@ func ValidChoreName(s string) bool {
 	return choreNameRe.MatchString(s)
 }
 
-// choreSection renders ${CHORE_PROMPT} from PromptsDir/chores/<name>.md, or
-// "" for a kind not keyed ByChore. Unlike issueTextSection, a bad or missing
-// ChoreName fails assembly: the butler always names exactly one Chore, so a
-// missing prompt file is a configuration error.
-func choreSection(e Env) (string, error) {
+// choreSection renders ${CHORE_PROMPT} from PromptsDir/chores/<name>.md
+// through vars, or an empty body for a kind not keyed ByChore. The body is
+// attributed to CHORE_PROMPT, the var it splices into. Unlike issueTextSection,
+// a bad or missing ChoreName fails assembly: the butler always names exactly
+// one Chore, so a missing prompt file is a configuration error.
+func choreSection(e Env, vars map[string]body) (body, error) {
 	d := e.descriptor()
 	switch d.Keying {
 	case dispatchkind.ByChore:
 	default:
-		return "", nil
+		return nil, nil
 	}
 	if !ValidChoreName(e.ChoreName) {
-		return "", fmt.Errorf("promptassembly: invalid CHORE_NAME %q: %s", e.ChoreName, ChoreNameRule)
+		return nil, fmt.Errorf("promptassembly: invalid CHORE_NAME %q: %s", e.ChoreName, ChoreNameRule)
 	}
 	path := filepath.Join(e.PromptsDir, "chores", e.ChoreName+".md")
-	data, err := os.ReadFile(path)
+	rendered, err := renderFileSegments(path, Source{Kind: SourceVar, Name: chorePromptVar}, vars)
 	if err != nil {
-		return "", fmt.Errorf("promptassembly: unknown chore %q (%s): %w", e.ChoreName, path, err)
+		return nil, fmt.Errorf("promptassembly: unknown chore %q (%s): %w", e.ChoreName, path, err)
 	}
-	return strings.TrimRight(string(data), "\n"), nil
+	return rendered, nil
 }

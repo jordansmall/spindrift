@@ -414,16 +414,6 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 	}
 	vars["ISSUE_TEXT"] = varBody("ISSUE_TEXT", issueSection)
 
-	// CHORE_PROMPT (ADR 0056, issue #3875) is embedded into butler-prompt.md's
-	// body rather than appended like ISSUE_TEXT: it is host-authored, not
-	// untrusted issue prose. A missing chores/<name>.md fails assembly, unlike
-	// ISSUE_TEXT's silent-empty default.
-	chorePrompt, err := choreSection(e)
-	if err != nil {
-		return promptBodies{}, err
-	}
-	vars[chorePromptVar] = varBody(chorePromptVar, chorePrompt)
-
 	// CHORE_INPUT is the host-rendered Chore input (the tuning digest), the
 	// fenced section butler-prompt.md splices in right after ${CHORE_PROMPT}.
 	// choreInputSection carries its own leading separator, so a code Chore
@@ -536,6 +526,17 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 
 	// The last row's binding must not leak into the base templates.
 	vars[forgeDisplayNameVar] = varBody(forgeDisplayNameVar, initialDisplayName(e))
+
+	// CHORE_PROMPT (ADR 0056, issue #3875) is embedded into butler-prompt.md's
+	// body rather than appended like ISSUE_TEXT: it is host-authored, not
+	// untrusted issue prose. It renders after the fragment rows so the chore
+	// body can splice their vars. A missing chores/<name>.md fails assembly,
+	// unlike ISSUE_TEXT's silent-empty default.
+	chorePrompt, err := choreSection(e, vars)
+	if err != nil {
+		return promptBodies{}, err
+	}
+	vars[chorePromptVar] = chorePrompt
 
 	// Base template selection and session mode, in precedence order: research
 	// first regardless of FixPass, then a warm fix pass, then the default
