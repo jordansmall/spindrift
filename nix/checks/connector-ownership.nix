@@ -152,113 +152,185 @@ in
 
   # Each fixture removes exactly one piece of the wiring and must be named in
   # the problem list; the wired baseline and the pattern spellings must pass,
-  # so the check cannot pass vacuously nor reject a valid entry.
+  # so the check cannot pass vacuously nor reject a valid entry. Both tables
+  # are judged in one attr, so a failure names every wrong case at once.
   connector-ownership-regression =
     let
       mentions = problems: needle: builtins.any (p: hasInfix needle p) problems;
       withPackages = packages: wired // { config.packages = wiredConfig.packages // packages; };
-      rejects =
-        label: needle: inputs:
-        let
-          problems = problemsOf inputs;
-        in
-        assert assertMsg (mentions problems needle)
-          "connector-ownership-regression: expected a problem mentioning '${needle}' for ${label}, got [${concatStringsSep "; " problems}]";
-        true;
-      accepts =
-        label: inputs:
-        let
-          problems = problemsOf inputs;
-        in
-        assert assertMsg (problems == [ ])
-          "connector-ownership-regression: expected no problems for ${label}, got [${concatStringsSep "; " problems}]";
-        true;
-    in
-    assert accepts "a fully wired Connector" wired;
-    assert accepts "CODEOWNERS patterns without the slashes" (
-      wired // { codeowners = "connectors/demo @owner @other\n"; }
-    );
-    assert accepts "a /connectors/<name>/** line" (
-      wired // { codeowners = "* @root\n/connectors/demo/** @owner\n"; }
-    );
-    assert accepts "a package-name in place of a component" (withPackages {
-      "connectors/demo" = {
-        "package-name" = "demo";
-      };
-    });
-    assert accepts "a root exclude-paths entry with a trailing slash" (withPackages {
-      "." = {
-        exclude-paths = [ "connectors/" ];
-      };
-    });
-    assert accepts "no Connectors at all" (
-      wired
-      // {
-        names = [ ];
-        codeowners = "";
-      }
-    );
-    assert rejects "a missing release-please package" "Connector demo: no packages" (
-      wired // { config.packages = removeAttrs wiredConfig.packages [ "connectors/demo" ]; }
-    );
-    assert rejects "a missing manifest version" "Connector demo: no \"connectors/demo\" version" (
-      wired
-      // {
-        manifest = {
-          "." = "0.1.0";
-        };
-      }
-    );
-    assert rejects "a missing CODEOWNERS line" "Connector demo: no owned" (
-      wired // { codeowners = "* @root\n"; }
-    );
-    assert rejects "a commented-out CODEOWNERS line" "Connector demo: no owned" (
-      wired // { codeowners = "# /connectors/demo/ @owner\n"; }
-    );
-    assert rejects "a CODEOWNERS pattern with no owner" "Connector demo: no owned" (
-      wired // { codeowners = "/connectors/demo/\n"; }
-    );
-    assert rejects "a package with no component" "needs \"component\": \"demo\"" (withPackages {
-      "connectors/demo" = { };
-    });
-    assert rejects "a component not named after the Connector" "needs \"component\": \"demo\""
-      (withPackages {
-        "connectors/demo".component = "connector-demo";
-      });
-    assert rejects "a component shared with the root"
-      "component \"demo\" is shared with another package"
-      (withPackages {
-        "." = wiredConfig.packages."." // {
-          component = "demo";
-        };
-      });
-    assert rejects "a component shared between Connectors"
-      "component \"x\" is shared with another package"
-      (
-        withPackages {
-          "connectors/one".component = "x";
-          "connectors/two".component = "x";
+      show = problems: "[${concatStringsSep "; " problems}]";
+
+      accepts = [
+        {
+          name = "a fully wired Connector";
+          inputs = wired;
         }
-        // {
-          names = [
-            "one"
-            "two"
-          ];
-          manifest = wiredManifest // {
-            "connectors/one" = "0.1.0";
-            "connectors/two" = "0.1.0";
+        {
+          name = "CODEOWNERS patterns without the slashes";
+          inputs = wired // {
+            codeowners = "connectors/demo @owner @other\n";
           };
-          codeowners = "* @root\n/connectors/one/ @o\n/connectors/two/ @o\n";
         }
+        {
+          name = "a /connectors/<name>/** line";
+          inputs = wired // {
+            codeowners = "* @root\n/connectors/demo/** @owner\n";
+          };
+        }
+        {
+          name = "a package-name in place of a component";
+          inputs = withPackages {
+            "connectors/demo" = {
+              "package-name" = "demo";
+            };
+          };
+        }
+        {
+          name = "a root exclude-paths entry with a trailing slash";
+          inputs = withPackages {
+            "." = {
+              exclude-paths = [ "connectors/" ];
+            };
+          };
+        }
+        {
+          name = "no Connectors at all";
+          inputs = wired // {
+            names = [ ];
+            codeowners = "";
+          };
+        }
+      ];
+
+      rejects = [
+        {
+          name = "a missing release-please package";
+          needle = "Connector demo: no packages";
+          inputs = wired // {
+            config.packages = removeAttrs wiredConfig.packages [ "connectors/demo" ];
+          };
+        }
+        {
+          name = "a missing manifest version";
+          needle = "Connector demo: no \"connectors/demo\" version";
+          inputs = wired // {
+            manifest = {
+              "." = "0.1.0";
+            };
+          };
+        }
+        {
+          name = "a missing CODEOWNERS line";
+          needle = "Connector demo: no owned";
+          inputs = wired // {
+            codeowners = "* @root\n";
+          };
+        }
+        {
+          name = "a commented-out CODEOWNERS line";
+          needle = "Connector demo: no owned";
+          inputs = wired // {
+            codeowners = "# /connectors/demo/ @owner\n";
+          };
+        }
+        {
+          name = "a CODEOWNERS pattern with no owner";
+          needle = "Connector demo: no owned";
+          inputs = wired // {
+            codeowners = "/connectors/demo/\n";
+          };
+        }
+        {
+          name = "a package with no component";
+          needle = "needs \"component\": \"demo\"";
+          inputs = withPackages {
+            "connectors/demo" = { };
+          };
+        }
+        {
+          name = "a component not named after the Connector";
+          needle = "needs \"component\": \"demo\"";
+          inputs = withPackages {
+            "connectors/demo".component = "connector-demo";
+          };
+        }
+        {
+          name = "a component shared with the root";
+          needle = "component \"demo\" is shared with another package";
+          inputs = withPackages {
+            "." = wiredConfig.packages."." // {
+              component = "demo";
+            };
+          };
+        }
+        {
+          name = "a component shared between Connectors";
+          needle = "component \"x\" is shared with another package";
+          inputs =
+            withPackages {
+              "connectors/one".component = "x";
+              "connectors/two".component = "x";
+            }
+            // {
+              names = [
+                "one"
+                "two"
+              ];
+              manifest = wiredManifest // {
+                "connectors/one" = "0.1.0";
+                "connectors/two" = "0.1.0";
+              };
+              codeowners = "* @root\n/connectors/one/ @o\n/connectors/two/ @o\n";
+            };
+        }
+        {
+          name = "a Connector line before the catch-all";
+          needle = "Connector demo: no owned";
+          inputs = wired // {
+            codeowners = "/connectors/demo/ @owner\n* @root\n";
+          };
+        }
+        {
+          name = "a trailing owner-less /connectors/ line";
+          needle = "Connector demo: no owned";
+          inputs = wired // {
+            codeowners = "* @root\n/connectors/demo/ @owner\n/connectors/\n";
+          };
+        }
+        {
+          name = "a root package without the exclusion";
+          needle = "exclude-paths";
+          inputs = withPackages {
+            "." = { };
+          };
+        }
+      ];
+
+      wrongRejected = builtins.filter (s: s != null) (
+        map (
+          c:
+          let
+            problems = problemsOf c.inputs;
+          in
+          if problems == [ ] then null else "${c.name}: got ${show problems}"
+        ) accepts
       );
-    assert rejects "a Connector line before the catch-all" "Connector demo: no owned" (
-      wired // { codeowners = "/connectors/demo/ @owner\n* @root\n"; }
-    );
-    assert rejects "a trailing owner-less /connectors/ line" "Connector demo: no owned" (
-      wired // { codeowners = "* @root\n/connectors/demo/ @owner\n/connectors/\n"; }
-    );
-    assert rejects "a root package without the exclusion" "exclude-paths" (withPackages {
-      "." = { };
-    });
+      wrongAccepted = builtins.filter (s: s != null) (
+        map (
+          c:
+          let
+            problems = problemsOf c.inputs;
+          in
+          if mentions problems c.needle then
+            null
+          else
+            "${c.name}: expected '${c.needle}', got ${show problems}"
+        ) rejects
+      );
+    in
+    assert assertMsg (wrongRejected == [ ])
+      "connector-ownership-regression: valid wiring wrongly rejected:\n  ${concatStringsSep "\n  " wrongRejected}";
+    assert assertMsg (wrongAccepted == [ ])
+      "connector-ownership-regression: broken wiring not rejected with the expected problem:\n  ${concatStringsSep "\n  " wrongAccepted}";
     pkgs.runCommand "connector-ownership-regression" { } "touch $out";
 }
