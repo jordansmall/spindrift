@@ -6,8 +6,8 @@
 # up by name.
 
 # A row's name must stay stable, because baked-skills.nix and error messages key
-# off it. beginMarker carries a trailing
-# "\n" and endMarker does not, matching how assertMarkedBlockOk splits the file.
+# off it, and baked-skills.nix throws on a duplicate. beginMarker carries a
+# trailing "\n" and endMarker does not, matching the splice in nix/regen.nix.
 
 # postSplice = "gofmt" marks a span inside Go source that `gofmt -w` reformats past
 # the span itself, so both checker and regenerator must run `gofmt -w` over the

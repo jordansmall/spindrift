@@ -29,9 +29,9 @@
     docsLane = "Reads no docs, but scans core .go and .nix files as text; a comment-only edit can add a trailing-comment comparison it flags.";
   };
   baked-skills = {
-    guards = "Baked skills render through every renderer and fail loudly on a missing marker, beyond what per-row drift checks express.";
+    guards = "A synthetic baked-skill row renders through every renderer, and a row lookup by name fails loudly on a missing or duplicate name.";
     dependsOn = "Box";
-    attrs = 3;
+    attrs = 2;
   };
   baked-toolchain = {
     guards = "The built image ships the toolchain facts the Box depends on, which only the image or its harness can settle.";
@@ -488,7 +488,7 @@
   schema-drift = {
     guards = "The schema sources, renderer output shapes and registry rows stay well-formed, with reject cases proving each guard fires.";
     dependsOn = "Consumer";
-    attrs = 61;
+    attrs = 59;
     docsLane = "Reads docs/reference.md to check its Advanced tuning table against the launcherIgnores axis.";
   };
   scout-rationale-parity = {
