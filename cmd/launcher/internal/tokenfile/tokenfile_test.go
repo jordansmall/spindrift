@@ -85,7 +85,12 @@ func TestRefreshReachesFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stop()
-	waitFor(t, func() bool { return read(t, filepath.Join(dir, "tok")) == "v2" })
+	// Each tick overwrites the last, so wait for "v2 or later": an exact match
+	// is missed for good by a poller descheduled across one tick.
+	waitFor(t, func() bool {
+		got, err := strconv.Atoi(strings.TrimPrefix(read(t, filepath.Join(dir, "tok")), "v"))
+		return err == nil && got >= 2
+	})
 }
 
 func TestFailedRefreshKeepsLastValueAndLogsNoSecret(t *testing.T) {
