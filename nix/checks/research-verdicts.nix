@@ -1,7 +1,11 @@
 # Eval-level pins for lib/research-verdicts.nix (issue #2201), ahead of
 # nix/checks/prompts.nix's integration coverage of the same rendering through
-# a built harness prompt dir.
-{ pkgs, ... }:
+# a built harness prompt dir. The parse cases live in
+# cmd/launcher/internal/forge/testdata/research-verdict-cases.json, shared
+# with the Go test TestParseResearchVerdicts_Corpus (see
+# helpers/mk-corpus-parity.nix). Its goOnly row is the malformed-JSON one:
+# builtins.fromJSON's error is uncatchable by tryEval.
+{ pkgs, corpusParity, ... }:
 let
   rv = import ../../lib/research-verdicts.nix;
   inherit (pkgs.lib) assertMsg hasInfix;
@@ -22,29 +26,23 @@ let
   ];
   customRendered = rv.render customJSON template;
   defaultRendered = rv.render "" template;
+
+  # The corpus compares only the three fields Go's entries carry, so a missing
+  # description is "" on both sides.
+  project = map (v: {
+    inherit (v) verdict label;
+    description = v.description or "";
+  });
 in
 {
-  research-verdicts-parse-empty-is-default =
-    let
-      out = rv.parse "";
-    in
-    assert assertMsg (out == rv.defaultVerdicts) "parse \"\" must return defaultVerdicts";
-    pkgs.runCommand "research-verdicts-parse-empty-is-default" { } "touch $out";
-
-  research-verdicts-parse-custom =
-    let
-      out = rv.parse customJSON;
-    in
-    assert assertMsg (
-      map (v: v.verdict) out == [
-        "approve"
-        "skip"
-      ]
-    ) "parse must preserve verdict order from the JSON array";
-    assert assertMsg (
-      (builtins.elemAt out 0).label == "agent-research-approve"
-    ) "parse must carry the mapped label";
-    pkgs.runCommand "research-verdicts-parse-custom" { } "touch $out";
+  research-verdicts-parse-cases = corpusParity {
+    name = "research-verdicts-parse-cases";
+    file = ../../cmd/launcher/internal/forge/testdata/research-verdict-cases.json;
+    subject = "lib/research-verdicts.nix's parse";
+    parse = input: project (rv.parse input);
+    # A default row expects the registry instead of spelling it out.
+    want = row: if row.default or false then project rv.defaultVerdicts else row.want;
+  } (pkgs.runCommand "research-verdicts-parse-cases" { } "touch $out");
 
   # Every other check here reads research-prompt.md alone, so a typo'd or
   # removed marker in the self-contained sibling template would ship silently.
@@ -179,90 +177,4 @@ in
     assert assertMsg (hasInfix "Some custom lead-in sentence unrelated to any registry text." out)
       "render must leave prose surrounding the marker untouched";
     pkgs.runCommand "research-verdicts-render-does-not-clobber-surrounding-prose" { } "touch $out";
-
-  # Mirrors ParseResearchVerdicts's "must contain at least one entry".
-  research-verdicts-parse-rejects-empty-array =
-    let
-      badJSON = builtins.toJSON [ ];
-      result = builtins.tryEval (rv.parse badJSON);
-    in
-    assert assertMsg (!result.success) "parse must throw on an empty verdict array";
-    pkgs.runCommand "research-verdicts-parse-rejects-empty-array" { } "touch $out";
-
-  research-verdicts-parse-rejects-empty-verdict =
-    let
-      badJSON = builtins.toJSON [
-        {
-          verdict = "";
-          label = "agent-research-approve";
-          description = "ship it.";
-        }
-      ];
-      result = builtins.tryEval (rv.parse badJSON);
-    in
-    assert assertMsg (!result.success) "parse must throw on an entry with an empty verdict";
-    pkgs.runCommand "research-verdicts-parse-rejects-empty-verdict" { } "touch $out";
-
-  research-verdicts-parse-rejects-empty-label =
-    let
-      badJSON = builtins.toJSON [
-        {
-          verdict = "approve";
-          label = "";
-          description = "ship it.";
-        }
-      ];
-      result = builtins.tryEval (rv.parse badJSON);
-    in
-    assert assertMsg (!result.success) "parse must throw on an entry with an empty label";
-    pkgs.runCommand "research-verdicts-parse-rejects-empty-label" { } "touch $out";
-
-  research-verdicts-parse-rejects-whitespace-token =
-    let
-      badJSON = builtins.toJSON [
-        {
-          verdict = "ship it";
-          label = "agent-research-approve";
-          description = "ship it.";
-        }
-      ];
-      result = builtins.tryEval (rv.parse badJSON);
-    in
-    assert assertMsg (!result.success) "parse must throw on a verdict token containing whitespace";
-    pkgs.runCommand "research-verdicts-parse-rejects-whitespace-token" { } "touch $out";
-
-  # "blocked" is the reserved crash/no-verdict escape hatch, so it must never
-  # be a configurable verdict.
-  research-verdicts-parse-rejects-reserved-blocked-token =
-    let
-      badJSON = builtins.toJSON [
-        {
-          verdict = "blocked";
-          label = "agent-research-blocked";
-          description = "reserved.";
-        }
-      ];
-      result = builtins.tryEval (rv.parse badJSON);
-    in
-    assert assertMsg (!result.success) "parse must throw on the reserved \"blocked\" verdict token";
-    pkgs.runCommand "research-verdicts-parse-rejects-reserved-blocked-token" { } "touch $out";
-
-  research-verdicts-parse-rejects-duplicate-token =
-    let
-      badJSON = builtins.toJSON [
-        {
-          verdict = "approve";
-          label = "agent-research-approve";
-          description = "ship it.";
-        }
-        {
-          verdict = "approve";
-          label = "agent-research-approve-again";
-          description = "ship it again.";
-        }
-      ];
-      result = builtins.tryEval (rv.parse badJSON);
-    in
-    assert assertMsg (!result.success) "parse must throw on a duplicate verdict token";
-    pkgs.runCommand "research-verdicts-parse-rejects-duplicate-token" { } "touch $out";
 }

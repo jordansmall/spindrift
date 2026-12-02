@@ -453,9 +453,9 @@
     attrs = 13;
   };
   research-verdicts = {
-    guards = "The research verdict registry renders as expected in the harness prompts.";
+    guards = "The research verdict registry renders as expected in the harness prompts, and parses in agreement with Go's ParseResearchVerdicts through the shared case file.";
     dependsOn = "Box";
-    attrs = 15;
+    attrs = 8;
   };
   roster = {
     guards = "Roster normalization validates names, rejects duplicates, and injects the default prompt file.";
