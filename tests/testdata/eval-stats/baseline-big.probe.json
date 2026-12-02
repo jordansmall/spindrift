@@ -1,1 +1,1 @@
-{"oneInstanceFunctionCalls":80000,"twoInstancesFunctionCalls":84000,"marginalFunctionCalls":4000,"checkAttrs":{"aarch64-linux":1106,"x86_64-linux":1000},"systemIndependentChecks":100,"homeSystem":"x86_64-linux"}
+{"oneInstanceFunctionCalls":80000,"twoInstancesFunctionCalls":84000,"marginalFunctionCalls":4000,"checkAttrs":{"aarch64-linux":1106,"x86_64-linux":1000},"systemIndependentChecks":100,"homeSystem":"x86_64-linux","goLines":{"cmd/a":{"test":150,"code":100},"cmd/b":{"test":60,"code":100},"cmd/c":{"test":20,"code":0}},"batsLines":{"test":500,"code":400}}

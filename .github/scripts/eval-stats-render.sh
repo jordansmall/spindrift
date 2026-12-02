@@ -34,11 +34,23 @@ jq -nr \
   --arg base_sha "$base_sha" '
   def noisePct: 1;
   def num: if type == "number" then . else null end;
+  def obj: if type == "object" then . else null end;
   def fixed($dec):
     (pow(10; $dec)) as $p
     | (. * $p | round) as $r
     | (($r / $p | floor | tostring) + "." + ((("0" * $dec) + ($r % $p | tostring))[-$dec:]));
   def calls: if . == null then "n/a" else tostring end;
+  def ratio: if . == null then "n/a" else fixed(2) end;
+  # test / code; null (never a division by zero) unless both are numbers and code is non-zero.
+  def testRatio($o):
+    ($o | obj) as $o
+    | if $o != null and ($o.test | num) != null and ($o.code | num) != null and $o.code != 0
+    then $o.test / $o.code else null end;
+  def sumLines($m):
+    ($m | obj) as $m
+    | if $m != null
+    then [$m[] | objects] | {test: (map(.test | num // 0) | add // 0), code: (map(.code | num // 0) | add // 0)}
+    else null end;
   def secs: if . == null then "n/a" else (fixed(2)) + "s" end;
   def mib: if . == null then "n/a" else (. / 1048576 | fixed(1)) + " MiB" end;
   def delta($c; $b):
@@ -60,6 +72,9 @@ jq -nr \
       if $has then
         "| \($name) | \($c | num | fmt) | \($b | num | fmt) | \(delta($c | num; $b | num)) |"
       else "| \($name) | \($c | num | fmt) |" end;
+    def header($first):
+      if $has then "| \($first) | Current | Baseline | Δ |\n|---|---:|---:|---:|"
+      else "| \($first) | Current |\n|---|---:|" end;
     "### Eval stats",
     "",
     if $cur_stats == null and $cur_probe == null then
@@ -67,8 +82,7 @@ jq -nr \
     else
       (if $has then "Baseline: `\($base_sha)`" else "no baseline" end),
       "",
-      (if $has then "| Metric | Current | Baseline | Δ |\n|---|---:|---:|---:|"
-       else "| Metric | Current |\n|---|---:|" end),
+      header("Metric"),
       row("Function calls"; $cur_stats.nrFunctionCalls; $base_stats.nrFunctionCalls; calls),
       row("CPU time"; $cur_stats.cpuTime; $base_stats.cpuTime; secs),
       row("Heap"; heap($cur_stats); heap($base_stats); mib),
@@ -80,5 +94,21 @@ jq -nr \
       # Checks only the home system evaluates: the drop in the per-system rows above.
       if ($cur_probe.systemIndependentChecks | num) != null then
         row("Checks on \($cur_probe.homeSystem // "x86_64-linux") only"; $cur_probe.systemIndependentChecks; $base_probe.systemIndependentChecks; calls)
+      else empty end,
+      # Report-only test-to-code ratios (ADR 0077); a current or baseline
+      # probe without the line counts renders n/a.
+      row("Go test:code"; testRatio(sumLines($cur_probe.goLines)); testRatio(sumLines($base_probe.goLines)); ratio),
+      row("bats test:code"; testRatio($cur_probe.batsLines); testRatio($base_probe.batsLines); ratio),
+      # Per package, folded away: the list runs to hundreds of rows. The blank
+      # lines let GitHub render Markdown inside <details>.
+      if ($cur_probe.goLines | type) == "object" and ($cur_probe.goLines | length) > 0 then
+        "",
+        "<details><summary>Go test:code by package</summary>",
+        "",
+        header("Package"),
+        (($cur_probe.goLines | to_entries[]) as $e
+         | row("`\($e.key)`"; testRatio($e.value); testRatio($base_probe.goLines | obj | .[$e.key]); ratio)),
+        "",
+        "</details>"
       else empty end
     end'

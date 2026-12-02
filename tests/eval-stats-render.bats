@@ -151,6 +151,19 @@ setup() {
   [[ "$output" == *"| Marginal instance cost | n/a |"* ]]
 }
 
+@test "a current probe without the line counts still renders both test:code rows n/a" {
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/baseline-noise.probe.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Go test:code | n/a |"* ]]
+  [[ "$output" == *"| bats test:code | n/a |"* ]]
+
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/empty.json" \
+    "$FX/baseline-big.stats.json" "$FX/baseline-big.probe.json" abc1234
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Go test:code | n/a | "* ]]
+  [[ "$output" == *"| bats test:code | n/a | "* ]]
+}
+
 @test "a wrong argument count is a usage error" {
   run bash "$EVAL_STATS_RENDER_SH"
   [ "$status" -eq 2 ]
@@ -228,4 +241,34 @@ setup() {
   run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$BATS_TEST_TMPDIR/nohome.probe.json"
   [ "$status" -eq 0 ]
   [[ "$output" == *"| Checks on x86_64-linux only | 179 |"* ]]
+}
+
+@test "the Go test:code ratio renders with a per-package breakdown, n/a where the baseline lacks counts" {
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json" \
+    "$FX/baseline-big.stats.json" "$FX/baseline-big.probe.json" abc1234
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Go test:code | 1.21 | 1.15 | +5.1% |"* ]]
+  [[ "$output" == *"<details><summary>Go test:code by package</summary>"* ]]
+  [[ "$output" == *"| \`cmd/a\` | 2.00 | 1.50 | +33.3% |"* ]]
+  # A test-only package has no ratio; a package new since the baseline has no baseline.
+  [[ "$output" == *"| \`cmd/c\` | n/a | n/a | n/a |"* ]]
+  [[ "$output" == *"| \`cmd/d\` | 0.25 | n/a | n/a |"* ]]
+
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json" \
+    "$FX/baseline-noise.stats.json" "$FX/baseline-noise.probe.json" abc1234
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Go test:code | 1.21 | n/a | n/a |"* ]]
+  [[ "$output" == *"| \`cmd/a\` | 2.00 | n/a | n/a |"* ]]
+}
+
+@test "the bats test:code ratio renders against the baseline, n/a where the baseline lacks counts" {
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json" \
+    "$FX/baseline-big.stats.json" "$FX/baseline-big.probe.json" abc1234
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| bats test:code | 1.50 | 1.25 | +20.0% |"* ]]
+
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json" \
+    "$FX/baseline-noise.stats.json" "$FX/baseline-noise.probe.json" abc1234
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| bats test:code | 1.50 | n/a | n/a |"* ]]
 }
