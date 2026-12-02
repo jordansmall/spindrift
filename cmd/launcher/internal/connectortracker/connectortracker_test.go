@@ -93,7 +93,7 @@ func TestTrackerListIssuesSortsAndResolves(t *testing.T) {
 	}
 	want := recordedCall{Method: "tracker.listIssues", Params: map[string]any{
 		"target": map[string]any{"api": "https://api.example", "repo": "o/r", "dialect": ""},
-		"label":  "ready-for-agent", "status": "", "limit": float64(forge.ResultPageLimit),
+		"label":  "ready-for-agent", "status": "", "limit": float64(forge.DispatchablePoolLimit),
 	}}
 	if !reflect.DeepEqual((*calls)[0], want) {
 		t.Errorf("call = %+v, want %+v", (*calls)[0], want)
@@ -264,10 +264,11 @@ func TestRoutesNamesTheRepoWithoutMutatingTheTable(t *testing.T) {
 	}
 }
 
-func TestTrackerListIssuesCapsAtPageLimit(t *testing.T) {
+// descendingIssuesReply is a guest answer of n open issues, newest first, that
+// ignores the asked limit.
+func descendingIssuesReply(n int) string {
 	var sb strings.Builder
 	sb.WriteString(`{"issues":[`)
-	n := forge.ResultPageLimit + 50
 	for i := n; i >= 1; i-- {
 		if i != n {
 			sb.WriteByte(',')
@@ -275,7 +276,60 @@ func TestTrackerListIssuesCapsAtPageLimit(t *testing.T) {
 		fmt.Fprintf(&sb, `{"number":"%d","title":"t","state":"open","labels":[]}`, i)
 	}
 	sb.WriteString(`]}`)
-	call, _ := stubGuest(t, map[string]string{"tracker.listIssues": sb.String()})
+	return sb.String()
+}
+
+func TestTrackerListIssuesDispatchableCapsAtPoolLimit(t *testing.T) {
+	call, _ := stubGuest(t, map[string]string{"tracker.listIssues": descendingIssuesReply(forge.DispatchablePoolLimit + 50)})
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+
+	var got []forge.Issue
+	var err error
+	out := captureStderr(t, func() { got, err = tr.ListIssues(forge.Dispatchable) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != forge.DispatchablePoolLimit || got[0].Number != "1" || got[len(got)-1].Number != strconv.Itoa(forge.DispatchablePoolLimit) {
+		t.Errorf("got %d issues, want the lowest %d oldest-first", len(got), forge.DispatchablePoolLimit)
+	}
+	if !strings.Contains(out, "priority order past the bound may be inexact") || strings.Contains(out, "rerun to drain") {
+		t.Errorf("stderr = %q, want the pool warning and not the backlog warning", out)
+	}
+}
+
+func TestTrackerListIssuesOtherStatesKeepThePageLimit(t *testing.T) {
+	lc := Lifecycle{Labels: forge.DispatchLabels{
+		Dispatchable: "ready-for-agent", InProgress: "agent-working", Failed: "agent-failed", Recoverable: "agent-recoverable",
+	}}
+	for _, c := range []struct {
+		name string
+		list func(forge.IssueTracker) ([]forge.Issue, error)
+	}{
+		{"InProgress", func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListIssues(forge.InProgress) }},
+		{"Failed", func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListIssues(forge.Failed) }},
+		{"Recoverable", func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListIssues(forge.Recoverable) }},
+		{"ListOpenIssues", func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListOpenIssues() }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			call, calls := stubGuest(t, map[string]string{"tracker.listIssues": descendingIssuesReply(forge.ResultPageLimit + 50)})
+			tr := mustTracker(t, call, lc, testTarget, nil, true)
+
+			got, err := c.list(tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != forge.ResultPageLimit {
+				t.Errorf("returned %d issues, want %d", len(got), forge.ResultPageLimit)
+			}
+			if lim := (*calls)[0].Params["limit"]; lim != float64(forge.ResultPageLimit) {
+				t.Errorf("limit = %v, want %d", lim, forge.ResultPageLimit)
+			}
+		})
+	}
+}
+
+func TestTrackerListIssuesCapsAtPageLimit(t *testing.T) {
+	call, _ := stubGuest(t, map[string]string{"tracker.listIssues": descendingIssuesReply(forge.ResultPageLimit + 50)})
 	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
 
 	got, err := tr.ListOpenIssues()

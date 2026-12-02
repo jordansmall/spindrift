@@ -6,9 +6,15 @@ import (
 )
 
 // ResultPageLimit bounds a single issue-tracker list/search page across
-// adapters. A backlog larger than this drains over successive dispatch runs
-// rather than in one unbounded response.
+// adapters, except the Dispatchable read (DispatchablePoolLimit). It is also
+// the candidate window discovery cuts that pool to; a backlog larger than it
+// drains over successive dispatch runs.
 const ResultPageLimit = 100
+
+// DispatchablePoolLimit bounds the Dispatchable read. Priority (ADR 0040) must
+// order the whole pool before discovery cuts it to ResultPageLimit candidates
+// (issue #7819), so the read is far wider than the window.
+const DispatchablePoolLimit = 1000
 
 // WarnPageMayTruncateBacklog warns when a page of list/search results from
 // source hit ResultPageLimit, so the real backlog may be larger.
@@ -16,6 +22,15 @@ func WarnPageMayTruncateBacklog(source string, count int) {
 	if count >= ResultPageLimit {
 		fmt.Fprintf(os.Stderr, "WARNING: %s returned %d issues (limit %d); backlog may be larger — rerun to drain\n",
 			source, count, ResultPageLimit)
+	}
+}
+
+// WarnPoolMayTruncatePriority warns when the Dispatchable read from source hit
+// DispatchablePoolLimit, so issues past the bound escape priority ordering.
+func WarnPoolMayTruncatePriority(source string, count int) {
+	if count >= DispatchablePoolLimit {
+		fmt.Fprintf(os.Stderr, "WARNING: %s returned %d dispatchable issues (pool bound %d); priority order past the bound may be inexact\n",
+			source, count, DispatchablePoolLimit)
 	}
 }
 
@@ -46,9 +61,10 @@ func WarnDedupScanStopped(source, label, bound string, pages, count int) {
 
 // FullyPaginated is the optional IssueTracker interface for adapters that walk
 // every page of the forge API instead of returning one page capped at
-// ResultPageLimit. When WalksAllPages reports true, a page-limit fail-safe
-// (#707/#986) may treat a result of len >= ResultPageLimit as complete rather
-// than truncated. The Connector tracker reports false.
+// ResultPageLimit (DispatchablePoolLimit for a Connector's Dispatchable read).
+// When WalksAllPages reports true, a page-limit fail-safe (#707/#986) may treat
+// a result of len >= ResultPageLimit as complete rather than truncated. The
+// Connector tracker reports false.
 type FullyPaginated interface {
 	// WalksAllPages reports whether this tracker's list results are always
 	// a complete, non-truncated set.
