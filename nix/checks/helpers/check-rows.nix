@@ -352,7 +352,7 @@
   jira-status-mapping = {
     guards = "The Jira status mapping parser in Nix accepts and rejects the same mappings as the Go parser.";
     dependsOn = "Consumer";
-    attrs = 7;
+    attrs = 5;
   };
   merge-guard-paths = {
     guards = "The merge-guard path default and the dogfood's by-hand merge globs stay as pinned.";
