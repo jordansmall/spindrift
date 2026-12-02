@@ -6,6 +6,7 @@
 { pkgs, ... }:
 let
   inherit (pkgs.lib)
+    all
     any
     assertMsg
     concatMap
@@ -53,9 +54,9 @@ let
     filter (s: s != "") (
       splitString " " (stringAsChars (c: if builtins.match "[a-z0-9-]" c == null then " " else c) src)
     );
-  # Factored out so dispatch-labels-pinned-in-workflows-regression can exercise
-  # this assertion path against a doctored workflowSets without touching the
-  # real workflow files.
+  # Takes workflowSets as a parameter so the reject table below can exercise
+  # this assertion path against a doctored set without touching the real
+  # workflow files.
   assertLabelsPinned =
     { requiredLabels, workflowSets }:
     let
@@ -114,7 +115,7 @@ let
     "forgejo:agent-research-close.yml" =
       builtins.readFile ../../.forgejo/workflows/agent-research-close.yml;
   };
-  # Takes triggerGuardSrcs as a parameter so the regression check below can
+  # Takes triggerGuardSrcs as a parameter so the reject table below can
   # exercise this assertion path against a doctored source map without touching
   # the real workflow files.
   assertTriggerGuardsPinned =
@@ -151,16 +152,6 @@ let
         )
       }";
     mismatches;
-  # Builds a check requiring assertTriggerGuardsPinned to reject
-  # realTriggerGuardSrcs overlaid with `srcs`.
-  expectGuardRejection =
-    name: description: srcs:
-    let
-      result = builtins.tryEval (assertTriggerGuardsPinned (realTriggerGuardSrcs // srcs));
-    in
-    assert assertMsg (!result.success)
-      "${name}: expected assertTriggerGuardsPinned to reject ${description}, but it evaluated successfully";
-    pkgs.runCommand name { } "touch $out";
   # Every name lib/labels.nix's families carry, plus the trigger-only pair. This
   # is the set label-registry-covers-harness-writes checks membership against.
   allRegistryLabels =
@@ -340,144 +331,178 @@ let
       "${name}: expected assertHarnessWritesInRegistry to reject a synthetic ${path} with ${what} moved to a named constant, but it evaluated successfully";
     pkgs.runCommand name { } "touch $out";
 
-  # Issue #2641: each case doctors one guard shape the extractor could skip, so
-  # each must make assertTriggerGuardsPinned reject. Keyed by check name so the
-  # name is written once.
-  guardRegressionCases = {
-    # Reading only the first guard line would let it through.
-    dispatch-labels-pinned-in-workflows-second-guard-regression = {
-      description = "a synthetic github agent-research.yml with a second guard line naming agent-study after the intact agent-research-trigger guard";
-      srcs."github:agent-research.yml" =
-        realTriggerGuardSrcs."github:agent-research.yml"
-        + "\n      if: github.event.label.name == 'agent-study'\n";
-    };
+  # Names of the rows `reject` fails to reject: tryEval sees only success or
+  # failure, never which throw fired, so a row passes on any throw and the
+  # accept case beside the table is the only proof the helper runs at all.
+  strays =
+    reject: rows:
+    map (r: "${r.name} (${r.description})") (filter (r: (builtins.tryEval (reject r)).success) rows);
+  # A row's optional `guard` proves its doctoring took effect. Assert it
+  # outside tryEval, where a failure would otherwise read as a rejection.
+  deadGuards = rows: map (r: r.name) (filter (r: !(r.guard or true)) rows);
 
-    # Reading only the first literal on a line would let it through.
-    dispatch-labels-pinned-in-workflows-same-line-guard-regression = {
-      description = "a synthetic github agent-research.yml whose guard line also names agent-study after agent-research-trigger";
-      srcs."github:agent-research.yml" =
-        replaceStrings
-          [ "if: github.event.label.name == 'agent-research-trigger'" ]
-          [
-            "if: github.event.label.name == 'agent-research-trigger' || github.event.label.name == 'agent-study'"
-          ]
-          realTriggerGuardSrcs."github:agent-research.yml";
-    };
+  # Issue #2641: each row doctors one guard shape the extractor could skip, so
+  # each must make assertTriggerGuardsPinned reject.
+  triggerGuardRejects =
+    map
+      (
+        r:
+        r
+        // {
+          guard = all (k: r.srcs.${k} != realTriggerGuardSrcs.${k}) (builtins.attrNames r.srcs);
+        }
+      )
+      [
+        # Reading only the first guard line would let it through.
+        {
+          name = "second-guard";
+          description = "a synthetic github agent-research.yml with a second guard line naming agent-study after the intact agent-research-trigger guard";
+          srcs."github:agent-research.yml" =
+            realTriggerGuardSrcs."github:agent-research.yml"
+            + "\n      if: github.event.label.name == 'agent-study'\n";
+        }
 
-    # An `agent-*` label-shape filter would drop it and let the first guard carry the check.
-    dispatch-labels-pinned-in-workflows-non-agent-label-guard-regression = {
-      description = "a synthetic github agent-research.yml with a second guard line naming ready-for-agent after the intact agent-research-trigger guard";
-      srcs."github:agent-research.yml" =
-        realTriggerGuardSrcs."github:agent-research.yml"
-        + "\n      if: github.event.label.name == 'ready-for-agent'\n";
-    };
+        # Reading only the first literal on a line would let it through.
+        {
+          name = "same-line-guard";
+          description = "a synthetic github agent-research.yml whose guard line also names agent-study after agent-research-trigger";
+          srcs."github:agent-research.yml" =
+            replaceStrings
+              [ "if: github.event.label.name == 'agent-research-trigger'" ]
+              [
+                "if: github.event.label.name == 'agent-research-trigger' || github.event.label.name == 'agent-study'"
+              ]
+              realTriggerGuardSrcs."github:agent-research.yml";
+        }
 
-    # Same label-shape filter, same line.
-    dispatch-labels-pinned-in-workflows-same-line-non-agent-label-guard-regression = {
-      description = "a synthetic github agent-dispatch.yml whose guard line also compares against ready-for-agent after agent-trigger";
-      srcs."github:agent-dispatch.yml" =
-        replaceStrings
-          [ "if: github.event.label.name == 'agent-trigger'" ]
-          [
-            "if: github.event.label.name == 'agent-trigger' || github.event.label.name == 'ready-for-agent'"
-          ]
-          realTriggerGuardSrcs."github:agent-dispatch.yml";
-    };
+        # An `agent-*` label-shape filter would drop it and let the first guard carry the check.
+        {
+          name = "non-agent-label-guard";
+          description = "a synthetic github agent-research.yml with a second guard line naming ready-for-agent after the intact agent-research-trigger guard";
+          srcs."github:agent-research.yml" =
+            realTriggerGuardSrcs."github:agent-research.yml"
+            + "\n      if: github.event.label.name == 'ready-for-agent'\n";
+        }
 
-    # A `!=` gate is no `== '<literal>'` comparison; a line filter keyed on the
-    # exact `==` text never sees it.
-    dispatch-labels-pinned-in-workflows-negated-guard-regression = {
-      description = "a synthetic github agent-research.yml with a second guard line using != against agent-study after the intact agent-research-trigger guard";
-      srcs."github:agent-research.yml" =
-        realTriggerGuardSrcs."github:agent-research.yml"
-        + "\n      if: github.event.label.name != 'agent-study'\n";
-    };
+        # Same label-shape filter, same line.
+        {
+          name = "same-line-non-agent-label-guard";
+          description = "a synthetic github agent-dispatch.yml whose guard line also compares against ready-for-agent after agent-trigger";
+          srcs."github:agent-dispatch.yml" =
+            replaceStrings
+              [ "if: github.event.label.name == 'agent-trigger'" ]
+              [
+                "if: github.event.label.name == 'agent-trigger' || github.event.label.name == 'ready-for-agent'"
+              ]
+              realTriggerGuardSrcs."github:agent-dispatch.yml";
+        }
 
-    # The literal pattern cannot parse it, so the intact literal must not carry
-    # the line.
-    dispatch-labels-pinned-in-workflows-same-line-unparsed-guard-regression = {
-      description = "a synthetic github agent-dispatch.yml whose guard line also compares against ready-for-agent without spaces around ==";
-      srcs."github:agent-dispatch.yml" =
-        replaceStrings
-          [ "if: github.event.label.name == 'agent-trigger'" ]
-          [
-            "if: github.event.label.name == 'agent-trigger' || github.event.label.name=='ready-for-agent'"
-          ]
-          realTriggerGuardSrcs."github:agent-dispatch.yml";
-    };
-  };
-in
-mapAttrs (
-  name: { description, srcs }: expectGuardRejection name description srcs
-) guardRegressionCases
-// {
-  dispatch-labels-pinned-in-workflows =
-    assert (assertLabelsPinned { inherit requiredLabels workflowSets; }) == [ ];
-    assert (assertTriggerGuardsPinned realTriggerGuardSrcs) == [ ];
-    pkgs.runCommand "dispatch-labels-pinned-in-workflows" { } "touch $out";
+        # A `!=` gate is no `== '<literal>'` comparison; a line filter keyed on the
+        # exact `==` text never sees it.
+        {
+          name = "negated-guard";
+          description = "a synthetic github agent-research.yml with a second guard line using != against agent-study after the intact agent-research-trigger guard";
+          srcs."github:agent-research.yml" =
+            realTriggerGuardSrcs."github:agent-research.yml"
+            + "\n      if: github.event.label.name != 'agent-study'\n";
+        }
 
-  # Proves assertTriggerGuardsPinned rejects a renamed agent-research trigger
-  # guard (issue #2528 AC3). A file-wide token check could not show this:
-  # renaming only the guard line leaves dozens of bystander `agent-research`
-  # occurrences in the same file, so the token stays present regardless.
-  dispatch-labels-pinned-in-workflows-regression =
-    let
-      driftedResearchSrc =
-        replaceStrings
-          [ "if: github.event.label.name == 'agent-research-trigger'" ]
-          [ "if: github.event.label.name == 'agent-study'" ]
-          realTriggerGuardSrcs."github:agent-research.yml";
-      doctoredTriggerGuardSrcs = realTriggerGuardSrcs // {
-        "github:agent-research.yml" = driftedResearchSrc;
-      };
-      result = builtins.tryEval (assertTriggerGuardsPinned doctoredTriggerGuardSrcs);
-    in
-    assert assertMsg (!result.success)
-      "dispatch-labels-pinned-in-workflows-regression: expected assertTriggerGuardsPinned to reject a synthetic github agent-research.yml with the dispatch-trigger guard renamed from agent-research-trigger to agent-study, but it evaluated successfully";
-    pkgs.runCommand "dispatch-labels-pinned-in-workflows-regression" { } "touch $out";
+        # The literal pattern cannot parse it, so the intact literal must not carry
+        # the line.
+        {
+          name = "same-line-unparsed-guard";
+          description = "a synthetic github agent-dispatch.yml whose guard line also compares against ready-for-agent without spaces around ==";
+          srcs."github:agent-dispatch.yml" =
+            replaceStrings
+              [ "if: github.event.label.name == 'agent-trigger'" ]
+              [
+                "if: github.event.label.name == 'agent-trigger' || github.event.label.name=='ready-for-agent'"
+              ]
+              realTriggerGuardSrcs."github:agent-dispatch.yml";
+        }
 
-  # Proves assertLabelsPinned itself still rejects a rename (issue #2528 AC3).
-  # dispatch-labels-pinned-in-workflows-regression above doctors one `if:`
-  # line, which assertLabelsPinned's whole-file token scan never looks at,
-  # leaving it otherwise unexercised. This doctors workflowSets.github instead.
-  dispatch-labels-pinned-in-workflows-research-rename-regression =
-    let
-      driftedGithub =
-        replaceStrings [ "agent-research-recommend" ] [ "agent-research-approved" ]
-          workflowSets.github;
-      doctoredWorkflowSets = workflowSets // {
-        github = driftedGithub;
-      };
-      result = builtins.tryEval (assertLabelsPinned {
-        inherit requiredLabels;
-        workflowSets = doctoredWorkflowSets;
-      });
-    in
-    assert assertMsg (!result.success)
-      "dispatch-labels-pinned-in-workflows-research-rename-regression: expected assertLabelsPinned to reject a synthetic workflowSets.github with agent-research-recommend renamed to agent-research-approved, but it evaluated successfully";
-    pkgs.runCommand "dispatch-labels-pinned-in-workflows-research-rename-regression" { } "touch $out";
+        # Issue #2528 AC3: a file-wide token check could not show this. Renaming
+        # only the guard line leaves dozens of bystander `agent-research`
+        # occurrences in the same file, so the token stays present regardless.
+        {
+          name = "renamed-research-trigger";
+          description = "a synthetic github agent-research.yml with the dispatch-trigger guard renamed from agent-research-trigger to agent-study";
+          srcs."github:agent-research.yml" =
+            replaceStrings
+              [ "if: github.event.label.name == 'agent-research-trigger'" ]
+              [ "if: github.event.label.name == 'agent-study'" ]
+              realTriggerGuardSrcs."github:agent-research.yml";
+        }
+      ];
 
-  # Proves the tokenize plus exact `elem` membership check rejects the
-  # substring-prefix drift class (issue #2528). The synthetic set carries
-  # several compound agent-research-* labels but never the standalone token, so
-  # a hasInfix check would wrongly pass where exact tokenization must reject.
-  dispatch-labels-tokenize-exact-match-regression =
-    let
-      syntheticWorkflowSets = {
-        github = ''
+  # assertLabelsPinned rejects (issue #2528 AC3). The trigger-guard table
+  # doctors one `if:` line, which assertLabelsPinned's whole-file token scan
+  # never looks at; these doctor the workflow sets themselves.
+  labelsPinnedRejects = [
+    (
+      let
+        renamedGithub =
+          replaceStrings [ "agent-research-recommend" ] [ "agent-research-approved" ]
+            workflowSets.github;
+      in
+      {
+        name = "research-rename";
+        description = "a synthetic workflowSets.github with agent-research-recommend renamed to agent-research-approved";
+        args = {
+          inherit requiredLabels;
+          workflowSets = workflowSets // {
+            github = renamedGithub;
+          };
+        };
+        guard = renamedGithub != workflowSets.github;
+      }
+    )
+
+    # Proves the tokenize plus exact `elem` membership check rejects the
+    # substring-prefix drift class (issue #2528). The synthetic set carries
+    # several compound agent-research-* labels but never the standalone token,
+    # so a hasInfix check would wrongly pass where exact tokenization must
+    # reject.
+    {
+      name = "tokenize-exact-match";
+      description = "a synthetic workflowSets containing only compound agent-research-* labels and never the standalone agent-research token";
+      args = {
+        requiredLabels = [ "agent-research" ];
+        workflowSets.github = ''
           agent-research-recommend
           agent-research-in-progress
           agent-research-failed
         '';
       };
-      result = builtins.tryEval (assertLabelsPinned {
-        requiredLabels = [ "agent-research" ];
-        workflowSets = syntheticWorkflowSets;
-      });
+    }
+  ];
+in
+{
+  # One accept plus one reject table per helper. Every doctored guard source
+  # must differ from the real one, or the row proves nothing.
+  dispatch-labels-trigger-guards-pinned =
+    let
+      stray = strays (r: assertTriggerGuardsPinned (realTriggerGuardSrcs // r.srcs)) triggerGuardRejects;
+      dead = deadGuards triggerGuardRejects;
     in
-    assert assertMsg (!result.success)
-      "dispatch-labels-tokenize-exact-match-regression: expected assertLabelsPinned to reject a synthetic workflowSets containing only compound agent-research-* labels and never the standalone agent-research token, but it evaluated successfully";
-    pkgs.runCommand "dispatch-labels-tokenize-exact-match-regression" { } "touch $out";
+    assert (assertTriggerGuardsPinned realTriggerGuardSrcs) == [ ];
+    assert assertMsg (dead == [ ])
+      "a triggerGuardRejects row's doctoring is a no-op; update its replaceStrings needle, for: ${concatStringsSep ", " dead}";
+    assert assertMsg (stray == [ ])
+      "expected assertTriggerGuardsPinned to reject every row, but it evaluated successfully for: ${concatStringsSep ", " stray}";
+    pkgs.runCommand "dispatch-labels-trigger-guards-pinned" { } "touch $out";
+
+  dispatch-labels-pinned-in-workflows =
+    let
+      stray = strays (r: assertLabelsPinned r.args) labelsPinnedRejects;
+      dead = deadGuards labelsPinnedRejects;
+    in
+    assert (assertLabelsPinned { inherit requiredLabels workflowSets; }) == [ ];
+    assert assertMsg (dead == [ ])
+      "a labelsPinnedRejects row's doctoring is a no-op; update its replaceStrings needle, for: ${concatStringsSep ", " dead}";
+    assert assertMsg (stray == [ ])
+      "expected assertLabelsPinned to reject every row, but it evaluated successfully for: ${concatStringsSep ", " stray}";
+    pkgs.runCommand "dispatch-labels-pinned-in-workflows" { } "touch $out";
 
   # Asserts every label literal the harnessSurfaces above write is a name in
   # lib/labels.nix (issues #2528, #2749). This is the check that would have
