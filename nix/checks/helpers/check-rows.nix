@@ -452,6 +452,12 @@
     dependsOn = "Consumer";
     attrs = 13;
   };
+  regen-clean = {
+    guards = "Every row of the regen artifact table renders to exactly the committed file, so a stale generated artifact fails naming its path.";
+    dependsOn = "Consumer";
+    attrs = 1;
+    docsLane = "Reads every row's target through the regen artifact table, docs/reference.md, docs/flake-options.md and MIGRATING.md among them, to compare their generated blocks.";
+  };
   research-verdicts = {
     guards = "The research verdict registry renders as expected in the harness prompts.";
     dependsOn = "Box";

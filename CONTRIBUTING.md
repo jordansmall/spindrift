@@ -238,6 +238,10 @@ hand-editing them until the drift-guard checks (`nix/checks/schema-drift.nix`) g
 nix run .#regen
 ```
 
+The `regen-clean` check renders every row of `nix/regen-artifacts.nix` the way
+`nix run .#regen` does and fails naming each stale path, so a new generated
+artifact is one row in that table.
+
 `nix run .#regen` likewise renders `lib/cli-flags.nix` into
 `cmd/launcher/cliflags_gen.go` and `lib/subcommands.nix` into
 `cmd/launcher/subcommands_gen.go`. A flag's short form (`-h`, `-v`) is a
