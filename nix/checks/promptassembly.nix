@@ -13,10 +13,9 @@ let
   # lib/fragments.nix is a bare list of attrsets and needs no pkgs.lib to evaluate.
   registry = import ../../lib/fragments.nix;
 
-  # A deprecated var and its replacement are both live, but removed_vars.go
-  # must name them to warn; that table is pinned to
-  # lib/removed-fragment-vars.nix by equivalence.nix, so it is the one
-  # sanctioned mention.
+  # A deprecated var and its replacement are both live, but removed_vars_gen.go
+  # must name them to warn; regen renders that table from
+  # lib/removed-fragment-vars.nix, so it is the one sanctioned mention.
   deprecatedRows = pkgs.lib.filterAttrs (_: r: (r.severity or "removed") == "deprecated") (
     import ../../lib/removed-fragment-vars.nix
   );
@@ -57,7 +56,7 @@ in
         # creating any functional coupling a new fragment-on-an-existing-gate
         # would need to touch -- only a literal used by actual code (string comparison,
         # a switch case, and so on) is the guard's real target. `-w` matches
-        # whole identifiers only, so removed_vars.go's CAVEMAN_STEP_WORKER row
+        # whole identifiers only, so removed_vars_gen.go's CAVEMAN_STEP_WORKER row
         # does not read as the live CAVEMAN_STEP (issue #4562).
         found=0
         while IFS= read -r -d "" file; do

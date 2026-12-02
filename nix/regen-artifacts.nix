@@ -81,6 +81,9 @@ let
   promptAssemblyBoxEnv = import ../lib/promptassembly-boxenv.nix;
   promptAssemblyBoxEnvFile = renderers.renderPromptAssemblyBoxEnvGo promptAssemblyBoxEnv;
   removedKnobsFile = renderers.renderRemovedKnobsGo (import ../lib/removed-knobs.nix);
+  removedFragmentVarsFile = renderers.renderRemovedFragmentVarsGo (
+    import ../lib/removed-fragment-vars.nix
+  );
   axisSignalsJson = renderers.renderAxisSignalsJson (import ../lib/fragment-paths.nix).axisSignals;
   rowKnobReaders = import ../lib/row-knob-readers.nix;
   documentedFacts = import ../lib/documented-facts.nix { inherit lib; };
@@ -157,6 +160,7 @@ let
     }
     (goFile "cmd/launcher/internal/promptassembly/boxenv_gen.go" promptAssemblyBoxEnvFile)
     (goFile "cmd/launcher/removedknobs_gen.go" removedKnobsFile)
+    (goFile "cmd/launcher/internal/promptassembly/removed_vars_gen.go" removedFragmentVarsFile)
     (whole "cmd/launcher/internal/promptassembly/testdata/axis-signals.json" axisSignalsJson)
     (whole "templates/default/prompts/fragments/comment-marker-line.md" (commentMarkerLine + "\n"))
     (whole "templates/default/prompts/fragments/issue-intent-marker-line.md" (
