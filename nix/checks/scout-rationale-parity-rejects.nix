@@ -1,23 +1,23 @@
 # Negative-path pins for nix/checks/helpers/scout-rationale-pointer-window.nix
 # (issue #3613): scout-rationale-parity.nix only sees real comments, which all
 # pass, so a matcher regressed to a joined-block match would stay green. The
-# acceptance cases stop an always-false matcher from passing every rejection
-# vacuously. Cases assert a boolean `expect` because the predicate never
-# throws.
+# accept cases stop an always-false matcher from passing every rejection
+# vacuously. The predicate never throws, so both tables are plain booleans in
+# one attr: a new failure mode adds a table line, and the assert names every
+# wrong case at once.
 { pkgs, ... }:
 let
-  inherit (pkgs.lib) assertMsg;
+  inherit (pkgs.lib) assertMsg concatStringsSep;
   hasPointerInWindow = import ./helpers/scout-rationale-pointer-window.nix { inherit (pkgs) lib; };
   needles = [
     "lib/mkHarness.nix"
     "scoutProvisioned"
   ];
 
-  cases = [
+  # Blocks the matcher must reject.
+  rejects = [
     {
       slug = "non-adjacent-names";
-      expect = false;
-      message = "scout-rationale-parity-rejects: a block naming lib/mkHarness.nix and scoutProvisioned in unrelated sentences three lines apart was accepted.";
       lines = [
         "// See lib/mkHarness.nix for the build details."
         "// Unrelated prose that fills the gap between the two"
@@ -29,8 +29,6 @@ let
       # The width boundary: rejected by a two-line window, accepted by any
       # wider one, so widening the window fails here.
       slug = "one-line-gap";
-      expect = false;
-      message = "scout-rationale-parity-rejects: a block with a full line of prose between lib/mkHarness.nix and scoutProvisioned was accepted.";
       lines = [
         "// See lib/mkHarness.nix for the build details."
         "// A full line of unrelated prose sits between the two names."
@@ -39,23 +37,21 @@ let
     }
     {
       slug = "empty-block";
-      expect = false;
-      message = "scout-rationale-parity-rejects: an empty comment block was accepted.";
       lines = [ ];
     }
     {
       slug = "name-missing";
-      expect = false;
-      message = "scout-rationale-parity-rejects: a block naming only scoutProvisioned was accepted.";
       lines = [
         "// scoutProvisioned is explained elsewhere."
         "// Nothing here names the canonical file."
       ];
     }
+  ];
+
+  # Blocks the matcher must accept.
+  accepts = [
     {
       slug = "reflowed-across-two-lines";
-      expect = true;
-      message = "scout-rationale-parity-rejects: a pointer reflowed across two adjacent lines was rejected.";
       lines = [
         "// Some preamble about the opencode driver. For why, see lib/mkHarness.nix's"
         "// scoutProvisioned comment."
@@ -66,8 +62,6 @@ let
       # The pointer sits in the block's final window, so a genList count that
       # drops the last window fails here.
       slug = "pointer-in-last-window";
-      expect = true;
-      message = "scout-rationale-parity-rejects: a pointer reflowed across a block's last two lines was rejected.";
       lines = [
         "// Leading unrelated prose about the opencode driver."
         "// More unrelated prose. For why, see lib/mkHarness.nix's"
@@ -76,22 +70,22 @@ let
     }
     {
       slug = "single-line-block";
-      expect = true;
-      message = "scout-rationale-parity-rejects: a one-line block naming both lib/mkHarness.nix and scoutProvisioned was rejected.";
       lines = [ "# See lib/mkHarness.nix's scoutProvisioned comment." ];
     }
   ];
 
-  mkCase =
-    c:
-    let
-      name = "scout-rationale-parity-rejects-${c.slug}";
-    in
-    {
-      inherit name;
-      value =
-        assert assertMsg (hasPointerInWindow needles c.lines == c.expect) c.message;
-        pkgs.runCommand name { } "touch $out";
-    };
+  matches = c: hasPointerInWindow needles c.lines;
+  wrongAccepted = map (c: c.slug) (builtins.filter matches rejects);
+  wrongRejected = map (c: c.slug) (builtins.filter (c: !matches c) accepts);
+  name = "scout-rationale-parity-rejects";
 in
-builtins.listToAttrs (map mkCase cases)
+{
+  ${name} =
+    assert assertMsg (
+      wrongAccepted == [ ]
+    ) "${name}: malformed pointers accepted: ${concatStringsSep ", " wrongAccepted}";
+    assert assertMsg (
+      wrongRejected == [ ]
+    ) "${name}: real pointers rejected: ${concatStringsSep ", " wrongRejected}";
+    pkgs.runCommand name { } "touch $out";
+}
