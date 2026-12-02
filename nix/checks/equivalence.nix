@@ -854,6 +854,117 @@ in
     assert builtins.all perVar (attrNames registry);
     pkgs.runCommand "removed-fragment-var-registry" { } "touch $out";
 
+  # Issue #7848: every removed or deprecated row carries the release it
+  # shipped in, so a contributor cannot add an open-ended row. One reject
+  # table covers each way a row can fail; messages are compared by value.
+  removed-surfaces-reject-table =
+    let
+      inherit (pkgs.lib) assertMsg hasInfix;
+      surfaces = import ../../lib/removed-surfaces.nix { lib = pkgs.lib; };
+      rejects = {
+        missingRemovedIn = {
+          row.message = "x was removed";
+          wants = "removedIn";
+        };
+        explicitRemovedSeverity = {
+          row.severity = "removed";
+          wants = "removedIn";
+        };
+        malformedShort = {
+          row.removedIn = "0.33";
+          wants = "\"0.33\"";
+        };
+        malformedNumber = {
+          row.removedIn = 33;
+          wants = "removedIn";
+        };
+        malformedWord = {
+          row.removedIn = "v0.33.0";
+          wants = "\"v0.33.0\"";
+        };
+        deprecatedWithoutRelease = {
+          row = {
+            severity = "deprecated";
+            replacement = "y";
+          };
+          wants = "deprecatedIn";
+        };
+        deprecatedWithRemovedInOnly = {
+          row = {
+            severity = "deprecated";
+            removedIn = "0.30.0";
+          };
+          wants = "deprecatedIn";
+        };
+        deprecatedMalformed = {
+          row = {
+            severity = "deprecated";
+            deprecatedIn = "soon";
+          };
+          wants = "\"soon\"";
+        };
+      };
+      accepts = {
+        removed.removedIn = "0.33.0";
+        deprecated = {
+          severity = "deprecated";
+          deprecatedIn = "0.29.0";
+        };
+      };
+      rows = {
+        old.removedIn = "0.23.0";
+        recent.removedIn = "0.33.0";
+        dep = {
+          severity = "deprecated";
+          deprecatedIn = "0.29.0";
+        };
+      };
+    in
+    assert builtins.all (
+      name:
+      let
+        err = surfaces.rowError name rejects.${name}.row;
+      in
+      assertMsg (
+        err != null && hasInfix name err && hasInfix rejects.${name}.wants err
+      ) "${name} must be rejected with an error naming the row, got: ${toString err}"
+    ) (builtins.attrNames rejects);
+    assert builtins.all (
+      name: assertMsg (surfaces.rowError name accepts.${name} == null) "${name} must be accepted"
+    ) (builtins.attrNames accepts);
+    assert assertMsg (surfaces.checkError accepts == null) "valid rows must raise no error";
+    assert
+      let
+        err = surfaces.checkError (
+          { good.removedIn = "0.33.0"; } // builtins.mapAttrs (_: r: r.row) rejects
+        );
+      in
+      assertMsg (
+        hasInfix "removed-surfaces:" err
+        && !(hasInfix "good" err)
+        && builtins.all (n: hasInfix n err) (builtins.attrNames rejects)
+      ) "checkError must join one message naming every bad row and no good one";
+    assert assertMsg (
+      surfaces.expired "0.36.1" rows == [
+        "dep"
+        "old"
+      ]
+    ) "at 0.36.1 the 0.23.0 row and the 0.29.0-deprecated row are due, the 0.33.0 row is not";
+    assert assertMsg (
+      surfaces.expired "0.39.0" rows == [
+        "dep"
+        "old"
+        "recent"
+      ]
+    ) "the 0.33.0 row expires at 0.39.0";
+    assert assertMsg (
+      surfaces.expired "0.29.5" { inherit (rows) dep; } == [ ]
+    ) "a row deprecated in 0.29.0 is not removable before 0.30.0";
+    assert assertMsg (
+      surfaces.expired "0.30.0" { inherit (rows) dep; } == [ "dep" ]
+    ) "a row deprecated in 0.29.0 is removable at 0.30.0";
+    pkgs.runCommand "removed-surfaces-reject-table" { } "touch $out";
+
   # ADR 0037 (issue #2522): the 13 flat legacy shim options (oldFlatShims) must
   # be generated from the same structuralOptions declaration as the domain-tree
   # entries, not hand-copied, and each description is a one-line rename pointer.

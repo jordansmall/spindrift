@@ -252,7 +252,7 @@
   equivalence = {
     guards = "mkHarness output and the flake module shim agree byte for byte, and the schema-derived settings options hold.";
     dependsOn = "Consumer";
-    attrs = 68;
+    attrs = 69;
   };
   eval-probe = {
     guards = "The eval probe keeps forcing every attribute it names, so a rename cannot break it silently.";
