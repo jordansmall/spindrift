@@ -377,18 +377,22 @@ rec {
     + "# read); the command's stdout wins over ${env} and is never baked,\n"
     + "# logged, or written to disk.\n";
 
-  # The wizard's harness.env opening. Per the resolution precedence
+  # Opens both the wizard's harness.env and the templates' harness.env.example
+  # (renderHarnessEnvExample splices it in). Per the resolution precedence
   # (docs/reference.md), both a secret's own <NAME>_CMD and the plaintext value
   # outrank SECRET_CMD, so that fallback applies only once the operator removes
   # the plaintext.
   harnessEnvPreamble =
-    "# Preferred: source each secret below from a vault via its <NAME>_CMD\n"
-    + "# form rather than the plaintext value — harness.env then holds\n"
-    + "# fetch recipes, not live credentials.\n"
-    + "# One vault, uniform naming? SECRET_CMD sets a single templated fetch\n"
-    + "# command (e.g. \"rbw get spindrift-{name}\") for any secret without a\n"
-    + "# <NAME>_CMD, but note the plaintext value below still wins over it\n"
-    + "# too, so remove that value (or add <NAME>_CMD) for SECRET_CMD to apply.\n\n";
+    "# Preferred: source each secret below from a vault (rbw, op, pass, vault, ...)\n"
+    + "# via its <NAME>_CMD form rather than the plaintext value — harness.env then\n"
+    + "# holds fetch recipes, not live credentials. See each entry's comment below\n"
+    + "# and docs/reference.md's Runtime configuration section.\n"
+    + "#\n"
+    + "# One vault, uniform naming? SECRET_CMD (or --secret-cmd) sets a single\n"
+    + "# templated fetch command for any secret without a <NAME>_CMD; {name} becomes\n"
+    + "# the secret's kebab-case env name, e.g. SECRET_CMD=\"rbw get spindrift-{name}\".\n"
+    + "# A per-secret <NAME>_CMD wins over it, and so does the plaintext value below:\n"
+    + "# remove that value (or add <NAME>_CMD) for SECRET_CMD to apply.\n\n";
 
   # Precedes a separate Connector credential stanza: the wizard reuses the token
   # it verified, but a narrower one is safer. A backend whose credential is its
@@ -426,17 +430,7 @@ rec {
     + "# Consumer flake's `settings` or an explicit CLI flag (see docs/reference.md\n"
     + "# and docs/flake-options.md).\n"
     + "#\n"
-    + "# Sourcing every secret below from an external vault via its <NAME>_CMD form\n"
-    + "# (rbw, op, pass, vault, ...) is the preferred, highly encouraged way to\n"
-    + "# supply secrets — see each entry's comment below and docs/reference.md's\n"
-    + "# Runtime configuration section. harness.env then holds fetch recipes, not\n"
-    + "# live credentials.\n"
-    + "#\n"
-    + "# One vault under a uniform naming scheme? SECRET_CMD (or --secret-cmd) sets a\n"
-    + "# single templated fetch command for every secret below that has no <NAME>_CMD\n"
-    + "# of its own — {name} substitutes the secret's kebab-case env name, e.g.\n"
-    + "# SECRET_CMD=\"rbw get spindrift-{name}\" reproduces every per-secret example\n"
-    + "# below in one line. A per-secret <NAME>_CMD still wins over this fallback.\n\n"
+    + harnessEnvPreamble
     + concatStrings (map renderEntry (builtins.attrValues coreSecrets))
     + concatStrings (map renderGroup (builtins.filter (s: s.secrets != [ ]) stanzas));
 
@@ -2026,7 +2020,8 @@ rec {
     + "// (%[1]s) and the backend name (%[2]s).\n"
     + "const backendHeaderFormat = ${goStr (stanzaHeader "%[1]s" "%[2]s")}\n"
     + "\n"
-    + "// harnessEnvPreamble opens the wizard's harness.env.\n"
+    + "// harnessEnvPreamble opens the wizard's harness.env and the templates'\n"
+    + "// harness.env.example.\n"
     + "const harnessEnvPreamble = ${goStr harnessEnvPreamble}\n"
     + "\n"
     + "// connectorCredentialNote precedes the Connector credential stanza.\n"
