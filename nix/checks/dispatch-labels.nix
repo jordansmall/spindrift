@@ -306,31 +306,6 @@ let
     };
   # harnessSurfaces with the kind rows replaced.
   withKindRows = kinds: harnessSurfaces // { "lib/dispatch-kinds" = kindRowSurface kinds; };
-  # Builds a check requiring assertHarnessWritesInRegistry to reject `path`
-  # with `needle` replaced by a named constant; `what` names the literal for
-  # the failure messages. The no-op guard catches a needle that stopped matching.
-  expectNamedConstantRejection =
-    {
-      name,
-      path,
-      needle,
-      constant,
-      what,
-    }:
-    let
-      doctoredSrc = replaceStrings [ needle ] [ constant ] harnessSurfaces.${path}.src;
-      result = builtins.tryEval (assertHarnessWritesInRegistry {
-        harnessSurfaces = withSurfaceSrc path doctoredSrc;
-        registryLabels = allRegistryLabels;
-      });
-    in
-    assert assertMsg (
-      doctoredSrc != harnessSurfaces.${path}.src
-    ) "${name}: ${what} no longer matches the doctoring pattern; update the replaceStrings needle";
-    assert assertMsg (!result.success)
-      "${name}: expected assertHarnessWritesInRegistry to reject a synthetic ${path} with ${what} moved to a named constant, but it evaluated successfully";
-    pkgs.runCommand name { } "touch $out";
-
   # Names of the rows `reject` fails to reject: tryEval sees only success or
   # failure, never which throw fired, so a row passes on any throw and the
   # accept case beside the table is the only proof the helper runs at all.
@@ -476,6 +451,214 @@ let
       };
     }
   ];
+
+  doctorPath = "cmd/launcher/internal/doctor/doctor.go";
+  doctorSrc = harnessSurfaces.${doctorPath}.src;
+  # A doctor.go literal moved to a named constant must fail closed.
+  namedConstantRow =
+    {
+      name,
+      needle,
+      constant,
+      what,
+    }:
+    let
+      doctoredSrc = replaceStrings [ needle ] [ constant ] doctorSrc;
+    in
+    {
+      inherit name;
+      description = "a synthetic ${doctorPath} with ${what} moved to a named constant";
+      args = {
+        harnessSurfaces = withSurfaceSrc doctorPath doctoredSrc;
+        registryLabels = allRegistryLabels;
+      };
+      guard = doctoredSrc != doctorSrc;
+    };
+
+  # Each row doctors one input assertHarnessWritesInRegistry reads, so each
+  # must make it reject.
+  registryRejects =
+    let
+      reviewFindingKinds = map (
+        k:
+        if (k.findingLabel or "") == "agent-review-finding" then
+          k // { findingLabel = "review-finding"; }
+        else
+          k
+      ) dispatchKinds;
+      patchLabelKinds = map (
+        k: if k ? patchLabel then k // { patchLabel = "agent-unregistered-label"; } else k
+      ) dispatchKinds;
+      researchFindingSrc =
+        replaceStrings [ ''"agent-research-finding"'' ] [ ''"agent-unregistered-label"'' ]
+          doctorSrc;
+      ambiguousSrc =
+        replaceStrings [ ''"agent-ambiguous-spec"'' ] [ ''"agent-unregistered-label"'' ]
+          doctorSrc;
+      butlerPatchSrc =
+        replaceStrings [ ''"agent-butler-patch"'' ] [ ''"agent-unregistered-label"'' ]
+          doctorSrc;
+    in
+    [
+      # Proves a de-prefixed rename is caught (issue #2528). A shape-only filter
+      # would have discarded "review-finding" before the membership check, so the
+      # surface would extract [ ] and there would be nothing to reject: the
+      # fail-open gap this closes.
+      {
+        name = "de-prefixed-rename";
+        description = "a synthetic kind row with agent-review-finding de-prefixed to review-finding";
+        args = {
+          harnessSurfaces = withKindRows reviewFindingKinds;
+          registryLabels = allRegistryLabels;
+        };
+        guard = elem "review-finding" (labelsWrittenBy (kindRowSurface reviewFindingKinds));
+      }
+
+      # The same for the butler row's patchLabel, the one axis a single row sets.
+      {
+        name = "patch-label";
+        description = "a synthetic butler row with patchLabel agent-unregistered-label";
+        args = {
+          harnessSurfaces = withKindRows patchLabelKinds;
+          registryLabels = allRegistryLabels;
+        };
+        guard = elem "agent-unregistered-label" (labelsWrittenBy (kindRowSurface patchLabelKinds));
+      }
+
+      # Rows that stop carrying any label (a renamed field, say) must fail through
+      # emptyOffenders rather than pass vacuously.
+      {
+        name = "no-row-labels";
+        description = "kind rows with no findingLabel or patchLabel";
+        args = {
+          harnessSurfaces = withKindRows (
+            map (
+              k:
+              removeAttrs k [
+                "findingLabel"
+                "patchLabel"
+              ]
+            ) dispatchKinds
+          );
+          registryLabels = allRegistryLabels;
+        };
+      }
+
+      # Catches doctor.go's hand-written ResearchLabelNamesFor() literal drifting
+      # from lib/labels.nix's researchFinding row (issue #2749, ADR 0041). Without
+      # doctor.go as a surface, a rename on either side went undetected and
+      # metaFor() fell through to the gray no-description default instead of
+      # erroring. The converse is the next row.
+      {
+        name = "research-finding-drift";
+        description = "a synthetic doctor.go with ResearchLabelNamesFor()'s agent-research-finding literal renamed to agent-unregistered-label";
+        args = {
+          harnessSurfaces = withSurfaceSrc doctorPath researchFindingSrc;
+          registryLabels = allRegistryLabels;
+        };
+        guard =
+          labelsWrittenBy {
+            src = researchFindingSrc;
+            extract = extractResearchLabelNamesLiteral;
+          } == [ "agent-unregistered-label" ];
+      }
+
+      # The converse (issue #2749 AC3): the registry side is doctored instead, so
+      # doctor.go's still-correct literal is no longer a name in allRegistryLabels.
+      # Maps over allRegistryLabels rather than lib/labels.nix's raw rows because
+      # that list is what the assertion checks membership against.
+      {
+        name = "research-finding-registry-rename";
+        description = "a synthetic registry with agent-research-finding renamed to agent-research-note";
+        args = {
+          inherit harnessSurfaces;
+          registryLabels = map (
+            l: if l == "agent-research-finding" then "agent-research-note" else l
+          ) allRegistryLabels;
+        };
+      }
+
+      # Mirrors research-finding-drift for doctor.go's other literal,
+      # AmbiguousLabelNames()'s "agent-ambiguous-spec" (issue #2817). Guards
+      # against extractReturnStringSliceLabels going blind as much as against
+      # assertHarnessWritesInRegistry itself. The shared `return []string{` marker
+      # also matches ButlerLabelNames()'s untouched "agent-butler-finding",
+      # "agent-butler-patch" and "agent-tuning-finding" literals (ADRs 0056, 0057,
+      # 0062) and FlakeLabelNames()'s "agent-flake-finding", so the doctored source
+      # yields all five, in file order.
+      {
+        name = "ambiguous-label-drift";
+        description = "a synthetic doctor.go with AmbiguousLabelNames()'s agent-ambiguous-spec literal renamed to agent-unregistered-label";
+        args = {
+          harnessSurfaces = withSurfaceSrc doctorPath ambiguousSrc;
+          registryLabels = allRegistryLabels;
+        };
+        guard =
+          labelsWrittenBy {
+            src = ambiguousSrc;
+            extract = extractReturnStringSliceLabels;
+          } == [
+            "agent-unregistered-label"
+            "agent-butler-finding"
+            "agent-butler-patch"
+            "agent-tuning-finding"
+            "agent-flake-finding"
+          ];
+      }
+
+      # ButlerLabelNames() returns several literals in one span; the extractor
+      # must see the second ("agent-butler-patch"), not just the first (issue
+      # #4897).
+      {
+        name = "butler-patch-drift";
+        description = "a synthetic doctor.go with ButlerLabelNames()'s agent-butler-patch literal renamed to agent-unregistered-label";
+        args = {
+          harnessSurfaces = withSurfaceSrc doctorPath butlerPatchSrc;
+          registryLabels = allRegistryLabels;
+        };
+        guard =
+          butlerPatchSrc != doctorSrc
+          &&
+            labelsWrittenBy {
+              src = butlerPatchSrc;
+              extract = extractReturnStringSliceLabels;
+            } == [
+              "agent-ambiguous-spec"
+              "agent-butler-finding"
+              "agent-unregistered-label"
+              "agent-tuning-finding"
+              "agent-flake-finding"
+            ];
+      }
+
+      # ButlerLabelNames()'s second item turning into a named constant fails
+      # closed even though the first literal still extracts (issue #4897).
+      (namedConstantRow {
+        name = "butler-patch-named-constant";
+        needle = ''"agent-butler-patch"'';
+        constant = "butlerPatchLabel";
+        what = "ButlerLabelNames()'s agent-butler-patch literal";
+      })
+
+      # A named constant as the sole item of a `return []string{...}` span fails
+      # closed rather than yielding no segment (issue #6146).
+      (namedConstantRow {
+        name = "ambiguous-named-constant";
+        needle = ''"agent-ambiguous-spec"'';
+        constant = "ambiguousSpecLabel";
+        what = "AmbiguousLabelNames()'s agent-ambiguous-spec literal";
+      })
+
+      # Same, for a named constant in the FIRST slot with literals after it
+      # (issue #6146).
+      (namedConstantRow {
+        name = "butler-finding-named-constant";
+        needle = ''"agent-butler-finding"'';
+        constant = "butlerFindingLabel";
+        what = "ButlerLabelNames()'s agent-butler-finding literal";
+      })
+    ];
+
 in
 {
   # One accept plus one reject table per helper. Every doctored guard source
@@ -508,241 +691,18 @@ in
   # lib/labels.nix (issues #2528, #2749). This is the check that would have
   # failed before lib/labels.nix grew a reviewFinding row.
   label-registry-covers-harness-writes =
+    let
+      stray = strays (r: assertHarnessWritesInRegistry r.args) registryRejects;
+      dead = deadGuards registryRejects;
+    in
     assert
       (assertHarnessWritesInRegistry {
         inherit harnessSurfaces;
         registryLabels = allRegistryLabels;
       }) == [ ];
+    assert assertMsg (dead == [ ])
+      "a registryRejects row's doctoring is a no-op or its extractor no longer sees the doctored literal, for: ${concatStringsSep ", " dead}";
+    assert assertMsg (stray == [ ])
+      "expected assertHarnessWritesInRegistry to reject every row, but it evaluated successfully for: ${concatStringsSep ", " stray}";
     pkgs.runCommand "label-registry-covers-harness-writes" { } "touch $out";
-
-  # Proves assertHarnessWritesInRegistry catches a de-prefixed rename
-  # (issue #2528). A shape-only filter would have discarded "review-finding"
-  # before the membership check, so the surface would extract [ ] and this
-  # regression would have had nothing to reject: the fail-open gap it closes.
-  label-registry-covers-harness-writes-regression =
-    let
-      doctoredKinds = map (
-        k:
-        if (k.findingLabel or "") == "agent-review-finding" then
-          k // { findingLabel = "review-finding"; }
-        else
-          k
-      ) dispatchKinds;
-      result = builtins.tryEval (assertHarnessWritesInRegistry {
-        harnessSurfaces = withKindRows doctoredKinds;
-        registryLabels = allRegistryLabels;
-      });
-    in
-    assert assertMsg (elem "review-finding" (labelsWrittenBy (kindRowSurface doctoredKinds)))
-      "label-registry-covers-harness-writes-regression: no kind row carries agent-review-finding, so the doctoring is a no-op";
-    assert assertMsg (!result.success)
-      "label-registry-covers-harness-writes-regression: expected assertHarnessWritesInRegistry to reject a synthetic kind row with agent-review-finding de-prefixed to review-finding, but it evaluated successfully";
-    pkgs.runCommand "label-registry-covers-harness-writes-regression" { } "touch $out";
-
-  # The same for the butler row's patchLabel, the one axis a single row sets.
-  label-registry-covers-harness-writes-patch-label-regression =
-    let
-      doctoredKinds = map (
-        k: if k ? patchLabel then k // { patchLabel = "agent-unregistered-label"; } else k
-      ) dispatchKinds;
-      result = builtins.tryEval (assertHarnessWritesInRegistry {
-        harnessSurfaces = withKindRows doctoredKinds;
-        registryLabels = allRegistryLabels;
-      });
-    in
-    assert assertMsg (elem "agent-unregistered-label" (labelsWrittenBy (kindRowSurface doctoredKinds)))
-      "label-registry-covers-harness-writes-patch-label-regression: no kind row carries a patchLabel, so the doctoring is a no-op";
-    assert assertMsg (!result.success)
-      "label-registry-covers-harness-writes-patch-label-regression: expected assertHarnessWritesInRegistry to reject a synthetic butler row with patchLabel agent-unregistered-label, but it evaluated successfully";
-    pkgs.runCommand "label-registry-covers-harness-writes-patch-label-regression" { } "touch $out";
-
-  # Rows that stop carrying any label (a renamed field, say) must fail through
-  # emptyOffenders rather than pass vacuously.
-  label-registry-covers-harness-writes-no-row-labels-regression =
-    let
-      result = builtins.tryEval (assertHarnessWritesInRegistry {
-        harnessSurfaces = withKindRows (
-          map (
-            k:
-            removeAttrs k [
-              "findingLabel"
-              "patchLabel"
-            ]
-          ) dispatchKinds
-        );
-        registryLabels = allRegistryLabels;
-      });
-    in
-    assert assertMsg (!result.success)
-      "label-registry-covers-harness-writes-no-row-labels-regression: expected assertHarnessWritesInRegistry to reject kind rows with no findingLabel or patchLabel, but it evaluated successfully";
-    pkgs.runCommand "label-registry-covers-harness-writes-no-row-labels-regression" { } "touch $out";
-
-  # Proves assertHarnessWritesInRegistry catches doctor.go's hand-written
-  # ResearchLabelNamesFor() literal drifting from lib/labels.nix's researchFinding
-  # row (issue #2749, ADR 0041). Without doctor.go as a surface, a rename on
-  # either side went undetected and metaFor() fell through to the gray
-  # no-description default instead of erroring. The converse is the check below.
-  label-registry-covers-harness-writes-research-finding-drift-regression =
-    let
-      doctoredDoctorSrc =
-        replaceStrings [ ''"agent-research-finding"'' ] [ ''"agent-unregistered-label"'' ]
-          harnessSurfaces."cmd/launcher/internal/doctor/doctor.go".src;
-      doctoredHarnessSurfaces = harnessSurfaces // {
-        "cmd/launcher/internal/doctor/doctor.go" =
-          harnessSurfaces."cmd/launcher/internal/doctor/doctor.go"
-          // {
-            src = doctoredDoctorSrc;
-          };
-      };
-      extractedLabels = labelsWrittenBy {
-        src = doctoredDoctorSrc;
-        extract = extractResearchLabelNamesLiteral;
-      };
-      result = builtins.tryEval (assertHarnessWritesInRegistry {
-        harnessSurfaces = doctoredHarnessSurfaces;
-        registryLabels = allRegistryLabels;
-      });
-    in
-    assert assertMsg (extractedLabels == [ "agent-unregistered-label" ])
-      "label-registry-covers-harness-writes-research-finding-drift-regression: expected extractResearchLabelNamesLiteral to find [ \"agent-unregistered-label\" ] on the doctored ResearchLabelNamesFor() literal (not [ ]), but got: ${concatStringsSep ", " extractedLabels}";
-    assert assertMsg (!result.success)
-      "label-registry-covers-harness-writes-research-finding-drift-regression: expected assertHarnessWritesInRegistry to reject a synthetic doctor.go with ResearchLabelNamesFor()'s agent-research-finding literal renamed to agent-unregistered-label, but it evaluated successfully";
-    pkgs.runCommand "label-registry-covers-harness-writes-research-finding-drift-regression" { }
-      "touch $out";
-
-  # The converse of the check above (issue #2749 AC3): the registry side is
-  # doctored instead, so doctor.go's still-correct literal is no longer a name
-  # in allRegistryLabels. Maps over allRegistryLabels rather than lib/labels.nix's
-  # raw rows because that list is what the assertion checks membership against.
-  label-registry-covers-harness-writes-research-finding-registry-rename-regression =
-    let
-      doctoredRegistryLabels = map (
-        l: if l == "agent-research-finding" then "agent-research-note" else l
-      ) allRegistryLabels;
-      result = builtins.tryEval (assertHarnessWritesInRegistry {
-        inherit harnessSurfaces;
-        registryLabels = doctoredRegistryLabels;
-      });
-    in
-    assert assertMsg (!result.success)
-      "label-registry-covers-harness-writes-research-finding-registry-rename-regression: expected assertHarnessWritesInRegistry to reject a synthetic registry with agent-research-finding renamed to agent-research-note, but it evaluated successfully";
-    pkgs.runCommand "label-registry-covers-harness-writes-research-finding-registry-rename-regression"
-      { }
-      "touch $out";
-
-  # Mirrors the research-finding drift regression above for doctor.go's other
-  # literal, AmbiguousLabelNames()'s "agent-ambiguous-spec" (issue #2817).
-  # Guards against extractReturnStringSliceLabels going blind as much as
-  # against assertHarnessWritesInRegistry itself.
-  label-registry-covers-harness-writes-ambiguous-label-drift-regression =
-    let
-      doctoredDoctorSrc =
-        replaceStrings [ ''"agent-ambiguous-spec"'' ] [ ''"agent-unregistered-label"'' ]
-          harnessSurfaces."cmd/launcher/internal/doctor/doctor.go".src;
-      doctoredHarnessSurfaces = harnessSurfaces // {
-        "cmd/launcher/internal/doctor/doctor.go" =
-          harnessSurfaces."cmd/launcher/internal/doctor/doctor.go"
-          // {
-            src = doctoredDoctorSrc;
-          };
-      };
-      extractedLabels = labelsWrittenBy {
-        src = doctoredDoctorSrc;
-        extract = extractReturnStringSliceLabels;
-      };
-      result = builtins.tryEval (assertHarnessWritesInRegistry {
-        harnessSurfaces = doctoredHarnessSurfaces;
-        registryLabels = allRegistryLabels;
-      });
-    in
-    # The shared `return []string{` marker also matches ButlerLabelNames()'s
-    # untouched "agent-butler-finding", "agent-butler-patch" and
-    # "agent-tuning-finding" literals (ADRs 0056, 0057, 0062) and
-    # FlakeLabelNames()'s "agent-flake-finding", so the doctored
-    # source yields all five, in file order.
-    assert assertMsg
-      (
-        extractedLabels == [
-          "agent-unregistered-label"
-          "agent-butler-finding"
-          "agent-butler-patch"
-          "agent-tuning-finding"
-          "agent-flake-finding"
-        ]
-      )
-      "label-registry-covers-harness-writes-ambiguous-label-drift-regression: expected extractReturnStringSliceLabels to find [ \"agent-unregistered-label\" \"agent-butler-finding\" \"agent-butler-patch\" \"agent-tuning-finding\" \"agent-flake-finding\" ] on the doctored AmbiguousLabelNames() literal (not [ ]), but got: ${concatStringsSep ", " extractedLabels}";
-    assert assertMsg (!result.success)
-      "label-registry-covers-harness-writes-ambiguous-label-drift-regression: expected assertHarnessWritesInRegistry to reject a synthetic doctor.go with AmbiguousLabelNames()'s agent-ambiguous-spec literal renamed to agent-unregistered-label, but it evaluated successfully";
-    pkgs.runCommand "label-registry-covers-harness-writes-ambiguous-label-drift-regression" { }
-      "touch $out";
-
-  # ButlerLabelNames() returns several literals in one span; the extractor must
-  # see the second ("agent-butler-patch"), not just the first (issue #4897).
-  label-registry-covers-harness-writes-butler-patch-drift-regression =
-    let
-      originalDoctorSrc = harnessSurfaces."cmd/launcher/internal/doctor/doctor.go".src;
-      doctoredDoctorSrc =
-        replaceStrings [ ''"agent-butler-patch"'' ] [ ''"agent-unregistered-label"'' ]
-          originalDoctorSrc;
-      extractedLabels = labelsWrittenBy {
-        src = doctoredDoctorSrc;
-        extract = extractReturnStringSliceLabels;
-      };
-      result = builtins.tryEval (assertHarnessWritesInRegistry {
-        harnessSurfaces = withSurfaceSrc "cmd/launcher/internal/doctor/doctor.go" doctoredDoctorSrc;
-        registryLabels = allRegistryLabels;
-      });
-    in
-    assert assertMsg (doctoredDoctorSrc != originalDoctorSrc)
-      "label-registry-covers-harness-writes-butler-patch-drift-regression: the \"agent-butler-patch\" needle no longer matches doctor.go, so the doctoring is a no-op";
-    assert assertMsg
-      (
-        extractedLabels == [
-          "agent-ambiguous-spec"
-          "agent-butler-finding"
-          "agent-unregistered-label"
-          "agent-tuning-finding"
-          "agent-flake-finding"
-        ]
-      )
-      "label-registry-covers-harness-writes-butler-patch-drift-regression: expected extractReturnStringSliceLabels to find [ \"agent-ambiguous-spec\" \"agent-butler-finding\" \"agent-unregistered-label\" \"agent-tuning-finding\" \"agent-flake-finding\" ] on the doctored ButlerLabelNames() literal, but got: ${concatStringsSep ", " extractedLabels}";
-    assert assertMsg (!result.success)
-      "label-registry-covers-harness-writes-butler-patch-drift-regression: expected assertHarnessWritesInRegistry to reject a synthetic doctor.go with ButlerLabelNames()'s agent-butler-patch literal renamed to agent-unregistered-label, but it evaluated successfully";
-    pkgs.runCommand "label-registry-covers-harness-writes-butler-patch-drift-regression" { }
-      "touch $out";
-
-  # Proves ButlerLabelNames()'s second item turning into a named constant fails
-  # closed even though the first literal still extracts (issue #4897).
-  label-registry-covers-harness-writes-butler-patch-named-constant-regression =
-    expectNamedConstantRejection
-      {
-        name = "label-registry-covers-harness-writes-butler-patch-named-constant-regression";
-        path = "cmd/launcher/internal/doctor/doctor.go";
-        needle = ''"agent-butler-patch"'';
-        constant = "butlerPatchLabel";
-        what = "ButlerLabelNames()'s agent-butler-patch literal";
-      };
-
-  # Proves a named constant as the sole item of a `return []string{...}` span
-  # fails closed rather than yielding no segment (issue #6146).
-  label-registry-covers-harness-writes-ambiguous-named-constant-regression =
-    expectNamedConstantRejection
-      {
-        name = "label-registry-covers-harness-writes-ambiguous-named-constant-regression";
-        path = "cmd/launcher/internal/doctor/doctor.go";
-        needle = ''"agent-ambiguous-spec"'';
-        constant = "ambiguousSpecLabel";
-        what = "AmbiguousLabelNames()'s agent-ambiguous-spec literal";
-      };
-
-  # Same, for a named constant in the FIRST slot with literals after it (issue #6146).
-  label-registry-covers-harness-writes-butler-finding-named-constant-regression =
-    expectNamedConstantRejection
-      {
-        name = "label-registry-covers-harness-writes-butler-finding-named-constant-regression";
-        path = "cmd/launcher/internal/doctor/doctor.go";
-        needle = ''"agent-butler-finding"'';
-        constant = "butlerFindingLabel";
-        what = "ButlerLabelNames()'s agent-butler-finding literal";
-      };
 }
