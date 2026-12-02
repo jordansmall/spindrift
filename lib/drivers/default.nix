@@ -366,7 +366,7 @@ let
   descriptorRows = lib.mapAttrs (_: descriptorRow) entries;
 
   # The row facts the Go Descriptor carries, under the keys its JSON tags read
-  # (cmd/launcher/internal/driver/descriptor.go): the fields
+  # (cmd/launcher/internal/driver/descriptor_gen.go): the fields
   # renderDriverDescriptorsGo renders. Absent optional facts stay absent.
   descriptorFacts =
     row:
