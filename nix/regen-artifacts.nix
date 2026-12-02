@@ -80,6 +80,7 @@ let
   legacySettingsMappingDoc = renderers.renderLegacySettingsMappingDoc legacySettingsSection schema;
   promptAssemblyBoxEnv = import ../lib/promptassembly-boxenv.nix;
   promptAssemblyBoxEnvFile = renderers.renderPromptAssemblyBoxEnvGo promptAssemblyBoxEnv;
+  removedKnobsFile = renderers.renderRemovedKnobsGo (import ../lib/removed-knobs.nix);
   axisSignalsJson = renderers.renderAxisSignalsJson (import ../lib/fragment-paths.nix).axisSignals;
   rowKnobReaders = import ../lib/row-knob-readers.nix;
   documentedFacts = import ../lib/documented-facts.nix { inherit lib; };
@@ -155,6 +156,7 @@ let
       endMarker = "<!-- END GENERATED LEGACY SETTINGS MAPPING -->";
     }
     (goFile "cmd/launcher/internal/promptassembly/boxenv_gen.go" promptAssemblyBoxEnvFile)
+    (goFile "cmd/launcher/removedknobs_gen.go" removedKnobsFile)
     (whole "cmd/launcher/internal/promptassembly/testdata/axis-signals.json" axisSignalsJson)
     (whole "templates/default/prompts/fragments/comment-marker-line.md" (commentMarkerLine + "\n"))
     (whole "templates/default/prompts/fragments/issue-intent-marker-line.md" (

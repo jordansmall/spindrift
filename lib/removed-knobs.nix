@@ -7,8 +7,8 @@
 # flakePath and legacySection: the launcher's env/input-document check and the
 # `defaults` key catch it, and `defaults` was the only Nix-side setting path
 # such a knob had. The launcher's own env/settings-document check is the
-# hand-kept table in cmd/launcher/removedknobs.go, pinned to `env` by
-# nix/checks/equivalence.nix.
+# table `nix run .#regen` renders from these rows into
+# cmd/launcher/removedknobs_gen.go, so `env` and `message` are the one source.
 {
   orchestratorEnabled = {
     env = "ORCHESTRATOR_ENABLED";

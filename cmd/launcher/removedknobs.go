@@ -11,24 +11,6 @@ import (
 	"spindrift.dev/launcher/internal/inputdoc"
 )
 
-// removedKnobs lists the env knobs lib/env-schema.nix no longer declares and
-// whose old setting would otherwise silently do nothing. lib/removed-knobs.nix
-// holds the Nix-side counterpart (a flake option, unless the knob was env-only,
-// and the mkHarness defaults key).
-var removedKnobs = []struct{ env, reason string }{
-	{"ORCHESTRATOR_ENABLED", "the orchestrator is now the only Box path (issue #4291), so there is nothing to switch"},
-	{"BOX_GH_TOKEN", "no Box holds a forge credential (issues #6900 and #6901), so nothing reads it; see MIGRATING.md"},
-	{"BOX_FORGEJO_TOKEN", "no Box holds a forge credential (issues #6900 and #6901), so nothing reads it; see MIGRATING.md"},
-	{"BOX_FORGE_CREDENTIAL", "every Box already holds no forge credential (issue #6900), so there is nothing to opt in or out of; see MIGRATING.md"},
-	{"CONNECTOR_SANDBOX", "the Connector sandbox is always on (issue #7022), so there is nothing to switch"},
-	{"SPINDRIFT_GITHUB_CONNECTOR_TOKEN", "the github Connector takes GH_TOKEN as its credential instead (issue #7499; see MIGRATING.md)"},
-	{"SPINDRIFT_JIRA_CONNECTOR_TOKEN", "the jira Connector authorizes with JIRA_TOKEN instead (issue #7501); see MIGRATING.md"},
-	{"SPINDRIFT_JIRA_CONNECTOR_TOKEN_CMD", "the jira Connector authorizes with JIRA_TOKEN_CMD instead (issue #7501); see MIGRATING.md"},
-	{"SPINDRIFT_JIRA_CONNECTOR_EMAIL", "the jira Connector takes its Basic identity from JIRA_EMAIL instead (issue #7501); see MIGRATING.md"},
-	{"SPINDRIFT_FORGEJO_CONNECTOR_TOKEN", "FORGEJO_TOKEN now authorizes forgejo Connector requests and git alike (issue #7500); set FORGEJO_TOKEN instead; see MIGRATING.md"},
-	{"SPINDRIFT_FORGEJO_CONNECTOR_TOKEN_CMD", "FORGEJO_TOKEN_CMD now supplies forgejo's one credential (issue #7500); set FORGEJO_TOKEN_CMD instead; see MIGRATING.md"},
-}
-
 // removedKnobsCheckName names the removed-knobs row, so validateConfigChecks
 // can tell whether its caller's checks already cover removed choices.
 const removedKnobsCheckName = "removed-knobs"
@@ -49,7 +31,7 @@ func removedKnobsCheck() doctor.Check {
 				_, inEnv := os.LookupEnv(k.env)
 				_, inDoc := launcherInput.Setting(k.env)
 				if inEnv || inDoc {
-					errs = append(errs, fmt.Sprintf("%s was removed: %s; delete the setting", k.env, k.reason))
+					errs = append(errs, k.message)
 				}
 			}
 			// A removed choice is value-level: the knob stays declared, so only

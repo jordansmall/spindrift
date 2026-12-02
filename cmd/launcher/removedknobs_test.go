@@ -251,14 +251,14 @@ func TestRemovedKnobsCheck_RejectsForgejoConnectorToken(t *testing.T) {
 	})
 }
 
-// A row needs only env and reason: an env-only knob (one a Connector module
+// A row needs only env and message: an env-only knob (one a Connector module
 // declared, with no flake option) is caught here from the environment or the
 // input document; mkHarness's `defaults` key also rejects it.
 func TestRemovedKnobsCheck_RejectsEnvOnlyRow(t *testing.T) {
-	old := removedKnobs
-	removedKnobs = append(slices.Clone(old), struct{ env, reason string }{"FIXTURE_ENV_ONLY", "a fixture knob with no flake option"})
-	t.Cleanup(func() { removedKnobs = old })
 	want := "FIXTURE_ENV_ONLY was removed: a fixture knob with no flake option; delete the setting"
+	old := removedKnobs
+	removedKnobs = append(slices.Clone(old), struct{ env, message string }{"FIXTURE_ENV_ONLY", want})
+	t.Cleanup(func() { removedKnobs = old })
 	assertRejected := func(t *testing.T) {
 		t.Helper()
 		if _, err := removedKnobsCheck().Probe(); err == nil || !strings.Contains(err.Error(), want) {

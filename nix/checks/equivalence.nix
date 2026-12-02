@@ -638,7 +638,6 @@ in
     let
       inherit (pkgs.lib) assertMsg concatStringsSep;
       removedKnobs = import ../../lib/removed-knobs.nix;
-      goTable = builtins.readFile ../../cmd/launcher/removedknobs.go;
       consumerWith =
         spindrift:
         flake-parts.lib.mkFlake
@@ -717,17 +716,14 @@ in
           legacy = pkgs.lib.optionalAttrs hasLegacy {
             settings.${row.legacySection}.${key} = true;
           };
-          reason = builtins.match "${row.env} was removed: (.*); delete the setting" row.message;
         in
-        assert assertMsg (
-          builtins.match ".*was removed.*" row.message != null
-          && builtins.match ".*${row.env}.*" row.message != null
-        ) "lib/removed-knobs.nix: ${key}'s message must name ${row.env} and say it was removed";
-        assert assertMsg (pkgs.lib.hasInfix "\"${row.env}\"" goTable)
-          "cmd/launcher/removedknobs.go has no row for ${row.env}; keep it in step with lib/removed-knobs.nix";
         assert assertMsg
-          (reason != null && pkgs.lib.hasInfix (builtins.toJSON (builtins.head reason)) goTable)
-          "cmd/launcher/removedknobs.go's reason for ${row.env} differs from the one in lib/removed-knobs.nix's message";
+          (
+            builtins.match ".*was removed.*" row.message != null
+            && builtins.match ".*${row.env}.*" row.message != null
+            && pkgs.lib.hasSuffix "; delete the setting" row.message
+          )
+          "lib/removed-knobs.nix: ${key}'s message must name ${row.env}, say it was removed, and end in \"; delete the setting\"";
         assert assertMsg (!(row ? flakePath) || declares row.flakePath)
           "lib/flakeModule.nix must declare the hidden removed-knob option perSystem.spindrift.${pathOf row}, or setting it fails with a generic \"option does not exist\"";
         assert assertMsg
