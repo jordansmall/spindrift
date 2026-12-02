@@ -348,6 +348,7 @@ func parseFlags(args []string) (remaining, schemaArgs []string, err error) {
 	// Always overwrites the global (empty with no --secret-cmd or on a failed
 	// scan), so repeated calls in one process see no stale value.
 	globalSecretCmdTemplate = sc.secretCmdTemplate
+	secretKnobCmds = map[string]string{}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -371,8 +372,10 @@ func parseFlags(args []string) (remaining, schemaArgs []string, err error) {
 		var err error
 		switch {
 		case hasCmdFlag:
+			secretKnobCmds[knob.Env] = cmdStrings[knob.Env]
 			value, err = resolveSecretCmd(knob.Env, cmdStrings[knob.Env])
 		case os.Getenv(knob.Env+"_CMD") != "":
+			secretKnobCmds[knob.Env] = os.Getenv(knob.Env + "_CMD")
 			value, err = resolveSecretCmd(knob.Env, os.Getenv(knob.Env+"_CMD"))
 		case hasFileFlag:
 			var data []byte
@@ -405,6 +408,11 @@ func parseFlags(args []string) (remaining, schemaArgs []string, err error) {
 // parseFlags return value, so the fallback can run later in main() without
 // changing parseFlags' signature.
 var globalSecretCmdTemplate string
+
+// secretKnobCmds maps a core secret knob's env name to the _CMD command that
+// resolved it, so a refresher can re-run that command instead of minting a
+// second credential. Reset on every parseFlags call.
+var secretKnobCmds map[string]string
 
 func isCoreSecretKnob(env string) bool {
 	return slices.ContainsFunc(inputdoc.SecretKnobs, func(k inputdoc.SecretKnob) bool { return k.Env == env })

@@ -556,8 +556,15 @@ withRowKnobs {
     env = "PI_MODELS_CONTENT";
     secret = true;
     hostConfig = true;
-    doc = "pi Provider config (JSON) — the contents of a pi models.json, which the Box writes to ~/.pi/agent/models.json before the pi Driver runs. Declares custom Providers such as a self-hosted OpenAI-compatible server (llama.cpp, Ollama, LM Studio, vLLM). A Provider it declares under a name no credential rule matches needs no key at preflight; an apiKey that references $VAR resolves only against variables already forwarded into the Box. Ignored under the claude and opencode Drivers. Never placed on argv";
+    doc = "pi Provider config (JSON) — the contents of a pi models.json, which the Box writes to ~/.pi/agent/models.json before the pi Driver runs. Declares custom Providers such as a self-hosted OpenAI-compatible server (llama.cpp, Ollama, LM Studio, vLLM). A Provider it declares under a name no credential rule matches needs no key at preflight; an apiKey that references $VAR resolves only against variables already forwarded into the Box (for a short-lived token use PI_MODELS_TOKEN instead). Ignored under the claude and opencode Drivers. Never placed on argv";
     boxEnv = true;
+  };
+  piModelsToken = {
+    env = "PI_MODELS_TOKEN";
+    secret = true;
+    hostConfig = true;
+    doc = "pi Provider bearer token for a short-lived credential (e.g. a 60-minute token) that PI_MODELS_CONTENT references with an apiKey (or header value) of '!cat /credentials/pi-models-token'. The launcher writes it to that read-only file in every Box and, when sourced by PI_MODELS_TOKEN_CMD/--pi-models-token-cmd, re-runs the command every 30 minutes so a long-running pi session never sends an expired token; a failed refresh keeps the last good value. Never forwarded into the Box environment or placed on argv. The file is written and mounted whatever the Driver, but the claude and opencode Drivers never read it";
+    boxEnv = false;
   };
   piSettingsContent = {
     env = "PI_SETTINGS_CONTENT";

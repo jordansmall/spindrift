@@ -3028,3 +3028,58 @@ func TestConnectorRuntime_RowCredentials_RefreshFileFromLauncherInputRotatesGitC
 		})
 	}
 }
+
+func TestParseFlags_RecordsSecretKnobCmds(t *testing.T) {
+	orig := secretCmdRunner
+	t.Cleanup(func() { secretCmdRunner = orig })
+	secretCmdRunner = func(string) (string, error) { return "v", nil }
+
+	t.Run("flag form", func(t *testing.T) {
+		t.Setenv("GH_TOKEN", "")
+		if _, _, err := parseFlags([]string{"--gh-token-cmd", "rbw get pat"}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got := secretKnobCmds["GH_TOKEN"]; got != "rbw get pat" {
+			t.Errorf("secretKnobCmds[GH_TOKEN] = %q, want %q", got, "rbw get pat")
+		}
+	})
+
+	t.Run("env form", func(t *testing.T) {
+		t.Setenv("GH_TOKEN", "")
+		t.Setenv("GH_TOKEN_CMD", "rbw get env-pat")
+		if _, _, err := parseFlags(nil); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got := secretKnobCmds["GH_TOKEN"]; got != "rbw get env-pat" {
+			t.Errorf("secretKnobCmds[GH_TOKEN] = %q, want %q", got, "rbw get env-pat")
+		}
+	})
+
+	t.Run("file and literal record nothing", func(t *testing.T) {
+		tokenFile := filepath.Join(t.TempDir(), "tok")
+		if err := os.WriteFile(tokenFile, []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("GH_TOKEN", "literal")
+		if _, _, err := parseFlags([]string{"--gh-token-file", tokenFile}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(secretKnobCmds) != 0 {
+			t.Errorf("secretKnobCmds = %v, want empty", secretKnobCmds)
+		}
+	})
+
+	t.Run("no stale entries across calls", func(t *testing.T) {
+		t.Setenv("GH_TOKEN", "")
+		if _, _, err := parseFlags([]string{"--gh-token-cmd", "rbw get pat"}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		t.Setenv("GH_TOKEN", "literal")
+		if _, _, err := parseFlags(nil); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(secretKnobCmds) != 0 {
+			t.Errorf("secretKnobCmds = %v, want empty on the second call", secretKnobCmds)
+		}
+	})
+}
