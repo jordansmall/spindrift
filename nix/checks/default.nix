@@ -83,6 +83,7 @@ let
     // (import ./commit-fragment-parity.nix common)
     // (import ./check-hygiene-fragment-parity.nix common)
     // (import ./mk-fragment-parity-rejects.nix common)
+    // (import ./mk-check-rows-rejects.nix common)
     // (import ./nix-checks-lore-parity.nix common)
     // (import ./scout-rationale-parity.nix common)
     // (import ./scout-rationale-parity-rejects.nix common)
