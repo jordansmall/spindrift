@@ -210,7 +210,7 @@ const (
 	MemoryPerRequestByte = 16
 	// OutputPerRequestByte: Bytes of response a call adds per request byte.
 	OutputPerRequestByte = 6
-	// ResultPageLimit: Count of issues core keeps from one tracker list or search page, and the cap on a tracker.count answer.
+	// ResultPageLimit: Count of issues core keeps from one tracker list or search page, and the cap on a tracker.count answer. The Dispatchable tracker.listIssues read asks for a wider pool (1000) so priority orders it before core cuts it to this count.
 	ResultPageLimit = 100
 )
 

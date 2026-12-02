@@ -162,7 +162,7 @@ let
       };
       resultPageLimit = {
         value = 100;
-        doc = "Count of issues core keeps from one tracker list or search page, and the cap on a tracker.count answer.";
+        doc = "Count of issues core keeps from one tracker list or search page, and the cap on a tracker.count answer. The Dispatchable tracker.listIssues read asks for a wider pool (1000) so priority orders it before core cuts it to this count.";
       };
       labeledMaxPages = {
         value = 1000;

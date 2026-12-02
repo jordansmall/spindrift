@@ -120,3 +120,17 @@ only has to map its labels. Six decisions define the model:
   inflow; this is intended, not a defect.
 - Selective-list dispatch is unchanged (operator order wins), and the
   single-issue workflow trigger is unaffected.
+
+## Amendment (issue #7819): priority orders the whole pool before the candidate window
+
+Discovery cut the Dispatchable list to `forge.ResultPageLimit` (100) candidates
+before the priority sort, so a backlog larger than 100 hid newer Normal and
+High issues behind the oldest Low ones. That is why #3465 looked implemented:
+the sort ran, but only over the window it was handed.
+
+Discovery now reads the whole Dispatchable pool, up to
+`forge.DispatchablePoolLimit` (1000), orders it by priority with oldest-first as
+the within-tier tiebreaker, and only then cuts it to the `ResultPageLimit`
+candidate window the per-issue `DepsOf` fan-out reads. Past the pool bound the
+order is inexact, and a warning says so. Every other list, and `CountReady`,
+keep `ResultPageLimit`.
