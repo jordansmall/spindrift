@@ -1,4 +1,5 @@
-# Merges the per-concern check modules into `checks` (everything, issue #454)
+# Merges the per-concern check modules (imported through their Check rows in
+# helpers/check-rows.nix) into `checks` (everything, issue #454)
 # and `checks-inbox` (the source-level subset, issue #581) so the Box gate can
 # build the scoped target without re-baking the OCI image. The shared arg
 # bundle is hoisted once so every module sees the same fixtures and pkgs.
@@ -65,114 +66,49 @@ let
       dotPath
       ;
   };
-  sourceChecks =
-    (import ./bats.nix common)
-    // (import ./shellcheck.nix common)
-    // (import ./bats-shard-partition.nix common)
-    // (import ./equivalence.nix common)
-    // (import ./harness-linux.nix common)
-    // (import ./baked-toolchain.nix common)
-    // (import ./builtins-compat.nix common)
-    // (import ./preambles.nix common)
-    // (import ./box-access-default.nix common)
-    // (import ./drivers.nix common)
-    // (import ./prompt-inject.nix common)
-    // (import ./fragment-pairs.nix common)
-    // (import ./gate-vocabulary.nix common)
-    // (import ./tdd-fragment-parity.nix common)
-    // (import ./commit-fragment-parity.nix common)
-    // (import ./check-hygiene-fragment-parity.nix common)
-    // (import ./mk-fragment-parity-rejects.nix common)
-    // (import ./mk-check-rows-rejects.nix common)
-    // (import ./nix-checks-lore-parity.nix common)
-    // (import ./scout-rationale-parity.nix common)
-    // (import ./scout-rationale-parity-rejects.nix common)
-    // (import ./code-review-fragment-parity.nix common)
-    // (import ./prompt-contract.nix common)
-    // (import ./prompt-contract-parity.nix common)
-    // (import ./research-verdicts.nix common)
-    // (import ./jira-status-mapping.nix common)
-    // (import ./awake-window.nix common)
-    // (import ./chore-catalog.nix common)
-    // (import ./issue-route.nix common)
-    // (import ./network-mode.nix common)
-    // (import ./nix-store-writable.nix common)
-    // (import ./image-compression.nix common)
-    // (import ./forge-cli-closure.nix common)
-    // (import ./forge-cli-closure-linux.nix common)
-    // (import ./row-knobs.nix common)
-    // (import ./consumer-stanzas.nix common)
-    // (import ./runner-names-guard.nix common)
-    // (import ./runners-unique-runtime.nix common)
-    // (import ./merge-guard-paths.nix common)
-    // (import ./prompts.nix common)
-    // (import ./schema-drift.nix common)
-    // (import ./quickstart-golden.nix common)
-    // (import ./dispatch-labels.nix common)
-    // (import ./gh-token-intervals.nix common)
-    // (import ./guard-runner-twin-parity.nix common)
-    // (import ./graphql-query-twin-parity.nix common)
-    // (import ./dashboard-js.nix common)
-    // (import ./opencode-guards.nix common)
-    // (import ./opencode-formatter-lsp-pin.nix common)
-    // (import ./opencode-session-schema.nix common)
-    // (import ./doctor-report-routing.nix common)
-    // (import ./agent-workflow-smoke.nix common)
-    // (import ./nix-cache-key.nix common)
-    // (import ./ci-scripts-from-base.nix common)
-    // (import ./changelog.nix common)
-    // (import ./versioning-prompt-template-carve-out.nix common)
-    // (import ./go.nix common)
-    // (import ./roster.nix common)
-    // (import ./dogfood-pi-roster.nix common)
-    // (import ./skills.nix common)
-    // (import ./driver-map.nix common)
-    // (import ./promptassembly.nix common)
-    // (import ./promptassembly-linux.nix common)
-    // (import ./prompt-assembly-golden-coverage.nix common)
-    // (import ./in-box-forge-cli-allowlist.nix common)
-    // (import ./fragment-paths.nix (
-      common
-      // {
-        inherit rootFlakeModule githubConnectorData forgejoConnectorData;
-      }
-    ))
-    // (import ./baked-skills.nix common)
-    // (import ./seccomp.nix common)
-    // (import ./adr-numbers.nix common)
-    // (import ./context-entry-shape.nix common)
-    // (import ./seam-fixtures.nix common)
-    // (import ./seam-fixtures-store-paths.nix common)
-    // (import ./seam-fixtures-store-paths-linux.nix common)
-    // (import ./event-stream-parity.nix common)
-    // (import ./shadow-clean-run-recipes.nix common)
-    // (import ./bare-bang-guard.nix common)
-    // (import ./backend-name-guard.nix common)
-    // (import ./eval-probe.nix common)
-    // (import ./core-entry.nix (
-      common
-      // {
-        inherit rootFlakeModule githubConnectorData forgejoConnectorData;
-      }
-    ))
-    // (import ./connectors.nix common)
-    // (import ./connector-backend-rows.nix common)
-    // (import ./connector-data.nix common)
-    // (import ./connector-registration.nix (
-      common // { inherit rootFlakeModule githubConnectorData forgejoConnectorData; }
-    ))
-    // (import ./connector-driver-rows.nix common)
-    // (import ./connector-driver-rows-linux.nix common)
-    // (import ./connector-escape-guard.nix common)
-    // (import ./connector-scaffold.nix common)
-    // (import ./connector-checks-parity.nix common)
-    // (import ./connector-checks-any-name.nix common)
-    // (import ./connector-checks-generic.nix common)
-    // (import ./wazero-pin-guard.nix common)
-    // (import ./go-vendor-errors.nix common)
-    // (import ./connector-ownership.nix common);
+  checkRows = import ./helpers/check-rows.nix;
+  rowsLib = import ./helpers/mk-check-rows.nix { inherit (pkgs) lib; } {
+    rows = checkRows;
+    files =
+      map (f: pkgs.lib.removeSuffix ".nix" f) (nixFilesIn ./.)
+      ++ map (f: "drivers/${pkgs.lib.removeSuffix ".nix" f}") driverFiles;
+  };
 
-  imageChecks = pkgs.lib.optionalAttrs pkgs.stdenv.isLinux (import ./image.nix common);
+  # Arguments a row's extraArgs may name beyond `common`.
+  extraArgPool = {
+    inherit
+      rootFlakeModule
+      githubConnectorData
+      forgejoConnectorData
+      checksAt
+      baselineChecks
+      ;
+    checkedByRow = rowsLib.checked;
+  };
+
+  # Every top-level check file, imported with `common` plus the extra arguments
+  # its row names. A nested key (with a `/`, e.g. `drivers/<name>`) is imported
+  # by its parent module, not here. The entry point itself (default) is not a
+  # module. Paths are built, not spelled out: a literal path would make this
+  # file a reader of that file for the coverage guards.
+  moduleChecks =
+    pkgs.lib.genAttrs
+      (pkgs.lib.filter (k: !(pkgs.lib.hasInfix "/" k) && k != "default") (builtins.attrNames checkRows))
+      (key: import (./. + "/${key}.nix") (common // rowsLib.extraArgsOf extraArgPool key));
+
+  # image stays out of sourceChecks (Linux-only, outside checks-inbox) and
+  # docs-edit-isolation out of `checks` (issue #7726); the lane lists stay
+  # hand-kept until #7782 moves them onto the rows.
+  sourceChecks = rowsLib.merge (
+    removeAttrs moduleChecks [
+      "image"
+      "docs-edit-isolation"
+    ]
+  );
+
+  imageChecks = pkgs.lib.optionalAttrs pkgs.stdenv.isLinux (
+    rowsLib.checked "image" moduleChecks.image
+  );
 
   # The checks whose closure realises an OCI image, by name: CI's image job
   # builds this group directly (issue #7724) instead of re-partitioning the
@@ -413,9 +349,7 @@ let
   # docs-independent unless a pinned file vanishes (its own assert names the fix).
   docsGuardExemptModules = [ "docs-edit-isolation" ];
 
-  docsCheckNames = pkgs.lib.concatMap (
-    m: builtins.attrNames (import (./. + "/${m}.nix") common)
-  ) docsCheckModules;
+  docsCheckNames = pkgs.lib.concatMap (m: builtins.attrNames moduleChecks.${m}) docsCheckModules;
 
   # Reads portableSourceChecks, not exposedSourceChecks: CI's docs lane builds
   # checks-docs on aarch64-linux (ci.yml), and its adr-numbers and changelog
@@ -1361,25 +1295,34 @@ let
 
   # Outside `checks` (issue #7726): it guards cache reuse, not PR correctness,
   # and evaluates the checkset twice. flake.nix exposes it under legacyPackages.
-  inherit (import ./docs-edit-isolation.nix (common // { inherit checksAt baselineChecks; }))
+  inherit (rowsLib.checked "docs-edit-isolation" moduleChecks.docs-edit-isolation)
     docs-edit-isolation
     ;
 
+  # The entry point's own guards, budgeted like any other check file.
+  defaultGuards = rowsLib.checked "default" {
+    inherit
+      checks-inbox-excludes-image-checks
+      linux-only-check-names-exist
+      system-independent-checks-on-one-system
+      system-independent-checks-read-no-platform
+      checks-docs-covers-docs-readers
+      ci-comment-readers-cover-checks
+      ci-connector-contract-covers-reads
+      ;
+  };
+
   # Bound here so the one-system guard can look at the set it is exposed in.
-  exposedChecks =
-    exposedSourceChecks
-    // imageChecks
+  # Only `checks` forces allChecksDisjoint: it spans image and default's guards,
+  # which checks-inbox must not evaluate.
+  exposedChecks = exposedSourceChecks // imageChecks // defaultGuards;
+  allChecksDisjoint = rowsLib.merge (
+    removeAttrs moduleChecks [ "docs-edit-isolation" ]
     // {
-      inherit
-        checks-inbox-excludes-image-checks
-        linux-only-check-names-exist
-        system-independent-checks-on-one-system
-        system-independent-checks-read-no-platform
-        checks-docs-covers-docs-readers
-        ci-comment-readers-cover-checks
-        ci-connector-contract-covers-reads
-        ;
-    };
+      image = imageChecks;
+      default = defaultGuards;
+    }
+  );
 in
 {
   # Issue #7726: docs-edit-isolation stays out of `checks`; it is built on
@@ -1388,6 +1331,7 @@ in
     assert pkgs.lib.assertMsg (
       !(exposedChecks ? docs-edit-isolation)
     ) "docs-edit-isolation must not be in `checks` (issue #7726); expose it under legacyPackages";
+    assert builtins.isAttrs allChecksDisjoint;
     exposedChecks;
 
   inherit checks-inbox checks-inbox-set docs-edit-isolation;
