@@ -3,11 +3,11 @@
 # lib/runners/index.nix derives the runtime enum and the runtime-to-family
 # lookup from them, so a runtime value is named in exactly one place.
 
-# Field meanings live on the Descriptor in
-# cmd/launcher/internal/runner/family.go; `goName` names the exported Go var
-# and its Kind constant (OCI, KindOCI). A new field is one rowFields entry
-# (lib/renderers.nix) plus the struct field, guarded by
-# TestDescriptorFieldsMatchNixRows; `nix run .#regen` renders families_gen.go.
+# Field meanings live in each rowFields entry's `doc` (lib/renderers.nix),
+# which renders the Descriptor struct into
+# cmd/launcher/internal/runner/families_gen.go; `goName` names the exported Go
+# var and its Kind constant (OCI, KindOCI). A new field is one rowFields entry;
+# `nix run .#regen` renders families_gen.go.
 # The Nix-only fields (nixOnlyFields): `runArtifacts` returns the row's
 # run-document keys for lib/preambles.nix; `imageAttrName` is the default
 # flake package name lib/mkHarness.nix exposes the artifact under.
