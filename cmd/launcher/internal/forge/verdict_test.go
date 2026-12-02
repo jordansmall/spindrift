@@ -1,6 +1,11 @@
 package forge_test
 
 import (
+	"encoding/json"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"spindrift.dev/launcher/internal/dispatchkind"
@@ -109,68 +114,67 @@ func TestResearchVerdictLabels_DefaultSet(t *testing.T) {
 	}
 }
 
-func TestParseResearchVerdicts_Empty(t *testing.T) {
-	vl, err := forge.ParseResearchVerdicts("")
+// TestParseResearchVerdicts_Corpus runs the case file shared with
+// nix/checks/research-verdicts.nix, so ParseResearchVerdicts and
+// lib/research-verdicts.nix's parse agree on every row. A row with default set
+// expects the compiled-in registry instead of spelling it out.
+func TestParseResearchVerdicts_Corpus(t *testing.T) {
+	data, err := os.ReadFile("testdata/research-verdict-cases.json")
 	if err != nil {
-		t.Fatalf("ParseResearchVerdicts(\"\"): %v", err)
+		t.Fatalf("read corpus: %v", err)
 	}
-	entries := vl.Entries()
-	if len(entries) != 3 {
-		t.Fatalf("Entries() len = %d, want 3", len(entries))
+	type entry struct {
+		Verdict     string `json:"verdict"`
+		Label       string `json:"label"`
+		Description string `json:"description"`
 	}
-	wantVerdicts := []forge.Verdict{forge.Recommend, forge.Reject, forge.Unclear}
-	wantLabels := []string{"agent-research-recommend", "agent-research-reject", "agent-research-unclear"}
-	for i, e := range entries {
-		if e.Verdict != wantVerdicts[i] {
-			t.Errorf("entries[%d].Verdict = %v, want %v", i, e.Verdict, wantVerdicts[i])
+	var rows []struct {
+		Name    string  `json:"name"`
+		Input   string  `json:"input"`
+		Default bool    `json:"default"`
+		Want    []entry `json:"want"`
+		Error   string  `json:"error"`
+	}
+	if err := json.Unmarshal(data, &rows); err != nil {
+		t.Fatalf("decode corpus: %v", err)
+	}
+	if len(rows) == 0 {
+		t.Fatal("corpus is empty")
+	}
+
+	toEntries := func(vl forge.VerdictLabels) []entry {
+		var out []entry
+		for _, e := range vl.Entries() {
+			out = append(out, entry{string(e.Verdict), e.Label, e.Description})
 		}
-		if e.Label != wantLabels[i] {
-			t.Errorf("entries[%d].Label = %q, want %q", i, e.Label, wantLabels[i])
-		}
+		return out
 	}
-}
-
-// A custom set replaces the defaults: their tokens stop parsing.
-func TestParseResearchVerdicts_Custom(t *testing.T) {
-	vl, err := forge.ParseResearchVerdicts(`[
-		{"verdict":"approve","label":"agent-research-approve","description":"looks good"},
-		{"verdict":"skip","label":"agent-research-skip","description":"not worth it"}
-	]`)
-	if err != nil {
-		t.Fatalf("ParseResearchVerdicts: %v", err)
-	}
-
-	got, ok := vl.Parse("approve")
-	if !ok || got != forge.Verdict("approve") {
-		t.Errorf("Parse(approve) = %v, %v, want approve, true", got, ok)
-	}
-	if label := vl.Label(forge.Verdict("approve")); label != "agent-research-approve" {
-		t.Errorf("Label(approve) = %q, want agent-research-approve", label)
-	}
-	if _, ok := vl.Parse("recommend"); ok {
-		t.Error("Parse(recommend) ok = true, want false (not part of custom set)")
-	}
-
-	wantOrder := []forge.Verdict{"approve", "skip"}
-	if got := vl.Verdicts(); len(got) != len(wantOrder) || got[0] != wantOrder[0] || got[1] != wantOrder[1] {
-		t.Errorf("Verdicts() = %v, want %v", got, wantOrder)
-	}
-}
-
-func TestParseResearchVerdicts_Invalid(t *testing.T) {
-	cases := map[string]string{
-		"not json":               `not json`,
-		"empty array":            `[]`,
-		"empty verdict":          `[{"verdict":"","label":"x"}]`,
-		"empty label":            `[{"verdict":"x","label":""}]`,
-		"duplicate token":        `[{"verdict":"x","label":"a"},{"verdict":"x","label":"b"}]`,
-		"whitespace in token":    `[{"verdict":"has space","label":"x"}]`,
-		"reserved blocked token": `[{"verdict":"blocked","label":"x"}]`,
-	}
-	for name, input := range cases {
-		t.Run(name, func(t *testing.T) {
-			if _, err := forge.ParseResearchVerdicts(input); err == nil {
-				t.Errorf("ParseResearchVerdicts(%q) err = nil, want error", input)
+	for _, c := range rows {
+		t.Run(c.Name, func(t *testing.T) {
+			vl, err := forge.ParseResearchVerdicts(c.Input)
+			if c.Error != "" {
+				if err == nil {
+					t.Fatalf("ParseResearchVerdicts(%q) err = nil, want an error containing %q", c.Input, c.Error)
+				}
+				if !strings.Contains(err.Error(), c.Error) {
+					t.Fatalf("ParseResearchVerdicts(%q) err = %q, want it to contain %q", c.Input, err.Error(), c.Error)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ParseResearchVerdicts(%q) err = %v, want nil", c.Input, err)
+			}
+			want := c.Want
+			if c.Default {
+				want = toEntries(forge.ResearchVerdictLabels())
+			}
+			if got := toEntries(vl); !reflect.DeepEqual(got, want) {
+				t.Fatalf("ParseResearchVerdicts(%q) = %+v, want %+v", c.Input, got, want)
+			}
+			if !c.Default && !slices.ContainsFunc(want, func(e entry) bool { return e.Verdict == "recommend" }) {
+				if _, ok := vl.Parse("recommend"); ok {
+					t.Fatal("Parse(recommend) ok = true, want false (not part of the custom set)")
+				}
 			}
 		})
 	}

@@ -4,6 +4,11 @@
 # contract into the prompt, so a custom set reaches it too. Pure builtins only
 # (no `pkgs.lib`) so a bare `nix eval` can unit-test this file.
 let
+  trimSpace = import ./trim-space.nix;
+
+  # Go's json.Unmarshal reads a JSON null as "", like a missing key.
+  orEmpty = v: if v == null then "" else v;
+
   # Matches the same six characters Go's strings.ContainsAny(r.Verdict,
   # " \t\n\r\v\f") checks, since POSIX [:space:] covers the same set.
   hasWhitespace = s: builtins.match ".*[[:space:]].*" s != null;
@@ -17,7 +22,11 @@ let
   # the first violated rule, because nix has no multi-error accumulation here.
   validate =
     verdicts:
-    if verdicts == [ ] then
+    # tryEval catches only throw/assert, not a type error, so every shape Go's
+    # json.Unmarshal rejects must throw here instead of reaching a builtin.
+    if !builtins.isList verdicts then
+      throw "parse RESEARCH_VERDICTS: want a JSON array of verdict objects"
+    else if verdicts == [ ] then
       throw "parse RESEARCH_VERDICTS: must contain at least one entry"
     else
       let
@@ -30,10 +39,18 @@ let
           seen: i:
           let
             raw = builtins.elemAt verdicts i;
-            verdict = raw.verdict or "";
-            label = raw.label or "";
+            fields = if builtins.isAttrs raw then raw else { };
+            verdict = orEmpty (fields.verdict or "");
+            label = orEmpty (fields.label or "");
+            description = orEmpty (fields.description or "");
           in
-          if verdict == "" then
+          if !(builtins.isAttrs raw) then
+            throw "parse RESEARCH_VERDICTS: entry ${toString i}: want an object"
+          else if
+            !(builtins.isString verdict && builtins.isString label && builtins.isString description)
+          then
+            throw "parse RESEARCH_VERDICTS: entry ${toString i}: verdict, label, and description must be strings"
+          else if verdict == "" then
             throw "parse RESEARCH_VERDICTS: entry ${toString i}: verdict must not be empty"
           else if label == "" then
             throw "parse RESEARCH_VERDICTS: entry ${toString i} (verdict \"${verdict}\"): label must not be empty"
@@ -46,7 +63,11 @@ let
           else
             seen ++ [ verdict ];
       in
-      builtins.seq (builtins.foldl' checkEntry [ ] indices) verdicts;
+      # Normalizes a null description to "" so renderPrompt never concatenates
+      # null.
+      builtins.seq (builtins.foldl' checkEntry [ ] indices) (
+        map (v: v // { description = orEmpty (v.description or ""); }) verdicts
+      );
 in
 rec {
   # The built-in set used when RESEARCH_VERDICTS is unset (ADR 0022), with
@@ -76,10 +97,16 @@ rec {
     }
   ];
 
-  # The empty string is the schema default and yields defaultVerdicts. Any
-  # other value is JSON, and a malformed one fails the build loudly, mirroring
+  # An empty or all-whitespace string is the schema default and yields
+  # defaultVerdicts, as in Go (which trims first). Any other value is JSON,
+  # trimmed the same way, and a malformed one fails the build loudly, mirroring
   # the launcher's startup validation.
-  parse = s: if s == "" then defaultVerdicts else validate (builtins.fromJSON s);
+  parse =
+    s:
+    let
+      trimmed = trimSpace s;
+    in
+    if trimmed == null then defaultVerdicts else validate (builtins.fromJSON trimmed);
 
   # Injection markers the checked-in templates carry in place of hand-typed
   # verdict content (issue #2525). Keying each rewrite to a marker rather than
