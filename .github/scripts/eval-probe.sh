@@ -6,8 +6,10 @@
 # (`homeSystem`) as JSON on stdout. The last three come from
 # nix/checks/default.nix (`checkSystemSplit`). `goLines` (per Go package
 # directory) and `batsLines` count test and code lines of the git work tree at
-# a local FLAKE_REF, null otherwise. Reported, never gated; an eval failure is
-# still a real failure and exits non-zero.
+# a local FLAKE_REF, null otherwise. `expiredSurfaces` lists the removed rows
+# whose expiry release is reached (lib/removed-surfaces.nix), null only when
+# the tree's evalProbe lacks the attribute. Reported, never gated; an eval
+# failure is still a real failure and exits non-zero.
 #
 # usage: eval-probe.sh [FLAKE_REF]    (default ".")
 set -euo pipefail
@@ -64,9 +66,16 @@ count_lines() {
          batsLines: ([$files[] | select(.path | test("\\.(bats|sh|bash)$"))]
            | sum(.path | test("\\.bats$|^tests/")))}'
 }
+# A baseline tree from before the attribute existed must not abort the probe;
+# `or null` covers only the missing attribute, so an eval error still aborts.
+expired=$(nix eval --json "$flake#legacyPackages.$system.evalProbe" \
+  --apply 'p: p.expiredSurfaces or null')
+
 line_counts=$(count_lines) || line_counts='{"goLines": null, "batsLines": null}'
 
 jq -n --argjson one "$one" --argjson two "$two" --argjson checks "$check_attrs" \
   --argjson si "$system_independent" --arg home "$home_system" --argjson lines "$line_counts" \
+  --argjson expired "$expired" \
   '{oneInstanceFunctionCalls: $one, twoInstancesFunctionCalls: $two, marginalFunctionCalls: ($two - $one),
-    checkAttrs: $checks, systemIndependentChecks: $si, homeSystem: $home} + $lines'
+    checkAttrs: $checks, systemIndependentChecks: $si, homeSystem: $home,
+    expiredSurfaces: $expired} + $lines'

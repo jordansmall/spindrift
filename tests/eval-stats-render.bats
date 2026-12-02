@@ -272,3 +272,19 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"| bats test:code | 1.50 | n/a | n/a |"* ]]
 }
+
+@test "the expired-surface line lists the probe's names, none when empty, n/a when the probe lacks it" {
+  jq '.expiredSurfaces = ["A", "B"]' "$FX/current.probe.json" >"$BATS_TEST_TMPDIR/exp.probe.json"
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$BATS_TEST_TMPDIR/exp.probe.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\nExpired removed/deprecated surfaces (2): `A`, `B`'* ]]
+
+  jq '.expiredSurfaces = []' "$FX/current.probe.json" >"$BATS_TEST_TMPDIR/none.probe.json"
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$BATS_TEST_TMPDIR/none.probe.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\nExpired removed/deprecated surfaces: none'* ]]
+
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\nExpired removed/deprecated surfaces: n/a'* ]]
+}

@@ -99,6 +99,15 @@ jq -nr \
       # probe without the line counts renders n/a.
       row("Go test:code"; testRatio(sumLines($cur_probe.goLines)); testRatio(sumLines($base_probe.goLines)); ratio),
       row("bats test:code"; testRatio($cur_probe.batsLines); testRatio($base_probe.batsLines); ratio),
+      # Report-only: removed rows whose expiry release is reached. The blank
+      # line keeps it out of the table above.
+      "",
+      (if ($cur_probe.expiredSurfaces | type) == "array" then
+         if ($cur_probe.expiredSurfaces | length) > 0 then
+           "Expired removed/deprecated surfaces (\($cur_probe.expiredSurfaces | length)): "
+           + ($cur_probe.expiredSurfaces | map("`\(.)`") | join(", "))
+         else "Expired removed/deprecated surfaces: none" end
+       else "Expired removed/deprecated surfaces: n/a" end),
       # Per package, folded away: the list runs to hundreds of rows. The blank
       # lines let GitHub render Markdown inside <details>.
       if ($cur_probe.goLines | type) == "object" and ($cur_probe.goLines | length) > 0 then
