@@ -16,7 +16,6 @@ package forge
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -156,12 +155,6 @@ func handlers(r Reader) ([]string, map[string]method) {
 	}
 	return []string{capForge}, m
 }
-
-// errorLineRE mirrors the launcher's forge.errorLineRE: the SDK is its own
-// module and cannot import it, and the two must pick the same lines; the
-// shared PRForge contract (forgetest.testFailureDetailOnFailingCheck) pins
-// that on both.
-var errorLineRE = regexp.MustCompile(`\bFAIL\b|\bpanic:|(?i:\berror:)`)
 
 // tailBytes returns s's last n bytes, starting on a rune boundary; n <= 0
 // means no cut. Core asks for a tail so a long log cannot outgrow the call's
