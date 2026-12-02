@@ -1,32 +1,32 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-func TestStartPiModelsToken_RefreshesFileForLaterBoxes(t *testing.T) {
+func TestStartPiModelsToken_RefreshesFile(t *testing.T) {
 	var calls atomic.Int32
-	orig, origCmds := secretCmdRunner, secretKnobCmds
-	t.Cleanup(func() { secretCmdRunner, secretKnobCmds = orig, origCmds })
+	orig := secretCmdRunner
+	t.Cleanup(func() { secretCmdRunner = orig })
 	secretCmdRunner = func(cmd string) (string, error) {
 		if cmd != "mint-token" {
 			t.Errorf("runner got %q, want mint-token", cmd)
 		}
-		return "token-" + string(rune('0'+calls.Add(1))), nil
+		return "token-" + strconv.Itoa(int(calls.Add(1))), nil
 	}
-	secretKnobCmds = map[string]string{"PI_MODELS_TOKEN": "mint-token"}
-	t.Setenv("PI_MODELS_TOKEN", "initial")
 
-	dir, release, err := startPiModelsToken(t.TempDir(), 10*time.Millisecond, t.Logf)
+	dir, release, err := startPiModelsToken(t.TempDir(), "initial", "mint-token", 10*time.Millisecond, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, "pi-models-token")
+	file := filepath.Join(dir, piModelsTokenFile)
 	got, err := os.ReadFile(file)
 	if err != nil || string(got) != "initial" {
 		t.Fatalf("initial file = %q, %v; want %q (no second _CMD run)", got, err, "initial")
@@ -49,9 +49,8 @@ func TestStartPiModelsToken_RefreshesFileForLaterBoxes(t *testing.T) {
 }
 
 func TestStartPiModelsToken_UnsetCreatesNothing(t *testing.T) {
-	t.Setenv("PI_MODELS_TOKEN", "")
 	pwd := t.TempDir()
-	dir, release, err := startPiModelsToken(pwd, time.Hour, t.Logf)
+	dir, release, err := startPiModelsToken(pwd, "", "", time.Hour, io.Discard)
 	if err != nil || dir != "" {
 		t.Fatalf("dir=%q err=%v, want empty", dir, err)
 	}

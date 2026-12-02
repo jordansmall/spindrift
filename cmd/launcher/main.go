@@ -105,6 +105,10 @@ type config struct {
 	// when the Driver declares no session-state dir.
 	driverSessionCacheDir string
 
+	// credentialDir is the host dir mounted at /credentials. Only bootstrap
+	// sets it, on its own copy of the config (see startPiModelsToken).
+	credentialDir string
+
 	// registryProxyRoutes is the resolved registry-proxy route table (ADR 0045,
 	// issue #3139). inputdoc.Knobs's RegistryProxyRoutesFile carries only a TOML
 	// path, never a credential value; bootstrap resolves it exactly once via
@@ -661,6 +665,7 @@ func runnerConfig(c config) runner.Config {
 			PromptDir:             c.SpindriftPromptDir,
 			SkillsDir:             c.SpindriftSkillsDir,
 			DriverSessionCacheDir: c.driverSessionCacheDir,
+			CredentialDir:         c.credentialDir,
 		},
 	}
 }
