@@ -1103,13 +1103,6 @@ var clauseContracts = []clauseContract{
 		reason:   "a fix pass must say the summary came from the launcher's PR-check capture (issues #2354, #6893).",
 	},
 
-	// local/research-verdict-relay.md
-	{
-		fragment: "fragments/local/research-verdict-relay.md",
-		pattern:  regexp.MustCompile(`SPINDRIFT_COMMENT \$\{RUN_NONCE\} <base64-encoded verdict comment body`),
-		reason:   "a local tracker has no in-box client, so the research box relays its verdict as one SPINDRIFT_COMMENT line carrying the run nonce and a base64 payload (issue #2708).",
-	},
-
 	// check-hygiene-default.md
 	{
 		fragment: "check-hygiene-default.md",
@@ -1153,7 +1146,7 @@ var clauseContracts = []clauseContract{
 	},
 
 	{
-		fragment: "filer-file-relay.md",
+		fragment: "issue-intent-marker-line.md",
 		pattern:  regexp.MustCompile(`SPINDRIFT_ISSUE_INTENT [^\s$]+ <base64-payload>`),
 		reason:   "the log-carrier filer prints one SPINDRIFT_ISSUE_INTENT line per issue, and the substituted run nonce is the field the host matches it by (issue #3726).",
 	},
@@ -2021,7 +2014,7 @@ var clauseContracts = []clauseContract{
 
 	// research verdict: relayed to the launcher
 	{
-		fragment: "research-verdict-relay.md",
+		fragment: "comment-marker-line.md",
 		pattern:  regexp.MustCompile(`SPINDRIFT_COMMENT \S+ <base64-encoded verdict comment body`),
 		reason:   "the log carrier relays the verdict as one nonce-guarded base64 line the launcher finds by this run's nonce.",
 	},
@@ -2030,11 +2023,6 @@ var clauseContracts = []clauseContract{
 		pattern:  regexp.MustCompile(`SPINDRIFT_COMMENT_(BEGIN|END)`),
 		absent:   true,
 		reason:   "the verdict is one nonce-guarded base64 line; a BEGIN/END block form is not the grammar the launcher reads.",
-	},
-	{
-		fragment: "fragments/local/research-verdict-relay.md",
-		pattern:  regexp.MustCompile(`SPINDRIFT_COMMENT \S+ <base64-encoded verdict comment body`),
-		reason:   "the log carrier relays the verdict as one nonce-guarded base64 line the launcher finds by this run's nonce.",
 	},
 	{
 		fragment: "fragments/local/research-verdict-relay.md",
@@ -2290,7 +2278,7 @@ var clauseContracts = []clauseContract{
 		reason:   "a relayed Filer returns no issue URLs.",
 	},
 	{
-		fragment: "filer-file-relay.md",
+		fragment: "issue-intent-marker-line.md",
 		pattern:  regexp.MustCompile(`SPINDRIFT_ISSUE_INTENT \S+ <base64-payload>`),
 		reason:   "a relayed Filer prints one nonce-guarded base64 line per issue, which the launcher files host-side.",
 	},

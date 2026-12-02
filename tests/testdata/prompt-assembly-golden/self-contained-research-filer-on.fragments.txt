@@ -1,7 +1,9 @@
 caveman-default-research.md
+comment-marker-line.md
 filer-dedup-unwritable.md
 filer-file-relay.md
 filer-label-relay-research.md
+issue-intent-marker-line.md
 markdown-site-key.md
 research-file-issues-relay.md
 research-issue-read-unreadable.md

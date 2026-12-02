@@ -1,0 +1,1 @@
+SPINDRIFT_ISSUE_INTENT ${RUN_NONCE} <base64-payload>

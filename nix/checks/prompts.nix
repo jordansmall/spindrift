@@ -1562,7 +1562,7 @@ in
         done
         grep -q 'note=' ${../../templates/default/prompts/fragments/issue-blocked-comment-relay.md}
         for f in research-verdict-relay.md local/research-verdict-relay.md; do
-          grep -q 'SPINDRIFT_COMMENT ''${RUN_NONCE}' ${../../templates/default/prompts/fragments}/"$f"
+          grep -q 'COMMENT_MARKER_LINE' ${../../templates/default/prompts/fragments}/"$f"
           ! grep -q 'SPINDRIFT_COMMENT_BEGIN' ${../../templates/default/prompts/fragments}/"$f" || {
             echo "$f invokes the SPINDRIFT_COMMENT_BEGIN grammar; read-only verdict fragments use the nonce-guarded SPINDRIFT_COMMENT line (issue #1917)" >&2
             exit 1
@@ -1586,7 +1586,7 @@ in
           }
         done
         grep -q 'note=' ${../../templates/default/prompts/fragments/issue-blocked-comment-relay.md}
-        grep -q 'SPINDRIFT_COMMENT ''${RUN_NONCE}' ${../../templates/default/prompts/fragments/research-verdict-relay.md}
+        grep -q 'COMMENT_MARKER_LINE' ${../../templates/default/prompts/fragments/research-verdict-relay.md}
         ! grep -q 'SPINDRIFT_COMMENT_BEGIN' ${../../templates/default/prompts/fragments/research-verdict-relay.md} || {
           echo "research-verdict-relay.md invokes the SPINDRIFT_COMMENT_BEGIN grammar (issue #1963)" >&2
           exit 1
@@ -1732,7 +1732,7 @@ in
             exit 1
           }
         done
-        grep -q 'SPINDRIFT_ISSUE_INTENT ''${RUN_NONCE}' ${../../templates/default/prompts/fragments/filer-file-relay.md}
+        grep -q 'ISSUE_INTENT_MARKER_LINE' ${../../templates/default/prompts/fragments/filer-file-relay.md}
         touch $out
       '';
 

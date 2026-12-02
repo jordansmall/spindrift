@@ -54,7 +54,7 @@ let
     "auto-lint.md" =
       "skill_gate_selection_test.go TestAssembleAutoFormatAndLintGates; clause_contract_integration_test.go TestClauseContracts (fragments/auto-lint.md entries)";
     "local/research-verdict-relay.md" =
-      "skill_gate_selection_test.go TestAssembleResearchVerdictRelaySelection; orchestrator TestMarkerFragmentParity";
+      "skill_gate_selection_test.go TestAssembleResearchVerdictRelaySelection";
   };
 
   goldenCoverage =

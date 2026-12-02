@@ -5,6 +5,7 @@ caveman-default.md
 filer-dedup-unwritable.md
 filer-file-relay.md
 filer-label-relay-butler.md
+issue-intent-marker-line.md
 markdown-site-key.md
 scout-issue-read-unreadable.md
 skill-preamble.md

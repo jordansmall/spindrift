@@ -61,6 +61,13 @@ let
   researchVerdicts = import ../lib/research-verdicts.nix;
   researchVerdictLabelsGoFile = renderers.renderResearchVerdictLabelsGo researchVerdicts.defaultVerdicts;
   markerChannelsGoFile = renderers.renderMarkerChannelsGo promptContract.markerChannels;
+  markerChannel = id: lib.findFirst (r: r.id == id) null promptContract.markerChannels;
+  # The comment fragment's payload placeholder is prose with a real newline,
+  # kept byte-for-byte from the shipped prompt.
+  commentMarkerLine = renderers.renderMarkerLine (markerChannel "comment") ''
+    <base64-encoded verdict comment body,
+    structured per below>'';
+  issueIntentMarkerLine = renderers.renderMarkerLine (markerChannel "issue-intent") "<base64-payload>";
   backendRegistry = import ../lib/backends/default.nix;
   backendRegistryFile = renderers.renderBackendRegistryGo backendRegistry;
   dashboardBackendNamesFile = renderers.renderDashboardBackendNamesGo backendRegistry;
@@ -149,6 +156,10 @@ let
     }
     (goFile "cmd/launcher/internal/promptassembly/boxenv_gen.go" promptAssemblyBoxEnvFile)
     (whole "cmd/launcher/internal/promptassembly/testdata/axis-signals.json" axisSignalsJson)
+    (whole "templates/default/prompts/fragments/comment-marker-line.md" (commentMarkerLine + "\n"))
+    (whole "templates/default/prompts/fragments/issue-intent-marker-line.md" (
+      issueIntentMarkerLine + "\n"
+    ))
   ]
   ++ map (target: goFile target.path (renderers.renderRowKnobsGo target)) rowKnobReaders.generated
   ++ map (path: {
