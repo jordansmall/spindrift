@@ -453,6 +453,8 @@ and in the in-box `box` program; the only bash left is the generated shim that
   `connectors/jira/testdata/wikimarkup/` —
   the update-mode counterpart to the `launcher-go-seam-test` check). Add a
   check when you add a guarantee, and write its row.
+  Growing the tracked `testdata/` past its budget fails `testdata-budget` until
+  the number in `nix/checks/testdata-budget.nix` is raised.
 - **`templates/default/`** — the consumer starter (`nix flake init -t`).
   spindrift dogfoods this very template, so changes here are load-bearing.
 - **`templates/core-connector/`** — the core-only starter
