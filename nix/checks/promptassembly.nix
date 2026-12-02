@@ -3,12 +3,7 @@
 # module, so adding a fragment on an existing gate stays nix-only. `gate`
 # names are exempt because gates.go is the gate computation, and
 # `extraSubstVars` too, since SKILLS_FOUND is also a gate.
-{
-  pkgs,
-  fixtures,
-  config,
-  ...
-}:
+{ pkgs, ... }:
 let
   inherit (pkgs.lib) unique concatMapStringsSep;
   renderers = import ../../lib/renderers.nix;
@@ -18,9 +13,6 @@ let
   # seam-fixtures.
   # lib/fragments.nix is a bare list of attrsets and needs no pkgs.lib to evaluate.
   registry = import ../../lib/fragments.nix;
-  # Shared with nix/checks/schema-drift.nix's regen-app-wiring so the two
-  # app-wiring guards cannot fork hand-copied variants (issue #3192).
-  mkAppWiringCheck = import ../../lib/app-wiring-check.nix { inherit pkgs; };
 
   # A deprecated var and its replacement are both live, but removed_vars.go
   # must name them to warn; that table is pinned to
@@ -116,21 +108,4 @@ in
     fixturePath = "cmd/launcher/internal/promptassembly/testdata/axis-signals.json";
     remedy = "run nix run .#regen";
   };
-
-  # Wiring guard (issue #2951): flake.nix's apps.regen-goldens must resolve to
-  # the same derivation this check builds from nix/regen-goldens.nix, not a
-  # lookalike a fixtures refactor swapped in. The build script references
-  # regenGoldensApp's own output path so the app really gets built, including
-  # writeShellApplication's shellcheck pass.
-  regen-goldens-app-wiring =
-    let
-      regenGoldensApp = import ../regen-goldens.nix { inherit pkgs fixtures; };
-    in
-    mkAppWiringCheck {
-      name = "regen-goldens";
-      apps = config.apps;
-      package = regenGoldensApp;
-      exposedReason = "flake.nix must expose apps.regen-goldens at the top level (issue #2951) so `nix run .#regen-goldens` actually resolves";
-      sameEnvReason = "flake.nix's top-level apps.regen-goldens must be built from nix/regen-goldens.nix with the SAME pkgs/fixtures this check uses (issue #2951) -- otherwise `nix run .#regen-goldens` silently regenerates goldens against a foreign env";
-    };
 }

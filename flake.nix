@@ -360,7 +360,7 @@
               };
             }
             # regen-goldens runs the prompt-assembly golden test in update mode
-            # (issue #2951); nix/checks/promptassembly.nix pins it to the
+            # (issue #2951); nix/checks/promptassembly-linux.nix pins it to the
             # derivation built here. Its fixtures.seamFixtures come off
             # batsHarness, which builds only on Linux, hence the isLinux guard.
             // pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {

@@ -1133,7 +1133,8 @@ in
   # pulled in through extraClosures or a transitive dependency is caught too.
   # Env is built from fixed constants and knobs, never agentEnv or a backend
   # selection; the backend axis is covered by forge-cli-closure.nix's agentEnv
-  # assert and agentFiles closure scan, not per-backend images (issue #7730).
+  # assert and forge-cli-closure-linux.nix's agentFiles closure scan, not
+  # per-backend images (issue #7730).
   box-has-no-forge-cli-or-token =
     let
       inherit (import ./helpers/forge-clis.nix pkgs.lib)

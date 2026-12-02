@@ -2,7 +2,7 @@
 # lib/image.nix renders the claude settings.json hooks from it,
 # lib/agent-hooks.nix bakes the ~/.claude/hooks files, and `nix run .#regen`
 # renders the opencode plugin's and pi bridge's hook lists (and the
-# docs/reference.md copy); nix/checks/bats.nix's shellcheck lints `scripts`.
+# docs/reference.md copy); nix/checks/shellcheck.nix lints `scripts`.
 #
 # Row order is load-bearing: it is the claude settings.json order within an
 # event and the opencode plugin's and pi bridge's run order, where each hook
