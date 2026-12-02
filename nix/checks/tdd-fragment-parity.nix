@@ -1,6 +1,6 @@
 # Drift parity between templates/default/prompts/fragments/tdd-unbaked.md and the
-# upstream `/tdd` skill (issue #3219). nix/checks/mk-fragment-parity.nix carries
-# the full rationale; this file repeats only what differs.
+# upstream `/tdd` skill (issue #3219). nix/checks/helpers/mk-fragment-parity.nix
+# carries the full rationale; this file repeats only what differs.
 { mkFragmentParity, ... }:
 let
   fallbackText = builtins.readFile ../../templates/default/prompts/fragments/tdd-unbaked.md;

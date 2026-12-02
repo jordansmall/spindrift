@@ -9,7 +9,7 @@ let
     filterAttrs
     mapAttrsToList
     ;
-  inherit (import ./forge-clis.nix pkgs.lib)
+  inherit (import ./helpers/forge-clis.nix pkgs.lib)
     forgeCLIs
     forgeCLIPackageRe
     forgeTokenRe

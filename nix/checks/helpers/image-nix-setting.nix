@@ -5,14 +5,14 @@
 # nixConfigFile bakes; a second one would win or lose by position alone.
 key:
 let
-  imageNixText = builtins.readFile ../../lib/image.nix;
+  imageNixText = builtins.readFile ../../../lib/image.nix;
   imageNixLines = builtins.filter builtins.isString (builtins.split "\n" imageNixText);
   pattern = "[[:space:]]*${key} = ([0-9]+)[[:space:]]*";
   lineMatches = builtins.filter (l: builtins.match pattern l != null) imageNixLines;
 in
 if lineMatches == [ ] then
-  throw "nix/checks/image-nix-setting.nix: no \"${key} = N\" line found anywhere in lib/image.nix -- has nixConfigFile been renamed or restructured?"
+  throw "nix/checks/helpers/image-nix-setting.nix: no \"${key} = N\" line found anywhere in lib/image.nix -- has nixConfigFile been renamed or restructured?"
 else if builtins.length lineMatches > 1 then
-  throw "nix/checks/image-nix-setting.nix: found ${toString (builtins.length lineMatches)} \"${key} = N\" lines in lib/image.nix -- cannot tell which one nixConfigFile bakes."
+  throw "nix/checks/helpers/image-nix-setting.nix: found ${toString (builtins.length lineMatches)} \"${key} = N\" lines in lib/image.nix -- cannot tell which one nixConfigFile bakes."
 else
   builtins.head (builtins.match pattern (builtins.head lineMatches))

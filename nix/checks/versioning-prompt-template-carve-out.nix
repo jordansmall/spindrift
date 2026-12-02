@@ -19,9 +19,9 @@
       heading = "### ${phrase}";
       versioningDoc = builtins.readFile ../../VERSIONING.md;
       # The cited phrase can straddle a hard wrap, so collapse whitespace.
-      # Same as nix/checks/mk-fragment-parity.nix's `normalize` minus its
-      # `toLower`:
-      # the phrase is a heading, so case is part of what the check pins.
+      # Same as nix/checks/helpers/mk-fragment-parity.nix's `normalize` minus
+      # its `toLower`: the phrase is a heading, so case is part of what the
+      # check pins.
       normalize =
         text:
         let

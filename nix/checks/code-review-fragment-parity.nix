@@ -1,6 +1,6 @@
 # Drift parity between the code-review fallback fragment and the upstream
 # `/code-review` skill (issue #3222, same pattern as #3219). See
-# nix/checks/mk-fragment-parity.nix for the full rationale; this file
+# nix/checks/helpers/mk-fragment-parity.nix for the full rationale; this file
 # repeats only what differs.
 { pkgs, mkFragmentParity, ... }:
 let

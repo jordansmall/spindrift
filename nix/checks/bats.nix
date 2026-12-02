@@ -213,12 +213,5 @@ in
           ${../../tests/helper.bash}
         touch $out
       '';
-
-  # Eval-time guard derivation from bats-shards.nix, merged into sourceChecks
-  # (nix/checks/default.nix) so every `nix build .#checks`/`.#checks-inbox`
-  # forces it and with it the `assert` that is its real content. The
-  # `touch $out` body builds nothing. Left as a let-binding it would only be
-  # reachable by hand-importing the module.
-  "bats-shard-partition-covers-all-suites" = batsShards."bats-shard-partition-covers-all-suites";
 }
 // batsShardChecks

@@ -30,7 +30,7 @@ let
     let
       pkgs = nixpkgs.legacyPackages.${system};
       fs = pkgs.lib.fileset;
-      goCheckEnv = import ../nix/checks/go-check-env.nix;
+      goCheckEnv = import ../nix/checks/helpers/go-check-env.nix;
       isBackend = connector ? routes;
       drivers = import ./drivers/default.nix { inherit (pkgs) lib; };
       coreDriver = pkgs.lib.hasAttr name drivers.entries;

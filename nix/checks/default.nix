@@ -22,13 +22,13 @@ let
   # bats.nix generates its bats-shard-N checks from this same module
   # (issue #2648). Importing it once keeps the directory scan to a single run
   # and lets the name lists below derive from it instead of hand-duplicating.
-  batsShards = import ./bats-shards.nix { inherit pkgs; };
+  batsShards = import ./helpers/bats-shards.nix { inherit pkgs; };
   batsShardNames = batsShards.shardNames;
 
   # Shared machinery behind the fragment-parity checks (issue #3240), imported
   # once so commit/tdd/code-review-fragment-parity.nix each pick it up from
   # `common` instead of re-deriving it.
-  mkFragmentParity = import ./mk-fragment-parity.nix { inherit pkgs fixtures; };
+  mkFragmentParity = import ./helpers/mk-fragment-parity.nix { inherit pkgs fixtures; };
 
   # Every check module that reconstructs a launcher tree (go.nix,
   # baked-skills.nix) shares this one vendor tree instead of deriving its own
@@ -42,10 +42,10 @@ let
       vendorHash = buildConstants.launcherVendorHash;
     }).goModules;
 
-  goCheckEnv = import ./go-check-env.nix;
+  goCheckEnv = import ./helpers/go-check-env.nix;
 
-  imageNixCores = import ./image-nix-setting.nix "cores";
-  imageNixMaxJobs = import ./image-nix-setting.nix "max-jobs";
+  imageNixCores = import ./helpers/image-nix-setting.nix "cores";
+  imageNixMaxJobs = import ./helpers/image-nix-setting.nix "max-jobs";
 
   common = {
     inherit
@@ -67,6 +67,7 @@ let
   };
   sourceChecks =
     (import ./bats.nix common)
+    // (import ./bats-shard-partition.nix common)
     // (import ./equivalence.nix common)
     // (import ./builtins-compat.nix common)
     // (import ./preambles.nix common)
@@ -419,20 +420,25 @@ let
   # Built, not spelled out: a literal path would make this file a reader.
   driversPath = ./. + "/drivers";
   driverFiles = nixFilesIn driversPath;
+  helpersPath = ./. + "/helpers";
+  helperFiles = nixFilesIn helpersPath;
 
   checksRel = "nix/checks";
   driversRel = "${checksRel}/drivers";
 
-  # A driver check file is attributed to owner `drivers`: it enters the build
-  # only through drivers.nix (it needs that module's entry/driverRegistry
-  # args), so it cannot be named in docsCheckModules itself.
-  driverModule = name: text: {
-    owner = "drivers";
+  # A file in a nix/checks subdirectory is attributed to the owner named for
+  # that directory, never to a module of its own: a driver check file enters the
+  # build only through drivers.nix (it needs that module's entry/driverRegistry
+  # args), and a helper defines no checks, so neither can be named in
+  # docsCheckModules itself.
+  subdirModule = owner: name: text: {
+    inherit owner text;
     args = [ ];
-    key = "drivers/${name}";
-    dir = driversRel;
-    inherit text;
+    key = "${owner}/${name}";
+    dir = "${checksRel}/${owner}";
   };
+  driverModule = subdirModule "drivers";
+  helperModule = subdirModule "helpers";
 
   # Every nix/checks module the coverage guards scan.
   scannedModules =
@@ -446,16 +452,23 @@ let
         }) (nixFilesIn ./.)
         ++ map (
           f: driverModule (pkgs.lib.removeSuffix ".nix" f) (builtins.readFile (driversPath + "/${f}"))
-        ) driverFiles;
+        ) driverFiles
+        ++ map (
+          f: helperModule (pkgs.lib.removeSuffix ".nix" f) (builtins.readFile (helpersPath + "/${f}"))
+        ) helperFiles;
+      perDir = owner: files: {
+        inherit owner files;
+        n = builtins.length (
+          pkgs.lib.filter (m: m.owner == owner && m.dir == "${checksRel}/${owner}") mods
+        );
+      };
     in
     # The controls below feed hand-made records past scannedModules, so this is
-    # the only thing that notices the driver enumeration being dropped.
-    assert pkgs.lib.assertMsg (
-      driverFiles != [ ]
-      &&
-        builtins.length (pkgs.lib.filter (m: m.owner == "drivers" && m.dir == driversRel) mods)
-        == builtins.length driverFiles
-    ) "scannedModules must hold one `drivers` record per file in nix/checks/drivers";
+    # the only thing that notices a subdirectory enumeration being dropped.
+    assert pkgs.lib.assertMsg (pkgs.lib.all (d: d.files != [ ] && d.n == builtins.length d.files) [
+      (perDir "drivers" driverFiles)
+      (perDir "helpers" helperFiles)
+    ]) "scannedModules must hold one record per file in nix/checks/drivers and nix/checks/helpers";
     mods;
 
   # Text scan for system-independent stamps: a literal
@@ -472,6 +485,7 @@ let
   # on every system: only stamps that provably read no per-system input qualify.
   systemFreeArgs = [
     "pkgs"
+    "batsShards"
     "goCheckEnv"
     "imageNixCores"
     "imageNixMaxJobs"
@@ -622,6 +636,9 @@ let
     assert assertMsg (
       docsReadersMissing [ ] [ (driverModule "x" "${dotDotPath 2}docs/x.md") ] == [ ]
     ) "depth control: a two-level docs read from nix/checks/drivers/ is nix/docs, not the repo's";
+    assert assertMsg (
+      docsReadersMissing [ ] [ (helperModule "x" "${dotDotPath 3}docs/x.md") ] == [ "helpers" ]
+    ) "negative control: a docs read from nix/checks/helpers/ must flag owner `helpers`";
     pkgs.runCommand "checks-docs-covers-docs-readers" { } "touch $out";
 
   # Coverage guard (issue #5158): a comment-only .go/.nix edit takes the docs
@@ -755,6 +772,10 @@ let
     ) "depth control: a ./ read from nix/checks/drivers/ must resolve against that directory";
     assert assertMsg (show (driverFindings "${dotDotPath 3}lib").unreviewedTrees == "drivers/x:lib")
       "negative control: an unlisted source tree named from nix/checks/drivers/ must be flagged under `drivers/<name>`";
+    assert assertMsg (
+      show (commentReadersFindings [ ] [ (helperModule "x" (dotPath "x.go")) ]).uncovered
+      == "helpers/x:nix/checks/helpers/x.go"
+    ) "depth control: a ./ read from nix/checks/helpers/ must resolve against that directory";
     pkgs.runCommand "ci-comment-readers-cover-checks" { } "touch $out";
 
   # Coverage guard (issue #7010): every file that makes up the Connector

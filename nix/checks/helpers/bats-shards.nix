@@ -1,15 +1,15 @@
 # Shard partition for the `tests/*.bats` suite (issue #2648, slices 1 and 4).
 # Needs only `pkgs.lib`, not the `common` bundle the other nix/checks/*.nix
 # modules take. Returns the shard assignment bats.nix wires into the per-shard
-# `bats-shard-N` derivations, plus an eval-only coverage check default.nix
-# merges into `sourceChecks`.
+# `bats-shard-N` derivations, plus the inputs of the coverage guard in
+# bats-shard-partition.nix.
 { pkgs, ... }:
 let
   inherit (pkgs) lib;
 
   # Read the directory rather than hand-listing filenames, so a newly added
   # suite is picked up without editing this module.
-  testsDir = ../../tests;
+  testsDir = ../../../tests;
   testsDirEntries = builtins.readDir testsDir;
   batsFiles = lib.filterAttrs (
     name: type: type == "regular" && lib.hasSuffix ".bats" name
@@ -96,21 +96,13 @@ let
   shardFiles = shardIdx: builtins.sort (a: b: a < b) (builtins.elemAt finalShards shardIdx).files;
 in
 {
+  # allFiles, shardCount and shardIndices feed the partition-coverage guard
+  # in bats-shard-partition.nix.
   inherit
-    shardNames
+    allFiles
+    shardCount
     shardFiles
+    shardIndices
+    shardNames
     ;
-
-  # Concatenating rather than de-duplicating the shard lists means a double
-  # assignment changes the length and fails the equality, not just the "every
-  # file present" half. The assert sits in this attribute's own `let ... in
-  # assert` so only forcing this derivation forces it; a module-top-level
-  # assert would fail every consumer, including default.nix's `.shardNames`.
-  "bats-shard-partition-covers-all-suites" =
-    let
-      unionSorted = builtins.sort (a: b: a < b) (lib.concatMap shardFiles shardIndices);
-    in
-    assert lib.assertMsg (unionSorted == allFiles)
-      "bats shard partition does not cover tests/*.bats exactly: union of shardFiles across all ${toString shardCount} shards (${toString (builtins.length unionSorted)} entries) != tests/*.bats (${toString (builtins.length allFiles)} entries)";
-    pkgs.runCommand "bats-shard-partition-covers-all-suites" { } "touch $out";
 }

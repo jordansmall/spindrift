@@ -138,7 +138,7 @@ pkgs.writeShellApplication {
     rm -rf "$scratch/src/$jira_goldens"
     ln -s "$root/$jira_goldens" "$scratch/src/$jira_goldens"
 
-    ${import ./checks/go-check-env.nix}
+    ${import ./checks/helpers/go-check-env.nix}
     export SPINDRIFT_SEAM_FIXTURES_DIR=${fixtures.seamFixtures}
     export UPDATE_GOLDENS=1
 
