@@ -195,7 +195,7 @@
   default = {
     guards = "The checkset's own lane, coverage, and system-independence guards hold, so no check silently drops out of CI.";
     dependsOn = "CI";
-    attrs = 7;
+    attrs = 5;
   };
   dispatch-labels = {
     guards = "The label literals hand-maintained in the agent workflows agree with the label registry in both directions.";

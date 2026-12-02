@@ -22,7 +22,7 @@ let
 
   # bats.nix generates its bats-shard-N checks from this same module
   # (issue #2648). Importing it once keeps the directory scan to a single run
-  # and lets the name lists below derive from it instead of hand-duplicating.
+  # and lets the name sets below derive from it instead of hand-duplicating.
   batsShards = import ./helpers/bats-shards.nix { inherit pkgs; };
   batsShardNames = batsShards.shardNames;
 
@@ -96,9 +96,17 @@ let
       (pkgs.lib.filter (k: !(pkgs.lib.hasInfix "/" k) && k != "default") (builtins.attrNames checkRows))
       (key: import (./. + "/${key}.nix") (common // rowsLib.extraArgsOf extraArgPool key));
 
+  # The check names of every row carrying `field`: a lane is a fact about a
+  # row, so the names derive from the table.
+  namesOfRowsWith =
+    field: pkgs.lib.concatMap (k: builtins.attrNames moduleChecks.${k}) (rowsLib.keysWith field);
+  imageOnlyNames = namesOfRowsWith "imageOnly";
+  linuxOnlyNames = namesOfRowsWith "linuxOnly";
+  linuxOnlyModules = rowsLib.keysWith "linuxOnly";
+  docsLaneModules = rowsLib.keysWith "docsLane";
+
   # image stays out of sourceChecks (Linux-only, outside checks-inbox) and
-  # docs-edit-isolation out of `checks` (issue #7726); the lane lists stay
-  # hand-kept until #7782 moves them onto the rows.
+  # docs-edit-isolation out of `checks` (issue #7726).
   sourceChecks = rowsLib.merge (
     removeAttrs moduleChecks [
       "image"
@@ -115,7 +123,7 @@ let
   # whole checkset. ci-partition-checks.sh still derives the same set by
   # closure in the `check` job and fails when the two drift, so a new image
   # check missing here (or a stale name) breaks CI rather than skipping it.
-  # This is CI image-job membership, not imageOnlyCheckNames' in-box exclusion.
+  # This is CI image-job membership, not the imageOnly rows' in-box exclusion.
   imageSetCheckNames = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
     "box-has-no-forge-cli-or-token"
     "box-runs-as-non-root"
@@ -135,81 +143,16 @@ let
     "session-cache-mountpoint-baked-pi"
   ];
 
-  # The checks in nix/checks/baked-toolchain.nix, which assert facts about the
-  # box's own baked toolchain (tools and skills in the harness's agentEnv, and
-  # the claude-code binary). Re-running them inside the box built from that
-  # image is redundant and heavy (issue #581), so `checks-inbox` excludes them
-  # while `checks` keeps them for CI's pre-dispatch gate.
-  imageOnlyCheckNames = [
-    "nil-baked-in-dogfood"
-    "nix-eval-jobs-baked-in-dogfood"
-    "bats-baked-in-dogfood"
-    "shellcheck-baked-in-dogfood"
-    "caveman-baked-in-dogfood"
-    # Realizes the real (unfree) claude-code package to grep its own binary
-    # (issue #2011), a fact about the box's own baked toolchain.
-    "drivers-claude-cli-knows-disable-background-tasks-env"
-  ];
-
-  # Starts from exposedSourceChecks so a darwin eval also drops
-  # linuxOnlyCheckNames; otherwise mkharness-agent-closure-package's own
+  # The imageOnly rows' checks stay in `checks` for CI's pre-dispatch gate but
+  # not here (issue #581).
+  # Starts from exposedSourceChecks so a darwin eval also drops the linuxOnly
+  # rows' checks; otherwise mkharness-agent-closure-package's own
   # assert throws there (bwrapHarness.packages lacks agent-closure).
   # The bats shards push a cold checks-inbox past Claude Code's stock 10-minute
   # Bash cap (dogfood raises it to 30, issue #4409; unmeasured whether the
   # suite fits). CI's `nix flake check` still runs them; fold them back in once
   # the Box Go port (issue #4275) has shrunk the suite.
-  checksInboxSet = removeAttrs exposedSourceChecks (imageOnlyCheckNames ++ batsShardNames);
-
-  # A narrower axis than imageOnlyCheckNames: source checks that only evaluate
-  # on Linux, e.g. bats harness internals, the Linux-twin driverExecBin build
-  # (issue #2648, issue #2354), or Linux-only packages such as glibcLocales.
-  # For the harness ones, mkHarness.nix always instantiates pkgs for the Linux
-  # twin of the host system, so a darwin eval still demands a Linux builder and
-  # fails with "Required system: aarch64-linux".
-  linuxOnlyCheckNames = batsShardNames ++ [
-    # flake.nix only exposes apps.regen-goldens under isLinux, because it pulls
-    # in fixtures.seamFixtures, rendered off the Linux-only batsHarness. On darwin it is absent
-    # from config.apps, so this check's own existence assert would throw.
-    "regen-goldens-app-wiring"
-    # lib/mkHarness.nix only exposes packages.agent-closure when isLinux, and
-    # nix/fixtures.nix instantiates bwrapHarness at the current system, so on
-    # darwin bwrapHarness.packages lacks it and this assert throws during eval.
-    "mkharness-agent-closure-package"
-    "mkharness-agent-closure-bundles-both"
-    "mkharness-agent-closure-tracks-prefetch"
-    # Builds a bwrap harness whose packages exist only when isLinux.
-    "mkharness-image-attr-name"
-    # Scans fixtures.seamFixtures, rendered off the Linux-only batsHarness.
-    "seam-fixtures-names-no-uncarried-store-path"
-    # Same isLinux gate one hop further out: asserts config.packages carries
-    # agent-closure, which flake.nix only re-exports when
-    # fixtures.dogfoodBwrapHarness.packages has it.
-    "dogfood-bwrap-app-wiring"
-    # Same gate for agent-closure-pi off fixtures.dogfoodBwrapPiHarness.
-    "dogfood-bwrap-pi-app-wiring"
-    # Pins an en_US.UTF-8 sort through pkgs.glibcLocales, which is null off
-    # Linux, so interpolating it throws during darwin eval.
-    "shadow-clean-run-recipes"
-    # lib/seccomp.nix builds against pkgs.libseccomp, whose meta.platforms is
-    # Linux-only, so evaluating it on darwin throws "Refusing to evaluate
-    # package 'libseccomp'" before the check derivation itself ever runs.
-    "seccomp-filter-is-regular-file-multiple-of-8-bytes"
-    "seccomp-filter-covers-compat-architectures"
-    "seccomp-filter-denies-mount-syscalls"
-    # Read the Box's Driver rows file, which mkHarness renders with the Linux
-    # twin's pkgs, so its Connector wasm is an aarch64-linux build.
-    "connector-driver-rows-outside-row-reaches-document-and-box"
-    "connector-driver-rows-shadow-reaches-box-only"
-    "connector-driver-rows-shadow-only-for-selected-driver"
-    "connector-driver-rows-dogfood-shadows"
-    "connector-driver-rows-first-party-mark"
-    "connector-driver-rows-primary-driver"
-    "connector-driver-rows-claude-row-always-rendered"
-    "connector-driver-rows-claude-hosted-row-needs-evaluating-module"
-    # Closure-scans each backend's agentFiles, which mkHarness renders with the
-    # Linux twin's pkgs, so a darwin build demands a Linux builder.
-    "box-agent-files-have-no-forge-cli-or-token"
-  ];
+  checksInboxSet = removeAttrs exposedSourceChecks (imageOnlyNames ++ batsShardNames);
 
   # System-independent stamps (derived in classifyStamps below) evaluate to the
   # same check on every system, so every CI leg re-evaluating them is waste:
@@ -298,7 +241,7 @@ let
     if pkgs.stdenv.isLinux then
       sourceChecks // systemFreeChecks
     else
-      removeAttrs (sourceChecks // systemFreeChecks) linuxOnlyCheckNames;
+      removeAttrs (sourceChecks // systemFreeChecks) linuxOnlyNames;
 
   exposedSourceChecks =
     if system == homeSystem then
@@ -306,59 +249,19 @@ let
     else
       removeAttrs portableSourceChecks systemIndependentCheckNames;
 
-  # CI's docs lane (issue #5155) builds only these modules' checks when a PR
-  # touches nothing outside the docs allowlist in .github/scripts/ci-changes.sh.
-  # Whole modules, not single checks: the guard below can tell which module
-  # reads a docs file, not which of its checks does, and a check the docs
-  # change left alone substitutes from main's cache anyway.
-  docsCheckModules = [
-    "adr-numbers"
-    # Reads no docs, but scans every *.nix under nix/checks/, which a
-    # comment-only edit (issue #5158) can reach.
-    "bare-bang-guard"
-    # Reads no docs, but scans core .go/.nix as text; a comment-only edit can
-    # add a trailing-comment comparison it flags.
-    "backend-name-guard"
-    "changelog"
-    # Reads no docs, but scans every Connector's *.nix as text, which a
-    # comment-only edit can reach.
-    "connector-escape-guard"
-    # Reads no docs, but scans the scaffold's text for "example" and compares
-    # jira's main.go, which a comment-only edit can reach.
-    "connector-scaffold"
-    # Reads .release-please-manifest.json, on the docs allowlist.
-    "connector-ownership"
-    "context-entry-shape"
-    "driver-map"
-    "event-stream-parity"
-    "go"
-    "in-box-forge-cli-allowlist"
-    "nix-checks-lore-parity"
-    "prompts"
-    "roster"
-    # Reads no docs, but scans every *.nix in the repo (trailing comments included),
-    # which a comment-only edit can reach.
-    "runner-names-guard"
-    "schema-drift"
-    "shadow-clean-run-recipes"
-    # Reads no docs, but sums every testdata file's bytes, which a comment-only
-    # edit to a testdata .go or .nix file can grow.
-    "testdata-budget"
-    "versioning-prompt-template-carve-out"
-  ];
-
-  # Modules the guard below skips. docs-edit-isolation names docs paths only to
-  # filter them out of a perturbed copy and never reads them; its verdict is
-  # docs-independent unless a pinned file vanishes (its own assert names the fix).
-  docsGuardExemptModules = [ "docs-edit-isolation" ];
-
-  docsCheckNames = pkgs.lib.concatMap (m: builtins.attrNames moduleChecks.${m}) docsCheckModules;
+  # CI's docs lane (issue #5155) builds only the checks of the rows carrying
+  # docsLane when a PR touches nothing outside the docs allowlist in
+  # .github/scripts/ci-changes.sh. Whole modules, not single checks: the guard
+  # below can tell which module reads a docs file, not which of its checks
+  # does, and a check the docs change left alone substitutes from main's cache
+  # anyway.
+  docsCheckNames = namesOfRowsWith "docsLane";
 
   # Reads portableSourceChecks, not exposedSourceChecks: CI's docs lane builds
   # checks-docs on aarch64-linux (ci.yml), and its adr-numbers and changelog
   # checks are stamps.
   checksDocsSet = builtins.intersectAttrs (pkgs.lib.genAttrs docsCheckNames (_: null)) (
-    removeAttrs portableSourceChecks imageOnlyCheckNames
+    removeAttrs portableSourceChecks imageOnlyNames
   );
 
   nixFilesIn =
@@ -375,8 +278,8 @@ let
   # A file in a nix/checks subdirectory is attributed to the owner named for
   # that directory, never to a module of its own: a driver check file enters the
   # build only through drivers.nix (it needs that module's entry/driverRegistry
-  # args), and a helper defines no checks, so neither can be named in
-  # docsCheckModules itself.
+  # args), and a helper defines no checks, so neither can carry a docsLane row
+  # of its own.
   subdirModule = owner: name: text: {
     inherit owner text;
     args = [ ];
@@ -395,6 +298,7 @@ let
           dir = checksRel;
           args = argsOfModule (./. + "/${f}");
           text = builtins.readFile (./. + "/${f}");
+          linuxOnly = builtins.elem (pkgs.lib.removeSuffix ".nix" f) linuxOnlyModules;
         }) (nixFilesIn ./.)
         ++ map (
           f: driverModule (pkgs.lib.removeSuffix ".nix" f) (builtins.readFile (driversPath + "/${f}"))
@@ -516,7 +420,7 @@ let
         name: es:
         if builtins.length es > 1 then
           "stamped in more than one module"
-        else if builtins.elem name linuxOnlyCheckNames then
+        else if (builtins.head es).m.linuxOnly or false then
           "linux-only"
         else
           (builtins.head es).reason;
@@ -545,7 +449,7 @@ let
   dotPath = f: "." + "/${f}";
 
   # Owners (unique) of modules in `mods` that read a docs file but are not
-  # in `listed`.
+  # in `listed` (the rows carrying docsLane or docsGuardExempt).
   docsReadersMissing =
     listed: mods:
     let
@@ -567,15 +471,11 @@ let
   # manifest version).
   checks-docs-covers-docs-readers =
     let
-      inherit (pkgs.lib) assertMsg concatStringsSep filter;
-      moduleNames = map (m: m.owner) (filter (m: m.dir == checksRel) scannedModules);
-      missing = docsReadersMissing (docsCheckModules ++ docsGuardExemptModules) scannedModules;
-      stale = filter (m: !(builtins.elem m moduleNames)) (docsCheckModules ++ docsGuardExemptModules);
+      inherit (pkgs.lib) assertMsg concatStringsSep;
+      missing = docsReadersMissing (docsLaneModules ++ rowsLib.keysWith "docsGuardExempt") scannedModules;
     in
     assert assertMsg (missing == [ ])
-      "nix/checks module(s) read a docs file but are missing from docsCheckModules in nix/checks/default.nix: ${concatStringsSep ", " missing}";
-    assert assertMsg (stale == [ ])
-      "docsCheckModules/docsGuardExemptModules names a module absent from nix/checks: ${concatStringsSep ", " stale}";
+      "nix/checks module(s) read a docs file but their Check row in nix/checks/helpers/check-rows.nix has no docsLane: ${concatStringsSep ", " missing}";
     assert assertMsg (
       docsReadersMissing [ ] [ (driverModule "x" "${dotDotPath 3}docs/x.md") ] == [ "drivers" ]
     ) "negative control: a docs read from nix/checks/drivers/ must flag owner `drivers`";
@@ -588,7 +488,7 @@ let
     pkgs.runCommand "checks-docs-covers-docs-readers" { } "touch $out";
 
   # Coverage guard (issue #5158): a comment-only .go/.nix edit takes the docs
-  # lane, so each such file a module outside docsCheckModules names (other
+  # lane, so each such file a module outside the docs lane names (other
   # than to import it) must match .github/scripts/ci-comment-readers, and each
   # named source tree must be reviewed into commentTreeReaders (a Driver check
   # file's reads key under `drivers/<name>:`). Blind spots: as
@@ -698,15 +598,15 @@ let
   ci-comment-readers-cover-checks =
     let
       inherit (pkgs.lib) assertMsg concatStringsSep;
-      inherit (commentReadersFindings docsCheckModules scannedModules) uncovered unreviewedTrees;
+      inherit (commentReadersFindings docsLaneModules scannedModules) uncovered unreviewedTrees;
       show = rs: concatStringsSep ", " (map (r: "${r.m}:${r.rel}") rs);
       driverFindings = text: commentReadersFindings [ ] [ (driverModule "x" text) ];
       driverUncovered = text: show (driverFindings text).uncovered;
     in
     assert assertMsg (uncovered == [ ])
-      "nix/checks module(s) outside docsCheckModules read a .go/.nix file that .github/scripts/ci-comment-readers does not match, so a comment edit to it would skip the check: ${show uncovered}";
+      "nix/checks module(s) outside the docs lane (no docsLane on their Check row) read a .go/.nix file that .github/scripts/ci-comment-readers does not match, so a comment edit to it would skip the check: ${show uncovered}";
     assert assertMsg (unreviewedTrees == [ ])
-      "nix/checks module(s) outside docsCheckModules name a .go/.nix tree absent from commentTreeReaders in nix/checks/default.nix; list any file in it the module reads as text in .github/scripts/ci-comment-readers, then add the tree: ${show unreviewedTrees}";
+      "nix/checks module(s) outside the docs lane (no docsLane on their Check row) name a .go/.nix tree absent from commentTreeReaders in nix/checks/default.nix; list any file in it the module reads as text in .github/scripts/ci-comment-readers, then add the tree: ${show unreviewedTrees}";
     assert assertMsg
       (
         driverUncovered "${dotDotPath 3}cmd/launcher/fixture-uncovered.go"
@@ -1029,18 +929,6 @@ let
     ) "negative control: every file of a kit package must be matched";
     pkgs.runCommand "ci-connector-contract-covers-reads" { } "touch $out";
 
-  # Stale-name guard: every linuxOnlyCheckName must name a real source check,
-  # or the darwin drop silently does nothing.
-  linux-only-check-names-exist =
-    let
-      inherit (pkgs.lib) assertMsg concatStringsSep filter;
-      stale = filter (n: !(builtins.hasAttr n sourceChecks)) linuxOnlyCheckNames;
-    in
-    assert assertMsg (
-      stale == [ ]
-    ) "linuxOnlyCheckNames names a check absent from sourceChecks: ${concatStringsSep ", " stale}";
-    pkgs.runCommand "linux-only-check-names-exist" { } "touch $out";
-
   # Guard for the system-independent split (see classifyStamps): the stamps are
   # exposed on the home system only, and checks-docs keeps them everywhere, so
   # each system's CI leg runs this against its own `checks`.
@@ -1094,7 +982,6 @@ let
       stamp = ''pkgs.runCommand "ctl" { } "touch $out"'';
       under = header: "${header}: ${stamp}";
       free = under "{ pkgs, ... }";
-      linuxOnly = builtins.head linuxOnlyCheckNames;
     in
     # Regression anchors: both read per-system inputs
     # (config.packages, fixtures, checksAt) yet name no platform.
@@ -1248,34 +1135,12 @@ let
           owner = "a";
           dir = checksRel;
           args = [ "pkgs" ];
-          text = ''{ pkgs, ... }: pkgs.runCommand "${linuxOnly}" { } "touch $out"'';
+          text = under "{ pkgs, ... }";
+          linuxOnly = true;
         }
-      ]).platformDependent.${linuxOnly} == "linux-only"
-    ) "negative control: a name in linuxOnlyCheckNames must not be classified";
+      ]).platformDependent.ctl == "linux-only"
+    ) "negative control: a stamp in a linuxOnly row's module must not be classified";
     pkgs.runCommand "system-independent-checks-read-no-platform" { } "touch $out";
-
-  # Regression guard (issue #581): each excluded name must name a check
-  # that exists, or a renamed entry silently does nothing, and none of them may
-  # leak into checksInboxSet, or the exclusion itself has regressed.
-  mkInboxExclusionGuard =
-    {
-      drvName,
-      listName,
-      names,
-      kind,
-    }:
-    let
-      inherit (pkgs.lib) assertMsg concatStringsSep filter;
-      stale = filter (n: !(builtins.hasAttr n sourceChecks)) names;
-      leaked = filter (n: builtins.hasAttr n checksInboxSet) names;
-    in
-    assert assertMsg (
-      stale == [ ]
-    ) "${listName} names a check absent from sourceChecks: ${concatStringsSep ", " stale}";
-    assert assertMsg (
-      leaked == [ ]
-    ) "checks-inbox must not contain ${kind} checks: ${concatStringsSep ", " leaked}";
-    pkgs.runCommand drvName { } "touch $out";
 
   # Scoped in-box gate (issue #581): the source-level checks joined into one
   # derivation so it builds with a single `nix build .#checks-inbox` instead
@@ -1289,13 +1154,6 @@ let
   # enumerate it.
   checks-inbox-set = checksInboxSet;
 
-  checks-inbox-excludes-image-checks = mkInboxExclusionGuard {
-    drvName = "checks-inbox-excludes-image-checks";
-    listName = "imageOnlyCheckNames";
-    names = imageOnlyCheckNames;
-    kind = "image-realizing";
-  };
-
   # Outside `checks` (issue #7726): it guards cache reuse, not PR correctness,
   # and evaluates the checkset twice. flake.nix exposes it under legacyPackages.
   inherit (rowsLib.checked "docs-edit-isolation" moduleChecks.docs-edit-isolation)
@@ -1305,8 +1163,6 @@ let
   # The entry point's own guards, budgeted like any other check file.
   defaultGuards = rowsLib.checked "default" {
     inherit
-      checks-inbox-excludes-image-checks
-      linux-only-check-names-exist
       system-independent-checks-on-one-system
       system-independent-checks-read-no-platform
       checks-docs-covers-docs-readers
