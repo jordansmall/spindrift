@@ -9581,6 +9581,24 @@ because no precise rule detects them. It reaches the gate through
 `sourceChecks` and the docs lane through `docsCheckModules`, both in
 `nix/checks/default.nix`.
 
+**Check rows.** Every check file under `nix/checks` has one row in
+`nix/checks/helpers/check-rows.nix`, keyed by its path without `.nix` (a
+Driver's file is `drivers/<name>`). A row states what the file guards in one
+sentence (`guards`), who depends on that property (`dependsOn`: one of
+`Consumer`, `Box` or `CI`), and how many checks it defines (`attrs`). A file
+that takes more than the shared `common` bundle also lists those arguments in
+`extraArgs`. `nix/checks/default.nix` imports a file only through its row, so
+adding a check file is writing a row.
+Evaluation fails, naming the file, when a file has no row, a row names a
+file that is not on disk, a row has no `guards` sentence or a `dependsOn`
+outside those three, a row's `attrs` is missing or not an integer, a row's
+`extraArgs` names an argument `default.nix` does not provide, a file defines
+more checks than its `attrs` budget, or two files define the same check name.
+Lowering a budget needs no ceremony; raising one is a one-line diff a
+reviewer sees ([ADR 0077](adr/0077-tests-carry-a-stated-purpose-and-a-counterweight.md)).
+The lane lists in `default.nix` (`imageOnlyCheckNames`, `linuxOnlyCheckNames`,
+`docsCheckModules`) are still hand-kept.
+
 **System-independent checks.** A literal `runCommand "<name>" { } "touch $out"`
 stamp that provably reads no per-system input cannot differ between systems,
 so `nix/checks/default.nix` exposes it under `checks.x86_64-linux` only. A
