@@ -289,12 +289,20 @@ in
   baked-skills-marker-guard =
     let
       inherit (pkgs.lib) assertMsg replaceStrings;
+      inherit (probesRow) beginMarker endMarker generated;
 
       probesSrc = builtins.readFile ../../cmd/launcher/internal/promptassembly/skillprobe.go;
+      fieldsFile = ../../cmd/launcher/internal/promptassembly/env.go;
+      fieldsSrc = builtins.readFile fieldsFile;
       probesSynthetic = pkgs.writeText "baked-skills-marker-guard-probes.go" (
-        replaceStrings [ probesRow.beginMarker ] [ "" ] probesSrc
+        replaceStrings [ beginMarker ] [ "" ] probesSrc
       );
-      spanResult = builtins.tryEval (
+      fieldsSynthetic = pkgs.writeText "baked-skills-marker-guard-env.go" (
+        replaceStrings [ fieldsRow.beginMarker ] [ "" ] fieldsSrc
+      );
+
+      markedBlock =
+        docSrc:
         documentedFactChecker.assertMarkedBlockOk {
           inherit (probesRow)
             blockName
@@ -304,18 +312,14 @@ in
             docPath
             generated
             ;
-          docSrc = builtins.readFile probesSynthetic;
-        }
-      );
+          inherit docSrc;
+        };
 
-      fieldsSrc = builtins.readFile ../../cmd/launcher/internal/promptassembly/env.go;
-      fieldsSynthetic = pkgs.writeText "baked-skills-marker-guard-env.go" (
-        replaceStrings [ fieldsRow.beginMarker ] [ "" ] fieldsSrc
-      );
-      goSpanResult = builtins.tryEval (
+      splicedSpan =
+        file:
         documentedFactChecker.assertSplicedSpanOk {
           name = "baked-skills-marker-guard-fields-gen";
-          file = fieldsSynthetic;
+          inherit file;
           inherit (fieldsRow)
             blockName
             sourceDesc
@@ -324,42 +328,59 @@ in
             generated
             ;
           gofmt = true;
-        }
-      );
+        };
 
-      # The guard must agree with the awk splice, which matches whole lines
-      # only: a re-indented or repeated marker is rejected here, not left to
-      # fall through silently at build time.
-      guardRejects =
-        docSrc:
-        !(builtins.tryEval (
-          documentedFactChecker.assertMarkedBlockOk {
-            inherit (probesRow)
-              blockName
-              sourceDesc
-              beginMarker
-              endMarker
-              docPath
-              generated
-              ;
-            inherit docSrc;
-          }
-        )).success;
-      inherit (probesRow) beginMarker endMarker generated;
+      # Without an accepting case a guard that rejected everything would pass.
+      accepts = [
+        {
+          name = "the real probes source";
+          run = markedBlock probesSrc;
+        }
+        {
+          name = "the real fields source";
+          run = splicedSpan fieldsFile;
+        }
+      ];
+
+      rejects = [
+        # The guard must agree with the awk splice, which matches whole lines
+        # only: a re-indented or repeated marker is rejected here, not left to
+        # fall through silently at build time.
+        {
+          name = "a re-indented BEGIN marker";
+          run = markedBlock (replaceStrings [ beginMarker ] [ ("\t" + beginMarker) ] probesSrc);
+        }
+        {
+          name = "a repeated BEGIN marker";
+          run = markedBlock (replaceStrings [ beginMarker ] [ (beginMarker + beginMarker) ] probesSrc);
+        }
+        {
+          name = "a repeated END marker";
+          run = markedBlock (beginMarker + generated + endMarker + "\n" + endMarker + "\n");
+        }
+        {
+          name = "an END marker before BEGIN";
+          run = markedBlock (endMarker + "\n" + beginMarker + generated);
+        }
+        {
+          name = "a probes file missing its BEGIN marker";
+          run = markedBlock (builtins.readFile probesSynthetic);
+        }
+        {
+          name = "a fields file missing its BEGIN marker";
+          run = splicedSpan fieldsSynthetic;
+        }
+      ];
+
+      wrongRejected = builtins.filter (c: !(builtins.tryEval c.run).success) accepts;
+      wrongAccepted = builtins.filter (c: (builtins.tryEval c.run).success) rejects;
+      names = cases: pkgs.lib.concatMapStringsSep "\n  " (c: c.name) cases;
     in
-    assert assertMsg (guardRejects (replaceStrings [ beginMarker ] [ ("\t" + beginMarker) ] probesSrc))
-      "baked-skills-marker-guard: expected a re-indented BEGIN marker to be rejected, but it evaluated successfully";
-    assert assertMsg
-      (guardRejects (replaceStrings [ beginMarker ] [ (beginMarker + beginMarker) ] probesSrc))
-      "baked-skills-marker-guard: expected a repeated BEGIN marker to be rejected, but it evaluated successfully";
-    assert assertMsg (guardRejects (beginMarker + generated + endMarker + "\n" + endMarker + "\n"))
-      "baked-skills-marker-guard: expected a repeated END marker to be rejected, but it evaluated successfully";
-    assert assertMsg (guardRejects (endMarker + "\n" + beginMarker + generated))
-      "baked-skills-marker-guard: expected an END marker before BEGIN to be rejected, but it evaluated successfully";
-    assert assertMsg (!spanResult.success)
-      "baked-skills-marker-guard: expected assertMarkedBlockOk to reject a synthetic file whose BEGIN GENERATED SKILL-BAKED PROBES marker is missing, but it evaluated successfully";
-    assert assertMsg (!goSpanResult.success)
-      "baked-skills-marker-guard: expected assertSplicedSpanOk to reject a synthetic file whose BEGIN GENERATED SKILL-BAKED FIELDS marker is missing, but it evaluated successfully";
+    assert assertMsg (
+      wrongRejected == [ ]
+    ) "baked-skills-marker-guard: valid input wrongly rejected:\n  ${names wrongRejected}";
+    assert assertMsg (wrongAccepted == [ ])
+      "baked-skills-marker-guard: expected rejection, but these evaluated successfully:\n  ${names wrongAccepted}";
     pkgs.runCommand "baked-skills-marker-guard" { } "touch $out";
 
   # Regression guard (issue #2949): rowByName used to call bare
