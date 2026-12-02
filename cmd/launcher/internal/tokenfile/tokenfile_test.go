@@ -1,0 +1,207 @@
+package tokenfile
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition not met before deadline")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestStartWritesInitialValueWorldReadable(t *testing.T) {
+	dir := t.TempDir()
+	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "PI_MODELS_TOKEN", Every: time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	path := filepath.Join(dir, "tok")
+	if got := read(t, path); got != "v0" {
+		t.Fatalf("content = %q, want v0", got)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o644 {
+		t.Fatalf("mode = %v, want 0644", fi.Mode().Perm())
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("dir holds %d entries, want only the token (no temp leftovers)", len(entries))
+	}
+}
+
+func TestEmptyCmdStartsNoRefresher(t *testing.T) {
+	var calls atomic.Int32
+	run := func(string) (string, error) { calls.Add(1); return "x", nil }
+	stop, err := Start(Options{Dir: t.TempDir(), Name: "tok", Value: "v0", Env: "E", Run: run, Every: time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	stop()
+	if calls.Load() != 0 {
+		t.Fatalf("run called %d times, want 0", calls.Load())
+	}
+}
+
+func TestRefreshReachesFile(t *testing.T) {
+	dir := t.TempDir()
+	var n atomic.Int32
+	run := func(cmd string) (string, error) {
+		if cmd != "mint" {
+			t.Errorf("cmd = %q", cmd)
+		}
+		return "v" + strconv.Itoa(int(n.Add(1))), nil
+	}
+	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: 5 * time.Millisecond, OnRefreshError: func(error) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	waitFor(t, func() bool { return read(t, filepath.Join(dir, "tok")) == "v2" })
+}
+
+func TestFailedRefreshKeepsLastValueAndLogsNoSecret(t *testing.T) {
+	dir := t.TempDir()
+	var calls atomic.Int32
+	run := func(string) (string, error) {
+		if calls.Add(1) == 1 {
+			return "v1", nil
+		}
+		return "", errors.New("boom s3cret")
+	}
+	var mu sync.Mutex
+	var logs []string
+	report := func(err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		logs = append(logs, fmt.Sprintf("refresh failed: %v", err))
+	}
+	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: 5 * time.Millisecond, OnRefreshError: report})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	waitFor(t, func() bool { return calls.Load() >= 3 })
+	mu.Lock()
+	defer mu.Unlock()
+	if len(logs) == 0 {
+		t.Fatal("failed refresh was not logged")
+	}
+	for _, l := range logs {
+		if strings.Contains(l, "s3cret") || strings.Contains(l, "v1") {
+			t.Fatalf("log leaks a value: %q", l)
+		}
+	}
+	if got := read(t, filepath.Join(dir, "tok")); got != "v1" {
+		t.Fatalf("content = %q, want last good v1", got)
+	}
+}
+
+func TestStopHaltsRefresh(t *testing.T) {
+	dir := t.TempDir()
+	var calls atomic.Int32
+	run := func(string) (string, error) { return "v" + strconv.Itoa(int(calls.Add(1))), nil }
+	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: 2 * time.Millisecond, OnRefreshError: func(error) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return calls.Load() >= 1 })
+	stop()
+	// An in-flight run may still return after stop; its value must not land.
+	frozen := read(t, filepath.Join(dir, "tok"))
+	time.Sleep(30 * time.Millisecond)
+	if got := read(t, filepath.Join(dir, "tok")); got != frozen {
+		t.Fatalf("file changed after stop: %q -> %q", frozen, got)
+	}
+	stop()
+}
+
+func TestStopDoesNotWaitOnAHungCommand(t *testing.T) {
+	dir := t.TempDir()
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	run := func(string) (string, error) {
+		once.Do(func() { close(entered) })
+		<-release
+		return "late", nil
+	}
+	var reported atomic.Int32
+	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: time.Millisecond,
+		OnRefreshError: func(error) { reported.Add(1) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh never started")
+	}
+	stopped := make(chan struct{})
+	go func() { stop(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("stop blocked on a hung command")
+	}
+	close(release)
+	// The straggler resolves after stop; give it a chance to (wrongly) act.
+	time.Sleep(20 * time.Millisecond)
+	if got := read(t, filepath.Join(dir, "tok")); got != "v0" {
+		t.Fatalf("content = %q, want pre-stop v0", got)
+	}
+	if reported.Load() != 0 {
+		t.Fatalf("reporter called %d times after stop, want 0", reported.Load())
+	}
+}
+
+func TestStartWithCmdNeedsReporter(t *testing.T) {
+	_, err := Start(Options{Dir: t.TempDir(), Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: func(string) (string, error) { return "x", nil }, Every: time.Millisecond})
+	if err == nil {
+		t.Fatal("Start with Cmd and no OnRefreshError succeeded")
+	}
+	if strings.Contains(err.Error(), "v0") {
+		t.Fatalf("error leaks a value: %v", err)
+	}
+}
+
+func TestStartWithCmdNeedsPositiveEvery(t *testing.T) {
+	for _, every := range []time.Duration{0, -time.Second} {
+		_, err := Start(Options{Dir: t.TempDir(), Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: func(string) (string, error) { return "x", nil }, Every: every, OnRefreshError: func(error) {}})
+		if err == nil {
+			t.Fatalf("Start with Cmd and Every=%v succeeded", every)
+		}
+		if strings.Contains(err.Error(), "v0") {
+			t.Fatalf("error leaks a value: %v", err)
+		}
+	}
+}
