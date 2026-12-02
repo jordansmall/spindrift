@@ -4,6 +4,7 @@
 # file unions in (issue #5502).
 args@{
   pkgs,
+  checkedByRow,
   ...
 }:
 let
@@ -92,10 +93,16 @@ let
       dup == [ ]
     ) "nix/checks/drivers.nix: check attr(s) defined twice: ${concatStringsSep ", " dup}";
     a // b;
+  # This file's own checks answer to the `drivers` row; the Driver files'
+  # checks in `a` answer to their own rows.
+  mergeOwn = a: b: mergeDisjoint a (checkedByRow "drivers" b);
   driverChecksFor =
     {
       entries,
       checkFileOf ? defaultCheckFileOf,
+      # Budgets each Driver file against its row; the stub-registry checks
+      # below pass none, since their stub file has no row.
+      budget ? (_: checks: checks),
     }:
     let
       missing = missingCheckFiles { inherit entries checkFileOf; };
@@ -103,12 +110,14 @@ let
       perDriver = builtins.foldl' (
         acc: name:
         mergeDisjoint acc (
-          import (checkFileOf name) (
-            args
-            // {
-              inherit driverRegistry defaultRosterFixture;
-              entry = entries.${name};
-            }
+          budget "drivers/${name}" (
+            import (checkFileOf name) (
+              args
+              // {
+                inherit driverRegistry defaultRosterFixture;
+                entry = entries.${name};
+              }
+            )
           )
         )
       ) { } names;
@@ -117,8 +126,12 @@ let
       throw "nix/checks/drivers.nix: registered Driver(s) have no Nix check file; add ${concatStringsSep ", " missing}"
     else
       perDriver;
+  realDriverChecks = driverChecksFor {
+    inherit (driverRegistry) entries;
+    budget = checkedByRow;
+  };
 in
-mergeDisjoint (driverChecksFor { inherit (driverRegistry) entries; }) {
+mergeOwn realDriverChecks {
   drivers-assert-shape-missing-attribute-throws =
     let
       incomplete = {
