@@ -70,8 +70,9 @@ let
       );
 in
 rec {
-  # The built-in set used when RESEARCH_VERDICTS is unset (ADR 0022), with
-  # labels matching forge.ResearchVerdictLabels(). render puts it through the
+  # The built-in set used when RESEARCH_VERDICTS is unset (ADR 0022).
+  # Also rendered into forge.ResearchVerdictLabels()
+  # (cmd/launcher/internal/forge/verdict_gen.go). render puts it through the
   # same machinery as a custom set, so these descriptions reach the prompt.
   defaultVerdicts = [
     {
