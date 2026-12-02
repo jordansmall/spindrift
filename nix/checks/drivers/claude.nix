@@ -2,8 +2,6 @@
 # read only the claude registry row, plus the claude credential-deny hook.
 {
   pkgs,
-  nixpkgs,
-  system,
   driverRegistry,
   entry,
   defaultRosterFixture,
@@ -88,44 +86,6 @@ in
         builtins.toJSON (entry.envCommon or { })
       }";
     pkgs.runCommand "drivers-claude-disables-background-tasks" { } "touch $out";
-
-  # A claude-code bump could rename or drop
-  # CLAUDE_CODE_DISABLE_BACKGROUND_TASKS silently, and no public doc names
-  # the var, so this greps the pinned binary itself. In 2.1.204 it gates
-  # `.omit({run_in_background:!0})` on the Bash, Agent/Task, and PowerShell
-  # schemas. Drift fails here instead of leaving envCommon's export inert.
-  drivers-claude-cli-knows-disable-background-tasks-env =
-    let
-      # claude-code carries an unfree license, so the plain `pkgs` above
-      # refuses to evaluate it. This is the only check here that needs the
-      # real package rather than its registry data, so it builds its own
-      # allowUnfree pkgs the way lib/mkHarness.nix does for the image bake.
-      unfreePkgs = import nixpkgs {
-        inherit system;
-        config.allowUnfree = true;
-      };
-      claudePackage = entry.package unfreePkgs;
-      # Named explicitly rather than derived from envCommon's keys: envCommon
-      # may grow a second entry, and attrNames' alphabetical head would then
-      # silently pin the wrong var.
-      envVarName = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS";
-    in
-    assert assertMsg (
-      (entry.envCommon or { }) ? ${envVarName}
-    ) "envVarName must name a key entry.envCommon actually sets, got: ${envVarName}";
-    pkgs.runCommand "drivers-claude-cli-knows-disable-background-tasks-env"
-      { nativeBuildInputs = [ pkgs.gnugrep ]; }
-      ''
-        # Grepped over the whole package output, not just bin/, since the
-        # string's exact location inside claude-code's packaging is an
-        # upstream implementation detail this check shouldn't assume.
-        if grep -aqr ${escapeShellArg envVarName} ${claudePackage}; then
-          touch $out
-        else
-          echo "pinned claude-code no longer references ${envVarName} -- lib/drivers/claude.nix's envCommon relies on it to omit run_in_background from the Bash/Agent/Task/PowerShell tool schemas (issue #2011); re-verify against the new build and update the Driver" >&2
-          exit 1
-        fi
-      '';
 
   # Issue #5368: `spawns` scopes opencode's task permission only. claude's
   # --agents JSON must render byte-identically with or without it.

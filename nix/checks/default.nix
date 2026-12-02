@@ -69,6 +69,7 @@ let
     (import ./bats.nix common)
     // (import ./bats-shard-partition.nix common)
     // (import ./equivalence.nix common)
+    // (import ./baked-toolchain.nix common)
     // (import ./builtins-compat.nix common)
     // (import ./preambles.nix common)
     // (import ./box-access-default.nix common)
@@ -191,8 +192,9 @@ let
     "session-cache-mountpoint-baked-pi"
   ];
 
-  # Checks that realize the OCI image, directly or by asserting facts about the
-  # box's own baked toolchain. Re-running them inside the box built from that
+  # The checks in nix/checks/baked-toolchain.nix, which assert facts about the
+  # box's own baked toolchain (tools and skills in the harness's agentEnv, and
+  # the claude-code binary). Re-running them inside the box built from that
   # image is redundant and heavy (issue #581), so `checks-inbox` excludes them
   # while `checks` keeps them for CI's pre-dispatch gate.
   imageOnlyCheckNames = [

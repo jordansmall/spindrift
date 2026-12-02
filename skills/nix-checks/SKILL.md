@@ -78,6 +78,10 @@ A Driver's Nix checks live in `nix/checks/drivers/<name>.nix`, named after its
 row in `lib/drivers/default.nix`; `nix/checks/drivers.nix` unions the files
 and runs the parity checks over every row. Its Go tests are the exception:
 `nix/checks/go.nix` generates `drivers-<name>-go-test` from the same row.
+A fact about the Box's baked toolchain, even one about a Driver (for example
+`drivers-claude-cli-knows-disable-background-tasks-env`), is the other
+exception: it lives in the image-only `nix/checks/baked-toolchain.nix`, not the
+Driver's file.
 Build one check with `nix build .#checks.<system>.<attr> -L`.
 
 A check failure is deterministic: the same derivation hash fails the same way
