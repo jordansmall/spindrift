@@ -8208,6 +8208,11 @@ gh label create agent-priority-high     --repo owner/repo --color ff8c00 --descr
 gh label create agent-priority-low      --repo owner/repo --color 8a9ba8 --description "Dispatch behind normal-priority issues"
 ```
 
+Priority orders the whole Dispatchable pool (up to 1000 issues) before
+discovery cuts it to the 100-issue candidate window, so a large backlog of old
+`agent-priority-low` issues never hides newer Normal or High ones; past the
+1000-issue bound the order is inexact and discovery warns.
+
 #### Create the ambiguous-spec label on the Target repo
 
 The `agent-ambiguous-spec` label (issue #2275) is a single fixed,
