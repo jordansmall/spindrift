@@ -57,16 +57,6 @@ let
     (map (r: r.marker) promptContract.validateMarkers)
     ++ (map (r: r.marker) promptContract.workerForbiddenMarkers);
 
-  # The rendered CHECK section, sliced once (issue #781). Anchored on end of
-  # line: "# CHECK" trails the IMPLEMENT phase's variable run
-  # (${PRINCIPLE_LAZINESS_PROTOCOL_STEP}# CHECK) in the raw template, so a
-  # start-anchored match would silently capture nothing (issues #3221, #3505).
-  checkSectionSlices = pkgs.runCommand "check-section-slices" { } ''
-    mkdir -p $out
-    awk '/# CHECK$/{f=1} /# REVIEW$/{exit} f' \
-      ${batsHarness.internals.promptDir}/issue-prompt.md > $out/issue-check.txt
-  '';
-
   # The harness-owned skill body the CHECK section's guidance moved into
   # (issue #3220). The source SKILL.md, since lib/image.nix bakes this same
   # file verbatim.
@@ -76,25 +66,6 @@ let
   # (issue #3223). The repo-root source, not a harness-baked copy:
   # nix-checks is not harnessOwned, so lib/image.nix never bakes it.
   nixChecksSkill = ../../skills/nix-checks/SKILL.md;
-
-  # The CHECK-section anchor pointing at that skill. It renders from a
-  # bakedness-gated fragment (lib/fragments.nix, CHECK_HYGIENE_BAKED), so the
-  # CHECK slice above carries only the ${CHECK_HYGIENE_STEP} placeholder and
-  # the anchor prose has to be pinned on the fragment body itself.
-  checkHygieneAnchor = ../../templates/default/prompts/fragments/check-hygiene-default.md;
-
-  # The CHECK-section anchor for the dogfood-only /nix-checks skill (issue
-  # #3223), same bakedness-gated-fragment shape as checkHygieneAnchor above:
-  # the CHECK slice carries only the ${NIX_CHECKS_STEP} placeholder, so the
-  # anchor prose has to be pinned on the fragment body itself.
-  nixChecksAnchor = ../../templates/default/prompts/fragments/nix-checks-default.md;
-
-  # The anchors for the three pstack-derived principle skills, same
-  # bakedness-gated shape as the two above: the rendered slices carry only the
-  # ${..._STEP} placeholder, so each anchor's prose is pinned on its fragment.
-  principleFixRootCausesAnchor = ../../templates/default/prompts/fragments/principle-fix-root-causes-default.md;
-  principleLazinessProtocolAnchor = ../../templates/default/prompts/fragments/principle-laziness-protocol-default.md;
-  principleRedesignFromFirstPrinciplesAnchor = ../../templates/default/prompts/fragments/principle-redesign-from-first-principles-default.md;
 
   # Issue #3419 (worker-prompt.md), extended by #3505 to the three
   # coordinator prompts: the skill body every inlined copy is pinned
@@ -574,41 +545,6 @@ in
     touch $out
   '';
 
-  # The CHECK-phase never-background / emit-outcome guardrail (issue #592).
-  # Both greps are scoped to issue-prompt's CHECK section, not the whole
-  # file: OUTCOME carries its own "Do NOT run" phrasing further down, so an
-  # unscoped grep would keep passing with the #592 paragraph deleted. The
-  # fix-prompt side rides the no-drift diff above (issue #1009).
-  mkharness-prompt-check-never-background =
-    pkgs.runCommand "mkharness-prompt-check-never-background" { }
-      ''
-        grep -q 'never background it' ${checkSectionSlices}/issue-check.txt
-        grep -q 'SPINDRIFT_OUTCOME' ${checkSectionSlices}/issue-check.txt
-        touch $out
-      '';
-
-  # Issue #3220 moved the foreground-gate guidance into the check-hygiene
-  # skill but kept the terminal-outcome mandate inline: the dispatcher parses
-  # the SPINDRIFT_OUTCOME line, so that contract must hold even on a run
-  # where the agent never invokes the skill. Pinned separately, because the
-  # never-background greps above pass on the anchor prose alone.
-  mkharness-prompt-check-terminal-outcome-inline =
-    pkgs.runCommand "mkharness-prompt-check-terminal-outcome-inline" { }
-      ''
-        grep -qF 'until its `SPINDRIFT_OUTCOME` line' ${checkSectionSlices}/issue-check.txt
-        grep -qF 'told to stop right after COMMIT' ${checkSectionSlices}/issue-check.txt
-        # Issue #5129: the mandate is scoped to the owning pass, not "this run".
-        if grep -qi 'do not stop this run' ${checkSectionSlices}/issue-check.txt; then
-          echo "CHECK orders every pass to print a terminal outcome" >&2
-          exit 1
-        fi
-        if grep -qF '(`status=ready` or' ${checkSectionSlices}/issue-check.txt; then
-          echo "CHECK restates the unscoped status=ready/blocked mandate" >&2
-          exit 1
-        fi
-        touch $out
-      '';
-
   # The fallback for an agent that backgrounds a check gate anyway (issue
   # #713): a build killed outright (OOM, SIGKILL) never writes the exit
   # marker a background+poll loop waits on, so the wait must be bounded and a
@@ -634,64 +570,6 @@ in
     fi
     touch $out
   '';
-
-  # Issue #3220: the reduction only holds if the CHECK section still points
-  # at the skill the guidance moved into; an anchorless CHECK leaves every
-  # pin above green while the agent never reads the body. Two halves, since
-  # the anchor is a bakedness-gated fragment: the CHECK section references
-  # the fragment's variable, and the fragment carries the anchor prose.
-  mkharness-prompt-check-hygiene-skill-anchor =
-    pkgs.runCommand "mkharness-prompt-check-hygiene-skill-anchor" { }
-      ''
-        grep -qF 'CHECK_HYGIENE_STEP' ${checkSectionSlices}/issue-check.txt
-        grep -qF '/check-hygiene' ${checkHygieneAnchor}
-        touch $out
-      '';
-
-  # Issue #3223: same anchor-presence pin, for the dogfood-only /nix-checks
-  # skill sitting beside /check-hygiene in the same CHECK-section anchor run.
-  # The anchor is the CHECK section's only remaining trace of the Nix lore,
-  # so an anchorless CHECK would strand the relocated guidance entirely.
-  mkharness-prompt-nix-checks-skill-anchor =
-    pkgs.runCommand "mkharness-prompt-nix-checks-skill-anchor" { }
-      ''
-        grep -qF 'NIX_CHECKS_STEP' ${checkSectionSlices}/issue-check.txt
-        grep -qF '/nix-checks' ${nixChecksAnchor}
-        touch $out
-      '';
-
-  # Same anchor-presence pin for /principle-fix-root-causes, which renders in
-  # two places: the worker path's CHECK section and the warm fix pass. The fix
-  # pass is the load-bearing half -- it exists only because a check went red,
-  # which is where a nil check or loosened assertion buys green CI and buries
-  # the bug.
-  mkharness-prompt-principle-fix-root-causes-skill-anchor =
-    pkgs.runCommand "mkharness-prompt-principle-fix-root-causes-skill-anchor" { }
-      ''
-        grep -qF 'PRINCIPLE_FIX_ROOT_CAUSES_STEP' ${checkSectionSlices}/issue-check.txt
-        grep -qF 'PRINCIPLE_FIX_ROOT_CAUSES_STEP' ${batsHarness.internals.promptDir}/fix-prompt.md
-        grep -qF '/principle-fix-root-causes' ${principleFixRootCausesAnchor}
-        touch $out
-      '';
-
-  # The other two anchor IMPLEMENT only. The last line pins an *absence*:
-  # fix-prompt.md step 2 says not to redesign, so an anchor there would
-  # contradict the prompt it renders in, and a later "add it everywhere" edit
-  # is how that regression arrives.
-  mkharness-prompt-principle-implement-skill-anchors =
-    pkgs.runCommand "mkharness-prompt-principle-implement-skill-anchors" { }
-      ''
-        grep -qF 'PRINCIPLE_LAZINESS_PROTOCOL_STEP' ${checkSectionSlices}/issue-check.txt
-        grep -qF 'PRINCIPLE_REDESIGN_FROM_FIRST_PRINCIPLES_STEP' ${checkSectionSlices}/issue-check.txt
-        grep -qF '/principle-laziness-protocol' ${principleLazinessProtocolAnchor}
-        grep -qF '/principle-redesign-from-first-principles' ${principleRedesignFromFirstPrinciplesAnchor}
-        ! grep -qF 'PRINCIPLE_REDESIGN_FROM_FIRST_PRINCIPLES_STEP' \
-          ${batsHarness.internals.promptDir}/fix-prompt.md || {
-            echo "fix-prompt.md carries the PRINCIPLE_REDESIGN_FROM_FIRST_PRINCIPLES_STEP anchor; fix passes must not redesign" >&2
-            exit 1
-          }
-        touch $out
-      '';
 
   # Issues #3419, #3505: every prompt inlines the code-comments policy
   # verbatim. Compares whitespace-normalized text after the second `---` with
@@ -930,19 +808,6 @@ in
     touch $out
   '';
 
-  # Issue #3215: the no-cat-log discipline above covers build/test logs but
-  # not diffs, and a bare `git diff` hits the same tool-result truncation
-  # cap, so the CHECK section must extend file-then-grep to diffs. The second
-  # pin anchors on the whole "`--stat` first for shape" phrase: a bare
-  # `--stat` would hollow out silently on any future unrelated mention.
-  mkharness-prompt-check-diff-redirect-discipline =
-    pkgs.runCommand "mkharness-prompt-check-diff-redirect-discipline" { }
-      ''
-        grep -qi 'never stream a bare `git diff`' ${checkSectionSlices}/issue-check.txt
-        grep -qi -- '`--stat` first for shape' ${checkSectionSlices}/issue-check.txt
-        touch $out
-      '';
-
   # Issue #2377: the scoped-check-target steering must be a firm rule, not a
   # soft preference: an explicit prohibition on the full `nix flake check`
   # in-box that overrides looser issue acceptance criteria, with the one
@@ -954,20 +819,6 @@ in
         grep -Pzqi \
           '(?s)(do not|must not) run.{0,80}full.{0,80}nix flake check.{0,300}(nix/checks/image\.nix|lib/image\.nix)' \
           ${nixChecksSkill}
-        touch $out
-      '';
-
-  # Issue #3223: the CHECK section is ecosystem-neutral; the Nix lore lives
-  # in the dogfood-only /nix-checks skill. A regrown inline mention would
-  # pass every anchor and skill-body pin above.
-  mkharness-prompt-check-no-nix-wording =
-    pkgs.runCommand "mkharness-prompt-check-no-nix-wording" { }
-      ''
-        if grep -qiE 'flake|devshell|nix build|nix develop|checks-inbox|git add' \
-          ${checkSectionSlices}/issue-check.txt; then
-          echo "CHECK section still carries Nix wording -- it moved into skills/nix-checks/SKILL.md (issue #3223)" >&2
-          exit 1
-        fi
         touch $out
       '';
 
@@ -1280,24 +1131,15 @@ in
         touch $out
       '';
 
-  # Grep pin (issue #781): the CHECK-section awk slice must be defined once,
-  # not copy-pasted or dropped by a marker rename; either would leave a
-  # check silently reading stale content or nothing at all. Extended (issue
-  # #1154) to the fix-prompt half of the same pattern, which only
-  # mkharness-prompt-fix-check-no-drift uses.
+  # Grep pin (issue #781): the fix-prompt CHECK-section awk slice must be
+  # defined once, not copy-pasted or dropped by a marker rename; either would
+  # leave a check silently reading stale content or nothing at all. Only
+  # mkharness-prompt-fix-check-no-drift uses it (issue #1154); the issue-prompt
+  # CHECK slice is now the Clause contract table's scope.
   prompts-nix-check-section-awk-defined-once =
     pkgs.runCommand "prompts-nix-check-section-awk-defined-once" { }
       ''
         ${sliceDefinedOnce}
-        ${mkSliceDefinedOncePin {
-          what = "CHECK-section awk slice";
-          # issue-prompt half is end-of-line-anchored only, not
-          # start-of-line (issue #3221): the raw, unrendered template it
-          # slices now has "# CHECK" trailing the IMPLEMENT phase's own
-          # variable run, not alone on its own line.
-          half1 = "/# CHECK$/{f=1}";
-          half2 = " /# REVIEW$/{exit} f";
-        }}
         ${mkSliceDefinedOncePin {
           what = "fix-prompt CHECK-section awk slice";
           # fix-prompt half slices the rendered fix-prompt.md, where the
@@ -2302,36 +2144,6 @@ in
         name = "mkharness-prompt-research-self-contained-advise-only-enumeration-dedup";
         file = "research-self-contained-prompt.md";
       };
-
-  # Issue #3227: research-prompt.md's EXPLORE section has the researcher run
-  # the repo's own suite, a check gate that must still end in a printed
-  # SPINDRIFT_OUTCOME line, which is what /check-hygiene exists for. Two
-  # halves, as in mkharness-prompt-check-hygiene-skill-anchor above; sliced
-  # inline, since this is the only consumer.
-  mkharness-prompt-research-check-hygiene-skill-anchor =
-    pkgs.runCommand "mkharness-prompt-research-check-hygiene-skill-anchor" { }
-      ''
-        awk '/^# EXPLORE$/{f=1} /^# VERDICT$/{exit} f' \
-          ${batsHarness.internals.promptDir}/research-prompt.md > explore.txt
-        grep -qF 'CHECK_HYGIENE_STEP' explore.txt
-        grep -qF '/check-hygiene' ${checkHygieneAnchor}
-        touch $out
-      '';
-
-  # Companion to mkharness-prompt-research-check-hygiene-skill-anchor above
-  # (issue #3227): research-self-contained-prompt.md has no repo and nothing
-  # to run, so the anchor would be dead text. Pin its absence, so a later
-  # copy-paste from research-prompt.md's EXPLORE section cannot quietly
-  # regrow it here.
-  mkharness-prompt-research-self-contained-no-check-hygiene-anchor =
-    pkgs.runCommand "mkharness-prompt-research-self-contained-no-check-hygiene-anchor" { }
-      ''
-        ! grep -qF 'CHECK_HYGIENE_STEP' ${batsHarness.internals.promptDir}/research-self-contained-prompt.md || {
-          echo "research-self-contained-prompt.md must not reference CHECK_HYGIENE_STEP -- it has no repo and nothing to run, so the anchor would be dead text" >&2
-          exit 1
-        }
-        touch $out
-      '';
 
   # Grep pin (issue #3227): fragments/research-file-issues-relay.md's relay
   # rules are contract, not coaching; the greps' own messages name them. A
