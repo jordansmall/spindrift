@@ -367,7 +367,7 @@
   mk-fragment-parity-rejects = {
     guards = "The fragment parity helper rejects each malformed input and keeps its comparator and needle semantics.";
     dependsOn = "CI";
-    attrs = 23;
+    attrs = 1;
   };
   network-mode = {
     guards = "The network mode knob accepts a valid choice and throws when combined with a raw per-runtime network knob.";
