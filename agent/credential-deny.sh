@@ -31,6 +31,7 @@ targets_credential_path() {
   [[ "$s" =~ (^|$lead)\.pi/agent/models\.json($|$trail) ]] && return 0
   [[ "$s" =~ (^|$lead)\.local/share/opencode/auth\.json($|$trail) ]] && return 0
   [[ "$s" =~ (^|$lead)\.env(\.[[:alnum:]_-]+)?($|$trail) ]] && return 0
+  [[ "$s" =~ (^|$lead)credentials/pi-models-token($|$trail) ]] && return 0
   return 1
 }
 
