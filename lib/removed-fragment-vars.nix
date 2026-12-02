@@ -10,10 +10,10 @@
 # eval time and again at run time.
 #
 # Eval-time scan coverage: see removedFragmentVarHits in lib/mkHarness.nix.
-# The launcher's runtime check is the hand-kept table in
-# cmd/launcher/internal/promptassembly/removed_vars.go, pinned to this file by
-# nix/checks/equivalence.nix. A targeted list on purpose, never a reject of
-# every unknown token: legitimate pass-through ${...} text must keep rendering.
+# The launcher's runtime check is the table `nix run .#regen` renders from this
+# file into cmd/launcher/internal/promptassembly/removed_vars_gen.go. A targeted
+# list on purpose, never a reject of every unknown token: legitimate
+# pass-through ${...} text must keep rendering.
 {
   CAVEMAN_STEP_WORKER = {
     issue = 4562;

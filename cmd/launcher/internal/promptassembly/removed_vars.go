@@ -5,87 +5,6 @@ import (
 	"strings"
 )
 
-// removedFragmentVars lists fragment variables a past release deleted or is
-// retiring. substitute passes an unknown ${...} through verbatim, so an
-// override still writing a removed one ships the literal token to the model;
-// a "deprecated" row is still live and only warns. A parity check pins this
-// table to lib/removed-fragment-vars.nix (whose header says why the list is
-// targeted) by grepping each row's exact form,
-// `{"NAME", NNNN, "severity", "REPLACEMENT"}`: keep one row per line, severity
-// as a literal, replacement "" on a removed row.
-var removedFragmentVars = []struct {
-	name        string
-	issue       int
-	severity    string
-	replacement string
-}{
-	{"CAVEMAN_STEP_WORKER", 4562, "removed", ""},
-	{"REVIEW_LOOP_INLINE_STEP", 4291, "removed", ""},
-	{"CODE_COMMENTS_STEP", 3505, "removed", ""},
-	{"COMMIT_STEP", 3222, "removed", ""},
-	{"CODE_REVIEW_STEP", 3222, "removed", ""},
-	{"TDD_STEP", 3219, "removed", ""},
-	{"ISSUE_READ_GITHUB_STEP", 5646, "deprecated", "ISSUE_READ_STEP"},
-	{"ISSUE_READ_LOCAL_STEP", 5646, "deprecated", "ISSUE_READ_STEP"},
-	{"ISSUE_READ_FORGEJO_STEP", 5646, "deprecated", "ISSUE_READ_STEP"},
-	{"RESEARCH_ISSUE_READ_GITHUB_STEP", 5647, "deprecated", "RESEARCH_ISSUE_READ_STEP"},
-	{"RESEARCH_ISSUE_READ_LOCAL_STEP", 5647, "deprecated", "RESEARCH_ISSUE_READ_STEP"},
-	{"RESEARCH_ISSUE_READ_FORGEJO_STEP", 5647, "deprecated", "RESEARCH_ISSUE_READ_STEP"},
-	{"SCOUT_ISSUE_READ_GITHUB_STEP", 5647, "deprecated", "SCOUT_ISSUE_READ_STEP"},
-	{"SCOUT_ISSUE_READ_FORGEJO_STEP", 5647, "deprecated", "SCOUT_ISSUE_READ_STEP"},
-	{"FILER_DEDUP_SEARCH_STEP", 5647, "deprecated", "FILER_DEDUP_STEP"},
-	{"FILER_DEDUP_SEARCH_FORGEJO_STEP", 5647, "deprecated", "FILER_DEDUP_STEP"},
-	{"FILER_DEDUP_SEARCH_LOCAL_STEP", 5647, "deprecated", "FILER_DEDUP_STEP"},
-	{"RESEARCH_VERDICT_GITHUB_STEP", 6901, "removed", ""},
-	{"RESEARCH_VERDICT_GITHUB_READONLY_STEP", 5647, "deprecated", "RESEARCH_VERDICT_RELAY_STEP"},
-	{"RESEARCH_VERDICT_GITHUB_READONLY_SOCKET_STEP", 5647, "deprecated", "RESEARCH_VERDICT_RELAY_SOCKET_STEP"},
-	{"RESEARCH_VERDICT_LOCAL_STEP", 5647, "deprecated", "RESEARCH_VERDICT_RELAY_STEP"},
-	{"RESEARCH_VERDICT_LOCAL_SOCKET_STEP", 5647, "deprecated", "RESEARCH_VERDICT_RELAY_SOCKET_STEP"},
-	{"RESEARCH_VERDICT_FORGEJO_STEP", 6901, "removed", ""},
-	{"RESEARCH_VERDICT_FORGEJO_READONLY_STEP", 5647, "deprecated", "RESEARCH_VERDICT_RELAY_STEP"},
-	{"RESEARCH_VERDICT_FORGEJO_READONLY_SOCKET_STEP", 5647, "deprecated", "RESEARCH_VERDICT_RELAY_SOCKET_STEP"},
-	{"RESEARCH_OUTCOME_LANDING_GITHUB_STEP", 6901, "removed", ""},
-	{"RESEARCH_OUTCOME_LANDING_FORGEJO_STEP", 6901, "removed", ""},
-	{"ISSUE_BLOCKED_COMMENT_GITHUB_STEP", 6901, "removed", ""},
-	{"ISSUE_BLOCKED_COMMENT_GITHUB_READONLY_STEP", 5647, "deprecated", "ISSUE_BLOCKED_COMMENT_RELAY_STEP"},
-	{"ISSUE_BLOCKED_COMMENT_LOCAL_STEP", 5647, "deprecated", "ISSUE_BLOCKED_COMMENT_RELAY_STEP"},
-	{"ISSUE_BLOCKED_COMMENT_FORGEJO_STEP", 6901, "removed", ""},
-	{"ISSUE_BLOCKED_COMMENT_FORGEJO_READONLY_STEP", 5647, "deprecated", "ISSUE_BLOCKED_COMMENT_RELAY_STEP"},
-	{"FILER_FILE_DIRECT_STEP", 6901, "removed", ""},
-	{"FILER_FILE_DIRECT_FORGEJO_STEP", 6901, "removed", ""},
-	{"FILER_LABEL_DIRECT_STEP", 6901, "removed", ""},
-	{"FILER_LABEL_DIRECT_FORGEJO_STEP", 6901, "removed", ""},
-	{"FIX_CI_READ_GITHUB_STEP", 5647, "deprecated", "FIX_CI_READ_STEP"},
-	{"FIX_CI_READ_FORGEJO_STEP", 5647, "deprecated", "FIX_CI_READ_STEP"},
-	{"OPEN_PR_CREATE_READ_WRITE_STEP", 6901, "removed", ""},
-	{"OPEN_PR_CREATE_READ_WRITE_FORGEJO_STEP", 6901, "removed", ""},
-	{"IF_BLOCKED_PR_READ_WRITE_STEP", 6901, "removed", ""},
-	{"IF_BLOCKED_PR_READ_WRITE_FORGEJO_STEP", 6901, "removed", ""},
-	{"COMMIT_PUSH_LOCAL_STEP", 5647, "deprecated", "COMMIT_PUSH_HOST_MEDIATED_STEP"},
-	{"IF_BLOCKED_TRIAGE_LOCAL_STEP", 5647, "deprecated", "IF_BLOCKED_TRIAGE_HOST_MEDIATED_STEP"},
-	{"IF_BLOCKED_PUSH_LOCAL_STEP", 5647, "deprecated", "IF_BLOCKED_PUSH_HOST_MEDIATED_STEP"},
-	{"PR_BODY_LOCAL_REF_STEP", 5647, "deprecated", "PR_BODY_ISSUE_REF_STEP"},
-	{"PR_BODY_LOCAL_NOREF_STEP", 5647, "deprecated", "PR_BODY_NO_ISSUE_REF_STEP"},
-	{"COMMIT_PUSH_READ_WRITE_STEP", 6901, "removed", ""},
-	{"LAND_GIT_PUSH_READ_WRITE_STEP", 6901, "removed", ""},
-	{"LAND_GIT_STOP_READ_WRITE_STEP", 6901, "removed", ""},
-	{"OPEN_PR_PUSH_READ_WRITE_STEP", 6901, "removed", ""},
-	{"OPEN_PR_CREATE_DIRECT_STEP", 6901, "removed", ""},
-	{"OUTCOME_LANDING_READ_WRITE_STEP", 6901, "removed", ""},
-	{"OUTCOME_READY_MEANS_READ_WRITE_STEP", 6901, "removed", ""},
-	{"IF_BLOCKED_TRIAGE_READ_WRITE_STEP", 6901, "removed", ""},
-	{"IF_BLOCKED_PUSH_READ_WRITE_STEP", 6901, "removed", ""},
-	{"IF_BLOCKED_PR_DIRECT_STEP", 6901, "removed", ""},
-	{"IF_BLOCKED_OUTCOME_LANDING_READ_WRITE_STEP", 6901, "removed", ""},
-	{"RESEARCH_VERDICT_STEP", 6901, "removed", ""},
-	{"RESEARCH_OUTCOME_LANDING_STEP", 6901, "removed", ""},
-	{"ISSUE_BLOCKED_COMMENT_STEP", 6901, "removed", ""},
-	{"ISSUE_BLOCKED_COMMENT_UNWRITABLE_STEP", 6901, "removed", ""},
-	{"FILE_ISSUES_DIRECT_STEP", 6901, "removed", ""},
-	{"FILER_DIRECT_FILE_STEP", 6901, "removed", ""},
-	{"FILER_DIRECT_LABEL_STEP", 6901, "removed", ""},
-}
-
 const (
 	severityRemoved    = "removed"
 	severityDeprecated = "deprecated"
@@ -163,8 +82,8 @@ func (s *removedVarScan) check(label string, b body) {
 // CheckRemovedVars errors when operator-authored text references a removed
 // (not merely deprecated) fragment variable as a braced ${NAME}. Callers must
 // pass only template, fragment, or contract bytes, never a substituted value.
-// The equivalence parity check keeps bundled defaults clean, so a hit always
-// means an override.
+// The removed-fragment-var-registry check scans the shipped templates clean,
+// so a hit always means an override.
 func CheckRemovedVars(label, text string) error {
 	for _, r := range removedFragmentVars {
 		if r.severity != severityRemoved {
