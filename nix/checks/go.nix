@@ -635,7 +635,7 @@ let
         pkgs.runCommand independentName { } "touch $out";
     };
   # go test guards config-parsing regressions (#112). docs/, .github/,
-  # .forgejo/, templates/, agent/, README.md (if present), lib/, tests/testdata
+  # .forgejo/, templates/, agent/, README.md (if present), lib/
   # and dashboard/testdata/contract are copied beside cmd/launcher, mirroring
   # the repo layout, so the tests resolve their relative
   # paths (#611, #1985, #2038, #2507, #2566, #2741, #2743, #3988). forge's tests shell out to git;
@@ -653,8 +653,6 @@ let
     cp -r ${../../templates} src/templates
     ${connectorFragmentTrees}
     cp -r ${../../agent} src/agent
-    mkdir -p src/tests/testdata
-    cp -r ${../../tests/testdata/prompt-assembly-golden} src/tests/testdata/prompt-assembly-golden
     mkdir -p src/dashboard/testdata
     cp -r ${../../dashboard/testdata/contract} src/dashboard/testdata/contract
     # Skipped only when docs-edit-isolation removes README.md from the root;
@@ -1359,10 +1357,10 @@ driverGoTests
       ''
         mkdir -p src/cmd
         cp -r ${../../cmd/launcher} src/cmd/launcher
-        # The promptassembly golden test reads the committed goldens and the raw
-        # prompt templates at the paths repopath resolves from the module dir.
-        mkdir -p src/tests/testdata src/templates/default
-        cp -r ${../../tests/testdata/prompt-assembly-golden} src/tests/testdata/prompt-assembly-golden
+        # The promptassembly golden test reads the raw prompt templates at the
+        # path repopath resolves from the module dir; its goldens ride in the
+        # module copy above.
+        mkdir -p src/templates/default
         cp -r ${../../templates/default/prompts} src/templates/default/prompts
         ${connectorFragmentTrees}
         chmod -R +w src

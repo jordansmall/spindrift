@@ -1377,7 +1377,7 @@ in
         nativeBuildInputs = [ pkgs.jq ];
       }
       ''
-        g=${../../tests/testdata/prompt-assembly-golden}
+        g=${../../cmd/launcher/internal/promptassembly/testdata/prompt-assembly-golden}
         for cell in forgejo-orchestrator-filer-on local-tracker-orchestrator-filer-on; do
           # The golden test stores a roster once, under the first cell holding
           # that content, so a deduped cell has no file of its own.

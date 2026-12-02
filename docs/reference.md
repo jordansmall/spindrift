@@ -6828,7 +6828,9 @@ driver-exec assemble-prompt \
 `Result.Fragments` — the sorted, de-duplicated fragment names that reached
 the prompt, review prompt, or `--agents` JSON — one per line (an empty file
 when none did). Production never passes it; `TestPromptAssemblyGoldens`
-pins it per golden cell as `<cell>.fragments.txt` (issue #3838).
+pins it per golden cell as `<cell>.fragments.txt` in
+`cmd/launcher/internal/promptassembly/testdata/prompt-assembly-golden/`
+(issue #3838).
 
 Fragment authors: every `lib/fragments.nix` fragment must appear in some
 golden cell's `<cell>.fragments.txt` or sit on the allowlist in

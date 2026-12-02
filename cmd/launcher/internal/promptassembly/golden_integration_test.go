@@ -19,7 +19,7 @@ import (
 )
 
 // These tests pin every prompt-assembly golden cell in
-// tests/testdata/prompt-assembly-golden byte for byte through
+// testdata/prompt-assembly-golden byte for byte through
 // promptassembly.WriteAssembly, the entry point box calls. Each cell mirrors the
 // env and skill bake of the bats cell that used to pin it, as deltas over the
 // suite's default cell.
