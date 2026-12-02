@@ -328,31 +328,6 @@ let
       }
     }
   '';
-
-  # Shell function for prompt-templates-never-name-issues-mount and its
-  # negative test: `issues_scan DIR` fails if a template in the prompts dir DIR
-  # or a fragment at any depth under DIR/fragments (issue #6159) names /issues
-  # outside an api/v1 URL. `sed` strips only the api/v1 URL, not the whole
-  # line, so a bare /issues sharing its line still trips. No `grep -q`: its
-  # SIGPIPE under pipefail makes `!` a false pass.
-  issuesMountScan = ''
-    issues_scan() {
-      n=0
-      while IFS= read -r f; do
-        n=$((n + 1))
-        hits=$(grep -n '/issues' "$f" | sed 's|api/v1[^ ]*issues||g' | grep '/issues' || true)
-        [ -z "$hits" ] || {
-          echo "$f: expected no /issues (removed host mount) outside an api/v1 URL, found:" >&2
-          echo "$hits" >&2
-          return 1
-        }
-      done < <(find "$1" -maxdepth 1 -name '*.md'; find "$1"/fragments -name '*.md')
-      [ "$n" -gt 0 ] || {
-        echo "expected at least one prompt template or fragment under $1, found none" >&2
-        return 1
-      }
-    }
-  '';
 in
 {
   # The configured `prompt` is rendered to a store-path directory baked into
@@ -839,27 +814,6 @@ in
         touch $out
       '';
 
-  # Grep pin (issue #1653): the launcher gates on CI green itself before
-  # flipping the PR ready and merging (issue #1651), so the WATCH CI GraphQL
-  # query must not appear in any prompt source file.
-  # The query body, not the `statusCheckRollup` field name, is the pin.
-  prompt-source-statusCheckRollup-query-absent =
-    pkgs.runCommand "prompt-source-statusCheckRollup-query-absent" { }
-      ''
-        # `|| true`: under stdenv's pipefail, a no-match exit (grep's status
-        # 1) would otherwise abort the script right here, before the
-        # assertion below ever runs. The grep in the error branch below
-        # needs no such guard -- it only runs once count != 0, i.e. once a
-        # match is already known to exist.
-        count=$(grep -rlF 'query($owner:String!' ${mergedPrompts} | wc -l || true)
-        [ "$count" -eq 0 ] || {
-          echo "expected the WATCH CI GraphQL query in no prompt source file, got $count" >&2
-          grep -rlF 'query($owner:String!' ${mergedPrompts} >&2
-          exit 1
-        }
-        touch $out
-      '';
-
   # The orchestrator is the only Box path (issue #4291), so agent/entrypoint.sh
   # reads no switch for it: any non-comment ORCHESTRATOR_ENABLED test, or an
   # $ORCHESTRATOR gate computed from one, means a fork crept back in.
@@ -874,32 +828,6 @@ in
           echo "$hits" >&2
           exit 1
         }
-        touch $out
-      '';
-
-  # Grep pin (issue #908): the filer's dedup step must search open issues
-  # beyond the `agent-review-finding` label, or it stops catching human-filed
-  # duplicates. Adding a `-label` flag to an open search slips past the other
-  # pins (issue #921), so count that line's occurrences too. The search is
-  # the Signal socket's issue-search verb, never a forge CLI (issue #6895).
-  # `[ "$n" -eq 0 ] ||`, since `set -e` exempts `!` (#887).
-  filer-prompt-dedup-searches-all-open-issues =
-    pkgs.runCommand "filer-prompt-dedup-searches-all-open-issues" { }
-      ''
-        for f in ${mergedPrompts}/fragments/github/filer-dedup.md \
-          ${mergedPrompts}/fragments/forgejo/filer-dedup.md \
-          ${mergedPrompts}/fragments/jira/filer-dedup.md; do
-          grep -q -- 'driver-exec signal issue-search -state open' "$f"
-          if grep -qE '(^|[^a-z])gh |curl|_TOKEN' "$f"; then
-            echo "$f: the dedup search must not call a forge CLI, curl or a token" >&2
-            exit 1
-          fi
-          bad=$(grep -- 'issue-search -state open' "$f" | grep -c -- '-label' || true)
-          [ "$bad" -eq 0 ] || {
-            echo "expected the open dedup searches to carry no -label flag, $bad line(s) did" >&2
-            exit 1
-          }
-        done
         touch $out
       '';
 
@@ -922,48 +850,6 @@ in
         }}
         touch $out
       '';
-
-  # Grep pin (issue #908): the filer's dedup must also treat closed
-  # `agent-research-reject` issues as suppressing matches, the same triage
-  # class as a closed `agent-review-finding`. Anchored to the full
-  # `-state closed -label ...` command, since a bare-token match would pass
-  # on an unrelated prose mention (issue #922, sibling of #921 above).
-  filer-prompt-dedup-names-research-reject =
-    pkgs.runCommand "filer-prompt-dedup-names-research-reject" { }
-      ''
-        grep -q -- 'issue-search -state closed -label agent-research-reject' ${../../templates/default/prompts/fragments/github/filer-dedup.md}
-        touch $out
-      '';
-
-  # Grep pins for the Forgejo sibling of the filer dedup step (issues #5127,
-  # #6895): same bullet structure as github/filer-dedup.md, through the same
-  # verb. The two open searches carry no `-label` (they cover human-filed
-  # issues), all four provenance labels are searched closed, and no forge CLI,
-  # REST call or token appears (the host runs the search).
-  filer-prompt-dedup-forgejo-searches = pkgs.runCommand "filer-prompt-dedup-forgejo-searches" { } ''
-    f=${mergedPrompts}/fragments/forgejo/filer-dedup.md
-    total=$(grep -c 'driver-exec signal issue-search ' "$f" || true)
-    [ "$total" -eq 6 ] || {
-      echo "expected 6 issue-search commands (site key, all-open, 4 closed), found $total" >&2
-      exit 1
-    }
-    open=$(grep -c 'issue-search -state open ' "$f" || true)
-    [ "$open" -eq 2 ] || {
-      echo "expected 2 open searches, found $open" >&2
-      exit 1
-    }
-    for l in agent-review-finding agent-research-reject agent-research-finding agent-butler-finding; do
-      grep -q "issue-search -state closed -label $l " "$f" || {
-        echo "expected a closed-issue dedup search for -label $l" >&2
-        exit 1
-      }
-    done
-    if grep -qE '(^|[^a-z])gh |curl|FORGEJO_TOKEN' "$f"; then
-      echo "expected no forge CLI, curl or token in the Forgejo dedup fragment" >&2
-      exit 1
-    fi
-    touch $out
-  '';
 
   # The golden filer prompts are verified against a real assembly by the
   # promptassembly Go test, so asserting on them is asserting on the render:
@@ -1006,33 +892,6 @@ in
           echo "forgejo-orchestrator-filer-on: forgejo filer prompt under the log carrier lost its no-search dedup arm (issue #6895)" >&2
           exit 1
         }
-        touch $out
-      '';
-
-  # The /issues host mount is removed (issue #3471): local issue content
-  # arrives as host-injected ISSUE_TEXT, so a template naming /issues is that
-  # directory-read guidance creeping back.
-  prompt-templates-never-name-issues-mount =
-    pkgs.runCommand "prompt-templates-never-name-issues-mount" { }
-      ''
-        ${issuesMountScan}
-        issues_scan ${mergedPrompts}
-        touch $out
-      '';
-
-  # Negative test: the scan must fail on a planted /issues read in a
-  # per-backend fragment (issue #6159).
-  prompt-templates-never-name-issues-mount-catches-copy =
-    pkgs.runCommand "prompt-templates-never-name-issues-mount-catches-copy" { }
-      ''
-        ${issuesMountScan}
-        cp -r ${mergedPrompts} prompts
-        chmod -R u+w prompts
-        echo 'see /issues/42.md' >> prompts/fragments/local/issue-read.md
-        if (issues_scan prompts) 2>/dev/null; then
-          echo "scan passed despite /issues planted in fragments/local/issue-read.md" >&2
-          exit 1
-        fi
         touch $out
       '';
 

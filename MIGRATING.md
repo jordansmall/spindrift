@@ -1717,7 +1717,8 @@ those Boxes never read the mount.
 The Consumer this bites is one running a **custom prompt directory** whose
 own fragments tell the agent to read files under `/issues`. That guidance
 now names a path that does not exist in the Box, and the in-tree check that
-bans it (`prompt-templates-never-name-issues-mount`) only scans this repo's
+bans it (the `/issues` sweep in the Clause contract table,
+`cmd/launcher/internal/promptassembly`) only scans this repo's
 own templates and fragments — it cannot see a custom directory, so nothing
 catches the stale guidance on your behalf. Delete the directory-read
 guidance from those fragments and rely on the injected `# ISSUE TEXT`

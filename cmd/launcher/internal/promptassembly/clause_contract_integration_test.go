@@ -5,6 +5,7 @@ package promptassembly_test
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1583,14 +1584,14 @@ var clauseContracts = []clauseContract{
 		from:     "# IMPLEMENT",
 		to:       "# CHECK",
 		clause:   "PRINCIPLE_LAZINESS_PROTOCOL_STEP",
-		reason:   "the implement phase anchors /principle-laziness-protocol through a bakedness-gated fragment; the variable trails the IMPLEMENT run, ahead of the CHECK heading, so the scope ends there (issue #6182).",
+		reason:   principleImplementStepReason,
 	},
 	{
 		fragment: "issue-prompt.md",
 		from:     "# IMPLEMENT",
 		to:       "# CHECK",
 		clause:   "PRINCIPLE_REDESIGN_FROM_FIRST_PRINCIPLES_STEP",
-		reason:   "the implement phase anchors /principle-redesign-from-first-principles through a bakedness-gated fragment; the variable trails the IMPLEMENT run, ahead of the CHECK heading, so the scope ends there (issue #6182).",
+		reason:   principleImplementStepReason,
 	},
 	{
 		fragment: "issue-prompt.md",
@@ -1672,7 +1673,8 @@ var clauseContracts = []clauseContract{
 		reason:   "the read-only log carrier tells the Driver why a wrong nonce loses its PR intent (issues #1938, #1939).",
 	},
 
-	// issue-prompt.md and fix-prompt.md: the code-comments policy sits inside the pass that writes code (the absent anchors are in sharedClauses)
+	// issue-prompt.md and fix-prompt.md: the code-comments policy sits inside the
+	// pass that writes code (the absent anchors are in sharedClauses)
 	{
 		fragment: "issue-prompt.md",
 		from:     "# IMPLEMENT",
@@ -3010,10 +3012,13 @@ type sharedClause struct {
 	clauseContract
 }
 
-// researchVerdictCommentLineFragments are the fragments the RESEARCH_VERDICT_*
-// registry rows relay through a SPINDRIFT_COMMENT line. The local one renders
-// in no golden cell, so it is keyed raw.
-var researchVerdictCommentLineFragments = []string{"research-verdict-relay.md", "fragments/local/research-verdict-relay.md"}
+// readOnlyCommentRelayFragments relay a blocked note or research verdict
+// instead of commenting themselves.
+var readOnlyCommentRelayFragments = []string{"research-verdict-relay.md", "research-verdict-relay-socket.md", "local/research-verdict-relay-socket.md", "fragments/local/research-verdict-relay.md", "research-outcome-landing-relayed.md", "research-outcome-landing-relayed-socket.md", "issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md"}
+
+// filerDedupFragments are the per-tracker Filer dedup fragments whose search
+// runs through the Signal socket verb.
+var filerDedupFragments = []string{"github/filer-dedup.md", "forgejo/filer-dedup.md", "jira/filer-dedup.md"}
 
 // sharedClauses expands into one contract per fragment (generatedContracts).
 var sharedClauses = []sharedClause{
@@ -3250,7 +3255,7 @@ var sharedClauses = []sharedClause{
 		},
 	},
 	{
-		fragments: []string{"research-verdict-relay.md", "research-verdict-relay-socket.md", "local/research-verdict-relay-socket.md", "fragments/local/research-verdict-relay.md", "research-outcome-landing-relayed.md", "research-outcome-landing-relayed-socket.md", "issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md"},
+		fragments: readOnlyCommentRelayFragments,
 		clauseContract: clauseContract{
 			clause: "gh issue comment",
 			absent: true,
@@ -3258,7 +3263,7 @@ var sharedClauses = []sharedClause{
 		},
 	},
 	{
-		fragments: []string{"research-verdict-relay.md", "research-verdict-relay-socket.md", "local/research-verdict-relay-socket.md", "fragments/local/research-verdict-relay.md", "research-outcome-landing-relayed.md", "research-outcome-landing-relayed-socket.md", "issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md"},
+		fragments: readOnlyCommentRelayFragments,
 		clauseContract: clauseContract{
 			clause: "fj issue comment",
 			absent: true,
@@ -3266,47 +3271,48 @@ var sharedClauses = []sharedClause{
 		},
 	},
 	{
-		fragments: researchVerdictCommentLineFragments,
+		fragments: filerDedupFragments,
 		clauseContract: clauseContract{
-			clause: "Bash tool result",
-			reason: researchVerdictBudgetReason,
+			pattern: regexp.MustCompile(`(^|[^a-z])gh |curl|_TOKEN`),
+			absent:  true,
+			reason:  filerDedupVerbReason,
 		},
 	},
 	{
-		fragments: researchVerdictCommentLineFragments,
+		fragments: filerDedupFragments,
 		clauseContract: clauseContract{
-			clause: "Emit at most one valid such line",
-			reason: researchVerdictBudgetReason,
+			pattern:  regexp.MustCompile(`(?m)issue-search -state open[^\n]*-label`),
+			absent:   true,
+			verbatim: true,
+			reason:   filerDedupOpenReason,
 		},
 	},
 	{
-		fragments: researchVerdictCommentLineFragments,
+		fragments: []string{"github/filer-dedup.md", "forgejo/filer-dedup.md"},
 		clauseContract: clauseContract{
-			clause: "Print nothing before the marker line",
-			reason: researchVerdictBudgetReason,
+			clause: "issue-search -state closed -label agent-research-reject ",
+			reason: "the filer's dedup treats a closed agent-research-reject issue as suppressing matches, the same triage class as a closed agent-review-finding; the pin anchors on the full `-state closed -label ...` command, since a bare-token match would pass on an unrelated prose mention (issues #908, #922).",
 		},
 	},
 	{
-		fragments: researchVerdictCommentLineFragments,
+		fragments: []string{"forgejo/filer-dedup.md"},
 		clauseContract: clauseContract{
-			clause: "shorten the verdict body and emit it again",
-			reason: researchVerdictBudgetReason,
+			clause: "issue-search -state closed -label agent-review-finding ",
+			reason: filerDedupForgejoClosedReason,
 		},
 	},
 	{
-		fragments: researchVerdictCommentLineFragments,
+		fragments: []string{"forgejo/filer-dedup.md"},
 		clauseContract: clauseContract{
-			clause: "exactly ONE such line",
-			absent: true,
-			reason: researchVerdictBudgetReason,
+			clause: "issue-search -state closed -label agent-research-finding ",
+			reason: filerDedupForgejoClosedReason,
 		},
 	},
 	{
-		fragments: researchVerdictCommentLineFragments,
+		fragments: []string{"forgejo/filer-dedup.md"},
 		clauseContract: clauseContract{
-			clause: "if the line came back cut",
-			absent: true,
-			reason: researchVerdictBudgetReason,
+			clause: "issue-search -state closed -label agent-butler-finding ",
+			reason: filerDedupForgejoClosedReason,
 		},
 	},
 	{
@@ -3340,30 +3346,6 @@ var sharedClauses = []sharedClause{
 		},
 	},
 	{
-		fragments: issueReadFragments,
-		clauseContract: clauseContract{
-			clause: "gh issue view",
-			absent: true,
-			reason: issueReadNoFetchReason,
-		},
-	},
-	{
-		fragments: issueReadFragments,
-		clauseContract: clauseContract{
-			clause: "fj issue view",
-			absent: true,
-			reason: issueReadNoFetchReason,
-		},
-	},
-	{
-		fragments: issueReadFragments,
-		clauseContract: clauseContract{
-			clause: "/issues/${ISSUE_NUMBER}.md",
-			absent: true,
-			reason: issueReadNoFetchReason + " Raw source, since a golden render substitutes the variable.",
-		},
-	},
-	{
 		fragments: []string{"issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md"},
 		clauseContract: clauseContract{
 			clause: "note=",
@@ -3388,15 +3370,102 @@ var sharedClauses = []sharedClause{
 	},
 }
 
-// issueReadFragments are every issue-read fragment, as raw source keys
-// because the /issues/${ISSUE_NUMBER}.md pin needs the unsubstituted text;
-// TestIssueReadFragmentsAreAllContracted keeps the list whole.
-var issueReadFragments = []string{
-	"fragments/issue-read.md",
-	"fragments/research-issue-read.md",
-	"fragments/scout-issue-read.md",
-	"fragments/local/issue-read.md",
-	"fragments/local/research-issue-read.md",
+// sourceSweep is a contract on every nixRenderedSources key its match
+// accepts, where a fixed fragment list would lose the coverage of a file added
+// later. TestClauseContracts expands it over the sorted matching keys, and a
+// sweep matching none fails.
+type sourceSweep struct {
+	match func(key string) bool
+	clauseContract
+}
+
+// keyHasPrefixSuffix matches the sources whose key starts and ends as given.
+func keyHasPrefixSuffix(prefix, suffix string) func(string) bool {
+	return func(key string) bool { return strings.HasPrefix(key, prefix) && strings.HasSuffix(key, suffix) }
+}
+
+// isPromptTemplateOrFragment matches the top-level templates and every
+// fragment at any depth, but neither a skill (a top-level "<name>-skill.md")
+// nor a chore body.
+func isPromptTemplateOrFragment(key string) bool {
+	if strings.HasSuffix(key, "-skill.md") {
+		return false
+	}
+	return !strings.Contains(key, "/") || strings.HasPrefix(key, "fragments/")
+}
+
+// researchVerdictCommentLineSource selects the log-carrier verdict relay
+// fragments; the `-socket.md` twins use a different carrier.
+var researchVerdictCommentLineSource = keyHasPrefixSuffix("fragments/", "research-verdict-relay.md")
+
+// issueReadFragmentSource selects the issue-read fragments.
+var issueReadFragmentSource = keyHasPrefixSuffix("fragments/", "issue-read.md")
+
+// sourceSweeps run over raw source keys: the issue-read pins need the
+// unsubstituted /issues/${ISSUE_NUMBER}.md text, which a golden render
+// substitutes.
+var sourceSweeps = []sourceSweep{
+	{
+		match:          issueReadFragmentSource,
+		clauseContract: clauseContract{clause: "gh issue view", absent: true, reason: issueReadNoFetchReason},
+	},
+	{
+		match:          issueReadFragmentSource,
+		clauseContract: clauseContract{clause: "fj issue view", absent: true, reason: issueReadNoFetchReason},
+	},
+	{
+		match:          issueReadFragmentSource,
+		clauseContract: clauseContract{clause: "/issues/${ISSUE_NUMBER}.md", absent: true, reason: issueReadNoFetchReason},
+	},
+	{
+		match: func(string) bool { return true },
+		clauseContract: clauseContract{
+			clause:   "query($owner:String!",
+			absent:   true,
+			verbatim: true,
+			reason:   "the launcher gates on CI green itself before flipping the PR ready and merging (issue #1651), so the WATCH CI GraphQL query must not appear in any prompt source file; the query body, not the `statusCheckRollup` field name, is the pin (issue #1653).",
+		},
+	},
+	{
+		match: isPromptTemplateOrFragment,
+		clauseContract: clauseContract{
+			// RE2 has no lookbehind, so the pin is an absolute /issues path at
+			// the start of a token: an API path segment such as
+			// /repos/o/r/issues follows a word character and passes. A brace or
+			// dollar sign does not exempt: ${DIR}/issues is a host path.
+			pattern:  regexp.MustCompile(`(?m)(?:^|[^\w.-])/issues\b`),
+			absent:   true,
+			verbatim: true,
+			reason:   "the /issues host mount is removed (issue #3471): local issue content arrives as host-injected ISSUE_TEXT, so a template or a fragment at any depth (issue #6159) naming /issues is that directory-read guidance creeping back. A name inside an API path is not the mount, so only a path starting at a token boundary is banned.",
+		},
+	},
+	// The RESEARCH_VERDICT_* rows relay through a SPINDRIFT_COMMENT line in each
+	// "research-verdict-relay.md" fragment, the socket twins excepted. The local
+	// one renders in no golden cell, so only a raw sweep reaches it.
+	{
+		match:          researchVerdictCommentLineSource,
+		clauseContract: clauseContract{clause: "Bash tool result", reason: researchVerdictBudgetReason},
+	},
+	{
+		match:          researchVerdictCommentLineSource,
+		clauseContract: clauseContract{clause: "Emit at most one valid such line", reason: researchVerdictBudgetReason},
+	},
+	{
+		match:          researchVerdictCommentLineSource,
+		clauseContract: clauseContract{clause: "Print nothing before the marker line", reason: researchVerdictBudgetReason},
+	},
+	{
+		match:          researchVerdictCommentLineSource,
+		clauseContract: clauseContract{clause: "shorten the verdict body and emit it again", reason: researchVerdictBudgetReason},
+	},
+	{
+		match:          researchVerdictCommentLineSource,
+		clauseContract: clauseContract{clause: "exactly ONE such line", absent: true, reason: researchVerdictBudgetReason},
+	},
+	{
+		match:          researchVerdictCommentLineSource,
+		clauseContract: clauseContract{clause: "if the line came back cut", absent: true, reason: researchVerdictBudgetReason},
+	},
 }
 
 // reviewInlineClauses are the review-prompt.md obligations that render on
@@ -3627,25 +3696,37 @@ const (
 	contractBlockReason  = "a prompt missing a harness-owned contract block ships an agent that never emits the outcome line (issue #419)."
 )
 
-// outcomeLineWithoutLanding matches an outcome line whose first token after
-// issue= is not landing=; RE2 has no lookahead, so it spells the complement.
-var outcomeLineWithoutLanding = regexp.MustCompile(`SPINDRIFT_OUTCOME issue=\S+ (?:[^l\s]|l[^a]|la[^n]|lan[^d]|land[^i]|landi[^n]|landin[^g]|landing[^=])`)
+// outcomeLineWithoutLanding matches an outcome line that lacks issue= then
+// landing=: a first field other than issue=, an issue= line with nothing after
+// it, or a field after issue= other than landing=. RE2 has no lookahead, so
+// each complement is spelled out. A prose mention of the token has no key=
+// field and passes. The contract text is whitespace-normalized, so a bare
+// issue= line mid-region shows the next line's first word as its next field
+// and the `$` branch only covers a bare line that ends the region.
+var outcomeLineWithoutLanding = regexp.MustCompile(`SPINDRIFT_OUTCOME (?:` +
+	`(?:[^i\W]\w*|i|is|iss|issu|i[^s\W]\w*|is[^s\W]\w*|iss[^u\W]\w*|issu[^e\W]\w*|issue\w+)=|` +
+	`issue=\S+(?:$| (?:[^l\s]|l[^a]|la[^n]|lan[^d]|land[^i]|landi[^n]|landin[^g]|landing[^=])))`)
 
-// Reasons the contracts moved from the Nix prompt checks share (issue #7804).
+// Reasons shared by several Clause contracts.
 const (
-	principleFixRootCausesReason = "/principle-fix-root-causes anchors both the worker path's CHECK section and the warm fix pass; the fix pass is the load-bearing half, since it exists only because a check went red, which is where a nil check or loosened assertion buys green CI and buries the bug."
-	checkDiffRedirectReason      = "the no-cat-log discipline covers build and test logs but not diffs, and a bare `git diff` hits the same tool-result truncation cap, so CHECK extends file-then-grep to diffs (issue #3215)."
-	outcomeLandingTokenReason    = "the literal landing= token is the post-#638 grammar (issue #654): the no-drift checks diff two slices of one source, so a revert to the pre-#638 pr= grammar would pass them; the absent pin counts per line, since one surviving example masks a partial revert (issues #886, #887)."
-	outcomeLandingFloorReason    = "the literal landing= token is the post-#638 grammar (issue #654): the absent pin counts per line (issues #886, #887) and would wave through every outcome line vanishing, so some line must still carry landing=."
-	rawOutcomeLineReason         = "the #1582 dogfood run printed SPINDRIFT_OUTCOME backtick-wrapped and the extractor's anchored grep missed it, because the contract showed the line only in a fenced example and never said the driver's own output must be raw text (issue #1612). The 60-character window holds the current separators plus one wrapped line; widen it if a rewrap pushes the phrase further."
-	readOnlyCommentRelayReason   = "a read-only Box holds no write token, so its blocked-note and verdict-comment fragments never invoke a tracker comment client: they relay note= on SPINDRIFT_OUTCOME and one nonce-guarded SPINDRIFT_COMMENT line, which the launcher posts host-side (issues #1917, #1940, #1963)."
-	issueReadNoFetchReason       = "the host injects the subject issue's body and comments at dispatch, so a fragment that fetches them burns a tracker call and pushes run-varying bytes into the stable prefix; this subsumes ADR 0032's #1691 ban and #1990's comment cap (issue #3445)."
-	filerAuthoringReason         = "the filer's issue-authoring obligations are contract: the work-path backlink (the branch form primary, since the filer runs before a PR exists), no provenance line on a research-path issue, never the dispatch label, never a synthesized URL like the observed 404 `pull/DRAFT`; each pin anchors on a literal carrying the obligation itself, so keeping a keyword but inverting the rule still fails (issues #3226, #3652)."
-	researchRelayRulesReason     = "the research relay's rules are contract, not coaching: research never files directly, the launcher applies the label and backlink host-side, and no issue URL exists yet (issue #3227)."
-	researchRelayGlossReason     = "the gloss on why this fragment is unconditional explains the fragment registry, not anything a researcher can act on, so it must stay trimmed (issue #3227)."
-	commitTwoTierReason          = "commit-unbaked.md must restate both subject-limit tiers the upstream /commit skill teaches (50 preferred, never exceed 72), not a lossy flat 50; the goldens embed the sentence but regen-goldens rewrites them, so only a pin catches a deliberate rewording, and re-syncing the fragment verbatim keeps it green (issue #3478)."
-	researchVerdictBudgetReason  = "the Box hard-cuts the echoed Bash result at the baked BASH_MAX_OUTPUT_LENGTH with no notice, so an over-budget payload arrives undecodable; every verdict fragment carrying a SPINDRIFT_COMMENT line must state the carrier, the sole-output precondition and the re-emit rule, and not the old read-back detection the summary hook's tail makes impossible (issue #3669). The derived numbers stay in the Nix check."
-	advisePostureReason          = "the TASK section keeps the advise-only posture and the launcher-owns-every-lifecycle-transition clause, while the byte-shared POST THE VERDICT trailer holds the one copy of each prohibition (issues #3227, #3270)."
+	principleImplementStepReason  = "the implement phase anchors the principle skill through a bakedness-gated fragment; the variable trails the IMPLEMENT run, ahead of the CHECK heading, so the scope ends there (issue #6182)."
+	landingGrammarLead            = "the literal landing= token is the post-#638 grammar (issue #654): "
+	principleFixRootCausesReason  = "/principle-fix-root-causes anchors both the worker path's CHECK section and the warm fix pass; the fix pass is the load-bearing half, since it exists only because a check went red, which is where a nil check or loosened assertion buys green CI and buries the bug."
+	checkDiffRedirectReason       = "the no-cat-log discipline covers build and test logs but not diffs, and a bare `git diff` hits the same tool-result truncation cap, so CHECK extends file-then-grep to diffs (issue #3215)."
+	outcomeLandingTokenReason     = landingGrammarLead + "the no-drift checks diff two slices of one source, so a revert to the pre-#638 pr= grammar would pass them; the absent pin counts per line, since one surviving example masks a partial revert (issues #886, #887)."
+	outcomeLandingFloorReason     = landingGrammarLead + "the absent pin counts per line (issues #886, #887) and would wave through every outcome line vanishing, so some line must still carry landing=."
+	rawOutcomeLineReason          = "the #1582 dogfood run printed SPINDRIFT_OUTCOME backtick-wrapped and the extractor's anchored grep missed it, because the contract showed the line only in a fenced example and never said the driver's own output must be raw text (issue #1612). The 60-character window holds the current separators plus one wrapped line; widen it if a rewrap pushes the phrase further."
+	readOnlyCommentRelayReason    = "a read-only Box holds no write token, so its blocked-note and verdict-comment fragments never invoke a tracker comment client: they relay note= on SPINDRIFT_OUTCOME and one nonce-guarded SPINDRIFT_COMMENT line, which the launcher posts host-side (issues #1917, #1940, #1963)."
+	issueReadNoFetchReason        = "the host injects the subject issue's body and comments at dispatch, so a fragment that fetches them burns a tracker call and pushes run-varying bytes into the stable prefix; this subsumes ADR 0032's #1691 ban and #1990's comment cap (issue #3445)."
+	filerAuthoringReason          = "the filer's issue-authoring obligations are contract: the work-path backlink (the branch form primary, since the filer runs before a PR exists), no provenance line on a research-path issue, never the dispatch label, never a synthesized URL like the observed 404 `pull/DRAFT`; each pin anchors on a literal carrying the obligation itself, so keeping a keyword but inverting the rule still fails (issues #3226, #3652)."
+	researchRelayRulesReason      = "the research relay's rules are contract, not coaching: research never files directly, the launcher applies the label and backlink host-side, and no issue URL exists yet (issue #3227)."
+	researchRelayGlossReason      = "the gloss on why this fragment is unconditional explains the fragment registry, not anything a researcher can act on, so it must stay trimmed (issue #3227)."
+	commitTwoTierReason           = "commit-unbaked.md must restate both subject-limit tiers the upstream /commit skill teaches (50 preferred, never exceed 72), not a lossy flat 50; the goldens embed the sentence but regen-goldens rewrites them, so only a pin catches a deliberate rewording, and re-syncing the fragment verbatim keeps it green (issue #3478)."
+	researchVerdictBudgetReason   = "the Box hard-cuts the echoed Bash result at the baked BASH_MAX_OUTPUT_LENGTH with no notice, so an over-budget payload arrives undecodable; every verdict fragment carrying a SPINDRIFT_COMMENT line must state the carrier, the sole-output precondition and the re-emit rule, and not the old read-back detection the summary hook's tail makes impossible (issue #3669). The derived numbers stay in the Nix check."
+	advisePostureReason           = "the TASK section keeps the advise-only posture and the launcher-owns-every-lifecycle-transition clause, while the byte-shared POST THE VERDICT trailer holds the one copy of each prohibition (issues #3227, #3270)."
+	filerDedupVerbReason          = "the Filer's dedup search is the Signal socket's issue-search verb, run by the host, so no dedup fragment calls a forge CLI, curl or a token (issues #908, #6895)."
+	filerDedupOpenReason          = "the open dedup searches cover human-filed issues, so a -label flag on an open search line would narrow them and slip past the presence pin (issues #908, #921); verbatim, since the anchor is one line."
+	filerDedupForgejoClosedReason = "the Forgejo dedup must search all four provenance labels closed, each on its own search line; the exact count of search lines is not expressible, so each expected line is pinned (issues #5127, #6895)."
 )
 
 // goldenRenders assembles every golden cell once and returns the fragment
@@ -3667,30 +3748,31 @@ func goldenRenders(t *testing.T) renderedFragments {
 // golden cells actually rendered.
 func TestClauseContracts(t *testing.T) {
 	renders := goldenRenders(t)
+	contracts := append(slices.Clone(clauseContracts), generatedContracts()...)
+	sources := slices.Sorted(maps.Keys(renders[nixRenderedSources]))
+	for _, s := range sourceSweeps {
+		matched := false
+		for _, key := range sources {
+			if s.match(key) {
+				matched = true
+				c := s.clauseContract
+				c.fragment = key
+				contracts = append(contracts, c)
+			}
+		}
+		if !matched {
+			t.Run("sweep/"+s.what(), func(t *testing.T) {
+				t.Errorf("sweep %q (%s): matches no source file", s.what(), s.reason)
+			})
+		}
+	}
 
-	for _, c := range append(slices.Clone(clauseContracts), generatedContracts()...) {
+	for _, c := range contracts {
 		t.Run(c.fragment+"/"+c.what(), func(t *testing.T) {
 			if err := checkClauseContract(c, renders); err != nil {
 				t.Error(err)
 			}
 		})
-	}
-}
-
-// TestIssueReadFragmentsAreAllContracted fails when an issue-read fragment is
-// added without joining issueReadFragments, which would let it fetch the
-// subject issue unchecked.
-func TestIssueReadFragmentsAreAllContracted(t *testing.T) {
-	var found []string
-	for key := range goldenRenders(t)[nixRenderedSources] {
-		if strings.HasPrefix(key, "fragments/") && strings.HasSuffix(key, "issue-read.md") {
-			found = append(found, key)
-		}
-	}
-	slices.Sort(found)
-	want := slices.Sorted(slices.Values(issueReadFragments))
-	if !slices.Equal(found, want) {
-		t.Errorf("issue-read fragments %v, contracted %v", found, want)
 	}
 }
 
