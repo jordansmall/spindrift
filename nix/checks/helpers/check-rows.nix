@@ -509,6 +509,11 @@
     dependsOn = "Box";
     attrs = 4;
   };
+  testdata-budget = {
+    guards = "Tracked testdata bytes stay within the committed budget.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
   versioning-prompt-template-carve-out = {
     guards = "VERSIONING.md's prompt-template carve-out and the MIGRATING.md override-directory entry stay in agreement.";
     dependsOn = "Consumer";

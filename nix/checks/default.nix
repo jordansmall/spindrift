@@ -341,6 +341,9 @@ let
     "runner-names-guard"
     "schema-drift"
     "shadow-clean-run-recipes"
+    # Reads no docs, but sums every testdata file's bytes, which a comment-only
+    # edit to a testdata .go or .nix file can grow.
+    "testdata-budget"
     "versioning-prompt-template-carve-out"
   ];
 
