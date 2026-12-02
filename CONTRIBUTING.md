@@ -400,9 +400,15 @@ and in the in-box `box` program; the only bash left is the generated shim that
   building on [ADR 0005](docs/adr/0005-nix-computes-generated-bash-executes.md)).
   Keep it that way — reach for nix-generated config or Go over more shell.
 - **`nix/`** — `checks/` (the flake-check suite; `checks/default.nix`
-  defines `checks`, `checks-inbox`, and `checks-docs`). A Driver author puts
+  defines `checks`, `checks-inbox`, and `checks-docs`). Adding a check file
+  means writing its Check row in `checks/helpers/check-rows.nix`: a
+  one-sentence `guards`, a `dependsOn`, and an `attrs` budget. The row is all
+  it takes to import the file, unless the module takes more than `common`: then
+  the row also lists `extraArgs`, and `checks/default.nix` must provide each in
+  `extraArgPool`. A Driver author puts
   their Driver's checks in `checks/drivers/<name>.nix`, named after its row
-  in `lib/drivers/default.nix`, and `checks/drivers.nix` unions it in and
+  in `lib/drivers/default.nix`, with a `drivers/<name>` Check row, and
+  `checks/drivers.nix` unions it in and
   runs the parity checks over every row — a row with no file fails
   evaluation (issue #5502). Its Go tests run in `drivers-<name>-go-test`,
   which `checks/go.nix` generates from the same row; each bundled (non-core)
@@ -446,7 +452,7 @@ and in the in-box `box` program; the only bash left is the generated shim that
   `connectors/jira`) to overwrite the `.wiki` goldens under
   `connectors/jira/testdata/wikimarkup/` —
   the update-mode counterpart to the `launcher-go-seam-test` check). Add a
-  check when you add a guarantee.
+  check when you add a guarantee, and write its row.
 - **`templates/default/`** — the consumer starter (`nix flake init -t`).
   spindrift dogfoods this very template, so changes here are load-bearing.
 - **`templates/core-connector/`** — the core-only starter
