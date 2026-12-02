@@ -17,6 +17,9 @@ in
     p.nil
     p.bats
     p.shellcheck
+    # The `/auto-format` skill needs it on PATH, which a Box takes from
+    # `packages`, not `extraClosures` (ADR 0042, issue #7817).
+    p.nixfmt
     # `nix run .#gate` evaluates the inbox checks with it (issue #5862).
     p.nix-eval-jobs
     # Exact Go call graphs for agents (CLAUDE.md "Navigating Go"); a dogfood
@@ -29,10 +32,9 @@ in
   nixStoreWritable = true;
   # Bake the rest of the nix/checks/ dependency closure so in-box checks don't
   # cold-substitute it. The packages above and the ones every mkHarness image
-  # bakes already cover most checks; `nixfmt` and `mandoc` are the remaining
-  # gap (issue #470).
+  # bakes already cover most checks; `mandoc` is the remaining gap
+  # (issue #470).
   extraClosures = p: [
-    p.nixfmt
     p.mandoc
   ];
   # Pinned by roster entry name (issues #2386, #2388, #2426), mirroring
