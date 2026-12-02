@@ -1,13 +1,13 @@
-# Negative-path pins for nix/checks/scout-rationale-pointer-window.nix (issue
-# #3613): scout-rationale-parity.nix only sees real comments, which all pass,
-# so a matcher regressed to a joined-block match would stay green. The
+# Negative-path pins for nix/checks/helpers/scout-rationale-pointer-window.nix
+# (issue #3613): scout-rationale-parity.nix only sees real comments, which all
+# pass, so a matcher regressed to a joined-block match would stay green. The
 # acceptance cases stop an always-false matcher from passing every rejection
 # vacuously. Cases assert a boolean `expect` because the predicate never
 # throws.
 { pkgs, ... }:
 let
   inherit (pkgs.lib) assertMsg;
-  hasPointerInWindow = import ./scout-rationale-pointer-window.nix { inherit (pkgs) lib; };
+  hasPointerInWindow = import ./helpers/scout-rationale-pointer-window.nix { inherit (pkgs) lib; };
   needles = [
     "lib/mkHarness.nix"
     "scoutProvisioned"

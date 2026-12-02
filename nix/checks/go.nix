@@ -1056,15 +1056,15 @@ driverGoTests
       "nix-fmt's source no longer covers every tracked .nix file; missing: ${concatStringsSep ", " missing}";
     pkgs.runCommand "nix-fmt-covers-tracked" { } "touch $out";
 
-  # go-check-env.nix's GOMAXPROCS bound (issue #3915), and its unset/0 fallback
-  # against lib/image.nix's baked nix.conf `cores` (issue #3965), and its HOME
-  # redirect under $TMPDIR (issue #6009), and its pin of nix's configuration
-  # against whatever the builder's /etc/nix holds (issue #7083).
+  # helpers/go-check-env.nix's GOMAXPROCS bound (issue #3915), and its unset/0
+  # fallback against lib/image.nix's baked nix.conf `cores` (issue #3965), and
+  # its HOME redirect under $TMPDIR (issue #6009), and its pin of nix's
+  # configuration against whatever the builder's /etc/nix holds (issue #7083).
   go-check-env =
     let
       # Spliced inside shell double quotes: without the \\` escapes a
       # backtick would start command substitution.
-      drift = "nix/checks/go-check-env.nix's fallback literal must match lib/image.nix's nix.conf \\`cores = ${imageNixCores}\\`";
+      drift = "nix/checks/helpers/go-check-env.nix's fallback literal must match lib/image.nix's nix.conf \\`cores = ${imageNixCores}\\`";
     in
     pkgs.runCommand "go-check-env" { nativeBuildInputs = [ pkgs.nix ]; } ''
       check() {
@@ -1091,7 +1091,7 @@ driverGoTests
       case "$home" in
         "$TMPDIR"/*) ;;
         *)
-          echo "HOME=$home: nix/checks/go-check-env.nix must redirect HOME under \$TMPDIR so Go's telemetry never creates /homeless-shelter (issue #6009)" >&2
+          echo "HOME=$home: nix/checks/helpers/go-check-env.nix must redirect HOME under \$TMPDIR so Go's telemetry never creates /homeless-shelter (issue #6009)" >&2
           exit 1
           ;;
       esac
@@ -1101,7 +1101,7 @@ driverGoTests
           case " $feats " in
             *" $want "*) ;;
             *)
-              echo "$1: nix reports experimental-features=$feats, want $want; nix/checks/go-check-env.nix must pin nix's config (issue #7083)" >&2
+              echo "$1: nix reports experimental-features=$feats, want $want; nix/checks/helpers/go-check-env.nix must pin nix's config (issue #7083)" >&2
               exit 1
               ;;
           esac
@@ -1438,8 +1438,8 @@ driverGoTests
         touch $out
       '';
 
-  # go-check-env.nix's CGO_ENABLED=0 lets these pure-Go darwin cross-builds run
-  # without a C cross-toolchain.
+  # helpers/go-check-env.nix's CGO_ENABLED=0 lets these pure-Go darwin
+  # cross-builds run without a C cross-toolchain.
   launcher-cross-build =
     pkgs.runCommand "launcher-cross-build" { nativeBuildInputs = [ pkgs.go ]; }
       ''

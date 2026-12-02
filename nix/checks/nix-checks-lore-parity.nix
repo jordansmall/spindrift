@@ -1,8 +1,9 @@
 # Drift parity between the in-repo `/nix-checks` skill and the "## Nix edits"
-# section of CLAUDE.md (issue #3448). See nix/checks/mk-fragment-parity.nix for
-# the shared two-surface rationale. There is no verbatim comparison: CLAUDE.md's
-# section is longer, cites things the skill never mentions, and wraps narrower,
-# so this asserts only the vocabulary any faithful rewording would keep.
+# section of CLAUDE.md (issue #3448). See
+# nix/checks/helpers/mk-fragment-parity.nix for the shared two-surface
+# rationale. There is no verbatim comparison: CLAUDE.md's section is longer,
+# cites things the skill never mentions, and wraps narrower, so this asserts
+# only the vocabulary any faithful rewording would keep.
 {
   pkgs,
   imageNixCores,
@@ -39,11 +40,11 @@ let
     in
     if idx == null then null else start + idx;
 
-  # Unlike mk-fragment-parity.nix's normalize, this also strips backticks and
-  # `*`: the two texts emphasize the same phrases differently (`**scoped**` in
-  # CLAUDE.md, plain in the skill), and several shared clauses are the
-  # emphasized ones, so they cannot avoid a `**...**` wrapper the way the
-  # fragment-parity call sites do.
+  # Unlike helpers/mk-fragment-parity.nix's normalize, this also strips
+  # backticks and `*`: the two texts emphasize the same phrases differently
+  # (`**scoped**` in CLAUDE.md, plain in the skill), and several shared clauses
+  # are the emphasized ones, so they cannot avoid a `**...**` wrapper the way
+  # the fragment-parity call sites do.
   normalize =
     text:
     let

@@ -25,7 +25,7 @@ lib/connector-checks.nix
 lib/build-constants.nix
 lib/backends/*
 lib/jira-status-mapping.nix
-nix/checks/go-check-env.nix
+nix/checks/helpers/go-check-env.nix
 nix/connector-wasm.nix
 nix/fixtures/connector/*
 nix/fixtures/connector-conformance.nix

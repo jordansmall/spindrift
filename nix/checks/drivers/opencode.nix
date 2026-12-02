@@ -874,7 +874,7 @@ in
         # NIX_BUILD_CORES can be 0 (issue #3915), which xargs reads as
         # unlimited; fall back to lib/image.nix's nix.conf `cores`.
         cores=''${NIX_BUILD_CORES:-0}
-        [ "$cores" != 0 ] || cores=${import ../image-nix-setting.nix "cores"}
+        [ "$cores" != 0 ] || cores=${import ../helpers/image-nix-setting.nix "cores"}
         jq -c '.[]' ${pkgs.writeText "opencode-deny-cases.json" (builtins.toJSON cases)} \
           | xargs -d '\n' -n1 -P "$cores" ${runCase}
 

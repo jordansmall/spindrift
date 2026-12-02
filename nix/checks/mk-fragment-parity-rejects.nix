@@ -1,10 +1,10 @@
-# Negative-path pins for mk-fragment-parity.nix's asserts and dogfood-row
-# lookup (issue #3240), plus positive pins for its comparator fold and per-side
-# needles (issue #3486) and escaped, digit-bounded clause match (issue #4270):
-# the helper's real callers are all positive, so an inverted matcher or a
-# dropped assert would still evaluate green. Each case imports the helper
-# against a synthetic one-row `dogfoodSkills` fixture, never the real skills,
-# so the outcome is independent of upstream SKILL.md wording.
+# Negative-path pins for helpers/mk-fragment-parity.nix's asserts and
+# dogfood-row lookup (issue #3240), plus positive pins for its comparator fold
+# and per-side needles (issue #3486) and escaped, digit-bounded clause match
+# (issue #4270): the helper's real callers are all positive, so an inverted
+# matcher or a dropped assert would still evaluate green. Each case imports the
+# helper against a synthetic one-row `dogfoodSkills` fixture, never the real
+# skills, so the outcome is independent of upstream SKILL.md wording.
 { pkgs, ... }:
 let
   inherit (pkgs.lib) assertMsg;
@@ -275,7 +275,7 @@ let
 
   mkFor =
     skillRows:
-    import ./mk-fragment-parity.nix {
+    import ./helpers/mk-fragment-parity.nix {
       inherit pkgs;
       fixtures.dogfoodSkills = skillRows;
     };
@@ -350,8 +350,8 @@ in
 builtins.listToAttrs (map rejectionCase rejectionCases)
 // builtins.listToAttrs (map validationCase validationCases)
 // {
-  # Without this, a `mk-fragment-parity.nix` whose asserts always failed (or
-  # whose skillRowByName always threw) would satisfy every rejectionCases
+  # Without this, a `helpers/mk-fragment-parity.nix` whose asserts always failed
+  # (or whose skillRowByName always threw) would satisfy every rejectionCases
   # entry above vacuously.
   mk-fragment-parity-well-formed-input-validates =
     let

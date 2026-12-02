@@ -1,7 +1,7 @@
 # Drift parity between the commit fallback fragment and the upstream `/commit`
 # skill (issue #3222, following the tdd pattern from #3219).
-# nix/checks/mk-fragment-parity.nix carries the full rationale; this file
-# repeats only what differs.
+# nix/checks/helpers/mk-fragment-parity.nix carries the full rationale; this
+# file repeats only what differs.
 { mkFragmentParity, ... }:
 let
   fallbackText = builtins.readFile ../../templates/default/prompts/fragments/commit-unbaked.md;

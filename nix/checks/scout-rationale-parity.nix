@@ -12,7 +12,7 @@ let
     hasInfix
     ;
 
-  hasPointerInWindow = import ./scout-rationale-pointer-window.nix { inherit (pkgs) lib; };
+  hasPointerInWindow = import ./helpers/scout-rationale-pointer-window.nix { inherit (pkgs) lib; };
 
   # Line-by-line rather than a whole-file hasInfix: lib.hasInfix's regex engine
   # (".*infix.*" via builtins.match) stack-overflows on cmd/launcher/main_test.go,

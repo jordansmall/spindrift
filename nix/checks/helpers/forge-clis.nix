@@ -4,7 +4,7 @@ lib:
 let
   alt = lib.concatStringsSep "|";
   rowTokens = builtins.concatMap (r: lib.optional (r ? tokenEnvVar) r.tokenEnvVar) (
-    import ../../lib/backends/default.nix
+    import ../../../lib/backends/default.nix
   );
 in
 rec {

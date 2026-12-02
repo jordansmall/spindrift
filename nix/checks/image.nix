@@ -1136,7 +1136,7 @@ in
   # assert and agentFiles closure scan, not per-backend images (issue #7730).
   box-has-no-forge-cli-or-token =
     let
-      inherit (import ./forge-clis.nix pkgs.lib)
+      inherit (import ./helpers/forge-clis.nix pkgs.lib)
         forgeCLIBinRe
         forgeCLIPackageRe
         forgeTokens
