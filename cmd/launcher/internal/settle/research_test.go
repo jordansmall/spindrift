@@ -161,7 +161,7 @@ func TestResearchSettle_Local_PostsCommentBlockThenVerdict(t *testing.T) {
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "none", Status: "recommend", Note: "grounded in code"},
 		},
-		Comment:      "**Verdict** — recommend\n\n<!-- spindrift-research -->",
+		Comment:      "**Verdict** — recommend\n\n" + forge.ResearchMarker,
 		CommentFound: true,
 	}
 
@@ -359,7 +359,7 @@ func TestResearchSettle_FilesIntentsAndLinksVerdictComment(t *testing.T) {
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "https://github.com/owner/repo/issues/42#issuecomment-1", Status: "recommend", Note: "grounded in code"},
 		},
-		Comment:           "**Verdict** — recommend\n\n<!-- spindrift-research -->",
+		Comment:           "**Verdict** — recommend\n\n" + forge.ResearchMarker,
 		CommentFound:      true,
 		IssueIntentsFound: true,
 		IssueIntents: []string{
@@ -411,7 +411,7 @@ func TestResearchSettle_Local_FilesIntentsAndLinksVerdictComment(t *testing.T) {
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "https://github.com/owner/repo/issues/42#issuecomment-1", Status: "recommend", Note: "grounded in code"},
 		},
-		Comment:           "**Verdict** — recommend\n\n<!-- spindrift-research -->",
+		Comment:           "**Verdict** — recommend\n\n" + forge.ResearchMarker,
 		CommentFound:      true,
 		IssueIntentsFound: true,
 		IssueIntents: []string{
@@ -458,7 +458,7 @@ func TestResearchSettle_FilingFailureDegradesInlineInComment(t *testing.T) {
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "https://github.com/owner/repo/issues/42#issuecomment-1", Status: "recommend", Note: "grounded in code"},
 		},
-		Comment:           "**Verdict** — recommend\n\n<!-- spindrift-research -->",
+		Comment:           "**Verdict** — recommend\n\n" + forge.ResearchMarker,
 		CommentFound:      true,
 		IssueIntentsFound: true,
 		IssueIntents: []string{
@@ -500,7 +500,7 @@ func TestResearchSettle_TrackerWithoutIssueFiler_DegradesFindingsInComment(t *te
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "https://github.com/owner/repo/issues/42#issuecomment-1", Status: "recommend", Note: "grounded in code"},
 		},
-		Comment:           "**Verdict** — recommend\n\n<!-- spindrift-research -->",
+		Comment:           "**Verdict** — recommend\n\n" + forge.ResearchMarker,
 		CommentFound:      true,
 		IssueIntentsFound: true,
 		IssueIntents: []string{
@@ -543,7 +543,7 @@ func TestResearchSettle_Local_CommentPostFailure_NeverAppliesVerdictLabel(t *tes
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "none", Status: "recommend", Note: "grounded in code"},
 		},
-		Comment:      "**Verdict** — recommend\n\n<!-- spindrift-research -->",
+		Comment:      "**Verdict** — recommend\n\n" + forge.ResearchMarker,
 		CommentFound: true,
 	}
 
@@ -567,7 +567,7 @@ func TestResearchSettle_Local_NoIntentsNoCommentSection(t *testing.T) {
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "none", Status: "recommend", Note: "grounded in code"},
 		},
-		Comment:      "**Verdict** — recommend\n\n<!-- spindrift-research -->",
+		Comment:      "**Verdict** — recommend\n\n" + forge.ResearchMarker,
 		CommentFound: true,
 	}
 
@@ -659,7 +659,7 @@ func TestResearchSettle_ReportsFiledTally_TwoOK(t *testing.T) {
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "https://github.com/owner/repo/issues/42#issuecomment-1", Status: "recommend", Note: "grounded in code"},
 		},
-		Comment:           "**Verdict** — recommend\n\n<!-- spindrift-research -->",
+		Comment:           "**Verdict** — recommend\n\n" + forge.ResearchMarker,
 		CommentFound:      true,
 		IssueIntentsFound: true,
 		IssueIntents: []string{
@@ -690,7 +690,7 @@ func TestResearchSettle_ReportsFiledTally_TwoFailed(t *testing.T) {
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "https://github.com/owner/repo/issues/42#issuecomment-1", Status: "recommend", Note: "grounded in code"},
 		},
-		Comment:           "**Verdict** — recommend\n\n<!-- spindrift-research -->",
+		Comment:           "**Verdict** — recommend\n\n" + forge.ResearchMarker,
 		CommentFound:      true,
 		IssueIntentsFound: true,
 		IssueIntents: []string{
@@ -727,7 +727,7 @@ func TestResearchSettle_AllDedupedAgainstBacklog_CommentCarriesSkippedSection(t 
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "https://github.com/owner/repo/issues/42#issuecomment-1", Status: "recommend", Note: "grounded in code"},
 		},
-		Comment:           "**Verdict** — recommend\n\n<!-- spindrift-research -->",
+		Comment:           "**Verdict** — recommend\n\n" + forge.ResearchMarker,
 		CommentFound:      true,
 		IssueIntentsFound: true,
 		IssueIntents: []string{
@@ -777,7 +777,7 @@ func TestResearchSettle_MixedFiledAndDeduped_CommentCarriesBothSections(t *testi
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "https://github.com/owner/repo/issues/42#issuecomment-1", Status: "recommend", Note: "grounded in code"},
 		},
-		Comment:           "**Verdict** — recommend\n\n<!-- spindrift-research -->",
+		Comment:           "**Verdict** — recommend\n\n" + forge.ResearchMarker,
 		CommentFound:      true,
 		IssueIntentsFound: true,
 		IssueIntents: []string{
@@ -866,6 +866,6 @@ func TestResearchSettle_WithProgress_RecordsInsteadOfPrinting(t *testing.T) {
 // relayedVerdict adds the SPINDRIFT_COMMENT verdict comment the Box relays, so
 // the Settle reaches CompleteVerdict instead of failing on a missing comment.
 func relayedVerdict(r dispatch.Result) dispatch.Result {
-	r.Comment, r.CommentFound = "**Verdict**\n\n<!-- spindrift-research -->", true
+	r.Comment, r.CommentFound = "**Verdict**\n\n"+forge.ResearchMarker, true
 	return r
 }
