@@ -306,6 +306,10 @@ let
       ];
     }
     {
+      name = "goCopy of a file that does not open with a package clause";
+      mustThrow = artifacts.goCopy "sdk/x_gen.go" ".shellcheckrc";
+    }
+    {
       name = "whole-file path twice";
       mustThrow = artifacts.validateRows [
         whole

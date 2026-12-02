@@ -48,13 +48,6 @@ func (d Driver) NewHeartbeatWriter(raw io.Writer, issue string, out io.Writer, o
 	return NewHeartbeatWriter(raw, issue, out, d.s.NewDecoder, role).Track(d.s.Heartbeat).OnModel(opts.OnModel)
 }
 
-// StreamFilter sits between a Driver's stdout and its Pass-log tee. Flush
-// writes out anything the filter still holds, and is safe to call repeatedly.
-type StreamFilter interface {
-	io.Writer
-	Flush() error
-}
-
 type passthrough struct{ io.Writer }
 
 func (passthrough) Flush() error { return nil }

@@ -846,16 +846,10 @@ let
     cd src
   '';
   # sdk/ is a standalone, dependency-free module, so GOFLAGS=-mod=vendor
-  # (goCheckEnv) would fail on it. Its twin_test.go reads driverkit under
-  # ../../cmd/launcher/internal, so the source tree holds it at its
-  # repo-relative layout; every other fact the SDK shares with core is rendered
-  # from lib/connector-protocol, so no other core file is copied.
+  # (goCheckEnv) would fail on it.
   sdkSrc = fs.toSource {
     root = ../..;
-    fileset = fs.unions [
-      ../../sdk
-      ../../cmd/launcher/internal/driver/driverkit
-    ];
+    fileset = ../../sdk;
   };
   sdkPrologue = ''
     cp -r ${sdkSrc} src
