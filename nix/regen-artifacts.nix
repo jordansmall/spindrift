@@ -155,6 +155,9 @@ let
     "streamfilter"
     "sessionflag"
   ]
+  ++ [
+    (goCopy "sdk/forge/errorline_gen.go" "cmd/launcher/internal/forge/errorline.go")
+  ]
   ++ map (path: goFile path admitCaseFiles.${path}) (builtins.attrNames admitCaseFiles)
   ++ [
     (whole "cmd/launcher/internal/chore/builtins_gen.go" choreBuiltinsFile)

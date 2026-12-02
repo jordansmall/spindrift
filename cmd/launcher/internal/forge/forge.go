@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -340,13 +339,6 @@ const MaxLogExcerptBytes = 4000
 // MaxLogExcerptBytes so RenderFailureDetail still sees a log past its cap and
 // says it trimmed, yet bounded however long the job ran.
 const JobLogKeepBytes = 2 * MaxLogExcerptBytes
-
-// errorLineRE matches a log line that names a failure: a go test or nix check
-// FAIL, a panic, or an "error:" report. It is unanchored because GitHub
-// prefixes every line with a timestamp and nix -L with a "name> " tag. The
-// decisive error often sits well before the log's end, behind more output
-// than the tail keeps.
-var errorLineRE = regexp.MustCompile(`\bFAIL\b|\bpanic:|(?i:\berror:)`)
 
 // errorLines returns the whole, newline-terminated lines of s that match
 // errorLineRE, in order, up to budget bytes. It keeps the earliest lines, as
