@@ -6,7 +6,7 @@ package agentpaths
 // The 8 baked /agent/* path literals (lib/agent-paths.nix), single-sourced
 // here so the Go launcher can never drift from the Nix image/preamble
 // source of truth (issue #2531) -- a rename in lib/agent-paths.nix now fails
-// nix/checks/schema-drift.nix's agent-paths-gen check instead of silently
+// nix/checks/regen-clean.nix's "regen is clean" check instead of silently
 // mounting onto a dead in-box path.
 
 // CheckContractFile is the baked in-box path for CHECK_CONTRACT_FILE.

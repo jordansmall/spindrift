@@ -1829,7 +1829,7 @@ rec {
     + "// The ${pathCount} baked /agent/* path literals (lib/agent-paths.nix), single-sourced\n"
     + "// here so the Go launcher can never drift from the Nix image/preamble\n"
     + "// source of truth (issue #2531) -- a rename in lib/agent-paths.nix now fails\n"
-    + "// nix/checks/schema-drift.nix's agent-paths-gen check instead of silently\n"
+    + "// nix/checks/regen-clean.nix's \"regen is clean\" check instead of silently\n"
     + "// mounting onto a dead in-box path.\n"
     + "\n"
     + builtins.concatStringsSep "\n" constBlocks;
@@ -2109,7 +2109,7 @@ rec {
     + "// reference (printHelpFull and the man page): the six domains (ADR 0037).\n"
     + "// Every group used in env-schema.nix must appear here, or its flags would\n"
     + "// silently drop out of the full listing (guarded by\n"
-    + "// TestGroupOrder_CoversEverySchemaGroup and launcher-flag-table).\n"
+    + "// TestGroupOrder_CoversEverySchemaGroup).\n"
     + "var GroupOrder = []string{${renderGoStringSlice groupOrder}}\n";
 
   # Which schema members the launcher's host config holds: not secret and not
@@ -2566,8 +2566,8 @@ rec {
 
   # docs/flake-options.md's full content: the banner, the schema-generated
   # sections grouped by domain (ADR 0037), then the structural-options section
-  # (issue #2572). Both nix/regen.nix and the flake-options-doc check call this
-  # one renderer (CONTRIBUTING.md's one-renderer-per-artifact contract).
+  # (issue #2572). nix/regen.nix and the "regen is clean" check both render this
+  # one function (CONTRIBUTING.md's one-renderer-per-artifact contract).
   renderFlakeOptionsDocFull =
     schema: structuralOptionsDoc: structuralPaths: extraOptionPaths:
     let

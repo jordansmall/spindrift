@@ -59,8 +59,8 @@ func relayCapabilityViolations(t *testing.T, forgejoBase string) []string {
 // and OutboxRelayCapable bits against what each row's live forge implements:
 // BundleRelay iff RelayCapable, DraftPRCreator iff BundleCommitSubjects, no PR
 // capability without RelayCapable, and OutboxRelayCapable iff DraftPRCreator.
-// TestStrategiesCoverRegistry plus nix/checks/schema-drift.nix's
-// backend-registry-gen already catch a nix-only row with no Go row.
+// TestStrategiesCoverRegistry plus nix/checks/regen-clean.nix's
+// "regen is clean" check already catch a nix-only row with no Go row.
 func TestRelayCapableMatchesForgeInterfaces(t *testing.T) {
 	if v := relayCapabilityViolations(t, useForgejoFixtureRow(t)); len(v) > 0 {
 		t.Errorf("RelayCapable or OutboxRelayCapable disagrees with the forge's interfaces:\n%s", strings.Join(v, "\n"))

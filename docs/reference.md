@@ -4073,9 +4073,8 @@ structs), and into
 [`protocol.schema.json`](../cmd/launcher/internal/connectorprotocol/protocol.schema.json),
 the machine-readable contract for a Connector author not writing Go: each
 method's `params` and `result` under `methods`, the shared shapes under
-`$defs`. The `connector-protocol-gen`, `connector-protocol-sdk-gen` and
-`connector-protocol-schema-gen` checks fail when a rendered file is stale, and
-`connector-protocol-admit-cases-gen` does for the two generated admit-case tests.
+`$defs`. The `regen-clean` check fails when any rendered file, the generated
+admit-case tests included, is stale.
 Core's own hand-written types are pinned to the same description by agreement
 tests against `connectorprotocol`, so a protocol change is one edit to the
 description and a regen.

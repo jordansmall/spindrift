@@ -1,9 +1,7 @@
 # The table of everything `nix run .#regen` writes: one row per generated file,
 # per spliced region, and per path regen deletes. nix/regen.nix renders it into
-# the regen script; nix/checks/regen-clean.nix reads it to compare every row with the committed
-# tree. The per-artifact drift attrs in nix/checks/schema-drift.nix render the
-# same artifacts independently and never read this table. A new generated
-# artifact is one row here.
+# the regen script; nix/checks/regen-clean.nix reads it to compare every row with
+# the committed tree. A new generated artifact is one row here.
 #
 # Row shapes (a closed key set; anything else throws at evaluation, so a
 # mistyped field can never silently skip gofmt or the comparison):

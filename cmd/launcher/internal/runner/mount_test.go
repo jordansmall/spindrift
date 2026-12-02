@@ -12,8 +12,8 @@ import (
 )
 
 // Both sides of the Target comparison read agentpaths.PromptsDir, so only
-// agent-paths-gen catches a rename; this pins that BuildMountSpecs targets the
-// generated constant, not a stray literal (issue #2531).
+// the "regen is clean" check catches a rename; this pins that BuildMountSpecs
+// targets the generated constant, not a stray literal (issue #2531).
 func TestBuildMountSpecs_PromptDirMounted(t *testing.T) {
 	dir := t.TempDir()
 	specs := BuildMountSpecs(MountParams{PromptDir: dir}, Box{})

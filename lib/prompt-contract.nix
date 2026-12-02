@@ -483,7 +483,7 @@ rec {
   ];
 
   # A kind with no set (butler, recover) gets [ ]; a misspelt kind is still
-  # caught, by the dispatch-kinds-gen drift check on kinds_gen.go.
+  # caught, by the "regen is clean" check on kinds_gen.go.
   outcomeStatusesFor =
     kind: builtins.concatMap (r: r.statuses) (builtins.filter (r: r.kind == kind) outcomeStatusSets);
 

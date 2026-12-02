@@ -1,7 +1,7 @@
 # The label registry (issue #2528): every label family the Harness writes.
 # lib/renderers.nix's renderLabelRegistryGo renders it into
 # cmd/launcher/internal/doctor/labelmeta_gen.go via `nix run .#regen`, and
-# nix/checks/schema-drift.nix's label-registry-gen check catches drift. A plain
+# nix/checks/regen-clean.nix's "regen is clean" check catches drift. A plain
 # attrset with no `{ lib }:` wrapper, so it imports with zero arguments.
 let
   schema = import ./env-schema.nix;
