@@ -1,4 +1,5 @@
 caveman-default-research.md
+caveman-directive.md
 check-hygiene-default.md
 local/research-issue-read.md
 local/research-verdict-relay-socket.md

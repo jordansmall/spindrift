@@ -48,7 +48,7 @@ func (r *boxRun) conflictPass() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	prompt, err := conflictresolve.RenderPrompt(r.in.Assembly.PromptsDir, r.in.Assembly.SkillsDir, conflictresolve.SubstNames(reg), r.d.Getenv)
+	prompt, err := conflictresolve.RenderPrompt(r.in.Assembly.PromptsDir, r.in.Assembly.SkillsDir, reg, r.d.Getenv)
 	if err != nil {
 		return "", err
 	}

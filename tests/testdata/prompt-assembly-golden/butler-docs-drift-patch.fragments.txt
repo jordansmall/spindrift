@@ -1,7 +1,11 @@
 butler-file-issues-relay.md
 butler-patch.md
 butler-review-patch.md
+caveman-commit-exemption.md
 caveman-default.md
+caveman-directive.md
+caveman-marker-grammar-intro.md
+caveman-marker-shape.md
 filer-dedup-unwritable.md
 filer-file-relay.md
 filer-label-relay-butler.md

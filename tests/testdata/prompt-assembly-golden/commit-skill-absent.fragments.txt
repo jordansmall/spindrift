@@ -1,5 +1,9 @@
+caveman-commit-exemption.md
 caveman-default-review.md
 caveman-default.md
+caveman-directive.md
+caveman-marker-grammar-intro.md
+caveman-marker-shape.md
 check-hygiene-default.md
 code-review-baked.md
 commit-push-outbox.md

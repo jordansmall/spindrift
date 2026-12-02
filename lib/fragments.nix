@@ -48,6 +48,35 @@ let
       var = "SKILL_PREAMBLE";
       extraSubstVars = [ "SKILLS_FOUND" ];
     }
+    # The spans the caveman-default variants repeat byte for byte, one source
+    # each (issue #7788), spliced into the variants below, so keep them above
+    # those rows. The directive line is shared by all three; the others by
+    # base and review. Review rewraps the `note=` clause, so that one stays a
+    # copy in each file: sharing it would change the prompt bytes.
+    {
+      gate = "CAVEMAN_BAKED";
+      fragment = "caveman-directive.md";
+      inline = true;
+      var = "CAVEMAN_DIRECTIVE";
+    }
+    {
+      gate = "CAVEMAN_BAKED";
+      fragment = "caveman-commit-exemption.md";
+      inline = true;
+      var = "CAVEMAN_COMMIT_EXEMPTION";
+    }
+    {
+      gate = "CAVEMAN_BAKED";
+      fragment = "caveman-marker-grammar-intro.md";
+      inline = true;
+      var = "CAVEMAN_MARKER_GRAMMAR_INTRO";
+    }
+    {
+      gate = "CAVEMAN_BAKED";
+      fragment = "caveman-marker-shape.md";
+      inline = true;
+      var = "CAVEMAN_MARKER_SHAPE";
+    }
     {
       gate = "CAVEMAN_BAKED";
       fragment = "caveman-default.md";
@@ -56,8 +85,7 @@ let
     # The review-role variant (issue #2707): a review pass emits a VERDICT
     # line, so it keeps the marker-grammar exemption of caveman-default.md,
     # and adds the `## Blocking`/`## Non-blocking` findings, which a Filer
-    # turns into an issue body a human reads cold. Drift in the prose these
-    # rows duplicate is caught by caveman_default_fragment_parity_test.go.
+    # turns into an issue body a human reads cold.
     {
       gate = "CAVEMAN_BAKED";
       fragment = "caveman-default-review.md";

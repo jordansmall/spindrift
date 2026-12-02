@@ -967,17 +967,17 @@ var clauseContracts = []clauseContract{
 
 	// caveman-default.md
 	{
-		fragment: "caveman-default.md",
+		fragment: "caveman-directive.md",
 		clause:   "Default to the `/caveman` skill for all narration",
-		reason:   "a baked caveman skill is the default register for narration, injected into the shared COMMS block (issues #455, #487).",
+		reason:   "a baked caveman skill is the default register for narration, injected into the shared COMMS block (issues #455, #487); all three caveman-default variants splice this one line in (issues #2707, #2708).",
 	},
 	{
-		fragment: "caveman-default.md",
+		fragment: "caveman-commit-exemption.md",
 		clause:   "Code, commands, error messages, and commit messages are exempt and stay verbatim",
 		reason:   "code, commands, error messages, and commit messages stay exempt from compression (issue #2710).",
 	},
 	{
-		fragment: "caveman-default.md",
+		fragment: "caveman-commit-exemption.md",
 		clause:   "commit messages are always full human-quality prose",
 		reason:   "commit messages are always full human-quality prose (issue #2710).",
 	},
@@ -1007,27 +1007,27 @@ var clauseContracts = []clauseContract{
 		reason:   "the socket-carrier payload is named, since no marker line renders under it (issue #2710).",
 	},
 	{
-		fragment: "caveman-default.md",
+		fragment: "caveman-marker-shape.md",
 		clause:   "Where a marker line is the carrier, it must keep its required shape exactly intact",
 		reason:   "the shape requirement is scoped to marker lines, not every exemption (issue #2710).",
 	},
 	{
-		fragment: "caveman-default.md",
+		fragment: "caveman-marker-shape.md",
 		clause:   "the outcome line's key=value pairs",
 		reason:   "the outcome line's key=value pairs must stay intact (issue #2710).",
 	},
 	{
-		fragment: "caveman-default.md",
+		fragment: "caveman-marker-shape.md",
 		clause:   "the PR-intent line's nonce and base64 payload as one unbroken token",
 		reason:   "the PR-intent line's nonce and base64 payload must stay one unbroken token (issue #2710).",
 	},
 	{
-		fragment: "caveman-default.md",
+		fragment: "caveman-marker-shape.md",
 		clause:   "never reworded, reflowed, or line-wrapped",
 		reason:   "exempted marker lines are never reworded, reflowed, or line-wrapped (issue #2710).",
 	},
 	{
-		fragment: "caveman-default.md",
+		fragment: "caveman-marker-shape.md",
 		clause:   "The verdict line must additionally remain the first line of the agent's final message",
 		reason:   "the verdict line must stay the first line of the final message (issue #2710).",
 	},
@@ -1059,12 +1059,7 @@ var clauseContracts = []clauseContract{
 		reason:   "the reviewer must get the full-prose directive, not just its rationale, which alone would survive a paragraph that inverts the order (issue #3265).",
 	},
 	{
-		fragment: "caveman-default-review.md",
-		clause:   "Default to the `/caveman` skill for all narration and prose output this run",
-		reason:   "the review prompt carries the caveman directive itself, not just its exemptions (issue #2707).",
-	},
-	{
-		fragment: "caveman-default-review.md",
+		fragment: "caveman-marker-grammar-intro.md",
 		clause:   "the `VERDICT: APPROVE` / `VERDICT: BLOCK` line",
 		reason:   "the verdict line is machine-parsed, so it stays exempt from caveman narration (issue #2707).",
 	},
@@ -1075,11 +1070,6 @@ var clauseContracts = []clauseContract{
 	},
 
 	// caveman-default-research.md
-	{
-		fragment: "caveman-default-research.md",
-		clause:   "Default to the `/caveman` skill for all narration and prose output this run",
-		reason:   "the research prompt carries the caveman directive itself, not just its exemptions (issue #2708).",
-	},
 	{
 		fragment: "caveman-default-research.md",
 		clause:   "the context-for-a-worker section",

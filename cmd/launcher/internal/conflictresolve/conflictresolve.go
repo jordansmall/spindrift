@@ -6,6 +6,7 @@
 package conflictresolve
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -103,17 +104,20 @@ func SubstNames(reg promptassembly.Registry) []string {
 }
 
 // RenderPrompt renders conflict-resolve-prompt.md under promptsDir with
-// envsubst semantics: $NAME and ${NAME} for NAME in names are read through
-// lookup, and any other token passes through. SKILLS_FOUND, SKILL_PREAMBLE and
-// the baked-skill steps are computed from skillsDir and override lookup. A
-// baked skill (promptassembly.SkillBaked) whose fragment is missing is an
-// error rather than a silently thinner prompt.
-func RenderPrompt(promptsDir, skillsDir string, names []string, lookup func(string) string) (string, error) {
+// envsubst semantics: $NAME and ${NAME} for NAME in SubstNames(reg) are read
+// through lookup, and any other token passes through. SKILLS_FOUND,
+// SKILL_PREAMBLE and the baked-skill steps are computed from skillsDir and
+// override lookup. Every registry inline span binds before any skill fragment
+// renders, a missing span binding empty. A baked skill
+// (promptassembly.SkillBaked) whose fragment is missing is an error rather
+// than a silently thinner prompt.
+func RenderPrompt(promptsDir, skillsDir string, reg promptassembly.Registry, lookup func(string) string) (string, error) {
 	rows := []struct{ skill, fragment, stepVar string }{
 		{"caveman", "caveman-default.md", "CAVEMAN_STEP"},
 		{"check-hygiene", "check-hygiene-default.md", "CHECK_HYGIENE_STEP"},
 		{"nix-checks", "nix-checks-default.md", "NIX_CHECKS_STEP"},
 	}
+	names := SubstNames(reg)
 	// The extra 2 are the computed SKILLS_FOUND and SKILL_PREAMBLE.
 	vars := make(map[string]string, len(names)+2+len(rows))
 	for _, n := range names {
@@ -121,6 +125,20 @@ func RenderPrompt(promptsDir, skillsDir string, names []string, lookup func(stri
 	}
 	vars["SKILLS_FOUND"] = promptassembly.ScanSkillsFound(skillsDir)
 	vars["SKILL_PREAMBLE"] = ""
+
+	// Gate-free: an inline var only matters inside a fragment that references
+	// it. A missing file binds empty, as main assembly does, since a
+	// PROMPT_DIR override copied before the span was split out lacks it.
+	for _, r := range reg.Rows {
+		if !r.Inline {
+			continue
+		}
+		text, err := render(filepath.Join(promptsDir, "fragments", r.Fragment), vars)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		vars[r.Var] = text
+	}
 
 	for _, s := range rows {
 		vars[s.stepVar] = ""

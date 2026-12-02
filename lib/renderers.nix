@@ -2205,9 +2205,9 @@ rec {
 
   # cmd/launcher/internal/outcome/markerchannels_gen.go content (issue #2974,
   # parent #2972): one unexported Go const per markerChannels row, plus the
-  # ordered MarkerChannelTokens the caveman parity test iterates. Unexported so
-  # they never collide with outcome.go's hand-written consts, which alias these
-  # generated values rather than redeclaring the literals.
+  # ordered MarkerChannelTokens the markers_test.go caveman table iterates.
+  # Unexported so they never collide with outcome.go's hand-written consts,
+  # which alias these generated values rather than redeclaring the literals.
   renderMarkerChannelsGo =
     markerChannels:
     let
@@ -2260,7 +2260,7 @@ rec {
     + "\n"
     + "// MarkerChannelTokens is the ordered list of every lib/prompt-contract.nix\n"
     + "// markerChannels registry token, iterated by the caveman marker-exemption\n"
-    + "// parity test instead of a hand-listed subset.\n"
+    + "// table in orchestrator/markers_test.go instead of a hand-listed subset.\n"
     + "var MarkerChannelTokens = []string{\n\t"
     + items
     + ",\n}\n"

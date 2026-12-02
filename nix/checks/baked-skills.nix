@@ -121,11 +121,11 @@ in
         	// observable through the ''${CAVEMAN_STEP} placeholder.
         	registryPath := testutil.WriteRegistry(t, []promptassembly.FragmentRow{{
         		Gate:     "TEST_SKILL_BAKED",
-        		Fragment: "caveman-default.md",
+        		Fragment: "caveman-directive.md",
         		Var:      "CAVEMAN_STEP",
         	}})
 
-        	// distinctiveSentinel is caveman-default.md's first sentence --
+        	// distinctiveSentinel is caveman-directive.md's only sentence --
         	// unique enough that it never otherwise appears in the
         	// covered-cell prompt.
         	const distinctiveSentinel = "Default to the `/caveman` skill for all narration and prose output this run."
@@ -156,12 +156,12 @@ in
 
         	truePrompt := run(true)
         	if !strings.Contains(truePrompt, distinctiveSentinel) {
-        		t.Errorf("--test-skill-skill-baked=true prompt missing the caveman-default.md sentinel %q -- the injected TEST_SKILL_BAKED gate never reached Assemble's fragment-inclusion chain", distinctiveSentinel)
+        		t.Errorf("--test-skill-skill-baked=true prompt missing the caveman-directive.md sentinel %q -- the injected TEST_SKILL_BAKED gate never reached Assemble's fragment-inclusion chain", distinctiveSentinel)
         	}
 
         	falsePrompt := run(false)
         	if strings.Contains(falsePrompt, distinctiveSentinel) {
-        		t.Errorf("--test-skill-skill-baked=false prompt contains the caveman-default.md sentinel %q, want it absent", distinctiveSentinel)
+        		t.Errorf("--test-skill-skill-baked=false prompt contains the caveman-directive.md sentinel %q, want it absent", distinctiveSentinel)
         	}
         }
       '';
