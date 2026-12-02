@@ -4,8 +4,6 @@ import (
 	"reflect"
 	"slices"
 	"testing"
-
-	"spindrift.dev/launcher/internal/testutil"
 )
 
 func TestByName(t *testing.T) {
@@ -133,16 +131,6 @@ func TestClosesRefThirdPartyIsFalse(t *testing.T) {
 	if ClosesRef(acme, acme) {
 		t.Error("ClosesRef(third-party forge, same third-party tracker) = true, want false")
 	}
-}
-
-// TestDescriptorFieldsMatchNixRows pins the hand-written Descriptor struct to
-// the field table lib/renderers.nix renders registry_gen.go from, so a field
-// added on only one side fails here instead of silently never being set.
-func TestDescriptorFieldsMatchNixRows(t *testing.T) {
-	testutil.AssertStructFieldsMatchRows(t, reflect.TypeOf(Descriptor{}), descriptorRowFields,
-		"lib/renderers.nix",
-		"the lib/backends/<name>.nix rows that need a non-default value",
-		"registry.go")
 }
 
 func TestTrackerAxisAndForgeBackendSignals(t *testing.T) {

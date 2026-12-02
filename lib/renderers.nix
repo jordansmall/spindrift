@@ -1378,34 +1378,136 @@ rec {
   renderBackendRegistryGo =
     backends:
     let
+      # Attaches the struct field's Go type and doc (pre-wrapped comment lines)
+      # that render the Descriptor struct in registry_gen.go.
+      typed =
+        type: doc: entry:
+        entry
+        // {
+          inherit type doc;
+        };
       # The one table of Descriptor fields, in render order. knownFields, the
-      # field lines, and the emitted descriptorRowFields all derive from it, and
-      # TestDescriptorFieldsMatchNixRows pins the hand-written struct to it.
+      # struct and its field lines all derive from it.
       rowFields = [
-        (required "name" "Name")
-        (required "displayName" "DisplayName")
-        (optional "validAsTracker" "ValidAsTracker" false)
-        (optional "validAsCodeForge" "ValidAsCodeForge" false)
-        (optional "connectorOnly" "ConnectorOnly" false)
-        (optional "tokenEnvVar" "TokenEnvVar" "")
-        (optional "doctorSlugHint" "DoctorSlugHint" "")
-        (optional "trackerScopeKnob" "TrackerScopeKnob" "")
-        (optional "hostMediatedRemote" "HostMediatedRemote" false)
-        (optional "hostSeededMirror" "HostSeededMirror" false)
-        (optional "inBoxUnreachableTracker" "InBoxUnreachableTracker" false)
-        (optional "inBoxUnwritableTracker" "InBoxUnwritableTracker" false)
-        (optional "slugIssueRefTracker" "SlugIssueRefTracker" false)
-        (optional "outboxRelayCapable" "OutboxRelayCapable" false)
-        (optional "relayCapable" "RelayCapable" false)
-        (optional "hostPostingCapable" "HostPostingCapable" false)
-        (optional "labelRegistry" "LabelRegistry" false)
-        (optional "issuesWearLabels" "IssuesWearLabels" false)
-        (optional "trackerAxisRead" "TrackerAxisRead" "")
-        (optional "trackerAxisWrite" "TrackerAxisWrite" "")
-        (optional "trackerAxisFiler" "TrackerAxisFiler" "")
-        (optional "forgeBackend" "ForgeBackend" "")
-        (optional "quickstart" "Quickstart" null)
-        (optional "routeKinds" "RouteKinds" [ ])
+        (typed "string" [ ] (required "name" "Name"))
+        (typed "string" [
+          "DisplayName is the backend's human-facing name (\"GitHub\", \"Forgejo\","
+          "\"local\"), bound to the prompt's \${FORGE_DISPLAY_NAME} (issue #5647)."
+        ] (required "displayName" "DisplayName"))
+        (typed "bool" [ ] (optional "validAsTracker" "ValidAsTracker" false))
+        (typed "bool" [ ] (optional "validAsCodeForge" "ValidAsCodeForge" false))
+        (typed "bool" [
+          "ConnectorOnly marks a backend whose only implementation is its Connector:"
+          "it has no native adapter, so the Bundle's no-native-network-adapter check"
+          "(ADR 0073) lets its Strategy stay registered."
+        ] (optional "connectorOnly" "ConnectorOnly" false))
+        (typed "string" [
+          "TokenEnvVar names this backend's bearer-token env var; it is empty when"
+          "the backend carries no bearer token (git, local)."
+        ] (optional "tokenEnvVar" "TokenEnvVar" ""))
+        (typed "string" [
+          "DoctorSlugHint names the knob doctor points an operator at when this"
+          "backend is the active ISSUE_TRACKER and its repo is not found. Empty"
+          "means the github-shaped default. Doctor's token hint is TokenEnvVar."
+        ] (optional "doctorSlugHint" "DoctorSlugHint" ""))
+        (typed "string" [
+          "TrackerScopeKnob names the knob that scopes this tracker when it is not"
+          "REPO_SLUG (jira's project key); empty means the repo slug scopes it."
+        ] (optional "trackerScopeKnob" "TrackerScopeKnob" ""))
+        (typed "bool" [
+          "HostMediatedRemote is true only for a backend with no writable remote to"
+          "push to at all (ADR 0033: \"local\"): the branch returns to the host as an"
+          "outbox bundle. It says nothing about where the Box clones from; see"
+          "HostSeededMirror."
+        ] (optional "hostMediatedRemote" "HostMediatedRemote" false))
+        (typed "bool" [
+          "HostSeededMirror is true for a backend whose Box clones from a mirror the"
+          "host seeds fresh before each Pass and mounts at /repo: local (ADR 0033)"
+          "and git (issue #6898), whose Box holds no credential for the remote. Read"
+          "only host-side, to pick the Strategy's seeding hook. github and forgejo"
+          "instead get a host-fetched mirror via forge.MirrorSeeder (issue #6897)."
+        ] (optional "hostSeededMirror" "HostSeededMirror" false))
+        (typed "bool" [
+          "OutboxRelayCapable is true for a backend whose CODE_FORGE has pull"
+          "requests: the promptassembly IF BLOCKED PR gates and recover-kind"
+          "enablement read it. The outbox mount and relay follow"
+          "RelaysBundle instead (issues #1918, #6898)."
+          "TestRelayCapableMatchesForgeInterfaces (cmd/launcher) fails when it"
+          "diverges from the forge implementing DraftPRCreator."
+        ] (optional "outboxRelayCapable" "OutboxRelayCapable" false))
+        (typed "bool" [
+          "InBoxUnreachableTracker is true only for a tracker with no in-box"
+          "reachability at all (ADR 0032: \"local\")."
+        ] (optional "inBoxUnreachableTracker" "InBoxUnreachableTracker" false))
+        (typed "bool" [
+          "InBoxUnwritableTracker is true only for a tracker the Box has no client"
+          "for (\"jira\"), so it can neither write to the tracker nor read its linked"
+          "issues; \"local\" is covered by InBoxUnreachableTracker and its empty"
+          "write axis instead. It overrides the jira row's TrackerAxisWrite=\"GITHUB\""
+          "for the research verdict (#5245) and the work IF BLOCKED comment"
+          "(#5263), which relay through the host, and for the linked-issue read"
+          "steps (#6344)."
+        ] (optional "inBoxUnwritableTracker" "InBoxUnwritableTracker" false))
+        (typed "bool" [
+          "SlugIssueRefTracker is true for a tracker whose issues carry no number a"
+          "PR body can auto-close (\"local\"): the body names the issue by slug, and"
+          "only when LOCAL_ISSUE_REFERENCE opts in, instead of `Closes #N`."
+        ] (optional "slugIssueRefTracker" "SlugIssueRefTracker" false))
+        (typed "bool" [
+          "RelayCapable is true for a CODE_FORGE backend with every host-mediation"
+          "seam needed under BOX_FORGE_AND_ISSUE_ACCESS=read-only: bundle relay"
+          "always, plus draft-PR-create and commit-subjects when the backend has a"
+          "PR concept (git relays a bundle only, issue #6898). Wider than"
+          "OutboxRelayCapable (#5276). cmd/launcher's"
+          "TestRelayCapableMatchesForgeInterfaces checks it (issue #2628)."
+        ] (optional "relayCapable" "RelayCapable" false))
+        (typed "bool" [
+          "HostPostingCapable is true for an ISSUE_TRACKER backend whose comments"
+          "and issue filing can be host-mediated under"
+          "BOX_FORGE_AND_ISSUE_ACCESS=read-only."
+        ] (optional "hostPostingCapable" "HostPostingCapable" false))
+        (typed "bool" [
+          "LabelRegistry is true for an ISSUE_TRACKER backend whose labels are"
+          "registered objects that ListLabels and CreateLabel manage, so a doctor"
+          "preflight can require one and create it when missing. local and jira"
+          "have no registry: CreateLabel is a no-op and ListLabels reports only the"
+          "dispatch markers (local) or labels already on an issue (jira)."
+        ] (optional "labelRegistry" "LabelRegistry" false))
+        (typed "bool" [
+          "IssuesWearLabels is true for an ISSUE_TRACKER backend whose issue labels"
+          "are reliable provenance, so a label's absence is authoritative too"
+          "(issue #6347): a label on an issue is a fact about it, whether or not"
+          "labels can be listed or created ahead of time, so jira wears labels"
+          "without a LabelRegistry. False for local: its frontmatter labels are"
+          "still read, but a body marker can stand in for a missing one."
+        ] (optional "issuesWearLabels" "IssuesWearLabels" false))
+        (typed "string" [
+          "TrackerAxisRead is this tracker's read-step axis value (\"GITHUB\","
+          "\"LOCAL\", \"FORGEJO\", or \"JIRA\"); empty means \"GITHUB\", both for github's"
+          "row and an unregistered name's zero Descriptor."
+        ] (optional "trackerAxisRead" "TrackerAxisRead" ""))
+        (typed "string" [
+          "TrackerAxisWrite is this tracker's write-step axis value (\"GITHUB\","
+          "\"FORGEJO\", or \"\"); empty means \"GITHUB\" for an unregistered lookup, but"
+          "is local's real resolved value, as it has no write axis."
+        ] (optional "trackerAxisWrite" "TrackerAxisWrite" ""))
+        (typed "string" [
+          "TrackerAxisFiler is this tracker's filer write-mechanism axis value (\"GH\""
+          "or \"FORGEJO\"); empty means \"GH\"."
+        ] (optional "trackerAxisFiler" "TrackerAxisFiler" ""))
+        (typed "string" [
+          "ForgeBackend is this code-forge's backend suffix (\"GH\" or \"FORGEJO\");"
+          "empty means \"GH\"."
+        ] (optional "forgeBackend" "ForgeBackend" ""))
+        (typed "*QuickstartBlock" [
+          "Quickstart is the backend's opt-in to the Quickstart wizard (ADR 0068"
+          "decision 8); nil means hand-edit only, never offered by the wizard."
+        ] (optional "quickstart" "Quickstart" null))
+        (typed "[]string" [
+          "RouteKinds lists the Issue route kinds this tracker translates (ADR 0075"
+          "decision 1). Each declared kind has both a filter op and a stamp op;"
+          "empty means the tracker takes no route at all."
+        ] (optional "routeKinds" "RouteKinds" [ ]))
       ];
       # A row attribute outside this set is a misspelling, not a new fact, and
       # must fail the build rather than render as if the field were never set.
@@ -1494,18 +1596,18 @@ rec {
       checkedBackends = map checkRow backends;
       rows = concatStrings (map renderRow checkedBackends);
       registryVars = builtins.concatStringsSep ", " (map (row: row.goVar) checkedBackends);
-      descriptorFieldNames = renderGoStringSlice (map (f: f.go) rowFields);
     in
     "// Code generated by nix/regen.nix from lib/backends/default.nix. DO NOT EDIT.\n"
     + "package backend\n"
     + "\n"
+    + "// Descriptor is the config-independent metadata for one registered backend.\n"
+    + "type Descriptor struct {\n"
+    + renderGoStructFields rowFields
+    + "}\n"
+    + "\n"
     + rows
     + "\n"
-    + "var Registry = []Descriptor{${registryVars}}\n"
-    + "\n"
-    + "// descriptorRowFields lists the Descriptor fields the nix table renders, for\n"
-    + "// the struct-sync test; it is not read at runtime.\n"
-    + "var descriptorRowFields = []string{${descriptorFieldNames}}\n";
+    + "var Registry = []Descriptor{${registryVars}}\n";
 
   # cmd/launcher/internal/doctor/labelmeta_gen.go content (issue #2528): a
   # `Meta<Role>` var per work-tier row, the `TriageLabelMeta` map every tier but

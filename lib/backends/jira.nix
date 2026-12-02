@@ -39,7 +39,7 @@
   trackerAxisRead = "JIRA";
   trackerAxisWrite = "GITHUB";
   # Issues carry applied labels though there is no registry (see
-  # IssuesWearLabels in cmd/launcher/internal/backend/registry.go).
+  # IssuesWearLabels in cmd/launcher/internal/backend/registry_gen.go).
   issuesWearLabels = true;
   # ADR 0075: the Jira Connector filters by label and by Component, and stamps
   # both when it files.
