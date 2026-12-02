@@ -36,7 +36,7 @@ func CompareOrUpdateText(goldenPath string, produced []byte, update bool) error 
 // so key order never causes a spurious diff and a golden written in update
 // mode is always canonical.
 func CompareOrUpdateJSON(goldenPath string, produced []byte, update bool, project ...string) error {
-	got, err := canonicalJSON(produced, project)
+	got, err := CanonicalJSON(produced, project...)
 	if err != nil {
 		return fmt.Errorf("produced output for %s: %w", goldenPath, err)
 	}
@@ -47,7 +47,7 @@ func CompareOrUpdateJSON(goldenPath string, produced []byte, update bool, projec
 	if err != nil {
 		return err
 	}
-	want, err := canonicalJSON(raw, project)
+	want, err := CanonicalJSON(raw, project...)
 	if err != nil {
 		return fmt.Errorf("golden %s: %w", goldenPath, err)
 	}
@@ -60,6 +60,12 @@ func CompareOrUpdateJSON(goldenPath string, produced []byte, update bool, projec
 // RemoveIfUpdate deletes a golden the cell no longer produces, in update
 // mode only. In compare mode it reports a golden that is still on disk.
 func RemoveIfUpdate(goldenPath string, update bool) error {
+	return RemoveIfUpdateBecause(goldenPath, update, "the cell produced no such output")
+}
+
+// RemoveIfUpdateBecause is RemoveIfUpdate with the compare-mode error naming
+// why the golden must not exist: "<path> exists but <why>".
+func RemoveIfUpdateBecause(goldenPath string, update bool, why string) error {
 	if update {
 		if err := os.Remove(goldenPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -67,15 +73,15 @@ func RemoveIfUpdate(goldenPath string, update bool) error {
 		return nil
 	}
 	if _, err := os.Stat(goldenPath); err == nil {
-		return fmt.Errorf("%s exists but the cell produced no such output", goldenPath)
+		return fmt.Errorf("%s exists but %s", goldenPath, why)
 	}
 	return nil
 }
 
-// canonicalJSON renders what `jq -S <filter>` prints: keys sorted, two-space
+// CanonicalJSON renders what `jq -S <filter>` prints: keys sorted, two-space
 // indent, a trailing newline, and no HTML escaping. project, when non-empty,
 // is jq's `{A, B}` object projection: an absent key becomes null.
-func canonicalJSON(raw []byte, project []string) ([]byte, error) {
+func CanonicalJSON(raw []byte, project ...string) ([]byte, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any

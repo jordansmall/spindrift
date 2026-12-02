@@ -49,30 +49,3 @@ func TestFragmentsReferenceOnlyRowsAbove(t *testing.T) {
 		}
 	}
 }
-
-// A leaked ${VAR} in a rendered prompt means a parent fragment named a row var
-// that was not yet set when it rendered. The goldens are the rendered prompts.
-func TestGoldenPromptsLeakNoRegistryVar(t *testing.T) {
-	reg, err := LoadRegistryFile(seamtest.Path(t, "fragments-registry.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	prompts, err := filepath.Glob(filepath.Join(repopath.PromptAssemblyGoldenDir(), "*prompt.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(prompts) == 0 {
-		t.Fatal("no golden prompts found, check is vacuous")
-	}
-	for _, p := range prompts {
-		body, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, row := range reg.Rows {
-			if strings.Contains(string(body), "${"+row.Var+"}") {
-				t.Errorf("%s leaks unresolved ${%s}", filepath.Base(p), row.Var)
-			}
-		}
-	}
-}

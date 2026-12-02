@@ -188,12 +188,21 @@ func defaultCell() *cellInputs {
 
 // goldenCell is one golden: its inputs as deltas over defaultCell, the
 // Handoff.SessionMode it must report, and whether it is an orchestrator cell
-// that also pins the review prompt and the Handoff's review facts.
+// that also pins the review prompt and the Handoff's review facts. A review
+// cell's review prompt and Handoff review facts, and every cell's roster, are
+// pinned through the file of the first cell holding that content, not
+// necessarily a file of its own.
 type goldenCell struct {
-	name   string
-	mode   string
-	review bool
-	setup  func(c *cellInputs)
+	name string
+	// fullText is why the cell keeps its full-text prompt golden; empty means
+	// fragments.txt alone pins it. fragments.txt proves selection for every
+	// cell; the kept full-text cells are chosen to cover every known axis
+	// interaction, every Dispatch kind with a cell, and every substituted
+	// variable.
+	fullText string
+	mode     string
+	review   bool
+	setup    func(c *cellInputs)
 	// check holds assertions on the produced prompt that guard a cell's reason
 	// to exist against an update-mode regeneration silently changing it.
 	check func(t *testing.T, prompt string)
@@ -201,7 +210,7 @@ type goldenCell struct {
 
 func goldenCells() []goldenCell {
 	return []goldenCell{
-		{name: "covered-cell-issue-text", mode: modeInitial, setup: func(c *cellInputs) {
+		{name: "covered-cell-issue-text", fullText: "work kind with a full roster, ISSUE_TEXT, github tracker and forge under the log carrier, a relay-capable forge, the fresh-work base template", mode: modeInitial, setup: func(c *cellInputs) {
 			c.provisionAgents(roster)
 			c.export("ISSUE_TEXT", issueText)
 		}},
@@ -219,11 +228,11 @@ func goldenCells() []goldenCell {
 			c.export("AGENTS_JSON_TEMPLATE", rosterNoWorker)
 			c.export("BOX_SCOUT_PROVISIONED", "1")
 		}},
-		{name: "no-roster", mode: modeInitial, setup: func(c *cellInputs) {}},
+		{name: "no-roster", fullText: "work kind with no roster; the box seam test reads this prompt", mode: modeInitial, setup: func(c *cellInputs) {}},
 		{name: "research", mode: modeInitial, setup: func(c *cellInputs) {
 			c.dispatch("research")
 		}},
-		{name: "research-filer-on", mode: modeInitial, setup: func(c *cellInputs) {
+		{name: "research-filer-on", fullText: "the research Filer relay under the log carrier", mode: modeInitial, setup: func(c *cellInputs) {
 			c.dispatch("research")
 			c.filerOn()
 		}},
@@ -240,7 +249,7 @@ func goldenCells() []goldenCell {
 				t.Error("jira research prompt contains `gh issue comment`")
 			}
 		}},
-		{name: "self-contained-research", mode: modeInitial, setup: func(c *cellInputs) {
+		{name: "self-contained-research", fullText: "the self-contained research base and the research-verdict relay under the log carrier", mode: modeInitial, setup: func(c *cellInputs) {
 			c.dispatch("research")
 			c.export("SELF_CONTAINED", "1")
 		}},
@@ -252,7 +261,7 @@ func goldenCells() []goldenCell {
 		{name: "fix-pass", mode: modeResume, setup: func(c *cellInputs) {
 			c.export("FIX_PASS", "1")
 		}},
-		{name: "fix-pass-ci-failure", mode: modeResume, setup: func(c *cellInputs) {
+		{name: "fix-pass-ci-failure", fullText: "the work fix-pass base template and CI_FAILURE_SUMMARY", mode: modeResume, setup: func(c *cellInputs) {
 			c.export("FIX_PASS", "1")
 			c.export("CI_FAILURE_SUMMARY", "- build (x86_64-linux): failure")
 		}},
@@ -280,7 +289,7 @@ func goldenCells() []goldenCell {
 				}
 			}
 		}},
-		{name: "local-forge-read-only", mode: modeInitial, setup: func(c *cellInputs) {
+		{name: "local-forge-read-only", fullText: "the host-mediated local forge x the local tracker, with no local issue reference", mode: modeInitial, setup: func(c *cellInputs) {
 			c.localForge()
 			c.localTracker()
 		}},
@@ -296,7 +305,7 @@ func goldenCells() []goldenCell {
 			// chain in-box: it arrives pre-rendered through ISSUE_TEXT.
 			c.export("ISSUE_TEXT", issueTextLocalTracker)
 		}},
-		{name: "local-tracker-issue-ref-on", mode: modeInitial, setup: func(c *cellInputs) {
+		{name: "local-tracker-issue-ref-on", fullText: "the local tracker x github forge x LOCAL_ISSUE_REFERENCE", mode: modeInitial, setup: func(c *cellInputs) {
 			c.localTracker()
 			c.export("LOCAL_ISSUE_REFERENCE", "1")
 		}},
@@ -327,7 +336,7 @@ func goldenCells() []goldenCell {
 			c.export("ISSUE_TRACKER", "jira")
 			c.filerOn()
 		}},
-		{name: "jira-tracker-filer-signal-socket", mode: modeInitial, review: true, setup: func(c *cellInputs) {
+		{name: "jira-tracker-filer-signal-socket", fullText: "the jira tracker x socket signal verbs (searchable), which drive jira's Filer dedup; its review prompt equals jira-tracker-filer's, whose file holds the REVIEW_FANOUT_AGENT rendering", mode: modeInitial, review: true, setup: func(c *cellInputs) {
 			// A Jira Filer whose host built a searcher runs jira's own dedup
 			// fragment through the socket verb (issue #6924).
 			c.export("ISSUE_TRACKER", "jira")
@@ -335,7 +344,7 @@ func goldenCells() []goldenCell {
 			c.export("BOX_SIGNAL_CARRIER", "socket")
 			c.hostIssueVerbs()
 		}},
-		{name: "issue-route-set", mode: modeInitial, setup: func(c *cellInputs) {
+		{name: "issue-route-set", fullText: "REPO_SLUG, the routed Target repo", mode: modeInitial, setup: func(c *cellInputs) {
 			c.export("REPO_SLUG", "acme/widgets")
 			c.export("BOX_ISSUE_ROUTED", "1")
 		}, check: func(t *testing.T, prompt string) {
@@ -343,13 +352,13 @@ func goldenCells() []goldenCell {
 				t.Error("routed prompt does not name the Target repo in its TARGET REPO section")
 			}
 		}},
-		{name: "orchestrator-filer-on", mode: modeInitial, review: true, setup: func(c *cellInputs) {
+		{name: "orchestrator-filer-on", fullText: "the work Filer relay under the log carrier on github, the most common production path", mode: modeInitial, review: true, setup: func(c *cellInputs) {
 			c.filerOn()
 		}},
 		{name: "orchestrator-filer-off", mode: modeInitial, review: true, setup: func(c *cellInputs) {
 			c.provisionAgents(roster)
 		}},
-		{name: "orchestrator-skills-absent", mode: modeInitial, review: true, setup: func(c *cellInputs) {
+		{name: "orchestrator-skills-absent", fullText: "an empty SkillsFound", mode: modeInitial, review: true, setup: func(c *cellInputs) {
 			c.provisionAgents(roster)
 			// checkCoveredCell's "SkillsFound empty, every *SkillBaked flag false" branch.
 			c.skills = nil
@@ -425,7 +434,7 @@ func goldenCells() []goldenCell {
 			c.export("BOX_SIGNAL_CARRIER", "socket")
 			c.hostIssueVerbs()
 		}},
-		{name: "research-filer-on-signal-socket", mode: modeInitial, setup: func(c *cellInputs) {
+		{name: "research-filer-on-signal-socket", fullText: "the non-self-contained research base; the socket carrier for the tracker, Filer relay and research-verdict relay; Filer x research; the github readable and searchable signal verbs", mode: modeInitial, setup: func(c *cellInputs) {
 			c.dispatch("research")
 			c.filerOn()
 			c.export("BOX_SIGNAL_CARRIER", "socket")
@@ -450,7 +459,7 @@ func goldenCells() []goldenCell {
 		{name: "butler-docs-drift", mode: modeInitial, setup: func(c *cellInputs) {
 			c.butler("docs-drift")
 		}},
-		{name: "butler-docs-drift-patch", mode: modeInitial, setup: func(c *cellInputs) {
+		{name: "butler-docs-drift-patch", fullText: "CHORE_CLASSES and CHORE_PATCH_CLASSES; the butler Filer relay under the log carrier", mode: modeInitial, setup: func(c *cellInputs) {
 			// A promotion/patch class pair and a filer roster, so the cell also
 			// captures the reviewer's rendered prompt in .agents.json.
 			c.butler("docs-drift")
@@ -465,7 +474,7 @@ func goldenCells() []goldenCell {
 			c.forgejoTracker()
 			c.filerOn()
 		}},
-		{name: "forgejo-orchestrator-filer-on-signal-socket", mode: modeInitial, setup: func(c *cellInputs) {
+		{name: "forgejo-orchestrator-filer-on-signal-socket", fullText: "the forgejo tracker and PR forge under the socket carrier; Filer x work; the forgejo searchable verb", mode: modeInitial, setup: func(c *cellInputs) {
 			// The Forgejo dedup search is the socket's issue-search verb (issue
 			// #6895); under the log carrier the Filer runs no search.
 			c.forgejoForge()
@@ -496,7 +505,7 @@ func goldenCells() []goldenCell {
 			c.bakeSkill("principle-laziness-protocol")
 			c.bakeSkill("principle-redesign-from-first-principles")
 		}},
-		{name: "butler-tuning-filer-on-signal-socket", mode: modeInitial, setup: func(c *cellInputs) {
+		{name: "butler-tuning-filer-on-signal-socket", fullText: "the butler kind; CHORE_INPUT and CHORE_CLASS_LIST; Filer x butler; the socket carrier on a forge that is not relay-capable", mode: modeInitial, setup: func(c *cellInputs) {
 			// butler-tuning plus a socket filer, so the filer's cite/metric
 			// hand-off renders into .agents.json (issue #5008).
 			c.butler("tuning")
@@ -608,54 +617,199 @@ func mustRead(t *testing.T, path string) []byte {
 	return b
 }
 
-func TestPromptAssemblyGoldens(t *testing.T) {
-	goldenDir := repopath.PromptAssemblyGoldenDir()
-	update := golden.Update()
+// The deduped goldens' extensions, shared by the table below and the per-cell
+// records so a typo cannot silently skip one.
+const (
+	extAgents       = "agents.json"
+	extReviewPrompt = "review-prompt.txt"
+	extHandoff      = "handoff.json"
+)
 
-	for _, cell := range goldenCells() {
+// nixFilerFallbackCell is the roster cell
+// filer-prompt-rendered-dedup-per-tracker (nix/checks/prompts.nix) falls back
+// to, a literal there, when a fallback-capable cell has no agents.json of its
+// own.
+const nixFilerFallbackCell = "orchestrator-filer-on"
+
+// nixFilerRosterCells are the cells whose agents.json that check reads. Each
+// roster must be owned by the cell itself or, for a cell with a fallback, by
+// nixFilerFallbackCell.
+var nixFilerRosterCells = []struct {
+	name     string
+	fallback bool
+}{
+	{"forgejo-orchestrator-filer-on", true},
+	{"local-tracker-orchestrator-filer-on", true},
+	{"forgejo-orchestrator-filer-on-signal-socket", false},
+	{"jira-tracker-filer-signal-socket", false},
+}
+
+// Rosters, review prompts and Handoffs are stored once per distinct content:
+// the first cell in table order owns the file and every later cell with the
+// same content must have none. key canonicalises a cell's content for that
+// comparison; compare diffs or rewrites the owner's file.
+var dedupedGoldens = []struct {
+	ext     string
+	key     func(raw []byte) (string, error)
+	compare func(path string, raw []byte, update bool) error
+}{
+	{ext: extAgents, key: jsonKey(), compare: jsonCompare()},
+	{ext: extReviewPrompt, key: func(raw []byte) (string, error) { return string(raw), nil }, compare: golden.CompareOrUpdateText},
+	// A Handoff's per-run paths cannot be pinned, so only its review facts are.
+	{ext: extHandoff, key: jsonKey("ReviewModel", "ReviewEffort"), compare: jsonCompare("ReviewModel", "ReviewEffort")},
+}
+
+func jsonKey(project ...string) func([]byte) (string, error) {
+	return func(raw []byte) (string, error) {
+		canon, err := golden.CanonicalJSON(raw, project...)
+		return string(canon), err
+	}
+}
+
+func jsonCompare(project ...string) func(string, []byte, bool) error {
+	return func(path string, raw []byte, update bool) error {
+		return golden.CompareOrUpdateJSON(path, raw, update, project...)
+	}
+}
+
+func goldenPath(name, ext string) string {
+	return filepath.Join(repopath.PromptAssemblyGoldenDir(), name+"."+ext)
+}
+
+// renderedBody is one assembled text the leaked-variable check scans, labelled
+// so a failure names which of the cell's outputs leaked.
+type renderedBody struct {
+	what string
+	body []byte
+}
+
+func TestPromptAssemblyGoldens(t *testing.T) {
+	update := golden.Update()
+	cells := goldenCells()
+	// recs[i] holds cell i's output per dedupedGoldens extension, for the
+	// cross-cell pass after the loop.
+	recs := make([]map[string][]byte, len(cells))
+	assembled := 0
+
+	reg, err := promptassembly.LoadRegistryFile(seamtest.Path(t, "fragments-registry.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reg.Rows) == 0 {
+		t.Fatal("fragments registry has no rows, so the leaked-variable check would pass vacuously")
+	}
+
+	for i, cell := range cells {
 		t.Run(cell.name, func(t *testing.T) {
 			c := defaultCell()
 			cell.setup(c)
 			result, out := assembleCell(t, c, t.TempDir())
-			goldenFile := func(ext string) string { return filepath.Join(goldenDir, cell.name+"."+ext) }
+			goldenFile := func(ext string) string { return goldenPath(cell.name, ext) }
 			report := func(err error) {
 				t.Helper()
 				if err != nil {
 					t.Error(err)
 				}
 			}
+			prompt := mustRead(t, out.Prompt)
+			rec := map[string][]byte{}
 
-			report(golden.CompareOrUpdateText(goldenFile("prompt.txt"), mustRead(t, out.Prompt), update))
+			// Main-prompt fragments of cells not kept as full text are proven by
+			// selection (fragments.txt) alone, as issue #7802 sanctions.
+			if cell.fullText != "" {
+				report(golden.CompareOrUpdateText(goldenFile("prompt.txt"), prompt, update))
+			} else {
+				report(golden.RemoveIfUpdateBecause(goldenFile("prompt.txt"), update, "the cell is not a kept full-text cell"))
+			}
 			report(golden.CompareOrUpdateText(goldenFile("fragments.txt"), mustRead(t, out.Fragments), update))
 
 			if agents := mustRead(t, out.AgentsJSON); len(agents) > 0 {
-				report(golden.CompareOrUpdateJSON(goldenFile("agents.json"), agents, update))
+				rec[extAgents] = agents
 			} else {
-				report(golden.RemoveIfUpdate(goldenFile("agents.json"), update))
+				report(golden.RemoveIfUpdate(goldenFile(extAgents), update))
 			}
 
 			if result.Handoff.SessionMode != cell.mode {
 				t.Errorf("SessionMode = %q, want %q", result.Handoff.SessionMode, cell.mode)
 			}
 
+			rendered := []renderedBody{{"prompt", prompt}}
 			if cell.review {
 				// Since issue #2975 the Handoff also carries per-run paths no golden
 				// can pin byte for byte, so diff only the review facts and require
 				// ReviewPromptFile to name a file that was actually written.
-				report(golden.CompareOrUpdateJSON(goldenFile("handoff.json"), mustRead(t, out.Handoff), update, "ReviewModel", "ReviewEffort"))
+				rec[extHandoff] = mustRead(t, out.Handoff)
 				if result.Handoff.ReviewPromptFile == "" {
 					t.Fatal("Handoff.ReviewPromptFile is empty, want the written review prompt")
 				}
-				// Result.Fragments counts fragments reaching the review prompt, so
-				// its text is pinned or the fragments sidecar would claim coverage
-				// no golden backs.
-				report(golden.CompareOrUpdateText(goldenFile("review-prompt.txt"), mustRead(t, result.Handoff.ReviewPromptFile), update))
+				// The review prompt is pinned through its content owner's file.
+				rec[extReviewPrompt] = mustRead(t, result.Handoff.ReviewPromptFile)
+				rendered = append(rendered, renderedBody{"review prompt", rec[extReviewPrompt]})
+			}
+
+			// A leaked ${VAR} means a parent fragment named a row var that was not
+			// yet set when it rendered.
+			for _, r := range rendered {
+				for _, row := range reg.Rows {
+					if strings.Contains(string(r.body), "${"+row.Var+"}") {
+						t.Errorf("%s: %s leaks unresolved ${%s}", cell.name, r.what, row.Var)
+					}
+				}
 			}
 
 			if cell.check != nil {
-				cell.check(t, string(mustRead(t, out.Prompt)))
+				cell.check(t, string(prompt))
 			}
+			recs[i] = rec
+			assembled++
 		})
+	}
+
+	// A filtered or failed run lacks cells, so first-owner grouping would
+	// misattribute files.
+	if assembled != len(cells) {
+		t.Skipf("assembled %d of %d cells; skipping the roster, review prompt and Handoff dedup", assembled, len(cells))
+	}
+	owners := map[string]map[string]string{} // ext -> cell -> content owner
+	for _, d := range dedupedGoldens {
+		first := map[string]string{} // content key -> first cell holding it
+		owners[d.ext] = map[string]string{}
+		for i, cell := range cells {
+			raw, ok := recs[i][d.ext]
+			if !ok {
+				continue
+			}
+			key, err := d.key(raw)
+			if err != nil {
+				t.Fatalf("%s.%s: %v", cell.name, d.ext, err)
+			}
+			owner, dup := first[key]
+			if !dup {
+				owner = cell.name
+				first[key] = owner
+			}
+			owners[d.ext][cell.name] = owner
+			file := goldenPath(cell.name, d.ext)
+			if dup {
+				err = golden.RemoveIfUpdateBecause(file, update, "it duplicates "+owner+"'s golden")
+			} else {
+				err = d.compare(file, raw, update)
+			}
+			if err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	for _, r := range nixFilerRosterCells {
+		owner := owners[extAgents][r.name]
+		if owner == r.name || (r.fallback && owner == nixFilerFallbackCell) {
+			continue
+		}
+		want := r.name + ".agents.json"
+		if r.fallback {
+			want += ", else " + nixFilerFallbackCell + ".agents.json"
+		}
+		t.Errorf("%s.agents.json is deduped onto %q, but nix/checks/prompts.nix reads %s", r.name, owner, want)
 	}
 }
 
