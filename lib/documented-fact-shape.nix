@@ -1,5 +1,4 @@
-# Shared by lib/documented-facts.nix, nix/checks/regen-clean.nix and
-# nix/checks/schema-drift.nix's documented-fact-marker-shape-guard, so the
+# Shared by lib/documented-facts.nix and nix/checks/regen-clean.nix, so the
 # marker-shape contract and its regression tests cannot drift (issue #2948).
 # nix/regen.nix matches awk records, which carry no trailing newline, against
 # the markers; documentedFactRow in nix/regen-artifacts.nix strips beginMarker's
