@@ -3,6 +3,7 @@ package driverrows_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -450,25 +451,72 @@ func TestBoxRefusesPrimaryRowNotFirstParty(t *testing.T) {
 	}
 }
 
+// TestPrimaryRowValidation runs the case file shared with
+// nix/checks/connector-driver-rows.nix's connector-driver-rows-primary-rules,
+// so the Go loader and the Nix rule table agree on which rule, if any, each
+// input breaks.
 func TestPrimaryRowValidation(t *testing.T) {
 	t.Parallel()
+	// Every rule id the case file may name; a new id fails until it is added.
+	messages := map[string]string{
+		"shadow": "cannot be both shadow and primary",
+		"module": "is primary but has no module",
+		"native": "is primary but has no native Strategy",
+	}
+	data, err := os.ReadFile("testdata/primary-cases.json")
+	if err != nil {
+		t.Fatalf("read case file: %v", err)
+	}
+	var cases []struct {
+		Name  string `json:"name"`
+		Input struct {
+			Shadow bool `json:"shadow"`
+			Module bool `json:"module"`
+			Native bool `json:"native"`
+		} `json:"input"`
+		Breaks *string `json:"breaks"`
+	}
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatalf("decode case file: %v", err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("case file is empty")
+	}
 	desc := generated(t, "opencode")
-	for name, tc := range map[string]struct {
-		row  driverrows.Row
-		want string
-	}{
-		"no module":          {driverrows.Row{Descriptor: desc, Primary: true}, `Driver "opencode" is primary but has no module`},
-		"not native":         {driverrows.Row{Descriptor: driver.Descriptor{Name: "ghost"}, Module: "/m/g.wasm", Primary: true}, `Driver "ghost" is primary but has no native Strategy`},
-		"shadow and primary": {driverrows.Row{Descriptor: desc, Module: "/m/c.wasm", Primary: true, Shadow: true}, `Driver "opencode" cannot be both shadow and primary`},
-	} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
-			raw := rows(t, []driverrows.Row{tc.row})
-			_, errHost := driverrows.Parse(raw, natives("opencode"))
-			_, errBox := parseFile(t, raw, natives("opencode")...)
-			for who, err := range map[string]error{"host": errHost, "box": errBox} {
-				if err == nil || !strings.Contains(err.Error(), tc.want) {
-					t.Errorf("%s: err = %v, want it to contain %q", who, err, tc.want)
+			row := driverrows.Row{Descriptor: desc, Primary: true, Shadow: tc.Input.Shadow}
+			var ns []driverkit.Strategy
+			if tc.Input.Native {
+				ns = natives("opencode")
+			} else {
+				// Not native: no Strategy holds the row's Driver.
+				row.Descriptor = driver.Descriptor{Name: "ghost"}
+			}
+			if tc.Input.Module {
+				row.Module = "/m/c.wasm"
+			}
+			raw := rows(t, []driverrows.Row{row})
+			_, errHost := driverrows.Parse(raw, ns)
+			_, errBox := parseFile(t, raw, ns...)
+			errs := map[string]error{"host": errHost, "box": errBox}
+			if tc.Breaks == nil {
+				for who, err := range errs {
+					if err != nil {
+						t.Errorf("%s: err = %v, want nil", who, err)
+					}
+				}
+				return
+			}
+			want, ok := messages[*tc.Breaks]
+			if !ok {
+				t.Fatalf("case file rule id %q has no Go message; add it to messages", *tc.Breaks)
+			}
+			named := fmt.Sprintf("Driver %q", row.Descriptor.Name)
+			for who, err := range errs {
+				if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), named) {
+					t.Errorf("%s: err = %v, want it to contain %q and %q", who, err, want, named)
 				}
 			}
 		})
