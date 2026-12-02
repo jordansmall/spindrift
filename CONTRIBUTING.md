@@ -367,13 +367,12 @@ and in the in-box `box` program; the only bash left is the generated shim that
   on core internals. Its protocol constants, wire structs and event vocabulary
   are rendered from `lib/connector-protocol` into each package's
   `protocol_gen.go` (`nix run .#regen`), and core's agreement tests hold
-  core's own copies to the same description. It also carries twins of the
-  driverkit helpers a Connector needs (`ToolTarget`, `ErrorText`,
-  `CompactJSON`, `SessionKey`, `SessionUUID`, `LineFramer`), pinned by
-  `TestHelperParity`, `TestStreamFilterParity` and `TestLineFramerParity` in
-  `sdk/driver/twin_test.go`, and of the GraphQL document check
-  (`graphQLQuery`, `matchDocument` in `sdk/connector/fakehost.go`), pinned by
-  `nix/checks/graphql-query-twin-parity.nix`. Fixture Connectors live under
+  core's own copies to the same description. Core code the SDK must also carry
+  (the driverkit helpers a Connector needs, the forge error-line pattern, the
+  fake host's GraphQL query check) is copied by regen from the original: a
+  `goCopy` row in `nix/regen-artifacts.nix` writes it as a `*_gen.go` file
+  whose header names the original. Never edit a copy by hand; change the
+  original, then run `nix run .#regen`. Fixture Connectors live under
   `nix/fixtures/connector-wasm`, except the fixture Driver Connector, which is
   `nix/fixtures/connector` itself.
 - **`connectors/`** — shipped Connector subflakes, each its own Go module built

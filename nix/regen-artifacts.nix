@@ -157,6 +157,7 @@ let
   ]
   ++ [
     (goCopy "sdk/forge/errorline_gen.go" "cmd/launcher/internal/forge/errorline.go")
+    (goCopy "sdk/connector/graphql_gen.go" "cmd/launcher/internal/connectorhost/graphql.go")
   ]
   ++ map (path: goFile path admitCaseFiles.${path}) (builtins.attrNames admitCaseFiles)
   ++ [

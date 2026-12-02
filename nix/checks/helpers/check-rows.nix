@@ -312,11 +312,6 @@
     dependsOn = "CI";
     attrs = 1;
   };
-  graphql-query-twin-parity = {
-    guards = "The SDK fake host's GraphQL query code stays textually identical to the launcher's.";
-    dependsOn = "Consumer";
-    attrs = 2;
-  };
   guard-runner-twin-parity = {
     guards = "The code the opencode guard plugin and the pi hook bridge repeat verbatim stays identical.";
     dependsOn = "Box";
