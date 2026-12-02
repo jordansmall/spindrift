@@ -1635,24 +1635,12 @@ var clauseContracts = []clauseContract{
 		reason:   "the baked-skill commit anchor points at the /commit skill, injected into the shared CHECK/COMMIT block (issues #455, #487).",
 	},
 	{
-		fragment: "github/fix-ci-read.md",
-		pattern:  regexp.MustCompile(`\b(gh|fj) (pr|run)|curl|/api/v1`),
-		absent:   true,
-		reason:   "the fix pass gets the failing job's log tail from CI FAILURE, so the CI-read step must not instruct a forge CLI or API call (issue #6893).",
-	},
-	{
-		fragment: "forgejo/fix-ci-read.md",
-		pattern:  regexp.MustCompile(`\b(gh|fj) (pr|run)|curl|/api/v1`),
-		absent:   true,
-		reason:   "the fix pass gets the failing job's log tail from CI FAILURE, so the CI-read step must not instruct a forge CLI or API call (issue #6893).",
-	},
-	{
 		fragment: "open-pr-create-outbox.md",
 		clause:   "a line with the nonce missing or wrong is silently dropped",
 		reason:   "the read-only log carrier tells the Driver why a wrong nonce loses its PR intent (issues #1938, #1939).",
 	},
 
-	// issue-prompt.md and fix-prompt.md: the code-comments policy sits inside the pass that writes code
+	// issue-prompt.md and fix-prompt.md: the code-comments policy sits inside the pass that writes code (the absent anchors are in sharedClauses)
 	{
 		fragment: "issue-prompt.md",
 		from:     "# IMPLEMENT",
@@ -1661,40 +1649,10 @@ var clauseContracts = []clauseContract{
 		reason:   codeCommentsReason,
 	},
 	{
-		fragment: "issue-prompt.md",
-		clause:   "CODE_COMMENTS_STEP",
-		absent:   true,
-		reason:   codeCommentsReason,
-	},
-	{
-		fragment: "issue-prompt.md",
-		clause:   "/code-comments",
-		absent:   true,
-		reason:   codeCommentsReason,
-	},
-	{
-		fragment: "issue-prompt.md",
-		clause:   "# CODE COMMENTS",
-		absent:   true,
-		reason:   codeCommentsReason,
-	},
-	{
 		fragment: "fix-prompt.md",
 		from:     "# FIX",
 		to:       "# COMMS",
 		clause:   "the non-obvious why, a constraint, or a gotcha",
-		reason:   codeCommentsReason,
-	},
-	{
-		fragment: "fix-prompt.md",
-		clause:   "CODE_COMMENTS_STEP",
-		absent:   true,
-		reason:   codeCommentsReason,
-	},
-	{
-		fragment: "fix-prompt.md",
-		clause:   "/code-comments",
-		absent:   true,
 		reason:   codeCommentsReason,
 	},
 
@@ -2032,7 +1990,7 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "local/pr-body-issue-ref.md",
-		clause:   "Closes #",
+		pattern:  regexp.MustCompile(`(?i)closes|fixes`),
 		absent:   true,
 		reason:   "a local ticket's slug can be numeric, so a closing keyword would silently close an unrelated GitHub issue on the Target repo.",
 	},
@@ -2043,15 +2001,15 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "local/pr-body-no-issue-ref.md",
-		clause:   "Closes #",
+		pattern:  regexp.MustCompile(`(?i)closes|fixes|local-issue`),
 		absent:   true,
-		reason:   "a local ticket is not a GitHub issue, so the PR body must carry no closing keyword.",
+		reason:   "a local ticket is not a GitHub issue and the Local-issue breadcrumb is the Consumer's opt-in, so by default the PR body carries no closing keyword and names no ticket (issue #1429).",
 	},
 	{
-		fragment: "local/pr-body-no-issue-ref.md",
-		clause:   "Local-issue:",
+		fragment: "fragments/local/pr-body-no-issue-ref.md",
+		clause:   "${ISSUE_NUMBER}",
 		absent:   true,
-		reason:   "the breadcrumb is the Consumer's opt-in; the default local PR body names no ticket at all.",
+		reason:   "the default local PR body names no ticket, so the unsubstituted source must not splice the issue number in either (issue #1429).",
 	},
 
 	// issue read: the subject issue is injected, so the agent never fetches it
@@ -2122,6 +2080,16 @@ var clauseContracts = []clauseContract{
 		fragment: "comment-marker-line.md",
 		pattern:  regexp.MustCompile(`SPINDRIFT_COMMENT \S+ <base64-encoded verdict comment body`),
 		reason:   "the log carrier relays the verdict as one nonce-guarded base64 line the launcher finds by this run's nonce.",
+	},
+	{
+		fragment: "research-verdict-relay.md",
+		clause:   splicedFragment("comment-marker-line"),
+		reason:   readOnlyCommentRelayReason,
+	},
+	{
+		fragment: "fragments/local/research-verdict-relay.md",
+		clause:   "${COMMENT_MARKER_LINE}",
+		reason:   readOnlyCommentRelayReason + " Raw source, since the local fragment renders in no golden cell.",
 	},
 	{
 		fragment: "research-verdict-relay.md",
@@ -2389,15 +2357,14 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "filer-file-relay.md",
+		clause:   splicedFragment("issue-intent-marker-line"),
+		reason:   "a read-only Box holds no write token, so the filer relays each issue as a SPINDRIFT_ISSUE_INTENT line spliced from the marker fragment (issue #2019).",
+	},
+	{
+		fragment: "filer-file-relay.md",
 		clause:   "gh issue create",
 		absent:   true,
 		reason:   "a relayed Filer never files issues itself, even where its token could.",
-	},
-	{
-		fragment: "filer-label-relay.md",
-		clause:   "gh label create",
-		absent:   true,
-		reason:   "a relayed Filer cannot create labels; the launcher applies the provenance label host-side.",
 	},
 	{
 		fragment: "github/filer-dedup.md",
@@ -2912,12 +2879,6 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "worker-prompt.md",
-		clause:   "/code-comments",
-		absent:   true,
-		reason:   "the worker inlines the code-comments policy instead of pointing at the skill anchor, which it may not have baked (issue #3419).",
-	},
-	{
-		fragment: "worker-prompt.md",
 		clause:   "/caveman",
 		absent:   true,
 		reason:   "the worker's only output is a report to the coordinator, not narration, so its prompt must not carry the caveman anchor (issue #4562).",
@@ -3197,19 +3158,19 @@ var sharedClauses = []sharedClause{
 		},
 	},
 	{
-		fragments: []string{"research-verdict-relay.md", "research-verdict-relay-socket.md", "local/research-verdict-relay-socket.md", "fragments/local/research-verdict-relay.md", "research-outcome-landing-relayed.md", "research-outcome-landing-relayed-socket.md"},
+		fragments: []string{"research-verdict-relay.md", "research-verdict-relay-socket.md", "local/research-verdict-relay-socket.md", "fragments/local/research-verdict-relay.md", "research-outcome-landing-relayed.md", "research-outcome-landing-relayed-socket.md", "issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md"},
 		clauseContract: clauseContract{
 			clause: "gh issue comment",
 			absent: true,
-			reason: "a relayed verdict is posted by the launcher host-side, so the Box must not be told to run a tracker client.",
+			reason: readOnlyCommentRelayReason,
 		},
 	},
 	{
-		fragments: []string{"research-verdict-relay.md", "research-verdict-relay-socket.md", "local/research-verdict-relay-socket.md", "fragments/local/research-verdict-relay.md", "research-outcome-landing-relayed.md", "research-outcome-landing-relayed-socket.md"},
+		fragments: []string{"research-verdict-relay.md", "research-verdict-relay-socket.md", "local/research-verdict-relay-socket.md", "fragments/local/research-verdict-relay.md", "research-outcome-landing-relayed.md", "research-outcome-landing-relayed-socket.md", "issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md"},
 		clauseContract: clauseContract{
 			clause: "fj issue comment",
 			absent: true,
-			reason: "a relayed verdict is posted by the launcher host-side, so the Box must not be told to run a tracker client.",
+			reason: readOnlyCommentRelayReason,
 		},
 	},
 	{
@@ -3234,6 +3195,72 @@ var sharedClauses = []sharedClause{
 			reason: "the Box posts no comment on a relayed run, so there is no URL of one to report.",
 		},
 	},
+	{
+		fragments: []string{"worker-prompt.md", "issue-prompt.md", "fix-prompt.md", "conflict-resolve-prompt.md"},
+		clauseContract: clauseContract{
+			pattern: regexp.MustCompile(`CODE_COMMENTS_STEP|/code-comments|# CODE COMMENTS`),
+			absent:  true,
+			reason:  codeCommentsReason,
+		},
+	},
+	{
+		fragments: issueReadFragments,
+		clauseContract: clauseContract{
+			clause: "gh issue view",
+			absent: true,
+			reason: issueReadNoFetchReason,
+		},
+	},
+	{
+		fragments: issueReadFragments,
+		clauseContract: clauseContract{
+			clause: "fj issue view",
+			absent: true,
+			reason: issueReadNoFetchReason,
+		},
+	},
+	{
+		fragments: issueReadFragments,
+		clauseContract: clauseContract{
+			clause: "/issues/${ISSUE_NUMBER}.md",
+			absent: true,
+			reason: issueReadNoFetchReason + " Raw source, since a golden render substitutes the variable.",
+		},
+	},
+	{
+		fragments: []string{"issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md"},
+		clauseContract: clauseContract{
+			clause: "note=",
+			reason: readOnlyCommentRelayReason,
+		},
+	},
+	{
+		fragments: []string{"filer-label-relay.md", "filer-file-relay.md", "file-issues-relay.md"},
+		clauseContract: clauseContract{
+			clause: "gh label create",
+			absent: true,
+			reason: "a read-only Box holds no write token, so a relayed Filer never creates labels; the launcher applies the provenance label host-side (issue #2019).",
+		},
+	},
+	{
+		fragments: []string{"github/fix-ci-read.md", "forgejo/fix-ci-read.md", "fragments/ci-failure.md"},
+		clauseContract: clauseContract{
+			pattern: regexp.MustCompile(`\b(gh|fj) |curl|/api/v1`),
+			absent:  true,
+			reason:  "the fix pass gets each failing job's log tail from the host's CI FAILURE, so neither the CI-read fragments nor ci-failure.md may instruct a forge CLI or API call; ci-failure.md is raw source, since its summary variable renders arbitrary log text (issue #6893).",
+		},
+	},
+}
+
+// issueReadFragments are every issue-read fragment, as raw source keys
+// because the /issues/${ISSUE_NUMBER}.md pin needs the unsubstituted text;
+// TestIssueReadFragmentsAreAllContracted keeps the list whole.
+var issueReadFragments = []string{
+	"fragments/issue-read.md",
+	"fragments/research-issue-read.md",
+	"fragments/scout-issue-read.md",
+	"fragments/local/issue-read.md",
+	"fragments/local/research-issue-read.md",
 }
 
 // reviewInlineClauses are the review-prompt.md obligations that render on
@@ -3475,6 +3502,8 @@ const (
 	outcomeLandingTokenReason    = "the literal landing= token is the post-#638 grammar (issue #654): the no-drift checks diff two slices of one source, so a revert to the pre-#638 pr= grammar would pass them; the absent pin counts per line, since one surviving example masks a partial revert (issues #886, #887)."
 	outcomeLandingFloorReason    = "the literal landing= token is the post-#638 grammar (issue #654): the absent pin counts per line (issues #886, #887) and would wave through every outcome line vanishing, so some line must still carry landing=."
 	rawOutcomeLineReason         = "the #1582 dogfood run printed SPINDRIFT_OUTCOME backtick-wrapped and the extractor's anchored grep missed it, because the contract showed the line only in a fenced example and never said the driver's own output must be raw text (issue #1612). The 60-character window holds the current separators plus one wrapped line; widen it if a rewrap pushes the phrase further."
+	readOnlyCommentRelayReason   = "a read-only Box holds no write token, so its blocked-note and verdict-comment fragments never invoke a tracker comment client: they relay note= on SPINDRIFT_OUTCOME and one nonce-guarded SPINDRIFT_COMMENT line, which the launcher posts host-side (issues #1917, #1940, #1963)."
+	issueReadNoFetchReason       = "the host injects the subject issue's body and comments at dispatch, so a fragment that fetches them burns a tracker call and pushes run-varying bytes into the stable prefix; this subsumes ADR 0032's #1691 ban and #1990's comment cap (issue #3445)."
 	advisePostureReason          = "the TASK section keeps the advise-only posture and the launcher-owns-every-lifecycle-transition clause, while the byte-shared POST THE VERDICT trailer holds the one copy of each prohibition (issues #3227, #3270)."
 )
 
@@ -3504,6 +3533,23 @@ func TestClauseContracts(t *testing.T) {
 				t.Error(err)
 			}
 		})
+	}
+}
+
+// TestIssueReadFragmentsAreAllContracted fails when an issue-read fragment is
+// added without joining issueReadFragments, which would let it fetch the
+// subject issue unchecked.
+func TestIssueReadFragmentsAreAllContracted(t *testing.T) {
+	var found []string
+	for key := range goldenRenders(t)[nixRenderedSources] {
+		if strings.HasPrefix(key, "fragments/") && strings.HasSuffix(key, "issue-read.md") {
+			found = append(found, key)
+		}
+	}
+	slices.Sort(found)
+	want := slices.Sorted(slices.Values(issueReadFragments))
+	if !slices.Equal(found, want) {
+		t.Errorf("issue-read fragments %v, contracted %v", found, want)
 	}
 }
 
