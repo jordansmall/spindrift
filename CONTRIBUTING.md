@@ -84,7 +84,15 @@ are not wanted, in a new test or an old one (ADR 0077):
   expression that produced it, or pins the literal text of its own source.
 - **A tombstone with no expiry.** A test that something removed stays removed
   names the release it expires at, six minor releases after the removal. A
-  removal no Consumer can observe gets no test at all.
+  removal no Consumer can observe gets no test at all. A removed-surface row
+  (`lib/removed-knobs.nix`, `lib/removed-fragment-vars.nix`, an env-schema
+  `removedChoices` entry) carries `removedIn`, the release the removal first
+  ships in, and its expiry is derived from it (`lib/removed-surfaces.nix`),
+  never stored. A deprecated row (severity `"deprecated"`) carries
+  `deprecatedIn` instead, and becomes removable one minor release later. A row
+  written before its release ships records the minor after
+  `.release-please-manifest.json`'s version. CI's Eval stats summary lists the
+  rows whose expiry is reached.
 - **A test of a fake.** A fake is proven by the contract suite that also runs
   against the real adapter; a case the contract lacks is added there.
 - **A second copy guarded by a parity check.** A fact needed in two places is
