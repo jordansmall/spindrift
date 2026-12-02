@@ -1117,8 +1117,8 @@ func backendHeader(indent string, c backendChoice) string {
 // secrets, that stanza's harness.env lines in its order, with the acquired
 // token filled in under the backend's TokenEnvVar and its Connector
 // credential, then the Driver credentials gatherCredentials collected. The
-// generated comments mirror lib/renderers.nix's renderHarnessEnvExample, the
-// source of that wording.
+// file-level preamble is generated from lib/renderers.nix's harnessEnvPreamble;
+// the per-secret comments mirror renderHarnessEnvExample's wording.
 func renderHarnessEnv(a answers) string {
 	out := harnessEnvPreamble
 	for _, c := range a.chosen() {

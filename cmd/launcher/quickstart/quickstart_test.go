@@ -2811,8 +2811,9 @@ func TestRenderHarnessEnv_DocumentsCommandFormIndirection(t *testing.T) {
 	}
 }
 
-// Pins the file-level preamble renderHarnessEnv opens with, matching
-// templates/default/harness.env.example's framing. The SECRET_CMD line must
+// Pins the file-level preamble renderHarnessEnv opens with, which is
+// lib/renderers.nix's harnessEnvPreamble, shared with
+// templates/default/harness.env.example. The SECRET_CMD line must
 // not claim a secret's own <NAME>_CMD is the only thing that outranks it: per
 // docs/reference.md's precedence, the plaintext value the wizard always writes
 // wins too, so SECRET_CMD is a no-op until the operator removes that value.
@@ -2828,7 +2829,7 @@ func TestRenderHarnessEnv_FileLevelPreamble(t *testing.T) {
 	if strings.Contains(out, "lacking its\n# own <NAME>_CMD, which still wins over this fallback when set.") {
 		t.Errorf("expected harness.env to NOT claim SECRET_CMD applies merely for lacking a <NAME>_CMD (the plaintext value below also wins over it), got:\n%s", out)
 	}
-	if !strings.Contains(out, "plaintext value below still wins over it") {
+	if !strings.Contains(out, "so does the plaintext value below") {
 		t.Errorf("expected harness.env to document that the plaintext value below also wins over SECRET_CMD, got:\n%s", out)
 	}
 	if !strings.Contains(out, "remove that value (or add <NAME>_CMD) for SECRET_CMD to apply") {
@@ -2966,15 +2967,6 @@ func TestCountEnvSchemaSecretsIn_FollowsRegistryList(t *testing.T) {
 	}
 }
 
-// readHarnessEnvExampleLines reads and splits
-// templates/default/harness.env.example, the shared fixture read by both
-// TestHarnessEnvSecretLine_MatchesTemplateHarnessEnvExample and
-// TestHarnessEnvPreamble_TokensMatchTemplate.
-func readHarnessEnvExampleLines(t *testing.T) []string {
-	t.Helper()
-	return strings.Split(readRepoFile(t, "templates", "default", "harness.env.example"), "\n")
-}
-
 // Pins that the stanza harnessEnvSecretLine renders for every secret is
 // byte-identical (mod name substitution) to the matching stanza in the
 // Nix-generated fixture templates/default/harness.env.example. found is
@@ -2982,7 +2974,7 @@ func readHarnessEnvExampleLines(t *testing.T) []string {
 // the reason that function's doc comment gives.
 func TestHarnessEnvSecretLine_MatchesTemplateHarnessEnvExample(t *testing.T) {
 	templatePath := filepath.Join("..", "..", "..", "templates", "default", "harness.env.example")
-	lines := readHarnessEnvExampleLines(t)
+	lines := strings.Split(readRepoFile(t, "templates", "default", "harness.env.example"), "\n")
 
 	found := 0
 	for i := 0; i < len(lines); i++ {
@@ -3060,40 +3052,6 @@ func TestSecretCmdHint_AppearsInHarnessEnvExample(t *testing.T) {
 		hint := fmt.Sprintf(secretCmdHintFormat, name, toKebab(name))
 		if !strings.Contains(example, hint) {
 			t.Errorf("expected harness.env.example to contain the wizard's hint for %s:\n%s", name, hint)
-		}
-	}
-}
-
-// Pins that harnessEnvPreamble (consumer_stanzas_gen.go), a deliberate condensation of
-// templates/default/harness.env.example's file-level preamble rather than a
-// verbatim copy, still names the same three load-bearing tokens the template's
-// preamble documents: the SECRET_CMD fallback knob, its {name} substitution
-// placeholder, and the <NAME>_CMD per-secret override form.
-func TestHarnessEnvPreamble_TokensMatchTemplate(t *testing.T) {
-	templatePath := filepath.Join("..", "..", "..", "templates", "default", "harness.env.example")
-	lines := readHarnessEnvExampleLines(t)
-
-	firstStanzaStart := -1
-	for i, line := range lines {
-		if line == harnessEnvExampleStartLine {
-			firstStanzaStart = i
-			break
-		}
-	}
-	if firstStanzaStart < 1 {
-		t.Fatalf("expected to find a secret comment block starting with %q in %s, found none", harnessEnvExampleStartLine, templatePath)
-	}
-	// The line immediately before the first stanza's comment block is that
-	// secret's own doc-comment line (e.g. "# Anthropic API key; ..."); the
-	// template's file-level preamble is everything before it.
-	templatePreamble := strings.Join(lines[:firstStanzaStart-1], "\n")
-
-	for _, token := range []string{"SECRET_CMD", "{name}", "<NAME>_CMD"} {
-		if !strings.Contains(templatePreamble, token) {
-			t.Errorf("expected template preamble in %s to mention %q, got:\n%s", templatePath, token, templatePreamble)
-		}
-		if !strings.Contains(harnessEnvPreamble, token) {
-			t.Errorf("expected harnessEnvPreamble to mention %q, got:\n%s", token, harnessEnvPreamble)
 		}
 	}
 }

@@ -39,8 +39,9 @@ const secretCmdHintFormat = "# Preferred: fetch this from a vault instead of the
 // (%[1]s) and the backend name (%[2]s).
 const backendHeaderFormat = "# %[1]s backend (%[2]s)\n"
 
-// harnessEnvPreamble opens the wizard's harness.env.
-const harnessEnvPreamble = "# Preferred: source each secret below from a vault via its <NAME>_CMD\n# form rather than the plaintext value — harness.env then holds\n# fetch recipes, not live credentials.\n# One vault, uniform naming? SECRET_CMD sets a single templated fetch\n# command (e.g. \"rbw get spindrift-{name}\") for any secret without a\n# <NAME>_CMD, but note the plaintext value below still wins over it\n# too, so remove that value (or add <NAME>_CMD) for SECRET_CMD to apply.\n\n"
+// harnessEnvPreamble opens the wizard's harness.env and the templates'
+// harness.env.example.
+const harnessEnvPreamble = "# Preferred: source each secret below from a vault (rbw, op, pass, vault, ...)\n# via its <NAME>_CMD form rather than the plaintext value — harness.env then\n# holds fetch recipes, not live credentials. See each entry's comment below\n# and docs/reference.md's Runtime configuration section.\n#\n# One vault, uniform naming? SECRET_CMD (or --secret-cmd) sets a single\n# templated fetch command for any secret without a <NAME>_CMD; {name} becomes\n# the secret's kebab-case env name, e.g. SECRET_CMD=\"rbw get spindrift-{name}\".\n# A per-secret <NAME>_CMD wins over it, and so does the plaintext value below:\n# remove that value (or add <NAME>_CMD) for SECRET_CMD to apply.\n\n"
 
 // connectorCredentialNote precedes the Connector credential stanza.
 const connectorCredentialNote = "# The Connector authorizes its reads and writes with this token. A separate,\n# least-privilege token may replace it: see docs/reference.md#backend-connectors.\n"
