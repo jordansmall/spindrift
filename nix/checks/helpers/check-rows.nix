@@ -439,7 +439,7 @@
   prompts = {
     guards = "The configured prompt renders correctly, and the outcome contract is injected exactly once.";
     dependsOn = "Box";
-    attrs = 97;
+    attrs = 59;
     docsLane = "Reads docs/reference.md to check that its \"Claude Code output caps\" section quotes the derived caps.";
   };
   quickstart-golden = {
