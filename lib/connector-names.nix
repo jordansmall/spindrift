@@ -119,20 +119,87 @@ rec {
     else
       fail "is neither an https origin nor an env-schema knob";
 
-  # Why a row's `primary` (issues #6998, #6999) cannot stand, or null.
-  # `nativeDriverNames` is the core Driver registry's. A backend row never
-  # reaches here: checkedConnectors refuses its switches first, so only the
-  # `driver` checks remain.
+  # The rules a row's `primary` (issues #6998, #6999) must pass. The two sites
+  # that enforce them, primaryError here and mkHarness's checkPrimary, each map
+  # their input onto `facts` and word the refusal their own way. A row that
+  # breaks several rules is refused for the lowest `rank` at its site. The
+  # harness ranks `shadow` last because its fact forces shadowNames, whose
+  # checkShadow can throw, so it is forced only once native and module pass.
+  # The case file
+  # cmd/launcher/internal/driver/driverrows/testdata/primary-cases.json pins
+  # each rule singly; the asserts in nix/checks/connector-driver-rows.nix pin
+  # the multi-rule order at each site.
+  primaryRules = {
+    shadow = {
+      rank = {
+        connector = 1;
+        harness = 3;
+      };
+      breaks = facts: facts.shadow;
+      connector = name: "Connector '${name}': `primary` and `shadow` are exclusive on one row";
+      harness = name: "mkHarness: '${name}' is in both shadowDrivers and primaryDrivers";
+    };
+    native = {
+      rank = {
+        connector = 3;
+        harness = 1;
+      };
+      breaks = facts: !facts.native;
+      connector =
+        name:
+        "Connector '${name}': `primary` needs a native Driver of the same name to replace; none is registered";
+      harness =
+        name:
+        "mkHarness: primaryDrivers names '${name}', which is outside the core registry and has no native Strategy to replace";
+    };
+    module = {
+      rank = {
+        connector = 2;
+        harness = 2;
+      };
+      breaks = facts: !facts.module;
+      connector =
+        name: "Connector '${name}': `primary` needs a `driver` row to replace the native Driver";
+      harness =
+        name: "mkHarness: primaryDrivers names '${name}' but its Connector row carries no `module`";
+    };
+  };
+
+  # The id of the first rule in `site`'s rank order that `facts` breaks, or null.
+  # It stops there: a later rule's fact may be unsafe to force once an earlier
+  # one has failed.
+  primaryBroken =
+    site: facts:
+    let
+      byRank = builtins.sort (a: b: primaryRules.${a}.rank.${site} < primaryRules.${b}.rank.${site}) (
+        builtins.attrNames primaryRules
+      );
+      walk =
+        ids:
+        if ids == [ ] then
+          null
+        else if primaryRules.${builtins.head ids}.breaks facts then
+          builtins.head ids
+        else
+          walk (builtins.tail ids);
+    in
+    walk byRank;
+
+  # Why a row's `primary` cannot stand, or null. `nativeDriverNames` is the
+  # core Driver registry's. A backend row never reaches here: checkedConnectors
+  # refuses its switches first. One that did would break only the shadow rule.
   primaryError =
     nativeDriverNames: name: r:
-    if r.shadow then
-      "Connector '${name}': `primary` and `shadow` are exclusive on one row"
-    else if r.driver == null && r.backend == null then
-      "Connector '${name}': `primary` needs a `driver` row to replace the native Driver"
-    else if r.driver != null && !(builtins.elem name nativeDriverNames) then
-      "Connector '${name}': `primary` needs a native Driver of the same name to replace; none is registered"
-    else
-      null;
+    let
+      id = primaryBroken "connector" {
+        shadow = r.shadow;
+        module = r.driver != null || r.backend != null;
+        # Holds when the rule passes or does not apply: a row with no `driver`
+        # replaces nothing native. mkHarness's fact is registry membership.
+        native = r.driver == null || builtins.elem name nativeDriverNames;
+      };
+    in
+    if id == null then null else primaryRules.${id}.connector name;
 
   # Why a backend row's Consumer switches cannot stand, or null. `set` is the
   # names of `shadow`, `shadowEvery` and `primary` the Consumer defined on the

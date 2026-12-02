@@ -675,14 +675,15 @@ let
       throw "mkHarness: primaryDrivers names '${name}', whose host half is its Connector: there is no native Strategy to replace, its Connector is always the Driver"
     else if !(connectorEntries ? ${name}) then
       throw "mkHarness: primaryDrivers names '${name}' but driverRows has no such Connector row"
-    else if !(driverRegistry.entries ? ${name}) then
-      throw "mkHarness: primaryDrivers names '${name}', which is outside the core registry and has no native Strategy to replace"
-    else if !(connectorEntries.${name} ? module) then
-      throw "mkHarness: primaryDrivers names '${name}' but its Connector row carries no `module`"
-    else if lib.elem name shadowNames then
-      throw "mkHarness: '${name}' is in both shadowDrivers and primaryDrivers"
     else
-      name;
+      let
+        id = connectorNames.primaryBroken "harness" {
+          shadow = lib.elem name shadowNames;
+          module = connectorEntries.${name} ? module;
+          native = driverRegistry.entries ? ${name};
+        };
+      in
+      if id == null then name else throw (connectorNames.primaryRules.${id}.harness name);
   checkedPrimaries = map checkPrimary primaryDrivers;
   primaryNames = builtins.deepSeq checkedPrimaries checkedPrimaries;
   driverEntries = driverRegistry.entries // connectorEntries;

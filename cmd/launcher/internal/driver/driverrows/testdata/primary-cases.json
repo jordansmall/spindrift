@@ -1,0 +1,6 @@
+[
+  {"name": "a module row with a native Driver is accepted", "input": {"shadow": false, "module": true, "native": true}, "breaks": null},
+  {"name": "shadow on a primary row is refused", "input": {"shadow": true, "module": true, "native": true}, "breaks": "shadow"},
+  {"name": "no module is refused", "input": {"shadow": false, "module": false, "native": true}, "breaks": "module"},
+  {"name": "no native Driver to replace is refused", "input": {"shadow": false, "module": true, "native": false}, "breaks": "native"}
+]
