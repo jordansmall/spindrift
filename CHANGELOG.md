@@ -1,5 +1,135 @@
 # Changelog
 
+## [0.36.1](https://github.com/jordansmall/spindrift/compare/v0.36.0...v0.36.1) (2026-12-02)
+
+
+### Features
+
+* **check-hygiene:** diagnose a timing failure before changing it ([e02933d](https://github.com/jordansmall/spindrift/commit/e02933d027874136de76e450526d914cad7ee48e)), closes [#7699](https://github.com/jordansmall/spindrift/issues/7699)
+* **filer:** give flake findings contended-repro acceptance criteria ([a3d1806](https://github.com/jordansmall/spindrift/commit/a3d18061d717d0f4988e0102443b6da52b370deb)), closes [#7701](https://github.com/jordansmall/spindrift/issues/7701)
+* **labels:** add the agent-flake-finding provenance label ([490c727](https://github.com/jordansmall/spindrift/commit/490c7270f64384ef49f6f63582750f8c5fcb48f3)), closes [#7700](https://github.com/jordansmall/spindrift/issues/7700)
+* **models:** default coordinator, reviewer and worker to 5.5 ([1fd16ac](https://github.com/jordansmall/spindrift/commit/1fd16acd028383758d86ff1b679ca1a0a218c511)), closes [#7750](https://github.com/jordansmall/spindrift/issues/7750)
+* **prompts:** point the fix pass at the single-copy timing recipe ([1342cfc](https://github.com/jordansmall/spindrift/commit/1342cfc44d78cc1cc863c8dd72cb4b0b40e4c469)), closes [#7699](https://github.com/jordansmall/spindrift/issues/7699)
+* **review:** block a fix that only widens a timing bound ([0664e62](https://github.com/jordansmall/spindrift/commit/0664e62302f87052e7de169a07cc60e7f478bfc8)), closes [#7702](https://github.com/jordansmall/spindrift/issues/7702)
+* **settle:** file a flake finding when a CI re-run turns red green ([624c323](https://github.com/jordansmall/spindrift/commit/624c323f9db9a46d705254844ae8cf5328c87b31)), closes [#7700](https://github.com/jordansmall/spindrift/issues/7700)
+* **settle:** parse a CI failure detail into flake findings ([a9d177c](https://github.com/jordansmall/spindrift/commit/a9d177c2c8cc7db8271febfb66cc1bdb5a90d1a0)), closes [#7700](https://github.com/jordansmall/spindrift/issues/7700)
+
+
+### Bug Fixes
+
+* **bindregistry:** prefix revert failures with registry binding ([828c288](https://github.com/jordansmall/spindrift/commit/828c288b6e5df86dd7b1fb3a69b28cbb63c5299d)), closes [#7691](https://github.com/jordansmall/spindrift/issues/7691)
+* **box:** stop naming driver-exec bind-registry in binding warnings ([d2185e2](https://github.com/jordansmall/spindrift/commit/d2185e21ccd3afe56ee107e5fd8eace1b3bae732)), closes [#7691](https://github.com/jordansmall/spindrift/issues/7691)
+* **checks:** delete the checks-inbox-set-parity tautology ([2976acf](https://github.com/jordansmall/spindrift/commit/2976acfd5f73e46308f8ffa20e2741f8394ddb7c)), closes [#7722](https://github.com/jordansmall/spindrift/issues/7722)
+* **dispatchrecord:** serialize store writers on a blocking flock ([8837b74](https://github.com/jordansmall/spindrift/commit/8837b745c8ee099f376aaf56f3cdc8089b765011))
+
+
+### Performance Improvements
+
+* **checks:** assert adapter go test independence on file sets ([33c11f2](https://github.com/jordansmall/spindrift/commit/33c11f276d0ab801cc3f65bd0948b476c047a003)), closes [#7727](https://github.com/jordansmall/spindrift/issues/7727)
+* **checks:** check backend isolation on file sets, not drvPaths ([9907d04](https://github.com/jordansmall/spindrift/commit/9907d046c2b2383b9d039beb0797f75c80bb95e7)), closes [#7727](https://github.com/jordansmall/spindrift/issues/7727)
+* **checks:** evaluate system-independent stamps on x86_64-linux only ([12b1f36](https://github.com/jordansmall/spindrift/commit/12b1f36acd6776be309195f276f01e363ad0f88f)), closes [#7725](https://github.com/jordansmall/spindrift/issues/7725)
+* **checks:** loop network-mode and writable-store checks per runner row ([8099df4](https://github.com/jordansmall/spindrift/commit/8099df45ba78a01fe795a7c508072240a7dc1e35)), closes [#7733](https://github.com/jordansmall/spindrift/issues/7733)
+* **connectorhost:** share interpreter compiled modules per process ([119cf2a](https://github.com/jordansmall/spindrift/commit/119cf2a6e5fa5b264d585e231c9fc45ddad6d1a2))
+* **drivers:** stop de-duplicating opencode deny patterns before keying ([1b432a3](https://github.com/jordansmall/spindrift/commit/1b432a3621dc20389637cf245659e413375d8d10)), closes [#7722](https://github.com/jordansmall/spindrift/issues/7722)
+* **flake:** share one fixtures evaluation between outputs and checks ([ce2febf](https://github.com/jordansmall/spindrift/commit/ce2febf09a1f1b07bc9bb54cc3676b76ed0769b7)), closes [#7733](https://github.com/jordansmall/spindrift/issues/7733)
+
+
+### Security
+
+* **opencode:** deny edits to credential paths in the baked config ([928d191](https://github.com/jordansmall/spindrift/commit/928d191ad33e92b028d21ac6d67f2a8596d01d8d)), closes [#7723](https://github.com/jordansmall/spindrift/issues/7723)
+
+
+### Documentation
+
+* add 0.36.1 release notes ([1b3558e](https://github.com/jordansmall/spindrift/commit/1b3558e369b16982ee39c1893cde2e4af5f0a5f9))
+* **adr:** version the data spindrift publishes for readers ([208033c](https://github.com/jordansmall/spindrift/commit/208033c3d330504fa06ea946357531b222e1b133))
+* **claude:** cut the tracker and gh sections to standing instructions ([d9a70ad](https://github.com/jordansmall/spindrift/commit/d9a70ada84f3f1b5c50fab860ecf6b4bd0e5e116)), closes [#7690](https://github.com/jordansmall/spindrift/issues/7690)
+* **claude:** drop issue asides and the go.mod list from Nix edits ([f202714](https://github.com/jordansmall/spindrift/commit/f202714a01f8313c6f9e132eddf72ff8d3c4a32b)), closes [#7690](https://github.com/jordansmall/spindrift/issues/7690)
+* **connectorforge:** stop calling forge/github a native adapter ([6b99b09](https://github.com/jordansmall/spindrift/commit/6b99b09a53693477bb2aa81392802e821899552b)), closes [#7687](https://github.com/jordansmall/spindrift/issues/7687)
+* **context:** correct glossary entries that no longer match the code ([74c3846](https://github.com/jordansmall/spindrift/commit/74c38461131d6513202bf26b973cc2686abda312)), closes [#7687](https://github.com/jordansmall/spindrift/issues/7687)
+* **context:** group the glossary entries into topical sections ([7da9c9a](https://github.com/jordansmall/spindrift/commit/7da9c9afa85b109c26330f63421d6d6cf2947846)), closes [#7693](https://github.com/jordansmall/spindrift/issues/7693)
+* **context:** move launcher type entries into Go doc comments ([f412959](https://github.com/jordansmall/spindrift/commit/f412959bd8e46073f2ee03d6886e607dc28ca24b)), closes [#7688](https://github.com/jordansmall/spindrift/issues/7688)
+* **context:** move the Answers and internals entries into code ([baff841](https://github.com/jordansmall/spindrift/commit/baff841fd3abc495ab534918147d5423b072df90)), closes [#7688](https://github.com/jordansmall/spindrift/issues/7688)
+* **context:** state the entry rule and strip history noise ([e800b20](https://github.com/jordansmall/spindrift/commit/e800b2057149136efb8f5d6880610221372c436a)), closes [#7693](https://github.com/jordansmall/spindrift/issues/7693)
+* **context:** trim the box, driver-exec and Quickstart entries ([836f7f4](https://github.com/jordansmall/spindrift/commit/836f7f4d4e4eae0281b7be1c57bff5a5f886b2f1)), closes [#7692](https://github.com/jordansmall/spindrift/issues/7692)
+* **context:** trim the forge, landing and filer entries to definitions ([a18898f](https://github.com/jordansmall/spindrift/commit/a18898f06ad6cf9e46d3be4c8aec010fcfc642c5)), closes [#7692](https://github.com/jordansmall/spindrift/issues/7692)
+* **context:** trim the lifecycle and wave entries to definitions ([e573519](https://github.com/jordansmall/spindrift/commit/e5735196e63825ee8cc85dcbe60482528ecd7a40)), closes [#7692](https://github.com/jordansmall/spindrift/issues/7692)
+* **context:** trim the Outcome line and review marker to definitions ([a9d5f25](https://github.com/jordansmall/spindrift/commit/a9d5f250a0cc588fe0c6ec0585bdc36dbe7fc61c)), closes [#7692](https://github.com/jordansmall/spindrift/issues/7692)
+* **context:** trim the Registry proxy glossary cluster to definitions ([768cc5c](https://github.com/jordansmall/spindrift/commit/768cc5c91113a4e8b7e2122204b6cb671ed2f7a4)), closes [#7689](https://github.com/jordansmall/spindrift/issues/7689)
+* **env-schema:** describe github and forgejo trackers as Connectors ([5ccdae5](https://github.com/jordansmall/spindrift/commit/5ccdae5df5aedb3a43a57f77d79d886fe15c9b8b)), closes [#7687](https://github.com/jordansmall/spindrift/issues/7687)
+* **migrating:** note the 5.5 default models ([11ffe95](https://github.com/jordansmall/spindrift/commit/11ffe956b9f4c47d5eddca560d8d42c23f4d7baa)), closes [#7750](https://github.com/jordansmall/spindrift/issues/7750)
+* **migrating:** note the widened-bound review rule for prompt overrides ([73f7eff](https://github.com/jordansmall/spindrift/commit/73f7eff64273fae981a553c34a877b6067cf26a0)), closes [#7702](https://github.com/jordansmall/spindrift/issues/7702)
+* **nix-checks:** note the gate skips system-independent stamps off x86 ([2b98e93](https://github.com/jordansmall/spindrift/commit/2b98e93c5fc69faa7ce0069373e3128083f78ec9)), closes [#7725](https://github.com/jordansmall/spindrift/issues/7725)
+* **nix-checks:** say CI runs docs-edit-isolation on main pushes ([8f4856c](https://github.com/jordansmall/spindrift/commit/8f4856c225579f10a45230214c62b5a066369d2b)), closes [#7726](https://github.com/jordansmall/spindrift/issues/7726)
+* record the test-surface policy and its prune rules ([3967402](https://github.com/jordansmall/spindrift/commit/3967402b9573dc59e476a01fc37b5734a63a677d)), closes [#7721](https://github.com/jordansmall/spindrift/issues/7721) [#7738](https://github.com/jordansmall/spindrift/issues/7738)
+* **reference:** describe the glossary entry-shape check ([c4312ec](https://github.com/jordansmall/spindrift/commit/c4312ec4b2c0a367d08680665a0b63533325e36c)), closes [#7694](https://github.com/jordansmall/spindrift/issues/7694)
+* **reference:** describe the x86_64-linux-only stamp checks ([53d24af](https://github.com/jordansmall/spindrift/commit/53d24afd66966887edd6e537a4f956e5b3e5e421)), closes [#7725](https://github.com/jordansmall/spindrift/issues/7725)
+* **reference:** record the agent-trigger claim and ambiguous-spec retry ([6e7d217](https://github.com/jordansmall/spindrift/commit/6e7d217f3988d0cd5e3797a073de2ea86437fa52))
+* **reference:** stop saying the GitHub token reaches the Box ([bf84ed4](https://github.com/jordansmall/spindrift/commit/bf84ed4a02f4a361afdaea2afc4ccbaa37029cb7)), closes [#7716](https://github.com/jordansmall/spindrift/issues/7716)
+* **security:** describe the forge token as host-only ([08879ff](https://github.com/jordansmall/spindrift/commit/08879ffc385cf18bcc415f857feaecc62895670e)), closes [#7716](https://github.com/jordansmall/spindrift/issues/7716)
+
+
+### Code Refactoring
+
+* **driver-exec:** delete the unused bind-registry verb ([5569c73](https://github.com/jordansmall/spindrift/commit/5569c73f05480abe126b1858d03ba3c2f2034b03)), closes [#7691](https://github.com/jordansmall/spindrift/issues/7691)
+* **mkHarness:** lift the backend row validator into lib ([bdc2318](https://github.com/jordansmall/spindrift/commit/bdc2318626ddab6e7a667b9129cc74736e045a5d)), closes [#7731](https://github.com/jordansmall/spindrift/issues/7731)
+
+
+### Tests
+
+* **bindregistry:** port the verb's binding tests to the engine ([a76d4f2](https://github.com/jordansmall/spindrift/commit/a76d4f278f22e8c8608290b12c8338663fb7cda2)), closes [#7691](https://github.com/jordansmall/spindrift/issues/7691)
+* **bwrap:** stop naming the retired two-actor mode in comments ([024c9a4](https://github.com/jordansmall/spindrift/commit/024c9a4ad4341fffc7f577732ca43e7739800caf)), closes [#7687](https://github.com/jordansmall/spindrift/issues/7687)
+* **checks:** drop build-time reject checks the parity fixtures cover ([23a8d34](https://github.com/jordansmall/spindrift/commit/23a8d3436436f2da87f6ac04e47e0c0c3c7de522)), closes [#7734](https://github.com/jordansmall/spindrift/issues/7734)
+* **checks:** drop canonical-text checks that re-run the slicer ([521a0c4](https://github.com/jordansmall/spindrift/commit/521a0c4a770e9a5cfa665626df45d14a5eaa5ac2)), closes [#7734](https://github.com/jordansmall/spindrift/issues/7734)
+* **checks:** drop harness rejects that re-test the row validator ([0129021](https://github.com/jordansmall/spindrift/commit/0129021ef87f4342db45d1be5ae0aedbe7a78c99)), closes [#7731](https://github.com/jordansmall/spindrift/issues/7731)
+* **checks:** drop parity checks that restate the fixture builder ([8980173](https://github.com/jordansmall/spindrift/commit/89801731f90f0163279b012681fc1ad81e14b333)), closes [#7734](https://github.com/jordansmall/spindrift/issues/7734)
+* **checks:** drop two prompt-contract checks a drift check covers ([998ff31](https://github.com/jordansmall/spindrift/commit/998ff3190422e472998ac2190cf1d2aa47c98787)), closes [#7734](https://github.com/jordansmall/spindrift/issues/7734)
+* **checks:** pin the backend row matrix on the lib function ([3fc35dd](https://github.com/jordansmall/spindrift/commit/3fc35dd751706105153e501436bc3d2fe4525cd2)), closes [#7731](https://github.com/jordansmall/spindrift/issues/7731)
+* **connectorhost:** echo the large payload under the compiler ([df7a9b0](https://github.com/jordansmall/spindrift/commit/df7a9b08a17b3f2201b4d6aa5203f29b23ab52d9))
+* **connectorhost:** let filter-hog hit its memory cap in one request ([e91377f](https://github.com/jordansmall/spindrift/commit/e91377f08b177f75ecb5aea0fef2ac1aa4384067))
+* **connectorhost:** let hostile-memory hit its cap in one request ([6b68d21](https://github.com/jordansmall/spindrift/commit/6b68d21eeba3f4bd3d86a95686750e4138430230))
+* **connectorhost:** run the oversized-output filter on a roomy budget ([298c086](https://github.com/jordansmall/spindrift/commit/298c0862e3d6094cccc8d28c2f925d430fedfefe))
+* **guard-hooks:** let the TERM-ignoring hook expire its own bound ([e01eac4](https://github.com/jordansmall/spindrift/commit/e01eac44a25e4987c0ce1c5d92bcdfc580c80a85))
+* **launcher:** keep the daemon seam's second Box out of [#7](https://github.com/jordansmall/spindrift/issues/7)'s outbox ([bd6c97d](https://github.com/jordansmall/spindrift/commit/bd6c97dfae201c82d9830f8d301384aa36e5cdf0))
+* **launcher:** stop naming a gh-exec adapter in test comments ([43068b7](https://github.com/jordansmall/spindrift/commit/43068b7a8097b0f8808543d0e5ee86b282d692ad)), closes [#7687](https://github.com/jordansmall/spindrift/issues/7687)
+* **opencode:** check the credential deny floor with real opencode ([d491aa0](https://github.com/jordansmall/spindrift/commit/d491aa0cf4438c52d787be6356f381aed6b42def)), closes [#7723](https://github.com/jordansmall/spindrift/issues/7723)
+
+
+### Continuous Integration
+
+* **checks:** name the image check group and select it by name ([5a2e8da](https://github.com/jordansmall/spindrift/commit/5a2e8daadf50e56d76cbb89ae3f91a5d1e5200cc)), closes [#7724](https://github.com/jordansmall/spindrift/issues/7724)
+* **checks:** run docs-edit-isolation on pushes to main only ([89f66e1](https://github.com/jordansmall/spindrift/commit/89f66e19b33d54ea4fe8098a1c48c1a78aa1095f)), closes [#7726](https://github.com/jordansmall/spindrift/issues/7726)
+* **eval-stats:** report check attribute counts per system ([ca73b3a](https://github.com/jordansmall/spindrift/commit/ca73b3a07af9ff13b5941a1c9d2003ef0fe4ac18)), closes [#7725](https://github.com/jordansmall/spindrift/issues/7725)
+* **image:** build the named image check group instead of re-partitioning ([7624bd3](https://github.com/jordansmall/spindrift/commit/7624bd3b9bec31423360f8b74df7a53827c40d2a)), closes [#7724](https://github.com/jordansmall/spindrift/issues/7724)
+* **partition:** fail the partitioner when the image group drifts ([162464b](https://github.com/jordansmall/spindrift/commit/162464bf073ff344e5997aa91f7ba2b6830de908)), closes [#7724](https://github.com/jordansmall/spindrift/issues/7724)
+
+
+### Miscellaneous Chores
+
+* **checks:** bind core-entry's root Consumers once ([d7491e1](https://github.com/jordansmall/spindrift/commit/d7491e1ec0562633df1cac7fb239b51ba52b0d58)), closes [#7732](https://github.com/jordansmall/spindrift/issues/7732)
+* **checks:** delete launcher-runner-family-isolation ([e4dc4c7](https://github.com/jordansmall/spindrift/commit/e4dc4c72f4dd66dc3ebc758c87497cc3b1e4e1ad)), closes [#7727](https://github.com/jordansmall/spindrift/issues/7727)
+* **checks:** drop chore-catalog checks the catalog already proves ([2758e70](https://github.com/jordansmall/spindrift/commit/2758e7084e411875cfb3ab9a8b7a899365a8f906)), closes [#7735](https://github.com/jordansmall/spindrift/issues/7735)
+* **checks:** drop connectors-none tail self-comparisons ([6986237](https://github.com/jordansmall/spindrift/commit/6986237470e0fc0cd78c36848004b4d3e44c4e4f)), closes [#7728](https://github.com/jordansmall/spindrift/issues/7728)
+* **checks:** drop core-entry-consumer-evaluates-identically ([4647499](https://github.com/jordansmall/spindrift/commit/46474996f395cac4791635509ed9b3363807f3b2)), closes [#7728](https://github.com/jordansmall/spindrift/issues/7728)
+* **checks:** drop dogfood-bwrap wiring self-comparisons ([8aaf1cc](https://github.com/jordansmall/spindrift/commit/8aaf1cc3d9e17d7181e7e5a4547ffbb44669417f)), closes [#7728](https://github.com/jordansmall/spindrift/issues/7728)
+* **checks:** drop driver-map-errors' per-setting accept/reject loop ([bb8b8ad](https://github.com/jordansmall/spindrift/commit/bb8b8ada0ac684f0e8afa2ec1a6a796ff5026921)), closes [#7732](https://github.com/jordansmall/spindrift/issues/7732)
+* **checks:** drop image checks that compare a value with itself ([87150b9](https://github.com/jordansmall/spindrift/commit/87150b98a62ad41a3778529ab27dd9e7233f30f9)), closes [#7736](https://github.com/jordansmall/spindrift/issues/7736)
+* **checks:** drop legacy Driver aggregates and custom-agent subsets ([2607cf2](https://github.com/jordansmall/spindrift/commit/2607cf25f52dd45266c355d958fb78092111f7d8)), closes [#7735](https://github.com/jordansmall/spindrift/issues/7735)
+* **checks:** drop the bats shard balance and ceiling guards ([ac60f59](https://github.com/jordansmall/spindrift/commit/ac60f597b128c221914c4bf08a2b709395af0bc9)), closes [#7736](https://github.com/jordansmall/spindrift/issues/7736)
+* **checks:** drop the flake-lib reachability self-comparisons ([3431673](https://github.com/jordansmall/spindrift/commit/343167394722ed6aaba86f411c51561e3c26a1a3)), closes [#7728](https://github.com/jordansmall/spindrift/issues/7728)
+* **checks:** drop the jira-status-mapping-parse-* checks ([3c424ae](https://github.com/jordansmall/spindrift/commit/3c424ae57cf6463583944a0b088b9b7aa0f700e5)), closes [#7735](https://github.com/jordansmall/spindrift/issues/7735)
+* **checks:** drop the literal per-knob schema choice pins ([4e1cb45](https://github.com/jordansmall/spindrift/commit/4e1cb458a420e54f03608ba6c97381bb4d7a7ecb)), closes [#7736](https://github.com/jordansmall/spindrift/issues/7736)
+* **checks:** drop the read-only-capability checks ([3449575](https://github.com/jordansmall/spindrift/commit/3449575a3074f99bd058761ecfa7f3891be80c4c)), closes [#6947](https://github.com/jordansmall/spindrift/issues/6947) [#7728](https://github.com/jordansmall/spindrift/issues/7728)
+* **checks:** enforce the glossary entry shape ([06a7c22](https://github.com/jordansmall/spindrift/commit/06a7c225aeae35b5fb7c0458ba32293db73b0eb0)), closes [#7694](https://github.com/jordansmall/spindrift/issues/7694)
+* **checks:** evaluate each driver-map module config once ([781f5b2](https://github.com/jordansmall/spindrift/commit/781f5b268b274fd35519c0bf35e52c42a33874aa)), closes [#7732](https://github.com/jordansmall/spindrift/issues/7732)
+* **checks:** evaluate removed-knob controls and harness fixtures once ([cb6772b](https://github.com/jordansmall/spindrift/commit/cb6772be31424db7ac340a6a5ff4aba208cb04e9)), closes [#7732](https://github.com/jordansmall/spindrift/issues/7732)
+* **checks:** fold roster throw checks and drop roster duplicates ([2afb843](https://github.com/jordansmall/spindrift/commit/2afb8432bcd547e06dd5294d2942ea0128077527)), closes [#7735](https://github.com/jordansmall/spindrift/issues/7735)
+* **checks:** prove agent env and files carry no forge CLI per backend ([ff6fbcc](https://github.com/jordansmall/spindrift/commit/ff6fbcc3a836077019ba2a3589acb098197cde83)), closes [#7730](https://github.com/jordansmall/spindrift/issues/7730)
+* **checks:** run event-stream-parity's rejection cases on a fixture ([2958382](https://github.com/jordansmall/spindrift/commit/2958382f140e1bcea56dba34cccdb08d9c238b01)), closes [#7729](https://github.com/jordansmall/spindrift/issues/7729)
+* **checks:** share one bare mkHarness across the daemon checks ([7f91647](https://github.com/jordansmall/spindrift/commit/7f9164773b5a208619612e22578244f202eb8b42)), closes [#7732](https://github.com/jordansmall/spindrift/issues/7732)
+* **checks:** share the byName filer harness across two equivalence checks ([c9fee71](https://github.com/jordansmall/spindrift/commit/c9fee71dd648e5d82a845f6389e17ab77089ebab))
+* **checks:** stop building four backend images for the forge-CLI check ([aea34fb](https://github.com/jordansmall/spindrift/commit/aea34fb542f579457cad69b4e726f67cf53504b5)), closes [#7730](https://github.com/jordansmall/spindrift/issues/7730)
+
 ## [0.36.0](https://github.com/jordansmall/spindrift/compare/v0.35.0...v0.36.0) (2026-12-01)
 
 
