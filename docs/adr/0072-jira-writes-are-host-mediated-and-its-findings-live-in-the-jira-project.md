@@ -82,8 +82,16 @@ Three more facts shape the decision:
    property. On reads (`Issue`, searches, `Comments`), the adapter writes
    each marker back as its usual HTML-comment line. Settle's parser and
    the Box's prior-research check see unchanged text. Humans never see the
-   markers and cannot damage them by editing. The marker grammar stays
-   settle's; the adapter imports it rather than copying it.
+   markers and cannot damage them by editing. Core's connectortracker
+   imports the marker grammar rather than copying it. (Amended by issue #7795: the
+   research marker is defined once in
+   `lib/prompt-contract.nix` beside the other marker grammar, and `nix run
+   .#regen` renders it into `forge.ResearchMarker`. Core's connectortracker
+   imports it to strip the marker on write and restore it on read, and
+   prompt assembly feeds it to the prompts as `${RESEARCH_MARKER}`. The
+   github and forgejo Connector modules cannot import core and keep hand
+   mirrors; the out-of-process Jira Connector module likewise keeps its own
+   property key and marker prefix rather than the full marker.)
 5. **`IssuesWearLabels` is split from `LabelRegistry`.** `LabelRegistry`
    keeps its meaning for `doctor`: labels are registered objects. The new
    row bit means issues carry the labels applied to them. It is true for
