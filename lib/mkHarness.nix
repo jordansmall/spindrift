@@ -170,7 +170,8 @@
   # nixInBox is on, registered in the store DB, so in-box nix sees them as
   # already present instead of cold-substituting them on every Box. A function
   # of the (Linux) pkgs, like `packages`, so Consumer-supplied derivations
-  # stay correct on a darwin host (issue #469).
+  # stay correct on a darwin host (issue #469). OCI only: a bwrap Box ignores
+  # it and never gets these paths on PATH.
   extraClosures ? (_pkgs: [ ]),
   # dockerTools.buildLayeredImage compressor for the image tarball. Not
   # Consumer-tunable; overridable only so check-only fixtures (nix/fixtures.nix)
