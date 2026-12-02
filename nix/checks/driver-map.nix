@@ -51,9 +51,13 @@ let
   # A model-/effort-/bash-timeout-shaped env row is Driver-valued unless named
   # in the exemption list, which is for rows that match the shape but are
   # genuinely shared across Drivers, or match it only by name (piModelsContent
-  # carries pi's models.json file, not a model id).
+  # carries pi's models.json file and piModelsToken a Provider token, not a
+  # model id).
   driverValuedShape = ".*([Mm]odel|[Ee]ffort|BashTimeout).*";
-  driverValuedExempt = [ "piModelsContent" ];
+  driverValuedExempt = [
+    "piModelsContent"
+    "piModelsToken"
+  ];
   unmarkedShaped = filter (
     n:
     builtins.match driverValuedShape n != null

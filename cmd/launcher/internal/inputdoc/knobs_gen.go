@@ -78,6 +78,7 @@ type Knobs struct {
 	OverlapGate               string
 	PiAuthContent             string
 	PiModelsContent           string
+	PiModelsToken             string
 	PiSettingsContent         string
 	PidsLimit                 string
 	PreflightStaleBase        bool

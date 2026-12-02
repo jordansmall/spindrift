@@ -80,6 +80,7 @@ func LoadKnobs(src KnobSource) Knobs {
 		OverlapGate:               src.String("OVERLAP_GATE"),
 		PiAuthContent:             src.Secret("PI_AUTH_CONTENT"),
 		PiModelsContent:           src.Secret("PI_MODELS_CONTENT"),
+		PiModelsToken:             src.Secret("PI_MODELS_TOKEN"),
 		PiSettingsContent:         src.Secret("PI_SETTINGS_CONTENT"),
 		PidsLimit:                 src.String("PIDS_LIMIT"),
 		PreflightStaleBase:        src.String("PREFLIGHT_STALE_BASE") != "",
