@@ -1,14 +1,13 @@
 # "regen is clean": renders every row of nix/regen-artifacts.nix with the shell
 # functions and row script `nix run .#regen` runs, into a scratch tree, and
 # compares each result to the committed file. A new generated artifact is one
-# row there and needs no guard of its own. The existing per-artifact drift
-# attrs in schema-drift.nix stay until this one has proven itself.
+# row there and needs no guard of its own.
 { pkgs, ... }:
 let
   inherit (pkgs) lib;
   artifacts = import ../regen-artifacts.nix { inherit lib; };
   regen = import ../regen.nix { inherit pkgs; };
-  inherit (import ../../lib/documented-fact-shape.nix) assertKnownKeys;
+  inherit (import ../../lib/documented-fact-shape.nix) assertKnownKeys assertMarkerShape;
 
   tools = lib.makeBinPath [
     pkgs.bash
@@ -127,6 +126,17 @@ let
   };
   doc = body: file "doc.md" "free prose\n<!-- BEGIN X -->\n${body}<!-- END X -->\nmore prose\n";
 
+  fact = {
+    name = "x";
+    docPath = "x.go";
+    blockName = "X";
+    sourceDesc = "x";
+    beginMarker = "<!-- BEGIN -->\n";
+    endMarker = "<!-- END -->";
+    generated = "package x\n";
+  };
+  shaped = row: artifacts.documentedFactRow (assertMarkerShape (assertKnownKeys row));
+
   accepted = {
     rows = [
       whole
@@ -172,6 +182,58 @@ let
       name = "missing begin marker";
       rows = [ spliced ];
       files."doc.md" = file "doc.md" "free prose\ngenerated\n<!-- END X -->\nmore prose\n";
+      want = [
+        "stale: doc.md"
+        "markers are missing"
+      ];
+    }
+    # splice must see the begin line exactly once and one end line after it; a
+    # gofmt-re-indented BEGIN once made regen a silent no-op (issue #6137).
+    {
+      name = "begin marker re-indented";
+      rows = [ spliced ];
+      files."doc.md" =
+        file "doc.md" "free prose\n  <!-- BEGIN X -->\ngenerated\n<!-- END X -->\nmore prose\n";
+      want = [
+        "stale: doc.md"
+        "markers are missing"
+      ];
+    }
+    {
+      name = "end marker re-indented";
+      rows = [ spliced ];
+      files."doc.md" =
+        file "doc.md" "free prose\n<!-- BEGIN X -->\ngenerated\n  <!-- END X -->\nmore prose\n";
+      want = [
+        "stale: doc.md"
+        "markers are missing"
+      ];
+    }
+    {
+      name = "begin marker twice";
+      rows = [ spliced ];
+      files."doc.md" =
+        file "doc.md" "<!-- BEGIN X -->\na\n<!-- END X -->\nprose\n<!-- BEGIN X -->\nb\n<!-- END X -->\n";
+      want = [
+        "stale: doc.md"
+        "markers are missing"
+      ];
+    }
+    {
+      name = "end marker twice";
+      rows = [ spliced ];
+      files."doc.md" =
+        file "doc.md" "<!-- BEGIN X -->\ngenerated\n<!-- END X -->\nprose\n<!-- END X -->\n";
+      want = [
+        "stale: doc.md"
+        "markers are missing"
+      ];
+    }
+    {
+      name = "end marker before begin marker";
+      rows = [ spliced ];
+      files."doc.md" =
+        file "doc.md" "free prose\n<!-- END X -->\ngenerated\n<!-- BEGIN X -->\nmore prose\n";
       want = [
         "stale: doc.md"
         "markers are missing"
@@ -272,20 +334,27 @@ let
         (spliced // { content = "other\n"; })
       ];
     }
-    # The path the real registry rows take: the shape assert, then the row
+    # The path the real registry rows take: the shape asserts, then the row
     # conversion.
     {
       name = "documented fact with an unknown key";
-      mustThrow = artifacts.documentedFactRow (assertKnownKeys {
-        name = "x";
-        docPath = "x.go";
-        blockName = "X";
-        sourceDesc = "x";
-        beginMarker = "<!-- BEGIN -->\n";
-        endMarker = "<!-- END -->";
-        generated = "package x\n";
-        postSplise = "gofmt";
-      });
+      mustThrow = shaped (fact // { postSplise = "gofmt"; });
+    }
+    {
+      name = "documented fact with a postSplice outside the vocabulary";
+      mustThrow = shaped (fact // { postSplice = "Gofmt"; });
+    }
+    {
+      name = "documented fact whose beginMarker lacks its trailing newline";
+      mustThrow = shaped (fact // { beginMarker = "<!-- BEGIN -->"; });
+    }
+    {
+      name = "documented fact whose endMarker has a trailing newline";
+      mustThrow = shaped (fact // { endMarker = "<!-- END -->\n"; });
+    }
+    {
+      name = "documented fact whose generated lacks its trailing newline";
+      mustThrow = shaped (fact // { generated = "package x"; });
     }
   ];
 
