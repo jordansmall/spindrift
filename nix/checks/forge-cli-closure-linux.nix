@@ -1,6 +1,6 @@
 # Linux-only: closure-scans each backend's agentFiles, which mkHarness renders
 # with the Linux twin's pkgs, so a darwin build demands a Linux builder (see
-# linuxOnlyCheckNames in default.nix).
+# its Check row's linuxOnly).
 { pkgs, fixtures, ... }:
 let
   inherit (pkgs.lib) concatStringsSep mapAttrsToList;

@@ -9578,8 +9578,8 @@ citing an issue number, naming the entry and the rule. An entry starts at a
 `**Term**: text` entry, or a term line with no blank line before it, is read
 as part of the previous entry. File paths and function names stay unchecked,
 because no precise rule detects them. It reaches the gate through
-`sourceChecks` and the docs lane through `docsCheckModules`, both in
-`nix/checks/default.nix`.
+`sourceChecks` in `nix/checks/default.nix` and the docs lane through its Check
+row's `docsLane`.
 
 **Check rows.** Every check file under `nix/checks` has one row in
 `nix/checks/helpers/check-rows.nix`, keyed by its path without `.nix` (a
@@ -9593,11 +9593,17 @@ Evaluation fails, naming the file, when a file has no row, a row names a
 file that is not on disk, a row has no `guards` sentence or a `dependsOn`
 outside those three, a row's `attrs` is missing or not an integer, a row's
 `extraArgs` names an argument `default.nix` does not provide, a file defines
-more checks than its `attrs` budget, or two files define the same check name.
+more checks than its `attrs` budget, two files define the same check name, a
+lane field is empty or not a string, or a nested `drivers/<name>` row carries
+one.
 Lowering a budget needs no ceremony; raising one is a one-line diff a
 reviewer sees ([ADR 0077](adr/0077-tests-carry-a-stated-purpose-and-a-counterweight.md)).
-The lane lists in `default.nix` (`imageOnlyCheckNames`, `linuxOnlyCheckNames`,
-`docsCheckModules`) are still hand-kept.
+A row may also carry `imageOnly` (`checks-inbox` drops the file's checks),
+`linuxOnly` (a darwin evaluation drops them, and the system-independent stamp
+classifier reads it), `docsLane` (CI's docs lane builds the module's checks) or
+`docsGuardExempt` (the docs-readers coverage guard skips the module), each
+holding the reason as its value. `default.nix` derives every lane from them,
+so no list there needs editing.
 
 **Testdata budget.** `nix/checks/testdata-budget.nix` commits one number: the
 total bytes of tracked files under any `testdata/` directory. The

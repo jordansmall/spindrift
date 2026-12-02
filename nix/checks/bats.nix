@@ -1,5 +1,5 @@
 # Linux-only: the bats-shard-N checks run off the Linux-only batsHarness (see
-# linuxOnlyCheckNames in default.nix). The portable shellcheck lives in
+# its Check row's linuxOnly). The portable shellcheck lives in
 # shellcheck.nix.
 {
   pkgs,

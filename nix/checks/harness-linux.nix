@@ -1,5 +1,5 @@
 # Linux-only harness checks: the agent-closure and bwrap packages they assert on
-# exist only under isLinux (see linuxOnlyCheckNames in default.nix).
+# exist only under isLinux (its Check row's linuxOnly).
 {
   pkgs,
   config,

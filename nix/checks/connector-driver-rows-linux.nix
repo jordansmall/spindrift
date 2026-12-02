@@ -1,6 +1,6 @@
 # Linux-only connector-driver-rows checks: they read the Box's Driver rows file,
 # which mkHarness renders with the Linux twin's pkgs, so its Connector wasm is
-# an aarch64-linux build (see linuxOnlyCheckNames in default.nix).
+# an aarch64-linux build (its Check row's linuxOnly).
 {
   pkgs,
   config,

@@ -2,7 +2,7 @@
 # included (issue #5158). ci-changes.sh never lets a comment edit to one of
 # these take the docs lane. One bash glob per line; `*` crosses `/`. The
 # ci-comment-readers-cover-checks guard in nix/checks/default.nix fails when a
-# module outside docsCheckModules names a .go/.nix file not matched here.
+# module whose Check row has no docsLane names a .go/.nix file not matched here.
 .github/scripts/ci-go-tokens.go
 cmd/launcher/doctor.go
 cmd/launcher/driver-exec/assembleprompt_cmd.go
