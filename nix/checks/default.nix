@@ -67,6 +67,7 @@ let
   };
   sourceChecks =
     (import ./bats.nix common)
+    // (import ./shellcheck.nix common)
     // (import ./bats-shard-partition.nix common)
     // (import ./equivalence.nix common)
     // (import ./harness-linux.nix common)
@@ -97,6 +98,7 @@ let
     // (import ./nix-store-writable.nix common)
     // (import ./image-compression.nix common)
     // (import ./forge-cli-closure.nix common)
+    // (import ./forge-cli-closure-linux.nix common)
     // (import ./row-knobs.nix common)
     // (import ./consumer-stanzas.nix common)
     // (import ./runner-names-guard.nix common)
@@ -125,6 +127,7 @@ let
     // (import ./skills.nix common)
     // (import ./driver-map.nix common)
     // (import ./promptassembly.nix common)
+    // (import ./promptassembly-linux.nix common)
     // (import ./prompt-assembly-golden-coverage.nix common)
     // (import ./in-box-forge-cli-allowlist.nix common)
     // (import ./fragment-paths.nix (
@@ -139,6 +142,7 @@ let
     // (import ./context-entry-shape.nix common)
     // (import ./seam-fixtures.nix common)
     // (import ./seam-fixtures-store-paths.nix common)
+    // (import ./seam-fixtures-store-paths-linux.nix common)
     // (import ./event-stream-parity.nix common)
     // (import ./shadow-clean-run-recipes.nix common)
     // (import ./bare-bang-guard.nix common)

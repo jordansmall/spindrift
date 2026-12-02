@@ -29,8 +29,8 @@ let
   # regen-postsplice-dispatch-guard below exercises the exact per-row
   # postSplice dispatch `nix run .#regen` uses (issue #2949).
   regen = import ../regen.nix { inherit pkgs; };
-  # Shared with nix/checks/promptassembly.nix's regen-goldens-app-wiring so
-  # the two app-wiring guards cannot fork hand-copied variants (issue #3192).
+  # Shared with nix/checks/promptassembly-linux.nix's regen-goldens-app-wiring
+  # so the two app-wiring guards cannot fork hand-copied variants (issue #3192).
   mkAppWiringCheck = import ../../lib/app-wiring-check.nix { inherit pkgs; };
   # One import shared by all three consumers of the byName and roster worked
   # examples instead of three copies (issue #2572 round 2).

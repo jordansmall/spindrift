@@ -489,8 +489,10 @@ let
   };
 
   # One harness per non-default backend axis combination, kept for
-  # forge-cli-closure.nix, which needs each backend's agent files and agentEnv
-  # to prove none of them reaches a forge CLI or token (issues #6902, #7730).
+  # helpers/backend-harnesses.nix, which feeds forge-cli-closure.nix and
+  # forge-cli-closure-linux.nix; they need each backend's agent files and
+  # agentEnv to prove none of them reaches a forge CLI or token (issues #6902,
+  # #7730).
   # No check builds their images.
   forgejoHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;

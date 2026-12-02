@@ -1,5 +1,5 @@
 # Names a Box must never carry (issue #6902), shared by the image scan
-# (image.nix) and the closure scan (forge-cli-closure.nix).
+# (image.nix) and the closure scan (forge-cli-closure-linux.nix).
 lib:
 let
   alt = lib.concatStringsSep "|";

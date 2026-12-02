@@ -4,39 +4,8 @@
 # zero-hash sentinel (/nix/store/00000000000000000000000000000000-<name>).
 { pkgs, fixtures, ... }:
 let
-  inherit (fixtures.seamFixtures) sentinelHash storePathRegex;
-
-  # Usage: seam-fixtures-store-path-scan <dir> <closure store-paths file>.
-  # Store names are [0-9a-zA-Z+._?=-], so JSON quotes, commas and backslashes
-  # end a match.
-  scan = pkgs.writeShellApplication {
-    name = "seam-fixtures-store-path-scan";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.gnugrep
-      pkgs.findutils
-    ];
-    text = ''
-      dir=$1
-      closure=$2
-      offenders=$(
-        {
-          grep -rhoaE '${storePathRegex}' "$dir" || true
-          # The renderer never rewrites symlink targets, so a link to an
-          # uncarried path fails here rather than being sentinelled.
-          find "$dir" -type l -printf '%l\n' | grep -oE '${storePathRegex}' || true
-        } | sort -u \
-          | { grep -v '^/nix/store/${sentinelHash}-' || true; } \
-          | { grep -vxFf "$closure" || true; }
-      )
-      if [ -n "$offenders" ]; then
-        echo "seam fixtures name store paths their closure does not carry:" >&2
-        echo "$offenders" >&2
-        exit 1
-      fi
-    '';
-  };
-
+  inherit (fixtures.seamFixtures) sentinelHash;
+  scan = import ./helpers/seam-fixtures-store-path-scan.nix { inherit pkgs fixtures; };
   # A leaky fixture dir: a carried path, the sentinel, and (when leak) a real
   # store path whose context is discarded, so nothing depends on it.
   toyFixture =
@@ -54,14 +23,6 @@ let
     };
 in
 {
-  seam-fixtures-names-no-uncarried-store-path =
-    pkgs.runCommand "seam-fixtures-names-no-uncarried-store-path" { }
-      ''
-        ${scan}/bin/seam-fixtures-store-path-scan ${fixtures.seamFixtures} ${
-          pkgs.closureInfo { rootPaths = [ fixtures.seamFixtures ]; }
-        }/store-paths
-        touch $out
-      '';
 
   seam-fixtures-store-path-scan-detects-leak =
     let
