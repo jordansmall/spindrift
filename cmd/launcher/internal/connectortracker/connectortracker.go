@@ -383,7 +383,7 @@ func (*reads) ListLabels() ([]string, error)    { return nil, unadvertised(CapLa
 func (*reads) CreateLabel(_, _, _ string) error { return unadvertised(CapLabels) }
 
 // WalksAllPages implements forge.FullyPaginated: one page capped at
-// forge.ResultPageLimit.
+// forge.ResultPageLimit (forge.DispatchablePoolLimit for the Dispatchable read).
 func (t *reads) WalksAllPages() bool { return false }
 
 // StateLabels implements forge.LabeledTracker: the family the Connector's lists
@@ -577,10 +577,11 @@ func (l countLayer) Unwrap() forge.IssueTracker { return l.IssueTracker }
 
 func (l countLayer) ProbeInterval() time.Duration { return l.interval }
 
-// CountReady counts the set ListIssues(Dispatchable) selects, never past
-// forge.ResultPageLimit (the most issues core uses; the Connector gets it as
-// limit and may stop early, core clamps regardless). fresh is forwarded so the
-// Connector can bypass a conditional-request cache. A state with no
+// CountReady counts the set ListIssues(Dispatchable) selects, but clamps at
+// forge.ResultPageLimit, not the wider DispatchablePoolLimit read (issue
+// #7819). The Connector gets it as limit and may stop early, core clamps
+// regardless. fresh is forwarded so the Connector can bypass a
+// conditional-request cache. A state with no
 // selector is empty, not every open issue.
 func (l countLayer) CountReady(fresh bool) (int, error) {
 	label, status := l.r.lifecycle.Labels.Label(forge.Dispatchable), l.r.lifecycle.Statuses[forge.Dispatchable]
@@ -934,16 +935,31 @@ func (t *reads) ListIssues(state forge.DispatchState) ([]forge.Issue, error) {
 	if err != nil {
 		return nil, err
 	}
-	return t.list(label, status, route)
+	if state == forge.Dispatchable {
+		return t.list(label, status, route, poolBound)
+	}
+	return t.list(label, status, route, pageBound)
 }
 
 func (t *reads) ListOpenIssues() ([]forge.Issue, error) {
-	return t.list("", "", nil)
+	return t.list("", "", nil, pageBound)
 }
 
-func (t *reads) list(label, status string, route []Selector) ([]forge.Issue, error) {
+// listBound pairs a list's limit with the warning for hitting it, so the two
+// cannot be mismatched at a call site.
+type listBound struct {
+	limit int
+	warn  func(source string, count int)
+}
+
+var (
+	pageBound = listBound{forge.ResultPageLimit, forge.WarnPageMayTruncateBacklog}
+	poolBound = listBound{forge.DispatchablePoolLimit, forge.WarnPoolMayTruncatePriority}
+)
+
+func (t *reads) list(label, status string, route []Selector, b listBound) ([]forge.Issue, error) {
 	var res wireIssues
-	p := listIssuesParams{Target: t.target, Label: label, Status: status, Limit: forge.ResultPageLimit, Route: route}
+	p := listIssuesParams{Target: t.target, Label: label, Status: status, Limit: b.limit, Route: route}
 	if err := t.call(context.Background(), "tracker.listIssues", p, &res); err != nil {
 		return nil, err
 	}
@@ -954,8 +970,8 @@ func (t *reads) list(label, status string, route []Selector) ([]forge.Issue, err
 	// The check validated the numbers.
 	sort.Slice(issues, func(i, j int) bool { return t.ids.less(issues[i].Number, issues[j].Number) })
 	// The guest is asked for Limit but is not trusted to honour it.
-	issues = issues[:min(len(issues), forge.ResultPageLimit)]
-	forge.WarnPageMayTruncateBacklog("tracker connector list", len(issues))
+	issues = issues[:min(len(issues), b.limit)]
+	b.warn("tracker connector list", len(issues))
 	return issues, nil
 }
 
