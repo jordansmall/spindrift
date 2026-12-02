@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -14,17 +15,20 @@ import (
 // connectorCredentialRefresh.
 const piModelsTokenRefresh = 30 * time.Minute
 
-// startPiModelsToken keeps PI_MODELS_TOKEN current in a per-process dir under
-// pwd's .spindrift/credentials, which every Box mounts at /credentials. With
-// no token set it does nothing and returns an empty dir. The returned release
-// stops the refresher and removes the dir; it is always safe to call.
+// piModelsTokenFile is the file name inside the mounted credentials dir.
+const piModelsTokenFile = "pi-models-token"
+
+// startPiModelsToken keeps value (PI_MODELS_TOKEN, refreshed by cmd when set)
+// current in a per-process dir under pwd's .spindrift/credentials, which every
+// Box mounts at /credentials. With no value it does nothing and returns an
+// empty dir. The returned release stops the refresher and removes the dir; it
+// is always safe to call.
 //
 // The dir is per process so concurrent daemon children in one pwd do not
 // collide. It is 0755 inside a 0700 root: rootless podman remaps the Box uid
 // and needs o+rx, while the root keeps other host users out.
-func startPiModelsToken(pwd string, every time.Duration, logf func(string, ...any)) (dir string, release func(), err error) {
+func startPiModelsToken(pwd, value, cmd string, every time.Duration, stderr io.Writer) (dir string, release func(), err error) {
 	const env = "PI_MODELS_TOKEN"
-	value := os.Getenv(env)
 	if value == "" {
 		return "", func() {}, nil
 	}
@@ -43,7 +47,18 @@ func startPiModelsToken(pwd string, every time.Duration, logf func(string, ...an
 		_ = os.RemoveAll(dir)
 		return "", nil, err
 	}
-	stop, err := tokenfile.Start(dir, "pi-models-token", value, env, secretKnobCmds[env], secretCmdRunner, every, logf)
+	stop, err := tokenfile.Start(tokenfile.Options{
+		Dir:   dir,
+		Name:  piModelsTokenFile,
+		Value: value,
+		Env:   env,
+		Cmd:   cmd,
+		Run:   secretCmdRunner,
+		Every: every,
+		OnRefreshError: func(err error) {
+			fmt.Fprintf(stderr, "warning: refreshing %s failed, keeping the last value: %v\n", env, err)
+		},
+	})
 	if err != nil {
 		_ = os.RemoveAll(dir)
 		return "", nil, err
@@ -52,8 +67,4 @@ func startPiModelsToken(pwd string, every time.Duration, logf func(string, ...an
 		stop()
 		_ = os.RemoveAll(dir)
 	}, nil
-}
-
-func warnToStderr(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "warning: "+format+"\n", args...)
 }

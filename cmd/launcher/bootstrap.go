@@ -121,6 +121,19 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 	}
 	c.registryProxyRoutes = routes
 
+	// Before the runner is built (it reads MountParams from rc), so the
+	// refresher is already writing when the first Box starts.
+	credDir, releaseCredentials, err := startPiModelsToken(pwd, c.PiModelsToken, secretKnobCmds["PI_MODELS_TOKEN"], piModelsTokenRefresh, os.Stderr)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			releaseCredentials()
+		}
+	}()
+	c.credentialDir = credDir
+
 	rc := runnerConfig(c)
 	r, err := runnerForKind(c, rc, pwd)
 	if err != nil {
@@ -162,6 +175,7 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 		cleanup: func() {
 			f.Cleanup()
 			removeScratchMirrors()
+			releaseCredentials()
 			// Held for the whole run rather than only the seed, so a
 			// concurrent process cannot seed or mount the same Accumulation
 			// repo while this one still uses it (issue #2441). The OS releases

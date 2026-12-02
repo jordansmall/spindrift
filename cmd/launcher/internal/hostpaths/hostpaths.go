@@ -20,6 +20,12 @@ func MirrorRoot(pwd string) string {
 	return filepath.Join(pwd, ".spindrift", "mirror")
 }
 
+// CredentialRoot is the directory holding each launcher process's credential
+// dir, the host side of the Box's /credentials mount.
+func CredentialRoot(pwd string) string {
+	return filepath.Join(pwd, ".spindrift", "credentials")
+}
+
 // LogDir is the host-side log directory.
 func LogDir(pwd string) string {
 	return filepath.Join(pwd, ".spindrift", "logs")
