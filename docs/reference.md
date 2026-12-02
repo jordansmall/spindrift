@@ -13055,8 +13055,9 @@ opt-in rather than the default. The documented unit takes the other route,
 
 What moves the daemon's build: any change under `cmd/launcher`'s Go
 module (`daemonBin`, `lib/harness-core.nix`). Its source is the whole module
-tree, so a test file or one of the sibling `driver-exec`, `orchestrator`
-and `quickstart` packages moves it just as `cmd/launcher/daemon` and
+tree minus its prompt-assembly goldens, so a test file or one of the
+sibling `driver-exec`, `orchestrator` and `quickstart` packages moves it
+just as `cmd/launcher/daemon` and
 `cmd/launcher/internal/daemon` do. So does a
 change to any setting the wrapper bakes in — the run-input document,
 prompts/skills, or the agent image/closure the Consumer's settings
@@ -13066,7 +13067,9 @@ the binary bakes no version in, but the version reaches `daemonBin`'s
 derivation name, and with it its store path. `daemonWrapper`
 interpolates `${daemonBin}/bin/daemon` into its own script, so the
 wrapper's path — the `$0` it exports as `SPINDRIFT_DAEMON_PROGRAM` —
-moves with it. What does not: a commit touching only `docs/`.
+moves with it. What does not: a commit touching only `docs/` or only
+`cmd/launcher/internal/promptassembly/testdata/prompt-assembly-golden/`
+(`launcherModuleSrc` excludes that directory; issue #7803).
 `daemonBin` builds from a file-set source (`launcherModuleSrc`,
 shared with `launcherBin`) rooted at `../cmd/launcher` itself, so
 `docs/` sits outside it and it shares `launcherVendorHash` with
