@@ -133,6 +133,27 @@ The Go version floor is `cmd/launcher/go.mod`'s `go` directive; Go comes from
 the locked `nixpkgs` input, so a bump only needs that input's `go.version` to
 meet it. Bump every `go.mod` that `git ls-files '*go.mod'` lists alongside.
 
+## Navigating Go
+
+To find a Go symbol's callers, callees, implementers, or references, ask
+`gopls` rather than grepping. It resolves method calls and interface dispatch,
+which a grep for the name misses or drowns in same-named methods. It is on PATH
+in the dogfood Box. Run it from the directory of the module that owns the file
+(`cmd/launcher` holds most of the code), passing the identifier's
+`file:line:column`:
+
+```sh
+cd cmd/launcher
+gopls call_hierarchy internal/waves/claimer.go:36:25   # callers and callees
+gopls implementation internal/waves/claimer.go:36:25   # interfaces <-> types
+gopls references internal/waves/claimer.go:36:25       # every use
+```
+
+There is no `go.work`, so gopls sees one module at a time: callers of `sdk/`
+code in `connectors/*` need a query from that connector's module, or a grep.
+The first query in a Box can take ~15 s while the Go build cache warms; later
+ones take ~2 s.
+
 ## Shell edits
 
 Run `shellcheck` on each changed `*.sh`/`*.bash` file and resolve all findings
