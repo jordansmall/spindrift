@@ -67,12 +67,13 @@ grep -nE '^gate:|error|FAIL' "$TMPDIR/checks.log" || tail -n 40 "$TMPDIR/checks.
 ```
 
 It builds the inbox set (go test/vet/fmt, shellcheck, nil-clean,
-marker/parity checks) in parallel `nix-eval-jobs` workers, prints a `gate:`
-line per failure plus a summary, and exits non-zero on any failure. It skips
-the bats suite — build `.#checks.<system>.bats-shard-N` when you change bash
-under test — the OCI image checks (the Box already is that image),
-and `docs-edit-isolation`, which costs a large share of a cold eval by
-re-evaluating the whole checkset twice (CI runs it on pushes to main only). On
+marker/parity checks, and the checkset's own guards) in parallel
+`nix-eval-jobs` workers, prints a `gate:` line per failure plus a summary, and
+exits non-zero on any failure. It skips the bats suite — build
+`.#checks.<system>.bats-shard-N` when you change bash under test — the OCI
+image checks (the Box already is that image), and `docs-edit-isolation`,
+which costs a large share of a cold eval by re-evaluating the whole checkset
+twice (CI runs it on pushes to main only). On
 aarch64-linux and darwin it also skips the system-independent stamps
 (`checkSystemSplit`), which live under `checks.x86_64-linux` only, so build
 one of them there. `nix build .#checks-inbox` is the same set evaluated

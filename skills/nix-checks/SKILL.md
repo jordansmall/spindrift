@@ -32,11 +32,12 @@ Run the gate and redirect to a file:
   nix run .#gate >"$TMPDIR/checks.log" 2>&1; echo "exit=$?"
   grep -nE '^gate:|error|FAIL' "$TMPDIR/checks.log" || tail -n 40 "$TMPDIR/checks.log"
 
-The gate evaluates the same set `nix build .#checks-inbox` builds, but in
-parallel `nix-eval-jobs` workers (their count is clamped to the Box's memory
-limit), and builds each check as it evaluates. The `gate:` lines name each
-failing attr (or `nix-eval-jobs` / `nix build (batch)` when a failure cannot be
-pinned to one) and end in a one-line summary, and the exit code is non-zero on
+The gate evaluates the same set `nix build .#checks-inbox` builds, the
+checkset's own guards included, but in parallel `nix-eval-jobs` workers
+(their count is clamped to the Box's memory limit), and builds each check as
+it evaluates. The `gate:` lines name each failing attr (or `nix-eval-jobs` /
+`nix build (batch)` when a failure cannot be pinned to one) and end in a
+one-line summary, and the exit code is non-zero on
 any failure. `checks-inbox` stays for CI and humans; its evaluation is
 single-threaded, so a Box should use the gate. A `gate:` line saying paths
 "exist in this Box's store but not in its database" means the host realised
