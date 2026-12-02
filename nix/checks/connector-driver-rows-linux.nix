@@ -345,7 +345,7 @@ in
   # with `primary` and its module (never the first-party mark: the fixture's
   # wasm is not the batteries build). Off, no `primary` key appears anywhere,
   # so the Consumer's outputs are unchanged. claude is not eligible
-  # (connector-driver-rows-claude-refuses-shadow-and-primary).
+  # (connector-driver-rows-primary-rules).
   connector-driver-rows-primary-driver =
     let
       consumerWith = modules: fixtures.connectorConsumerVia ([ ../../lib/flakeModule.nix ] ++ modules);

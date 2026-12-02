@@ -125,7 +125,7 @@
   connector-driver-rows = {
     guards = "A Connector's Driver row reaches the harness and the Box's driver preamble, held to the registry's shape rules and failing closed.";
     dependsOn = "Consumer";
-    attrs = 11;
+    attrs = 10;
   };
   connector-driver-rows-linux = {
     guards = "The Linux-only Driver row checks that read the Box's rendered Driver rows file hold for Connector rows.";
