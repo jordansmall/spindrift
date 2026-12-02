@@ -267,7 +267,8 @@ let
   # Shared by the two research-prompt advise-only enumeration dedup checks
   # below (issues #3227, #3270). Pins each prohibition phrase to exactly one
   # occurrence, in the byte-shared POST THE VERDICT trailer, which a Consumer
-  # with no section of its own still receives; TASK keeps only the posture.
+  # with no section of its own still receives; TASK keeps only the posture,
+  # which the Clause contract table pins.
   mkAdviseOnlyEnumerationDedupCheck =
     { name, file }:
     pkgs.runCommand name { } ''
@@ -283,15 +284,6 @@ let
           exit 1
         }
       done
-      task=$(awk '/^# TASK$/{f=1} /^# CONTEXT$/{exit} f' "$p" | tr '\n' ' ')
-      echo "$task" | grep -qi -- 'advise-only' || {
-        echo "expected the TASK section of $p to still state the advise-only posture" >&2
-        exit 1
-      }
-      echo "$task" | grep -qF -- 'launcher owns every lifecycle transition' || {
-        echo "expected the TASK section of $p to keep the launcher-owns-every-lifecycle-transition clause" >&2
-        exit 1
-      }
       touch $out
     '';
 
@@ -419,38 +411,6 @@ in
     diff ${batsHarness.internals.outcomeContractFile} injected-contract.txt
     touch $out
   '';
-
-  # Pins the literal `landing=` token (issue #654): the no-drift check above
-  # diffs two slices of one source, so a revert to the pre-#638 `pr=` grammar
-  # passes it. Anchored to the SPINDRIFT_OUTCOME line and counted per line
-  # (issues #886, #887), since one surviving example masks a partial revert;
-  # scoped to `note=` lines, which #3224's bare counter-examples lack.
-  mkharness-prompt-outcome-contract-has-landing-token =
-    pkgs.runCommand "mkharness-prompt-outcome-contract-has-landing-token" { }
-      ''
-        # Floor guard: catches the degenerate case where every SPINDRIFT_OUTCOME
-        # line -- and thus landing= itself -- vanishes from the contract, which
-        # the per-line count below would otherwise wave through as 0 missing.
-        grep -qE 'SPINDRIFT_OUTCOME.*landing=' ${batsHarness.internals.outcomeContractFile}
-        missing=$(grep 'SPINDRIFT_OUTCOME' ${batsHarness.internals.outcomeContractFile} | grep 'note=' | grep -vc 'landing=' || true)
-        [ "$missing" -eq 0 ] || {
-          echo "expected every SPINDRIFT_OUTCOME line to carry landing=, $missing did not" >&2
-          exit 1
-        }
-        touch $out
-      '';
-
-  # The #1582 dogfood run printed SPINDRIFT_OUTCOME backtick-wrapped and the
-  # extractor's anchored grep missed it, because the contract only showed the
-  # line inside a fenced example and never said the driver's own output must
-  # be raw text (issue #1612). The {0,60} window holds the current separators
-  # plus one wrapped line; widen it if a rewrap pushes the phrase further.
-  mkharness-prompt-outcome-contract-raw-text =
-    pkgs.runCommand "mkharness-prompt-outcome-contract-raw-text" { }
-      ''
-        grep -Pzoq '(?is)final output.{0,60}raw plain text' ${batsHarness.internals.outcomeContractFile}
-        touch $out
-      '';
 
   # fix-prompt.md's default template carries only its fix-specific preamble
   # (issue #455): the rendered prompt must still gain the COMMS,
@@ -759,8 +719,8 @@ in
   # The two checks above inspect only the VERDICT..POST THE VERDICT span, so
   # an unresolved enumMarker, which sits after the `# POST THE VERDICT`
   # heading, would stay invisible to them. Scan the whole baked file for both
-  # markers, neither of which may survive rendering, and pin that the default
-  # set's resolved backtick enumeration is present.
+  # markers, neither of which may survive rendering; the resolved default
+  # enumeration is pinned in the Clause contract table.
   mkharness-prompt-research-verdicts-markers-resolved =
     pkgs.runCommand "mkharness-prompt-research-verdicts-markers-resolved" { }
       ''
@@ -771,10 +731,6 @@ in
         }
         ! grep -qF -- '<!-- RESEARCH_VERDICT_BULLETS -->' "$p" || {
           echo "bulletsMarker survived rendering in $p" >&2
-          exit 1
-        }
-        grep -qF -- '`recommend` / `reject` / `unclear`' "$p" || {
-          echo "resolved default backtick enumeration missing from $p" >&2
           exit 1
         }
         touch $out
@@ -792,10 +748,6 @@ in
         }
         ! grep -qF -- '<!-- RESEARCH_VERDICT_BULLETS -->' "$p" || {
           echo "bulletsMarker survived rendering in $p" >&2
-          exit 1
-        }
-        grep -qF -- '`recommend` / `reject` / `unclear`' "$p" || {
-          echo "resolved default backtick enumeration missing from $p" >&2
           exit 1
         }
         touch $out
@@ -880,32 +832,6 @@ in
     }
     touch $out
   '';
-
-  # Same gap as mkharness-prompt-outcome-contract-has-landing-token, for the
-  # research kind's own contract (issue #654), including the same
-  # SPINDRIFT_OUTCOME anchoring fix (issue #886) and the partial-revert
-  # strengthening (issue #887).
-  mkharness-prompt-research-outcome-contract-has-landing-token =
-    pkgs.runCommand "mkharness-prompt-research-outcome-contract-has-landing-token" { }
-      ''
-        # Floor guard, same reasoning as the issue-side check above.
-        grep -qE 'SPINDRIFT_OUTCOME.*landing=' ${batsHarness.internals.researchOutcomeContractFile}
-        missing=$(grep 'SPINDRIFT_OUTCOME' ${batsHarness.internals.researchOutcomeContractFile} | grep -vc 'landing=' || true)
-        [ "$missing" -eq 0 ] || {
-          echo "expected every SPINDRIFT_OUTCOME line to carry landing=, $missing did not" >&2
-          exit 1
-        }
-        touch $out
-      '';
-
-  # Same raw-text pin as mkharness-prompt-outcome-contract-raw-text, for the
-  # research kind's own contract (issue #1612).
-  mkharness-prompt-research-outcome-contract-raw-text =
-    pkgs.runCommand "mkharness-prompt-research-outcome-contract-raw-text" { }
-      ''
-        grep -Pzoq '(?is)final output.{0,60}raw plain text' ${batsHarness.internals.researchOutcomeContractFile}
-        touch $out
-      '';
 
   # A Consumer researchPrompt carrying only a research-specific preamble,
   # with no "# POST THE VERDICT" marker at all, must still gain the contract
@@ -1003,22 +929,6 @@ in
           # line, so it keeps the start-of-line anchor.
           half1 = "/^# CHECK$/{f=1}";
           half2 = " /^# LAND THE CHANGE$/{exit} f";
-        }}
-        touch $out
-      '';
-
-  # Grep pin (issue #3270): the research prompts' TASK/CONTEXT awk slice
-  # must be defined once, not copy-pasted or dropped by a marker rename;
-  # either would leave a check silently reading stale content or nothing
-  # at all.
-  prompts-nix-research-task-slice-defined-once =
-    pkgs.runCommand "prompts-nix-research-task-slice-defined-once" { }
-      ''
-        ${sliceDefinedOnce}
-        ${mkSliceDefinedOncePin {
-          what = "research TASK/CONTEXT awk slice";
-          half1 = "/^# TASK$/{f=1}";
-          half2 = " /^# CONTEXT$/{exit} f";
         }}
         touch $out
       '';

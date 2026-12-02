@@ -1738,6 +1738,43 @@ var clauseContracts = []clauseContract{
 		reason:   codeForgeGitReason,
 	},
 
+	// issue-prompt.md: the outcome contract the launcher injects into a Consumer
+	// prompt lacking it (from the LAND THE CHANGE heading to the end)
+	{
+		fragment: "issue-prompt.md",
+		from:     "# LAND THE CHANGE",
+		pattern:  outcomeLineWithoutLanding,
+		absent:   true,
+		reason:   outcomeLandingTokenReason,
+	},
+	{
+		fragment: "issue-prompt.md",
+		from:     "# LAND THE CHANGE",
+		pattern:  regexp.MustCompile(`SPINDRIFT_OUTCOME issue=\S+ landing=`),
+		reason:   outcomeLandingFloorReason,
+	},
+	{
+		fragment: "issue-prompt.md",
+		from:     "# LAND THE CHANGE",
+		pattern:  regexp.MustCompile(`(?is)final output.{0,60}raw plain text`),
+		reason:   rawOutcomeLineReason,
+	},
+	{
+		fragment: "land-git-stop-read-only.md",
+		pattern:  regexp.MustCompile(`(?is)final output.{0,60}raw plain text`),
+		reason:   rawOutcomeLineReason,
+	},
+	{
+		fragment: "outcome-landing-outbox.md",
+		pattern:  regexp.MustCompile(`(?is)final output.{0,60}raw plain text`),
+		reason:   rawOutcomeLineReason,
+	},
+	{
+		fragment: "outcome-landing-outbox-socket.md",
+		pattern:  regexp.MustCompile(`(?is)final output.{0,60}raw plain text`),
+		reason:   rawOutcomeLineReason,
+	},
+
 	// issue-prompt.md: OUTCOME
 	{
 		fragment: "issue-prompt.md",
@@ -2740,6 +2777,63 @@ var clauseContracts = []clauseContract{
 		reason:   "the self-contained prompt's outcome status alternation is rendered from the configured verdict set too (issues #2630, #4159).",
 	},
 
+	{
+		fragment: "research-self-contained-prompt.md",
+		clause:   "`recommend` / `reject` / `unclear`",
+		reason:   "the verdict enum in the self-contained report structure is rendered from the configured verdict set too, so the agent names a verdict the launcher accepts (issues #2630, #4159).",
+	},
+
+	// research-prompt.md: the outcome contract, from POST THE VERDICT to the end
+	{
+		fragment: "research-prompt.md",
+		from:     "# POST THE VERDICT",
+		pattern:  outcomeLineWithoutLanding,
+		absent:   true,
+		reason:   outcomeLandingTokenReason,
+	},
+	{
+		fragment: "research-prompt.md",
+		from:     "# POST THE VERDICT",
+		pattern:  regexp.MustCompile(`SPINDRIFT_OUTCOME issue=\S+ landing=`),
+		reason:   outcomeLandingFloorReason,
+	},
+	{
+		fragment: "research-prompt.md",
+		from:     "# POST THE VERDICT",
+		pattern:  regexp.MustCompile(`(?is)final output.{0,60}raw plain text`),
+		reason:   rawOutcomeLineReason,
+	},
+
+	// research-prompt.md, research-self-contained-prompt.md: the TASK posture
+	{
+		fragment: "research-prompt.md",
+		from:     "# TASK",
+		to:       "# CONTEXT",
+		pattern:  regexp.MustCompile(`(?i)advise-only`),
+		reason:   advisePostureReason,
+	},
+	{
+		fragment: "research-prompt.md",
+		from:     "# TASK",
+		to:       "# CONTEXT",
+		clause:   "launcher owns every lifecycle transition",
+		reason:   advisePostureReason,
+	},
+	{
+		fragment: "research-self-contained-prompt.md",
+		from:     "# TASK",
+		to:       "# CONTEXT",
+		pattern:  regexp.MustCompile(`(?i)advise-only`),
+		reason:   advisePostureReason,
+	},
+	{
+		fragment: "research-self-contained-prompt.md",
+		from:     "# TASK",
+		to:       "# CONTEXT",
+		clause:   "launcher owns every lifecycle transition",
+		reason:   advisePostureReason,
+	},
+
 	// research base templates: each names the dispatch it renders for
 	{
 		fragment: "research-prompt.md",
@@ -3370,10 +3464,18 @@ const (
 	contractBlockReason  = "a prompt missing a harness-owned contract block ships an agent that never emits the outcome line (issue #419)."
 )
 
-// Reasons the CHECK-section anchor contracts share.
+// outcomeLineWithoutLanding matches an outcome line whose first token after
+// issue= is not landing=; RE2 has no lookahead, so it spells the complement.
+var outcomeLineWithoutLanding = regexp.MustCompile(`SPINDRIFT_OUTCOME issue=\S+ (?:[^l\s]|l[^a]|la[^n]|lan[^d]|land[^i]|landi[^n]|landin[^g]|landing[^=])`)
+
+// Reasons the contracts moved from the Nix prompt checks share (issue #7804).
 const (
 	principleFixRootCausesReason = "/principle-fix-root-causes anchors both the worker path's CHECK section and the warm fix pass; the fix pass is the load-bearing half, since it exists only because a check went red, which is where a nil check or loosened assertion buys green CI and buries the bug."
 	checkDiffRedirectReason      = "the no-cat-log discipline covers build and test logs but not diffs, and a bare `git diff` hits the same tool-result truncation cap, so CHECK extends file-then-grep to diffs (issue #3215)."
+	outcomeLandingTokenReason    = "the literal landing= token is the post-#638 grammar (issue #654): the no-drift checks diff two slices of one source, so a revert to the pre-#638 pr= grammar would pass them; the absent pin counts per line, since one surviving example masks a partial revert (issues #886, #887)."
+	outcomeLandingFloorReason    = "the literal landing= token is the post-#638 grammar (issue #654): the absent pin counts per line (issues #886, #887) and would wave through every outcome line vanishing, so some line must still carry landing=."
+	rawOutcomeLineReason         = "the #1582 dogfood run printed SPINDRIFT_OUTCOME backtick-wrapped and the extractor's anchored grep missed it, because the contract showed the line only in a fenced example and never said the driver's own output must be raw text (issue #1612). The 60-character window holds the current separators plus one wrapped line; widen it if a rewrap pushes the phrase further."
+	advisePostureReason          = "the TASK section keeps the advise-only posture and the launcher-owns-every-lifecycle-transition clause, while the byte-shared POST THE VERDICT trailer holds the one copy of each prohibition (issues #3227, #3270)."
 )
 
 // goldenRenders assembles every golden cell once and returns the fragment
