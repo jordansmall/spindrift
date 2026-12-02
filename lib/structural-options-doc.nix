@@ -82,7 +82,13 @@ in
       Extra derivations, as a function of the (Linux) pkgs, whose closures
       are baked into the image contents and registered in the store DB
       alongside the runtime closure — so in-box nix sees them as already
-      present instead of cold-substituting the world on every Box.
+      present instead of cold-substituting the world on every Box (ADR 0018).
+      This pre-warms the OCI image's store only; there the paths' binaries
+      also land on PATH, but only as a side effect not to rely on. A bwrap
+      Box ignores it: the Box already sees the host's `/nix/store` (ADR
+      0042), so there is nothing to pre-warm, and its agent closure never
+      includes these paths, so they never reach its PATH. A tool meant for
+      PATH belongs in `packages`.
     '';
     docType = "`pkgs -> [pkg]`";
     docDefault = "`[]`";
