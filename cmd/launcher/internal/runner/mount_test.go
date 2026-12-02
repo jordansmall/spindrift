@@ -445,3 +445,26 @@ func TestBuildMountSpecs_MultipleSockets_SkipsBadEntryKeepsGoodOne(t *testing.T)
 		t.Errorf("specs[0] = %+v, want Source=%q Target=%q", specs[0], sockA, RegistryProxySocketTarget)
 	}
 }
+
+func TestBuildMountSpecs_CredentialDirMountedReadOnly(t *testing.T) {
+	dir := t.TempDir()
+	for _, s := range BuildMountSpecs(MountParams{CredentialDir: dir}, Box{}) {
+		if s.Target == CredentialsTarget {
+			if s.Source != dir || !s.ReadOnly {
+				t.Errorf("spec = %+v, want read-only mount of %s", s, dir)
+			}
+			return
+		}
+	}
+	t.Fatal("no /credentials spec")
+}
+
+func TestBuildMountSpecs_CredentialDirUnsetOrMissing_NoMount(t *testing.T) {
+	for _, dir := range []string{"", filepath.Join(t.TempDir(), "missing")} {
+		for _, s := range BuildMountSpecs(MountParams{CredentialDir: dir}, Box{}) {
+			if s.Target == CredentialsTarget {
+				t.Errorf("CredentialDir %q: unexpected spec %+v", dir, s)
+			}
+		}
+	}
+}
