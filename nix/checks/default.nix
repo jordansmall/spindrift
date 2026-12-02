@@ -31,6 +31,10 @@ let
   # `common` instead of re-deriving it.
   mkFragmentParity = import ./helpers/mk-fragment-parity.nix { inherit pkgs fixtures; };
 
+  # Shared parse-case-file machinery (awake-window, research-verdicts,
+  # issue-route); see helpers/mk-corpus-parity.nix.
+  corpusParity = import ./helpers/mk-corpus-parity.nix { inherit (pkgs) lib; };
+
   # Every check module that reconstructs a launcher tree (go.nix,
   # baked-skills.nix) shares this one vendor tree instead of deriving its own
   # (issue #784); go.nix's per-Driver checks re-derive it over a source without
@@ -59,6 +63,7 @@ let
       launcherGoModules
       batsShards
       mkFragmentParity
+      corpusParity
       goCheckEnv
       imageNixCores
       imageNixMaxJobs

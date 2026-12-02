@@ -1,12 +1,12 @@
 # Eval-level parse of the DAEMON_AWAKE_WINDOW knob (lib/env-schema.nix's
 # daemonAwakeWindow). cmd/launcher/internal/daemon/awake.go's ParseWindow
 # parses the same knob at runtime, so the accepted shape and rejections here
-# must not diverge from it, with one deliberate asymmetry: ParseWindow trims
-# surrounding whitespace, while this rejects a padded value outright, which is
-# safe because rejecting more at eval time never lets a bad value through.
-# Pure builtins only, no pkgs.lib, so a bare `nix eval` tests this file
-# without a locked nixpkgs.
+# must agree with it (nix/checks/awake-window.nix runs both over one case
+# file). Pure builtins only, no pkgs.lib, so a bare `nix eval` tests this
+# file without a locked nixpkgs.
 let
+  trimSpace = import ./trim-space.nix;
+
   # Mirrors awake.go's windowFormat. builtins.match has no \S, and a plain
   # [^ ] would miss a tab and under-reject relative to the Go side, so "not
   # whitespace" is the negated POSIX [:space:] class.
@@ -46,18 +46,21 @@ let
       h * 60 + m;
 in
 {
-  # The empty string is the schema default and means no window (always
-  # awake), mirroring ParseWindow's (nil, nil). Nix cannot load the IANA zone
-  # database, so this only validates the zone token's shape (non-empty, no
-  # whitespace, not the literal "Local"); the runtime ParseWindow proves it
-  # resolves.
+  # An empty or whitespace-only string (the empty string is the schema
+  # default) means no window (always awake), mirroring ParseWindow's
+  # (nil, nil). Nix cannot load the IANA zone database, so this only validates
+  # the zone token's shape (non-empty, no whitespace, not the literal
+  # "Local"); the runtime ParseWindow proves it resolves.
   parse =
     raw:
-    if raw == "" then
+    let
+      trimmed = trimSpace raw;
+    in
+    if trimmed == null then
       null
     else
       let
-        m = builtins.match windowRe raw;
+        m = builtins.match windowRe trimmed;
       in
       if m == null then
         throw "${prefix}want \"HH:MM-HH:MM Zone\" (e.g. \"22:00-06:00 Europe/London\"), got \"${raw}\""
