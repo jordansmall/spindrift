@@ -74,12 +74,14 @@ let
   axisSignalsJson = renderers.renderAxisSignalsJson (import ../lib/fragment-paths.nix).axisSignals;
   rowKnobReaders = import ../lib/row-knob-readers.nix;
   documentedFacts = import ../lib/documented-facts.nix { inherit lib; };
+  inherit (import ../lib/documented-fact-shape.nix) checkRow;
 
   # A documented-facts registry row as a spliced-region row. postSplice is a
   # closed vocabulary: anything but "gofmt" or absent throws.
   documentedFactRow =
-    row:
+    unchecked:
     let
+      row = checkRow unchecked;
       post = row.postSplice or null;
     in
     if post != null && post != "gofmt" then

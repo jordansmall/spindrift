@@ -1,5 +1,6 @@
-# Shared by lib/documented-facts.nix and nix/checks/regen-clean.nix, so the
-# marker-shape contract and its regression tests cannot drift (issue #2948).
+# documentedFactRow in nix/regen-artifacts.nix runs every row through checkRow,
+# and nix/checks/regen-clean.nix drives its reject cases through that same
+# function, so the marker-shape contract and its tests cannot drift (issue #2948).
 # nix/regen.nix matches awk records, which carry no trailing newline, against
 # the markers; documentedFactRow in nix/regen-artifacts.nix strips beginMarker's
 # newline, so a wrong shape below truncates the doc to EOF.
@@ -24,7 +25,7 @@ let
     "postSplice"
   ];
 in
-{
+rec {
   assertKnownKeys =
     row:
     let
@@ -45,4 +46,6 @@ in
       throw "documented-facts row '${row.name}': generated must end with a trailing newline, or nix/regen.nix's write_between glues the end marker onto generated's last line and silently truncates the doc after this marker"
     else
       row;
+
+  checkRow = row: assertMarkerShape (assertKnownKeys row);
 }

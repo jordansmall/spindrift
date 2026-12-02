@@ -7,7 +7,6 @@ let
   inherit (pkgs) lib;
   artifacts = import ../regen-artifacts.nix { inherit lib; };
   regen = import ../regen.nix { inherit pkgs; };
-  inherit (import ../../lib/documented-fact-shape.nix) assertKnownKeys assertMarkerShape;
 
   tools = lib.makeBinPath [
     pkgs.bash
@@ -135,7 +134,7 @@ let
     endMarker = "<!-- END -->";
     generated = "package x\n";
   };
-  shaped = row: artifacts.documentedFactRow (assertMarkerShape (assertKnownKeys row));
+  shaped = artifacts.documentedFactRow;
 
   accepted = {
     rows = [
