@@ -157,7 +157,10 @@ let
   # Bash cap (dogfood raises it to 30, issue #4409; unmeasured whether the
   # suite fits). CI's `nix flake check` still runs them; fold them back in once
   # the Box Go port (issue #4275) has shrunk the suite.
-  checksInboxSet = removeAttrs exposedSourceChecks (imageOnlyNames ++ batsShardNames);
+  # default's guards join it: otherwise they run only in CI's partition step
+  # and docs lane, so a Box run that trips one still passes (issue #7824).
+  checksInboxSet =
+    removeAttrs exposedSourceChecks (imageOnlyNames ++ batsShardNames) // defaultGuards;
 
   # System-independent stamps (derived in classifyStamps below) evaluate to the
   # same check on every system, so every CI leg re-evaluating them is waste:
@@ -934,6 +937,22 @@ let
     ) "negative control: every file of a kit package must be matched";
     pkgs.runCommand "ci-connector-contract-covers-reads" { } "touch $out";
 
+  # Guard for the Box gate: every default guard stays in checksInboxSet
+  # (issue #7824). Reads attr names only: the guard is itself a member of
+  # checksInboxSet, so forcing a value there would evaluate itself.
+  checks-inbox-holds-default-guards =
+    let
+      inherit (pkgs.lib) assertMsg concatStringsSep filter;
+      guardNames = builtins.attrNames defaultGuards;
+      missing = inbox: filter (n: !(builtins.hasAttr n inbox)) guardNames;
+    in
+    assert assertMsg (missing checksInboxSet == [ ])
+      "checks-inbox must hold every default guard, missing: ${concatStringsSep ", " (missing checksInboxSet)}";
+    assert assertMsg (
+      missing (removeAttrs checksInboxSet [ (builtins.head guardNames) ]) != [ ]
+    ) "negative control: dropping a guard from the inbox set must be flagged";
+    pkgs.runCommand "checks-inbox-holds-default-guards" { } "touch $out";
+
   # Guard for the system-independent split (see classifyStamps): the stamps are
   # exposed on the home system only, and checks-docs keeps them everywhere, so
   # each system's CI leg runs this against its own `checks`.
@@ -1173,12 +1192,13 @@ let
       checks-docs-covers-docs-readers
       ci-comment-readers-cover-checks
       ci-connector-contract-covers-reads
+      checks-inbox-holds-default-guards
       ;
   };
 
   # Bound here so the one-system guard can look at the set it is exposed in.
-  # Only `checks` forces allChecksDisjoint: it spans image and default's guards,
-  # which checks-inbox must not evaluate.
+  # Only `checks` forces allChecksDisjoint: it spans the image checks, whose
+  # derivations checks-inbox must not force.
   exposedChecks = exposedSourceChecks // imageChecks // defaultGuards;
   allChecksDisjoint = rowsLib.merge (
     removeAttrs moduleChecks [ "docs-edit-isolation" ]
