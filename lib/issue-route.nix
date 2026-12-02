@@ -35,6 +35,9 @@ let
       map (parsePair route) (lib.splitString "," route);
 in
 {
+  # Exported for the shared-corpus check in nix/checks/issue-route.nix.
+  inherit pairs;
+
   # The env string: kind=value pairs, comma-joined. Attrset names sort, so the
   # same route renders the same string whatever order it was written in.
   render = route: lib.concatMapStringsSep "," (p: "${p.kind}=${p.value}") (pairs route);

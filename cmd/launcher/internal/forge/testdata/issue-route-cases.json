@@ -1,0 +1,17 @@
+[
+  {"name": "empty is the empty route", "input": "", "want": [], "error": ""},
+  {"name": "whitespace only is the empty route", "input": "  ", "want": [], "error": ""},
+  {"name": "one label pair", "input": "label=orders-api",
+   "want": [{"kind": "label", "value": "orders-api"}], "error": ""},
+  {"name": "repeated kind keeps order and is trimmed", "input": "label=a, label=b",
+   "want": [{"kind": "label", "value": "a"}, {"kind": "label", "value": "b"}], "error": ""},
+  {"name": "mixed kinds keep their own order", "input": "team=x,label=y",
+   "want": [{"kind": "team", "value": "x"}, {"kind": "label", "value": "y"}], "error": ""},
+  {"name": "value may contain =", "input": "label=a=b",
+   "want": [{"kind": "label", "value": "a=b"}], "error": ""},
+  {"name": "pair without = fails", "input": "label", "want": [], "error": "is not kind=value"},
+  {"name": "empty value fails", "input": "label=", "want": [], "error": "is not kind=value"},
+  {"name": "empty kind fails", "input": "=x", "want": [], "error": "is not kind=value"},
+  {"name": "trailing comma fails", "input": "label=a,", "want": [], "error": "is not kind=value"},
+  {"name": "empty middle pair fails", "input": "label=a,,label=b", "want": [], "error": "is not kind=value"}
+]
