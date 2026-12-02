@@ -4,7 +4,7 @@ Code, commands, and error messages are exempt and stay verbatim.
 The posted verdict comment is exempt in full and stays human-quality prose:
 the verdict line and its rationale, the context-for-a-worker section, and
 the open-questions section, together with the machine marker
-`<!-- spindrift-research -->` carried in the comment body. Never route
+`${RESEARCH_MARKER}` carried in the comment body. Never route
 any part of the posted comment through `/caveman` or otherwise compress it —
 a human reads it to decide whether to promote the issue or close it, and a
 later worker picks up the context-for-a-worker section cold. Fitting that

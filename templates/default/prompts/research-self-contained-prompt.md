@@ -35,7 +35,7 @@ Structure the verdict in this order:
    questions only a human can answer. Omit this section for
    `recommend`/`reject`.
 
-Carry the machine marker `<!-- spindrift-research -->` in the comment body so
+Carry the machine marker `${RESEARCH_MARKER}` in the comment body so
 a later research pass or tooling can find it. Always post a NEW comment —
 never edit a predecessor research comment, even on a re-run.
 

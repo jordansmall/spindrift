@@ -6,7 +6,7 @@
   comments. A ref outside this dispatch's tracker is refused; work from the
   snapshot and name any unread issue the verdict depends on in the verdict
   comment.
-- Any prior research comment (look for the `<!-- spindrift-research -->`
+- Any prior research comment (look for the `${RESEARCH_MARKER}`
   marker used below) inside that last-10-comment snapshot — read it before
   researching again so a re-run doesn't repeat prior findings. A prior
   research comment older than the snapshot's 10-comment window is not

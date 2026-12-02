@@ -95,7 +95,7 @@ let
     # human-facing output, since a human reads the posted verdict comment to
     # decide whether to promote the issue. So this fragment exempts that whole
     # comment (verdict, rationale, context-for-a-worker, open questions, and
-    # the `<!-- spindrift-research -->` marker), not just the marker lines.
+    # the research marker), not just the marker lines.
     {
       gate = "CAVEMAN_BAKED";
       fragment = "caveman-default-research.md";
