@@ -13,7 +13,7 @@ let
       in
       lib.optional (
         entry ? removedChoices && builtins.isString value && entry.removedChoices ? ${value}
-      ) entry.removedChoices.${value}
+      ) entry.removedChoices.${value}.message
     ) entries
   );
 in

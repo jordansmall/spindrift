@@ -957,6 +957,15 @@ let
   } flakeOptionEntries mergedDefaults;
   removedChoiceCheckOk = if removedChoiceError == null then true else throw removedChoiceError;
 
+  # A removed/deprecated row with no valid release would never expire, so the
+  # build rejects it rather than letting the table rot silently.
+  removedSurfaceError =
+    let
+      surfaces = import ./removed-surfaces.nix { inherit lib; };
+    in
+    surfaces.checkError surfaces.rows;
+  removedSurfaceCheckOk = if removedSurfaceError == null then true else throw removedSurfaceError;
+
   # Eval-time choices guard (issue #2519): flakeModule.nix's `types.enum` only
   # protects Consumers going through the flake module, so this validates the
   # resolved value where both entry paths funnel through.
@@ -2099,6 +2108,7 @@ else
   assert kindPromptKeysOk;
   assert forbiddenMarkerCheckOk;
   assert removedFragmentVarCheckOk;
+  assert removedSurfaceCheckOk;
   assert repoSlugCoherenceOk;
   assert issueRouteKindsOk;
   assert trackerScopeOk;
