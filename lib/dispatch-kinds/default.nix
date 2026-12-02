@@ -3,10 +3,8 @@
 # below. lib/renderers.nix's renderDispatchKindsGo writes them into
 # cmd/launcher/internal/dispatchkind/kinds_gen.go on `nix run .#regen`.
 
-# Adding a field is one entry in renderDispatchKindsGo's rowFields table plus
-# the matching field on the hand-written Descriptor struct in
-# cmd/launcher/internal/dispatchkind/dispatchkind.go;
-# TestDescriptorFieldsMatchNixRows fails if the two disagree.
+# Adding a field is one entry in renderDispatchKindsGo's rowFields table, which
+# renders the Descriptor struct in kinds_gen.go too.
 
 # Attributes are camelCase mirrors of the Descriptor fields; enum-valued ones
 # hold the Go constant name verbatim. An omitted bool, string, prompts member,

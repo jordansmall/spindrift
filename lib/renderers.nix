@@ -948,34 +948,91 @@ rec {
   renderDispatchKindsGo =
     kindRows:
     let
-      # Fields in Descriptor struct order; TestDescriptorFieldsMatchNixRows
-      # pins the hand-written struct to this table. `shape` selects the Go
-      # rendering (see shapes): str and flag are omitted when ""/false, enum is a bare Go
+      # Fields in Descriptor struct order; `type` and `doc` render the struct
+      # field itself in kinds_gen.go. `shape` selects the Go rendering (see
+      # shapes): str and flag are omitted when ""/false, enum is a bare Go
       # constant identifier and always rendered. passRoles is renderer-supplied,
-      # not a row attribute; it is listed only so the struct-parity test sees it.
-      field = attr: go: shape: { inherit attr go shape; };
+      # not a row attribute; its entry exists to render the struct field.
+      field = attr: go: shape: type: doc: {
+        inherit
+          attr
+          go
+          shape
+          type
+          doc
+          ;
+      };
       rowFields = [
-        (field "name" "Name" "str")
-        (field "verb" "Verb" "str")
-        (field "keying" "Keying" "enum")
-        (field "labels" "Labels" "enum")
-        (field "prompts" "Prompts" "prompts")
-        (field "settle" "Settle" "enum")
-        (field "adviseOnly" "AdviseOnly" "flag")
-        (field "completeBanner" "CompleteBanner" "str")
-        (field "daemonPriority" "DaemonPriority" "enum")
-        (field "demandSource" "DemandSource" "enum")
-        (field "findingLabel" "FindingLabel" "str")
-        (field "patchLabel" "PatchLabel" "str")
-        (field "contract" "Contract" "enum")
-        (field "filerRelayGate" "FilerRelayGate" "str")
-        (field "tracker" "Tracker" "enum")
-        (field "announceVerb" "AnnounceVerb" "str")
-        (field "enablement" "Enablement" "enum")
-        (field "preflight" "Preflight" "preflight")
-        (field "unclaimedGate" "UnclaimedGate" "flag")
-        (field "statuses" "Statuses" "statuses")
-        (field "passRoles" "PassRoles" "passRoles")
+        (field "name" "Name" "str" "string" [
+          "Name is the DISPATCH_KIND value, used in the Box env (display-only there:"
+          "the Box never branches on it), prompt assembly and outcome: \"work\" /"
+          "\"research\"."
+        ])
+        (field "verb" "Verb" "str" "string" [
+          "Verb is the CLI subcommand and daemon kind selector: \"dispatch\" /"
+          "\"research\"."
+        ])
+        (field "keying" "Keying" "enum" "Keying" [ ])
+        (field "labels" "Labels" "enum" "LabelFamily" [ ])
+        (field "prompts" "Prompts" "prompts" "Prompts" [ ])
+        (field "settle" "Settle" "enum" "Settle" [ ])
+        (field "adviseOnly" "AdviseOnly" "flag" "bool" [
+          "AdviseOnly is the read-only posture: the kind never lands code (no"
+          "branch/PR/merge) and ignores blockers."
+        ])
+        (field "completeBanner" "CompleteBanner" "str" "string" [
+          "CompleteBanner is the all-delivered banner phrase for"
+          "run/runContinuousDispatch (the butler and recover print none); \"\" = the Code"
+          "Forge's landing wording."
+        ])
+        (field "daemonPriority" "DaemonPriority" "enum" "DaemonPriority" [ ])
+        (field "demandSource" "DemandSource" "enum" "DemandSource" [ ])
+        (field "findingLabel" "FindingLabel" "str" "string" [
+          "FindingLabel is the provenance label settle applies to a filed finding."
+        ])
+        (field "patchLabel" "PatchLabel" "str" "string" [
+          "PatchLabel is the provenance label joining FindingLabel on a finding the"
+          "host lands as a patch PR (ADR 0057); butler-only."
+        ])
+        (field "contract" "Contract" "enum" "PromptContract" [
+          "Contract is which shared contract block prompt assembly injects."
+        ])
+        (field "filerRelayGate" "FilerRelayGate" "str" "string" [
+          "FilerRelayGate is the lib/fragments.nix gate selecting the kind's"
+          "filer-label-relay*.md fragment."
+        ])
+        (field "tracker" "Tracker" "enum" "Tracker" [
+          "Tracker is which IssueTracker instance this kind's issues live on."
+        ])
+        (field "announceVerb" "AnnounceVerb" "str" "string" [
+          "AnnounceVerb is the verb of the Box start line (printed by"
+          "cmd/launcher/box/box.go); exported to the Box as DISPATCH_ANNOUNCE_VERB"
+          "(issue #3996)."
+        ])
+        (field "enablement" "Enablement" "enum" "Enablement" [
+          "Enablement is when the daemon draws this kind; see Enablement."
+        ])
+        (field "preflight" "Preflight" "preflight" "DoctorPreflight" [
+          "Preflight is how the daemon's startup preflight passes this kind's doctor"
+          "flag; see DoctorPreflight."
+        ])
+        (field "unclaimedGate" "UnclaimedGate" "flag" "bool" [
+          "UnclaimedGate makes the merge gate settle a PR on an issue the kind never"
+          "claimed: no fix passes, and a merge completes it through the configured work"
+          "Complete label (ADR 0057, issue #4076); butler-only."
+        ])
+        (field "statuses" "Statuses" "statuses" "[]string" [
+          "Statuses are the SPINDRIFT_OUTCOME status values the kind's Box can emit:"
+          "read by the Nix row from lib/prompt-contract.nix outcomeStatusSets"
+          "(RESEARCH_VERDICTS can override research's at runtime, unseen here); empty"
+          "for a kind with no outcomeStatusSets row (butler hand-writes its own,"
+          "recover runs no Box)."
+        ])
+        (field "passRoles" "PassRoles" "passRoles" "map[string]string" [
+          "PassRoles maps a pass_start op's Role to the attribution role its"
+          "top-level messages take; a Role absent from it maps to \"\" (no role info)."
+          "Every kind shares one table."
+        ])
       ];
       promptFields = [
         {
@@ -1099,6 +1156,12 @@ rec {
     "// Code generated by nix/regen.nix from lib/dispatch-kinds/*.nix. DO NOT EDIT.\n"
     + "package dispatchkind\n"
     + "\n"
+    + "// Descriptor is every fact about one kind, so no caller switches on a kind\n"
+    + "// name.\n"
+    + "type Descriptor struct {\n"
+    + renderGoStructFields rowFields
+    + "}\n"
+    + "\n"
     + "var (\n"
     + concatStrings (map renderRow checkedRows)
     + ")\n"
@@ -1108,12 +1171,7 @@ rec {
     + "var All = []*Descriptor{${builtins.concatStringsSep ", " (map (r: r.goVar) checkedRows)}}\n"
     + "\n"
     + "// Default is the kind a \"\" (unnamed) dispatch defaults to.\n"
-    + "var Default = ${defaultRow.goVar}\n"
-    + "\n"
-    + "// descriptorRowFields lists the Descriptor fields kinds_gen.go populates:\n"
-    + "// PassRoles from the renderer, the rest from row attributes. It feeds the\n"
-    + "// struct-sync test and is not read at runtime.\n"
-    + "var descriptorRowFields = []string{${renderGoStringSlice (map (f: f.go) rowFields)}}\n";
+    + "var Default = ${defaultRow.goVar}\n";
 
   # cmd/launcher/internal/chore/builtins_gen.go content (issues #3991, #4766).
   # choreCatalog is lib/chore-catalog.nix's export. Names are sorted so a
