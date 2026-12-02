@@ -68,6 +68,7 @@ let
     <base64-encoded verdict comment body,
     structured per below>'';
   issueIntentMarkerLine = renderers.renderMarkerLine (markerChannel "issue-intent") "<base64-payload>";
+  researchMarkerGoFile = renderers.renderResearchMarkerGo promptContract.researchMarker;
   backendRegistry = import ../lib/backends/default.nix;
   backendRegistryFile = renderers.renderBackendRegistryGo backendRegistry;
   dashboardBackendNamesFile = renderers.renderDashboardBackendNamesGo backendRegistry;
@@ -174,6 +175,7 @@ let
     (goFile "cmd/launcher/internal/outcome/status_gen.go" outcomeStatusGoFile)
     (goFile "cmd/launcher/internal/forge/verdict_gen.go" researchVerdictLabelsGoFile)
     (goFile "cmd/launcher/internal/outcome/markerchannels_gen.go" markerChannelsGoFile)
+    (goFile "cmd/launcher/internal/forge/researchmarker_gen.go" researchMarkerGoFile)
     (goFile "cmd/launcher/internal/backend/registry_gen.go" backendRegistryFile)
     (goFile "dashboard/backendnames_gen_test.go" dashboardBackendNamesFile)
     (goFile "cmd/launcher/internal/doctor/labelmeta_gen.go" labelRegistryFile)

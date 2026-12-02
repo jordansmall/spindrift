@@ -487,6 +487,11 @@ rec {
   outcomeStatusesFor =
     kind: builtins.concatMap (r: r.statuses) (builtins.filter (r: r.kind == kind) outcomeStatusSets);
 
+  # The line a research verdict comment carries so the Box can grep for it in
+  # the ISSUE TEXT snapshot; the research prompt writes the same literal.
+  # Rendered into Go as forge.ResearchMarker by renderResearchMarkerGo.
+  researchMarker = "<!-- spindrift-research -->";
+
   # The 5 marker channels a Box's output can carry (issue #2974, parent
   # #2972), rendered into Go by lib/renderers.nix's renderMarkerChannelsGo.
   # `defense` is what stops a corpus echoing a token back: a structurally
