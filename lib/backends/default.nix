@@ -5,11 +5,10 @@
 # cmd/launcher/internal/backend/registry_gen.go on `nix run .#regen`, and
 # nix/checks/regen-clean.nix's "regen is clean" check guards it.
 
-# Adding a field is one entry in renderBackendRegistryGo's rowFields table plus
-# the matching field on the hand-written Descriptor struct in
-# cmd/launcher/internal/backend/registry.go; TestDescriptorFieldsMatchNixRows
-# fails if the two disagree. Document an optional field's default in the
-# "An omitted ..." paragraph below, then run `nix run .#regen`.
+# Adding a field is one entry in renderBackendRegistryGo's rowFields table,
+# which also carries the field's Go type and doc for the generated Descriptor
+# struct. Document an optional field's default in the "An omitted ..."
+# paragraph below, then run `nix run .#regen`.
 
 # A plain list with no `{ lib }:` wrapper, because lib/env-schema.nix imports
 # it with no `lib` in scope.
@@ -20,8 +19,8 @@
 # a separate per-axis ordering table. Keep it an explicit list: builtins.readDir
 # would sort the files by name and silently reorder both axes.
 
-# Field semantics are documented on the Descriptor struct in
-# cmd/launcher/internal/backend/registry.go; what follows is the Nix side.
+# Field semantics are the `doc` entries of renderBackendRegistryGo's rowFields
+# (lib/renderers.nix), rendered into backend/registry_gen.go; this is the Nix side.
 
 # An omitted bool means false. An omitted trackerAxisRead or trackerAxisWrite
 # means "GITHUB"; an omitted trackerAxisFiler or forgeBackend means "GH"; an
