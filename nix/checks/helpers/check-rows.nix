@@ -1,6 +1,8 @@
 # One Check row per file of spindrift's own Nix checks (ADR 0077), keyed by the
 # file's path under nix/checks/ without .nix. The checkset's imports derive from
-# this table. `attrs` is a ceiling: lowering it needs nothing, raising it is the
+# this table, as do the inbox, darwin and docs-lane sets: the optional reason
+# fields `imageOnly`, `linuxOnly`, `docsLane` and `docsGuardExempt` place a row
+# in them. `attrs` is a ceiling: lowering it needs nothing, raising it is the
 # one-line diff a reviewer sees. `extraArgs` names the arguments a module takes
 # beyond the shared bundle.
 {
@@ -8,6 +10,7 @@
     guards = "ADR files keep a unique, well-formed four-digit number prefix.";
     dependsOn = "CI";
     attrs = 4;
+    docsLane = "Reads docs/adr/ to check the four-digit ADR number prefixes.";
   };
   agent-workflow-smoke = {
     guards = "Both control-plane workflow sets reach the image build through the shared agent-setup composite and claim the issue first.";
@@ -23,6 +26,7 @@
     guards = "Core code never compares a backend-name literal, so behaviour varies only through a row's facts.";
     dependsOn = "CI";
     attrs = 1;
+    docsLane = "Reads no docs, but scans core .go and .nix files as text; a comment-only edit can add a trailing-comment comparison it flags.";
   };
   baked-skills = {
     guards = "Baked skills render through every renderer and fail loudly on a missing marker, beyond what per-row drift checks express.";
@@ -33,16 +37,19 @@
     guards = "The built image ships the toolchain facts the Box depends on, which only the image or its harness can settle.";
     dependsOn = "Box";
     attrs = 6;
+    imageOnly = "Asserts the Box's own baked toolchain (agentEnv tools and skills, and the unfree claude-code binary, issue #2011), so re-running it inside that Box is redundant and heavy (issue #581).";
   };
   bare-bang-guard = {
     guards = "No check script uses a bare negated shell command that errexit would silently ignore.";
     dependsOn = "CI";
     attrs = 1;
+    docsLane = "Reads no docs, but scans every *.nix under nix/checks/, which a comment-only edit (issue #5158) can reach.";
   };
   bats = {
     guards = "The bats suite runs in shards on Linux, one check per shard.";
     dependsOn = "CI";
     attrs = 3;
+    linuxOnly = "The bats-shard-N checks run off the Linux-only batsHarness.";
   };
   bats-shard-partition = {
     guards = "The bats shards cover the bats test files exactly, with none dropped or run twice.";
@@ -63,6 +70,7 @@
     guards = "The release-please config declares every changelog section that VERSIONING.md documents.";
     dependsOn = "CI";
     attrs = 1;
+    docsLane = "Reads CHANGELOG.md, VERSIONING.md and .release-please-config.json to check the changelog-sections map against the documented headings.";
   };
   check-hygiene-fragment-parity = {
     guards = "The check-hygiene fallback fragment stays byte-identical to the vendored skill it mirrors.";
@@ -123,16 +131,19 @@
     guards = "The Linux-only Driver row checks that read the Box's rendered Driver rows file hold for Connector rows.";
     dependsOn = "Consumer";
     attrs = 8;
+    linuxOnly = "Reads the Box's Driver rows file, which mkHarness renders with the Linux twin's pkgs, so its Connector wasm is an aarch64-linux build that a darwin eval cannot realise.";
   };
   connector-escape-guard = {
     guards = "A Connector's Nix never reaches outside its own directory, so first-party and third-party Connectors reach core alike.";
     dependsOn = "Consumer";
     attrs = 1;
+    docsLane = "Reads no docs, but scans every Connector's *.nix as text, which a comment-only edit can reach.";
   };
   connector-ownership = {
     guards = "Every Connector subflake is its own release package and has its own CODEOWNERS entry.";
     dependsOn = "CI";
     attrs = 2;
+    docsLane = "Reads .release-please-manifest.json, which is on the docs allowlist.";
   };
   connector-registration = {
     guards = "Core refuses a second registration of a Connector name, however the registration is expressed.";
@@ -148,6 +159,7 @@
     guards = "Each Connector scaffold template keeps the file layout and shape of a first-party Connector of its kind.";
     dependsOn = "Consumer";
     attrs = 5;
+    docsLane = "Reads no docs, but scans the scaffold's text for \"example\" and compares jira's main.go, which a comment-only edit can reach.";
   };
   connectors = {
     guards = "Connector rows register through the connectors option and fold their own knobs into the env schema like a core row.";
@@ -163,6 +175,7 @@
     guards = "CONTEXT.md entries stay short and cite no issue number.";
     dependsOn = "CI";
     attrs = 7;
+    docsLane = "Reads CONTEXT.md to check each entry stays short and cites no issue number.";
   };
   core-entry = {
     guards = "The root flake takes its module from the core entry point, and the core lock tracks the root lock.";
@@ -197,6 +210,7 @@
       "checksAt"
       "baselineChecks"
     ];
+    docsGuardExempt = "It names docs paths only to filter them out of a perturbed copy and never reads them; its verdict is docs-independent unless a pinned file vanishes, and its own assert names the fix.";
   };
   doctor-report-routing = {
     guards = "Every line the doctor report prints goes through the Reporter, never a raw write call.";
@@ -212,6 +226,7 @@
     guards = "The multi-Driver flake surface resolves a Driver per role, matches the single-Driver default, and fails on bad maps.";
     dependsOn = "Consumer";
     attrs = 11;
+    docsLane = "Reads MIGRATING.md to check its legacy-settings-to-Driver-map table against the resolver.";
   };
   drivers = {
     guards = "The Driver registry's generic shape and argv-shape rules hold for every entry, and each Driver's own checks are unioned in.";
@@ -248,6 +263,7 @@
     guards = "The daemon event-stream table in the reference docs matches the events and fields the Go code emits.";
     dependsOn = "Consumer";
     attrs = 18;
+    docsLane = "Reads docs/reference.md's daemon event-stream table to compare it with the Go emit sites.";
   };
   forge-cli-closure = {
     guards = "The agent environment is the same whichever backend is selected, and no backend's agent files reach a forge CLI or token.";
@@ -258,6 +274,7 @@
     guards = "The Linux-only closure scan finds no forge CLI or token in any backend's rendered agent files.";
     dependsOn = "Box";
     attrs = 1;
+    linuxOnly = "Closure-scans each backend's agentFiles, which mkHarness renders with the Linux twin's pkgs, so a darwin build demands a Linux builder.";
   };
   fragment-pairs = {
     guards = "The fragment pair registry is well-formed and maps each fallback fragment to its upstream skill.";
@@ -288,6 +305,7 @@
     guards = "The launcher, its Driver adapters, and the SDK pass go test, vet, and fmt.";
     dependsOn = "CI";
     attrs = 45;
+    docsLane = "Copies docs/ and README.md beside cmd/launcher so the Go tests resolve their relative doc paths.";
   };
   go-vendor-errors = {
     guards = "A failed module download in the narrowed vendor derivation fails the build instead of exiting zero.";
@@ -308,6 +326,7 @@
     guards = "The Linux-only agent-closure and bwrap packages the harness assembles hold their expected contents.";
     dependsOn = "Box";
     attrs = 6;
+    linuxOnly = "lib/mkHarness.nix only exposes packages.agent-closure when isLinux and nix/fixtures.nix instantiates bwrapHarness at the current system, so on darwin the bwrap harness packages lack it and the asserts throw during eval; the same gate hides agent-closure-pi, and a bwrap harness's image attr exists only when isLinux.";
   };
   image = {
     guards = "The built OCI image holds the layers, contents, and settings the Box depends on.";
@@ -323,6 +342,7 @@
     guards = "No shipped prompt or skill template tells the credential-less Box agent to use a forge CLI beyond a shrink-only allowlist.";
     dependsOn = "Box";
     attrs = 1;
+    docsLane = "Reads docs/in-box-forge-cli.md to check the allowlist of templates that instruct the agent to use a forge CLI.";
   };
   issue-route = {
     guards = "The issue route and Tracker scope reach the run input document and fail evaluation when inconsistent.";
@@ -363,6 +383,7 @@
     guards = "The in-repo nix-checks skill and the Nix edits section of CLAUDE.md state the same shared clauses.";
     dependsOn = "Box";
     attrs = 19;
+    docsLane = "Reads CLAUDE.md's \"Nix edits\" section to compare its vocabulary with the nix-checks skill.";
   };
   nix-store-writable = {
     guards = "A writable Nix store without the in-box Nix fails evaluation on every runner.";
@@ -418,11 +439,13 @@
     guards = "The Linux-only golden regeneration app exists, so prompt-assembly goldens can always be refreshed.";
     dependsOn = "CI";
     attrs = 1;
+    linuxOnly = "flake.nix only exposes apps.regen-goldens under isLinux, because it pulls in fixtures.seamFixtures, rendered off the Linux-only batsHarness, so on darwin the app is absent and the check's own existence assert would throw.";
   };
   prompts = {
     guards = "The configured prompt renders correctly, and the outcome contract is injected exactly once.";
     dependsOn = "Box";
     attrs = 97;
+    docsLane = "Reads docs/reference.md to check that its \"Claude Code output caps\" section quotes the derived caps.";
   };
   quickstart-golden = {
     guards = "Each quickstart golden scaffold evaluates against the in-repo flake module.";
@@ -438,6 +461,7 @@
     guards = "Roster normalization validates names, rejects duplicates, and injects the default prompt file.";
     dependsOn = "Consumer";
     attrs = 73;
+    docsLane = "Reads docs/reference.md's \"Subagent roster\" shape and docs/adr/0049 to check the roster entry keys and role capability profiles.";
   };
   row-knobs = {
     guards = "Registry rows contribute their own knobs to the env schema, and a knob collision names both sources.";
@@ -448,6 +472,7 @@
     guards = "No Nix file outside the runner registry quotes a runner family or runtime name, so adding a runner is a one-row change.";
     dependsOn = "CI";
     attrs = 1;
+    docsLane = "Reads no docs, but scans every *.nix in the repo (trailing comments included), which a comment-only edit can reach.";
   };
   runners-unique-runtime = {
     guards = "No two runner rows claim the same runtime name.";
@@ -458,6 +483,7 @@
     guards = "Every committed generated artifact stays in sync with the schema source that regeneration reads.";
     dependsOn = "Consumer";
     attrs = 119;
+    docsLane = "Reads docs/reference.md, docs/flake-options.md and MIGRATING.md to check their generated blocks against the schema sources.";
   };
   scout-rationale-parity = {
     guards = "Every site that points at the canonical scoutProvisioned rationale still has that rationale to point at.";
@@ -483,16 +509,20 @@
     guards = "The Linux-only rendered seam fixtures reference only store paths in their own closure.";
     dependsOn = "CI";
     attrs = 1;
+    linuxOnly = "Scans fixtures.seamFixtures, which is rendered off the Linux-only batsHarness, so a darwin eval would demand a Linux builder.";
   };
   seccomp = {
     guards = "The seccomp filter is a well-formed raw program that bwrap can load, since a bad one fails only at launch.";
     dependsOn = "Box";
     attrs = 3;
+    linuxOnly = "lib/seccomp.nix builds against pkgs.libseccomp, whose meta.platforms is Linux-only, so evaluating it on darwin throws \"Refusing to evaluate package 'libseccomp'\" before the check derivation runs.";
   };
   shadow-clean-run-recipes = {
     guards = "Each consecutive-clean-runs recipe in the reference docs runs as written over fixture logs.";
     dependsOn = "Consumer";
     attrs = 1;
+    linuxOnly = "Pins an en_US.UTF-8 sort through pkgs.glibcLocales, which is null off Linux, so interpolating it throws during darwin eval.";
+    docsLane = "Extracts the \"consecutive clean runs\" recipes from docs/reference.md and runs them over fixture logs.";
   };
   shellcheck = {
     guards = "The repo's bash scripts pass shellcheck.";
@@ -513,11 +543,13 @@
     guards = "Tracked testdata bytes stay within the committed budget.";
     dependsOn = "CI";
     attrs = 1;
+    docsLane = "Reads no docs, but sums every testdata file's bytes, which a comment-only edit to a testdata .go or .nix file can grow.";
   };
   versioning-prompt-template-carve-out = {
     guards = "VERSIONING.md's prompt-template carve-out and the MIGRATING.md override-directory entry stay in agreement.";
     dependsOn = "Consumer";
     attrs = 1;
+    docsLane = "Reads VERSIONING.md and MIGRATING.md to keep the prompt-template carve-out and its migration entry in step.";
   };
   wazero-pin-guard = {
     guards = "The wazero Connector sandbox is pinned to one plain release version, with no replace or exclude.";
