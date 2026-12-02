@@ -2566,6 +2566,11 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "review-prompt.md",
+		clause:   "reconcile every finding",
+		reason:   "the reconcile-into-Blocking/Non-blocking obligation renders on every run, baked or unbaked, since the baked arm defers to an upstream skill spindrift cannot edit (issue #3226).",
+	},
+	{
+		fragment: "review-prompt.md",
 		clause:   "VERDICT: APPROVE | BLOCK",
 		reason:   "the verdict grammar scanPassLog parses stays in the template whichever code-review arm renders (ADR 0035).",
 	},
@@ -3137,6 +3142,43 @@ var sharedClauses = []sharedClause{
 	},
 }
 
+// reviewInlineClauses are the review-prompt.md obligations that render on
+// every run and must not regrow in the gated code-review arms: a regrown copy
+// would defeat the move to the always-rendered tier while leaving the
+// presence pin green. One list feeds both sides so they cannot drift apart.
+var reviewInlineClauses = []struct {
+	clauses []string
+	reason  string
+}{
+	{
+		clauses: []string{"**SPEC**", "**CORRECTNESS**", "**SECURITY**", "**STANDARDS & SMELLS**"},
+		reason:  "the four hunt dimensions must render on every run, baked or unbaked: the baked arm defers to a pinned upstream skill spindrift cannot edit (issue #3226).",
+	},
+	{
+		clauses: []string{
+			"before you record a single STANDARDS & SMELLS finding",
+			"grep the tree for both the old and new forms",
+			"read every caller, not just the definition",
+			"name the shared state and walk one interleaving by hand",
+			"trace where it propagates to",
+			"a retry masks the failure by construction",
+		},
+		reason: "the CORRECTNESS/SECURITY-before-STANDARDS & SMELLS ordering and the trace obligations are the same always-inline contract as the hunt dimensions; gating either would make it vanish on the baked runs that defer to the upstream skill (issue #3228).",
+	},
+	{
+		clauses: []string{
+			"constructing that scenario is the depth-forcing exercise, not a label",
+			"A finding that cannot state that one-line failure scenario is Non-blocking by definition",
+			"## Probed (APPROVE only)",
+			"this is the receipt that turns APPROVE into work done, not an assertion taken on faith",
+		},
+		reason: "the Blocking one-line-failure-scenario requirement and the APPROVE probed section are the same always-inline contract as the hunt dimensions; gating either would make it vanish on the baked runs that defer to the upstream skill (issue #3228).",
+	},
+}
+
+// reviewGatedArms are the golden fragment names of the code-review arms.
+var reviewGatedArms = []string{"code-review-baked.md", "code-review-unbaked.md"}
+
 // landPassForbiddenMarkers are the code-out actions the land-pass-order
 // fragment must never carry: the land pass is reachable on a read-only Box,
 // where any of them would be an ungated code-out action. `gh api` is listed
@@ -3187,6 +3229,14 @@ func generatedContracts() []clauseContract {
 			c := s.clauseContract
 			c.fragment = fragment
 			out = append(out, c)
+		}
+	}
+	for _, group := range reviewInlineClauses {
+		for _, clause := range group.clauses {
+			out = append(out, clauseContract{fragment: "review-prompt.md", clause: clause, reason: group.reason})
+			for _, arm := range reviewGatedArms {
+				out = append(out, clauseContract{fragment: arm, clause: clause, absent: true, reason: group.reason})
+			}
 		}
 	}
 	for _, marker := range landPassForbiddenMarkers {
