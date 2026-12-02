@@ -512,8 +512,10 @@ A few invariants worth calling out:
   shape, but each also requires it to still name its own skill, and
   `nix/checks/code-review-fragment-parity.nix` pins the
   `spawning ... as agent type` clause and the exact placeholder spelling
-  (issue #3447). `nix/checks/prompts.nix`'s grep-pin idiom
-  (`commit-unbaked-fragment-two-tier-subject-limit`, issue #3478) is the
+  (issue #3447). The Clause contract table's `commit-unbaked.md` entries
+  (`clauseContracts` in
+  `cmd/launcher/internal/promptassembly/clause_contract_integration_test.go`,
+  issue #3478) are the
   model if that gap, or the prose copies no test reads at all, ever needs
   closing.
 
