@@ -9599,6 +9599,14 @@ reviewer sees ([ADR 0077](adr/0077-tests-carry-a-stated-purpose-and-a-counterwei
 The lane lists in `default.nix` (`imageOnlyCheckNames`, `linuxOnlyCheckNames`,
 `docsCheckModules`) are still hand-kept.
 
+**Testdata budget.** `nix/checks/testdata-budget.nix` commits one number: the
+total bytes of tracked files under any `testdata/` directory. The
+`testdata-budget` check sums them in its build, from a store copy of the
+source tree, so evaluating the checkset never walks the tree. It fails, naming both
+numbers, when the total exceeds the budget. Lowering the budget needs no
+ceremony; raising it is a one-line diff a reviewer asks about
+([ADR 0077](adr/0077-tests-carry-a-stated-purpose-and-a-counterweight.md)).
+
 **System-independent checks.** A literal `runCommand "<name>" { } "touch $out"`
 stamp that provably reads no per-system input cannot differ between systems,
 so `nix/checks/default.nix` exposes it under `checks.x86_64-linux` only. A
