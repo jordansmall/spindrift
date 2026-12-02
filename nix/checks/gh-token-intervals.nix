@@ -45,56 +45,57 @@ let
     assert assertMsg (found == expected)
       "gh-token-refresher/action.yml's sleep_secs=<n> literals drifted from lib/gh-token-intervals.nix: found [${concatStringsSep ", " found}], want [${concatStringsSep ", " expected}] (refreshSeconds/refreshSeconds/failureBackoffSeconds, in file order). If you legitimately added or removed a sleep_secs= site, update the expected list in nix/checks/gh-token-intervals.nix to match the new file order";
     found;
-in
-{
-  # builtins.seq forces assertSleepSecsPinned's own assert, so the expected
-  # [refresh refresh backoff] list is not re-spelled a second time here.
-  gh-token-intervals-pinned-in-action = builtins.seq (assertSleepSecsPinned actionSrc) (
-    pkgs.runCommand "gh-token-intervals-pinned-in-action" { } "touch $out"
-  );
 
-  # Each fixture targets a way this check could pass vacuously: drift in only
+  # Each reject row targets a way this check could pass vacuously: drift in only
   # the second sleep_secs=refreshSeconds site, which an exists-anywhere
   # comparison would miss, and a site whose value stops being a bare literal.
   # Anchors derive from `intervals` so a legitimate registry bump does not make
-  # these fixtures fail for an unrelated reason.
-  gh-token-intervals-pinned-in-action-regression =
-    let
-      resetDriftedSrc =
+  # these rows fail for an unrelated reason.
+  rejects = [
+    {
+      name = "the success-path sleep_secs=${toString intervals.refreshSeconds} reset drifted to ${
+        toString (intervals.refreshSeconds + 1)
+      }";
+      doctoredSrc =
         replaceStrings
           [ "sleep_secs=${toString intervals.refreshSeconds}\n            else" ]
           [ "sleep_secs=${toString (intervals.refreshSeconds + 1)}\n            else" ]
           actionSrc;
-      nonLiteralSrc =
+      anchor = "the success-path reset line";
+    }
+    {
+      name = "the failure-path sleep_secs literal replaced by a shell variable with the old value left in a trailing comment";
+      doctoredSrc =
         replaceStrings
           [ "sleep_secs=${toString intervals.failureBackoffSeconds}" ]
           [ ''sleep_secs="$backoff" # ${toString intervals.failureBackoffSeconds}'' ]
           actionSrc;
-      fixtures = [
-        {
-          name = "the success-path sleep_secs=${toString intervals.refreshSeconds} reset drifted to ${
-            toString (intervals.refreshSeconds + 1)
-          }";
-          doctoredSrc = resetDriftedSrc;
-          anchor = "the success-path reset line";
-        }
-        {
-          name = "the failure-path sleep_secs literal replaced by a shell variable with the old value left in a trailing comment";
-          doctoredSrc = nonLiteralSrc;
-          anchor = "the failure-path backoff line";
-        }
-      ];
-      # Guard the fixtures themselves: if action.yml's surrounding text reflows
-      # so a replaceStrings match stops firing, the doctored source would equal
-      # actionSrc and the tryEval below would pass against undoctored input.
-      check =
-        f:
-        assert assertMsg (f.doctoredSrc != actionSrc)
-          "gh-token-intervals-pinned-in-action-regression: a replaceStrings fixture found no match in action.yml — update its anchor text to match ${f.anchor}";
-        assert assertMsg (!(builtins.tryEval (assertSleepSecsPinned f.doctoredSrc)).success)
-          "gh-token-intervals-pinned-in-action-regression: expected assertSleepSecsPinned to reject a synthetic action.yml with ${f.name}, but it evaluated successfully";
-        true;
-    in
-    assert builtins.all check fixtures;
-    pkgs.runCommand "gh-token-intervals-pinned-in-action-regression" { } "touch $out";
+      anchor = "the failure-path backoff line";
+    }
+  ];
+
+  # Guard the rows themselves, outside tryEval so a failure here cannot read as
+  # a rejection: if action.yml's surrounding text reflows so a replaceStrings
+  # match stops firing, the doctored source would equal actionSrc and the
+  # reject below would pass against undoctored input.
+  rowsDoctored = builtins.all (
+    r:
+    assertMsg (r.doctoredSrc != actionSrc)
+      "gh-token-intervals-pinned-in-action: a replaceStrings reject row found no match in action.yml — update its anchor text to match ${r.anchor}"
+  ) rejects;
+
+  stray = map (r: r.name) (
+    builtins.filter (r: (builtins.tryEval (assertSleepSecsPinned r.doctoredSrc)).success) rejects
+  );
+in
+{
+  gh-token-intervals-pinned-in-action =
+    assert rowsDoctored;
+    assert assertMsg (stray == [ ])
+      "gh-token-intervals-pinned-in-action: expected assertSleepSecsPinned to reject every synthetic action.yml, but it evaluated successfully for: ${concatStringsSep "; " stray}";
+    # seq forces assertSleepSecsPinned's own assert, so the expected
+    # [refresh refresh backoff] list is not re-spelled a second time here.
+    builtins.seq (assertSleepSecsPinned actionSrc) (
+      pkgs.runCommand "gh-token-intervals-pinned-in-action" { } "touch $out"
+    );
 }

@@ -299,7 +299,7 @@
   gh-token-intervals = {
     guards = "The token refresher's hand-written sleep intervals match the shared interval registry.";
     dependsOn = "CI";
-    attrs = 2;
+    attrs = 1;
   };
   go = {
     guards = "The launcher, its Driver adapters, and the SDK pass go test, vet, and fmt.";
