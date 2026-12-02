@@ -17,6 +17,7 @@ if-blocked-outcome-landing-outbox.md
 if-blocked-pr-outbox.md
 if-blocked-push-outbox.md
 if-blocked-triage-outbox.md
+issue-intent-marker-line.md
 issue-read-unreadable.md
 jira/issue-blocked-comment-relay.md
 land-git-stop-read-only.md

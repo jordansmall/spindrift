@@ -1,5 +1,6 @@
 caveman-default-research.md
 check-hygiene-default.md
+comment-marker-line.md
 research-issue-read-unreadable.md
 research-outcome-landing-relayed.md
 research-verdict-relay.md

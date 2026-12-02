@@ -18,6 +18,7 @@ if-blocked-pr-outbox.md
 if-blocked-push-outbox.md
 if-blocked-triage-outbox.md
 issue-blocked-comment-relay.md
+issue-intent-marker-line.md
 issue-read-unreadable.md
 land-git-stop-read-only.md
 land-pass-order-finish-filer.md

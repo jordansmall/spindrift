@@ -2027,6 +2027,25 @@ rec {
     + fieldShapeLines
     + "}\n";
 
+  # A markerChannels row's marker line as a prompt fragment spells it: the
+  # token, then the fieldShape with `<nonce>` as the literal ${RUN_NONCE} the
+  # prompt assembler substitutes and `<base64-payload>` as `payload`. Any other
+  # placeholder throws, so a new field shape fails here instead of rendering a
+  # line the Box cannot emit.
+  renderMarkerLine =
+    row: payload:
+    let
+      placeholders = [
+        "<nonce>"
+        "<base64-payload>"
+      ];
+      residue = builtins.replaceStrings placeholders [ "" "" ] row.fieldShape;
+    in
+    if builtins.match "[^<]*" residue == null then
+      throw "renderMarkerLine: markerChannels row \"${row.id}\" fieldShape \"${row.fieldShape}\" has a placeholder other than <nonce> and <base64-payload> -- teach renderMarkerLine it"
+    else
+      "${row.token} " + builtins.replaceStrings placeholders [ "\${RUN_NONCE}" payload ] row.fieldShape;
+
   # Oxford-joined "a, b, or c" prose rendering of an outcomeStatusSets row's
   # statuses, for box's nudge prompt (issue #2504).
   renderOutcomeStatusProse =

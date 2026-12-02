@@ -422,6 +422,20 @@ let
       legacyFragment = "filer-dedup-search-local.md";
       var = "FILER_DEDUP_SEARCH_LOCAL_STEP";
     }
+    # The marker lines the relays below splice in. `nix run .#regen` writes
+    # these two files from lib/prompt-contract.nix's markerChannels
+    # (nix/regen-artifacts.nix); a fragment ships verbatim, so they carry no
+    # DO-NOT-EDIT header. Keep them above the rows that splice them.
+    {
+      fragment = "comment-marker-line.md";
+      inline = true;
+      var = "COMMENT_MARKER_LINE";
+    }
+    {
+      fragment = "issue-intent-marker-line.md";
+      inline = true;
+      var = "ISSUE_INTENT_MARKER_LINE";
+    }
     {
       gate = "FILER_FILE_RELAY_LOG";
       fragment = "filer-file-relay.md";
