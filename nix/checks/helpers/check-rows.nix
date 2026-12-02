@@ -433,7 +433,7 @@
   promptassembly = {
     guards = "No fragment or variable identifier from the registry is hardcoded in the Go prompt assembler.";
     dependsOn = "Box";
-    attrs = 2;
+    attrs = 1;
   };
   promptassembly-linux = {
     guards = "The Linux-only golden regeneration app exists, so prompt-assembly goldens can always be refreshed.";
