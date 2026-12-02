@@ -1,36 +1,63 @@
 package forge
 
 import (
+	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 )
 
-func TestParseRoute(t *testing.T) {
-	tests := []struct {
-		in      string
-		want    Route
-		wantErr bool
-	}{
-		{in: "", want: nil},
-		{in: "  ", want: nil},
-		{in: "label=orders-api", want: Route{{"label", "orders-api"}}},
-		{in: "label=a, label=b", want: Route{{"label", "a"}, {"label", "b"}}},
-		{in: "team=x,label=y", want: Route{{"team", "x"}, {"label", "y"}}},
-		{in: "label", wantErr: true},
-		{in: "label=", wantErr: true},
-		{in: "=x", wantErr: true},
-		{in: "label=a,", wantErr: true},
+// TestParseRoute_Corpus runs the case file shared with
+// nix/checks/issue-route.nix, so ParseRoute and lib/issue-route.nix's pairs
+// agree on every row. A nil Route and an empty want are the same empty route.
+func TestParseRoute_Corpus(t *testing.T) {
+	data, err := os.ReadFile("testdata/issue-route-cases.json")
+	if err != nil {
+		t.Fatalf("read corpus: %v", err)
 	}
-	for _, tt := range tests {
-		got, err := ParseRoute(tt.in)
-		if (err != nil) != tt.wantErr {
-			t.Errorf("ParseRoute(%q) err = %v, wantErr %v", tt.in, err, tt.wantErr)
-			continue
-		}
-		if !reflect.DeepEqual(got, tt.want) {
-			t.Errorf("ParseRoute(%q) = %v, want %v", tt.in, got, tt.want)
-		}
+	var rows []struct {
+		Name  string `json:"name"`
+		Input string `json:"input"`
+		Want  []struct {
+			Kind  string `json:"kind"`
+			Value string `json:"value"`
+		} `json:"want"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(data, &rows); err != nil {
+		t.Fatalf("decode corpus: %v", err)
+	}
+	if len(rows) == 0 {
+		t.Fatal("corpus is empty")
+	}
+
+	for _, c := range rows {
+		t.Run(c.Name, func(t *testing.T) {
+			got, err := ParseRoute(c.Input)
+			if c.Error != "" {
+				if err == nil {
+					t.Fatalf("ParseRoute(%q) err = nil, want an error containing %q", c.Input, c.Error)
+				}
+				if !strings.Contains(err.Error(), c.Error) {
+					t.Fatalf("ParseRoute(%q) err = %q, want it to contain %q", c.Input, err.Error(), c.Error)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ParseRoute(%q) err = %v, want nil", c.Input, err)
+			}
+			want := Route{}
+			for _, w := range c.Want {
+				want = append(want, RouteSelector{Kind: w.Kind, Value: w.Value})
+			}
+			if len(got) == 0 && len(want) == 0 {
+				return
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("ParseRoute(%q) = %v, want %v", c.Input, got, want)
+			}
+		})
 	}
 }
 

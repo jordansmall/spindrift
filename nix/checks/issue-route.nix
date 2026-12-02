@@ -2,9 +2,12 @@
 # time through the real lib/mkHarness.nix entry point: a route reaches the run
 # input document, a kind the tracker row has not declared fails, a label route
 # evaluates on local, github and forgejo, and a Tracker scope that differs from
-# the repo slug on github/forgejo fails.
+# the repo slug on github/forgejo fails. The string form's parse cases live in
+# cmd/launcher/internal/forge/testdata/issue-route-cases.json, shared with the
+# Go test TestParseRoute_Corpus (see helpers/mk-corpus-parity.nix).
 {
   pkgs,
+  corpusParity,
   nixpkgs,
   system,
   flake-parts,
@@ -219,7 +222,7 @@ in
     )) "an unrouted fully-local run may keep an empty repoSlug";
     pkgs.runCommand "issue-route-requires-repo-slug" { } "touch $out";
 
-  issue-route-rejects-malformed-string =
+  issue-route-parse-cases =
     let
       bad = s: {
         codeForge = "local";
@@ -227,19 +230,26 @@ in
         issueRoute = s;
       };
     in
-    assert assertMsg (!evaluates (bad "label")) "a pair without = must fail";
-    assert assertMsg (!evaluates (bad "label=")) "an empty value must fail";
-    assert assertMsg (!evaluates (bad "=orders-api")) "an empty kind must fail";
-    assert assertMsg (!evaluates (bad "label=a,,label=b")) "an empty pair must fail";
-    assert assertMsg (
-      !evaluates (bad {
-        label = "a,b";
-      })
-    ) "a comma in an attrset value must fail";
-    assert assertMsg (
-      !(builtins.tryEval (issueRoute.render { "a,b" = "c"; })).success
-    ) "a comma in an attrset kind must fail";
-    pkgs.runCommand "issue-route-rejects-malformed-string" { } "touch $out";
+    corpusParity
+      {
+        name = "issue-route-parse-cases";
+        file = ../../cmd/launcher/internal/forge/testdata/issue-route-cases.json;
+        subject = "lib/issue-route.nix's `pairs`";
+        parse = issueRoute.pairs;
+      }
+      (
+        # The corpus calls pairs directly; this proves mkHarness parses through it.
+        assert assertMsg (!evaluates (bad "label")) "a malformed string must fail mkHarness";
+        assert assertMsg (
+          !evaluates (bad {
+            label = "a,b";
+          })
+        ) "a comma in an attrset value must fail";
+        assert assertMsg (
+          !(builtins.tryEval (issueRoute.render { "a,b" = "c"; })).success
+        ) "a comma in an attrset kind must fail";
+        pkgs.runCommand "issue-route-parse-cases" { } "touch $out"
+      );
 
   tracker-scope-must-equal-repo-slug =
     assert assertMsg (scopeOk (
