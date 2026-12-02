@@ -1895,7 +1895,7 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "research-prompt.md",
-		clause:   "Carry the machine marker `<!-- spindrift-research -->` in the comment body",
+		clause:   "Carry the machine marker `${RESEARCH_MARKER}` in the comment body",
 		reason:   contractBlockReason + " The research outcome contract must reach research-prompt.md.",
 	},
 

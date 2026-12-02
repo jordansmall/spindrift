@@ -294,7 +294,7 @@ var perDispatchVars = []string{
 // author must pick a list; only TestSubstitutionVarsAreClassified reads it,
 // and it enforces that every substitution var is in exactly one list.
 var setupVars = []string{
-	"BASE_BRANCH", "IN_PROGRESS_LABEL", "COMPLETE_LABEL",
+	"BASE_BRANCH", "IN_PROGRESS_LABEL", "COMPLETE_LABEL", "RESEARCH_MARKER",
 	"CHORE_NAME", "CHORE_CLASS_LIST", chorePromptVar,
 	"SKILLS_FOUND", "REVIEW_FANOUT_AGENT", forgeDisplayNameVar,
 	"REPO_SLUG",
@@ -379,6 +379,7 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 		"ISSUE_TITLE":       e.IssueTitle,
 		"BRANCH":            e.Branch,
 		"BASE_BRANCH":       e.BaseBranch,
+		"RESEARCH_MARKER":   forge.ResearchMarker,
 		"IN_PROGRESS_LABEL": e.InProgressLabel,
 		"COMPLETE_LABEL":    e.CompleteLabel,
 		"RUN_NONCE":         e.RunNonce,
