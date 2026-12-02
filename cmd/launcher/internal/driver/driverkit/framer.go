@@ -1,5 +1,8 @@
 package driverkit
 
+// nix/regen.nix copies this file whole into sdk/driver/framer_gen.go:
+// keep it self-contained and standard-library only.
+
 import "bytes"
 
 // LineFramer emits each complete line of an arbitrarily-chunked byte stream,

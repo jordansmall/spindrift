@@ -60,15 +60,6 @@ type Strategy struct {
 	NewStreamFilter func(w io.Writer) StreamFilter
 }
 
-// SessionFlag is the CLI flag that pins or resumes a session and its value.
-// Both are absent when the mode renders nothing, and Value is absent for a
-// bare flag. The two reach the CLI as separate argv words: nothing splits a
-// value on whitespace. driver.SessionArgs states which answers core refuses.
-type SessionFlag struct {
-	Flag  string `json:"flag,omitempty"`
-	Value string `json:"value,omitempty"`
-}
-
 // Args returns the argv words the flag contributes: none without a Flag, the
 // Flag alone without a Value, else both.
 func (s SessionFlag) Args() []string {

@@ -22,23 +22,8 @@ import (
 	"spindrift.dev/sdk/event"
 )
 
-// StreamFilter sits between a Driver's stdout and its Pass-log tee. Flush
-// writes out anything the filter still holds, and is safe to call repeatedly.
-type StreamFilter interface {
-	io.Writer
-	Flush() error
-}
-
 // Decoder turns one Pass log line into the canonical events it carries.
 type Decoder func(line string) []event.Event
-
-// SessionFlag is the CLI flag that pins or resumes a session and its value.
-// Value may be empty (a bare flag), and the zero SessionFlag renders nothing.
-// Core refuses an answer the Driver's row does not allow.
-type SessionFlag struct {
-	Flag  string `json:"flag,omitempty"`
-	Value string `json:"value,omitempty"`
-}
 
 // Pattern maps a log substring to the Reason it signals.
 type Pattern struct {

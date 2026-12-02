@@ -1,5 +1,8 @@
 package driverkit
 
+// nix/regen.nix copies this file whole into sdk/driver/decode_json_gen.go:
+// keep it self-contained and standard-library only.
+
 import (
 	"bytes"
 	"encoding/json"
