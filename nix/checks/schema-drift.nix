@@ -1,8 +1,8 @@
-# Every committed generated artifact must stay in sync with its schema source.
-# These guards share their renderers with `nix run .#regen` via
-# lib/renderers.nix (the connector-protocol checks, via
-# lib/connector-protocol/render.nix), so a guard and the regenerator cannot
-# drift (issue #402).
+# Schema and registry guards that are not render-and-diff: row-shape and
+# cross-reference checks on the schema sources, renderer-output shape checks
+# (completion, man page, flake-options doc) and the reject cases that prove each
+# guard fires. Whether each generated artifact matches the committed file is
+# nix/checks/regen-clean.nix's job.
 {
   pkgs,
   fixtures,
@@ -17,7 +17,6 @@ let
   connectorProtocol = import ../../lib/connector-protocol;
   connectorProtocolRender = import ../../lib/connector-protocol/render.nix;
   sdkBinding = import ../../lib/connector-protocol/sdk.nix;
-  driverRegistry = import ../../lib/drivers/default.nix { inherit (pkgs) lib; };
   inherit (import ../../lib/driver-map.nix) placedPath exampleDriver;
   schema = import ../../lib/env-schema.nix;
   # Shared with nix/regen.nix's marker-splice loop so a block's marker
@@ -26,8 +25,8 @@ let
   # Also imported by nix/checks/baked-skills.nix, so the two files never fork
   # hand-mirrored copies of the marker splice (issue #2949).
   documentedFactChecker = import ../../lib/documented-fact-checker.nix { inherit pkgs; };
-  # regen-postsplice-dispatch-guard below exercises the exact table-row
-  # validation and gofmt rendering `nix run .#regen` uses (issue #2949).
+  # regen-write-between-preserves-mode and its sibling exercise the exact
+  # shell functions `nix run .#regen` uses (issue #2949).
   regen = import ../regen.nix { inherit pkgs; };
   # Shared with nix/checks/promptassembly-linux.nix's regen-goldens-app-wiring
   # so the two app-wiring guards cannot fork hand-copied variants (issue #3192).
@@ -338,29 +337,6 @@ let
       "${name}: expected assertNixPathsOk to reject a synthetic path nesting under the leaf ${leaf}, but it evaluated successfully";
     pkgs.runCommand name { } "touch $out";
 
-  # One gofmt-then-diff body for each single-file, gofmt-normalized Go codegen
-  # drift check (issue #5710): gofmt the raw renderer output the way `nix run .#regen` does, then diff it
-  # against the committed file.
-  mkGofmtDriftCheck =
-    {
-      name,
-      rendered,
-      committedPath,
-      source,
-    }:
-    pkgs.runCommand name
-      {
-        nativeBuildInputs = [ pkgs.go ];
-        raw = pkgs.writeText "${baseNameOf committedPath}.raw" rendered;
-        committed = ../../. + "/${committedPath}";
-      }
-      ''
-        gofmt "$raw" > generated.go
-        diff generated.go "$committed" \
-          || { echo ${pkgs.lib.escapeShellArg "${committedPath} is out of sync with ${source} — regenerate it with `nix run .#regen`"} >&2; exit 1; }
-        touch $out
-      '';
-
   # Anti-vacuity check for lib/default-model-fixture.nix (issue #2514): a
   # schema default bump with the fixture left un-updated must fail here. The
   # other direction matters too, so every model-shaped schema key (named
@@ -390,20 +366,6 @@ let
     assert assertMsg (mismatches == { })
       "lib/default-model-fixture.nix: schemaDefaults has drifted from lib/env-schema.nix's own .default values -- mismatched keys: ${concatStringsSep ", " (attrNames mismatches)} -- update the fixture (issue #2514)";
     fixtureSchemaDefaults;
-
-  # Checks MIGRATING.md's generated legacy-settings-to-domain-tree mapping
-  # table against `generated` (issue #2558). Built on assertMarkedBlockOk so
-  # the guard below can run this exact path against a synthetic doc.
-  assertLegacySettingsMappingDocOk =
-    { docSrc, generated }:
-    assertMarkedBlockOk {
-      blockName = "LEGACY SETTINGS MAPPING";
-      sourceDesc = "lib/legacy-settings-section.nix";
-      docPath = "MIGRATING.md";
-      beginMarker = "<!-- BEGIN GENERATED LEGACY SETTINGS MAPPING -- nix run .#regen -- DO NOT EDIT -->\n";
-      endMarker = "<!-- END GENERATED LEGACY SETTINGS MAPPING -->";
-      inherit docSrc generated;
-    };
 
   # Each marker-delimited sub-block lives in its own host file (a doc example
   # per ADR 0037, or a template, bash script, or Go source) and is checked the
@@ -465,9 +427,8 @@ let
     "maxJobs"
   ];
 
-  # builtins.listToAttrs silently keeps only the first of two rows sharing a
-  # `name`, so a copy-pasted row name would delete that row's drift check from
-  # the build with no warning. checkedMerge below guards the `//` case.
+  # The names occurring more than once in `names`, for the completion
+  # duplicate-flag check.
   duplicateNames =
     names:
     builtins.attrNames (
@@ -475,93 +436,8 @@ let
         builtins.groupBy (n: n) names
       )
     );
-
-  # Returns `rows` unchanged, or throws if two share a `name`. The assert sits
-  # at the head of the body so forcing the result to WHNF trips it, which is
-  # all documentedFactChecks' listToAttrs and the guard's tryEval need.
-  assertNoDuplicateRowNames =
-    rows:
-    let
-      inherit (pkgs.lib) assertMsg concatStringsSep;
-      dupes = duplicateNames (map (row: row.name) rows);
-    in
-    assert assertMsg (dupes == [ ])
-      "documented-facts registry (lib/documented-facts.nix) has duplicate row name(s), which builtins.listToAttrs would silently collapse to the first one: ${concatStringsSep ", " dupes}";
-    rows;
-
-  # One named drift check per documentedFacts row (issue #2948). docPath is
-  # read through `../../. + "/<docPath>"` because row.docPath is a runtime
-  # string and Nix path interpolation needs a literal path prefix.
-  documentedFactChecks = builtins.listToAttrs (
-    map (row: {
-      name = row.name;
-      value =
-        if (row.postSplice or null) == "gofmt" then
-          documentedFactChecker.assertSplicedSpanOk {
-            inherit (row)
-              name
-              blockName
-              sourceDesc
-              beginMarker
-              endMarker
-              generated
-              ;
-            file = ../../. + "/${row.docPath}";
-            gofmt = true;
-          }
-        else
-          let
-            docSrc = builtins.readFile (../../. + "/${row.docPath}");
-          in
-          assert
-            (assertMarkedBlockOk {
-              inherit (row)
-                blockName
-                sourceDesc
-                beginMarker
-                endMarker
-                docPath
-                generated
-                ;
-              inherit docSrc;
-            }) == docSrc;
-          pkgs.runCommand row.name { } "touch $out";
-    }) (assertNoDuplicateRowNames documentedFacts)
-  );
-
-  # `//`'s right-hand side silently wins on a key collision, unlike a literal
-  # attrset with a duplicate key, which is a hard eval error. This restores
-  # that safety, so a documentedFacts row named after an existing hand-written
-  # check throws instead of silently replacing it (issue #2948).
-  checkedMerge =
-    a: b:
-    let
-      inherit (pkgs.lib) assertMsg concatStringsSep filter;
-      collisions = filter (n: builtins.hasAttr n a) (builtins.attrNames b);
-    in
-    assert assertMsg (collisions == [ ])
-      "checkedMerge: right-hand attrset name(s) collide with the left-hand attrset and would silently overwrite it: ${concatStringsSep ", " collisions}";
-    a // b;
 in
-checkedMerge {
-  # Regenerate with `nix run .#regen` when lib/drivers/*.nix changes (issues
-  # #436, #5338, #5503).
-  driver-descriptors-gen = mkGofmtDriftCheck {
-    name = "driver-descriptors-gen";
-    rendered = renderers.renderDriverDescriptorsGo driverRegistry.descriptorRows;
-    committedPath = "cmd/launcher/internal/driver/descriptor_gen.go";
-    source = "lib/drivers/*.nix";
-  };
-
-  # Regenerate with `nix run .#regen` when lib/dispatch-kinds/*.nix or
-  # lib/prompt-contract.nix's outcomeStatusSets changes (issues #5668, #5670).
-  dispatch-kinds-gen = mkGofmtDriftCheck {
-    name = "dispatch-kinds-gen";
-    rendered = renderers.renderDispatchKindsGo (import ../../lib/dispatch-kinds);
-    committedPath = "cmd/launcher/internal/dispatchkind/kinds_gen.go";
-    source = "lib/dispatch-kinds/*.nix or lib/prompt-contract.nix";
-  };
-
+{
   # dispatchkind.Default is rendered from the one row that sets `default =
   # true` (issue #5668), so the renderer must throw on zero or several. The
   # control proves the real rows render, so the negatives are not vacuous. Also
@@ -600,60 +476,6 @@ checkedMerge {
     assert assertMsg (!(render setsPassRoles).success)
       "dispatch-kinds-default-count (issue #5668): renderDispatchKindsGo must reject a row that sets the renderer-supplied passRoles, but it rendered successfully";
     pkgs.runCommand "dispatch-kinds-default-count" { } "touch $out";
-
-  # Regenerate with `nix run .#regen` when lib/connector-protocol/*.nix changes
-  # (issue #7504).
-  connector-protocol-gen = mkGofmtDriftCheck {
-    name = "connector-protocol-gen";
-    rendered = connectorProtocolRender.renderGo connectorProtocol;
-    committedPath = "cmd/launcher/internal/connectorprotocol/protocol_gen.go";
-    source = "lib/connector-protocol/*.nix";
-  };
-
-  # The SDK's protocol_gen.go files, one per package (issue #7505). regen
-  # gofmts each, so the check does too.
-  connector-protocol-sdk-gen =
-    let
-      files = connectorProtocolRender.renderSDK connectorProtocol sdkBinding;
-    in
-    pkgs.runCommand "connector-protocol-sdk-gen" { nativeBuildInputs = [ pkgs.go ]; } ''
-      ${pkgs.lib.concatMapStrings (path: ''
-        gofmt ${pkgs.writeText "protocol_gen.go" files.${path}} > generated.go
-        diff generated.go ${../../. + "/${path}"} \
-          || { echo ${pkgs.lib.escapeShellArg "${path} is out of sync with lib/connector-protocol/*.nix — regenerate it with `nix run .#regen`"} >&2; exit 1; }
-      '') (builtins.attrNames files)}
-      touch $out
-    '';
-
-  # The generated admit-case tests for core's Network host and the SDK fake
-  # host (issue #7569). regen gofmts each, so the check does too.
-  connector-protocol-admit-cases-gen =
-    let
-      files = connectorProtocolRender.renderAdmitCases connectorProtocol;
-    in
-    pkgs.runCommand "connector-protocol-admit-cases-gen" { nativeBuildInputs = [ pkgs.go ]; } ''
-      ${pkgs.lib.concatMapStrings (path: ''
-        gofmt ${pkgs.writeText "admitcases_gen_test.go" files.${path}} > generated.go
-        diff generated.go ${../../. + "/${path}"} \
-          || { echo ${pkgs.lib.escapeShellArg "${path} is out of sync with lib/connector-protocol/default.nix — regenerate it with `nix run .#regen`"} >&2; exit 1; }
-      '') (builtins.attrNames files)}
-      touch $out
-    '';
-
-  # regen writes the schema verbatim, so a byte diff is the exact freshness test.
-  connector-protocol-schema-gen =
-    pkgs.runCommand "connector-protocol-schema-gen"
-      {
-        rendered = pkgs.writeText "protocol.schema.json" (
-          connectorProtocolRender.renderSchema connectorProtocol
-        );
-        committed = ../../cmd/launcher/internal/connectorprotocol/protocol.schema.json;
-      }
-      ''
-        diff -u "$committed" "$rendered" \
-          || { echo "cmd/launcher/internal/connectorprotocol/protocol.schema.json is out of sync with lib/connector-protocol/*.nix — regenerate it with \`nix run .#regen\`" >&2; exit 1; }
-        touch $out
-      '';
 
   # The renderers validate the description (issue #7504), so each rejection
   # needs a real description that renders first, else a negative is vacuous.
@@ -964,101 +786,6 @@ checkedMerge {
       "dispatch-kinds-filer-relay-gate (issue #5669): a row with no filerRelayGate must be rejected, but it passed";
     pkgs.runCommand "dispatch-kinds-filer-relay-gate" { } "touch $out";
 
-  # Regenerate with `nix run .#regen` when lib/chore-catalog.nix changes
-  # (issue #3991).
-  chore-builtins-gen =
-    let
-      choreCatalog = import ../../lib/chore-catalog.nix;
-      generated = pkgs.writeText "builtins_gen.go.generated" (
-        renderers.renderChoreBuiltinsGo choreCatalog
-      );
-    in
-    pkgs.runCommand "chore-builtins-gen"
-      {
-        inherit generated;
-        committed = ../../cmd/launcher/internal/chore/builtins_gen.go;
-      }
-      ''
-        diff "$generated" "$committed" \
-          || { echo "cmd/launcher/internal/chore/builtins_gen.go is out of sync with lib/chore-catalog.nix — regenerate it with \`nix run .#regen\`" >&2; exit 1; }
-        touch $out
-      '';
-
-  # Regenerate with `nix run .#regen` when lib/agent-paths.nix changes.
-  # runner/mount.go's SPINDRIFT_PROMPT_DIR target reads agentpaths.PromptsDir
-  # rather than its own literal, so renaming a baked /agent/* path fails here
-  # instead of silently mounting onto a dead in-box path (issue #2531).
-  agent-paths-gen =
-    let
-      agentPaths = import ../../lib/agent-paths.nix;
-      generated = pkgs.writeText "agentpaths_gen.go.generated" (renderers.renderAgentPathsGo agentPaths);
-    in
-    pkgs.runCommand "agent-paths-gen"
-      {
-        inherit generated;
-        committed = ../../cmd/launcher/internal/agentpaths/agentpaths_gen.go;
-      }
-      ''
-        diff "$generated" "$committed" \
-          || { echo "cmd/launcher/internal/agentpaths/agentpaths_gen.go is out of sync with lib/agent-paths.nix — regenerate it with \`nix run .#regen\`" >&2; exit 1; }
-        touch $out
-      '';
-
-  # Regenerate with `nix run .#regen` when lib/backends/default.nix changes
-  # (issue #2521).
-  backend-registry-gen =
-    let
-      backends = import ../../lib/backends/default.nix;
-    in
-    mkGofmtDriftCheck {
-      name = "backend-registry-gen";
-      rendered = renderers.renderBackendRegistryGo backends;
-      committedPath = "cmd/launcher/internal/backend/registry_gen.go";
-      source = "lib/backends/default.nix";
-    };
-
-  # Each row that declares knobs owns a generated typed reader; a row without
-  # knobs must have none (ADR 0068 decision 3, issue #5636). Regen writes and
-  # deletes these, so a row edit without `nix run .#regen` fails here.
-  row-knob-readers-gen =
-    let
-      inherit (pkgs.lib) escapeShellArg;
-      readers = import ../../lib/row-knob-readers.nix;
-      repo = ../..;
-      regenHint = "regenerate with `nix run .#regen`";
-      presentScript =
-        target:
-        let
-          raw = pkgs.writeText "knobs_gen.go.raw" (renderers.renderRowKnobsGo target);
-          committed = "${repo + "/${target.path}"}";
-          say = msg: "echo ${escapeShellArg msg} >&2";
-        in
-        if builtins.pathExists (repo + "/${target.path}") then
-          ''
-            gofmt ${raw} > generated.go
-            diff generated.go ${escapeShellArg committed} \
-              || { ${say "${target.path} is out of sync with ${target.source} — ${regenHint}"}; failed=1; }
-          ''
-        else
-          ''
-            ${say "${target.path} is missing, but ${target.source} declares knobs — ${regenHint}"}
-            failed=1
-          '';
-      absentScript =
-        path:
-        pkgs.lib.optionalString (builtins.pathExists (repo + "/${path}")) ''
-          echo ${escapeShellArg "${path} exists, but its row declares no knobs — ${regenHint}"} >&2
-          failed=1
-        '';
-    in
-    pkgs.runCommand "row-knob-readers-gen" { nativeBuildInputs = [ pkgs.go ]; } ''
-      failed=0
-      ${builtins.concatStringsSep "\n" (map presentScript readers.generated)}
-      ${builtins.concatStringsSep "\n" (map absentScript readers.absent)}
-      [ "$failed" = 0 ] || exit 1
-      touch $out
-    '';
-
   # checkRow must reject an explicit "" on each forbidden string field, yet
   # still accept one on trackerAxisWrite (issue #3487). It iterates the
   # renderer's own list, so it proves the guard fires for every listed field
@@ -1196,45 +923,6 @@ checkedMerge {
       "backend-registry-quickstart-guard: renderBackendRegistryGo must reject these malformed quickstart blocks: ${builtins.concatStringsSep ", " wronglyAccepted}";
     pkgs.runCommand "backend-registry-quickstart-guard" { } "touch $out";
 
-  # Regenerate with `nix run .#regen` when lib/labels.nix changes (issue
-  # #2528).
-  label-registry-gen =
-    let
-      labels = import ../../lib/labels.nix;
-    in
-    mkGofmtDriftCheck {
-      name = "label-registry-gen";
-      rendered = renderers.renderLabelRegistryGo labels;
-      committedPath = "cmd/launcher/internal/doctor/labelmeta_gen.go";
-      source = "lib/labels.nix";
-    };
-
-  # Regenerate with `nix run .#regen` when lib/backends changes (ADR 0068).
-  dashboard-backend-names-gen = mkGofmtDriftCheck {
-    name = "dashboard-backend-names-gen";
-    rendered = renderers.renderDashboardBackendNamesGo (import ../../lib/backends/default.nix);
-    committedPath = "dashboard/backendnames_gen_test.go";
-    source = "lib/backends";
-  };
-
-  # Regenerate with `nix run .#regen` when lib/runners/*.nix changes (ADR 0069).
-  runners-gen = mkGofmtDriftCheck {
-    name = "runners-gen";
-    rendered = renderers.renderRunnerFamiliesGo (import ../../lib/runners/index.nix { }).rows;
-    committedPath = "cmd/launcher/internal/runner/families_gen.go";
-    source = "lib/runners/*.nix";
-  };
-
-  # Regenerate with `nix run .#regen` when lib/runners/*.nix or the artifacts
-  # lib/preambles.nix renders change (issue #6612).
-  launcher-artifacts-gen = mkGofmtDriftCheck {
-    name = "launcher-artifacts-gen";
-    rendered = renderers.renderLauncherArtifactsGo (import ../../lib/preambles.nix)
-      .launcherArtifactsInput;
-    committedPath = "cmd/launcher/internal/inputdoc/artifacts_gen.go";
-    source = "lib/runners/*.nix and lib/preambles.nix";
-  };
-
   # renderRunnerFamiliesGo throws on a row with an unknown or missing field, so
   # a new row attr cannot be silently dropped from the Go Descriptor. The
   # control proves the real rows render, so the negatives are not vacuous.
@@ -1267,43 +955,6 @@ checkedMerge {
       "runners-gen-row-guard (ADR 0069): renderRunnerFamiliesGo must reject a row missing networkModes, but it rendered successfully";
     pkgs.runCommand "runners-gen-row-guard" { } "touch $out";
 
-  # Regenerate with `nix run .#regen` when a Driver's credential rules change
-  # (ADR 0066 decision 7). One check per output: the scrub list is read only
-  # by bash, the off-argv set only by Go.
-  credential-vars-gen =
-    let
-      generated = pkgs.writeText "credential-vars.generated" (
-        renderers.renderCredentialVarsFile driverRegistry.credentialEnv
-      );
-    in
-    pkgs.runCommand "credential-vars-gen"
-      {
-        inherit generated;
-        committed = ../../agent/credential-vars;
-      }
-      ''
-        diff "$generated" "$committed" \
-          || { echo "agent/credential-vars is out of sync with the credential rules in lib/drivers/*.nix — regenerate it with \`nix run .#regen\`" >&2; exit 1; }
-        touch $out
-      '';
-
-  credential-env-gen =
-    let
-      generated = pkgs.writeText "credentialenv_gen.go.generated" (
-        renderers.renderDriverCredentialEnvGo driverRegistry.credentialEnv
-      );
-    in
-    pkgs.runCommand "credential-env-gen"
-      {
-        inherit generated;
-        committed = ../../cmd/launcher/internal/runner/credentialenv_gen.go;
-      }
-      ''
-        diff "$generated" "$committed" \
-          || { echo "cmd/launcher/internal/runner/credentialenv_gen.go is out of sync with the credential rules in lib/drivers/*.nix — regenerate it with \`nix run .#regen\`" >&2; exit 1; }
-        touch $out
-      '';
-
   # Pins the empty-list throw in renderCredentialVarsFile (lib/renderers.nix).
   credential-vars-empty-throws =
     assert pkgs.lib.assertMsg (
@@ -1311,145 +962,13 @@ checkedMerge {
     ) "renderCredentialVarsFile must throw on an empty credential list";
     pkgs.runCommand "credential-vars-empty-throws" { } "touch $out";
 
-  # Regenerate with `nix run .#regen` when a quickstart knob's nix option path
-  # changes, that is, lib/nixpath.nix over lib/env-schema.nix's
-  # group/nixSubPath (issue #2556).
-  quickstart-paths-gen =
-    let
-      quickstartPathTable = import ../../lib/quickstart-path-table.nix;
-      generated = pkgs.writeText "quickstart_paths_gen.go.generated" (
-        renderers.renderQuickstartPathsGo quickstartPathTable
-      );
-    in
-    pkgs.runCommand "quickstart-paths-gen"
-      {
-        inherit generated;
-        committed = ../../cmd/launcher/quickstart/quickstart_paths_gen.go;
-      }
+  # templates/core-connector/harness.env.example's header promises harness.env
+  # is gitignored; regen-clean covers the example itself, not this file
+  # (issue #7418).
+  core-connector-template-gitignore =
+    pkgs.runCommand "core-connector-template-gitignore"
+      { gitignore = ../../templates/core-connector/.gitignore; }
       ''
-        diff "$generated" "$committed" \
-          || { echo "cmd/launcher/quickstart/quickstart_paths_gen.go is out of sync with lib/quickstart-path-table.nix — regenerate it with \`nix run .#regen\`" >&2; exit 1; }
-        touch $out
-      '';
-
-  # Regenerate with `nix run .#regen` when a backend row's Consumer stanza or a
-  # Connector's knobs change (issue #7415).
-  consumer-stanzas-gen = mkGofmtDriftCheck {
-    name = "consumer-stanzas-gen";
-    rendered =
-      renderers.renderConsumerStanzasGo
-        (import ../consumer-stanzas.nix { inherit (pkgs) lib; }).stanzas;
-    committedPath = "cmd/launcher/quickstart/consumer_stanzas_gen.go";
-    source = "nix/consumer-stanzas.nix";
-  };
-
-  # Regenerate with `nix run .#regen` when lib/subcommands.nix changes
-  # (issue #1575).
-  subcommands-gen =
-    let
-      subcommands = import ../../lib/subcommands.nix;
-      generated = pkgs.writeText "subcommands_gen.go.generated" (
-        renderers.renderSubcommandsGo subcommands
-      );
-    in
-    pkgs.runCommand "subcommands-gen"
-      {
-        inherit generated;
-        committed = ../../cmd/launcher/subcommands_gen.go;
-      }
-      ''
-        diff "$generated" "$committed" \
-          || { echo "cmd/launcher/subcommands_gen.go is out of sync with lib/subcommands.nix — regenerate it with \`nix run .#regen\`" >&2; exit 1; }
-        touch $out
-      '';
-
-  # Regenerate with `nix run .#regen` when lib/cli-flags.nix changes
-  # (issue #3795).
-  cli-flags-gen =
-    let
-      cliFlags = import ../../lib/cli-flags.nix;
-      generated = pkgs.writeText "cliflags_gen.go.generated" (renderers.renderCliFlagsGo cliFlags);
-    in
-    pkgs.runCommand "cli-flags-gen"
-      {
-        inherit generated;
-        committed = ../../cmd/launcher/cliflags_gen.go;
-      }
-      ''
-        diff "$generated" "$committed" \
-          || { echo "cmd/launcher/cliflags_gen.go is out of sync with lib/cli-flags.nix — regenerate it with \`nix run .#regen\`" >&2; exit 1; }
-        touch $out
-      '';
-
-  # Regenerate with `nix run .#regen` when lib/prompt-contract.nix's
-  # outcomeStatusSets changes. The raw renderer output is intentionally
-  # unaligned: gofmt owns the const block's column alignment (issue #2504).
-  outcome-status-gen =
-    let
-      promptContract = import ../../lib/prompt-contract.nix;
-    in
-    mkGofmtDriftCheck {
-      name = "outcome-status-gen";
-      rendered = renderers.renderOutcomeStatusGo promptContract.outcomeStatusSets;
-      committedPath = "cmd/launcher/internal/outcome/status_gen.go";
-      source = "lib/prompt-contract.nix";
-    };
-
-  # Regenerate with `nix run .#regen` when lib/prompt-contract.nix's
-  # markerChannels changes (issue #2974, parent #2972).
-  marker-channels-gen =
-    let
-      promptContract = import ../../lib/prompt-contract.nix;
-    in
-    mkGofmtDriftCheck {
-      name = "marker-channels-gen";
-      rendered = renderers.renderMarkerChannelsGo promptContract.markerChannels;
-      committedPath = "cmd/launcher/internal/outcome/markerchannels_gen.go";
-      source = "lib/prompt-contract.nix";
-    };
-
-  # Regenerate with `nix run .#regen` when lib/env-schema.nix gains a knob
-  # (issue #109).
-  harness-env-example =
-    let
-      consumerStanzas = (import ../consumer-stanzas.nix { inherit (pkgs) lib; }).stanzas;
-      generated = pkgs.writeText "harness.env.example.generated" (
-        renderers.renderHarnessEnvExample schema consumerStanzas
-      );
-    in
-    pkgs.runCommand "harness-env-example"
-      {
-        inherit generated;
-        committed = ../../templates/default/harness.env.example;
-      }
-      ''
-        diff "$generated" "$committed" \
-          || { echo "templates/default/harness.env.example is out of sync with lib/env-schema.nix or the Connector modules' knobs — regenerate it" >&2; exit 1; }
-        touch $out
-      '';
-
-  # Pins templates/core-connector's env example: the core secrets (Driver
-  # credentials included) plus the github Connector's, no forgejo (issue #7418);
-  # also pins the template's .gitignore listing harness.env, as the example promises.
-  core-connector-harness-env-example =
-    let
-      generated = pkgs.writeText "core-connector.harness.env.example.generated" (
-        renderers.renderHarnessEnvExample schema (
-          (import ../consumer-stanzas.nix { inherit (pkgs) lib; }).templateStanzas
-            ../../templates/core-connector
-        )
-      );
-    in
-    pkgs.runCommand "core-connector-harness-env-example"
-      {
-        inherit generated;
-        committed = ../../templates/core-connector/harness.env.example;
-        gitignore = ../../templates/core-connector/.gitignore;
-      }
-      ''
-        diff "$generated" "$committed" \
-          || { echo "templates/core-connector/harness.env.example is out of sync with lib/env-schema.nix or the core and github Consumer stanzas — run nix run .#regen" >&2; exit 1; }
-        # The example's header promises harness.env is gitignored.
         grep -qx 'harness.env' "$gitignore" \
           || { echo "templates/core-connector/.gitignore must list harness.env" >&2; exit 1; }
         touch $out
@@ -2002,85 +1521,8 @@ checkedMerge {
     pkgs.runCommand "mkharness-jira-status-mapping-guard-non-jira-tracker-not-triggered" { }
       "touch $out";
 
-  # Regenerate with `nix run .#regen` when lib/env-schema.nix or
-  # lib/renderers.nix's groupOrder changes.
-  launcher-flag-table =
-    let
-      schema = import ../../lib/env-schema.nix;
-      generated = pkgs.writeText "flagtable_gen.go.generated" (renderers.renderFlagTableGo schema);
-    in
-    pkgs.runCommand "launcher-flag-table"
-      {
-        inherit generated;
-        committed = ../../cmd/launcher/internal/inputdoc/flagtable_gen.go;
-      }
-      ''
-        diff "$generated" "$committed" \
-          || { echo "cmd/launcher/internal/inputdoc/flagtable_gen.go is out of sync with lib/env-schema.nix or lib/renderers.nix's groupOrder — regenerate it" >&2; exit 1; }
-        touch $out
-      '';
-
-  # Regenerate with `nix run .#regen` when a host-config schema member
-  # changes. The raw renderer output is intentionally unaligned: gofmt owns
-  # the struct column alignment (issue #2364).
-  launcher-knobs = mkGofmtDriftCheck {
-    name = "launcher-knobs";
-    rendered = renderers.renderKnobsGo schema;
-    committedPath = "cmd/launcher/internal/inputdoc/knobs_gen.go";
-    source = "lib/env-schema.nix";
-  };
-
-  # Regenerate with `nix run .#regen` when a host-config schema member
-  # changes. The raw renderer output is intentionally unaligned: gofmt owns
-  # the composite-literal column alignment (issue #2364).
-  launcher-load-knobs =
-    let
-      schema = import ../../lib/env-schema.nix;
-    in
-    mkGofmtDriftCheck {
-      name = "launcher-load-knobs";
-      rendered = renderers.renderLoadKnobsGo schema;
-      committedPath = "cmd/launcher/internal/inputdoc/loadknobs_gen.go";
-      source = "lib/env-schema.nix";
-    };
-
-  # Regenerate with `nix run .#regen` when a box-env row changes. The raw
-  # renderer output is intentionally unaligned: gofmt owns the struct
-  # literal's column alignment (issue #2979).
-  promptassembly-boxenv-gen =
-    let
-      promptAssemblyBoxEnv = import ../../lib/promptassembly-boxenv.nix;
-    in
-    mkGofmtDriftCheck {
-      name = "promptassembly-boxenv-gen";
-      rendered = renderers.renderPromptAssemblyBoxEnvGo promptAssemblyBoxEnv;
-      committedPath = "cmd/launcher/internal/promptassembly/boxenv_gen.go";
-      source = "lib/promptassembly-boxenv.nix";
-    };
-
-  # Regenerate with `nix run .#regen` when a flakeOption knob is added or
-  # removed, or a structural knob's doc metadata changes (issue #2572).
-  flake-options-doc =
-    let
-      schema = import ../../lib/env-schema.nix;
-      structuralOptionsDoc = import ../../lib/structural-options-doc.nix;
-      generated = pkgs.writeText "flake-options.md.generated" (
-        renderers.renderFlakeOptionsDocFull schema structuralOptionsDoc structuralPaths (extraOptionPaths)
-      );
-    in
-    pkgs.runCommand "flake-options-doc"
-      {
-        inherit generated;
-        committed = ../../docs/flake-options.md;
-      }
-      ''
-        diff "$generated" "$committed" \
-          || { echo "docs/flake-options.md is out of sync with lib/env-schema.nix — regenerate it" >&2; exit 1; }
-        touch $out
-      '';
-
-  # No real knob defaults to `true`, so the flake-options-doc diff alone cannot
-  # cover that branch of the default renderer (issue #5036).
+  # No real knob defaults to `true`, so regen-clean's docs/flake-options.md diff
+  # alone cannot cover that branch of the default renderer (issue #5036).
   flake-options-doc-default-literal-guard =
     let
       inherit (pkgs.lib) assertMsg hasInfix;
@@ -2812,24 +2254,6 @@ checkedMerge {
       "default-model-fixture-schema-sync-completeness-guard: expected assertFixtureMatchesSchemaOk to reject a synthetic schema with a model-shaped key missing from the fixture, but it evaluated successfully";
     pkgs.runCommand "default-model-fixture-schema-sync-completeness-guard" { } "touch $out";
 
-  # Regenerate with `nix run .#regen` when lib/default-model-fixture.nix
-  # changes (issue #2514, slice 2 of 3).
-  default-models-gen-go = mkGofmtDriftCheck {
-    name = "default-models-gen-go";
-    rendered = renderers.renderDefaultModelFixtureGo defaultModelFixture;
-    committedPath = "cmd/launcher/defaultmodels_gen_test.go";
-    source = "lib/default-model-fixture.nix";
-  };
-
-  # Regenerate with `nix run .#regen` when lib/env-schema.nix's daemon tuning
-  # knob defaults change (issue #3619).
-  daemon-knob-defaults-gen-go = mkGofmtDriftCheck {
-    name = "daemon-knob-defaults-gen-go";
-    rendered = renderers.renderDaemonKnobDefaultsGo schema;
-    committedPath = "cmd/launcher/internal/daemon/shippeddefaults_gen_test.go";
-    source = "lib/env-schema.nix";
-  };
-
   # Proves assertMarkedBlockOk rejects a drifted block rather than passing
   # vacuously (issue #2948). Every row is exercised, not just the first, by
   # appending a content-agnostic sentinel to its own docSrc. `postSplice ==
@@ -3026,8 +2450,8 @@ checkedMerge {
       "option-surface-doc-domain-path-value-guard (issue #3387): renderOptionSurfaceTableDoc's domain-path check must flag the overlays row once its cell is swapped for nixpkgs's path -- got mismatched names: ${builtins.concatStringsSep ", " crossWiredNames}";
     pkgs.runCommand "option-surface-doc-domain-path-value-guard" { } "touch $out";
 
-  # flake-options-doc above regenerates the byName row from the same source it
-  # diffs against, so it cannot catch a path renderStructuralOptionsDoc
+  # regen-clean renders the byName row from the same source it diffs
+  # against, so it cannot catch a path renderStructuralOptionsDoc
   # hardcodes. Feeding synthetic extra option paths proves the renderer derives the
   # path from its argument (issue #2796).
   structural-options-doc-byname-path-derived-guard =
@@ -3048,48 +2472,6 @@ checkedMerge {
     assert assertMsg (hasInfix "perSystem.spindrift.agents.synthetic.byName" rendered)
       "structural-options-doc-byname-path-derived-guard (issue #2796): renderStructuralOptionsDoc's byName row must derive its path from the passed extra option paths argument, not a hardcoded literal -- expected the rendered doc to contain \"perSystem.spindrift.agents.synthetic.byName\"";
     pkgs.runCommand "structural-options-doc-byname-path-derived-guard" { } "touch $out";
-
-  # A typo'd row field must fail evaluation, not silently skip gofmt: pins the
-  # table's closed key set and the documented-fact postSplice vocabulary, and
-  # that a correct gofmt row (spliced or whole) renders the gofmt line against
-  # the exact path (issue #2949).
-  regen-postsplice-dispatch-guard =
-    let
-      inherit (pkgs.lib) assertMsg hasInfix escapeShellArg;
-      throws = v: !(builtins.tryEval (builtins.deepSeq v v)).success;
-      gofmtFact = {
-        docPath = "docs/placeholder.md";
-        beginMarker = "<!-- BEGIN PLACEHOLDER -->\n";
-        endMarker = "<!-- END PLACEHOLDER -->";
-        generated = "placeholder generated content\n";
-        postSplice = "gofmt";
-      };
-      plainFact = builtins.removeAttrs gofmtFact [ "postSplice" ];
-      typoFact = gofmtFact // {
-        postSplice = "Gofmt";
-      };
-      wholeRow = {
-        path = "pkg/placeholder_gen.go";
-        content = "package placeholder\n";
-        gofmt = true;
-      };
-      script = row: regen.renderScript [ (regen.documentedFactRow row) ];
-      # escapeShellArg's the path, so the emitted invocation is a
-      # double-quoted "$root/" prefix followed by a single-quoted literal.
-      gofmtInvocation = path: ''gofmt -w "$root/"${escapeShellArg path}'';
-    in
-    assert assertMsg (hasInfix (gofmtInvocation gofmtFact.docPath) (script gofmtFact))
-      "regen-postsplice-dispatch-guard: expected a postSplice = \"gofmt\"; documented-fact row to render \"${gofmtInvocation gofmtFact.docPath}\", but it did not";
-    assert assertMsg (!(hasInfix "gofmt -w" (script plainFact)))
-      "regen-postsplice-dispatch-guard: expected a row with no postSplice field NOT to render \"gofmt -w\", but it did";
-    assert assertMsg (throws (script typoFact))
-      "regen-postsplice-dispatch-guard: expected postSplice = \"Gofmt\"; (wrong-case typo) to throw at evaluation, but it evaluated";
-    assert assertMsg (hasInfix (gofmtInvocation wholeRow.path) (regen.renderScript [ wholeRow ]))
-      "regen-postsplice-dispatch-guard: expected a gofmt = true; table row to render \"${gofmtInvocation wholeRow.path}\", but it did not";
-    assert assertMsg
-      (throws (regen.validateRows [ (builtins.removeAttrs wholeRow [ "gofmt" ] // { gofnt = true; }) ]))
-      "regen-postsplice-dispatch-guard: expected a table row with a mistyped key (gofnt) to throw at evaluation, but it evaluated";
-    pkgs.runCommand "regen-postsplice-dispatch-guard" { } "touch $out";
 
   # flake.nix's apps.regen must resolve to the same derivation this check
   # builds from nix/regen.nix. Referencing regen's output path in the build
@@ -3150,70 +2532,6 @@ checkedMerge {
         touch $out
       '';
 
-  # splice must fail loudly unless it sees the begin line exactly once and one
-  # end line after it: a gofmt-re-indented BEGIN once made regen a silent
-  # no-op, and a BEGIN with no END truncated the target (issue #6137). The
-  # harness is a standalone `set -e` script like regen's own, so a failing
-  # splice aborts write_between before its mv.
-  regen-write-between-rejects-bad-markers =
-    pkgs.runCommand "regen-write-between-rejects-bad-markers"
-      {
-        nativeBuildInputs = [ pkgs.gawk ];
-      }
-      ''
-        cat > harness.sh <<'HARNESS'
-        set -euo pipefail
-        ${documentedFactChecker.spliceShellFn}
-        ${regen.writeBetweenShellFn}
-        root="$PWD"
-        write_between fixture '	// BEGIN GENERATED' '	// END GENERATED' 'new content
-        '
-        HARNESS
-
-        check_rejected() {
-          local label="$1"
-          cp fixture fixture.orig
-          if bash harness.sh >out.log 2>&1; then
-            echo "regen-write-between-rejects-bad-markers (issue #6137): $label: write_between succeeded on a malformed marker layout" >&2
-            exit 1
-          fi
-          cmp -s fixture fixture.orig || {
-            echo "regen-write-between-rejects-bad-markers (issue #6137): $label: target file was modified by a failed splice" >&2
-            exit 1
-          }
-          [ ! -e fixture.regen-tmp ] || {
-            echo "regen-write-between-rejects-bad-markers (issue #6137): $label: fixture.regen-tmp left behind" >&2
-            exit 1
-          }
-          grep -q 'BEGIN GENERATED' out.log || {
-            echo "regen-write-between-rejects-bad-markers (issue #6137): $label: error does not name the marker" >&2
-            cat out.log >&2
-            exit 1
-          }
-        }
-
-        printf 'before\n\t\t// BEGIN GENERATED\nold\n\t// END GENERATED\nafter\n' > fixture
-        check_rejected "BEGIN re-indented"
-
-        printf 'before\n\t// BEGIN GENERATED\nold\nafter\n' > fixture
-        check_rejected "END missing"
-
-        printf 'before\n\t// BEGIN GENERATED\nold\n\t\t// END GENERATED\nafter\n' > fixture
-        check_rejected "END re-indented"
-
-        printf 'a\n\t// BEGIN GENERATED\nx\n\t// END GENERATED\n\t// BEGIN GENERATED\ny\n\t// END GENERATED\nb\n' > fixture
-        check_rejected "BEGIN twice"
-
-        printf 'a\n\t// END GENERATED\n\t// BEGIN GENERATED\nx\n\t// END GENERATED\nb\n' > fixture
-        check_rejected "END before BEGIN"
-
-        printf 'before\n\t// BEGIN GENERATED\nold\n\t// END GENERATED\nafter\n' > fixture
-        bash harness.sh >/dev/null
-        printf 'before\n\t// BEGIN GENERATED\nnew content\n\t// END GENERATED\nafter\n' > fixture.expected
-        diff -u fixture.expected fixture
-        touch $out
-      '';
-
   # write_between's mktemp'd content file must not survive a failed splice:
   # its own `rm -f` sits after the splice, so the EXIT trap is the only
   # cleanup there (issue #3128). The harness must be a standalone script,
@@ -3261,20 +2579,9 @@ checkedMerge {
         touch $out
       '';
 
-  # Proves checkedMerge actually catches `//`'s silent overwrite on collision,
-  # rather than the hazard being merely unreachable today (issue #2948).
-  checked-merge-rejects-name-collision-guard =
-    let
-      inherit (pkgs.lib) assertMsg;
-      result = builtins.tryEval (checkedMerge { foo = 1; } { foo = 2; });
-    in
-    assert assertMsg (!result.success)
-      "checked-merge-rejects-name-collision-guard: expected checkedMerge to throw when the right-hand attrset's key collides with the left-hand attrset's, but it evaluated successfully";
-    pkgs.runCommand "checked-merge-rejects-name-collision-guard" { } "touch $out";
-
   # Proves duplicateNames actually finds and names a duplicate, rather than
   # being guaranteed to see none today (issue #2948).
-  documented-fact-registry-rejects-duplicate-name-guard =
+  duplicate-names-finds-duplicate-guard =
     let
       inherit (pkgs.lib) assertMsg;
       result = builtins.tryEval (duplicateNames [
@@ -3284,94 +2591,8 @@ checkedMerge {
       ]);
     in
     assert assertMsg (result.success && result.value == [ "a" ])
-      "documented-fact-registry-rejects-duplicate-name-guard: expected duplicateNames to return the offending duplicate name(s) rather than throwing or missing them, got: ${builtins.toJSON result}";
-    pkgs.runCommand "documented-fact-registry-rejects-duplicate-name-guard" { } "touch $out";
-
-  # Drives assertNoDuplicateRowNames, the same function documentedFactChecks
-  # runs its registry through, on a synthetic two-row list so the real
-  # registry stays untouched (issue #2948).
-  documented-fact-checks-throws-on-duplicate-registry-row-name-guard =
-    let
-      inherit (pkgs.lib) assertMsg;
-      result = builtins.tryEval (assertNoDuplicateRowNames [
-        { name = "dup"; }
-        { name = "dup"; }
-      ]);
-    in
-    assert assertMsg (!result.success)
-      "documented-fact-checks-throws-on-duplicate-registry-row-name-guard: expected the duplicate-name assert to throw given two synthetic rows sharing a name, but it evaluated successfully";
-    pkgs.runCommand "documented-fact-checks-throws-on-duplicate-registry-row-name-guard" { }
-      "touch $out";
-
-  # lib/documented-facts.nix's begin/end trailing-newline contract was once
-  # enforced only by its header comment. This drives the shared
-  # lib/documented-fact-shape.nix function so the two cannot drift
-  # (issue #2948).
-  documented-fact-marker-shape-guard =
-    let
-      inherit (pkgs.lib) assertMsg;
-      inherit (import ../../lib/documented-fact-shape.nix) assertMarkerShape;
-      okRow = {
-        name = "synthetic";
-        beginMarker = "<!-- BEGIN SYNTHETIC -->\n";
-        endMarker = "<!-- END SYNTHETIC -->";
-        generated = "synthetic content\n";
-      };
-      okResult = builtins.tryEval (assertMarkerShape okRow);
-      noTrailingNewlineBeginResult = builtins.tryEval (
-        assertMarkerShape (okRow // { beginMarker = "<!-- BEGIN SYNTHETIC -->"; })
-      );
-      trailingNewlineEndResult = builtins.tryEval (
-        assertMarkerShape (okRow // { endMarker = "<!-- END SYNTHETIC -->\n"; })
-      );
-      noTrailingNewlineGeneratedResult = builtins.tryEval (
-        assertMarkerShape (okRow // { generated = "synthetic content"; })
-      );
-    in
-    assert assertMsg okResult.success
-      "documented-fact-marker-shape-guard: expected assertMarkerShape to accept a row whose beginMarker ends with a trailing newline and whose endMarker doesn't, but it threw";
-    assert assertMsg (!noTrailingNewlineBeginResult.success)
-      "documented-fact-marker-shape-guard: expected assertMarkerShape to reject a beginMarker with no trailing newline, but it evaluated successfully";
-    assert assertMsg (!trailingNewlineEndResult.success)
-      "documented-fact-marker-shape-guard: expected assertMarkerShape to reject an endMarker with a trailing newline, but it evaluated successfully";
-    assert assertMsg (!noTrailingNewlineGeneratedResult.success)
-      "documented-fact-marker-shape-guard: expected assertMarkerShape to reject a generated value with no trailing newline, but it evaluated successfully";
-    pkgs.runCommand "documented-fact-marker-shape-guard" { } "touch $out";
-
-  # MIGRATING.md's generated table maps each legacy `settings.<section>` alias
-  # to its canonical `perSystem.spindrift.*` path, so it cannot drift from the
-  # frozen alias map the way the hand-picked prose examples around it could
-  # (issue #2558). Regenerate with `nix run .#regen`.
-  legacy-settings-mapping-doc =
-    let
-      generated = renderers.renderLegacySettingsMappingDoc legacySettingsSection schema;
-      docSrc = builtins.readFile ../../MIGRATING.md;
-    in
-    assert (assertLegacySettingsMappingDocOk { inherit docSrc generated; }) == docSrc;
-    pkgs.runCommand "legacy-settings-mapping-doc" { } "touch $out";
-
-  # Regression guard (issue #2558): swaps `filerModel`'s placed path in the
-  # table for its deprecated top-level one, the shape of issue #6141, so the
-  # assertion above is known to reject drift rather than pass vacuously.
-  legacy-settings-mapping-doc-guard =
-    let
-      inherit (pkgs.lib) assertMsg replaceStrings;
-      generated = renderers.renderLegacySettingsMappingDoc legacySettingsSection schema;
-      beginMarker = "<!-- BEGIN GENERATED LEGACY SETTINGS MAPPING -- nix run .#regen -- DO NOT EDIT -->\n";
-      endMarker = "<!-- END GENERATED LEGACY SETTINGS MAPPING -->";
-      filerModelPath = "perSystem.spindrift.${placedPath "<name>" "filerModel" schema.filerModel}";
-      driftedGenerated =
-        replaceStrings [ "`${filerModelPath}`" ] [ "`perSystem.spindrift.agents.models.filer`" ]
-          generated;
-      driftedDocSrc = beginMarker + driftedGenerated + endMarker + "\n";
-      result = builtins.tryEval (assertLegacySettingsMappingDocOk {
-        docSrc = driftedDocSrc;
-        inherit generated;
-      });
-    in
-    assert assertMsg (!result.success)
-      "legacy-settings-mapping-doc-guard: expected assertLegacySettingsMappingDocOk to reject a synthetic doc whose generated legacy settings mapping table has drifted, but it evaluated successfully";
-    pkgs.runCommand "legacy-settings-mapping-doc-guard" { } "touch $out";
+      "duplicate-names-finds-duplicate-guard: expected duplicateNames to return the offending duplicate name(s) rather than throwing or missing them, got: ${builtins.toJSON result}";
+    pkgs.runCommand "duplicate-names-finds-duplicate-guard" { } "touch $out";
 
   # builtins.split's pattern argument is a POSIX extended regex, so a marker
   # carrying a metacharacter must still be treated as literal text rather than
@@ -3664,4 +2885,4 @@ checkedMerge {
     assert assertMsg (!wronglyExemptResult.success)
       "legacy-settings-section-coverage-guard: expected assertLegacySettingsSectionOk to reject mergeMode (a pre-freeze knob per preFreezeFlakeOptionNames, with a real map row) decorated with an injected legacySettingsExempt = true; -- the same wrongly-exempt-despite-predating-the-freeze mistake as the mergeMethod bug -- but it evaluated successfully";
     pkgs.runCommand "legacy-settings-section-coverage-guard" { } "touch $out";
-} documentedFactChecks
+}

@@ -486,10 +486,10 @@
     attrs = 1;
   };
   schema-drift = {
-    guards = "Every committed generated artifact stays in sync with the schema source that regeneration reads.";
+    guards = "The schema sources, renderer output shapes and registry rows stay well-formed, with reject cases proving each guard fires.";
     dependsOn = "Consumer";
-    attrs = 119;
-    docsLane = "Reads docs/reference.md, docs/flake-options.md and MIGRATING.md to check their generated blocks against the schema sources.";
+    attrs = 61;
+    docsLane = "Reads docs/reference.md to check its Advanced tuning table against the launcherIgnores axis.";
   };
   scout-rationale-parity = {
     guards = "Every site that points at the canonical scoutProvisioned rationale still has that rationale to point at.";

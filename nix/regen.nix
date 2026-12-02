@@ -102,7 +102,7 @@ pkgs.writeShellApplication {
 # `${import ./nix/regen.nix { ... }}` string coercion still resolves. The
 # attributes let nix/checks/schema-drift.nix and nix/checks/regen-clean.nix
 # exercise the exact functions `nix run .#regen` uses
-# (regen-write-between-preserves-mode, regen-postsplice-dispatch-guard).
+# (regen-write-between-preserves-mode).
 // {
   inherit (artifacts)
     validateRows
