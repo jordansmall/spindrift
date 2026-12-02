@@ -69,6 +69,7 @@ let
     (import ./bats.nix common)
     // (import ./bats-shard-partition.nix common)
     // (import ./equivalence.nix common)
+    // (import ./harness-linux.nix common)
     // (import ./baked-toolchain.nix common)
     // (import ./builtins-compat.nix common)
     // (import ./preambles.nix common)

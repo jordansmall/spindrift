@@ -624,7 +624,7 @@ let
   # test one runtime's own behaviour.
   # The docker seam golden (nix/seam-fixtures.nix) pins docker specifically.
   dockerHarness = runtimeHarnesses.docker;
-  # Exposed as args so equivalence.nix can build a twin that overrides only
+  # Exposed as args so harness-linux.nix can build a twin that overrides only
   # `prefetch`.
   bwrapHarnessArgs = runtimeHarnessArgs bwrapRuntime;
   bwrapHarness = runtimeHarnesses.${bwrapRuntime};
