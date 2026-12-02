@@ -20,6 +20,13 @@ let
     "Box"
     "CI"
   ];
+  # Lane fields: each holds the reason the file sits in that lane.
+  laneFields = [
+    "imageOnly"
+    "linuxOnly"
+    "docsLane"
+    "docsGuardExempt"
+  ];
 
   problemsOf =
     key:
@@ -32,7 +39,18 @@ let
     ++ lib.optional (
       !(builtins.elem (row.dependsOn or null) dependsOnValues)
     ) "${fileOf key}: dependsOn must be one of ${concatStringsSep ", " dependsOnValues}"
-    ++ lib.optional (!isInt (row.attrs or null)) "${fileOf key}: row has no integer attrs budget";
+    ++ lib.optional (!isInt (row.attrs or null)) "${fileOf key}: row has no integer attrs budget"
+    ++ lib.concatMap (
+      f:
+      lib.optional (
+        row ? ${f} && !(isString row.${f} && row.${f} != "")
+      ) "${fileOf key}: ${f} must be a non-empty reason string"
+      # default.nix reads lane fields from top-level modules and attributes a
+      # nested file's reads to its parent, so a nested row's field would be ignored.
+      ++ lib.optional (
+        row ? ${f} && lib.hasInfix "/" key
+      ) "${fileOf key}: ${f} goes on the parent row; a nested file enters the build through its parent"
+    ) laneFields;
 
   problems =
     map (key: "${fileOf key} has no Check row in nix/checks/helpers/check-rows.nix") (
@@ -108,7 +126,17 @@ let
       }
       (attrNames byKey)
     ).checks;
+
+  keysWith =
+    field:
+    assert validTable;
+    filter (key: rows.${key} ? ${field}) (attrNames rows);
 in
 {
-  inherit checked extraArgsOf merge;
+  inherit
+    checked
+    extraArgsOf
+    keysWith
+    merge
+    ;
 }

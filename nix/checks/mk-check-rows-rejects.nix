@@ -31,12 +31,23 @@ let
   mk = args: mkCheckRows ({ inherit rows files; } // args);
   mergeNames = args: byKey: builtins.attrNames ((mk args).merge byKey);
 
+  withB = fields: {
+    rows = rows // {
+      b = rows.b // fields;
+    };
+  };
+
   accepted =
     mergeNames { } good == [
       "one"
       "three"
       "two"
-    ];
+    ]
+    &&
+      (mk (withB {
+        docsLane = "reads docs.";
+      })).keysWith
+        "docsLane" == [ "b" ];
 
   cases = [
     {
@@ -115,6 +126,25 @@ let
         }).checked
           "a"
           good.a;
+    }
+    {
+      name = "empty lane reason";
+      run = mergeNames (withB { imageOnly = ""; }) good;
+    }
+    {
+      name = "lane field that is not a string";
+      run = mergeNames (withB { linuxOnly = true; }) good;
+    }
+    {
+      name = "lane field on a nested row";
+      run = mergeNames {
+        rows = rows // {
+          "a/x" = row 1 // {
+            docsGuardExempt = "reason.";
+          };
+        };
+        files = files ++ [ "a/x" ];
+      } good;
     }
     {
       name = "extraArgs naming an argument the pool lacks";
