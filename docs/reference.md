@@ -2580,9 +2580,9 @@ its knob reaches `spindrift.envSchema`, a Consumer without a Connector
 leaves the registry empty and the schema at `lib/env-schema.nix`, the
 fixture takes the core it is handed, a row name
 registered twice fails, and a knob that reuses a core env fails naming the
-Connector. `nix/checks/connector-driver-rows.nix` pins the Driver rows: the
-fixture's row reaches the input document and the Box rows file, and each
-refusal above fails evaluation.
+Connector. `nix/checks/connector-driver-rows.nix` pins the Driver rows: each
+refusal above fails evaluation. `nix/checks/connector-driver-rows-linux.nix` pins
+that the fixture's row reaches the input document and the Box rows file.
 
 `nix/checks/connector-escape-guard.nix` keeps a Connector self-contained. It
 fails when any `*.nix` under `connectors/<name>/` or the fixture Connector

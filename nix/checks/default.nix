@@ -157,6 +157,7 @@ let
       common // { inherit rootFlakeModule githubConnectorData forgejoConnectorData; }
     ))
     // (import ./connector-driver-rows.nix common)
+    // (import ./connector-driver-rows-linux.nix common)
     // (import ./connector-escape-guard.nix common)
     // (import ./connector-scaffold.nix common)
     // (import ./connector-checks-parity.nix common)
