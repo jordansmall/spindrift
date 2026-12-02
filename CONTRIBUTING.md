@@ -105,7 +105,8 @@ full flake check (issue #581):
 
 ```sh
 nix run .#gate   # source-level checks only: go, shellcheck,
-                 # nil-clean, marker/parity — no bats shards
+                 # nil-clean, marker/parity, the checkset's
+                 # own guards — no bats shards
                  # (CI runs them), no image build,
                  # no docs-edit-isolation (CI: main pushes only)
 ```
