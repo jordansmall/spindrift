@@ -114,21 +114,30 @@ func TestCompareOrUpdateJSONUpdateWritesCanonicalProjection(t *testing.T) {
 
 // jq -S prints sorted keys, <>& unescaped, and an absent projected key as null.
 func TestCanonicalJSONMatchesJqSortedOutput(t *testing.T) {
-	got, err := canonicalJSON([]byte(`{"z":"a<b>&c","m":{"y":[],"x":{}},"n":1}`), nil)
+	got, err := CanonicalJSON([]byte(`{"z":"a<b>&c","m":{"y":[],"x":{}},"n":1}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := "{\n  \"m\": {\n    \"x\": {},\n    \"y\": []\n  },\n  \"n\": 1,\n  \"z\": \"a<b>&c\"\n}\n"
 	if string(got) != want {
-		t.Errorf("canonicalJSON =\n%s\nwant\n%s", got, want)
+		t.Errorf("CanonicalJSON =\n%s\nwant\n%s", got, want)
 	}
 
-	got, err = canonicalJSON([]byte(`{"A":"x"}`), []string{"A", "B"})
+	got, err = CanonicalJSON([]byte(`{"A":"x"}`), "A", "B")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := "{\n  \"A\": \"x\",\n  \"B\": null\n}\n"; string(got) != want {
 		t.Errorf("projection = %q, want %q", got, want)
+	}
+}
+
+func TestRemoveIfUpdateBecauseNamesTheReason(t *testing.T) {
+	golden := writeTemp(t, "golden.json", "{}")
+
+	err := RemoveIfUpdateBecause(golden, false, "it duplicates owner's golden")
+	if err == nil || !strings.Contains(err.Error(), "exists but it duplicates owner's golden") {
+		t.Errorf("err = %v, want one naming the reason", err)
 	}
 }
 
