@@ -5,29 +5,6 @@ import (
 	"strings"
 )
 
-// Descriptor is the Go mirror of a lib/drivers/*.nix registry row's shared
-// facts, rendered into descriptor_gen.go by `nix run .#regen` (issue #5503).
-type Descriptor struct {
-	// Name is the Driver identifier, the key of the Nix registry row.
-	Name string `json:"name"`
-	// ProviderNamespacedModels is set when the Driver's model ids are
-	// <provider>/<model>.
-	ProviderNamespacedModels bool `json:"providerNamespacedModels,omitempty"`
-	// EffortOnModelLevels are the levels a model id's `:<level>` suffix may
-	// carry, as the Driver reads effort from it; nil when effort does not ride
-	// on the model.
-	EffortOnModelLevels []string `json:"effortOnModelLevels,omitempty"`
-	// Credentials are the rules by which the Driver is authenticated; a run
-	// is authenticated when every rule that applies to its models is met.
-	Credentials []CredentialRule `json:"credentials,omitempty"`
-	// AuthContent constrains the Provider-keyed auth store a Driver reads from
-	// an env var; nil when the Driver has none.
-	AuthContent *AuthContent `json:"authContent,omitempty"`
-	// SessionFlags are the flag names the Driver's session answer may carry
-	// (argvShape.sessionFlags); core accepts no other.
-	SessionFlags []string `json:"sessionFlags,omitempty"`
-}
-
 // CredentialRule is one way a Driver is authenticated. It is plain data
 // (ADR 0066 decision 7) so it can travel in the launcher input document
 // (ADR 0020), as a Connector's Driver row does.
