@@ -1148,7 +1148,9 @@ func discoverIssues(c config, it forge.IssueTracker, stdout io.Writer) ([]issue,
 
 // queryOpenIssues fetches the dispatchable-labelled batch, plus the issues the
 // other family holds, and prints nothing, so a caller that polls repeatedly
-// can decide whether a poll is worth announcing; see logDiscoveryPoll.
+// can decide whether a poll is worth announcing; see logDiscoveryPoll. Held
+// issues are not cut; the returned issues are priority-sorted and cut to
+// forge.ResultPageLimit candidates.
 func queryOpenIssues(c config, it forge.IssueTracker) ([]issue, []heldIssue, error) {
 	rawIssues, err := it.ListIssues(forge.Dispatchable)
 	if err != nil {
@@ -1169,6 +1171,13 @@ func queryOpenIssues(c config, it forge.IssueTracker) ([]issue, []heldIssue, err
 		}
 		issues = append(issues, newIssue(fi))
 	}
+	// Priority orders the whole Dispatchable pool before the ResultPageLimit
+	// window bounds the DepsOf fan-out, so old Low issues cannot starve newer
+	// High ones (ADR 0040, #7819). Stable: oldest-first stays the tiebreak, and
+	// the later SortByPriority calls in waves are no-ops over this order (waves
+	// orders its own Input).
+	forge.SortByPriority(issues, func(i issue) forge.Priority { return i.priority })
+	issues = issues[:min(len(issues), forge.ResultPageLimit)]
 	return issues, held, nil
 }
 
