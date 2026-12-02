@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/outcome"
 )
 
@@ -976,7 +977,7 @@ func TestLineHasNonce_EmptyExpectedNeverMatches(t *testing.T) {
 }
 
 func TestLastCommentLineInLog_Found(t *testing.T) {
-	body := "**Verdict** — recommend\n\n<!-- spindrift-research -->"
+	body := "**Verdict** — recommend\n\n" + forge.ResearchMarker
 	encoded := base64.StdEncoding.EncodeToString([]byte(body))
 	path := writeLog(t,
 		"some output",
