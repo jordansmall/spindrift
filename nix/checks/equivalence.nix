@@ -963,6 +963,47 @@ in
     assert assertMsg (
       surfaces.expired "0.30.0" { inherit (rows) dep; } == [ "dep" ]
     ) "a row deprecated in 0.29.0 is removable at 0.30.0";
+    assert
+      let
+        wanted = pkgs.lib.sort pkgs.lib.lessThan [
+          "CAVEMAN_STEP_WORKER"
+          "REVIEW_LOOP_INLINE_STEP"
+          "CODE_COMMENTS_STEP"
+          "COMMIT_STEP"
+          "CODE_REVIEW_STEP"
+          "TDD_STEP"
+          "ORCHESTRATOR_ENABLED"
+          "COMMIT_PUSH_LOCAL_STEP"
+          "FILER_DEDUP_SEARCH_FORGEJO_STEP"
+          "FILER_DEDUP_SEARCH_LOCAL_STEP"
+          "FILER_DEDUP_SEARCH_STEP"
+          "FIX_CI_READ_FORGEJO_STEP"
+          "FIX_CI_READ_GITHUB_STEP"
+          "IF_BLOCKED_PUSH_LOCAL_STEP"
+          "IF_BLOCKED_TRIAGE_LOCAL_STEP"
+          "ISSUE_BLOCKED_COMMENT_FORGEJO_READONLY_STEP"
+          "ISSUE_BLOCKED_COMMENT_GITHUB_READONLY_STEP"
+          "ISSUE_BLOCKED_COMMENT_LOCAL_STEP"
+          "ISSUE_READ_FORGEJO_STEP"
+          "ISSUE_READ_GITHUB_STEP"
+          "ISSUE_READ_LOCAL_STEP"
+          "PR_BODY_LOCAL_NOREF_STEP"
+          "PR_BODY_LOCAL_REF_STEP"
+          "RESEARCH_ISSUE_READ_FORGEJO_STEP"
+          "RESEARCH_ISSUE_READ_GITHUB_STEP"
+          "RESEARCH_ISSUE_READ_LOCAL_STEP"
+          "RESEARCH_VERDICT_FORGEJO_READONLY_SOCKET_STEP"
+          "RESEARCH_VERDICT_FORGEJO_READONLY_STEP"
+          "RESEARCH_VERDICT_GITHUB_READONLY_SOCKET_STEP"
+          "RESEARCH_VERDICT_GITHUB_READONLY_STEP"
+          "RESEARCH_VERDICT_LOCAL_SOCKET_STEP"
+          "RESEARCH_VERDICT_LOCAL_STEP"
+          "SCOUT_ISSUE_READ_FORGEJO_STEP"
+          "SCOUT_ISSUE_READ_GITHUB_STEP"
+        ];
+      in
+      assertMsg (surfaces.expired "0.36.1" surfaces.rows == wanted)
+        "at 0.36.1 the real rows due are the six 0.23.0 fragment vars, ORCHESTRATOR_ENABLED and the 27 deprecated fragment vars, and nothing else";
     pkgs.runCommand "removed-surfaces-reject-table" { } "touch $out";
 
   # ADR 0037 (issue #2522): the 13 flat legacy shim options (oldFlatShims) must

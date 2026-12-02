@@ -71,10 +71,34 @@ let
         builtins.attrNames rows
       )
     );
+
+  # Every table's rows in one name -> row map: a removed knob by its env name,
+  # a fragment var by its bare name, a removed choice as "<ENV>=<value>".
+  rows =
+    let
+      choices = lib.concatMap (
+        entry:
+        lib.mapAttrsToList (value: row: lib.nameValuePair "${entry.env}=${value}" row) (
+          entry.removedChoices or { }
+        )
+      ) (lib.attrValues (import ./env-schema.nix));
+      tables = [
+        (import ./removed-fragment-vars.nix)
+        (lib.mapAttrs' (_: row: lib.nameValuePair row.env row) (import ./removed-knobs.nix))
+        (lib.listToAttrs choices)
+      ];
+      merged = lib.foldl' (a: b: a // b) { } tables;
+      names = lib.concatMap lib.attrNames tables;
+      collisions = lib.unique (lib.filter (n: lib.count (m: m == n) names > 1) names);
+    in
+    assert lib.assertMsg (
+      lib.length names == lib.length (lib.attrNames merged)
+    ) "removed-surfaces: row names in more than one table: ${lib.concatStringsSep ", " collisions}";
+    merged;
 in
 {
   inherit
-    expiryWindowMinors
+    rows
     rowError
     checkError
     expired

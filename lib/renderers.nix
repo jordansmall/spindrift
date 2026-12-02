@@ -2348,7 +2348,7 @@ rec {
         if e ? removedChoices && e.removedChoices != { } then
           ", RemovedChoices: map[string]string{${
             builtins.concatStringsSep ", " (
-              mapAttrsToList (v: msg: "${builtins.toJSON v}: ${builtins.toJSON msg}") e.removedChoices
+              mapAttrsToList (v: row: "${builtins.toJSON v}: ${builtins.toJSON row.message}") e.removedChoices
             )
           }}"
         else

@@ -9,9 +9,12 @@
 # such a knob had. The launcher's own env/settings-document check is the
 # table `nix run .#regen` renders from these rows into
 # cmd/launcher/removedknobs_gen.go, so `env` and `message` are the one source.
+# `removedIn` is the release the removal shipped in; lib/removed-surfaces.nix
+# holds the expiry rule.
 {
   orchestratorEnabled = {
     env = "ORCHESTRATOR_ENABLED";
+    removedIn = "0.22.0";
     # The flake-module option path under perSystem.spindrift, and the legacy
     # settings.<legacySection>.<key> alias the knob had. A knob that never had a
     # legacy alias omits legacySection.
@@ -25,6 +28,7 @@
   };
   boxGhToken = {
     env = "BOX_GH_TOKEN";
+    removedIn = "0.33.0";
     flakePath = [
       "forge"
       "boxGhToken"
@@ -34,6 +38,7 @@
   };
   boxForgejoToken = {
     env = "BOX_FORGEJO_TOKEN";
+    removedIn = "0.33.0";
     flakePath = [
       "forge"
       "boxForgejoToken"
@@ -43,6 +48,7 @@
   };
   boxForgeCredential = {
     env = "BOX_FORGE_CREDENTIAL";
+    removedIn = "0.33.0";
     flakePath = [
       "forge"
       "boxForgeCredential"
@@ -52,6 +58,7 @@
   };
   connectorSandbox = {
     env = "CONNECTOR_SANDBOX";
+    removedIn = "0.33.0";
     flakePath = [
       "infra"
       "connector"
@@ -61,26 +68,32 @@
   };
   githubConnectorToken = {
     env = "SPINDRIFT_GITHUB_CONNECTOR_TOKEN";
+    removedIn = "0.36.0";
     message = "SPINDRIFT_GITHUB_CONNECTOR_TOKEN was removed: the github Connector takes GH_TOKEN as its credential instead (issue #7499; see MIGRATING.md); delete the setting";
   };
   jiraConnectorToken = {
     env = "SPINDRIFT_JIRA_CONNECTOR_TOKEN";
+    removedIn = "0.36.0";
     message = "SPINDRIFT_JIRA_CONNECTOR_TOKEN was removed: the jira Connector authorizes with JIRA_TOKEN instead (issue #7501); see MIGRATING.md; delete the setting";
   };
   jiraConnectorTokenCmd = {
     env = "SPINDRIFT_JIRA_CONNECTOR_TOKEN_CMD";
+    removedIn = "0.36.0";
     message = "SPINDRIFT_JIRA_CONNECTOR_TOKEN_CMD was removed: the jira Connector authorizes with JIRA_TOKEN_CMD instead (issue #7501); see MIGRATING.md; delete the setting";
   };
   jiraConnectorEmail = {
     env = "SPINDRIFT_JIRA_CONNECTOR_EMAIL";
+    removedIn = "0.36.0";
     message = "SPINDRIFT_JIRA_CONNECTOR_EMAIL was removed: the jira Connector takes its Basic identity from JIRA_EMAIL instead (issue #7501); see MIGRATING.md; delete the setting";
   };
   forgejoConnectorToken = {
     env = "SPINDRIFT_FORGEJO_CONNECTOR_TOKEN";
+    removedIn = "0.36.0";
     message = "SPINDRIFT_FORGEJO_CONNECTOR_TOKEN was removed: FORGEJO_TOKEN now authorizes forgejo Connector requests and git alike (issue #7500); set FORGEJO_TOKEN instead; see MIGRATING.md; delete the setting";
   };
   forgejoConnectorTokenCmd = {
     env = "SPINDRIFT_FORGEJO_CONNECTOR_TOKEN_CMD";
+    removedIn = "0.36.0";
     message = "SPINDRIFT_FORGEJO_CONNECTOR_TOKEN_CMD was removed: FORGEJO_TOKEN_CMD now supplies forgejo's one credential (issue #7500); set FORGEJO_TOKEN_CMD instead; see MIGRATING.md; delete the setting";
   };
 }

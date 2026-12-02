@@ -674,9 +674,12 @@ withRowKnobs {
     # A removed value stays in the flake option's enum so mkHarness can throw
     # this message, instead of the module system's generic enum error naming
     # no migration. The launcher's value-level rejection is generated from it.
+    # `removedIn` feeds lib/removed-surfaces.nix.
     removedChoices = {
-      "read-write" =
-        "BOX_FORGE_AND_ISSUE_ACCESS=read-write was removed: read-write Box access was removed in issue #6901 and every Box is now host-mediated (read-only); set it to read-only or delete the setting; see MIGRATING.md";
+      "read-write" = {
+        removedIn = "0.33.0";
+        message = "BOX_FORGE_AND_ISSUE_ACCESS=read-write was removed: read-write Box access was removed in issue #6901 and every Box is now host-mediated (read-only); set it to read-only or delete the setting; see MIGRATING.md";
+      };
     };
     flakeOption = true;
     nixSubPath = "boxAccess";
