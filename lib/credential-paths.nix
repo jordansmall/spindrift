@@ -10,4 +10,5 @@
   ".local/share/opencode/auth.json"
   ".env"
   ".env.*"
+  "credentials/pi-models-token"
 ]
