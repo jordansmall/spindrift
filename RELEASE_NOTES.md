@@ -9,6 +9,42 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
+## 0.36.1 — 2026-12-01
+
+Newer default models, and CI flakes now get recorded and root-caused
+instead of retried away or papered over with a longer timeout.
+
+No breaking changes.
+
+- **Default models move to 5.5.** The coordinator and worker now default to
+  `claude-sonnet-5-5` and the reviewer to `claude-opus-5-5`. Nothing to do
+  if you're on defaults; [`MIGRATING.md`](MIGRATING.md) shows how to pin the
+  previous models back.
+- **CI flakes get filed.** When the single CI re-run on an unchanged PR
+  turns a red check green, spindrift files an `agent-flake-finding` issue
+  naming the check, the platform leg, the first failing test and a log
+  excerpt. A repeat flake comments on the same issue, so it builds up a
+  history. The PR lands exactly as before, and `spindrift doctor` offers to
+  create the new label.
+- **Timing fixes have to find the cause.** Agents get a safe single-copy way
+  to reproduce a timing failure under load, and the review pass now blocks a
+  fix that adds a retry, loosens a production limit, or raises a timeout
+  without evidence in the commit message that the timeout was the right
+  fix. Flake findings come with acceptance criteria a Box can actually meet.
+  If you override `review-prompt.md` or `issue-prompt.md`,
+  [`MIGRATING.md`](MIGRATING.md) lists the edits to carry over.
+- **opencode can't edit credential files.** The baked opencode config now
+  blocks edits and writes to the same credential paths it already blocked
+  from reading.
+- **Busy daemons stop tripping over dispatch records.** Several Daemon slots
+  settling at once on a loaded host could make a dispatch-record write give
+  up on a busy database. Writers now wait their turn on a lock.
+- **Connectors compile once.** A long-running daemon keeps each Connector's
+  compiled module for the life of the process instead of recompiling it on
+  every load.
+
+---
+
 ## 0.36.0 — 2026-12-01
 
 Third-party Connectors become first-class: you register any Connector as
