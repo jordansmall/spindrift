@@ -20,7 +20,7 @@
   awake-window = {
     guards = "The awake-window parser in Nix accepts and rejects the same windows as the launcher's Go parser.";
     dependsOn = "Consumer";
-    attrs = 11;
+    attrs = 1;
   };
   backend-name-guard = {
     guards = "Core code never compares a backend-name literal, so behaviour varies only through a row's facts.";

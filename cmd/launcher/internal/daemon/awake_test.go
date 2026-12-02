@@ -3,20 +3,16 @@ package daemon
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestParseWindowEmptyIsAlwaysAwake(t *testing.T) {
-	w, err := ParseWindow("")
-	if err != nil {
-		t.Fatalf("ParseWindow(\"\") err = %v, want nil", err)
-	}
-	if w != nil {
-		t.Fatalf("ParseWindow(\"\") = %+v, want nil", w)
-	}
+func TestNilWindowIsAlwaysAwake(t *testing.T) {
+	var w *Window
 
 	now := time.Date(2026, 1, 1, 3, 0, 0, 0, time.UTC)
 	if !w.Open(now) {
@@ -46,93 +42,70 @@ func TestWindowLocationConfigured(t *testing.T) {
 	}
 }
 
-func TestParseWindowWhitespaceTrimmed(t *testing.T) {
-	w, err := ParseWindow("  22:00-06:00 UTC  ")
+// TestParseWindow_Corpus runs the case file shared with
+// nix/checks/awake-window.nix, so ParseWindow and lib/awake-window.nix's parse
+// agree on every row.
+func TestParseWindow_Corpus(t *testing.T) {
+	data, err := os.ReadFile("testdata/awake-window-cases.json")
 	if err != nil {
-		t.Fatalf("ParseWindow with surrounding whitespace: err = %v, want nil", err)
+		t.Fatalf("read corpus: %v", err)
 	}
-	if w == nil {
-		t.Fatalf("ParseWindow with surrounding whitespace = nil, want a Window")
+	var rows []struct {
+		Name  string `json:"name"`
+		Input string `json:"input"`
+		Want  *struct {
+			Start int    `json:"start"`
+			End   int    `json:"end"`
+			Zone  string `json:"zone"`
+		} `json:"want"`
+		Error string `json:"error"`
 	}
-}
-
-func TestParseWindowErrors(t *testing.T) {
-	cases := []struct {
-		name    string
-		raw     string
-		wantSub string // substring the error must contain
-	}{
-		{
-			name:    "missing space before zone",
-			raw:     "22:00-06:00Europe/London",
-			wantSub: `want "HH:MM-HH:MM Zone"`,
-		},
-		{
-			name:    "double space before zone",
-			raw:     "22:00-06:00  UTC",
-			wantSub: `want "HH:MM-HH:MM Zone"`,
-		},
-		{
-			name:    "single-digit hour",
-			raw:     "2:00-06:00 Europe/London",
-			wantSub: `want "HH:MM-HH:MM Zone"`,
-		},
-		{
-			name:    "hour out of range",
-			raw:     "24:00-06:00 UTC",
-			wantSub: `hour "24" out of range 0-23`,
-		},
-		{
-			name:    "minute out of range",
-			raw:     "22:00-06:60 UTC",
-			wantSub: `minute "60" out of range 0-59`,
-		},
-		{
-			name:    "start equals end",
-			raw:     "09:00-09:00 UTC",
-			wantSub: "ambiguous between an all-day and a never-open window",
-		},
-		{
-			name:    "Local rejected by name",
-			raw:     "22:00-06:00 Local",
-			wantSub: "resolves to the host's own zone",
-		},
-		{
-			name:    "unknown zone",
-			raw:     "22:00-06:00 Not/AZone",
-			wantSub: "must be an IANA zone name",
-		},
-		{
-			// Pins the Go side of the eval/runtime parity
-			// nix/checks/awake-window.nix's own tab case pins: \S+
-			// rejects every whitespace byte inside the zone token, not
-			// just a space.
-			name:    "tab embedded in the zone",
-			raw:     "22:00-06:00 Europe/Lon\tdon",
-			wantSub: `want "HH:MM-HH:MM Zone"`,
-		},
+	if err := json.Unmarshal(data, &rows); err != nil {
+		t.Fatalf("decode corpus: %v", err)
+	}
+	if len(rows) == 0 {
+		t.Fatal("corpus is empty")
 	}
 
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			w, err := ParseWindow(c.raw)
+	for _, c := range rows {
+		t.Run(c.Name, func(t *testing.T) {
+			w, err := ParseWindow(c.Input)
+			if c.Error == "" {
+				if err != nil {
+					t.Fatalf("ParseWindow(%q) err = %v, want nil", c.Input, err)
+				}
+				if c.Want == nil {
+					if w != nil {
+						t.Fatalf("ParseWindow(%q) = %+v, want nil", c.Input, w)
+					}
+					return
+				}
+				if w == nil {
+					t.Fatalf("ParseWindow(%q) = nil, want a Window", c.Input)
+				}
+				// Compare the zone by name: LoadLocation does not
+				// guarantee the same *Location pointer across calls.
+				if w.start != c.Want.Start || w.end != c.Want.End || w.loc.String() != c.Want.Zone {
+					t.Fatalf("ParseWindow(%q) = {%d %d %s}, want {%d %d %s}", c.Input, w.start, w.end, w.loc, c.Want.Start, c.Want.End, c.Want.Zone)
+				}
+				return
+			}
 			if w != nil {
-				t.Fatalf("ParseWindow(%q) = %+v, want nil on error", c.raw, w)
+				t.Fatalf("ParseWindow(%q) = %+v, want nil on error", c.Input, w)
 			}
 			if err == nil {
-				t.Fatalf("ParseWindow(%q) err = nil, want an error containing %q", c.raw, c.wantSub)
+				t.Fatalf("ParseWindow(%q) err = nil, want an error containing %q", c.Input, c.Error)
 			}
 			if !strings.HasPrefix(err.Error(), windowPrefix) {
-				t.Fatalf("ParseWindow(%q) err = %q, want prefix %q", c.raw, err.Error(), windowPrefix)
+				t.Fatalf("ParseWindow(%q) err = %q, want prefix %q", c.Input, err.Error(), windowPrefix)
 			}
-			if !strings.Contains(err.Error(), c.wantSub) {
-				t.Fatalf("ParseWindow(%q) err = %q, want it to contain %q", c.raw, err.Error(), c.wantSub)
+			if !strings.Contains(err.Error(), c.Error) {
+				t.Fatalf("ParseWindow(%q) err = %q, want it to contain %q", c.Input, err.Error(), c.Error)
 			}
-			// The error quotes raw with %q, so the expected substring is
-			// the quoted form -- a raw value carrying a tab appears
-			// escaped, never as the literal byte.
-			if !strings.Contains(err.Error(), strconv.Quote(c.raw)) {
-				t.Fatalf("ParseWindow(%q) err = %q, want it to quote the input value", c.raw, err.Error())
+			// The error quotes the input with %q, so a value carrying a tab
+			// appears escaped, never as the literal byte.
+			if !strings.Contains(err.Error(), strconv.Quote(c.Input)) {
+				t.Fatalf("ParseWindow(%q) err = %q, want it to quote the input value", c.Input, err.Error())
 			}
 		})
 	}
