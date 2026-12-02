@@ -1985,8 +1985,11 @@ func TestModifyResponse_SuccessfulRewriteLogsOnceWithoutCredentialOrBody(t *test
 	if got := strings.Count(logged, "synthetic index.json: rewrote"); got != 1 {
 		t.Errorf(`"synthetic index.json: rewrote" occurred %d times in log output, want exactly 1: %q`, got, logged)
 	}
-	if !strings.Contains(logged, wantFrom) || !strings.Contains(logged, wantTo) {
-		t.Errorf("log output = %q, want it to name both the before (%q) and after (%q) download values", logged, wantFrom, wantTo)
+	if !strings.Contains(logged, "synthetic index.json: rewrote 1 URL(s) on /"+prefix+"/index.json") {
+		t.Errorf("log output = %q, want a one-edit summary naming the request path", logged)
+	}
+	if strings.Contains(logged, wantFrom) || strings.Contains(logged, wantTo) {
+		t.Errorf("log output = %q, want no per-edit before/after values", logged)
 	}
 	if strings.Contains(logged, credential) {
 		t.Errorf("log output contained the credential: %q", logged)
