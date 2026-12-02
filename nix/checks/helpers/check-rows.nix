@@ -1,0 +1,522 @@
+# One Check row per file of spindrift's own Nix checks (ADR 0077), keyed by the
+# file's path under nix/checks/ without .nix. The checkset's imports derive from
+# this table. `attrs` is a ceiling: lowering it needs nothing, raising it is the
+# one-line diff a reviewer sees. `extraArgs` names the arguments a module takes
+# beyond the shared bundle.
+{
+  adr-numbers = {
+    guards = "ADR files keep a unique, well-formed four-digit number prefix.";
+    dependsOn = "CI";
+    attrs = 4;
+  };
+  agent-workflow-smoke = {
+    guards = "Both control-plane workflow sets reach the image build through the shared agent-setup composite and claim the issue first.";
+    dependsOn = "CI";
+    attrs = 6;
+  };
+  awake-window = {
+    guards = "The awake-window parser in Nix accepts and rejects the same windows as the launcher's Go parser.";
+    dependsOn = "Consumer";
+    attrs = 11;
+  };
+  backend-name-guard = {
+    guards = "Core code never compares a backend-name literal, so behaviour varies only through a row's facts.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  baked-skills = {
+    guards = "Baked skills render through every renderer and fail loudly on a missing marker, beyond what per-row drift checks express.";
+    dependsOn = "Box";
+    attrs = 3;
+  };
+  baked-toolchain = {
+    guards = "The built image ships the toolchain facts the Box depends on, which only the image or its harness can settle.";
+    dependsOn = "Box";
+    attrs = 6;
+  };
+  bare-bang-guard = {
+    guards = "No check script uses a bare negated shell command that errexit would silently ignore.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  bats = {
+    guards = "The bats suite runs in shards on Linux, one check per shard.";
+    dependsOn = "CI";
+    attrs = 3;
+  };
+  bats-shard-partition = {
+    guards = "The bats shards cover the bats test files exactly, with none dropped or run twice.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  box-access-default = {
+    guards = "Forge and issue access is read-only only, and a removed read-write value fails with the migration message.";
+    dependsOn = "Consumer";
+    attrs = 4;
+  };
+  builtins-compat = {
+    guards = "The shared pure-builtins primitives behave identically, since the prompt and renderer libraries all build on them.";
+    dependsOn = "CI";
+    attrs = 22;
+  };
+  changelog = {
+    guards = "The release-please config declares every changelog section that VERSIONING.md documents.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  check-hygiene-fragment-parity = {
+    guards = "The check-hygiene fallback fragment stays byte-identical to the vendored skill it mirrors.";
+    dependsOn = "Box";
+    attrs = 1;
+  };
+  chore-catalog = {
+    guards = "The built-in butler Chore catalog is well-formed and agrees with the Chore prompt files.";
+    dependsOn = "Consumer";
+    attrs = 14;
+  };
+  ci-scripts-from-base = {
+    guards = "CI's required-check jobs run the PR base's copy of the CI scripts, so a PR cannot rewrite its own verdict.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  code-review-fragment-parity = {
+    guards = "The code-review fallback fragment stays in step with the upstream code-review skill.";
+    dependsOn = "Box";
+    attrs = 4;
+  };
+  commit-fragment-parity = {
+    guards = "The commit fallback fragment stays in step with the upstream commit skill.";
+    dependsOn = "Box";
+    attrs = 9;
+  };
+  connector-backend-rows = {
+    guards = "A network Connector's backend row reaches the harness and launcher input, with its Route table validated at evaluation.";
+    dependsOn = "Consumer";
+    attrs = 25;
+  };
+  connector-checks-any-name = {
+    guards = "Connector conformance checks run for a Driver Connector of any name, and the Driver Connector scaffold starts green.";
+    dependsOn = "Consumer";
+    attrs = 8;
+  };
+  connector-checks-generic = {
+    guards = "Tracker and forge conformance runs for a Connector of any name, not only those named after a core backend row.";
+    dependsOn = "Consumer";
+    attrs = 1;
+  };
+  connector-checks-parity = {
+    guards = "Every Connector subflake exposes its conformance suite as a check, so none ships without one.";
+    dependsOn = "Consumer";
+    attrs = 1;
+  };
+  connector-data = {
+    guards = "A Connector registers as plain data that core alone turns into its connector row.";
+    dependsOn = "Consumer";
+    attrs = 7;
+  };
+  connector-driver-rows = {
+    guards = "A Connector's Driver row reaches the harness and the Box's driver preamble, held to the registry's shape rules and failing closed.";
+    dependsOn = "Consumer";
+    attrs = 11;
+  };
+  connector-driver-rows-linux = {
+    guards = "The Linux-only Driver row checks that read the Box's rendered Driver rows file hold for Connector rows.";
+    dependsOn = "Consumer";
+    attrs = 8;
+  };
+  connector-escape-guard = {
+    guards = "A Connector's Nix never reaches outside its own directory, so first-party and third-party Connectors reach core alike.";
+    dependsOn = "Consumer";
+    attrs = 1;
+  };
+  connector-ownership = {
+    guards = "Every Connector subflake is its own release package and has its own CODEOWNERS entry.";
+    dependsOn = "CI";
+    attrs = 2;
+  };
+  connector-registration = {
+    guards = "Core refuses a second registration of a Connector name, however the registration is expressed.";
+    dependsOn = "Consumer";
+    attrs = 6;
+    extraArgs = [
+      "rootFlakeModule"
+      "githubConnectorData"
+      "forgejoConnectorData"
+    ];
+  };
+  connector-scaffold = {
+    guards = "Each Connector scaffold template keeps the file layout and shape of a first-party Connector of its kind.";
+    dependsOn = "Consumer";
+    attrs = 5;
+  };
+  connectors = {
+    guards = "Connector rows register through the connectors option and fold their own knobs into the env schema like a core row.";
+    dependsOn = "Consumer";
+    attrs = 19;
+  };
+  consumer-stanzas = {
+    guards = "The consumer stanza composer joins each backend row's stanza with its Connector's knobs and names the offending row on error.";
+    dependsOn = "Consumer";
+    attrs = 1;
+  };
+  context-entry-shape = {
+    guards = "CONTEXT.md entries stay short and cite no issue number.";
+    dependsOn = "CI";
+    attrs = 7;
+  };
+  core-entry = {
+    guards = "The root flake takes its module from the core entry point, and the core lock tracks the root lock.";
+    dependsOn = "Consumer";
+    attrs = 6;
+    extraArgs = [
+      "rootFlakeModule"
+      "githubConnectorData"
+      "forgejoConnectorData"
+    ];
+  };
+  dashboard-js = {
+    guards = "The Dashboard's client-side logic passes its tests under Node's built-in runner.";
+    dependsOn = "Consumer";
+    attrs = 1;
+  };
+  default = {
+    guards = "The checkset's own lane, coverage, and system-independence guards hold, so no check silently drops out of CI.";
+    dependsOn = "CI";
+    attrs = 7;
+  };
+  dispatch-labels = {
+    guards = "The label literals hand-maintained in the agent workflows agree with the label registry in both directions.";
+    dependsOn = "CI";
+    attrs = 21;
+  };
+  docs-edit-isolation = {
+    guards = "A docs-only edit rebuilds only the checks that read that doc.";
+    dependsOn = "CI";
+    attrs = 1;
+    extraArgs = [
+      "checksAt"
+      "baselineChecks"
+    ];
+  };
+  doctor-report-routing = {
+    guards = "Every line the doctor report prints goes through the Reporter, never a raw write call.";
+    dependsOn = "Consumer";
+    attrs = 2;
+  };
+  dogfood-pi-roster = {
+    guards = "The dogfood pi Driver's self-hosted roster runs every role on the intended model and provider.";
+    dependsOn = "CI";
+    attrs = 3;
+  };
+  driver-map = {
+    guards = "The multi-Driver flake surface resolves a Driver per role, matches the single-Driver default, and fails on bad maps.";
+    dependsOn = "Consumer";
+    attrs = 11;
+  };
+  drivers = {
+    guards = "The Driver registry's generic shape and argv-shape rules hold for every entry, and each Driver's own checks are unioned in.";
+    dependsOn = "Box";
+    attrs = 32;
+    extraArgs = [ "checkedByRow" ];
+  };
+  "drivers/claude" = {
+    guards = "The claude Driver row and its credential-deny hook render what the Box depends on.";
+    dependsOn = "Box";
+    attrs = 16;
+  };
+  "drivers/opencode" = {
+    guards = "The opencode Driver row, and the pinned binary run against its baked config, behave as the Box depends on.";
+    dependsOn = "Box";
+    attrs = 25;
+  };
+  "drivers/pi" = {
+    guards = "The pi Driver row and the pi Harness's roster bakes render what the Box depends on.";
+    dependsOn = "Box";
+    attrs = 19;
+  };
+  equivalence = {
+    guards = "mkHarness output and the flake module shim agree byte for byte, and the schema-derived settings options hold.";
+    dependsOn = "Consumer";
+    attrs = 68;
+  };
+  eval-probe = {
+    guards = "The eval probe keeps forcing every attribute it names, so a rename cannot break it silently.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  event-stream-parity = {
+    guards = "The daemon event-stream table in the reference docs matches the events and fields the Go code emits.";
+    dependsOn = "Consumer";
+    attrs = 18;
+  };
+  forge-cli-closure = {
+    guards = "The agent environment is the same whichever backend is selected, and no backend's agent files reach a forge CLI or token.";
+    dependsOn = "Box";
+    attrs = 1;
+  };
+  forge-cli-closure-linux = {
+    guards = "The Linux-only closure scan finds no forge CLI or token in any backend's rendered agent files.";
+    dependsOn = "Box";
+    attrs = 1;
+  };
+  fragment-pairs = {
+    guards = "The fragment pair registry is well-formed and maps each fallback fragment to its upstream skill.";
+    dependsOn = "Box";
+    attrs = 7;
+  };
+  fragment-paths = {
+    guards = "The shipped per-backend fragment files are declared independent of disk, so a deleted one fails instead of shrinking the set.";
+    dependsOn = "Box";
+    attrs = 6;
+    extraArgs = [
+      "rootFlakeModule"
+      "githubConnectorData"
+      "forgejoConnectorData"
+    ];
+  };
+  gate-vocabulary = {
+    guards = "A fragment row naming a gate outside the Gate vocabulary fails evaluation instead of rendering nothing.";
+    dependsOn = "Box";
+    attrs = 5;
+  };
+  gh-token-intervals = {
+    guards = "The token refresher's hand-written sleep intervals match the shared interval registry.";
+    dependsOn = "CI";
+    attrs = 2;
+  };
+  go = {
+    guards = "The launcher, its Driver adapters, and the SDK pass go test, vet, and fmt.";
+    dependsOn = "CI";
+    attrs = 45;
+  };
+  go-vendor-errors = {
+    guards = "A failed module download in the narrowed vendor derivation fails the build instead of exiting zero.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  graphql-query-twin-parity = {
+    guards = "The SDK fake host's GraphQL query code stays textually identical to the launcher's.";
+    dependsOn = "Consumer";
+    attrs = 2;
+  };
+  guard-runner-twin-parity = {
+    guards = "The code the opencode guard plugin and the pi hook bridge repeat verbatim stays identical.";
+    dependsOn = "Box";
+    attrs = 2;
+  };
+  harness-linux = {
+    guards = "The Linux-only agent-closure and bwrap packages the harness assembles hold their expected contents.";
+    dependsOn = "Box";
+    attrs = 6;
+  };
+  image = {
+    guards = "The built OCI image holds the layers, contents, and settings the Box depends on.";
+    dependsOn = "Box";
+    attrs = 39;
+  };
+  image-compression = {
+    guards = "Shipped images stay gzip-compressed and check-only fixtures skip the compression.";
+    dependsOn = "Box";
+    attrs = 1;
+  };
+  in-box-forge-cli-allowlist = {
+    guards = "No shipped prompt or skill template tells the credential-less Box agent to use a forge CLI beyond a shrink-only allowlist.";
+    dependsOn = "Box";
+    attrs = 1;
+  };
+  issue-route = {
+    guards = "The issue route and Tracker scope reach the run input document and fail evaluation when inconsistent.";
+    dependsOn = "Consumer";
+    attrs = 8;
+  };
+  jira-status-mapping = {
+    guards = "The Jira status mapping parser in Nix accepts and rejects the same mappings as the Go parser.";
+    dependsOn = "Consumer";
+    attrs = 7;
+  };
+  merge-guard-paths = {
+    guards = "The merge-guard path default and the dogfood's by-hand merge globs stay as pinned.";
+    dependsOn = "Consumer";
+    attrs = 4;
+  };
+  mk-check-rows-rejects = {
+    guards = "The Check row validator fails on each malformed table it must reject and accepts a well-formed one.";
+    dependsOn = "CI";
+    attrs = 2;
+  };
+  mk-fragment-parity-rejects = {
+    guards = "The fragment parity helper rejects each malformed input and keeps its comparator and needle semantics.";
+    dependsOn = "CI";
+    attrs = 23;
+  };
+  network-mode = {
+    guards = "The network mode knob accepts a valid choice and throws when combined with a raw per-runtime network knob.";
+    dependsOn = "Consumer";
+    attrs = 7;
+  };
+  nix-cache-key = {
+    guards = "The agent setup's restore-only Nix cache key matches the key CI saves, so agent runs do not silently build cold.";
+    dependsOn = "CI";
+    attrs = 2;
+  };
+  nix-checks-lore-parity = {
+    guards = "The in-repo nix-checks skill and the Nix edits section of CLAUDE.md state the same shared clauses.";
+    dependsOn = "Box";
+    attrs = 19;
+  };
+  nix-store-writable = {
+    guards = "A writable Nix store without the in-box Nix fails evaluation on every runner.";
+    dependsOn = "Consumer";
+    attrs = 3;
+  };
+  opencode-formatter-lsp-pin = {
+    guards = "A Target repo's opencode config cannot enable formatters or language servers that would run with the Box's credentials.";
+    dependsOn = "Box";
+    attrs = 1;
+  };
+  opencode-guards = {
+    guards = "The opencode guard plugin runs the baked hooks and refuses credential access, environ reads, and backgrounding.";
+    dependsOn = "Box";
+    attrs = 1;
+  };
+  opencode-session-schema = {
+    guards = "The opencode session fixture matches the columns the baked opencode actually creates.";
+    dependsOn = "Box";
+    attrs = 2;
+  };
+  preambles = {
+    guards = "The generated preambles render the expected content, beyond the byte-identity equivalence checks.";
+    dependsOn = "Box";
+    attrs = 20;
+  };
+  prompt-assembly-golden-coverage = {
+    guards = "Every shipped fragment is rendered by some prompt-assembly golden cell or sits on an explicit allowlist.";
+    dependsOn = "Box";
+    attrs = 1;
+  };
+  prompt-contract = {
+    guards = "The prompt contract registry matches the on-disk sources and holds its cross-row invariants.";
+    dependsOn = "Box";
+    attrs = 46;
+  };
+  prompt-contract-parity = {
+    guards = "The prompt contract's parity fixtures hold the gate and marker semantics on the Nix side alone.";
+    dependsOn = "Box";
+    attrs = 3;
+  };
+  prompt-inject = {
+    guards = "Prompt variable injection behaves as pinned at evaluation time.";
+    dependsOn = "Box";
+    attrs = 8;
+  };
+  promptassembly = {
+    guards = "No fragment or variable identifier from the registry is hardcoded in the Go prompt assembler.";
+    dependsOn = "Box";
+    attrs = 2;
+  };
+  promptassembly-linux = {
+    guards = "The Linux-only golden regeneration app exists, so prompt-assembly goldens can always be refreshed.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  prompts = {
+    guards = "The configured prompt renders correctly, and the outcome contract is injected exactly once.";
+    dependsOn = "Box";
+    attrs = 97;
+  };
+  quickstart-golden = {
+    guards = "Each quickstart golden scaffold evaluates against the in-repo flake module.";
+    dependsOn = "Consumer";
+    attrs = 13;
+  };
+  research-verdicts = {
+    guards = "The research verdict registry renders as expected in the harness prompts.";
+    dependsOn = "Box";
+    attrs = 15;
+  };
+  roster = {
+    guards = "Roster normalization validates names, rejects duplicates, and injects the default prompt file.";
+    dependsOn = "Consumer";
+    attrs = 73;
+  };
+  row-knobs = {
+    guards = "Registry rows contribute their own knobs to the env schema, and a knob collision names both sources.";
+    dependsOn = "Consumer";
+    attrs = 1;
+  };
+  runner-names-guard = {
+    guards = "No Nix file outside the runner registry quotes a runner family or runtime name, so adding a runner is a one-row change.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  runners-unique-runtime = {
+    guards = "No two runner rows claim the same runtime name.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  schema-drift = {
+    guards = "Every committed generated artifact stays in sync with the schema source that regeneration reads.";
+    dependsOn = "Consumer";
+    attrs = 119;
+  };
+  scout-rationale-parity = {
+    guards = "Every site that points at the canonical scoutProvisioned rationale still has that rationale to point at.";
+    dependsOn = "CI";
+    attrs = 9;
+  };
+  scout-rationale-parity-rejects = {
+    guards = "The scout rationale pointer matcher rejects each malformed pointer and accepts each real one.";
+    dependsOn = "CI";
+    attrs = 7;
+  };
+  seam-fixtures = {
+    guards = "The fixture names the Nix derivation lays down agree with the names the Go resolver expects.";
+    dependsOn = "CI";
+    attrs = 2;
+  };
+  seam-fixtures-store-paths = {
+    guards = "Every store path in the seam fixtures lies in the fixtures' own closure or is the zero-hash sentinel.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  seam-fixtures-store-paths-linux = {
+    guards = "The Linux-only rendered seam fixtures reference only store paths in their own closure.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  seccomp = {
+    guards = "The seccomp filter is a well-formed raw program that bwrap can load, since a bad one fails only at launch.";
+    dependsOn = "Box";
+    attrs = 3;
+  };
+  shadow-clean-run-recipes = {
+    guards = "Each consecutive-clean-runs recipe in the reference docs runs as written over fixture logs.";
+    dependsOn = "Consumer";
+    attrs = 1;
+  };
+  shellcheck = {
+    guards = "The repo's bash scripts pass shellcheck.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
+  skills = {
+    guards = "A baked skill's name is validated as one safe path component before it reaches the bake scripts.";
+    dependsOn = "Box";
+    attrs = 2;
+  };
+  tdd-fragment-parity = {
+    guards = "The tdd fallback fragment stays in step with the upstream tdd skill.";
+    dependsOn = "Box";
+    attrs = 4;
+  };
+  versioning-prompt-template-carve-out = {
+    guards = "VERSIONING.md's prompt-template carve-out and the MIGRATING.md override-directory entry stay in agreement.";
+    dependsOn = "Consumer";
+    attrs = 1;
+  };
+  wazero-pin-guard = {
+    guards = "The wazero Connector sandbox is pinned to one plain release version, with no replace or exclude.";
+    dependsOn = "Consumer";
+    attrs = 1;
+  };
+}
