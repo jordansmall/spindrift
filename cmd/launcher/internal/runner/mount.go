@@ -23,6 +23,11 @@ const RegistryProxySocketTarget = "/registry-proxy.sock"
 // Box clones from it.
 const MirrorTarget = "/repo"
 
+// CredentialsTarget is the in-box path MountParams.CredentialDir mounts
+// read-only onto: launcher-kept secret files (the pi models token) a Box reads
+// by path, never through env or argv.
+const CredentialsTarget = "/credentials"
+
 // SignalSocketTarget is the in-box path the Signal socket's unix socket
 // mounts onto (issue #3725); the listener expects it there, so it is not
 // configurable. Mirrors RegistryProxySocketTarget above.
@@ -56,6 +61,9 @@ type MountParams struct {
 	PromptDir             string
 	SkillsDir             string
 	DriverSessionCacheDir string
+	// CredentialDir is the host dir of launcher-kept secret files; empty or
+	// missing mounts nothing.
+	CredentialDir string
 }
 
 // IsDir reports whether path names an existing directory, following
@@ -107,6 +115,9 @@ func BuildMountSpecs(p MountParams, box Box) []MountSpec {
 	}
 
 	if spec, ok := candidateMount(box.MirrorDir, MirrorTarget, true); ok {
+		specs = append(specs, spec)
+	}
+	if spec, ok := candidateMount(p.CredentialDir, CredentialsTarget, true); ok {
 		specs = append(specs, spec)
 	}
 	// No access or kind gate here: dispatch's needsOutbox already decided by
