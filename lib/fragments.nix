@@ -312,6 +312,14 @@ let
       inline = true;
       var = "FILER_RELAY_REASON";
     }
+    # One recipe for a Markdown site's dedup key, spliced into the Filer, the
+    # butler relays and the docs-drift and tuning Chores so they all emit the
+    # byte-identical key the host's exact-match dedup needs (issue #7794).
+    {
+      fragment = "markdown-site-key.md";
+      inline = true;
+      var = "MARKDOWN_SITE_KEY";
+    }
     # The carrier (issue #3726) forks the issue-filing relay the same way as
     # the comment/pr-intent channels above: a relay Filer emits either a
     # SPINDRIFT_ISSUE_INTENT stdout log line or a `driver-exec signal

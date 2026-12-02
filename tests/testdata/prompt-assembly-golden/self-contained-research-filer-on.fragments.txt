@@ -2,6 +2,7 @@ caveman-default-research.md
 filer-dedup-unwritable.md
 filer-file-relay.md
 filer-label-relay-research.md
+markdown-site-key.md
 research-file-issues-relay.md
 research-issue-read-unreadable.md
 research-outcome-landing-relayed.md
