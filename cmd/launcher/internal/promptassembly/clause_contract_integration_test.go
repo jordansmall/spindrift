@@ -1207,6 +1207,38 @@ var clauseContracts = []clauseContract{
 		reason:   "the research relay names the provenance label the launcher applies host-side (issue #2593).",
 	},
 	{
+		fragment: "research-file-issues-relay.md",
+		clause:   "Research never writes to the Issue Tracker itself",
+		reason:   researchRelayRulesReason,
+	},
+	{
+		fragment: "research-file-issues-relay.md",
+		clause:   "the filer is relay-only here",
+		reason:   researchRelayRulesReason,
+	},
+	{
+		fragment: "research-file-issues-relay.md",
+		clause:   "Filed from research on #<N>",
+		reason:   researchRelayRulesReason,
+	},
+	{
+		fragment: "research-file-issues-relay.md",
+		clause:   "no issue URL is known yet",
+		reason:   researchRelayRulesReason,
+	},
+	{
+		fragment: "research-file-issues-relay.md",
+		clause:   "in any mode, read-only or read-write",
+		absent:   true,
+		reason:   researchRelayGlossReason,
+	},
+	{
+		fragment: "research-file-issues-relay.md",
+		clause:   "with no orchestrator condition",
+		absent:   true,
+		reason:   researchRelayGlossReason,
+	},
+	{
 		fragment: "research-file-issues-relay-socket.md",
 		clause:   "**File findings.**",
 		reason:   "with the Filer provisioned the research prompt carries a FILE FINDINGS section whatever the box's write access (issue #2593, ADR 0041).",
@@ -2520,6 +2552,16 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "commit-unbaked.md",
+		clause:   "subject ≤50, never exceed 72",
+		reason:   commitTwoTierReason,
+	},
+	{
+		fragment: "commit-unbaked.md",
+		clause:   "body ≤72",
+		reason:   commitTwoTierReason,
+	},
+	{
+		fragment: "commit-unbaked.md",
 		clause:   "Use the `/commit` skill to write every commit message",
 		absent:   true,
 		reason:   deadSkillReason,
@@ -2895,6 +2937,51 @@ var clauseContracts = []clauseContract{
 		reason:   "the Filer's job is to file the escalated review findings as issues, and the opencode Filer rewrite relies on it saying so (issue #5330).",
 	},
 	{
+		fragment: "filer-prompt.md",
+		clause:   "Found by review during #<issue> (PR <url>)",
+		reason:   filerAuthoringReason,
+	},
+	{
+		fragment: "filer-prompt.md",
+		clause:   "Found by review during #<issue> (branch <name>)`, is the primary",
+		reason:   filerAuthoringReason + " The pin spans `is the primary` so a reword cannot re-rank the PR form first.",
+	},
+	{
+		fragment: "filer-prompt.md",
+		clause:   "For a research delegation, add no provenance line of your own",
+		reason:   filerAuthoringReason,
+	},
+	{
+		fragment: "filer-prompt.md",
+		clause:   "the launcher appends its own",
+		reason:   filerAuthoringReason,
+	},
+	{
+		fragment: "filer-prompt.md",
+		clause:   "NEVER the dispatch label",
+		reason:   filerAuthoringReason,
+	},
+	{
+		fragment: "filer-prompt.md",
+		clause:   "Never synthesize a URL you weren't given",
+		reason:   filerAuthoringReason,
+	},
+	{
+		fragment: "filer-prompt.md",
+		clause:   "Never invent a branch name either",
+		reason:   filerAuthoringReason,
+	},
+	{
+		fragment: "filer-prompt.md",
+		clause:   "git rev-parse --abbrev-ref HEAD",
+		reason:   filerAuthoringReason,
+	},
+	{
+		fragment: "filer-prompt.md",
+		clause:   "a fabricated `pull/DRAFT` link that 404s",
+		reason:   filerAuthoringReason,
+	},
+	{
 		fragment: "scout-prompt.md",
 		clause:   "Return only the brief's path",
 		reason:   "the scout hands the coordinator a path to its brief rather than the brief's text, so the coordinator's context stays small and the opencode scout rewrite carries the same instruction (issues #264, #2153).",
@@ -2922,6 +3009,11 @@ type sharedClause struct {
 	fragments []string
 	clauseContract
 }
+
+// researchVerdictCommentLineFragments are the fragments the RESEARCH_VERDICT_*
+// registry rows relay through a SPINDRIFT_COMMENT line. The local one renders
+// in no golden cell, so it is keyed raw.
+var researchVerdictCommentLineFragments = []string{"research-verdict-relay.md", "fragments/local/research-verdict-relay.md"}
 
 // sharedClauses expands into one contract per fragment (generatedContracts).
 var sharedClauses = []sharedClause{
@@ -3171,6 +3263,50 @@ var sharedClauses = []sharedClause{
 			clause: "fj issue comment",
 			absent: true,
 			reason: readOnlyCommentRelayReason,
+		},
+	},
+	{
+		fragments: researchVerdictCommentLineFragments,
+		clauseContract: clauseContract{
+			clause: "Bash tool result",
+			reason: researchVerdictBudgetReason,
+		},
+	},
+	{
+		fragments: researchVerdictCommentLineFragments,
+		clauseContract: clauseContract{
+			clause: "Emit at most one valid such line",
+			reason: researchVerdictBudgetReason,
+		},
+	},
+	{
+		fragments: researchVerdictCommentLineFragments,
+		clauseContract: clauseContract{
+			clause: "Print nothing before the marker line",
+			reason: researchVerdictBudgetReason,
+		},
+	},
+	{
+		fragments: researchVerdictCommentLineFragments,
+		clauseContract: clauseContract{
+			clause: "shorten the verdict body and emit it again",
+			reason: researchVerdictBudgetReason,
+		},
+	},
+	{
+		fragments: researchVerdictCommentLineFragments,
+		clauseContract: clauseContract{
+			clause: "exactly ONE such line",
+			absent: true,
+			reason: researchVerdictBudgetReason,
+		},
+	},
+	{
+		fragments: researchVerdictCommentLineFragments,
+		clauseContract: clauseContract{
+			clause: "if the line came back cut",
+			absent: true,
+			reason: researchVerdictBudgetReason,
 		},
 	},
 	{
@@ -3504,6 +3640,11 @@ const (
 	rawOutcomeLineReason         = "the #1582 dogfood run printed SPINDRIFT_OUTCOME backtick-wrapped and the extractor's anchored grep missed it, because the contract showed the line only in a fenced example and never said the driver's own output must be raw text (issue #1612). The 60-character window holds the current separators plus one wrapped line; widen it if a rewrap pushes the phrase further."
 	readOnlyCommentRelayReason   = "a read-only Box holds no write token, so its blocked-note and verdict-comment fragments never invoke a tracker comment client: they relay note= on SPINDRIFT_OUTCOME and one nonce-guarded SPINDRIFT_COMMENT line, which the launcher posts host-side (issues #1917, #1940, #1963)."
 	issueReadNoFetchReason       = "the host injects the subject issue's body and comments at dispatch, so a fragment that fetches them burns a tracker call and pushes run-varying bytes into the stable prefix; this subsumes ADR 0032's #1691 ban and #1990's comment cap (issue #3445)."
+	filerAuthoringReason         = "the filer's issue-authoring obligations are contract: the work-path backlink (the branch form primary, since the filer runs before a PR exists), no provenance line on a research-path issue, never the dispatch label, never a synthesized URL like the observed 404 `pull/DRAFT`; each pin anchors on a literal carrying the obligation itself, so keeping a keyword but inverting the rule still fails (issues #3226, #3652)."
+	researchRelayRulesReason     = "the research relay's rules are contract, not coaching: research never files directly, the launcher applies the label and backlink host-side, and no issue URL exists yet (issue #3227)."
+	researchRelayGlossReason     = "the gloss on why this fragment is unconditional explains the fragment registry, not anything a researcher can act on, so it must stay trimmed (issue #3227)."
+	commitTwoTierReason          = "commit-unbaked.md must restate both subject-limit tiers the upstream /commit skill teaches (50 preferred, never exceed 72), not a lossy flat 50; the goldens embed the sentence but regen-goldens rewrites them, so only a pin catches a deliberate rewording, and re-syncing the fragment verbatim keeps it green (issue #3478)."
+	researchVerdictBudgetReason  = "the Box hard-cuts the echoed Bash result at the baked BASH_MAX_OUTPUT_LENGTH with no notice, so an over-budget payload arrives undecodable; every verdict fragment carrying a SPINDRIFT_COMMENT line must state the carrier, the sole-output precondition and the re-emit rule, and not the old read-back detection the summary hook's tail makes impossible (issue #3669). The derived numbers stay in the Nix check."
 	advisePostureReason          = "the TASK section keeps the advise-only posture and the launcher-owns-every-lifecycle-transition clause, while the byte-shared POST THE VERDICT trailer holds the one copy of each prohibition (issues #3227, #3270)."
 )
 

@@ -1009,58 +1009,6 @@ in
         touch $out
       '';
 
-  # Grep pin (issues #3226, #3652): the filer's issue-authoring obligations
-  # are contract -- the work-path backlink (the branch form primary, since the
-  # filer runs before a PR exists), no provenance line on a research-path
-  # issue, never the dispatch label, never a synthesized URL like the observed
-  # 404 `pull/DRAFT`. Each pin anchors on a literal carrying the obligation
-  # itself, so keeping a keyword but inverting the rule still fails; the
-  # branch pin spans `is the primary` so a reword cannot re-rank the PR form
-  # first. normalized_grep (issue #3228) lets a clause wrap.
-  filer-prompt-issue-authoring-obligations =
-    pkgs.runCommand "filer-prompt-issue-authoring-obligations" { }
-      ''
-        ${normalizedGrep}
-        p=${../../templates/default/prompts/filer-prompt.md}
-        normalized_grep "$p" 'Found by review during #<issue> (PR <url>)' || {
-          echo "expected the work-path provenance line's exact text 'Found by review during #<issue> (PR <url>)' in filer-prompt.md" >&2
-          exit 1
-        }
-        normalized_grep "$p" 'Found by review during #<issue> (branch <name>)`, is the primary' || {
-          echo "expected the work-path provenance line's branch form 'Found by review during #<issue> (branch <name>)' ranked as the primary case in filer-prompt.md" >&2
-          exit 1
-        }
-        normalized_grep "$p" 'For a research delegation, add no provenance line of your own' || {
-          echo "expected the research-path 'add no provenance line of your own' rule in filer-prompt.md" >&2
-          exit 1
-        }
-        normalized_grep "$p" 'the launcher appends its own' || {
-          echo "expected the research-path launcher-appends-its-own-backlink reasoning in filer-prompt.md" >&2
-          exit 1
-        }
-        normalized_grep "$p" 'NEVER the dispatch label' || {
-          echo "expected the never-the-dispatch-label rule in filer-prompt.md" >&2
-          exit 1
-        }
-        normalized_grep "$p" "Never synthesize a URL you weren't given" || {
-          echo "expected the never-synthesize-a-URL clause 'Never synthesize a URL you weren't given' in filer-prompt.md" >&2
-          exit 1
-        }
-        normalized_grep "$p" 'Never invent a branch name either' || {
-          echo "expected the never-invent-a-branch-name clause 'Never invent a branch name either' in filer-prompt.md" >&2
-          exit 1
-        }
-        normalized_grep "$p" 'git rev-parse --abbrev-ref HEAD' || {
-          echo "expected the recoverable-branch-name command 'git rev-parse --abbrev-ref HEAD' in filer-prompt.md" >&2
-          exit 1
-        }
-        normalized_grep "$p" 'a fabricated `pull/DRAFT` link that 404s' || {
-          echo "expected the named observed failure clause 'a fabricated \`pull/DRAFT\` link that 404s' in filer-prompt.md" >&2
-          exit 1
-        }
-        touch $out
-      '';
-
   # The /issues host mount is removed (issue #3471): local issue content
   # arrives as host-injected ISSUE_TEXT, so a template naming /issues is that
   # directory-read guidance creeping back.
@@ -1091,10 +1039,12 @@ in
   # Issue #3669: the Box hard-cuts the echoed Bash result at the baked
   # BASH_MAX_OUTPUT_LENGTH with no notice, so an over-budget payload arrives
   # undecodable (~30 of 48 research runs on 2026-09-20). Every verdict fragment
-  # carrying a SPINDRIFT_COMMENT line must state the carrier, the payload
-  # budget, the summary-hook read-back hazard, and the re-emit rule, with
-  # numbers from the derived bindings above, so a cap change fails here
-  # instead of leaving the fragments lying about the size.
+  # carrying a SPINDRIFT_COMMENT line must state the payload budget, the
+  # summary-hook read-back hazard and the reason the cut is safe, with numbers
+  # from the derived bindings above, so a cap change fails here instead of
+  # leaving the fragments lying about the size. The number-free phrases (carrier,
+  # sole-output precondition, re-emit rule, retired wordings) live in the Clause
+  # contract table (cmd/launcher/internal/promptassembly).
   research-verdict-comment-line-fragments-state-carrier-and-payload-budget =
     let
       inherit (pkgs.lib)
@@ -1128,10 +1078,6 @@ in
       for entry in ${concatStringsSep " " checkedFragments}; do
         name="''${entry%%=*}"
         f="''${entry#*=}"
-        normalized_grep "$f" 'Bash tool result' || {
-          echo "$name: missing the carrier phrase 'Bash tool result'" >&2
-          exit 1
-        }
         normalized_grep "$f" 'caps a Bash result at ${toString pinnedBashMaxOutputLength} characters, cutting it there with no truncation' || {
           echo "$name: missing the derived cap ${toString pinnedBashMaxOutputLength}" >&2
           exit 1
@@ -1160,28 +1106,8 @@ in
           echo "$name: missing the derived summary-hook read-back hazard (tail of ${tailBytes} bytes, from agent/bash-output-summary.sh)" >&2
           exit 1
         }
-        normalized_grep "$f" 'Emit at most one valid such line' || {
-          echo "$name: missing the 'Emit at most one valid such line' rule" >&2
-          exit 1
-        }
-        normalized_grep "$f" 'Print nothing before the marker line' || {
-          echo "$name: missing the sole-output precondition 'Print nothing before the marker line'" >&2
-          exit 1
-        }
         normalized_grep "$f" 'cut at payload character ${toString payloadBudget}, which is not a multiple of four' || {
           echo "$name: missing the reason the cut is always safe -- payload character ${toString payloadBudget} is not a multiple of four, so base64 cannot decode a truncated payload there" >&2
-          exit 1
-        }
-        normalized_grep "$f" 'shorten the verdict body and emit it again' || {
-          echo "$name: missing the re-emit rule" >&2
-          exit 1
-        }
-        ! normalized_grep "$f" 'exactly ONE such line' || {
-          echo "$name: still carries the old 'exactly ONE such line' wording" >&2
-          exit 1
-        }
-        ! normalized_grep "$f" 'if the line came back cut' || {
-          echo "$name: still tells the Box to detect a cut marker line by reading it back, which the ${tailBytes}-byte tail makes impossible" >&2
           exit 1
         }
       done
@@ -1759,77 +1685,6 @@ in
         name = "mkharness-prompt-research-self-contained-advise-only-enumeration-dedup";
         file = "research-self-contained-prompt.md";
       };
-
-  # Grep pin (issue #3227): fragments/research-file-issues-relay.md's relay
-  # rules are contract, not coaching; the greps' own messages name them. A
-  # second half pins the trim itself: the gloss on why this fragment is
-  # unconditional explains the fragment registry, not anything a researcher
-  # can act on, so it must stay gone.
-  research-file-issues-relay-fragment-obligations =
-    pkgs.runCommand "research-file-issues-relay-fragment-obligations" { }
-      ''
-        f=${../../templates/default/prompts/fragments/research-file-issues-relay.md}
-        # Join hard-wrapped lines before matching: this fragment's prose
-        # wraps at the terminal width, so a phrase like "the filer is
-        # relay-only here" can straddle a line break in the source file
-        # even though it reads as one clause.
-        flat=$(tr '\n' ' ' < "$f")
-        grep -qF -- 'Research never writes to the Issue Tracker itself' <<<"$flat" || {
-          echo "expected the research-never-writes-to-the-tracker rule in research-file-issues-relay.md" >&2
-          exit 1
-        }
-        grep -qF -- 'the filer is relay-only here' <<<"$flat" || {
-          echo "expected the relay-only rule in research-file-issues-relay.md" >&2
-          exit 1
-        }
-        grep -qF -- 'SPINDRIFT_ISSUE_INTENT' <<<"$flat" || {
-          echo "expected the SPINDRIFT_ISSUE_INTENT mechanism in research-file-issues-relay.md" >&2
-          exit 1
-        }
-        grep -qF -- 'agent-research-finding' <<<"$flat" || {
-          echo "expected the launcher-applied agent-research-finding label in research-file-issues-relay.md" >&2
-          exit 1
-        }
-        grep -qF -- 'Filed from research on #<N>' <<<"$flat" || {
-          echo "expected the launcher-applied backlink text in research-file-issues-relay.md" >&2
-          exit 1
-        }
-        grep -qF -- 'no issue URL is known yet' <<<"$flat" || {
-          echo "expected the no-issue-URL-known-yet rule in research-file-issues-relay.md" >&2
-          exit 1
-        }
-        grep -qF -- 'in any mode, read-only or read-write' <<<"$flat" && {
-          echo "expected the design-history gloss 'in any mode, read-only or read-write' to be trimmed from research-file-issues-relay.md" >&2
-          exit 1
-        }
-        grep -qF -- 'with no orchestrator condition' <<<"$flat" && {
-          echo "expected the design-history gloss 'with no orchestrator condition' to be trimmed from research-file-issues-relay.md" >&2
-          exit 1
-        }
-        touch $out
-      '';
-
-  # Grep pin (issue #3478): commit-unbaked.md must restate both subject-limit
-  # tiers the upstream /commit skill teaches (≤50 preferred, never exceed 72),
-  # not a lossy flat ≤50. The goldens embed the sentence but regen-goldens
-  # rewrites them, so only a pin catches a deliberate rewording. The clauses
-  # are upstream's phrasing, so re-syncing the fragment verbatim keeps this
-  # green; commit-fragment-parity.nix pins the column bounds (issue #3486).
-  commit-unbaked-fragment-two-tier-subject-limit =
-    pkgs.runCommand "commit-unbaked-fragment-two-tier-subject-limit" { }
-      ''
-        f=${../../templates/default/prompts/fragments/commit-unbaked.md}
-        # Join hard-wrapped lines before matching: this fragment's prose wraps
-        # at the terminal width, so a tier can straddle a line break.
-        flat=$(tr '\n' ' ' < "$f")
-        for tier in 'subject ≤50, never exceed 72' 'body ≤72'; do
-          grep -qF -- "$tier" <<<"$flat" || {
-            echo "expected the wrap tier '$tier' in commit-unbaked.md" >&2
-            exit 1
-          }
-        done
-        touch $out
-      '';
 
   # Issue #5671: the image and promptDir bake whatever prompts the dispatch
   # kind rows declare, so a row added with a prompt file needs no mkHarness

@@ -13,8 +13,8 @@ let
 
   # The column bounds are pinned here against the skill; normalize folds the
   # comparator spacing ("≤ 50" against "≤50"). The fallback's exact two-tier
-  # wording is pinned separately by commit-unbaked-fragment-two-tier-subject-limit
-  # in nix/checks/prompts.nix (issue #3478).
+  # wording is pinned separately by the `commit-unbaked.md` entries in the Clause
+  # contract table (cmd/launcher/internal/promptassembly, issue #3478).
   sharedClauses = [
     {
       name = "conventional-commits-v1-0-0";
