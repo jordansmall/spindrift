@@ -493,7 +493,7 @@
   scout-rationale-parity-rejects = {
     guards = "The scout rationale pointer matcher rejects each malformed pointer and accepts each real one.";
     dependsOn = "CI";
-    attrs = 7;
+    attrs = 1;
   };
   seam-fixtures = {
     guards = "The fixture names the Nix derivation lays down agree with the names the Go resolver expects.";
