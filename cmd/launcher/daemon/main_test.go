@@ -1223,30 +1223,18 @@ func writeInputDocT(t *testing.T, settings map[string]string) string {
 	return path
 }
 
-// daemonKnobEnvVars is every env var the daemon package reads by name, which
-// TestClearKnobEnvT_CoversEveryKnob pins to the call sites. Clearing
-// SPINDRIFT_DAEMON_PROGRAM keeps the self-change check off. DRIVER is an
-// artifact (issue #5050), listed because the guard covers every literal key.
-var daemonKnobEnvVars = []string{
-	"DAEMON_APP", "BASE_BRANCH", "MAX_PARALLEL", "RESEARCH_RESERVATION",
-	"DAEMON_IDLE_FLOOR", "DAEMON_IDLE_CAP", "DAEMON_FAILURE_BACKOFF",
-	"DAEMON_BREAKER_THRESHOLD", "DAEMON_BREAKER_WINDOW", "BOX_SIGNAL_CARRIER",
-	"MAX_RECOVER_ATTEMPTS", "TRANSIENT_BACKOFF_SECS", "DAEMON_AWAKE_WINDOW",
-	"BUTLER_CHORES", "BUTLER_EVERY", "BUTLER_CHORE_CLASSES",
-	"DAEMON_SELF_APP", "SPINDRIFT_DAEMON_PROGRAM", "DAEMON_PROBE_INTERVAL",
-	"ISSUE_TRACKER", "ISSUE_ROUTE", "LABEL", "IN_PROGRESS_LABEL",
-	"COMPLETE_LABEL", "FAILED_LABEL", "REPO_SLUG",
-	"SECRET_CMD",
-	"CODE_FORGE", "BOX_FORGE_AND_ISSUE_ACCESS", "DRIVER",
-}
-
-// clearKnobEnvT clears the daemon's knob env vars for the test, so an ambient
-// export cannot shadow the document. Backend knobs are read through the
+// clearKnobEnvT clears every lib/env-schema.nix env name, plus the daemon's
+// literal reads outside it, so an ambient export cannot shadow the document.
+// Clearing a name the daemon never reads is harmless: an empty value counts as
+// unset. Backend knobs are read through the
 // Strategies' Lookup, so they are discovered with a recording Lookup (the
 // generated ReadKnobs reads every row knob whatever the values).
 func clearKnobEnvT(t *testing.T) {
 	t.Helper()
-	keys := slices.Clone(daemonKnobEnvVars)
+	// Names outside lib/env-schema.nix, which schemaKnobEnvNames cannot cover.
+	// Clearing SPINDRIFT_DAEMON_PROGRAM keeps the self-change check off. DRIVER
+	// is an artifact (issue #5050).
+	keys := append(slices.Clone(schemaKnobEnvNames), "SECRET_CMD", "DRIVER", "SPINDRIFT_DAEMON_PROGRAM")
 	record := func(env string) (string, bool) {
 		keys = append(keys, env)
 		return "", false
@@ -1265,9 +1253,6 @@ func clearKnobEnvT(t *testing.T) {
 			keys = append(keys, s.TokenEnvVar+"_CMD")
 		}
 	}
-	// Not in daemonKnobEnvVars: the daemon reads it through rowcredential, not at
-	// a literal call site the guard test pins.
-	keys = append(keys, "GH_TOKEN_REFRESH_FILE")
 	for _, v := range keys {
 		t.Setenv(v, "")
 	}
