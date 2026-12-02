@@ -166,36 +166,6 @@ type Prompts struct {
 	Reviewer string
 }
 
-// Descriptor is every fact about one kind, so no caller switches on a kind
-// name.
-type Descriptor struct {
-	Name           string // DISPATCH_KIND value, Box env (display-only there — the Box never branches on it), prompt assembly, outcome: "work" / "research"
-	Verb           string // CLI subcommand and daemon kind selector: "dispatch" / "research"
-	Keying         Keying
-	Labels         LabelFamily
-	Prompts        Prompts
-	Settle         Settle
-	AdviseOnly     bool   // read-only posture: never lands code (no branch/PR/merge); ignores blockers
-	CompleteBanner string // all-delivered banner phrase for run/runContinuousDispatch (the butler and recover print none); "" = the Code Forge's landing wording
-	DaemonPriority DaemonPriority
-	DemandSource   DemandSource
-	FindingLabel   string          // provenance label settle applies to a filed finding
-	PatchLabel     string          // provenance label joining FindingLabel on a finding the host lands as a patch PR (ADR 0057); butler-only
-	Contract       PromptContract  // which shared contract block prompt assembly injects
-	FilerRelayGate string          // lib/fragments.nix gate selecting the kind's filer-label-relay*.md fragment
-	Tracker        Tracker         // which IssueTracker instance this kind's issues live on
-	AnnounceVerb   string          // verb of the Box start line (printed by cmd/launcher/box/box.go); exported to the Box as DISPATCH_ANNOUNCE_VERB (issue #3996)
-	Enablement     Enablement      // when the daemon draws this kind; see Enablement
-	Preflight      DoctorPreflight // how the daemon's startup preflight passes this kind's doctor flag; see DoctorPreflight
-	UnclaimedGate  bool            // merge gate settles a PR on an issue the kind never claimed: no fix passes, and a merge completes it through the configured work Complete label (ADR 0057, issue #4076); butler-only
-	Statuses       []string        // SPINDRIFT_OUTCOME status values the kind's Box can emit: read by the Nix row from lib/prompt-contract.nix outcomeStatusSets (RESEARCH_VERDICTS can override research's at runtime, unseen here); empty for a kind with no outcomeStatusSets row (butler hand-writes its own, recover runs no Box)
-
-	// PassRoles maps a pass_start op's Role to the attribution role its
-	// top-level messages take; a Role absent from it maps to "" (no role
-	// info). Every kind shares one table.
-	PassRoles map[string]string
-}
-
 // ByName looks up a kind by its Name. "" is not special here — callers that
 // default "" to Default do so explicitly (Default.Name).
 func ByName(name string) (*Descriptor, bool) {
