@@ -129,6 +129,10 @@ A Driver's Nix checks live in `nix/checks/drivers/<name>.nix`, named after its
 row in `lib/drivers/default.nix`; `nix/checks/go.nix` generates its
 `drivers-<name>-go-test` from the same row.
 
+A fact about the Box's baked toolchain, even one about a Driver (for example
+`drivers-claude-cli-knows-disable-background-tasks-env`), is the exception: it
+lives in the image-only `nix/checks/baked-toolchain.nix`, not the Driver's file.
+
 The Go version floor is `cmd/launcher/go.mod`'s `go` directive; Go comes from
 the locked `nixpkgs` input, so a bump only needs that input's `go.version` to
 meet it. Bump every `go.mod` that `git ls-files '*go.mod'` lists alongside.

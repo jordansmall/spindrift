@@ -417,62 +417,6 @@ in
     assert assertMsg hasNix "expected the nix CLI to be baked into the default box";
     pkgs.runCommand "nix-baked-by-default" { } "touch $out";
 
-  # nil is baked into the dogfood toolchain for fast, store-free Nix structural
-  # checks as uid 1000, where nix flake check is unavailable.
-  nil-baked-in-dogfood =
-    let
-      inherit (pkgs.lib) assertMsg any hasInfix;
-      names = map (p: p.name or "") harness.internals.agentEnv.paths;
-      hasNil = any (n: hasInfix "nil-" n || n == "nil") names;
-    in
-    assert assertMsg hasNil "expected nil to be baked into the dogfood toolchain";
-    pkgs.runCommand "nil-baked-in-dogfood" { } "touch $out";
-
-  # nix-eval-jobs is baked into the dogfood toolchain for `nix run .#gate`
-  # (issue #5862), which evaluates and builds the inbox checks in one pipeline.
-  nix-eval-jobs-baked-in-dogfood =
-    let
-      inherit (pkgs.lib) assertMsg any hasInfix;
-      names = map (p: p.name or "") harness.internals.agentEnv.paths;
-      hasNixEvalJobs = any (n: hasInfix "nix-eval-jobs-" n || n == "nix-eval-jobs") names;
-    in
-    assert assertMsg hasNixEvalJobs "expected nix-eval-jobs to be baked into the dogfood toolchain";
-    pkgs.runCommand "nix-eval-jobs-baked-in-dogfood" { } "touch $out";
-
-  # bats and shellcheck are baked into the dogfood toolchain so an agent editing
-  # shell files can lint and test them in-box (issue #471).
-  bats-baked-in-dogfood =
-    let
-      inherit (pkgs.lib) assertMsg any hasInfix;
-      names = map (p: p.name or "") harness.internals.agentEnv.paths;
-      hasBats = any (n: hasInfix "bats-" n) names;
-    in
-    assert assertMsg hasBats "expected bats to be baked into the dogfood toolchain";
-    pkgs.runCommand "bats-baked-in-dogfood" { } "touch $out";
-
-  shellcheck-baked-in-dogfood =
-    let
-      inherit (pkgs.lib) assertMsg any hasInfix;
-      names = map (p: p.name or "") harness.internals.agentEnv.paths;
-      hasShellcheck = any (n: hasInfix "shellcheck-" n) names;
-    in
-    assert assertMsg hasShellcheck "expected shellcheck to be baked into the dogfood toolchain";
-    pkgs.runCommand "shellcheck-baked-in-dogfood" { } "touch $out";
-
-  # The dogfood skills (nix/dogfood-skills.nix) are baked in as <name>/SKILL.md
-  # directories, the layout Claude Code discovers: a flat <name>.md is ignored.
-  # Fails if the dogfood config stops baking any of them or reverts to the flat
-  # layout (issue #486).
-  caveman-baked-in-dogfood = pkgs.runCommand "caveman-baked-in-dogfood" { } ''
-    test -s ${harness.internals.skillsDir}/caveman/SKILL.md
-    test -s ${harness.internals.skillsDir}/tdd/SKILL.md
-    test -s ${harness.internals.skillsDir}/to-tickets/SKILL.md
-    test -s ${harness.internals.skillsDir}/commit/SKILL.md
-    test -s ${harness.internals.skillsDir}/code-review/SKILL.md
-    test -s ${harness.internals.skillsDir}/nix-checks/SKILL.md
-    touch $out
-  '';
-
   # The lean/no-nix escape hatch must not include the nix CLI.
   lean-escape-hatch =
     let
