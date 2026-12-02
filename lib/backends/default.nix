@@ -3,7 +3,7 @@
 # each in its own sibling file and listed in order below.
 # lib/renderers.nix's renderBackendRegistryGo writes it into
 # cmd/launcher/internal/backend/registry_gen.go on `nix run .#regen`, and
-# nix/checks/schema-drift.nix's backend-registry-gen check guards it.
+# nix/checks/regen-clean.nix's "regen is clean" check guards it.
 
 # Adding a field is one entry in renderBackendRegistryGo's rowFields table plus
 # the matching field on the hand-written Descriptor struct in

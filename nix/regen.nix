@@ -1,9 +1,9 @@
 # One-shot regenerator (issue #402): `nix run .#regen` renders every
 # schema-generated artifact from its Nix source and writes it into the working
 # tree. It renders the table in nix/regen-artifacts.nix, which holds the same
-# renderers (lib/renderers.nix) the nix/checks/schema-drift.nix drift guards
-# compare, so resolving a source-edit conflict is: fix the Nix source, run
-# this, commit.
+# renderers (lib/renderers.nix) that nix/checks/regen-clean.nix compares with
+# the committed tree, so resolving a source-edit conflict is: fix the Nix
+# source, run this, commit.
 
 # This is spindrift's own dev workflow, not a consumer-facing option: it is
 # not wired into env-schema.nix or the generated flake-options reference.
@@ -102,7 +102,8 @@ pkgs.writeShellApplication {
 # `${import ./nix/regen.nix { ... }}` string coercion still resolves. The
 # attributes let nix/checks/schema-drift.nix and nix/checks/regen-clean.nix
 # exercise the exact functions `nix run .#regen` uses
-# (regen-write-between-preserves-mode).
+# (regen-write-between-preserves-mode and
+# regen-write-between-cleans-up-temp-on-failure).
 // {
   inherit (artifacts)
     validateRows

@@ -4,7 +4,7 @@
 # Drivers, which have no native Strategy;
 # cmd/launcher/internal/driver/parity_test.go asserts the two never drift.
 # Other Go-read facts reach Go through the generated Descriptors, kept in step
-# by the driver-descriptors-gen drift check.
+# by the "regen is clean" check.
 { lib }:
 let
   # Optional attributes, shape-checked by the validators below unless noted:

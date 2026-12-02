@@ -295,7 +295,7 @@ func matchDocument(docs map[string]string, query string) string {
 // cmd/launcher/internal/connectorhost/network.go routeAdmits, pinned by the
 // shared admit cases (lib/connector-protocol/default.nix admitCases, rendered
 // into both admitcases_gen_test.go files and held in sync by the
-// connector-protocol-admit-cases-gen check). The fake host does not validate a
+// "regen is clean" check). The fake host does not validate a
 // Route table, so a refused leading "*" is not a shared case.
 func admitsPath(root, p string) bool {
 	if strings.Contains(p, ";") {

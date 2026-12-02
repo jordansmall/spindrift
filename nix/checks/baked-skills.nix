@@ -1,6 +1,6 @@
-# Baked-skill end-to-end regression guards (issue #2532); the per-span drift
-# checks are lib/documented-facts.nix rows (nix/checks/schema-drift.nix, issue
-# #2949). This file keeps the two a per-row string-diff cannot express, a
+# Baked-skill end-to-end regression guards (issue #2532); "regen is clean"
+# (nix/checks/regen-clean.nix) guards each lib/documented-facts.nix span. This
+# file keeps the two a per-row string-diff cannot express, a
 # synthetic seventh row driven through every renderer and a missing BEGIN
 # marker that must throw, plus rowByName's own guard.
 {

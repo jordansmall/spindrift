@@ -298,8 +298,8 @@
 
             apps = {
               # Repo-internal dev tooling, not for consumers (issue #402). It
-              # shares lib/renderers.nix with nix/checks/schema-drift.nix, so a
-              # generated artifact and its drift guard can never diverge.
+              # shares nix/regen-artifacts.nix with nix/checks/regen-clean.nix, so a
+              # generated artifact and its check can never diverge.
               regen = {
                 type = "app";
                 program = "${import ./nix/regen.nix { inherit pkgs; }}/bin/regen";

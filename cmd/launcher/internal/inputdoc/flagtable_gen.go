@@ -136,5 +136,5 @@ var SecretKnobs = []SecretKnob{
 // reference (printHelpFull and the man page): the six domains (ADR 0037).
 // Every group used in env-schema.nix must appear here, or its flags would
 // silently drop out of the full listing (guarded by
-// TestGroupOrder_CoversEverySchemaGroup and launcher-flag-table).
+// TestGroupOrder_CoversEverySchemaGroup).
 var GroupOrder = []string{"agents", "git", "issues", "forge", "dispatch", "infra"}

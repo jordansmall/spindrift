@@ -232,7 +232,7 @@ the artifacts it drives — `templates/default/harness.env.example`,
 each knob-declaring row's `knobs_gen.go` reader
 (`lib/row-knob-readers.nix`), and the generated section of
 `templates/default/flake.nix`'s commented-out `settings` example — instead of
-hand-editing them until the drift-guard checks (`nix/checks/schema-drift.nix`) go quiet:
+hand-editing them until the `regen-clean` check (`nix/checks/regen-clean.nix`) goes quiet:
 
 ```sh
 nix run .#regen
@@ -251,7 +251,7 @@ and never only doc text; the completions and man page render it from there. An
 runs, so the row feeds only completions, the man page, and
 `spindrift --help --all`.
 
-The regenerator and the drift-guard checks share one renderer per artifact
+The regenerator and the `regen-clean` check share one renderer per artifact
 (`lib/renderers.nix`, or `lib/connector-protocol/render.nix` for the Connector
 protocol, kept out of `lib/renderers.nix` so only the protocol renderer is a
 Connector contract path), so they can't drift from each other. It's
@@ -304,18 +304,15 @@ and in the in-box `box` program; the only bash left is the generated shim that
   `dispatch-kinds/default.nix` (the Dispatch kind descriptor rows — one row
   per kind, each in its own `dispatch-kinds/<name>.nix` file, rendered into
   `cmd/launcher/internal/dispatchkind/kinds_gen.go` by `renderers.nix`'s
-  `renderDispatchKindsGo`, drift-guarded by the `dispatch-kinds-gen` check;
+  `renderDispatchKindsGo`, guarded by `regen-clean`;
   `mkHarness` and `image.nix` bake each row's `prompts` files),
   `connector-protocol/default.nix` (the Connector protocol described once as
   data — methods, capabilities, limits, result checks and JSON types — rendered
   by its own `render.nix` into `cmd/launcher/internal/connectorprotocol/`'s
-  `protocol_gen.go` and `protocol.schema.json`, drift-guarded by the
-  `connector-protocol-gen` and `connector-protocol-schema-gen` checks;
+  `protocol_gen.go` and `protocol.schema.json`;
   `sdk.nix` binds the SDK's Go spelling, and `render.nix`'s `renderSDK` also
-  renders each `sdk/*/protocol_gen.go`, drift-guarded by the
-  `connector-protocol-sdk-gen` check; `renderAdmitCases` renders the two
-  `admitcases_gen_test.go` files, drift-guarded by
-  `connector-protocol-admit-cases-gen`, and `renderAdmitCasesDoc` the
+  renders each `sdk/*/protocol_gen.go`; `renderAdmitCases` renders the two
+  `admitcases_gen_test.go` files, and `renderAdmitCasesDoc` the
   admit-rule table in `docs/reference.md`),
   `backends/default.nix` (the backend descriptor registry — one row per
   ISSUE_TRACKER/CODE_FORGE backend, each in its own `backends/<name>.nix`
@@ -325,10 +322,9 @@ and in the in-box `box` program; the only bash left is the generated shim that
   per skill drives every hand-mirrored consumer copy), `labels.nix` (the label registry — one row
   per label family/role, rendered into
   `cmd/launcher/internal/doctor/labelmeta_gen.go` by `renderers.nix`'s
-  `renderLabelRegistryGo`, drift-guarded by `nix/checks/schema-drift.nix`'s
-  `label-registry-gen` check), `cli-flags.nix` (the non-schema CLI flag table
+  `renderLabelRegistryGo`), `cli-flags.nix` (the non-schema CLI flag table
   the parser, completions and man page all consume), `renderers.nix` (the schema → artifact
-  render functions shared by the `nix/checks/schema-drift.nix` drift guards and
+  render functions shared by the `regen-clean` check and
   `nix run .#regen`), and `agent-hooks.nix` (the baked claude/opencode/pi Bash
   hook scripts, shebangs pinned to the store bash; shared by the image and the
   opencode-guards fixture). No language-specific tooling belongs here — the core
@@ -357,8 +353,7 @@ and in the in-box `box` program; the only bash left is the generated shim that
   which also carries each knob's baked-in default (`inputdoc.SchemaFlags[].Dflt`), is
   generated and pinned by a check; don't hand-edit it — neither are
   `registry_gen.go`, `kinds_gen.go`, nor `cliflags_gen.go` (generated from
-  `lib/cli-flags.nix` by `renderers.nix`'s `renderCliFlagsGo`, pinned by the
-  `cli-flags-gen` check).
+  `lib/cli-flags.nix` by `renderers.nix`'s `renderCliFlagsGo`).
   Go tests use standard `_test` files alongside the code.
 - **`dashboard/`** — the read-only Dashboard web view of the Daemon's status
   file and Events file ([ADR 0060](docs/adr/0060-the-dashboard-is-a-read-only-process-over-the-daemons-published-files.md)).

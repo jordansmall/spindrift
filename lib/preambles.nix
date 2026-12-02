@@ -278,7 +278,7 @@ rec {
   );
 
   # The input renderLauncherArtifactsGo takes, so nix/regen.nix and the
-  # launcher-artifacts-gen drift check derive the same Go from the same rows.
+  # "regen is clean" check derive the same Go from the same rows.
   launcherArtifactsInput = {
     shared = sharedArtifactsStub;
     families = map (row: {

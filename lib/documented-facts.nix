@@ -1,11 +1,12 @@
 # The documentedFact registry (issue #2948, spec #2921): one row per generated
 # marker-delimited span whose content must stay byte-for-byte in sync with a Nix
 # source of truth. One shared list so each span's marker literals, host file, and
-# renderer call are typed once: schema-drift.nix derives a drift check per row,
-# baked-skills.nix looks rows up by name, and regen.nix splices each span in place.
+# renderer call are typed once: regen.nix splices each span in place, "regen is
+# clean" (nix/checks/regen-clean.nix) guards it, and baked-skills.nix looks rows
+# up by name.
 
-# A row's name is its drift-check derivation name and must stay stable, because CI
-# granularity and outside references key off it. beginMarker carries a trailing
+# A row's name must stay stable, because baked-skills.nix and error messages key
+# off it. beginMarker carries a trailing
 # "\n" and endMarker does not, matching how assertMarkedBlockOk splits the file.
 
 # postSplice = "gofmt" marks a span inside Go source that `gofmt -w` reformats past
@@ -84,8 +85,7 @@ map (row: assertMarkerShape (assertKnownKeys row)) [
     name = "dogfood-doc-models-guard";
     docPath = "docs/reference.md";
     blockName = "DOGFOOD MODELS";
-    # The "-guard" suffix is historical and stays for name stability: the separate
-    # guard derivation it named is gone, and this row is now the drift check.
+    # The "-guard" suffix is historical and stays for name stability.
     sourceDesc = "lib/default-model-fixture.nix's schemaDefaults";
     beginMarker = "<!-- BEGIN GENERATED DOGFOOD MODELS -- nix run .#regen -- DO NOT EDIT -->\n";
     endMarker = "<!-- END GENERATED DOGFOOD MODELS -->";
