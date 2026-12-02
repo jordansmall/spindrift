@@ -26,8 +26,8 @@ let
   # Also imported by nix/checks/baked-skills.nix, so the two files never fork
   # hand-mirrored copies of the marker splice (issue #2949).
   documentedFactChecker = import ../../lib/documented-fact-checker.nix { inherit pkgs; };
-  # regen-postsplice-dispatch-guard below exercises the exact per-row
-  # postSplice dispatch `nix run .#regen` uses (issue #2949).
+  # regen-postsplice-dispatch-guard below exercises the exact table-row
+  # validation and gofmt rendering `nix run .#regen` uses (issue #2949).
   regen = import ../regen.nix { inherit pkgs; };
   # Shared with nix/checks/promptassembly-linux.nix's regen-goldens-app-wiring
   # so the two app-wiring guards cannot fork hand-copied variants (issue #3192).
@@ -3049,39 +3049,46 @@ checkedMerge {
       "structural-options-doc-byname-path-derived-guard (issue #2796): renderStructuralOptionsDoc's byName row must derive its path from the passed extra option paths argument, not a hardcoded literal -- expected the rendered doc to contain \"perSystem.spindrift.agents.synthetic.byName\"";
     pkgs.runCommand "structural-options-doc-byname-path-derived-guard" { } "touch $out";
 
-  # Pins regen.regenRowScript's dispatch against three synthetic rows: a
-  # postSplice = "gofmt"; row emits the gofmt line, a row with no postSplice
-  # field does not, and neither does a wrong-case "Gofmt" typo, which this
-  # documents rather than fixes. The positive assertion pins the exact path,
-  # so gofmt run against the wrong file is caught (issue #2949).
+  # A typo'd row field must fail evaluation, not silently skip gofmt: pins the
+  # table's closed key set and the documented-fact postSplice vocabulary, and
+  # that a correct gofmt row (spliced or whole) renders the gofmt line against
+  # the exact path (issue #2949).
   regen-postsplice-dispatch-guard =
     let
       inherit (pkgs.lib) assertMsg hasInfix escapeShellArg;
-      gofmtRow = {
+      throws = v: !(builtins.tryEval (builtins.deepSeq v v)).success;
+      gofmtFact = {
         docPath = "docs/placeholder.md";
         beginMarker = "<!-- BEGIN PLACEHOLDER -->\n";
         endMarker = "<!-- END PLACEHOLDER -->";
         generated = "placeholder generated content\n";
         postSplice = "gofmt";
       };
-      plainRow = builtins.removeAttrs gofmtRow [ "postSplice" ];
-      typoRow = gofmtRow // {
+      plainFact = builtins.removeAttrs gofmtFact [ "postSplice" ];
+      typoFact = gofmtFact // {
         postSplice = "Gofmt";
       };
-      gofmtScript = regen.regenRowScript gofmtRow;
-      plainScript = regen.regenRowScript plainRow;
-      typoScript = regen.regenRowScript typoRow;
-      # regenRowScript escapeShellArg's the docPath, so the emitted invocation
-      # is a double-quoted "$root/" prefix followed by a single-quoted docPath
-      # literal, not one double-quoted string (issue #2949).
-      expectedGofmtInvocation = ''gofmt -w "$root/"${escapeShellArg gofmtRow.docPath}'';
+      wholeRow = {
+        path = "pkg/placeholder_gen.go";
+        content = "package placeholder\n";
+        gofmt = true;
+      };
+      script = row: regen.renderScript [ (regen.documentedFactRow row) ];
+      # escapeShellArg's the path, so the emitted invocation is a
+      # double-quoted "$root/" prefix followed by a single-quoted literal.
+      gofmtInvocation = path: ''gofmt -w "$root/"${escapeShellArg path}'';
     in
-    assert assertMsg (hasInfix expectedGofmtInvocation gofmtScript)
-      "regen-postsplice-dispatch-guard: expected regenRowScript to emit \"${expectedGofmtInvocation}\" for a postSplice = \"gofmt\"; row, but it did not";
-    assert assertMsg (!(hasInfix "gofmt -w" plainScript))
-      "regen-postsplice-dispatch-guard: expected regenRowScript NOT to emit \"gofmt -w\" for a row with no postSplice field, but it did";
-    assert assertMsg (!(hasInfix "gofmt -w" typoScript))
-      "regen-postsplice-dispatch-guard: expected regenRowScript NOT to emit \"gofmt -w\" for a postSplice = \"Gofmt\"; (wrong-case typo) row, but it did -- this pins the current typo-silently-no-ops behavior, not a validation guarantee";
+    assert assertMsg (hasInfix (gofmtInvocation gofmtFact.docPath) (script gofmtFact))
+      "regen-postsplice-dispatch-guard: expected a postSplice = \"gofmt\"; documented-fact row to render \"${gofmtInvocation gofmtFact.docPath}\", but it did not";
+    assert assertMsg (!(hasInfix "gofmt -w" (script plainFact)))
+      "regen-postsplice-dispatch-guard: expected a row with no postSplice field NOT to render \"gofmt -w\", but it did";
+    assert assertMsg (throws (script typoFact))
+      "regen-postsplice-dispatch-guard: expected postSplice = \"Gofmt\"; (wrong-case typo) to throw at evaluation, but it evaluated";
+    assert assertMsg (hasInfix (gofmtInvocation wholeRow.path) (regen.renderScript [ wholeRow ]))
+      "regen-postsplice-dispatch-guard: expected a gofmt = true; table row to render \"${gofmtInvocation wholeRow.path}\", but it did not";
+    assert assertMsg
+      (throws (regen.validateRows [ (builtins.removeAttrs wholeRow [ "gofmt" ] // { gofnt = true; }) ]))
+      "regen-postsplice-dispatch-guard: expected a table row with a mistyped key (gofnt) to throw at evaluation, but it evaluated";
     pkgs.runCommand "regen-postsplice-dispatch-guard" { } "touch $out";
 
   # flake.nix's apps.regen must resolve to the same derivation this check
