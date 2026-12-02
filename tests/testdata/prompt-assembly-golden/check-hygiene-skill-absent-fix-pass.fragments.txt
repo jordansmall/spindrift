@@ -1,4 +1,8 @@
+caveman-commit-exemption.md
 caveman-default.md
+caveman-directive.md
+caveman-marker-grammar-intro.md
+caveman-marker-shape.md
 check-hygiene-unbaked.md
 commit-baked.md
 commit-push-outbox.md

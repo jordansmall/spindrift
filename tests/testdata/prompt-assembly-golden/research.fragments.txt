@@ -1,4 +1,5 @@
 caveman-default-research.md
+caveman-directive.md
 check-hygiene-default.md
 comment-marker-line.md
 research-issue-read-unreadable.md

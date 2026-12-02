@@ -153,7 +153,7 @@ func (f *crFixture) wantPrompt() string {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	want, err := conflictresolve.RenderPrompt(f.in.Assembly.PromptsDir, f.in.Assembly.SkillsDir, conflictresolve.SubstNames(reg), f.d.Getenv)
+	want, err := conflictresolve.RenderPrompt(f.in.Assembly.PromptsDir, f.in.Assembly.SkillsDir, reg, f.d.Getenv)
 	if err != nil {
 		f.t.Fatal(err)
 	}

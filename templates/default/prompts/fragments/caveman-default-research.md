@@ -1,4 +1,4 @@
-Default to the `/caveman` skill for all narration and prose output this run.
+${CAVEMAN_DIRECTIVE}
 Code, commands, and error messages are exempt and stay verbatim.
 
 The posted verdict comment is exempt in full and stays human-quality prose:

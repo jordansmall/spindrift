@@ -1,5 +1,9 @@
 butler-file-issues-relay-socket.md
+caveman-commit-exemption.md
 caveman-default.md
+caveman-directive.md
+caveman-marker-grammar-intro.md
+caveman-marker-shape.md
 filer-file-relay-socket.md
 filer-label-relay-butler.md
 github/filer-dedup.md

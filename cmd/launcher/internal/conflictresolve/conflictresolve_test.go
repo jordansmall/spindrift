@@ -229,7 +229,19 @@ func skillsDirWith(t *testing.T, body string, names ...string) string {
 
 const humanOnlyBody = "---\nname: x\ndisable-model-invocation: true\n---\n"
 
-var testNames = append(append([]string{}, BaseVars...), "SKILLS_FOUND", "CAVEMAN_STEP", "CHECK_HYGIENE_STEP", "NIX_CHECKS_STEP", "SKILL_PREAMBLE", "OTHER")
+// testReg mirrors the lib/fragments.nix rows RenderPrompt reads: the skill
+// parents and the CAVEMAN_BAKED inline spans caveman-default.md splices.
+var testReg = promptassembly.Registry{Rows: []promptassembly.FragmentRow{
+	{Gate: "SKILLS_FOUND", Fragment: "skill-preamble.md", Var: "SKILL_PREAMBLE", ExtraSubstVars: []string{"SKILLS_FOUND"}},
+	{Gate: "CAVEMAN_BAKED", Fragment: "caveman-directive.md", Inline: true, Var: "CAVEMAN_DIRECTIVE"},
+	{Gate: "CAVEMAN_BAKED", Fragment: "caveman-commit-exemption.md", Inline: true, Var: "CAVEMAN_COMMIT_EXEMPTION"},
+	{Gate: "CAVEMAN_BAKED", Fragment: "caveman-marker-grammar-intro.md", Inline: true, Var: "CAVEMAN_MARKER_GRAMMAR_INTRO"},
+	{Gate: "CAVEMAN_BAKED", Fragment: "caveman-marker-shape.md", Inline: true, Var: "CAVEMAN_MARKER_SHAPE"},
+	{Gate: "CAVEMAN_BAKED", Fragment: "caveman-default.md", Var: "CAVEMAN_STEP"},
+	{Gate: "CHECK_HYGIENE_BAKED", Fragment: "check-hygiene-default.md", Var: "CHECK_HYGIENE_STEP"},
+	{Gate: "NIX_CHECKS_BAKED", Fragment: "nix-checks-default.md", Var: "NIX_CHECKS_STEP"},
+	{Gate: "OTHER", Fragment: "other.md", Var: "OTHER"},
+}}
 
 func lookup(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
@@ -239,7 +251,7 @@ func TestRenderPrompt(t *testing.T) {
 	env := map[string]string{"BASE_BRANCH": "main", "BRANCH": "agent/issue-9"}
 
 	t.Run("caveman baked", func(t *testing.T) {
-		got, err := RenderPrompt(repopath.PromptsDir(), skillsDirWith(t, "x", "caveman"), testNames, lookup(env))
+		got, err := RenderPrompt(repopath.PromptsDir(), skillsDirWith(t, "x", "caveman"), testReg, lookup(env))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -260,10 +272,13 @@ func TestRenderPrompt(t *testing.T) {
 		if strings.HasSuffix(got, "\n") {
 			t.Error("trailing newline not trimmed")
 		}
+		if strings.Contains(got, "${CAVEMAN_") {
+			t.Error("a caveman splice was left unbound")
+		}
 	})
 
 	t.Run("no skills baked", func(t *testing.T) {
-		got, err := RenderPrompt(repopath.PromptsDir(), t.TempDir(), testNames, lookup(env))
+		got, err := RenderPrompt(repopath.PromptsDir(), t.TempDir(), testReg, lookup(env))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -279,7 +294,7 @@ func TestRenderPrompt(t *testing.T) {
 
 	t.Run("human-only skills are not baked", func(t *testing.T) {
 		dir := skillsDirWith(t, humanOnlyBody, "caveman", "check-hygiene", "nix-checks")
-		got, err := RenderPrompt(repopath.PromptsDir(), dir, testNames, lookup(env))
+		got, err := RenderPrompt(repopath.PromptsDir(), dir, testReg, lookup(env))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -291,7 +306,7 @@ func TestRenderPrompt(t *testing.T) {
 	})
 
 	t.Run("check skills baked", func(t *testing.T) {
-		got, err := RenderPrompt(repopath.PromptsDir(), skillsDirWith(t, "x", "check-hygiene", "nix-checks"), testNames, lookup(env))
+		got, err := RenderPrompt(repopath.PromptsDir(), skillsDirWith(t, "x", "check-hygiene", "nix-checks"), testReg, lookup(env))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -306,7 +321,7 @@ func TestRenderPrompt(t *testing.T) {
 	})
 
 	t.Run("skills without caveman", func(t *testing.T) {
-		got, err := RenderPrompt(repopath.PromptsDir(), skillsDirWith(t, "x", "tdd", "commit"), testNames, lookup(env))
+		got, err := RenderPrompt(repopath.PromptsDir(), skillsDirWith(t, "x", "tdd", "commit"), testReg, lookup(env))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -317,7 +332,7 @@ func TestRenderPrompt(t *testing.T) {
 
 	t.Run("missing caveman fragment names the path", func(t *testing.T) {
 		prompts := t.TempDir()
-		_, err := RenderPrompt(prompts, skillsDirWith(t, "x", "caveman"), testNames, lookup(env))
+		_, err := RenderPrompt(prompts, skillsDirWith(t, "x", "caveman"), testReg, lookup(env))
 		if err == nil || !strings.Contains(err.Error(), filepath.Join("fragments", "caveman-default.md")) {
 			t.Fatalf("err = %v, want one naming fragments/caveman-default.md", err)
 		}
@@ -328,7 +343,7 @@ func TestRenderPrompt(t *testing.T) {
 		{"nix-checks-default.md", "nix-checks"},
 	} {
 		t.Run("missing "+tc.fragment+" names the path", func(t *testing.T) {
-			_, err := RenderPrompt(t.TempDir(), skillsDirWith(t, "x", tc.skill), testNames, lookup(env))
+			_, err := RenderPrompt(t.TempDir(), skillsDirWith(t, "x", tc.skill), testReg, lookup(env))
 			if err == nil || !strings.Contains(err.Error(), filepath.Join("fragments", tc.fragment)) {
 				t.Fatalf("err = %v, want one naming fragments/%s", err, tc.fragment)
 			}
@@ -341,8 +356,8 @@ func TestRenderPrompt(t *testing.T) {
 			[]byte("${OTHER}|${UNSET_ALLOWED}|${NOT_ALLOWED}|$BRANCH|$NOT_ALLOWED|$BRANCHX|${BRANCH}X|$OTHER.$BASE_BRANCH/\n\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		names := append([]string{"UNSET_ALLOWED"}, testNames...)
-		got, err := RenderPrompt(prompts, t.TempDir(), names, lookup(map[string]string{
+		reg := promptassembly.Registry{Rows: append([]promptassembly.FragmentRow{{Var: "UNSET_ALLOWED"}}, testReg.Rows...)}
+		got, err := RenderPrompt(prompts, t.TempDir(), reg, lookup(map[string]string{
 			"OTHER": "o", "NOT_ALLOWED": "leak", "BRANCH": "b", "BASE_BRANCH": "main", "BRANCHX": "leak",
 		}))
 		if err != nil {
@@ -361,7 +376,7 @@ func TestRenderPrompt(t *testing.T) {
 			[]byte("$BRANCH ${BASE_BRANCH}"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		got, err := RenderPrompt(prompts, t.TempDir(), testNames, lookup(map[string]string{"BRANCH": "${BASE_BRANCH}", "BASE_BRANCH": "$BRANCH"}))
+		got, err := RenderPrompt(prompts, t.TempDir(), testReg, lookup(map[string]string{"BRANCH": "${BASE_BRANCH}", "BASE_BRANCH": "$BRANCH"}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -376,7 +391,7 @@ func TestRenderPrompt(t *testing.T) {
 			[]byte("step ${CODE_COMMENTS_STEP} end"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		_, err := RenderPrompt(prompts, t.TempDir(), testNames, lookup(env))
+		_, err := RenderPrompt(prompts, t.TempDir(), testReg, lookup(env))
 		if err == nil {
 			t.Fatal("want an error for a removed var")
 		}
@@ -400,7 +415,7 @@ func TestRenderPrompt(t *testing.T) {
 				[]byte("${TDD_STEP}"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			_, err := RenderPrompt(prompts, skillsDirWith(t, "x", tc.skill), testNames, lookup(env))
+			_, err := RenderPrompt(prompts, skillsDirWith(t, "x", tc.skill), testReg, lookup(env))
 			if err == nil {
 				t.Fatal("want an error for a removed var")
 			}
@@ -418,7 +433,7 @@ func TestRenderPrompt(t *testing.T) {
 			[]byte("title: ${ISSUE_TITLE}"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		got, err := RenderPrompt(prompts, t.TempDir(), testNames, lookup(map[string]string{"ISSUE_TITLE": "${CODE_COMMENTS_STEP}"}))
+		got, err := RenderPrompt(prompts, t.TempDir(), testReg, lookup(map[string]string{"ISSUE_TITLE": "${CODE_COMMENTS_STEP}"}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -433,7 +448,7 @@ func TestRenderPrompt(t *testing.T) {
 			[]byte("[${SKILLS_FOUND}][${CAVEMAN_STEP}][${CHECK_HYGIENE_STEP}][${NIX_CHECKS_STEP}][${SKILL_PREAMBLE}]"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		got, err := RenderPrompt(prompts, t.TempDir(), testNames, lookup(map[string]string{
+		got, err := RenderPrompt(prompts, t.TempDir(), testReg, lookup(map[string]string{
 			"SKILLS_FOUND": "stale", "CAVEMAN_STEP": "stale", "CHECK_HYGIENE_STEP": "stale",
 			"NIX_CHECKS_STEP": "stale", "SKILL_PREAMBLE": "stale",
 		}))

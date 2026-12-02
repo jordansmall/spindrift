@@ -22,7 +22,7 @@ const (
 
 // MarkerChannelTokens is the ordered list of every lib/prompt-contract.nix
 // markerChannels registry token, iterated by the caveman marker-exemption
-// parity test instead of a hand-listed subset.
+// table in orchestrator/markers_test.go instead of a hand-listed subset.
 var MarkerChannelTokens = []string{
 	markerChannelOutcomeToken,
 	markerChannelCommentToken,

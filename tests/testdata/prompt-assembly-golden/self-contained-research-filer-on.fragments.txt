@@ -1,4 +1,5 @@
 caveman-default-research.md
+caveman-directive.md
 comment-marker-line.md
 filer-dedup-unwritable.md
 filer-file-relay.md

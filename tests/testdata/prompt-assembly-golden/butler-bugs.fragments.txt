@@ -1,1 +1,5 @@
+caveman-commit-exemption.md
 caveman-default.md
+caveman-directive.md
+caveman-marker-grammar-intro.md
+caveman-marker-shape.md

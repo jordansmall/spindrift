@@ -1,4 +1,5 @@
 caveman-default-research.md
+caveman-directive.md
 check-hygiene-default.md
 filer-file-relay-socket.md
 filer-label-relay-research.md

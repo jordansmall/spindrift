@@ -75,8 +75,18 @@ func TestPromptMarkersMatchScanner(t *testing.T) {
 			outcome.ReviewVerdictToken: true,
 		},
 	}
+	// The marker names live in the inline fragments each variant splices in
+	// (lib/fragments.nix), so the scan reads the variant plus its children.
+	cavemanFragmentSplices := map[string][]string{
+		"caveman-default.md":          {"caveman-marker-grammar-intro.md"},
+		"caveman-default-review.md":   {"caveman-marker-grammar-intro.md"},
+		"caveman-default-research.md": nil,
+	}
 	for fragmentName, expected := range cavemanFragmentExpectedTokens {
 		content := readPromptFile(t, repoRoot, filepath.Join("fragments", fragmentName))
+		for _, child := range cavemanFragmentSplices[fragmentName] {
+			content += readPromptFile(t, repoRoot, filepath.Join("fragments", child))
+		}
 		for _, token := range outcome.MarkerChannelTokens {
 			want, ok := expected[token]
 			if !ok {
