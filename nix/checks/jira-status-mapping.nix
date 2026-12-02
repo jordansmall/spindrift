@@ -229,26 +229,6 @@ in
     assert checkFields jsm.validFields jiraGoSrc;
     pkgs.runCommand "jira-status-mapping-fields-match-go-source" { } "touch $out";
 
-  jira-status-mapping-fields-drift-regression =
-    let
-      names = builtins.attrNames fieldDriftCases;
-      stale = builtins.filter (
-        n: builtins.any (p: !pkgs.lib.hasInfix p.from jiraGoSrc) fieldDriftCases.${n}
-      ) names;
-      acceptedGo = builtins.filter (
-        n: (builtins.tryEval (checkFields jsm.validFields (patchGoSrc fieldDriftCases.${n}))).success
-      ) names;
-      acceptedNix =
-        pkgs.lib.optional (builtins.tryEval (checkFields (jsm.validFields ++ [ "note" ]) jiraGoSrc)).success
-          "validFields-added";
-      accepted = acceptedGo ++ acceptedNix;
-    in
-    assert assertMsg (stale == [ ])
-      "jira-status-mapping-fields-drift-regression: a doctoring needle no longer matches jira.go for case(s) ${builtins.concatStringsSep ", " stale}";
-    assert assertMsg (accepted == [ ])
-      "jira-status-mapping-fields-drift-regression: checkFields accepted divergent source for case(s) ${builtins.concatStringsSep ", " accepted}";
-    pkgs.runCommand "jira-status-mapping-fields-drift-regression" { } "touch $out";
-
   # The corpus is shared with the Go test TestParseStatusMapping_Corpus, so the
   # eval-time parse and the launcher's startup parse agree on text, not just on
   # accept/reject.
@@ -281,7 +261,9 @@ in
       }";
     pkgs.runCommand "jira-status-mapping-lifecycle-corpus-matches-go" { } "touch $out";
 
-  jira-status-mapping-keys-reformat-regression =
+  # One accept case per extractor (a gofmt reflow of the map literal) and one
+  # reject table over both. Each line names the checker it runs.
+  jira-status-mapping-extractors-regression =
     let
       oldLiteral =
         mapMarker
@@ -292,34 +274,60 @@ in
         mapMarker
         + "\"dispatchable\": forge.Dispatchable, \"inProgress\": forge.InProgress, "
         + "\"complete\": forge.Complete, \"failed\": forge.Failed, \"ambiguous\": forge.Ambiguous}";
-      doctored = builtins.replaceStrings [ oldLiteral ] [ newLiteral ] jiraGoSrc;
-    in
-    assert assertMsg (doctored != jiraGoSrc)
-      "jira-status-mapping-keys-reformat-regression: the map literal no longer matches the doctoring pattern; update oldLiteral";
-    assert assertMsg (
-      sortKeys (extractMapKeys doctored) == sortKeys jsm.validKeys
-    ) "extractMapKeys must still find all five keys in a one-line map literal";
-    assert assertMsg (builtins.tryEval (checkKeys jsm.validKeys doctored)).success
-      "checkKeys must accept a gofmt-legal reflow of the map literal";
-    pkgs.runCommand "jira-status-mapping-keys-reformat-regression" { } "touch $out";
+      reformatted = builtins.replaceStrings [ oldLiteral ] [ newLiteral ] jiraGoSrc;
 
-  jira-status-mapping-keys-drift-regression =
-    let
-      names = builtins.attrNames driftCases;
-      stale = builtins.filter (
-        n: builtins.any (p: !pkgs.lib.hasInfix p.from jiraGoSrc) driftCases.${n}
-      ) names;
-      acceptedGo = builtins.filter (
-        n: (builtins.tryEval (checkKeys jsm.validKeys (patchGoSrc driftCases.${n}))).success
-      ) names;
-      acceptedNix =
-        pkgs.lib.optional (builtins.tryEval (checkKeys (jsm.validKeys ++ [ "blocked" ]) jiraGoSrc)).success
-          "validKeys-added";
-      accepted = acceptedGo ++ acceptedNix;
+      doctored =
+        prefix: check: valid: cases:
+        pkgs.lib.mapAttrsToList (n: pairs: {
+          name = "${prefix}-${n}";
+          inherit pairs;
+          run = check valid (patchGoSrc pairs);
+        }) cases;
+      cases =
+        doctored "keys" checkKeys jsm.validKeys driftCases
+        ++ doctored "fields" checkFields jsm.validFields fieldDriftCases
+        ++ [
+          {
+            name = "keys-validKeys-added";
+            pairs = [ ];
+            run = checkKeys (jsm.validKeys ++ [ "blocked" ]) jiraGoSrc;
+          }
+          {
+            name = "fields-validFields-added";
+            pairs = [ ];
+            run = checkFields (jsm.validFields ++ [ "note" ]) jiraGoSrc;
+          }
+        ];
+
+      names = builtins.concatStringsSep ", ";
+      stale = builtins.filter (c: builtins.any (p: !pkgs.lib.hasInfix p.from jiraGoSrc) c.pairs) cases;
+      accepts = [
+        {
+          name = "keys-reformatted";
+          run = checkKeys jsm.validKeys reformatted;
+        }
+        {
+          name = "fields-reformatted";
+          run = checkFields jsm.validFields reformatted;
+        }
+      ];
+      wrongRejected = builtins.filter (c: !(builtins.tryEval c.run).success) accepts;
+      wrongAccepted = builtins.filter (c: (builtins.tryEval c.run).success) cases;
     in
+    assert assertMsg (reformatted != jiraGoSrc)
+      "jira-status-mapping-extractors-regression: the map literal no longer matches the reformat pattern; update oldLiteral";
+    assert assertMsg (
+      sortKeys (extractMapKeys reformatted) == sortKeys jsm.validKeys
+    ) "extractMapKeys must still find all five keys in a one-line map literal";
+    assert assertMsg (wrongRejected == [ ])
+      "jira-status-mapping-extractors-regression: a checker rejected a gofmt-legal reflow of the map literal for case(s) ${
+        names (map (c: c.name) wrongRejected)
+      }";
     assert assertMsg (stale == [ ])
-      "jira-status-mapping-keys-drift-regression: a doctoring needle no longer matches jira.go for case(s) ${builtins.concatStringsSep ", " stale}";
-    assert assertMsg (accepted == [ ])
-      "jira-status-mapping-keys-drift-regression: checkKeys accepted divergent source for case(s) ${builtins.concatStringsSep ", " accepted}";
-    pkgs.runCommand "jira-status-mapping-keys-drift-regression" { } "touch $out";
+      "jira-status-mapping-extractors-regression: a doctoring needle no longer matches jira.go for case(s) ${names (map (c: c.name) stale)}";
+    assert assertMsg (wrongAccepted == [ ])
+      "jira-status-mapping-extractors-regression: a checker accepted divergent input for case(s) ${
+        names (map (c: c.name) wrongAccepted)
+      }";
+    pkgs.runCommand "jira-status-mapping-extractors-regression" { } "touch $out";
 }
