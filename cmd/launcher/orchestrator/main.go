@@ -13,6 +13,7 @@ import (
 
 	"spindrift.dev/launcher/internal/driver/bundle" // also registers the bundled backends
 	"spindrift.dev/launcher/internal/driver/driverrows"
+	"spindrift.dev/launcher/internal/gomaxprocs"
 	"spindrift.dev/launcher/internal/passmachine"
 	"spindrift.dev/launcher/internal/promptassembly"
 )
@@ -135,6 +136,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 }
 
 func main() {
+	gomaxprocs.Bound()
 	os.Exit(mainRun(os.Args[1:], os.Stdout, os.Stderr))
 }
 

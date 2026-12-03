@@ -166,6 +166,9 @@ let
         (lib.fileset.fileFilter (
           f: f.hasExt "go" && !lib.hasSuffix "_test.go" f.name
         ) ../cmd/launcher/internal/panicguard)
+        (lib.fileset.fileFilter (
+          f: f.hasExt "go" && !lib.hasSuffix "_test.go" f.name
+        ) ../cmd/launcher/internal/gomaxprocs)
         ../cmd/launcher/internal/connectorsandbox/connectorsandbox.go
         ../cmd/launcher/internal/connectorsandbox/connectorsandboxtest/connectorsandboxtest.go
         (lib.fileset.fileFilter (
@@ -311,6 +314,9 @@ let
         (lib.fileset.fileFilter (
           f: f.hasExt "go" && !lib.hasSuffix "_test.go" f.name
         ) ../cmd/launcher/internal/panicguard)
+        (lib.fileset.fileFilter (
+          f: f.hasExt "go" && !lib.hasSuffix "_test.go" f.name
+        ) ../cmd/launcher/internal/gomaxprocs)
         ../cmd/launcher/internal/connectorsandbox/connectorsandbox.go
         ../cmd/launcher/internal/connectorsandbox/connectorsandboxtest/connectorsandboxtest.go
         (lib.fileset.fileFilter (
@@ -440,6 +446,9 @@ let
         (lib.fileset.fileFilter (
           f: f.hasExt "go" && !lib.hasSuffix "_test.go" f.name
         ) ../cmd/launcher/internal/panicguard)
+        (lib.fileset.fileFilter (
+          f: f.hasExt "go" && !lib.hasSuffix "_test.go" f.name
+        ) ../cmd/launcher/internal/gomaxprocs)
         ../cmd/launcher/internal/connectorsandbox/connectorsandbox.go
         ../cmd/launcher/internal/connectorsandbox/connectorsandboxtest/connectorsandboxtest.go
         (lib.fileset.fileFilter (
