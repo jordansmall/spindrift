@@ -456,10 +456,10 @@ let
       name;
 
   # Every env var any Driver credential rule names, plus every envFiles and
-  # envMerges env (ADR 0066 decision 7): the Box's Bash scrub list and the
-  # bwrap runner's off-argv set both derive from it. An envFiles or envMerges
-  # value is host-supplied content written into the Box and may carry a
-  # literal secret even when no credential rule names it (pi's
+  # envMerges env (ADR 0066 decision 7): the Box's Bash scrub list (via
+  # bashScrubEnv) and the bwrap runner's off-argv set both derive from it. An
+  # envFiles or envMerges value is host-supplied content written into the Box
+  # and may carry a literal secret even when no credential rule names it (pi's
   # PI_MODELS_CONTENT, issue #6048; opencode's OPENCODE_PROVIDERS_CONTENT).
   # Sorted and deduplicated so a render is stable across row order.
   credentialEnv = lib.sort (a: b: a < b) (
@@ -469,6 +469,19 @@ let
         lib.concatMap (rule: map (assertShellIdent "credentials env name") rule.env) driverEntry.credentials
         ++ map (f: assertShellIdent "envFiles env name" f.env) (driverEntry.envFiles or [ ])
         ++ map (m: assertShellIdent "envMerges env name" m.env) (driverEntry.envMerges or [ ])
+      ) (builtins.attrValues entries)
+    )
+  );
+
+  # The Box's Bash scrub list: credentialEnv plus every envMerges `into` var,
+  # which carries the merged knob's content (a literal apiKey) once the Box
+  # merges it. Kept out of credentialEnv, which also feeds the launcher's
+  # host-side forwarding set, where `into` is a plain config var.
+  bashScrubEnv = lib.sort (a: b: a < b) (
+    lib.unique (
+      credentialEnv
+      ++ lib.concatMap (
+        driverEntry: map (m: assertShellIdent "envMerges into name" m.into) (driverEntry.envMerges or [ ])
       ) (builtins.attrValues entries)
     )
   );
@@ -584,5 +597,6 @@ in
     renderPreamble
     renderEnvFiles
     credentialEnv
+    bashScrubEnv
     ;
 }

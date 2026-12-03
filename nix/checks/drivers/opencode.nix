@@ -519,9 +519,6 @@ in
   # env, so envCommon pins both off through OPENCODE_CONFIG_CONTENT, which
   # outranks a Target repo's opencode.json. opencode-formatter-lsp-pin proves
   # the behaviour; this keeps the value from vanishing.
-  #
-  # The same check pins the envMerges row that the Box merges
-  # OPENCODE_PROVIDERS_CONTENT through (a credential: a literal apiKey).
   drivers-opencode-formatter-lsp-pinned-off =
     assert assertMsg
       (
@@ -536,6 +533,11 @@ in
     assert assertMsg (hasInfix "export OPENCODE_CONFIG_CONTENT=" (
       driverRegistry.renderPreamble entry
     )) "renderPreamble must export OPENCODE_CONFIG_CONTENT from the opencode Driver entry";
+    pkgs.runCommand "drivers-opencode-formatter-lsp-pinned-off" { } "touch $out";
+
+  # The envMerges row the Box merges OPENCODE_PROVIDERS_CONTENT through (a
+  # credential: a literal apiKey), and the scrub lists that follow from it.
+  drivers-opencode-provider-knob-merged-and-scrubbed =
     assert assertMsg
       (
         (entry.envMerges or null) == [
@@ -551,7 +553,11 @@ in
       }";
     assert assertMsg (elem "OPENCODE_PROVIDERS_CONTENT" driverRegistry.credentialEnv)
       "credentialEnv must include OPENCODE_PROVIDERS_CONTENT (a literal apiKey is a credential)";
-    pkgs.runCommand "drivers-opencode-formatter-lsp-pinned-off" { } "touch $out";
+    assert assertMsg (elem "OPENCODE_CONFIG_CONTENT" driverRegistry.bashScrubEnv)
+      "bashScrubEnv must include OPENCODE_CONFIG_CONTENT (the merged knob carries the apiKey)";
+    assert assertMsg (!(elem "OPENCODE_CONFIG_CONTENT" driverRegistry.credentialEnv))
+      "credentialEnv must not include the envMerges into var (host forwarding and the formatter-lsp control run key on it)";
+    pkgs.runCommand "drivers-opencode-provider-knob-merged-and-scrubbed" { } "touch $out";
 
   # Issue #2152 slice C: opencode's agentFilesTemplate JSON-encodes the
   # `model` frontmatter scalar, so a model value carrying a double quote and

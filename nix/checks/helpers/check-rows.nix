@@ -242,7 +242,7 @@
   "drivers/opencode" = {
     guards = "The opencode Driver row, and the pinned binary run against its baked config, behave as the Box depends on.";
     dependsOn = "Box";
-    attrs = 25;
+    attrs = 26;
   };
   "drivers/pi" = {
     guards = "The pi Driver row and the pi Harness's roster bakes render what the Box depends on.";
