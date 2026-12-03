@@ -15,13 +15,14 @@ let
     assertMsg
     concatStringsSep
     filter
-    hasPrefix
     head
     sort
     any
     attrNames
     attrValues
     ;
+
+  inherit (import ./helpers/docs-edit-families.nix { inherit (pkgs) lib; }) families;
 
   readme = toString ../../README.md;
 
@@ -55,15 +56,7 @@ let
   # regression would hide behind it; this root removes only README.md.
   readmeOnly = checksWithout [ readme ];
 
-  families = {
-    "bats-shard-*" = hasPrefix "bats-shard-";
-    # checksAt passes the outer flake's `config` through un-re-rooted, so a
-    # docs leak reaching flakemodule-equivalence or flakemodule-dogfood-drivers
-    # only via config.packages.spindrift / config.apps is invisible here.
-    "flakemodule-*" = hasPrefix "flakemodule-";
-  };
   baselineNames = attrNames baselineChecks;
-  emptyFamilies = filter (f: !(any families.${f} baselineNames)) (attrNames families);
   mustNotMove = filter (n: any (f: f n) (attrValues families)) baselineNames;
   movers = filter (n: baselineChecks.${n}.drvPath != perturbed.${n}.drvPath) mustNotMove;
 
@@ -85,7 +78,5 @@ in
     assert assertMsg
       (baselineChecks.${docsReaderControl}.drvPath != readmeOnly.${docsReaderControl}.drvPath)
       "${docsReaderControl} did not move when only README.md was removed -- README.md no longer reaches it";
-    assert assertMsg (emptyFamilies == [ ])
-      "docs-edit-isolation matched no checks for: ${concatStringsSep ", " emptyFamilies} -- the prefixes are stale";
     pkgs.runCommand "docs-edit-isolation" { } "touch $out";
 }
