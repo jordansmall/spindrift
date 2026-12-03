@@ -1,5 +1,17 @@
 # Migration Guide
 
+## A cross-repo blocker holds its dependent until it closes (issue #7751)
+
+A `## Blocked by` bullet or native dependency naming another repo's issue
+(`owner/repo#N`) used to be skipped with a stderr warning, so the dependent
+dispatched straight away. It is now a real blocker. On the `github` tracker
+the dependent waits until that issue closes, read with the tracker's own
+credential; a repo the credential cannot read holds the dependent. Forgejo
+and `local` cannot read another repo's issues, so a cross-repo blocker there
+holds the dependent with an `unresolvable blocker` notice. To release such a
+dependent, close the blocker or remove the bullet or dependency. See [ADR
+0078](docs/adr/0078-a-cross-repo-blocker-resolves-closed-only-through-a-read-only-session.md).
+
 ## The deprecated per-backend fragment variables are removed (issue #7059)
 
 The 27 per-backend fragment variables that slot variables replaced from 0.29.0,
