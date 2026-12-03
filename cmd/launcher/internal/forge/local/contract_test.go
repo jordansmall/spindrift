@@ -62,3 +62,9 @@ func (h *localHarness) KnownGaps() map[string]string {
 		"LabelRegistry": "local has no label registry: CreateLabel is a no-op and ListLabels reports only the fixed dispatch markers",
 	}
 }
+
+// RoutedTracker is a second tracker over the harness's directory: a route
+// belongs to the tracker, so the unrouted Tracker is untouched.
+func (h *localHarness) RoutedTracker(_ *testing.T, route forge.Route) forge.IssueTracker {
+	return NewLocalTracker(h.dir, testLabels, forge.ResearchVerdictLabels()).WithRoute(route)
+}

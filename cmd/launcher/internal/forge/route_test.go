@@ -85,15 +85,10 @@ func TestRoute_LabelsMatchStamp(t *testing.T) {
 	}
 }
 
-func TestFake_Route_NarrowsListAndCountAndStampsPostIssue(t *testing.T) {
+// PostIssue is the Fake's host-posted issue filer, which the tracker contract
+// does not run: a route stamps its labels onto the filed issue.
+func TestFake_Route_StampsPostIssue(t *testing.T) {
 	f := NewFake(DispatchLabels{Dispatchable: "ready"})
-	f.SetIssue(Issue{Number: "1", Labels: []string{"ready", "orders"}})
-	f.SetIssue(Issue{Number: "2", Labels: []string{"ready"}})
-
-	all, _ := f.ListIssues(Dispatchable)
-	if len(all) != 2 {
-		t.Fatalf("unset route listed %d issues, want 2", len(all))
-	}
 	if _, err := f.AsIssueFiler().(HostPostedIssueFiler).PostIssue("t", "b", []string{"x"}); err != nil {
 		t.Fatal(err)
 	}
@@ -102,13 +97,6 @@ func TestFake_Route_NarrowsListAndCountAndStampsPostIssue(t *testing.T) {
 	}
 
 	f.Route = Route{{"label", "orders"}}
-	got, _ := f.ListIssues(Dispatchable)
-	if len(got) != 1 || got[0].Number != "1" {
-		t.Errorf("routed ListIssues = %+v, want only 1", got)
-	}
-	if n, _ := f.CountReady(false); n != 1 {
-		t.Errorf("routed CountReady = %d, want 1", n)
-	}
 	if _, err := f.AsIssueFiler().(HostPostedIssueFiler).PostIssue("t2", "b", []string{"x"}); err != nil {
 		t.Fatal(err)
 	}
@@ -117,38 +105,18 @@ func TestFake_Route_NarrowsListAndCountAndStampsPostIssue(t *testing.T) {
 	}
 }
 
-// A key read is not a queue: a blocker, parent, or linked issue outside the
-// route must still resolve by its key.
-func TestFake_Route_IssueReadByKeyIsNotNarrowed(t *testing.T) {
-	f := NewFake(DispatchLabels{Dispatchable: "ready"})
-	f.SetIssue(Issue{Number: "1", Labels: []string{"ready", "billing"}})
-	f.Route = Route{{RouteKindLabel, "orders"}}
-	got, err := f.Issue("1")
-	if err != nil || got.Number != "1" {
-		t.Errorf("Issue(1) under a foreign route = %+v, %v, want the issue", got, err)
-	}
-}
-
-func TestFake_MatchesRoute(t *testing.T) {
+// The route check is a read of the Fake's labels, not an Issue call, so a
+// script counting Issue calls does not see it.
+func TestFake_MatchesRoute_RecordsNoIssueCall(t *testing.T) {
 	f := NewFake(DispatchLabels{Dispatchable: "ready"})
 	f.SetIssue(Issue{Number: "1", Labels: []string{"ready", "orders"}})
-	f.SetIssue(Issue{Number: "2", Labels: []string{"ready", "billing"}})
 	f.Route = Route{{RouteKindLabel, "orders"}}
 	rm, ok := As[RouteMatcher](f)
 	if !ok {
 		t.Fatal("the fake tracker is not a RouteMatcher")
 	}
-	for num, want := range map[string]bool{"1": true, "2": false} {
-		if got, err := rm.MatchesRoute(num); err != nil || got != want {
-			t.Errorf("MatchesRoute(%s) = %v, %v, want %v", num, got, err, want)
-		}
-	}
-	if _, err := rm.MatchesRoute("9"); err == nil {
-		t.Error("MatchesRoute of a missing issue = nil error, want not found")
-	}
-	f.Route = nil
-	if got, err := rm.MatchesRoute("2"); err != nil || !got {
-		t.Errorf("unrouted MatchesRoute(2) = %v, %v, want true", got, err)
+	if _, err := rm.MatchesRoute("1"); err != nil {
+		t.Fatal(err)
 	}
 	if len(f.IssueCalls) != 0 {
 		t.Errorf("MatchesRoute recorded %d Issue calls, want none", len(f.IssueCalls))
