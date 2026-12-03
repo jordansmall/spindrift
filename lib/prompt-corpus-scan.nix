@@ -22,9 +22,9 @@ let
     # Not lib.hasInfix: its `.*X.*` regex recurses per character under a
     # std::regex Nix (CI's) and overflows the evaluator's stack on a whole
     # prompt. One split per source keeps eval cost flat in the registry's size.
-    # The name class excludes `$`, `{` and `}` so `${${TDD_STEP}}` still
-    # captures TDD_STEP; a registry key outside the class is never matched, so
-    # keys must fit it.
+    # The name class excludes `$`, `{` and `}` so `${${CAVEMAN_STEP}}` still
+    # captures CAVEMAN_STEP; a registry key outside the class is never
+    # matched, so keys must fit it.
     vars = builtins.listToAttrs (
       map (m: {
         name = builtins.head m;

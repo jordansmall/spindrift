@@ -43,7 +43,7 @@ func TestIssuePromptCheckDiffRedirectDiscipline(t *testing.T) {
 }
 
 // Issue #3505 inlines the code-comments policy into IMPLEMENT in place of the
-// ${CODE_COMMENTS_STEP} anchor.
+// old code-comments fragment anchor.
 func TestIssuePromptCodeCommentsPolicyPhrase(t *testing.T) {
 	assertPromptClauses(t, "issue-prompt.md", []promptClause{
 		{
