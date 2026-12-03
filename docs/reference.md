@@ -478,7 +478,7 @@ dispatch.retry.transientMax     = 3;
 infra.devShell.name         = "default";
 infra.devShell.probeTimeout = 300;
 infra.limits.memory  = "5g";
-infra.limits.pids    = "512";
+infra.limits.pids    = "2048";
 infra.network.podman = "";
 infra.network.bwrapUnshare = false;
 forge.repoSlug = "owner/repo";
@@ -5718,7 +5718,7 @@ row to also say "(its `--flag` is accepted but inert)" (issue #3855).
 | `DEV_SHELL_NAME`       | `default` | `sandbox`        | which devShell to enter; set `ci` to use a lean headless shell distinct from the interactive `default` |
 | `DEV_SHELL_PROBE_TIMEOUT` | `300` | `sandbox`        | seconds before the in-box devShell probe is abandoned for the baked toolchain |
 | `MEMORY_LIMIT`         | `5g`    | `sandbox`          | memory cap: hard `--memory` cap under OCI; under bwrap, a per-Box cgroup v2 `memory.max` when the host delegates a writable cgroup subtree, else best-effort — warns and proceeds uncapped rather than refusing to launch (ADR 0042); empty disables |
-| `PIDS_LIMIT`           | `512`   | `sandbox`          | process-count cap: hard `--pids-limit` cap under OCI; under bwrap, a per-Box cgroup v2 `pids.max` when the host delegates a writable cgroup subtree, else best-effort — warns and proceeds uncapped rather than refusing to launch (ADR 0042); empty disables |
+| `PIDS_LIMIT`           | `2048`  | `sandbox`          | process-count cap: hard `--pids-limit` cap under OCI; under bwrap, a per-Box cgroup v2 `pids.max` when the host delegates a writable cgroup subtree, else best-effort — warns and proceeds uncapped rather than refusing to launch (ADR 0042); empty disables |
 | `NETWORK_MODE`         | `open`  | — (post-freeze; no legacy alias — set `infra.network.mode`) | Box network posture: `open` (default; isolates bwrap into its own netns behind a hardened pasta helper — working egress, host loopback blocked, issue #2666 — OCI unchanged, no isolation there), `host` (bwrap-only opt-out restoring the pre-#2666 shared-host-netns behavior; no-op on OCI), `no-host-loopback` (keep egress, deny host-loopback on podman; inert-but-correct on docker/nerdctl, same as `open` there — unsupported on `runtime=bwrap`, eval error), `none` (fully offline — documented test-only, a Driver can't reach its Provider) — see [Network mode](#network-mode-network_mode) |
 | `PODMAN_NETWORK`       | —       | `sandbox`          | raw `--network` escape hatch for podman run; mutually exclusive with `NETWORK_MODE` at eval time |
 | `BWRAP_UNSHARE_NET`    | —       | `sandbox`          | raw `--unshare-net` escape hatch for bwrap, now pasta-backed (issue #2666); redundant with the isolate-by-default posture unless paired with `NETWORK_MODE=host`, which nix eval already rejects; mutually exclusive with `NETWORK_MODE` at eval time |
