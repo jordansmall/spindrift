@@ -646,7 +646,8 @@ and forgejo are backend rows with no native path left: their Connectors are
 always the implementation, and a row that sets `primary` fails evaluation.
 Dropping a Driver row's `primary` restores the native Strategy; the native
 Strategy is deleted (cut-over) after 20 consecutive dogfood runs with no
-divergence (ADR 0073). _Avoid_: cut-over (the
+divergence (ADR 0073; a Driver's own bar is in docs/reference.md's Shadow mode
+section). _Avoid_: cut-over (the
 later deletion of the native path), promotion.
 
 **Connector protocol**:
