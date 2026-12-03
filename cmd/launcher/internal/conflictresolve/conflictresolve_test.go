@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -247,6 +248,23 @@ func lookup(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
+const (
+	fixtureRemovedName   = "FIXTURE_REMOVED_STEP"
+	fixtureRemovedNumber = 9001
+	fixtureRemovedToken  = "${" + fixtureRemovedName + "}"
+)
+
+var fixtureRemovedIssue = "#" + strconv.Itoa(fixtureRemovedNumber)
+
+// withFixtureRemovedVar adds ${FIXTURE_REMOVED_STEP} to the real
+// removed-variable table as a removed row with fixture issue number 9001.
+// The seam swaps a package global unsynchronised, so no caller may run in
+// parallel.
+func withFixtureRemovedVar(t *testing.T) {
+	t.Helper()
+	t.Cleanup(promptassembly.RemovedVarForTest(fixtureRemovedName, fixtureRemovedNumber))
+}
+
 func TestRenderPrompt(t *testing.T) {
 	env := map[string]string{"BASE_BRANCH": "main", "BRANCH": "agent/issue-9"}
 
@@ -386,16 +404,17 @@ func TestRenderPrompt(t *testing.T) {
 	})
 
 	t.Run("removed fragment var in the template is rejected", func(t *testing.T) {
+		withFixtureRemovedVar(t)
 		prompts := t.TempDir()
 		if err := os.WriteFile(filepath.Join(prompts, "conflict-resolve-prompt.md"),
-			[]byte("step ${CODE_COMMENTS_STEP} end"), 0o644); err != nil {
+			[]byte("step "+fixtureRemovedToken+" end"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		_, err := RenderPrompt(prompts, t.TempDir(), testReg, lookup(env))
 		if err == nil {
 			t.Fatal("want an error for a removed var")
 		}
-		for _, want := range []string{"CODE_COMMENTS_STEP", "#3505", "MIGRATING.md"} {
+		for _, want := range []string{fixtureRemovedName, fixtureRemovedIssue, "MIGRATING.md"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("err %q missing %q", err, want)
 			}
@@ -407,19 +426,20 @@ func TestRenderPrompt(t *testing.T) {
 		{"skill-preamble.md", "tdd"},
 	} {
 		t.Run("removed fragment var in "+tc.fragment+" is rejected", func(t *testing.T) {
+			withFixtureRemovedVar(t)
 			prompts := t.TempDir()
 			if err := os.MkdirAll(filepath.Join(prompts, "fragments"), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(filepath.Join(prompts, "fragments", tc.fragment),
-				[]byte("${TDD_STEP}"), 0o644); err != nil {
+				[]byte(fixtureRemovedToken), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			_, err := RenderPrompt(prompts, skillsDirWith(t, "x", tc.skill), testReg, lookup(env))
 			if err == nil {
 				t.Fatal("want an error for a removed var")
 			}
-			for _, want := range []string{"TDD_STEP", "#3219", "MIGRATING.md"} {
+			for _, want := range []string{fixtureRemovedName, fixtureRemovedIssue, "MIGRATING.md"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("err %q missing %q", err, want)
 				}
@@ -428,16 +448,17 @@ func TestRenderPrompt(t *testing.T) {
 	}
 
 	t.Run("a removed token in a substituted value is not rejected", func(t *testing.T) {
+		withFixtureRemovedVar(t)
 		prompts := t.TempDir()
 		if err := os.WriteFile(filepath.Join(prompts, "conflict-resolve-prompt.md"),
 			[]byte("title: ${ISSUE_TITLE}"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		got, err := RenderPrompt(prompts, t.TempDir(), testReg, lookup(map[string]string{"ISSUE_TITLE": "${CODE_COMMENTS_STEP}"}))
+		got, err := RenderPrompt(prompts, t.TempDir(), testReg, lookup(map[string]string{"ISSUE_TITLE": fixtureRemovedToken}))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := "title: ${CODE_COMMENTS_STEP}"; got != want {
+		if want := "title: " + fixtureRemovedToken; got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	})

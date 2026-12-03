@@ -23,15 +23,6 @@ func appendToFile(t *testing.T, path, text string) {
 	}
 }
 
-// removedFragmentVar is one row of removedFragmentVars, so tests can name the
-// table's element type.
-type removedFragmentVar = struct {
-	name        string
-	issue       int
-	severity    string
-	replacement string
-}
-
 // The fixture rows the mechanism tests run against. They stand in for the
 // generated table so no test names a row a later release deletes.
 const (

@@ -10,6 +10,16 @@ const (
 	severityDeprecated = "deprecated"
 )
 
+// removedFragmentVar is one row of the generated removedFragmentVars. Naming
+// the element type once here lets the compiler check this shape against the
+// generated table for the test seam and the tests.
+type removedFragmentVar = struct {
+	name        string
+	issue       int
+	severity    string
+	replacement string
+}
+
 // chorePromptVar names the var that embeds the Consumer-overridable chore
 // prompt; operatorAuthored must trust exactly the var assemble.go sets.
 const chorePromptVar = "CHORE_PROMPT"
