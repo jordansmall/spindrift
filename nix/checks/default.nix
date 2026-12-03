@@ -155,8 +155,7 @@ let
   # assert throws there (bwrapHarness.packages lacks agent-closure).
   # The bats shards push a cold checks-inbox past Claude Code's stock 10-minute
   # Bash cap (dogfood raises it to 30, issue #4409; unmeasured whether the
-  # suite fits). CI's `nix flake check` still runs them; fold them back in once
-  # the Box Go port (issue #4275) has shrunk the suite.
+  # suite fits). CI's Linux main-set build still runs them.
   # default's guards join it: otherwise they run only in CI's partition step
   # and docs lane, so a Box run that trips one still passes (issue #7824).
   checksInboxSet =
