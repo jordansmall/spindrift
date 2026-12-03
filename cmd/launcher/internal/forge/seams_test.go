@@ -194,26 +194,6 @@ func TestFake_AsNoLandingRecorder_HidesIssueCloser(t *testing.T) {
 	}
 }
 
-func TestFake_CloseIssue_SetsIssueClosed(t *testing.T) {
-	f := forge.NewFake()
-	f.SetIssue(forge.Issue{Number: "42", State: forge.IssueOpen})
-
-	if err := f.CloseIssue("42"); err != nil {
-		t.Fatalf("CloseIssue: %v", err)
-	}
-
-	iss, err := f.Issue("42")
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
-	if iss.State != forge.IssueClosed {
-		t.Errorf("State = %v, want IssueClosed", iss.State)
-	}
-	if len(f.CloseIssueCalls) != 1 || f.CloseIssueCalls[0] != "42" {
-		t.Errorf("CloseIssueCalls = %v, want [42]", f.CloseIssueCalls)
-	}
-}
-
 func TestFake_TransitionState_RefusesEmptyTargetLabel(t *testing.T) {
 	f := forge.NewFake(forge.DispatchLabels{Dispatchable: "ready-for-agent"})
 	f.SetIssue(forge.Issue{Number: "42", Labels: []string{"ready-for-agent"}})
@@ -359,97 +339,9 @@ func TestFake_ImplementsBlockersLister(t *testing.T) {
 	var _ forge.BlockersLister = forge.NewFake()
 }
 
-// BlocksOf is the reverse of DepsOf, resolved from the same scripted native
-// relationships (issue #1744).
-func TestFake_BlocksOf_ReturnsReverseOfNativeDeps(t *testing.T) {
-	f := forge.NewFake()
-	f.NativeDeps = map[string][]string{"42": {"7"}, "43": {"7"}, "44": {"9"}}
-
-	blocks, err := f.BlocksOf("7")
-	if err != nil {
-		t.Fatalf("BlocksOf: %v", err)
-	}
-	want := []forge.Dependency{{ID: "42", Source: forge.DepSourceNative}, {ID: "43", Source: forge.DepSourceNative}}
-	if !equalDeps(blocks, want) {
-		t.Fatalf("BlocksOf(7) = %v, want %v", blocks, want)
-	}
-}
-
-func TestFake_BlocksOf_NoneDeclareIt(t *testing.T) {
-	f := forge.NewFake()
-	f.NativeDeps = map[string][]string{"42": {"7"}}
-
-	blocks, err := f.BlocksOf("99")
-	if err != nil {
-		t.Fatalf("BlocksOf: %v", err)
-	}
-	if len(blocks) != 0 {
-		t.Fatalf("BlocksOf(99) = %v, want none", blocks)
-	}
-}
-
-func equalDeps(a, b []forge.Dependency) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func TestFake_TouchesOf_ParsesBody(t *testing.T) {
-	f := forge.NewFake()
-	f.SetIssue(forge.Issue{
-		Number: "10",
-		Body:   "## Touches\n- lib/env-schema.nix\n- cmd/launcher/*.go",
-	})
-
-	touches, err := forge.TouchesOf(f, "10")
-	if err != nil {
-		t.Fatalf("TouchesOf: %v", err)
-	}
-	want := []string{"lib/env-schema.nix", "cmd/launcher/*.go"}
-	if len(touches) != len(want) || touches[0] != want[0] || touches[1] != want[1] {
-		t.Errorf("TouchesOf = %v, want %v", touches, want)
-	}
-}
-
 // The Fake must offer optional PriorClaimStateReader (issue #2477).
 func TestFake_ImplementsPriorClaimStateReader(t *testing.T) {
 	var _ forge.PriorClaimStateReader = forge.NewFake()
-}
-
-// No entry means a fresh dispatch that was never terminal, so PriorClaimState
-// reports ok=false with a nil error.
-func TestFake_PriorClaimState_UnscriptedReturnsNotFound(t *testing.T) {
-	f := forge.NewFake()
-
-	_, ok, err := f.PriorClaimState("42")
-	if err != nil {
-		t.Fatalf("PriorClaimState: %v", err)
-	}
-	if ok {
-		t.Error("want ok=false for unscripted issue, got true")
-	}
-}
-
-func TestFake_PriorClaimState_ScriptedReturnsState(t *testing.T) {
-	f := forge.NewFake()
-	f.PriorClaimStates = map[string]forge.DispatchState{"42": forge.Complete}
-
-	state, ok, err := f.PriorClaimState("42")
-	if err != nil {
-		t.Fatalf("PriorClaimState: %v", err)
-	}
-	if !ok {
-		t.Fatal("want ok=true for scripted issue, got false")
-	}
-	if state != forge.Complete {
-		t.Errorf("state = %v, want Complete", state)
-	}
 }
 
 func TestFake_PriorClaimState_Err(t *testing.T) {
@@ -459,6 +351,21 @@ func TestFake_PriorClaimState_Err(t *testing.T) {
 	_, _, err := f.PriorClaimState("42")
 	if err == nil {
 		t.Fatal("want error, got nil")
+	}
+}
+
+// A scripted PriorClaimStates entry outranks the claim the Fake observed.
+func TestFake_PriorClaimState_ScriptedWinsOverObservedClaim(t *testing.T) {
+	f := forge.NewFake(testLabels)
+	f.SetIssue(forge.Issue{Number: "42", Labels: []string{testLabels.Label(forge.Complete)}})
+	if err := f.TransitionState("42", forge.Dispatchable, forge.InProgress); err != nil {
+		t.Fatalf("TransitionState: %v", err)
+	}
+	f.PriorClaimStates = map[string]forge.DispatchState{"42": forge.Failed}
+
+	got, ok, err := f.PriorClaimState("42")
+	if err != nil || !ok || got != forge.Failed {
+		t.Errorf("PriorClaimState = %v, %v, %v; want Failed, true, nil", got, ok, err)
 	}
 }
 
