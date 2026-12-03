@@ -9,9 +9,11 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
-## Unreleased
+## 0.36.2 — 2026-12-03
 
-A roomier default process cap, so the in-Box Nix gate stops failing fork.
+Boxes stop running out of processes, dropped CI jobs get re-run instead of
+"fixed", cross-repo blockers really block, and pi and opencode take
+short-lived and self-hosted model credentials.
 
 No breaking changes.
 
@@ -23,6 +25,43 @@ No breaking changes.
   podman's own `--pids-limit` default, about three times the measured worst
   case, and still stops a runaway fork quickly. A Consumer who pinned
   `PIDS_LIMIT` keeps their value; nothing to do if you take the default.
+- **The Box's own programs hold fewer threads.** The supervisor programs
+  inside a Box now cap Go at two cores' worth of threads. On a 32-core host
+  each one used to hold 27 to 30 threads, all counted against that same cap.
+- **A CI job that never started gets re-run, not fixed.** When a red PR has
+  a failing check that was cancelled before any runner picked it up,
+  spindrift re-runs the failed jobs straight away and comments with the
+  check names, instead of spending a fix pass on something code can't cure.
+  A head gets up to three of these re-runs, outside the fix budget; if the
+  check still never starts, the landing fails and names it. A green that
+  follows one files no flake finding.
+- **Dispatch picks the right issues.** Priority now orders the whole ready
+  backlog before spindrift trims it to its 100-issue window, so on a long
+  backlog old Low issues no longer go ahead of newer Normal and High ones.
+  A `## Blocked by` entry naming another repo (`owner/repo#N`, or a link to
+  one) used to be read as the local issue with that number. It now holds the
+  dependent until that other issue is closed, and a blocker spindrift can't
+  read holds it with an "unresolvable blocker" notice.
+- **pi can use a short-lived Provider token.** Set `PI_MODELS_TOKEN` (or
+  `PI_MODELS_TOKEN_CMD`) and point the Provider's `apiKey` at
+  `!cat /credentials/pi-models-token`. The token stays out of the Box
+  environment: the launcher writes it to a read-only file every Box mounts
+  and re-runs the `_CMD` every 30 minutes (5 minutes after a failed try), so
+  an hour-long token never goes stale mid-session. The agent itself can't
+  read the file.
+- **opencode takes self-hosted Providers.** The new secret
+  `OPENCODE_PROVIDERS_CONTENT` (or its `_CMD` form) holds a JSON object of
+  opencode Providers, merged under `provider` in the baked opencode config
+  when the Box starts, so the conflict-resolve pass sees them too. A value
+  that isn't a JSON object fails the run before opencode starts, without
+  echoing it, and the agent's shell commands never see the variable, so an
+  `apiKey` written into it stays private.
+- **The old per-backend prompt variables are gone.** The 27 per-backend
+  fragment variables that slot variables replaced in 0.29.0 are removed. An
+  override prompt that still names one now fails the build with the
+  removed-variable error; [`MIGRATING.md`](MIGRATING.md) lists the
+  replacements. Long-retired `REGISTRY_PROXY_*` knobs are now simply ignored,
+  and a routes file using a retired route key fails as an unknown key.
 
 ---
 
