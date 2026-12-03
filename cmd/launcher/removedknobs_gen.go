@@ -16,5 +16,4 @@ var removedKnobs = []struct{ env, message string }{
 	{"SPINDRIFT_JIRA_CONNECTOR_EMAIL", "SPINDRIFT_JIRA_CONNECTOR_EMAIL was removed: the jira Connector takes its Basic identity from JIRA_EMAIL instead (issue #7501); see MIGRATING.md; delete the setting"},
 	{"SPINDRIFT_JIRA_CONNECTOR_TOKEN", "SPINDRIFT_JIRA_CONNECTOR_TOKEN was removed: the jira Connector authorizes with JIRA_TOKEN instead (issue #7501); see MIGRATING.md; delete the setting"},
 	{"SPINDRIFT_JIRA_CONNECTOR_TOKEN_CMD", "SPINDRIFT_JIRA_CONNECTOR_TOKEN_CMD was removed: the jira Connector authorizes with JIRA_TOKEN_CMD instead (issue #7501); see MIGRATING.md; delete the setting"},
-	{"ORCHESTRATOR_ENABLED", "ORCHESTRATOR_ENABLED was removed: the orchestrator is now the only Box path (issue #4291), so there is nothing to switch; delete the setting"},
 }
