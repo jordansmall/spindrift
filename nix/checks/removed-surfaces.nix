@@ -15,6 +15,7 @@ let
     concatMap
     concatStringsSep
     filterAttrs
+    hasInfix
     hasSuffix
     init
     isOption
@@ -326,6 +327,51 @@ let
       )
     ) (filterAttrs (_: entry: entry ? removedChoices) schema)
   );
+
+  # Removed fragment variables: one case per row of lib/removed-fragment-vars.nix.
+  fragmentVarTable = import ../../lib/removed-fragment-vars.nix;
+  fragmentVarHits = import ../../lib/removed-fragment-var-hits.nix {
+    lib = pkgs.lib;
+  } fragmentVarTable;
+  promptCorpusScan = import ../../lib/prompt-corpus-scan.nix;
+  defaultIssuePrompt = builtins.readFile ../../templates/default/prompts/issue-prompt.md;
+  mkHarnessWithPrompt =
+    prompt:
+    import ../../lib/mkHarness.nix {
+      inherit nixpkgs system prompt;
+      packages = p: [ p.hello ];
+    };
+  # A prompt is the default plus tokens, so no other build-time check can be
+  # the reason for a rejection.
+  promptWith = names: defaultIssuePrompt + concatStringsSep "" (map (n: "\n\${${n}}\n") names);
+  promptSource = text: { "prompt arg prompt" = promptCorpusScan.scan text; };
+  severityOf = row: row.severity or "removed";
+  fragmentVarRowsOf = severity: filterAttrs (_: row: severityOf row == severity) fragmentVarTable;
+  deprecatedFragmentVars = fragmentVarRowsOf "deprecated";
+
+  # The token is in a prompt, so the case runs text -> scan -> message, and
+  # mkHarness must refuse it rather than render the literal.
+  removedFragmentVarCase =
+    name: row:
+    let
+      fail = failIn name;
+      message = fragmentVarHits.removedError (promptSource (promptWith [ name ]));
+    in
+    fail (
+      message == null
+      || !(hasInfix "prompt arg prompt: \${${name}} (removed in issue #${toString row.issue})" message)
+    ) "a prompt naming it must produce the removed-variable message with the row's issue"
+    ++ fail (succeeds (
+      mkHarnessWithPrompt (promptWith [ name ]) ? spindrift
+    )) "mkHarness must fail eval on a prompt naming it";
+
+  deprecatedHarness = mkHarnessWithPrompt (promptWith (builtins.attrNames deprecatedFragmentVars));
+  deprecatedWarnings = concatStringsSep "\n" deprecatedHarness.internals.deprecatedFragmentVarWarnings;
+  deprecatedFragmentVarCase =
+    name: row:
+    failIn name (
+      !hasInfix "\${${name}} in prompt arg prompt (deprecated in issue #${toString row.issue}); use \${${row.replacement}} instead" deprecatedWarnings
+    ) "a prompt naming it must warn, naming the issue and the replacement";
 in
 {
   # A removed knob set by a Consumer fails evaluation with the row's message,
@@ -346,5 +392,23 @@ in
     ) "control: an unset knob must raise no removed-choice error"
     ++ concatMap choiceCase choiceCases
     ++ concatMap liveChoiceCase liveChoiceCases
+  );
+
+  # A removed fragment variable in a prompt fails evaluation with the removed
+  # message; a deprecated one still evaluates and warns, naming its replacement.
+  removed-fragment-var-rejected = assertNoFailures "removed-fragment-var-rejected" (
+    optional (
+      fragmentVarHits.removedError (promptSource defaultIssuePrompt) != null
+    ) "control: a prompt naming no removed variable must raise no removed-variable error"
+    ++ optional (
+      !(succeeds (mkHarnessWithPrompt defaultIssuePrompt ? spindrift))
+    ) "control: mkHarness with the default prompt must evaluate"
+    ++ concatLists (mapAttrsToList removedFragmentVarCase (fragmentVarRowsOf "removed"))
+    ++ optionals (deprecatedFragmentVars != { }) (
+      optional (
+        !(succeeds (deprecatedHarness ? spindrift))
+      ) "mkHarness must still evaluate a prompt naming every deprecated variable"
+      ++ concatLists (mapAttrsToList deprecatedFragmentVarCase deprecatedFragmentVars)
+    )
   );
 }

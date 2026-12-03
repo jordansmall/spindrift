@@ -454,9 +454,9 @@
     docsLane = "Reads every row's target through the regen artifact table, docs/reference.md, docs/flake-options.md and MIGRATING.md among them, to compare their generated blocks.";
   };
   removed-surfaces = {
-    guards = "Every row of each removed-surface table is its own case, so a Consumer setting a removed knob or choice fails evaluation with the row's message.";
+    guards = "Every row of each removed-surface table is its own case, so a Consumer setting a removed knob, choice or fragment variable fails evaluation with the row's message.";
     dependsOn = "Consumer";
-    attrs = 2;
+    attrs = 3;
   };
   research-verdicts = {
     guards = "The research verdict registry renders as expected in the harness prompts, and parses in agreement with Go's ParseResearchVerdicts through the shared case file.";
