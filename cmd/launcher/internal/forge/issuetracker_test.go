@@ -134,6 +134,7 @@ func TestRef(t *testing.T) {
 		{"native", "42", forge.DepSourceNative, "#42 (native)"},
 		{"body", "43", forge.DepSourceBody, "#43 (body)"},
 		{"unknown", "44", forge.DepSourceUnknown, "#44 (unknown)"},
+		{"foreign", "o/r#45", forge.DepSourceBody, "o/r#45 (body)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

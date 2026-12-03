@@ -659,7 +659,7 @@ func TestFake_PriorClaimState_Err(t *testing.T) {
 // blockerRefs is ParseBlockerRefs for a body with no Target repo, keeping only
 // the resolved refs.
 func blockerRefs(body string) []string {
-	refs, _ := forge.ParseBlockerRefs(body, "")
+	refs, _ := forge.ParseBlockerRefs(body, "", "")
 	return refs
 }
 
@@ -684,18 +684,52 @@ func TestParseBlockerRefs_QualifiedBulletRefs(t *testing.T) {
 		{"link text number does not leak beside a foreign URL", "## Blocked by\n\n* [see #5](https://github.com/other/repo/issues/9) and #6\n", "o/r", []string{"6"}, []string{"other/repo#9"}},
 		{"nested qualifier is compared whole", "## Blocked by\n\n* x/o/r#9\n* group/sub/repo#8\n", "o/r", nil, []string{"x/o/r#9", "group/sub/repo#8"}},
 		{"nested qualifier equal to repo resolves", "## Blocked by\n\n* group/sub/repo#8\n", "group/sub/repo", []string{"8"}, nil},
-		{"GitLab nested URL strips the /- separator", "## Blocked by\n\n* https://gitlab.com/group/sub/repo/-/issues/12\n* [#13](https://gitlab.com/group/sub/repo/-/issues/13)\n", "group/sub/repo", []string{"12", "13"}, nil},
-		{"GitLab foreign nested URL", "## Blocked by\n\n* https://gitlab.com/group/sub/other/-/issues/12\n", "group/sub/repo", nil, []string{"group/sub/other#12"}},
 		{"control character in a URL repo path yields no ref", "## Blocked by\n\n* https://github.com/o\x1b[2J/r/issues/5\n", "o/r", nil, nil},
+		{"control character in a URL host yields no ref", "## Blocked by\n\n* https://gh\x1b]0;x\x07.com/o/r/issues/7\n", "o/r", nil, nil},
+		{"fragment character in a URL host yields no ref", "## Blocked by\n\n* https://h#/o/r/issues/8\n", "o/r", nil, nil},
 		{"foreign PR link is judged by its URL, not its text", "## Blocked by\n\n* [#100](https://github.com/other/repo/pull/100)\n", "o/r", nil, []string{"other/repo#100"}},
 		{"same-repo PR URL resolves", "## Blocked by\n\n* https://github.com/o/r/pull/7\n", "o/r", []string{"7"}, nil},
-		{"GitLab foreign merge request URL", "## Blocked by\n\n* [!5](https://gitlab.com/group/sub/other/-/merge_requests/5)\n", "group/sub/repo", nil, []string{"group/sub/other#5"}},
+		{"own-host URL matches case-insensitively", "## Blocked by\n\n* https://GitHub.com/other/repo/issues/100\n", "o/r", nil, []string{"other/repo#100"}},
 		{"malformed double-slash qualifier stays foreign", "## Blocked by\n\n* a//b#9\n", "o/r", nil, []string{"a//b#9"}},
 		{"non-issue link keeps its text ref", "## Blocked by\n\n* [#4](https://example.com/page)\n", "o/r", []string{"4"}, nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			refs, foreign := forge.ParseBlockerRefs(tc.body, tc.repo)
+			refs, foreign := forge.ParseBlockerRefs(tc.body, tc.repo, "github.com")
+			if !reflect.DeepEqual(refs, tc.wantRefs) || !reflect.DeepEqual(foreign, tc.wantForeign) {
+				t.Errorf("refs, foreign = %v, %v; want %v, %v", refs, foreign, tc.wantRefs, tc.wantForeign)
+			}
+		})
+	}
+}
+
+func TestParseBlockerRefs_URLHostIsJudgedAgainstTheTrackers(t *testing.T) {
+	section := func(bullets ...string) string { return "## Blocked by\n\n" + strings.Join(bullets, "\n") + "\n" }
+	tests := []struct {
+		name        string
+		body        string
+		repo        string
+		host        string
+		wantRefs    []string
+		wantForeign []string
+	}{
+		{"other-host URL with the target's path never collapses to a local number", section("* https://gitlab.com/o/r/issues/7"), "o/r", "github.com", nil, []string{"https://gitlab.com/o/r#7"}},
+		{"no tracker host makes a target-path URL foreign", section("* https://github.com/o/r/issues/7"), "o/r", "", nil, []string{"https://github.com/o/r#7"}},
+		{"own-host URL to the target is local", section("* https://github.com/o/r/issues/7"), "o/r", "github.com", []string{"7"}, nil},
+		{"own-host URL to another repo reads like the short form and dedups with it", section("* https://github.com/other/repo/issues/100", "* other/repo#100"), "o/r", "github.com", nil, []string{"other/repo#100"}},
+		{"own host with the default port named", section("* https://github.com:443/o/r/issues/7"), "o/r", "github.com", []string{"7"}, nil},
+		{"own host on a non-default port", section("* https://ghe.corp:8443/o/r/issues/7"), "o/r", "ghe.corp:8443", []string{"7"}, nil},
+		{"other port is another host", section("* https://ghe.corp:9000/o/r/issues/7"), "o/r", "ghe.corp:8443", nil, []string{"https://ghe.corp:9000/o/r#7"}},
+		{"other-host URL keeps its lowercased host", section("* https://GHE.corp:8443/acme/lib/issues/3"), "o/r", "github.com", nil, []string{"https://ghe.corp:8443/acme/lib#3"}},
+		{"GitLab nested URL strips the /- separator", section("* https://gitlab.com/group/sub/repo/-/issues/12", "* [#13](https://gitlab.com/group/sub/repo/-/issues/13)"), "group/sub/repo", "gitlab.com", []string{"12", "13"}, nil},
+		{"GitLab foreign nested URL", section("* https://gitlab.com/group/sub/other/-/issues/12"), "group/sub/repo", "gitlab.com", nil, []string{"group/sub/other#12"}},
+		{"GitLab foreign merge request URL", section("* [!5](https://gitlab.com/group/sub/other/-/merge_requests/5)"), "group/sub/repo", "gitlab.com", nil, []string{"group/sub/other#5"}},
+		{"other-host GitLab URL strips /- and keeps its host", section("* https://gitlab.com/acme/lib/-/issues/3"), "o/r", "github.com", nil, []string{"https://gitlab.com/acme/lib#3"}},
+		{"Codeberg URL on a GitHub tracker keeps its host", section("* https://codeberg.org/x/y/issues/4"), "o/r", "github.com", nil, []string{"https://codeberg.org/x/y#4"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			refs, foreign := forge.ParseBlockerRefs(tc.body, tc.repo, tc.host)
 			if !reflect.DeepEqual(refs, tc.wantRefs) || !reflect.DeepEqual(foreign, tc.wantForeign) {
 				t.Errorf("refs, foreign = %v, %v; want %v, %v", refs, foreign, tc.wantRefs, tc.wantForeign)
 			}

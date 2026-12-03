@@ -46,6 +46,9 @@ type Dependency struct {
 // The preview, blocked-skip, and blocked-claim markers all call it so the
 // format exists once.
 func Ref(id string, source DepSource) string {
+	if _, _, ok := ForeignRef(id); ok {
+		return fmt.Sprintf("%s (%s)", id, source)
+	}
 	return fmt.Sprintf("#%s (%s)", id, source)
 }
 
