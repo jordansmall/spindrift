@@ -413,7 +413,7 @@
   prompt-contract = {
     guards = "The prompt contract registry matches the on-disk sources and holds its cross-row invariants.";
     dependsOn = "Box";
-    attrs = 46;
+    attrs = 36;
   };
   prompt-contract-parity = {
     guards = "The prompt contract's parity fixtures hold the gate and marker semantics on the Nix side alone.";
