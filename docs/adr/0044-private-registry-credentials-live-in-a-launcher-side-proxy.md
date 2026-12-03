@@ -186,6 +186,16 @@ the artifact base path is registry-specific, not a fixed shape.
 > default registry and the rewritten per-scope registry hosts (verified
 > against real yarn-berry 4.14.1).
 
+> *Amended by issue #7963:* The classic half of that Update did not hold.
+> yarn v1 fetches a lockfile's `resolved` URLs verbatim and aborts on any
+> unset `${VAR}` in `.npmrc`, so `npm_config_registry` and the in-tree
+> `.npmrc` rewrite alone leave `yarn install` hitting the real registry, or
+> failing outright. Yarn classic needs the lockfile filter and the `.npmrc`
+> placeholders of the [#7963
+> amendment](#amendment-issue-7963-npm-family-lockfile-identity-rides-a-git-cleansmudge-filter).
+> The table-entry claim stands: yarn still needs no allowlist entry of its
+> own.
+
 > **Update.** Yarn berry refuses any `http:` request whose host is not in
 > `unsafeHttpWhitelist`, which defaults to empty with no loopback exemption,
 > so both Bindings above failed `yarn install` with `YN0081` (issue #6408).
@@ -1430,3 +1440,85 @@ tests the same route the real listeners serve.
 Binding only the address the probe's dial-back arrived on (its accepted
 connection's local address, carried out through the transport verdict) is
 possible future hardening, not an open item.
+
+## Amendment (issue #7963): npm-family lockfile identity rides a git clean/smudge filter
+
+The #2856 update above assumed yarn classic rides npm's Binding verbatim.
+For `yarn install` it does not: yarn v1 fetches the absolute `resolved` URLs
+in `yarn.lock` exactly as written, so a registry bound through env vars or
+config (`npm_config_registry`, the in-tree `.npmrc` rewrite) never redirects
+it, and the fetch goes straight to the real registry with no credential.
+Rewriting the tracked lockfile in tree cannot work either: the Agent commits
+the lockfile mid-run, so a rewritten one ships Forwarder URLs in the PR, and
+`skip-worktree` cannot hide a file that is meant to change (it also collides
+with harness-driven `Rebase`, as the consequences above record).
+Cargo solved the same lockfile-identity problem with source replacement (the
+[#3201 amendment](#amendment-issue-3201-the-cargo-placeholder-moves-from-the-rewritten-config-to-a-replacement-source));
+yarn v1 has no such feature, so the npm-family counterpart is a git filter
+(issue #7961).
+
+**The filter.** Smudge maps upstream to Forwarder on the way into the working
+tree; clean maps Forwarder to upstream on the way into the index, so git only
+ever records real URLs. It is armed through the clone's private git config
+and its `info/attributes`, neither tracked nor bundled, and marked `required`
+so a filter failure fails the git command rather than committing unfiltered
+bytes. The driver is a verb of the in-Box binary that already runs
+`bind-registry`: no new executable is baked into the image. It reads only a
+mapping file under the clone's git directory, written at bind time from the
+Registry proxy manifest, so it behaves the same for the Agent's shell,
+subagents, and the Box's own git, whatever their environment.
+
+**The mapping.** One exact pair per Registry route: the upstream base URL and
+`http://127.0.0.1:<port>/<route prefix>/`, which is
+`ecosystem.RouteLocalURL`'s output plus a trailing `/`. Routes are
+host-rooted with per-host prefixes
+([ADR 0047](0047-registry-routes-host-rooted-enforced-by-construction.md)),
+so the pairs are already one-to-one. Matching is on exact bytes, not
+case-folded, so `clean(smudge(x)) == x` for any lockfile that names no
+Forwarder URL. Unlike the in-tree `.npmrc` rewrite, which folds host case
+(the issue #3706 amendment), the filter does not, so a lockfile spelling a
+routed host in another case is left untouched like an unrouted one. A host
+with no route (say `registry.yarnpkg.com` when only the private registry is
+routed) is left untouched and fetched as before.
+
+**Arm and revert.** Both transform the lockfile in place and refresh the
+index; neither does a checkout, which would discard working-tree content on a
+resumed or recovered branch. Arm runs in the bind phase after branch recovery
+and before prefetch, so a Consumer's prefetch install already goes through
+the proxy. Revert runs on every exit path: it applies the clean mapping to
+each armed lockfile, removes the filter config and the attributes entry, and
+refreshes the index. Uncommitted edits survive, now with real URLs. New
+entries need no extra binding: the npm packument rewrite (#3401) already
+points `dist.tarball` at the Forwarder, and the clean filter restores the
+real URL on `git add`.
+
+**Placeholders.** yarn v1 aborts on any unset `${VAR}` in `.npmrc`. While at
+least one tracked yarn v1 lockfile is armed, every `${NAME}` the tracked
+`.npmrc` references that is unset in the Box gets a fixed, recognizable, inert
+value exported to every Agent command; a name already set is never overridden.
+The condition is #7961's own: the placeholders are an export of the yarn
+Strategy, and an armed v1 lockfile is the only content signal that tells a
+yarn v1 repo from a berry or npm one without a declared yarn version, so the
+Box still never names an ecosystem. A repo with a tracked `.npmrc` but no
+tracked v1 `yarn.lock` (a fresh project, or one that ignores its lockfile)
+therefore gets no placeholder, and `yarn install` there still aborts on the
+unset name until the Consumer sets it in the Box environment; widening the
+trigger is a follow-on, not part of this amendment. The placeholder is safe
+because the proxy always deletes the client's own `Authorization` header
+before going upstream (`pr.Out.Header.Del("Authorization")` in
+`registryproxy.go`), so it never reaches a routed upstream, and an unrouted
+host gets a worthless token rather than a real one.
+
+**Redirects are unchanged.** `httputil.ReverseProxy` is single-hop, so a
+tarball `302` is relayed to the client and not followed: no credential
+crosses a redirect. yarn v1 follows it to the signed storage URL itself, so
+any such storage host must be reachable from the Box.
+
+**Scope.** The yarn classic `yarn.lock` goes first. Which lockfiles qualify
+is declared as a setting on the Ecosystem Strategy
+([ADR 0048](0048-ecosystem-knowledge-is-one-row-and-a-route-credential-is-per-host.md)):
+lockfile basenames plus a content predicate, here the `# yarn lockfile v1`
+header, so berry lockfiles never match and the Box never names an ecosystem.
+npm's `package-lock.json` is a named follow-on under the same rule. The
+settle lockfile scan (#3199) stays as the tripwire for anything the filter
+did not cover.
