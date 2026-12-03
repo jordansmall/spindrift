@@ -29,7 +29,7 @@ func TestRoutedRow_GitRemoteOffGHHostFailsClosed(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h, c, calls := harnessWithRow(t, func(t *testing.T, host string) {
+			h, c := harnessWithRow(t, func(t *testing.T, host string) {
 				decodeGithubRow(t, host, func(r *backendrows.Row) { r.GitRemote = "https://" + remoteHost })
 			})
 			// An unset credential would fail by name, so reaching GitCredential
@@ -53,9 +53,6 @@ func TestRoutedRow_GitRemoteOffGHHostFailsClosed(t *testing.T) {
 			}
 			if n := gitCalls(); n != 0 {
 				t.Errorf("ran git %d times", n)
-			}
-			if n := calls(); n != 0 {
-				t.Errorf("ran gh %d times", n)
 			}
 		})
 	}

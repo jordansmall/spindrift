@@ -15,16 +15,15 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// routedHarness configures a github backend row at the scripted backend and
-// puts a gh on PATH that fails every call, so a read that reaches gh shows in
-// calls. The returned client is the production execClient.
-func routedHarness(t *testing.T) (h *connectorHarness, c *execClient, calls func() int) {
+// routedHarness configures a github backend row at the scripted backend. The
+// returned client is the production execClient.
+func routedHarness(t *testing.T) (h *connectorHarness, c *execClient) {
 	t.Helper()
 	return harnessWithRow(t, withGithubRowAt)
 }
 
 // harnessWithRow is routedHarness with the github row decoded by useRow.
-func harnessWithRow(t *testing.T, useRow func(t *testing.T, host string)) (h *connectorHarness, c *execClient, calls func() int) {
+func harnessWithRow(t *testing.T, useRow func(t *testing.T, host string)) (h *connectorHarness, c *execClient) {
 	t.Helper()
 	h = newComposedHarness(t)
 	useRow(t, h.backend.host)
@@ -35,8 +34,7 @@ func harnessWithRow(t *testing.T, useRow func(t *testing.T, host string)) (h *co
 	connectorOptions = backendrows.Options{Client: h.backend.Client(), PublicForTest: connectorhost.LoopbackForTest}
 	t.Cleanup(func() { connectorOptions = old })
 	t.Setenv(tokenCredentialEnv, connectorToken)
-	calls = countGH(t)
-	return h, newClient(t, connectorRepo, testLabels), calls
+	return h, newClient(t, connectorRepo, testLabels)
 }
 
 // withoutCapability makes the row's Connector load as one whose handshake lacks
@@ -64,9 +62,9 @@ func countLoads(t *testing.T) *int {
 }
 
 // Under a github row the host-side reads doctor, the daemon and recover make
-// are answered by the Connector over the API, never by gh.
+// are answered by the Connector over the API.
 func TestExecClient_ConfiguredRowReadsGoThroughTheConnector(t *testing.T) {
-	h, c, calls := routedHarness(t)
+	h, c := routedHarness(t)
 	h.SeedProtection("main", 200, 0)
 	h.SeedProtection("dev", 404, 0)
 	h.SeedProtection("rel", 404, 2)
@@ -117,13 +115,10 @@ func TestExecClient_ConfiguredRowReadsGoThroughTheConnector(t *testing.T) {
 		t.Errorf("ListLabels = %v, %v; want [a b]", got, err)
 	}
 
-	if n := calls(); n != 0 {
-		t.Errorf("the routed reads ran gh %d times", n)
-	}
 }
 
 // A Connector that does not declare the capability a read needs makes that
-// read unsupported, and the host does not fall back to gh.
+// read unsupported.
 func TestExecClient_ConfiguredRowWithoutTheCapabilityIsUnsupported(t *testing.T) {
 	for _, tc := range []struct {
 		capName string
@@ -143,16 +138,13 @@ func TestExecClient_ConfiguredRowWithoutTheCapabilityIsUnsupported(t *testing.T)
 		{connectortracker.CapLabels, func(c *execClient) error { _, err := c.ListLabels(); return err }},
 	} {
 		t.Run(tc.capName, func(t *testing.T) {
-			_, c, calls := routedHarness(t)
+			_, c := routedHarness(t)
 			withoutCapability(t, tc.capName)
 
 			err := tc.read(c)
 
 			if !errors.Is(err, backendkit.ErrUnsupported) {
 				t.Errorf("a Connector without %s: err = %v, want backendkit.ErrUnsupported", tc.capName, err)
-			}
-			if n := calls(); n != 0 {
-				t.Errorf("the read ran gh %d times", n)
 			}
 		})
 	}

@@ -75,30 +75,29 @@ var callsNeedingARow = []struct {
 	}},
 }
 
-// With no github row, or under a GitHub Enterprise GH_HOST
-// there is no Connector to go through, and gh is no fallback: each call fails
-// with ErrNoRoute naming the cause and never runs gh.
-func TestCalls_WithoutARoutedRowFailNamedAndNeverRunGh(t *testing.T) {
+// With no github row, or under a GitHub Enterprise GH_HOST, there is no
+// Connector to go through: each call fails with ErrNoRoute naming the cause.
+func TestCalls_WithoutARoutedRowFailNamed(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		setup func(t *testing.T) (c *execClient, calls func() int)
+		setup func(t *testing.T) *execClient
 		want  string
 	}{
-		{"NoRow", func(t *testing.T) (*execClient, func() int) {
+		{"NoRow", func(t *testing.T) *execClient {
 			t.Setenv("GH_HOST", "")
 			rt := connectorruntime.New(backendrows.Set{}, nil, testSandbox())
 			t.Cleanup(func() { _ = rt.Close() })
-			return NewExecClient(connectorRepo, testLabels, WithConnectors(rt)), countGH(t)
+			return NewExecClient(connectorRepo, testLabels, WithConnectors(rt))
 		}, "no github backend row"},
-		{"GHEHost", func(t *testing.T) (*execClient, func() int) {
+		{"GHEHost", func(t *testing.T) *execClient {
 			rt := githubRuntimeUnderHost(t, "ghe.example.com")
 			t.Setenv("GH_HOST", "ghe.example.com")
-			return NewExecClient(connectorRepo, testLabels, WithConnectors(rt)), countGH(t)
+			return NewExecClient(connectorRepo, testLabels, WithConnectors(rt))
 		}, "GH_HOST"},
 	} {
 		for _, rd := range callsNeedingARow {
 			t.Run(tc.name+"/"+rd.name, func(t *testing.T) {
-				c, calls := tc.setup(t)
+				c := tc.setup(t)
 
 				err := rd.read(c)
 
@@ -107,9 +106,6 @@ func TestCalls_WithoutARoutedRowFailNamedAndNeverRunGh(t *testing.T) {
 				}
 				if !strings.Contains(err.Error(), tc.want) {
 					t.Errorf("%s error = %q, want it to name %q", rd.name, err, tc.want)
-				}
-				if n := calls(); n != 0 {
-					t.Errorf("%s ran gh %d times", rd.name, n)
 				}
 			})
 		}

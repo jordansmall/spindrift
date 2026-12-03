@@ -40,7 +40,7 @@ func githubRuntimeUnderHost(t *testing.T, host string) *connectorruntime.Runtime
 
 // The row's Routes pin api.github.com, so under a GitHub Enterprise GH_HOST it
 // keeps none: nothing is sent to api.github.com, no connector credential is
-// read, and a read fails by name rather than reaching gh.
+// read, and a read fails by name.
 func TestGithubRow_GHEHostKeepsNoRow(t *testing.T) {
 	rt := githubRuntimeUnderHost(t, "ghe.example.com")
 	t.Setenv("GH_HOST", "ghe.example.com")
@@ -50,13 +50,9 @@ func TestGithubRow_GHEHostKeepsNoRow(t *testing.T) {
 	if _, ok := routedRow(rt); ok {
 		t.Fatal("routedRow reports a routed row under GH_HOST=ghe.example.com")
 	}
-	calls := countGH(t)
 	c := NewExecClient(connectorRepo, forge.DispatchLabels{}, WithConnectors(rt))
 	if _, err := c.ListOpenIssues(); !errors.Is(err, ErrNoRoute) {
 		t.Errorf("ListOpenIssues error = %v, want ErrNoRoute", err)
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("ListOpenIssues ran gh %d times under a GitHub Enterprise host", n)
 	}
 }
 

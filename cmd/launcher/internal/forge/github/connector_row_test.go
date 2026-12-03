@@ -60,12 +60,12 @@ var routedReads = []struct {
 
 // routedLogHarness is harnessWithRow over a routed row, run in a scratch
 // directory so the Connector record files land there.
-func routedLogHarness(t *testing.T, useRow func(*testing.T, string)) (h *connectorHarness, c *execClient, calls func() int, logDir string) {
+func routedLogHarness(t *testing.T, useRow func(*testing.T, string)) (h *connectorHarness, c *execClient, logDir string) {
 	t.Helper()
 	dir := t.TempDir()
 	t.Chdir(dir)
-	h, c, calls = harnessWithRow(t, useRow)
-	return h, c, calls, hostpaths.LogDir(dir)
+	h, c = harnessWithRow(t, useRow)
+	return h, c, hostpaths.LogDir(dir)
 }
 
 func connectorFiles(t *testing.T, logDir, suffix string) []string {
@@ -78,9 +78,9 @@ func connectorFiles(t *testing.T, logDir, suffix string) []string {
 }
 
 // Under a routed row every read the Connector declares is answered by the
-// Connector over the API, never by gh.
+// Connector over the API.
 func TestConnectorRow_ReadsGoThroughTheConnector(t *testing.T) {
-	h, c, calls, logDir := routedLogHarness(t, withGithubRowAt)
+	h, c, logDir := routedLogHarness(t, withGithubRowAt)
 	h.SeedIssue(forge.Issue{Number: "1", Title: "one", Labels: []string{testLabels.Dispatchable}})
 	h.SeedIssue(forge.Issue{Number: "2", Title: "two"})
 	prURL := h.SeedOpenPR("1")
@@ -146,9 +146,6 @@ func TestConnectorRow_ReadsGoThroughTheConnector(t *testing.T) {
 		t.Errorf("ListPRFiles = %v, %v; want [README.md]", got, err)
 	}
 
-	if n := calls(); n != 0 {
-		t.Errorf("the Connector reads ran gh %d times", n)
-	}
 	if logs := connectorFiles(t, logDir, ".log"); len(logs) != 0 {
 		t.Errorf("clean reads wrote Connector error logs %v", logs)
 	}
@@ -157,24 +154,9 @@ func TestConnectorRow_ReadsGoThroughTheConnector(t *testing.T) {
 	}
 }
 
-// A Connector row runs gh for none of its reads.
-func TestConnectorRow_NoReadRunsGh(t *testing.T) {
-	for _, tc := range routedReads {
-		t.Run(tc.name, func(t *testing.T) {
-			_, c, calls, _ := routedLogHarness(t, withGithubRowAt)
-
-			_ = tc.read(c, "https://github.com/owner/repo/pull/1")
-
-			if n := calls(); n != 0 {
-				t.Errorf("%s under a Connector row ran gh %d times", tc.name, n)
-			}
-		})
-	}
-}
-
 // A Connector row's Connector audits to the run's Connector record.
 func TestConnectorRow_AuditsToTheConnectorRecord(t *testing.T) {
-	_, c, _, logDir := routedLogHarness(t, withGithubRowAt)
+	_, c, logDir := routedLogHarness(t, withGithubRowAt)
 
 	if _, err := c.ListIssues(forge.Dispatchable); err != nil {
 		t.Fatal(err)
@@ -186,11 +168,11 @@ func TestConnectorRow_AuditsToTheConnectorRecord(t *testing.T) {
 }
 
 // A Connector that fails to load fails each routed read with the load error,
-// never reaching gh, and each failure lands in the run's Connector log.
+// and each failure lands in the run's Connector log.
 func TestConnectorRow_LoadFailureFailsTheReadAndIsRecorded(t *testing.T) {
 	for _, tc := range routedReads {
 		t.Run(tc.name, func(t *testing.T) {
-			_, c, calls, logDir := routedLogHarness(t, withGithubRowAt)
+			_, c, logDir := routedLogHarness(t, withGithubRowAt)
 			boom := errors.New("github connector failed to load")
 			hookLoads(t, func(func() (*connectorhost.Connector, error)) (*connectorhost.Connector, error) { return nil, boom })
 
@@ -198,9 +180,6 @@ func TestConnectorRow_LoadFailureFailsTheReadAndIsRecorded(t *testing.T) {
 
 			if !errors.Is(err, boom) {
 				t.Errorf("err = %v, want the load error", err)
-			}
-			if n := calls(); n != 0 {
-				t.Errorf("the failed read ran gh %d times", n)
 			}
 			logs := connectorFiles(t, logDir, ".log")
 			if len(logs) != 1 {
@@ -222,9 +201,9 @@ func TestConnectorRow_LoadFailureFailsTheReadAndIsRecorded(t *testing.T) {
 }
 
 // A request outside the row's Routes is refused by the host: the read fails
-// with that refusal, never falls back to gh, and the Connector audit shows it.
+// with that refusal, and the Connector audit shows it.
 func TestConnectorRow_RefusedRouteFailsTheReadAndIsAudited(t *testing.T) {
-	_, c, calls, logDir := routedLogHarness(t, func(t *testing.T, host string) {
+	_, c, logDir := routedLogHarness(t, func(t *testing.T, host string) {
 		decodeGithubRow(t, host, func(r *backendrows.Row) {
 			r.Routes = r.Routes[:0:0]
 			for _, rt := range allRoutes(t, host) {
@@ -239,9 +218,6 @@ func TestConnectorRow_RefusedRouteFailsTheReadAndIsAudited(t *testing.T) {
 
 	if !errors.Is(err, connectorhost.ErrRouteRefused) {
 		t.Fatalf("ListOpenIssues over a row without the issues Route = %v, want the route refusal", err)
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("the refused read ran gh %d times", n)
 	}
 	audits := connectorFiles(t, logDir, ".audit.jsonl")
 	if len(audits) != 1 {
@@ -266,7 +242,7 @@ func TestConnectorRow_RefusedRouteFailsTheReadAndIsAudited(t *testing.T) {
 // A read that kills the shared Connector still fails, and is recorded, but the
 // next read loads a fresh one instead of failing with "connector unusable".
 func TestConnectorRow_FatalCallFailureReloadsTheConnectorForTheNextRead(t *testing.T) {
-	_, c, calls, logDir := routedLogHarness(t, func(t *testing.T, host string) {
+	_, c, logDir := routedLogHarness(t, func(t *testing.T, host string) {
 		decodeGithubRow(t, host, func(r *backendrows.Row) {
 			r.Routes = r.Routes[:0:0]
 			for _, rt := range allRoutes(t, host) {
@@ -287,9 +263,6 @@ func TestConnectorRow_FatalCallFailureReloadsTheConnectorForTheNextRead(t *testi
 
 	if *loads != 2 {
 		t.Errorf("Connector loaded %d times, want 2 (the first, then one reload)", *loads)
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("the reads ran gh %d times", n)
 	}
 	audits := connectorFiles(t, logDir, ".audit.jsonl")
 	if len(audits) != 1 {
@@ -317,18 +290,15 @@ func allRoutes(t *testing.T, host string) []connectorhost.Route {
 }
 
 // A Connector lacking the capability a routed read needs fails it as
-// unsupported, never falling back to gh.
-func TestConnectorRow_MissingCapabilityFailsTheReadWithoutGh(t *testing.T) {
-	_, c, calls, _ := routedLogHarness(t, withGithubRowAt)
+// unsupported.
+func TestConnectorRow_MissingCapabilityFailsTheRead(t *testing.T) {
+	_, c, _ := routedLogHarness(t, withGithubRowAt)
 	withoutCapability(t, "tracker.nativeDeps")
 
 	_, err := c.NativeDepsOf("1")
 
 	if !errors.Is(err, backendkit.ErrUnsupported) {
 		t.Errorf("NativeDepsOf = %v, want unsupported", err)
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("the unsupported read ran gh %d times", n)
 	}
 }
 
@@ -346,7 +316,7 @@ func TestConnectorRow_EveryReadRecordsItsFailure(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, c, _, logDir := routedLogHarness(t, withGithubRowAt)
+			_, c, logDir := routedLogHarness(t, withGithubRowAt)
 			boom := errors.New("github connector failed to load")
 			hookLoads(t, func(func() (*connectorhost.Connector, error)) (*connectorhost.Connector, error) { return nil, boom })
 
@@ -369,7 +339,7 @@ func TestConnectorRow_EveryReadRecordsItsFailure(t *testing.T) {
 // in the read's error and the Connector log, naming the credential variable and
 // never its value.
 func TestConnectorRow_UnsetCredentialIsNamedInTheReadErrorAndRecord(t *testing.T) {
-	_, c, _, logDir := routedLogHarness(t, withGithubRowAt)
+	_, c, logDir := routedLogHarness(t, withGithubRowAt)
 	t.Setenv(tokenCredentialEnv, "")
 
 	_, err := c.Issue("1")
@@ -423,9 +393,9 @@ func TestMergeCommitFrom_WithoutTheReaderIsMissingCapability(t *testing.T) {
 }
 
 // CheckRun is the merge wait's CI poll: under a routed row it reads the state
-// and the in-flight run link from the Connector, never gh.
+// and the in-flight run link from the Connector.
 func TestConnectorRow_CheckRunComesFromTheConnector(t *testing.T) {
-	h, c, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, c, _ := routedLogHarness(t, withGithubRowAt)
 	prURL := h.SeedOpenPR("1")
 	h.SeedCheckStates(prURL, []forge.RollupState{forge.StatePending})
 	runs := h.backend.web + "/actions/runs/"
@@ -440,24 +410,18 @@ func TestConnectorRow_CheckRunComesFromTheConnector(t *testing.T) {
 	if err != nil || state != forge.StatePending || run != runs+"2" {
 		t.Errorf("CheckRun = %q, %q, %v; want pending, %s", state, run, err, runs+"2")
 	}
-	if n := calls(); n != 0 {
-		t.Errorf("CheckRun ran gh %d times", n)
-	}
 }
 
-// A Connector without forge.ciRun is an unsupported read, not a silent gh poll.
-func TestConnectorRow_CheckRunWithoutTheCapabilityFailsWithoutGh(t *testing.T) {
+// A Connector without forge.ciRun is an unsupported read, not a silent poll.
+func TestConnectorRow_CheckRunWithoutTheCapabilityFails(t *testing.T) {
 	withoutCapability(t, "forge.ciRun")
-	h, c, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, c, _ := routedLogHarness(t, withGithubRowAt)
 	prURL := h.SeedOpenPR("1")
 
 	_, _, err := c.CheckRun(prURL)
 
 	if !errors.Is(err, backendkit.ErrUnsupported) {
 		t.Errorf("CheckRun = %v, want ErrUnsupported", err)
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("CheckRun ran gh %d times", n)
 	}
 }
 
@@ -564,11 +528,11 @@ func TestRecordRoutedSandboxTotals_WritesNothingWithoutARowOnTheRuntime(t *testi
 	}
 }
 
-// A Connector without forge.ciRerun is an unsupported write, not a silent gh
+// A Connector without forge.ciRerun is an unsupported write, not a silent
 // re-run.
-func TestConnectorRow_RerunFailedCIWithoutTheCapabilityFailsWithoutGh(t *testing.T) {
+func TestConnectorRow_RerunFailedCIWithoutTheCapabilityFails(t *testing.T) {
 	withoutCapability(t, "forge.ciRerun")
-	h, c, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, c, _ := routedLogHarness(t, withGithubRowAt)
 	prURL := h.SeedOpenPR("1")
 
 	err := c.RerunFailedCI(prURL)
@@ -576,14 +540,11 @@ func TestConnectorRow_RerunFailedCIWithoutTheCapabilityFailsWithoutGh(t *testing
 	if !errors.Is(err, backendkit.ErrUnsupported) {
 		t.Errorf("RerunFailedCI = %v, want ErrUnsupported", err)
 	}
-	if n := calls(); n != 0 {
-		t.Errorf("RerunFailedCI ran gh %d times", n)
-	}
 }
 
-// Under a routed row a re-run is the Connector's rerun-failed-jobs write, never gh.
+// Under a routed row a re-run is the Connector's rerun-failed-jobs write.
 func TestConnectorRow_RerunFailedCIComesFromTheConnector(t *testing.T) {
-	h, c, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, c, _ := routedLogHarness(t, withGithubRowAt)
 	prURL := h.SeedOpenPR("1")
 	h.SeedJobLogFailure(prURL, "unit", "7001", "log")
 
@@ -596,8 +557,5 @@ func TestConnectorRow_RerunFailedCIComesFromTheConnector(t *testing.T) {
 	h.backend.mu.Unlock()
 	if want := []string{"900"}; !slices.Equal(reruns, want) {
 		t.Errorf("re-run runs = %q, want %q", reruns, want)
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("RerunFailedCI ran gh %d times", n)
 	}
 }

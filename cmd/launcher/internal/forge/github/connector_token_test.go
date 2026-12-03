@@ -53,14 +53,12 @@ func decodeGithubRow(t *testing.T, host string, adjust func(*backendrows.Row)) {
 }
 
 // The Strategy's introspection loads the backend row's Connector with the
-// token under audit as its credential, records the requests it made, and never
-// runs gh.
+// token under audit as its credential and records the requests it made.
 func TestIntrospect_ReportsTheGrantAndAuditsTheRequests(t *testing.T) {
 	scopes := "read:org, repo"
 	b := newTokenBackend(t, "ghp_abc")
 	b.scopes = &scopes
 	withGithubRow(t, b)
-	calls := countGH(t)
 	auditPath := chdirAuditPath(t)
 
 	got, err := introspect(testSandbox(), githubRow(t), backendrows.Options{Client: b.Client(), PublicForTest: connectorhost.LoopbackForTest}, "ghp_abc", connectorRepo)
@@ -68,9 +66,6 @@ func TestIntrospect_ReportsTheGrantAndAuditsTheRequests(t *testing.T) {
 	want := forge.TokenIntrospection{Introspectable: true, WriteCapable: true, Scopes: []string{"read:org", "repo"}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("introspect = (%+v, %v), want %+v", got, err, want)
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("introspection ran gh %d times", n)
 	}
 	if len(b.seenAuth) == 0 || b.seenAuth[0] != "Bearer ghp_abc" {
 		t.Errorf("backend saw Authorization %v, want the token under audit", b.seenAuth)

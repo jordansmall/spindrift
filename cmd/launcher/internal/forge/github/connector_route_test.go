@@ -25,7 +25,7 @@ func routedClient(t *testing.T) *execClient {
 // narrows the native labels filter to the route's issues; an unrouted client
 // sends none and sees the whole scope.
 func TestExecClient_IssueRouteNarrowsReadsAndFilesWithItsLabel(t *testing.T) {
-	h, c, _ := routedHarness(t)
+	h, c := routedHarness(t)
 	h.SeedIssue(forge.Issue{Number: "1", Title: "in route", Labels: []string{testLabels.Dispatchable, routeLabel, "finding"}})
 	h.SeedIssue(forge.Issue{Number: "2", Title: "other route", Labels: []string{testLabels.Dispatchable, "finding"}})
 
@@ -92,7 +92,7 @@ func TestStrategy_RouteReachesTheTrackerNotTheCodeForge(t *testing.T) {
 // MatchesRoute is the per-issue read of the Issue route that Issue leaves
 // unnarrowed: an in-route issue matches, an off-route one does not.
 func TestExecClient_MatchesRouteReadsOneIssueAgainstTheRoute(t *testing.T) {
-	h, c, _ := routedHarness(t)
+	h, c := routedHarness(t)
 	h.SeedIssue(forge.Issue{Number: "1", Title: "in route", Labels: []string{testLabels.Dispatchable, routeLabel}})
 	h.SeedIssue(forge.Issue{Number: "2", Title: "other route", Labels: []string{testLabels.Dispatchable}})
 
@@ -111,7 +111,7 @@ func TestExecClient_MatchesRouteReadsOneIssueAgainstTheRoute(t *testing.T) {
 // refused rather than read as in route; an unrouted client needs no answer.
 func TestExecClient_MatchesRouteRefusedWithoutTheRouteCapability(t *testing.T) {
 	withoutCapability(t, connectortracker.CapRoute)
-	h, c, _ := routedHarness(t)
+	h, c := routedHarness(t)
 	h.SeedIssue(forge.Issue{Number: "1", Title: "t", Labels: []string{testLabels.Dispatchable}})
 	if ok, err := c.MatchesRoute("1"); err != nil || !ok {
 		t.Errorf("unrouted MatchesRoute = %v, %v; want true", ok, err)

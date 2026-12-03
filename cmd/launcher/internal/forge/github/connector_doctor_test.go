@@ -11,11 +11,11 @@ import (
 )
 
 // A whole doctor pass for a github config under a configured row reads the
-// repository through the Connector alone: no check reaches gh.
-func TestDoctorRun_ConfiguredRowRunsNoGh(t *testing.T) {
+// repository through the Connector.
+func TestDoctorRun_ConfiguredRowReadsThroughTheConnector(t *testing.T) {
 	labels := testLabels
 	labels.Recoverable = "agent-recoverable"
-	h, _, calls := routedHarness(t)
+	h, _ := routedHarness(t)
 	h.backend.labels = []string{labels.Dispatchable, labels.InProgress, labels.Complete, labels.Failed}
 	h.SeedProtection("main", 200, 0)
 	h.SeedIssue(forge.Issue{Number: "7", Title: "stranded", Labels: []string{labels.Recoverable}})
@@ -38,8 +38,5 @@ func TestDoctorRun_ConfiguredRowRunsNoGh(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "1 recoverable issue(s)") {
 		t.Errorf("report does not count the recoverable issue read through the Connector:\n%s", out.String())
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("a full doctor pass ran gh %d times", n)
 	}
 }

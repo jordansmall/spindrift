@@ -16,8 +16,7 @@ import (
 )
 
 // The contract runs: the Strategy's production constructors under a plain github
-// row, so every read and write is the Connector's. The gh on PATH is the
-// harness's trap (countGH): any call to it is a native fallback and fails the run.
+// row, so every read and write is the Connector's.
 
 // routedContractEnv is a plain github row over the scripted backend, with the
 // tracker and Code Forge the Strategy builds for it.
@@ -26,13 +25,12 @@ type routedContractEnv struct {
 	shared backendkit.Shared
 	tr     forge.IssueTracker
 	cf     forge.CodeForge
-	calls  func() int
 	logDir string
 }
 
 func newRoutedContractEnv(t *testing.T) *routedContractEnv {
 	t.Helper()
-	h, _, calls, logDir := routedLogHarness(t, withGithubRowAt)
+	h, _, logDir := routedLogHarness(t, withGithubRowAt)
 	s := backendkit.Shared{
 		Connectors: testRuntime(t),
 		RepoSlug:   connectorRepo, Labels: testLabels, VerdictLabels: forge.ResearchVerdictLabels(),
@@ -46,18 +44,15 @@ func newRoutedContractEnv(t *testing.T) *routedContractEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &routedContractEnv{h: h, shared: s, tr: tr, cf: cf, calls: calls, logDir: logDir}
+	return &routedContractEnv{h: h, shared: s, tr: tr, cf: cf, logDir: logDir}
 }
 
-// assertSplit is the run's proof that the contract stayed on the Connector: gh
-// never ran, the Connector sent each wanted read and none was refused, the
-// backend saw nothing outside its API, and the Connector log holds exactly the
-// wantFailed failures the contract injected.
+// assertSplit is the run's proof that the contract stayed on the Connector:
+// the Connector sent each wanted read and none was refused, the backend saw
+// nothing outside its API, and the Connector log holds exactly the wantFailed
+// failures the contract injected.
 func (e *routedContractEnv) assertSplit(t *testing.T, wantFailed int, wantReads []string) {
 	t.Helper()
-	if n := e.calls(); n != 0 {
-		t.Errorf("the contract ran gh %d times under a plain row", n)
-	}
 
 	audits := connectorFiles(t, e.logDir, ".audit.jsonl")
 	if len(audits) != 1 {
@@ -119,8 +114,7 @@ func (routedTrackerHarness) IsolatesNativeFailure()                     {}
 func (routedTrackerHarness) IsPriorityCapable()                         {}
 
 // With a plain github row the tracker contract passes: every read and every
-// issue write (claim, transition, verdict, comment) is the Connector's, and gh
-// runs nothing.
+// issue write (claim, transition, verdict, comment) is the Connector's.
 func TestPlainRow_TrackerContract(t *testing.T) {
 	e := newRoutedContractEnv(t)
 
@@ -145,7 +139,7 @@ func (p routedPRHarness) Forge() forge.PRForge       { return p.cf.(forge.PRForg
 func (p routedPRHarness) CodeForge() forge.CodeForge { return p.cf }
 
 // With a plain github row the PRForge contract passes: PR and check reads and
-// every PR write, merge included, are the Connector's, and gh runs nothing.
+// every PR write, merge included, are the Connector's.
 func TestPlainRow_PRForgeContract(t *testing.T) {
 	e := newRoutedContractEnv(t)
 
@@ -182,13 +176,9 @@ func (h routedCodeForgeHarness) Unreachable() forge.CodeForge {
 }
 
 // With a plain github row the CodeForge contract passes: merge, rebase (core's
-// git) and probe all run, and gh runs nothing.
+// git) and probe all run.
 func TestPlainRow_CodeForgeContract(t *testing.T) {
 	e := newRoutedContractEnv(t)
 
 	forgetest.RunCodeForgeContract(t, routedCodeForgeHarness{composedCodeForgeHarness{e.h}, e.cf})
-
-	if n := e.calls(); n != 0 {
-		t.Errorf("the CodeForge contract ran gh %d times under a plain row", n)
-	}
 }

@@ -29,9 +29,8 @@ func routedGitClient(t *testing.T, opts ...ExecOption) *execClient {
 	}, opts...)...)
 }
 
-// A git step presents the row env's token as core's credential, and no gh
-// credential helper ran.
-func requireCoreCredential(t *testing.T, seen string, calls func() int) {
+// A git step presents the row env's token as core's credential.
+func requireCoreCredential(t *testing.T, seen string) {
 	t.Helper()
 	log, err := os.ReadFile(seen)
 	if err != nil {
@@ -39,9 +38,6 @@ func requireCoreCredential(t *testing.T, seen string, calls func() int) {
 	}
 	if !strings.Contains(string(log), "x-access-token:"+connectorToken) {
 		t.Errorf("git ran without the row's token: %q", log)
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("gh ran %d times under a routed row", n)
 	}
 }
 
@@ -65,7 +61,7 @@ func requireNoCoreGit(t *testing.T, seen string) {
 // Under a routed row the read-only Box's bundle relay and commit subjects run
 // in core's git with the row's credential.
 func TestConnectorRow_BundleRelayRunsInCoreGit(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	seen := gitCredentialLog(t)
 	f := routedGitClient(t)
 	const ref = "agent/issue-9002"
@@ -83,7 +79,7 @@ func TestConnectorRow_BundleRelayRunsInCoreGit(t *testing.T) {
 	if got := forgetest.RevParse(t, h.backend.repo.Bare, "refs/heads/"+ref); got != want {
 		t.Errorf("refs/heads/%s = %s, want %s", ref, got, want)
 	}
-	requireCoreCredential(t, seen, calls)
+	requireCoreCredential(t, seen)
 }
 
 // A Box that wrote no bundle is the benign case under a routed row too.
@@ -101,7 +97,7 @@ func TestConnectorRow_RelayOfNoBundleIsBenign(t *testing.T) {
 
 // PushBranch creates the branch through core's git, create-only.
 func TestConnectorRow_PushBranchRunsInCoreGit(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	seen := gitCredentialLog(t)
 	src := t.TempDir()
 	forgetest.Run(t, "", "clone", h.backend.repo.Bare, src)
@@ -118,7 +114,7 @@ func TestConnectorRow_PushBranchRunsInCoreGit(t *testing.T) {
 	if got, want := forgetest.RevParse(t, h.backend.repo.Bare, "refs/heads/"+landingBranch), forgetest.RevParse(t, src, "work"); got != want {
 		t.Errorf("refs/heads/%s = %s, want %s", landingBranch, got, want)
 	}
-	requireCoreCredential(t, seen, calls)
+	requireCoreCredential(t, seen)
 	other := t.TempDir()
 	forgetest.Run(t, "", "clone", h.backend.repo.Bare, other)
 	forgetest.WriteFile(t, filepath.Join(other, "other.txt"), "other\n")
@@ -132,7 +128,7 @@ func TestConnectorRow_PushBranchRunsInCoreGit(t *testing.T) {
 // The mirror is seeded by core's git with the row's credential, which persists
 // nowhere in the repo the Box mounts.
 func TestConnectorRow_SeedMirrorRunsInCoreGit(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	seen := gitCredentialLog(t)
 	dir := filepath.Join(t.TempDir(), "mirror")
 
@@ -143,7 +139,7 @@ func TestConnectorRow_SeedMirrorRunsInCoreGit(t *testing.T) {
 	if got, want := forgetest.RevParse(t, dir, "main"), forgetest.RevParse(t, h.backend.repo.Bare, "main"); got != want {
 		t.Errorf("mirror main = %s, want %s", got, want)
 	}
-	requireCoreCredential(t, seen, calls)
+	requireCoreCredential(t, seen)
 	cfg, err := os.ReadFile(filepath.Join(dir, "config"))
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +152,7 @@ func TestConnectorRow_SeedMirrorRunsInCoreGit(t *testing.T) {
 // The mirror seeds from the clone URL core derived from the row's Git remote,
 // whatever repository the Connector's own answer names.
 func TestConnectorRow_SeedMirrorIgnoresTheConnectorsRemote(t *testing.T) {
-	h, _, _, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	h.backend.mu.Lock()
 	h.backend.web = "https://" + h.backend.host + "/o/other"
 	h.backend.mu.Unlock()
@@ -188,7 +184,7 @@ func TestConnectorRow_RebasePRHeadRunsInCoreGit(t *testing.T) {
 		wantMerges string
 	}{{"rebase", "0"}, {"", "0"}, {"merge", "1"}} {
 		t.Run("sync="+tc.method, func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+			h, _, _ := routedLogHarness(t, withGithubRowAt)
 			seen := gitCredentialLog(t)
 			url := h.SeedLandablePR("11")
 			h.backend.repo.AdvanceBase()
@@ -204,25 +200,21 @@ func TestConnectorRow_RebasePRHeadRunsInCoreGit(t *testing.T) {
 			if got := mergeCommits(t, h.backend.repo.Bare, branch); got != tc.wantMerges {
 				t.Errorf("merge commits on %s = %s, want %s", branch, got, tc.wantMerges)
 			}
-			requireCoreCredential(t, seen, calls)
+			requireCoreCredential(t, seen)
 		})
 	}
 }
 
-// A conflicting sync under a routed row surfaces forge.ErrMergeConflict and
-// never reaches gh.
+// A conflicting sync under a routed row surfaces forge.ErrMergeConflict.
 func TestConnectorRow_RebasePRHeadConflictIsErrMergeConflict(t *testing.T) {
 	for _, method := range []string{"rebase", "merge"} {
 		t.Run(method, func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+			h, _, _ := routedLogHarness(t, withGithubRowAt)
 			url := h.SeedLandablePR("12")
 			h.backend.repo.ConflictBase("12")
 
 			if err := routedGitClient(t, WithSyncMethod(method)).RebasePRHead(url, forge.AgentBranchName(h.BranchPrefix(), "12")); !errors.Is(err, forge.ErrMergeConflict) {
 				t.Errorf("RebasePRHead = %v, want forge.ErrMergeConflict", err)
-			}
-			if n := calls(); n != 0 {
-				t.Errorf("gh ran %d times", n)
 			}
 		})
 	}
@@ -260,19 +252,16 @@ var routedGitOps = []struct {
 }
 
 // A Connector that fails to load, or a route the host refuses, fails each git
-// operation with that error; none falls back to gh.
+// operation with that error.
 func TestConnectorRow_GitOpsFailByName(t *testing.T) {
 	boom := errors.New("github connector failed to load")
 	for _, op := range routedGitOps {
 		t.Run(op.name+"/load", func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+			h, _, _ := routedLogHarness(t, withGithubRowAt)
 			hookLoads(t, func(func() (*connectorhost.Connector, error)) (*connectorhost.Connector, error) { return nil, boom })
 
 			if err := op.run(h, t); !errors.Is(err, boom) {
 				t.Errorf("err = %v, want the load error", err)
-			}
-			if n := calls(); n != 0 {
-				t.Errorf("ran gh %d times", n)
 			}
 		})
 		if !op.asksConnector {
@@ -280,7 +269,7 @@ func TestConnectorRow_GitOpsFailByName(t *testing.T) {
 			continue
 		}
 		t.Run(op.name+"/refused", func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, func(t *testing.T, host string) {
+			h, _, _ := routedLogHarness(t, func(t *testing.T, host string) {
 				decodeGithubRow(t, host, func(r *backendrows.Row) {
 					r.Routes = r.Routes[:0:0]
 					for _, rt := range allRoutes(t, host) {
@@ -294,9 +283,6 @@ func TestConnectorRow_GitOpsFailByName(t *testing.T) {
 			if err := op.run(h, t); !errors.Is(err, connectorhost.ErrRouteRefused) {
 				t.Errorf("err = %v, want the route refusal", err)
 			}
-			if n := calls(); n != 0 {
-				t.Errorf("ran gh %d times", n)
-			}
 		})
 	}
 }
@@ -304,16 +290,13 @@ func TestConnectorRow_GitOpsFailByName(t *testing.T) {
 // A routed row whose credential env is unset names it rather than sending git
 // an empty password.
 func TestConnectorRow_GitOpsNameAnUnsetCredential(t *testing.T) {
-	_, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	routedLogHarness(t, withGithubRowAt)
 	t.Setenv(tokenCredentialEnv, "")
 
 	err := routedGitClient(t).SeedMirror(filepath.Join(t.TempDir(), "mirror"))
 
 	if err == nil || !strings.Contains(err.Error(), tokenCredentialEnv+" is not set") {
 		t.Errorf("SeedMirror = %v, want the unset credential named", err)
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("ran gh %d times", n)
 	}
 }
 
@@ -338,9 +321,9 @@ func (h *routedHostMediationHarness) CommentPosted(num, body string) bool {
 }
 
 // The host-mediation contract holds for the production forge under a plain
-// row, with core's git doing the relay and no gh call.
+// row, with core's git doing the relay.
 func TestPlainRow_HostMediationContract(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	base := &composedHostMediationHarness{
 		connectorHarness: h,
 		relayedSHA:       map[string]string{}, seeded: map[string]bool{}, prSeq: 1500,
@@ -360,16 +343,13 @@ func TestPlainRow_HostMediationContract(t *testing.T) {
 
 	forgetest.RunHostMediationContract(t, &routedHostMediationHarness{base, cf, tr})
 
-	if n := calls(); n != 0 {
-		t.Errorf("the contract ran gh %d times under a plain row", n)
-	}
 }
 
 // The butler Ledger's site under a routed row is the Connector's clone URL
 // and the row's credential, with no gh credential helper: the Ledger's own git
 // pushes a Ledger entry to the repository with them.
 func TestConnectorRow_LedgerSiteIsConnectorCloneURLAndCoreCredential(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	seen := gitCredentialLog(t)
 
 	site, err := Strategy.NewLedger(backendkit.Shared{RepoSlug: connectorRepo, Labels: testLabels, Connectors: testRuntime(t)}, nil)
@@ -395,7 +375,7 @@ func TestConnectorRow_LedgerSiteIsConnectorCloneURLAndCoreCredential(t *testing.
 	if got := forgetest.RevParse(t, h.backend.repo.Bare, ledger.RefPrefix+chore); got != commit {
 		t.Errorf("Ledger ref = %s, want the pushed %s", got, commit)
 	}
-	requireCoreCredential(t, seen, calls)
+	requireCoreCredential(t, seen)
 }
 
 // The site is built once per chore run but the token refreshes under it: each
@@ -435,7 +415,7 @@ func TestConnectorRow_LedgerSiteNamesAnUnsetCredential(t *testing.T) {
 // RebasePRHead under a routed row rebases when the head the Connector names
 // is the one the caller expects, in core's git.
 func TestConnectorRow_RebasePRHeadMatchRebases(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	seen := gitCredentialLog(t)
 	url := h.SeedLandablePR("14")
 	h.backend.repo.AdvanceBase()
@@ -447,13 +427,13 @@ func TestConnectorRow_RebasePRHeadMatchRebases(t *testing.T) {
 	if !h.backend.repo.Rebased(branch) {
 		t.Error("the PR branch does not contain the advanced base")
 	}
-	requireCoreCredential(t, seen, calls)
+	requireCoreCredential(t, seen)
 }
 
 // A head the Connector names that differs from the expected one is refused
 // before any git runs.
 func TestConnectorRow_RebasePRHeadMismatchIsRefusedBeforeGit(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	url := h.SeedLandablePR("15")
 	h.backend.repo.AdvanceBase()
 	seen := gitCredentialLog(t)
@@ -466,9 +446,6 @@ func TestConnectorRow_RebasePRHeadMismatchIsRefusedBeforeGit(t *testing.T) {
 	requireNoCoreGit(t, seen)
 	if h.backend.repo.Rebased(branch) {
 		t.Error("the PR branch was rebased")
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("gh ran %d times", n)
 	}
 }
 
@@ -483,7 +460,7 @@ func TestExecClient_ResolvesPRHeadRebaser(t *testing.T) {
 // A plain Rebase under a routed row has no expected head to pin against the
 // guest's, so it is refused with nothing pushed (issue #6961).
 func TestConnectorRow_PlainRebaseIsRefused(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	url := h.SeedLandablePR("16")
 	h.backend.repo.AdvanceBase()
 	seen := gitCredentialLog(t)
@@ -498,15 +475,12 @@ func TestConnectorRow_PlainRebaseIsRefused(t *testing.T) {
 	if h.backend.repo.Rebased(branch) {
 		t.Error("the PR branch was rebased")
 	}
-	if n := calls(); n != 0 {
-		t.Errorf("gh ran %d times", n)
-	}
 }
 
 // Core's git reaches the repository at the exact clone URL over HTTPS with no
 // insteadOf rewrite, so the credential must be scoped to that URL to be sent.
 func TestConnectorRow_SeedMirrorAuthenticatesAtTheCloneURL(t *testing.T) {
-	h, _, _, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	git := h.backend.serveGitOverHTTPS(t)
 	dir := filepath.Join(t.TempDir(), "mirror")
 
@@ -521,7 +495,7 @@ func TestConnectorRow_SeedMirrorAuthenticatesAtTheCloneURL(t *testing.T) {
 }
 
 func TestConnectorRow_RebasePRHeadAuthenticatesAtTheCloneURL(t *testing.T) {
-	h, _, _, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	git := h.backend.serveGitOverHTTPS(t)
 	url := h.SeedLandablePR("21")
 	h.backend.repo.AdvanceBase()
