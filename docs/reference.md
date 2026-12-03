@@ -6508,7 +6508,7 @@ counter `passmachine`'s caps and session-reuse logic measure, which
 restarts at 1 each re-invocation (issue #3091). Cost is not assumed
 lower than the inline loop — a review pass re-reads the diff cold instead
 of sharing the implementor's warm cache — the win this pass is scoped for
-is review quality and code-owned termination, measured via the A/B harness.
+is review quality and code-owned termination.
 
 Right after each pass's own log is read — before the next pass
 truncates it — the orchestrator emits a `pass_usage` marker (issue

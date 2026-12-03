@@ -20,7 +20,6 @@ in
           ${../../agent/entrypoint.sh} \
           ${pkgs.lib.concatMapStringsSep " " (s: "${../../agent}/${s}") bashHooks.scripts} \
           ${pkgs.lib.concatMapStringsSep " " (s: "${../../agent}/${s}") bashHooks.helpers} \
-          ${../../ab-orchestrator.sh} \
           ${../../.github/actions/forgejo-label-swap/label-swap.sh} \
           ${../../.github/actions/forgejo-issue-close/close-issue.sh} \
           ${../../.github/scripts/ci-changes.sh} \

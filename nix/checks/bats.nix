@@ -70,10 +70,6 @@ let
     # (issue #1988); the tee hook runs from the baked dir like the scrub hook.
     BASH_OUTPUT_TEE_SCRIPT = "${agentHooks}/bash-output-tee.sh";
     BASH_OUTPUT_SUMMARY_SCRIPT = ../../agent/bash-output-summary.sh;
-    # Issue #2057. tests/ is copied into the sandbox but its parent
-    # ab-orchestrator.sh is not, so tests/ab-orchestrator.bats resolves the
-    # script through this var rather than $BATS_TEST_DIRNAME/../.
-    AB_ORCHESTRATOR_SH = ../../ab-orchestrator.sh;
     # tests/gh-token-refresher.bats (issue #3940) extracts mint_token
     # straight out of the composite action's `run:` block, so it tracks the
     # real body rather than a hand-copied stand-in.
