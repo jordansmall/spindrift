@@ -2317,8 +2317,9 @@ root flake registers six Connectors, `connectors/claude`,
 `connectors/opencode`, the opencode Driver's host half, whose row is neither
 `primary` nor `shadow` by default (the native Strategy stays authoritative; a
 Consumer opts in), and `connectors/pi`, the pi Driver's host half, whose native
-Strategy stays authoritative until cut-over; what the other registered facts
-mean at runtime is issue #6751. The worked example is the fixture Connector in
+Strategy stays authoritative for every Consumer that sets no `primary`; what
+the other registered facts mean at runtime is issue #6751. The worked example
+is the fixture Connector in
 [`nix/fixtures/connector/`](../nix/fixtures/connector/).
 
 - **Entry point.** `default.nix` is a plain-Nix file that exports
@@ -2375,9 +2376,9 @@ mean at runtime is issue #6751. The worked example is the fixture Connector in
   (issue #6799), and its Connector is always the claude Driver, so
   `spindrift.connectors.claude.shadow` and `.primary` fail evaluation.
   spindrift's own dogfood is a pinned exception to mimicking a new Consumer: it
-  shadows the Connectors in `nix/dogfood-shadow.nix` (opencode, issue #6874,
-  and pi, issue #6876) and runs those in `nix/dogfood-primary.nix` (none
-  today) as primary, each until cut-over.
+  shadows the Connectors in `nix/dogfood-shadow.nix` (opencode, issue #6874)
+  and runs those in `nix/dogfood-primary.nix` (pi, issue #7001) as primary,
+  each until cut-over.
 - **Registering as data.** A Connector declares itself as plain data (ADR
   0073, decision 11; issues #7557 and #7562), the only way to register one. Its
   `lib.connector` entry exposes `data`, a flat attribute set, built over the
@@ -3112,8 +3113,9 @@ base.
 
 A Connector can run beside the native code it will replace before it replaces
 it (ADR 0073 point 13). claude has no native Strategy left to shadow (issue
-#6799), so Driver shadow now serves opencode and pi until they cut over, and
-`mkHarness` refuses `claude` in `shadowDrivers`. In shadow mode the native
+#6799), so dogfood's Driver shadow now serves opencode alone until it cuts over
+(pi went primary, issue #7001), and `mkHarness` refuses `claude` in
+`shadowDrivers`. In shadow mode the native
 Strategy stays authoritative: the run's exit code, result text and every decision come from
 it, and the Connector's answer is only compared and recorded. The switch is
 the row option `spindrift.connectors.<name>.shadow`, set `true` as a bare
@@ -3130,9 +3132,9 @@ Connectors](#backend-connectors)). The github Connector's row is registered for 
 row, one importing core's module directly, carries no github backend row, fails
 github reads with `ErrNoRoute`, has no such variable, and doctor prints no
 `connector-routes[github]` or `connector-routes-widened[github]` row. spindrift's own dogfood shadows the
-Connectors listed in `nix/dogfood-shadow.nix` (opencode, issue #6874, and pi,
-issue #6876) and runs those in `nix/dogfood-primary.nix` (none today) as
-primary, a pinned exception to mimicking a new Consumer; its accepted github
+Connectors listed in `nix/dogfood-shadow.nix` (opencode, issue #6874) and runs
+those in `nix/dogfood-primary.nix` (pi, issue #7001) as primary, a pinned
+exception to mimicking a new Consumer; its accepted github
 Route table is baselined in `spindrift-connector-routes.json` by `spindrift
 connectors accept`.
 
@@ -3246,10 +3248,12 @@ fetched from CI with `gh run download` have all ended, so for them set
 summary counts dirty, and a satellite fetched without its primary is not
 skipped. A Driver shadow moves on to primary mode (#6999) after 20 consecutive
 clean dogfood runs; once a Driver is primary it emits no `shadow_summary`, so
-the recipe applies only while the Driver is shadowed. opencode and pi cut over
+the recipe applies only while the Driver is shadowed. opencode goes primary
 after 20 consecutive clean runs, live or replayed, because dogfood rarely runs
-them (pi only when an operator forces it onto the self-hosted Provider); the
-recipe counts [replayed runs](#replaying-archived-pass-logs) with live ones.
+it; the recipe counts [replayed runs](#replaying-archived-pass-logs) with live
+ones. pi's shadow bar was the same 20, lowered to 5 consecutive clean live runs
+on 2026-12-02 and met (issue #7001); pi is primary now, and its bar is in
+[Driver primary mode](#driver-primary-mode).
 claude's bar stayed live-only: it cut over this way
 (issue #6799), on 41 consecutive clean dogfood runs in primary mode (16 work
 Boxes and 25 research dispatches) before its native Strategy was deleted. The
@@ -3319,8 +3323,9 @@ count.
 The recipe also reads each log's `.shadow-replay.jsonl` sidecar. A run is one
 log, so it counts once however many summaries it has; its live and replayed
 summaries are each checked against the clean rule, and a divergence in either
-breaks the count. Set `driver` to the shadowed Driver (`opencode` here, `pi`
-for pi). A pi run is clean only when its decode and its filter shadow both are:
+breaks the count. Set `driver` to the shadowed Driver (`opencode` on dogfood;
+`pi` for a Consumer that shadows pi). A shadowed pi run is clean only when its
+decode and its filter shadow both are:
 a filter divergence counts in `diverged`, a summary with `filter_diverged` is
 dirty too, and a live summary's `filter_error` breaks the count on its own. A
 replayed summary always carries a `filter_error` (replay has no raw stdout), so
@@ -3363,9 +3368,10 @@ verb again after it settles.
 
 Pass logs hold the CLI's output after the stream filter, so replay cannot
 shadow the filter: for a Driver whose native Strategy filters (pi), the raw
-stdout copy exists only during the live Pass, so a replay's summary carries a
-`filter_error` and no `filter_ran`. pi's filter is judged by its live shadow
-and its Conformance goldens. The archive also merges the CLI's and
+stdout copy exists only during a live shadowed Pass, so a replay's summary
+carries a `filter_error` and no `filter_ran`. pi's filter is judged by its live
+shadow, where a Consumer shadows it, and its Conformance goldens. The archive
+also merges the CLI's and
 driver-exec's stderr into the stream, so replay keeps only JSON-object lines: a
 non-JSON stdout line that live compared is dropped and a JSON-shaped stderr
 line is compared, so a replay's `compared` can differ from live's for such a
@@ -3388,11 +3394,35 @@ its row is always rendered and `primaryDrivers` refuses it. The Box still
 refuses a Connector that is not first-party.
 
 There is no fallback. A Connector that fails to load fails the run with an
-error naming the Driver (`DRIVER "<name>": ...`). Dropping the name from
+error naming the Driver (`DRIVER "<name>": ...`), even for a Driver whose
+native Strategy is linked in. Dropping the name from
 `nix/dogfood-primary.nix`, or `primary` from the row, restores the native
-Strategy with no code revert, except for claude, whose native Strategy is gone.
-A primary Driver emits no `shadow_summary`, so the
+Strategy and its stream filter with no code revert, except for claude, whose
+native Strategy is gone. A primary Driver emits no `shadow_summary`, so the
 [streak recipe](#driver-replay) no longer counts its runs.
+
+A primary Driver's stream filter moves onto the live path too (issue #7001).
+When the Connector advertises one, `driver-exec` runs it in the live stdout tee,
+before the Pass log, in place of the native filter, and keeps no raw-stdout
+copy, which only the filter shadow needs. A filter that fails mid-Pass fails
+the Pass: `driver-exec` prints `driver-exec: <err>` and exits 1, the error is
+the filter's own `ErrCall` (`connector call failed: ...`), and nothing more
+reaches the Pass log. There is no native filter to fall back to. The Connector
+costs far more per call than native code, about 11 µs a byte of filtered
+stdout on the interpreter (ADR 0073 has the measurements, and the decode's), so
+a research Pass's stdout of about 1.5 MB adds on the order of 15 s.
+
+dogfood runs pi primary (issue #7001). Its delete bar (issue #6878) is 5
+consecutive live primary-mode runs with zero Connector load or filter
+errors. A replayed run cannot count toward it: `spindrift shadow-replay` decodes
+a finished Pass log, so replay never puts the Connector on the live path and
+never runs the filter in the tee. A load or filter failure fails the run, and
+its error (`DRIVER "pi": ...`, or the filter's `driver-exec: ...` line) is in
+the archived log, which merges `driver-exec`'s stderr. A decode failure fails
+nothing: the host turns a line the guest fails on, or answers with something
+the host rejects, into one `unparsed` event, which a live run does not report
+apart from a CLI line that is not JSON. So the bar does not count decode; the
+corpus goldens judge it, with the shadow streak that preceded the switch.
 
 ##### Backend Connectors
 
@@ -4307,15 +4337,15 @@ description and a regen.
   Each call is bounded by the per-request limits, which scale with the request;
   a flush, whose request is tiny, gets only the base limits. A flush that
   writes back a large held tail therefore fails closed once its base64 result
-  passes 8 MiB (about 6 MiB of raw bytes), so settle the held-tail size before
-  pi's cut-over (#6875). The filter fails
-  closed. The first failure (a trap, a spent budget or memory limit, an output
-  over the cap, a Connector error, or a failed `driver.newStreamFilter`)
-  returns an `ErrCall` error wrapping its own sentinel, such as `ErrTrap` or
-  `ErrOutputTooLarge`. It is sticky: every later write and flush returns it and
-  nothing more reaches the Pass log. What a live Pass does with that error is
-  decided at pi's cut-over (#6875). The Conformance kit checks a filter against
-  a case's `stdout.raw` and `stream.golden.txt` (see Driver Pass-log corpus).
+  passes 8 MiB (about 6 MiB of raw bytes), and a primary filter's flush that
+  does fails the Pass. The filter fails closed. The first failure (a trap, a
+  spent budget or memory limit, an output over the cap, a Connector error, or
+  a failed `driver.newStreamFilter`) returns an `ErrCall` error wrapping its
+  own sentinel, such as `ErrTrap` or `ErrOutputTooLarge`. It is sticky: every
+  later write and flush returns it and nothing more reaches the Pass log. A
+  live Pass of a primary Driver fails on that error, with no native fallback
+  (issue #7001). The Conformance kit checks a filter against a case's
+  `stdout.raw` and `stream.golden.txt` (see Driver Pass-log corpus).
 - **Network Connectors.** `LoadNetwork` links one Host call, imported as
   `spindrift.http_request(reqPtr, reqLen, respPtr, respCap i32) -> i64`. The
   request is JSON `{"method", "url", "headers", "body"}`. The result is
