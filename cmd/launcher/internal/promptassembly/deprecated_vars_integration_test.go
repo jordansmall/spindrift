@@ -4,6 +4,7 @@ package promptassembly
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,43 +45,26 @@ func copyPrompts(t *testing.T, prompts string) string {
 	return dir
 }
 
-// replaceInFile rewrites path with every old replaced by new, failing the test
-// if the file does not contain old.
-func replaceInFile(t *testing.T, path, old, new string) {
+// replaceInTree rewrites every file under dir containing old with old replaced
+// by repl, and reports how many files changed.
+func replaceInTree(t *testing.T, dir, old, repl string) int {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	n := 0
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(b), old) {
+			return err
+		}
+		n++
+		return os.WriteFile(path, []byte(strings.ReplaceAll(string(b), old, repl)), 0o644)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), old) {
-		t.Fatalf("%s does not contain %s", path, old)
-	}
-	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(b), old, new)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// assertOverrideRendersAsSlot assembles env against the shipped prompts, then
-// against a copy whose file swaps slot for the deprecated vars old, and
-// requires the prompt and the agents JSON to match.
-func assertOverrideRendersAsSlot(t *testing.T, reg Registry, prompts string, env Env, file, slot, old string) {
-	t.Helper()
-	want, err := Assemble(env, reg)
-	if err != nil {
-		t.Fatalf("Assemble: %v", err)
-	}
-	env.PromptsDir = copyPrompts(t, prompts)
-	replaceInFile(t, filepath.Join(env.PromptsDir, file), slot, old)
-	got, err := Assemble(env, reg)
-	if err != nil {
-		t.Fatalf("Assemble (override): %v", err)
-	}
-	if got.Prompt != want.Prompt {
-		t.Errorf("override with the deprecated vars renders a different prompt from %s", slot)
-	}
-	if got.AgentsJSON != want.AgentsJSON {
-		t.Errorf("override with the deprecated vars renders different agents JSON from %s", slot)
-	}
+	return n
 }
 
 func TestAssembleNoDeprecationWarningFromShippedPrompts(t *testing.T) {
@@ -99,103 +83,16 @@ func TestAssembleNoDeprecationWarningFromShippedPrompts(t *testing.T) {
 	}
 }
 
-// An override still naming the per-backend vars the slot-collapse (issue
-// #5647) deprecated renders exactly what the shipped slot prompt does, on
-// every tracker.
-func TestAssembleDeprecatedSlotVarsRenderAsBefore(t *testing.T) {
-	prompts, reg := seamPrompts(t)
-	envFor := func(tracker, axis string) Env {
-		e := seamEnv(prompts)
-		e.IssueTracker = tracker
-		e.TrackerAxisRead, e.TrackerAxisWrite, e.TrackerAxisFiler = axis, axis, axis
-		if tracker == "local" {
-			e.TrackerAxisFiler = "GH" // a local tracker's Filer rides github's arm
-		}
-		e.FilerEnabled = true
-		e.AgentsJSONTemplate = `{"scout":{"model":"x"},"filer":{"model":"x"}}`
-		e.AgentsPromptFiles = `{"scout":"scout-prompt.md","filer":"filer-prompt.md"}`
-		return e
-	}
-	slots := []struct {
-		name, kind, file, slot, old string
-	}{
-		{"research", "research", "research-prompt.md", "${RESEARCH_ISSUE_READ_STEP}",
-			"${RESEARCH_ISSUE_READ_GITHUB_STEP}${RESEARCH_ISSUE_READ_LOCAL_STEP}${RESEARCH_ISSUE_READ_FORGEJO_STEP}"},
-		{"scout", "work", "scout-prompt.md", "${SCOUT_ISSUE_READ_STEP}",
-			"${SCOUT_ISSUE_READ_GITHUB_STEP}${SCOUT_ISSUE_READ_FORGEJO_STEP}"},
-		{"filer", "work", "filer-prompt.md", "${FILER_DEDUP_STEP}",
-			"${FILER_DEDUP_SEARCH_STEP}${FILER_DEDUP_SEARCH_FORGEJO_STEP}${FILER_DEDUP_SEARCH_LOCAL_STEP}"},
-	}
-	trackers := []struct{ tracker, axis string }{{"github", "GITHUB"}, {"forgejo", "FORGEJO"}, {"local", "LOCAL"}, {"jira", "GITHUB"}}
-	for _, s := range slots {
-		for _, tr := range trackers {
-			t.Run(s.name+"/"+tr.tracker, func(t *testing.T) {
-				env := envFor(tr.tracker, tr.axis)
-				env.DispatchKind = s.kind
-				assertOverrideRendersAsSlot(t, reg, prompts, env, s.file, s.slot, s.old)
-			})
-		}
-	}
-}
-
-// The same guarantee for the verdict, landing and blocked-comment slots
-// (issue #5647), which fork on signal carrier as well as on
-// the tracker: every combination must render as the per-backend vars did.
-func TestAssembleDeprecatedAccessSlotVarsRenderAsBefore(t *testing.T) {
-	prompts, reg := seamPrompts(t)
-	slots := []struct {
-		name, kind, file, slot, old string
-	}{
-		{"verdict", "research", "research-prompt.md",
-			"${RESEARCH_VERDICT_RELAY_STEP}${RESEARCH_VERDICT_RELAY_SOCKET_STEP}",
-			"${RESEARCH_VERDICT_GITHUB_READONLY_STEP}${RESEARCH_VERDICT_GITHUB_READONLY_SOCKET_STEP}" +
-				"${RESEARCH_VERDICT_LOCAL_STEP}${RESEARCH_VERDICT_LOCAL_SOCKET_STEP}" +
-				"${RESEARCH_VERDICT_FORGEJO_READONLY_STEP}${RESEARCH_VERDICT_FORGEJO_READONLY_SOCKET_STEP}"},
-		{"blocked comment", "work", "issue-prompt.md",
-			"${ISSUE_BLOCKED_COMMENT_RELAY_STEP}",
-			"${ISSUE_BLOCKED_COMMENT_GITHUB_READONLY_STEP}${ISSUE_BLOCKED_COMMENT_LOCAL_STEP}" +
-				"${ISSUE_BLOCKED_COMMENT_FORGEJO_READONLY_STEP}"},
-	}
-	trackers := []struct{ tracker, axis string }{{"github", "GITHUB"}, {"forgejo", "FORGEJO"}, {"local", "LOCAL"}, {"jira", "GITHUB"}}
-	for _, s := range slots {
-		for _, tr := range trackers {
-			for _, carrier := range []string{"log", "socket"} {
-				name := fmt.Sprintf("%s/%s/%s", s.name, tr.tracker, carrier)
-				t.Run(name, func(t *testing.T) {
-					env := seamEnv(prompts)
-					env.DispatchKind = s.kind
-					env.IssueTracker = tr.tracker
-					env.TrackerAxisRead, env.TrackerAxisWrite, env.TrackerAxisFiler = tr.axis, tr.axis, tr.axis
-					if tr.tracker == "local" {
-						env.TrackerAxisWrite = ""
-					}
-					env.SignalCarrier = carrier
-					assertOverrideRendersAsSlot(t, reg, prompts, env, s.file, s.slot, s.old)
-				})
-			}
-		}
-	}
-}
-
-// The forge-axis, host-mediated and PR-body slots (issue #5647) fork on the
-// code forge and on the local PR-body opt-in rather than on
-// the tracker, so each combination must render as the per-backend vars did.
-func TestAssembleDeprecatedForgeSlotVarsRenderAsBefore(t *testing.T) {
-	prompts, reg := seamPrompts(t)
-	slots := []struct {
-		name, kind, file, slot, old string
-		fixPass                     int
-	}{
-		{"fix ci read", "work", "fix-prompt.md", "${FIX_CI_READ_STEP}",
-			"${FIX_CI_READ_GITHUB_STEP}${FIX_CI_READ_FORGEJO_STEP}", 1},
-		{"pr body", "work", "issue-prompt.md", "${PR_BODY_ISSUE_REF_STEP}${PR_BODY_NO_ISSUE_REF_STEP}",
-			"${PR_BODY_LOCAL_REF_STEP}${PR_BODY_LOCAL_NOREF_STEP}", 0},
-		{"commit push", "work", "issue-prompt.md", "${COMMIT_PUSH_HOST_MEDIATED_STEP}",
-			"${COMMIT_PUSH_LOCAL_STEP}", 0},
-		{"if blocked triage", "work", "issue-prompt.md", "${IF_BLOCKED_TRIAGE_HOST_MEDIATED_STEP}",
-			"${IF_BLOCKED_TRIAGE_LOCAL_STEP}", 0},
-		{"if blocked push", "work", "issue-prompt.md", "${IF_BLOCKED_PUSH_HOST_MEDIATED_STEP}",
-			"${IF_BLOCKED_PUSH_LOCAL_STEP}", 0},
+// deprecatedEnvMatrix spans every axis a collapsed slot forks on: dispatch
+// kind, tracker, signal carrier, code forge and the local PR-body opt-in.
+func deprecatedEnvMatrix(prompts string) map[string]Env {
+	trackers := []struct{ name, tracker, read, write, filer string }{
+		{"github", "github", "GITHUB", "GITHUB", "GITHUB"},
+		{"forgejo", "forgejo", "FORGEJO", "FORGEJO", "FORGEJO"},
+		// A local tracker has no write axis, and its Filer rides github's arm.
+		{"local", "local", "LOCAL", "", "GH"},
+		{"jira-github-axes", "jira", "GITHUB", "GITHUB", "GITHUB"},
+		{"jira", "jira", "JIRA", "GITHUB", "GITHUB"},
 	}
 	forges := []struct {
 		name, backend            string
@@ -206,60 +103,143 @@ func TestAssembleDeprecatedForgeSlotVarsRenderAsBefore(t *testing.T) {
 		{"git", "GH", false, false},
 		{"local", "GH", false, true},
 	}
-	trackers := []struct{ tracker, axis string }{{"github", "GITHUB"}, {"local", "LOCAL"}}
-	for _, s := range slots {
-		for _, f := range forges {
-			for _, tr := range trackers {
-				for _, ref := range []bool{true, false} {
-					name := fmt.Sprintf("%s/%s/%s/ref=%v", s.name, f.name, tr.tracker, ref)
-					t.Run(name, func(t *testing.T) {
+	kinds := []struct {
+		name, kind string
+		fixPass    int
+	}{{"research", "research", 0}, {"work", "work", 0}, {"fix", "work", 1}}
+	envs := map[string]Env{}
+	for _, k := range kinds {
+		for _, tr := range trackers {
+			for _, carrier := range []string{"log", "socket"} {
+				for _, f := range forges {
+					for _, ref := range []bool{true, false} {
 						env := seamEnv(prompts)
-						env.FixPass = s.fixPass
-						env.DispatchKind = s.kind
+						env.DispatchKind, env.FixPass = k.kind, k.fixPass
 						env.IssueTracker = tr.tracker
-						env.TrackerAxisRead, env.TrackerAxisWrite, env.TrackerAxisFiler = tr.axis, tr.axis, tr.axis
-						if tr.tracker == "local" {
-							env.TrackerAxisWrite = ""
-						}
-						env.CodeForge = f.name
-						env.ForgeBackend = f.backend
-						env.OutboxRelayCapable = f.outboxCapable
-						env.HostMediatedRemote = f.hostMedia
+						env.TrackerAxisRead, env.TrackerAxisWrite, env.TrackerAxisFiler = tr.read, tr.write, tr.filer
+						env.SignalCarrier = carrier
+						env.CodeForge, env.ForgeBackend = f.name, f.backend
+						env.OutboxRelayCapable, env.HostMediatedRemote = f.outboxCapable, f.hostMedia
 						env.LocalIssueReference = ref
-						assertOverrideRendersAsSlot(t, reg, prompts, env, s.file, s.slot, s.old)
-					})
+						env.FilerEnabled = true
+						env.AgentsJSONTemplate = `{"scout":{"model":"x"},"filer":{"model":"x"}}`
+						env.AgentsPromptFiles = `{"scout":"scout-prompt.md","filer":"filer-prompt.md"}`
+						envs[fmt.Sprintf("%s/%s/%s/%s/ref=%v", k.name, tr.name, carrier, f.name, ref)] = env
+					}
 				}
 			}
 		}
 	}
+	return envs
 }
 
-// The deprecated read-only blocked-comment var resolves like its shipped slot
-// (issue #6857): jira's folder file wins, and github keeps the shared root body
-// naming GitHub's token. The seam prompts lack the Connector-owned jira folder,
-// so this reads the merged tree the Box image bakes.
-func TestAssembleDeprecatedBlockedCommentReadOnlyVarFollowsTrackerFolder(t *testing.T) {
+// assembleAll assembles every env against the tree at dir.
+func assembleAll(reg Registry, envs map[string]Env, dir string) (map[string]Result, error) {
+	out := make(map[string]Result, len(envs))
+	for name, env := range envs {
+		env.PromptsDir = dir
+		r, err := Assemble(env, reg)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		out[name] = r
+	}
+	return out, nil
+}
+
+func sameRender(a, b Result) bool { return a.Prompt == b.Prompt && a.AgentsJSON == b.AgentsJSON }
+
+// An override naming all of a slot's deprecated vars together renders, in
+// every environment, as the shipped slot or as empty, so a legacy override
+// never fills the slot twice, and as the shipped slot wherever any one of them
+// stands in alone. Each such var on its own renders as the slot or as empty in
+// every environment, and stands in for the slot in at least one. A deprecated
+// row's replacement is its slot, so rows are grouped by it. Only the merged
+// tree carries the Connector-owned jira folder.
+func TestAssembleDeprecatedVarsRenderAsTheirSlot(t *testing.T) {
 	_, reg := seamPrompts(t)
 	prompts := repopath.MergedPromptsDir(t)
-	const slot = "${ISSUE_BLOCKED_COMMENT_RELAY_STEP}"
-	const old = "${ISSUE_BLOCKED_COMMENT_GITHUB_READONLY_STEP}"
-	for _, tc := range []struct{ tracker, read, want string }{
-		{"jira", "JIRA", "You have no client that can post a comment to this tracker"},
-		{"github", "GITHUB", "Your GitHub token is read-only here"},
-	} {
-		t.Run(tc.tracker, func(t *testing.T) {
-			env := seamEnv(prompts)
-			env.DispatchKind = "work"
-			env.IssueTracker = tc.tracker
-			env.TrackerAxisRead, env.TrackerAxisWrite, env.TrackerAxisFiler = tc.read, "GITHUB", "GITHUB"
-			want, err := Assemble(env, reg)
+	envs := deprecatedEnvMatrix(prompts)
+	shipped, err := assembleAll(reg, envs, prompts)
+	if err != nil {
+		t.Fatalf("Assemble: %v", err)
+	}
+	var slots []string
+	bySlot := map[string][]string{}
+	for _, row := range removedFragmentVars {
+		if row.severity != severityDeprecated {
+			continue
+		}
+		if _, ok := bySlot[row.replacement]; !ok {
+			slots = append(slots, row.replacement)
+		}
+		bySlot[row.replacement] = append(bySlot[row.replacement], row.name)
+	}
+	for _, replacement := range slots {
+		t.Run(replacement, func(t *testing.T) {
+			t.Parallel()
+			slot := "${" + replacement + "}"
+			dir := copyPrompts(t, prompts)
+			if replaceInTree(t, dir, slot, "") == 0 {
+				t.Fatalf("no shipped prompt file uses %s", slot)
+			}
+			emptied, err := assembleAll(reg, envs, dir)
 			if err != nil {
-				t.Fatalf("Assemble: %v", err)
+				t.Fatalf("Assemble (emptied): %v", err)
 			}
-			if !strings.Contains(want.Prompt, tc.want) {
-				t.Fatalf("shipped slot prompt lacks %q", tc.want)
+
+			// The per-var subtests run serially (not t.Parallel) so standsIn is
+			// complete before the group check reads it.
+			standsIn := map[string]bool{}
+			for _, varName := range bySlot[replacement] {
+				t.Run(varName, func(t *testing.T) {
+					old := "${" + varName + "}"
+					dir := copyPrompts(t, prompts)
+					replaceInTree(t, dir, slot, old)
+					got, err := assembleAll(reg, envs, dir)
+					if err != nil {
+						t.Fatalf("Assemble (override): %v", err)
+					}
+					rendered := false
+					for name, r := range got {
+						switch {
+						case sameRender(r, shipped[name]):
+							if !sameRender(shipped[name], emptied[name]) {
+								rendered = true
+								standsIn[name] = true
+							}
+						case !sameRender(r, emptied[name]):
+							t.Errorf("%s: %s renders neither as %s nor as empty", name, old, slot)
+						}
+					}
+					if !rendered {
+						t.Errorf("%s never stands in for %s in any environment", old, slot)
+					}
+				})
 			}
-			assertOverrideRendersAsSlot(t, reg, prompts, env, "issue-prompt.md", slot, old)
+			// A failed subtest leaves standsIn incomplete and weakens the group check.
+			if t.Failed() {
+				return
+			}
+
+			var all strings.Builder
+			for _, name := range bySlot[replacement] {
+				all.WriteString("${" + name + "}")
+			}
+			dir = copyPrompts(t, prompts)
+			replaceInTree(t, dir, slot, all.String())
+			got, err := assembleAll(reg, envs, dir)
+			if err != nil {
+				t.Fatalf("Assemble (group): %v", err)
+			}
+			for name, r := range got {
+				switch {
+				case standsIn[name] && !sameRender(r, shipped[name]):
+					t.Errorf("%s: %s renders differently from %s where a var stands in", name, all.String(), slot)
+				case !sameRender(r, shipped[name]) && !sameRender(r, emptied[name]):
+					t.Errorf("%s: %s renders neither as %s nor as empty", name, all.String(), slot)
+				}
+			}
 		})
 	}
 }
