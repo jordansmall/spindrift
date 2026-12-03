@@ -1228,9 +1228,9 @@ facet is documented. A minimal Consumer entry, beside any other Drivers (see
 
 ```nix
 perSystem.spindrift.agents.drivers.pi.models = {
-  default = "github-copilot/claude-opus-4.5";
-  byName.scout = { model = "github-copilot/claude-haiku-4.5"; effort = "low"; };
-  byName.reviewer.model = "github-copilot/claude-opus-4.5";
+  default = "github-copilot/claude-opus-5.5";
+  byName.scout = { model = "github-copilot/claude-haiku-5.5"; effort = "low"; };
+  byName.reviewer.model = "github-copilot/claude-opus-5.5";
 };
 ```
 
