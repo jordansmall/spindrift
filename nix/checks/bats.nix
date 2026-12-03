@@ -54,7 +54,6 @@ let
   batsEnv = {
     nativeBuildInputs = batsNativeBuildInputs;
     ENTRYPOINT = ../../agent/entrypoint.sh;
-    FORMAT_TRANSCRIPT_SCRIPT = ../../agent/format-transcript.sh;
     # The PreToolUse hook baked into the image at
     # /home/agent/.claude/hooks/reject-background-bash.sh (issue #1609),
     # tested against its own source since it needs nothing from the Box.
