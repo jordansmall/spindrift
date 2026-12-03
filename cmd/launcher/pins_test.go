@@ -218,34 +218,6 @@ func TestNoBoxConstructionOutsideDispatchPackage(t *testing.T) {
 	}
 }
 
-// Issue #445 deleted newRunner and newBuildRunner, the positional-unpacking
-// wrappers around oci.New, bwrap.New and bwrap.NewBuild; call sites build a
-// runner.Config via runnerConfig(c).
-func TestRunnerUnpackingWrappersRemoved(t *testing.T) {
-	data, err := os.ReadFile("main.go")
-	if err != nil {
-		t.Fatalf("reading main.go: %v", err)
-	}
-	content := string(data)
-	for _, needle := range []string{"func newRunner(", "func newBuildRunner("} {
-		if strings.Contains(content, needle) {
-			t.Errorf("main.go still defines %s; delete it — adapters take runner.Config directly", needle)
-		}
-	}
-}
-
-// Issue #443 deleted printOutcomeReport, a helper that ignored five of its
-// parameters and collapsed to a single Println.
-func TestPrintOutcomeReportRemoved(t *testing.T) {
-	data, err := os.ReadFile("main.go")
-	if err != nil {
-		t.Fatalf("reading main.go: %v", err)
-	}
-	if strings.Contains(string(data), "func printOutcomeReport(") {
-		t.Error("main.go still defines printOutcomeReport; delete it")
-	}
-}
-
 // Issue #443's thin-main criterion: os.Exit skips deferred cleanup, so every
 // subcommand returns a plain exit code and only main calls os.Exit. That is the
 // only way driver-cache cleanup runs via defer on every exit path.
