@@ -730,7 +730,7 @@ func ValidateUpstreamOrigin(raw string) error {
 // should declare, or "" when none is needed: plain https on the default port
 // is what a host-rooted route derives from match-host (ADR 0047, issue #3261).
 // It rebuilds from u.Host, so an embedded credential is stripped rather than
-// echoed. Exported so the migration remedies and registrydiscover.Render agree.
+// echoed. Exported so retiredRouteStanza and registrydiscover.Render agree.
 func UpstreamOriginFor(upstreamURL string) string {
 	u, err := url.Parse(upstreamURL)
 	// A scheme-less "user:s3cr3t@host" parses into an opaque body with an empty

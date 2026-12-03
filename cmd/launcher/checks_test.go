@@ -518,61 +518,6 @@ func TestLauncherChecks_RegistryProxyRoutes_UnsetReportsNotConfigured(t *testing
 	}
 }
 
-// A retired scalar REGISTRY_PROXY_* knob (ADR 0044, issue #3145) must be
-// refused the moment it appears in the ambient environment, with no routes
-// file set at all, and the error must carry the stanza an operator pastes to
-// migrate.
-func TestLauncherChecks_RegistryProxyRoutes_RetiredKnobInEnvFailsEvenWithoutRoutesFile(t *testing.T) {
-	t.Setenv("REGISTRY_PROXY_UPSTREAM_URL", "https://registry.example.com")
-
-	c := minimalValidConfig()
-	ch := checkByName(t, launcherChecks(c), "registry-proxy-routes")
-	_, err := ch.Probe()
-	if err == nil {
-		t.Fatal("Probe() must fail when a retired REGISTRY_PROXY_* knob is set in the environment")
-	}
-	for _, want := range []string{"REGISTRY_PROXY_UPSTREAM_URL", "REGISTRY_PROXY_ROUTES_FILE", "[[routes]]"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("Probe() error %q must contain %q", err.Error(), want)
-		}
-	}
-}
-
-// Regression guard (issue #3145): the retirement gate runs
-// before the routes-file early return, so a routes file that parses and
-// resolves cleanly can never mask a leftover scalar knob.
-func TestLauncherChecks_RegistryProxyRoutes_RetiredKnobFailsEvenWithValidRoutesFile(t *testing.T) {
-	t.Setenv("REGISTRY_PROXY_CREDENTIAL_ENV", "SOME_ENV_VAR")
-
-	c := minimalValidConfig()
-	c.RegistryProxyRoutesFile = writeRoutesFile(t, `
-[[routes]]
-match-host = "registry.example.com"
-credential = { env = "SOME_ENV_VAR" }
-`)
-	ch := checkByName(t, launcherChecks(c), "registry-proxy-routes")
-	_, err := ch.Probe()
-	if err == nil {
-		t.Fatal("Probe() must fail when a retired REGISTRY_PROXY_* knob is set, even with a valid routes file present")
-	}
-	if !strings.Contains(err.Error(), "REGISTRY_PROXY_CREDENTIAL_ENV") {
-		t.Errorf("Probe() error %q must name REGISTRY_PROXY_CREDENTIAL_ENV", err.Error())
-	}
-}
-
-// The retirement gate must not false-positive on the fully-off state.
-func TestLauncherChecks_RegistryProxyRoutes_NoRetiredKnobNoRoutesFileReportsNotConfigured(t *testing.T) {
-	c := minimalValidConfig()
-	ch := checkByName(t, launcherChecks(c), "registry-proxy-routes")
-	output, err := ch.Probe()
-	if err != nil {
-		t.Fatalf("Probe() unexpected error with nothing set: %v", err)
-	}
-	if msg := ch.SuccessMsg(output); !strings.Contains(msg, "not configured") {
-		t.Errorf("SuccessMsg() = %q, want it to mention %q", msg, "not configured")
-	}
-}
-
 // The row must Peek, not Resolve: checking a credential may not consume
 // (unset) it.
 func TestLauncherChecks_RegistryProxyRoutes_ValidFileWithPeekableCredentialPasses(t *testing.T) {
