@@ -18,7 +18,6 @@ const name = "gradle"
 var Strategy = ecosystem.Strategy{
 	Name:             name,
 	CredentialStores: []string{"netrc", "npmrc", "gradle-properties"},
-	RetiredRouteKey:  ecosystem.GradleRetiredRouteKey,
 	LockfileNames: []string{
 		"build.gradle",
 		"build.gradle.kts",

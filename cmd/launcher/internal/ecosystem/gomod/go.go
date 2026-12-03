@@ -20,7 +20,6 @@ const goToolchainLocal = "local"
 var Strategy = ecosystem.Strategy{
 	Name:             nameGo,
 	CredentialStores: []string{"netrc", "npmrc", "gradle-properties"},
-	RetiredRouteKey:  ecosystem.GoRetiredRouteKey,
 	LockfileNames:    []string{"go.sum"},
 	Classification:   "go mod",
 	EnvExports: func(port int, prefix string, getenv func(string) string, routes []registrymanifest.Route) ([]ecosystem.EnvExport, []string) {

@@ -30,7 +30,6 @@ const nameCargo = "cargo"
 var Strategy = ecosystem.Strategy{
 	Name:             nameCargo,
 	CredentialStores: []string{"netrc", "npmrc", "gradle-properties", "cargo-credentials"},
-	RetiredRouteKey:  ecosystem.CargoRetiredRouteKey,
 	LockfileNames:    []string{"Cargo.lock"},
 	Classification:   "cargo",
 	InTreeConfigPath: ".cargo/config.toml",
@@ -493,8 +492,7 @@ func cargoSourceReplacements(port int, prefix string, routes []registrymanifest.
 			}
 			bound[name] = true // a name repeated in the declared list warns once
 			// Unquoted interpolation is safe: validateCargoRouteDeclaration
-			// (issue #3403) pinned every name to the bare-key pattern, and
-			// registryroutes refuses the retired "cargo-registries" key.
+			// (issue #3403) pinned every name to the bare-key pattern.
 			warnings = append(warnings, "==> WARNING: cargo registry "+strconv.Quote(name)+" is declared on route prefix "+strconv.Quote(route.Prefix)+" (upstream host "+strconv.Quote(route.UpstreamHost)+") but the repo's .cargo/config.toml has no [registries."+name+"] with a well-formed index URL on that host, so it will not be bound to the Forwarder -- cargo will try to reach the real registry directly, which a network-less Box cannot do; verify the route's declared cargo registries against the repo's .cargo/config.toml")
 		}
 
