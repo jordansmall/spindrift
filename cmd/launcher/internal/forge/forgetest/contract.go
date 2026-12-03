@@ -64,6 +64,15 @@ type StateSeeder interface {
 	SeedState(num string, state forge.DispatchState)
 }
 
+// RouteCapable is implemented by harnesses whose adapter applies an Issue route
+// (ADR 0075) that the harness can set. Without it the Route case skips.
+type RouteCapable interface {
+	// RoutedTracker returns a tracker over the same seeded backend with route
+	// applied. The harness lifts the route again when t ends, so the unrouted
+	// Tracker stays unrouted for the cases after Route.
+	RoutedTracker(t *testing.T, route forge.Route) forge.IssueTracker
+}
+
 // IDMinter is implemented by harnesses whose tracker's ids are not bare
 // decimals (jira keys such as PROJ-7). The read cases spell every issue id
 // they seed or compare through it; a harness without it gets the id unchanged.
@@ -111,6 +120,7 @@ var readCases = []struct {
 	{"IssueFields", testIssueFields},
 	{"Comments", testComments},
 	{"DemandCount", testDemandCount},
+	{"Route", testRoute},
 	{"ListOpenIssues", testListOpenIssues},
 	{"BlocksOf", testBlocksOf},
 	{"TouchesOf", testTouchesOf},
@@ -867,6 +877,93 @@ func sortedDeps(deps []forge.Dependency) []forge.Dependency {
 	out := slices.Clone(deps)
 	slices.SortFunc(out, func(a, b forge.Dependency) int { return strings.Compare(a.ID, b.ID) })
 	return out
+}
+
+// testRoute checks that an Issue route narrows the queue reads (ListIssues,
+// CountReady) and answers MatchesRoute, while a read by key stays unnarrowed so
+// a blocker or parent outside the route still resolves (ADR 0075).
+func testRoute(t *testing.T, h Harness) {
+	rc, ok := h.(RouteCapable)
+	if !ok {
+		t.Skip("harness cannot apply an Issue route to its tracker")
+	}
+	const orders, billing = "route-orders", "route-billing"
+	inRoute, plain, foreign, missing := id(h, "811"), id(h, "812"), id(h, "813"), id(h, "819")
+	for _, s := range []struct {
+		num    string
+		labels []string
+	}{{inRoute, []string{orders}}, {plain, nil}, {foreign, []string{billing}}} {
+		h.SeedIssue(forge.Issue{Number: s.num, Title: "route " + s.num, Labels: s.labels})
+		seedState(t, h, s.num, forge.Dispatchable)
+	}
+
+	// Read before the routed tracker exists: a route belongs to the routed
+	// tracker alone, never to the harness's own.
+	unrouted := h.Tracker()
+	listed, err := unrouted.ListIssues(forge.Dispatchable)
+	if err != nil {
+		t.Fatalf("unrouted ListIssues(Dispatchable): %v", err)
+	}
+	for _, n := range []string{inRoute, plain, foreign} {
+		if !slices.Contains(numbers(listed), n) {
+			t.Errorf("unrouted ListIssues = %v, want it to include %s", numbers(listed), n)
+		}
+	}
+
+	// An empty route matches every issue.
+	if m, ok := forge.As[forge.RouteMatcher](unrouted); ok {
+		if got, err := m.MatchesRoute(plain); err != nil || !got {
+			t.Errorf("unrouted MatchesRoute(%s) = %v, %v, want true", plain, got, err)
+		}
+	}
+
+	routed := rc.RoutedTracker(t, forge.Route{{Kind: forge.RouteKindLabel, Value: orders}})
+
+	t.Run("NarrowsList", func(t *testing.T) {
+		skipKnownGap(t, h, "Route/NarrowsList")
+		got, err := routed.ListIssues(forge.Dispatchable)
+		if err != nil {
+			t.Fatalf("routed ListIssues(Dispatchable): %v", err)
+		}
+		if want := []string{inRoute}; !slices.Equal(numbers(got), want) {
+			t.Errorf("routed ListIssues = %v, want %v", numbers(got), want)
+		}
+	})
+
+	t.Run("NarrowsCount", func(t *testing.T) {
+		skipKnownGap(t, h, "Route/NarrowsCount")
+		dc, ok := forge.As[forge.DemandCounter](routed)
+		if !ok {
+			t.Skip("adapter does not implement forge.DemandCounter")
+		}
+		if n, err := dc.CountReady(false); err != nil || n != 1 {
+			t.Errorf("routed CountReady = %d, %v, want 1", n, err)
+		}
+	})
+
+	t.Run("IssueReadByKeyIsNotNarrowed", func(t *testing.T) {
+		skipKnownGap(t, h, "Route/IssueReadByKeyIsNotNarrowed")
+		got, err := routed.Issue(foreign)
+		if err != nil || got.Number != foreign {
+			t.Errorf("Issue(%s) under a foreign route = %+v, %v, want the issue", foreign, got, err)
+		}
+	})
+
+	t.Run("MatchesRoute", func(t *testing.T) {
+		skipKnownGap(t, h, "Route/MatchesRoute")
+		rm, ok := forge.As[forge.RouteMatcher](routed)
+		if !ok {
+			t.Skip("adapter does not implement forge.RouteMatcher")
+		}
+		for num, want := range map[string]bool{inRoute: true, plain: false, foreign: false} {
+			if got, err := rm.MatchesRoute(num); err != nil || got != want {
+				t.Errorf("MatchesRoute(%s) = %v, %v, want %v", num, got, err, want)
+			}
+		}
+		if _, err := rm.MatchesRoute(missing); err == nil {
+			t.Errorf("MatchesRoute(%s) of a missing issue = nil error, want not found", missing)
+		}
+	})
 }
 
 // KnownGaps is implemented by a harness whose adapter fails a case for a reason
