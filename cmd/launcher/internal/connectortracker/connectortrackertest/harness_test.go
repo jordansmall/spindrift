@@ -85,3 +85,10 @@ func TestFixtureWriteTracker_RemovesTheLabelsItLeaves(t *testing.T) {
 		t.Errorf("tracker-writes-violate.wasm removed %q, want it left stale: %v", connectortrackertest.Labels.Dispatchable, got)
 	}
 }
+
+// TestFixtureWriteTracker_VerdictContract_ResearchLabels runs the verdict
+// contract over research's label family, which leaves Complete unmapped, so
+// the unmapped-transition refusal is exercised against the real tracker.
+func TestFixtureWriteTracker_VerdictContract_ResearchLabels(t *testing.T) {
+	forgetest.RunTrackerVerdictContract(t, connectortrackertest.NewWithLabels(t, writeFixtureConnector(t, "tracker-writes.wasm"), forge.ResearchDispatchLabels()))
+}

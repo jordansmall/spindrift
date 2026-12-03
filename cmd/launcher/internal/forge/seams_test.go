@@ -194,24 +194,6 @@ func TestFake_AsNoLandingRecorder_HidesIssueCloser(t *testing.T) {
 	}
 }
 
-func TestFake_TransitionState_RefusesEmptyTargetLabel(t *testing.T) {
-	f := forge.NewFake(forge.DispatchLabels{Dispatchable: "ready-for-agent"})
-	f.SetIssue(forge.Issue{Number: "42", Labels: []string{"ready-for-agent"}})
-
-	err := f.TransitionState("42", forge.Dispatchable, forge.InProgress)
-	if err == nil || !strings.Contains(err.Error(), "no status mapping or fallback label configured for state") {
-		t.Fatalf("TransitionState err = %v, want no-mapping refusal", err)
-	}
-
-	iss, ierr := f.Issue("42")
-	if ierr != nil {
-		t.Fatalf("Issue: %v", ierr)
-	}
-	if len(iss.Labels) != 1 || iss.Labels[0] != "ready-for-agent" {
-		t.Errorf("Labels = %v, want unchanged [ready-for-agent]", iss.Labels)
-	}
-}
-
 func TestFake_TransitionState_Err(t *testing.T) {
 	f := forge.NewFake()
 	f.TransitionStateErr = forge.ErrAuthFailure
@@ -284,26 +266,6 @@ func TestFake_CompleteVerdict_UnconfiguredVerdictLabelErrors(t *testing.T) {
 	}
 	if want := []string{"agent-research-in-progress"}; !slices.Equal(iss.Labels, want) {
 		t.Errorf("want labels untouched at %v, got %v (empty label must not be appended on error)", want, iss.Labels)
-	}
-}
-
-// For a state with no configured label (research's Complete, ADR 0022) both
-// real adapters match every open issue: `gh` ignores `--label ""`, and Local
-// treats `frontmatter.State == ""` as untriaged. A Fake matching only a
-// literal empty-string label masked the false-match bug #1742 fixed, because
-// the #1709 fixture had no labels and never exercised the guard.
-func TestFake_ListIssues_UnmappedStateMatchesEveryOpenIssue(t *testing.T) {
-	f := forge.NewFake(researchLabels)                           // Complete has no label
-	f.SetIssue(forge.Issue{Number: "1", State: forge.IssueOpen}) // untriaged, no labels
-	f.SetIssue(forge.Issue{Number: "2", State: forge.IssueOpen, Labels: []string{"agent-research-in-progress"}})
-	f.SetIssue(forge.Issue{Number: "9", State: forge.IssueClosed})
-
-	matched, err := f.ListIssues(forge.Complete)
-	if err != nil {
-		t.Fatalf("ListIssues(Complete): %v", err)
-	}
-	if len(matched) != 2 || matched[0].Number != "1" || matched[1].Number != "2" {
-		t.Fatalf("ListIssues(Complete) with unmapped label = %+v, want every open issue (#1, #2)", matched)
 	}
 }
 

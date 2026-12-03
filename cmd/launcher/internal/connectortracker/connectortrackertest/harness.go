@@ -235,7 +235,8 @@ type Harness struct {
 	// Audit receives the Connector's audit log.
 	Audit *bytes.Buffer
 
-	tr forge.IssueTracker
+	tr     forge.IssueTracker
+	labels forge.DispatchLabels
 }
 
 // New starts the backend, loads c against it and builds its tracker. The
@@ -245,8 +246,15 @@ type Harness struct {
 // forgetest.PriorityCapable always: core resolves priority from the labels.
 func New(t *testing.T, c connectortest.Connector) forgetest.Harness {
 	t.Helper()
+	return NewWithLabels(t, c, Labels)
+}
+
+// NewWithLabels is New with the tracker built over labels instead of Labels,
+// for contract cases that need a state left unmapped.
+func NewWithLabels(t *testing.T, c connectortest.Connector, labels forge.DispatchLabels) forgetest.Harness {
+	t.Helper()
 	b := newBackend(t, c.Script)
-	h := &Harness{t: t, Backend: b, Audit: &bytes.Buffer{}}
+	h := &Harness{t: t, Backend: b, Audit: &bytes.Buffer{}, labels: labels}
 	conn, err := connectorhost.LoadNetwork(context.Background(), c.Wasm, connectorhost.Network{
 		Name:   "fixture-tracker",
 		Routes: c.BoundRoutes(b.Host),
@@ -263,7 +271,7 @@ func New(t *testing.T, c connectortest.Connector) forgetest.Harness {
 	}
 	t.Cleanup(func() { _ = conn.Close(context.Background()) })
 	h.Conn = conn
-	h.tr, err = connectortracker.New(conn, connectortracker.Lifecycle{Labels: Labels, VerdictLabels: forge.ResearchVerdictLabels(), IssueURL: "https://" + b.Host + "/{repo}/issues/{n}"},
+	h.tr, err = connectortracker.New(conn, connectortracker.Lifecycle{Labels: labels, VerdictLabels: forge.ResearchVerdictLabels(), IssueURL: "https://" + b.Host + "/{repo}/issues/{n}"},
 		connectortracker.Target{API: b.URL + apiPath, Repo: Repo}, retry.NoSleepClock())
 	if err != nil {
 		t.Fatal(err)
@@ -323,7 +331,7 @@ func (h *Harness) SeedIssue(iss forge.Issue) {
 
 // SeedState adds the dispatch label for state to the seeded issue num.
 func (h *Harness) SeedState(num string, state forge.DispatchState) {
-	h.mutate(num, func(i *issue) { i.labels = append(i.labels, Labels.Label(state)) })
+	h.mutate(num, func(i *issue) { i.labels = append(i.labels, h.labels.Label(state)) })
 }
 
 // FailNativeDeps makes the backend answer 500 to num's dependencies.
@@ -371,11 +379,12 @@ func (h *Harness) Requests(method, path string) int {
 // caller that calls the Connector's methods directly.
 func (h *Harness) Loaded() (*connectorhost.Connector, string) { return h.Conn, h.Backend.URL + apiPath }
 
-// KnownGaps names the contract case the fixture backend cannot host: it
-// answers a label edit on an unseeded issue with 404, which the Connector
-// surfaces as an error rather than a best-effort no-op.
+// KnownGaps names the contract cases the Connector fails, each with its reason
+// in the map: these are adapter gaps (the Connector surfaces the backend's 404,
+// and lists a state with no label or status as no issue), not harness limits.
 func (h *Harness) KnownGaps() map[string]string {
 	return map[string]string{
-		"TransitionMissingIssue": "the fixture backend answers a label edit on an unknown issue with 404 and the Connector surfaces it: connector call failed: tracker.editLabels: tracker backend answered status 404",
+		"ListUnmappedState":      "the Connector lists a state with no label or status as no issue, so an issue in that state is missing from the list (connectortracker reads.ListIssues)",
+		"TransitionMissingIssue": "the Connector surfaces the backend's 404 on a label edit to an unknown issue as an error instead of a no-op (tracker.editLabels)",
 	}
 }
