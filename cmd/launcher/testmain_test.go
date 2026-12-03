@@ -67,7 +67,7 @@ func TestMain(m *testing.M) {
 // document and a test document leaves it out.
 func withClaudeConnector(build func(connectorsetup.Input, connectorsetup.Options) (*connectorruntime.Runtime, error)) func(connectorsetup.Input, connectorsetup.Options) (*connectorruntime.Runtime, error) {
 	return func(in connectorsetup.Input, opts connectorsetup.Options) (*connectorruntime.Runtime, error) {
-		raw, err := drivertest.WithClaudeRow(launcherInput.Drivers)
+		raw, err := drivertest.WithHostedRows(launcherInput.Drivers, bundle.Drivers())
 		if err != nil {
 			return nil, err
 		}

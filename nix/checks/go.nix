@@ -660,17 +660,30 @@ let
     # cmd/launcher/main_test.go.
     ${pkgs.lib.optionalString (builtins.pathExists ../../README.md) "cp ${../../README.md} src/README.md"}
     cp -r ${../../lib} src/lib
-    # The claude Connector's corpus and goldens, read by tests in the core run
-    # (driverrows), the binaries run and internal/seamtest.
-    mkdir -p src/connectors/claude
-    cp -r ${../../connectors/claude/testdata} src/connectors/claude/testdata
-    ${claudeConnectorEnv}
+    ${hostedConnectorTrees}
+    ${hostedConnectorEnv}
   '';
-  # Tests that build a Driver Set load claude from its compiled Connector
-  # (drivertest.Drivers); without this they would try to `nix build` it inside
-  # the sandbox.
-  claudeConnectorWasm = "${(connectorFor ../../connectors/claude).package pkgs}/claude.wasm";
-  claudeConnectorEnv = "export SPINDRIFT_CLAUDE_CONNECTOR_WASM=${claudeConnectorWasm}";
+  # Every connectorHosted Driver's Connector corpus and goldens, read by tests in
+  # the core run (driverrows), the binaries run and internal/seamtest.
+  hostedConnectorTrees = pkgs.lib.concatMapStrings (
+    name:
+    pkgs.lib.optionalString (builtins.pathExists (../../connectors + "/${name}/testdata")) ''
+      mkdir -p src/connectors/${name}
+      cp -r ${../../connectors + "/${name}/testdata"} src/connectors/${name}/testdata
+    ''
+  ) driverRegistry.connectorHosted;
+  # Tests that build a Driver Set load each connectorHosted Driver from its
+  # compiled Connector (drivertest.Drivers); without these they would try to
+  # `nix build` it inside the sandbox. SPINDRIFT_<NAME>_CONNECTOR_WASM is
+  # fixturebuild.HostedConnectorWasm's override.
+  hostedConnectorWasms = pkgs.lib.genAttrs driverRegistry.connectorHosted (
+    name: "${(connectorFor (../../connectors + "/${name}")).package pkgs}/${name}.wasm"
+  );
+  hostedConnectorEnv = pkgs.lib.concatStringsSep "\n" (
+    pkgs.lib.mapAttrsToList (
+      name: wasm: "export SPINDRIFT_${pkgs.lib.toUpper name}_CONNECTOR_WASM=${wasm}"
+    ) hostedConnectorWasms
+  );
   goTestInputs = [
     pkgs.go
     pkgs.git
@@ -1345,9 +1358,6 @@ driverGoTests
         SPINDRIFT_PI_BRIDGE = ../../agent/pi-hook-bridge.js;
         SPINDRIFT_PI_HOOKS_DIR = import ../../lib/agent-hooks.nix pkgs;
         SPINDRIFT_PI_ENV_FILES = driverRegistry.renderEnvFiles driverRegistry.entries.pi.envFiles;
-        # The root package's TestMain registers claude from its compiled
-        # Connector (issue #6799); there is no flake beside the copied tree.
-        SPINDRIFT_CLAUDE_CONNECTOR_WASM = claudeConnectorWasm;
         # The Connector sandbox seam's tracker rows run the compiled github
         # Connector against a fake backend: its module and Route table, which the
         # test points at that backend's address.
@@ -1355,6 +1365,10 @@ driverGoTests
         SPINDRIFT_BACKEND_CONNECTOR_ROUTES = builtins.toJSON (connectorFor ../../connectors/github).routes;
       }
       ''
+        # The root package's TestMain registers each connectorHosted Driver from
+        # its compiled Connector (issue #6799); there is no flake beside the copied
+        # tree.
+        ${hostedConnectorEnv}
         mkdir -p src/cmd
         cp -r ${../../cmd/launcher} src/cmd/launcher
         # The promptassembly golden test reads the raw prompt templates at the

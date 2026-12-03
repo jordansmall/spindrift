@@ -1,12 +1,11 @@
 // Package drivertest holds the assertion a binary's test runs to prove it
 // links the Driver bundle, and builders of the Driver sets and rows documents a
-// test needs when it has no runtime of its own: the claude Connector is the one
-// Driver the bundle does not link, so they supply it from its row.
+// test needs when it has no runtime of its own: a Connector-hosted Driver is one
+// the bundle does not link, so they supply it from its row.
 package drivertest
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,7 +21,7 @@ import (
 
 // RequireBundled fails t unless drivers, the Set a binary's runtime offers, holds
 // exactly the Drivers the Nix registry declares and refuses any other name: the
-// bundle's native Drivers plus claude, from its row.
+// bundle's native Drivers plus the Connector-hosted ones, from their rows.
 func RequireBundled(t testing.TB, drivers *driver.Set) {
 	t.Helper()
 	if got, want := drivers.Names(), driver.DescriptorNames(); !slices.Equal(got, want) {
@@ -33,51 +32,68 @@ func RequireBundled(t testing.TB, drivers *driver.Set) {
 	}
 }
 
-// claudeRows is the one-row Driver rows document for the claude Connector;
-// firstParty marks the row as the Nix renders it into the Box's rows file.
-func claudeRows(firstParty bool) ([]byte, error) {
-	wasm, err := fixturebuild.ClaudeConnectorWasm()
-	if err != nil {
-		return nil, fmt.Errorf("claude Connector: %w", err)
+// hostedRows is a Driver row for each Descriptor that natives, the Strategies
+// the binary links, has no Strategy for: the Connector-hosted Drivers.
+// firstParty marks them as Nix renders them into the Box's rows file.
+func hostedRows(natives []driverkit.Strategy, firstParty bool) ([]driverrows.Row, error) {
+	set := driver.NewSet(natives...)
+	var rows []driverrows.Row
+	for _, name := range driver.DescriptorNames() {
+		if set.HasNative(name) {
+			continue
+		}
+		wasm, err := fixturebuild.HostedConnectorWasm(name)
+		if err != nil {
+			return nil, fmt.Errorf("%s Connector: %w", name, err)
+		}
+		desc, ok := set.DescriptorFor(name)
+		if !ok {
+			return nil, fmt.Errorf("%s has no Descriptor", name)
+		}
+		rows = append(rows, driverrows.Row{Descriptor: desc, Module: wasm, FirstParty: firstParty})
 	}
-	desc, ok := driver.NewSet().DescriptorFor("claude")
-	if !ok {
-		return nil, errors.New("claude Connector: no generated Descriptor for claude")
-	}
-	return json.Marshal([]driverrows.Row{{Descriptor: desc, Module: wasm, FirstParty: firstParty}})
+	return rows, nil
 }
 
-// WithClaudeRow is raw, a Driver rows document, with the claude Connector's row
-// added unless raw already has a row for claude: the one Nix renders into the
-// document of any real Launcher, which a test document leaves out. Parse the
-// result for the runtime under test (connectorsetup.Input.Drivers).
-func WithClaudeRow(raw json.RawMessage) (json.RawMessage, error) {
+// WithHostedRows is raw, a Driver rows document, with a row added for each
+// Connector-hosted Driver (one natives has no Strategy for) that raw has none
+// for: the rows Nix renders into the document of any real Launcher, which a
+// test document leaves out. Parse the result for the runtime under test
+// (connectorsetup.Input.Drivers).
+func WithHostedRows(raw json.RawMessage, natives []driverkit.Strategy) (json.RawMessage, error) {
 	var rows []driverrows.Row
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &rows); err != nil {
 			return nil, fmt.Errorf("driver rows: %w", err)
 		}
 	}
-	if slices.ContainsFunc(rows, func(r driverrows.Row) bool { return r.Name == "claude" }) {
-		return raw, nil
-	}
-	claude, err := claudeRows(false)
+	hosted, err := hostedRows(natives, false)
 	if err != nil {
 		return nil, err
 	}
-	var row []driverrows.Row
-	if err := json.Unmarshal(claude, &row); err != nil {
-		return nil, err
+	added := false
+	for _, h := range hosted {
+		if !slices.ContainsFunc(rows, func(r driverrows.Row) bool { return r.Name == h.Name }) {
+			rows = append(rows, h)
+			added = true
+		}
 	}
-	return json.Marshal(append(rows, row...))
+	if !added {
+		return raw, nil
+	}
+	return json.Marshal(rows)
 }
 
-// ClaudeRowsFile writes the first-party claude Driver row the Nix renders into
-// the Box's rows file and returns its path, for a test that runs a built
-// binary, which builds its Drivers from this file.
-func ClaudeRowsFile(t testing.TB) string {
+// HostedRowsFile writes the first-party rows the Nix renders into the Box's
+// rows file, one per Connector-hosted Driver, and returns its path, for a test
+// that runs a built binary, which builds its Drivers from this file.
+func HostedRowsFile(t testing.TB, natives []driverkit.Strategy) string {
 	t.Helper()
-	raw, err := claudeRows(true)
+	rows, err := hostedRows(natives, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +104,7 @@ func ClaudeRowsFile(t testing.TB) string {
 	return path
 }
 
-// Drivers is the Driver set a Launcher built from the claude Connector's row
+// Drivers is the Driver set a Launcher built from the Connector-hosted rows
 // plus natives offers, with Connectors loaded in-process: for a test that reads
 // a log stamped with a real Driver and has no runtime of its own.
 func Drivers(t testing.TB, natives []driverkit.Strategy) *driver.Set {
@@ -103,7 +119,7 @@ func Drivers(t testing.TB, natives []driverkit.Strategy) *driver.Set {
 // NewDrivers is Drivers for a TestMain, which has no testing.TB: the error is
 // the caller's to report.
 func NewDrivers(natives []driverkit.Strategy) (*driver.Set, error) {
-	raw, err := WithClaudeRow(nil)
+	raw, err := WithHostedRows(nil, natives)
 	if err != nil {
 		return nil, err
 	}

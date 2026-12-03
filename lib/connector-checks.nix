@@ -98,10 +98,12 @@ let
             export SPINDRIFT_DRIVER_CONNECTOR_WASM=${connector.package pkgs}/${name}.wasm
             export SPINDRIFT_DRIVER_CONNECTOR_NAME=${name}
           ''
-          # fixturebuild.ClaudeConnectorWasm reads this claude-named variable; a
-          # second connectorHosted Driver must not register claude's under its wasm.
-          + pkgs.lib.optionalString (connectorHosted && name == "claude") ''
-            export SPINDRIFT_CLAUDE_CONNECTOR_WASM=${connector.package pkgs}/${name}.wasm
+          # fixturebuild.HostedConnectorWasm reads the Driver's own variable;
+          # driverrows' tests read the HOSTED marker to run TestCorpus, not the
+          # primary-row test, for it.
+          + pkgs.lib.optionalString connectorHosted ''
+            export SPINDRIFT_${pkgs.lib.toUpper name}_CONNECTOR_WASM=${connector.package pkgs}/${name}.wasm
+            export SPINDRIFT_DRIVER_CONNECTOR_HOSTED=1
           ''
           + pkgs.lib.optionalString connectorHosted ''
             mkdir -p ../../connectors/${name}
@@ -114,7 +116,7 @@ let
             cp -r ${connectorSrc}/. ../../connectors/${name}
           '';
       # A Driver with no native package has this Connector alone as its host
-      # half: driverrows' TestCorpus registers the claude wasm and replays the
+      # half: driverrows' TestCorpus registers its wasm and replays the
       # corpus beside the Connector, in place of the native-vs-Connector
       # comparison a Driver with a native Strategy gets.
       connectorHosted = !isBackend && pkgs.lib.elem name drivers.connectorHosted;
