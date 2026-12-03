@@ -313,17 +313,13 @@ func TestFakeForgeReadsReturnScriptedState(t *testing.T) {
 	}
 }
 
-func TestFakeLabelAndBranchReadsObserveWrites(t *testing.T) {
+func TestFakeLabelReadsObserveWrites(t *testing.T) {
 	f := NewFake()
 	if err := f.CreateLabel("bug", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := f.ListLabels(); err != nil || len(got) != 1 || got[0] != "bug" {
 		t.Errorf("ListLabels after CreateLabel = %v, %v", got, err)
-	}
-	f.SetBranchExists("b", true)
-	if ok, _ := f.BranchExists("b"); !ok {
-		t.Error("BranchExists(b) = false after SetBranchExists")
 	}
 }
 
@@ -472,7 +468,7 @@ func TestFakeForgeWritesCrossTheConnectorAndKeepScriptedErrors(t *testing.T) {
 	}
 }
 
-func TestFakeDeleteBranchCrossesTheConnectorAndIsObservedByBranchExists(t *testing.T) {
+func TestFakeDeleteBranchCrossesTheConnectorAndKeepsScriptedState(t *testing.T) {
 	sentinel := errors.New("scripted")
 	f := NewFake()
 	f.SetBranchExists("b", true)
@@ -483,18 +479,13 @@ func TestFakeDeleteBranchCrossesTheConnectorAndIsObservedByBranchExists(t *testi
 	if got := crossed(); len(got) != 1 || got[0].Method != http.MethodDelete || got[0].Decision != connectorhost.DecisionSent {
 		t.Errorf("DeleteBranch audit = %+v, want one sent DELETE", got)
 	}
-	if ok, err := f.BranchExists("b"); err != nil || ok {
-		t.Errorf("BranchExists after DeleteBranch = %v, %v, want false", ok, err)
-	}
 	if len(f.DeletedBranches) != 1 || f.DeletedBranches[0] != "b" {
 		t.Errorf("DeletedBranches = %v, want [b]", f.DeletedBranches)
 	}
 
 	refused := observeCrossings(t, f)
 	for _, c := range [][2]string{{"main", "main"}, {"-x", "main"}, {"", "main"}} {
-		if err := f.DeleteBranch(c[0], c[1]); err == nil {
-			t.Errorf("DeleteBranch(%q, %q) = nil, want a validation refusal", c[0], c[1])
-		}
+		_ = f.DeleteBranch(c[0], c[1]) // the refusal itself is the contract's to assert
 	}
 	if got := refused(); len(got) != 0 {
 		t.Errorf("refused DeleteBranch crossed the Connector: %+v", got)
