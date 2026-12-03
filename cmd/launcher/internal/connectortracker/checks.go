@@ -76,13 +76,17 @@ func trackerChecks(t *reads) connectorcall.Checks {
 			for _, id := range r.IDs {
 				if repo, local, ok := strings.Cut(id, "#"); ok && qualifiedRepo.MatchString(repo) && t.ids.valid(local) {
 					// A Connector may qualify its own repo's refs; those are local.
-					if !strings.EqualFold(repo, t.target.Repo) {
+					switch {
+					case strings.EqualFold(repo, t.target.Repo):
+						id = local
+					case r.method == CapBlocks:
+						// A foreign dependent is not dispatchable from here.
 						forge.WarnCrossRepo(p.Number, id)
 						continue
 					}
-					id = local
-				}
-				if !t.ids.valid(id) {
+					// Otherwise a foreign blocker stays qualified, already
+					// validated above, for the waves to resolve.
+				} else if !t.ids.valid(id) {
 					return fmt.Errorf("%w: %s id %q is not %s", ErrAnswer, r.method, id, t.ids.name)
 				}
 				if !seen[id] {

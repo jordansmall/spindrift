@@ -228,7 +228,7 @@ func dependencies(t tracker.Target, number, direction string) ([]string, error) 
 		for _, r := range raw {
 			id := strconv.Itoa(r.Number)
 			// A foreign dep's bare number would name an unrelated local issue,
-			// so it is reported as owner/repo#N for the host to skip.
+			// so it is reported as owner/repo#N, which the host reads and resolves.
 			// A repository_url with no repo to read is kept bare like an
 			// absent one: a URL-shaped id would fail the whole lookup.
 			repo := ""

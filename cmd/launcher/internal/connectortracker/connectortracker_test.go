@@ -479,32 +479,44 @@ func TestNativeDepsRefusesBadIDs(t *testing.T) {
 	}
 }
 
-// A native dependency into another repository arrives as owner/repo#id; the
-// host warns and skips it rather than reading its number as a local issue.
-func TestNativeDepsSkipsForeignRefsWithWarning(t *testing.T) {
-	call, _ := stubGuest(t, map[string]string{"tracker.nativeDeps": `{"ids":["3","other/repo#4","a/b/c#5"]}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapNativeDeps})
-	r, ok := forge.As[forge.NativeDepsReader](tr)
+// A native dependency into another repository arrives as owner/repo#id and
+// stays qualified for the waves to resolve; a blocks answer, whose dependents
+// this instance cannot dispatch, drops it with a warning.
+func TestNativeDepsKeepsForeignRefsQualifiedAndBlocksDropsThem(t *testing.T) {
+	call, _ := stubGuest(t, map[string]string{
+		"tracker.nativeDeps": `{"ids":["3","other/repo#4","a/b/c#5","other/repo#4"]}`,
+		"tracker.blocks":     `{"ids":["3","other/repo#4"]}`,
+	})
+	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapNativeDeps, CapBlocks})
+	nr, ok := forge.As[forge.NativeDepsReader](tr)
 	if !ok {
 		t.Fatal("tracker with the capability lacks NativeDepsReader")
 	}
-	var ids []string
-	var err error
-	out := captureStderr(t, func() { ids, err = r.NativeDepsOf("9") })
-	if err != nil || !reflect.DeepEqual(ids, []string{"3"}) {
-		t.Fatalf("ids = %v, err = %v; want [3], nil", ids, err)
+	ids, err := nr.NativeDepsOf("9")
+	if want := []string{"3", "other/repo#4", "a/b/c#5"}; err != nil || !reflect.DeepEqual(ids, want) {
+		t.Fatalf("ids = %v, err = %v; want %v, nil", ids, err, want)
 	}
-	for _, want := range []string{"issue 9: skipping cross-repo issue ref other/repo#4", "cross-repo issue ref a/b/c#5"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("stderr = %q, want it to contain %q", out, want)
-		}
+	if host, repo, num, ok := forge.ForeignRef(ids[1]); !ok || host != "" || repo != "other/repo" || num != "4" {
+		t.Errorf("ForeignRef(%q) = %q, %q, %q, %v; want \"\", other/repo, 4, true", ids[1], host, repo, num, ok)
+	}
+	br, ok := forge.As[forge.BlockersLister](tr)
+	if !ok {
+		t.Fatal("tracker with the capability lacks BlockersLister")
+	}
+	var deps []forge.Dependency
+	out := captureStderr(t, func() { deps, err = br.BlocksOf("9") })
+	if err != nil || len(deps) != 1 || deps[0].ID != "3" {
+		t.Fatalf("deps = %v, err = %v; want only 3", deps, err)
+	}
+	if want := "issue 9: skipping cross-repo issue ref other/repo#4"; !strings.Contains(out, want) {
+		t.Errorf("stderr = %q, want it to contain %q", out, want)
 	}
 }
 
 // A Connector that qualifies a ref into the Target repo itself, in any case,
 // loses no blocker: the host reads it as its local id, deduplicated.
 func TestNativeDepsKeepsQualifiedRefsToTargetRepo(t *testing.T) {
-	call, _ := stubGuest(t, map[string]string{"tracker.nativeDeps": `{"ids":["3","O/R#3","o/r#4","other/repo#5"]}`})
+	call, _ := stubGuest(t, map[string]string{"tracker.nativeDeps": `{"ids":["3","O/R#3","o/r#4"]}`})
 	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapNativeDeps})
 	r, ok := forge.As[forge.NativeDepsReader](tr)
 	if !ok {
