@@ -115,6 +115,11 @@ type Check struct {
 	// JobID names the job whose log JobLog reads; "" when the context has none
 	// (a StatusContext, or a CheckRun that is not a workflow job).
 	JobID string `json:"jobId,omitempty"`
+
+	// NeverStarted is true when the check was cancelled before any runner ran
+	// a step, so re-running CI (not a code fix) is the remedy; absent means the
+	// check started.
+	NeverStarted bool `json:"neverStarted,omitempty"`
 }
 
 // Rollup is a PR head commit's status-check rollup. State is the aggregate
