@@ -344,11 +344,11 @@ func TestRunLogsObservabilityEventOnRelaunch(t *testing.T) {
 }
 
 const (
-	piMessageStart = `{"type":"message_start","message":{"role":"assistant","content":[],"stopReason":"pending"}}` + "\n"
-	piDeltaHel     = `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Hel"}}` + "\n"
-	piDeltaLo      = `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"lo"}}` + "\n"
-	piMessageEnd   = `{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Hello"}],"stopReason":"stop"}}` + "\n"
-	piToolUpdate   = `{"type":"tool_execution_update","toolCallId":"t1","partialResult":"out"}` + "\n"
+	messageStart = `{"type":"message_start","message":{"role":"assistant","content":[],"stopReason":"pending"}}` + "\n"
+	deltaHel     = `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Hel"}}` + "\n"
+	piDeltaLo    = `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"lo"}}` + "\n"
+	piMessageEnd = `{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Hello"}],"stopReason":"stop"}}` + "\n"
+	piToolUpdate = `{"type":"tool_execution_update","toolCallId":"t1","partialResult":"out"}` + "\n"
 )
 
 // fixtureConfig returns an execConfig for a fake Driver that prints stream
@@ -390,7 +390,7 @@ func runFixture(t *testing.T, driverName, stream string) (stdout, log string) {
 // Only pi drops anything: claude and opencode streams reach the Pass log and
 // stdout byte for byte, even when they look like pi deltas or end mid-line.
 func TestRunPassthroughDriversKeepStreamByteIdentical(t *testing.T) {
-	stream := piMessageStart + piDeltaHel + piDeltaLo + piMessageEnd + `{"type":"result","result":"no newline"}`
+	stream := messageStart + deltaHel + piDeltaLo + piMessageEnd + `{"type":"result","result":"no newline"}`
 	for _, name := range []string{"claude", "opencode"} {
 		t.Run(name, func(t *testing.T) {
 			stdout, log := runFixture(t, name, stream)
@@ -408,8 +408,8 @@ func TestRunPassthroughDriversKeepStreamByteIdentical(t *testing.T) {
 // (issue #6066); everything else, tool updates included, passes through. The
 // filter wraps the stdout tee too, so driver-exec's stdout loses them as well.
 func TestRunPiDropsDeltasOfFinishedMessage(t *testing.T) {
-	stdout, log := runFixture(t, "pi", piMessageStart+piDeltaHel+piToolUpdate+piDeltaLo+piMessageEnd)
-	want := piMessageStart + piToolUpdate + piMessageEnd
+	stdout, log := runFixture(t, "pi", messageStart+deltaHel+piToolUpdate+piDeltaLo+piMessageEnd)
+	want := messageStart + piToolUpdate + piMessageEnd
 	if log != want {
 		t.Errorf("log = %q, want %q", log, want)
 	}
@@ -420,8 +420,8 @@ func TestRunPiDropsDeltasOfFinishedMessage(t *testing.T) {
 
 // A message cut off by the end of the stream is only recorded by its deltas.
 func TestRunPiKeepsCoalescedDeltasOfUnfinishedMessage(t *testing.T) {
-	_, log := runFixture(t, "pi", piMessageStart+piDeltaHel+piDeltaLo)
-	if !strings.HasPrefix(log, piMessageStart) {
+	_, log := runFixture(t, "pi", messageStart+deltaHel+piDeltaLo)
+	if !strings.HasPrefix(log, messageStart) {
 		t.Errorf("log = %q, want it to start with the message_start line", log)
 	}
 	if n := strings.Count(log, `"delta":"Hello"`); n != 1 {
@@ -436,7 +436,7 @@ func TestRunPiKeepsCoalescedDeltasOfUnfinishedMessage(t *testing.T) {
 // driver-exec, which has no other chance to write it out.
 func TestRunSIGTERMFlushesHeldDeltasAndExitsSIGTERM(t *testing.T) {
 	// exec so the sleep is the signalled child and holds no extra pipe copy.
-	cfg := fixtureConfig(t, "pi", piMessageStart+piDeltaHel+piDeltaLo, "exec sleep 30\n")
+	cfg := fixtureConfig(t, "pi", messageStart+deltaHel+piDeltaLo, "exec sleep 30\n")
 
 	exited := make(chan int, 1)
 	orig := exit
@@ -454,7 +454,7 @@ func TestRunSIGTERMFlushesHeldDeltasAndExitsSIGTERM(t *testing.T) {
 	// Driver is running and the handler is installed.
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		if b, _ := os.ReadFile(cfg.logPath); strings.Contains(string(b), piMessageStart) {
+		if b, _ := os.ReadFile(cfg.logPath); strings.Contains(string(b), messageStart) {
 			break
 		}
 		if time.Now().After(deadline) {

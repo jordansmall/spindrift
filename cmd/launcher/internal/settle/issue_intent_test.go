@@ -1772,7 +1772,7 @@ func TestFileIssueIntentsDetailed_Dedup_PartialOverlapStillFiles(t *testing.T) {
 // covered by the open issue and skipped; a differently named doc term is
 // only a partial overlap and still files.
 func TestFileIssueIntentsDetailed_Dedup_DocSiteNamedDifferentlyAcrossSweeps(t *testing.T) {
-	const codeSite = "cmd/launcher/internal/driver/pi/streamfilter.go:newStreamFilter"
+	const codeSite = "connectors/pi/streamfilter.go:newStreamFilter"
 	const docSite = "docs/reference.md:the-pi-driver"
 	tests := []struct {
 		name        string

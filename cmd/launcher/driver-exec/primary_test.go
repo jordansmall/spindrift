@@ -20,13 +20,13 @@ import (
 // The Connector is the Driver and its filter when primary, so the live tee is
 // the only copy of the filter's input: no raw copy is made for a replay that
 // never runs.
-func TestNewRawCopyIsNilForAPrimaryPi(t *testing.T) {
+func TestNewRawCopyIsNilForAPrimaryDriver(t *testing.T) {
 	tmp := isolatedTmp(t)
 	module := filepath.Join(t.TempDir(), "driver.wasm")
 	writeTestFile(t, module, "unused: the module is never loaded")
-	desc, ok := testDrivers(t).DescriptorFor("pi")
+	desc, ok := testDrivers(t).DescriptorFor("opencode")
 	if !ok {
-		t.Fatal("pi has no Descriptor")
+		t.Fatal("opencode has no Descriptor")
 	}
 	raw, err := json.Marshal([]driverrows.Row{{Descriptor: desc, Module: module, Primary: true, FirstParty: true}})
 	if err != nil {
@@ -37,7 +37,7 @@ func TestNewRawCopyIsNilForAPrimaryPi(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if rc := newRawCopy(rows.InProcess(), "pi", io.Discard); rc != nil {
+	if rc := newRawCopy(rows.InProcess(), "opencode", io.Discard); rc != nil {
 		t.Errorf("newRawCopy = %v, want nil for a primary row", rc)
 	}
 	if left := tmpEntries(t, tmp); len(left) != 0 {
@@ -84,16 +84,16 @@ func TestRunFailsThePassWhenAPrimaryDriversFilterFailsMidPass(t *testing.T) {
 	isolatedTmp(t)
 	filterErr := errors.Join(connectorhost.ErrCall, connectorhost.ErrTrap)
 	drivers := driver.NewSet(bundle.Drivers()...)
-	drivers.UsePrimary("pi", func() (driverkit.Strategy, error) {
-		s, ok := drivers.NativeStrategy("pi")
+	drivers.UsePrimary("opencode", func() (driverkit.Strategy, error) {
+		s, ok := drivers.NativeStrategy("opencode")
 		if !ok {
-			t.Fatal("the bundle has no native pi Strategy to wrap")
+			t.Fatal("the bundle has no native opencode Strategy to wrap")
 		}
 		s.NewStreamFilter = func(w io.Writer) driverkit.StreamFilter { return &failingFilter{w: w, err: filterErr} }
 		return s, nil
 	})
 
-	cfg := fixtureConfig(t, "pi", "first\nsecond\n", "")
+	cfg := fixtureConfig(t, "opencode", "first\nsecond\n", "")
 	cfg.drivers = drivers
 	var out bytes.Buffer
 	rc, err := run(cfg, &out)

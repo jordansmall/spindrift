@@ -104,16 +104,8 @@ let
           + pkgs.lib.optionalString connectorHosted ''
             export SPINDRIFT_${pkgs.lib.toUpper name}_CONNECTOR_WASM=${connector.package pkgs}/${name}.wasm
             export SPINDRIFT_DRIVER_CONNECTOR_HOSTED=1
-          ''
-          + pkgs.lib.optionalString connectorHosted ''
             mkdir -p ../../connectors/${name}
             cp -r ${src}/testdata ../../connectors/${name}/testdata
-          ''
-          # Every Driver with a native package gets the Connector's source here;
-          # pi's connector_source_parity_test.go reads it.
-          + pkgs.lib.optionalString (coreDriver && !connectorHosted) ''
-            mkdir -p ../../connectors/${name}
-            cp -r ${connectorSrc}/. ../../connectors/${name}
           '';
       # A Driver with no native package has this Connector alone as its host
       # half: driverrows' TestCorpus registers its wasm and replays the

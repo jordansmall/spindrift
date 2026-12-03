@@ -2,9 +2,10 @@
 # otherwise mimics a new Consumer, but runs these Connectors in shadow mode
 # until each is promoted to primary. A Driver Connector replays
 # Pass logs; a backend Connector would sample its reads at the row's
-# `shadowEvery` rate. opencode (issue #6874) and pi (issue #6876) shadowed here
-# until promoted to primary in nix/dogfood-primary.nix (issues #7000, #7001);
-# claude is cut over (issue #6799), with no native Strategy left to shadow.
+# `shadowEvery` rate. opencode (issue #6874) shadowed here until promoted to
+# primary in nix/dogfood-primary.nix (issue #7000); pi (issue #6876) did too
+# (issue #7001). claude (issue #6799) and pi (issue #6878) are cut over, with
+# no native Strategy left to shadow.
 # Its own file, not a nix/dogfood-defaults.nix leaf, because flake.nix sets
 # `spindrift.connectors.<name>.shadow` at flake level, where that file's
 # `system` argument does not exist. flake.nix reads the list from here;

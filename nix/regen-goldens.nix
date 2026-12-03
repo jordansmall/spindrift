@@ -12,8 +12,8 @@
 # cmd/launcher/internal/digestkit/digestkit_test.go,
 # connectors/jira/wikimarkup_test.go,
 # cmd/launcher/internal/<chore>/digest_corpus_test.go) with
-# UPDATE_GOLDENS=1 (claude's goldens are not regenerated: its Connector owns them
-# and refuses UPDATE_GOLDENS), which flips their compare helpers from fail to
+# UPDATE_GOLDENS=1 (claude's and pi's goldens are not regenerated: their Connectors own them
+# and refuse UPDATE_GOLDENS), which flips their compare helpers from fail to
 # overwrite. Separate from nix/regen.nix's regen verb because these
 # goldens are the output of running the test, not a pure render of a
 # Nix value.

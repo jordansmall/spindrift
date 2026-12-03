@@ -25,6 +25,7 @@ var registry = reflect.TypeOf(driver.Descriptor{}).PkgPath()
 // driver/, to its corpus directory; driverrows's TestCorpus replays it.
 var connectorCorpora = map[string]string{
 	"claude": filepath.Join("..", "..", "..", "..", "connectors", "claude", "testdata", "corpus"),
+	"pi":     filepath.Join("..", "..", "..", "..", "connectors", "pi", "testdata", "corpus"),
 }
 
 // nativeNames is the registered Drivers that have a package under driver/.

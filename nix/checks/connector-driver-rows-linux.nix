@@ -39,6 +39,9 @@ let
     driverRows.fixture = fixtureRow;
   };
   plain = mkHarness { };
+  # The batteries rows every Harness renders, as jq array literals.
+  hostedJson = builtins.toJSON registry.connectorHosted;
+  withFixtureJson = builtins.toJSON ([ "fixture" ] ++ registry.connectorHosted);
   # The dogfood's primary Connectors are Drivers, named in mkHarness's
   # `primaryDrivers`; a backend row carries no `primary` (issue #7456).
   driverPrimaries = fixtures.dogfoodDriverPrimaries;
@@ -142,13 +145,13 @@ in
       "control: a batteries row with another module must evaluate";
     assert assertMsg (evaluates renamed) "control: a renamed batteries row must evaluate";
     pkgs.runCommand "connector-driver-rows-first-party-mark" { nativeBuildInputs = [ pkgs.jq ]; } ''
-      # The batteries claude row, which every Harness renders, is the one
-      # first-party row.
-      jq -e 'length == 1 and .[0].name == "claude" and .[0].firstParty == true' ${plain.internals.driverRowsFile}
+      # The batteries claude and pi rows, which every Harness renders, are the
+      # first-party rows.
+      jq -e '[.[].name] == ${hostedJson} and all(.[]; .firstParty == true)' ${plain.internals.driverRowsFile}
 
       # The batteries row's name with a Consumer's wasm, and the batteries wasm
       # under a Consumer's name, are not first-party.
-      jq -e 'length == 1 and .[0].name == "claude" and (.[0] | has("firstParty") | not)' ${swapped.internals.driverRowsFile}
+      jq -e '[.[] | select(.name == "claude")] | length == 1 and (.[0] | has("firstParty") | not)' ${swapped.internals.driverRowsFile}
       jq -e '[.[] | select(.name == "renamed")] | length == 1 and (.[0] | has("firstParty") | not)' ${renamed.internals.driverRowsFile}
       jq -e '[.drivers[] | select(.name == "renamed") | has("firstParty")] | any | not' ${renamed.internals.runInputDocumentFile}
 
@@ -169,7 +172,7 @@ in
       { nativeBuildInputs = [ pkgs.jq ]; }
       ''
         doc=${h.runInputDocumentFile}
-        jq -e '[.drivers[].name] == ["fixture", "claude"]' "$doc"
+        jq -e '[.drivers[].name] == ${withFixtureJson}' "$doc"
         wasm=$(jq -r '.drivers[0].module' "$doc")
         test -f "$wasm"
         case "$wasm" in */driver.wasm) ;; *) echo "unexpected module $wasm" >&2; exit 1 ;; esac
@@ -177,7 +180,7 @@ in
         line=$(grep '^DRIVER_ROWS_FILE=' ${h.driverPreambleFile})
         eval "$line"
         jq -e --arg w "$wasm" '.[0] == {name: "fixture", credentials: [{env: ["ANTHROPIC_API_KEY"], remedy: "set ANTHROPIC_API_KEY"}], sessionFlags: ["--session-id"], module: $w}
-          and [.[].name] == ["fixture", "claude"]' "$DRIVER_ROWS_FILE"
+          and [.[].name] == ${withFixtureJson}' "$DRIVER_ROWS_FILE"
         touch $out
       '';
 
@@ -195,20 +198,20 @@ in
       ''
         line=$(grep '^DRIVER_ROWS_FILE=' ${on.driverPreambleFile})
         eval "$line"
-        # claude's always-rendered row precedes the shadow row.
+        # claude's and pi's always-rendered rows precede the shadow row.
         jq -e --slurpfile facts ${facts} '
-          [.[].name] == ["claude", "opencode"]
-          and (.[1] | .shadow == true
+          [.[].name] == ["claude", "pi", "opencode"]
+          and (.[2] | .shadow == true
             and (.module | endswith("/driver.wasm"))
             and (has("firstParty") | not)
             and (del(.module, .shadow)) == $facts[0])
           and (.[0] | has("shadow") | not)
         ' "$DRIVER_ROWS_FILE"
-        test -f "$(jq -r '.[1].module' "$DRIVER_ROWS_FILE")"
+        test -f "$(jq -r '.[2].module' "$DRIVER_ROWS_FILE")"
 
-        # The host never runs the shadow, so its document carries claude's row
-        # alone.
-        jq -e '[.drivers[].name] == ["claude"]' ${on.runInputDocumentFile}
+        # The host never runs the shadow, so its document carries the hosted rows
+        # only.
+        jq -e '[.drivers[].name] == ${hostedJson}' ${on.runInputDocumentFile}
         touch $out
       '';
 
@@ -218,7 +221,7 @@ in
     pkgs.runCommand "connector-driver-rows-shadow-only-for-selected-driver"
       { nativeBuildInputs = [ pkgs.jq ]; }
       ''
-        jq -e '[.[].name] == ["fixture", "claude"] and all(.[]; has("shadow") | not)' \
+        jq -e '[.[].name] == ${withFixtureJson} and all(.[]; has("shadow") | not)' \
           ${shadowOther.internals.driverRowsFile}
         touch $out
       '';
@@ -255,7 +258,7 @@ in
         ${docRow} ${plain.internals.runInputDocumentFile}
         ${row} ${other.internals.driverRowsFile}
         ${docRow} ${other.internals.runInputDocumentFile}
-        jq -e 'length == 1' ${plain.internals.driverRowsFile}
+        jq -e '[.[].name] | sort == ["claude", "pi"]' ${plain.internals.driverRowsFile}
         grep -q '^DRIVER_ROWS_FILE=' ${plain.internals.driverPreambleFile}
         grep -q '^DRIVER_ROWS_FILE=' ${other.internals.driverPreambleFile}
         touch $out
@@ -299,14 +302,14 @@ in
       '';
 
   # Issues #6797, #6799, #6810, #6874, #6876, #6888, #6998, #6999, #7000,
-  # #7001: the dogfood runs no backend as primary (github has no native adapter
-  # left), shadows nothing and runs opencode and pi as primary; claude's
-  # Connector row is always rendered but, with no native Strategy, is neither
+  # #7001, #6878: the dogfood runs no backend as primary (github has no native adapter
+  # left), shadows nothing and runs opencode as primary; claude's and pi's
+  # Connector rows are always rendered but, with no native Strategy, are neither
   # shadow nor primary. The real flake's default app (flake.nix's
   # `spindrift.connectors` through the module) must equal the direct mirror's,
   # whose Box rows file and input document carry `primary` on the primaries
-  # only; the default Harness carries no `shadow`, and the opencode and pi
-  # Harnesses carry `primary` on their own rows. The app program embeds both,
+  # only; the default Harness carries no `shadow`, and the opencode
+  # Harness carries `primary` on its own row. The app program embeds both,
   # so dropping flake.nix's wiring changes it. The mirror alone would not
   # notice: it reads the nix/dogfood-*.nix lists itself.
   connector-driver-rows-dogfood-pins =
@@ -327,8 +330,8 @@ in
           and (has("shadow") | not))' \
         ${fixtures.dogfoodOpencodeHarness.internals.driverRowsFile}
       jq -e '[.[] | select(.name == "pi")]
-        | length == 1 and (.[0] | .primary == true and .firstParty == true and has("module")
-          and (has("shadow") | not))' \
+        | length == 1 and (.[0] | .firstParty == true and has("module")
+          and (has("shadow") | not) and (has("primary") | not))' \
         ${fixtures.dogfoodPiHarness.internals.driverRowsFile}
       ${fixtures.runInputDocOf config.apps.default.program}
       jq -e --argjson names '${builtins.toJSON driverPrimaries}' '
@@ -337,8 +340,8 @@ in
             and all($rows[]; .primary == true and has("module")))
           and all((.drivers // [])[]; has("shadow") | not)
       ' "$doc"
-      jq -e '[.drivers[] | select(.name == "claude")]
-        | length == 1 and (.[0] | has("module") and (has("shadow") | not) and (has("primary") | not))' "$doc"
+      jq -e '[.drivers[] | select(.name == "claude" or .name == "pi")]
+        | length == 2 and all(.[]; has("module") and (has("shadow") | not) and (has("primary") | not))' "$doc"
       jq -e 'all(.backends[]; has("shadow") or has("shadowEvery") or has("primary") | not)' "$doc"
       touch $out
     '';

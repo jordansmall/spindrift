@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/driver/driverkit"
-	"spindrift.dev/launcher/internal/driver/pi"
 )
 
 const sessionSlug, sessionIssue = "owner/repo", "5481"
@@ -18,7 +17,7 @@ const sessionSlug, sessionIssue = "owner/repo", "5481"
 // sessionArgs are the pi args that run the stub model under the Driver's own
 // session flags for mode.
 func sessionArgs(mode string) []string {
-	return append([]string{"--model", stubModelRef}, pi.SessionFlags(mode, sessionSlug, sessionIssue, "").Args()...)
+	return append([]string{"--model", stubModelRef}, sessionFlags(mode).Args()...)
 }
 
 // assertOneSession fails unless agentDir holds exactly one session file, named
@@ -230,4 +229,14 @@ func TestPiSessionIDRejectsInvalid(t *testing.T) {
 	if len(r.events) != 0 || len(s.Requests()) != 0 {
 		t.Errorf("got %d events and %d requests, want none", len(r.events), len(s.Requests()))
 	}
+}
+
+// sessionFlags is the pin pi's Connector answers for mode: --session-id opens
+// the session if it exists and creates it if not, so resume needs no lookup.
+func sessionFlags(mode string) driverkit.SessionFlag {
+	switch mode {
+	case "initial", "resume":
+		return driverkit.SessionFlag{Flag: "--session-id", Value: driverkit.SessionUUID(sessionSlug, sessionIssue)}
+	}
+	return driverkit.SessionFlag{}
 }

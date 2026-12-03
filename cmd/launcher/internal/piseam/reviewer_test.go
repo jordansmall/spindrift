@@ -7,8 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/driverkit"
-	"spindrift.dev/launcher/internal/driver/pi"
+	"spindrift.dev/launcher/internal/driver/drivertest"
 	"spindrift.dev/launcher/internal/passmachine"
 )
 
@@ -32,7 +33,11 @@ func TestPiReviewerVerdict(t *testing.T) {
 	if err := os.WriteFile(log, []byte(r.stdout), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rendered, err := driverkit.New(pi.Strategy).RenderTranscript(log, driverkit.RenderOptions{TopLevelRole: driverkit.ReviewerRole})
+	pi, err := drivertest.Drivers(t, bundle.Drivers()).New("pi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := pi.RenderTranscript(log, driverkit.RenderOptions{TopLevelRole: driverkit.ReviewerRole})
 	if err != nil {
 		t.Fatalf("RenderTranscript: %v", err)
 	}

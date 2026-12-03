@@ -9,7 +9,6 @@ import (
 
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/opencode"
-	"spindrift.dev/launcher/internal/driver/pi"
 	"spindrift.dev/launcher/internal/promptassembly"
 )
 
@@ -499,9 +498,9 @@ func TestSessionAnswerReachesAgentArgv(t *testing.T) {
 		{"opencode value with spaces", "opencode", opencodeShape, driverkit.SessionFlag{Flag: "--title", Value: "spindrift-o/r 7 two words"},
 			[]string{"-m", "m", "--title", "spindrift-o/r 7 two words", "do it"}},
 		// pi answers the same pin for both modes: --session-id opens or creates.
-		{"pi initial", "pi", piShape, pi.SessionFlags("initial", "o/r", "7", ""),
+		{"pi initial", "pi", piShape, driverkit.SessionFlag{Flag: "--session-id", Value: uuid},
 			[]string{"--model", "m", "--session-id", uuid, "do it"}},
-		{"pi resume", "pi", piShape, pi.SessionFlags("resume", "o/r", "7", ""),
+		{"pi resume", "pi", piShape, driverkit.SessionFlag{Flag: "--session-id", Value: uuid},
 			[]string{"--model", "m", "--session-id", uuid, "do it"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

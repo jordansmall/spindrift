@@ -31,6 +31,8 @@ let
     withRows
     claudeConnector
     claudeRow
+    piConnector
+    piRow
     shadowOn
     opencodeRow
     opencodeDefaults
@@ -125,7 +127,7 @@ in
     ) "with no Connector Driver row the module's app must be unchanged";
     pkgs.runCommand "connector-driver-rows-data-forwards-row" { nativeBuildInputs = [ pkgs.jq ]; } ''
       ${fixtures.runInputDocOf withRow.apps.${system}.connectors-accept.program}
-      jq -e '[.drivers[].name] == ["fixture", "claude"]' "$doc"
+      jq -e '[.drivers[].name] == ["fixture", "claude", "pi"]' "$doc"
       touch $out
     '';
 
@@ -206,6 +208,7 @@ in
               [
                 ../../lib/flakeModule.nix
                 (fixtures.registerData claudeConnector.data)
+                (fixtures.registerData piConnector.data)
               ]
               ++ modules
             );
@@ -280,35 +283,48 @@ in
         assert assertMsg (
           errorFor "opencode" { driver = { }; } == null
         ) "control: a Driver row with a native Strategy must be accepted";
-        assert assertMsg (evaluatesWith [ ]) "control: the claude Connector with no switch must evaluate";
-        assert assertMsg (
-          !(evaluatesWith [ { spindrift.connectors.claude.shadow = true; } ])
-        ) "`shadow` on the claude Connector must fail evaluation";
-        assert assertMsg (
-          !(evaluatesWith [ { spindrift.connectors.claude.primary = true; } ])
-        ) "`primary` on the claude Connector must fail evaluation";
-        assert assertMsg (
-          !(preambleEvaluates (mkHarness {
-            driverRows.claude = claudeRow;
-            shadowDrivers = [ "claude" ];
-          }))
-        ) "mkHarness must refuse `shadowDrivers = [ \"claude\" ]`";
-        assert assertMsg (
-          !(preambleEvaluates (mkHarness {
-            shadowDrivers = [ "claude" ];
-          }))
-        ) "mkHarness must refuse `shadowDrivers = [ \"claude\" ]` with no row too";
-        assert assertMsg (
-          !(evaluates (mkHarness {
-            driverRows.claude = claudeRow;
-            primaryDrivers = [ "claude" ];
-          }))
-        ) "mkHarness must refuse `primaryDrivers = [ \"claude\" ]`";
-        assert assertMsg (
-          !(evaluates (mkHarness {
-            primaryDrivers = [ "claude" ];
-          }))
-        ) "mkHarness must refuse `primaryDrivers = [ \"claude\" ]` with no row too";
+        assert assertMsg (evaluatesWith [ ]) "control: the hosted Connectors with no switch must evaluate";
+        assert builtins.all (x: x) (
+          builtins.attrValues (
+            builtins.mapAttrs
+              (
+                name: row:
+                assert assertMsg (
+                  !(evaluatesWith [ { spindrift.connectors.${name}.shadow = true; } ])
+                ) "`shadow` on the ${name} Connector must fail evaluation";
+                assert assertMsg (
+                  !(evaluatesWith [ { spindrift.connectors.${name}.primary = true; } ])
+                ) "`primary` on the ${name} Connector must fail evaluation";
+                assert assertMsg (
+                  !(preambleEvaluates (mkHarness {
+                    driverRows.${name} = row;
+                    shadowDrivers = [ name ];
+                  }))
+                ) "mkHarness must refuse `shadowDrivers = [ \"${name}\" ]`";
+                assert assertMsg (
+                  !(preambleEvaluates (mkHarness {
+                    shadowDrivers = [ name ];
+                  }))
+                ) "mkHarness must refuse `shadowDrivers = [ \"${name}\" ]` with no row too";
+                assert assertMsg (
+                  !(evaluates (mkHarness {
+                    driverRows.${name} = row;
+                    primaryDrivers = [ name ];
+                  }))
+                ) "mkHarness must refuse `primaryDrivers = [ \"${name}\" ]`";
+                assert assertMsg (
+                  !(evaluates (mkHarness {
+                    primaryDrivers = [ name ];
+                  }))
+                ) "mkHarness must refuse `primaryDrivers = [ \"${name}\" ]` with no row too";
+                true
+              )
+              {
+                claude = claudeRow;
+                pi = piRow;
+              }
+          )
+        );
         pkgs.runCommand "connector-driver-rows-primary-rules" { } "touch $out"
       );
 

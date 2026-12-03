@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/driver/driverkit"
+	"spindrift.dev/launcher/internal/driver/opencode"
 	"spindrift.dev/launcher/internal/driver/shadow"
 	"spindrift.dev/launcher/internal/hostop"
 )
@@ -50,32 +53,24 @@ func stubReplay(t *testing.T, calls *[]string, raws *[]string) {
 	t.Cleanup(func() { shadowReplay = prev })
 }
 
-func piShadowRow(t *testing.T) string {
-	t.Helper()
-	module := filepath.Join(t.TempDir(), "driver.wasm")
-	writeTestFile(t, module, "unused: the replay is stubbed")
-	return shadowRow(t, "pi", module)
-}
-
-// The filter shadow replays the CLI's stdout, which the Pass log (the native
-// filter's output) cannot rebuild; the copy is deleted once the Pass ends.
-func TestMainRunShadowedPiKeepsARawStdoutCopyOnlyForTheReplay(t *testing.T) {
+// The filter shadow replays the CLI's stdout; the copy is deleted once the
+// Pass ends.
+func TestMainRunShadowedFilterKeepsARawStdoutCopyOnlyForTheReplay(t *testing.T) {
 	tmp := isolatedTmp(t)
+	useFilteringOpencode(t)
 	var paths, raws []string
 	stubReplay(t, &paths, &raws)
 
-	// The native filter holds this delta back, so the log lacks it and only the
-	// raw copy carries it.
-	delta := strings.TrimSuffix(piDeltaHel, "\n")
+	line := strings.TrimSuffix(deltaHel, "\n")
 	var stdout bytes.Buffer
-	if rc := shadowRunDriverTo(t, "pi", piShadowRow(t), delta, 0, &stdout); rc != 0 {
+	if rc := shadowRunDriverTo(t, "opencode", filterShadowRow(t), line, 0, &stdout); rc != 0 {
 		t.Fatalf("exit code = %d, want 0", rc)
 	}
 	if len(paths) != 1 || paths[0] == "" {
 		t.Fatalf("raw paths handed to the replay = %q, want one non-empty", paths)
 	}
-	if raws[0] != piDeltaHel {
-		t.Errorf("raw copy during the replay = %q, want the CLI's stdout %q", raws[0], piDeltaHel)
+	if raws[0] != deltaHel {
+		t.Errorf("raw copy during the replay = %q, want the CLI's stdout %q", raws[0], deltaHel)
 	}
 	if _, err := os.Stat(paths[0]); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("raw copy after the Pass: stat err = %v, want it gone", err)
@@ -86,11 +81,17 @@ func TestMainRunShadowedPiKeepsARawStdoutCopyOnlyForTheReplay(t *testing.T) {
 }
 
 // A truncated Pass is summarised without a replay, and still cleans up.
-func TestMainRunShadowedPiRunFailureRemovesTheRawCopy(t *testing.T) {
+func TestMainRunShadowedRunFailureRemovesTheRawCopy(t *testing.T) {
 	tmp := isolatedTmp(t)
+	useFilteringOpencode(t)
+	var paths, raws []string
+	stubReplay(t, &paths, &raws)
 	var out failFirstWrite
-	if rc := shadowRunDriverTo(t, "pi", piShadowRow(t), strings.TrimSuffix(piMessageStart, "\n"), 0, &out); rc != 1 {
+	if rc := shadowRunDriverTo(t, "opencode", filterShadowRow(t), strings.TrimSuffix(messageStart, "\n"), 0, &out); rc != 1 {
 		t.Fatalf("exit code = %d, want 1", rc)
+	}
+	if len(paths) != 0 {
+		t.Errorf("replay ran %d times after a failed Pass, want none", len(paths))
 	}
 	if left := tmpEntries(t, tmp); len(left) != 0 {
 		t.Errorf("temp dir holds %v after a failed Pass, want it empty", left)
@@ -99,15 +100,16 @@ func TestMainRunShadowedPiRunFailureRemovesTheRawCopy(t *testing.T) {
 
 // The raw copy is a side channel: the live path's stdout and Pass log are the
 // same bytes with the filter shadow on as off.
-func TestMainRunShadowedPiLeavesTheLivePathByteIdentical(t *testing.T) {
+func TestMainRunShadowedFilterLeavesTheLivePathByteIdentical(t *testing.T) {
 	isolatedTmp(t)
+	useFilteringOpencode(t)
 	var paths, raws []string
 	stubReplay(t, &paths, &raws)
-	line := strings.TrimSuffix(piMessageStart+piDeltaHel, "\n")
+	line := strings.TrimSuffix(messageStart+deltaHel, "\n")
 
 	var offOut, onOut bytes.Buffer
-	_, offLog := shadowRunDriverLog(t, "pi", "", line, 0, &offOut, &bytes.Buffer{})
-	_, onLog := shadowRunDriverLog(t, "pi", piShadowRow(t), line, 0, &onOut, &bytes.Buffer{})
+	_, offLog := shadowRunDriverLog(t, "opencode", "", line, 0, &offOut, &bytes.Buffer{})
+	_, onLog := shadowRunDriverLog(t, "opencode", filterShadowRow(t), line, 0, &onOut, &bytes.Buffer{})
 	if len(paths) != 1 || paths[0] == "" {
 		t.Fatalf("raw paths handed to the replay = %q, want one non-empty (the shadow ran)", paths)
 	}
@@ -129,15 +131,14 @@ func TestMainRunShadowedPiLeavesTheLivePathByteIdentical(t *testing.T) {
 
 // With no shadow in play the live path gains no writer and no file.
 func TestMainRunWithoutAFilterShadowKeepsNoRawCopy(t *testing.T) {
-	line := strings.TrimSuffix(piDeltaHel, "\n")
-	moduleless := shadowRow(t, "pi", "")
+	line := strings.TrimSuffix(deltaHel, "\n")
+	moduleless := shadowRow(t, "opencode", "")
 	module := filepath.Join(t.TempDir(), "driver.wasm")
 	writeTestFile(t, module, "unused: the replay is stubbed")
 	for name, c := range map[string]struct{ driver, rows string }{
-		"no shadow row":           {"pi", ""},
-		"skipped shadow row":      {"pi", moduleless},
+		"no shadow row":           {"opencode", ""},
+		"skipped shadow row":      {"opencode", moduleless},
 		"native without a filter": {"opencode", shadowRow(t, "opencode", module)},
-		"unshadowed other Driver": {"opencode", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tmp := isolatedTmp(t)
@@ -164,7 +165,7 @@ func TestMainRunWithoutAFilterShadowKeepsNoRawCopy(t *testing.T) {
 // run, and the replay must then be told there is no copy.
 func TestRunSurvivesARawCopyWriteFailure(t *testing.T) {
 	isolatedTmp(t)
-	cfg := fixtureConfig(t, "pi", piMessageStart+piDeltaHel, "")
+	cfg := fixtureConfig(t, "pi", messageStart+deltaHel, "")
 	cfg.raw = &rawCopy{}
 	f, err := os.CreateTemp("", "raw")
 	if err != nil {
@@ -190,7 +191,7 @@ func TestRunSurvivesARawCopyWriteFailure(t *testing.T) {
 // exit skips mainRun's deferred cleanup, so the SIGTERM path removes the copy.
 func TestRunSIGTERMRemovesTheRawCopy(t *testing.T) {
 	isolatedTmp(t)
-	cfg := fixtureConfig(t, "pi", piMessageStart, "exec sleep 30\n")
+	cfg := fixtureConfig(t, "pi", messageStart, "exec sleep 30\n")
 	cfg.raw = &rawCopy{}
 	f, err := os.CreateTemp("", "raw")
 	if err != nil {
@@ -211,7 +212,7 @@ func TestRunSIGTERMRemovesTheRawCopy(t *testing.T) {
 	}()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		if b, _ := os.ReadFile(cfg.logPath); strings.Contains(string(b), piMessageStart) {
+		if b, _ := os.ReadFile(cfg.logPath); strings.Contains(string(b), messageStart) {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -233,19 +234,70 @@ func TestRunSIGTERMRemovesTheRawCopy(t *testing.T) {
 	<-done
 }
 
+// passthroughFilter forwards every byte, so a filtering Driver's Pass log
+// equals its stdout and byte-identity is observable.
+type passthroughFilter struct{ io.Writer }
+
+func (passthroughFilter) Flush() error { return nil }
+
+// filteringOpencode is opencode's Strategy with a stream filter: the one shape
+// that keeps a raw stdout copy once a Connector shadows it.
+func filteringOpencode() driverkit.Strategy {
+	s := opencode.Strategy
+	s.NewStreamFilter = func(w io.Writer) driverkit.StreamFilter { return passthroughFilter{w} }
+	return s
+}
+
+// nativeWithFilter is a Set whose opencode is filteringOpencode, shadowed.
+func nativeWithFilter() *driver.Set {
+	set := driver.NewSet(filteringOpencode())
+	set.UseShadow("opencode", "unused.wasm")
+	return set
+}
+
+// useFilteringOpencode makes mainRun's native opencode carry a stream filter.
+func useFilteringOpencode(t *testing.T) {
+	t.Helper()
+	prev := nativeDrivers
+	nativeDrivers = func() []driverkit.Strategy { return []driverkit.Strategy{filteringOpencode()} }
+	t.Cleanup(func() { nativeDrivers = prev })
+}
+
+// filterShadowRow is a shadow row for opencode whose replay is stubbed, so the
+// module is never read.
+func filterShadowRow(t *testing.T) string {
+	t.Helper()
+	module := filepath.Join(t.TempDir(), "driver.wasm")
+	writeTestFile(t, module, "unused: the replay is stubbed")
+	return shadowRow(t, "opencode", module)
+}
+
 // A temp dir the copy cannot be created in must not read like a plain replay:
-// the cause reaches stderr, and the live run is untouched.
-func TestMainRunShadowedPiLogsAnUnwritableRawCopy(t *testing.T) {
+// the cause reaches stderr.
+func TestNewRawCopyLogsAnUnwritableTempDir(t *testing.T) {
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	var stderr bytes.Buffer
+	if rc := newRawCopy(nativeWithFilter(), "opencode", &stderr); rc != nil {
+		t.Errorf("newRawCopy = %v, want nil", rc)
+	}
+	if got := stderr.String(); !strings.Contains(got, "raw stdout copy") || !strings.Contains(got, "missing") {
+		t.Errorf("stderr = %q, want the raw-copy CreateTemp error", got)
+	}
+}
+
+// An uncreatable copy costs the replay, never the live run.
+func TestMainRunShadowedUnwritableTempDirKeepsTheLiveRunGreen(t *testing.T) {
+	useFilteringOpencode(t)
 	var paths, raws []string
 	stubReplay(t, &paths, &raws)
-
+	row := filterShadowRow(t) // first t.TempDir call, before TMPDIR is broken
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
 	var stderr bytes.Buffer
-	rc, _ := shadowRunDriverLog(t, "pi", piShadowRow(t), strings.TrimSuffix(piDeltaHel, "\n"), 0, &bytes.Buffer{}, &stderr)
+	rc, _ := shadowRunDriverLog(t, "opencode", row, strings.TrimSuffix(deltaHel, "\n"), 0, &bytes.Buffer{}, &stderr)
 	if rc != 0 {
 		t.Fatalf("exit code = %d, want 0", rc)
 	}
-	if got := stderr.String(); !strings.Contains(got, "raw stdout copy") || !strings.Contains(got, "missing") {
-		t.Errorf("stderr = %q, want the raw-copy CreateTemp error", stderr.String())
+	if got := stderr.String(); !strings.Contains(got, "raw stdout copy") {
+		t.Errorf("stderr = %q, want the raw-copy CreateTemp error", got)
 	}
 }

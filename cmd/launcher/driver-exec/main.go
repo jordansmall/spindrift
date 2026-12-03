@@ -69,7 +69,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "driver-exec:", err)
 		return 1
 	}
-	rows, err := driverrows.ReadFile(handoff.DriverRowsFile, bundle.Drivers())
+	rows, err := driverrows.ReadFile(handoff.DriverRowsFile, nativeDrivers())
 	if err != nil {
 		fmt.Fprintln(stderr, "driver-exec:", err)
 		return 1
@@ -167,6 +167,10 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	runShadow(drivers, handoff.Driver, *logPath, raw.path(), rc, nil, stdout)
 	return exit
 }
+
+// nativeDrivers is a seam for tests that need a native Driver the bundle does
+// not ship, such as one carrying a stream filter.
+var nativeDrivers = bundle.Drivers
 
 // shadowReplay is a seam for tests that stub the wasm replay to observe what
 // runShadow hands it.

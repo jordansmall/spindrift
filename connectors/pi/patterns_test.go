@@ -6,8 +6,7 @@ import (
 	"spindrift.dev/sdk/driver"
 )
 
-// The list is pinned literally: its order is the match order. The native
-// Driver's copy is held identical by its TestConnectorSourceParity.
+// The list is pinned literally: its order is the match order.
 func TestTransientPatterns(t *testing.T) {
 	want := []driver.Pattern{
 		{Substr: "rate_limit_error", Reason: driver.RateLimit},
