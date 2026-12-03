@@ -26,7 +26,7 @@ func connectorIssueHandler(t *testing.T, replies map[string]string, guestErr err
 			return guestErr
 		}
 	}
-	tr := connectortracker.MustTracker(t, guest, connectortracker.TestLifecycle, connectortracker.TestTarget, nil, true)
+	tr := connectortracker.MustTracker(t, guest, connectortracker.TestLifecycle, connectortracker.TestTarget, nil)
 	rd := signalsocket.NewTrackerIssueReader(tr, "o/r", io.Discard)
 	return signalsocket.NewHandler(signalsocket.New(signalsocket.Config{}), nil, rd, nil), calls
 }
@@ -76,7 +76,7 @@ func connectorSearchHandler(t *testing.T, replies map[string]string, guestErr er
 			return guestErr
 		}
 	}
-	tr := connectortracker.MustTracker(t, guest, connectortracker.TestLifecycle, connectortracker.TestTarget, []string{connectortracker.CapSearchIssues}, true)
+	tr := connectortracker.MustTracker(t, guest, connectortracker.TestLifecycle, connectortracker.TestTarget, []string{connectortracker.CapSearchIssues})
 	c := forge.ResolveCapabilities(nil, tr, backend.Descriptor{}, backend.Descriptor{})
 	if c.IssueSearcher == nil {
 		t.Fatal("a Connector advertising tracker.searchIssues resolved no IssueSearcher")

@@ -80,7 +80,7 @@ func TestConnectorRateLimitHoldsAndResumesTheDemandProbe(t *testing.T) {
 			"tracker.count":         `{"count":1}`,
 		},
 		map[string][]error{"tracker.count": {&connectorhost.CallError{Class: connectorhost.RateLimited, Message: "slow down"}}})
-	c := &connectorhost.Connector{Capabilities: []string{"tracker", CapCount}, ProtocolVersion: "0.2.0"}
+	c := &connectorhost.Connector{Capabilities: []string{"tracker", CapCount}}
 	fake, _ := fakeClock()
 	tr, err := NewCalling(c, call, testLifecycle, testTarget, fake)
 	if err != nil {
