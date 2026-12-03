@@ -1161,6 +1161,10 @@ var stopSignals = []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGH
 // through the os/signal relay into the stop latch and is seen by the re-check.
 var signalSettle = 20 * time.Millisecond
 
+// settleSleep waits out signalSettle; a test seam, so a test can land a stop
+// inside the settle rather than race a timer against it.
+var settleSleep = time.Sleep
+
 // dupInheritable dups fd without close-on-exec; ForkLock keeps a concurrent
 // fork from catching it half-made.
 func dupInheritable(fd int) (int, error) {
@@ -1281,7 +1285,7 @@ func execHandoff(h daemon.Handoff, lock *os.File, stop <-chan struct{}, env, sel
 		return fmt.Errorf("ignore stop signals: %w", err)
 	}
 	if signalSettle > 0 {
-		time.Sleep(signalSettle)
+		settleSleep(signalSettle)
 	}
 	select {
 	case <-stop:
