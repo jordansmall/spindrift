@@ -82,9 +82,8 @@ in
   # untuned. claude's values stay top-level because the fixtures mirror and
   # the pin checks read them there; dogfood-roster-names-only-pins reads the
   # first `models` attrset in this file, so this one must stay below claude's.
-  # Ids are namespaced for github-copilot, opencode's supported Provider. The
-  # `""` worker only states intent (an inherited bare default would be dropped
-  # anyway); a namespaced worker model would provision it.
+  # Ids are namespaced for github-copilot, opencode's supported Provider; an
+  # inherited bare worker id would be dropped, so the worker names its own.
   opencode = {
     model = "github-copilot/claude-opus-5.5";
     roster = rosterLib.defaultRoster {
@@ -92,7 +91,7 @@ in
         scout = "github-copilot/claude-haiku-5.5";
         filer = "github-copilot/claude-haiku-5.5";
         reviewer = "github-copilot/claude-opus-5.5";
-        worker = "";
+        worker = "github-copilot/claude-sonnet-5.5";
       };
     };
   };

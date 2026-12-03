@@ -71,8 +71,7 @@ let
   lacks = msg: needles: !(builtins.any (n: hasInfix n msg) needles);
   entry = { };
   # opencode rejects the schema's bare claude ids (issue #5355), so every
-  # opencode Driver here names its models; the worker is opted out, as in the
-  # dogfood.
+  # opencode Driver here names its models; the worker is opted out.
   ocDefaultModel = fixtures.opencodeDefaultModel;
   ocRoster = (import ../../lib/roster.nix { inherit (pkgs) lib; }).defaultRoster {
     models = {
