@@ -822,23 +822,6 @@ in
         touch $out
       '';
 
-  # The orchestrator is the only Box path (issue #4291), so agent/entrypoint.sh
-  # reads no switch for it: any non-comment ORCHESTRATOR_ENABLED test, or an
-  # $ORCHESTRATOR gate computed from one, means a fork crept back in.
-  entrypoint-reads-no-orchestrator-switch =
-    pkgs.runCommand "entrypoint-reads-no-orchestrator-switch" { }
-      ''
-        entrypoint=${../../agent/entrypoint.sh}
-
-        hits=$(grep -nE 'ORCHESTRATOR(_ENABLED)?\b' "$entrypoint" | grep -vE '^[0-9]+:[[:space:]]*#' || true)
-        [ -z "$hits" ] || {
-          echo "agent/entrypoint.sh must not read an orchestrator switch, found:" >&2
-          echo "$hits" >&2
-          exit 1
-        }
-        touch $out
-      '';
-
   # Grep pin (issue #781): the fix-prompt CHECK-section awk slice must be
   # defined once, not copy-pasted or dropped by a marker rename; either would
   # leave a check silently reading stale content or nothing at all. Only

@@ -57,9 +57,9 @@
     attrs = 1;
   };
   box-access-default = {
-    guards = "Forge and issue access is read-only only, and a removed read-write value fails with the migration message.";
+    guards = "Forge and issue access is read-only only, and a Consumer's explicit read-only reaches the run input document.";
     dependsOn = "Consumer";
-    attrs = 4;
+    attrs = 3;
   };
   builtins-compat = {
     guards = "The shared pure-builtins primitives behave identically, since the prompt and renderer libraries all build on them.";
@@ -252,7 +252,7 @@
   equivalence = {
     guards = "mkHarness output and the flake module shim agree byte for byte, and the schema-derived settings options hold.";
     dependsOn = "Consumer";
-    attrs = 69;
+    attrs = 68;
   };
   eval-probe = {
     guards = "The eval probe keeps forcing every attribute it names, so a rename cannot break it silently.";
@@ -439,7 +439,7 @@
   prompts = {
     guards = "The configured prompt renders correctly, and the outcome contract is injected exactly once.";
     dependsOn = "Box";
-    attrs = 59;
+    attrs = 58;
     docsLane = "Reads docs/reference.md to check that its \"Claude Code output caps\" section quotes the derived caps.";
   };
   quickstart-golden = {
@@ -452,6 +452,11 @@
     dependsOn = "Consumer";
     attrs = 1;
     docsLane = "Reads every row's target through the regen artifact table, docs/reference.md, docs/flake-options.md and MIGRATING.md among them, to compare their generated blocks.";
+  };
+  removed-surfaces = {
+    guards = "Every row of each removed-surface table is its own case, so a Consumer setting a removed knob or choice fails evaluation with the row's message.";
+    dependsOn = "Consumer";
+    attrs = 2;
   };
   research-verdicts = {
     guards = "The research verdict registry renders as expected in the harness prompts, and parses in agreement with Go's ParseResearchVerdicts through the shared case file.";
@@ -483,7 +488,7 @@
   schema-drift = {
     guards = "The schema sources, renderer output shapes and registry rows stay well-formed, with reject cases proving each guard fires.";
     dependsOn = "Consumer";
-    attrs = 59;
+    attrs = 58;
     docsLane = "Reads docs/reference.md to check its Advanced tuning table against the launcherIgnores axis.";
   };
   scout-rationale-parity = {
