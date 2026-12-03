@@ -1,6 +1,7 @@
 package npmfamily_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -142,6 +143,33 @@ func TestCorpus_EveryLockfileRowHasAScanHit(t *testing.T) {
 				}
 			}
 			t.Errorf("no corpus case under testdata/corpus/%s has a non-empty lockfile-scan.golden.txt", row.Name)
+		})
+	}
+}
+
+// The binding golden carries an env-ref placeholder only when the production
+// hook fires, so a Strategy whose cases all omit it proves nothing about
+// the hook reaching the corpus.
+func TestCorpus_EveryEnvRefPlaceholderRowHasAPlaceholderCase(t *testing.T) {
+	for _, row := range strategies {
+		if row.EnvRefPlaceholders == nil {
+			continue
+		}
+		t.Run(row.Name, func(t *testing.T) {
+			goldens, err := filepath.Glob(filepath.Join("testdata", "corpus", row.Name, "*", "binding.golden.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, g := range goldens {
+				raw, err := os.ReadFile(g)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if bytes.Contains(raw, []byte(`"Value": "`+ecosystem.InertPlaceholder+`"`)) {
+					return
+				}
+			}
+			t.Errorf("no corpus case under testdata/corpus/%s has an InertPlaceholder export in binding.golden.json", row.Name)
 		})
 	}
 }

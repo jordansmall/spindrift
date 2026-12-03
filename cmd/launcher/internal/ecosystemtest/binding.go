@@ -81,6 +81,13 @@ func (c *replay) binding() ([]byte, error) {
 		out.EnvExports, warnings = c.row.EnvExports(port, prefix, func(k string) string { return env[k] }, routes)
 		out.Warnings = append(out.Warnings, warnings...)
 	}
+	if c.row.EnvRefPlaceholders != nil {
+		placeholders, err := c.envRefPlaceholders(env)
+		if err != nil {
+			return nil, err
+		}
+		out.EnvExports = append(out.EnvExports, placeholders...)
+	}
 	if hc := c.row.HomeConfig; hc != nil {
 		home := &homeConfigOutput{HomeEnvVar: hc.HomeEnvVar, ConfigPath: hc.ConfigPath}
 		if c.row.RepoAwareHomeConfig != nil {
@@ -143,6 +150,20 @@ func (c *replay) gitCopy() (_ string, _ func(), err error) {
 		}
 	}
 	return dir, remove, nil
+}
+
+// envRefPlaceholders runs bindregistry.EnvRefPlaceholderExports over a
+// throwaway git copy of repo/, treating env.json as the process environment.
+func (c *replay) envRefPlaceholders(env map[string]string) ([]ecosystem.EnvExport, error) {
+	work, cleanup, err := c.gitCopy()
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	return bindregistry.EnvRefPlaceholderExports(work, c.row, func(k string) (string, bool) {
+		v, ok := env[k]
+		return v, ok
+	})
 }
 
 // inTreeRewrite runs ApplyInTreeBinding, the in-tree rewrite's only exported

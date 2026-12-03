@@ -1,0 +1,12 @@
+{
+  "envExports": [
+    {
+      "Name": "REGISTRY_TOKEN",
+      "Value": "spindrift-registry-proxy-placeholder-not-a-secret"
+    }
+  ],
+  "inTree": {
+    "configPath": ".yarnrc.yml",
+    "outcome": "missing"
+  }
+}

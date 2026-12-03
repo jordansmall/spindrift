@@ -1,0 +1,5 @@
+[[routes]]
+match-host = "registry.acme.test"
+upstream-origin = "https://registry.acme.test"
+auth-scheme = "bearer"
+credential = { npmrc = "stores/npmrc" }
