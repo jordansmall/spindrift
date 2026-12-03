@@ -1,0 +1,84 @@
+From: spindrift <noreply@example.invalid>
+Subject: [PATCH] pasta: don't let the P_ALL reap swallow the main child's exit
+
+pasta_child_handler() checks the main child with waitid(P_PID) and then
+reaps clones with two blind waitid(P_ALL, ..., NULL, ...) calls. If the
+main child exits after the P_PID check but before the P_ALL calls, P_ALL
+reaps it and discards its status. The SIGCHLD that its exit raised is
+delivered once the handler returns, but then waitid(P_PID) fails with
+ECHILD, so pasta never calls passt_exit() and keeps running (and holding
+any pipes it inherited) after the command it was started for is gone.
+
+The window is small, but pasta forks a short-lived clone every second
+(NS_CALL from fwd_scan_ports_timer()), each of which raises SIGCHLD and
+runs the handler, and a starved CPU can preempt it right inside the window.
+
+Reap with a waitid(P_ALL) loop that keeps the siginfo, and apply the same
+exit logic to it when it reaps the main child. Only waitid() is used, as
+that is all the seccomp profile allows.
+
+Cut against passt 2026_07_16.090d739; not yet upstream. Drop once passt
+ships an equivalent fix in pasta_child_handler().
+
+---
+--- a/pasta.c
++++ b/pasta.c
+@@ -57,6 +57,24 @@
+ int pasta_child_pid;
+ 
+ /**
++ * pasta_child_exit() - Exit if @infop describes the child we started
++ * @infop:	Result of a successful waitid() call
++ */
++static void pasta_child_exit(const siginfo_t *infop)
++{
++	if (!pasta_child_pid || infop->si_pid != pasta_child_pid)
++		return;
++
++	if (infop->si_code == CLD_EXITED)
++		passt_exit(infop->si_status);
++
++	/* If killed by a signal, si_status is the number.
++	 * Follow common shell convention of returning it + 128.
++	 */
++	passt_exit(infop->si_status + 128);
++}
++
++/**
+  * pasta_child_handler() - Exit once shell exits (if we started it), reap clones
+  * @signal:	 Signal number; this handler deals with SIGCHLD only
+  */
+@@ -69,22 +87,18 @@
+ 		return;
+ 
+ 	if (pasta_child_pid &&
+-	    !waitid(P_PID, pasta_child_pid, &infop, WEXITED | WNOHANG)) {
+-		if (infop.si_pid == pasta_child_pid) {
+-			if (infop.si_code == CLD_EXITED)
+-				passt_exit(infop.si_status);
+-
+-			/* If killed by a signal, si_status is the number.
+-			 * Follow common shell convention of returning it + 128.
+-			 */
+-			passt_exit(infop.si_status + 128);
+-
+-			/* Nothing to do, detached PID namespace going away */
+-		}
+-	}
++	    !waitid(P_PID, pasta_child_pid, &infop, WEXITED | WNOHANG))
++		pasta_child_exit(&infop);
+ 
+-	waitid(P_ALL, 0, NULL, WEXITED | WNOHANG);
+-	waitid(P_ALL, 0, NULL, WEXITED | WNOHANG);
++	/* The child can exit after the check above and before we reap clones
++	 * below: don't let P_ALL swallow its status, or we'd never exit.
++	 */
++	do {
++		infop.si_pid = 0;
++		if (waitid(P_ALL, 0, &infop, WEXITED | WNOHANG))
++			break;
++		pasta_child_exit(&infop);
++	} while (infop.si_pid);
+ 
+ 	errno = errno_save;
+ }

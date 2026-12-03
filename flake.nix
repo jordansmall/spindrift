@@ -135,6 +135,12 @@
           }:
           let
             revision = inputs.self.shortRev or inputs.self.dirtyShortRev or "unknown";
+            # Upstream passt SIGCHLD race (issue #7867) leaves pasta running
+            # after its child exits, hanging the runner integration tests.
+            # Only the devShells carry the fix; launcher hosts use their own.
+            passt = pkgs.passt.overrideAttrs (o: {
+              patches = (o.patches or [ ]) ++ [ ./nix/patches/passt-reap-main-child.patch ];
+            });
             dogfoodDefaults = import ./nix/dogfood-defaults.nix {
               inherit system;
               lib = pkgs.lib;
@@ -407,7 +413,7 @@
                 # as CI sets it.
                 ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
                   pkgs.bubblewrap
-                  pkgs.passt
+                  passt
                   pkgs.iproute2
                   pkgs.sqlite
                 ];
@@ -423,7 +429,7 @@
                 packages = [
                   fixtures.dogfoodBwrapHarness.packages.spindrift
                   pkgs.bubblewrap
-                  pkgs.passt
+                  passt
                 ];
               };
             };
