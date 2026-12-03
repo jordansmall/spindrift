@@ -334,11 +334,12 @@ jobs:
 
       # On aarch64-darwin the OCI-image checks self-skip (the image module is
       # optionalAttrs-gated to Linux in nix/checks/default.nix), so this runs
-      # the source-level checks — go test/vet/fmt, shellcheck, the bats suite
-      # (driven through fakes, no real image), schema/equivalence/prompt eval —
-      # natively; system-independent stamps run on x86_64-linux only. The
-      # launcher commands and skillsDir build from hostPkgs (lib/mkHarness.nix),
-      # so no Linux builder is required.
+      # the source-level checks — go test/vet/fmt, shellcheck,
+      # schema/equivalence/prompt eval — natively; the linuxOnly Check rows'
+      # checks (the bats shards among them) drop out, and system-independent
+      # stamps run on x86_64-linux only. The launcher commands and skillsDir
+      # build from hostPkgs (lib/mkHarness.nix), so no Linux builder is
+      # required.
       - name: nix flake check
         run: nix flake check --print-build-logs
 
