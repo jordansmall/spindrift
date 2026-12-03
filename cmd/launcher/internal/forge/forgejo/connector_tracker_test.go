@@ -375,13 +375,12 @@ func listLabeled(tr forge.IssueTracker, labels ...string) ([]forge.Issue, error)
 // KnownGaps names the contract cases the Connector run cannot pass. The
 // scripted backend answers a search with the whole backlog whatever the query
 // or limit, and holds only forward dependency edges, so the reverse read finds
-// none; TransitionMissingIssue is a gap in the Connector itself.
+// none; ListUnmappedState is a gap in connectortracker itself (#7959).
 func (trackerHarness) KnownGaps() map[string]string {
 	const search = "the scripted backend ignores the search query, state and limit and answers with the whole backlog"
 	return map[string]string{
 		"BlocksOf/ReverseOfNativeDeps":                   "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none",
 		"ListUnmappedState":                              "connectortracker's reads.ListIssues lists no issue for a state with neither a label nor a status, while the contract expects every open issue; #7959 decides the direction",
-		"TransitionMissingIssue":                         "the Connector surfaces the backend's 404 on a label edit to an unknown issue as an error instead of a no-op (tracker.editLabels)",
 		"SearchIssues/OpenMatchesEveryTermInTitleOrBody": search,
 		"SearchIssues/CaseInsensitive":                   search,
 		"SearchIssues/Closed":                            search,

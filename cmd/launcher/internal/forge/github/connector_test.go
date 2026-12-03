@@ -1221,18 +1221,19 @@ func (h *connectorHarness) SeedNeverStartedCheck(url, name, jobID string) {
 }
 
 // connectorGaps are the contract cases the Connector run cannot pass: those
-// the scripted backend cannot host, and TransitionMissingIssue, which the
-// Connector itself fails. The backend records any read or write of an unknown
-// issue as a request outside the Connector's declared work, which fails the
-// run though the Connector answers correctly; it also serves no removed-label
-// timeline, no reverse links and no search filtering. A search limit below 1
-// is refused by the Connector before any request, so it is not a gap.
+// the scripted backend cannot host, and ListUnmappedState (#7959), which
+// connectortracker itself fails. The backend records any read or write of
+// an unknown issue as a request outside the Connector's declared work, which
+// fails the run though the Connector answers correctly; it also serves no
+// removed-label timeline, no reverse links and no search filtering. A search
+// limit below 1 is refused by the Connector before any request, so it is not a
+// gap.
 var connectorGaps = map[string]string{
 	"DepsOf/MissingIssue":                            "the scripted backend flags a read of an unknown issue as outside the Connector's declared work",
 	"Route/MatchesRouteMissingIssue":                 "the scripted backend flags a read of an unknown issue as outside the Connector's declared work",
 	"AddLabels/UnknownIssue":                         "the scripted backend flags a label write to an unknown issue as outside the Connector's declared work",
-	"TransitionMissingIssue":                         "the Connector surfaces the backend's 404 on a label write to an unknown issue as an error instead of a no-op (tracker.editLabels)",
 	"ListUnmappedState":                              "connectortracker's reads.ListIssues lists no issue for a state with neither a label nor a status, while the contract expects every open issue; #7959 decides the direction",
+	"TransitionMissingIssue":                         "the scripted backend flags a label write to an unknown issue as outside the Connector's declared work",
 	"BlocksOf/ReverseOfNativeDeps":                   "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none; testBlocksAndSearch seeds reverse links",
 	"PriorClaimState/ReclaimedComplete":              noRemovedLabels,
 	"PriorClaimState/ReclaimedFailed":                noRemovedLabels,

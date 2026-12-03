@@ -317,13 +317,14 @@ func (tf *IssueTrackerFake) Issue(num string) (Issue, error) {
 }
 
 // TransitionState swaps the from-state label for the to-state label on issue
-// num, best-effort on a missing issue (no error) to match the gh CLI. It
-// mirrors the real adapters so a test on the Fake cannot pass while they
-// misbehave: a claim strips the TransitionRemoveLabels set (#1985) and any
-// verdict label, and errors on ErrAlreadyClaimed without mutating labels when
-// num already carries InProgress (#3887, not atomic, as for the adapters); a
-// landing strips a stale Failed (#4651); a target state with no label is
-// refused, as connectortracker does (#6995).
+// num, and errors on a missing issue, as every adapter does. The Fake wraps
+// ErrNotFound there; adapters are not pinned to the sentinel. It mirrors the
+// real adapters so a test on the Fake cannot pass while they misbehave: a claim
+// strips the TransitionRemoveLabels set (#1985) and any verdict label, and
+// errors on ErrAlreadyClaimed without mutating labels when num already carries
+// InProgress (#3887, not atomic, as for the adapters); a landing strips a stale
+// Failed (#4651); a target state with no label is refused, as connectortracker
+// does (#6995).
 //
 // That policy runs here in core, as for every Connector-backed tracker: the
 // backend only answers the transition primitive, the issue read, and
@@ -347,8 +348,11 @@ func (tf *IssueTrackerFake) TransitionState(num string, from, to DispatchState) 
 		return err
 	}
 	labels, ok, err := tf.issueLabels(num)
-	if err != nil || !ok {
-		return err // a missing issue is best-effort
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("fake: issue %s: %w", num, ErrNotFound)
 	}
 	dl, vl := tf.labelSets()
 	if dl.AlreadyClaimed(from, to, labels) {

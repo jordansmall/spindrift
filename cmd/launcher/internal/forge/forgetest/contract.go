@@ -279,14 +279,15 @@ func walk(t *testing.T, tr forge.IssueTracker, num string, steps ...forge.Dispat
 }
 
 // testTransitionMissingIssue checks that TransitionState on an issue the
-// tracker never held is a best-effort no-op: no error, and no issue conjured
-// into the failed list (#7896).
+// tracker never held errors, and conjures no issue into the failed list
+// (#7896). Claim reads a nil return as a won claim, so a no-op would dispatch
+// a Box for an issue that is gone.
 func testTransitionMissingIssue(t *testing.T, h Harness) {
 	skipKnownGap(t, h, "TransitionMissingIssue")
 	tr := h.Tracker()
 	num := id(h, "999")
-	if err := tr.TransitionState(num, forge.InProgress, forge.Failed); err != nil {
-		t.Fatalf("TransitionState on missing issue %s: %v", num, err)
+	if err := tr.TransitionState(num, forge.InProgress, forge.Failed); err == nil {
+		t.Fatalf("TransitionState on missing issue %s: want error, got nil", num)
 	}
 	requireNotIn(t, tr, forge.Failed, num)
 }

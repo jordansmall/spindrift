@@ -13,7 +13,8 @@ import (
 // Claim must perform exactly one Dispatchable->InProgress transition and
 // return nil on success.
 func TestLabelClaimer_Claim_TransitionsAndSucceeds(t *testing.T) {
-	fc := forge.NewFake()
+	fc := forge.NewFake(testDispatchLabels)
+	fc.SetIssue(forge.Issue{Number: "7", Labels: []string{testDispatchLabels.Dispatchable}})
 	c := NewLabelClaimer(fc, "agent-trigger", "agent-in-progress")
 
 	err := c.Claim("7")
@@ -129,7 +130,8 @@ func TestLabelClaimer_Claim_ChangedRefusalCommentsAgain(t *testing.T) {
 
 // A successful claim clears the memo so a later recurrence is reported again.
 func TestLabelClaimer_Claim_SuccessResetsRefusalMemo(t *testing.T) {
-	fc := forge.NewFake()
+	fc := forge.NewFake(testDispatchLabels)
+	fc.SetIssue(forge.Issue{Number: "7", Labels: []string{testDispatchLabels.Dispatchable}})
 	c := NewLabelClaimer(fc, "agent-trigger", "agent-in-progress")
 
 	testutil.CaptureStderr(t, func() {

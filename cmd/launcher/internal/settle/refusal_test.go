@@ -71,7 +71,8 @@ func TestTransition_OtherErrorUntouched(t *testing.T) {
 }
 
 func TestTransition_SuccessUntouched(t *testing.T) {
-	fc := forge.NewFake()
+	fc := forge.NewFake(testDispatchLabels)
+	fc.SetIssue(forge.Issue{Number: "9", Labels: []string{testDispatchLabels.Dispatchable}})
 
 	v, note, err := Transition(fc, "9", forge.InProgress, ForReason(dispatchrecord.ReasonCIRed), "n")
 
