@@ -798,6 +798,10 @@ func (h *connectorHarness) SeedFailingCheckLog(url, check, log string) {
 	h.SeedJobLogFailure(url, check, "7001", log)
 }
 
+func (h *connectorHarness) SeedPRFiles(url string, files []string) {
+	h.mutatePR(prNum(url), func(p *restPR) { p.files = append([]string(nil), files...) })
+}
+
 func atoi(s string) int {
 	n, _ := strconv.Atoi(s)
 	return n

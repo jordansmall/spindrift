@@ -1,6 +1,7 @@
 package forgetest
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,6 +38,8 @@ type PRForgeReadHarness interface {
 	// log, in the form the backend serves a CI job's log (its own check, not
 	// the log of one SeedFailingCheck seeded).
 	SeedFailingCheckLog(url, check, log string)
+	// SeedPRFiles scripts the paths the backend reports url's PR as changing.
+	SeedPRFiles(url string, files []string)
 }
 
 // PRForgeHarness lets RunPRForgeContract drive a PRForge's scripted backend
@@ -84,6 +87,7 @@ var prforgeReadCases = []struct {
 	{"CheckStateSequence", testCheckStateSequence},
 	{"MergeTransitionsPRState", testMergeTransitionsPRState},
 	{"FailureDetailOnFailingCheck", testFailureDetailOnFailingCheck},
+	{"ListPRFiles", testListPRFiles},
 }
 
 // RunPRForgeContract runs the shared PRForge conformance suite against h.
@@ -106,6 +110,22 @@ func testOptionalInterfaceDiscovery(t *testing.T, h PRForgeHarness) {
 	}
 	if _, ok := forge.AsCodeForge[forge.PRForge](p.PushOnlyCodeForge()); ok {
 		t.Fatal("push-only CodeForge satisfies forge.PRForge, want it hidden")
+	}
+}
+
+// testListPRFiles pins that ListPRFiles feeds the merge guard's path globs, so a
+// workflow path must come back exactly as the backend reported it.
+func testListPRFiles(t *testing.T, h PRForgeReadHarness) {
+	url := h.SeedOpenPR("215")
+	want := []string{"src/main.go", ".github/workflows/ci.yml"}
+	h.SeedPRFiles(url, want)
+
+	got, err := h.Forge().ListPRFiles(url)
+	if err != nil {
+		t.Fatalf("ListPRFiles(%q): %v", url, err)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("ListPRFiles(%q) = %v, want %v", url, got, want)
 	}
 }
 

@@ -102,6 +102,8 @@ func (h *PRHarness) SeedFailingCheckLog(url, check, log string) {
 	h.Backend.SetJobLog(id, log)
 }
 
+func (h *PRHarness) SeedPRFiles(url string, files []string) { h.Backend.SetFiles(h.number(url), files) }
+
 func (h *PRHarness) SeedAutoMergeAllowed(allowed bool) { h.Backend.SetAutoMergeAllowed(allowed) }
 
 func (h *PRHarness) SeedNeedsUpdate(url string, needsUpdate bool) {
