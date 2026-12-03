@@ -2,6 +2,7 @@ package forge_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"spindrift.dev/launcher/internal/forge"
@@ -99,7 +100,7 @@ func (h *fakeHostMediationHarness) SeedIssueFilerTarget(failing bool) (title, bo
 
 func (h *fakeHostMediationHarness) IssuePosted(title, body string, labels []string) bool {
 	for _, c := range h.f.PostIssueCalls {
-		if c.Title == title && c.Body == body {
+		if c.Title == title && c.Body == body && slices.Equal(c.Labels, labels) {
 			return true
 		}
 	}
