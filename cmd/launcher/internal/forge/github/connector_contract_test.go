@@ -147,7 +147,9 @@ func TestPlainRow_PRForgeContract(t *testing.T) {
 
 	forgetest.RunPRForgeContract(t, routedPRHarness{composedPRHarness{e.h}, e.cf})
 
-	e.assertSplit(t, 0,
+	// The one failure is the contract's PRStateUnknownPRErrors case: a PRState
+	// read of a PR the backend never had.
+	e.assertSplit(t, 1,
 		[]string{"GET /repos/" + connectorRepo + "/pulls", "GET /repos/" + connectorRepo + "/compare/", "POST /graphql", "PUT /repos/" + connectorRepo + "/pulls/"})
 }
 

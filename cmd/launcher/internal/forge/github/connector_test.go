@@ -385,6 +385,10 @@ func (b *restBackend) pulls(w http.ResponseWriter, r *http.Request, rest string,
 			out = append(out, b.wirePR(b.prs[n]))
 		}
 		writeJSON(w, page(q, out))
+	case p == nil && len(parts) == 1 && r.Method == http.MethodGet:
+		// A plain 404, not reject: the contract's unknown-PR read must fail
+		// PRState without failing the run.
+		writeJSONStatus(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
 	case p == nil || !strings.HasPrefix(rest, "/"):
 		reject("no such pull request")
 	case len(parts) == 1 && r.Method == http.MethodGet:
