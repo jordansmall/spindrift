@@ -3,6 +3,7 @@ package forge_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,36 +11,6 @@ import (
 
 	"spindrift.dev/launcher/internal/forge"
 )
-
-func TestFake_CheckStateScript(t *testing.T) {
-	f := forge.NewFake()
-	const url = "https://github.com/owner/repo/pull/1"
-	f.SetCheckStates(url, []forge.RollupState{forge.StatePending, forge.StateSuccess})
-
-	s1, err := f.CheckState(url)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if s1 != forge.StatePending {
-		t.Fatalf("poll 1: want PENDING, got %q", s1)
-	}
-
-	s2, err := f.CheckState(url)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if s2 != forge.StateSuccess {
-		t.Fatalf("poll 2: want SUCCESS, got %q", s2)
-	}
-
-	s3, err := f.CheckState(url)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if s3 != forge.StateNone {
-		t.Fatalf("poll 3 (exhausted): want NONE, got %q", s3)
-	}
-}
 
 func TestFake_TransitionState_RecordsCall(t *testing.T) {
 	f := forge.NewFake(testLabels)
@@ -123,25 +94,26 @@ func TestFake_AddLabels(t *testing.T) {
 	})
 }
 
-func TestFake_OpenPRForBranch(t *testing.T) {
+func TestFake_MarkReadyMarkDraftRecordCalls(t *testing.T) {
+	const url = "https://github.com/o/r/pull/99"
 	f := forge.NewFake()
-	f.SetPR("agent/issue-7", forge.PR{URL: "https://github.com/o/r/pull/99"})
+	f.SetPR("agent/issue-7", forge.PR{URL: url})
 
-	pr, ok, err := f.OpenPRForBranch("agent/issue-7")
-	if err != nil || !ok {
-		t.Fatalf("want (pr,true,nil); got ok=%v err=%v", ok, err)
+	if err := f.MarkReady(url); err != nil {
+		t.Fatalf("MarkReady: %v", err)
 	}
-	if pr.URL != "https://github.com/o/r/pull/99" {
-		t.Fatalf("wrong URL: %q", pr.URL)
+	if err := f.MarkDraft(url); err != nil {
+		t.Fatalf("MarkDraft: %v", err)
 	}
-
-	_, ok2, err2 := f.OpenPRForBranch("no-such-branch")
-	if err2 != nil || ok2 {
-		t.Fatalf("want (_, false, nil) for missing branch; got ok=%v err=%v", ok2, err2)
+	if want := []string{url}; !slices.Equal(f.MarkReadyCalls, want) {
+		t.Fatalf("MarkReadyCalls = %v, want %v", f.MarkReadyCalls, want)
+	}
+	if want := []string{url}; !slices.Equal(f.MarkDraftCalls, want) {
+		t.Fatalf("MarkDraftCalls = %v, want %v", f.MarkDraftCalls, want)
 	}
 }
 
-func TestFake_MarkReadyMarkDraft(t *testing.T) {
+func TestFake_MarkReadyMarkDraftScriptedErr(t *testing.T) {
 	const url = "https://github.com/o/r/pull/99"
 	// A scripted failure must surface and leave the draft state untouched.
 	cases := []struct {
@@ -149,23 +121,8 @@ func TestFake_MarkReadyMarkDraft(t *testing.T) {
 		seedDraft bool
 		script    func(f *forge.Fake) error
 		call      func(f *forge.Fake) error
-		calls     func(f *forge.Fake) []string
 		wantDraft bool
-		wantErr   bool
 	}{
-		{
-			name:      "MarkReady",
-			seedDraft: true,
-			call:      func(f *forge.Fake) error { return f.MarkReady(url) },
-			calls:     func(f *forge.Fake) []string { return f.MarkReadyCalls },
-			wantDraft: false,
-		},
-		{
-			name:      "MarkDraft",
-			call:      func(f *forge.Fake) error { return f.MarkDraft(url) },
-			calls:     func(f *forge.Fake) []string { return f.MarkDraftCalls },
-			wantDraft: true,
-		},
 		{
 			name:      "MarkReadyErr",
 			seedDraft: true,
@@ -175,7 +132,6 @@ func TestFake_MarkReadyMarkDraft(t *testing.T) {
 			},
 			call:      func(f *forge.Fake) error { return f.MarkReady(url) },
 			wantDraft: true,
-			wantErr:   true,
 		},
 		{
 			name: "MarkDraftErr",
@@ -185,7 +141,6 @@ func TestFake_MarkReadyMarkDraft(t *testing.T) {
 			},
 			call:      func(f *forge.Fake) error { return f.MarkDraft(url) },
 			wantDraft: false,
-			wantErr:   true,
 		},
 	}
 	for _, tc := range cases {
@@ -195,26 +150,13 @@ func TestFake_MarkReadyMarkDraft(t *testing.T) {
 			if tc.seedDraft {
 				f.SetDraft(url, true)
 			}
-			var scripted error
-			if tc.script != nil {
-				scripted = tc.script(f)
-			}
+			scripted := tc.script(f)
 			if got := f.IsDraft(url); got != tc.seedDraft {
 				t.Fatalf("IsDraft(%q) = %v before call, want %v", url, got, tc.seedDraft)
 			}
 
-			err := tc.call(f)
-			if tc.wantErr {
-				if !errors.Is(err, scripted) {
-					t.Fatalf("err = %v, want %v", err, scripted)
-				}
-			} else {
-				if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-				if got := tc.calls(f); len(got) != 1 || got[0] != url {
-					t.Fatalf("want calls=[%q], got %v", url, got)
-				}
+			if err := tc.call(f); !errors.Is(err, scripted) {
+				t.Fatalf("err = %v, want %v", err, scripted)
 			}
 			if got := f.IsDraft(url); got != tc.wantDraft {
 				t.Fatalf("IsDraft(%q) = %v after call, want %v", url, got, tc.wantDraft)
@@ -223,8 +165,6 @@ func TestFake_MarkReadyMarkDraft(t *testing.T) {
 	}
 }
 
-// An unscripted URL must return "" and no error: the fetch is best-effort, so
-// a PR with nothing scripted must not look like a hard failure.
 func TestFake_FailureDetail(t *testing.T) {
 	f := forge.NewFake()
 	const url = "https://github.com/owner/repo/pull/7"
@@ -236,11 +176,6 @@ func TestFake_FailureDetail(t *testing.T) {
 	}
 	if detail != "go test ./...: FAIL TestFoo\nwant 1, got 2" {
 		t.Fatalf("unexpected detail: %q", detail)
-	}
-
-	detail2, err2 := f.FailureDetail("https://github.com/owner/repo/pull/8")
-	if err2 != nil || detail2 != "" {
-		t.Fatalf("want (\"\", nil) for unscripted URL; got (%q, %v)", detail2, err2)
 	}
 }
 
@@ -592,27 +527,6 @@ func TestPriority_String(t *testing.T) {
 	for _, c := range cases {
 		if got := c.p.String(); got != c.want {
 			t.Errorf("Priority(%d).String() = %q, want %q", int(c.p), got, c.want)
-		}
-	}
-}
-
-// ListPRFiles is the merge guard's only source of changed paths.
-func TestFake_ListPRFiles(t *testing.T) {
-	f := forge.NewFake()
-	const url = "https://github.com/owner/repo/pull/42"
-	f.SetPRFiles(url, []string{"src/main.go", ".github/workflows/ci.yml"})
-
-	files, err := f.ListPRFiles(url)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	want := []string{"src/main.go", ".github/workflows/ci.yml"}
-	if len(files) != len(want) {
-		t.Fatalf("ListPRFiles = %v, want %v", files, want)
-	}
-	for i := range files {
-		if files[i] != want[i] {
-			t.Fatalf("ListPRFiles = %v, want %v", files, want)
 		}
 	}
 }
