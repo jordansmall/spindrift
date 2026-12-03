@@ -224,9 +224,9 @@ func supportedRange() string {
 
 func minorSeries(minor int) string { return fmt.Sprintf("0.%d.x", minor) }
 
-// ProtocolMinor returns the minor of a strict MAJOR.MINOR.PATCH version of
+// protocolMinor returns the minor of a strict MAJOR.MINOR.PATCH version of
 // decimal digits without leading zeros, major 0; ok is false for anything else.
-func ProtocolMinor(version string) (minor int, ok bool) {
+func protocolMinor(version string) (minor int, ok bool) {
 	parts := strings.Split(version, ".")
 	if len(parts) != 3 || parts[0] != "0" || !canonical(parts[1]) || !canonical(parts[2]) {
 		return 0, false
@@ -236,10 +236,10 @@ func ProtocolMinor(version string) (minor int, ok bool) {
 }
 
 // CheckProtocol reports whether core accepts a Connector declaring version and
-// capabilities: a valid ProtocolMinor equal to core's, or the one before it
+// capabilities: a valid minor version equal to core's, or the one before it
 // unless the Connector declares a capability on a brokenAxes axis.
 func CheckProtocol(version string, capabilities []string) error {
-	minor, ok := ProtocolMinor(version)
+	minor, ok := protocolMinor(version)
 	if !ok || (minor != currentMinor && minor != currentMinor-1) {
 		return &ProtocolError{Version: version}
 	}
