@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,11 +23,60 @@ func appendToFile(t *testing.T, path, text string) {
 	}
 }
 
+// removedFragmentVar is one row of removedFragmentVars, so tests can name the
+// table's element type.
+type removedFragmentVar = struct {
+	name        string
+	issue       int
+	severity    string
+	replacement string
+}
+
+// The fixture rows the mechanism tests run against. They stand in for the
+// generated table so no test names a row a later release deletes.
+const (
+	fixtureRemovedName   = "FIXTURE_REMOVED_STEP"
+	fixtureRemovedNumber = 9001
+	fixtureRemovedToken  = "${" + fixtureRemovedName + "}"
+
+	fixtureReadGithubName  = "FIXTURE_READ_GITHUB_STEP"
+	fixtureReadNumber      = 9002
+	fixtureReadGithubToken = "${" + fixtureReadGithubName + "}"
+	fixtureReadSlotName    = "FIXTURE_READ_STEP"
+	fixtureReadSlotToken   = "${" + fixtureReadSlotName + "}"
+)
+
+var (
+	fixtureRemovedIssue = "#" + strconv.Itoa(fixtureRemovedNumber)
+	fixtureReadIssue    = "#" + strconv.Itoa(fixtureReadNumber)
+)
+
+// withRemovedFragmentVars swaps the generated removedFragmentVars for rows
+// until the test ends. No test in this package calls t.Parallel, so the swap
+// cannot race another reader.
+func withRemovedFragmentVars(t *testing.T, rows ...removedFragmentVar) {
+	t.Helper()
+	orig := removedFragmentVars
+	removedFragmentVars = rows
+	t.Cleanup(func() { removedFragmentVars = orig })
+}
+
+// withFixtureRemovedVars installs one removed row plus the deprecated
+// per-backend fills of the FIXTURE_READ issue-read family.
+func withFixtureRemovedVars(t *testing.T) {
+	t.Helper()
+	withRemovedFragmentVars(t,
+		removedFragmentVar{fixtureRemovedName, fixtureRemovedNumber, severityRemoved, ""},
+		removedFragmentVar{fixtureReadGithubName, fixtureReadNumber, severityDeprecated, fixtureReadSlotName},
+		removedFragmentVar{"FIXTURE_READ_LOCAL_STEP", fixtureReadNumber, severityDeprecated, fixtureReadSlotName},
+		removedFragmentVar{"FIXTURE_READ_FORGEJO_STEP", fixtureReadNumber, severityDeprecated, fixtureReadSlotName})
+}
+
 // issueReadFamily mirrors the issue-read row shape in lib/fragments.nix for
 // one slot: the shared tracker-axis slot row and its unreadable arm, then the
 // deprecation-window fills (GITHUB, its unreadable arm, optionally LOCAL, and
 // FORGEJO) with their pre-move legacy fragments. pre is the var stem
-// ("ISSUE_READ"), stem the fragment stem ("issue-read"); bodies are markers
+// ("FIXTURE_READ"), stem the fragment stem ("issue-read"); bodies are markers
 // keyed by pre so each family's output is distinguishable.
 func issueReadFamily(pre, stem, slotGate string, local bool) ([]FragmentRow, map[string]string) {
 	rows := []FragmentRow{
@@ -49,15 +99,23 @@ func issueReadFamily(pre, stem, slotGate string, local bool) ([]FragmentRow, map
 	return rows, files
 }
 
-// removedVarFixture is a synthetic registry whose issue prompt splices one
-// plain fragment (fragments/x.md) and the work issue-read family, with stub
-// templates for every prompt file the tests below append a stale token to.
+// removedVarFixture is removedVarRegistry under the fixture removed-var rows.
 func removedVarFixture(t *testing.T) (Registry, Env) {
 	t.Helper()
-	rows, files := issueReadFamily("ISSUE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
+	withFixtureRemovedVars(t)
+	return removedVarRegistry(t)
+}
+
+// removedVarRegistry is a synthetic registry whose issue prompt splices one
+// plain fragment (fragments/x.md) and the work issue-read family, with stub
+// templates for every prompt file the tests below append a stale token to.
+// It leaves removedFragmentVars alone, so a caller picks the rows in force.
+func removedVarRegistry(t *testing.T) (Registry, Env) {
+	t.Helper()
+	rows, files := issueReadFamily("FIXTURE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
 	rows = append(rows, FragmentRow{Fragment: "x.md", Var: "X_STEP"})
 	files["fragments/x.md"] = "x-body\n"
-	files["issue-prompt.md"] = "issue ${X_STEP} ${ISSUE_READ_STEP}\n"
+	files["issue-prompt.md"] = "issue ${X_STEP} ${FIXTURE_READ_STEP}\n"
 	for _, name := range []string{"worker-prompt.md", "scout-prompt.md", "fix-prompt.md"} {
 		files[name] = "stub\n"
 	}
@@ -93,14 +151,12 @@ func TestAssembleValidateRejectsRemovedFragmentVar(t *testing.T) {
 		file   string
 		agents bool
 		output string
-		token  string
-		issue  string
 	}{
-		{"base template", "issue-prompt.md", false, "prompt", "${REVIEW_LOOP_INLINE_STEP}", "#4291"},
-		{"worker agent prompt", "worker-prompt.md", true, `agent "worker" prompt`, "${CAVEMAN_STEP_WORKER}", "#4562"},
-		{"review prompt", "review-prompt.md", false, "review prompt", "${TDD_STEP}", "#3219"},
-		{"fragment", "fragments/x.md", false, "prompt", "${COMMIT_STEP}", "#3222"},
-		{"agent prompt", "scout-prompt.md", true, `agent "scout" prompt`, "${CODE_COMMENTS_STEP}", "#3505"},
+		{"base template", "issue-prompt.md", false, "prompt"},
+		{"worker agent prompt", "worker-prompt.md", true, `agent "worker" prompt`},
+		{"review prompt", "review-prompt.md", false, "review prompt"},
+		{"fragment", "fragments/x.md", false, "prompt"},
+		{"agent prompt", "scout-prompt.md", true, `agent "scout" prompt`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -110,13 +166,13 @@ func TestAssembleValidateRejectsRemovedFragmentVar(t *testing.T) {
 				env.AgentsJSONTemplate = `{"` + agent + `":{"model":"x"}}`
 				env.AgentsPromptFiles = `{"` + agent + `":"` + tc.file + `"}`
 			}
-			appendToFile(t, filepath.Join(env.PromptsDir, tc.file), "\nstale "+tc.token+"\n")
+			appendToFile(t, filepath.Join(env.PromptsDir, tc.file), "\nstale "+fixtureRemovedToken+"\n")
 
 			err := assembleValidate(t, reg, env)
 			if err == nil {
 				t.Fatal("Validate() error = nil, want removed-var reject")
 			}
-			requireErrContains(t, err, tc.output, tc.token, tc.issue, "MIGRATING.md")
+			requireErrContains(t, err, tc.output, fixtureRemovedToken, fixtureRemovedIssue, "MIGRATING.md")
 		})
 	}
 }
@@ -129,13 +185,13 @@ func TestAssembleValidateRejectsRemovedFragmentVarInAgentFile(t *testing.T) {
 	reg, env := removedVarFixture(t)
 	env.DriverAgentFilesDir = dir
 	env.AgentsPromptFiles = `{"scout":"scout-prompt.md"}`
-	appendToFile(t, filepath.Join(env.PromptsDir, "scout-prompt.md"), "\nstale ${CODE_COMMENTS_STEP}\n")
+	appendToFile(t, filepath.Join(env.PromptsDir, "scout-prompt.md"), "\nstale "+fixtureRemovedToken+"\n")
 
 	err := assembleValidate(t, reg, env)
 	if err == nil {
 		t.Fatal("Validate() error = nil, want removed-var reject")
 	}
-	requireErrContains(t, err, `agent "scout" prompt`, "${CODE_COMMENTS_STEP}", "#3505", "MIGRATING.md")
+	requireErrContains(t, err, `agent "scout" prompt`, fixtureRemovedToken, fixtureRemovedIssue, "MIGRATING.md")
 }
 
 // The chore prompt is a Consumer-overridable file embedded through the
@@ -144,18 +200,18 @@ func TestAssembleValidateRejectsRemovedFragmentVarInChoreFile(t *testing.T) {
 	reg, env := removedVarFixture(t)
 	butler := butlerEnv()
 	butler.PromptsDir = env.PromptsDir
-	appendToFile(t, filepath.Join(butler.PromptsDir, "chores", butler.ChoreName+".md"), "\nstale ${TDD_STEP}\n")
+	appendToFile(t, filepath.Join(butler.PromptsDir, "chores", butler.ChoreName+".md"), "\nstale "+fixtureRemovedToken+"\n")
 
 	err := assembleValidate(t, reg, butler)
 	if err == nil {
 		t.Fatal("Validate() error = nil, want removed-var reject")
 	}
-	requireErrContains(t, err, "${TDD_STEP}", "#3219")
+	requireErrContains(t, err, fixtureRemovedToken, fixtureRemovedIssue)
 }
 
 func TestWriteAssemblyRemovedVarInOverrideIsValidateError(t *testing.T) {
 	reg, env := removedVarFixture(t)
-	appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"), "\n${TDD_STEP}\n")
+	appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"), "\n"+fixtureRemovedToken+"\n")
 	out := writeTestOutputs(t)
 
 	_, err := WriteAssembly(env, reg, driver.NewSet(), nil, testPassthrough(), out, &strings.Builder{})
@@ -163,8 +219,8 @@ func TestWriteAssemblyRemovedVarInOverrideIsValidateError(t *testing.T) {
 	if !errors.As(err, &ve) {
 		t.Fatalf("err = %v, want *ValidateError", err)
 	}
-	if !strings.Contains(err.Error(), "${TDD_STEP}") {
-		t.Errorf("err = %q, want it to name ${TDD_STEP}", err)
+	if !strings.Contains(err.Error(), fixtureRemovedToken) {
+		t.Errorf("err = %q, want it to name %s", err, fixtureRemovedToken)
 	}
 	if _, statErr := os.Stat(out.Prompt); !os.IsNotExist(statErr) {
 		t.Errorf("prompt file exists (stat err = %v), want absent", statErr)
@@ -178,11 +234,11 @@ func TestAssembleValidateAllowsRemovedVarInUntrustedText(t *testing.T) {
 		name string
 		set  func(*Env)
 	}{
-		{"issue text", func(e *Env) { e.IssueText = "try ${TDD_STEP} here" }},
-		{"issue title", func(e *Env) { e.IssueTitle = "drop ${REVIEW_LOOP_INLINE_STEP}" }},
+		{"issue text", func(e *Env) { e.IssueText = "try " + fixtureRemovedToken + " here" }},
+		{"issue title", func(e *Env) { e.IssueTitle = "drop " + fixtureRemovedToken }},
 		{"ci failure summary", func(e *Env) {
 			e.FixPass = 1
-			e.CIFailureSummary = "log: ${COMMIT_STEP} unresolved"
+			e.CIFailureSummary = "log: " + fixtureRemovedToken + " unresolved"
 		}},
 	}
 	for _, tc := range cases {
@@ -199,7 +255,7 @@ func TestAssembleValidateAllowsRemovedVarInUntrustedText(t *testing.T) {
 func TestAssembleValidateAllowsOtherPassThroughTokens(t *testing.T) {
 	reg, env := removedVarFixture(t)
 	appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"),
-		"\ntoken ${FORGEJO_TOKEN} home ${HOME} partial ${TDD_STEP_X} $TDD_STEP\n")
+		"\ntoken ${FORGEJO_TOKEN} home ${HOME} partial ${"+fixtureRemovedName+"_X} $"+fixtureRemovedName+"\n")
 	if err := assembleValidate(t, reg, env); err != nil {
 		t.Fatalf("Validate() error = %v, want nil", err)
 	}
@@ -224,14 +280,14 @@ func assembleValidateWarnings(t *testing.T, reg Registry, env Env) []string {
 // naming the replacement, however many times or files reference it.
 func TestAssembleValidateWarnsOnceOnDeprecatedFragmentVar(t *testing.T) {
 	reg, env := removedVarFixture(t)
-	appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"), "\n${ISSUE_READ_GITHUB_STEP}\n${ISSUE_READ_GITHUB_STEP}\n")
-	appendToFile(t, filepath.Join(env.PromptsDir, "review-prompt.md"), "\n${ISSUE_READ_GITHUB_STEP}\n")
+	appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"), "\n"+fixtureReadGithubToken+"\n"+fixtureReadGithubToken+"\n")
+	appendToFile(t, filepath.Join(env.PromptsDir, "review-prompt.md"), "\n"+fixtureReadGithubToken+"\n")
 
 	warnings := assembleValidateWarnings(t, reg, env)
 	if len(warnings) != 1 {
 		t.Fatalf("warnings = %q, want exactly one", warnings)
 	}
-	for _, want := range []string{"${ISSUE_READ_GITHUB_STEP}", "${ISSUE_READ_STEP}", "#5646", "MIGRATING.md"} {
+	for _, want := range []string{fixtureReadGithubToken, fixtureReadSlotToken, fixtureReadIssue, "MIGRATING.md"} {
 		if !strings.Contains(warnings[0], want) {
 			t.Errorf("warning %q missing %q", warnings[0], want)
 		}
@@ -240,13 +296,13 @@ func TestAssembleValidateWarnsOnceOnDeprecatedFragmentVar(t *testing.T) {
 
 func TestAssembleValidateDeprecatedAndRemovedVarStillErrors(t *testing.T) {
 	reg, env := removedVarFixture(t)
-	appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"), "\n${ISSUE_READ_GITHUB_STEP}\n${TDD_STEP}\n")
+	appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"), "\n"+fixtureReadGithubToken+"\n"+fixtureRemovedToken+"\n")
 
 	err := assembleValidate(t, reg, env)
 	if err == nil {
 		t.Fatal("Validate() error = nil, want removed-var reject")
 	}
-	requireErrContains(t, err, "${TDD_STEP}")
+	requireErrContains(t, err, fixtureRemovedToken)
 }
 
 // issueReadEnv moves coveredEnv onto the tracker whose axis signal is axis,
@@ -260,18 +316,18 @@ func issueReadEnv(env Env, tracker, axis string) Env {
 }
 
 // An override still naming a per-backend issue-read var renders exactly what
-// the ${ISSUE_READ_STEP} slot does for that backend.
+// the ${FIXTURE_READ_STEP} slot does for that backend.
 func TestAssembleDeprecatedIssueReadVarRendersAsBefore(t *testing.T) {
 	cases := []struct {
 		name, tracker, axis, v string
 	}{
-		{"github", "github", "GITHUB", "${ISSUE_READ_GITHUB_STEP}"},
-		{"forgejo", "forgejo", "FORGEJO", "${ISSUE_READ_FORGEJO_STEP}"},
+		{"github", "github", "GITHUB", "${FIXTURE_READ_GITHUB_STEP}"},
+		{"forgejo", "forgejo", "FORGEJO", "${FIXTURE_READ_FORGEJO_STEP}"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			render := func(token string) string {
-				rows, files := issueReadFamily("ISSUE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
+				rows, files := issueReadFamily("FIXTURE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
 				files["issue-prompt.md"] = "issue " + token + "\n"
 				reg, env := syntheticRegistry(t, rows, files)
 				res, err := Assemble(issueReadEnv(env, tc.tracker, tc.axis), reg)
@@ -280,12 +336,12 @@ func TestAssembleDeprecatedIssueReadVarRendersAsBefore(t *testing.T) {
 				}
 				return res.Prompt
 			}
-			want, got := render("${ISSUE_READ_STEP}"), render(tc.v)
-			if !strings.Contains(want, "TRACKER-ARM[ISSUE_READ]") {
+			want, got := render("${FIXTURE_READ_STEP}"), render(tc.v)
+			if !strings.Contains(want, "TRACKER-ARM[FIXTURE_READ]") {
 				t.Fatalf("slot prompt renders no issue-read body: %q", want)
 			}
 			if got != want {
-				t.Errorf("override prompt = %q, want the ${ISSUE_READ_STEP} prompt %q", got, want)
+				t.Errorf("override prompt = %q, want the ${FIXTURE_READ_STEP} prompt %q", got, want)
 			}
 		})
 	}
@@ -293,27 +349,27 @@ func TestAssembleDeprecatedIssueReadVarRendersAsBefore(t *testing.T) {
 
 // A per-backend var for a backend that is not active still expands empty.
 func TestAssembleDeprecatedIssueReadVarOfInactiveBackendIsEmpty(t *testing.T) {
-	rows, files := issueReadFamily("ISSUE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
-	files["issue-prompt.md"] = "issue ${ISSUE_READ_FORGEJO_STEP}\n"
+	rows, files := issueReadFamily("FIXTURE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
+	files["issue-prompt.md"] = "issue ${FIXTURE_READ_FORGEJO_STEP}\n"
 	reg, env := syntheticRegistry(t, rows, files)
 	got, err := Assemble(env, reg)
 	if err != nil {
 		t.Fatalf("Assemble: %v", err)
 	}
-	if strings.Contains(got.Prompt, "-ARM[") || strings.Contains(got.Prompt, "${ISSUE_READ") {
+	if strings.Contains(got.Prompt, "-ARM[") || strings.Contains(got.Prompt, "${FIXTURE_READ") {
 		t.Errorf("prompt = %q, want no issue-read body and no literal token under the github tracker", got.Prompt)
 	}
 }
 
 func TestWriteAssemblyPrintsDeprecatedVarWarning(t *testing.T) {
 	reg, env := removedVarFixture(t)
-	appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"), "\n${ISSUE_READ_LOCAL_STEP}\n")
+	appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"), "\n${FIXTURE_READ_LOCAL_STEP}\n")
 	w := new(strings.Builder)
 
 	if _, err := WriteAssembly(env, reg, driver.NewSet(), nil, testPassthrough(), writeTestOutputs(t), w); err != nil {
 		t.Fatalf("WriteAssembly: %v", err)
 	}
-	if !strings.Contains(w.String(), "use ${ISSUE_READ_STEP} instead") {
+	if !strings.Contains(w.String(), "use ${FIXTURE_READ_STEP} instead") {
 		t.Errorf("output = %q, want the deprecation warning", w.String())
 	}
 }
@@ -329,14 +385,15 @@ func TestAssembleDeprecatedIssueReadVarFallsBackToLegacyFragment(t *testing.T) {
 		v       string
 		legacy  string
 	}{
-		{"github", "github", "GITHUB", "ISSUE_READ_GITHUB_STEP", "issue-read-github.md"},
-		{"local", "local", "LOCAL", "ISSUE_READ_LOCAL_STEP", "issue-read-local.md"},
-		{"forgejo", "forgejo", "FORGEJO", "ISSUE_READ_FORGEJO_STEP", "issue-read-forgejo.md"},
+		{"github", "github", "GITHUB", "FIXTURE_READ_GITHUB_STEP", "issue-read-github.md"},
+		{"local", "local", "LOCAL", "FIXTURE_READ_LOCAL_STEP", "issue-read-local.md"},
+		{"forgejo", "forgejo", "FORGEJO", "FIXTURE_READ_FORGEJO_STEP", "issue-read-forgejo.md"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			withFixtureRemovedVars(t)
 			const legacyText = "LEGACY-ISSUE-READ-STEP-SENTINEL"
-			rows, files := issueReadFamily("ISSUE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
+			rows, files := issueReadFamily("FIXTURE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
 			delete(files, "fragments/issue-read.md")
 			delete(files, "fragments/local/issue-read.md")
 			files["fragments/"+tc.legacy] = legacyText + "\n"
@@ -370,11 +427,11 @@ func TestAssembleDeprecatedIssueReadVarOnLogCarrierRendersUnreadable(t *testing.
 		name, kind, file, pre, stem, gate string
 		agent                             string // subagent whose prompt carries the slot; "" means the main prompt
 	}{
-		{name: "work", kind: "work", file: "issue-prompt.md", pre: "ISSUE_READ", stem: "issue-read",
+		{name: "work", kind: "work", file: "issue-prompt.md", pre: "FIXTURE_READ", stem: "issue-read",
 			gate: "ISSUE_TRACKER_LINKS_READABLE"},
-		{name: "research", kind: "research", file: "research-prompt.md", pre: "RESEARCH_ISSUE_READ", stem: "research-issue-read",
+		{name: "research", kind: "research", file: "research-prompt.md", pre: "FIXTURE_RESEARCH_READ", stem: "research-issue-read",
 			gate: "ISSUE_TRACKER_LINKS_READABLE"},
-		{name: "scout", kind: "work", file: "scout-prompt.md", pre: "SCOUT_ISSUE_READ", stem: "scout-issue-read",
+		{name: "scout", kind: "work", file: "scout-prompt.md", pre: "FIXTURE_SCOUT_READ", stem: "scout-issue-read",
 			gate: "ISSUE_TRACKER_LINKS_REACHABLE", agent: "scout"},
 	}
 	for _, s := range slots {
@@ -410,27 +467,35 @@ func TestAssembleDeprecatedIssueReadVarOnLogCarrierRendersUnreadable(t *testing.
 	}
 }
 
-// Every deprecated row warns at runtime and names the slot var replacing it.
-func TestAssembleValidateDeprecatedWarningNamesSlot(t *testing.T) {
+// Consumer view of the shipped table: a prompt override referencing a removed
+// variable is rejected naming it, and one referencing a deprecated variable
+// still assembles but warns, naming the slot var that replaces it.
+func TestRemovedFragmentVarRowsRejectOrWarnAtAssembly(t *testing.T) {
 	for _, r := range removedFragmentVars {
-		if r.severity != severityDeprecated {
-			continue
-		}
 		t.Run(r.name, func(t *testing.T) {
-			if r.replacement == "" {
-				t.Fatalf("deprecated %s names no replacement slot", r.name)
-			}
-			reg, env := removedVarFixture(t)
-			appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"), "\n${"+r.name+"}\n")
+			ref := "${" + r.name + "}"
+			reg, env := removedVarRegistry(t)
+			appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"), "\n"+ref+"\n")
 
-			warnings := assembleValidateWarnings(t, reg, env)
-			want := "use ${" + r.replacement + "} instead"
-			found := false
-			for _, w := range warnings {
-				found = found || (strings.Contains(w, "${"+r.name+"}") && strings.Contains(w, want))
-			}
-			if !found {
-				t.Errorf("warnings = %q, want one naming ${%s} and %q", warnings, r.name, want)
+			switch r.severity {
+			case severityRemoved:
+				err := assembleValidate(t, reg, env)
+				if err == nil {
+					t.Fatalf("Validate() error = nil, want a reject naming %s", ref)
+				}
+				requireErrContains(t, err, ref, "#"+strconv.Itoa(r.issue), "MIGRATING.md")
+			case severityDeprecated:
+				warnings := assembleValidateWarnings(t, reg, env)
+				want := "use ${" + r.replacement + "} instead"
+				found := false
+				for _, w := range warnings {
+					found = found || (strings.Contains(w, ref) && strings.Contains(w, want))
+				}
+				if !found {
+					t.Errorf("warnings = %q, want one naming %s and %q", warnings, ref, want)
+				}
+			default:
+				t.Fatalf("severity %q is neither removed nor deprecated", r.severity)
 			}
 		})
 	}

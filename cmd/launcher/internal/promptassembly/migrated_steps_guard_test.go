@@ -36,15 +36,17 @@ func backendGatedRows(rows []FragmentRow) []FragmentRow {
 }
 
 func TestBackendGatedRowsFlagsUndeprecatedRow(t *testing.T) {
+	withRemovedFragmentVars(t,
+		removedFragmentVar{"FIXTURE_CI_GITHUB_STEP", 9002, severityDeprecated, "FIXTURE_CI_STEP"})
 	rows := []FragmentRow{
-		{Gate: "FIX_CI_READ_GH", Var: "FIX_CI_READ_GITHUB_STEP"},
-		{Gate: "FIX_CI_READ_GH", Var: "FIX_CI_READ_NEW_STEP"},
+		{Gate: "FIXTURE_CI_GH", Var: "FIXTURE_CI_GITHUB_STEP"},
+		{Gate: "FIXTURE_CI_GH", Var: "FIXTURE_CI_NEW_STEP"},
 		{Gate: "ISSUE_TRACKER_GITHUB_READONLY_LOG", Var: "BRAND_NEW_STEP"},
-		{Gate: "FIX_CI_READ_ANY", Var: "FIX_CI_READ_STEP"},
+		{Gate: "FIXTURE_CI_ANY", Var: "FIXTURE_CI_STEP"},
 		{Gate: "", Var: "UNGATED_STEP"},
 	}
 	got := backendGatedRows(rows)
-	if len(got) != 2 || got[0].Var != "FIX_CI_READ_NEW_STEP" || got[1].Var != "BRAND_NEW_STEP" {
+	if len(got) != 2 || got[0].Var != "FIXTURE_CI_NEW_STEP" || got[1].Var != "BRAND_NEW_STEP" {
 		t.Errorf("backendGatedRows = %+v, want the two undeprecated backend-gated rows", got)
 	}
 }
