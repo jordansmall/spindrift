@@ -905,7 +905,7 @@ func TestConnector_Contracts(t *testing.T) {
 	})
 	t.Run("CodeForgeContract", func(t *testing.T) {
 		h := newComposedHarness(t)
-		forgetest.RunCodeForgeContract(t, composedCodeForgeHarness{h})
+		forgetest.RunCodeForgeContract(t, composedCodeForgeHarness{connectorHarness: h})
 		cov.record(t, h)
 	})
 	t.Run("HostMediationContract", func(t *testing.T) {

@@ -246,6 +246,7 @@ func load(t *testing.T, eng Engine, bare string, c connectortest.Connector, toke
 // base is what the push-only and PR harnesses share: one backend, one loaded
 // Connector, one bare repo and the composed forge.
 type base struct {
+	forgetest.ConnectorForgeKnownFailures
 	t *testing.T
 	// Repo is the real bare repo behind the backend.
 	Repo *forgetest.GitRepoFixture

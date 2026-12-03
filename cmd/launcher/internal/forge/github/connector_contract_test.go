@@ -158,6 +158,10 @@ type routedCodeForgeHarness struct {
 
 func (h routedCodeForgeHarness) Forge() forge.CodeForge { return h.cf }
 
+// KnownFailure shadows the composed harness's: the Strategy's production path
+// already wraps forge.ErrRepoNotFound on an unreachable Probe.
+func (routedCodeForgeHarness) KnownFailure(string) string { return "" }
+
 // Unreachable swaps the row for one whose backend is already closed and builds
 // the Strategy's Code Forge over it, so Probe fails on the production path. The
 // swap outlives the call (the forge resolves its row per call); no contract case
@@ -180,5 +184,5 @@ func (h routedCodeForgeHarness) Unreachable() forge.CodeForge {
 func TestPlainRow_CodeForgeContract(t *testing.T) {
 	e := newRoutedContractEnv(t)
 
-	forgetest.RunCodeForgeContract(t, routedCodeForgeHarness{composedCodeForgeHarness{e.h}, e.cf})
+	forgetest.RunCodeForgeContract(t, routedCodeForgeHarness{composedCodeForgeHarness{connectorHarness: e.h}, e.cf})
 }

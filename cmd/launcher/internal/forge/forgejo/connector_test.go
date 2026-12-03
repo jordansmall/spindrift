@@ -207,7 +207,10 @@ func (h *connectorHarness) merged(url string) bool {
 
 // composedCodeForgeHarness is the harness the CodeForge contract runs against:
 // the composed Code Forge, whose refs are PR URLs.
-type composedCodeForgeHarness struct{ *connectorHarness }
+type composedCodeForgeHarness struct {
+	*connectorHarness
+	forgetest.ConnectorForgeKnownFailures
+}
 
 var _ forgetest.CodeForgeHarness = composedCodeForgeHarness{}
 
@@ -438,7 +441,7 @@ func TestConnector_Contracts(t *testing.T) {
 			})
 			t.Run("CodeForgeContract", func(t *testing.T) {
 				h := newConnectorHarness(t, mode.production)
-				forgetest.RunCodeForgeContract(t, composedCodeForgeHarness{h})
+				forgetest.RunCodeForgeContract(t, composedCodeForgeHarness{connectorHarness: h})
 				cov.record(t, h)
 			})
 			t.Run("HostMediationContract", func(t *testing.T) {

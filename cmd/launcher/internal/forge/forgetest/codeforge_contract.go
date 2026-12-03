@@ -45,6 +45,51 @@ type PushOnly interface {
 	IsPushOnly()
 }
 
+// KnownFailure marks a harness whose adapter fails a named contract case. The
+// case skips with that failure named rather than being weakened for every
+// adapter, and fails once the adapter passes, so the skip cannot outlive its
+// bug.
+type KnownFailure interface {
+	// KnownFailure returns why the named case fails for this adapter, or ""
+	// when it should run.
+	KnownFailure(name string) string
+}
+
+// checkKnownFailure settles whether the named case passed against h's
+// KnownFailure for it, and reports whether the case should go on to fail.
+func checkKnownFailure(t *testing.T, h CodeForgeHarness, name string, passed bool) bool {
+	t.Helper()
+	why := ""
+	if kf, ok := h.(KnownFailure); ok {
+		why = kf.KnownFailure(name)
+	}
+	switch {
+	case why == "":
+		return !passed
+	case passed:
+		t.Fatalf("%s now passes: drop its known failure %q", name, why)
+	default:
+		t.Skip(why)
+	}
+	return false
+}
+
+const probeUnreachableCase = "ProbeUnreachableIsRepoNotFound"
+
+// ConnectorForgeKnownFailures is the KnownFailure answer for every harness over
+// a connectorforge-composed Code Forge; embed it. Each fails
+// ProbeUnreachableIsRepoNotFound until connectorforge's probeRepo
+// (connectorforge/probe.go) wraps forge.ErrRepoNotFound, as connectortracker's
+// probeLayer does.
+type ConnectorForgeKnownFailures struct{}
+
+func (ConnectorForgeKnownFailures) KnownFailure(name string) string {
+	if name == probeUnreachableCase {
+		return "connectorforge's Probe returns the Connector's forge.probe call error without wrapping forge.ErrRepoNotFound"
+	}
+	return ""
+}
+
 // LandingHarness marks a local-shaped harness, whose CodeForge also implements
 // LandingContainmentQuery and LandingRepair (ADR 0029, ADR 0033, issue #1809,
 // issue #2151). github and forgejo do not implement it.
@@ -71,6 +116,7 @@ func RunCodeForgeContract(t *testing.T, h CodeForgeHarness) {
 	t.Run("RebaseIncorporatesBase", func(t *testing.T) { testRebaseIncorporatesBase(t, h) })
 	t.Run("RebaseConflict", func(t *testing.T) { testRebaseConflict(t, h) })
 	t.Run("Probe", func(t *testing.T) { testProbe(t, h) })
+	t.Run(probeUnreachableCase, func(t *testing.T) { testProbeUnreachableIsRepoNotFound(t, h) })
 	t.Run("PushOnlyMergeModeMapping", func(t *testing.T) { testPushOnlyMergeModeMapping(t, h) })
 	t.Run("LandingContainment", func(t *testing.T) { testLandingContainment(t, h) })
 }
@@ -175,11 +221,24 @@ func testRebaseConflict(t *testing.T, h CodeForgeHarness) {
 }
 
 func testProbe(t *testing.T, h CodeForgeHarness) {
-	if _, err := h.Forge().Probe(); err != nil {
+	slug, err := h.Forge().Probe()
+	if err != nil {
 		t.Fatalf("Probe on reachable backend: %v", err)
+	}
+	if slug == "" {
+		t.Fatal("Probe on reachable backend: want resolved repo slug, got empty")
 	}
 	if _, err := h.Unreachable().Probe(); err == nil {
 		t.Fatal("Probe on unreachable backend: want error, got nil")
+	}
+}
+
+// testProbeUnreachableIsRepoNotFound pins the error's identity because doctor
+// maps forge.ErrRepoNotFound to its slug hint (doctor/doctor.go).
+func testProbeUnreachableIsRepoNotFound(t *testing.T, h CodeForgeHarness) {
+	_, err := h.Unreachable().Probe()
+	if checkKnownFailure(t, h, probeUnreachableCase, errors.Is(err, forge.ErrRepoNotFound)) {
+		t.Fatalf("Probe on unreachable backend: want forge.ErrRepoNotFound, got %v", err)
 	}
 }
 
