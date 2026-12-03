@@ -1,2 +1,2 @@
 Stub kind prompt.
-${ISSUE_READ_GITHUB_STEP}
+${FIXTURE_DEPRECATED_A_STEP}

@@ -88,6 +88,11 @@
   # every kind prompt the image bakes (issue #5671). Not Consumer-tunable;
   # overridable here only so nix/checks/prompts.nix can add a stub row.
   dispatchKinds ? import ./dispatch-kinds,
+  # The removed/deprecated fragment-variable table
+  # (lib/removed-fragment-vars.nix). Not Consumer-tunable; a test seam so
+  # nix/checks/prompts.nix can inject fixture rows and exercise the scan
+  # without naming a live row.
+  removedFragmentVars ? import ./removed-fragment-vars.nix,
   # Where a row prompt no Consumer parameter binds is read from; overridable
   # only so the same check can point a stub row at a fixture file.
   kindPromptsDir ? ../templates/default/prompts,
@@ -1046,7 +1051,6 @@ let
     inherit lib;
     validKeys = lib.attrNames flakeOptionEntries;
   } defaults;
-  removedFragmentVars = import ./removed-fragment-vars.nix;
 
   # An explicit `roster` always wins; otherwise it resolves from the four
   # deprecated per-agent model knobs (issue #264, lib/roster.nix).
