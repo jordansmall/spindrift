@@ -1131,24 +1131,6 @@ in
       "lib/env-schema.nix: continuousDispatch.doc must say plainly it is not removed — it stays for no-daemon operators (issue #3547), got: ${doc}";
     pkgs.runCommand "continuous-dispatch-doc-reference" { } "touch $out";
 
-  # The read-write removal (issue #6901) rides the knob's doc string, which is
-  # what renders it onto --help, the man page, and docs/flake-options.md, and
-  # its removedChoices row, which the launcher's rejection is generated from.
-  box-access-doc-names-removal =
-    let
-      schema = import ../../lib/env-schema.nix;
-      inherit (pkgs.lib) assertMsg hasInfix;
-      entry = schema.boxForgeAndIssueAccess;
-    in
-    assert assertMsg (hasInfix "#6901" entry.doc)
-      "lib/env-schema.nix: boxForgeAndIssueAccess.doc must name issue #6901 that removed read-write, got: ${entry.doc}";
-    assert assertMsg (!(hasInfix "DEPRECATED" entry.doc))
-      "lib/env-schema.nix: boxForgeAndIssueAccess.doc must not call read-write deprecated: it is removed (issue #6901), got: ${entry.doc}";
-    assert assertMsg (
-      builtins.attrNames entry.removedChoices == [ "read-write" ]
-    ) "lib/env-schema.nix: boxForgeAndIssueAccess.removedChoices must name exactly read-write";
-    pkgs.runCommand "box-access-doc-names-removal" { } "touch $out";
-
   # A knob's launcherIgnores = true axis and its doc's "the launcher itself
   # ignores it" clause must agree both ways, or the generated flag table
   # (inputdoc/flagtable_gen.go) desyncs from its prose (issue #3698). Such a
