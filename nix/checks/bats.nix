@@ -115,9 +115,6 @@ let
     PROMPTASSEMBLY_REGISTRY_FILE = promptassemblyRegistryJsonFile;
     PROMPT_CONTRACT_REGISTRY_FILE = promptContractRegistryJsonFile;
     FORBIDDEN_MARKERS_REGISTRY_FILE = forbiddenMarkersRegistryJsonFile;
-    # The launcher commands under test overlay `gh` with the fake
-    # (batsHarness), since the real `gh` is pinned into its runtimeInputs
-    # PATH and would otherwise shadow a PATH-injected fake.
     SPINDRIFT_CMD = "${batsHarness.spindrift}/bin/spindrift";
     SPINDRIFT_MULTI_DRIVER_CMD = "${multiDriverBatsHarness.spindrift}/bin/spindrift";
     # tests/fakes/runtime execs it for a Connector sandbox run.
@@ -125,16 +122,16 @@ let
   };
 
   # Shared by the bats-shard-N derivations: stage a writable copy of tests/,
-  # rewrite the fakes' shebangs for the sandboxed build host, and export
+  # rewrite the runtime fake's shebang for the sandboxed build host, and export
   # FAKES_DIR.
   batsBuilderSetup = ''
     export HOME="$TMPDIR/home"
     mkdir -p "$HOME"
     cp -r ${../../tests} tests
     chmod -R +w tests
-    # The fakes ship a `#!/usr/bin/env bash` shebang, which the
-    # host's launchers exec by path. A sandboxed Linux build has no
-    # /usr/bin/env, so rewrite them to the store bash before use.
+    # The runtime fake ships a `#!/usr/bin/env bash` shebang, and the
+    # suites exec it through PATH as podman. A sandboxed Linux build has
+    # no /usr/bin/env, so rewrite it to the store bash before use.
     for f in tests/fakes/*; do
       substituteInPlace "$f" \
         --replace '#!/usr/bin/env bash' "#!${pkgs.bash}/bin/bash"

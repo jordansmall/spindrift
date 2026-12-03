@@ -44,25 +44,10 @@ let
     inherit caveman matt-skills jordan-skills;
   };
 
-  # The launchers pin the real `gh` via runtimeInputs, which shadows a
-  # PATH-injected fake, so the bats harnesses below overlay `gh` with the
-  # recording fake to keep the suite offline. podman/docker stay unpinned host
-  # installs, so their fakes still resolve through PATH.
-  ghFakeOverlay = _final: prev: {
-    gh = prev.runCommand "fake-gh" { } ''
-      mkdir -p $out/bin
-      # The launcher execs this by path, so rewrite the fake's
-      # `#!/usr/bin/env bash` to the store bash — a sandboxed Linux
-      # build has no /usr/bin/env.
-      substitute ${../tests/fakes/gh} $out/bin/gh \
-        --replace '#!/usr/bin/env bash' "#!${prev.bash}/bin/bash"
-      chmod +x $out/bin/gh
-    '';
-  };
-
+  # podman/docker stay unpinned host installs, so the suites' fake runtime
+  # resolves through PATH.
   batsHarnessArgs = {
     inherit nixpkgs system;
-    overlays = [ ghFakeOverlay ];
     packages = p: [ p.hello ];
     # The shipped tree as a Consumer of the in-repo Connectors gets it, so the
     # image checks see the Connector-owned fragment files (issue #6857).
@@ -92,7 +77,6 @@ let
   # (FILER_ENABLED, BUTLER_CHORES). Rendered for the Go seam smoke matrix.
   butlerHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
-    overlays = [ ghFakeOverlay ];
     defaults = {
       filerModel = "seam-filer";
       butlerChores = "bugs";
@@ -598,7 +582,6 @@ let
   # Exercises the run knobs (#3) with non-default baked `defaults`.
   customHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
-    overlays = [ ghFakeOverlay ];
     defaults = {
       label = "custom-label";
       baseBranch = "develop";
@@ -624,7 +607,6 @@ let
     runtime:
     {
       inherit nixpkgs system runtime;
-      overlays = [ ghFakeOverlay ];
       packages = p: [ p.hello ];
     }
     # nixInBox = false on a store-closure runner because `bwrap build`'s
@@ -721,7 +703,6 @@ let
 
   skillsHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
-    overlays = [ ghFakeOverlay ];
     skills = [ bakedSkillFixture ];
     packages = p: [ p.hello ];
   };
@@ -730,7 +711,6 @@ let
   # bakes into the image regardless of Consumer config.
   noSkillsHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
-    overlays = [ ghFakeOverlay ];
     packages = p: [ p.hello ];
   };
 
@@ -937,7 +917,6 @@ in
   inherit
     dogfoodSkills
     dogfoodDriverPrimaries
-    ghFakeOverlay
     batsHarness
     multiDriverBatsHarness
     seamFixtures
