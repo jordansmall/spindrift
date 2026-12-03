@@ -46,10 +46,16 @@ type Dependency struct {
 // The preview, blocked-skip, and blocked-claim markers all call it so the
 // format exists once.
 func Ref(id string, source DepSource) string {
-	if _, _, ok := ForeignRef(id); ok {
-		return fmt.Sprintf("%s (%s)", id, source)
+	return fmt.Sprintf("%s (%s)", RefLabel(id), source)
+}
+
+// RefLabel renders a blocker ID as a reader sees it: "#42" for a local issue,
+// "owner/repo#7" or "https://host/owner/repo#7" for a foreign one (ForeignRef).
+func RefLabel(id string) string {
+	if _, _, _, ok := ForeignRef(id); ok {
+		return id
 	}
-	return fmt.Sprintf("#%s (%s)", id, source)
+	return "#" + id
 }
 
 // WithSource tags a batch of same-sourced IDs.
