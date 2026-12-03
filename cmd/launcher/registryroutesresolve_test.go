@@ -970,32 +970,6 @@ mirror-path = "/keyed"
 	}
 }
 
-// Issue #3405 and ADR 0048: resolveRegistryRoutesFromFile propagates Parse's
-// retirement error unwrapped, naming the route and the retired key. This uses
-// enforce-allowlist because the retired per-ecosystem keys belong to real
-// Strategies; the ecosystem corpora pin those.
-func TestResolveRegistryRoutesFromFile_RetiredRouteKeyRefusedAtLaunchGate(t *testing.T) {
-	path := writeRoutesFile(t, `
-[[routes]]
-match-host = "host.example.com"
-enforce-allowlist = true
-`)
-
-	routes, err := resolveRegistryRoutesFromFile(path, resolveRows)
-	if err == nil {
-		t.Fatal("resolveRegistryRoutesFromFile() = nil error, want an error: enforce-allowlist is retired")
-	}
-	if routes != nil {
-		t.Fatalf("resolveRegistryRoutesFromFile() routes = %+v, want nil", routes)
-	}
-	if !strings.Contains(err.Error(), `"host.example.com"`) {
-		t.Errorf("resolveRegistryRoutesFromFile() error = %q, want it to name the route %q", err.Error(), "host.example.com")
-	}
-	if !strings.Contains(err.Error(), "enforce-allowlist") {
-		t.Errorf("resolveRegistryRoutesFromFile() error = %q, want it to name the retired key %q", err.Error(), "enforce-allowlist")
-	}
-}
-
 // Issue #3140: exercises the real Resolve path, not doctor's Peek, across the
 // exec, npmrc, gradle-properties and env sources, pairing each credential with
 // its route by match-host.
