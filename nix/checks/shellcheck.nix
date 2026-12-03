@@ -33,7 +33,6 @@ in
           ${../../nix/new-connector.sh} \
           ${../../.github/scripts/eval-profile-top.sh} \
           ${../../tests/fakes/runtime} \
-          ${../../tests/fakes/gh} \
           ${../../tests/helper.bash}
         touch $out
       '';
