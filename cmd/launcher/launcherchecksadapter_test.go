@@ -128,3 +128,18 @@ func TestLauncherCredentialsCoverDriverRules(t *testing.T) {
 		}
 	}
 }
+
+// TestLauncherCredentialsCoverEnvMerges fails when a Driver's env merge names
+// a knob the adapter never fills into Credentials, which would leave the
+// preflight JSON check blind to it.
+func TestLauncherCredentialsCoverEnvMerges(t *testing.T) {
+	creds := launcherCredentials(config{})
+	set := driver.NewSet()
+	for _, name := range driver.DescriptorNames() {
+		for _, m := range set.EnvMergesFor(name) {
+			if _, ok := creds[m.Env]; !ok {
+				t.Errorf("driver %s: env merge var %s has no launcherCredentials entry", name, m.Env)
+			}
+		}
+	}
+}

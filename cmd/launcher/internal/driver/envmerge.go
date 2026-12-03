@@ -2,7 +2,6 @@ package driver
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 )
 
@@ -17,48 +16,53 @@ type EnvMerge struct {
 	Key string `json:"key"`
 }
 
+// Check reports whether content is a JSON object, with the error Apply gives.
+// It lets preflight reject a bad value before any Box starts.
+func (m EnvMerge) Check(content string) error {
+	if _, ok := jsonObject(content); !ok {
+		return m.errNotObject()
+	}
+	return nil
+}
+
 // Apply returns into, the current value of m.Into, with m.Env's value content
 // set under m.Key. Content that is not a JSON object is an error naming the
 // env var and never quoting the value, which may hold a credential.
 func (m EnvMerge) Apply(into, content string) (string, error) {
-	merge, err := jsonObject(content)
-	if err != nil {
-		return "", fmt.Errorf("%s must be a JSON object", m.Env)
+	merge, ok := jsonObject(content)
+	if !ok {
+		return "", m.errNotObject()
 	}
 	base := map[string]json.RawMessage{}
 	if into != "" {
-		if base, err = jsonObject(into); err != nil {
+		if base, ok = jsonObject(into); !ok {
 			return "", fmt.Errorf("%s must be a JSON object to merge %s into", m.Into, m.Env)
 		}
 	}
-	raw, err := json.Marshal(merge)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", m.Env, err)
-	}
+	// Marshalling a just-decoded map of RawMessage cannot fail.
+	raw, _ := json.Marshal(merge)
 	base[m.Key] = raw
-	out, err := json.Marshal(base)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", m.Into, err)
-	}
+	out, _ := json.Marshal(base)
 	return string(out), nil
 }
 
 // jsonObject decodes s as a JSON object; null decodes to a nil map, so it is
 // rejected with the other non-objects.
-func jsonObject(s string) (map[string]json.RawMessage, error) {
+func jsonObject(s string) (map[string]json.RawMessage, bool) {
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(s), &obj); err != nil {
-		return nil, errors.New("not a JSON object")
+	if err := json.Unmarshal([]byte(s), &obj); err != nil || obj == nil {
+		return nil, false
 	}
-	if obj == nil {
-		return nil, errors.New("not a JSON object")
-	}
-	return obj, nil
+	return obj, true
 }
 
 // EnvMergesFor returns the named Driver's env merges from its Descriptor. An
 // empty name defaults to "claude", as New does.
 func (s *Set) EnvMergesFor(name string) []EnvMerge {
-	d, _ := s.DescriptorFor(orDefault(name))
+	d, _ := s.DescriptorFor(orDefault(name)) // unknown name: no merges
 	return d.EnvMerges
+}
+
+func (m EnvMerge) errNotObject() error {
+	return fmt.Errorf("%s must be a JSON object", m.Env)
 }

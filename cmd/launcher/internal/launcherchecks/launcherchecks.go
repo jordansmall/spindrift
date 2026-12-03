@@ -201,6 +201,13 @@ func RequiredKnobChecks(c Config, d Deps) []doctor.Check {
 						}
 					}
 				}
+				for _, m := range c.Drivers.EnvMergesFor(c.Driver) {
+					if content := strings.TrimSpace(c.Credentials[m.Env]); content != "" {
+						if err := m.Check(content); err != nil {
+							errs = append(errs, err)
+						}
+					}
+				}
 				return nil, errors.Join(errs...)
 			},
 		},

@@ -701,3 +701,49 @@ func TestRequiredKnobChecks_BackendCredential_SkipsInvalidAxis(t *testing.T) {
 		t.Errorf("backend-credential Probe() = %v, want nil: jira is no code forge and nope is unknown", err)
 	}
 }
+
+const wadsworthProviders = `{"wadsworth":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"http://10.0.1.68:8080/v1"},"models":{"glm-5.3-flash":{"limit":{"context":131072,"output":16384}}}}}`
+
+// A roster entirely on a self-hosted Provider needs no OPENCODE_AUTH_CONTENT.
+func TestRequiredKnobChecks_DriverCredentials_OpencodeProvidersPassesWithoutAuth(t *testing.T) {
+	c := minimalValidConfig()
+	c.Driver = "opencode"
+	c.Models = []string{"wadsworth/glm-5.3-flash", "wadsworth/glm-5.3-flash"}
+	c.Credentials = map[string]string{"OPENCODE_PROVIDERS_CONTENT": wadsworthProviders}
+	ch := checkByName(t, RequiredKnobChecks(c, minimalDeps()), "driver-credentials")
+	if _, err := ch.Probe(); err != nil {
+		t.Errorf("driver-credentials Probe() unexpected error: %v", err)
+	}
+}
+
+func TestRequiredKnobChecks_DriverCredentials_OpencodeProvidersInvalidJSON(t *testing.T) {
+	for _, content := range []string{"not json", `["a"]`, "null", `"secret-token"`} {
+		c := minimalValidConfig()
+		c.Driver = "opencode"
+		c.Models = []string{"wadsworth/glm-5.3-flash"}
+		c.Credentials = map[string]string{"OPENCODE_PROVIDERS_CONTENT": content}
+		ch := checkByName(t, RequiredKnobChecks(c, minimalDeps()), "driver-credentials")
+		_, err := ch.Probe()
+		if err == nil || !strings.Contains(err.Error(), "OPENCODE_PROVIDERS_CONTENT") {
+			t.Errorf("content %q: Probe() = %v, want an error naming OPENCODE_PROVIDERS_CONTENT", content, err)
+			continue
+		}
+		if strings.Contains(err.Error(), "secret-token") {
+			t.Errorf("content %q: error leaks the knob value: %v", content, err)
+		}
+	}
+}
+
+// Unset and whitespace-only (the Box skips both) add no error.
+func TestRequiredKnobChecks_DriverCredentials_OpencodeProvidersUnsetPasses(t *testing.T) {
+	for _, content := range []string{"", "  \n"} {
+		c := minimalValidConfig()
+		c.Driver = "opencode"
+		c.Models = []string{"wadsworth/glm-5.3-flash"}
+		c.Credentials = map[string]string{"OPENCODE_PROVIDERS_CONTENT": content}
+		ch := checkByName(t, RequiredKnobChecks(c, minimalDeps()), "driver-credentials")
+		if _, err := ch.Probe(); err != nil {
+			t.Errorf("content %q: unexpected error: %v", content, err)
+		}
+	}
+}
