@@ -88,7 +88,9 @@ are not wanted, in a new test or an old one (ADR 0077):
   (`lib/removed-knobs.nix`, `lib/removed-fragment-vars.nix`, an env-schema
   `removedChoices` entry) carries `removedIn`, the release the removal first
   ships in, and its expiry is derived from it (`lib/removed-surfaces.nix`),
-  never stored. A deprecated row (severity `"deprecated"`) carries
+  never stored. Each row is its own case in
+  `nix/checks/removed-surfaces.nix`, so adding or deleting a row needs no
+  check edit. A deprecated row (severity `"deprecated"`) carries
   `deprecatedIn` instead, and becomes removable one minor release later. A row
   written before its release ships records the minor after
   `.release-please-manifest.json`'s version. CI's Eval stats summary lists the
