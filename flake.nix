@@ -294,7 +294,15 @@
             # needs its own top-level entry; same guard as agent-closure.
             // pkgs.lib.optionalAttrs (fixtures.dogfoodBwrapPiHarness.packages ? agent-closure-pi) {
               agent-closure-pi = fixtures.dogfoodBwrapPiHarness.packages.agent-closure-pi;
-            };
+            }
+            # The opencode-local twin's closure, same reasoning as the pi one.
+            //
+              pkgs.lib.optionalAttrs
+                (fixtures.dogfoodBwrapOpencodeLocalHarness.packages ? agent-closure-opencode-local)
+                {
+                  agent-closure-opencode-local =
+                    fixtures.dogfoodBwrapOpencodeLocalHarness.packages.agent-closure-opencode-local;
+                };
 
             apps = {
               # Repo-internal dev tooling, not for consumers (issue #402). It
@@ -388,7 +396,16 @@
             // pkgs.lib.optionalAttrs (fixtures.dogfoodBwrapPiHarness.packages ? agent-closure-pi) {
               dogfood-bwrap-pi = fixtures.dogfoodBwrapPiHarness.apps.default;
               dogfood-bwrap-pi-daemon = fixtures.dogfoodBwrapPiHarness.apps.daemon;
-            };
+            }
+            # The opencode Driver on a self-hosted Provider in a bwrap Box, the
+            # opencode twin of the pi runner above (issue #6050).
+            //
+              pkgs.lib.optionalAttrs
+                (fixtures.dogfoodBwrapOpencodeLocalHarness.packages ? agent-closure-opencode-local)
+                {
+                  dogfood-bwrap-opencode-local = fixtures.dogfoodBwrapOpencodeLocalHarness.apps.default;
+                  dogfood-bwrap-opencode-local-daemon = fixtures.dogfoodBwrapOpencodeLocalHarness.apps.daemon;
+                };
 
             devShells = {
               # For hacking on the harness itself, host-side.

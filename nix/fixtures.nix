@@ -198,23 +198,38 @@ let
   # them and opencode's own bashTimeoutMs is re-added. That key list is
   # hand-written on purpose, independent of driver-map.nix's
   # driverValued.env, so a new top-level Driver-valued default must join it.
-  dogfoodOpencodeHarness = import ../lib/mkHarness.nix (
-    dogfoodHarnessArgs
+  dogfoodOpencodeHarnessArgs = dogfoodHarnessArgs // {
+    driver = "opencode";
+    roster = dogfoodDefaults.opencode.roster;
+    imageAttrName = "agent-image-opencode";
+    defaults =
+      removeAttrs dogfoodHarnessArgs.defaults [
+        "effort"
+        "driverBashTimeoutMs"
+      ]
+      // {
+        model = dogfoodDefaults.opencode.model;
+        driverBashTimeoutMs = dogfoodDefaults.defaults.driverBashTimeoutMs;
+        daemonApp = ".#opencode";
+        daemonSelfApp = ".#opencode-daemon";
+      };
+  };
+  dogfoodOpencodeHarness = import ../lib/mkHarness.nix dogfoodOpencodeHarnessArgs;
+
+  # The opencode Driver on a self-hosted Provider in a bwrap Box, the opencode
+  # twin of dogfoodBwrapPiHarness. It exists so #6877's live primary-mode runs
+  # need no Copilot credits; the Copilot runners above stay as they are.
+  dogfoodBwrapOpencodeLocalHarness = import ../lib/mkHarness.nix (
+    dogfoodOpencodeHarnessArgs
     // {
-      driver = "opencode";
-      roster = dogfoodDefaults.opencode.roster;
-      imageAttrName = "agent-image-opencode";
-      defaults =
-        removeAttrs dogfoodHarnessArgs.defaults [
-          "effort"
-          "driverBashTimeoutMs"
-        ]
-        // {
-          model = dogfoodDefaults.opencode.model;
-          driverBashTimeoutMs = dogfoodDefaults.defaults.driverBashTimeoutMs;
-          daemonApp = ".#opencode";
-          daemonSelfApp = ".#opencode-daemon";
-        };
+      runtime = bwrapRuntime;
+      roster = dogfoodDefaults.opencodeLocal.roster;
+      imageAttrName = "agent-closure-opencode-local";
+      defaults = dogfoodOpencodeHarnessArgs.defaults // {
+        model = dogfoodDefaults.opencodeLocal.model;
+        daemonApp = ".#dogfood-bwrap-opencode-local";
+        daemonSelfApp = ".#dogfood-bwrap-opencode-local-daemon";
+      };
     }
   );
 
@@ -933,6 +948,7 @@ in
     harness
     dogfoodBwrapHarness
     dogfoodOpencodeHarness
+    dogfoodBwrapOpencodeLocalHarness
     dogfoodPiHarness
     dogfoodBwrapPiHarness
     nonRustHarness

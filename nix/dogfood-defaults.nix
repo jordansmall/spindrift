@@ -6,6 +6,34 @@
 let
   isLinux = builtins.match ".*-linux" system != null;
   rosterLib = import ../lib/roster.nix { inherit lib; };
+  # The self-hosted GLM tiers, shared by the pi and opencodeLocal entries.
+  # Each role pins only low or high effort (riding the model id as
+  # `<model>:<level>` for pi): GLM's chat template treats any other as max.
+  # review-axis stays unpinned: it follows the reviewer's model and inherits
+  # its effort from rosterDefaults.
+  selfHostedGlm = {
+    model = "wadsworth/glm-5.3-flash";
+    roster = rosterLib.defaultRoster {
+      byName = {
+        scout = {
+          model = "wadsworth/glm-5.3-flash";
+          effort = "low";
+        };
+        filer = {
+          model = "wadsworth/glm-5.3-flash";
+          effort = "low";
+        };
+        reviewer = {
+          model = "wadsworth/glm-5.3-flash";
+          effort = "high";
+        };
+        worker = {
+          model = "wadsworth/glm-5.3-flash";
+          effort = "high";
+        };
+      };
+    };
+  };
 in
 {
   # `nix flake archive` warms flake inputs alongside the Go module cache so a
@@ -70,34 +98,12 @@ in
   };
   # The pi Driver entry runs on a self-hosted Provider (issue #6049): wadsworth
   # serves GLM-5.3-Flash, supplied through PI_MODELS_CONTENT. Scout and filer
-  # use it too: the NPU's qwen3.5:4b overflowed its 32k context on #6003. Each
-  # role pins only low or high effort (riding the model id as
-  # `<model>:<level>`): GLM's chat template treats any other as max.
-  # review-axis stays unpinned: it follows the reviewer's model and inherits
-  # its effort from rosterDefaults.
-  pi = {
-    model = "wadsworth/glm-5.3-flash";
-    roster = rosterLib.defaultRoster {
-      byName = {
-        scout = {
-          model = "wadsworth/glm-5.3-flash";
-          effort = "low";
-        };
-        filer = {
-          model = "wadsworth/glm-5.3-flash";
-          effort = "low";
-        };
-        reviewer = {
-          model = "wadsworth/glm-5.3-flash";
-          effort = "high";
-        };
-        worker = {
-          model = "wadsworth/glm-5.3-flash";
-          effort = "high";
-        };
-      };
-    };
-  };
+  # use it too: the NPU's qwen3.5:4b overflowed its 32k context on #6003.
+  pi = selfHostedGlm;
+  # The opencode Driver on the same Provider, supplied through
+  # OPENCODE_PROVIDERS_CONTENT, so live primary-mode runs (issue #6877) need
+  # no Copilot credits and no OPENCODE_AUTH_CONTENT.
+  opencodeLocal = selfHostedGlm;
   defaults = {
     repoSlug = "jordansmall/spindrift";
     model = "claude-opus-5-5";

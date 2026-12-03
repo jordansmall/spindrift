@@ -15,6 +15,74 @@ let
     minimalDirectArgs
     ;
   bakedSettingCheck = import ./helpers/baked-setting-check.nix;
+  # The only run-document keys that may differ from the dogfood bwrap
+  # harness's for a non-default Driver's twin (both are bwrap, so the runner
+  # itself never differs). The artifacts all derive from the Driver, its Roster
+  # and imageAttrName; the settings are the daemon app names, the model, and
+  # the claude-only EFFORT that a non-default Driver drops.
+  commonAllowedDiff = [
+    "artifacts.AGENT_ENV"
+    "artifacts.AGENT_ENV_DRV"
+    "artifacts.AGENT_FILES"
+    "artifacts.AGENT_FILES_DRV"
+    "artifacts.DRIVER"
+    "artifacts.DRIVER_SESSION_CACHE_DIR"
+    "artifacts.DRIVER_SKILLS_DIR"
+    "artifacts.DRIVER_VERSION"
+    "artifacts.FLAKE_IMAGE_ATTR"
+    "artifacts.IMAGE_TAG"
+    "artifacts.ROLE_MODELS"
+    "settings.DAEMON_APP"
+    "settings.DAEMON_SELF_APP"
+    "settings.EFFORT"
+    "settings.MODEL"
+  ];
+  bwrapDriverTwinWiring =
+    {
+      name,
+      issue,
+      twin,
+      closure,
+      allowedDiff,
+    }:
+    let
+      inherit (pkgs.lib) assertMsg;
+      appNames = [
+        name
+        "${name}-daemon"
+      ];
+    in
+    assert builtins.all (
+      app:
+      assertMsg (config.apps ? ${app})
+        "flake.nix must expose apps.${app} at the top level (issue ${issue}), got top-level app names: ${builtins.toJSON (builtins.attrNames config.apps)}"
+      && assertMsg (
+        config.apps.${app}.type == "app"
+      ) "flake.nix's top-level apps.${app} must be a real app, got: ${builtins.toJSON config.apps.${app}}"
+    ) appNames;
+    assert assertMsg (config.packages ? ${closure})
+      "flake.nix must expose packages.${closure} at the top level (issue ${issue}) so the twin's FLAKE_IMAGE_ATTR resolves, got top-level package names: ${builtins.toJSON (builtins.attrNames config.packages)}";
+    pkgs.runCommand "${name}-app-wiring"
+      {
+        nativeBuildInputs = [ pkgs.jq ];
+        twinDoc = twin.internals.runInputDocumentFile;
+        dogfoodDoc = fixtures.dogfoodBwrapHarness.internals.runInputDocumentFile;
+        allowedDiff = builtins.toJSON allowedDiff;
+      }
+      ''
+        ${bakedSettingCheck}
+        jq -n --slurpfile a "$dogfoodDoc" --slurpfile b "$twinDoc" '
+          def differing($x; $y):
+            [($x + $y) | keys_unsorted[] | select(. as $k | $x[$k] != $y[$k])];
+          [ $a[0] | keys[] as $s | differing(.[$s]; $b[0][$s])[] | $s + "." + . ] | sort' > got.json
+        check '.#${name}' DAEMON_APP "$twinDoc"
+        check '.#${name}-daemon' DAEMON_SELF_APP "$twinDoc"
+        if ! jq -e --argjson want "$allowedDiff" '. == ($want | sort)' got.json >/dev/null; then
+          echo "twin run document differs from the dogfood bwrap harness's in unexpected keys: $(cat got.json); want exactly $allowedDiff" >&2
+          exit 1
+        fi
+        touch $out
+      '';
 in
 {
   # Ties the FLAKE_IMAGE_ATTR lib/preambles.nix bakes from a bwrap harness's
@@ -182,67 +250,23 @@ in
   # flake.nix's dogfood-bwrap-pi / dogfood-bwrap-pi-daemon apps and the
   # top-level agent-closure-pi package are fed from
   # fixtures.dogfoodBwrapPiHarness.
-  dogfood-bwrap-pi-app-wiring =
-    let
-      inherit (pkgs.lib) assertMsg;
-      twin = fixtures.dogfoodBwrapPiHarness;
-      appNames = [
-        "dogfood-bwrap-pi"
-        "dogfood-bwrap-pi-daemon"
-      ];
-      # The only run-document keys that may differ from the dogfood bwrap
-      # harness's (both are bwrap, so the runner itself never differs). The
-      # artifacts all derive from the Driver, its Roster and imageAttrName;
-      # the settings are the daemon app names, the model, and the claude-only
-      # EFFORT / DRIVER_BASH_TIMEOUT_MS that a non-default Driver drops.
-      allowedDiff = builtins.toJSON [
-        "artifacts.AGENT_ENV"
-        "artifacts.AGENT_ENV_DRV"
-        "artifacts.AGENT_FILES"
-        "artifacts.AGENT_FILES_DRV"
-        "artifacts.DRIVER"
-        "artifacts.DRIVER_SESSION_CACHE_DIR"
-        "artifacts.DRIVER_SKILLS_DIR"
-        "artifacts.DRIVER_VERSION"
-        "artifacts.FLAKE_IMAGE_ATTR"
-        "artifacts.IMAGE_TAG"
-        "artifacts.ROLE_MODELS"
-        "settings.DAEMON_APP"
-        "settings.DAEMON_SELF_APP"
-        "settings.DRIVER_BASH_TIMEOUT_MS"
-        "settings.EFFORT"
-        "settings.MODEL"
-      ];
-    in
-    assert builtins.all (
-      name:
-      assertMsg (config.apps ? ${name})
-        "flake.nix must expose apps.${name} at the top level (issue #6064), got top-level app names: ${builtins.toJSON (builtins.attrNames config.apps)}"
-      &&
-        assertMsg (config.apps.${name}.type == "app")
-          "flake.nix's top-level apps.${name} must be a real app, got: ${builtins.toJSON config.apps.${name}}"
-    ) appNames;
-    assert assertMsg (config.packages ? agent-closure-pi)
-      "flake.nix must expose packages.agent-closure-pi at the top level (issue #6064) so the twin's FLAKE_IMAGE_ATTR resolves, got top-level package names: ${builtins.toJSON (builtins.attrNames config.packages)}";
-    pkgs.runCommand "dogfood-bwrap-pi-app-wiring"
-      {
-        nativeBuildInputs = [ pkgs.jq ];
-        twinDoc = twin.internals.runInputDocumentFile;
-        dogfoodDoc = fixtures.dogfoodBwrapHarness.internals.runInputDocumentFile;
-        inherit allowedDiff;
-      }
-      ''
-        ${bakedSettingCheck}
-        jq -n --slurpfile a "$dogfoodDoc" --slurpfile b "$twinDoc" '
-          def differing($x; $y):
-            [($x + $y) | keys_unsorted[] | select(. as $k | $x[$k] != $y[$k])];
-          [ $a[0] | keys[] as $s | differing(.[$s]; $b[0][$s])[] | $s + "." + . ] | sort' > got.json
-        check '.#dogfood-bwrap-pi' DAEMON_APP "$twinDoc"
-        check '.#dogfood-bwrap-pi-daemon' DAEMON_SELF_APP "$twinDoc"
-        if ! jq -e --argjson want "$allowedDiff" '. == ($want | sort)' got.json >/dev/null; then
-          echo "twin run document differs from the dogfood bwrap harness's in unexpected keys: $(cat got.json); want exactly $allowedDiff" >&2
-          exit 1
-        fi
-        touch $out
-      '';
+  dogfood-bwrap-pi-app-wiring = bwrapDriverTwinWiring {
+    name = "dogfood-bwrap-pi";
+    issue = "#6064";
+    twin = fixtures.dogfoodBwrapPiHarness;
+    closure = "agent-closure-pi";
+    # pi's row declares no bash-timeout variable, so the key drops as well.
+    allowedDiff = commonAllowedDiff ++ [ "settings.DRIVER_BASH_TIMEOUT_MS" ];
+  };
+
+  # The opencode Driver's self-hosted bwrap twin (issue #6050). It keeps
+  # opencode's own bash timeout and skills dir, so those keys match the
+  # dogfood harness's.
+  dogfood-bwrap-opencode-local-app-wiring = bwrapDriverTwinWiring {
+    name = "dogfood-bwrap-opencode-local";
+    issue = "#6050";
+    twin = fixtures.dogfoodBwrapOpencodeLocalHarness;
+    closure = "agent-closure-opencode-local";
+    allowedDiff = pkgs.lib.remove "artifacts.DRIVER_SKILLS_DIR" commonAllowedDiff;
+  };
 }

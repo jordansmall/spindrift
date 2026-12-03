@@ -327,8 +327,8 @@
   harness-linux = {
     guards = "The Linux-only agent-closure and bwrap packages the harness assembles hold their expected contents.";
     dependsOn = "Box";
-    attrs = 6;
-    linuxOnly = "lib/mkHarness.nix only exposes packages.agent-closure when isLinux and nix/fixtures.nix instantiates bwrapHarness at the current system, so on darwin the bwrap harness packages lack it and the asserts throw during eval; the same gate hides agent-closure-pi, and a bwrap harness's image attr exists only when isLinux.";
+    attrs = 7;
+    linuxOnly = "lib/mkHarness.nix only exposes packages.agent-closure when isLinux and nix/fixtures.nix instantiates bwrapHarness at the current system, so on darwin the bwrap harness packages lack it and the asserts throw during eval; the same gate hides agent-closure-pi and agent-closure-opencode-local, and a bwrap harness's image attr exists only when isLinux.";
   };
   image = {
     guards = "The built OCI image holds the layers, contents, and settings the Box depends on.";
