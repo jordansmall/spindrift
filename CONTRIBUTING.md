@@ -96,7 +96,11 @@ are not wanted, in a new test or an old one (ADR 0077):
   `.release-please-manifest.json`'s version. CI's Eval stats summary lists the
   rows whose expiry is reached.
 - **A test of a fake.** A fake is proven by the contract suite that also runs
-  against the real adapter; a case the contract lacks is added there.
+  against the real adapter; a case the contract lacks is added there. A fake's
+  own scripting knobs and plumbing, which have no real counterpart a contract
+  could state, may keep their own tests, as the Daemon double's scripted runner
+  and test clock do; anything the real adapter also does stays in the contract
+  suite.
 - **A second copy guarded by a parity check.** A fact needed in two places is
   rendered by `nix run .#regen`. A parity check is for a copy regen must not
   write, such as text in a workflow file. A parser kept in both Nix and Go
