@@ -334,7 +334,7 @@ const (
 	CheckFiledURL = "filedURL"
 	// CheckGuestEvents: connectorhost.guestEvents decodes strictly: an unknown field, an unknown kind or a host_op rejects the answer.
 	CheckGuestEvents = "guestEvents"
-	// CheckIdList: connectortracker's body refuses an id outside the Connector's id grammar, except that an owner/repo#id id (a foreign issue) is warned about (forge.WarnCrossRepo) and dropped, and drops a repeated one.
+	// CheckIdList: connectortracker's body refuses an id outside the Connector's id grammar, except that an owner/repo#id id naming another repository is kept qualified for the waves to resolve. tracker.blocks is the exception: its dependents cannot be dispatched here, so such an id is warned about (forge.WarnCrossRepo) and dropped. An id qualified with the target's own repository becomes its local id, and a repeated id is dropped.
 	CheckIdList = "idList"
 	// CheckIssueAnswer: connectortracker's body applies issueShape, then refuses an issue other than the one asked for.
 	CheckIssueAnswer = "issueAnswer"
