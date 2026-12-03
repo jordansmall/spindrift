@@ -110,7 +110,7 @@ func lifecycle(statusOnly bool) Lifecycle {
 
 func writeTracker(t *testing.T, g *writeGuest, lc Lifecycle, caps []string) forge.IssueTracker {
 	t.Helper()
-	return mustTracker(t, g.call, lc, testTarget, caps, true)
+	return mustTracker(t, g.call, lc, testTarget, caps)
 }
 
 func strs(v any) []string {
@@ -604,7 +604,7 @@ func postIssueURL(t *testing.T, template, repo, ids, url string) (string, error)
 		caps = append(caps, ids)
 	}
 	g := &writeGuest{fileURL: fmt.Sprintf(`{"url":%q}`, url)}
-	tr := mustTracker(t, g.call, lc, Target{API: "https://api.example", Repo: repo}, caps, true)
+	tr := mustTracker(t, g.call, lc, Target{API: "https://api.example", Repo: repo}, caps)
 	filer, _ := forge.As[forge.HostPostedIssueFiler](tr)
 	return filer.PostIssue("t", "b", nil)
 }
@@ -649,7 +649,7 @@ func TestNewRejectsAMalformedIssueURLTemplate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			lc := lifecycle(false)
 			lc.IssueURL = c.template
-			_, err := newTracker((&writeGuest{}).call, lc, testTarget, postCaps(CapFileIssue), true)
+			_, err := newTracker((&writeGuest{}).call, lc, testTarget, postCaps(CapFileIssue))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("err = %v, want one containing %q", err, c.want)
 			}

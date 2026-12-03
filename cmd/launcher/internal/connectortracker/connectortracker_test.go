@@ -79,7 +79,7 @@ var listIssuesReplies = map[string]string{"tracker.listIssues": `{"issues":[
 
 func TestTrackerListIssuesSortsAndResolves(t *testing.T) {
 	call, calls := stubGuest(t, listIssuesReplies)
-	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 
 	got, err := tr.ListIssues(forge.Dispatchable)
 	if err != nil {
@@ -104,7 +104,7 @@ func TestTrackerListIssuesSortsAndResolves(t *testing.T) {
 func TestTrackerListOpenIssuesSendsNoSelector(t *testing.T) {
 	call, calls := stubGuest(t, map[string]string{"tracker.listIssues": `{"issues":[]}`})
 	lc := Lifecycle{Labels: testLabels, Statuses: map[forge.DispatchState]string{forge.Dispatchable: "Ready"}}
-	tr := mustTracker(t, call, lc, testTarget, nil, true)
+	tr := mustTracker(t, call, lc, testTarget, nil)
 	if _, err := tr.ListOpenIssues(); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestTrackerListOpenIssuesSendsNoSelector(t *testing.T) {
 func TestTrackerListIssuesSendsLabelAndStatus(t *testing.T) {
 	call, calls := stubGuest(t, map[string]string{"tracker.listIssues": `{"issues":[]}`})
 	lc := Lifecycle{Labels: testLabels, Statuses: map[forge.DispatchState]string{forge.Dispatchable: "Ready for Agent"}}
-	tr := mustTracker(t, call, lc, testTarget, nil, true)
+	tr := mustTracker(t, call, lc, testTarget, nil)
 	if _, err := tr.ListIssues(forge.Dispatchable); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestTrackerListIssuesSendsLabelAndStatus(t *testing.T) {
 func TestTrackerListIssuesStatusOnlyState(t *testing.T) {
 	call, calls := stubGuest(t, map[string]string{"tracker.listIssues": `{"issues":[]}`})
 	lc := Lifecycle{Statuses: map[forge.DispatchState]string{forge.Dispatchable: "Ready"}}
-	tr := mustTracker(t, call, lc, testTarget, nil, true)
+	tr := mustTracker(t, call, lc, testTarget, nil)
 	if _, err := tr.ListIssues(forge.Dispatchable); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestTrackerListIssuesStatusOnlyState(t *testing.T) {
 // A state with no selector must not widen to every open issue.
 func TestTrackerListIssuesWithoutSelectorIsEmpty(t *testing.T) {
 	call, calls := stubGuest(t, map[string]string{"tracker.listIssues": `{"issues":[{"number":"1","state":"open"}]}`})
-	tr := mustTracker(t, call, Lifecycle{}, testTarget, nil, true)
+	tr := mustTracker(t, call, Lifecycle{}, testTarget, nil)
 	got, err := tr.ListIssues(forge.Dispatchable)
 	if err != nil || len(got) != 0 || len(*calls) != 0 {
 		t.Errorf("issues = %v, err = %v, guest calls = %v; want none and no call", got, err, *calls)
@@ -153,7 +153,7 @@ func TestTrackerListIssuesWithoutSelectorIsEmpty(t *testing.T) {
 func TestTrackerTargetCarriesDialect(t *testing.T) {
 	call, calls := stubGuest(t, map[string]string{"tracker.listIssues": `{"issues":[]}`})
 	tgt := Target{API: "https://j.example", Repo: "ENG", Dialect: "server"}
-	tr := mustTracker(t, call, testLifecycle, tgt, nil, true)
+	tr := mustTracker(t, call, testLifecycle, tgt, nil)
 	if _, err := tr.ListOpenIssues(); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestTrackerListIssuesAcceptsEmptyBodyAndState(t *testing.T) {
 	call, _ := stubGuest(t, map[string]string{"tracker.listIssues": `{"issues":[
 		{"number":"7","title":"a","labels":["priority:high"]},
 		{"number":"8","title":"b","body":"","state":"","labels":[]}]}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 
 	got, err := tr.ListIssues(forge.Dispatchable)
 	if err != nil {
@@ -188,7 +188,7 @@ func TestTrackerListIssuesAcceptsEmptyBodyAndState(t *testing.T) {
 
 func TestTrackerIssueRejectsEmptyState(t *testing.T) {
 	call, _ := stubGuest(t, map[string]string{"tracker.issue": `{"number":"1","title":"a","labels":[]}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 	if _, err := tr.Issue("1"); !errors.Is(err, ErrAnswer) {
 		t.Errorf("Issue err = %v, want ErrAnswer", err)
 	}
@@ -207,7 +207,7 @@ func TestTrackerRejectsBadIssues(t *testing.T) {
 				"tracker.issue":      body,
 				"tracker.listIssues": `{"issues":[` + body + `]}`,
 			})
-			tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+			tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 			if _, err := tr.Issue("1"); !errors.Is(err, ErrAnswer) {
 				t.Errorf("Issue err = %v, want ErrAnswer", err)
 			}
@@ -220,7 +220,7 @@ func TestTrackerRejectsBadIssues(t *testing.T) {
 
 func TestTrackerIssueRejectsOtherNumber(t *testing.T) {
 	call, _ := stubGuest(t, map[string]string{"tracker.issue": `{"number":"5","state":"open"}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 	if _, err := tr.Issue("4"); !errors.Is(err, ErrAnswer) {
 		t.Fatalf("err = %v, want ErrAnswer", err)
 	}
@@ -228,7 +228,7 @@ func TestTrackerIssueRejectsOtherNumber(t *testing.T) {
 
 func TestTrackerIssueClosed(t *testing.T) {
 	call, _ := stubGuest(t, map[string]string{"tracker.issue": `{"number":"4","title":"t","body":"b","state":"closed","labels":["x"]}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 	got, err := tr.Issue("4")
 	if err != nil {
 		t.Fatal(err)
@@ -240,7 +240,7 @@ func TestTrackerIssueClosed(t *testing.T) {
 
 func TestTrackerGuestErrorPassesThrough(t *testing.T) {
 	call, _ := stubGuest(t, nil)
-	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 	if _, err := tr.Issue("1"); err == nil {
 		t.Error("guest error swallowed")
 	}
@@ -281,7 +281,7 @@ func descendingIssuesReply(n int) string {
 
 func TestTrackerListIssuesDispatchableCapsAtPoolLimit(t *testing.T) {
 	call, _ := stubGuest(t, map[string]string{"tracker.listIssues": descendingIssuesReply(forge.DispatchablePoolLimit + 50)})
-	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 
 	var got []forge.Issue
 	var err error
@@ -312,7 +312,7 @@ func TestTrackerListIssuesOtherStatesKeepThePageLimit(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			call, calls := stubGuest(t, map[string]string{"tracker.listIssues": descendingIssuesReply(forge.ResultPageLimit + 50)})
-			tr := mustTracker(t, call, lc, testTarget, nil, true)
+			tr := mustTracker(t, call, lc, testTarget, nil)
 
 			got, err := c.list(tr)
 			if err != nil {
@@ -330,7 +330,7 @@ func TestTrackerListIssuesOtherStatesKeepThePageLimit(t *testing.T) {
 
 func TestTrackerListIssuesCapsAtPageLimit(t *testing.T) {
 	call, _ := stubGuest(t, map[string]string{"tracker.listIssues": descendingIssuesReply(forge.ResultPageLimit + 50)})
-	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 
 	got, err := tr.ListOpenIssues()
 	if err != nil {
@@ -346,7 +346,7 @@ func TestTrackerListIssuesCapsAtPageLimit(t *testing.T) {
 
 func TestTrackerReadsAnswerPaginationAndLabels(t *testing.T) {
 	call, _ := stubGuest(t, nil)
-	tr := mustTracker(t, call, Lifecycle{Labels: forge.DispatchLabels{Dispatchable: "other"}}, testTarget, nil, true)
+	tr := mustTracker(t, call, Lifecycle{Labels: forge.DispatchLabels{Dispatchable: "other"}}, testTarget, nil)
 
 	fp, ok := forge.As[forge.FullyPaginated](tr)
 	if !ok || fp.WalksAllPages() {
@@ -364,7 +364,7 @@ func TestTrackerCommentsCapabilityServesFromConnectorAndDropsMinimized(t *testin
 		"tracker.comments": `{"comments":[
 		{"author":"a","createdAt":"2026-01-01T00:00:00Z","body":"keep","association":"MEMBER"},
 		{"author":"b","createdAt":"2026-01-02T00:00:00Z","body":"hidden","minimized":true,"minimizedReason":"spam","association":"NONE"}]}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapComments}, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapComments})
 
 	cl, ok := forge.As[forge.CommentLister](tr)
 	if !ok {
@@ -398,12 +398,12 @@ func TestTrackerCommentsCapabilityServesFromConnectorAndDropsMinimized(t *testin
 func TestTrackerNativeDepsFollowsCapability(t *testing.T) {
 	call, _ := stubGuest(t, map[string]string{"tracker.nativeDeps": `{"ids":["3","5","3"]}`})
 
-	without := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	without := mustTracker(t, call, testLifecycle, testTarget, nil)
 	if _, ok := forge.As[forge.NativeDepsReader](without); ok {
 		t.Error("NativeDepsReader present without the capability")
 	}
 
-	with := mustTracker(t, call, testLifecycle, testTarget, []string{CapNativeDeps}, true)
+	with := mustTracker(t, call, testLifecycle, testTarget, []string{CapNativeDeps})
 	r, ok := forge.As[forge.NativeDepsReader](with)
 	if !ok {
 		t.Fatal("tracker with the capability lacks NativeDepsReader")
@@ -422,12 +422,12 @@ var blocksReplies = map[string]string{"tracker.blocks": `{"ids":["3","5","3"]}`}
 func TestTrackerBlocksFollowsCapability(t *testing.T) {
 	call, calls := stubGuest(t, blocksReplies)
 
-	without := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	without := mustTracker(t, call, testLifecycle, testTarget, nil)
 	if _, ok := forge.As[forge.BlockersLister](without); ok {
 		t.Error("BlockersLister present without the capability")
 	}
 
-	with := mustTracker(t, call, testLifecycle, testTarget, []string{CapBlocks}, true)
+	with := mustTracker(t, call, testLifecycle, testTarget, []string{CapBlocks})
 	r, ok := forge.As[forge.BlockersLister](with)
 	if !ok {
 		t.Fatal("tracker with the capability lacks BlockersLister")
@@ -448,7 +448,7 @@ func TestTrackerBlocksFollowsCapability(t *testing.T) {
 func TestBlocksRefusesIDsOutsideGrammar(t *testing.T) {
 	for _, bad := range []string{"abc", "0", "007", "ENG-3", ""} {
 		call, _ := stubGuest(t, map[string]string{"tracker.blocks": `{"ids":["3",` + strconv.Quote(bad) + `]}`})
-		tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapBlocks}, true)
+		tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapBlocks})
 		r, ok := forge.As[forge.BlockersLister](tr)
 		if !ok {
 			t.Fatal("tracker with the capability lacks BlockersLister")
@@ -458,7 +458,7 @@ func TestBlocksRefusesIDsOutsideGrammar(t *testing.T) {
 		}
 	}
 	call, _ := stubGuest(t, map[string]string{"tracker.blocks": `{"ids":["ENG-3","OPS-4"]}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapBlocks, CapProjectKeyIDs}, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapBlocks, CapProjectKeyIDs})
 	r, _ := forge.As[forge.BlockersLister](tr)
 	if deps, err := r.BlocksOf("ENG-1"); err != nil || len(deps) != 2 {
 		t.Errorf("projectKey: deps = %v, err = %v; want 2 ids", deps, err)
@@ -468,7 +468,7 @@ func TestBlocksRefusesIDsOutsideGrammar(t *testing.T) {
 func TestNativeDepsRefusesBadIDs(t *testing.T) {
 	for _, bad := range []string{"abc", "0", "-3", "1/../x", "007", "", "o/r#abc", "o/r#0", "../x#1", "o#1", "o/r#1#2", "o//r#1"} {
 		call, _ := stubGuest(t, map[string]string{"tracker.nativeDeps": `{"ids":["3",` + strconv.Quote(bad) + `]}`})
-		tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapNativeDeps}, true)
+		tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapNativeDeps})
 		r, ok := forge.As[forge.NativeDepsReader](tr)
 		if !ok {
 			t.Fatal("tracker with the capability lacks NativeDepsReader")
@@ -483,7 +483,7 @@ func TestNativeDepsRefusesBadIDs(t *testing.T) {
 // host warns and skips it rather than reading its number as a local issue.
 func TestNativeDepsSkipsForeignRefsWithWarning(t *testing.T) {
 	call, _ := stubGuest(t, map[string]string{"tracker.nativeDeps": `{"ids":["3","other/repo#4","a/b/c#5"]}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapNativeDeps}, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapNativeDeps})
 	r, ok := forge.As[forge.NativeDepsReader](tr)
 	if !ok {
 		t.Fatal("tracker with the capability lacks NativeDepsReader")
@@ -505,7 +505,7 @@ func TestNativeDepsSkipsForeignRefsWithWarning(t *testing.T) {
 // loses no blocker: the host reads it as its local id, deduplicated.
 func TestNativeDepsKeepsQualifiedRefsToTargetRepo(t *testing.T) {
 	call, _ := stubGuest(t, map[string]string{"tracker.nativeDeps": `{"ids":["3","O/R#3","o/r#4","other/repo#5"]}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapNativeDeps}, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapNativeDeps})
 	r, ok := forge.As[forge.NativeDepsReader](tr)
 	if !ok {
 		t.Fatal("tracker with the capability lacks NativeDepsReader")
@@ -518,7 +518,7 @@ func TestNativeDepsKeepsQualifiedRefsToTargetRepo(t *testing.T) {
 
 func TestProjectKeyIDsRoundTrip(t *testing.T) {
 	call, _ := stubGuest(t, map[string]string{"tracker.issue": `{"number":"ENG-12","title":"t","state":"open"}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapProjectKeyIDs}, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapProjectKeyIDs})
 	got, err := tr.Issue("ENG-12")
 	if err != nil {
 		t.Fatal(err)
@@ -535,7 +535,7 @@ func TestProjectKeyIDsRefuseOutsideGrammar(t *testing.T) {
 			"tracker.issue":      body,
 			"tracker.listIssues": `{"issues":[` + body + `]}`,
 		})
-		tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapProjectKeyIDs}, true)
+		tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapProjectKeyIDs})
 		if _, err := tr.Issue(bad); !errors.Is(err, ErrAnswer) {
 			t.Errorf("Issue(%q) err = %v, want ErrAnswer", bad, err)
 		}
@@ -548,7 +548,7 @@ func TestProjectKeyIDsRefuseOutsideGrammar(t *testing.T) {
 func TestDecimalConnectorRefusesProjectKey(t *testing.T) {
 	body := `{"number":"ENG-12","state":"open"}`
 	call, _ := stubGuest(t, map[string]string{"tracker.issue": body, "tracker.listIssues": `{"issues":[` + body + `]}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 	if _, err := tr.Issue("ENG-12"); !errors.Is(err, ErrAnswer) {
 		t.Errorf("Issue err = %v, want ErrAnswer", err)
 	}
@@ -560,7 +560,7 @@ func TestDecimalConnectorRefusesProjectKey(t *testing.T) {
 func TestProjectKeyNativeDepsFollowGrammar(t *testing.T) {
 	deps := func(caps []string, ids string) ([]string, error) {
 		call, _ := stubGuest(t, map[string]string{"tracker.nativeDeps": `{"ids":` + ids + `}`})
-		tr := mustTracker(t, call, testLifecycle, testTarget, append([]string{CapNativeDeps}, caps...), true)
+		tr := mustTracker(t, call, testLifecycle, testTarget, append([]string{CapNativeDeps}, caps...))
 		r, ok := forge.As[forge.NativeDepsReader](tr)
 		if !ok {
 			t.Fatal("no NativeDepsReader")
@@ -586,7 +586,7 @@ func TestProjectKeyListSortsByPrefixThenNumber(t *testing.T) {
 		{"number":"ENG-10","state":"open"},
 		{"number":"ENG-9","state":"open"},
 		{"number":"ABC-3","state":"open"}]}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapProjectKeyIDs}, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapProjectKeyIDs})
 	got, err := tr.ListOpenIssues()
 	if err != nil {
 		t.Fatal(err)
@@ -605,7 +605,7 @@ func TestTrackerRestoresDedupMarkerAsNativeDoes(t *testing.T) {
 	for name, body := range map[string]string{"with body": "prose", "empty body": ""} {
 		call, _ := stubGuest(t, map[string]string{"tracker.issue": `{"number":"4","state":"open","body":` +
 			strconv.Quote(body) + `,"dedupMarker":` + strconv.Quote(marker) + `}`})
-		tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+		tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 		got, err := tr.Issue("4")
 		if err != nil {
 			t.Fatal(err)
@@ -615,7 +615,7 @@ func TestTrackerRestoresDedupMarkerAsNativeDoes(t *testing.T) {
 		}
 	}
 	call, _ := stubGuest(t, map[string]string{"tracker.issue": `{"number":"4","state":"open","body":"prose"}`})
-	got, err := mustTracker(t, call, testLifecycle, testTarget, nil, true).Issue("4")
+	got, err := mustTracker(t, call, testLifecycle, testTarget, nil).Issue("4")
 	if err != nil || got.Body != "prose" {
 		t.Errorf("no marker: body = %q, err = %v; want body untouched", got.Body, err)
 	}
@@ -625,7 +625,7 @@ func TestTrackerClosedFields(t *testing.T) {
 	read := func(body string) forge.Issue {
 		t.Helper()
 		call, _ := stubGuest(t, map[string]string{"tracker.issue": body})
-		got, err := mustTracker(t, call, testLifecycle, testTarget, nil, true).Issue("4")
+		got, err := mustTracker(t, call, testLifecycle, testTarget, nil).Issue("4")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -649,7 +649,7 @@ func TestTrackerRestoresResearchMarkerOnlyWhenFlagged(t *testing.T) {
 	call, _ := stubGuest(t, map[string]string{"tracker.comments": `{"comments":[
 		{"author":"bot","createdAt":"2024-01-02T03:04:05Z","body":"verdict","researchMarker":true},
 		{"author":"human","createdAt":"2024-01-02T03:04:06Z","body":"verdict"}]}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapComments}, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapComments})
 	cl, ok := forge.As[forge.CommentLister](tr)
 	if !ok {
 		t.Fatal("no CommentLister")
@@ -660,47 +660,6 @@ func TestTrackerRestoresResearchMarkerOnlyWhenFlagged(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].Body != forge.ResearchMarker+"\nverdict" || got[1].Body != "verdict" {
 		t.Errorf("comments = %+v, want the marker only on the flagged one", got)
-	}
-}
-
-func TestLegacyConnectorNeverReceivesStatus(t *testing.T) {
-	call, calls := stubGuest(t, map[string]string{"tracker.listIssues": `{"issues":[]}`})
-	statuses := map[forge.DispatchState]string{forge.Dispatchable: "Ready"}
-
-	both := mustTracker(t, call, Lifecycle{Labels: testLabels, Statuses: statuses}, testTarget, nil, false)
-	if _, err := both.ListIssues(forge.Dispatchable); err != nil {
-		t.Fatal(err)
-	}
-	if p := (*calls)[0].Params; p["label"] != "ready-for-agent" || p["status"] != "" {
-		t.Errorf("label = %v, status = %v; want the label alone", p["label"], p["status"])
-	}
-
-	n := len(*calls)
-	only := mustTracker(t, call, Lifecycle{Statuses: statuses}, testTarget, nil, false)
-	if _, err := only.ListIssues(forge.Dispatchable); !errors.Is(err, connectorhost.ErrProtocolUnsupported) {
-		t.Errorf("status-only state err = %v, want ErrProtocolUnsupported", err)
-	}
-	if len(*calls) != n {
-		t.Errorf("a status-only state reached the guest")
-	}
-}
-
-func TestLegacyConnectorIgnoresV02Capabilities(t *testing.T) {
-	call, _ := stubGuest(t, map[string]string{"tracker.issue": `{"number":"ENG-1","state":"open"}`})
-	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapBlocks, CapProjectKeyIDs}, false)
-	if _, ok := forge.As[forge.BlockersLister](tr); ok {
-		t.Error("a 0.1 Connector's tracker.blocks must be ignored")
-	}
-	if _, err := tr.Issue("ENG-1"); err == nil {
-		t.Error("a 0.1 Connector's project-key ids must be refused")
-	}
-}
-
-func TestSpeaksV02(t *testing.T) {
-	for v, want := range map[string]bool{"0.1.0": false, "0.1.7": false, "0.2.0": true, "0.3.0": true, "1.0.0": false, "garbage": false} {
-		if got := speaksV02(v); got != want {
-			t.Errorf("speaksV02(%q) = %v, want %v", v, got, want)
-		}
 	}
 }
 
@@ -727,7 +686,7 @@ func TestUnadvertisedCoreMethodFailsAsProtocolUnsupported(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			call, calls := stubGuest(t, nil)
-			err := tc.call(mustTracker(t, call, testLifecycle, testTarget, tc.caps, true))
+			err := tc.call(mustTracker(t, call, testLifecycle, testTarget, tc.caps))
 			if !errors.Is(err, connectorhost.ErrProtocolUnsupported) {
 				t.Fatalf("err = %v, want ErrProtocolUnsupported", err)
 			}
@@ -745,7 +704,7 @@ func TestUnadvertisedCoreMethodFailsAsProtocolUnsupported(t *testing.T) {
 
 func TestUnadvertisedOptionalCapabilitiesAreAbsent(t *testing.T) {
 	call, _ := stubGuest(t, nil)
-	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapTransition}, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapTransition})
 	present := map[string]bool{
 		"CommentLister":        hasCap[forge.CommentLister](tr),
 		"NativeDepsReader":     hasCap[forge.NativeDepsReader](tr),
@@ -770,7 +729,7 @@ func hasCap[T any](tr forge.IssueTracker) bool {
 
 func TestTrackerNamesItsTargetRepoThroughTheLayers(t *testing.T) {
 	call, _ := stubGuest(t, nil)
-	tr := mustTracker(t, call, testLifecycle, testTarget, nil, true)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
 
 	rn, ok := forge.As[forge.TargetRepoNamer](tr)
 	if !ok || rn.TargetRepo() != testTarget.Repo {

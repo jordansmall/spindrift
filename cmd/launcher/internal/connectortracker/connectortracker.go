@@ -325,8 +325,6 @@ type reads struct {
 	lifecycle Lifecycle
 	target    Target
 	ids       idGrammar
-	// v02 is false for a 0.1 Connector, which has no status selector.
-	v02 bool
 	// routes records CapRoute from the handshake.
 	routes bool
 	// route is lifecycle.Route in wire form; omitempty keeps an unrouted
@@ -812,9 +810,6 @@ var (
 // absent from forge.As. Calls run under context.Background() because
 // IssueTracker methods carry no context.
 //
-// A 0.1 Connector predates the status selector, tracker.blocks and project-key
-// ids, so core ignores those capabilities for it and never sends a status.
-//
 // clock paces the retry backoff; the zero value sleeps for real.
 func New(c *connectorhost.Connector, lifecycle Lifecycle, target Target, clock retry.Clock) (forge.IssueTracker, error) {
 	return NewCalling(c, c.Call, lifecycle, target, clock)
@@ -827,14 +822,7 @@ func NewCalling(c *connectorhost.Connector, call connectorcall.Call, lifecycle L
 	if !slices.Contains(c.Capabilities, "tracker") {
 		return nil, fmt.Errorf("%w: capabilities %v lack \"tracker\"", ErrNotTracker, c.Capabilities)
 	}
-	return newTracker(connectorcall.Classify(call, clock, c.Capabilities), lifecycle, target, c.Capabilities, speaksV02(c.ProtocolVersion))
-}
-
-// speaksV02 reports whether a protocol version is 0.2 or later; one the
-// handshake would refuse reports false.
-func speaksV02(version string) bool {
-	minor, ok := connectorhost.ProtocolMinor(version)
-	return ok && minor >= 2
+	return newTracker(connectorcall.Classify(call, clock, c.Capabilities), lifecycle, target, c.Capabilities)
 }
 
 func wireRoute(r forge.Route) []Selector {
@@ -845,12 +833,7 @@ func wireRoute(r forge.Route) []Selector {
 	return out
 }
 
-func newTracker(call guestCall, lifecycle Lifecycle, target Target, caps []string, v02 bool) (forge.IssueTracker, error) {
-	if !v02 {
-		caps = slices.DeleteFunc(slices.Clone(caps), func(c string) bool {
-			return c == CapBlocks || c == CapProjectKeyIDs || c == CapRoute
-		})
-	}
+func newTracker(call guestCall, lifecycle Lifecycle, target Target, caps []string) (forge.IssueTracker, error) {
 	ids := decimalIDs
 	if slices.Contains(caps, CapProjectKeyIDs) {
 		ids = projectKeyIDs
@@ -859,7 +842,7 @@ func newTracker(call guestCall, lifecycle Lifecycle, target Target, caps []strin
 	if err != nil {
 		return nil, err
 	}
-	r := &reads{lifecycle: lifecycle, target: target, ids: ids, v02: v02, routes: slices.Contains(caps, CapRoute), route: wireRoute(lifecycle.Route), issueHost: issueHost, issuePrefix: issuePrefix}
+	r := &reads{lifecycle: lifecycle, target: target, ids: ids, routes: slices.Contains(caps, CapRoute), route: wireRoute(lifecycle.Route), issueHost: issueHost, issuePrefix: issuePrefix}
 	r.call = connectorcall.Checked(call, trackerChecks(r))
 	var it forge.IssueTracker = r
 	if slices.Contains(caps, CapComments) {
@@ -919,13 +902,6 @@ func newTracker(call guestCall, lifecycle Lifecycle, target Target, caps []strin
 
 func (t *reads) ListIssues(state forge.DispatchState) ([]forge.Issue, error) {
 	label, status := t.lifecycle.Labels.Label(state), t.lifecycle.Statuses[state]
-	if !t.v02 && status != "" {
-		if label == "" {
-			// A 0.1 guest would ignore the status and list every open issue.
-			return nil, fmt.Errorf("%w: a 0.1 connector cannot list by status %q", connectorhost.ErrProtocolUnsupported, status)
-		}
-		status = ""
-	}
 	if label == "" && status == "" {
 		// Both empty means every open issue to the Connector; a state with no
 		// selector matches nothing.
