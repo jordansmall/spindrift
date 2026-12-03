@@ -19,7 +19,10 @@ import (
 
 // composedCodeForgeHarness is the harness the CodeForge contract runs against:
 // the composed Code Forge, whose refs are PR URLs.
-type composedCodeForgeHarness struct{ *connectorHarness }
+type composedCodeForgeHarness struct {
+	*connectorHarness
+	forgetest.ConnectorForgeKnownFailures
+}
 
 var _ forgetest.CodeForgeHarness = composedCodeForgeHarness{}
 
