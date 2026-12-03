@@ -50,3 +50,24 @@ func (r *boxRun) exportDriverBashTimeout(set func(k, v string) error) error {
 	}
 	return nil
 }
+
+// applyDriverEnvMerges folds each env var the Driver's registry entry names
+// into its baked JSON config, so a Consumer's knob adds to the config without
+// replacing the Driver's static pins. An unset knob touches nothing; a
+// malformed one fails the run before the Driver starts on a broken config.
+func (r *boxRun) applyDriverEnvMerges(driverName string) error {
+	for _, m := range r.in.Assembly.Drivers.EnvMergesFor(driverName) {
+		content := r.d.Getenv(m.Env)
+		if strings.TrimSpace(content) == "" {
+			continue
+		}
+		merged, err := m.Apply(r.d.Getenv(m.Into), content)
+		if err != nil {
+			return phaseErr("env-merge", err)
+		}
+		if err := r.d.Setenv(m.Into, merged); err != nil {
+			return phaseErr("env-merge", err)
+		}
+	}
+	return nil
+}

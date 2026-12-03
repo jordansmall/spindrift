@@ -223,6 +223,13 @@ func run(in inputs, env promptassembly.Env, d deps) (int, error) {
 		return 0, err
 	}
 
+	// The conflict pass starts the Driver too, so the merged config must be in
+	// the environment before it, not only before the main run.
+	// Passthrough.Driver is every pass's Driver: write.go copies it to h.Driver.
+	if err := r.applyDriverEnvMerges(r.in.Assembly.Passthrough.Driver); err != nil {
+		return 0, err
+	}
+
 	cr, err := r.conflictResolve()
 	if err != nil {
 		return 0, err

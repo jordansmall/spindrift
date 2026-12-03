@@ -267,6 +267,7 @@ func (f *fixture) useDriver(name string) {
 	}
 	f.write(f.handoffFile, strings.Replace(string(raw), claudeLiteral, `"Driver":`+strconv.Quote(name), 1))
 	f.driverName = name
+	f.in.Assembly.Passthrough.Driver = name // the handoff's Driver is always this one
 }
 
 // sessionID is the id the fixture's Driver pins at "initial"; opencode pins

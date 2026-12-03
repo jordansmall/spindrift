@@ -527,3 +527,27 @@ func TestConflictResolve_PublishGoesThroughBranchRecovery(t *testing.T) {
 		t.Fatalf("events = %v, want %v", got, want)
 	}
 }
+
+func TestConflictResolve_PassSeesDriverEnvMerges(t *testing.T) {
+	f := newCRFixture(t)
+	f.in.Assembly.Passthrough.Driver = "opencode"
+	f.knobs["OPENCODE_CONFIG_CONTENT"] = bakedOpencodeConfig
+	f.knobs["OPENCODE_PROVIDERS_CONTENT"] = wadsworthProviders
+	var inPass string
+	f.passFn = func() {
+		inPass = f.knobs["OPENCODE_CONFIG_CONTENT"]
+		f.completeRebase()
+	}
+	if rc := f.run(); rc != 0 {
+		t.Fatalf("rc = %d", rc)
+	}
+	var got struct {
+		Provider json.RawMessage `json:"provider"`
+	}
+	if err := json.Unmarshal([]byte(inPass), &got); err != nil {
+		t.Fatalf("pass config not JSON: %v (%q)", err, inPass)
+	}
+	if string(got.Provider) != wadsworthProviders {
+		t.Errorf("conflict pass provider = %s, want %s", got.Provider, wadsworthProviders)
+	}
+}
