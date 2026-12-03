@@ -75,3 +75,21 @@ Adding checks to a file, or testdata to the tree, sometimes needs a one-line
 budget change that a reviewer will ask about. A removed setting stops failing
 with a named replacement six minor releases on; MIGRATING.md remains the
 written path for a Consumer upgrading across more than that.
+
+## Amendment (issue #7895): a fake's knobs and plumbing keep their own tests
+
+The prune rule against a test of a fake (Decision 3's CONTRIBUTING.md rules)
+has an exception. A fake's own scripting knobs and plumbing, the parts with no
+real counterpart a contract could state, may keep their own tests. The Daemon
+test double (`cmd/launcher/internal/daemon/double_test.go`: a scripted runner
+plus a test clock) is the motivating case. Its 24 tests pin knobs the real host
+runner lacks, the pool and loop tests rely on those knobs, and no Runner
+contract exists that could hold them.
+
+The forge fake's kept groups are further examples: the interface-view
+implements and hides checks, the Connector-crossing plumbing, scripted-error
+identity, and landing-containment scripting.
+
+The exception covers knobs and plumbing only. Anything the real adapter also
+does is the fake's behaviour, and it belongs in the contract suite, never in a
+test of the fake.
