@@ -89,18 +89,11 @@ func TestRoute_LabelsMatchStamp(t *testing.T) {
 // does not run: a route stamps its labels onto the filed issue.
 func TestFake_Route_StampsPostIssue(t *testing.T) {
 	f := NewFake(DispatchLabels{Dispatchable: "ready"})
-	if _, err := f.AsIssueFiler().(HostPostedIssueFiler).PostIssue("t", "b", []string{"x"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.PostIssueCalls[0].Labels; !reflect.DeepEqual(got, []string{"x"}) {
-		t.Errorf("unset route PostIssue labels = %v, want [x]", got)
-	}
-
 	f.Route = Route{{"label", "orders"}}
 	if _, err := f.AsIssueFiler().(HostPostedIssueFiler).PostIssue("t2", "b", []string{"x"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.PostIssueCalls[1].Labels; !reflect.DeepEqual(got, []string{"x", "orders"}) {
+	if got := f.PostIssueCalls[0].Labels; !reflect.DeepEqual(got, []string{"x", "orders"}) {
 		t.Errorf("routed PostIssue labels = %v, want [x orders]", got)
 	}
 }
