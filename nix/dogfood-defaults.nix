@@ -86,12 +86,12 @@ in
   # `""` worker only states intent (an inherited bare default would be dropped
   # anyway); a namespaced worker model would provision it.
   opencode = {
-    model = "github-copilot/claude-opus-4.5";
+    model = "github-copilot/claude-opus-5.5";
     roster = rosterLib.defaultRoster {
       models = {
-        scout = "github-copilot/claude-haiku-4.5";
-        filer = "github-copilot/claude-haiku-4.5";
-        reviewer = "github-copilot/claude-opus-4.5";
+        scout = "github-copilot/claude-haiku-5.5";
+        filer = "github-copilot/claude-haiku-5.5";
+        reviewer = "github-copilot/claude-opus-5.5";
         worker = "";
       };
     };
