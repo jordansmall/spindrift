@@ -374,6 +374,12 @@ func TestRollupQueryAsksForCheckRunStatus(t *testing.T) {
 	}
 }
 
+func TestRollupQueryAsksForCheckRunStepCount(t *testing.T) {
+	if !strings.Contains(rollupQuery, "steps(first:1){totalCount}") {
+		t.Fatal("rollup query does not select the CheckRun step count")
+	}
+}
+
 func TestRawPRCrossRepo(t *testing.T) {
 	for name, tc := range map[string]struct {
 		body string
@@ -482,16 +488,11 @@ func TestRerunFailedCICountsAPartialSuccess(t *testing.T) {
 	}
 }
 
-func TestChecksFlagsCancelledCheckRunWithNoSteps(t *testing.T) {
+func assertNeverStarted(t *testing.T, nodes string, want map[string]bool) {
+	t.Helper()
 	stub(t, map[string]connector.Response{
 		graphqlURL: ok(`{"data":{"repository":{"pullRequest":{"commits":{"nodes":[{"commit":{"statusCheckRollup":{
-			"state":"FAILURE","contexts":{"nodes":[
-				{"__typename":"CheckRun","name":"queued","conclusion":"CANCELLED","steps":{"totalCount":0},"detailsUrl":"https://github.com/o/r/actions/runs/1/job/10"},
-				{"__typename":"CheckRun","name":"thirdparty","conclusion":"CANCELLED","steps":{"totalCount":0},"detailsUrl":"https://ci.example.com/builds/3"},
-				{"__typename":"CheckRun","name":"midrun","conclusion":"CANCELLED","steps":{"totalCount":3}},
-				{"__typename":"CheckRun","name":"failed","conclusion":"FAILURE","steps":{"totalCount":0}},
-				{"__typename":"CheckRun","name":"nosteps","conclusion":"CANCELLED"},
-				{"__typename":"StatusContext","context":"ci","state":"ERROR","description":null}]}}}}]}}}}}`),
+			"state":"FAILURE","contexts":{"nodes":[` + nodes + `]}}}}]}}}}}`),
 	})
 	ro, err := checks(ftgt, "7")
 	if err != nil {
@@ -501,8 +502,30 @@ func TestChecksFlagsCancelledCheckRunWithNoSteps(t *testing.T) {
 	for _, c := range ro.Checks {
 		got[c.Name] = c.NeverStarted
 	}
-	want := map[string]bool{"queued": true, "midrun": false, "failed": false, "nosteps": false, "thirdparty": false, "ci": false}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("neverStarted = %v, want %v", got, want)
 	}
+}
+
+func TestChecksFlagsCancelledCheckRunWithNoSteps(t *testing.T) {
+	assertNeverStarted(t, `
+		{"__typename":"CheckRun","name":"queued","conclusion":"CANCELLED","steps":{"totalCount":0},"detailsUrl":"https://github.com/o/r/actions/runs/1/job/10"},
+		{"__typename":"CheckRun","name":"thirdparty","conclusion":"CANCELLED","steps":{"totalCount":0},"detailsUrl":"https://ci.example.com/builds/3"},
+		{"__typename":"CheckRun","name":"midrun","conclusion":"CANCELLED","steps":{"totalCount":3},"detailsUrl":"https://github.com/o/r/actions/runs/1/job/14"},
+		{"__typename":"CheckRun","name":"failed","conclusion":"FAILURE","steps":{"totalCount":0},"detailsUrl":"https://github.com/o/r/actions/runs/1/job/11"},
+		{"__typename":"CheckRun","name":"timedout","conclusion":"TIMED_OUT","steps":{"totalCount":0},"detailsUrl":"https://github.com/o/r/actions/runs/1/job/12"},
+		{"__typename":"CheckRun","name":"startup","conclusion":"STARTUP_FAILURE","steps":{"totalCount":0},"detailsUrl":"https://github.com/o/r/actions/runs/1/job/13"},
+		{"__typename":"CheckRun","name":"nosteps","conclusion":"CANCELLED","detailsUrl":"https://github.com/o/r/actions/runs/1/job/15"},
+		{"__typename":"StatusContext","context":"ci","state":"ERROR","description":null}`,
+		map[string]bool{"queued": true, "midrun": false, "failed": false, "timedout": false, "startup": false, "nosteps": false, "thirdparty": false, "ci": false})
+}
+
+// Shaped like PR #7925's first head: the darwin job was cancelled before any
+// step ran, while ci-ok ran steps and failed.
+func TestChecksFlagsOnlyZeroStepCancelledAmongSkippedAndFailed(t *testing.T) {
+	assertNeverStarted(t, `
+		{"__typename":"CheckRun","name":"nix (aarch64-darwin)","status":"COMPLETED","conclusion":"CANCELLED","steps":{"totalCount":0},"detailsUrl":"https://github.com/o/r/actions/runs/1/job/11"},
+		{"__typename":"CheckRun","name":"ci-ok","status":"COMPLETED","conclusion":"FAILURE","steps":{"totalCount":3},"detailsUrl":"https://github.com/o/r/actions/runs/1/job/12"},
+		{"__typename":"CheckRun","name":"connector","status":"COMPLETED","conclusion":"SKIPPED","steps":{"totalCount":0},"detailsUrl":"https://github.com/o/r/actions/runs/1/job/13"}`,
+		map[string]bool{"nix (aarch64-darwin)": true, "ci-ok": false, "connector": false})
 }
