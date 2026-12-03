@@ -35,6 +35,10 @@ type IssueTrackerFake struct {
 	// of consulting NativeDeps, scripting the native-API failure DepsOf falls
 	// back to body parsing for (issue #1544).
 	NativeDepsErr map[string]error
+	// Foreign and ForeignErr, keyed "owner/repo#N", script ForeignIssue: the
+	// state of a cross-repo blocker, or the error reading it.
+	Foreign    map[string]Issue
+	ForeignErr map[string]error
 
 	// IssueErrByNum, keyed by issue number, is returned by Issue for that
 	// number alone, scripting a failed raw issue read. Per-number, because one
@@ -639,4 +643,26 @@ func (tf *IssueTrackerFake) MatchesRoute(num string) (bool, error) {
 		return false, fmt.Errorf("issue %s not found", num)
 	}
 	return tf.Route.MatchesLabels(labels), nil
+}
+
+var _ ForeignIssueReader = (*IssueTrackerFake)(nil)
+
+// ForeignIssue returns the issue Foreign holds under "owner/repo#N", or
+// ForeignErr's error for that key. A key in neither is not found.
+func (tf *IssueTrackerFake) ForeignIssue(repo, num string) (Issue, error) {
+	var out Issue
+	err := tf.read(pathForeignIssue, &out, func() (any, error) {
+		tf.mu.Lock()
+		defer tf.mu.Unlock()
+		key := QualifiedRef(repo, num)
+		if err, ok := tf.ForeignErr[key]; ok {
+			return nil, err
+		}
+		iss, ok := tf.Foreign[key]
+		if !ok {
+			return nil, fmt.Errorf("issue %s not found", key)
+		}
+		return iss, nil
+	})
+	return out, err
 }

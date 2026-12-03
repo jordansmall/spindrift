@@ -51,9 +51,11 @@ type Capabilities struct {
 	StatusMappingChecker  StatusMappingChecker
 	StatusCategoryReader  StatusCategoryReader
 	// DepsOf and TouchesOf look these up on the bare IssueTracker instead.
-	NativeDepsReader NativeDepsReader
-	BodyGrammarer    BodyGrammarer
-	TargetRepoNamer  TargetRepoNamer
+	NativeDepsReader   NativeDepsReader
+	BodyGrammarer      BodyGrammarer
+	TargetRepoNamer    TargetRepoNamer
+	TrackerHostNamer   TrackerHostNamer
+	ForeignIssueReader ForeignIssueReader
 
 	// CODE_FORGE and ISSUE_TRACKER select independently, so each knob keeps
 	// its own descriptor row.
@@ -116,6 +118,8 @@ func ResolveCapabilities(cf CodeForge, it IssueTracker, forgeDesc, trackerDesc b
 	c.NativeDepsReader, _ = As[NativeDepsReader](it)
 	c.BodyGrammarer, _ = As[BodyGrammarer](it)
 	c.TargetRepoNamer, _ = As[TargetRepoNamer](it)
+	c.TrackerHostNamer, _ = As[TrackerHostNamer](it)
+	c.ForeignIssueReader, _ = As[ForeignIssueReader](it)
 
 	c.ForgeDescriptor = forgeDesc
 	c.TrackerDescriptor = trackerDesc

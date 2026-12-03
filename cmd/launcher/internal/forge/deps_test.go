@@ -284,17 +284,82 @@ type repoStub struct {
 
 func (s repoStub) TargetRepo() string { return s.repo }
 
-func TestDepsOfSkipsForeignBodyRefsAndWarns(t *testing.T) {
-	body := "## Blocked by\n\n* codymikol/multiverse#100\n* o/r#7\n* #8\n"
-	var deps []Dependency
-	var depsErr error
-	out := captureStderr(t, func() { deps, depsErr = DepsOf(repoStub{&depsStub{body: body}, "o/r"}, "9") })
-	if depsErr != nil || !reflect.DeepEqual(ids(deps), []string{"7", "8"}) {
-		t.Fatalf("deps = %v, err = %v; want [7 8], nil", ids(deps), depsErr)
+func TestDepsOfReturnsForeignBodyRefsQualified(t *testing.T) {
+	body := "## Blocked by\n\n* codymikol/multiverse#100\n* o/r#7\n* #8\n* codymikol/multiverse#100\n"
+	out := captureStderr(t, func() {
+		deps, err := DepsOf(repoStub{&depsStub{body: body}, "o/r"}, "9")
+		want := []Dependency{
+			{ID: "7", Source: DepSourceBody},
+			{ID: "8", Source: DepSourceBody},
+			{ID: "codymikol/multiverse#100", Source: DepSourceBody},
+		}
+		if err != nil || !reflect.DeepEqual(deps, want) {
+			t.Fatalf("deps = %v, err = %v; want %v, nil", deps, err, want)
+		}
+	})
+	if out != "" {
+		t.Errorf("stderr = %q, want none: a foreign ref is a blocker, not a skipped ref", out)
 	}
-	want := "WARNING: issue 9: skipping cross-repo issue ref codymikol/multiverse#100; only the Target repo's issues are tracked\n"
-	if out != want {
-		t.Errorf("stderr = %q, want %q", out, want)
+}
+
+type hostStub struct {
+	repoStub
+	host string
+}
+
+func (s hostStub) TrackerHost() string { return s.host }
+
+func TestDepsOfPassesTheTrackerHostToTheParser(t *testing.T) {
+	body := "## Blocked by\n\n* https://github.com/o/r/issues/7\n* https://gitlab.com/o/r/issues/8\n"
+	cases := []struct {
+		name string
+		it   IssueTracker
+		want []Dependency
+	}{
+		{"host named", hostStub{repoStub{&depsStub{body: body}, "o/r"}, "github.com"}, []Dependency{
+			{ID: "7", Source: DepSourceBody},
+			{ID: "https://gitlab.com/o/r#8", Source: DepSourceBody},
+		}},
+		{"no host named holds every URL", repoStub{&depsStub{body: body}, "o/r"}, []Dependency{
+			{ID: "https://github.com/o/r#7", Source: DepSourceBody},
+			{ID: "https://gitlab.com/o/r#8", Source: DepSourceBody},
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			deps, err := DepsOf(c.it, "9")
+			if err != nil || !reflect.DeepEqual(deps, c.want) {
+				t.Fatalf("deps = %v, err = %v; want %v, nil", deps, err, c.want)
+			}
+		})
+	}
+}
+
+func TestForeignRef(t *testing.T) {
+	cases := []struct {
+		id              string
+		host, repo, num string
+		ok              bool
+	}{
+		{"o/r#7", "", "o/r", "7", true},
+		{"grp/sub/proj#12", "", "grp/sub/proj", "12", true},
+		{"https://gitlab.com/acme/lib#3", "gitlab.com", "acme/lib", "3", true},
+		{"https://ghe.corp:8443/acme/lib#3", "ghe.corp:8443", "acme/lib", "3", true},
+		{"https://u@ghe.corp/grp/sub/lib#3", "u@ghe.corp", "grp/sub/lib", "3", true},
+		{"7", "", "", "", false},
+		{"#7", "", "", "", false},
+		{"o/r", "", "", "", false},
+		{"o/r#", "", "", "", false},
+		{"o/r#x", "", "", "", false},
+		{"https://gitlab.com#3", "", "", "", false},
+		{"PROJ-12", "", "", "", false},
+		{"", "", "", "", false},
+	}
+	for _, c := range cases {
+		host, repo, num, ok := ForeignRef(c.id)
+		if host != c.host || repo != c.repo || num != c.num || ok != c.ok {
+			t.Errorf("ForeignRef(%q) = %q, %q, %q, %v; want %q, %q, %q, %v", c.id, host, repo, num, ok, c.host, c.repo, c.num, c.ok)
+		}
 	}
 }
 
