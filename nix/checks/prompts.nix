@@ -328,6 +328,14 @@ let
       }
     }
   '';
+
+  # A deprecated row's replacement is a live lib/fragments.nix var.
+  fixtureDeprecatedA = {
+    severity = "deprecated";
+    issue = 9001;
+    deprecatedIn = "0.0.0";
+    replacement = "ISSUE_READ_STEP";
+  };
 in
 {
   # The configured `prompt` is rendered to a store-path directory baked into
@@ -1047,10 +1055,12 @@ in
     pkgs.runCommand "build-time-reject-orchestrator-verdict-missing" { } "touch $out";
 
   # Removed fragment variables (issue #4401): a prompt override still writing
-  # one would ship the literal token, so mkHarness.nix rejects it. Each fixture
-  # is the default template plus the token, so no other build-time check can be
-  # the reason for the failure; the control appends legitimate pass-through
-  # text (${HOME}, ${FORGEJO_TOKEN}) and must still evaluate.
+  # one would ship the literal token, so mkHarness.nix rejects it. The table is
+  # a fixture injected through mkHarness's `removedFragmentVars` seam, so the
+  # check holds however the live table is pruned. Each fixture is the default
+  # template plus the token, so no other build-time check can be the reason for
+  # the failure. The control appends legitimate pass-through text (${HOME},
+  # ${FORGEJO_TOKEN}) and must still evaluate.
   build-time-reject-removed-fragment-var =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1059,6 +1069,12 @@ in
       defaultReviewPrompt = builtins.readFile ../../templates/default/prompts/review-prompt.md;
       defaultFilerPrompt = builtins.readFile ../../templates/default/prompts/filer-prompt.md;
       defaultResearchPrompt = builtins.readFile ../../templates/default/prompts/research-prompt.md;
+      fixtureVar = "FIXTURE_REMOVED_STEP";
+      token = "\${${fixtureVar}}";
+      removedFragmentVars.${fixtureVar} = {
+        issue = 9001;
+        removedIn = "0.0.0";
+      };
       # A copy of a shipped prompt directory with one file's text extended.
       dirWithAppended =
         src: file: text:
@@ -1068,71 +1084,78 @@ in
           chmod -R u+w $out
           printf '\n%s\n' "$text" >> $out/${file}
         '';
-      evaluates =
+      harness =
         args:
-        (builtins.tryEval (
-          (import ../../lib/mkHarness.nix (
-            {
-              inherit nixpkgs system;
-              packages = p: [ p.hello ];
-            }
-            // args
-          )).spindrift
-        )).success;
+        import ../../lib/mkHarness.nix (
+          {
+            inherit nixpkgs system removedFragmentVars;
+            packages = p: [ p.hello ];
+          }
+          // args
+        );
+      evaluates = args: (builtins.tryEval (harness args).spindrift).success;
     in
     assert assertMsg (evaluates {
       prompt = defaultPrompt + "\n\${HOME} \${FORGEJO_TOKEN}\n";
       fixPrompt = defaultFixPrompt + "\n\${HOME} \${FORGEJO_TOKEN}\n";
     }) "control: default prompts plus pass-through \${HOME}/\${FORGEJO_TOKEN} must evaluate";
     assert assertMsg (
-      !evaluates { prompt = defaultPrompt + "\n\${REVIEW_LOOP_INLINE_STEP}\n"; }
-    ) "mkHarness.nix must throw when prompt references the removed \${REVIEW_LOOP_INLINE_STEP}";
-    assert assertMsg (
-      !evaluates { prompt = defaultPrompt + "\n\${\${TDD_STEP}}\n"; }
-    ) "mkHarness.nix must throw when a removed var sits inside another brace pair, \${\${TDD_STEP}}";
-    assert assertMsg (
-      !evaluates { fixPrompt = defaultFixPrompt + "\n\${TDD_STEP}\n"; }
-    ) "mkHarness.nix must throw when fixPrompt references the removed \${TDD_STEP}";
-    assert assertMsg (
-      !evaluates { reviewPrompt = defaultReviewPrompt + "\n\${TDD_STEP}\n"; }
-    ) "mkHarness.nix must throw when reviewPrompt references the removed \${TDD_STEP}";
-    assert assertMsg (
-      !evaluates { filerPrompt = defaultFilerPrompt + "\n\${COMMIT_STEP}\n"; }
-    ) "mkHarness.nix must throw when filerPrompt references the removed \${COMMIT_STEP}";
-    assert assertMsg (
-      !evaluates { researchPrompt = defaultResearchPrompt + "\n\${CODE_REVIEW_STEP}\n"; }
-    ) "mkHarness.nix must throw when researchPrompt references the removed \${CODE_REVIEW_STEP}";
+      !evaluates {
+        prompt = defaultPrompt + "\n${token}\n";
+      }
+    ) "mkHarness.nix must throw when prompt references a removed var";
     assert assertMsg (
       !evaluates {
-        fragmentsDir =
-          dirWithAppended ../../templates/default/prompts/fragments "auto-format.md"
-            "\${COMMIT_STEP}";
+        prompt = defaultPrompt + "\n\${${token}}\n";
       }
-    ) "mkHarness.nix must throw when a fragment file references the removed \${COMMIT_STEP}";
+    ) "mkHarness.nix must throw when a removed var sits inside another brace pair";
+    assert assertMsg (
+      !evaluates {
+        fixPrompt = defaultFixPrompt + "\n${token}\n";
+      }
+    ) "mkHarness.nix must throw when fixPrompt references a removed var";
+    assert assertMsg (
+      !evaluates {
+        reviewPrompt = defaultReviewPrompt + "\n${token}\n";
+      }
+    ) "mkHarness.nix must throw when reviewPrompt references a removed var";
+    assert assertMsg (
+      !evaluates {
+        filerPrompt = defaultFilerPrompt + "\n${token}\n";
+      }
+    ) "mkHarness.nix must throw when filerPrompt references a removed var";
+    assert assertMsg (
+      !evaluates {
+        researchPrompt = defaultResearchPrompt + "\n${token}\n";
+      }
+    ) "mkHarness.nix must throw when researchPrompt references a removed var";
+    assert assertMsg (
+      !evaluates {
+        fragmentsDir = dirWithAppended ../../templates/default/prompts/fragments "auto-format.md" token;
+      }
+    ) "mkHarness.nix must throw when a fragment file references a removed var";
     assert assertMsg
       (
         !evaluates {
           fragmentsDir =
             dirWithAppended ../../templates/default/prompts/fragments "github/fix-ci-read.md"
-              "\${COMMIT_STEP}";
+              token;
         }
       )
-      "mkHarness.nix must throw when a per-backend fragment file (github/fix-ci-read.md) of an overridden fragmentsDir references the removed \${COMMIT_STEP}";
+      "mkHarness.nix must throw when a per-backend fragment file of an overridden fragmentsDir references a removed var";
     # Only a row no Consumer *Prompt parameter binds is read from kindPromptsDir.
-    assert assertMsg
-      (
-        !evaluates {
-          dispatchKinds = (import ../../lib/dispatch-kinds) ++ [
-            {
-              name = "stub";
-              contract = "ContractInline";
-              prompts.base = "stub-prompt.md";
-            }
-          ];
-          kindPromptsDir = dirWithAppended ../fixtures/kind-prompts "stub-prompt.md" "\${TDD_STEP}";
-        }
-      )
-      "mkHarness.nix must throw when a kindPromptsDir-resolved row prompt references the removed \${TDD_STEP}";
+    assert assertMsg (
+      !evaluates {
+        dispatchKinds = (import ../../lib/dispatch-kinds) ++ [
+          {
+            name = "stub";
+            contract = "ContractInline";
+            prompts.base = "stub-prompt.md";
+          }
+        ];
+        kindPromptsDir = dirWithAppended ../fixtures/kind-prompts "stub-prompt.md" token;
+      }
+    ) "mkHarness.nix must throw when a kindPromptsDir-resolved row prompt references a removed var";
     assert assertMsg (evaluates {
       fragmentsDir = pkgs.runCommand "fragments-without-read-only-variant" { } ''
         mkdir -p $out
@@ -1143,50 +1166,60 @@ in
     }) "a fragmentsDir missing a row's fragment file must still evaluate (it renders empty)";
     assert assertMsg (
       !evaluates {
-        choresDir = dirWithAppended ../../templates/default/prompts/chores "bugs.md" "\${CODE_REVIEW_STEP}";
+        choresDir = dirWithAppended ../../templates/default/prompts/chores "bugs.md" token;
       }
-    ) "mkHarness.nix must throw when a chore file references the removed \${CODE_REVIEW_STEP}";
+    ) "mkHarness.nix must throw when a chore file references a removed var";
     pkgs.runCommand "build-time-reject-removed-fragment-var" { } "touch $out";
 
   # The deprecated counterpart (issue #5646): a prompt override still naming a
-  # per-backend issue-read var must keep evaluating and warn, naming the
-  # replacement. The warning is read back from internals, so no stderr capture.
+  # deprecated var must keep evaluating and warn, naming the replacement. The
+  # table is a fixture injected through mkHarness's `removedFragmentVars` seam.
+  # The warning is read back from internals, so no stderr capture.
   build-time-warn-deprecated-fragment-var =
     let
       inherit (pkgs.lib) assertMsg hasInfix;
       defaultPrompt = builtins.readFile ../../templates/default/prompts/issue-prompt.md;
+      removedFragmentVars = {
+        FIXTURE_DEPRECATED_A_STEP = fixtureDeprecatedA;
+        FIXTURE_DEPRECATED_B_STEP = {
+          severity = "deprecated";
+          issue = 9002;
+          deprecatedIn = "0.0.0";
+          replacement = "ISSUE_READ_STEP";
+        };
+      };
       harness =
         args:
         import ../../lib/mkHarness.nix (
           {
-            inherit nixpkgs system;
+            inherit nixpkgs system removedFragmentVars;
             packages = p: [ p.hello ];
           }
           // args
         );
       withDeprecated = harness {
-        prompt = defaultPrompt + "\n\${ISSUE_READ_GITHUB_STEP}\n";
+        prompt = defaultPrompt + "\n\${FIXTURE_DEPRECATED_A_STEP}\n";
       };
       warnings = withDeprecated.internals.deprecatedFragmentVarWarnings;
       warning = builtins.head warnings;
     in
     assert assertMsg (builtins.tryEval withDeprecated.spindrift).success
-      "an override prompt using the deprecated \${ISSUE_READ_GITHUB_STEP} must still evaluate";
+      "an override prompt using a deprecated var must still evaluate";
     assert assertMsg (builtins.length warnings == 1) "exactly one deprecation warning is expected";
     assert assertMsg (
-      hasInfix "\${ISSUE_READ_GITHUB_STEP} in prompt arg prompt" warning
+      hasInfix "\${FIXTURE_DEPRECATED_A_STEP} in prompt arg prompt" warning
       && hasInfix "use \${ISSUE_READ_STEP}" warning
     ) "the warning must name the old var and the replacement \${ISSUE_READ_STEP}: ${warning}";
     assert assertMsg (
       (harness {
         prompt =
           defaultPrompt
-          + "\n\${ISSUE_READ_LOCAL_STEP} \${ISSUE_READ_GITHUB_STEP} \${ISSUE_READ_LOCAL_STEP}\n";
+          + "\n\${FIXTURE_DEPRECATED_B_STEP} \${FIXTURE_DEPRECATED_A_STEP} \${FIXTURE_DEPRECATED_B_STEP}\n";
       }).internals.deprecatedFragmentVarWarnings == [
         (
           "mkHarness: a prompt arg, fragment file or chore file references a deprecated fragment variable, slated for removal (see MIGRATING.md):\n"
-          + "  \${ISSUE_READ_GITHUB_STEP} in prompt arg prompt (deprecated in issue #5646); use \${ISSUE_READ_STEP} instead\n"
-          + "  \${ISSUE_READ_LOCAL_STEP} in prompt arg prompt (deprecated in issue #5646); use \${ISSUE_READ_STEP} instead"
+          + "  \${FIXTURE_DEPRECATED_A_STEP} in prompt arg prompt (deprecated in issue #9001); use \${ISSUE_READ_STEP} instead\n"
+          + "  \${FIXTURE_DEPRECATED_B_STEP} in prompt arg prompt (deprecated in issue #9002); use \${ISSUE_READ_STEP} instead"
         )
       ]
     ) "repeated and out-of-order deprecated vars must warn once each, in name order";
@@ -1576,6 +1609,9 @@ in
           packages = p: [ p.hello ];
           dispatchKinds = (import ../../lib/dispatch-kinds) ++ [ stubRow ];
           kindPromptsDir = ../fixtures/kind-prompts;
+          # The stub prompt names this fixture deprecated var, so the warning
+          # proves the row's prompt is a scan source.
+          removedFragmentVars.FIXTURE_DEPRECATED_A_STEP = fixtureDeprecatedA;
         }
         // builtins.mapAttrs (param: file: templateText file + "\n${markerOf param}\n") overrides
       );
