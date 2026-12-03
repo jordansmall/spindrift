@@ -327,12 +327,19 @@ func TestFakeLabelAndBranchReadsObserveWrites(t *testing.T) {
 	}
 }
 
-func TestFakeProbeKeepsScriptedErrorIdentity(t *testing.T) {
+func TestFakeProbeKeepsScriptedRepoAndErrorIdentity(t *testing.T) {
 	f := NewFake()
-	f.ProbeErr = ErrAuthFailure
-	for name, probe := range map[string]func() (string, error){
+	f.ProbeRepo = "owner/repo"
+	probes := map[string]func() (string, error){
 		"Fake": f.Probe, "IssueTrackerFake": f.IssueTrackerFake.Probe, "CodeForgeFake": f.CodeForgeFake.Probe,
-	} {
+	}
+	for name, probe := range probes {
+		if repo, err := probe(); err != nil || repo != "owner/repo" {
+			t.Errorf("%s.Probe = %q, %v, want owner/repo", name, repo, err)
+		}
+	}
+	f.ProbeErr = ErrAuthFailure
+	for name, probe := range probes {
 		if _, err := probe(); !errors.Is(err, ErrAuthFailure) {
 			t.Errorf("%s.Probe err = %v, want ErrAuthFailure", name, err)
 		}
