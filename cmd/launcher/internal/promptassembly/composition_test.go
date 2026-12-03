@@ -15,8 +15,7 @@ const cavemanBody = "caveman body"
 // is shared across the two bodies. The ungated rows cover the other attribution
 // paths the source-sum reconciliation must hold through: an Inline var spliced
 // mid-sentence by a parent fragment, a Shared axis row read from the root file
-// (no forge folder is staged), a LegacyFragment fallback (only the legacy file
-// is staged), and a body interpolating ${FORGE_DISPLAY_NAME}.
+// (no forge folder is staged), and a body interpolating ${FORGE_DISPLAY_NAME}.
 func composeRegistry(t *testing.T) (Registry, Env) {
 	t.Helper()
 	return syntheticRegistry(t,
@@ -26,10 +25,9 @@ func composeRegistry(t *testing.T) (Registry, Env) {
 			{Fragment: "inline.md", Var: "INLINE_NAME", Inline: true},
 			{Fragment: "parent.md", Var: "PARENT_STEP"},
 			{Axis: "forge", Fragment: "forge-step.md", Shared: true, Var: "FORGE_STEP", ExtraSubstVars: []string{"FORGE_DISPLAY_NAME"}},
-			{Fragment: "new.md", LegacyFragment: "old.md", Var: "LEGACY_STEP"},
 		},
 		map[string]string{
-			"issue-prompt.md":          "issue ${ISSUE_NUMBER} ${CAVEMAN_STEP}${TDD_UNBAKED_STEP}${PARENT_STEP}${FORGE_STEP}${LEGACY_STEP}on ${ISSUE_NUMBER}\n",
+			"issue-prompt.md":          "issue ${ISSUE_NUMBER} ${CAVEMAN_STEP}${TDD_UNBAKED_STEP}${PARENT_STEP}${FORGE_STEP}on ${ISSUE_NUMBER}\n",
 			"review-prompt.md":         "review ${ISSUE_NUMBER} ${BASE_BRANCH}\n",
 			"fix-prompt.md":            "fix\n",
 			"research-prompt.md":       "research\n",
@@ -38,7 +36,6 @@ func composeRegistry(t *testing.T) (Registry, Env) {
 			"fragments/inline.md":      "the tracker",
 			"fragments/parent.md":      "see ${INLINE_NAME} now",
 			"fragments/forge-step.md":  "land via ${FORGE_DISPLAY_NAME}",
-			"fragments/old.md":         "legacy body",
 		})
 }
 
@@ -229,7 +226,7 @@ func TestComposeAttribution(t *testing.T) {
 		}
 	})
 
-	t.Run("inline, shared-axis and legacy rows attribute to the file actually read", func(t *testing.T) {
+	t.Run("inline and shared-axis rows attribute to the file actually read", func(t *testing.T) {
 		comp, err := Compose(base, reg, nil)
 		if err != nil {
 			t.Fatalf("Compose: %v", err)
@@ -247,7 +244,6 @@ func TestComposeAttribution(t *testing.T) {
 			{Kind: SourceFragment, Name: "parent.md"}:     len("see  now") + len("\n\n"),
 			{Kind: SourceFragment, Name: "forge-step.md"}: len("land via ") + len("\n\n"),
 			{Kind: SourceVar, Name: "FORGE_DISPLAY_NAME"}: len("GitHub"),
-			{Kind: SourceFragment, Name: "old.md"}:        len("legacy body") + len("\n\n"),
 		}
 		for src, bytes := range want {
 			if got[src] != bytes {

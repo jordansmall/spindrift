@@ -107,14 +107,6 @@ func TestSharedAxisRowWithNoFileIsEmptyStep(t *testing.T) {
 	}
 }
 
-func TestSharedAxisRowPrefersRootOverLegacy(t *testing.T) {
-	env := slotFixture(t, map[string]string{"x.md": "ROOT\n", "old.md": "LEGACY\n"})
-	row := FragmentRow{Axis: "tracker", Fragment: "x.md", Var: "X", Shared: true, LegacyFragment: "old.md"}
-	if got := slotVar(t, env, row)["X"]; got != "ROOT\n\n" {
-		t.Errorf("X = %q, want the root fragment ahead of the legacy one", got)
-	}
-}
-
 func TestForgeDisplayNameIsBoundPerRow(t *testing.T) {
 	const body = "[${FORGE_DISPLAY_NAME}]\n"
 	env := slotFixture(t, map[string]string{"t.md": body, "f.md": body, "p.md": body, "l.md": body})

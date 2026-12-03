@@ -2,7 +2,7 @@
 # #5646, ADR 0068). A plain row is one root-level file; an `axis` row has one
 # `<folder>/<fragment>` per folder its signal can pick at render time, plus, if
 # `shared`, the root `<fragment>` that folders without their own fall back to.
-# mkHarness's scan sites iterate `scanPathsOf`; the shipped-tree checks (image
+# mkHarness's scan sites iterate `pathsIn`; the shipped-tree checks (image
 # bake, golden coverage) iterate `pathsOf`. `axisSignals` exists only to render
 # the Go signal-parity fixture (issue #5727). A new axis row or per-backend file
 # is declared in `shipped`, independent of disk, so the shipped-tree checks fail
@@ -324,26 +324,6 @@ let
         shipped.${row.fragment} ++ builtins.concatMap (c: c.shipped.${row.fragment} or [ ]) connectors
       ) row;
 
-  # Files a scan of `fragmentsDir` may read: pathsIn plus a deprecated row's
-  # legacyFragment, but only when no primary file exists there, mirroring the
-  # Go assembler (legacy read only when the primary is missing) so a stale
-  # legacy file the assembler never renders cannot fail the build. Kept out of
-  # pathsOf so the shipped-tree checks do not demand the legacy file exist.
-  scanPathsOf =
-    connectors: fragmentsDir: row:
-    pathsIn connectors fragmentsDir row
-    ++ (
-      if
-        row ? legacyFragment
-        && builtins.all (p: !builtins.pathExists (fileOf connectors fragmentsDir p)) (
-          pathsIn connectors fragmentsDir row
-        )
-      then
-        [ row.legacyFragment ]
-      else
-        [ ]
-    );
-
   # The registry over a set of Connector fragment contributions; `[ ]` is the
   # shipped tree alone.
   api = connectors: {
@@ -351,7 +331,6 @@ let
     # reads another one.
     pathsOf = pathsOf connectors;
     pathsIn = pathsIn connectors;
-    scanPathsOf = scanPathsOf connectors;
     fileOf = fileOf connectors;
   };
 in
@@ -377,5 +356,5 @@ api [ ]
   # Whether an old-layout fragmentsDir handed to mkHarness (a test fixture;
   # fragmentsDir is not Consumer-tunable) may omit the row's files. The runtime
   # --prompt-dir fallback lives in the Go assembler (assemble.go).
-  mayBeAbsent = row: (row.axis or "") != "" || row ? legacyFragment;
+  mayBeAbsent = row: (row.axis or "") != "";
 }

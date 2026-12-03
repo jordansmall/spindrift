@@ -485,14 +485,11 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 		// orchestrator fragments need no switch gate.
 		if row.Gate == "" || gates[row.Gate] {
 			var rendered body
-			// Each fallback is read only when the one before is absent;
+			// The shared root file is read only when the axis folder's is absent;
 			// fragName and fragSource then name the file actually read.
 			candidates := []string{fragName}
 			if row.Axis != "" && row.Shared {
 				candidates = append(candidates, row.Fragment)
-			}
-			if row.LegacyFragment != "" {
-				candidates = append(candidates, row.LegacyFragment)
 			}
 			for _, name := range candidates {
 				fragName = name
