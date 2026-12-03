@@ -114,8 +114,10 @@ type restPR struct {
 // repository behind branches and merges.
 type restBackend struct {
 	*httptest.Server
-	mu         sync.Mutex
-	issues     map[int]*restIssue
+	mu     sync.Mutex
+	issues map[int]*restIssue
+	// foreign is the issues of other repositories, keyed "owner/repo#N".
+	foreign    map[string]*restIssue
 	prs        map[int]*restPR
 	jobLogs    map[string]string
 	unexpected []string
@@ -227,6 +229,9 @@ func (b *restBackend) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"repositories": []map[string]any{
 			{"full_name": connectorRepo, "permissions": map[string]any{"push": true}},
 		}})
+		return
+	}
+	if b.serveForeign(w, r) {
 		return
 	}
 	if r.URL.Path == "/graphql" {

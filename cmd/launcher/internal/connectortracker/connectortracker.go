@@ -14,6 +14,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"sort"
@@ -88,6 +90,19 @@ func Routes(table []connectorhost.Route, repo string) []connectorhost.Route {
 		out[i].Path = strings.ReplaceAll(out[i].Path, "{repo}", repo)
 	}
 	return out
+}
+
+// ReadRoutes is Routes for a session on a repository other than the Target:
+// only the table's GET routes survive, and repo must be a plain owner/repo
+// slug. The slug comes from an issue body, so the session must not hold a write
+// route to a repository the operator never named, and the slug must not
+// reshape a path ("../") on its way into one.
+func ReadRoutes(table []connectorhost.Route, repo string) ([]connectorhost.Route, error) {
+	if !qualifiedRepo.MatchString(repo) {
+		return nil, fmt.Errorf("%q is not an owner/repo slug", repo)
+	}
+	reads := slices.DeleteFunc(slices.Clone(table), func(r connectorhost.Route) bool { return r.Method != http.MethodGet })
+	return Routes(reads, repo), nil
 }
 
 // The shapes the tracker adapter decodes from the guest. The Connector returns
@@ -390,6 +405,17 @@ func (t *reads) StateLabels() forge.DispatchLabels { return t.lifecycle.Labels }
 
 // TargetRepo implements forge.TargetRepoNamer: the repo its issue numbers belong to.
 func (t *reads) TargetRepo() string { return t.target.Repo }
+
+// TrackerHost implements forge.TrackerHostNamer: the host of the tracker's API
+// URL, taken as its web host (Forgejo serves both from one). Where they differ
+// (api.github.com) an own-host issue URL only holds instead of resolving, the
+// safe direction.
+func (t *reads) TrackerHost() string {
+	if u, err := url.Parse(t.target.API); err == nil {
+		return u.Host
+	}
+	return ""
+}
 
 // commentsLayer serves forge.CommentLister from the Connector. It exists only
 // when the Connector advertises CapComments.

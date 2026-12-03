@@ -26,6 +26,7 @@ type execClient struct {
 	// kept: the runtime's session reloads a dead Connector behind them.
 	mu       sync.Mutex
 	tracker  forge.IssueTracker
+	foreign  map[string]forge.IssueTracker // read-only trackers by other repo
 	reader   readerForge
 	composed composedForge
 }
