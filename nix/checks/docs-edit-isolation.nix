@@ -16,7 +16,6 @@ let
     concatStringsSep
     filter
     hasPrefix
-    hasSuffix
     head
     sort
     any
@@ -62,7 +61,6 @@ let
     # docs leak reaching flakemodule-equivalence or flakemodule-dogfood-drivers
     # only via config.packages.spindrift / config.apps is invisible here.
     "flakemodule-*" = hasPrefix "flakemodule-";
-    "baked-skills-*-gen" = n: hasPrefix "baked-skills-" n && hasSuffix "-gen" n;
   };
   baselineNames = attrNames baselineChecks;
   emptyFamilies = filter (f: !(any families.${f} baselineNames)) (attrNames families);
