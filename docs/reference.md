@@ -11406,6 +11406,28 @@ scheme, such as a public registry's, has no scheme to depart from. The
 warning never fails doctor: edit the route's `auth-scheme` or `allow` only
 if the departure isn't deliberate.
 
+## Registry placeholders for unset `.npmrc` variables
+
+Yarn classic substitutes `${NAME}` in the top-level string values of the
+repo's `.npmrc` (not in `[section]` values, `key[]=` arrays, or text after an
+unescaped inline `#` or `;`; it has no `${NAME?}` form) and aborts when
+`NAME` is unset, before it contacts the Registry proxy. When the proxy gate is
+armed and a git-tracked yarn v1 lockfile exists (a `yarn.lock` headed
+`# yarn lockfile v1`, workspace-nested ones included; never berry's), `box`
+exports the fixed `ecosystem.InertPlaceholder` value for every name the
+tracked root `.npmrc` references that the Box env leaves unset. A name that is
+set, even to the empty string, is never overridden. The exports reach every Agent
+command, and the bind summary names them:
+
+```
+==> exporting inert placeholders for unset .npmrc variables NPM_TOKEN (yarn lockfile yarn.lock); the registry proxy supplies the real credential
+```
+
+The value is not a secret: the proxy deletes the client's `Authorization`
+header before every upstream request and supplies the route's credential
+(ADR 0044, ADR 0048). This only lets yarn classic start. It does not route its
+installs through the proxy, since `yarn.lock` records absolute tarball URLs.
+
 ## Registry response rewrites
 
 A registry embeds absolute URLs in its own responses: a cargo index's `dl`
