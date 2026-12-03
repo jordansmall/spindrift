@@ -183,6 +183,7 @@ func runVerdictCases(t *testing.T, h Harness) {
 	t.Run("ListUnmappedState", func(t *testing.T) { testListUnmappedState(t, h) })
 	t.Run("DoubleDispatchGuard", func(t *testing.T) { testDoubleDispatchGuard(t, h) })
 	t.Run("ResearchVerdictTerminals", func(t *testing.T) { testResearchVerdictTerminals(t, h) })
+	t.Run("CompleteVerdictMissingIssue", func(t *testing.T) { testCompleteVerdictMissingIssue(t, h) })
 }
 
 // testDispatchLifecycle checks that ListIssues(state) reflects the current
@@ -290,6 +291,21 @@ func testTransitionMissingIssue(t *testing.T, h Harness) {
 		t.Fatalf("TransitionState on missing issue %s: want error, got nil", num)
 	}
 	requireNotIn(t, tr, forge.Failed, num)
+}
+
+// testCompleteVerdictMissingIssue checks that CompleteVerdict on an issue the
+// tracker never held errors rather than reporting a verdict as landed, and
+// conjures no issue into the Complete, Failed or Ambiguous list.
+func testCompleteVerdictMissingIssue(t *testing.T, h Harness) {
+	skipKnownGap(t, h, "CompleteVerdictMissingIssue")
+	tr := h.Tracker()
+	num := id(h, "999")
+	if err := tr.CompleteVerdict(num, forge.Recommend); err == nil {
+		t.Fatalf("CompleteVerdict on missing issue %s: want error, got nil", num)
+	}
+	for _, st := range []forge.DispatchState{forge.Complete, forge.Failed, forge.Ambiguous} {
+		requireNotIn(t, tr, st, num)
+	}
 }
 
 // testDoubleDispatchGuard checks that CompleteVerdict requires InProgress: it
@@ -1138,6 +1154,7 @@ type KnownGaps interface {
 // lookup. Deleting a case must delete its entry: nothing flags an unused one.
 var knownGapPaths = map[string]bool{
 	"TransitionMissingIssue":                         true,
+	"CompleteVerdictMissingIssue":                    true,
 	"TransitionUnmappedTarget":                       true,
 	"ClaimUnmappedInProgress":                        true,
 	"ListUnmappedState":                              true,

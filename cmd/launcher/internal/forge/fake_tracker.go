@@ -347,12 +347,9 @@ func (tf *IssueTrackerFake) TransitionState(num string, from, to DispatchState) 
 	if err != nil {
 		return err
 	}
-	labels, ok, err := tf.issueLabels(num)
+	labels, err := tf.existingLabels(num)
 	if err != nil {
 		return err
-	}
-	if !ok {
-		return fmt.Errorf("fake: issue %s: %w", num, ErrNotFound)
 	}
 	dl, vl := tf.labelSets()
 	if dl.AlreadyClaimed(from, to, labels) {
@@ -393,21 +390,21 @@ func (tf *IssueTrackerFake) labelSets() (DispatchLabels, VerdictLabels) {
 }
 
 // CompleteVerdict swaps the InProgress label for verdict's terminal label on
-// issue num, best-effort on a missing issue like TransitionState. It first
-// errors without mutating labels unless num carries InProgress, the
-// double-dispatch guard forgetest.RunTrackerContract pins (#701).
-// CompleteVerdictErr rides the editLabels pre hook, so it is consulted only
-// after the missing-issue, no-verdict-label and not-in-progress checks:
-// scripting it on an unseeded issue yields nil.
+// issue num, erroring on a missing issue like TransitionState. It first errors
+// without mutating labels unless num carries InProgress, the double-dispatch
+// guard forgetest.RunTrackerContract pins (#701). CompleteVerdictErr rides the
+// editLabels pre hook, so it is consulted only after the missing-issue,
+// no-verdict-label and not-in-progress checks: scripting it on an unseeded
+// issue yields ErrNotFound, not the scripted error.
 func (tf *IssueTrackerFake) CompleteVerdict(num string, verdict Verdict) error {
 	tf.mu.Lock()
 	tf.CompleteVerdictCalls = append(tf.CompleteVerdictCalls, CompleteVerdictCall{num, verdict})
 	tf.mu.Unlock()
 	dl, vl := tf.labelSets()
 	add := vl.Label(verdict)
-	labels, ok, err := tf.issueLabels(num)
-	if err != nil || !ok {
-		return err // a missing issue is best-effort, even with no verdict label
+	labels, err := tf.existingLabels(num)
+	if err != nil {
+		return err
 	}
 	if add == "" {
 		return fmt.Errorf("issue %s: no label configured for verdict %v", num, verdict)
@@ -444,6 +441,19 @@ func (tf *IssueTrackerFake) issueLabels(num string) ([]string, bool, error) {
 		return issueAnswer{append([]string(nil), iss.Labels...), ok}, nil
 	})
 	return out.Labels, out.OK, err
+}
+
+// existingLabels is issueLabels for a write: a missing issue is an error
+// wrapping ErrNotFound.
+func (tf *IssueTrackerFake) existingLabels(num string) ([]string, error) {
+	labels, ok, err := tf.issueLabels(num)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("fake: issue %s: %w", num, ErrNotFound)
+	}
+	return labels, nil
 }
 
 // editLabels is the editLabels primitive: it strips remove from num's labels,
