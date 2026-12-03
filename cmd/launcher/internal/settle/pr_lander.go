@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchrecord"
@@ -105,14 +106,50 @@ var errRestoreReadyFailed = errors.New("ready flip restoring a demoted PR failed
 // every fix-pass retry follows d.Fix's own push.
 func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr string, requireRegistration bool) (landingResult, string, error) {
 	// forcePushFixes counts fix passes on the current force-pushed head, for
-	// the failure comment; non-zero also tells gateRedRetry that this red
-	// follows such a fix pass.
+	// the failure comment.
 	forcePushFixes := 0
-	// rerun.head is the head whose failed CI jobs were re-run, so one head draws
-	// one re-run; rerun.just marks the gate that follows it.
+	// forcePushed tells gateRedRetry that this red follows a force-push that
+	// came back red, even when a never-started re-run, not a fix pass, answered
+	// it.
+	forcePushed := false
+	// rerun.head is the head a no-op fix pass last re-ran CI at, so that head
+	// draws one such re-run; rerun.just marks the gate that follows any re-run.
 	rerun := rerunState{}
-	for attempt := 0; ; attempt++ {
-		obs, gateReason := s.gateToGreen(num, gen, pr, gateOpts{requireRegistration: requireRegistration && attempt == 0, afterRerun: rerun.just})
+	// neverStartedReruns counts the never-started re-runs at one head; they draw
+	// no fix pass, so attempt advances only where a fix pass ran.
+	neverStartedReruns := headCount{}
+	attempt := 0
+	// fixOnce is the one place a fix pass's bookkeeping advances, so no arm
+	// can run a pass and forget to spend the fix budget.
+	fixOnce := func() fixStop {
+		fs := s.fixPass(d, num, gen, pr, attempt, rerun.head)
+		if !fs.stop {
+			rerun = fs.nextRerunState(rerun)
+			if forcePushed {
+				forcePushFixes++
+			}
+			attempt++
+		}
+		return fs
+	}
+	// neverStartedOnce answers a red whose failing check never started with a
+	// CI re-run; a stopping fs is the landing failure once the re-runs are spent.
+	neverStartedOnce := func() (handled bool, fs fixStop) {
+		handled, nerr := s.neverStartedRerun(num, pr, &neverStartedReruns)
+		if !handled {
+			return false, fixStop{}
+		}
+		if nerr != nil {
+			landing, note, err := s.failForcePushedHead(num, pr, nerr, "")
+			return true, fixStop{landing: landing, note: note, err: err, stop: true}
+		}
+		rerun = rerunState{head: rerun.head, just: true, neverStarted: true}
+		return true, fixStop{}
+	}
+	for {
+		// A never-started re-run follows a red that already proved the checks
+		// registered, so it needs no registration evidence again.
+		obs, gateReason := s.gateToGreen(num, gen, pr, gateOpts{requireRegistration: requireRegistration && attempt == 0 && !rerun.neverStarted, afterRerun: rerun.just})
 		// A Reclaim mark already released num back to Dispatchable, so no
 		// arm past this point may commit tracker state or dispatch further
 		// work for num (issue #3523).
@@ -126,7 +163,8 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 			if s.terminated(num, gen) {
 				return landingFailed, "", errAbandoned
 			}
-			if rerun.just {
+			// A dropped job is runner capacity, not a flaky test.
+			if rerun.just && !rerun.neverStarted {
 				s.fileFlakeFindings(num, pr, rerun.head, rerun.detail)
 			}
 			// The launcher, never the Driver, owns the draft-to-ready flip at
@@ -161,19 +199,25 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 				// the same fix pass as a pre-merge red, drawing the same budget.
 				if errors.Is(err, errForcePushRed) {
 					forcePushFixes = 0
-					if attempt >= s.cfg.MaxFixAttempts {
-						return s.failForcePushedHead(num, pr, err, s.fixBudgetNote(attempt, forcePushFixes))
-					}
+					forcePushed = true
+					// Check for a Reclaim before the re-run (which comments) or the
+					// fix pass.
 					if s.terminated(num, gen) {
 						return landingFailed, "", errAbandoned
 					}
+					if handled, fs := neverStartedOnce(); handled {
+						if fs.stop {
+							return fs.landing, fs.note, fs.err
+						}
+						continue
+					}
+					if attempt >= s.cfg.MaxFixAttempts {
+						return s.failForcePushedHead(num, pr, err, s.fixBudgetNote(attempt, forcePushFixes))
+					}
 					s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusPostForcePushRed})
-					fs := s.fixPass(d, num, gen, pr, attempt, rerun.head)
-					if fs.stop {
+					if fs := fixOnce(); fs.stop {
 						return fs.landing, fs.note, fs.err
 					}
-					rerun = fs.nextRerunState(rerun)
-					forcePushFixes++
 					continue
 				}
 				if errors.Is(err, errLandingNeverGreen) {
@@ -211,9 +255,17 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 			if s.terminated(num, gen) {
 				return landingFailed, "", errAbandoned
 			}
+			// Before the budget checks: re-running a job that never got a runner
+			// spends no fix pass, so it works with none allowed.
+			if handled, fs := neverStartedOnce(); handled {
+				if fs.stop {
+					return fs.landing, fs.note, fs.err
+				}
+				continue
+			}
 			// The fix pass that followed a red force-pushed head left it red:
 			// a landing failure, not the generic fix-exhausted class.
-			if attempt >= s.cfg.MaxFixAttempts && forcePushFixes > 0 {
+			if attempt >= s.cfg.MaxFixAttempts && forcePushed {
 				return s.failForcePushedHead(num, pr, forcePushRedErr(pr), s.fixBudgetNote(attempt, forcePushFixes))
 			}
 			if attempt >= s.cfg.MaxFixAttempts {
@@ -238,23 +290,86 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 				s.transitionState(num, ForReason(exhaustedReason), reason)
 				return landingFailed, reason, nil
 			}
-			fs := s.fixPass(d, num, gen, pr, attempt, rerun.head)
-			if fs.stop {
+			if fs := fixOnce(); fs.stop {
 				return fs.landing, fs.note, fs.err
-			}
-			rerun = fs.nextRerunState(rerun)
-			if forcePushFixes > 0 {
-				forcePushFixes++
 			}
 		}
 	}
 }
 
-// failForcePushedHead settles a force-pushed head that never reached green:
-// Failed with dispatchrecord.ReasonLandingFailed, since no green PR exists at
-// the current head. budgetNote is fixBudgetNote's text for a red head, empty
-// for a timeout or a conflict-resolve or relay failure, which no fix pass
-// answers.
+// maxNeverStartedReruns bounds the CI re-runs one head draws for a failing
+// check that never got a runner.
+const maxNeverStartedReruns = 3
+
+// headCount is a count kept for one head SHA.
+type headCount struct {
+	head string
+	n    int
+	// refused marks a head whose CI re-run the forge refused, so the later reds
+	// at it go to a fix pass without asking, or commenting, again.
+	refused bool
+}
+
+// neverStartedRerun answers a red whose failing check(s) never started, which
+// no fix pass can cure, by re-running the head's failed CI jobs up to
+// maxNeverStartedReruns times. handled is false when the red is not that case
+// (no CI re-run capability, no such check, or a forge read or re-run that
+// failed), leaving it to the fix pass. With handled set, a non-nil err is the
+// landing failure once the cap is spent at a head still red.
+func (s prLander) neverStartedRerun(num, pr string, count *headCount) (handled bool, err error) {
+	if s.ciRerun == nil {
+		return false, nil
+	}
+	names, nerr := s.ciRerun.NeverStartedChecks(pr)
+	if nerr != nil {
+		// A Connector without forge.ciRerun is no fault to log on every red.
+		if !errors.Is(nerr, backendkit.ErrUnsupported) {
+			fmt.Fprintf(os.Stderr, "    ?? #%s: read never-started checks: %v\n", num, nerr)
+		}
+		return false, nil
+	}
+	if len(names) == 0 {
+		return false, nil
+	}
+	head, herr := s.pr.HeadCommitSHA(pr)
+	if herr != nil {
+		fmt.Fprintf(os.Stderr, "    ?? #%s: read head for never-started re-run: %v\n", num, herr)
+		return false, nil
+	}
+	if head != count.head {
+		*count = headCount{head: head}
+	}
+	if count.refused {
+		return false, nil
+	}
+	list := strings.Join(names, ", ")
+	if count.n >= maxNeverStartedReruns {
+		return true, fmt.Errorf("check(s) %s never got a runner after %d CI re-runs at this head", list, maxNeverStartedReruns)
+	}
+	if rerr := s.ciRerun.RerunFailedCI(pr); rerr != nil {
+		count.refused = true
+		msg := fmt.Sprintf("check(s) %s never started and re-running failed CI jobs failed: %v", list, rerr)
+		fmt.Fprintf(os.Stderr, "    ?? #%s: %s\n", num, msg)
+		s.it.Comment(num, msg)
+		return false, nil
+	}
+	count.n++
+	s.noteCIRerun(num, pr, fmt.Sprintf("check(s) %s never started; re-running failed CI jobs (re-run %d of %d)", list, count.n, maxNeverStartedReruns))
+	return true, nil
+}
+
+// noteCIRerun records a CI re-run decision on the progress stream and the issue.
+func (s prLander) noteCIRerun(num, pr, msg string) {
+	s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusCIRerun, Detail: "~~ " + msg})
+	s.it.Comment(num, msg)
+}
+
+// failForcePushedHead settles a head that never reached green, force-pushed
+// or still holding a never-started check after its CI re-runs: Failed with
+// dispatchrecord.ReasonLandingFailed, since no green PR exists at the current
+// head. budgetNote is fixBudgetNote's text for a red head, empty for a
+// timeout, a conflict-resolve or relay failure, or a never-started check,
+// which no fix pass answers.
 func (s prLander) failForcePushedHead(num, pr string, err error, budgetNote string) (landingResult, string, error) {
 	s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusLandingFailed, Detail: fmt.Sprintf("!! %v", err)})
 	s.it.Comment(num, fmt.Sprintf("landing failed: %v%s — no green PR exists at the current head", err, budgetNote))
@@ -318,6 +433,9 @@ type fixStop struct {
 type rerunState struct {
 	head, detail string
 	just         bool
+	// neverStarted marks a re-run of a check that never started: its green
+	// files no flake finding.
+	neverStarted bool
 }
 
 // nextRerunState returns the next rerunState given the prior one: this pass's
@@ -448,8 +566,7 @@ func (s prLander) fixPass(d dispatch.Dispatcher, num string, gen uint64, pr stri
 						msg += fmt.Sprintf(" and re-running failed CI jobs failed: %v", err)
 					} else {
 						msg += "; re-running failed CI jobs once"
-						s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusCIRerun, Detail: "~~ " + msg})
-						s.it.Comment(num, msg)
+						s.noteCIRerun(num, pr, msg)
 						return fixStop{rerunHead: headBefore, rerunDetail: detail}
 					}
 				}

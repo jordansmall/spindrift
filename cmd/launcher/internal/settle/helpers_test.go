@@ -141,3 +141,17 @@ func (r roRerun) CreateDraftPR(title, body, base, head string) (string, bool, er
 func (r roRerun) CommitSubjects(outboxDir, base, ref string) ([]string, error) {
 	return roFake{r.Fake}.CommitSubjects(outboxDir, base, ref)
 }
+
+// rerunHook calls after on the fake once each CI re-run returns, so a row can
+// script the state the re-run changes (a never-started check that now ran).
+type rerunHook struct {
+	roRerun
+	fc    *forge.Fake
+	after func(*forge.Fake)
+}
+
+func (r rerunHook) RerunFailedCI(url string) error {
+	err := r.roRerun.RerunFailedCI(url)
+	r.after(r.fc)
+	return err
+}

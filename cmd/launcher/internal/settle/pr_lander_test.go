@@ -93,33 +93,35 @@ type prCase struct {
 	check            checkFn
 	midCall          func(fc *forge.Fake, d *dispatch.Fake, mark func()) // runs once Settle exists; mark is the operator's Terminate landing mid-call
 
-	want           Settlement
-	wantStatuses   []Status // the Status of every step the recorder saw, in order; nil means none were recorded
-	wantSteps      []Step   // steps that must appear, in any order; none required when nil
-	wantLabels     []string // labels the issue must hold; none required when nil
-	wantNoLabels   []string // labels the issue must not hold; none barred when nil
-	wantMerged     string   // the PR Merge was called on
-	wantCalls      []string // forge.Fake.LandingCallLog: MarkReady/EnqueueAutoMerge/Merge in order; nil means none were made
-	wantComments   []string // substring of each issue comment, in order; nil means none were posted
-	wantPRComments []string // substring of each PR comment, in order; unchecked when nil
-	wantPRExact    string   // the sole PR comment, byte for byte
-	wantAbandoned  bool     // a stop or a decline left the issue untouched
-	wantDeclined   bool     // Recover returns its Settlement before Begin claims the issue
-	wantPRClosed   bool     // the settled reason leaves no open PR although nothing merged
-	wantFixes      int      // fix passes dispatched
-	wantReruns     int      // CI re-run calls on a rerun forge
-	wantResolves   int      // conflict-resolve Boxes dispatched
-	wantRebases    int      // Rebase calls on the forge
-	wantStderr     []string // substring each of stderr must hold; non-nil empty means silent; stderr uncaptured when nil
-	wantNoStderr   []string // substring stderr must not hold
-	wantErr        []error  // an entryRelayed Recover's error must wrap each of these; nil error otherwise
-	wantNoErr      []error  // an entryRelayed Recover's error must wrap none of these
-	wantClosed     []string // MergeCloser's CloseMergedIssueCalls; unchecked when nil, non-nil empty means none
-	wantStepsLike  []Step   // steps by Key, Landing, Status and a Detail substring
-	runURLs        []string // the CI run URL each successive check poll reports; non-nil makes the forge a run URL reporter
-	rerun          bool     // makes the forge a CIRerunner
-	rerunErr       error    // what the re-run call returns
-	wantCIWaits    []string // RunURL of each ci_wait record, in order; the records are unobserved when nil
+	want            Settlement
+	wantStatuses    []Status          // the Status of every step the recorder saw, in order; nil means none were recorded
+	wantSteps       []Step            // steps that must appear, in any order; none required when nil
+	wantLabels      []string          // labels the issue must hold; none required when nil
+	wantNoLabels    []string          // labels the issue must not hold; none barred when nil
+	wantMerged      string            // the PR Merge was called on
+	wantCalls       []string          // forge.Fake.LandingCallLog: MarkReady/EnqueueAutoMerge/Merge in order; nil means none were made
+	wantComments    []string          // substring of each issue comment, in order; nil means none were posted
+	wantPRComments  []string          // substring of each PR comment, in order; unchecked when nil
+	wantPRExact     string            // the sole PR comment, byte for byte
+	wantAbandoned   bool              // a stop or a decline left the issue untouched
+	wantDeclined    bool              // Recover returns its Settlement before Begin claims the issue
+	wantPRClosed    bool              // the settled reason leaves no open PR although nothing merged
+	wantFixes       int               // fix passes dispatched
+	wantReruns      int               // CI re-run calls on a rerun forge
+	wantResolves    int               // conflict-resolve Boxes dispatched
+	wantRebases     int               // Rebase calls on the forge
+	wantStderr      []string          // substring each of stderr must hold; non-nil empty means silent; stderr uncaptured when nil
+	wantNoStderr    []string          // substring stderr must not hold
+	wantErr         []error           // an entryRelayed Recover's error must wrap each of these; nil error otherwise
+	wantNoErr       []error           // an entryRelayed Recover's error must wrap none of these
+	wantClosed      []string          // MergeCloser's CloseMergedIssueCalls; unchecked when nil, non-nil empty means none
+	wantStepsLike   []Step            // steps by Key, Landing, Status and a Detail substring
+	runURLs         []string          // the CI run URL each successive check poll reports; non-nil makes the forge a run URL reporter
+	rerun           bool              // makes the forge a CIRerunner
+	rerunErr        error             // what the re-run call returns
+	neverStartedErr error             // what the never-started-checks read returns
+	onRerun         func(*forge.Fake) // runs on the fake right after each CI re-run call
+	wantCIWaits     []string          // RunURL of each ci_wait record, in order; the records are unobserved when nil
 }
 
 // detailOnly is the Status of a step that carries only a detail: the
@@ -372,6 +374,7 @@ func TestSettle_PRLander(t *testing.T) {
 			if tc.rerun {
 				rerunForge = forge.NewRerunFake(testDispatchLabels)
 				rerunForge.SetRerunErr(tc.rerunErr)
+				rerunForge.SetNeverStartedErr(tc.neverStartedErr)
 				fc = rerunForge.Fake
 			}
 			if tc.runURLs != nil {
@@ -420,6 +423,9 @@ func TestSettle_PRLander(t *testing.T) {
 			}
 			if rerunForge != nil {
 				cf = roRerun{rerunForge}
+				if tc.onRerun != nil {
+					cf = rerunHook{roRerun{rerunForge}, fc, tc.onRerun}
+				}
 			}
 			if tc.pinned != nil {
 				tc.pinned.Fake = fc

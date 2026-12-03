@@ -156,6 +156,18 @@ func flakeLanderCases() []prCase {
 			},
 		},
 		{
+			name: "a green after a never-started re-run files no flake finding", shape: shapeGithubFiler, maxFix: 3, rerun: true,
+			checks: []forge.RollupState{red, forge.StatePending, green, green},
+			setup: func(_ *testing.T, fc *forge.Fake, _ *Config) {
+				withDetail(fc)
+				fc.SetNeverStarted(testPR, "flake check + main set (x86_64-linux)")
+			},
+			wantStatuses: []Status{detailOnly, StatusCIRerun, StatusVerifiedMerged},
+			want:         merged, wantLabels: complete, wantMerged: testPR, wantCalls: flipThenMerge, wantReruns: 1,
+			wantComments: []string{"never started; re-running failed CI jobs (re-run 1 of 3)"},
+			check:        noFiling,
+		},
+		{
 			name: "a repeat flake comments on the open finding instead of filing", shape: shapeGithubFiler, maxFix: 3, rerun: true,
 			checks: []forge.RollupState{red, red, forge.StatePending, green, green},
 			setup: func(_ *testing.T, fc *forge.Fake, _ *Config) {
