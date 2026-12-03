@@ -63,17 +63,17 @@ func withFixtureRemovedVars(t *testing.T) {
 		removedFragmentVar{"FIXTURE_READ_FORGEJO_STEP", fixtureReadNumber, severityDeprecated, fixtureReadSlotName})
 }
 
-// issueReadFamily mirrors the issue-read row shape in lib/fragments.nix for
-// one slot: the shared tracker-axis slot row and its unreadable arm, then the
-// deprecation-window fills (GITHUB, its unreadable arm, optionally LOCAL, and
-// FORGEJO) with their pre-move legacy fragments. pre is the var stem
+// issueReadFamily builds a fixture issue-read family for one slot: the shared
+// tracker-axis slot row and its unreadable arm, then deprecation-window fills
+// shaped like the ones #5646 retired (GITHUB, its unreadable arm, optionally
+// LOCAL, and FORGEJO). pre is the var stem
 // ("FIXTURE_READ"), stem the fragment stem ("issue-read"); bodies are markers
 // keyed by pre so each family's output is distinguishable.
 func issueReadFamily(pre, stem, slotGate string, local bool) ([]FragmentRow, map[string]string) {
 	rows := []FragmentRow{
 		{Axis: "tracker", Shared: true, Gate: slotGate, Fragment: stem + ".md", Var: pre + "_STEP"},
 		{Gate: "ISSUE_TRACKER_LINKS_UNREADABLE", Fragment: stem + "-unreadable.md", Var: pre + "_STEP"},
-		{Gate: "ISSUE_TRACKER_GITHUB_LINKS_READABLE", Fragment: stem + ".md", LegacyFragment: stem + "-github.md", Var: pre + "_GITHUB_STEP"},
+		{Gate: "ISSUE_TRACKER_GITHUB_LINKS_READABLE", Fragment: stem + ".md", Var: pre + "_GITHUB_STEP"},
 		{Gate: "ISSUE_TRACKER_GITHUB_LINKS_UNREADABLE", Fragment: stem + "-unreadable.md", Var: pre + "_GITHUB_STEP"},
 	}
 	files := map[string]string{
@@ -81,11 +81,11 @@ func issueReadFamily(pre, stem, slotGate string, local bool) ([]FragmentRow, map
 		"fragments/" + stem + "-unreadable.md": "NO-CLIENT-ARM[" + pre + "]\n",
 	}
 	if local {
-		rows = append(rows, FragmentRow{Gate: "ISSUE_TRACKER_LOCAL", Fragment: "local/" + stem + ".md", LegacyFragment: stem + "-local.md", Var: pre + "_LOCAL_STEP"})
+		rows = append(rows, FragmentRow{Gate: "ISSUE_TRACKER_LOCAL", Fragment: "local/" + stem + ".md", Var: pre + "_LOCAL_STEP"})
 		files["fragments/local/"+stem+".md"] = "LOCAL-ARM[" + pre + "]\n"
 	}
 	rows = append(rows,
-		FragmentRow{Gate: "ISSUE_TRACKER_FORGEJO_LINKS_READABLE", Fragment: stem + ".md", LegacyFragment: stem + "-forgejo.md", Var: pre + "_FORGEJO_STEP"},
+		FragmentRow{Gate: "ISSUE_TRACKER_FORGEJO_LINKS_READABLE", Fragment: stem + ".md", Var: pre + "_FORGEJO_STEP"},
 		FragmentRow{Gate: "ISSUE_TRACKER_FORGEJO_LINKS_UNREADABLE", Fragment: stem + "-unreadable.md", Var: pre + "_FORGEJO_STEP"})
 	return rows, files
 }
@@ -362,51 +362,6 @@ func TestWriteAssemblyPrintsDeprecatedVarWarning(t *testing.T) {
 	}
 	if !strings.Contains(w.String(), "use ${FIXTURE_READ_STEP} instead") {
 		t.Errorf("output = %q, want the deprecation warning", w.String())
-	}
-}
-
-// An override directory still on the 0.28 layout (root-level
-// fragments/issue-read-<backend>.md, no per-backend folders) keeps rendering
-// the step through the deprecated variable, with one warning.
-func TestAssembleDeprecatedIssueReadVarFallsBackToLegacyFragment(t *testing.T) {
-	cases := []struct {
-		name    string
-		tracker string
-		axis    string
-		v       string
-		legacy  string
-	}{
-		{"github", "github", "GITHUB", "FIXTURE_READ_GITHUB_STEP", "issue-read-github.md"},
-		{"local", "local", "LOCAL", "FIXTURE_READ_LOCAL_STEP", "issue-read-local.md"},
-		{"forgejo", "forgejo", "FORGEJO", "FIXTURE_READ_FORGEJO_STEP", "issue-read-forgejo.md"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			withFixtureRemovedVars(t)
-			const legacyText = "LEGACY-ISSUE-READ-STEP-SENTINEL"
-			rows, files := issueReadFamily("FIXTURE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
-			delete(files, "fragments/issue-read.md")
-			delete(files, "fragments/local/issue-read.md")
-			files["fragments/"+tc.legacy] = legacyText + "\n"
-			files["issue-prompt.md"] = "issue ${" + tc.v + "}\n"
-			reg, env := syntheticRegistry(t, rows, files)
-			env = issueReadEnv(env, tc.tracker, tc.axis)
-
-			result, err := Assemble(env, reg)
-			if err != nil {
-				t.Fatalf("Assemble: %v", err)
-			}
-			if !strings.Contains(result.Prompt, legacyText) {
-				t.Errorf("prompt does not render the legacy fragment %s", tc.legacy)
-			}
-			warnings, err := Validate(env, result, nil)
-			if err != nil {
-				t.Fatalf("Validate: %v", err)
-			}
-			if len(warnings) != 1 || !strings.Contains(warnings[0], "${"+tc.v+"}") {
-				t.Errorf("warnings = %q, want one naming ${%s}", warnings, tc.v)
-			}
-		})
 	}
 }
 

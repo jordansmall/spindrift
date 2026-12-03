@@ -11,7 +11,7 @@ import (
 // keep their source order, and a row without extraSubstVars decodes to none.
 func TestLoadRegistryDecodesEveryColumn(t *testing.T) {
 	const src = `[
-		{"gate": "G_ONE", "fragment": "one.md", "legacyFragment": "old-one.md", "axis": "forge",
+		{"gate": "G_ONE", "fragment": "one.md", "axis": "forge",
 		 "shared": true, "var": "ONE_STEP", "extraSubstVars": ["A", "B"],
 		 "signalChannel": "comment", "inverseOf": "G_TWO", "inline": true},
 		{"gate": "G_TWO", "fragment": "two.md", "var": "TWO_STEP"}
@@ -22,7 +22,7 @@ func TestLoadRegistryDecodesEveryColumn(t *testing.T) {
 	}
 
 	want := FragmentRow{
-		Gate: "G_ONE", Fragment: "one.md", LegacyFragment: "old-one.md", Axis: "forge",
+		Gate: "G_ONE", Fragment: "one.md", Axis: "forge",
 		Shared: true, Var: "ONE_STEP", ExtraSubstVars: []string{"A", "B"},
 		SignalChannel: "comment", InverseOf: "G_TWO", Inline: true,
 	}

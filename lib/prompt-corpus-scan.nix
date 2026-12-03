@@ -53,7 +53,7 @@ let
 
   # Every regular *.md file under the fragments tree, keyed by its path
   # relative to the root ("auto-format.md", "github/fix-ci-read.md"), the
-  # spelling lib/fragment-paths.nix's scanPathsOf produces.
+  # spelling lib/fragment-paths.nix's pathsIn produces.
   fragmentFiles =
     let
       walk =

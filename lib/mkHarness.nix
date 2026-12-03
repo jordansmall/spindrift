@@ -1297,14 +1297,14 @@ let
             name = path;
             value = (fragmentScanOf path).forbidden;
           })
-          # An axis row's per-backend files and a deprecated row's files may
-          # be absent from an old-layout fragmentsDir (a test fixture); a
-          # plain row's absence still aborts eval.
+          # An axis row's per-backend files may be absent from an old-layout
+          # fragmentsDir (a test fixture); a plain row's absence still aborts
+          # eval.
           (
             builtins.filter (
               path:
               !(fragmentPaths.mayBeAbsent row) || builtins.pathExists (fragmentPaths.fileOf fragmentsDir path)
-            ) (fragmentPaths.scanPathsOf fragmentsDir row)
+            ) (fragmentPaths.pathsIn fragmentsDir row)
           )
       ) readOnlyReachableFragmentRows
     );
@@ -1368,7 +1368,7 @@ let
           })
           (
             builtins.filter (path: builtins.pathExists (fragmentPaths.fileOf fragmentsDir path)) (
-              builtins.concatMap (fragmentPaths.scanPathsOf fragmentsDir) fragments
+              builtins.concatMap (fragmentPaths.pathsIn fragmentsDir) fragments
             )
           )
       );
