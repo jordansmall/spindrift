@@ -19,6 +19,9 @@ const (
 	// connectorNameEnv names the Driver the wasm implements; lib/connector-checks.nix
 	// sets it alongside connectorWasmEnv.
 	connectorNameEnv = "SPINDRIFT_DRIVER_CONNECTOR_NAME"
+	// connectorHostedEnv is set (non-empty) when that Driver has no native Strategy,
+	// so TestCorpus, not the primary-row test, runs its Connector.
+	connectorHostedEnv = "SPINDRIFT_DRIVER_CONNECTOR_HOSTED"
 )
 
 // A primary row makes the Connector the Driver on both paths that build a Set,
@@ -37,8 +40,8 @@ func TestPrimaryRowConnectorPassesCorpus(t *testing.T) {
 	if name == "" {
 		t.Fatalf("%s must be set with %s", connectorNameEnv, connectorWasmEnv)
 	}
-	if name == "claude" {
-		t.Skip("claude has no native Strategy to replace; TestCorpus runs its Connector")
+	if os.Getenv(connectorHostedEnv) != "" {
+		t.Skipf("%s has no native Strategy to replace; TestCorpus runs its Connector", name)
 	}
 	desc := generated(t, name)
 	raw := rows(t, []driverrows.Row{{Descriptor: desc, Module: wasm, Primary: true, FirstParty: true}})

@@ -18,6 +18,15 @@ let
   # The add-row guard sources its marker literals from these rows
   # (issue #2949) instead of keeping a separate copy.
   documentedFacts = import ../../lib/documented-facts.nix { inherit (pkgs) lib; };
+  # driver-exec's TestMain registers each connectorHosted Driver from its
+  # compiled Connector (issue #6799); there is no flake beside the copied tree
+  # to build it.
+  hostedConnectorEnv = pkgs.lib.concatMapStringsSep "\n" (
+    name:
+    "export SPINDRIFT_${pkgs.lib.toUpper name}_CONNECTOR_WASM=${
+      ((import (../../connectors + "/${name}")).lib.connector { core = import ../../core; }).package pkgs
+    }/${name}.wasm"
+  ) (import ../../lib/drivers/default.nix { inherit (pkgs) lib; }).connectorHosted;
   # The documentedFacts registry keys on path and markers, not name, so this
   # lookup is the only place a duplicate name would surface.
   rowByNameIn =
@@ -202,11 +211,6 @@ in
       {
         nativeBuildInputs = [ pkgs.go ];
         launcherSrc = ../../cmd/launcher;
-        # driver-exec's TestMain registers claude from its compiled Connector
-        # (issue #6799); there is no flake beside the copied tree to build it.
-        SPINDRIFT_CLAUDE_CONNECTOR_WASM = "${
-          ((import ../../connectors/claude).lib.connector { core = import ../../core; }).package pkgs
-        }/claude.wasm";
         promptsDir = ../../templates/default/prompts;
         vendorModules = launcherGoModules;
         inherit
@@ -231,6 +235,7 @@ in
       }
       ''
         ${spliceShellFn}
+        ${hostedConnectorEnv}
 
         # Step 1+2: reconstruct the real committed files with the injected
         # row's generated spans spliced in, inside a real copy of the

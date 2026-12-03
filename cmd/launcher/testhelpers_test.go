@@ -380,7 +380,7 @@ func runGit(pwd string, args ...string) error {
 // include claude's Connector, as a built Launcher's runtime does.
 func driverRuntime(t testing.TB) *connectorruntime.Runtime {
 	t.Helper()
-	raw, err := drivertest.WithClaudeRow(nil)
+	raw, err := drivertest.WithHostedRows(nil, bundle.Drivers())
 	if err != nil {
 		t.Fatal(err)
 	}

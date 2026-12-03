@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/driver"
+	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/driver/drivertest"
@@ -39,7 +40,7 @@ func TestMain(m *testing.M) {
 func writeHandoffFile(t *testing.T, h promptassembly.Handoff) string {
 	t.Helper()
 	if h.DriverRowsFile == "" {
-		h.DriverRowsFile = drivertest.ClaudeRowsFile(t) // the Box always hands driver-exec its rows file
+		h.DriverRowsFile = drivertest.HostedRowsFile(t, bundle.Drivers()) // the Box always hands driver-exec its rows file
 	}
 	data, err := json.Marshal(h)
 	if err != nil {

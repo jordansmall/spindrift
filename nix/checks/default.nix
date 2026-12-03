@@ -505,6 +505,8 @@ let
     "bats:templates" = "new-connector.bats diffs and greps the generated template text";
     "box-access-default:." = "a consumer flake fixture's outPath";
     "baked-skills:cmd/launcher" = "spliced and built; its marker files are under promptassembly/";
+    "baked-skills:connectors" =
+      "imports each connectorHosted Connector's default.nix for its wasm, never reads its text";
     "connector-checks-any-name:templates/connector-driver" =
       "builds and golden-diffs the scaffold; its text is matched by ci-comment-readers";
     "connector-checks-any-name:templates/connector-forge" =

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/drivertest"
 	"spindrift.dev/launcher/internal/hostop"
@@ -27,7 +28,7 @@ import (
 func writeHandoffFile(t *testing.T, dir string, h promptassembly.Handoff) string {
 	t.Helper()
 	if h.DriverRowsFile == "" {
-		h.DriverRowsFile = drivertest.ClaudeRowsFile(t) // the Box always hands the orchestrator its rows file
+		h.DriverRowsFile = drivertest.HostedRowsFile(t, bundle.Drivers()) // the Box always hands the orchestrator its rows file
 	}
 	path := filepath.Join(dir, "handoff.json")
 	b, err := json.Marshal(h)

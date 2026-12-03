@@ -24,11 +24,6 @@ const (
 	// is the flake package that builds it (issue #7013).
 	connectorHostEnvVar = "SPINDRIFT_CONNECTOR_HOST"
 	connectorHostAttr   = "connector-host"
-	// claudeWasmEnvVar names the compiled claude Connector, and claudeWasmAttr
-	// is the flake package that builds it as <out>/claude.wasm. claude has no
-	// native Strategy, so every core test that decodes claude needs the wasm.
-	claudeWasmEnvVar = "SPINDRIFT_CLAUDE_CONNECTOR_WASM"
-	claudeWasmAttr   = "claude-connector"
 	// escapeHostEnvVar names the escape-probe host binary, laid out as
 	// <dir>/bin/connector-host.
 	escapeHostEnvVar = "SPINDRIFT_CONNECTOR_HOST_ESCAPEPROBE"
@@ -156,15 +151,26 @@ var ConnectorHost = sync.OnceValues(func() (string, error) {
 	return builtArtifact(connectorHostEnvVar, "the connector-host binary", connectorHostAttr, filepath.Join("bin", "connector-host"))
 })
 
-// ClaudeConnectorWasm returns the compiled claude Connector:
-// $SPINDRIFT_CLAUDE_CONNECTOR_WASM when set, else <out>/claude.wasm of the
-// nix-built claude-connector package, computed once per test binary.
-var ClaudeConnectorWasm = sync.OnceValues(func() (string, error) {
-	if wasm := os.Getenv(claudeWasmEnvVar); wasm != "" {
-		return wasm, nil
-	}
-	return builtArtifact(claudeWasmEnvVar, "the compiled claude Connector (claude.wasm)", claudeWasmAttr, "claude.wasm")
-})
+// hostedWasm memoizes HostedConnectorWasm per Driver name: the nix build is slow.
+var hostedWasm sync.Map // name -> func() (string, error)
+
+// HostedConnectorWasm returns the compiled Connector of the Connector-hosted
+// Driver name, which has no native Strategy, so every core test that decodes it
+// needs the wasm: $SPINDRIFT_<NAME>_CONNECTOR_WASM when set, else
+// <out>/<name>.wasm of the nix-built <name>-connector package, computed once
+// per name per test binary.
+func HostedConnectorWasm(name string) (string, error) {
+	once, _ := hostedWasm.LoadOrStore(name, sync.OnceValues(func() (string, error) {
+		// Formatted, not concatenated: launcher-env-coverage scans Go source for
+		// env-name literals and must not mistake a prefix for a name.
+		envVar := fmt.Sprintf("SPINDRIFT_%s_CONNECTOR_WASM", strings.ToUpper(name))
+		if wasm := os.Getenv(envVar); wasm != "" {
+			return wasm, nil
+		}
+		return builtArtifact(envVar, "the compiled "+name+" Connector ("+name+".wasm)", name+"-connector", name+".wasm")
+	}))
+	return once.(func() (string, error))()
+}
 
 // buildOutcome is a nix build's result, kept whole so sync.OnceValues (at most
 // two results) can cache a skip reason alongside the path.
