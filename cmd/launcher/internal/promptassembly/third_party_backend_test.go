@@ -105,10 +105,8 @@ func TestGatesEmptyBackendMeansGithub(t *testing.T) {
 	env.OutboxRelayCapable, env.HostMediatedRemote = true, true
 	got := Gates(env)
 	for gate, want := range map[string]bool{
-		"ISSUE_TRACKER_GITHUB":   true,
 		"ISSUE_TRACKER_WRITABLE": true,
 		"PR_BODY_CLOSES":         true,
-		"FIX_CI_READ_GH":         true,
 	} {
 		if got[gate] != want {
 			t.Errorf("Gates[%s] = %v, want %v", gate, got[gate], want)

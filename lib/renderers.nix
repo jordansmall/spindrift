@@ -1494,11 +1494,6 @@ rec {
           "steps (#6344)."
         ] (optional "inBoxUnwritableTracker" "InBoxUnwritableTracker" false))
         (typed "bool" [
-          "SlugIssueRefTracker is true for a tracker whose issues carry no number a"
-          "PR body can auto-close (\"local\"): the body names the issue by slug, and"
-          "only when LOCAL_ISSUE_REFERENCE opts in, instead of `Closes #N`."
-        ] (optional "slugIssueRefTracker" "SlugIssueRefTracker" false))
-        (typed "bool" [
           "RelayCapable is true for a CODE_FORGE backend with every host-mediation"
           "seam needed under BOX_FORGE_AND_ISSUE_ACCESS=read-only: bundle relay"
           "always, plus draft-PR-create and commit-subjects when the backend has a"

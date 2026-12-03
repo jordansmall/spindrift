@@ -39,18 +39,6 @@ func TestGatesSignalCarrierConjunctions(t *testing.T) {
 		env  Env
 	}{
 		{
-			base: "ISSUE_TRACKER_GITHUB_READONLY",
-			env:  Env{TrackerAxisRead: "GITHUB", TrackerAxisWrite: "GITHUB"},
-		},
-		{
-			base: "ISSUE_TRACKER_LOCAL",
-			env:  Env{TrackerAxisRead: "LOCAL"},
-		},
-		{
-			base: "ISSUE_TRACKER_FORGEJO_READONLY",
-			env:  Env{TrackerAxisRead: "FORGEJO", TrackerAxisWrite: "FORGEJO"},
-		},
-		{
 			base: "FILER_FILE_RELAY",
 			env:  Env{FilerEnabled: true},
 		},
@@ -94,9 +82,6 @@ func TestGatesSignalCarrierConjunctions(t *testing.T) {
 		base string
 		env  Env
 	}{
-		{name: "ISSUE_TRACKER_GITHUB_READONLY off", base: "ISSUE_TRACKER_GITHUB_READONLY", env: Env{TrackerAxisRead: "FORGEJO", TrackerAxisWrite: "FORGEJO"}},
-		{name: "ISSUE_TRACKER_LOCAL off", base: "ISSUE_TRACKER_LOCAL", env: Env{TrackerAxisRead: "GITHUB"}},
-		{name: "ISSUE_TRACKER_FORGEJO_READONLY off", base: "ISSUE_TRACKER_FORGEJO_READONLY", env: Env{TrackerAxisRead: "GITHUB", TrackerAxisWrite: "GITHUB"}},
 		{name: "FILER_FILE_RELAY off", base: "FILER_FILE_RELAY", env: Env{FilerEnabled: false}},
 	}
 	for _, tc := range offCases {

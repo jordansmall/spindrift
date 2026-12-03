@@ -6,147 +6,6 @@ import (
 	"spindrift.dev/launcher/internal/backend"
 )
 
-// TestGatesIssueTrackerReadAxis covers the issue-read step gate: at most one of
-// ISSUE_TRACKER_GITHUB/ISSUE_TRACKER_LOCAL/ISSUE_TRACKER_FORGEJO is on,
-// selected by the pre-resolved TrackerAxisRead rather than re-derived by Gates
-// (issue #2533). Jira's own JIRA arm fires none of them.
-func TestGatesIssueTrackerReadAxis(t *testing.T) {
-	cases := []struct {
-		name            string
-		trackerAxisRead string
-		issueTracker    string
-		want            map[string]bool
-	}{
-		{
-			name:            "empty ISSUE_TRACKER resolves upstream to GITHUB",
-			trackerAxisRead: "GITHUB",
-			want: map[string]bool{
-				"ISSUE_TRACKER_GITHUB":  true,
-				"ISSUE_TRACKER_LOCAL":   false,
-				"ISSUE_TRACKER_FORGEJO": false,
-			},
-		},
-		{
-			name:            "github explicit",
-			trackerAxisRead: "GITHUB",
-			want: map[string]bool{
-				"ISSUE_TRACKER_GITHUB":  true,
-				"ISSUE_TRACKER_LOCAL":   false,
-				"ISSUE_TRACKER_FORGEJO": false,
-			},
-		},
-		{
-			name:            "jira",
-			trackerAxisRead: "JIRA",
-			want: map[string]bool{
-				"ISSUE_TRACKER_GITHUB":  false,
-				"ISSUE_TRACKER_LOCAL":   false,
-				"ISSUE_TRACKER_FORGEJO": false,
-			},
-		},
-		{
-			name:            "local",
-			trackerAxisRead: "LOCAL",
-			want: map[string]bool{
-				"ISSUE_TRACKER_GITHUB":  false,
-				"ISSUE_TRACKER_LOCAL":   true,
-				"ISSUE_TRACKER_FORGEJO": false,
-			},
-		},
-		{
-			name:            "forgejo",
-			trackerAxisRead: "FORGEJO",
-			want: map[string]bool{
-				"ISSUE_TRACKER_GITHUB":  false,
-				"ISSUE_TRACKER_LOCAL":   false,
-				"ISSUE_TRACKER_FORGEJO": true,
-			},
-		},
-		{
-			// A host launcher predating issue #2533 never sets
-			// BOX_TRACKER_AXIS_READ, which has no baked default. Gates must
-			// fall back to the github arm instead of dropping every
-			// tracker-gated fragment.
-			name:            "empty TrackerAxisRead falls open to GITHUB defaults",
-			trackerAxisRead: "",
-			want: map[string]bool{
-				"ISSUE_TRACKER_GITHUB":  true,
-				"ISSUE_TRACKER_LOCAL":   false,
-				"ISSUE_TRACKER_FORGEJO": false,
-			},
-		},
-		{
-			// Same version skew with IssueTracker "local": hardcoding the
-			// github arm would render ISSUE_TRACKER_GITHUB alongside the
-			// PR_BODY_LOCAL_NOREF the PR-body gate picks (issue #2533).
-			name:            "empty TrackerAxisRead with IssueTracker=local falls open to LOCAL",
-			trackerAxisRead: "",
-			issueTracker:    "local",
-			want: map[string]bool{
-				"ISSUE_TRACKER_GITHUB":  false,
-				"ISSUE_TRACKER_LOCAL":   true,
-				"ISSUE_TRACKER_FORGEJO": false,
-			},
-		},
-		{
-			name:            "empty TrackerAxisRead with IssueTracker=forgejo falls open to FORGEJO",
-			trackerAxisRead: "",
-			issueTracker:    "forgejo",
-			want: map[string]bool{
-				"ISSUE_TRACKER_GITHUB":  false,
-				"ISSUE_TRACKER_LOCAL":   false,
-				"ISSUE_TRACKER_FORGEJO": true,
-			},
-		},
-	}
-	for _, tc := range cases {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			got := Gates(Env{TrackerAxisRead: tc.trackerAxisRead, IssueTracker: tc.issueTracker})
-			for k, want := range tc.want {
-				if got[k] != want {
-					t.Errorf("Gates(TrackerAxisRead=%q, IssueTracker=%q)[%q] = %v, want %v", tc.trackerAxisRead, tc.issueTracker, k, got[k], want)
-				}
-			}
-		})
-	}
-}
-
-// TestGatesIssueTrackerWriteAxis covers the issue-blocked-comment and
-// research-verdict write-axis gates: github and forgejo each name their axis,
-// local has no direct write path at all, and jira borrows github's.
-// Every case sets a non-empty TrackerAxisRead so the itRead=="" version-skew
-// fallback (issue #2533), covered in TestGatesIssueTrackerReadAxis, stays off.
-func TestGatesIssueTrackerWriteAxis(t *testing.T) {
-	cases := []struct {
-		name             string
-		trackerAxisRead  string
-		trackerAxisWrite string
-		want             map[string]bool
-	}{
-		{"github", "GITHUB", "GITHUB", map[string]bool{
-			"ISSUE_TRACKER_GITHUB_READONLY": true, "ISSUE_TRACKER_FORGEJO_READONLY": false,
-		}},
-		{"forgejo", "FORGEJO", "FORGEJO", map[string]bool{
-			"ISSUE_TRACKER_GITHUB_READONLY": false, "ISSUE_TRACKER_FORGEJO_READONLY": true,
-		}},
-		{"local has no direct write-step path", "LOCAL", "", map[string]bool{
-			"ISSUE_TRACKER_GITHUB_READONLY": false, "ISSUE_TRACKER_FORGEJO_READONLY": false,
-		}},
-	}
-	for _, tc := range cases {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			got := Gates(Env{TrackerAxisRead: tc.trackerAxisRead, TrackerAxisWrite: tc.trackerAxisWrite})
-			for k, want := range tc.want {
-				if got[k] != want {
-					t.Errorf("Gates(TrackerAxisRead=%q, TrackerAxisWrite=%q)[%q] = %v, want %v", tc.trackerAxisRead, tc.trackerAxisWrite, k, got[k], want)
-				}
-			}
-		})
-	}
-}
-
 // TestGatesFilerRelay covers the filer's write-mechanism gates: the Filer
 // always files through the host relay (ADR 0041), so the relay gates follow
 // FilerEnabled alone, and each dispatch kind lights only its own label gate.
@@ -188,16 +47,12 @@ func TestGatesFilerRelay(t *testing.T) {
 	}
 }
 
-// TestGatesPRBodyReference covers the PR-body ticket-reference gates: at most
-// one of PR_BODY_CLOSES/PR_BODY_LOCAL_REF/PR_BODY_LOCAL_NOREF is ever on,
-// picked from ISSUE_TRACKER x CODE_FORGE x LOCAL_ISSUE_REFERENCE. PR_BODY_CLOSES
-// is on only when the forge shares the tracker's issue namespace; an unset
-// CODE_FORGE reads as github.
+// TestGatesPRBodyReference covers PR_BODY_CLOSES, picked from ISSUE_TRACKER x
+// CODE_FORGE: on only when the forge shares the tracker's issue namespace; an
+// unset CODE_FORGE reads as github.
 func TestGatesPRBodyReference(t *testing.T) {
-	closes := map[string]bool{"PR_BODY_CLOSES": true, "PR_BODY_LOCAL_REF": false, "PR_BODY_LOCAL_NOREF": false}
-	none := map[string]bool{"PR_BODY_CLOSES": false, "PR_BODY_LOCAL_REF": false, "PR_BODY_LOCAL_NOREF": false}
-	localRef := map[string]bool{"PR_BODY_CLOSES": false, "PR_BODY_LOCAL_REF": true, "PR_BODY_LOCAL_NOREF": false}
-	localNoref := map[string]bool{"PR_BODY_CLOSES": false, "PR_BODY_LOCAL_REF": false, "PR_BODY_LOCAL_NOREF": true}
+	closes := map[string]bool{"PR_BODY_CLOSES": true}
+	none := map[string]bool{"PR_BODY_CLOSES": false}
 	cases := []struct {
 		name                string
 		issueTracker        string
@@ -214,8 +69,8 @@ func TestGatesPRBodyReference(t *testing.T) {
 		{"jira tracker on a github forge gets no Closes step", "jira", "github", false, none},
 		{"jira tracker on a forgejo forge gets no Closes step", "jira", "forgejo", false, none},
 		{"github tracker on an unknown forge gets no Closes step", "github", "nosuchforge", false, none},
-		{"local default: no reference", "local", "", false, localNoref},
-		{"local opt-in: breadcrumb reference", "local", "", true, localRef},
+		{"local default gets no Closes step", "local", "", false, none},
+		{"local opt-in gets no Closes step", "local", "", true, none},
 	}
 	for _, tc := range cases {
 		tc := tc
@@ -253,16 +108,6 @@ func TestGatesPRBodyClosesPairs(t *testing.T) {
 				if want := closing[[2]string{tr.Name, fg.Name}]; got["PR_BODY_CLOSES"] != want {
 					t.Errorf("tracker %q on forge %q (LocalIssueReference=%v): PR_BODY_CLOSES = %v, want %v",
 						tr.Name, fg.Name, localRef, got["PR_BODY_CLOSES"], want)
-				}
-				on := 0
-				for _, k := range []string{"PR_BODY_CLOSES", "PR_BODY_LOCAL_REF", "PR_BODY_LOCAL_NOREF"} {
-					if got[k] {
-						on++
-					}
-				}
-				if on > 1 {
-					t.Errorf("tracker %q on forge %q (LocalIssueReference=%v): %d PR-body reference gates on, want at most 1",
-						tr.Name, fg.Name, localRef, on)
 				}
 			}
 		}
@@ -304,9 +149,7 @@ func TestGatesResearchVerdictRelayed(t *testing.T) {
 }
 
 // TestGatesJiraRelays pins that a jira dispatch relays in every kind (issue
-// #5245): jira stays on the GITHUB write axis for the blocked-comment relay,
-// reads through its own axis, and the Filer files through the relay (issue
-// #6354).
+// #5245), and that the Filer files through the relay (issue #6354).
 func TestGatesJiraRelays(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -323,12 +166,6 @@ func TestGatesJiraRelays(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			g := Gates(Env{DispatchKind: tc.kind, IssueTracker: "jira", FilerEnabled: tc.filer})
-			if g["ISSUE_TRACKER_GITHUB"] {
-				t.Error("ISSUE_TRACKER_GITHUB = true, want false (jira reads through its own axis)")
-			}
-			if !g["ISSUE_TRACKER_GITHUB_READONLY"] {
-				t.Error("ISSUE_TRACKER_GITHUB_READONLY = false, want true (jira borrows the GITHUB write axis)")
-			}
 			if g["RESEARCH_VERDICT_RELAYED"] != tc.wantRelayed {
 				t.Errorf("RESEARCH_VERDICT_RELAYED = %v, want %v", g["RESEARCH_VERDICT_RELAYED"], tc.wantRelayed)
 			}
@@ -385,13 +222,9 @@ func TestGatesIssueTrackerLinksReadable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g := Gates(Env{IssueTracker: tc.tracker, TrackerAxisRead: tc.read, SignalCarrier: tc.carrier, SignalIssueRead: tc.signal})
 			for gate, want := range map[string]bool{
-				"ISSUE_TRACKER_LINKS_READABLE":           tc.readable,
-				"ISSUE_TRACKER_LINKS_UNREADABLE":         !tc.readable,
-				"ISSUE_TRACKER_LINKS_REACHABLE":          tc.signal,
-				"ISSUE_TRACKER_GITHUB_LINKS_READABLE":    (tc.read == "GITHUB" || tc.read == "JIRA") && tc.signal,
-				"ISSUE_TRACKER_GITHUB_LINKS_UNREADABLE":  (tc.read == "GITHUB" || tc.read == "JIRA") && !tc.signal,
-				"ISSUE_TRACKER_FORGEJO_LINKS_READABLE":   tc.read == "FORGEJO" && tc.signal,
-				"ISSUE_TRACKER_FORGEJO_LINKS_UNREADABLE": tc.read == "FORGEJO" && !tc.signal,
+				"ISSUE_TRACKER_LINKS_READABLE":   tc.readable,
+				"ISSUE_TRACKER_LINKS_UNREADABLE": !tc.readable,
+				"ISSUE_TRACKER_LINKS_REACHABLE":  tc.signal,
 			} {
 				if got := g[gate]; got != want {
 					t.Errorf("[%s] = %v, want %v", gate, got, want)
@@ -427,12 +260,8 @@ func TestGatesIssueTrackerSearchable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g := Gates(Env{IssueTracker: tc.tracker, TrackerAxisRead: tc.read, SignalCarrier: tc.carrier, SignalIssueSearch: tc.signal})
 			for gate, want := range map[string]bool{
-				"ISSUE_TRACKER_SEARCHABLE":           tc.searchable,
-				"ISSUE_TRACKER_UNSEARCHABLE":         !tc.searchable,
-				"ISSUE_TRACKER_GITHUB_SEARCHABLE":    tc.read == "GITHUB" && tc.signal,
-				"ISSUE_TRACKER_GITHUB_UNSEARCHABLE":  tc.read == "GITHUB" && !tc.signal,
-				"ISSUE_TRACKER_FORGEJO_SEARCHABLE":   tc.read == "FORGEJO" && tc.signal,
-				"ISSUE_TRACKER_FORGEJO_UNSEARCHABLE": tc.read == "FORGEJO" && !tc.signal,
+				"ISSUE_TRACKER_SEARCHABLE":   tc.searchable,
+				"ISSUE_TRACKER_UNSEARCHABLE": !tc.searchable,
 			} {
 				if got := g[gate]; got != want {
 					t.Errorf("[%s] = %v, want %v", gate, got, want)

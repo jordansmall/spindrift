@@ -343,7 +343,7 @@ func folderDisplayName(folder string, e Env) string {
 
 // trackerReadDisplayName is the display name of the tracker read axis's arm.
 func trackerReadDisplayName(e Env) string {
-	read, _, _ := trackerSignals(e)
+	read, _ := trackerSignals(e)
 	return folderDisplayName(backendFolder(e.IssueTracker, read), e)
 }
 

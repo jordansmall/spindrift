@@ -77,9 +77,6 @@ func Gates(e Env) map[string]bool {
 	// base gate is off: a plain conjunction, not lib/fragment-pairs.nix's
 	// exactly-one-on inverseOf.
 	for _, base := range []string{
-		"ISSUE_TRACKER_GITHUB_READONLY",
-		"ISSUE_TRACKER_LOCAL",
-		"ISSUE_TRACKER_FORGEJO_READONLY",
 		"PR_FORGE_READ_ONLY",
 		"FILER_FILE_RELAY",
 		"RESEARCH_VERDICT_RELAYED",

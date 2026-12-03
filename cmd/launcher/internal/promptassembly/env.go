@@ -64,8 +64,8 @@ type Env struct {
 	// TrackerAxisRead, TrackerAxisWrite, and TrackerAxisFiler are the tracker's
 	// per-axis gate suffixes, resolved in nix (issue #2533). Read is
 	// "GITHUB"/"LOCAL"/"FORGEJO"/"JIRA"; Write is "GITHUB"/"FORGEJO", or "" when
-	// the tracker has no in-box direct-write path (local always relays);
-	// Filer is "GH"/"FORGEJO".
+	// the tracker has no in-box direct-write path (local always relays), and no
+	// prompt gate reads it; Filer is "GH"/"FORGEJO".
 	TrackerAxisRead  string
 	TrackerAxisWrite string
 	TrackerAxisFiler string

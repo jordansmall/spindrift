@@ -41,7 +41,7 @@ func TestBackendGatedRowsFlagsUndeprecatedRow(t *testing.T) {
 	rows := []FragmentRow{
 		{Gate: "FIXTURE_CI_GH", Var: "FIXTURE_CI_GITHUB_STEP"},
 		{Gate: "FIXTURE_CI_GH", Var: "FIXTURE_CI_NEW_STEP"},
-		{Gate: "ISSUE_TRACKER_GITHUB_READONLY_LOG", Var: "BRAND_NEW_STEP"},
+		{Gate: "FIXTURE_TRACKER_GITHUB_LOG", Var: "BRAND_NEW_STEP"},
 		{Gate: "FIXTURE_CI_ANY", Var: "FIXTURE_CI_STEP"},
 		{Gate: "", Var: "UNGATED_STEP"},
 	}

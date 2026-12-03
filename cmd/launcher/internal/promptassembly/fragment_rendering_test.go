@@ -135,33 +135,13 @@ func assertSelection(t *testing.T, rows []gatedRow, target selectionTarget, case
 	}
 }
 
-func fragLocalRef(e *Env) { e.LocalIssueReference = true }
-
-// The PR body references its issue per tracker: github closes it, a local
-// tracker names no issue unless the Consumer opted in to a breadcrumb.
-func TestAssemblePRBodyReferenceSelection(t *testing.T) {
-	assertSelection(t, []gatedRow{
-		{"PR_BODY_CLOSES", "PRB_CLOSES"},
-		{"PR_BODY_LOCAL_REF", "PRB_LOCAL_REF"},
-		{"PR_BODY_LOCAL_NOREF", "PRB_LOCAL_NOREF"},
-	}, targetPrompt, []selectionCase{
-		{"github closes", nil, []string{"PRB_CLOSES"}},
-		{"local default names no issue", []func(*Env){fragLocalTracker}, []string{"PRB_LOCAL_NOREF"}},
-		{"local opt-in names the breadcrumb", []func(*Env){fragLocalTracker, fragLocalRef}, []string{"PRB_LOCAL_REF"}},
-	})
-}
-
 // The issue-read step follows the tracker read axis and the carrier: the
 // Signal socket's issue verb reads linked issues on github, forgejo and jira
 // alike (issue #6894); without a socket every tracker but local renders the
 // unreadable arm.
 func TestAssembleIssueReadSelection(t *testing.T) {
 	rows := []gatedRow{
-		{"ISSUE_TRACKER_GITHUB_LINKS_READABLE", "IR_GITHUB"},
-		{"ISSUE_TRACKER_GITHUB_LINKS_UNREADABLE", "IR_GITHUB_LOG"},
-		{"ISSUE_TRACKER_LOCAL", "IR_LOCAL"},
-		{"ISSUE_TRACKER_FORGEJO_LINKS_READABLE", "IR_FORGEJO"},
-		{"ISSUE_TRACKER_FORGEJO_LINKS_UNREADABLE", "IR_FORGEJO_LOG"},
+		{"ISSUE_TRACKER_LINKS_READABLE", "IR_READABLE"},
 		{"ISSUE_TRACKER_LINKS_UNREADABLE", "IR_UNREADABLE"},
 	}
 	for _, kind := range []struct {
@@ -171,39 +151,17 @@ func TestAssembleIssueReadSelection(t *testing.T) {
 		t.Run(kind.name, func(t *testing.T) {
 			with := func(fs ...func(*Env)) []func(*Env) { return append(fs, kind.mutate...) }
 			assertSelection(t, rows, targetPrompt, []selectionCase{
-				{"github", with(fragSocket, fragIssueRead), []string{"IR_GITHUB"}},
-				{"local", with(fragSocket, fragLocalTracker), []string{"IR_LOCAL"}},
-				{"forgejo", with(fragSocket, fragIssueRead, fragForgejoTracker), []string{"IR_FORGEJO"}},
-				{"jira", with(fragSocket, fragIssueRead, fragJiraTracker), []string{"IR_GITHUB"}},
-				{"github log", with(), []string{"IR_GITHUB_LOG", "IR_UNREADABLE"}},
-				{"local log", with(fragLocalTracker), []string{"IR_LOCAL"}},
-				{"forgejo log", with(fragForgejoTracker), []string{"IR_FORGEJO_LOG", "IR_UNREADABLE"}},
-				{"jira log", with(fragJiraTracker), []string{"IR_GITHUB_LOG", "IR_UNREADABLE"}},
+				{"github", with(fragSocket, fragIssueRead), []string{"IR_READABLE"}},
+				{"local", with(fragSocket, fragLocalTracker), []string{"IR_READABLE"}},
+				{"forgejo", with(fragSocket, fragIssueRead, fragForgejoTracker), []string{"IR_READABLE"}},
+				{"jira", with(fragSocket, fragIssueRead, fragJiraTracker), []string{"IR_READABLE"}},
+				{"github log", with(), []string{"IR_UNREADABLE"}},
+				{"local log", with(fragLocalTracker), []string{"IR_READABLE"}},
+				{"forgejo log", with(fragForgejoTracker), []string{"IR_UNREADABLE"}},
+				{"jira log", with(fragJiraTracker), []string{"IR_UNREADABLE"}},
 			})
 		})
 	}
-}
-
-// The research verdict is relayed over the log or socket carrier on every
-// tracker; the tracker picks only the folder file.
-func TestAssembleResearchVerdictSelection(t *testing.T) {
-	assertSelection(t, []gatedRow{
-		{"ISSUE_TRACKER_GITHUB_READONLY_LOG", "RV_GITHUB_RO_LOG"},
-		{"ISSUE_TRACKER_GITHUB_READONLY_SOCKET", "RV_GITHUB_RO_SOCKET"},
-		{"ISSUE_TRACKER_FORGEJO_READONLY_LOG", "RV_FORGEJO_RO_LOG"},
-		{"ISSUE_TRACKER_FORGEJO_READONLY_SOCKET", "RV_FORGEJO_RO_SOCKET"},
-		{"ISSUE_TRACKER_LOCAL_LOG", "RV_LOCAL_LOG"},
-		{"ISSUE_TRACKER_LOCAL_SOCKET", "RV_LOCAL_SOCKET"},
-	}, targetPrompt, []selectionCase{
-		{"github", []func(*Env){fragResearch}, []string{"RV_GITHUB_RO_LOG"}},
-		{"github socket", []func(*Env){fragResearch, fragSocket}, []string{"RV_GITHUB_RO_SOCKET"}},
-		{"forgejo", []func(*Env){fragResearch, fragForgejoTracker}, []string{"RV_FORGEJO_RO_LOG"}},
-		{"forgejo socket", []func(*Env){fragResearch, fragForgejoTracker, fragSocket}, []string{"RV_FORGEJO_RO_SOCKET"}},
-		{"local", []func(*Env){fragResearch, fragLocalTracker}, []string{"RV_LOCAL_LOG"}},
-		{"local socket", []func(*Env){fragResearch, fragLocalTracker, fragSocket}, []string{"RV_LOCAL_SOCKET"}},
-		{"jira", []func(*Env){fragResearch, fragJiraTracker}, []string{"RV_GITHUB_RO_LOG"}},
-		{"jira with the Filer", []func(*Env){fragResearch, fragJiraTracker, fragFiler}, []string{"RV_GITHUB_RO_LOG"}},
-	})
 }
 
 // The research OUTCOME step reports the verdict's landing as none: the Box
@@ -222,21 +180,6 @@ func TestAssembleResearchOutcomeLandingSelection(t *testing.T) {
 		{"jira", []func(*Env){fragResearch, fragJiraTracker}, []string{"OL_RELAYED_LOG"}},
 		{"jira with the Filer", []func(*Env){fragResearch, fragJiraTracker, fragFiler}, []string{"OL_RELAYED_LOG"}},
 		{"forgejo", []func(*Env){fragResearch, fragForgejoTracker}, []string{"OL_RELAYED_LOG"}},
-	})
-}
-
-// The blocked-run issue comment is never posted by the Box: the launcher
-// posts it from the outcome line's note=, and the tracker picks the wording.
-func TestAssembleBlockedCommentSelection(t *testing.T) {
-	assertSelection(t, []gatedRow{
-		{"ISSUE_TRACKER_GITHUB_READONLY", "BC_GITHUB_RO"},
-		{"ISSUE_TRACKER_FORGEJO_READONLY", "BC_FORGEJO_RO"},
-		{"ISSUE_TRACKER_LOCAL", "BC_LOCAL"},
-	}, targetPrompt, []selectionCase{
-		{"github", nil, []string{"BC_GITHUB_RO"}},
-		{"local", []func(*Env){fragLocalTracker}, []string{"BC_LOCAL"}},
-		{"jira", []func(*Env){fragJiraTracker}, []string{"BC_GITHUB_RO"}},
-		{"forgejo", []func(*Env){fragForgejoTracker}, []string{"BC_FORGEJO_RO"}},
 	})
 }
 
@@ -292,18 +235,16 @@ func TestAssembleFilerPromptSelection(t *testing.T) {
 	assertSelection(t, []gatedRow{
 		{"FILER_FILE_RELAY_LOG", "FILE_RELAY_LOG"},
 		{"FILER_FILE_RELAY_SOCKET", "FILE_RELAY_SOCKET"},
-		{"ISSUE_TRACKER_GITHUB_SEARCHABLE", "DEDUP_GITHUB"},
-		{"ISSUE_TRACKER_FORGEJO_SEARCHABLE", "DEDUP_FORGEJO"},
-		{"ISSUE_TRACKER_LOCAL", "DEDUP_LOCAL"},
+		{"ISSUE_TRACKER_SEARCHABLE", "DEDUP_SEARCH"},
 		{"ISSUE_TRACKER_UNSEARCHABLE", "DEDUP_NONE"},
 	}, targetFiler, []selectionCase{
-		{"github socket", []func(*Env){fragSocket, fragIssueSearch}, []string{"FILE_RELAY_SOCKET", "DEDUP_GITHUB"}},
+		{"github socket", []func(*Env){fragSocket, fragIssueSearch}, []string{"FILE_RELAY_SOCKET", "DEDUP_SEARCH"}},
 		{"github log", nil, []string{"FILE_RELAY_LOG", "DEDUP_NONE"}},
-		{"forgejo socket", []func(*Env){fragForgejoTracker, fragSocket, fragIssueSearch}, []string{"FILE_RELAY_SOCKET", "DEDUP_FORGEJO"}},
+		{"forgejo socket", []func(*Env){fragForgejoTracker, fragSocket, fragIssueSearch}, []string{"FILE_RELAY_SOCKET", "DEDUP_SEARCH"}},
 		{"forgejo log", []func(*Env){fragForgejoTracker}, []string{"FILE_RELAY_LOG", "DEDUP_NONE"}},
 		{"jira", []func(*Env){fragJiraTracker}, []string{"FILE_RELAY_LOG", "DEDUP_NONE"}},
 		{"jira socket", []func(*Env){fragJiraTracker, fragSocket}, []string{"FILE_RELAY_SOCKET", "DEDUP_NONE"}},
-		{"local", []func(*Env){fragLocalTracker}, []string{"FILE_RELAY_LOG", "DEDUP_LOCAL"}},
+		{"local", []func(*Env){fragLocalTracker}, []string{"FILE_RELAY_LOG", "DEDUP_SEARCH"}},
 	})
 }
 

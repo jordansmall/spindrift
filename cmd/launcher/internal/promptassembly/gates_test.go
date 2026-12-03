@@ -386,58 +386,6 @@ func TestGatesBoxAccessCarrierPair(t *testing.T) {
 	}
 }
 
-// ForgeBackend is nix's precomputed equivalent of CODE_FORGE, resolved
-// upstream rather than re-derived by Gates (issue #2533).
-// Only forgejo diverges from the shared gh-flavored path: FIX_CI_READ_<suffix>
-// fires on the resolved backend.
-func TestGatesCodeForgeBackend(t *testing.T) {
-	cases := []struct {
-		name         string
-		forgeBackend string
-		codeForge    string
-		want         map[string]bool
-	}{
-		{
-			name:         "empty CODE_FORGE resolves upstream to GH",
-			forgeBackend: "GH",
-			want:         map[string]bool{"FIX_CI_READ_GH": true, "FIX_CI_READ_FORGEJO": false},
-		},
-		{
-			name:         "forgejo",
-			forgeBackend: "FORGEJO",
-			want:         map[string]bool{"FIX_CI_READ_GH": false, "FIX_CI_READ_FORGEJO": true},
-		},
-		{
-			// A host launcher predating issue #2533 never sets
-			// BOX_FORGE_BACKEND, which has no baked default; Gates defaults
-			// CODE_FORGE to github so the run still gets a CI-read step.
-			name:         "empty ForgeBackend falls open to GH default",
-			forgeBackend: "",
-			want:         map[string]bool{"FIX_CI_READ_GH": true, "FIX_CI_READ_FORGEJO": false},
-		},
-		{
-			// Same version skew with CodeForge "forgejo": a hardcoded GH arm
-			// would tell the agent to drive `gh` against a Forgejo forge
-			// (issue #2533).
-			name:         "empty ForgeBackend with CodeForge=forgejo falls open to FORGEJO",
-			forgeBackend: "",
-			codeForge:    "forgejo",
-			want:         map[string]bool{"FIX_CI_READ_GH": false, "FIX_CI_READ_FORGEJO": true},
-		},
-	}
-	for _, tc := range cases {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			got := Gates(Env{ForgeBackend: tc.forgeBackend, CodeForge: tc.codeForge})
-			for k, want := range tc.want {
-				if got[k] != want {
-					t.Errorf("Gates(ForgeBackend=%q, CodeForge=%q)[%q] = %v, want %v", tc.forgeBackend, tc.codeForge, k, got[k], want)
-				}
-			}
-		})
-	}
-}
-
 // A git Code Forge has no PR, so a git Box must not be told to run `gh pr view`
 // or report landing=<pr-url> on the IF BLOCKED path (issue #5233); a no-PR forge
 // gets the no-PR step (issue #6281). OutboxRelayCapable stands in for "this

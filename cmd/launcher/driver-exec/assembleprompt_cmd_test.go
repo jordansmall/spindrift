@@ -342,7 +342,8 @@ func TestRunAssemblePrompt_ValidatorWarnStillWritesOutputs(t *testing.T) {
 
 // The BOX_TRACKER_AXIS_* env vars must reach Env's TrackerAxis* fields (issue
 // #2533): gates_tracker.go reads them directly and checkCoveredCell does not
-// validate IssueTracker (issue #2540), so they are the sole gate input.
+// validate IssueTracker (issue #2540), so they are the sole gate input. With
+// ISSUE_TRACKER=github, a LOCAL read axis fires the local-only search gate.
 func TestRunAssemblePrompt_TrackerAxisEnvVarsReachGates(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
@@ -350,10 +351,9 @@ func TestRunAssemblePrompt_TrackerAxisEnvVarsReachGates(t *testing.T) {
 	handoffOutput := filepath.Join(dir, "handoff.json")
 
 	args := coveredCellArgs(t, promptOutput, agentsJSONOutput, handoffOutput)
-	t.Setenv("BOX_TRACKER_AXIS_READ", "FORGEJO")
-	t.Setenv("BOX_TRACKER_AXIS_WRITE", "FORGEJO")
-	t.Setenv("BOX_TRACKER_AXIS_FILER", "FORGEJO")
-	args = withGateProbes(t, args, "ISSUE_TRACKER_FORGEJO", "ISSUE_TRACKER_GITHUB_LINKS_READABLE")
+	t.Setenv("BOX_TRACKER_AXIS_READ", "LOCAL")
+	t.Setenv("BOX_TRACKER_AXIS_FILER", "GH")
+	args = withGateProbes(t, args, "ISSUE_TRACKER_SEARCHABLE", "ISSUE_TRACKER_UNSEARCHABLE")
 
 	var stdout bytes.Buffer
 	rc := runAssemblePrompt(args, &stdout, io.Discard)
@@ -366,28 +366,38 @@ func TestRunAssemblePrompt_TrackerAxisEnvVarsReachGates(t *testing.T) {
 		t.Fatalf("read prompt output: %v", err)
 	}
 	prompt := string(promptBytes)
-	if want := gateProbe("ISSUE_TRACKER_FORGEJO"); !strings.Contains(prompt, want) {
-		t.Errorf("prompt does not contain %q, want the FORGEJO read gate firing when --tracker-axis-read=FORGEJO", want)
+	if want := gateProbe("ISSUE_TRACKER_SEARCHABLE"); !strings.Contains(prompt, want) {
+		t.Errorf("prompt does not contain %q, want the search gate firing when BOX_TRACKER_AXIS_READ=LOCAL", want)
 	}
-	if unwant := gateProbe("ISSUE_TRACKER_GITHUB_LINKS_READABLE"); strings.Contains(prompt, unwant) {
-		t.Errorf("prompt contains %q, want the GITHUB read gate off when --tracker-axis-read=FORGEJO", unwant)
+	if unwant := gateProbe("ISSUE_TRACKER_UNSEARCHABLE"); strings.Contains(prompt, unwant) {
+		t.Errorf("prompt contains %q, want the unsearchable gate off when BOX_TRACKER_AXIS_READ=LOCAL", unwant)
 	}
 }
 
-// BOX_FORGE_BACKEND must reach Env.ForgeBackend: gates_access_forge.go reads
-// it directly rather than re-deriving it from CODE_FORGE (issue #2533 slice
-// 2), so FORGEJO fires FIX_CI_READ_FORGEJO even with CODE_FORGE left at
-// "github".
-func TestRunAssemblePrompt_ForgeBackendEnvVarReachesGates(t *testing.T) {
+// BOX_FORGE_BACKEND must reach Env.ForgeBackend: a forge axis row's folder
+// follows it rather than CODE_FORGE (issue #2533 slice 2), so FORGEJO reads
+// fragments/forgejo even with CODE_FORGE left at "github".
+func TestRunAssemblePrompt_ForgeBackendEnvVarReachesFolder(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
 	agentsJSONOutput := filepath.Join(dir, "agents.json")
 	handoffOutput := filepath.Join(dir, "handoff.json")
 
 	args := coveredCellArgs(t, promptOutput, agentsJSONOutput, handoffOutput)
-	t.Setenv("FIX_PASS", "1")
 	t.Setenv("BOX_FORGE_BACKEND", "FORGEJO")
-	args = withGateProbes(t, args, "FIX_CI_READ_FORGEJO", "FIX_CI_READ_GH")
+	promptsDir := t.TempDir()
+	for name, content := range map[string]string{
+		"issue-prompt.md":         "# TASK\n\n${FORGE_PROBE}\n",
+		"review-prompt.md":        "VERDICT: APPROVE\n",
+		"fragments/github/pr.md":  "forge folder: github",
+		"fragments/forgejo/pr.md": "forge folder: forgejo",
+	} {
+		testutil.WriteFixture(t, promptsDir, name, content)
+	}
+	args = replaceArg(args, "--prompts-dir", promptsDir)
+	args = replaceArg(args, "--registry", testutil.WriteRegistry(t, []promptassembly.FragmentRow{
+		{Axis: "forge", Fragment: "pr.md", Var: "FORGE_PROBE"},
+	}))
 
 	var stdout bytes.Buffer
 	rc := runAssemblePrompt(args, &stdout, io.Discard)
@@ -400,11 +410,11 @@ func TestRunAssemblePrompt_ForgeBackendEnvVarReachesGates(t *testing.T) {
 		t.Fatalf("read prompt output: %v", err)
 	}
 	prompt := string(promptBytes)
-	if want := gateProbe("FIX_CI_READ_FORGEJO"); !strings.Contains(prompt, want) {
-		t.Errorf("prompt does not contain %q, want FIX_CI_READ_FORGEJO firing when --forge-backend=FORGEJO", want)
+	if want := "forge folder: forgejo"; !strings.Contains(prompt, want) {
+		t.Errorf("prompt does not contain %q, want the forgejo folder when BOX_FORGE_BACKEND=FORGEJO", want)
 	}
-	if unwant := gateProbe("FIX_CI_READ_GH"); strings.Contains(prompt, unwant) {
-		t.Errorf("prompt contains %q, want FIX_CI_READ_GH off when --forge-backend=FORGEJO", unwant)
+	if unwant := "forge folder: github"; strings.Contains(prompt, unwant) {
+		t.Errorf("prompt contains %q, want the github folder unused when BOX_FORGE_BACKEND=FORGEJO", unwant)
 	}
 }
 
