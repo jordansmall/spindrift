@@ -277,7 +277,8 @@ func testCheckStateSequence(t *testing.T, h PRForgeReadHarness) {
 }
 
 // testMergeTransitionsPRState pins Merge as the one event flipping PRState
-// from OPEN to MERGED, which is how settle's merge gate stops polling.
+// from OPEN to MERGED, which is how settle's merge gate stops polling. Merge
+// also drops the PR from OpenPRForBranch so settle never adopts a dead PR.
 func testMergeTransitionsPRState(t *testing.T, h PRForgeReadHarness) {
 	const num = "205"
 	url := h.SeedOpenPR(num)
@@ -296,6 +297,11 @@ func testMergeTransitionsPRState(t *testing.T, h PRForgeReadHarness) {
 	}
 	if got != forge.PRMerged {
 		t.Fatalf("PRState after Merge = %q, want %q", got, forge.PRMerged)
+	}
+
+	branch := forge.AgentBranchName(h.BranchPrefix(), num)
+	if _, ok, err := h.Forge().OpenPRForBranch(branch); ok || err != nil {
+		t.Fatalf("OpenPRForBranch(%q) after Merge = (_, %v, %v), want (_, false, nil)", branch, ok, err)
 	}
 }
 
