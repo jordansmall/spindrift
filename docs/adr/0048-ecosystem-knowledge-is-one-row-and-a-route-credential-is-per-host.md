@@ -242,6 +242,29 @@ Consequences:
   names back. `dispatch/box.go` is not one of those call sites after
   all: `main.go` fills `dispatch.Config.RegistryProxyRewriteRows` from
   the registered Strategies, so dispatch stays a library.
-- Planned, issue #7961: yarn classic needs one row setting beyond the shared
-  `npmFamilyBinding`, its **lockfile identity** (which tracked lockfiles the
-  git clean/smudge filter arms on). See [the ADR 0044 amendment](0044-private-registry-credentials-live-in-a-launcher-side-proxy.md#amendment-issue-7963-npm-family-lockfile-identity-rides-a-git-cleansmudge-filter).
+- Planned, issue #7961: yarn classic's git clean/smudge filter arms on its
+  **lockfile identity** (which tracked lockfiles qualify), the
+  `IdentityLockfile` setting of the [issue #7964
+  amendment](#amendment-2026-12-03-issue-7964-two-content-keyed-strategy-settings)
+  below. See [the ADR 0044 amendment](0044-private-registry-credentials-live-in-a-launcher-side-proxy.md#amendment-issue-7963-npm-family-lockfile-identity-rides-a-git-cleansmudge-filter).
+
+## Amendment (2026-12-03, issue #7964): two content-keyed Strategy settings
+
+A client that substitutes an unset `${VAR}` in its config aborts before it
+contacts the Registry proxy, so a Binding sometimes needs a fact about the
+Target repo's content rather than a file name. Two Strategy settings carry it:
+
+- **`IdentityLockfile`** selects, by content, which of `LockfileNames` the
+  lockfile-identity Bindings act on. Yarn's matches the v1 header
+  `# yarn lockfile v1` and never berry's `__metadata`, since both lineages
+  share the name `yarn.lock`. The planned `yarn.lock` git filter (#7961) is
+  meant to reuse it.
+- **`EnvRefPlaceholders{ConfigPath, Refs}`** names a tracked repo-root config
+  and a parser for the env var names its values reference (yarn: `.npmrc`,
+  `${NAME}` in values). When a tracked `IdentityLockfile` match exists,
+  the Box exports `ecosystem.InertPlaceholder` for each name its env leaves
+  unset and never overrides a set one, even an empty one. The placeholder is
+  inert because the Registry proxy deletes the client's `Authorization` header
+  before every upstream request. Cargo shares the constant.
+
+Both are absent from a Strategy that needs neither, like any other hook.

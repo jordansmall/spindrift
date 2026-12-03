@@ -206,6 +206,17 @@ the artifact base path is registry-specific, not a fixed shape.
 > summary deliberately does not name the whitelist: it lists Bindings, and
 > the whitelist is a supporting setting, not a Binding.
 
+> **Update.** Yarn classic substitutes `${VAR}` in `.npmrc` itself and aborts on
+> an unset one before it contacts the proxy (issue #7964). Where a git-tracked
+> yarn v1 lockfile exists, the in-tree bind step now exports the inert
+> `ecosystem.InertPlaceholder` for every name the tracked root `.npmrc`
+> references that the Box env leaves unset, behind the
+> same armed-proxy gate as the other Bindings. The value is never a
+> credential, and the proxy deletes the client's `Authorization` header before
+> every upstream request. This unblocks yarn classic's startup only; its
+> `yarn.lock` absolute URLs still bypass the proxy until the lockfile filter
+> lands (#7961).
+
 > **Update.** `pnpm` (issue #2855) needed no new path-allowlist table entry —
 > `allowlist.go`'s existing `npm` entry already matches pnpm's requests,
 > since pnpm's client fetches from the same registry protocol with the same
