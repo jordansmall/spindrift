@@ -88,6 +88,7 @@ var prforgeReadCases = []struct {
 	{"MergeTransitionsPRState", testMergeTransitionsPRState},
 	{"FailureDetailOnFailingCheck", testFailureDetailOnFailingCheck},
 	{"ListPRFiles", testListPRFiles},
+	{"PRStateUnknownPRErrors", testPRStateUnknownPRErrors},
 }
 
 // RunPRForgeContract runs the shared PRForge conformance suite against h.
@@ -126,6 +127,21 @@ func testListPRFiles(t *testing.T, h PRForgeReadHarness) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("ListPRFiles(%q) = %v, want %v", url, got, want)
+	}
+}
+
+// testPRStateUnknownPRErrors pins that a PR the forge has never heard of is an
+// error, not a zero PRState. The unseeded URL reuses a seeded URL's shape with
+// a different trailing number.
+func testPRStateUnknownPRErrors(t *testing.T, h PRForgeReadHarness) {
+	seeded := h.SeedOpenPR("216")
+	if !strings.HasSuffix(seeded, "216") {
+		t.Fatalf("SeedOpenPR(%q) = %q, want a URL ending in the PR number", "216", seeded)
+	}
+	missing := strings.TrimSuffix(seeded, "216") + "9216"
+
+	if got, err := h.Forge().PRState(missing); err == nil {
+		t.Fatalf("PRState(%q) = (%q, nil) for a PR never seeded, want an error", missing, got)
 	}
 }
 
