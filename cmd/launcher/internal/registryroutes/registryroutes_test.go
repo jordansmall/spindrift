@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -591,6 +590,22 @@ credential = { netrc = "~/.netrc" }
 	}
 }
 
+// The five keys ADR 0047 and ADR 0048 retired decode as no field at all, so a
+// Consumer's stale routes file must still fail as an unknown key, not be
+// silently ignored. Expires at 0.43.0, six minors after this deletion ships
+// in 0.37.0 (ADR 0077).
+func TestParse_RetiredRouteKeyIsUnknownKey(t *testing.T) {
+	for _, key := range []string{"upstream-base-url", "enforce-allowlist", "cargo-registries", "gradle-path", "go-path"} {
+		t.Run(key, func(t *testing.T) {
+			doc := "[[routes]]\nmatch-host = \"host.example.com\"\n" + key + " = \"x\"\n"
+			_, err := parse([]byte(doc))
+			if err == nil || !strings.Contains(err.Error(), "missing in the target struct") {
+				t.Fatalf("expected unknown-key error for retired key %q, got %v", key, err)
+			}
+		})
+	}
+}
+
 // An empty routes file is indistinguishable from a typo, such as a stray
 // top-level table name, and silently disabling the registry proxy that way
 // would surprise the operator.
@@ -957,173 +972,6 @@ credential = { file = "/run/secrets/registry-token" }
 	}
 }
 
-// The retired-key remedy (ADR 0047, issue #3261) names the key, the route and
-// the migration, and prints a replacement [[routes]] stanza that itself
-// parses, meaning one carrying neither retired key.
-func TestParse_RetiredUpstreamBaseURLIsError(t *testing.T) {
-	const doc = `
-[[routes]]
-match-host = "artifactory.example.com"
-upstream-base-url = "https://artifactory.example.com/artifactory"
-credential = { netrc = "~/.netrc" }
-`
-	_, err := parse([]byte(doc))
-	if err == nil {
-		t.Fatal("expected error for a retired upstream-base-url, got nil")
-	}
-	msg := err.Error()
-	for _, want := range []string{
-		"upstream-base-url",
-		"artifactory.example.com",
-		"ADR 0047",
-		"#3261",
-		"allow",
-		"[[routes]]",
-		`match-host = "artifactory.example.com"`,
-		`credential = { netrc = "~/.netrc" }`,
-	} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("expected error to contain %q, got: %v", want, err)
-		}
-	}
-	stanza := msg[strings.Index(msg, "[[routes]]"):]
-	if strings.Contains(stanza, "upstream-base-url") || strings.Contains(stanza, "enforce-allowlist") {
-		t.Errorf("replacement stanza must not carry a retired key, got:\n%s", stanza)
-	}
-}
-
-// Detection is by presence, not truthiness: enforce-allowlist = false is as
-// retired as a true one (ADR 0047, issue #3261), since enforcement is now
-// unconditional and allow is the only recourse.
-func TestParse_RetiredEnforceAllowlistFalseIsError(t *testing.T) {
-	const doc = `
-[[routes]]
-match-host = "artifactory.example.com"
-enforce-allowlist = false
-credential = { netrc = "~/.netrc" }
-`
-	_, err := parse([]byte(doc))
-	if err == nil {
-		t.Fatal("expected error for a retired enforce-allowlist = false, got nil")
-	}
-	msg := err.Error()
-	for _, want := range []string{"enforce-allowlist", "artifactory.example.com", "ADR 0047", "#3261", "allow"} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("expected error to contain %q, got: %v", want, err)
-		}
-	}
-}
-
-// Both retired keys are reported in one error rather than stopping at the
-// first.
-func TestParse_RetiredKeysBothDeclaredNamesBoth(t *testing.T) {
-	const doc = `
-[[routes]]
-upstream-base-url = "https://artifactory.example.com/artifactory"
-match-host = "artifactory.example.com"
-enforce-allowlist = true
-credential = { netrc = "~/.netrc" }
-`
-	_, err := parse([]byte(doc))
-	if err == nil {
-		t.Fatal("expected error for both retired keys, got nil")
-	}
-	if !strings.Contains(err.Error(), "upstream-base-url") || !strings.Contains(err.Error(), "enforce-allowlist") {
-		t.Errorf("expected error to name both retired keys, got: %v", err)
-	}
-}
-
-// The replacement stanza is built from the offending route's own remaining
-// keys, not a generic template: auth-scheme, allow and the credential (with its
-// companion key) survive. The retired per-ecosystem keys that become
-// [routes.ecosystems.<name>] blocks (ADR 0048) are pinned per Strategy by the
-// ecosystem corpora.
-func TestParse_RetiredUpstreamBaseURLStanzaEchoesDeclaredKeys(t *testing.T) {
-	const doc = `
-[[routes]]
-upstream-base-url = "https://artifactory.example.com/artifactory"
-match-host = "artifactory.example.com"
-auth-scheme = "basic"
-credential = { cargo-credentials = "/run/secrets/registry-credentials", registry-name = "artifactory" }
-allow = ["/dl"]
-`
-	_, err := parse([]byte(doc))
-	if err == nil {
-		t.Fatal("expected error for a retired upstream-base-url, got nil")
-	}
-	msg := err.Error()
-	for _, want := range []string{
-		`auth-scheme = "basic"`,
-		`credential = { cargo-credentials = "/run/secrets/registry-credentials", registry-name = "artifactory" }`,
-		`allow = ["/dl"]`,
-	} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("expected stanza to contain %q, got: %v", want, err)
-		}
-	}
-}
-
-// The stanza carries upstream-origin only when the retired URL said something
-// a committed config cannot: a non-default scheme or an explicit port. A plain
-// https URL on the default port adds nothing match-host does not already say,
-// and when an origin is printed it is the origin alone, never the retired
-// URL's path.
-func TestParse_RetiredUpstreamBaseURLStanzaOriginOnlyWhenNonDefault(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		upstream string
-		want     string
-	}{
-		{"plain https, default port", "https://artifactory.example.com/artifactory", ""},
-		{"explicit port", "https://artifactory.example.com:8443/artifactory", `upstream-origin = "https://artifactory.example.com:8443"`},
-		{"http scheme", "http://artifactory.example.com/artifactory", `upstream-origin = "http://artifactory.example.com"`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := `
-[[routes]]
-upstream-base-url = "` + tc.upstream + `"
-match-host = "artifactory.example.com"
-credential = { netrc = "~/.netrc" }
-`
-			_, err := parse([]byte(doc))
-			if err == nil {
-				t.Fatal("expected error for a retired upstream-base-url, got nil")
-			}
-			msg := err.Error()
-			if tc.want == "" {
-				if strings.Contains(msg, "upstream-origin") {
-					t.Errorf("expected no upstream-origin line, got: %v", err)
-				}
-				return
-			}
-			if !strings.Contains(msg, tc.want) {
-				t.Errorf("expected stanza to contain %q, got: %v", tc.want, err)
-			}
-			if strings.Contains(msg, "/artifactory\"") {
-				t.Errorf("upstream-origin must carry no path, got: %v", err)
-			}
-		})
-	}
-}
-
-// The retirement error reaches stderr and CI logs, so it must never echo a
-// credential embedded in the retired URL.
-func TestParse_RetiredUpstreamBaseURLDoesNotEchoUserinfo(t *testing.T) {
-	const doc = `
-[[routes]]
-match-host = "artifactory.example.com"
-upstream-base-url = "https://user:s3cr3t@artifactory.example.com:8443/artifactory"
-credential = { netrc = "~/.netrc" }
-`
-	_, err := parse([]byte(doc))
-	if err == nil {
-		t.Fatal("expected error for a retired upstream-base-url, got nil")
-	}
-	if strings.Contains(err.Error(), "s3cr3t") || strings.Contains(err.Error(), "user:") {
-		t.Errorf("error must not echo the userinfo embedded in the retired URL, got: %v", err)
-	}
-}
-
 // The optional upstream-origin key (ADR 0047, issue #3261) is stored with any
 // trailing "/" stripped, and a route omitting it stores "".
 func TestParse_UpstreamOriginAccepted(t *testing.T) {
@@ -1272,10 +1120,10 @@ credential = { netrc = "~/.netrc" }
 	}
 }
 
-// Three call sites share this rule: the migration stanza Parse prints, the
-// retired-scalar-knob stanza the launch gate prints, and what "spindrift
-// registry discover" writes. A remedy telling an operator what to write can
-// never disagree with the generator that writes it for them.
+// Two call sites share this rule: the retired-scalar-knob stanza the launch
+// gate prints, and what "spindrift registry discover" writes. A remedy telling
+// an operator what to write can never disagree with the generator that writes
+// it for them.
 func TestUpstreamOriginFor(t *testing.T) {
 	cases := []struct {
 		name string
@@ -1443,147 +1291,6 @@ widget = "gizmo"
 	}
 }
 
-// The stanza carries the route's [routes.ecosystems.<name>] blocks too, not
-// just its top-level keys: an operator who pastes back a stanza missing them
-// silently loses every per-ecosystem declaration the route had. The retirement
-// gate fires before any Strategy validates a block, so a block no Strategy accepts is
-// echoed all the same.
-func TestParse_RetiredKeyStanzaEchoesEcosystemBlocks(t *testing.T) {
-	const doc = `
-[[routes]]
-upstream-base-url = "https://artifactory.example.com/artifactory"
-match-host = "artifactory.example.com"
-credential = { netrc = "~/.netrc" }
-
-[routes.ecosystems.synthetic]
-path = "/mirror"
-
-[routes.ecosystems.unlisted]
-widgets = ["gizmo", "gadget"]
-`
-	_, err := parse([]byte(doc))
-	if err == nil {
-		t.Fatal("expected error for a retired upstream-base-url, got nil")
-	}
-	msg := err.Error()
-	for _, want := range []string{
-		"[routes.ecosystems.synthetic]",
-		`path = "/mirror"`,
-		"[routes.ecosystems.unlisted]",
-		`widgets = ["gizmo", "gadget"]`,
-	} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("expected stanza to contain %q, got: %v", want, err)
-		}
-	}
-}
-
-// Checks the promise the retirement error makes, "paste this stanza back", by
-// feeding the printed stanza to Parse.
-func TestParse_RetiredKeyStanzaRoundTripsThroughParse(t *testing.T) {
-	const doc = `
-[[routes]]
-upstream-base-url = "https://artifactory.example.com:8443/artifactory"
-match-host = "artifactory.example.com"
-auth-scheme = "basic"
-credential = { netrc = "~/.netrc" }
-allow = ["/dl"]
-
-[routes.ecosystems.synthetic]
-path = "/mirror"
-mirror-path = "/other"
-`
-	_, err := parse([]byte(doc))
-	if err == nil {
-		t.Fatal("expected error for a retired upstream-base-url, got nil")
-	}
-	msg := err.Error()
-	idx := strings.Index(msg, "[[routes]]")
-	if idx < 0 {
-		t.Fatalf("expected a replacement stanza in the error, got: %v", err)
-	}
-	stanza := msg[idx:]
-
-	routes, err := parse([]byte(stanza))
-	if err != nil {
-		t.Fatalf("expected the replacement stanza to parse, got: %v\nstanza:\n%s", err, stanza)
-	}
-	if len(routes) != 1 {
-		t.Fatalf("expected 1 route from the stanza, got %d", len(routes))
-	}
-	got := routes[0]
-	want := registryvocab.RouteEcosystems{"synthetic": registryvocab.RouteDeclaration{"path": "/mirror", "mirror-path": "/other"}}
-	if !reflect.DeepEqual(got.Ecosystems, want) {
-		t.Errorf("Ecosystems = %#v, want %#v", got.Ecosystems, want)
-	}
-	if got.AuthScheme != "basic" || !slices.Equal(got.Allow, []string{"/dl"}) {
-		t.Errorf("auth-scheme/allow = %q/%v, want basic/[/dl]", got.AuthScheme, got.Allow)
-	}
-	if got.UpstreamOrigin != "https://artifactory.example.com:8443" {
-		t.Errorf("expected the stanza's upstream-origin to survive, got %q", got.UpstreamOrigin)
-	}
-}
-
-// A block whose ecosystem name or key was written as a quoted TOML key must be
-// quoted back, so the stanza an operator is told to paste still parses. The
-// pasted stanza is expected to fail validation here (nothing named "bad name"
-// is an ecosystem), just not to fail to parse.
-func TestParse_RetiredKeyStanzaQuotesKeysThatNeedQuoting(t *testing.T) {
-	const doc = `
-[[routes]]
-upstream-base-url = "https://artifactory.example.com/artifactory"
-match-host = "artifactory.example.com"
-credential = { netrc = "~/.netrc" }
-
-[routes.ecosystems."bad name"]
-"weird key" = "gizmo"
-`
-	_, err := parse([]byte(doc))
-	if err == nil {
-		t.Fatal("expected error for a retired upstream-base-url, got nil")
-	}
-	msg := err.Error()
-	idx := strings.Index(msg, "[[routes]]")
-	if idx < 0 {
-		t.Fatalf("expected a replacement stanza in the error, got: %v", err)
-	}
-	stanza := msg[idx:]
-	if want := `[routes.ecosystems."bad name"]`; !strings.Contains(stanza, want) {
-		t.Errorf("expected stanza to quote the ecosystem name (%s), got:\n%s", want, stanza)
-	}
-	if want := `"weird key" = "gizmo"`; !strings.Contains(stanza, want) {
-		t.Errorf("expected stanza to quote the block key (%s), got:\n%s", want, stanza)
-	}
-
-	_, err = parse([]byte(stanza))
-	if err != nil && strings.Contains(err.Error(), "parsing routes file") {
-		t.Errorf("expected the replacement stanza to parse, got: %v\nstanza:\n%s", err, stanza)
-	}
-}
-
-// Pins the full error text a retired top-level key produces, stanza included,
-// byte for byte: the credential renders inline and the route's block follows
-// every top-level key.
-func TestParse_RetiredKeyErrorWording(t *testing.T) {
-	const doc = `
-[[routes]]
-match-host = "repo.example.com"
-enforce-allowlist = false
-credential = { netrc = "~/.netrc" }
-
-[routes.ecosystems.synthetic]
-mirror-path = "/mirror"
-`
-	_, err := parse([]byte(doc))
-	if err == nil {
-		t.Fatal("expected error for a retired enforce-allowlist, got nil")
-	}
-	const want = "registryroutes: route \"repo.example.com\": enforce-allowlist is retired (ADR 0047, issue #3261): every route is now host-rooted, and enforcement against the derived path-set is unconditional -- there is no off switch, and allow is the only recourse for a path that set misses; equivalent routes-file stanza:\n\n[[routes]]\nmatch-host = \"repo.example.com\"\ncredential = { netrc = \"~/.netrc\" }\n\n[routes.ecosystems.synthetic]\nmirror-path = \"/mirror\"\n"
-	if got := err.Error(); got != want {
-		t.Errorf("error = %q, want %q", got, want)
-	}
-}
-
 // An empty block, and an empty list under a block, are both blocks the
 // operator wrote, so each is preserved exactly as declared rather than
 // collapsing to "declared nothing". A Strategy accepting every key stands in for a
@@ -1616,236 +1323,6 @@ credential = { netrc = "~/.netrc" }
 			want := registryvocab.RouteEcosystems{"fake": tc.want}
 			if !reflect.DeepEqual(routes[0].Ecosystems, want) {
 				t.Errorf("Ecosystems = %#v, want %#v", routes[0].Ecosystems, want)
-			}
-		})
-	}
-}
-
-// Dropping a declared upstream-origin would print a stanza that parses clean
-// but silently falls back to the origin derived from match-host, losing the
-// operator's port and scheme.
-func TestParse_RetiredKeyStanzaKeepsDeclaredUpstreamOrigin(t *testing.T) {
-	const origin = "https://acme.example:8443"
-	const doc = `
-[[routes]]
-match-host = "acme.example"
-upstream-origin = "` + origin + `"
-credential = { netrc = "~/.netrc" }
-enforce-allowlist = false
-
-[routes.ecosystems.synthetic]
-path = "/mirror"
-`
-	_, err := parse([]byte(doc))
-	if err == nil {
-		t.Fatal("expected error for a retired enforce-allowlist, got nil")
-	}
-	msg := err.Error()
-	idx := strings.Index(msg, "[[routes]]")
-	if idx < 0 {
-		t.Fatalf("expected a replacement stanza in the error, got: %v", err)
-	}
-	stanza := msg[idx:]
-
-	routes, err := parse([]byte(stanza))
-	if err != nil {
-		t.Fatalf("expected the replacement stanza to parse, got: %v\nstanza:\n%s", err, stanza)
-	}
-	if len(routes) != 1 {
-		t.Fatalf("expected 1 route from the stanza, got %d", len(routes))
-	}
-	if got := routes[0].UpstreamOrigin; got != origin {
-		t.Errorf("UpstreamOrigin = %q, want %q\nstanza:\n%s", got, origin, stanza)
-	}
-	if got := routes[0].Ecosystems.Path("synthetic"); got != "/mirror" {
-		t.Errorf("Ecosystems.Path(synthetic) = %q, want %q", got, "/mirror")
-	}
-}
-
-// kindRoundTripFixture supplies one credresolver.Kind's credential inline
-// table (minus braces) and expected decoded values, so
-// TestParse_AllKindsRoundTripThroughRetiredKeyStanza can walk
-// credresolver.Kinds() without hardcoding per-kind assertions.
-type kindRoundTripFixture struct {
-	credentialTOML string
-	wantValue      string
-	wantCompanion  string
-	wantExecArgv   []string
-}
-
-var kindRoundTripFixtures = map[string]kindRoundTripFixture{
-	"env":               {credentialTOML: `env = "TOKEN_ENV"`, wantValue: "TOKEN_ENV"},
-	"file":              {credentialTOML: `file = "/etc/cred"`, wantValue: "/etc/cred"},
-	"netrc":             {credentialTOML: `netrc = "~/.netrc"`, wantValue: "~/.netrc"},
-	"cargo-credentials": {credentialTOML: `cargo-credentials = "~/creds/registry.toml", registry-name = "my-registry"`, wantValue: "~/creds/registry.toml", wantCompanion: "my-registry"},
-	"exec":              {credentialTOML: `exec = ["op", "read", "op://vault/item"]`, wantExecArgv: []string{"op", "read", "op://vault/item"}},
-	"npmrc":             {credentialTOML: `npmrc = "~/creds/registry.rc"`, wantValue: "~/creds/registry.rc"},
-	"gradle-properties": {credentialTOML: `gradle-properties = "/home/build/creds.properties", key = "tokenKey"`, wantValue: "/home/build/creds.properties", wantCompanion: "tokenKey"},
-}
-
-// Issue #3407's acceptance criterion 2: for every credresolver.Kind, the
-// printed replacement names that kind's source key (and companion, where it
-// has one) and re-parses to the same source value, file format and companion.
-// Walking credresolver.Kinds() rather than hand-listing the seven means an
-// eighth kind is covered as soon as it is added, given a fixture here too.
-func TestParse_AllKindsRoundTripThroughRetiredKeyStanza(t *testing.T) {
-	for _, kind := range credresolver.Kinds() {
-		kind := kind
-		t.Run(kind.SourceKey, func(t *testing.T) {
-			fx, ok := kindRoundTripFixtures[kind.SourceKey]
-			if !ok {
-				t.Fatalf("no round-trip fixture for kind %q -- add one alongside the new kind", kind.SourceKey)
-			}
-			doc := fmt.Sprintf(`
-[[routes]]
-enforce-allowlist = false
-match-host = "repo.example.com"
-credential = { %s }
-`, fx.credentialTOML)
-			_, err := parse([]byte(doc))
-			if err == nil {
-				t.Fatal("expected error for a retired enforce-allowlist, got nil")
-			}
-			msg := err.Error()
-			if !strings.Contains(msg, kind.SourceKey+" = ") {
-				t.Errorf("expected stanza to name source key %q, got: %v", kind.SourceKey, err)
-			}
-			if kind.CompanionKey != "" && !strings.Contains(msg, kind.CompanionKey+" = ") {
-				t.Errorf("expected stanza to name companion key %q, got: %v", kind.CompanionKey, err)
-			}
-
-			idx := strings.Index(msg, "[[routes]]")
-			if idx < 0 {
-				t.Fatalf("expected a replacement stanza in the error, got: %v", err)
-			}
-			stanza := msg[idx:]
-
-			routes, err := parse([]byte(stanza))
-			if err != nil {
-				t.Fatalf("expected the replacement stanza to parse, got: %v\nstanza:\n%s", err, stanza)
-			}
-			if len(routes) != 1 {
-				t.Fatalf("expected 1 route from the stanza, got %d", len(routes))
-			}
-			cred := routes[0].Credential
-
-			if kind.ArgvValue {
-				if !slices.Equal(cred.ExecArgv, fx.wantExecArgv) {
-					t.Errorf("ExecArgv = %v, want %v", cred.ExecArgv, fx.wantExecArgv)
-				}
-			} else {
-				if got := *kind.ValueField(&cred); got != fx.wantValue {
-					t.Errorf("value field = %q, want %q", got, fx.wantValue)
-				}
-				if cred.FileFormat != kind.FileFormat {
-					t.Errorf("FileFormat = %q, want %q", cred.FileFormat, kind.FileFormat)
-				}
-			}
-			if kind.CompanionKey != "" {
-				if got := *kind.CompanionField(&cred); got != fx.wantCompanion {
-					t.Errorf("companion field = %q, want %q", got, fx.wantCompanion)
-				}
-			}
-		})
-	}
-}
-
-// Issue #3436: a route carrying a retired key must still validate its
-// credential first, so no replacement stanza ever echoes a credential
-// parseCredential would refuse.
-func TestParse_RetiredKeyRouteWithMalformedCredentialFailsOnCredential(t *testing.T) {
-	credCases := []struct {
-		name          string
-		credential    string
-		wantErrSubstr string
-		// secretValue, if set, is a credential-shaped value that must never
-		// appear anywhere in the error (issue #3436).
-		secretValue string
-	}{
-		{"unknown-only", `{ bogus = "y" }`, `credential has unknown key "bogus"`, ""},
-		{"empty-table", `{}`, `credential names no source`, ""},
-		{"valid-plus-unknown", `{ netrc = "/n", bogus = "y" }`, `credential has unknown key "bogus"`, ""},
-		{"orphan-companion", `{ registry-name = "my-registry" }`, `credential key "registry-name" is only valid alongside "cargo-credentials"`, ""},
-		{"unknown-secret-value", `{ token = "ghp_supersecret" }`, `credential has unknown key "token"`, "ghp_supersecret"},
-		{"netrc-not-a-string", `{ netrc = 123 }`, `credential key "netrc" must be a string`, ""},
-		{"exec-not-strings", `{ exec = [1, 2] }`, `credential key "exec" must be an array of strings`, ""},
-		{"env-nan", `{ env = nan }`, `credential key "env" must be a string`, ""},
-		{"netrc-inf", `{ netrc = inf }`, `credential key "netrc" must be a string`, ""},
-		{"netrc-local-date", `{ netrc = 1979-05-27 }`, `credential key "netrc" must be a string`, ""},
-		{"netrc-offset-datetime", `{ netrc = 1979-05-27T07:32:00Z }`, `credential key "netrc" must be a string`, ""},
-		{"netrc-table", `{ netrc = { a = "b" } }`, `credential key "netrc" must be a string`, ""},
-	}
-	retiredCases := []struct {
-		name string
-		decl string
-	}{
-		{"adr-0047", `enforce-allowlist = false`},
-		{"adr-0047-upstream-base-url", `upstream-base-url = "https://repo.example.com/x"`},
-	}
-
-	for _, cc := range credCases {
-		for _, rc := range retiredCases {
-			t.Run(cc.name+"/"+rc.name, func(t *testing.T) {
-				doc := fmt.Sprintf(`
-[[routes]]
-match-host = "repo.example.com"
-credential = %s
-%s
-`, cc.credential, rc.decl)
-				_, err := parse([]byte(doc))
-				if err == nil {
-					t.Fatal("expected error for malformed credential, got nil")
-				}
-				msg := err.Error()
-				if !strings.Contains(msg, cc.wantErrSubstr) {
-					t.Errorf("error = %v, want substring %q", err, cc.wantErrSubstr)
-				}
-				if strings.Contains(msg, "[[routes]]") {
-					t.Errorf("error prints a replacement stanza for a malformed credential, want parseCredential's error only, got: %v", err)
-				}
-				for _, key := range []string{"enforce-allowlist", "upstream-base-url"} {
-					if strings.Contains(msg, key) {
-						t.Errorf("error names retired key %q, want parseCredential's error to win, got: %v", key, err)
-					}
-				}
-				if cc.secretValue != "" && strings.Contains(msg, cc.secretValue) {
-					t.Errorf("error echoes secret value %q, got: %v", cc.secretValue, err)
-				}
-			})
-		}
-	}
-}
-
-// The retired-key stanza echoes upstream-origin, auth-scheme, and allow too,
-// so an invalid one fails on its own error before any stanza prints (#3436).
-func TestParse_RetiredKeyRouteWithInvalidFieldFailsOnField(t *testing.T) {
-	fieldCases := []struct {
-		name          string
-		decl          string
-		wantErrSubstr string
-	}{
-		{"upstream-origin-with-path", `upstream-origin = "https://repo.example.com/x"`, `upstream-origin`},
-		{"auth-scheme-digest", `auth-scheme = "digest"`, `auth-scheme "digest" is not one of`},
-		{"allow-relative", `allow = ["no-slash"]`, `allow pattern "no-slash" must be an absolute path`},
-	}
-	for _, fc := range fieldCases {
-		t.Run(fc.name, func(t *testing.T) {
-			doc := fmt.Sprintf(`
-[[routes]]
-match-host = "repo.example.com"
-enforce-allowlist = false
-%s
-`, fc.decl)
-			_, err := parse([]byte(doc))
-			if err == nil {
-				t.Fatal("expected error for invalid field, got nil")
-			}
-			msg := err.Error()
-			if !strings.Contains(msg, fc.wantErrSubstr) {
-				t.Errorf("error = %v, want substring %q", err, fc.wantErrSubstr)
-			}
-			if strings.Contains(msg, "[[routes]]") || strings.Contains(msg, "enforce-allowlist") {
-				t.Errorf("error prints the retired-key stanza for an invalid field, want the field's own error only, got: %v", err)
 			}
 		})
 	}

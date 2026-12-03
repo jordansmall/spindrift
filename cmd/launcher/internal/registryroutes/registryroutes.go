@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -69,22 +68,12 @@ type rawFile struct {
 	Routes []rawRoute `toml:"routes"`
 }
 
-// All five retired keys stay decodable fields, so the strict decoder reports
-// retiredRouteKeysError's migration remedy rather than a bare go-toml
-// unknown-key error. Each is a pointer to distinguish "declared" from
-// "declared with the zero value": enforce-allowlist = false (ADR 0047, issue
-// #3261) and gradle-path = "" (ADR 0048, issue #3405) are retired too.
 type rawRoute struct {
-	MatchHost        string         `toml:"match-host"`
-	UpstreamBaseURL  *string        `toml:"upstream-base-url"`
-	UpstreamOrigin   string         `toml:"upstream-origin"`
-	AuthScheme       string         `toml:"auth-scheme"`
-	Credential       map[string]any `toml:"credential"`
-	EnforceAllowlist *bool          `toml:"enforce-allowlist"`
-	CargoRegistries  *[]string      `toml:"cargo-registries"`
-	Allow            []string       `toml:"allow"`
-	GradlePath       *string        `toml:"gradle-path"`
-	GoPath           *string        `toml:"go-path"`
+	MatchHost      string         `toml:"match-host"`
+	UpstreamOrigin string         `toml:"upstream-origin"`
+	AuthScheme     string         `toml:"auth-scheme"`
+	Credential     map[string]any `toml:"credential"`
+	Allow          []string       `toml:"allow"`
 	// Ecosystems decodes [routes.ecosystems.<name>] (issue #3403). Each block
 	// stays a bare map so the key checks can name the offending route, name and
 	// key, and a Strategy-specific key like cargo's "registries" decodes at all.
@@ -92,7 +81,7 @@ type rawRoute struct {
 }
 
 // Parse decodes, validates, and normalizes a routes file (ADR 0045) from data,
-// resolving per-ecosystem names and retired keys against the given Strategies.
+// resolving per-ecosystem names against the given Strategies.
 // Every returned error names the offending route (by its match-host, or "route
 // N" when match-host itself is the problem) and field.
 func Parse(data []byte, rows []ecosystem.Strategy) ([]Route, error) {
@@ -161,13 +150,6 @@ func Parse(data []byte, rows []ecosystem.Strategy) ([]Route, error) {
 			return nil, err
 		}
 
-		// The retired-key stanza echoes the route's fields verbatim, so it must
-		// only ever see ones already validated -- above all a credential map
-		// parseCredential accepted, never one it would drop or alter (#3436).
-		if err := retiredRouteKeysError(label, rr, rows); err != nil {
-			return nil, err
-		}
-
 		ecosystems, err := buildRouteEcosystems(label, rr, rows)
 		if err != nil {
 			return nil, err
@@ -183,52 +165,6 @@ func Parse(data []byte, rows []ecosystem.Strategy) ([]Route, error) {
 		})
 	}
 	return routes, nil
-}
-
-const (
-	pathKey            = registryvocab.RouteDeclarationPathKey
-	cargoRegistriesKey = ecosystem.CargoRouteRegistriesKey
-)
-
-// retiredRouteKeys pairs each retired top-level key (ADR 0048, issue #3405)
-// with declared (does the route spell it at all) and block (the
-// [routes.ecosystems.<name>] block it stands for; nil for a declared-but-empty
-// value, which binds as absent). The fixed order keeps reporting deterministic.
-var retiredRouteKeys = []struct {
-	key      string
-	declared func(rawRoute) bool
-	block    func(rawRoute) map[string]any
-}{
-	{
-		key:      ecosystem.GradleRetiredRouteKey,
-		declared: func(rr rawRoute) bool { return rr.GradlePath != nil },
-		block: func(rr rawRoute) map[string]any {
-			if rr.GradlePath == nil || *rr.GradlePath == "" {
-				return nil
-			}
-			return map[string]any{pathKey: *rr.GradlePath}
-		},
-	},
-	{
-		key:      ecosystem.GoRetiredRouteKey,
-		declared: func(rr rawRoute) bool { return rr.GoPath != nil },
-		block: func(rr rawRoute) map[string]any {
-			if rr.GoPath == nil || *rr.GoPath == "" {
-				return nil
-			}
-			return map[string]any{pathKey: *rr.GoPath}
-		},
-	},
-	{
-		key:      ecosystem.CargoRetiredRouteKey,
-		declared: func(rr rawRoute) bool { return rr.CargoRegistries != nil },
-		block: func(rr rawRoute) map[string]any {
-			if rr.CargoRegistries == nil || len(*rr.CargoRegistries) == 0 {
-				return nil
-			}
-			return map[string]any{cargoRegistriesKey: registryvocab.StringsValue(*rr.CargoRegistries)}
-		},
-	},
 }
 
 // buildRouteEcosystems builds rr's Ecosystems block, validating each declared
@@ -284,7 +220,7 @@ func buildRouteDeclarationBlock(label string, row ecosystem.Strategy, raw map[st
 	for _, key := range keys {
 		value := raw[key]
 		keyLabel := registryvocab.RouteDeclarationKeyLabel(row.Name, key)
-		if key == pathKey {
+		if key == registryvocab.RouteDeclarationPathKey {
 			s, ok := value.(string)
 			if !ok {
 				return nil, fmt.Errorf("registryroutes: %s: %s must be a string", label, keyLabel)
@@ -305,265 +241,6 @@ func buildRouteDeclarationBlock(label string, row ecosystem.Strategy, raw map[st
 		block[key] = value
 	}
 	return block, nil
-}
-
-// retiredRouteKeysError reports a configuration error when rr declares the
-// ADR 0047 pair (upstream-base-url, enforce-allowlist; issue #3261) or the
-// ADR 0048 trio (gradle-path, go-path, cargo-registries; issue #3405), naming
-// every offending key in one error with a copy-pasteable replacement stanza.
-// Detection is by presence, so enforce-allowlist = false is as retired as true.
-func retiredRouteKeysError(label string, rr rawRoute, rows []ecosystem.Strategy) error {
-	var pathGroup []string
-	if rr.UpstreamBaseURL != nil {
-		pathGroup = append(pathGroup, "upstream-base-url")
-	}
-	if rr.EnforceAllowlist != nil {
-		pathGroup = append(pathGroup, "enforce-allowlist")
-	}
-
-	var ecosystemGroup []string
-	for _, entry := range retiredRouteKeys {
-		if entry.declared(rr) {
-			ecosystemGroup = append(ecosystemGroup, entry.key)
-		}
-	}
-
-	if len(pathGroup) == 0 && len(ecosystemGroup) == 0 {
-		return nil
-	}
-
-	var clauses []string
-	if len(pathGroup) > 0 {
-		clauses = append(clauses, fmt.Sprintf(
-			"%s %s retired (ADR 0047, issue #3261): every route is now host-rooted, and enforcement against the derived path-set is unconditional -- there is no off switch, and allow is the only recourse for a path that set misses",
-			strings.Join(pathGroup, ", "), retiredKeysVerb(pathGroup),
-		))
-	}
-	if len(ecosystemGroup) > 0 {
-		clauses = append(clauses, fmt.Sprintf(
-			"%s %s retired (ADR 0048, issue #3405): the routes file's per-ecosystem keys become one [routes.ecosystems.<name>] block with one typed key, path -- the row validates any further keys",
-			strings.Join(ecosystemGroup, ", "), retiredKeysVerb(ecosystemGroup),
-		))
-	}
-
-	merged, refused := mergeRetiredRouteEcosystems(label, rr, rows)
-	lead := "equivalent"
-	for _, r := range refused {
-		// The validator's error carries this label's prefix; the clause is
-		// already inside an error that names the route.
-		msg := strings.TrimPrefix(r.err.Error(), "registryroutes: "+label+": ")
-		clauses = append(clauses, fmt.Sprintf("%s cannot carry over, so the stanza omits it: %s", r.key, msg))
-		lead = "replacement"
-	}
-
-	return fmt.Errorf(
-		"registryroutes: %s: %s; %s %s%s",
-		label, strings.Join(clauses, "; "), lead, retiredStanzaSuffix,
-		retiredRouteStanza(rr, merged),
-	)
-}
-
-// retiredStanzaSuffix ends the error's lead-in and opens the stanza, whichever
-// adjective ("equivalent", "replacement") precedes it.
-const retiredStanzaSuffix = "routes-file stanza:\n\n"
-
-// refusedRetiredValue is a retired key whose value the replacement key refuses.
-type refusedRetiredValue struct {
-	key string
-	err error
-}
-
-func retiredKeysVerb(keys []string) string {
-	if len(keys) > 1 {
-		return "are"
-	}
-	return "is"
-}
-
-// retiredRouteStanza builds the paste-back replacement [[routes]] entry for a
-// route still declaring a retired key (ADR 0047, ADR 0048). A retired
-// upstream-base-url supplies upstream-origin only when it says something
-// match-host cannot; its path is dropped, as a host-rooted route derives the
-// paths it serves. merged is mergeRetiredRouteEcosystems' result for rr.
-func retiredRouteStanza(rr rawRoute, merged map[string]map[string]any) string {
-	var b strings.Builder
-	b.WriteString("[[routes]]\n")
-	fmt.Fprintf(&b, "match-host = %q\n", rr.MatchHost)
-	if rr.UpstreamOrigin != "" {
-		fmt.Fprintf(&b, "upstream-origin = %q\n", rr.UpstreamOrigin)
-	} else if rr.UpstreamBaseURL != nil {
-		if origin := UpstreamOriginFor(*rr.UpstreamBaseURL); origin != "" {
-			fmt.Fprintf(&b, "upstream-origin = %q\n", origin)
-		}
-	}
-	if rr.AuthScheme != "" {
-		fmt.Fprintf(&b, "auth-scheme = %q\n", rr.AuthScheme)
-	}
-	if cred := retiredRouteCredentialInline(rr.Credential); cred != "" {
-		fmt.Fprintf(&b, "credential = %s\n", cred)
-	}
-	if len(rr.Allow) > 0 {
-		fmt.Fprintf(&b, "allow = %s\n", tomlStringArray(rr.Allow))
-	}
-	b.WriteString(retiredRouteEcosystemBlocks(merged))
-	return b.String()
-}
-
-// mergeRetiredRouteEcosystems folds each retired key's block into rr's own
-// [routes.ecosystems.<name>] blocks, so the stanza renders one block per
-// ecosystem. An explicit block's keys win; it gains only what it omits, and
-// one declaring every key wins unvalidated, since the retired value is never
-// echoed. A retired value the new key refuses is left out and returned with
-// its validation error, in retiredRouteKeys order.
-func mergeRetiredRouteEcosystems(label string, rr rawRoute, rows []ecosystem.Strategy) (map[string]map[string]any, []refusedRetiredValue) {
-	merged := make(map[string]map[string]any, len(rr.Ecosystems))
-	for name, block := range rr.Ecosystems {
-		copied := make(map[string]any, len(block))
-		for key, value := range block {
-			copied[key] = value
-		}
-		merged[name] = copied
-	}
-
-	var refused []refusedRetiredValue
-	for _, entry := range retiredRouteKeys {
-		raw := entry.block(rr)
-		if raw == nil {
-			continue
-		}
-		row, ok := ecosystem.RowByRetiredRouteKey(entry.key, rows)
-		if !ok {
-			// Broken invariant (a Strategy dropping its RetiredRouteKey), not
-			// operator input: rr declared this key, so skipping it would
-			// silently drop it from the printed stanza.
-			panic(fmt.Sprintf("registryroutes: retired route key %q resolves to no registered Strategy", entry.key))
-		}
-		block, ok := merged[row.Name]
-		if ok && declaresAll(block, raw) {
-			continue
-		}
-		if _, err := buildRouteDeclarationBlock(label, row, raw); err != nil {
-			refused = append(refused, refusedRetiredValue{key: entry.key, err: err})
-			continue
-		}
-		if !ok {
-			block = make(map[string]any, len(raw))
-			merged[row.Name] = block
-		}
-		for key, value := range raw {
-			if _, declared := block[key]; !declared {
-				block[key] = value
-			}
-		}
-	}
-
-	return merged, refused
-}
-
-// declaresAll reports whether block spells every key of raw.
-func declaresAll(block, raw map[string]any) bool {
-	for key := range raw {
-		if _, ok := block[key]; !ok {
-			return false
-		}
-	}
-	return true
-}
-
-// retiredRouteEcosystemBlocks renders a route's [routes.ecosystems.<name>]
-// blocks back as TOML sub-tables. A sub-table ends its [[routes]] entry's
-// top-level keys, so retiredRouteStanza appends these last. Names and keys
-// are sorted, since map iteration is random and an operator copy-pastes this
-// text.
-func retiredRouteEcosystemBlocks(ecosystems map[string]map[string]any) string {
-	names := make([]string, 0, len(ecosystems))
-	for name := range ecosystems {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-
-	var b strings.Builder
-	for _, name := range names {
-		block := ecosystems[name]
-		keys := make([]string, 0, len(block))
-		for key := range block {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-
-		fmt.Fprintf(&b, "\n[routes.ecosystems.%s]\n", tomlKey(name))
-		for _, key := range keys {
-			fmt.Fprintf(&b, "%s = %s\n", tomlKey(key), tomlValue(block[key]))
-		}
-	}
-	return b.String()
-}
-
-// retiredRouteCredentialInline renders a route's credential map back as a TOML
-// inline table in credresolver.Kinds() order, source then companion, since an
-// operator copy-pastes this text. m is always one parseCredential accepted, so
-// every key is a known source or companion. Returns "" for no credential.
-func retiredRouteCredentialInline(m map[string]any) string {
-	if len(m) == 0 {
-		return ""
-	}
-	var pairs []string
-	for _, kind := range credresolver.Kinds() {
-		v, ok := m[kind.SourceKey]
-		if !ok {
-			continue
-		}
-		pairs = append(pairs, fmt.Sprintf("%s = %s", kind.SourceKey, tomlValue(v)))
-		if kind.CompanionKey == "" {
-			continue
-		}
-		if cv, ok := m[kind.CompanionKey]; ok {
-			pairs = append(pairs, fmt.Sprintf("%s = %s", kind.CompanionKey, tomlValue(cv)))
-		}
-	}
-	return "{ " + strings.Join(pairs, ", ") + " }"
-}
-
-// tomlBareKeyPattern is TOML's bare-key charset: a key outside it has to be
-// quoted to appear in a document that parses.
-var tomlBareKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-
-// tomlKey renders one operator-written key, an ecosystem name or a key within
-// that ecosystem's block, back as TOML. Either may have been written quoted,
-// and echoing it bare would render a stanza that no longer parses.
-func tomlKey(key string) string {
-	if tomlBareKeyPattern.MatchString(key) {
-		return key
-	}
-	return fmt.Sprintf("%q", key)
-}
-
-// tomlValue renders one decoded value, a string or an array of them, back as
-// TOML. Anything else renders quoted rather than being dropped, since the
-// Strategy's RouteDeclaration hook names it precisely once the operator has
-// migrated off the retired key. A credential value never reaches that case:
-// Parse validates the credential before any stanza renders.
-func tomlValue(v any) string {
-	switch t := v.(type) {
-	case string:
-		return fmt.Sprintf("%q", t)
-	case []any:
-		parts := make([]string, 0, len(t))
-		for _, e := range t {
-			parts = append(parts, tomlValue(e))
-		}
-		return "[" + strings.Join(parts, ", ") + "]"
-	default:
-		return fmt.Sprintf("%q", fmt.Sprint(t))
-	}
-}
-
-func tomlStringArray(values []string) string {
-	quoted := make([]string, 0, len(values))
-	for _, v := range values {
-		quoted = append(quoted, fmt.Sprintf("%q", v))
-	}
-	return "[" + strings.Join(quoted, ", ") + "]"
 }
 
 // parseCredential validates a route's credential inline table and maps it onto
@@ -730,7 +407,7 @@ func ValidateUpstreamOrigin(raw string) error {
 // should declare, or "" when none is needed: plain https on the default port
 // is what a host-rooted route derives from match-host (ADR 0047, issue #3261).
 // It rebuilds from u.Host, so an embedded credential is stripped rather than
-// echoed. Exported so retiredRouteStanza and registrydiscover.Render agree.
+// echoed. Exported for registrydiscover.Render.
 func UpstreamOriginFor(upstreamURL string) string {
 	u, err := url.Parse(upstreamURL)
 	// A scheme-less "user:s3cr3t@host" parses into an opaque body with an empty
