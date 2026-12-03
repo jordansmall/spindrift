@@ -83,6 +83,12 @@ type CIRunReporter interface {
 type CIRerunner interface {
 	// RerunFailedCI re-runs the failed jobs of the PR's head-commit CI runs.
 	RerunFailedCI(url string) error
+
+	// NeverStartedChecks names the failing checks on the PR's head commit that
+	// were cancelled before any runner ran a step (empty when none). Such a
+	// check failed for want of a runner, not for the change, so a re-run is the
+	// remedy rather than a fix pass.
+	NeverStartedChecks(url string) ([]string, error)
 }
 
 // PRForge is the optional PR, CI-rollup, and auto-merge interface. Only adapters

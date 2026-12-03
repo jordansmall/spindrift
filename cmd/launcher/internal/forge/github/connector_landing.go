@@ -253,6 +253,20 @@ func (e *execClient) rerunFailedCI(row backendrows.Row, prURL string) error {
 	})
 }
 
+// neverStartedChecks names the failing checks the Connector flagged as
+// cancelled before any step ran; the read is only actionable where a re-run is
+// served, so it needs the same forge.ciRerun capability.
+func (e *execClient) neverStartedChecks(row backendrows.Row, prURL string) (names []string, err error) {
+	err = e.forgeRead(row, "read a PR's never-started checks", func(_ forge.CodeForge, caps forge.Capabilities) (rerr error) {
+		if caps.CIRerunner == nil {
+			return fmt.Errorf("%w: forge.ciRerun", errNoCapability)
+		}
+		names, rerr = caps.CIRerunner.NeverStartedChecks(prURL)
+		return rerr
+	})
+	return names, err
+}
+
 // merge merges the PR, then deletes its head branch as gh's
 // --delete-branch does. The delete is best effort: the PR has landed by then,
 // and failing the merge would turn it into a failed settle. A head already gone

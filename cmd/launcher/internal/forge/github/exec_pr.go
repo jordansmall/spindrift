@@ -115,6 +115,15 @@ func (e *execClient) RerunFailedCI(url string) error {
 	return e.rerunFailedCI(row, url)
 }
 
+// NeverStartedChecks implements forge.CIRerunner.
+func (e *execClient) NeverStartedChecks(url string) ([]string, error) {
+	row, err := routeRow(e.connectors)
+	if err != nil {
+		return nil, err
+	}
+	return e.neverStartedChecks(row, url)
+}
+
 // HeadCommitSHA returns the PR's current head commit SHA.
 func (e *execClient) HeadCommitSHA(url string) (string, error) {
 	row, err := routeRow(e.connectors)

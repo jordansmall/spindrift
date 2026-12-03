@@ -559,3 +559,30 @@ func TestConnectorRow_RerunFailedCIComesFromTheConnector(t *testing.T) {
 		t.Errorf("re-run runs = %q, want %q", reruns, want)
 	}
 }
+
+// The never-started read is only actionable where a re-run is served, so a
+// Connector without forge.ciRerun reports no capability rather than names.
+func TestConnectorRow_NeverStartedChecksWithoutTheCapabilityFails(t *testing.T) {
+	withoutCapability(t, "forge.ciRerun")
+	h, c, _ := routedLogHarness(t, withGithubRowAt)
+	prURL := h.SeedOpenPR("1")
+
+	if _, err := c.NeverStartedChecks(prURL); !errors.Is(err, backendkit.ErrUnsupported) {
+		t.Errorf("NeverStartedChecks = %v, want ErrUnsupported", err)
+	}
+}
+
+func TestConnectorRow_NeverStartedChecksComesFromTheConnector(t *testing.T) {
+	h, c, _ := routedLogHarness(t, withGithubRowAt)
+	prURL := h.SeedOpenPR("1")
+	h.SeedJobLogFailure(prURL, "unit", "7001", "log")
+	h.SeedNeverStartedCheck(prURL, "queued", "7002")
+
+	got, err := c.NeverStartedChecks(prURL)
+	if err != nil {
+		t.Fatalf("NeverStartedChecks: %v", err)
+	}
+	if want := []string{"queued"}; !slices.Equal(got, want) {
+		t.Errorf("NeverStartedChecks = %q, want %q", got, want)
+	}
+}

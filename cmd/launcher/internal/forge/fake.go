@@ -57,6 +57,7 @@ func NewFake(labels ...DispatchLabels) *Fake {
 			drafts:          map[string]bool{},
 			checkQ:          map[string][]RollupState{},
 			checkErrQ:       map[string][]error{},
+			neverStarted:    map[string][]string{},
 			prFiles:         map[string][]string{},
 			mergeCommits:    map[string]string{},
 			headSHAQ:        map[string][]string{},

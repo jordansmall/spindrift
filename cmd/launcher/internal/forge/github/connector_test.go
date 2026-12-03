@@ -76,6 +76,12 @@ type scriptedContext struct {
 	Context     string `json:"context,omitempty"`
 	State       string `json:"state,omitempty"`
 	Description string `json:"description,omitempty"`
+	// Steps is the CheckRun step count; nil omits the field, as a rollup that did not select it.
+	Steps *scriptedSteps `json:"steps,omitempty"`
+}
+
+type scriptedSteps struct {
+	TotalCount int `json:"totalCount"`
 }
 
 // restPR is one pull request in the scripted backend. rollups is the queue of
@@ -1149,4 +1155,15 @@ func (b *restBackend) serveGitOverHTTPS(t *testing.T) *gitexectest.AuthHandler {
 	b.mu.Unlock()
 	t.Setenv("GIT_CONFIG_COUNT", "0")
 	return h
+}
+
+// SeedNeverStartedCheck scripts a GitHub Actions job cancelled before it ran a
+// step: a CANCELLED CheckRun with zero steps and an Actions job detailsUrl.
+func (h *connectorHarness) SeedNeverStartedCheck(url, name, jobID string) {
+	h.mutatePR(prNum(url), func(p *restPR) {
+		p.contexts = append(p.contexts, scriptedContext{
+			TypeName: "CheckRun", Name: name, Conclusion: "CANCELLED", Steps: &scriptedSteps{},
+			DetailsURL: h.backend.web + "/actions/runs/900/job/" + jobID,
+		})
+	})
 }

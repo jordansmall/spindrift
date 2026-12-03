@@ -998,3 +998,18 @@ func TestFake_DepsOf_NativeThroughShapeWrappers(t *testing.T) {
 		})
 	}
 }
+
+func TestRerunFake_NeverStartedChecksReadsWhatPRForgeFakeScripted(t *testing.T) {
+	f := forge.NewRerunFake()
+	if got, err := f.NeverStartedChecks("u"); err != nil || len(got) != 0 {
+		t.Fatalf("unscripted NeverStartedChecks = (%q, %v), want none", got, err)
+	}
+	f.SetNeverStarted("u", "build", "unit")
+	if got, _ := f.NeverStartedChecks("u"); !slices.Equal(got, []string{"build", "unit"}) {
+		t.Errorf("NeverStartedChecks = %q, want [build unit]", got)
+	}
+	f.SetNeverStarted("u")
+	if got, _ := f.NeverStartedChecks("u"); len(got) != 0 {
+		t.Errorf("after clearing, NeverStartedChecks = %q, want none", got)
+	}
+}
