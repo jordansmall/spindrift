@@ -109,11 +109,39 @@ type RouteDeclarationValidator func(key string, value any) error
 // (see Strategy.InTreeRewrite).
 type InTreeRewriter func(content string, localURLs []string) (string, error)
 
+// InertPlaceholder is the fixed, non-secret value the Box exports where a
+// client demands a credential locally before the Forwarder or Registry proxy
+// (which supplies the real one) is ever contacted.
+const InertPlaceholder = "spindrift-registry-proxy-placeholder-not-a-secret"
+
+// EnvRefPlaceholders names a tracked config whose env var references need a
+// value for the client to start (see Strategy.EnvRefPlaceholders).
+type EnvRefPlaceholders struct {
+	// ConfigPath is the repo-root, tracked config file.
+	ConfigPath string
+	// Refs returns the env var names the config's values reference, deduped,
+	// in first-seen order.
+	Refs func(content string) []string
+}
+
 // Strategy is one ecosystem's entry in the registered list. A nil hook field
 // contributes nothing to a walk over Strategies.
 type Strategy struct {
 	Name          string
 	LockfileNames []string
+
+	// IdentityLockfile selects, by content, which LockfileNames files the
+	// lockfile-identity bindings act on; nil means none. It exists for names
+	// shared by incompatible lineages; the planned lockfile git filter (#7961)
+	// is meant to reuse it.
+	IdentityLockfile func(content []byte) bool
+
+	// EnvRefPlaceholders applies only when a tracked IdentityLockfile match
+	// exists: the Box exports InertPlaceholder for each referenced name its
+	// env leaves unset, never overriding a set one (issue #7964). Safe because
+	// the Registry proxy deletes the client's Authorization header before every
+	// upstream request.
+	EnvRefPlaceholders *EnvRefPlaceholders
 
 	// Classification is not one-to-one with Name: npm, yarn and pnpm are
 	// separate Strategies with their own lockfiles and in-tree config paths, but the
