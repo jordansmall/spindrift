@@ -128,14 +128,15 @@ func forgeSignal(e Env) string {
 	return backend.ForgeBackendSignal(e.CodeForge)
 }
 
-// trackerSignals is Env's tracker read, write and filer axis signals,
-// re-derived from IssueTracker for a host launcher that never sets them, and
-// for a third-party tracker whose forwarded axes are not its own.
-func trackerSignals(e Env) (read, write, filer string) {
+// trackerSignals is Env's tracker read and filer axis signals, re-derived from
+// IssueTracker for a host launcher that never sets them, and for a third-party
+// tracker whose forwarded axes are not its own.
+func trackerSignals(e Env) (read, filer string) {
 	if e.TrackerAxisRead == "" || thirdParty(e.IssueTracker) {
-		return issueTrackerAxisFallback(e.IssueTracker)
+		read, filer = issueTrackerAxisFallback(e.IssueTracker)
+		return read, filer
 	}
-	return e.TrackerAxisRead, e.TrackerAxisWrite, e.TrackerAxisFiler
+	return e.TrackerAxisRead, e.TrackerAxisFiler
 }
 
 // axisFolder is the fragments/ folder an axis row reads from: the folder of
@@ -147,7 +148,7 @@ func (r FragmentRow) axisFolder(e Env) (string, error) {
 	case "":
 		return "", nil
 	case "tracker", "filer":
-		read, _, filer := trackerSignals(e)
+		read, filer := trackerSignals(e)
 		if r.Axis == "filer" {
 			return backendFolder(e.IssueTracker, filer), nil
 		}

@@ -20,16 +20,13 @@
   hostSeededMirror = true;
   # ADR 0032: local is not reachable from inside the Box at all.
   inBoxUnreachableTracker = true;
-  slugIssueRefTracker = true;
   # ADR 0075: an issue file's frontmatter labels both filter and stamp a label
   # route.
   routeKinds = [ "label" ];
   relayCapable = true;
   hostPostingCapable = true;
   trackerAxisRead = "LOCAL";
-  # Explicitly empty, not omitted: local has no write step, so
-  # gates_tracker.go's ISSUE_TRACKER_*_READONLY gates match neither the
-  # "GITHUB" nor the "FORGEJO" arm.
+  # Empty: dispatch leaves BOX_TRACKER_AXIS_WRITE unset for a read-only tracker.
   trackerAxisWrite = "";
   knobs = {
     localIssuesDir = {

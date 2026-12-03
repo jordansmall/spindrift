@@ -4,11 +4,6 @@ package promptassembly
 func accessForgeGates(e Env) map[string]bool {
 	g := map[string]bool{}
 
-	// A host launcher older than #2533 never sets ForgeBackend, so forgeSignal
-	// re-derives it from CodeForge; hardcoding the GH arm would tell the agent
-	// to drive `gh` against a Forgejo forge.
-	backend := forgeSignal(e)
-
 	// The IF BLOCKED PR step and landing line name a PR, which only a forge
 	// with PRs has (issue #5233); OutboxRelayCapable stands in for that. A
 	// third-party forge is a fixed host-mediated arm (issue #7648): the host
@@ -32,10 +27,6 @@ func accessForgeGates(e Env) map[string]bool {
 	// the outbox-bundle arm.
 	g["HOST_MEDIATED_PUSH"] = hostMediated
 	g["OUTBOX_PUSH_READ_ONLY"] = !hostMediated
-
-	// The fix-pass CI-read step forks on backend.
-	g["FIX_CI_READ_GH"] = backend == "GH"
-	g["FIX_CI_READ_FORGEJO"] = backend == "FORGEJO"
 
 	return g
 }

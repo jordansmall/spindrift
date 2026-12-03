@@ -64,29 +64,18 @@ func withFixtureRemovedVars(t *testing.T) {
 }
 
 // issueReadFamily builds a fixture issue-read family for one slot: the shared
-// tracker-axis slot row and its unreadable arm, then deprecation-window fills
-// shaped like the ones #5646 retired (GITHUB, its unreadable arm, optionally
-// LOCAL, and FORGEJO). pre is the var stem
+// tracker-axis slot row and its unreadable arm. pre is the var stem
 // ("FIXTURE_READ"), stem the fragment stem ("issue-read"); bodies are markers
 // keyed by pre so each family's output is distinguishable.
-func issueReadFamily(pre, stem, slotGate string, local bool) ([]FragmentRow, map[string]string) {
+func issueReadFamily(pre, stem, slotGate string) ([]FragmentRow, map[string]string) {
 	rows := []FragmentRow{
 		{Axis: "tracker", Shared: true, Gate: slotGate, Fragment: stem + ".md", Var: pre + "_STEP"},
 		{Gate: "ISSUE_TRACKER_LINKS_UNREADABLE", Fragment: stem + "-unreadable.md", Var: pre + "_STEP"},
-		{Gate: "ISSUE_TRACKER_GITHUB_LINKS_READABLE", Fragment: stem + ".md", Var: pre + "_GITHUB_STEP"},
-		{Gate: "ISSUE_TRACKER_GITHUB_LINKS_UNREADABLE", Fragment: stem + "-unreadable.md", Var: pre + "_GITHUB_STEP"},
 	}
 	files := map[string]string{
 		"fragments/" + stem + ".md":            "TRACKER-ARM[" + pre + "]\n",
 		"fragments/" + stem + "-unreadable.md": "NO-CLIENT-ARM[" + pre + "]\n",
 	}
-	if local {
-		rows = append(rows, FragmentRow{Gate: "ISSUE_TRACKER_LOCAL", Fragment: "local/" + stem + ".md", Var: pre + "_LOCAL_STEP"})
-		files["fragments/local/"+stem+".md"] = "LOCAL-ARM[" + pre + "]\n"
-	}
-	rows = append(rows,
-		FragmentRow{Gate: "ISSUE_TRACKER_FORGEJO_LINKS_READABLE", Fragment: stem + ".md", Var: pre + "_FORGEJO_STEP"},
-		FragmentRow{Gate: "ISSUE_TRACKER_FORGEJO_LINKS_UNREADABLE", Fragment: stem + "-unreadable.md", Var: pre + "_FORGEJO_STEP"})
 	return rows, files
 }
 
@@ -103,7 +92,7 @@ func removedVarFixture(t *testing.T) (Registry, Env) {
 // It leaves removedFragmentVars alone, so a caller picks the rows in force.
 func removedVarRegistry(t *testing.T) (Registry, Env) {
 	t.Helper()
-	rows, files := issueReadFamily("FIXTURE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
+	rows, files := issueReadFamily("FIXTURE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE")
 	rows = append(rows, FragmentRow{Fragment: "x.md", Var: "X_STEP"})
 	files["fragments/x.md"] = "x-body\n"
 	files["issue-prompt.md"] = "issue ${X_STEP} ${FIXTURE_READ_STEP}\n"
@@ -296,62 +285,6 @@ func TestAssembleValidateDeprecatedAndRemovedVarStillErrors(t *testing.T) {
 	requireErrContains(t, err, fixtureRemovedToken)
 }
 
-// issueReadEnv moves coveredEnv onto the tracker whose axis signal is axis,
-// on the socket carrier whose issue verb the readable arm names.
-func issueReadEnv(env Env, tracker, axis string) Env {
-	env.IssueTracker = tracker
-	env.SignalCarrier = "socket"
-	env.SignalIssueRead = true
-	env.TrackerAxisRead, env.TrackerAxisWrite, env.TrackerAxisFiler = axis, axis, axis
-	return env
-}
-
-// An override still naming a per-backend issue-read var renders exactly what
-// the ${FIXTURE_READ_STEP} slot does for that backend.
-func TestAssembleDeprecatedIssueReadVarRendersAsBefore(t *testing.T) {
-	cases := []struct {
-		name, tracker, axis, v string
-	}{
-		{"github", "github", "GITHUB", "${FIXTURE_READ_GITHUB_STEP}"},
-		{"forgejo", "forgejo", "FORGEJO", "${FIXTURE_READ_FORGEJO_STEP}"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			render := func(token string) string {
-				rows, files := issueReadFamily("FIXTURE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
-				files["issue-prompt.md"] = "issue " + token + "\n"
-				reg, env := syntheticRegistry(t, rows, files)
-				res, err := Assemble(issueReadEnv(env, tc.tracker, tc.axis), reg)
-				if err != nil {
-					t.Fatalf("Assemble %s: %v", token, err)
-				}
-				return res.Prompt
-			}
-			want, got := render("${FIXTURE_READ_STEP}"), render(tc.v)
-			if !strings.Contains(want, "TRACKER-ARM[FIXTURE_READ]") {
-				t.Fatalf("slot prompt renders no issue-read body: %q", want)
-			}
-			if got != want {
-				t.Errorf("override prompt = %q, want the ${FIXTURE_READ_STEP} prompt %q", got, want)
-			}
-		})
-	}
-}
-
-// A per-backend var for a backend that is not active still expands empty.
-func TestAssembleDeprecatedIssueReadVarOfInactiveBackendIsEmpty(t *testing.T) {
-	rows, files := issueReadFamily("FIXTURE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE", true)
-	files["issue-prompt.md"] = "issue ${FIXTURE_READ_FORGEJO_STEP}\n"
-	reg, env := syntheticRegistry(t, rows, files)
-	got, err := Assemble(env, reg)
-	if err != nil {
-		t.Fatalf("Assemble: %v", err)
-	}
-	if strings.Contains(got.Prompt, "-ARM[") || strings.Contains(got.Prompt, "${FIXTURE_READ") {
-		t.Errorf("prompt = %q, want no issue-read body and no literal token under the github tracker", got.Prompt)
-	}
-}
-
 func TestWriteAssemblyPrintsDeprecatedVarWarning(t *testing.T) {
 	reg, env := removedVarFixture(t)
 	appendToFile(t, filepath.Join(env.PromptsDir, "issue-prompt.md"), "\n${FIXTURE_READ_LOCAL_STEP}\n")
@@ -362,54 +295,6 @@ func TestWriteAssemblyPrintsDeprecatedVarWarning(t *testing.T) {
 	}
 	if !strings.Contains(w.String(), "use ${FIXTURE_READ_STEP} instead") {
 		t.Errorf("output = %q, want the deprecation warning", w.String())
-	}
-}
-
-// Without a socket, jira has no way to read a linked issue, so an override
-// still naming the deprecated GITHUB issue-read var must render the unreadable
-// arm, not nothing and not the readable arm (issues #6344, #6894).
-func TestAssembleDeprecatedIssueReadVarOnLogCarrierRendersUnreadable(t *testing.T) {
-	slots := []struct {
-		name, kind, file, pre, stem, gate string
-		agent                             string // subagent whose prompt carries the slot; "" means the main prompt
-	}{
-		{name: "work", kind: "work", file: "issue-prompt.md", pre: "FIXTURE_READ", stem: "issue-read",
-			gate: "ISSUE_TRACKER_LINKS_READABLE"},
-		{name: "research", kind: "research", file: "research-prompt.md", pre: "FIXTURE_RESEARCH_READ", stem: "research-issue-read",
-			gate: "ISSUE_TRACKER_LINKS_READABLE"},
-		{name: "scout", kind: "work", file: "scout-prompt.md", pre: "FIXTURE_SCOUT_READ", stem: "scout-issue-read",
-			gate: "ISSUE_TRACKER_LINKS_REACHABLE", agent: "scout"},
-	}
-	for _, s := range slots {
-		for _, v := range []string{"${" + s.pre + "_STEP}", "${" + s.pre + "_GITHUB_STEP}"} {
-			t.Run(s.name+"/"+v, func(t *testing.T) {
-				rows, files := issueReadFamily(s.pre, s.stem, s.gate, false)
-				files[s.file] = "prompt " + v + "\n"
-				reg, env := syntheticRegistry(t, rows, files)
-				env = issueReadEnv(env, "jira", "GITHUB")
-				env.SignalCarrier = "log"
-				env.SignalIssueRead = false
-				env.DispatchKind = s.kind
-				if s.agent != "" {
-					env.AgentsJSONTemplate = `{"` + s.agent + `":{"model":"x"}}`
-					env.AgentsPromptFiles = `{"` + s.agent + `":"` + s.file + `"}`
-				}
-				res, err := Assemble(env, reg)
-				if err != nil {
-					t.Fatalf("Assemble: %v", err)
-				}
-				prompt := res.Prompt
-				if s.agent != "" {
-					prompt = agentPromptFromJSON(t, res.AgentsJSON, s.agent)
-				}
-				if want := "NO-CLIENT-ARM[" + s.pre + "]"; !strings.Contains(prompt, want) {
-					t.Errorf("prompt lacks the unreadable arm %q:\n%s", want, prompt)
-				}
-				if strings.Contains(prompt, "TRACKER-ARM[") {
-					t.Errorf("jira prompt renders the readable arm:\n%s", prompt)
-				}
-			})
-		}
 	}
 }
 

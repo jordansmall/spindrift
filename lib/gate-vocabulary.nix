@@ -12,9 +12,6 @@ let
   # Base gates only; the _LOG/_SOCKET variants promptassembly/gates.go derives
   # from each (narrowed by the BOX_SIGNAL_CARRIER knob) are expanded below.
   signalSplit = {
-    ISSUE_TRACKER_GITHUB_READONLY = "the tracker writes through the GitHub axis (relayed via the host)";
-    ISSUE_TRACKER_LOCAL = "the tracker reads through the local axis";
-    ISSUE_TRACKER_FORGEJO_READONLY = "the tracker writes through the Forgejo axis (relayed via the host)";
     PR_FORGE_READ_ONLY = "the Box is on a forge with pull requests";
     FILER_FILE_RELAY = "the Filer files issues through the host relay";
     RESEARCH_VERDICT_RELAYED = "a research verdict is posted through the host relay";
@@ -73,27 +70,15 @@ let
     SKILLS_FOUND = "the assembler found skills on disk (set by the assembler, not Gates())";
 
     ISSUE_ROUTED = "an issue route is set (BOX_ISSUE_ROUTED); the fragment names the Target repo from REPO_SLUG";
-    ISSUE_TRACKER_GITHUB = "the tracker reads through the GitHub axis";
-    ISSUE_TRACKER_FORGEJO = "the tracker reads through the Forgejo axis";
     ISSUE_TRACKER_REACHABLE = "the Box has an in-Box client for the tracker";
     ISSUE_TRACKER_LINKS_REACHABLE = "the host built an issue reader for this dispatch (BOX_SIGNAL_ISSUE_READ), so the Signal socket issue read answers, and the scout step renders";
     ISSUE_TRACKER_LINKS_READABLE = "linked issues are readable: via the Signal socket issue read (BOX_SIGNAL_ISSUE_READ), or local's host-injected text";
     ISSUE_TRACKER_LINKS_UNREADABLE = "no issue reader was built for this dispatch (log carrier, or a tracker with no resolvable scope), so no linked issue is readable";
-    ISSUE_TRACKER_GITHUB_LINKS_READABLE = "the GitHub axis (or jira) with BOX_SIGNAL_ISSUE_READ set";
-    ISSUE_TRACKER_GITHUB_LINKS_UNREADABLE = "the GitHub axis (or jira) without BOX_SIGNAL_ISSUE_READ";
-    ISSUE_TRACKER_FORGEJO_LINKS_READABLE = "the Forgejo axis with BOX_SIGNAL_ISSUE_READ set";
-    ISSUE_TRACKER_FORGEJO_LINKS_UNREADABLE = "the Forgejo axis without BOX_SIGNAL_ISSUE_READ";
     ISSUE_TRACKER_SEARCHABLE = "a tracker search reaches the Box: the Signal socket issue-search verb (BOX_SIGNAL_ISSUE_SEARCH), or local's own folder search";
     ISSUE_TRACKER_UNSEARCHABLE = "no tracker search reaches the Box (the host built no issue searcher for this dispatch, or the log carrier)";
-    ISSUE_TRACKER_GITHUB_SEARCHABLE = "the GitHub axis with BOX_SIGNAL_ISSUE_SEARCH set";
-    ISSUE_TRACKER_GITHUB_UNSEARCHABLE = "the GitHub axis without BOX_SIGNAL_ISSUE_SEARCH";
-    ISSUE_TRACKER_FORGEJO_SEARCHABLE = "the Forgejo axis with BOX_SIGNAL_ISSUE_SEARCH set";
-    ISSUE_TRACKER_FORGEJO_UNSEARCHABLE = "the Forgejo axis without BOX_SIGNAL_ISSUE_SEARCH";
     ISSUE_TRACKER_WRITABLE = "the Box can write the tracker directly";
     ISSUE_TRACKER_UNWRITABLE = "the tracker takes no in-Box writes (jira)";
     PR_BODY_CLOSES = "the PR body closes the issue with a Closes line";
-    PR_BODY_LOCAL_REF = "the PR body cites a local issue by slug (reference opted in)";
-    PR_BODY_LOCAL_NOREF = "a local-issue PR body carries no issue reference";
     PR_BODY_ISSUE_REF = "the PR body carries an issue reference (opt-in knob)";
     PR_BODY_NO_ISSUE_REF = "the PR body carries no issue reference (opt-in knob off)";
 
@@ -102,8 +87,6 @@ let
     NO_PR_FORGE = "the forge has no pull requests";
     HOST_MEDIATED_PUSH = "the launcher lands the branch host-side";
     OUTBOX_PUSH_READ_ONLY = "a read-only Box pushes through the outbox";
-    FIX_CI_READ_GH = "the fix pass on a github forge works from the host's CI FAILURE";
-    FIX_CI_READ_FORGEJO = "the fix pass on a forgejo forge works from the host's CI FAILURE";
   };
 
   entries =
