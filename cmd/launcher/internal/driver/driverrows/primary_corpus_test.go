@@ -23,8 +23,8 @@ const (
 
 // A primary row makes the Connector the Driver on both paths that build a Set,
 // the Launcher's (Hosted) and the Box's (InProcess), and the Driver New hands out
-// passes the same corpus against the same goldens as the native Strategy on
-// the Box's path, where driver-exec runs its stream filter live.
+// passes the same goldens as the native Strategy: the Pass-log ones on the
+// Launcher's path, the whole corpus and stream filter on the Box's.
 func TestPrimaryRowConnectorPassesCorpus(t *testing.T) {
 	wasm := os.Getenv(connectorWasmEnv)
 	if wasm == "" {
@@ -63,14 +63,18 @@ func TestPrimaryRowConnectorPassesCorpus(t *testing.T) {
 			if kd.Strategy().NewDecoder == nil {
 				t.Fatalf("New(%s) kept the empty stand-in Strategy; the Connector's was not applied", name)
 			}
-			// Both paths hand out the same Connector Strategy, so the corpus
-			// replays once: on the interpreter, its 1-byte stream-filter replay is
-			// a guest call a byte, and replaying it twice overran go test's 10m.
+			corpus := filepath.Join("..", name, "testdata", "corpus")
+			// The Launcher only reads a finished Pass log back and never filters.
+			// Replaying the chunked heartbeat and stream filter on both paths
+			// overran go test's 10m on the interpreter (its 1-byte replay is a
+			// guest call a byte), so the host replays the Pass-log goldens and
+			// the Box, where driver-exec runs the filter live, replays the rest.
 			if path == "host" {
+				conformance.RunPassLog(t, kd.Strategy(), corpus)
 				return
 			}
 			// The Driver's own tests may not import the registry, so its corpus is read from here.
-			conformance.Run(t, kd.Strategy(), filepath.Join("..", name, "testdata", "corpus"))
+			conformance.Run(t, kd.Strategy(), corpus)
 			// Wrapped so its cases and credential guard do not share names with Run's.
 			if dir := filepath.Join("..", name, "testdata", "streamfilter"); hasDir(t, dir) {
 				t.Run("streamfilter", func(t *testing.T) { conformance.RunStreamFilter(t, kd.Strategy(), dir) })
