@@ -9,23 +9,12 @@
 # such a knob had. The launcher's own env/settings-document check is the
 # table `nix run .#regen` renders from these rows into
 # cmd/launcher/removedknobs_gen.go, so `env` and `message` are the one source.
+# `flakePath` is the flake-module option path under perSystem.spindrift, and
+# `legacySection` the section of the settings.<legacySection>.<key> alias the
+# knob had; a knob that never had a legacy alias omits legacySection.
 # `removedIn` is the release the removal shipped in; lib/removed-surfaces.nix
 # holds the expiry rule.
 {
-  orchestratorEnabled = {
-    env = "ORCHESTRATOR_ENABLED";
-    removedIn = "0.22.0";
-    # The flake-module option path under perSystem.spindrift, and the legacy
-    # settings.<legacySection>.<key> alias the knob had. A knob that never had a
-    # legacy alias omits legacySection.
-    flakePath = [
-      "dispatch"
-      "orchestrator"
-      "enable"
-    ];
-    legacySection = "promptSkillIteration";
-    message = "ORCHESTRATOR_ENABLED was removed: the orchestrator is now the only Box path (issue #4291), so there is nothing to switch; delete the setting";
-  };
   boxGhToken = {
     env = "BOX_GH_TOKEN";
     removedIn = "0.33.0";

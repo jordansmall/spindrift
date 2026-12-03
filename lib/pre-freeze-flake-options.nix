@@ -1,8 +1,10 @@
-# Frozen snapshot (issue #2522): the `flakeOption = true` knob names in
-# lib/env-schema.nix at the ADR 0037 Pass 2 freeze commit, read once from
-# `git show b2602019~1:lib/env-schema.nix`. Never edit it again. A knob here
-# predates the freeze, so it had a real `settings.<section>` alias and can never
-# be legacySettingsExempt; nix/checks/schema-drift.nix checks that flag against it.
+# The `flakeOption = true` knob names in lib/env-schema.nix at the ADR 0037
+# Pass 2 freeze commit (issue #2522), seeded from
+# `git show b2602019~1:lib/env-schema.nix`, less any knob whose removed-knob
+# row has since been purged (issue #7853). Never add to it. A knob here
+# predates the freeze, so it had a real `settings.<section>` alias and can
+# never be legacySettingsExempt; nix/checks/schema-drift.nix checks that flag
+# against it.
 [
   "autoFormat"
   "autoLint"
@@ -46,7 +48,6 @@
   "mergePollInterval"
   "mergePollTimeout"
   "model"
-  "orchestratorEnabled"
   "overlapGate"
   "pidsLimit"
   "podmanNetwork"
