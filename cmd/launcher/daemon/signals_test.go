@@ -107,7 +107,7 @@ func TestRestoreSIGHUP(t *testing.T) {
 func TestExecSuccessor_StopDuringSettleAbortsAndRestores(t *testing.T) {
 	stubSelfExec(t, func(string, []string, []string) error { t.Error("exec called"); return nil })
 	r := execReadyRunner(t, nil)
-	setSignalSettle(t, 200*time.Millisecond)
+	setSignalSettle(t, time.Millisecond)
 	lock, err := os.CreateTemp(t.TempDir(), "lock")
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +115,9 @@ func TestExecSuccessor_StopDuringSettleAbortsAndRestores(t *testing.T) {
 	t.Cleanup(func() { _ = lock.Close() })
 
 	stop := make(chan struct{})
-	time.AfterFunc(20*time.Millisecond, func() { close(stop) })
+	origSleep := settleSleep
+	t.Cleanup(func() { settleSleep = origSleep })
+	settleSleep = func(time.Duration) { close(stop) }
 	before, fds := stopHandlers(t), inheritableFDs(t)
 	if err := r.execSuccessor(daemon.Handoff{}, lock, stop, "/self"); !errors.Is(err, errStopBeforeExec) {
 		t.Fatalf("execSuccessor() = %v, want errStopBeforeExec", err)
