@@ -334,6 +334,43 @@ func TestRerunFailedCIIssuesTheNumberedCallAndPassesTheErrorThrough(t *testing.T
 	}
 }
 
+func TestNeverStartedChecksNamesTheFlaggedChecksInRollupOrder(t *testing.T) {
+	t.Parallel()
+	rollup := rollupJSON(t, []wireCheck{
+		{Kind: "CheckRun", Name: "build", Conclusion: "CANCELLED", NeverStarted: true},
+		{Kind: "CheckRun", Name: "lint", Conclusion: "FAILURE"},
+		{Kind: "CheckRun", Name: "passed", Conclusion: "SUCCESS", NeverStarted: true},
+		{Kind: "CheckRun", Name: "unit", Conclusion: "CANCELLED", NeverStarted: true},
+	})
+	h := newPRHarness(t, []string{capCIRerun}, map[string]any{"forge.checks": rollup})
+	got, err := h.caps.CIRerunner.NeverStartedChecks(prURL7)
+	if err != nil {
+		t.Fatalf("NeverStartedChecks: %v", err)
+	}
+	if want := []string{"build", "unit"}; !slices.Equal(got, want) {
+		t.Errorf("NeverStartedChecks = %q, want %q", got, want)
+	}
+}
+
+func TestNeverStartedChecksDecodesAMissingFlagAsStarted(t *testing.T) {
+	t.Parallel()
+	h := newPRHarness(t, []string{capCIRerun}, map[string]any{
+		"forge.checks": `{"state":"FAILURE","checks":[{"kind":"CheckRun","name":"unit","conclusion":"CANCELLED","summary":""}]}`})
+	got, err := h.caps.CIRerunner.NeverStartedChecks(prURL7)
+	if err != nil || len(got) != 0 {
+		t.Errorf("NeverStartedChecks = (%q, %v), want none", got, err)
+	}
+}
+
+func TestNeverStartedChecksPassesTheReadErrorThrough(t *testing.T) {
+	t.Parallel()
+	h := newPRHarness(t, []string{capCIRerun}, map[string]any{"forge.checks": classed(connectorhost.Transient)})
+	_, err := h.caps.CIRerunner.NeverStartedChecks(prURL7)
+	if connectorhost.ErrorClass(err) != connectorhost.Transient {
+		t.Errorf("NeverStartedChecks = %v, want the transient error unchanged", err)
+	}
+}
+
 func TestOptionalSurfacesFollowTheCapabilities(t *testing.T) {
 	t.Parallel()
 	h := newPRHarness(t, nil, nil)

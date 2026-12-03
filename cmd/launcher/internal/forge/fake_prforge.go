@@ -21,6 +21,7 @@ type PRForgeFake struct {
 	drafts          map[string]bool // keyed by PR URL; internal-only, forge.PR carries no draft field (#2503)
 	checkQ          map[string][]RollupState
 	checkErrQ       map[string][]error // a nil entry falls through to checkQ
+	neverStarted    map[string][]string
 	prFiles         map[string][]string
 	headSHAQ        map[string][]string
 	mergeCommits    map[string]string
@@ -504,4 +505,20 @@ func (pf *PRForgeFake) MarkDraft(prURL string) error {
 		pf.drafts[prURL] = true
 		return nil, nil
 	})
+}
+
+// SetNeverStarted scripts the failing checks a RerunFake reports as cancelled
+// before any step ran for url, replacing any earlier names; no names clears
+// it. It lives here, not on RerunFake, so a plain Fake can carry the state
+// while still lacking the CIRerunner capability that would act on it.
+func (pf *PRForgeFake) SetNeverStarted(url string, names ...string) {
+	pf.mu.Lock()
+	defer pf.mu.Unlock()
+	pf.neverStarted[url] = append([]string(nil), names...)
+}
+
+func (pf *PRForgeFake) scriptedNeverStarted(url string) []string {
+	pf.mu.Lock()
+	defer pf.mu.Unlock()
+	return append([]string(nil), pf.neverStarted[url]...)
 }

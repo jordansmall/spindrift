@@ -110,6 +110,20 @@ func (l ciRerunLayer) RerunFailedCI(prURL string) error {
 	return l.f.numbered("forge.rerunFailedCI", prURL, nil)
 }
 
+func (l ciRerunLayer) NeverStartedChecks(prURL string) ([]string, error) {
+	ro, err := l.f.rollup(prURL)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, c := range ro.Checks {
+		if c.NeverStarted && failingCheckRunConclusions[c.Conclusion] {
+			names = append(names, c.Name)
+		}
+	}
+	return names, nil
+}
+
 func (l protectionLayer) BranchProtected(branch string) (bool, error) {
 	return l.f.branchProtected(branch)
 }
