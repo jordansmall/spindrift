@@ -4770,35 +4770,49 @@ func TestMainRun_InvalidBackendRowsFailStartup(t *testing.T) {
 	}
 }
 
-// The daemon refuses to start on the removed read-write value rather than
-// leave every child to fail on it.
-func TestMainRun_RejectsReadWriteBoxAccess(t *testing.T) {
-	for _, tc := range []struct {
-		access   string
-		wantExit int
-	}{{"read-write", 1}, {"read-only", 0}} {
-		t.Run(tc.access, func(t *testing.T) {
-			clearKnobEnvT(t)
-			checkOnlyNoNetworkT(t)
-			docPath := writeInputDocT(t, map[string]string{
-				"DAEMON_APP":                 ".#dogfood",
-				"BASE_BRANCH":                "main",
-				"MAX_PARALLEL":               "1",
-				"BOX_FORGE_AND_ISSUE_ACCESS": tc.access,
-			})
-			var stdout, stderr bytes.Buffer
-			if got := mainRun([]string{"--input", docPath, "--check-only", "dispatch"}, &stdout, &stderr); got != tc.wantExit {
-				t.Fatalf("mainRun() = %d, want %d; stderr = %q", got, tc.wantExit, stderr.String())
-			}
-			if tc.wantExit == 0 {
-				return
-			}
-			for _, want := range []string{"BOX_FORGE_AND_ISSUE_ACCESS=read-write was removed", "#6901", "MIGRATING.md"} {
-				if !strings.Contains(stderr.String(), want) {
-					t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
+// runDaemonCheckOnly runs the daemon's --check-only startup with env set to
+// setting and returns the exit code and stderr.
+func runDaemonCheckOnly(t *testing.T, env, setting string) (int, string) {
+	t.Helper()
+	clearKnobEnvT(t)
+	checkOnlyNoNetworkT(t)
+	docPath := writeInputDocT(t, map[string]string{
+		"DAEMON_APP":   ".#dogfood",
+		"BASE_BRANCH":  "main",
+		"MAX_PARALLEL": "1",
+		env:            setting,
+	})
+	var stdout, stderr bytes.Buffer
+	got := mainRun([]string{"--input", docPath, "--check-only", "dispatch"}, &stdout, &stderr)
+	return got, stderr.String()
+}
+
+// The daemon refuses to start on a removed choice rather than leave every
+// child to fail on it.
+func TestMainRun_RejectsEveryRemovedChoice(t *testing.T) {
+	for _, f := range inputdoc.SchemaFlags {
+		for _, value := range slices.Sorted(maps.Keys(f.RemovedChoices)) {
+			message := f.RemovedChoices[value]
+			t.Run(f.Env+"="+value, func(t *testing.T) {
+				if got, stderr := runDaemonCheckOnly(t, f.Env, value); got != 1 || !strings.Contains(stderr, message) {
+					t.Fatalf("mainRun() = %d, stderr = %q; want exit 1 naming %q", got, stderr, message)
 				}
-			}
-		})
+			})
+		}
+	}
+}
+
+// Every declared choice of every choice knob starts, whether or not the knob
+// has removed choices.
+func TestMainRun_StartsOnEveryDeclaredChoice(t *testing.T) {
+	for _, f := range inputdoc.SchemaFlags {
+		for _, choice := range f.Choices {
+			t.Run(f.Env+"="+choice, func(t *testing.T) {
+				if got, stderr := runDaemonCheckOnly(t, f.Env, choice); got != 0 {
+					t.Fatalf("mainRun() = %d, want 0; stderr = %q", got, stderr)
+				}
+			})
+		}
 	}
 }
 

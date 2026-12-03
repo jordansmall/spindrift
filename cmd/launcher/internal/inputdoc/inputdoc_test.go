@@ -347,13 +347,17 @@ func TestResolveDriver(t *testing.T) {
 }
 
 func TestRemovedChoice(t *testing.T) {
-	msg, ok := RemovedChoice("BOX_FORGE_AND_ISSUE_ACCESS", "read-write")
-	if !ok || msg == "" {
-		t.Errorf("read-write: got (%q, %v), want a removed-choice message", msg, ok)
+	withSchemaFlags(t, FlagEntry{
+		Env:            "FIXTURE_KNOB",
+		Choices:        []string{"kept"},
+		RemovedChoices: map[string]string{"gone": "FIXTURE_KNOB=gone was removed"},
+	})
+	if msg, ok := RemovedChoice("FIXTURE_KNOB", "gone"); !ok || msg != "FIXTURE_KNOB=gone was removed" {
+		t.Errorf("removed value: got (%q, %v), want its message", msg, ok)
 	}
 	for _, c := range []struct{ env, value string }{
-		{"BOX_FORGE_AND_ISSUE_ACCESS", "read-only"},
-		{"NO_SUCH_KNOB", "read-write"},
+		{"FIXTURE_KNOB", "kept"},
+		{"NO_SUCH_KNOB", "gone"},
 	} {
 		if msg, ok := RemovedChoice(c.env, c.value); ok {
 			t.Errorf("RemovedChoice(%q, %q) = (%q, true), want not removed", c.env, c.value, msg)
