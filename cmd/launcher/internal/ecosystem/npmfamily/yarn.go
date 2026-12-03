@@ -1,6 +1,8 @@
 package npmfamily
 
 import (
+	"encoding/json"
+	"regexp"
 	"strings"
 
 	"spindrift.dev/launcher/internal/ecosystem"
@@ -20,14 +22,16 @@ const (
 
 // Yarn is the yarn Strategy, which the Bundle registers.
 var Yarn = ecosystem.Strategy{
-	Name:             nameYarn,
-	CredentialStores: []string{"netrc", "npmrc", "gradle-properties"},
-	LockfileNames:    []string{"yarn.lock"},
-	Classification:   "npm/pnpm/yarn",
-	InTreeConfigPath: ".yarnrc.yml",
-	EnvExports:       yarnEnvExports,
-	BindingEnvVar:    yarnBindingEnvVar,
-	ConfigParser:     parseYarnRegistryConfig,
+	Name:               nameYarn,
+	CredentialStores:   []string{"netrc", "npmrc", "gradle-properties"},
+	LockfileNames:      []string{"yarn.lock"},
+	IdentityLockfile:   isYarnV1Lockfile,
+	Classification:     "npm/pnpm/yarn",
+	InTreeConfigPath:   ".yarnrc.yml",
+	EnvExports:         yarnEnvExports,
+	BindingEnvVar:      yarnBindingEnvVar,
+	ConfigParser:       parseYarnRegistryConfig,
+	EnvRefPlaceholders: &ecosystem.EnvRefPlaceholders{ConfigPath: ".npmrc", Refs: npmrcEnvRefs},
 }
 
 // yarnEnvExports adds the loopback whitelist to the shared binding. Yarn berry
@@ -99,4 +103,125 @@ func parseYarnRegistryConfig(content string) ([]ecosystem.Declaration, bool, err
 	// sawDeclaration means npmRegistryServer was set but every value was
 	// unusable, distinct from a file that never sets the key at all.
 	return out, sawDeclaration, nil
+}
+
+// yarnV1Header is the line yarn v1 writes into every lockfile; berry's carries
+// a __metadata block instead.
+const yarnV1Header = "# yarn lockfile v1"
+
+// isYarnV1Lockfile reports whether content's leading comment block carries
+// yarn v1's header.
+func isYarnV1Lockfile(content []byte) bool {
+	for _, line := range strings.Split(string(content), "\n") {
+		line = strings.TrimRight(line, "\r")
+		if line == yarnV1Header {
+			return true
+		}
+		if line != "" && !strings.HasPrefix(line, "#") {
+			return false
+		}
+	}
+	return false
+}
+
+// npmrcEnvRefs mirrors what yarn 1.x does to .npmrc: npm `ini` 1.3.x parses it,
+// then envReplace runs on each top-level string value only. A ref in a section,
+// an array, a key, or text `ini` drops as an inline comment is never
+// substituted, so exporting it would be noise. Names that aren't shell
+// identifiers (`${A?}`, npm's optional form, which yarn classic lacks) can't be
+// exported and are skipped. Returns names deduped in first-seen order.
+func npmrcEnvRefs(content string) []string {
+	var names []string
+	seen := map[string]bool{}
+	inSection := false
+	for _, line := range iniLineSplit.Split(content, -1) {
+		if line == "" || iniComment.MatchString(line) {
+			continue
+		}
+		if iniSection.MatchString(line) {
+			inSection = true
+			continue
+		}
+		key, rawValue, hasValue := strings.Cut(line, "=")
+		if inSection || !hasValue || key == "" {
+			continue
+		}
+		if k := iniUnsafe(key); len(k) > 2 && strings.HasSuffix(k, "[]") {
+			continue
+		}
+		value, ok := iniUnsafe(rawValue), true
+		if quoted := strings.TrimSpace(rawValue); isIniQuoted(quoted) {
+			value, ok = iniQuotedString(quoted)
+		}
+		if !ok {
+			continue
+		}
+		for _, m := range yarnEnvExpr.FindAllStringSubmatch(value, -1) {
+			name := m[2]
+			// An odd backslash run escapes the reference, so envReplace keeps it literal.
+			if len(m[1])%2 == 1 || !posixEnvName.MatchString(name) || seen[name] {
+				continue
+			}
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+var (
+	yarnEnvExpr  = regexp.MustCompile(`(\\*)\$\{([^}]+)\}`)
+	posixEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	iniLineSplit = regexp.MustCompile(`[\r\n]+`)
+	iniComment   = regexp.MustCompile(`^\s*[;#]`)
+	iniSection   = regexp.MustCompile(`^\[[^\]]*\]$`)
+)
+
+func isIniQuoted(v string) bool {
+	return len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0]
+}
+
+// iniQuotedString is ini's unsafe() on a quoted value: strip single quotes,
+// then JSON-parse, keeping the text when it isn't JSON. ok is false when the
+// JSON is not a string, since envReplace skips those.
+func iniQuotedString(v string) (string, bool) {
+	if v[0] == '\'' {
+		v = v[1 : len(v)-1]
+	}
+	var decoded any
+	if json.Unmarshal([]byte(v), &decoded) != nil {
+		return v, true
+	}
+	s, ok := decoded.(string)
+	return s, ok
+}
+
+// iniUnsafe is ini's unsafe() on an unquoted value: `\\`, `\;` and `\#`
+// unescape, any other escape is kept verbatim, and an unescaped `;` or `#`
+// ends the value.
+func iniUnsafe(v string) string {
+	v = strings.TrimSpace(v)
+	var b strings.Builder
+	esc := false
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		switch {
+		case esc:
+			if c != '\\' && c != ';' && c != '#' {
+				b.WriteByte('\\')
+			}
+			b.WriteByte(c)
+			esc = false
+		case c == ';' || c == '#':
+			return strings.TrimSpace(b.String())
+		case c == '\\':
+			esc = true
+		default:
+			b.WriteByte(c)
+		}
+	}
+	if esc {
+		b.WriteByte('\\')
+	}
+	return strings.TrimSpace(b.String())
 }

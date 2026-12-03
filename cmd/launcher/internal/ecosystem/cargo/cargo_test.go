@@ -1372,11 +1372,11 @@ func TestCargoReplacementPlaceholders(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("cargoReplacementPlaceholders() = %+v, want two exports", got)
 	}
-	if value, ok := ecosystem.ExportValue(got, "CARGO_REGISTRIES_SPINDRIFT_REGISTRY_PROXY_R1_TOKEN"); !ok || value != cargoPlaceholderToken {
-		t.Errorf("ExportValue(r1 token) = (%q, %v), want (%q, true)", value, ok, cargoPlaceholderToken)
+	if value, ok := ecosystem.ExportValue(got, "CARGO_REGISTRIES_SPINDRIFT_REGISTRY_PROXY_R1_TOKEN"); !ok || value != ecosystem.InertPlaceholder {
+		t.Errorf("ExportValue(r1 token) = (%q, %v), want (%q, true)", value, ok, ecosystem.InertPlaceholder)
 	}
-	if value, ok := ecosystem.ExportValue(got, "CARGO_REGISTRIES_SPINDRIFT_REGISTRY_PROXY_R2_TOKEN"); !ok || value != cargoPlaceholderToken {
-		t.Errorf("ExportValue(r2 token) = (%q, %v), want (%q, true)", value, ok, cargoPlaceholderToken)
+	if value, ok := ecosystem.ExportValue(got, "CARGO_REGISTRIES_SPINDRIFT_REGISTRY_PROXY_R2_TOKEN"); !ok || value != ecosystem.InertPlaceholder {
+		t.Errorf("ExportValue(r2 token) = (%q, %v), want (%q, true)", value, ok, ecosystem.InertPlaceholder)
 	}
 }
 

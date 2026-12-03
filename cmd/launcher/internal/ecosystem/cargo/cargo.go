@@ -589,7 +589,7 @@ func cargoReplacementPlaceholders(replacements []cargoSourceReplacement) []ecosy
 			continue
 		}
 		seen[name] = true
-		exports = append(exports, ecosystem.EnvExport{Name: name, Value: cargoPlaceholderToken})
+		exports = append(exports, ecosystem.EnvExport{Name: name, Value: ecosystem.InertPlaceholder})
 	}
 	return exports
 }
@@ -613,13 +613,6 @@ registry = "sparse+http://127.0.0.1:%d/%s/"
 // become an env var name box exports through os.Setenv, so a failing name
 // must never reach a caller.
 var cargoBareKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-
-// cargoPlaceholderToken is the fixed, non-secret value emitted for every cargo
-// source replacement (ADR 0044's issue #3053 amendment, re-keyed by #3201).
-// cargo's client-side credential lookup aborts before the Forwarder is ever
-// contacted unless something satisfies it locally; the Box to Forwarder hop
-// stays unauthenticated and the Rewrite hook supplies the real credential.
-const cargoPlaceholderToken = "spindrift-registry-proxy-placeholder-not-a-secret"
 
 // cargoRegistryEnvVarName renders registryName into
 // CARGO_REGISTRIES_<NAME>_TOKEN, uppercased with "-" mapped to "_", which is
