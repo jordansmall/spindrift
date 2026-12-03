@@ -502,24 +502,31 @@ A few invariants worth calling out:
   half-done reword leaves the `absent` entry passing), in the goldens under
   `cmd/launcher/internal/promptassembly/testdata/prompt-assembly-golden/`, and
   in this bullet's own quote.
-  The pair's other arm, `tdd-unbaked.md`, pins its opening line separately: a
-  full-sentence grep, a `Work test-first, one slice` prefix grep that resolves
-  a line number, a negated `commits\.Work test-first` regex that goes vacuous
-  the moment that prefix changes, goldens, and
-  `nix/checks/tdd-fragment-parity.nix`'s `one slice at a time` clause, which
-  that opening is the fragment's only occurrence of. `commit-baked.md` and
-  `code-review-baked.md` follow the same idiom with their own copies, and a
-  pin may cover only a leading clause — the Go and bats pins on
-  `code-review-baked.md` stop before the `${REVIEW_FANOUT_AGENT}`
+  The pair's other arm, `tdd-unbaked.md`, pins its own opening line,
+  ``Work test-first, one slice at a time. Hard rule:``, separately: the
+  clause contract's `Hard rule` entry (a partial pin, reading only those two
+  trailing words), `TestTDDUnbakedVocabularyStaysOutOfBakedCells` and its
+  `tddUnbakedOnlyMarkers` regex in the same file (some unbaked cell must
+  render a case-folded `hard rule`), goldens,
+  `nix/checks/tdd-fragment-parity.nix`'s `test-first` and
+  `one slice at a time` clauses, and this bullet's own quote. That opening
+  is the fragment's only occurrence of each anchor phrase those pins read
+  from it.
+  `commit-baked.md` and `code-review-baked.md` follow the same idiom with
+  their own copies, and a pin may cover only a leading clause — the Go pins
+  on that sentence, the `code-review-baked.md` entry and the `absent: true`
+  `code-review-unbaked.md` entry, stop before the `${REVIEW_FANOUT_AGENT}`
   interpolation (bar the clause contract's raw-source pin on
-  `agent type ${REVIEW_FANOUT_AGENT}`), while its goldens hold the rendered
-  sentence whole. So grep both the whole sentence and its first few words
-  before rewording any anchor: it is a coordinated edit, not a one-line change.
+  `` agent type `${REVIEW_FANOUT_AGENT}` ``, which
+  `nix/checks/code-review-fragment-parity.nix` also reads), while its
+  goldens hold the rendered sentence whole. So grep both the whole sentence and its first few
+  words before rewording any anchor: it is a coordinated edit, not a one-line
+  change.
   `lib/fragments.nix` and [`MIGRATING.md`](MIGRATING.md) are near-misses —
   they name the gate and the fragment **file**, never the phrase.
 
-  The Go literals and the bats greps fail loudly on a reword; the goldens do
-  not — the Linux-only `nix run .#regen-goldens` rewrites them (never
+  The Go literals fail loudly on a reword of the text they hold; the goldens
+  do not — the Linux-only `nix run .#regen-goldens` rewrites them (never
   hand-edit), so they catch an unregenerated edit rather than a deliberate
   one. The parity checks under `nix/checks/` mostly constrain an anchor's
   shape, but each also requires it to still name its own skill, and
