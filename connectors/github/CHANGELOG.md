@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.6.1](https://github.com/jordansmall/spindrift/compare/github-v0.6.0...github-v0.6.1) (2026-12-03)
+
+
+### Features
+
+* **connector:** flag a check that never started on the rollup ([c65f45e](https://github.com/jordansmall/spindrift/commit/c65f45e90aab21a78d6bcc1ae4e84d9113760000)), closes [#7927](https://github.com/jordansmall/spindrift/issues/7927)
+* **connectortracker:** keep a foreign native dependency qualified ([53e8788](https://github.com/jordansmall/spindrift/commit/53e8788ecacf8217ef7fae6a596e2e795c51f622)), closes [#7751](https://github.com/jordansmall/spindrift/issues/7751)
+
+
+### Bug Fixes
+
+* **connectors:** report native cross-repo dependencies as owner/repo#N ([16ca145](https://github.com/jordansmall/spindrift/commit/16ca1457d7d3de1d8251f2c7f6d95bd661d6670e)), closes [#7757](https://github.com/jordansmall/spindrift/issues/7757)
+
+
+### Tests
+
+* **connectors/github:** delete TestCountIntervalIsInfrequent ([99f79f6](https://github.com/jordansmall/spindrift/commit/99f79f698bad29a63e3e55b9ed2eb1a8345487c2)), closes [#7890](https://github.com/jordansmall/spindrift/issues/7890)
+* **github:** pin never-started flag against PR [#7925](https://github.com/jordansmall/spindrift/issues/7925)'s head ([09129d5](https://github.com/jordansmall/spindrift/commit/09129d5381f9ffaa27881b9b04648f79ae93b8b9)), closes [#7928](https://github.com/jordansmall/spindrift/issues/7928)
+
 ## [0.6.0](https://github.com/jordansmall/spindrift/compare/github-v0.5.0...github-v0.6.0) (2026-12-01)
 
 

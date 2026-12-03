@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/jordansmall/spindrift/compare/forgejo-v0.4.0...forgejo-v0.4.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **connectors:** report native cross-repo dependencies as owner/repo#N ([16ca145](https://github.com/jordansmall/spindrift/commit/16ca1457d7d3de1d8251f2c7f6d95bd661d6670e)), closes [#7757](https://github.com/jordansmall/spindrift/issues/7757)
+
 ## [0.4.0](https://github.com/jordansmall/spindrift/compare/forgejo-v0.3.0...forgejo-v0.4.0) (2026-12-01)
 
 
