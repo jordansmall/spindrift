@@ -1,5 +1,18 @@
 # Migration Guide
 
+## The deprecated per-backend fragment variables are removed (issue #7059)
+
+The 27 per-backend fragment variables that slot variables replaced from 0.29.0,
+such as `${ISSUE_READ_GITHUB_STEP}` in favour of `${ISSUE_READ_STEP}`, are
+removed in 0.36.2, along with the fallback that read each from its old root
+file in `fragments/`. They no longer render or warn: a `prompt` arg, fragment
+file, chore file or override prompt directory that still names one fails the
+build and prompt assembly, like any other removed fragment variable. Replace
+each with its slot variable and move any old fragment file to its new path,
+using the tables in [Backend-varying prompt steps are slot
+variables](#backend-varying-prompt-steps-are-slot-variables-issues-5646-5647).
+A Consumer on the shipped prompts is unaffected.
+
 ## The coordinator, reviewer, and worker default to the 5.5 models (issue #7750)
 
 Three default models moved to the 5.5 generation:
@@ -1046,8 +1059,8 @@ sets it.
 ## A Jira tracker's issue-read steps no longer point at GitHub (issue #6344)
 
 On `ISSUE_TRACKER=jira`, `ISSUE_READ_STEP`, `RESEARCH_ISSUE_READ_STEP` and
-`SCOUT_ISSUE_READ_STEP` (and the deprecated `*_ISSUE_READ_GITHUB_STEP`
-variables) now render the new root fragments `issue-read-unreadable.md`,
+`SCOUT_ISSUE_READ_STEP` (and the `*_ISSUE_READ_GITHUB_STEP` variables, since
+removed in 0.36.2) now render the new root fragments `issue-read-unreadable.md`,
 `research-issue-read-unreadable.md` and `scout-issue-read-unreadable.md`,
 which say a Jira Box cannot read linked Jira issues, instead of telling it to
 pull them via GitHub. `github`, `forgejo` and `local` render unchanged. No
@@ -1116,14 +1129,14 @@ How a slot finds its file:
 
 What breaks in an override prompt directory:
 
-- The per-backend variables below are deprecated. Each still renders what it
-  did before (a Jira tracker's `*_ISSUE_READ_GITHUB_STEP` renders the new
-  unreadable wording, per the first section above), but warns. Replace every
-  variable in the left column's row with the one on the right; where one slot
-  replaces several variables, an override that named several of them now
-  names the slot once.
+- The per-backend variables below were deprecated from 0.29.0 and removed in
+  0.36.2. An override that still names one fails the build and prompt
+  assembly, as described after the file table below. Replace every variable
+  in the left column's row with the one on the right; where one slot replaces
+  several variables, an override that named several of them now names the
+  slot once.
 
-  | Deprecated variables | Replacement |
+  | Removed variables | Replacement |
   | --- | --- |
   | `ISSUE_READ_GITHUB_STEP`, `ISSUE_READ_LOCAL_STEP`, `ISSUE_READ_FORGEJO_STEP` | `ISSUE_READ_STEP` |
   | `RESEARCH_ISSUE_READ_GITHUB_STEP`, `RESEARCH_ISSUE_READ_LOCAL_STEP`, `RESEARCH_ISSUE_READ_FORGEJO_STEP` | `RESEARCH_ISSUE_READ_STEP` |
@@ -1146,9 +1159,9 @@ What breaks in an override prompt directory:
   | `IF_BLOCKED_TRIAGE_LOCAL_STEP` | `IF_BLOCKED_TRIAGE_HOST_MEDIATED_STEP` |
   | `IF_BLOCKED_PUSH_LOCAL_STEP` | `IF_BLOCKED_PUSH_HOST_MEDIATED_STEP` |
 
-  A row marked "removed in #6901", here or in the file table below, no longer
-  renders at all, not even deprecated: see [Read-write Box access is
-  removed](#read-write-box-access-is-removed-issue-6901).
+  A row marked "removed in #6901", here or in the file table below, went
+  earlier than the rest, with read-write Box access: see [Read-write Box
+  access is removed](#read-write-box-access-is-removed-issue-6901).
 
   `lib/removed-fragment-vars.nix` is the authoritative list. Variables not in
   the table, such as `COMMIT_PUSH_READ_ONLY_STEP`, are unchanged.
@@ -1199,40 +1212,21 @@ What breaks in an override prompt directory:
   the variable rather than hard-code a name. If your override copies the old
   files, move them to the new paths.
 - The slot variables have no old-layout fallback: a directory still on the old
-  layout renders `${ISSUE_READ_STEP}` and the other slots empty. The
-  deprecated variables do fall back, each to its old root file when the new
-  path is missing, so an override that has not moved yet keeps working through
-  the deprecation window. A runtime `--prompt-dir` replaces the whole prompts
-  directory, so it never falls back to the shipped files. The
-  `ISSUE_READ_{GITHUB,FORGEJO}_STEP` fills now read the shared root
-  `issue-read.md`, not `github/issue-read.md`, so an override directory on the
-  unreleased #5646 layout that still uses them must move its file to the root.
+  layout renders `${ISSUE_READ_STEP}` and the other slots empty. The removed
+  variables have none either: before 0.36.2 each fell back to its old root
+  file when the new path was missing, and that fallback is gone. A runtime
+  `--prompt-dir` replaces the whole prompts directory, so it never falls back
+  to the shipped files.
 
-A leftover deprecated variable warns when the launcher assembles the prompt,
-with a line like the one below. The leading label is `prompt`, `review prompt`,
-or `agent "<name>" prompt`, never a file name:
-
-```text
-prompt still references ${ISSUE_READ_GITHUB_STEP}, a fragment variable deprecated in issue #5646 and slated for removal; use ${ISSUE_READ_STEP} instead (see MIGRATING.md)
-```
-
-When the leftover sits in a Nix-level prompt arg, a file under `fragmentsDir`,
-or a top-level file under `choresDir`, `mkHarness` also warns at `nix build`,
-with a header line and one line per variable naming where it was found:
-`prompt arg <name>`, `fragment file <path under fragmentsDir>`, or `chore file
-<file name>`. A run-time `--prompt-dir` (`SPINDRIFT_PROMPT_DIR`) directory is
-never scanned at eval, so it gets only the launcher line. Nix adds its own
-warning prefix, which varies by version:
-
-```text
-mkHarness: a prompt arg, fragment file or chore file references a deprecated fragment variable, slated for removal (see MIGRATING.md):
-  ${ISSUE_READ_GITHUB_STEP} in prompt arg prompt (deprecated in issue #5646); use ${ISSUE_READ_STEP} instead
-```
-
-The deprecated variables are deprecated from 0.29.0 and may be removed from
-0.30.0, the minor release after it. Once removed, a leftover reference fails
-the build and prompt assembly like any other removed fragment variable (issue
-#4401).
+A prompt that still names a removed variable fails instead of shipping the
+literal `${...}` token to the model. At `nix build`, `mkHarness` fails with an
+error naming each offending variable and where it was found: `prompt arg
+<name>`, `fragment file <path under fragmentsDir>`, or `chore file <file
+name>`. When the launcher assembles a prompt it fails with an error naming the
+variable and the label of the prompt (`prompt`, `review prompt`, or `agent
+"<name>" prompt`, never a file name). That launcher error is the only check on
+a run-time `--prompt-dir` (`SPINDRIFT_PROMPT_DIR`) directory, since eval never
+scans one. Delete the reference or switch it to the replacement above.
 
 ## Adding the pi Driver to an existing Consumer flake (issue #5486)
 
