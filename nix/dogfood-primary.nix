@@ -6,9 +6,12 @@
 # never in both this list and nix/dogfood-shadow.nix (flake.nix asserts it);
 # flake.nix reads both, and nix/fixtures.nix's mirror derives each
 # Driver row from nix/connector-dirs.nix via `dogfoodDriverRows`, marking it
-# primary through `primaryDrivers`. pi is listed (issue #7001): its native
-# Strategy and filter stay registered for every other Consumer, and dropping it
-# here restores them on the dogfood. claude is not listed: it is cut over (issue
-# #6799), has no native Strategy, and its Connector is the Driver for every
-# Consumer.
-[ "pi" ]
+# primary through `primaryDrivers`. pi (issue #7001) and opencode (issue #7000)
+# are listed: their native Strategies (and pi's filter) stay registered for
+# every other Consumer, and dropping a name here restores them on the dogfood.
+# claude is not listed: it is cut over (issue #6799), has no native Strategy,
+# and its Connector is the Driver for every Consumer.
+[
+  "opencode"
+  "pi"
+]

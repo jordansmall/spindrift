@@ -298,21 +298,21 @@ in
         touch $out
       '';
 
-  # Issues #6797, #6810, #6998, #6999, #6799, #6888, #6874, #6876, #7001: the
-  # dogfood runs no backend as primary (github has no native adapter left),
-  # shadows opencode and runs pi as primary; claude's Connector row is always
-  # rendered but, with no native Strategy, is neither shadow nor primary. The
-  # real flake's default app (flake.nix's `spindrift.connectors` through the
-  # module) must equal the direct mirror's, whose Box rows file and input
-  # document carry `primary` on the primaries only; the default Harness carries
-  # no `shadow`, the opencode Harness carries it on its row and the pi Harness
-  # `primary` on its. The app program embeds both, so dropping flake.nix's
-  # wiring changes it. The mirror alone would not notice: it reads the
-  # nix/dogfood-*.nix lists itself.
-  connector-driver-rows-dogfood-shadows =
+  # Issues #6797, #6799, #6810, #6874, #6876, #6888, #6998, #6999, #7000,
+  # #7001: the dogfood runs no backend as primary (github has no native adapter
+  # left), shadows nothing and runs opencode and pi as primary; claude's
+  # Connector row is always rendered but, with no native Strategy, is neither
+  # shadow nor primary. The real flake's default app (flake.nix's
+  # `spindrift.connectors` through the module) must equal the direct mirror's,
+  # whose Box rows file and input document carry `primary` on the primaries
+  # only; the default Harness carries no `shadow`, and the opencode and pi
+  # Harnesses carry `primary` on their own rows. The app program embeds both,
+  # so dropping flake.nix's wiring changes it. The mirror alone would not
+  # notice: it reads the nix/dogfood-*.nix lists itself.
+  connector-driver-rows-dogfood-pins =
     assert assertMsg (config.apps.default.program == fixtures.harness.apps.default.program)
       "flake.nix must wire the nix/dogfood-shadow.nix and nix/dogfood-primary.nix Connectors: the dogfood app differs from the mirror (fixtures.harness)";
-    pkgs.runCommand "connector-driver-rows-dogfood-shadows" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    pkgs.runCommand "connector-driver-rows-dogfood-pins" { nativeBuildInputs = [ pkgs.jq ]; } ''
       jq -e --argjson names '${builtins.toJSON driverPrimaries}' '
         all(.[]; has("shadow") | not)
           and ([.[] | select(.name as $n | $names | index($n))] as $rows
@@ -323,7 +323,8 @@ in
         | length == 1 and (.[0] | .firstParty == true and has("module")
           and (has("shadow") | not) and (has("primary") | not))' ${fixtures.harness.internals.driverRowsFile}
       jq -e '[.[] | select(.name == "opencode")]
-        | length == 1 and (.[0] | .shadow == true and .firstParty == true and has("module"))' \
+        | length == 1 and (.[0] | .primary == true and .firstParty == true and has("module")
+          and (has("shadow") | not))' \
         ${fixtures.dogfoodOpencodeHarness.internals.driverRowsFile}
       jq -e '[.[] | select(.name == "pi")]
         | length == 1 and (.[0] | .primary == true and .firstParty == true and has("module")
