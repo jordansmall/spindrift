@@ -1334,13 +1334,17 @@ let
         ) forbiddenMarkerViolations
       }";
 
+  removedFragmentVarScan = import ./removed-fragment-var-hits.nix {
+    inherit lib;
+  } removedFragmentVars;
+
   # A removed fragment variable still written as a literal ${NAME} in a prompt
   # arg, fragment file or chore file renders as that literal text (issue
   # #4401); a deprecated one only warns (deprecatedFragmentVarWarnings). Scans
   # the prompt args, each lib/fragments.nix row's file present under
   # fragmentsDir and the top-level *.md under choresDir, whatever gates a build
   # turns on. Registry and rationale: lib/removed-fragment-vars.nix.
-  removedFragmentVarHits =
+  removedFragmentVarSources =
     let
       promptArgs = {
         scoutPrompt = promptScanOf "scout-prompt.md" scoutPrompt;
@@ -1368,22 +1372,11 @@ let
       );
       choreFiles =
         if choresDir == corpusScan.choresDir then corpusScan.chores else corpusScan.scanDir choresDir;
-      sources =
-        labelled "prompt arg" promptArgs
-        // labelled "fragment file" fragmentFiles
-        // labelled "chore file" choreFiles;
     in
-    lib.concatMap (
-      source:
-      map (name: {
-        inherit source name;
-        inherit (removedFragmentVars.${name}) issue;
-        severity = removedFragmentVars.${name}.severity or "removed";
-        replacement = removedFragmentVars.${name}.replacement or null;
-      }) (lib.attrNames (builtins.intersectAttrs sources.${source}.vars removedFragmentVars))
-    ) (lib.attrNames sources);
-
-  removedFragmentVarViolations = builtins.filter (v: v.severity == "removed") removedFragmentVarHits;
+    labelled "prompt arg" promptArgs
+    // labelled "fragment file" fragmentFiles
+    // labelled "chore file" choreFiles;
+  removedFragmentVarHits = removedFragmentVarScan.hits removedFragmentVarSources;
 
   # A deprecated var only warns (through warnAll); the launcher repeats the
   # warning at run time. One line per variable, like the launcher, however many
@@ -1408,14 +1401,10 @@ let
       }";
 
   removedFragmentVarCheckOk =
-    if removedFragmentVarViolations == [ ] then
-      true
-    else
-      throw "mkHarness: a prompt arg, fragment file or chore file references a removed fragment variable, which would render as literal text (see MIGRATING.md):\n${
-        lib.concatMapStringsSep "\n" (
-          v: "  ${v.source}: \${${v.name}} (removed in issue #${toString v.issue})"
-        ) removedFragmentVarViolations
-      }";
+    let
+      error = removedFragmentVarScan.removedError removedFragmentVarSources;
+    in
+    if error == null then true else throw error;
 
   # The host-native mirror derivations further down this file (promptDir,
   # driverPreambleFile, runArtifacts, and others) read the same fields off the

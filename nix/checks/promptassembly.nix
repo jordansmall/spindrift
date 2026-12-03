@@ -56,8 +56,8 @@ in
         # creating any functional coupling a new fragment-on-an-existing-gate
         # would need to touch -- only a literal used by actual code (string comparison,
         # a switch case, and so on) is the guard's real target. `-w` matches
-        # whole identifiers only, so removed_vars_gen.go's CAVEMAN_STEP_WORKER row
-        # does not read as the live CAVEMAN_STEP (issue #4562).
+        # whole identifiers only, so a removed_vars_gen.go row whose name extends
+        # a live var's does not read as that live var (issue #4562).
         found=0
         while IFS= read -r -d "" file; do
           if awk '/^[[:space:]]*\/\// { print ""; next } { print }' "$file" \
