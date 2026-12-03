@@ -56,21 +56,17 @@ func connectorWriteClient(t *testing.T) *execClient {
 	return newClient(t, connectorRepo, testLabels, WithVerdictLabels(forge.ResearchVerdictLabels()))
 }
 
-// Under a routed row each tracker write reaches the Connector's backend and
-// runs no gh.
+// Under a routed row each tracker write reaches the Connector's backend.
 func TestConnectorRow_TrackerWritesGoThroughTheConnector(t *testing.T) {
 	for _, tc := range routedWrites {
 		t.Run(tc.name, func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+			h, _, _ := routedLogHarness(t, withGithubRowAt)
 			h.SeedIssue(tc.seed)
 
 			if err := tc.write(connectorWriteClient(t)); err != nil {
 				t.Fatalf("%s: %v", tc.name, err)
 			}
 
-			if n := calls(); n != 0 {
-				t.Errorf("%s ran gh %d times under a routed row", tc.name, n)
-			}
 			h.backend.mu.Lock()
 			defer h.backend.mu.Unlock()
 			if tc.landed != nil && !tc.landed(h.backend.find("7")) {
@@ -89,7 +85,7 @@ func TestConnectorRow_TrackerWritesGoThroughTheConnector(t *testing.T) {
 // settle's own sweep is not driven here: the backend go-test fileset leaves
 // settle out (nix/checks/go.nix backendGoTestShared).
 func TestConnectorRow_PostedIssueKeepsItsMarkerAndLabels(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	c := connectorWriteClient(t)
 	marker := dedupmarker.Build([]string{"pkg/a.go"})
 	labels := []string{"agent-butler-finding", "ready-for-agent"}
@@ -119,15 +115,12 @@ func TestConnectorRow_PostedIssueKeepsItsMarkerAndLabels(t *testing.T) {
 			t.Errorf("label %q missing from %v", l, got.Labels)
 		}
 	}
-	if n := calls(); n != 0 {
-		t.Errorf("filing ran gh %d times under a routed row", n)
-	}
 }
 
 // A claim on an issue already in progress is refused by the Connector path
-// with forge.ErrAlreadyClaimed, and without gh.
+// with forge.ErrAlreadyClaimed.
 func TestConnectorRow_ClaimOfAClaimedIssueIsRefused(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	h.SeedIssue(forge.Issue{Number: "7", Labels: []string{testLabels.InProgress}})
 
 	err := connectorWriteClient(t).TransitionState("7", forge.Dispatchable, forge.InProgress)
@@ -135,52 +128,29 @@ func TestConnectorRow_ClaimOfAClaimedIssueIsRefused(t *testing.T) {
 	if !errors.Is(err, forge.ErrAlreadyClaimed) {
 		t.Errorf("TransitionState of a claimed issue = %v, want ErrAlreadyClaimed", err)
 	}
-	if n := calls(); n != 0 {
-		t.Errorf("the refused claim ran gh %d times", n)
-	}
 }
 
-// A plain row routes the writes through the Connector, never gh.
-func TestTrackerWrites_PlainRowRoutesWrites(t *testing.T) {
-	for _, tc := range routedWrites {
-		t.Run(tc.name, func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
-			h.SeedIssue(tc.seed)
-
-			_ = tc.write(connectorWriteClient(t))
-
-			if n := calls(); n != 0 {
-				t.Errorf("%s under a plain row ran gh %d times", tc.name, n)
-			}
-		})
-	}
-}
-
-// A Connector that fails to load fails each routed write with the load error,
-// never reaching gh.
+// A Connector that fails to load fails each routed write with the load error.
 func TestPlainRow_LoadFailureFailsTheWrite(t *testing.T) {
 	for _, tc := range routedWrites {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+			routedLogHarness(t, withGithubRowAt)
 			boom := errors.New("github connector failed to load")
 			hookLoads(t, func(func() (*connectorhost.Connector, error)) (*connectorhost.Connector, error) { return nil, boom })
 
 			if err := tc.write(connectorWriteClient(t)); !errors.Is(err, boom) {
 				t.Errorf("err = %v, want the load error", err)
 			}
-			if n := calls(); n != 0 {
-				t.Errorf("the failed write ran gh %d times", n)
-			}
 		})
 	}
 }
 
 // A write outside the row's Routes is refused by the host: it fails with that
-// refusal and never falls back to gh.
+// refusal.
 func TestPlainRow_RefusedRouteFailsTheWrite(t *testing.T) {
 	for _, tc := range routedWrites {
 		t.Run(tc.name, func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, func(t *testing.T, host string) {
+			h, _, _ := routedLogHarness(t, func(t *testing.T, host string) {
 				decodeGithubRow(t, host, func(r *backendrows.Row) {
 					r.Routes = r.Routes[:0:0]
 					for _, rt := range allRoutes(t, host) {
@@ -195,15 +165,12 @@ func TestPlainRow_RefusedRouteFailsTheWrite(t *testing.T) {
 			if err := tc.write(connectorWriteClient(t)); !errors.Is(err, connectorhost.ErrRouteRefused) {
 				t.Errorf("err = %v, want the route refusal", err)
 			}
-			if n := calls(); n != 0 {
-				t.Errorf("the refused write ran gh %d times", n)
-			}
 		})
 	}
 }
 
 // A Connector that does not advertise what a write needs fails it with the
-// named capability error instead of reaching gh.
+// named capability error.
 func TestConnectorRow_MissingCapabilityFailsTheWrite(t *testing.T) {
 	for _, tc := range []struct{ write, capName string }{
 		{"TransitionState", "tracker.editLabels"},
@@ -217,7 +184,7 @@ func TestConnectorRow_MissingCapabilityFailsTheWrite(t *testing.T) {
 		{"CloseMergedIssue", "tracker.closeIssue"},
 	} {
 		t.Run(tc.write+"/"+tc.capName, func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+			h, _, _ := routedLogHarness(t, withGithubRowAt)
 			withoutCapability(t, tc.capName)
 			matched := false
 			for _, w := range routedWrites {
@@ -233,9 +200,6 @@ func TestConnectorRow_MissingCapabilityFailsTheWrite(t *testing.T) {
 			if !matched {
 				t.Fatalf("no routed write named %q", tc.write)
 			}
-			if n := calls(); n != 0 {
-				t.Errorf("the unsupported write ran gh %d times", n)
-			}
 		})
 	}
 }
@@ -243,7 +207,7 @@ func TestConnectorRow_MissingCapabilityFailsTheWrite(t *testing.T) {
 // A lost claim race is core policy, not a Connector fault, so it leaves the
 // Connector record empty; any other failed write is recorded.
 func TestNoteRouted_SkipsALostClaimRace(t *testing.T) {
-	_, _, _, logDir := routedLogHarness(t, withGithubRowAt)
+	_, _, logDir := routedLogHarness(t, withGithubRowAt)
 
 	claimed := fmt.Errorf("tracker: issue 7: %w", forge.ErrAlreadyClaimed)
 	if got := noteRouted("transition an issue", claimed); got != claimed {

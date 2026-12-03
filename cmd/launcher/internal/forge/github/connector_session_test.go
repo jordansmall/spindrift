@@ -71,7 +71,7 @@ func viewsOf(e *execClient) clientViews {
 // A tracker and Code Forge built once and run through many operations build
 // their views once and share one session: one Connector load, none rebuilt.
 func TestConnector_OperationsShareOneSession(t *testing.T) {
-	h, _, _, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	h.SeedIssue(forge.Issue{Number: "1", Title: "one", Labels: []string{testLabels.Dispatchable}})
 	prURL := h.SeedDraftPR("9")
 	h.backend.repo.SeedBranch(landingBranch, "9")
@@ -130,7 +130,7 @@ func TestConnector_OperationsShareOneSession(t *testing.T) {
 // A guest killed by a trap fails the call that finds it dead; the next read
 // reloads in the runtime's own sandbox and succeeds on the views already built.
 func TestConnector_KilledGuestReloadsInsideTheRuntimeSandbox(t *testing.T) {
-	h, _, _, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	h.SeedIssue(forge.Issue{Number: "2", Title: "two"})
 	rt, rec := recordingRuntime(t)
 	c := NewExecClient(connectorRepo, testLabels, WithConnectors(rt))

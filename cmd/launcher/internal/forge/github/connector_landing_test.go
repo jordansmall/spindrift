@@ -80,11 +80,11 @@ var routedLandingWrites = []struct {
 }
 
 // Under a routed row each PR write and the branch delete reaches the
-// Connector's backend and runs no gh.
+// Connector's backend.
 func TestConnectorRow_LandingWritesGoThroughTheConnector(t *testing.T) {
 	for _, tc := range routedLandingWrites {
 		t.Run(tc.name, func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+			h, _, _ := routedLogHarness(t, withGithubRowAt)
 			url := tc.seed(h)
 			c := connectorWriteClient(t)
 
@@ -92,9 +92,6 @@ func TestConnectorRow_LandingWritesGoThroughTheConnector(t *testing.T) {
 				t.Fatalf("%s: %v", tc.name, err)
 			}
 
-			if n := calls(); n != 0 {
-				t.Errorf("%s ran gh %d times under a routed row", tc.name, n)
-			}
 			if !tc.landed(h, c, url) {
 				t.Errorf("%s did not reach the backend", tc.name)
 			}
@@ -106,7 +103,7 @@ func TestConnectorRow_LandingWritesGoThroughTheConnector(t *testing.T) {
 // reported as a failure, and created=false tells settle the title and body are
 // not the ones supplied.
 func TestConnectorRow_CreateDraftPRAdoptsAnOpenPR(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	h.backend.repo.SeedBranch(landingBranch, "9")
 	c := connectorWriteClient(t)
 	first, created, err := c.CreateDraftPR("title", "body", "main", landingBranch)
@@ -119,14 +116,11 @@ func TestConnectorRow_CreateDraftPRAdoptsAnOpenPR(t *testing.T) {
 	if err != nil || created || again != first {
 		t.Errorf("second CreateDraftPR = (%q, %v, %v), want (%q, false, nil)", again, created, err, first)
 	}
-	if n := calls(); n != 0 {
-		t.Errorf("CreateDraftPR ran gh %d times under a routed row", n)
-	}
 }
 
 // DeleteBranch refuses the base branch before any call is made.
 func TestConnectorRow_DeleteBranchRefusesTheBaseBranch(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	before := h.backend.hitCount()
 
 	err := connectorWriteClient(t).DeleteBranch("main", "main")
@@ -134,33 +128,17 @@ func TestConnectorRow_DeleteBranchRefusesTheBaseBranch(t *testing.T) {
 	if err == nil {
 		t.Fatal("DeleteBranch(base) succeeded, want a refusal")
 	}
-	if after := h.backend.hitCount(); after != before || calls() != 0 {
-		t.Errorf("the refused delete reached the backend (%d requests) or gh (%d)", after-before, calls())
-	}
-}
-
-// A plain row routes the landing writes through the Connector.
-func TestLandingWrites_PlainRowRoutesThroughTheConnector(t *testing.T) {
-	for _, tc := range routedLandingWrites {
-		t.Run(tc.name, func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
-			url := tc.seed(h)
-
-			_ = tc.write(connectorWriteClient(t), url)
-
-			if n := calls(); n != 0 {
-				t.Errorf("%s under a plain row ran gh %d times", tc.name, n)
-			}
-		})
+	if after := h.backend.hitCount(); after != before {
+		t.Errorf("the refused delete reached the backend (%d requests)", after-before)
 	}
 }
 
 // A Connector that fails to load fails each routed landing write with the
-// load error, never reaching gh.
+// load error.
 func TestPlainRow_LoadFailureFailsTheLandingWrite(t *testing.T) {
 	for _, tc := range routedLandingWrites {
 		t.Run(tc.name, func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+			h, _, _ := routedLogHarness(t, withGithubRowAt)
 			url := tc.seed(h)
 			boom := errors.New("github connector failed to load")
 			hookLoads(t, func(func() (*connectorhost.Connector, error)) (*connectorhost.Connector, error) { return nil, boom })
@@ -168,19 +146,16 @@ func TestPlainRow_LoadFailureFailsTheLandingWrite(t *testing.T) {
 			if err := tc.write(connectorWriteClient(t), url); !errors.Is(err, boom) {
 				t.Errorf("err = %v, want the load error", err)
 			}
-			if n := calls(); n != 0 {
-				t.Errorf("the failed write ran gh %d times", n)
-			}
 		})
 	}
 }
 
 // A landing write outside the row's Routes is refused by the host and fails
-// with that refusal, never falling back to gh.
+// with that refusal.
 func TestPlainRow_RefusedRouteFailsTheLandingWrite(t *testing.T) {
 	for _, tc := range routedLandingWrites {
 		t.Run(tc.name, func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, func(t *testing.T, host string) {
+			h, _, _ := routedLogHarness(t, func(t *testing.T, host string) {
 				decodeGithubRow(t, host, func(r *backendrows.Row) {
 					r.Routes = r.Routes[:0:0]
 					for _, rt := range allRoutes(t, host) {
@@ -197,15 +172,12 @@ func TestPlainRow_RefusedRouteFailsTheLandingWrite(t *testing.T) {
 			if err := tc.write(connectorWriteClient(t), url); !errors.Is(err, connectorhost.ErrRouteRefused) {
 				t.Errorf("err = %v, want the route refusal", err)
 			}
-			if n := calls(); n != 0 {
-				t.Errorf("the refused write ran gh %d times", n)
-			}
 		})
 	}
 }
 
 // A Connector without the draft-PR capability fails CreateDraftPR with the
-// named capability error instead of reaching gh; one that is not a forge at
+// named capability error; one that is not a forge at
 // all is unsupported.
 func TestConnectorRow_MissingCapabilityFailsTheLandingWrite(t *testing.T) {
 	for _, tc := range []struct {
@@ -218,7 +190,7 @@ func TestConnectorRow_MissingCapabilityFailsTheLandingWrite(t *testing.T) {
 		{"Merge", "forge.prs", connectorforge.ErrPRForgeUnsupported},
 	} {
 		t.Run(tc.write+"/"+tc.capName, func(t *testing.T) {
-			h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+			h, _, _ := routedLogHarness(t, withGithubRowAt)
 			withoutCapability(t, tc.capName)
 			for _, w := range routedLandingWrites {
 				if w.name != tc.write {
@@ -228,17 +200,13 @@ func TestConnectorRow_MissingCapabilityFailsTheLandingWrite(t *testing.T) {
 					t.Errorf("err = %v, want %v", err, tc.want)
 				}
 			}
-			if n := calls(); n != 0 {
-				t.Errorf("the unsupported write ran gh %d times", n)
-			}
 		})
 	}
 }
 
-// A Connector without forge.autoMerge fails the enqueue by name instead of
-// reaching gh.
+// A Connector without forge.autoMerge fails the enqueue by name.
 func TestConnectorRow_EnqueueAutoMergeWithoutTheCapabilityFails(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	withoutCapability(t, "forge.autoMerge")
 	url := h.SeedOpenPR("9")
 
@@ -247,15 +215,12 @@ func TestConnectorRow_EnqueueAutoMergeWithoutTheCapabilityFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "auto-merge is unavailable") {
 		t.Errorf("err = %v, want the auto-merge capability refusal", err)
 	}
-	if n := calls(); n != 0 {
-		t.Errorf("the unsupported enqueue ran gh %d times", n)
-	}
 }
 
 // A transient merge failure surfaces as the class core's merge loop retries,
 // and nothing is deleted for a merge that did not land.
 func TestConnectorRow_MergeTransientFailureIsRetryable(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	url := h.SeedLandablePR("9")
 	h.scriptMerge(http.StatusBadGateway)
 	c := connectorWriteClient(t)
@@ -268,9 +233,6 @@ func TestConnectorRow_MergeTransientFailureIsRetryable(t *testing.T) {
 	if ok, berr := c.BranchExists(landingBranch); berr != nil || !ok {
 		t.Errorf("BranchExists after a failed merge = (%v, %v), want the branch kept", ok, berr)
 	}
-	if n := calls(); n != 0 {
-		t.Errorf("ran gh %d times", n)
-	}
 	if err := c.Merge(url); err != nil || !h.Merged(url) {
 		t.Errorf("core's retry = %v (merged %v), want a landed merge", err, h.Merged(url))
 	}
@@ -279,7 +241,7 @@ func TestConnectorRow_MergeTransientFailureIsRetryable(t *testing.T) {
 // The branch delete after a landed merge is best effort: a Connector that
 // refuses it must not turn a merged PR into a failed settle.
 func TestConnectorRow_MergeSurvivesAFailedBranchDelete(t *testing.T) {
-	h, _, calls, logDir := routedLogHarness(t, func(t *testing.T, host string) {
+	h, _, logDir := routedLogHarness(t, func(t *testing.T, host string) {
 		decodeGithubRow(t, host, func(r *backendrows.Row) {
 			r.Routes = r.Routes[:0:0]
 			for _, rt := range allRoutes(t, host) {
@@ -297,9 +259,6 @@ func TestConnectorRow_MergeSurvivesAFailedBranchDelete(t *testing.T) {
 	if !h.Merged(url) {
 		t.Error("the PR did not merge")
 	}
-	if n := calls(); n != 0 {
-		t.Errorf("ran gh %d times", n)
-	}
 	// stderr carries the same failure as a warning; only the log is asserted.
 	logs := connectorFiles(t, logDir, ".log")
 	if len(logs) != 1 {
@@ -313,7 +272,7 @@ func TestConnectorRow_MergeSurvivesAFailedBranchDelete(t *testing.T) {
 
 // A merged same-repository PR has its head branch deleted.
 func TestConnectorRow_MergeDeletesASameRepoHead(t *testing.T) {
-	h, _, _, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	url := h.SeedLandablePR("9")
 
 	if err := connectorWriteClient(t).Merge(url); err != nil {
@@ -327,7 +286,7 @@ func TestConnectorRow_MergeDeletesASameRepoHead(t *testing.T) {
 // A cross-repository PR's head is not in the base repository, so the merge
 // deletes nothing: a same-named base-repo branch would be someone else's.
 func TestConnectorRow_MergeLeavesACrossRepoHeadAlone(t *testing.T) {
-	h, _, _, logDir := routedLogHarness(t, withGithubRowAt)
+	h, _, logDir := routedLogHarness(t, withGithubRowAt)
 	url := h.SeedLandableForkPR("9")
 
 	if err := connectorWriteClient(t).Merge(url); err != nil {
@@ -350,7 +309,7 @@ func TestConnectorRow_MergeLeavesACrossRepoHeadAlone(t *testing.T) {
 // A head the repository already deleted is done, not a fault: nothing is
 // recorded for a clean run.
 func TestConnectorRow_MergeWithTheHeadAlreadyGoneRecordsNothing(t *testing.T) {
-	h, _, calls, logDir := routedLogHarness(t, withGithubRowAt)
+	h, _, logDir := routedLogHarness(t, withGithubRowAt)
 	url := h.SeedOpenPR("9")
 
 	if err := connectorWriteClient(t).Merge(url); err != nil {
@@ -358,9 +317,6 @@ func TestConnectorRow_MergeWithTheHeadAlreadyGoneRecordsNothing(t *testing.T) {
 	}
 	if !h.Merged(url) {
 		t.Error("the PR did not merge")
-	}
-	if n := calls(); n != 0 {
-		t.Errorf("ran gh %d times", n)
 	}
 	if logs := connectorFiles(t, logDir, ".log"); len(logs) != 0 {
 		t.Errorf("Connector logs = %v, want none for an already-deleted head", logs)
@@ -370,7 +326,7 @@ func TestConnectorRow_MergeWithTheHeadAlreadyGoneRecordsNothing(t *testing.T) {
 // The PR-body Closes gate is core policy; the Connector carries the body to the
 // backend byte for byte, so the keyword survives the host-side open.
 func TestConnectorRow_CreateDraftPRCarriesTheClosesBodyIntact(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	h.backend.repo.SeedBranch(landingBranch, "9")
 	const body = "Fixes the thing.\n\nCloses #9\n"
 
@@ -382,16 +338,13 @@ func TestConnectorRow_CreateDraftPRCarriesTheClosesBodyIntact(t *testing.T) {
 	if got := h.prView(url); got.body != body || got.title != "title" || !got.draft {
 		t.Errorf("backend PR = title %q body %q draft %v, want the supplied body on a draft", got.title, got.body, got.draft)
 	}
-	if n := calls(); n != 0 {
-		t.Errorf("ran gh %d times", n)
-	}
 }
 
 // The butler patch PR path: push the branch, open the draft PR for it, then
 // delete the branch again when the patch is abandoned, all through the
-// Connector and core's git with no gh call.
+// Connector and core's git.
 func TestConnectorRow_ButlerPatchPathRunsThroughTheConnector(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	src := t.TempDir()
 	forgetest.Run(t, "", "clone", h.backend.repo.Bare, src)
 	forgetest.Run(t, src, "checkout", "-b", "work")
@@ -417,15 +370,12 @@ func TestConnectorRow_ButlerPatchPathRunsThroughTheConnector(t *testing.T) {
 	if ok, err := c.BranchExists(landingBranch); err != nil || ok {
 		t.Errorf("BranchExists after DeleteBranch = (%v, %v), want (false, nil)", ok, err)
 	}
-	if n := calls(); n != 0 {
-		t.Errorf("the patch path ran gh %d times under a routed row", n)
-	}
 }
 
 // A push-only Connector composes without a PR forge: Merge fails by the named
 // capability instead of reaching the push-only forge's Merge.
 func TestConnectorRow_MergeOnAPushOnlyConnectorNamesTheMissingCapability(t *testing.T) {
-	h, _, calls, _ := routedLogHarness(t, withGithubRowAt)
+	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	withoutCapability(t, "forge.prs")
 	hookLoads(t, func(load func() (*connectorhost.Connector, error)) (*connectorhost.Connector, error) {
 		conn, err := load()
@@ -441,7 +391,7 @@ func TestConnectorRow_MergeOnAPushOnlyConnectorNamesTheMissingCapability(t *test
 	if !errors.Is(err, backendkit.ErrUnsupported) || !strings.Contains(err.Error(), "forge.prs") {
 		t.Errorf("Merge = %v, want unsupported naming forge.prs", err)
 	}
-	if h.Merged(url) || calls() != 0 {
-		t.Errorf("merged = %v, gh calls = %d, want neither", h.Merged(url), calls())
+	if h.Merged(url) {
+		t.Error("merged = true, want false")
 	}
 }

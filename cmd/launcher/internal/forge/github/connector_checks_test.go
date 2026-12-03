@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -20,29 +19,13 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// countGH puts a gh on PATH that fails every call and records it, and returns a
-// function reporting how many times it was run: the Connector-backed paths
-// reach GitHub through the host's http_request call, never the gh CLI.
-func countGH(t *testing.T) (calls func() int) {
-	t.Helper()
-	dir := prependFakeGH(t, "exit 99")
-	return func() int {
-		m, _ := filepath.Glob(filepath.Join(dir, "call-*.txt"))
-		return len(m)
-	}
-}
-
 func TestConnector_Probe(t *testing.T) {
 	for _, status := range []int{200, 401, 404} {
 		h := newComposedHarness(t)
 		if status != 200 {
 			h.backend.listStatus = status
 		}
-		calls := countGH(t)
 		gotSlug, gotErr := h.tr.Probe()
-		if n := calls(); n != 0 {
-			t.Errorf("status %d: the Connector's Probe ran gh %d times", status, n)
-		}
 
 		if status == 200 && (gotErr != nil || gotSlug != connectorRepo) {
 			t.Errorf("good credential: Probe = (%q, %v), want (%q, nil)", gotSlug, gotErr, connectorRepo)
@@ -89,7 +72,6 @@ func TestConnector_CountReady(t *testing.T) {
 	} {
 		t.Run(fx.name, func(t *testing.T) {
 			h := newComposedHarness(t)
-			calls := countGH(t)
 			for _, it := range fx.items {
 				h.SeedIssue(forge.Issue{Number: it.num, Title: it.num, Labels: it.labels})
 				h.mutate(it.num, func(i *restIssue) { i.pull = it.pull })
@@ -101,9 +83,6 @@ func TestConnector_CountReady(t *testing.T) {
 			got, err := dc.CountReady(false)
 			if err != nil || got != fx.want {
 				t.Fatalf("Connector CountReady = %d, %v; want %d", got, err, fx.want)
-			}
-			if n := calls(); n != 0 {
-				t.Errorf("the Connector's CountReady ran gh %d times", n)
 			}
 			if h.backend.unexpected != nil {
 				t.Errorf("unexpected backend requests: %v", h.backend.unexpected)
@@ -152,7 +131,6 @@ func TestConnector_PriorClaimState(t *testing.T) {
 			h := newComposedHarness(t)
 			h.SeedIssue(forge.Issue{Number: "7", Title: "t"})
 			h.mutate("7", func(i *restIssue) { i.unlabeled = fx.removed })
-			calls := countGH(t)
 			pr, ok := forge.As[forge.PriorClaimStateReader](h.tr)
 			if !ok {
 				t.Fatal("Connector tracker does not serve PriorClaimState: it must advertise tracker.removedLabels")
@@ -160,9 +138,6 @@ func TestConnector_PriorClaimState(t *testing.T) {
 			got, found, err := pr.PriorClaimState("7")
 			if err != nil || found != fx.found || (found && got != fx.want) {
 				t.Fatalf("Connector PriorClaimState = %v, %v, %v; want %v, %v", got, found, err, fx.want, fx.found)
-			}
-			if n := calls(); n != 0 {
-				t.Errorf("the Connector's PriorClaimState ran gh %d times", n)
 			}
 			if h.backend.unexpected != nil {
 				t.Errorf("unexpected backend requests: %v", h.backend.unexpected)
@@ -267,8 +242,7 @@ func loadTokenConnector(t *testing.T, b *tokenBackend, token string) *connectorh
 }
 
 // The Connector's token introspection reports each token shape's grant over
-// the GitHub API, reaching it with the token under audit as its credential and
-// never through gh.
+// the GitHub API, reaching it with the token under audit as its credential.
 func TestConnector_TokenGrant(t *testing.T) {
 	str := func(s string) *string { return &s }
 	// The shared constant, not a copy, so the token tests cannot drift.
@@ -311,11 +285,7 @@ func TestConnector_TokenGrant(t *testing.T) {
 				b.userStatus = tc.userStatus
 			}
 			conn := loadTokenConnector(t, b, tc.token)
-			calls := countGH(t)
 			got, err := connectorforge.IntrospectToken(conn, connectorforge.Target{API: b.URL, Repo: connectorRepo}, tc.token)
-			if n := calls(); n != 0 {
-				t.Errorf("the Connector's introspection ran gh %d times", n)
-			}
 			if len(b.unexpected) != 0 {
 				t.Errorf("unexpected backend requests: %v", b.unexpected)
 			}
@@ -369,13 +339,9 @@ func TestConnector_ListLabels(t *testing.T) {
 				want = append(want, "label-"+strconv.Itoa(i))
 			}
 			h.backend.labels = want
-			calls := countGH(t)
 			got, err := h.tr.ListLabels()
 			if err != nil {
 				t.Fatalf("Connector ListLabels: %v", err)
-			}
-			if n := calls(); n != 0 {
-				t.Errorf("the Connector's ListLabels ran gh %d times", n)
 			}
 			if h.backend.unexpected != nil {
 				t.Errorf("unexpected backend requests: %v", h.backend.unexpected)

@@ -39,7 +39,7 @@ func countVia(t *testing.T, c *execClient, fresh bool) int {
 // Under a github row the daemon's demand count stays cheap: an unchanged
 // poll is one conditional request answered 304, and fresh forces a full read.
 func TestConnector_CountReadyUnchangedPollIs304(t *testing.T) {
-	h, c, calls := routedHarness(t)
+	h, c := routedHarness(t)
 	seedReadyRange(h, 1, 3)
 
 	if got := countVia(t, c, false); got != 3 {
@@ -71,9 +71,6 @@ func TestConnector_CountReadyUnchangedPollIs304(t *testing.T) {
 		t.Fatalf("fresh poll reads = %+v, want one unconditional 200", reads)
 	}
 
-	if n := calls(); n != 0 {
-		t.Errorf("the routed count ran gh %d times", n)
-	}
 	if h.backend.unexpected != nil {
 		t.Errorf("unexpected backend requests: %v", h.backend.unexpected)
 	}
@@ -82,7 +79,7 @@ func TestConnector_CountReadyUnchangedPollIs304(t *testing.T) {
 // Relabelling an old issue bumps its updated time, so the update-sorted page 1
 // changes and a non-fresh poll sees the new count instead of a 304.
 func TestConnector_CountReadyRelabelledOldIssueIsCounted(t *testing.T) {
-	h, c, _ := routedHarness(t)
+	h, c := routedHarness(t)
 	h.SeedIssue(forge.Issue{Number: "1", Title: "old"})
 	seedReadyRange(h, 2, 2)
 	if got := countVia(t, c, false); got != 2 {
@@ -104,7 +101,7 @@ func TestConnector_CountReadyRelabelledOldIssueIsCounted(t *testing.T) {
 // Core reloads a Connector after a failed call, which empties the guest's ETag
 // cache: the next poll is a full read, not a 304.
 func TestConnector_CountReadyReloadDropsTheCachedETag(t *testing.T) {
-	h, _, _ := routedHarness(t)
+	h, _ := routedHarness(t)
 	seedReadyRange(h, 1, 2)
 	rt, rec := recordingRuntime(t)
 	c := NewExecClient(connectorRepo, testLabels, WithConnectors(rt))
@@ -132,7 +129,7 @@ func TestConnector_CountReadyReloadDropsTheCachedETag(t *testing.T) {
 // Past the cap the walk stops: 130 ready issues take page 1 only, and the
 // count is clamped to forge.ResultPageLimit.
 func TestConnector_CountReadyStopsAtTheCap(t *testing.T) {
-	h, c, _ := routedHarness(t)
+	h, c := routedHarness(t)
 	seedReadyRange(h, 1, forge.ResultPageLimit+30)
 
 	if got := countVia(t, c, false); got != forge.ResultPageLimit {

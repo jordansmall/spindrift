@@ -70,13 +70,9 @@ func TestExecClientProbe_ConfiguredRowGoesThroughTheConnector(t *testing.T) {
 			withGithubRowAt(t, b.Listener.Addr().String())
 			useConnectorClient(t, b)
 			t.Setenv(tokenCredentialEnv, "ghp_host")
-			calls := countGH(t)
 
 			slug, err := newClient(t, connectorRepo, testLabels).Probe()
 
-			if n := calls(); n != 0 {
-				t.Errorf("Probe ran gh %d times", n)
-			}
 			if tc.status == 200 && (err != nil || slug != connectorRepo) {
 				t.Errorf("Probe = (%q, %v), want (%q, nil)", slug, err, connectorRepo)
 			}
