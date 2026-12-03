@@ -63,13 +63,20 @@ func (w trackerHarness) SeedCommentTarget(failing bool) string {
 	return "902"
 }
 
-// CommentPosted reads the thread from the scripted backend: the contract is
-// that the body reached the forge, whatever the Connector's read path serves.
-func (w trackerHarness) CommentPosted(num, body string) bool {
+// PostedComments reads the thread from the scripted backend: the contract is
+// that the bodies reached the forge, whatever the Connector's read path serves.
+func (w trackerHarness) PostedComments(num string) []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	iss := w.trk.issues[atoi(num)]
-	return iss != nil && slices.ContainsFunc(iss.comments, func(c fakeComment) bool { return c.body == body })
+	if iss == nil {
+		return nil
+	}
+	var bodies []string
+	for _, c := range iss.comments {
+		bodies = append(bodies, c.body)
+	}
+	return bodies
 }
 
 // SeedIssueFilerTarget fails on an empty title, which Forgejo refuses. The
@@ -217,7 +224,7 @@ func testResearchMarkerSurvives(t *testing.T, w trackerHarness) {
 	if err := w.tr.(forge.HostPostedCommenter).Comment("911", body); err != nil {
 		t.Fatalf("Comment: %v", err)
 	}
-	if !w.CommentPosted("911", body) {
+	if !slices.Contains(w.PostedComments("911"), body) {
 		t.Errorf("thread = %+v, want the verdict with the marker as its first line", w.trk.issues[911].comments)
 	}
 }

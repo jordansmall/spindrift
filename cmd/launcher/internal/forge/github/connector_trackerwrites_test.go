@@ -62,13 +62,16 @@ func (w trackerWriteHarness) SeedCommentTarget(failing bool) string {
 	return "902"
 }
 
-// CommentPosted reads the thread from the scripted backend: REST reports no
+// PostedComments reads the thread from the scripted backend: REST reports no
 // minimized state, so the Connector serves no comment reads.
-func (w trackerWriteHarness) CommentPosted(num, body string) bool {
+func (w trackerWriteHarness) PostedComments(num string) []string {
 	w.h.backend.mu.Lock()
 	defer w.h.backend.mu.Unlock()
 	i := w.h.backend.find(num)
-	return i != nil && slices.Contains(i.comments, body)
+	if i == nil {
+		return nil
+	}
+	return slices.Clone(i.comments)
 }
 
 // SeedIssueFilerTarget fails on an empty title, which GitHub refuses.
@@ -145,7 +148,7 @@ func testResearchMarkerSurvives(t *testing.T, w trackerWriteHarness) {
 	if err := w.h.tr.(forge.HostPostedCommenter).Comment("911", body); err != nil {
 		t.Fatalf("Comment: %v", err)
 	}
-	if !w.CommentPosted("911", body) {
+	if !slices.Contains(w.PostedComments("911"), body) {
 		t.Errorf("thread = %q, want the verdict with the marker as its first line", w.h.backend.find("911").comments)
 	}
 }

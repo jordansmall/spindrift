@@ -19,7 +19,10 @@ import (
 // through the compiled Connector. Each read-back goes through the
 // Connector's tracker, which proves the stored form restores to
 // what the caller posted.
-type connectorHostHarness struct{ *connectorHarness }
+type connectorHostHarness struct {
+	*connectorHarness
+	t *testing.T
+}
 
 var (
 	_ forgetest.HostPostedCommentHarness = connectorHostHarness{}
@@ -44,16 +47,21 @@ func (h connectorHostHarness) SeedIssueFilerTarget(failing bool) (title, body st
 	return "widget: filed issue", "Filed by the host-mediation contract.", []string{"bug"}
 }
 
-func (h connectorHostHarness) CommentPosted(num, body string) bool {
+func (h connectorHostHarness) PostedComments(num string) []string {
 	cl, ok := forge.As[forge.CommentLister](h.tr)
 	if !ok {
-		return false
+		return nil
 	}
 	got, err := cl.Comments(num)
 	if err != nil {
-		return false
+		h.t.Logf("Comments(%q): %v", num, err)
+		return nil
 	}
-	return slices.ContainsFunc(got, func(c forge.Comment) bool { return c.Body == body })
+	bodies := make([]string, len(got))
+	for i, c := range got {
+		bodies[i] = c.Body
+	}
+	return bodies
 }
 
 func (h connectorHostHarness) IssuePosted(title, body string, labels []string) bool {
@@ -94,7 +102,7 @@ func TestConnector_HostPostedCommentContract(t *testing.T) {
 			for _, fl := range connectorFlavours {
 				t.Run(fl.name, func(t *testing.T) {
 					h := b.harness(t, fl.cloud, dispatchkind.TrackerWork, "", jira.LifecycleHybrid, "Task")
-					forgetest.RunHostPostedCommentContract(t, connectorHostHarness{h})
+					forgetest.RunHostPostedCommentContract(t, connectorHostHarness{h, t})
 					h.countAdmitted(t, admitted)
 				})
 			}
@@ -115,7 +123,7 @@ func TestConnector_IssueFilerContract(t *testing.T) {
 			for _, fl := range connectorFlavours {
 				t.Run(fl.name, func(t *testing.T) {
 					h := b.harness(t, fl.cloud, dispatchkind.TrackerWork, "", jira.LifecycleHybrid, "Task")
-					forgetest.RunIssueFilerContract(t, connectorHostHarness{h})
+					forgetest.RunIssueFilerContract(t, connectorHostHarness{h, t})
 					h.countAdmitted(t, admitted)
 				})
 			}

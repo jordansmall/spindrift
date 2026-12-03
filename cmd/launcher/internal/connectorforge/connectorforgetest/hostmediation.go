@@ -85,13 +85,8 @@ func (h *HostMediationHarness) SeedCommentTarget(failing bool) string {
 	return "902"
 }
 
-func (h *HostMediationHarness) CommentPosted(num, body string) bool {
-	for _, c := range h.fake.CommentCalls {
-		if c.Num == num && c.Body == body {
-			return true
-		}
-	}
-	return false
+func (h *HostMediationHarness) PostedComments(num string) []string {
+	return h.fake.CommentBodies(num)
 }
 
 var errSimulatedComment = errors.New("simulated comment failure")

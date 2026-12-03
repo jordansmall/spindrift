@@ -316,8 +316,8 @@ func (h *routedHostMediationHarness) SeedCommentTarget(failing bool) string {
 	return trackerWriteHarness{h.connectorHarness}.SeedCommentTarget(failing)
 }
 
-func (h *routedHostMediationHarness) CommentPosted(num, body string) bool {
-	return trackerWriteHarness{h.connectorHarness}.CommentPosted(num, body)
+func (h *routedHostMediationHarness) PostedComments(num string) []string {
+	return trackerWriteHarness{h.connectorHarness}.PostedComments(num)
 }
 
 // The host-mediation contract holds for the production forge under a plain

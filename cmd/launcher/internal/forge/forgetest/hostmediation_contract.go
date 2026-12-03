@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,9 +65,8 @@ type HostPostedCommentHarness interface {
 	// failing selects a target the backend will refuse to post to, !failing an
 	// ordinary seeded issue.
 	SeedCommentTarget(failing bool) (num string)
-	// CommentPosted reports whether body was recorded against num after a
-	// successful Comment call.
-	CommentPosted(num, body string) bool
+	// PostedComments returns the bodies recorded against num, oldest first.
+	PostedComments(num string) []string
 }
 
 // IssueFilerHarness is implemented by harnesses whose Tracker() also satisfies
@@ -317,13 +317,19 @@ func testDraftPRCreationAdoptsExisting(t *testing.T, h HostMediationHarness) {
 func testHostPostedComment(t *testing.T, h HostPostedCommentHarness) {
 	hc := mustHostPostedCommenter(t, h)
 	num := h.SeedCommentTarget(false)
-	const body = "host-mediation contract comment"
+	// A second comment must land alongside the first, not replace it, and each
+	// body must be recorded once, in post order.
+	before := h.PostedComments(num)
+	bodies := []string{"host-mediation contract comment", "host-mediation contract second comment"}
 
-	if err := hc.Comment(num, body); err != nil {
-		t.Fatalf("Comment(%q, %q): %v", num, body, err)
+	for _, body := range bodies {
+		if err := hc.Comment(num, body); err != nil {
+			t.Fatalf("Comment(%q, %q): %v", num, body, err)
+		}
 	}
-	if !h.CommentPosted(num, body) {
-		t.Fatalf("Comment(%q, %q) reported success but was not recorded", num, body)
+	want := append(slices.Clone(before), bodies...)
+	if got := h.PostedComments(num); !slices.Equal(got, want) {
+		t.Fatalf("thread of %q = %q after Comment reported success, want %q", num, got, want)
 	}
 }
 

@@ -77,13 +77,8 @@ func (h *fakeHostMediationHarness) SeedCommentTarget(failing bool) (num string) 
 	return "902"
 }
 
-func (h *fakeHostMediationHarness) CommentPosted(num, body string) bool {
-	for _, c := range h.f.CommentCalls {
-		if c.Num == num && c.Body == body {
-			return true
-		}
-	}
-	return false
+func (h *fakeHostMediationHarness) PostedComments(num string) []string {
+	return h.f.CommentBodies(num)
 }
 
 func (h *fakeHostMediationHarness) IssueFilerTracker() forge.IssueTracker { return h.tr }
