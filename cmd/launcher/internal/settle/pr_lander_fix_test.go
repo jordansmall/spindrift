@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
@@ -83,6 +84,7 @@ func fixCases() []prCase {
 	oneRelay := forge.RelayBundleCall{OutboxDir: "/outbox/1", Ref: handoffBranch}
 
 	// The clock the fix-no-op confirm pause must sleep through (issue #2502).
+	var reruns int // CI re-runs the onRerun hook has seen; each row resets it
 	var sleeps *[]time.Duration
 	var pollInterval time.Duration
 
@@ -329,6 +331,208 @@ func fixCases() []prCase {
 			wantPRClosed: true, wantLabels: failed, wantNoLabels: complete, wantCalls: conflicted,
 			wantComments: []string{"re-running failed CI jobs once", "fix budget exhausted (1 of 1 fix pass(es) used, 1 on the force-pushed head) — no green PR"},
 			wantFixes:    1, wantRebases: 1, wantReruns: 1,
+		},
+		// A failing check that never got a runner is capacity, not code: the
+		// re-run draws no fix pass and no fix budget.
+		{
+			name: "a never-started red re-runs CI with no fix pass even with no fix budget", maxFix: 0, rerun: true,
+			checks:       []forge.RollupState{red, forge.StatePending, green, green},
+			wantStatuses: []Status{detailOnly, StatusCIRerun, StatusVerifiedMerged},
+			setup: func(_ *testing.T, fc *forge.Fake, _ *Config) {
+				fc.SetNeverStarted(testPR, "lint (x86_64-linux)", "build")
+			},
+			want: merged, wantLabels: complete, wantMerged: testPR, wantCalls: flipThenMerge, wantReruns: 1,
+			wantSteps:    []Step{stepAt(testPR, StatusCIRerun, "~~ check(s) lint (x86_64-linux), build never started; re-running failed CI jobs (re-run 1 of 3)")},
+			wantComments: []string{"check(s) lint (x86_64-linux), build never started; re-running failed CI jobs (re-run 1 of 3)"},
+		},
+		{
+			// The re-run clears the never-started check; what stays red is a
+			// genuine failure, which still gets its one fix pass.
+			name: "a never-started red alongside a genuine failure spends one CI cycle before its fix pass", maxFix: 1, rerun: true,
+			checks:       []forge.RollupState{red, forge.StatePending, red, green, green},
+			wantStatuses: []Status{detailOnly, StatusCIRerun, detailOnly, StatusVerifiedMerged},
+			setup: func(_ *testing.T, fc *forge.Fake, _ *Config) {
+				fc.SetNeverStarted(testPR, "build")
+				fc.SetHeadCommitSHAs(testPR, []string{"sha-1", "sha-1", "sha-2"})
+			},
+			onRerun: func(fc *forge.Fake) { fc.SetNeverStarted(testPR) },
+			want:    merged, wantLabels: complete, wantMerged: testPR, wantCalls: flipThenMerge, wantFixes: 1, wantReruns: 1,
+			wantComments: []string{"check(s) build never started; re-running failed CI jobs (re-run 1 of 3)"},
+		},
+		{
+			name: "a head still red with a never-started check after three re-runs fails the landing without a fix pass", maxFix: 3, rerun: true,
+			checks:       []forge.RollupState{red, forge.StatePending, red, forge.StatePending, red, forge.StatePending, red},
+			wantStatuses: []Status{detailOnly, StatusCIRerun, StatusCIRerun, StatusCIRerun, StatusLandingFailed, StatusFailed},
+			setup: func(_ *testing.T, fc *forge.Fake, _ *Config) {
+				fc.SetNeverStarted(testPR, "build")
+				fc.SetHeadCommitSHAs(testPR, slices.Repeat([]string{"sha-1"}, 8))
+			},
+			want:         settledAs(dispatchrecord.ReasonLandingFailed, "check(s) build never got a runner after 3 CI re-runs at this head"),
+			wantPRClosed: true, wantLabels: failed, wantNoLabels: complete, wantReruns: 3,
+			wantSteps: []Step{stepAt(testPR, StatusCIRerun, "~~ check(s) build never started; re-running failed CI jobs (re-run 3 of 3)")},
+			wantComments: []string{
+				"re-run 1 of 3", "re-run 2 of 3", "re-run 3 of 3",
+				"landing failed: check(s) build never got a runner after 3 CI re-runs at this head",
+			},
+		},
+		{
+			// Fresh re-runs per head: two spent at sha-1, then a fix pass pushes
+			// sha-2, whose own never-started red draws three more.
+			name: "a new head after a fix pass gets its own never-started re-runs", maxFix: 1, rerun: true,
+			checks:       []forge.RollupState{red, forge.StatePending, red, forge.StatePending, red, red, forge.StatePending, red, forge.StatePending, red, forge.StatePending, green, green},
+			wantStatuses: []Status{detailOnly, StatusCIRerun, StatusCIRerun, detailOnly, StatusCIRerun, StatusCIRerun, StatusCIRerun, StatusVerifiedMerged},
+			setup: func(_ *testing.T, fc *forge.Fake, _ *Config) {
+				reruns = 0
+				fc.SetNeverStarted(testPR, "build")
+				fc.SetHeadCommitSHAs(testPR, []string{"sha-1", "sha-1", "sha-1", "sha-2", "sha-2", "sha-2", "sha-2"})
+			},
+			onRerun: func(fc *forge.Fake) {
+				if reruns++; reruns == 2 {
+					fc.SetNeverStarted(testPR)
+				}
+			},
+			midCall: func(fc *forge.Fake, d *dispatch.Fake, _ func()) {
+				d.On("Fix", func(int) { fc.SetNeverStarted(testPR, "build") })
+			},
+			want: merged, wantLabels: complete, wantMerged: testPR, wantCalls: flipThenMerge, wantFixes: 1, wantReruns: 5,
+			wantComments: []string{"re-run 1 of 3", "re-run 2 of 3", "re-run 1 of 3", "re-run 2 of 3", "re-run 3 of 3"},
+		},
+		{
+			name: "a re-run the forge refuses falls through to a fix pass for a never-started red", maxFix: 1, rerun: true, rerunErr: errors.New("HTTP 403"),
+			checks:       redGreen,
+			wantStatuses: []Status{detailOnly, detailOnly, StatusVerifiedMerged},
+			setup:        func(_ *testing.T, fc *forge.Fake, _ *Config) { fc.SetNeverStarted(testPR, "build") },
+			want:         merged, wantLabels: complete, wantMerged: testPR, wantCalls: flipThenMerge, wantFixes: 1, wantReruns: 1,
+			wantStderr:   []string{"    ?? #1: check(s) build never started and re-running failed CI jobs failed: HTTP 403\n"},
+			wantComments: []string{"check(s) build never started and re-running failed CI jobs failed: HTTP 403"},
+		},
+		{
+			// The refusal is remembered per head: a later red at the same head skips
+			// the re-run, so the issue gets one refusal comment, not one per red. The
+			// head reads run never-started, fix-before, fix-after per red; the fix
+			// passes push, but the head the next red reads is the refused one again.
+			name: "a refused re-run is not retried or re-announced at the same head", maxFix: 2, rerun: true, rerunErr: errors.New("HTTP 403"),
+			checks:       []forge.RollupState{red, red, red},
+			wantStatuses: []Status{detailOnly, detailOnly, detailOnly, StatusFixExhausted, StatusFailed},
+			setup: func(_ *testing.T, fc *forge.Fake, _ *Config) {
+				fc.SetNeverStarted(testPR, "build")
+				fc.SetHeadCommitSHAs(testPR, []string{"sha-1", "fix-a", "fix-b", "sha-1", "fix-c", "fix-d", "sha-1"})
+			},
+			wantPRClosed: true, want: settledAs(dispatchrecord.ReasonFixExhausted, "ci-red: still red after exhausting 2 fix pass(es)"),
+			wantLabels: failed, wantNoLabels: complete, wantFixes: 2, wantReruns: 1,
+			wantComments: []string{"re-running failed CI jobs failed: HTTP 403"},
+		},
+		{
+			// A Connector that does not declare forge.ciRerun is no fault to log on
+			// every red.
+			name: "an unsupported never-started read falls through to a fix pass silently", maxFix: 1, rerun: true,
+			neverStartedErr: fmt.Errorf("the github connector cannot read: %w", backendkit.ErrUnsupported),
+			checks:          redGreen,
+			wantStatuses:    []Status{detailOnly, detailOnly, StatusVerifiedMerged},
+			setup:           func(_ *testing.T, fc *forge.Fake, _ *Config) { fc.SetNeverStarted(testPR, "build") },
+			want:            merged, wantLabels: complete, wantMerged: testPR, wantCalls: flipThenMerge, wantFixes: 1,
+			wantNoStderr: []string{"never-started"},
+		},
+		{
+			name: "an unreadable never-started set falls through to a fix pass", maxFix: 1, rerun: true, neverStartedErr: errors.New("HTTP 502"),
+			checks:       redGreen,
+			wantStatuses: []Status{detailOnly, detailOnly, StatusVerifiedMerged},
+			setup:        func(_ *testing.T, fc *forge.Fake, _ *Config) { fc.SetNeverStarted(testPR, "build") },
+			want:         merged, wantLabels: complete, wantMerged: testPR, wantCalls: flipThenMerge, wantFixes: 1,
+			wantStderr: []string{"    ?? #1: read never-started checks: HTTP 502\n"},
+		},
+		{
+			name: "an unreadable head falls through to a fix pass for a never-started red", maxFix: 1, rerun: true,
+			checks:       redGreen,
+			wantStatuses: []Status{detailOnly, detailOnly, StatusHeadShaUnavailable, StatusVerifiedMerged},
+			setup: func(_ *testing.T, fc *forge.Fake, _ *Config) {
+				fc.SetNeverStarted(testPR, "build")
+				fc.HeadCommitSHAErr = errors.New("HTTP 500")
+			},
+			want: merged, wantLabels: complete, wantMerged: testPR, wantCalls: flipThenMerge, wantFixes: 1,
+			wantStderr: []string{"    ?? #1: read head for never-started re-run: HTTP 500\n"},
+		},
+		{
+			// The flag is what routes a red to a re-run: on a forge that could
+			// re-run, a red that never raised it still draws its fix pass.
+			name: "a red without the never-started flag on a re-run forge still gets a fix pass", maxFix: 1, rerun: true,
+			checks:       redGreen,
+			wantStatuses: []Status{detailOnly, detailOnly, StatusVerifiedMerged},
+			want:         merged, wantLabels: complete, wantMerged: testPR, wantCalls: flipThenMerge, wantFixes: 1, wantReruns: 0,
+		},
+		// A force-push that comes back red with a never-started check is the
+		// same capacity miss: it re-runs CI instead of drawing a fix pass.
+		{
+			name:         "a force-pushed head red with a never-started check re-runs CI with no fix pass",
+			wantStatuses: []Status{detailOnly, StatusRebaseRetry, StatusPostForcePushWait, StatusCIRerun, StatusVerifiedMerged},
+			maxRebase:    3, maxFix: 2, rerun: true, mergeErrs: []error{forge.ErrMergeConflict},
+			checks: []forge.RollupState{green, green, red, forge.StatePending, green, green},
+			setup:  func(_ *testing.T, fc *forge.Fake, _ *Config) { fc.SetNeverStarted(testPR, "build") },
+			want:   merged, wantLabels: complete, wantNoLabels: failed, wantMerged: testPR, wantCalls: afterForcePush,
+			wantComments: []string{"check(s) build never started; re-running failed CI jobs (re-run 1 of 3)"},
+			wantRebases:  1, wantReruns: 1,
+		},
+		{
+			name:         "a force-pushed head red with a never-started check re-runs CI with no fix budget",
+			wantStatuses: []Status{detailOnly, StatusRebaseRetry, StatusPostForcePushWait, StatusCIRerun, StatusVerifiedMerged},
+			maxRebase:    3, maxFix: 0, rerun: true, mergeErrs: []error{forge.ErrMergeConflict},
+			checks: []forge.RollupState{green, green, red, forge.StatePending, green, green},
+			setup:  func(_ *testing.T, fc *forge.Fake, _ *Config) { fc.SetNeverStarted(testPR, "build") },
+			want:   merged, wantLabels: complete, wantNoLabels: failed, wantMerged: testPR, wantCalls: afterForcePush,
+			wantComments: []string{"re-run 1 of 3"}, wantRebases: 1, wantReruns: 1,
+		},
+		{
+			// No fix pass ran, yet the head was force-pushed red: a genuine red
+			// after the re-run is still a landing failure, not fix-exhausted.
+			name:         "a force-pushed head left genuinely red after a never-started re-run is a landing failure",
+			wantStatuses: []Status{detailOnly, StatusRebaseRetry, StatusPostForcePushWait, StatusCIRerun, StatusLandingFailed, StatusFailed},
+			maxRebase:    3, maxFix: 0, rerun: true, mergeErrs: []error{forge.ErrMergeConflict},
+			checks:       []forge.RollupState{green, green, red, forge.StatePending, red},
+			setup:        func(_ *testing.T, fc *forge.Fake, _ *Config) { fc.SetNeverStarted(testPR, "build") },
+			onRerun:      func(fc *forge.Fake) { fc.SetNeverStarted(testPR) },
+			want:         settledAs(dispatchrecord.ReasonLandingFailed, "settle: force-pushed head never went green: CI went red after force-push on "+testPR),
+			wantPRClosed: true, wantLabels: failed, wantNoLabels: complete, wantCalls: conflicted,
+			wantComments: []string{"re-run 1 of 3", "no fix passes allowed (MAX_FIX_ATTEMPTS=0)"},
+			wantRebases:  1, wantReruns: 1,
+		},
+		{
+			// The mark lands in the force-pushed head's red poll; the re-run would
+			// otherwise comment on an issue a Reclaim already released.
+			name:         "a stop landing in a force-pushed red poll abandons before a never-started re-run",
+			wantStatuses: []Status{detailOnly, StatusRebaseRetry, StatusPostForcePushWait},
+			maxRebase:    3, maxFix: 2, rerun: true, mergeErrs: []error{forge.ErrMergeConflict},
+			checks: []forge.RollupState{green, green, red},
+			setup:  func(_ *testing.T, fc *forge.Fake, _ *Config) { fc.SetNeverStarted(testPR, "build") },
+			midCall: func(fc *forge.Fake, _ *dispatch.Fake, mark func()) {
+				fc.On("CheckState", func(n int) {
+					if n == 3 {
+						mark()
+					}
+				})
+			},
+			wantAbandoned: true, wantCalls: conflicted, wantRebases: 1,
+		},
+		{
+			// An adopted PR's first red already proved its checks registered, so the
+			// re-run's gate trusts a SUCCESS with no fresh registration evidence; the
+			// one-second deadline leaves no registration window for it to wait out.
+			name: "an adopted PR re-run after a never-started red settles green without fresh registration evidence", entry: entryAdopted,
+			maxFix: 1, rerun: true,
+			checks:       []forge.RollupState{red, green, green},
+			wantStatuses: []Status{StatusAdopted, StatusCIRerun, StatusVerifiedMerged},
+			setup: func(_ *testing.T, fc *forge.Fake, c *Config) {
+				c.MergePollTimeout = 1
+				fc.SetNeverStarted(testPR, "build")
+			},
+			want: merged, wantLabels: complete, wantNoLabels: failed, wantMerged: testPR, wantCalls: flipThenMerge, wantReruns: 1,
+			wantComments: []string{"re-run 1 of 3"},
+		},
+		{
+			name: "a plain forge without the CI re-run capability falls through to a fix pass", maxFix: 1,
+			checks:       redGreen,
+			wantStatuses: []Status{detailOnly, detailOnly, StatusVerifiedMerged},
+			setup:        func(_ *testing.T, fc *forge.Fake, _ *Config) { fc.SetNeverStarted(testPR, "build") },
+			want:         merged, wantLabels: complete, wantMerged: testPR, wantCalls: flipThenMerge, wantFixes: 1,
 		},
 		{
 			name: "a stale head read right after the fix is confirmed against a re-read", maxFix: 3, checks: redGreen,
