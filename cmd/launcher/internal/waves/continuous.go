@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -125,7 +124,7 @@ func issueReadiness(cfg Config, it forge.IssueTracker, cf forge.CodeForge, check
 		// confirmed zero-blocker result. Hold; the next refill retries.
 		return false, fmt.Sprintf("    ~~ #%s blocker check failed; will retry\n", iss.Number)
 	case len(unready) > 0:
-		return false, fmt.Sprintf("    ~~ #%s blocked by #%s; skipping\n", iss.Number, strings.Join(unready, ", #"))
+		return false, fmt.Sprintf("    ~~ #%s blocked by %s; skipping\n", iss.Number, joinBlockers(unready))
 	default:
 		if collider, overlapped := checkOverlap(iss.Number); overlapped {
 			return false, fmt.Sprintf("    ~~ #%s touches overlap in-progress #%s; deferring\n", iss.Number, collider)

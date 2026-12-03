@@ -41,7 +41,7 @@ func transitionState(d dispatch.Dispatcher, it forge.IssueTracker, num string, v
 // It is one line: Forgejo passes it through a $GITHUB_OUTPUT heredoc.
 const blockedMarker = "blocked.txt"
 
-// writeBlockedMarker names the unmet blockers as "#a (native), #b (body)".
+// writeBlockedMarker names the unmet blockers as "#a (native), #b (body), o/r#7 (body)".
 func writeBlockedMarker(pwd string, blockers []string, sources map[string]forge.DepSource) error {
 	refs := make([]string, len(blockers))
 	for i, b := range blockers {
@@ -227,7 +227,7 @@ outer:
 		// wearing FailedLabel holds its dependent like any other unmet blocker
 		// instead of cascade-failing it (#1984, incident #1972).
 		case len(unready) > 0:
-			fmt.Printf("    ~~ #%s blocked by #%s; skipping\n", iss.Number, strings.Join(unready, ", #"))
+			fmt.Printf("    ~~ #%s blocked by %s; skipping\n", iss.Number, joinBlockers(unready))
 		default:
 			if collider, overlapped := checkOverlap(iss.Number); overlapped {
 				fmt.Printf("    ~~ #%s touches overlap in-progress #%s; deferring\n", iss.Number, collider)

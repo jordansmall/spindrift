@@ -2,6 +2,7 @@ package waves
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 
 	"spindrift.dev/launcher/internal/forge"
@@ -180,6 +181,10 @@ func cycleMember(edges map[string][]string, indegree map[string]int, inBatch map
 // A zero scope (no parent) keeps an IntegrationRef-landed blocker unready
 // (#2130).
 func blockerReady(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, dep string, scope forge.SeedScope) (ready bool, fi *forge.Issue) {
+	if host, repo, num, ok := forge.ForeignRef(dep); ok {
+		return foreignBlockerReady(caps, dep, host, repo, num)
+	}
+	label := forge.RefLabel(dep)
 	closedReason, mergedReason := "no discoverable PR", "no discoverable agent branch"
 	if pr := caps.PRForge; pr != nil {
 		branch := forge.AgentBranchName(branchPrefix, dep)
@@ -198,15 +203,15 @@ func blockerReady(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, 
 	}
 	issue, err := it.Issue(dep)
 	if err != nil {
-		fmt.Printf("    .. blocker #%s could not be fetched: %v; holding\n", dep, err)
+		fmt.Printf("    .. blocker %s could not be fetched: %v; holding\n", label, err)
 		return false, nil
 	}
 	switch issue.State {
 	case forge.IssueClosed:
-		fmt.Printf("    .. blocker #%s is closed (%s); treating as satisfied\n", dep, closedReason)
+		fmt.Printf("    .. blocker %s is closed (%s); treating as satisfied\n", label, closedReason)
 		return true, &issue
 	case forge.IssueMerged:
-		fmt.Printf("    .. blocker #%s is a merged PR (%s); treating as satisfied\n", dep, mergedReason)
+		fmt.Printf("    .. blocker %s is a merged PR (%s); treating as satisfied\n", label, mergedReason)
 		return true, &issue
 	}
 	if issue.Landing != "" {
@@ -214,17 +219,48 @@ func blockerReady(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, 
 			if q := caps.LandingContainmentQuery; q != nil && scope.Parent() != "" {
 				contained, cerr := q.LandingContained(landing, scope)
 				if cerr != nil {
-					fmt.Printf("    .. blocker #%s seed-branch containment check failed: %v; holding\n", dep, cerr)
+					fmt.Printf("    .. blocker %s seed-branch containment check failed: %v; holding\n", label, cerr)
 				} else if contained {
-					fmt.Printf("    .. blocker #%s landing present on %s (this seam's own integration branch); treating as satisfied\n", dep, scope)
+					fmt.Printf("    .. blocker %s landing present on %s (this seam's own integration branch); treating as satisfied\n", label, scope)
 					return true, &issue
 				} else {
-					fmt.Printf("    .. blocker #%s landed but not yet on %s (this seam's own integration branch); holding\n", dep, scope)
+					fmt.Printf("    .. blocker %s landed but not yet on %s (this seam's own integration branch); holding\n", label, scope)
 				}
 			}
 		}
 	}
 	return false, &issue
+}
+
+// foreignBlockerReady resolves a blocker in another repo closed-only: it is
+// not dispatched here, so there is no agent PR or seed-branch containment to
+// check. Another host, an unreadable tracker, or a failed read holds (the
+// other-host case never reads: this tracker's credential is not that host's).
+// The returned stub carries only Number and State, so no foreign body or label
+// reaches blockerStatus.
+func foreignBlockerReady(caps forge.Capabilities, dep, host, repo, num string) (bool, *forge.Issue) {
+	stub := &forge.Issue{Number: dep}
+	label := forge.RefLabel(dep)
+	if host != "" {
+		fmt.Printf("    .. unresolvable blocker %s: on another host (%s), not this tracker's; holding\n", label, host)
+		return false, stub
+	}
+	reader := caps.ForeignIssueReader
+	if reader == nil {
+		fmt.Printf("    .. unresolvable blocker %s: this tracker cannot read another repo's issues; holding\n", label)
+		return false, stub
+	}
+	issue, err := reader.ForeignIssue(repo, num)
+	if err != nil {
+		fmt.Printf("    .. unresolvable blocker %s: %v; holding\n", label, err)
+		return false, stub
+	}
+	stub.State = issue.State
+	if issue.State == forge.IssueClosed {
+		fmt.Printf("    .. blocker %s is closed (another repo); treating as satisfied\n", label)
+		return true, stub
+	}
+	return false, stub
 }
 
 func containsLabel(labels []string, target string) bool {
@@ -268,7 +304,7 @@ func blockerStatus(cfg Config, it forge.IssueTracker, caps forge.Capabilities, n
 		if fi == nil {
 			issue, err := it.Issue(dep)
 			if err != nil {
-				fmt.Printf("    .. blocker #%s could not be fetched: %v; skipping failed-label check\n", dep, err)
+				fmt.Printf("    .. blocker %s could not be fetched: %v; skipping failed-label check\n", forge.RefLabel(dep), err)
 				continue
 			}
 			fi = &issue
@@ -278,4 +314,13 @@ func blockerStatus(cfg Config, it forge.IssueTracker, caps forge.Capabilities, n
 		}
 	}
 	return len(unready) == 0, failed, unready
+}
+
+// joinBlockers renders unready blocker refs for a "blocked by" line.
+func joinBlockers(deps []string) string {
+	labels := make([]string, len(deps))
+	for i, d := range deps {
+		labels[i] = forge.RefLabel(d)
+	}
+	return strings.Join(labels, ", ")
 }

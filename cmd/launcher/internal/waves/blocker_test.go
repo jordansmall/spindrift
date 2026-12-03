@@ -893,3 +893,94 @@ func TestReadinessReady_NamesBranchFromPrefix(t *testing.T) {
 		t.Error("Readiness.Ready: a different prefix must not find the PR")
 	}
 }
+
+// TestReadinessStatus_ForeignBlocker: a cross-repo blocker resolves closed-only
+// through ForeignIssueReader. The agent PR a local blocker would be judged by
+// is seeded merged under the foreign ref's would-be branch, so a held case
+// proves the PR path is skipped, and an unreadable ref holds, never satisfies.
+func TestReadinessStatus_ForeignBlocker(t *testing.T) {
+	const dep = "acme/lib#7"
+	cases := []struct {
+		name       string
+		foreign    *forge.Issue
+		foreignErr error
+		noReader   bool
+		wantReady  bool
+		wantNotice string
+	}{
+		{name: "closed", foreign: &forge.Issue{State: forge.IssueClosed}, wantReady: true, wantNotice: "blocker acme/lib#7 is closed"},
+		{name: "merged holds: closed-only", foreign: &forge.Issue{State: forge.IssueMerged}},
+		{name: "open holds despite merged agent PR", foreign: &forge.Issue{State: forge.IssueOpen}, wantNotice: ""},
+		{name: "open with the failed label is not a failed blocker", foreign: &forge.Issue{State: forge.IssueOpen, Labels: []string{"agent-failed"}}},
+		{name: "read error holds", foreignErr: errors.New("boom"), wantNotice: "unresolvable blocker acme/lib#7: boom; holding"},
+		{name: "no ForeignIssueReader holds", noReader: true, wantNotice: "unresolvable blocker acme/lib#7"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fc := forge.NewFake()
+			fc.SetPR(forge.AgentBranchName("agent/issue-", dep), forge.PR{URL: "https://github.com/acme/lib/pull/7"})
+			fc.SetPRState("https://github.com/acme/lib/pull/7", forge.PRMerged)
+			fc.Foreign = map[string]forge.Issue{}
+			if tc.foreign != nil {
+				fc.Foreign[dep] = *tc.foreign
+			}
+			if tc.foreignErr != nil {
+				fc.ForeignErr = map[string]error{dep: tc.foreignErr}
+			}
+			caps := capsFor(fc, fc)
+			if tc.noReader {
+				caps.ForeignIssueReader = nil
+			}
+			c := baseConfig()
+			c.BranchPrefix = "agent/issue-"
+
+			var ready bool
+			var failed, unready []string
+			out := captureStdout(t, func() {
+				ready, failed, unready = (Readiness{Edges: map[string][]string{"1": {dep}}}).Status(c, fc, caps, "1")
+			})
+
+			if ready != tc.wantReady {
+				t.Errorf("ready = %v, want %v\n%s", ready, tc.wantReady, out)
+			}
+			if tc.wantReady == (len(unready) != 0) {
+				t.Errorf("unready = %v with ready = %v", unready, ready)
+			}
+			if len(failed) != 0 {
+				t.Errorf("failed = %v, want none: a foreign repo's labels never mark a blocker failed", failed)
+			}
+			if !strings.Contains(out, tc.wantNotice) {
+				t.Errorf("stdout lacks %q:\n%s", tc.wantNotice, out)
+			}
+			if strings.Contains(out, "#acme/") {
+				t.Errorf("foreign ref rendered with a local '#' prefix:\n%s", out)
+			}
+		})
+	}
+}
+
+// A blocker on another host holds without a read: this tracker's credential and
+// API are not that host's, and the same path there is another repository.
+func TestReadinessStatus_OtherHostBlockerHoldsWithoutARead(t *testing.T) {
+	const dep = "https://gitlab.com/o/r#7"
+	fc := forge.NewFake()
+	fc.Foreign = map[string]forge.Issue{"o/r#7": {State: forge.IssueClosed}} // a read of the bare path would satisfy
+	c := baseConfig()
+
+	var ready bool
+	var unready []string
+	out := captureStdout(t, func() {
+		ready, _, unready = (Readiness{Edges: map[string][]string{"1": {dep}}}).Status(c, fc, capsFor(fc, fc), "1")
+	})
+
+	if ready || len(unready) != 1 {
+		t.Errorf("ready = %v, unready = %v; want held on %s", ready, unready, dep)
+	}
+	want := "unresolvable blocker https://gitlab.com/o/r#7: on another host (gitlab.com), not this tracker's; holding"
+	if !strings.Contains(out, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, out)
+	}
+	if strings.Contains(out, "#https://") {
+		t.Errorf("foreign ref rendered with a local '#' prefix:\n%s", out)
+	}
+}
