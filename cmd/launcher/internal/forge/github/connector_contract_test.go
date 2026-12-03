@@ -112,7 +112,7 @@ func (p routedTrackerHarness) SeedNativeDeps(n string, ids []string)    { p.h.Se
 func (p routedTrackerHarness) SeedComments(n string, c []forge.Comment) { p.h.SeedComments(n, c) }
 func (routedTrackerHarness) IsolatesNativeFailure()                     {}
 func (routedTrackerHarness) IsPriorityCapable()                         {}
-func (routedTrackerHarness) KnownGaps() map[string]string               { return unknownIssueGaps }
+func (routedTrackerHarness) KnownGaps() map[string]string               { return connectorGaps }
 
 // With a plain github row the tracker contract passes: every read and every
 // issue write (claim, transition, verdict, comment) is the Connector's.
@@ -121,10 +121,11 @@ func TestPlainRow_TrackerContract(t *testing.T) {
 
 	forgetest.RunTrackerContract(t, routedTrackerHarness{e})
 
-	// Three failures are recorded: the injected native-deps read, and the verdicts
-	// the contract settles on two issues that are not in progress. The lost
-	// claim race it also drives is core policy and stays out of the log.
-	e.assertSplit(t, 3,
+	// Four failures are recorded: the injected native-deps read, the verdicts
+	// the contract settles on two issues that are not in progress, and the
+	// negative-limit search the Connector refuses. The lost claim race it also
+	// drives is core policy and stays out of the log.
+	e.assertSplit(t, 4,
 		[]string{"GET /repos/" + connectorRepo + "/issues", "GET /repos/" + connectorRepo + "/issues/302/dependencies/blocked_by", "POST /graphql", "POST /repos/" + connectorRepo + "/issues"})
 }
 

@@ -1179,29 +1179,32 @@ func (h *connectorHarness) SeedNeverStartedCheck(url, name, jobID string) {
 	})
 }
 
-// unknownIssueGaps are the cases the scripted backend cannot host. It records
-// any read of an unknown issue as a request outside the Connector's declared
-// work, which fails the run though the Connector answers correctly; it also
-// serves no removed-label timeline, no reverse links and no search filtering.
-var unknownIssueGaps = map[string]string{
+// connectorGaps are the contract cases the Connector run cannot pass: those
+// the scripted backend cannot host, and TransitionMissingIssue, which the
+// Connector itself fails. The backend records any read or write of an unknown
+// issue as a request outside the Connector's declared work, which fails the
+// run though the Connector answers correctly; it also serves no removed-label
+// timeline, no reverse links and no search filtering. A search limit below 1
+// is refused by the Connector before any request, so it is not a gap.
+var connectorGaps = map[string]string{
 	"DepsOf/MissingIssue":                            "the scripted backend flags a read of an unknown issue as outside the Connector's declared work",
 	"AddLabels/UnknownIssue":                         "the scripted backend flags a label write to an unknown issue as outside the Connector's declared work",
-	"TransitionMissingIssue":                         "the connector surfaces the backend's 404 on a label write to an unknown issue as an error: connector call failed: tracker.editLabels: POST .../issues/999/labels: status 404",
+	"TransitionMissingIssue":                         "the Connector surfaces the backend's 404 on a label write to an unknown issue as an error instead of a no-op (tracker.editLabels)",
 	"BlocksOf/ReverseOfNativeDeps":                   "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none; testBlocksAndSearch seeds reverse links",
 	"PriorClaimState/ReclaimedComplete":              noRemovedLabels,
 	"PriorClaimState/ReclaimedFailed":                noRemovedLabels,
 	"SearchIssues/OpenMatchesEveryTermInTitleOrBody": ignoresSearch,
 	"SearchIssues/CaseInsensitive":                   ignoresSearch,
-	"SearchIssues/RejectsOtherStates":                ignoresSearch,
 	"SearchIssues/Closed":                            ignoresSearch,
 	"SearchIssues/Label":                             ignoresSearch,
 	"SearchIssues/Limit":                             ignoresSearch,
-	"SearchIssues/NegativeLimitMatchesNothing":       ignoresSearch,
+	"SearchIssues/RejectsOtherStates":                mergedAsOpen,
 }
 
 const (
 	noRemovedLabels = "the scripted backend records no removed labels, so a claim leaves no timeline to read back"
-	ignoresSearch   = "the scripted backend ignores the search query and state and answers with every issue; testBlocksAndSearch covers the route"
+	mergedAsOpen    = "connectortracker's searchLayer sends IssueState.Wire(), which maps MERGED to open, so the Connector's state guard never sees it and the search runs"
+	ignoresSearch   = "the scripted backend ignores the search query, state and limit and answers with every issue; testBlocksAndSearch covers the route"
 )
 
-func (h *connectorHarness) KnownGaps() map[string]string { return unknownIssueGaps }
+func (h *connectorHarness) KnownGaps() map[string]string { return connectorGaps }
