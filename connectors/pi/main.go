@@ -1,9 +1,8 @@
-// Command pi is the pi Driver's host half as a Connector (ADR 0073), ported
-// from the native Strategy under cmd/launcher/internal/driver/pi, which stays
-// registered and authoritative until the cut-over. The native package's corpus
-// pins it, replayed through the compiled Connector by the conformance check;
-// the unit tests beside the code cover exit resolution, the stream filter,
-// transient patterns, the result and the session flags.
+// Command pi is the pi Driver's host half as a Connector (ADR 0073), the only
+// pi host half. Its corpus and stream-filter goldens live in testdata,
+// replayed through the compiled Connector by the conformance check; the unit
+// tests beside the code cover exit resolution, the stream filter, transient
+// patterns, the result and the session flags.
 package main
 
 import "spindrift.dev/sdk/driver"

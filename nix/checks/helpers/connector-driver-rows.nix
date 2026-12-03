@@ -27,6 +27,8 @@ rec {
   withRows = rows: mkHarness { driverRows = rows; };
   claudeConnector = (import ../../../connectors/claude).lib.connector { inherit core; };
   claudeRow = claudeConnector.data.driver pkgs.lib;
+  piConnector = (import ../../../connectors/pi).lib.connector { inherit core; };
+  piRow = piConnector.data.driver pkgs.lib;
   # opencode rejects the schema's bare claude ids (issue #5355), so each
   # Harness selecting it names its models; the worker's is dropped silently.
   opencodeDefaults = fixtures.opencodeNamespacedDefaults;

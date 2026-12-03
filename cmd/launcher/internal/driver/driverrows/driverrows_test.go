@@ -389,39 +389,12 @@ func nativePrimaryRow(t *testing.T, module string, firstParty bool) json.RawMess
 	return rows(t, []driverrows.Row{{Descriptor: generated(t, "opencode"), Module: module, Primary: true, FirstParty: firstParty}})
 }
 
-// claude is a plain Connector row with no native Strategy behind it, so a
+// claude and pi are Connector-hosted with no native Strategy behind them, so a
 // Connector that cannot load fails the run with a named error and nothing
 // falls back to a native Driver.
-func TestClaudeConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
+func TestHostedConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
 	t.Parallel()
-	desc := generated(t, "claude")
-	notWasm := filepath.Join(t.TempDir(), "claude.wasm")
-	if err := os.WriteFile(notWasm, []byte("not wasm"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for name, module := range map[string]string{
-		"missing module":   filepath.Join(t.TempDir(), "absent.wasm"),
-		"module not valid": notWasm,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			s := hosted(t, rows(t, []driverrows.Row{{Descriptor: desc, Module: module}}))
-			if s.HasNative("claude") {
-				t.Fatal("claude has a native Strategy to fall back to")
-			}
-			d, err := s.New("claude")
-			if err == nil || !strings.Contains(err.Error(), `DRIVER "claude"`) {
-				t.Fatalf("New(claude) = %v, %v, want the load failure naming DRIVER \"claude\"", d, err)
-			}
-		})
-	}
-}
-
-// A primary row replaces a native Strategy, but a Connector that cannot load
-// still fails the run with a named error rather than falling back to it.
-func TestPrimaryConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
-	t.Parallel()
-	for _, driverName := range []string{"opencode", "pi"} {
+	for _, driverName := range []string{"claude", "pi"} {
 		desc := generated(t, driverName)
 		notWasm := filepath.Join(t.TempDir(), driverName+".wasm")
 		if err := os.WriteFile(notWasm, []byte("not wasm"), 0o600); err != nil {
@@ -431,16 +404,16 @@ func TestPrimaryConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
 			"missing module":   filepath.Join(t.TempDir(), "absent.wasm"),
 			"module not valid": notWasm,
 		} {
-			raw := rows(t, []driverrows.Row{{Descriptor: desc, Module: module, Primary: true, FirstParty: true}})
+			raw := rows(t, []driverrows.Row{{Descriptor: desc, Module: module, FirstParty: true}})
 			for path, build := range map[string]func() *driver.Set{
-				"host": func() *driver.Set { return hosted(t, raw, natives(driverName)...) },
-				"box":  func() *driver.Set { return box(t, raw, natives(driverName)...) },
+				"host": func() *driver.Set { return hosted(t, raw) },
+				"box":  func() *driver.Set { return box(t, raw) },
 			} {
 				t.Run(driverName+"/"+name+"/"+path, func(t *testing.T) {
 					t.Parallel()
 					s := build()
-					if !s.HasNative(driverName) {
-						t.Fatalf("%s has no native Strategy registered, so this cannot prove a fallback is refused", driverName)
+					if s.HasNative(driverName) {
+						t.Fatalf("%s has a native Strategy to fall back to", driverName)
 					}
 					d, err := s.New(driverName)
 					if err == nil || !strings.Contains(err.Error(), `DRIVER "`+driverName+`"`) {
@@ -448,6 +421,39 @@ func TestPrimaryConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+// A primary row replaces a native Strategy, but a Connector that cannot load
+// still fails the run with a named error rather than falling back to it.
+func TestPrimaryConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
+	t.Parallel()
+	desc := generated(t, "opencode")
+	notWasm := filepath.Join(t.TempDir(), "opencode.wasm")
+	if err := os.WriteFile(notWasm, []byte("not wasm"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, module := range map[string]string{
+		"missing module":   filepath.Join(t.TempDir(), "absent.wasm"),
+		"module not valid": notWasm,
+	} {
+		raw := rows(t, []driverrows.Row{{Descriptor: desc, Module: module, Primary: true, FirstParty: true}})
+		for path, build := range map[string]func() *driver.Set{
+			"host": func() *driver.Set { return hosted(t, raw, natives("opencode")...) },
+			"box":  func() *driver.Set { return box(t, raw, natives("opencode")...) },
+		} {
+			t.Run(name+"/"+path, func(t *testing.T) {
+				t.Parallel()
+				s := build()
+				if !s.HasNative("opencode") {
+					t.Fatal("opencode has no native Strategy registered, so this cannot prove a fallback is refused")
+				}
+				d, err := s.New("opencode")
+				if err == nil || !strings.Contains(err.Error(), `DRIVER "opencode"`) {
+					t.Fatalf("New(opencode) = %v, %v, want the load failure naming DRIVER \"opencode\"", d, err)
+				}
+			})
 		}
 	}
 }
