@@ -305,10 +305,12 @@ jobs:
   # above. This job guards the other axis: the developer/consumer surface on
   # Apple Silicon (aarch64-darwin, a flake.nix system). It runs in parallel
   # with `check` and `image` — no `needs:` between them.
+  # Temporarily main-only: GitHub's macOS pool queues open-source jobs for
+  # hours at peak, so PR runs failed on runners that never picked them up.
   check-macos:
     name: flake check (aarch64-darwin)
     needs: changes
-    if: needs.changes.outputs.kind == 'code'
+    if: needs.changes.outputs.kind == 'code' && github.event_name == 'push'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -509,13 +511,18 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           KIND: ${{ needs.changes.outputs.kind }}
           CONNECTORS: ${{ needs.changes.outputs.connectors }}
+          EVENT: ${{ github.event_name }}
         run: |
           if [ "$KIND" = docs ]; then
             required=(changes docs)
           elif [ "$KIND" = connector ]; then
             required=(changes docs connector)
           else
-            required=(changes check image check-macos evaluators)
+            required=(changes check image evaluators)
+            # Mirrors check-macos's main-only `if:`.
+            if [ "$EVENT" = push ]; then
+              required+=(check-macos)
+            fi
           fi
           # Fails closed: a missing or malformed output makes the lane required.
           if [ "$KIND" != connector ] && [ "$CONNECTORS" != '[]' ]; then
