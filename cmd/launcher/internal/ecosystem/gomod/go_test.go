@@ -298,18 +298,7 @@ func TestStrategy_Shape(t *testing.T) {
 	if want := []string{"netrc", "npmrc", "gradle-properties"}; !slices.Equal(s.CredentialStores, want) {
 		t.Errorf("CredentialStores = %v, want %v", s.CredentialStores, want)
 	}
-	if s.RetiredRouteKey != "go-path" {
-		t.Errorf("RetiredRouteKey = %q, want go-path", s.RetiredRouteKey)
-	}
 	if want := []string{"go.sum"}; !slices.Equal(s.LockfileNames, want) {
 		t.Errorf("LockfileNames = %v, want %v", s.LockfileNames, want)
-	}
-}
-
-// registryroutes resolves the retired go-path key through the registry.
-func TestStrategy_ResolvesByRetiredRouteKey(t *testing.T) {
-	row, ok := ecosystem.RowByRetiredRouteKey("go-path", []ecosystem.Strategy{Strategy})
-	if !ok || row.Name != "go" {
-		t.Errorf(`RowByRetiredRouteKey("go-path") = (%q, %v), want (go, true)`, row.Name, ok)
 	}
 }

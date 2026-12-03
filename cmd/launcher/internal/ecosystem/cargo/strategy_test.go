@@ -54,19 +54,8 @@ func TestStrategy_Shape(t *testing.T) {
 	if s.InTreeConfigPath != ".cargo/config.toml" {
 		t.Errorf("InTreeConfigPath = %q, want %q", s.InTreeConfigPath, ".cargo/config.toml")
 	}
-	if s.RetiredRouteKey != "cargo-registries" {
-		t.Errorf("RetiredRouteKey = %q, want %q", s.RetiredRouteKey, "cargo-registries")
-	}
 	if s.RouteDeclaration == nil {
 		t.Error("RouteDeclaration is nil, want cargo's validator")
-	}
-}
-
-// registryroutes resolves the retired cargo-registries key through the registry.
-func TestStrategy_ResolvesByRetiredRouteKey(t *testing.T) {
-	row, ok := ecosystem.RowByRetiredRouteKey("cargo-registries", strategies)
-	if !ok || row.Name != "cargo" {
-		t.Errorf(`RowByRetiredRouteKey("cargo-registries") = (%q, %v), want (cargo, true)`, row.Name, ok)
 	}
 }
 

@@ -259,26 +259,6 @@ func allDeclaredRoutes() []registrymanifest.Route {
 	}}
 }
 
-// Some Strategies carry a retired top-level routes-file key (ADR 0047, issue
-// #3261) predating [routes.ecosystems.<name>] (issue #3403). A Strategy gaining
-// or losing the key must fail here.
-func TestStrategies_RetiredRouteKeyPresence(t *testing.T) {
-	want := map[string]string{
-		"npm":  "",
-		"yarn": "",
-		"pnpm": "",
-	}
-	for _, row := range strategies {
-		wantKey, ok := want[row.Name]
-		if !ok {
-			t.Fatalf("row %q not covered by this test's want map", row.Name)
-		}
-		if row.RetiredRouteKey != wantKey {
-			t.Errorf("row %q RetiredRouteKey = %q, want %q", row.Name, row.RetiredRouteKey, wantKey)
-		}
-	}
-}
-
 // A nil RouteDeclaration means "no such notion", not "accept anything", so the
 // caller rejects every non-"path" key for a Strategy with no hook.
 func TestStrategies_NoStrategyHasRouteDeclaration(t *testing.T) {

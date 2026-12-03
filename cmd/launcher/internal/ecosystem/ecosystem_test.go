@@ -53,24 +53,6 @@ func TestHomeConfigRows_KeepsHomeConfigRowsInInputOrder(t *testing.T) {
 	}
 }
 
-// registryroutes.mergeRetiredRouteEcosystems resolves keys through this
-// lookup instead of hand-listing ecosystem names, so it must resolve every
-// declared key, reject one no Strategy declares, and never resolve "" to a
-// Strategy that merely carries no retired key.
-func TestRowByRetiredRouteKey(t *testing.T) {
-	rows := []Strategy{{Name: "keyless"}, {Name: "keyed", RetiredRouteKey: "keyed-registries"}}
-
-	if row, ok := RowByRetiredRouteKey("keyed-registries", rows); !ok || row.Name != "keyed" {
-		t.Errorf(`RowByRetiredRouteKey("keyed-registries", rows) = (%q, %v), want (keyed, true)`, row.Name, ok)
-	}
-	if _, ok := RowByRetiredRouteKey("npm-registry", rows); ok {
-		t.Error(`RowByRetiredRouteKey("npm-registry", rows): ok = true, want false`)
-	}
-	if _, ok := RowByRetiredRouteKey("", rows); ok {
-		t.Error(`RowByRetiredRouteKey("", rows): ok = true, want false`)
-	}
-}
-
 func TestNestedConfigPaths(t *testing.T) {
 	t.Parallel()
 	nested := Strategy{

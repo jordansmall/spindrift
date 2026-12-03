@@ -184,12 +184,6 @@ type Strategy struct {
 
 	RouteDeclaration RouteDeclarationValidator
 
-	// RetiredRouteKey names the top-level routes-file key an operator could once
-	// declare this ecosystem's route through, before [routes.ecosystems.<name>]
-	// existed (ADR 0047, issues #3261 and #3403), e.g. cargo's
-	// "cargo-registries". Empty for npm, yarn and pnpm, which never had one.
-	RetiredRouteKey string
-
 	// CredentialStores names, by credresolver source key, the stores this Strategy's
 	// declarations are looked up in. It is a set, not an order: search order
 	// comes from credresolver's StoreKinds. A store missing here is still named
@@ -281,21 +275,3 @@ func register(into *[]Strategy, strategies []Strategy) {
 // It is empty until the Bundle has registered. Treat it as read-only; a consumer
 // handing Strategies further out copies them.
 func Registered() []Strategy { return registered }
-
-// RowByRetiredRouteKey returns the Strategy among rows whose RetiredRouteKey
-// equals key, so a caller translating a retired routes-file key never
-// hand-lists which ecosystem it stood for. ok is false when nothing matches,
-// including key == "": npm, yarn and pnpm all carry an empty RetiredRouteKey,
-// so an empty key would otherwise resolve to whichever of them rows lists
-// first.
-func RowByRetiredRouteKey(key string, rows []Strategy) (Strategy, bool) {
-	if key == "" {
-		return Strategy{}, false
-	}
-	for _, row := range rows {
-		if row.RetiredRouteKey == key {
-			return row, true
-		}
-	}
-	return Strategy{}, false
-}

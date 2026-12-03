@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/registrymanifest"
 	"spindrift.dev/launcher/internal/registryvocab"
 )
@@ -139,9 +138,6 @@ func TestInitScript_NoDeclaredPathIsInert(t *testing.T) {
 			t.Errorf("path-less initScript = %q, must not contain %q", got, marker)
 		}
 	}
-	if strings.Contains(got, ecosystem.GradleRetiredRouteKey) {
-		t.Errorf("inert initScript = %q, must not name the retired %q key (ADR 0048)", got, ecosystem.GradleRetiredRouteKey)
-	}
 	if strings.TrimSpace(got) == "" {
 		t.Error("path-less initScript is empty, want a minimal valid (but inert) init script")
 	}
@@ -195,19 +191,8 @@ func TestStrategy_Shape(t *testing.T) {
 	if want := []string{"netrc", "npmrc", "gradle-properties"}; !slices.Equal(s.CredentialStores, want) {
 		t.Errorf("CredentialStores = %v, want %v", s.CredentialStores, want)
 	}
-	if s.RetiredRouteKey != "gradle-path" {
-		t.Errorf("RetiredRouteKey = %q, want gradle-path", s.RetiredRouteKey)
-	}
 	wantLockfiles := []string{"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.lockfile"}
 	if !slices.Equal(s.LockfileNames, wantLockfiles) {
 		t.Errorf("LockfileNames = %v, want %v", s.LockfileNames, wantLockfiles)
-	}
-}
-
-// registryroutes resolves the retired gradle-path key through the registry.
-func TestStrategy_ResolvesByRetiredRouteKey(t *testing.T) {
-	row, ok := ecosystem.RowByRetiredRouteKey("gradle-path", []ecosystem.Strategy{Strategy})
-	if !ok || row.Name != "gradle" {
-		t.Errorf(`RowByRetiredRouteKey("gradle-path") = (%q, %v), want (gradle, true)`, row.Name, ok)
 	}
 }
