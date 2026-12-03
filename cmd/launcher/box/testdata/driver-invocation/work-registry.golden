@@ -25,4 +25,5 @@ CARGO_REGISTRIES_SPINDRIFT_REGISTRY_PROXY_R0_OTHERCORP_TOKEN=spindrift-registry-
 CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
 GOTOOLCHAIN=local
 PWD=<tmp>/work
+SEAM_REGISTRY_TOKEN=spindrift-registry-proxy-placeholder-not-a-secret
 npm_config_registry=http://127.0.0.1:27182/r0/
