@@ -666,6 +666,7 @@ var testLabels = forge.DispatchLabels{
 	InProgress:   "agent-in-progress",
 	Complete:     "agent-complete",
 	Failed:       "agent-failed",
+	Ambiguous:    "agent-ambiguous-spec",
 }
 
 // metaField is one create-screen field as Jira's createmeta reports it.

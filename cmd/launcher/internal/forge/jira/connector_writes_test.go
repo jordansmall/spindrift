@@ -226,14 +226,6 @@ func TestConnector_HybridFallsBackToLabelWhenTransitionUnoffered(t *testing.T) {
 	}
 }
 
-// writeLabels adds the ambiguous label the shared testLabels lack, so the
-// ambiguous cases can fall back to it.
-var writeLabels = func() forge.DispatchLabels {
-	l := testLabels
-	l.Ambiguous = "agent-ambiguous-spec"
-	return l
-}()
-
 // transitionCase is one TransitionState scenario run against the Connector in
 // each flavour: the lifecycle and workflow it runs under, the issue it starts
 // from, and what the backend and the error must show afterwards.
@@ -380,7 +372,7 @@ func TestConnector_TransitionCases(t *testing.T) {
 	for _, fl := range connectorFlavours {
 		for _, tc := range transitionCases() {
 			t.Run(fl.name+"/"+tc.name, func(t *testing.T) {
-				lc, err := connectorLifecycle(dispatchkind.TrackerWork, writeLabels, forge.ResearchVerdictLabels(), tc.mapping, tc.lifecycle, "Task")
+				lc, err := connectorLifecycle(dispatchkind.TrackerWork, testLabels, forge.ResearchVerdictLabels(), tc.mapping, tc.lifecycle, "Task")
 				if err != nil {
 					t.Fatal(err)
 				}
