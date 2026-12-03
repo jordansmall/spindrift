@@ -466,6 +466,16 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "review-loop-orchestrator.md",
+		clause:   "three outcomes: fix inline, drop, or escalate.",
+		reason:   "the triage names drop as a third outcome, so it cannot regress to the old binary fix/escalate choice (issue #3610).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "Drop a finding that is correct but trivial",
+		reason:   "item 2 is the Drop arm: a correct-but-trivial finding is dropped, not re-filed (issue #3610).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
 		clause:   "3. Escalate",
 		from:     "2. Drop",
 		reason:   "item 2 (Drop) must stand as a genuine third outcome between items 1 and 3, not collapse back into the binary fix/escalate triage (issue #3610).",
@@ -475,7 +485,7 @@ var clauseContracts = []clauseContract{
 		clause:   "The floor is worth, not certainty",
 		from:     "2. Drop",
 		to:       "3. Escalate",
-		reason:   "item 2 drops on worth, not certainty, or a revert to a confidence test would re-file every trivial out-of-scope finding (issue #3610; the Nix triage-drop-arm obligation in lib/prompt-contract.nix is its counterpart).",
+		reason:   "item 2 drops on worth, not certainty, or a revert to a confidence test would re-file every trivial out-of-scope finding (issue #3610).",
 	},
 	{
 		fragment: "review-loop-orchestrator.md",
@@ -489,7 +499,7 @@ var clauseContracts = []clauseContract{
 		clause:   "Scope is never the uncertain part — whether this branch touched a surface is a fact the diff answers — so what reaches item 3 this way is still out of scope, and item 3 files it rather than fixing it.",
 		from:     "2. Drop",
 		to:       "3. Escalate",
-		reason:   "the scope gate sits in item 2's span, where a whole-file check (the Nix triage-escape-hatch-scope obligation) cannot see it move into the preamble or item 3 (issue #3816).",
+		reason:   "the span bound pins the scope gate to item 2, so a move into the preamble or item 3 fails (issue #3816).",
 	},
 	{
 		fragment: "review-loop-orchestrator.md",
