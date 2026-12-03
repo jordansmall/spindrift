@@ -80,7 +80,7 @@ func TestRefreshReachesFile(t *testing.T) {
 		}
 		return "v" + strconv.Itoa(int(n.Add(1))), nil
 	}
-	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: 5 * time.Millisecond, OnRefreshError: func(error) {}})
+	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: 5 * time.Millisecond, Retry: time.Millisecond, OnRefreshError: func(error) {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestFailedRefreshKeepsLastValueAndLogsNoSecret(t *testing.T) {
 		defer mu.Unlock()
 		logs = append(logs, fmt.Sprintf("refresh failed: %v", err))
 	}
-	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: 5 * time.Millisecond, OnRefreshError: report})
+	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: 5 * time.Millisecond, Retry: time.Millisecond, OnRefreshError: report})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestStopHaltsRefresh(t *testing.T) {
 	dir := t.TempDir()
 	var calls atomic.Int32
 	run := func(string) (string, error) { return "v" + strconv.Itoa(int(calls.Add(1))), nil }
-	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: 2 * time.Millisecond, OnRefreshError: func(error) {}})
+	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: 2 * time.Millisecond, Retry: time.Millisecond, OnRefreshError: func(error) {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestStopDoesNotWaitOnAHungCommand(t *testing.T) {
 		return "late", nil
 	}
 	var reported atomic.Int32
-	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: time.Millisecond,
+	stop, err := Start(Options{Dir: dir, Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run, Every: 2 * time.Millisecond, Retry: time.Millisecond,
 		OnRefreshError: func(error) { reported.Add(1) }})
 	if err != nil {
 		t.Fatal(err)
@@ -189,24 +189,103 @@ func TestStopDoesNotWaitOnAHungCommand(t *testing.T) {
 	}
 }
 
-func TestStartWithCmdNeedsReporter(t *testing.T) {
-	_, err := Start(Options{Dir: t.TempDir(), Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: func(string) (string, error) { return "x", nil }, Every: time.Millisecond})
-	if err == nil {
-		t.Fatal("Start with Cmd and no OnRefreshError succeeded")
+func TestFailedRefreshRetriesBeforeEveryThenResumesEvery(t *testing.T) {
+	const every = 500 * time.Millisecond
+	var mu sync.Mutex
+	var at []time.Time
+	run := func(string) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		at = append(at, time.Now())
+		if len(at) == 1 {
+			return "", errors.New("boom")
+		}
+		return "v2", nil
 	}
-	if strings.Contains(err.Error(), "v0") {
-		t.Fatalf("error leaks a value: %v", err)
+	count := func() int { mu.Lock(); defer mu.Unlock(); return len(at) }
+	// The first call waits out one Every; the second lands well inside another
+	// Every, so only the Retry delay can have scheduled it.
+	stop, err := Start(Options{Dir: t.TempDir(), Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run,
+		Every: every, Retry: 10 * time.Millisecond, OnRefreshError: func(error) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	waitFor(t, func() bool { return count() >= 2 })
+	mu.Lock()
+	gap := at[1].Sub(at[0])
+	mu.Unlock()
+	if gap >= every/2 {
+		t.Fatalf("retry after failure took %v, want well under Every=%v", gap, every)
+	}
+	// Success returns to Every: several Retry delays pass with no further call.
+	time.Sleep(100 * time.Millisecond)
+	if n := count(); n != 2 {
+		t.Fatalf("run called %d times, want 2: success must wait Every, not Retry", n)
 	}
 }
 
-func TestStartWithCmdNeedsPositiveEvery(t *testing.T) {
-	for _, every := range []time.Duration{0, -time.Second} {
-		_, err := Start(Options{Dir: t.TempDir(), Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: func(string) (string, error) { return "x", nil }, Every: every, OnRefreshError: func(error) {}})
-		if err == nil {
-			t.Fatalf("Start with Cmd and Every=%v succeeded", every)
+func TestConsecutiveFailuresEachWaitRetry(t *testing.T) {
+	const (
+		every = 500 * time.Millisecond
+		retry = 20 * time.Millisecond
+	)
+	var mu sync.Mutex
+	var at []time.Time
+	run := func(string) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		at = append(at, time.Now())
+		if len(at) <= 2 {
+			return "", errors.New("boom")
 		}
-		if strings.Contains(err.Error(), "v0") {
-			t.Fatalf("error leaks a value: %v", err)
+		return "v2", nil
+	}
+	count := func() int { mu.Lock(); defer mu.Unlock(); return len(at) }
+	stop, err := Start(Options{Dir: t.TempDir(), Name: "tok", Value: "v0", Env: "E", Cmd: "mint", Run: run,
+		Every: every, Retry: retry, OnRefreshError: func(error) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	waitFor(t, func() bool { return count() >= 3 })
+	mu.Lock()
+	defer mu.Unlock()
+	for i := 1; i < 3; i++ {
+		// Each wait is measured from the end of the previous attempt, so Retry
+		// is a floor; the ceiling only has to prove Every was not used.
+		if gap := at[i].Sub(at[i-1]); gap < retry || gap >= every/2 {
+			t.Fatalf("gap after failure %d = %v, want in [%v, %v)", i, gap, retry, every/2)
 		}
+	}
+}
+
+func TestStartWithCmdRejectsBadOptions(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*Options)
+	}{
+		{"no reporter", func(o *Options) { o.OnRefreshError = nil }},
+		{"zero every", func(o *Options) { o.Every = 0 }},
+		{"negative every", func(o *Options) { o.Every = -time.Second }},
+		{"zero retry", func(o *Options) { o.Retry = 0 }},
+		{"negative retry", func(o *Options) { o.Retry = -time.Second }},
+		{"retry equals every", func(o *Options) { o.Retry = o.Every }},
+		{"retry above every", func(o *Options) { o.Retry = 2 * o.Every }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			o := Options{Dir: t.TempDir(), Name: "tok", Value: "v0", Env: "E", Cmd: "mint",
+				Run:   func(string) (string, error) { return "x", nil },
+				Every: time.Second, Retry: time.Millisecond, OnRefreshError: func(error) {}}
+			tc.mutate(&o)
+			_, err := Start(o)
+			if err == nil {
+				t.Fatal("Start succeeded, want error")
+			}
+			if strings.Contains(err.Error(), "v0") {
+				t.Fatalf("error leaks a value: %v", err)
+			}
+		})
 	}
 }

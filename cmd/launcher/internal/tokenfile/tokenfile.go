@@ -22,15 +22,20 @@ type Options struct {
 	Cmd   string // refresh command; empty means write Value once
 	Run   func(string) (string, error)
 	Every time.Duration
+	Retry time.Duration // wait after a failed refresh, in place of Every
 	// OnRefreshError receives each failed refresh (the last value is kept).
 	// Required when Cmd is set; the error must stay free of secret values.
 	OnRefreshError func(error)
 }
 
 // Start writes o.Value to o.Dir/o.Name and, when o.Cmd is set, re-runs it
-// every o.Every to rewrite the file. Value is the already-resolved initial
-// secret: running Cmd here would mint a second credential. A failed refresh
-// keeps the last good value and reports the error through OnRefreshError.
+// every o.Every to rewrite the file; after a failed attempt it waits o.Retry
+// instead, so one failure cannot cost a whole Every. Each wait runs from the
+// end of the previous attempt, so a slow command pushes the schedule later:
+// successful refreshes come every Every plus the command's runtime. Value is
+// the already-resolved initial secret: running Cmd here would mint a second
+// credential. A failed refresh keeps the last good value and reports the error
+// through OnRefreshError.
 //
 // stop never waits for the command, only for an in-flight file write: a hung
 // `_CMD` must not block shutdown. Once stop returns nothing is written or
@@ -48,6 +53,9 @@ func Start(o Options) (stop func(), err error) {
 	}
 	if o.Cmd != "" && o.Every <= 0 {
 		return nil, errors.New("tokenfile: Cmd needs a positive Every")
+	}
+	if o.Cmd != "" && (o.Retry <= 0 || o.Retry >= o.Every) {
+		return nil, errors.New("tokenfile: Cmd needs a positive Retry shorter than Every")
 	}
 	path := filepath.Join(o.Dir, o.Name)
 	if err := write(o.Dir, path, o.Value); err != nil {
@@ -70,14 +78,14 @@ func Start(o Options) (stop func(), err error) {
 		}
 	}
 	go func() {
-		t := time.NewTicker(o.Every)
+		t := time.NewTimer(o.Every)
 		defer t.Stop()
 		for {
 			select {
 			case <-done:
 				return
 			case <-t.C:
-				// A tick can win the select against a closed done; don't mint
+				// A fire can win the select against a closed done; don't mint
 				// a token after stop.
 				select {
 				case <-done:
@@ -93,6 +101,13 @@ func Start(o Options) (stop func(), err error) {
 						o.OnRefreshError(err)
 					}
 				})
+				// After stop, commit skips fn, so err may be nil; the loop exits
+				// at the next select either way.
+				if err != nil {
+					t.Reset(o.Retry)
+				} else {
+					t.Reset(o.Every)
+				}
 			}
 		}
 	}()

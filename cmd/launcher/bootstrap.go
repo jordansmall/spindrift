@@ -123,7 +123,7 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 
 	// Before the runner is built (it reads MountParams from rc), so the
 	// refresher is already writing when the first Box starts.
-	credDir, releaseCredentials, err := startPiModelsToken(pwd, c.PiModelsToken, secretKnobCmds["PI_MODELS_TOKEN"], piModelsTokenRefresh, os.Stderr)
+	credDir, releaseCredentials, err := startPiModelsToken(pwd, c.PiModelsToken, secretKnobCmds["PI_MODELS_TOKEN"], piModelsTokenRefresh, piModelsTokenRetry, os.Stderr)
 	if err != nil {
 		return nil, err
 	}

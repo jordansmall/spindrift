@@ -15,6 +15,12 @@ import (
 // connectorCredentialRefresh.
 const piModelsTokenRefresh = 30 * time.Minute
 
+// piModelsTokenRetry is the wait after a failed refresh and the floor between
+// successive failed attempts (fixed, no backoff): a failure at minute 30
+// retries at about 35, 40, ... 55 (each wait runs from the end of the previous
+// attempt), so the last attempt still lands before a 60-minute token expires.
+const piModelsTokenRetry = 5 * time.Minute
+
 // piModelsTokenFile is the file name inside the mounted credentials dir.
 const piModelsTokenFile = "pi-models-token"
 
@@ -27,7 +33,7 @@ const piModelsTokenFile = "pi-models-token"
 // The dir is per process so concurrent daemon children in one pwd do not
 // collide. It is 0755 inside a 0700 root: rootless podman remaps the Box uid
 // and needs o+rx, while the root keeps other host users out.
-func startPiModelsToken(pwd, value, cmd string, every time.Duration, stderr io.Writer) (dir string, release func(), err error) {
+func startPiModelsToken(pwd, value, cmd string, every, retry time.Duration, stderr io.Writer) (dir string, release func(), err error) {
 	const env = "PI_MODELS_TOKEN"
 	if value == "" {
 		return "", func() {}, nil
@@ -55,6 +61,7 @@ func startPiModelsToken(pwd, value, cmd string, every time.Duration, stderr io.W
 		Cmd:   cmd,
 		Run:   secretCmdRunner,
 		Every: every,
+		Retry: retry,
 		OnRefreshError: func(err error) {
 			fmt.Fprintf(stderr, "warning: refreshing %s failed, keeping the last value: %v\n", env, err)
 		},
