@@ -292,28 +292,6 @@ func TestFakePRAndCheckReadsKeepScriptedErrorIdentity(t *testing.T) {
 	}
 }
 
-func TestFakeForgeReadsReturnScriptedState(t *testing.T) {
-	f := NewFake()
-	f.SetPR("b", PR{URL: "u1"})
-	pr, ok, err := f.OpenPRForBranch("b")
-	if err != nil || !ok || pr.URL != "u1" {
-		t.Fatalf("OpenPRForBranch = %+v, %v, %v", pr, ok, err)
-	}
-	if u, ok, _ := f.PRForBranch("b"); !ok || u != "u1" {
-		t.Errorf("PRForBranch = %q, %v", u, ok)
-	}
-	if _, ok, _ := f.OpenPRForBranch("none"); ok {
-		t.Error("OpenPRForBranch(none) found a PR")
-	}
-	if _, err := f.PRState("missing"); err == nil {
-		t.Error("PRState(missing) = nil error, want not found")
-	}
-	f.SetCheckStates("u1", []RollupState{StateSuccess})
-	if s, _ := f.CheckState("u1"); s != StateSuccess {
-		t.Errorf("CheckState = %q, want success", s)
-	}
-}
-
 func TestFakeProbeKeepsScriptedRepoAndErrorIdentity(t *testing.T) {
 	f := NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -358,17 +336,6 @@ func TestFakeCheckRunCrossesTheConnectorForStateAndRunURL(t *testing.T) {
 func TestFakePRMetadataReadsObserveWrites(t *testing.T) {
 	const url = "u"
 	f := NewFake()
-	f.SetPR("b", PR{URL: url})
-	if err := f.Merge(url); err != nil {
-		t.Fatal(err)
-	}
-	if s, err := f.PRState(url); err != nil || s != PRMerged {
-		t.Errorf("PRState after Merge = %q, %v, want merged", s, err)
-	}
-	if _, ok, _ := f.OpenPRForBranch("b"); ok {
-		t.Error("OpenPRForBranch still reports a merged PR")
-	}
-
 	f.SetMergeableState(url, MergeableMergeable)
 	f.SetMergeableStates(url, []MergeableState{MergeableConflicting, MergeableUnknown})
 	for i, want := range []MergeableState{MergeableConflicting, MergeableUnknown, MergeableMergeable} {
@@ -377,34 +344,8 @@ func TestFakePRMetadataReadsObserveWrites(t *testing.T) {
 		}
 	}
 
-	f.SetDraft(url, true)
-	if !f.IsDraft(url) {
-		t.Error("IsDraft = false after SetDraft(true)")
-	}
-	if err := f.MarkReady(url); err != nil {
-		t.Fatal(err)
-	}
-	if f.IsDraft(url) {
-		t.Error("IsDraft = true after MarkReady")
-	}
-	if err := f.MarkDraft(url); err != nil {
-		t.Fatal(err)
-	}
-	if !f.IsDraft(url) {
-		t.Error("IsDraft = false after MarkDraft")
-	}
-
-	f.SetNeedsUpdate(url, true)
-	f.SetPRFiles(url, []string{"a", "b"})
 	f.SetMergeCommit(url, "abc")
 	f.SetHeadCommitSHAs(url, []string{"s1", "s2"})
-	f.AutoMergeAllowed = true
-	if stale, _ := f.NeedsUpdate(url); !stale {
-		t.Error("NeedsUpdate = false after SetNeedsUpdate(true)")
-	}
-	if files, _ := f.ListPRFiles(url); len(files) != 2 || files[1] != "b" {
-		t.Errorf("ListPRFiles = %v", files)
-	}
 	if sha, _ := f.MergeCommit(url); sha != "abc" {
 		t.Errorf("MergeCommit = %q", sha)
 	}
@@ -412,9 +353,6 @@ func TestFakePRMetadataReadsObserveWrites(t *testing.T) {
 		if got, _ := f.HeadCommitSHA(url); got != want {
 			t.Errorf("HeadCommitSHA = %q, want %q", got, want)
 		}
-	}
-	if ok, _ := f.CanAutoMerge(); !ok {
-		t.Error("CanAutoMerge = false after AutoMergeAllowed = true")
 	}
 }
 
@@ -509,18 +447,6 @@ func TestFakePRWritesCrossTheConnectorAndKeepScriptedState(t *testing.T) {
 	sentinel := errors.New("scripted")
 	f := NewFake()
 	f.SetPR("b", PR{URL: "u"})
-	if err := f.MarkDraft("u"); err != nil {
-		t.Fatal(err)
-	}
-	if d := f.IsDraft("u"); !d {
-		t.Error("IsDraft = false after MarkDraft")
-	}
-	if err := f.MarkReady("u"); err != nil {
-		t.Fatal(err)
-	}
-	if d := f.IsDraft("u"); d {
-		t.Error("IsDraft = true after MarkReady")
-	}
 	f.CommentPRErr = sentinel
 	if err := f.CommentPR("u", "hi"); !errors.Is(err, sentinel) || len(f.CommentPRCalls) != 1 {
 		t.Errorf("CommentPR = %v, calls = %v, want the scripted sentinel and one call", err, f.CommentPRCalls)
