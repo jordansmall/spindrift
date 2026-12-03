@@ -570,7 +570,10 @@ func TestConnector_ListIssuesSelectsByStatus(t *testing.T) {
 // KnownGaps adds the gap every Jira build shares: its labels are free-form
 // strings with no registry to create into, so CreateLabel registers nothing.
 func (h *connectorHarness) KnownGaps() map[string]string {
-	gaps := map[string]string{"LabelRegistry": "jira has no label registry: CreateLabel registers nothing and ListLabels never names the created label"}
+	gaps := map[string]string{
+		"LabelRegistry":                "jira has no label registry: CreateLabel registers nothing and ListLabels never names the created label",
+		"BlocksOf/ReverseOfNativeDeps": "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none; TestConnector_BlocksOfReturnsOutwardLinks seeds reverse links",
+	}
 	maps.Copy(gaps, h.knownGaps)
 	return gaps
 }

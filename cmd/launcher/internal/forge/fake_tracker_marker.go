@@ -112,6 +112,9 @@ func (tf *IssueTrackerFake) PriorClaimState(num string) (DispatchState, bool, er
 			return nil, tf.PriorClaimStateErr
 		}
 		state, ok := tf.PriorClaimStates[num]
+		if !ok {
+			state, ok = tf.priorClaims[num]
+		}
 		return priorClaimAnswer{state, ok}, nil
 	})
 	if err != nil {

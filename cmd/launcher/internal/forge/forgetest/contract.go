@@ -112,6 +112,9 @@ var readCases = []struct {
 	{"Comments", testComments},
 	{"DemandCount", testDemandCount},
 	{"ListOpenIssues", testListOpenIssues},
+	{"BlocksOf", testBlocksOf},
+	{"TouchesOf", testTouchesOf},
+	{"SearchIssues", testSearchIssues},
 }
 
 // RunTrackerContract runs the shared IssueTracker conformance suite against h,
@@ -129,6 +132,8 @@ func RunTrackerWorkContract(t *testing.T, h Harness) {
 	t.Run("ClaimStripsStaleTerminal", func(t *testing.T) { testClaimStripsStaleTerminal(t, h) })
 	t.Run("LabelRegistry", func(t *testing.T) { testLabelRegistry(t, h) })
 	t.Run("AddLabels", func(t *testing.T) { testAddLabels(t, h) })
+	t.Run("CloseIssue", func(t *testing.T) { testCloseIssue(t, h) })
+	t.Run("PriorClaimState", func(t *testing.T) { testPriorClaimState(t, h) })
 	RunTrackerReadContract(t, h)
 }
 
@@ -878,5 +883,222 @@ func skipKnownGap(t *testing.T, h Harness, path string) {
 		if reason, ok := g.KnownGaps()[path]; ok {
 			t.Skipf("known gap in this adapter: %s", reason)
 		}
+	}
+}
+
+// testBlocksOf checks that an adapter implementing forge.BlockersLister
+// reports, for an issue, every issue natively declared blocked by it (DepsOf's
+// reverse direction, always native), none for an issue nothing waits on, and
+// nothing for another issue's blockers. Adapters without the capability, or
+// whose backend has no native dependency concept, skip it.
+func testBlocksOf(t *testing.T, h Harness) {
+	tr := h.Tracker()
+	bl, ok := forge.As[forge.BlockersLister](tr)
+	if !ok {
+		t.Skip("adapter does not implement forge.BlockersLister")
+	}
+	nc, ok := h.(NativeCapable)
+	if !ok {
+		t.Skip("harness has no native dependency concept to seed")
+	}
+	blocker, a, b, other, otherBlocker, free := id(h, "411"), id(h, "412"), id(h, "413"), id(h, "414"), id(h, "415"), id(h, "416")
+	for _, n := range []string{blocker, a, b, other, otherBlocker, free} {
+		h.SeedIssue(forge.Issue{Number: n, Title: "blocks " + n})
+	}
+	nc.SeedNativeDeps(a, []string{blocker})
+	nc.SeedNativeDeps(b, []string{blocker})
+	nc.SeedNativeDeps(other, []string{otherBlocker})
+
+	t.Run("ReverseOfNativeDeps", func(t *testing.T) {
+		skipKnownGap(t, h, "BlocksOf/ReverseOfNativeDeps")
+		got, err := bl.BlocksOf(blocker)
+		if err != nil {
+			t.Fatalf("BlocksOf(%s): %v", blocker, err)
+		}
+		want := []forge.Dependency{{ID: a, Source: forge.DepSourceNative}, {ID: b, Source: forge.DepSourceNative}}
+		if !equalDeps(sortedDeps(got), sortedDeps(want)) {
+			t.Fatalf("BlocksOf(%s) = %v, want %v", blocker, got, want)
+		}
+	})
+
+	t.Run("NoneDeclareIt", func(t *testing.T) {
+		got, err := bl.BlocksOf(free)
+		if err != nil {
+			t.Fatalf("BlocksOf(%s): %v", free, err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("BlocksOf(%s) = %v, want none", free, got)
+		}
+	})
+}
+
+// testTouchesOf checks that TouchesOf reads the path globs an issue's body
+// names under its Touches section, in the order the body lists them, through
+// the tracker's own Issue read.
+func testTouchesOf(t *testing.T, h Harness) {
+	num := id(h, "421")
+	h.SeedIssue(forge.Issue{Number: num, Body: "## Touches\n- lib/env-schema.nix\n- cmd/launcher/*.go"})
+	got, err := forge.TouchesOf(h.Tracker(), num)
+	if err != nil {
+		t.Fatalf("TouchesOf(%s): %v", num, err)
+	}
+	want := []string{"lib/env-schema.nix", "cmd/launcher/*.go"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("TouchesOf(%s) = %v, want %v", num, got, want)
+	}
+}
+
+// testSearchIssues checks that an adapter implementing forge.IssueSearcher
+// returns the issues of the asked state whose title or body holds every term,
+// narrowed by an exact label and capped by limit, and refuses a state other
+// than open or closed. Result order is the tracker's own, so legs compare
+// sets. A text the adapter cannot search verbatim may error, so the case
+// searches plain words only. The closed leg runs only where the harness's
+// SeedIssue honours Issue.State, as in testListOpenIssues.
+func testSearchIssues(t *testing.T, h Harness) {
+	tr := h.Tracker()
+	s, ok := forge.As[forge.IssueSearcher](tr)
+	if !ok {
+		t.Skip("adapter does not implement forge.IssueSearcher")
+	}
+	// zqsearch keeps every query off the other cases' issues.
+	titleHit, bodyHit, closedHit, partial := id(h, "441"), id(h, "442"), id(h, "443"), id(h, "444")
+	h.SeedIssue(forge.Issue{Number: titleHit, Title: "Flaky zqsearch login test", Labels: []string{"zq-bug"}})
+	h.SeedIssue(forge.Issue{Number: bodyHit, Title: "other", Body: "the zqsearch login is flaky", Labels: []string{"zq-bug", "zq-x"}})
+	h.SeedIssue(forge.Issue{Number: closedHit, Title: "flaky zqsearch login", State: forge.IssueClosed, Labels: []string{"zq-bug"}})
+	h.SeedIssue(forge.Issue{Number: partial, Title: "flaky zqsearch only"})
+	seeded, err := tr.Issue(closedHit)
+	if err != nil {
+		t.Fatalf("Issue(%s): %v", closedHit, err)
+	}
+	seededClosed := seeded.State == forge.IssueClosed
+
+	leg := func(name string, run func(*testing.T)) {
+		t.Run(name, func(t *testing.T) {
+			skipKnownGap(t, h, "SearchIssues/"+name)
+			run(t)
+		})
+	}
+	search := func(t *testing.T, text string, state forge.IssueState, label string, limit int) []string {
+		t.Helper()
+		got, err := s.SearchIssues(text, state, label, limit)
+		if err != nil {
+			t.Fatalf("SearchIssues(%q, %v, %q, %d): %v", text, state, label, limit, err)
+		}
+		return numbers(got)
+	}
+	requireSet := func(t *testing.T, got []string, want ...string) {
+		t.Helper()
+		g, w := slices.Clone(got), slices.Clone(want)
+		slices.Sort(g)
+		slices.Sort(w)
+		if !slices.Equal(g, w) {
+			t.Fatalf("search matched %v, want %v", got, want)
+		}
+	}
+
+	leg("OpenMatchesEveryTermInTitleOrBody", func(t *testing.T) {
+		requireSet(t, search(t, "zqsearch login flaky", forge.IssueOpen, "", 10), titleHit, bodyHit)
+	})
+	leg("CaseInsensitive", func(t *testing.T) {
+		requireSet(t, search(t, "ZQSEARCH LOGIN flaky", forge.IssueOpen, "", 10), titleHit, bodyHit)
+	})
+	leg("Closed", func(t *testing.T) {
+		if !seededClosed {
+			t.Skipf("harness SeedIssue does not honour Issue.State (Issue(%s).State = %q)", closedHit, seeded.State)
+		}
+		requireSet(t, search(t, "zqsearch login", forge.IssueClosed, "", 10), closedHit)
+	})
+	leg("Label", func(t *testing.T) {
+		requireSet(t, search(t, "zqsearch login", forge.IssueOpen, "zq-x", 10), bodyHit)
+	})
+	leg("Limit", func(t *testing.T) {
+		got := search(t, "zqsearch flaky", forge.IssueOpen, "", 1)
+		if len(got) != 1 || !slices.Contains([]string{titleHit, bodyHit, partial}, got[0]) {
+			t.Fatalf("limit 1 matched %v, want exactly one of the open matches", got)
+		}
+	})
+	leg("RejectsOtherStates", func(t *testing.T) {
+		if got, err := s.SearchIssues("zqsearch", forge.IssueMerged, "", 10); err == nil {
+			t.Fatalf("SearchIssues(MERGED) = %v, want an error", numbers(got))
+		}
+	})
+	leg("NegativeLimitMatchesNothing", func(t *testing.T) {
+		// "At most limit" leaves a negative one to the adapter, which may
+		// refuse it, but it may never return a result.
+		if got, err := s.SearchIssues("zqsearch", forge.IssueOpen, "", -1); err == nil && len(got) != 0 {
+			t.Fatalf("SearchIssues(limit -1) = %v, want no results", numbers(got))
+		}
+	})
+}
+
+// testCloseIssue checks that an adapter implementing forge.IssueCloser flips
+// an open issue to closed, as its Issue read then reports. Adapters without
+// the capability skip it.
+func testCloseIssue(t *testing.T, h Harness) {
+	tr := h.Tracker()
+	c, ok := forge.As[forge.IssueCloser](tr)
+	if !ok {
+		t.Skip("adapter does not implement forge.IssueCloser")
+	}
+	num := id(h, "451")
+	h.SeedIssue(forge.Issue{Number: num, Title: "to close"})
+	if err := c.CloseIssue(num); err != nil {
+		t.Fatalf("CloseIssue(%s): %v", num, err)
+	}
+	iss, err := tr.Issue(num)
+	if err != nil {
+		t.Fatalf("Issue(%s): %v", num, err)
+	}
+	if iss.State != forge.IssueClosed {
+		t.Fatalf("Issue(%s).State = %q after CloseIssue, want %q", num, iss.State, forge.IssueClosed)
+	}
+}
+
+// testPriorClaimState checks that an adapter implementing
+// forge.PriorClaimStateReader reports the terminal state a claim onto
+// InProgress stripped (Complete or Failed), and none for an issue never
+// terminal before its claim. Adapters without the capability skip it.
+func testPriorClaimState(t *testing.T, h Harness) {
+	tr := h.Tracker()
+	pr, ok := forge.As[forge.PriorClaimStateReader](tr)
+	if !ok {
+		t.Skip("adapter does not implement forge.PriorClaimStateReader")
+	}
+	claim := func(t *testing.T, num string, steps ...forge.DispatchState) {
+		t.Helper()
+		from := forge.Untriaged
+		for _, to := range steps {
+			if err := tr.TransitionState(num, from, to); err != nil {
+				t.Fatalf("%s: TransitionState(%v, %v): %v", num, from, to, err)
+			}
+			from = to
+		}
+	}
+
+	t.Run("FreshDispatch", func(t *testing.T) {
+		num := id(h, "431")
+		h.SeedIssue(forge.Issue{Number: num, Title: "never terminal"})
+		claim(t, num, forge.Dispatchable, forge.InProgress)
+		if state, found, err := pr.PriorClaimState(num); err != nil || found {
+			t.Fatalf("PriorClaimState(%s) = %v, %v, %v; want none", num, state, found, err)
+		}
+	})
+
+	for i, stale := range []forge.DispatchState{forge.Complete, forge.Failed} {
+		name := []string{"Complete", "Failed"}[i]
+		num := id(h, []string{"432", "433"}[i])
+		t.Run("Reclaimed"+name, func(t *testing.T) {
+			skipKnownGap(t, h, "PriorClaimState/Reclaimed"+name)
+			h.SeedIssue(forge.Issue{Number: num, Title: "reclaimed"})
+			claim(t, num, forge.Dispatchable, forge.InProgress, stale)
+			// The reclaim goes from the terminal state through Dispatchable, as
+			// agent-recover.yml does.
+			claim(t, num, forge.Dispatchable, forge.InProgress)
+			state, found, err := pr.PriorClaimState(num)
+			if err != nil || !found || state != stale {
+				t.Fatalf("PriorClaimState(%s) = %v, %v, %v; want %v, true", num, state, found, err, stale)
+			}
+		})
 	}
 }

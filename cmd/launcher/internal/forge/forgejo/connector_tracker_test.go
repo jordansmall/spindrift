@@ -353,3 +353,18 @@ func listLabeled(tr forge.IssueTracker, labels ...string) ([]forge.Issue, error)
 	}
 	return l.ListIssuesWithLabels(forge.IssueOpen, labels)
 }
+
+// KnownGaps names the contract cases the scripted backend cannot host: it
+// answers a search with the whole backlog whatever the query, state or limit,
+// and holds only forward dependency edges, so the reverse read finds none.
+func (trackerHarness) KnownGaps() map[string]string {
+	const search = "the scripted backend ignores the search query, state and limit and answers with the whole backlog"
+	return map[string]string{
+		"BlocksOf/ReverseOfNativeDeps":                   "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none",
+		"SearchIssues/OpenMatchesEveryTermInTitleOrBody": search,
+		"SearchIssues/CaseInsensitive":                   search,
+		"SearchIssues/Closed":                            search,
+		"SearchIssues/Limit":                             search,
+		"SearchIssues/RejectsOtherStates":                search,
+	}
+}

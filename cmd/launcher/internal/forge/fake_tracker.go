@@ -123,10 +123,15 @@ type IssueTrackerFake struct {
 	CommentsErr map[string]error
 
 	// PriorClaimStates, keyed by issue number, scripts the terminal label a
-	// claim stripped immediately before. An absent key means not found
+	// claim stripped immediately before, ahead of the claims TransitionState
+	// itself observed. An absent key with no observed claim means not found
 	// (ok=false), like a fresh dispatch carrying no prior terminal label.
 	PriorClaimStates   map[string]DispatchState
 	PriorClaimStateErr error
+	// priorClaims is the terminal state the latest claim that stripped one
+	// stripped, per issue. A claim stripping none keeps the older entry, as
+	// github's latest-unlabeled-event read does.
+	priorClaims map[string]DispatchState
 }
 
 var _ IssueTracker = (*IssueTrackerFake)(nil)
@@ -345,7 +350,27 @@ func (tf *IssueTrackerFake) TransitionState(num string, from, to DispatchState) 
 	if toLabel == "" {
 		return fmt.Errorf("fake: no status mapping or fallback label configured for state %v", to)
 	}
+	if to == InProgress {
+		tf.notePriorClaim(num, dl, labels)
+	}
 	return tf.editLabels(num, []string{toLabel}, TransitionRemoveLabels(dl, vl, from, to), nil)
+}
+
+// notePriorClaim remembers the terminal label a claim of num is about to strip,
+// the one trace of it PriorClaimState can read back. When labels carry both
+// terminals, Complete wins.
+func (tf *IssueTrackerFake) notePriorClaim(num string, dl DispatchLabels, labels []string) {
+	tf.mu.Lock()
+	defer tf.mu.Unlock()
+	for _, st := range []DispatchState{Complete, Failed} {
+		if l := dl.Label(st); l != "" && slices.Contains(labels, l) {
+			if tf.priorClaims == nil {
+				tf.priorClaims = map[string]DispatchState{}
+			}
+			tf.priorClaims[num] = st
+			return
+		}
+	}
 }
 
 // labelSets snapshots the dispatch and verdict labels under tf.mu.
