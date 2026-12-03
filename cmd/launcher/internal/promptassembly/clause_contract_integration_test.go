@@ -3350,7 +3350,7 @@ var sharedClauses = []sharedClause{
 	{
 		fragments: []string{"worker-prompt.md", "issue-prompt.md", "fix-prompt.md", "conflict-resolve-prompt.md"},
 		clauseContract: clauseContract{
-			pattern: regexp.MustCompile(`CODE_COMMENTS_STEP|/code-comments|# CODE COMMENTS`),
+			pattern: regexp.MustCompile(`/code-comments|# CODE COMMENTS`),
 			absent:  true,
 			reason:  codeCommentsReason,
 		},
@@ -3692,7 +3692,7 @@ const (
 	commsReason          = "output is a machine-parsed log except on the parts that stay human prose; the COMMS section must say so."
 	backgroundGateReason = "the never-background rule (issue #571) must cover CHECK's long build and test gates: an agent that backgrounds a gate and ends its turn never emits SPINDRIFT_OUTCOME (issues #3221, #3505)."
 	checkRestatedReason  = "the elaborated check guidance lives in the check-hygiene skill (issues #3220, #3223); a restated copy in CHECK is the duplication that move removed, so its absence is pinned, not just the anchor's presence."
-	codeCommentsReason   = "the code-comments policy renders inside the pass that writes code; the ${CODE_COMMENTS_STEP} anchor, its fragment and the skill pointer are gone, and prompt-code-comments-inlined owns equality against SKILL.md (issue #3505)."
+	codeCommentsReason   = "the code-comments policy renders inside the pass that writes code; no prompt may still point at the /code-comments skill or its old CODE COMMENTS section, and prompt-code-comments-inlined owns equality against SKILL.md (issue #3505)."
 	codeForgeGitReason   = "CODE_FORGE=git (issue #330) skips PR creation and CI-watch and emits a branch ref where a PR URL would go; the stop step lives in a fragment, so the section carries only the LAND_GIT_STOP_READ_ONLY_STEP reference (issue #2526)."
 	outcomeLandingReason = "the Driver's OUTCOME step prints status=ready without ever calling `gh pr ready`, because the launcher owns the draft to ready flip (issue #1651); the print instruction lives in the OUTCOME_LANDING_READ_*_STEP fragments (issues #1653, #3224)."
 	socketNoMarkerReason = "the socket carrier prints no PR-intent marker line, so its fragments must not point back at one (issue #1653)."

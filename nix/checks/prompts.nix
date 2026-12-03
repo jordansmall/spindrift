@@ -496,8 +496,8 @@ in
   # Issues #3419, #3505: every prompt inlines the code-comments policy
   # verbatim. Compares whitespace-normalized text after the second `---` with
   # a literal `grep -F`, so a reworded skill fails here rather than drifting.
-  # The absent CODE_COMMENTS_STEP, /code-comments and # CODE COMMENTS anchors
-  # are promptassembly clauseContracts.
+  # The absent /code-comments and # CODE COMMENTS anchors are promptassembly
+  # clauseContracts.
   prompt-code-comments-inlined = pkgs.runCommand "prompt-code-comments-inlined" { } ''
     skill=${codeCommentsSkillSource}
     policy=$(awk 'seen >= 2 { print } /^---$/ { seen++ }' "$skill" \
