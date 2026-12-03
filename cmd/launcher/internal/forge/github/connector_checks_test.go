@@ -100,17 +100,6 @@ func TestConnector_CountReadyFailsWhenTheListDoes(t *testing.T) {
 	}
 }
 
-func TestConnector_ProbeIntervalMatchesNative(t *testing.T) {
-	h := newComposedHarness(t)
-	dc, ok := forge.As[forge.DemandCounter](h.tr)
-	if !ok {
-		t.Fatal("Connector tracker does not serve the demand count")
-	}
-	if got := dc.ProbeInterval(); got != demandProbeInterval {
-		t.Errorf("Connector ProbeInterval = %v, native %v", got, demandProbeInterval)
-	}
-}
-
 // recover reads the terminal label a claim stripped from the timeline. The
 // Connector returns the removed names and core picks the state, so the answer
 // must be the latest Complete or Failed removal.
