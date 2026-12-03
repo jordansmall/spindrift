@@ -1531,6 +1531,17 @@ Driver entry declares:
   `.pi/agent/settings.json`. Unlike `configFiles`, the value arrives at run
   time, so it can carry a secret; every `envFiles` env joins the Bash scrub
   list and the off-argv set whether or not a credential rule names it.
+- `envMerges` — a list of `{ env; into; key; }`, for a Driver CLI whose only
+  operator config channel is a baked JSON env var. Optional. Before each pass
+  the `box` binary parses the set `env` value as a JSON object and sets it
+  under `key` in the JSON-object value of `envCommon.<into>`, leaving the
+  rest of the baked value as it was; an unset `env` touches nothing, and a
+  non-object fails the pass. `assertShape` requires `env` and `into` to be
+  variable names (`into` an `envCommon` key) and `key` non-empty. opencode
+  merges `OPENCODE_PROVIDERS_CONTENT` under `provider` into
+  `OPENCODE_CONFIG_CONTENT`. Like `envFiles`, every `envMerges` env joins the
+  Bash scrub list and the off-argv set, and every `into` var also joins the
+  scrub list (not the off-argv set).
 - `authContent` — `{ env; oauthProviders; apiKeyProviders?; }`, naming an
   env var that holds a Provider-keyed auth store and the Providers allowed
   an OAuth entry in it. Optional. It renders into the Driver Descriptor,
@@ -2021,7 +2032,8 @@ and the guard plugin described after this list (issue #5346):
   independent of `permissionDecision` in Claude Code's own hook-output
   schema, that lets a hook replace a tool call's input before it runs — to
   `unset` every variable in the shared credential list (the variables of
-  every credential rule and `envFiles` row, `agent/credential-vars`; see
+  every credential rule, `envFiles` and `envMerges` row, plus each `envMerges`
+  `into` var, `agent/credential-vars`; see
   below) ahead of the Driver's original command, and asserts no
   `permissionDecision` of its own on that path (the same silent,
   no-explicit-opinion posture `reject-background-bash.sh`,
@@ -2129,7 +2141,9 @@ and the guard plugin described after this list (issue #5346):
     environment, credentials included, outside the Bash tool and so outside
     the scrub. Both are off by default in opencode, but a Target repo's
     project config could turn them on, so the Driver pins
-    `{"formatter":false,"lsp":false}` in `OPENCODE_CONFIG_CONTENT`, which
+    `{"formatter":false,"lsp":false}` in `OPENCODE_CONFIG_CONTENT` (to which an
+    operator Provider is merged, see [opencode Driver: self-hosted
+    Providers](#opencode-driver-self-hosted-providers)), which
     opencode merges after project config. A Target repo cannot enable them.
     A check starts a project-defined LSP server with the real binary (from
     root `opencode.json` and from `.opencode/`) and reads the formatters'
@@ -2147,7 +2161,7 @@ environment.
 
 The variables the Bash tool must never inherit live in one baked file,
 `/home/agent/.claude/hooks/credential-vars`: every env var a Driver's
-credential rules or `envFiles` name, which `nix run .#regen` renders from the
+credential rules, `envFiles` or `envMerges` name, which `nix run .#regen` renders from the
 rows in `lib/drivers/*.nix` (the launcher's shared `OffArgvKeys` takes its
 Driver half from the same render), so a new Driver's keys cannot miss either
 list. It is
@@ -2545,7 +2559,7 @@ read falls back to the generated Descriptors (`descriptor_gen.go`).
 - is outside the core registry and has no `module`;
 - shares a core Driver's name but whose Descriptor facts differ from core's,
   since the Go registry would then disagree with Nix;
-- names a credential env (in `credentials` or `envFiles`) outside the set
+- names a credential env (in `credentials`, `envFiles` or `envMerges`) outside the set
   generated from the core rows, because the Box's scrub list and the
   runner's off-argv set render from core rows only.
 
@@ -5191,6 +5205,10 @@ it drifts from them:
   the lookup still runs (a tier baked into the image may select
   github-copilot), a miss is ignored, and a hit is passed into the Box
   anyway; a locked vault on a TTY may prompt for unlock.
+  `OPENCODE_PROVIDERS_CONTENT` (self-hosted Providers; see [opencode Driver:
+  self-hosted Providers](#opencode-driver-self-hosted-providers)) is not a
+  credential rule: it is never required, and `driver-credentials` only
+  rejects a value that is not a JSON object.
 
 When a vault's naming isn't uniform, fall back to the per-secret
 `<SECRET>_CMD` forms above for the exceptions.
@@ -5321,7 +5339,8 @@ launcher, so set the credential whenever *any* selected tier resolves to
 credentials (`CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_API_KEY`) are not
 required at all — the claude Driver and the opencode Driver's
 `github-copilot` Provider each own their own credential, and validation
-never demands both at once.
+never demands both at once. A self-hosted Provider needs no credential: see
+[opencode Driver: self-hosted Providers](#opencode-driver-self-hosted-providers).
 
 A `github-copilot` model id that Copilot no longer serves — an unsupported or
 deprecated id — is rejected without a distinct signal: opencode collapses it
@@ -5488,6 +5507,69 @@ pi's requests (both seen on the dogfood's servers, issue #6049):
   as `{"minimal":"low","low":"low","medium":"high","high":"high"}` keeps an
   unpinned or `medium` tier off `max`.
 
+### opencode Driver: self-hosted Providers
+
+opencode can talk to a self-hosted OpenAI-compatible server (llama.cpp,
+Ollama, LM Studio, vLLM) once its config declares the Provider.
+`OPENCODE_PROVIDERS_CONTENT` carries the value of opencode's `provider` config
+key, and the Box merges it under `provider` into the Driver's baked
+`OPENCODE_CONFIG_CONTENT` once at start-up, before every pass. Set it to JSON,
+never a path:
+
+```sh
+OPENCODE_PROVIDERS_CONTENT='{"wadsworth":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"http://10.0.1.68:8080/v1"},"models":{"glm-5.3-flash":{"limit":{"context":131072,"output":16384}}}}}'
+```
+
+Then name the Provider in a model tier as `<provider>/<model>`, e.g. `--model
+wadsworth/glm-5.3-flash`, or `agents.drivers.opencode.models.default` to keep
+it. The `models` map is hand-listed, with `limit.context` and `limit.output`:
+none of Ollama, LM Studio or llama.cpp's server supports model auto-discovery
+through the AI SDK. The value must be a JSON object; anything else fails
+preflight (the `driver-credentials` row) and, past it, the Box pass with
+`OPENCODE_PROVIDERS_CONTENT must be a JSON object`. Editing it takes effect on
+the next dispatch with no image rebuild. Unset, `OPENCODE_CONFIG_CONTENT` is
+byte-identical to the baked `{"formatter":false,"lsp":false}`.
+
+The merge is the Driver registry's `envMerges` axis (see [Authoring a new
+Driver](#authoring-a-new-driver)), not a global `opencode.json`, because
+`OPENCODE_CONFIG_CONTENT` is the one source opencode merges after project
+config: a Target repo's own `opencode.json` cannot redirect an operator
+Provider, and a file under `~/.config/opencode` would lose to it. opencode
+deep-merges Providers, so an operator scalar such as `baseURL` wins, but a key
+only the project sets (an extra model under the same Provider, say) survives.
+That is the same precedence the formatter and LSP pins rely on (see [The
+opencode Driver guards Bash and Read through a
+plugin](#the-opencode-driver-guards-bash-and-read-through-a-plugin)).
+
+A Provider declared here needs no key at preflight, and a tier that names only
+self-hosted Providers needs no `OPENCODE_AUTH_CONTENT`: only a
+`github-copilot/<model>` tier does (see [opencode Driver: github-copilot
+Provider credential](#opencode-driver-github-copilot-provider-credential)), so
+an all-self-hosted roster dispatches with no credential at all. The
+`@ai-sdk/openai-compatible` package is bundled with opencode and loads with no
+npm registry reachable, which a check proves against the real binary
+(`opencode-openai-compatible-bundled`); the Box needs no registry route for it.
+
+The endpoint must be reachable from the Box's network, with the same rules as
+for pi: use an IP-literal `baseURL` (the Box has no hosts file and its resolver
+does not know LAN hostnames), and note that a server on the spindrift host
+itself is unreachable under the bwrap default (and under `NETWORK_MODE=none`
+no server is). See [pi Driver: self-hosted
+Providers](#pi-driver-self-hosted-providers) and [Reaching a local/self-hosted
+model server under egress
+restriction](#reaching-a-localself-hosted-model-server-under-egress-restriction).
+
+`OPENCODE_PROVIDERS_CONTENT` is a secret knob because an `options.apiKey` in it
+is a credential: set it in `harness.env`, source it with
+`OPENCODE_PROVIDERS_CONTENT_CMD`/`--opencode-providers-content-cmd`
+(preferred), or pass `--opencode-providers-content-file`. It never reaches
+argv, it is in the Bash scrub list (`agent/credential-vars`), and it has no
+flake option: the knob is a runtime value precisely so a LAN address stays out
+of the flake and the image, and changing it costs no rebuild. Once merged, a
+literal `apiKey` also sits in `OPENCODE_CONFIG_CONTENT`, so the scrub list
+names that var too and the key never reaches the agent's Bash calls. A server
+with no authentication needs none.
+
 ### pi on the bwrap runner
 
 `nix run .#dogfood-bwrap-pi` and `nix run .#dogfood-bwrap-pi-daemon` are the
@@ -5516,6 +5598,27 @@ takes four things:
   `harness.env` exits 6 (`config-invalid`; `doctor` exits 2). See [Network mode](#network-mode-network_mode) and [Reaching a
   local/self-hosted model server under egress
   restriction](#reaching-a-localself-hosted-model-server-under-egress-restriction).
+
+### opencode on the bwrap runner
+
+`nix run .#dogfood-bwrap-opencode-local` and
+`nix run .#dogfood-bwrap-opencode-local-daemon` are the opencode twin of
+`.#dogfood-bwrap-pi`, on the same self-hosted Roster (issue #6050): every tier
+runs `wadsworth/glm-5.3-flash`, with the same effort pins as pi (see
+[Dogfood Consumer config](#dogfood-consumer-config)). They exist so live
+primary-mode runs need no Copilot credits, and only where the
+`agent-closure-opencode-local` package does. The Copilot opencode runners are
+unchanged. Running them as a service takes the same things as pi:
+
+- **Secrets go through `harness.env`.** Set `OPENCODE_PROVIDERS_CONTENT_CMD`
+  there (see [opencode Driver: self-hosted
+  Providers](#opencode-driver-self-hosted-providers)); the daemon rejects the
+  `--opencode-providers-content-file` flag, as it does pi's. No
+  `OPENCODE_AUTH_CONTENT` is needed, since no tier is `github-copilot`.
+- **`bwrap` and `pasta` must be on the service unit's `PATH`**, and the
+  `baseURL` must be an IP literal, with reachability turning on
+  `NETWORK_MODE`, exactly as under [pi on the bwrap
+  runner](#pi-on-the-bwrap-runner).
 
 ### Advanced tuning
 
@@ -5644,9 +5747,10 @@ between them, pick one.
 
 #### Reaching a local/self-hosted model server under egress restriction
 
-A local/self-hosted opencode Provider (a pi one is declared through
-[`PI_MODELS_CONTENT`](#pi-driver-self-hosted-providers) and meets the same
-netns rules) — Ollama, LM Studio, or a llama.cpp server (Tier 5; [ADR
+A local/self-hosted Provider (opencode's is declared through
+[`OPENCODE_PROVIDERS_CONTENT`](#opencode-driver-self-hosted-providers), pi's
+through [`PI_MODELS_CONTENT`](#pi-driver-self-hosted-providers), and both meet
+the same netns rules) — Ollama, LM Studio, or a llama.cpp server (Tier 5; [ADR
 0009](adr/0009-agent-cli-is-a-pluggable-driver.md)'s issue-#269 amendment) —
 is an OpenAI-compatible endpoint on the host loopback or LAN
 (`http://localhost:11434/v1`, `http://127.0.0.1:1234/v1`,
@@ -9234,7 +9338,7 @@ boundary does and does not promise.
 2. **The Box can't read its own credentials (per Driver).** Under the claude Driver, a
    `PreToolUse` hook (`env-credential-scrub.sh`, issue #1927) rewrites every
    Bash call to `unset` every variable in the shared credential list
-   (the variables of every credential rule and `envFiles` row,
+   (the variables of every credential rule, `envFiles` and `envMerges` row,
    `agent/credential-vars`) before it runs, so a spawned subprocess never
    inherits a credential, and a second `PreToolUse` hook (`credential-deny.sh`) denies any `Read`/`Bash`
    call targeting a known credential path. Both are always-on Harness
@@ -11578,6 +11682,11 @@ identical — they deliberately are not.
 `fixtures.dogfoodBwrapHarness`'s `packages` has an `agent-closure` to build.
 `apps.dogfood-bwrap-pi` and `apps.dogfood-bwrap-pi-daemon` are its pi twin; see
 [pi on the bwrap runner](#pi-on-the-bwrap-runner).
+`apps.dogfood-bwrap-opencode-local` and `apps.dogfood-bwrap-opencode-local-daemon`
+are the opencode twin on the same self-hosted GLM Roster as pi (issue #6050),
+supplied through `OPENCODE_PROVIDERS_CONTENT`, so live primary-mode runs need no
+Copilot credits. The Copilot opencode runners are unchanged; see [opencode on
+the bwrap runner](#opencode-on-the-bwrap-runner).
 
 **Baked skills.** The dogfood Box bakes nine skills — eight pinned upstream,
 one authored in this repo — via the Consumer-configured `skills` list (see

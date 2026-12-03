@@ -346,7 +346,8 @@ Provider selection silently implies — mirroring how
 `NETWORK_MODE`/`PODMAN_NETWORK` are already separate, explicit knobs from
 Driver/Provider selection (see `docs/reference.md`'s network-knob rows).
 
-**Shape owed once `opencode.json` generation exists** (#269, no code here):
+**Shape owed once `opencode.json` generation exists** (#269, no code here; the
+#6050 amendment below records what was built):
 
 - `opencode.json` Provider block for each of Ollama/LM Studio/llama.cpp:
   `baseURL` + explicit `models` map, **no credential knob** and no
@@ -660,3 +661,38 @@ so a duplicate name or env knob fails at evaluation. External row facts reach
 the binaries in the Launcher input document, with the generated Driver
 Descriptor as the fallback. A Driver's host half becomes a Connector; its
 in-box half stays row data.
+
+## Amendment (issue #6050): opencode's Tier 5 Providers come from `OPENCODE_PROVIDERS_CONTENT`
+
+The #269 amendment's "shape owed" was an `opencode.json` Provider block with a
+`baseURL` and a hand-listed `models` map, no credential knob, and no code. The
+code now exists, and it differs from that sketch in three ways.
+
+The Provider map is a runtime knob, `OPENCODE_PROVIDERS_CONTENT`, not a flake
+option: a LAN address stays out of the flake and the image, and changing it
+needs no rebuild. It is a secret knob (`_CMD` and `_FILE` sources, never argv,
+on the Bash scrub list), since an `options.apiKey` in it is a credential, as
+with #6048's `PI_MODELS_CONTENT`.
+
+The value is merged into `OPENCODE_CONFIG_CONTENT`, not written to a global
+`opencode.json`. opencode merges `OPENCODE_CONFIG_CONTENT` after project
+config and a global file before it, so only the env var keeps a Target repo's
+`opencode.json` from redirecting a key the operator sets; it is the channel
+the formatter and LSP pins (#5374) already use. A pi-style `envFiles` entry
+could not do this, so the registry gains an `envMerges` axis,
+`{ env; into; key }`: the Box sets the knob's JSON object under `key` in the
+JSON-object value of `envCommon.<into>` once at start-up, before the
+conflict-resolve pass and every later pass. Unset touches nothing, a
+non-object fails preflight and the pass, and every `envMerges` env joins the
+scrub list and the off-argv set, and every `into` var joins the scrub list
+(ADR 0066, item 7).
+
+opencode deep-merges Providers, so operator scalars such as `baseURL` win but
+a key only the project sets, an extra model under the same Provider, still
+survives. The merged `OPENCODE_CONFIG_CONTENT` carries the knob's content, so
+the scrub list names it as well as the knob and a literal `apiKey` never
+reaches the agent's Bash calls. Providers load from opencode's
+bundled `@ai-sdk/openai-compatible` with no npm registry, which a check
+proves. Model ids and limits stay hand-listed, since none of Ollama, LM
+Studio or llama.cpp's server supports auto-discovery through the AI SDK, and
+only `github-copilot/<model>` tiers need `OPENCODE_AUTH_CONTENT`.

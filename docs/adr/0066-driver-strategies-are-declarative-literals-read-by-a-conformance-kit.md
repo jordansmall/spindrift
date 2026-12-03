@@ -209,3 +209,14 @@ Item 7's "should the registry ever open" has happened (ADR 0073). A
 Connector's Driver row renders its Descriptor facts, credential rules
 included, into the launcher input document's `drivers` section, and the
 generated Descriptor is the fallback when a binary has no document or rows.
+
+## Amendment (issue #6050): the scrub list also covers `envMerges`
+
+The scrub list and off-argv set now also include every `envMerges` env, a new
+optional row axis (`{ env; into; key }`, ADR 0009's #6050 amendment). Its value
+is host-supplied JSON merged into a baked env var and may carry a literal
+secret, as opencode's `OPENCODE_PROVIDERS_CONTENT` can through an `apiKey`. The
+scrub list also names each `into` var, since it carries the merged content; the
+off-argv set, which guards host-supplied values, does not. The Nix-side
+`bashScrubEnv` is `credentialEnv` plus the `into` vars. The render stays sorted
+and deduplicated.
