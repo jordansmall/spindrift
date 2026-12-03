@@ -149,10 +149,13 @@ func RunTrackerWorkContract(t *testing.T, h Harness) {
 }
 
 // RunTrackerVerdictContract runs the cases that land a verdict as a label over
-// the InProgress label. A tracker whose claim is a native status change carries
-// no InProgress label for them to guard, so it runs these on a label-only
-// tracker (research's, ADR 0022).
+// the InProgress label, and the refusal of a transition to a state its label
+// family leaves unmapped. A tracker whose claim is a native status change
+// carries no InProgress label for them to guard, so it runs these on a
+// label-only tracker (research's, ADR 0022).
 func RunTrackerVerdictContract(t *testing.T, h Harness) {
+	t.Run("TransitionUnmappedTarget", func(t *testing.T) { testTransitionUnmappedTarget(t, h) })
+	t.Run("ListUnmappedState", func(t *testing.T) { testListUnmappedState(t, h) })
 	t.Run("DoubleDispatchGuard", func(t *testing.T) { testDoubleDispatchGuard(t, h) })
 	t.Run("ResearchVerdictTerminals", func(t *testing.T) { testResearchVerdictTerminals(t, h) })
 }
@@ -229,20 +232,24 @@ func testClaimStripsStaleTerminal(t *testing.T, h Harness) {
 	for i, stale := range []forge.DispatchState{forge.Complete, forge.Failed, forge.Ambiguous} {
 		num := id(h, []string{"121", "122", "123"}[i])
 		h.SeedIssue(forge.Issue{Number: num, Title: "stale terminal"})
-		for _, step := range []struct{ from, to forge.DispatchState }{
-			{forge.Untriaged, forge.Dispatchable},
-			{forge.Dispatchable, forge.InProgress},
-			{forge.InProgress, stale},
-			{forge.Untriaged, forge.Dispatchable},
-			{forge.Dispatchable, forge.InProgress},
-		} {
-			if err := tr.TransitionState(num, step.from, step.to); err != nil {
-				t.Fatalf("%s (stale %v): TransitionState(%v, %v): %v", num, stale, step.from, step.to, err)
-			}
-		}
+		walk(t, tr, num, forge.Dispatchable, forge.InProgress, stale)
+		walk(t, tr, num, forge.Dispatchable, forge.InProgress)
 		requireIn(t, tr, forge.InProgress, num)
 		requireNotIn(t, tr, stale, num)
 		requireNotIn(t, tr, forge.Dispatchable, num)
+	}
+}
+
+// walk transitions num from Untriaged through steps in order, failing the test
+// on the first refusal.
+func walk(t *testing.T, tr forge.IssueTracker, num string, steps ...forge.DispatchState) {
+	t.Helper()
+	from := forge.Untriaged
+	for _, to := range steps {
+		if err := tr.TransitionState(num, from, to); err != nil {
+			t.Fatalf("%s: TransitionState(%v, %v): %v", num, from, to, err)
+		}
+		from = to
 	}
 }
 
@@ -266,12 +273,7 @@ func testTransitionMissingIssue(t *testing.T, h Harness) {
 func testDoubleDispatchGuard(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	h.SeedIssue(forge.Issue{Number: id(h, "201"), Title: "double dispatch"})
-	if err := tr.TransitionState(id(h, "201"), forge.Untriaged, forge.Dispatchable); err != nil {
-		t.Fatalf("TransitionState(Untriaged, Dispatchable): %v", err)
-	}
-	if err := tr.TransitionState(id(h, "201"), forge.Dispatchable, forge.InProgress); err != nil {
-		t.Fatalf("TransitionState(Dispatchable, InProgress): %v", err)
-	}
+	walk(t, tr, id(h, "201"), forge.Dispatchable, forge.InProgress)
 
 	if err := tr.CompleteVerdict(id(h, "201"), forge.Recommend); err != nil {
 		t.Fatalf("first CompleteVerdict: %v", err)
@@ -286,14 +288,85 @@ func testDoubleDispatchGuard(t *testing.T, h Harness) {
 
 	// Never claimed: dispatchable but not InProgress.
 	h.SeedIssue(forge.Issue{Number: id(h, "202"), Title: "never claimed"})
-	if err := tr.TransitionState(id(h, "202"), forge.Untriaged, forge.Dispatchable); err != nil {
-		t.Fatalf("TransitionState(Untriaged, Dispatchable): %v", err)
-	}
+	walk(t, tr, id(h, "202"), forge.Dispatchable)
 	queued := issueLabels(t, tr, id(h, "202"))
 	if err := tr.CompleteVerdict(id(h, "202"), forge.Recommend); err == nil {
 		t.Fatal("CompleteVerdict on an issue never claimed: want error, got nil")
 	}
 	requireLabelsUnchanged(t, tr, id(h, "202"), queued)
+}
+
+// testTransitionUnmappedTarget checks that a TransitionState to a state the
+// tracker's label family maps to no label is refused and changes no labels.
+// Research's family leaves Complete unmapped (its verdicts land through
+// CompleteVerdict), so a tracker carrying it exercises the refusal; one whose
+// family maps every terminal state, or that exposes no family, skips.
+func testTransitionUnmappedTarget(t *testing.T, h Harness) {
+	skipKnownGap(t, h, "TransitionUnmappedTarget")
+	tr := h.Tracker()
+	target := unmappedTerminal(t, tr)
+
+	num := id(h, "203")
+	h.SeedIssue(forge.Issue{Number: num, Title: "unmapped target"})
+	walk(t, tr, num, forge.Dispatchable, forge.InProgress)
+	before := issueLabels(t, tr, num)
+
+	if err := tr.TransitionState(num, forge.InProgress, target); err == nil {
+		t.Fatalf("TransitionState(InProgress, %v) with no label for it: want error, got nil", target)
+	}
+	requireLabelsUnchanged(t, tr, num, before)
+}
+
+// unmappedTerminal returns the terminal state the tracker's label family maps
+// to no label, skipping when the tracker exposes no family or maps them all.
+// It reads only the label family (StateLabels), so it assumes a label-only
+// family: a state with an empty label but a native status mapping would be
+// misread as unmapped.
+func unmappedTerminal(t *testing.T, tr forge.IssueTracker) forge.DispatchState {
+	t.Helper()
+	lt, ok := forge.As[forge.LabeledTracker](tr)
+	if !ok {
+		t.Skip("adapter does not implement forge.LabeledTracker")
+	}
+	labels := lt.StateLabels()
+	for _, st := range []forge.DispatchState{forge.Complete, forge.Failed, forge.Ambiguous} {
+		if labels.Label(st) == "" {
+			return st
+		}
+	}
+	t.Skip("the tracker's label family maps every terminal state")
+	return forge.Untriaged
+}
+
+// testListUnmappedState checks that listing a state the label family maps to
+// no label matches every open issue, not only issues carrying a literal empty
+// label (the #1742 false match): an untriaged one and a claimed one are
+// listed, a closed one is not.
+func testListUnmappedState(t *testing.T, h Harness) {
+	skipKnownGap(t, h, "ListUnmappedState")
+	tr := h.Tracker()
+	target := unmappedTerminal(t, tr)
+
+	untriaged, claimed := id(h, "211"), id(h, "212")
+	h.SeedIssue(forge.Issue{Number: untriaged, Title: "unmapped list, untriaged"})
+	h.SeedIssue(forge.Issue{Number: claimed, Title: "unmapped list, claimed"})
+	walk(t, tr, claimed, forge.Dispatchable, forge.InProgress)
+
+	requireIn(t, tr, target, untriaged)
+	requireIn(t, tr, target, claimed)
+
+	t.Run("Closed", func(t *testing.T) {
+		c, ok := forge.As[forge.IssueCloser](tr)
+		if !ok {
+			t.Skip("adapter does not implement forge.IssueCloser")
+		}
+		closed := id(h, "213")
+		h.SeedIssue(forge.Issue{Number: closed, Title: "unmapped list, closed"})
+		if err := c.CloseIssue(closed); err != nil {
+			t.Fatalf("CloseIssue(%s): %v", closed, err)
+		}
+		requireNotIn(t, tr, target, closed)
+	})
 }
 
 // testLabelRegistry checks that a label CreateLabel defines is one ListLabels
@@ -385,10 +458,12 @@ func issueLabels(t *testing.T, tr forge.IssueTracker, num string) []string {
 	return labels
 }
 
+// requireLabelsUnchanged fails when num's sorted labels differ from want, the
+// snapshot taken before a call the tracker was meant to refuse.
 func requireLabelsUnchanged(t *testing.T, tr forge.IssueTracker, num string, want []string) {
 	t.Helper()
 	if got := issueLabels(t, tr, num); !slices.Equal(got, want) {
-		t.Fatalf("%s: labels = %v after a refused CompleteVerdict, want unchanged %v", num, got, want)
+		t.Fatalf("%s: labels = %v after a refused call, want unchanged %v", num, got, want)
 	}
 }
 
@@ -664,19 +739,24 @@ func testListOpenIssues(t *testing.T, h Harness) {
 	}
 	var got []string
 	for _, iss := range issues {
-		switch {
-		case slices.Contains(want, iss.Number):
+		if slices.Contains(want, iss.Number) {
 			got = append(got, iss.Number)
-		case iss.Number == closed && seededClosed:
-			t.Errorf("ListOpenIssues returned closed issue %s", closed)
 		}
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("ListOpenIssues contains %v of our seeded open issues, want %v in that order", got, want)
 	}
-	if !seededClosed {
-		t.Skipf("closed leg: harness SeedIssue does not honour Issue.State (Issue(%s).State = %q)", closed, seeded.State)
-	}
+
+	t.Run("Closed", func(t *testing.T) {
+		if !seededClosed {
+			t.Skipf("harness SeedIssue does not honour Issue.State (Issue(%s).State = %q)", closed, seeded.State)
+		}
+		for _, iss := range issues {
+			if iss.Number == closed {
+				t.Errorf("ListOpenIssues returned closed issue %s", closed)
+			}
+		}
+	})
 }
 
 // testIssueFields checks that Title, Body and seeded Labels survive the read
@@ -1176,21 +1256,11 @@ func testPriorClaimState(t *testing.T, h Harness) {
 	if !ok {
 		t.Skip("adapter does not implement forge.PriorClaimStateReader")
 	}
-	claim := func(t *testing.T, num string, steps ...forge.DispatchState) {
-		t.Helper()
-		from := forge.Untriaged
-		for _, to := range steps {
-			if err := tr.TransitionState(num, from, to); err != nil {
-				t.Fatalf("%s: TransitionState(%v, %v): %v", num, from, to, err)
-			}
-			from = to
-		}
-	}
 
 	t.Run("FreshDispatch", func(t *testing.T) {
 		num := id(h, "431")
 		h.SeedIssue(forge.Issue{Number: num, Title: "never terminal"})
-		claim(t, num, forge.Dispatchable, forge.InProgress)
+		walk(t, tr, num, forge.Dispatchable, forge.InProgress)
 		if state, found, err := pr.PriorClaimState(num); err != nil || found {
 			t.Fatalf("PriorClaimState(%s) = %v, %v, %v; want none", num, state, found, err)
 		}
@@ -1202,10 +1272,10 @@ func testPriorClaimState(t *testing.T, h Harness) {
 		t.Run("Reclaimed"+name, func(t *testing.T) {
 			skipKnownGap(t, h, "PriorClaimState/Reclaimed"+name)
 			h.SeedIssue(forge.Issue{Number: num, Title: "reclaimed"})
-			claim(t, num, forge.Dispatchable, forge.InProgress, stale)
+			walk(t, tr, num, forge.Dispatchable, forge.InProgress, stale)
 			// The reclaim goes from the terminal state through Dispatchable, as
 			// agent-recover.yml does.
-			claim(t, num, forge.Dispatchable, forge.InProgress)
+			walk(t, tr, num, forge.Dispatchable, forge.InProgress)
 			state, found, err := pr.PriorClaimState(num)
 			if err != nil || !found || state != stale {
 				t.Fatalf("PriorClaimState(%s) = %v, %v, %v; want %v, true", num, state, found, err, stale)

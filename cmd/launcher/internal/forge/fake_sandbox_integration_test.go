@@ -48,7 +48,7 @@ func useSandboxSeam(t *testing.T) {
 
 func TestFake_TrackerContract_Sandbox(t *testing.T) {
 	useSandboxSeam(t)
-	forgetest.RunTrackerContract(t, newFakeHarness())
+	forgetest.RunTrackerContract(t, newFakeHarness(testLabels))
 }
 
 func TestFake_CodeForgeContract_Sandbox(t *testing.T) {

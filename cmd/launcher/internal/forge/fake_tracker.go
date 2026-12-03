@@ -217,9 +217,9 @@ func (tf *IssueTrackerFake) listState(state DispatchState) []Issue {
 			continue
 		}
 		if label == "" {
-			// A DispatchState the tracker's label family leaves unmapped
-			// matches every open issue, not none: gh ignores `--label ""` and
-			// Local's empty frontmatter state matches every untriaged issue.
+			// The contract's target (forgetest ListUnmappedState, #1742): an
+			// unmapped state matches every open issue. Real adapters diverge
+			// today (KnownGaps); the Fake states the target, not their behaviour.
 			out = append(out, iss)
 			continue
 		}

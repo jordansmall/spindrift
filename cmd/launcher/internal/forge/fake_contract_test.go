@@ -18,8 +18,8 @@ type fakeHarness struct {
 	f *forge.Fake
 }
 
-func newFakeHarness() *fakeHarness {
-	f := forge.NewFake(testLabels)
+func newFakeHarness(labels forge.DispatchLabels) *fakeHarness {
+	f := forge.NewFake(labels)
 	f.VerdictLabels = forge.ResearchVerdictLabels()
 	return &fakeHarness{f: f}
 }
@@ -56,7 +56,7 @@ func (h *fakeHarness) RoutedTracker(t *testing.T, route forge.Route) forge.Issue
 }
 
 func TestFake_TrackerContract(t *testing.T) {
-	forgetest.RunTrackerContract(t, newFakeHarness())
+	forgetest.RunTrackerContract(t, newFakeHarness(testLabels))
 }
 
 // readOnlyHarness wraps the Fake behind a tracker whose writes fail the test,
@@ -101,12 +101,18 @@ func (h readOnlyHarness) SeedState(num string, state forge.DispatchState) {
 }
 
 func TestFake_TrackerReadContract_NoWrites(t *testing.T) {
-	forgetest.RunTrackerReadContract(t, readOnlyHarness{fakeHarness: newFakeHarness(), t: t})
+	forgetest.RunTrackerReadContract(t, readOnlyHarness{fakeHarness: newFakeHarness(testLabels), t: t})
 }
 
 // TestFake_TrackerContract_RemoteEngine runs the tracker reads, work and
 // verdict contracts with the Fake's Connector in a child connector-host.
 func TestFake_TrackerContract_RemoteEngine(t *testing.T) {
 	forge.UseRemoteSeam(t, func() *exec.Cmd { return fixturebuild.ConnectorHostCmd(t) })
-	forgetest.RunTrackerContract(t, newFakeHarness())
+	forgetest.RunTrackerContract(t, newFakeHarness(testLabels))
+}
+
+// TestFake_TrackerVerdictContract_ResearchLabels runs the verdict contract on a
+// Fake carrying research's label family, which leaves Complete unmapped.
+func TestFake_TrackerVerdictContract_ResearchLabels(t *testing.T) {
+	forgetest.RunTrackerVerdictContract(t, newFakeHarness(forge.ResearchDispatchLabels()))
 }
