@@ -7335,13 +7335,38 @@ A third-party Connector is offered the same way through `-connector`; see
   is empty or unavailable (older GHES, missing token scope, API error); Jira
   has no such fallback.
 
-  A cross-repo blocker is skipped, never read as a same-repo issue number: a
-  `## Blocked by` bullet `owner/repo#N` yields `N` only when it names the
-  Target repo, and any other is skipped with a stderr warning; an issue or PR
-  URL or Markdown link in a bullet is judged by its URL's repo. The GitHub and
-  Forgejo Connectors report a native dependency into another repo as
-  `owner/repo#N`, which the host skips with the same warning.
-  Cross-repo readiness is tracked in #7751.
+  A cross-repo blocker is a real blocker, never read as a same-repo issue
+  number. The `github` tracker accepts it as a `## Blocked by` bullet
+  `owner/repo#N`, an issue or PR URL, or a Markdown link (judged by its URL's
+  repo), and as a native cross-repo dependency, which the Connector reports as
+  `owner/repo#N`. A URL on the tracker's own host reads like `owner/repo#N`.
+  A URL on any other host, or on a tracker that names no host, holds the
+  dependent and prints `unresolvable blocker https://host/owner/repo#N: on
+  another host (host), not this tracker's; holding`, even when its path is
+  the Target repo's. A ref that names the Target repo itself yields the local
+  number. An inline `depends on other/repo#7` still yields nothing. The
+  blocker is satisfied only when its issue is closed, and held while it is
+  open; a PR ref (`/pull/N`) is read through the issues endpoint, so it
+  resolves by its closed state, with no merge check. This instance does not
+  dispatch the other repo, so the agent-PR lookup and the seed-branch check
+  do not apply. The read uses the tracker's own credential, so a repo it
+  cannot see holds the dependent, with an `unresolvable blocker
+  owner/repo#N: <error>; holding` notice. The read returns only the issue's
+  state: a foreign title, body, or label never reaches a prompt. A
+  Connector-backed tracker judges a URL's host against its API host, so
+  where that differs from the web host (for example `api.github.com`), even
+  an issue URL on the web host holds as unresolvable; use the short
+  `owner/repo#N` or `#N` form there. A dependent in another repo is
+  not dispatched here, so a native dependency in that direction is dropped
+  with a warning.
+
+  Only `github` can read another repo's issues. A tracker that cannot holds
+  the dependent and prints `unresolvable blocker owner/repo#N: this tracker
+  cannot read another repo's issues; holding`. Forgejo native cross-repo
+  dependencies, and any `owner/repo#N` bullet on Forgejo or `local`, take
+  this path. Jira's native cross-project links (`OTHER-123`, within one site)
+  are read like any other Jira issue. `local` has no cross-project concept.
+  See [ADR 0078](adr/0078-a-cross-repo-blocker-resolves-closed-only-through-a-read-only-session.md).
 
   Every operator-facing blocker rendering — `preview`'s blocker annotations,
   a selective dispatch's blocked-skip notices, and the blocked-claim marker
@@ -7520,6 +7545,8 @@ A third-party Connector is offered the same way through `-connector`; see
   falling back to the `## Blocked by` / `depends on #N` body-text convention
   when the native lookup is empty or unavailable — the same precedence and
   `(native)` / `(body)` source tagging as the `github` tracker.
+  A dependency into another repo holds the dependent as unresolvable, because
+  `forgejo` cannot read another repo's issues yet.
 
   Config: `FORGEJO_BASE_URL` is non-secret, set via `issues.forgejo.baseURL`
   (baked) or its env var (runtime) — see the [flake options
@@ -9726,8 +9753,9 @@ of a Dockerfile. The trade-offs:
   The launcher dispatches in dependency waves from the resolved edges, holding
   a dependent until each blocker's agent PR merges or, with no open agent PR,
   the blocker issue closes (see
-  [`Readiness.Ready`](../cmd/launcher/internal/waves/blocker.go)); a cycle
-  aborts the run. Independent issues still run concurrently up to
+  [`Readiness.Ready`](../cmd/launcher/internal/waves/blocker.go)); a blocker in
+  another repo is satisfied only when its issue closes; a cycle aborts the run.
+  Independent issues still run concurrently up to
   `MAX_PARALLEL`. A declared `## Touches` section gets the same wave-and-retry
   treatment when it overlaps an in-progress issue's (`OVERLAP_GATE`, default
   `defer`) — see [Declared touch-set overlap](#declared-touch-set-overlap).
