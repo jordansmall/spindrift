@@ -18,7 +18,6 @@ in
         # which needs the hooks and the helper to share one store directory.
         shellcheck --shell=bash -x \
           ${../../agent/entrypoint.sh} \
-          ${../../agent/format-transcript.sh} \
           ${pkgs.lib.concatMapStringsSep " " (s: "${../../agent}/${s}") bashHooks.scripts} \
           ${pkgs.lib.concatMapStringsSep " " (s: "${../../agent}/${s}") bashHooks.helpers} \
           ${../../ab-orchestrator.sh} \
