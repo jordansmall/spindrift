@@ -1,0 +1,11 @@
+{
+  "derived": null,
+  "enforced": [
+    {
+      "enforcedPaths": [],
+      "enforcedSubtrees": [],
+      "matchHost": "registry.acme.test",
+      "upstream": "https://registry.acme.test"
+    }
+  ]
+}
