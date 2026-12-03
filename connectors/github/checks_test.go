@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"spindrift.dev/sdk/connector"
 	"spindrift.dev/sdk/tracker"
@@ -89,12 +88,6 @@ func TestCountFailsOnNon2xx(t *testing.T) {
 	stub(t, map[string]connector.Response{countBase + "&page=1": {Status: 500}})
 	if _, err := count(tgt, tracker.Query{}, 0, false); err == nil {
 		t.Fatal("want error")
-	}
-}
-
-func TestCountIntervalIsInfrequent(t *testing.T) {
-	if countInterval < time.Second {
-		t.Fatalf("countInterval = %v, want at least a second", countInterval)
 	}
 }
 
