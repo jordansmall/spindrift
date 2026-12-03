@@ -1,6 +1,9 @@
 package local
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,4 +59,53 @@ func (h *localHostPostedCommentHarness) PostedComments(num string) []string {
 
 func TestLocalTracker_HostPostedCommentContract(t *testing.T) {
 	forgetest.RunHostPostedCommentContract(t, newLocalHostPostedCommentHarness(t))
+}
+
+// localIssueFilerHarness runs the issue-filer contract against a real
+// LocalTracker. The failing case points the tracker at an issues directory
+// that cannot be created, as it lies beneath a regular file.
+type localIssueFilerHarness struct {
+	dir, blocker string
+	lt           *LocalTracker
+}
+
+func newLocalIssueFilerHarness(t *testing.T) *localIssueFilerHarness {
+	t.Helper()
+	root := t.TempDir()
+	blocker := filepath.Join(root, "not-a-dir")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "issues")
+	return &localIssueFilerHarness{dir: dir, blocker: blocker, lt: NewLocalTracker(dir, testLabels)}
+}
+
+func (h *localIssueFilerHarness) IssueFilerTracker() forge.IssueTracker { return h.lt }
+
+// SeedIssueFilerTarget repoints h.lt in place: the contract fetches the
+// tracker before it seeds the input.
+func (h *localIssueFilerHarness) SeedIssueFilerTarget(failing bool) (title, body string, labels []string) {
+	if failing {
+		h.lt.dir = filepath.Join(h.blocker, "issues")
+		return "fail title", "fail body", nil
+	}
+	h.lt.dir = h.dir
+	return "queued finding", "filed from review", []string{"agent-review-finding"}
+}
+
+func (h *localIssueFilerHarness) IssuePosted(title, body string, labels []string) bool {
+	issues, err := h.lt.AllIssues()
+	if err != nil {
+		return false
+	}
+	for _, iss := range issues {
+		if iss.Title == title && iss.Body == body && slices.Equal(iss.Labels, labels) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestLocalTracker_IssueFilerContract(t *testing.T) {
+	forgetest.RunIssueFilerContract(t, newLocalIssueFilerHarness(t))
 }
