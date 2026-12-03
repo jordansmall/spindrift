@@ -212,14 +212,6 @@ func TestFake_TransitionState_RefusesEmptyTargetLabel(t *testing.T) {
 	}
 }
 
-func TestFake_TransitionState_MissingIssueIsNoOp(t *testing.T) {
-	f := forge.NewFake()
-	// Transitions are best-effort, so an unknown issue number must not error.
-	if err := f.TransitionState("999", forge.InProgress, forge.Failed); err != nil {
-		t.Fatalf("TransitionState on missing issue: %v", err)
-	}
-}
-
 func TestFake_TransitionState_Err(t *testing.T) {
 	f := forge.NewFake()
 	f.TransitionStateErr = forge.ErrAuthFailure

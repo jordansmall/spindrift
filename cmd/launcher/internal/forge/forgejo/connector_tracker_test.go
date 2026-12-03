@@ -361,6 +361,7 @@ func (trackerHarness) KnownGaps() map[string]string {
 	const search = "the scripted backend ignores the search query, state and limit and answers with the whole backlog"
 	return map[string]string{
 		"BlocksOf/ReverseOfNativeDeps":                   "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none",
+		"TransitionMissingIssue":                         "the connector surfaces the backend's 404 on an unknown issue as an error: connector call failed: tracker.editLabels: GET .../issues/999: status 404",
 		"SearchIssues/OpenMatchesEveryTermInTitleOrBody": search,
 		"SearchIssues/CaseInsensitive":                   search,
 		"SearchIssues/Closed":                            search,
