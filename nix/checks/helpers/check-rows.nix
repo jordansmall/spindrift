@@ -212,6 +212,13 @@
     ];
     docsGuardExempt = "It names docs paths only to filter them out of a perturbed copy and never reads them; its verdict is docs-independent unless a pinned file vanishes, and its own assert names the fix.";
   };
+  docs-edit-isolation-families = {
+    guards = "Every check family docs-edit-isolation pins still matches at least one check, so a stale family prefix fails in PR CI instead of on main.";
+    dependsOn = "CI";
+    attrs = 1;
+    linuxOnly = "The bats-shard-N family it pins exists only off the Linux-only batsHarness.";
+    extraArgs = [ "baselineChecks" ];
+  };
   doctor-report-routing = {
     guards = "Every line the doctor report prints goes through the Reporter, never a raw write call.";
     dependsOn = "Consumer";
