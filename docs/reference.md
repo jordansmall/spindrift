@@ -2391,9 +2391,9 @@ is the fixture Connector in
   (issue #6799), and its Connector is always the claude Driver, so
   `spindrift.connectors.claude.shadow` and `.primary` fail evaluation.
   spindrift's own dogfood is a pinned exception to mimicking a new Consumer: it
-  shadows the Connectors in `nix/dogfood-shadow.nix` (opencode, issue #6874)
-  and runs those in `nix/dogfood-primary.nix` (pi, issue #7001) as primary,
-  each until cut-over.
+  shadows the Connectors in `nix/dogfood-shadow.nix` and runs those in
+  `nix/dogfood-primary.nix` as primary, each until cut-over (see [Shadow
+  mode](#shadow-mode)).
 - **Registering as data.** A Connector declares itself as plain data (ADR
   0073, decision 11; issues #7557 and #7562), the only way to register one. Its
   `lib.connector` entry exposes `data`, a flat attribute set, built over the
@@ -3128,9 +3128,9 @@ base.
 
 A Connector can run beside the native code it will replace before it replaces
 it (ADR 0073 point 13). claude has no native Strategy left to shadow (issue
-#6799), so dogfood's Driver shadow now serves opencode alone until it cuts over
-(pi went primary, issue #7001), and `mkHarness` refuses `claude` in
-`shadowDrivers`. In shadow mode the native
+#6799), so Driver shadow serves a Driver only until it cuts over (dogfood
+shadows none now: pi went primary in issue #7001 and opencode in issue #7000),
+and `mkHarness` refuses `claude` in `shadowDrivers`. In shadow mode the native
 Strategy stays authoritative: the run's exit code, result text and every decision come from
 it, and the Connector's answer is only compared and recorded. The switch is
 the row option `spindrift.connectors.<name>.shadow`, set `true` as a bare
@@ -3147,9 +3147,9 @@ Connectors](#backend-connectors)). The github Connector's row is registered for 
 row, one importing core's module directly, carries no github backend row, fails
 github reads with `ErrNoRoute`, has no such variable, and doctor prints no
 `connector-routes[github]` or `connector-routes-widened[github]` row. spindrift's own dogfood shadows the
-Connectors listed in `nix/dogfood-shadow.nix` (opencode, issue #6874) and runs
-those in `nix/dogfood-primary.nix` (pi, issue #7001) as primary, a pinned
-exception to mimicking a new Consumer; its accepted github
+Connectors listed in `nix/dogfood-shadow.nix` (none today) and runs those in
+`nix/dogfood-primary.nix` (opencode, issue #7000, and pi, issue #7001) as
+primary, a pinned exception to mimicking a new Consumer; its accepted github
 Route table is baselined in `spindrift-connector-routes.json` by `spindrift
 connectors accept`.
 
@@ -3263,12 +3263,14 @@ fetched from CI with `gh run download` have all ended, so for them set
 summary counts dirty, and a satellite fetched without its primary is not
 skipped. A Driver shadow moves on to primary mode (#6999) after 20 consecutive
 clean dogfood runs; once a Driver is primary it emits no `shadow_summary`, so
-the recipe applies only while the Driver is shadowed. opencode goes primary
-after 20 consecutive clean runs, live or replayed, because dogfood rarely runs
-it; the recipe counts [replayed runs](#replaying-archived-pass-logs) with live
-ones. pi's shadow bar was the same 20, lowered to 5 consecutive clean live runs
-on 2026-12-02 and met (issue #7001); pi is primary now, and its bar is in
-[Driver primary mode](#driver-primary-mode).
+the recipe applies only while the Driver is shadowed. opencode's shadow bar was
+20 consecutive clean runs, live or replayed, because dogfood rarely runs it;
+the recipe counts [replayed runs](#replaying-archived-pass-logs) with live
+ones. The bar was lowered to 5 on 2026-12-02, and 11 consecutive replayed runs
+met it (issue #7000), so opencode is primary now. pi's shadow bar was the same
+20, lowered to 5 consecutive clean live runs on the same day and met (issue
+#7001); pi is primary now too. Their delete bars are in [Driver primary
+mode](#driver-primary-mode).
 claude's bar stayed live-only: it cut over this way
 (issue #6799), on 41 consecutive clean dogfood runs in primary mode (16 work
 Boxes and 25 research dispatches) before its native Strategy was deleted. The
@@ -3338,9 +3340,8 @@ count.
 The recipe also reads each log's `.shadow-replay.jsonl` sidecar. A run is one
 log, so it counts once however many summaries it has; its live and replayed
 summaries are each checked against the clean rule, and a divergence in either
-breaks the count. Set `driver` to the shadowed Driver (`opencode` on dogfood;
-`pi` for a Consumer that shadows pi). A shadowed pi run is clean only when its
-decode and its filter shadow both are:
+breaks the count. Set `driver` to the shadowed Driver (`opencode` or `pi`). A
+shadowed pi run is clean only when its decode and its filter shadow both are:
 a filter divergence counts in `diverged`, a summary with `filter_diverged` is
 dirty too, and a live summary's `filter_error` breaks the count on its own. A
 replayed summary always carries a `filter_error` (replay has no raw stdout), so
@@ -3438,6 +3439,18 @@ nothing: the host turns a line the guest fails on, or answers with something
 the host rejects, into one `unparsed` event, which a live run does not report
 apart from a CLI line that is not JSON. So the bar does not count decode; the
 corpus goldens judge it, with the shadow streak that preceded the switch.
+
+dogfood runs opencode primary too (issue #7000), with no stream filter, since
+opencode's native Strategy has none. Its delete bar (issue #6877) is 5
+consecutive live primary-mode runs with zero Connector load or decode errors.
+A replayed run cannot count toward it, though replay is what met the shadow
+gate: `spindrift shadow-replay` decodes a finished Pass log, so replay never
+puts the Connector on the live path, and a load failure shows only there. A
+load failure fails the run, and its error (`DRIVER "opencode": ...`) is in the
+archived log. A live run cannot report a decode failure, as for pi: the host
+turns it into one `unparsed` event, so the live bar judges load and the corpus
+goldens judge decode. Dropping `opencode` from `nix/dogfood-primary.nix`
+restores the native Strategy on dogfood.
 
 ##### Backend Connectors
 
