@@ -89,6 +89,16 @@ func RunStreamFilter(t *testing.T, s driverkit.Strategy, corpusDir string) {
 	replayCorpus(t, s, corpusDir, streamFilterOnly)
 }
 
+// RunPassLog replays only the Pass-log goldens over every case under
+// corpusDir, with the credential guard: what a reader of a finished log
+// consumes, without the chunked heartbeat, stream-filter or batch-decode
+// replays that dominate the cost on the wasm interpreter. A corpusDir with no
+// case fails.
+func RunPassLog(t *testing.T, s driverkit.Strategy, corpusDir string) {
+	t.Helper()
+	replayCorpus(t, s, corpusDir, passLogOnly)
+}
+
 // replay is what a case check needs beyond its directory. filtered is whether
 // the Strategy declares a stream filter; update rewrites goldens.
 type replay struct {
@@ -104,6 +114,7 @@ type scope int
 const (
 	allChecks scope = iota
 	streamFilterOnly
+	passLogOnly
 )
 
 func replayCorpus(t *testing.T, s driverkit.Strategy, corpusDir string, sc scope) {
@@ -120,7 +131,7 @@ func replayCorpus(t *testing.T, s driverkit.Strategy, corpusDir string, sc scope
 				checkStream(t, r, filepath.Join(corpusDir, c))
 				return
 			}
-			runCase(t, r, filepath.Join(corpusDir, c))
+			runCase(t, r, filepath.Join(corpusDir, c), sc)
 		})
 	}
 	t.Run("credentials", func(t *testing.T) {
@@ -199,7 +210,7 @@ func marshal(t *testing.T, v any) []byte {
 
 // runCase drives d over the case in dir through the Driver interface alone and
 // compares each observable output against the golden beside the log.
-func runCase(t *testing.T, r replay, dir string) {
+func runCase(t *testing.T, r replay, dir string, sc scope) {
 	t.Helper()
 	d, update := r.d, r.update
 	logPath := filepath.Join(dir, "pass.jsonl")
@@ -276,6 +287,9 @@ func runCase(t *testing.T, r replay, dir string) {
 		exits[strconv.Itoa(code)] = got
 	}
 	check("resolve-exit.golden.json", marshal(t, exits))
+	if sc == passLogOnly {
+		return
+	}
 
 	raw, lines, models := heartbeat(t, d, log, opts.TopLevelRole, func() int { return len(log) })
 	if !bytes.Equal(raw, log) {
