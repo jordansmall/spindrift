@@ -264,6 +264,24 @@ func TestRoutesNamesTheRepoWithoutMutatingTheTable(t *testing.T) {
 	}
 }
 
+func TestReadRoutesKeepsOnlyGETRoutesOfTheNamedRepo(t *testing.T) {
+	table := []connectorhost.Route{
+		{Method: "GET", Host: "api.example", Path: "/repos/{repo}/issues"},
+		{Method: "POST", Host: "api.example", Path: "/repos/{repo}/issues"},
+		{Method: "DELETE", Host: "api.example", Path: "/repos/{repo}/git/refs"},
+	}
+	got, err := ReadRoutes(table, "acme/lib")
+	want := []connectorhost.Route{{Method: "GET", Host: "api.example", Path: "/repos/acme/lib/issues"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("ReadRoutes = %v, %v; want %v", got, err, want)
+	}
+	for _, bad := range []string{"", "acme", "../lib", "acme/..", "acme//lib", "acme/lib/../../x", "ac me/lib", "acme/lib?x"} {
+		if _, err := ReadRoutes(table, bad); err == nil {
+			t.Errorf("ReadRoutes accepted repo %q", bad)
+		}
+	}
+}
+
 // descendingIssuesReply is a guest answer of n open issues, newest first, that
 // ignores the asked limit.
 func descendingIssuesReply(n int) string {
@@ -746,5 +764,15 @@ func TestTrackerNamesItsTargetRepoThroughTheLayers(t *testing.T) {
 	rn, ok := forge.As[forge.TargetRepoNamer](tr)
 	if !ok || rn.TargetRepo() != testTarget.Repo {
 		t.Errorf("TargetRepoNamer = %v, %v; want the Target repo %q", rn, ok, testTarget.Repo)
+	}
+}
+
+func TestTrackerNamesItsAPIHostThroughTheLayers(t *testing.T) {
+	call, _ := stubGuest(t, nil)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
+
+	hn, ok := forge.As[forge.TrackerHostNamer](tr)
+	if !ok || hn.TrackerHost() != "api.example" {
+		t.Errorf("TrackerHostNamer = %v, %v; want the API host api.example", hn, ok)
 	}
 }

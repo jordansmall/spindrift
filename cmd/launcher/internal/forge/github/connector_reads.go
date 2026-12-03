@@ -77,14 +77,19 @@ func (e *execClient) sessionSpec(row backendrows.Row) (backendrows.Row, connecto
 	if err != nil {
 		return row, connectorruntime.SessionSpec{}, err
 	}
-	return row, connectorruntime.SessionSpec{
+	return row, targetSession(target), nil
+}
+
+// targetSession is the session spec over target.
+func targetSession(target connectortracker.Target) connectorruntime.SessionSpec {
+	return connectorruntime.SessionSpec{
 		Target:  target,
 		Record:  backend.GitHub.Name,
 		Options: connectorOptions,
 		// connectorOp notes each failed operation by its own verb, and some guest
 		// failures are benign to it (an already-deleted branch).
 		NotesOperations: true,
-	}, nil
+	}
 }
 
 // requireRemoteOnGHHost returns the host of the row's gitRemote, failing closed
@@ -103,13 +108,22 @@ func requireRemoteOnGHHost(row backendrows.Row) (string, error) {
 	return u.Host, nil
 }
 
+// apiTarget is the Target on repo over the API host of row's first Route.
+func apiTarget(row backendrows.Row, repo string) (connectortracker.Target, error) {
+	if len(row.Routes) == 0 {
+		return connectortracker.Target{}, fmt.Errorf("the %s backend row has no Route, so its API host is unknown", row.Name)
+	}
+	return connectortracker.Target{API: "https://" + row.Routes[0].Host, Repo: repo}, nil
+}
+
 // routeTarget is row narrowed to repo's routes, and the Target on its first.
 func routeTarget(row backendrows.Row, repo string) (backendrows.Row, connectortracker.Target, error) {
-	if len(row.Routes) == 0 {
-		return row, connectortracker.Target{}, fmt.Errorf("the %s backend row has no Route, so its API host is unknown", row.Name)
+	target, err := apiTarget(row, repo)
+	if err != nil {
+		return row, target, err
 	}
 	row.Routes = connectortracker.Routes(row.Routes, repo)
-	return row, connectortracker.Target{API: "https://" + row.Routes[0].Host, Repo: repo}, nil
+	return row, target, nil
 }
 
 // memo returns *slot, building it under mu until built reports it set. A failed
@@ -498,3 +512,55 @@ func (e *execClient) comments(row backendrows.Row, num string) ([]forge.Comment,
 
 // issueURL is the Lifecycle.IssueURL template for a GitHub web host.
 func issueURL(host string) string { return "https://" + host + "/{repo}/issues/{n}" }
+
+// foreignTracker is the tracker over a read-only session on repo, another
+// repository on the same host, built once per repo. The row keeps only its GET
+// routes bound to repo, so the session cannot write to a repository the
+// operator never named; its Target is repo, so the runtime opens it apart from
+// the Target repo's session.
+func (e *execClient) foreignTracker(row backendrows.Row, repo string) (forge.IssueTracker, error) {
+	if e.connectors == nil {
+		return nil, connectorruntime.ErrNoRuntime
+	}
+	target, err := apiTarget(row, repo)
+	if err != nil {
+		return nil, err
+	}
+	var tr forge.IssueTracker
+	return memo(&e.mu, &tr, func() bool { tr = e.foreign[repo]; return tr != nil }, func() (forge.IssueTracker, error) {
+		routes, err := connectortracker.ReadRoutes(row.Routes, repo)
+		if err != nil {
+			return nil, err
+		}
+		if len(routes) == 0 {
+			return nil, fmt.Errorf("the %s backend row has no read Route, so another repository cannot be read", row.Name)
+		}
+		row.Routes = routes
+		// Issue(num) is all this session serves, so it needs no labels or route.
+		t, err := e.connectors.Tracker(row, connectorruntime.TrackerSpec{
+			SessionSpec: targetSession(target),
+			Lifecycle:   connectortracker.Lifecycle{IssueURL: issueURL(Host())},
+		})
+		if err != nil {
+			return nil, err
+		}
+		if e.foreign == nil {
+			e.foreign = map[string]forge.IssueTracker{}
+		}
+		e.foreign[repo] = t
+		return t, nil
+	})
+}
+
+func (e *execClient) foreignIssue(row backendrows.Row, repo, num string) (forge.Issue, error) {
+	tr, err := e.foreignTracker(row, repo)
+	if err != nil {
+		return forge.Issue{}, err
+	}
+	iss, err := tr.Issue(num)
+	if err != nil {
+		return forge.Issue{}, err
+	}
+	// Only the state decides a blocker; the foreign text stays out of core.
+	return forge.Issue{Number: iss.Number, State: iss.State, ClosedAt: iss.ClosedAt, ClosedNotPlanned: iss.ClosedNotPlanned}, nil
+}

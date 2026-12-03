@@ -1,6 +1,9 @@
 package github
 
 import (
+	"fmt"
+	"strings"
+
 	"spindrift.dev/launcher/internal/forge"
 )
 
@@ -100,12 +103,31 @@ func (e *execClient) CompleteVerdict(num string, verdict forge.Verdict) error {
 }
 
 var (
-	_ forge.NativeDepsReader = (*execClient)(nil)
-	_ forge.TargetRepoNamer  = (*execClient)(nil)
+	_ forge.NativeDepsReader   = (*execClient)(nil)
+	_ forge.TargetRepoNamer    = (*execClient)(nil)
+	_ forge.TrackerHostNamer   = (*execClient)(nil)
+	_ forge.ForeignIssueReader = (*execClient)(nil)
 )
+
+// ForeignIssue implements forge.ForeignIssueReader: the state of issue num in
+// repo, another repository on this host, read with the tracker credential.
+func (e *execClient) ForeignIssue(repo, num string) (forge.Issue, error) {
+	row, err := routeRow(e.connectors)
+	if err != nil {
+		return forge.Issue{}, err
+	}
+	if strings.Count(repo, "/") != 1 {
+		return forge.Issue{}, fmt.Errorf("%q is not an owner/repo on this tracker", repo)
+	}
+	iss, err := e.foreignIssue(row, repo, num)
+	return iss, noteRouted("read a cross-repo blocker", err)
+}
 
 // TargetRepo implements forge.TargetRepoNamer.
 func (e *execClient) TargetRepo() string { return e.repo }
+
+// TrackerHost implements forge.TrackerHostNamer.
+func (e *execClient) TrackerHost() string { return Host() }
 
 // NativeDepsOf reads issue num's blocked_by relationships from GitHub's
 // native issue-dependencies API.
