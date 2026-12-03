@@ -463,6 +463,7 @@ let
         conclusion = t.string;
         summary = t.optional t.string;
         jobId = t.optional t.string;
+        neverStarted = t.optional t.boolean;
       };
       # A PR head commit's status-check rollup; state is "" when it has no
       # checks.

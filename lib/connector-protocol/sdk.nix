@@ -295,6 +295,14 @@ in
             (a StatusContext, or a CheckRun that is not a workflow job).
           '';
         })
+        (field "neverStarted" {
+          omitempty = true;
+          doc = ''
+            NeverStarted is true when the check was cancelled before any runner ran
+            a step, so re-running CI (not a code fix) is the remedy; absent means the
+            check started.
+          '';
+        })
       ];
     }
     {

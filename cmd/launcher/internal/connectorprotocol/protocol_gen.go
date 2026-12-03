@@ -567,7 +567,7 @@ var Methods = map[string]Method{
 // describes, sorted: a shared type under its name, a method's params under
 // "<method>.params". Core's own wire structs are held to it by agreement tests.
 var WireFields = map[string][]string{
-	"check":                          []string{"conclusion", "jobId", "kind", "name", "summary"},
+	"check":                          []string{"conclusion", "jobId", "kind", "name", "neverStarted", "summary"},
 	"comment":                        []string{"association", "author", "body", "createdAt", "minimized", "minimizedReason", "researchMarker"},
 	"commentRequest":                 []string{"body", "research"},
 	"createField":                    []string{"fieldId", "hasDefaultValue", "name", "required"},

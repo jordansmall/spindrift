@@ -14,7 +14,7 @@ import (
 
 // rollupQuery reads checks through the GraphQL rollup: REST check-runs
 // answer 403 under a fine-grained PAT, the rollup does not.
-const rollupQuery = `query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){url commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:50){nodes{__typename ... on CheckRun{name conclusion status summary detailsUrl} ... on StatusContext{context state description}}}}}}}}}}`
+const rollupQuery = `query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){url commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:50){nodes{__typename ... on CheckRun{name conclusion status summary detailsUrl steps(first:1){totalCount}} ... on StatusContext{context state description}}}}}}}}}}`
 
 type rawPR struct {
 	Number   int     `json:"number"`
@@ -146,12 +146,17 @@ type rawContext struct {
 	Context     string  `json:"context"`
 	State       string  `json:"state"`
 	Description *string `json:"description"`
+	// Steps is only selected on a CheckRun; nil when the response omits it.
+	Steps *struct {
+		TotalCount int `json:"totalCount"`
+	} `json:"steps"`
 }
 
 func (c rawContext) check(repo string) forge.Check {
 	switch c.Typename {
 	case "CheckRun":
-		return forge.Check{Kind: c.Typename, Name: c.Name, Conclusion: c.Conclusion, Summary: deref(c.Summary), JobID: jobID(repo, deref(c.DetailsURL))}
+		id := jobID(repo, deref(c.DetailsURL))
+		return forge.Check{Kind: c.Typename, Name: c.Name, Conclusion: c.Conclusion, Summary: deref(c.Summary), JobID: id, NeverStarted: c.neverStarted(id)}
 	case "StatusContext":
 		return forge.Check{Kind: c.Typename, Name: c.Context, Conclusion: c.State, Summary: deref(c.Description)}
 	}
@@ -364,4 +369,12 @@ func jobLog(t forge.Target, id string) (string, error) {
 		return "", err
 	}
 	return string(resp.Body), nil
+}
+
+// neverStarted reports a CheckRun cancelled before any runner ran a step (for
+// example, queued then superseded). A missing step count is treated as started.
+// A check with no Actions job id is never flagged: a third-party app's check
+// always has zero steps, and rerunFailedCI cannot re-run it.
+func (c rawContext) neverStarted(id string) bool {
+	return c.Conclusion == "CANCELLED" && c.Steps != nil && c.Steps.TotalCount == 0 && id != ""
 }

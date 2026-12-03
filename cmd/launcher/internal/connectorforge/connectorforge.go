@@ -70,6 +70,8 @@ type (
 		Conclusion string `json:"conclusion"`
 		Summary    string `json:"summary"`
 		JobID      string `json:"jobId,omitempty"`
+		// NeverStarted is the Connector's "cancelled before any step ran" flag.
+		NeverStarted bool `json:"neverStarted,omitempty"`
 	}
 	wireGrant struct {
 		Introspectable bool     `json:"introspectable"`

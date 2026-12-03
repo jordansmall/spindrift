@@ -481,3 +481,28 @@ func TestRerunFailedCICountsAPartialSuccess(t *testing.T) {
 		t.Fatalf("POSTs = %v, want both runs attempted", got)
 	}
 }
+
+func TestChecksFlagsCancelledCheckRunWithNoSteps(t *testing.T) {
+	stub(t, map[string]connector.Response{
+		graphqlURL: ok(`{"data":{"repository":{"pullRequest":{"commits":{"nodes":[{"commit":{"statusCheckRollup":{
+			"state":"FAILURE","contexts":{"nodes":[
+				{"__typename":"CheckRun","name":"queued","conclusion":"CANCELLED","steps":{"totalCount":0},"detailsUrl":"https://github.com/o/r/actions/runs/1/job/10"},
+				{"__typename":"CheckRun","name":"thirdparty","conclusion":"CANCELLED","steps":{"totalCount":0},"detailsUrl":"https://ci.example.com/builds/3"},
+				{"__typename":"CheckRun","name":"midrun","conclusion":"CANCELLED","steps":{"totalCount":3}},
+				{"__typename":"CheckRun","name":"failed","conclusion":"FAILURE","steps":{"totalCount":0}},
+				{"__typename":"CheckRun","name":"nosteps","conclusion":"CANCELLED"},
+				{"__typename":"StatusContext","context":"ci","state":"ERROR","description":null}]}}}}]}}}}}`),
+	})
+	ro, err := checks(ftgt, "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, c := range ro.Checks {
+		got[c.Name] = c.NeverStarted
+	}
+	want := map[string]bool{"queued": true, "midrun": false, "failed": false, "nosteps": false, "thirdparty": false, "ci": false}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("neverStarted = %v, want %v", got, want)
+	}
+}
