@@ -354,18 +354,22 @@ func listLabeled(tr forge.IssueTracker, labels ...string) ([]forge.Issue, error)
 	return l.ListIssuesWithLabels(forge.IssueOpen, labels)
 }
 
-// KnownGaps names the contract cases the scripted backend cannot host: it
-// answers a search with the whole backlog whatever the query, state or limit,
-// and holds only forward dependency edges, so the reverse read finds none.
+// KnownGaps names the contract cases the Connector run cannot pass. The
+// scripted backend answers a search with the whole backlog whatever the query
+// or limit, and holds only forward dependency edges, so the reverse read finds
+// none; TransitionMissingIssue is a gap in the Connector itself. A state
+// other than open or closed is a gap in the adapter: connectortracker's
+// searchLayer sends IssueState.Wire(), which maps MERGED to open, so the
+// Connector's state guard never sees it.
 func (trackerHarness) KnownGaps() map[string]string {
 	const search = "the scripted backend ignores the search query, state and limit and answers with the whole backlog"
 	return map[string]string{
 		"BlocksOf/ReverseOfNativeDeps":                   "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none",
-		"TransitionMissingIssue":                         "the connector surfaces the backend's 404 on an unknown issue as an error: connector call failed: tracker.editLabels: GET .../issues/999: status 404",
+		"TransitionMissingIssue":                         "the Connector surfaces the backend's 404 on a label edit to an unknown issue as an error instead of a no-op (tracker.editLabels)",
 		"SearchIssues/OpenMatchesEveryTermInTitleOrBody": search,
 		"SearchIssues/CaseInsensitive":                   search,
 		"SearchIssues/Closed":                            search,
 		"SearchIssues/Limit":                             search,
-		"SearchIssues/RejectsOtherStates":                search,
+		"SearchIssues/RejectsOtherStates":                "connectortracker's searchLayer sends IssueState.Wire(), which maps MERGED to open, so the Connector's state guard never sees it and the search runs",
 	}
 }
