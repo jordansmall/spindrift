@@ -123,6 +123,7 @@ func RunTrackerContract(t *testing.T, h Harness) {
 func RunTrackerWorkContract(t *testing.T, h Harness) {
 	t.Run("DispatchLifecycle", func(t *testing.T) { testDispatchLifecycle(t, h) })
 	t.Run("ClaimAlreadyInProgress", func(t *testing.T) { testClaimAlreadyInProgress(t, h) })
+	t.Run("ClaimStripsStaleTerminal", func(t *testing.T) { testClaimStripsStaleTerminal(t, h) })
 	RunTrackerReadContract(t, h)
 }
 
@@ -197,9 +198,37 @@ func testClaimAlreadyInProgress(t *testing.T, h Harness) {
 	requireNotIn(t, tr, forge.Dispatchable, id(h, "111"))
 }
 
+// testClaimStripsStaleTerminal checks that a claim sheds a terminal state left
+// by a prior run (Complete, Failed, Ambiguous) rather than only the from-state:
+// a re-queued issue that still carries its old terminal reads as InProgress
+// alone after the claim. If an adapter diverges here, a launcher-level test can
+// pass while the real backend misbehaves (#1985, #7896).
+func testClaimStripsStaleTerminal(t *testing.T, h Harness) {
+	tr := h.Tracker()
+	for i, stale := range []forge.DispatchState{forge.Complete, forge.Failed, forge.Ambiguous} {
+		num := id(h, []string{"121", "122", "123"}[i])
+		h.SeedIssue(forge.Issue{Number: num, Title: "stale terminal"})
+		for _, step := range []struct{ from, to forge.DispatchState }{
+			{forge.Untriaged, forge.Dispatchable},
+			{forge.Dispatchable, forge.InProgress},
+			{forge.InProgress, stale},
+			{forge.Untriaged, forge.Dispatchable},
+			{forge.Dispatchable, forge.InProgress},
+		} {
+			if err := tr.TransitionState(num, step.from, step.to); err != nil {
+				t.Fatalf("%s (stale %v): TransitionState(%v, %v): %v", num, stale, step.from, step.to, err)
+			}
+		}
+		requireIn(t, tr, forge.InProgress, num)
+		requireNotIn(t, tr, stale, num)
+		requireNotIn(t, tr, forge.Dispatchable, num)
+	}
+}
+
 // testDoubleDispatchGuard checks that CompleteVerdict requires InProgress: it
 // succeeds once, then errors on a second call without changing the terminal
-// label already landed (#701).
+// label already landed (#701), and errors on an issue never claimed, leaving
+// its labels untouched (#7896).
 func testDoubleDispatchGuard(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	h.SeedIssue(forge.Issue{Number: id(h, "201"), Title: "double dispatch"})
@@ -214,8 +243,42 @@ func testDoubleDispatchGuard(t *testing.T, h Harness) {
 		t.Fatalf("first CompleteVerdict: %v", err)
 	}
 
+	landed := issueLabels(t, tr, id(h, "201"))
+
 	if err := tr.CompleteVerdict(id(h, "201"), forge.Reject); err == nil {
 		t.Fatal("second CompleteVerdict on an issue that already left InProgress: want error, got nil")
+	}
+	requireLabelsUnchanged(t, tr, id(h, "201"), landed)
+
+	// Never claimed: dispatchable but not InProgress.
+	h.SeedIssue(forge.Issue{Number: id(h, "202"), Title: "never claimed"})
+	if err := tr.TransitionState(id(h, "202"), forge.Untriaged, forge.Dispatchable); err != nil {
+		t.Fatalf("TransitionState(Untriaged, Dispatchable): %v", err)
+	}
+	queued := issueLabels(t, tr, id(h, "202"))
+	if err := tr.CompleteVerdict(id(h, "202"), forge.Recommend); err == nil {
+		t.Fatal("CompleteVerdict on an issue never claimed: want error, got nil")
+	}
+	requireLabelsUnchanged(t, tr, id(h, "202"), queued)
+}
+
+// issueLabels returns num's labels, sorted so two reads compare regardless of
+// the order a backend returns them in.
+func issueLabels(t *testing.T, tr forge.IssueTracker, num string) []string {
+	t.Helper()
+	iss, err := tr.Issue(num)
+	if err != nil {
+		t.Fatalf("%s: Issue: %v", num, err)
+	}
+	labels := slices.Clone(iss.Labels)
+	slices.Sort(labels)
+	return labels
+}
+
+func requireLabelsUnchanged(t *testing.T, tr forge.IssueTracker, num string, want []string) {
+	t.Helper()
+	if got := issueLabels(t, tr, num); !slices.Equal(got, want) {
+		t.Fatalf("%s: labels = %v after a refused CompleteVerdict, want unchanged %v", num, got, want)
 	}
 }
 

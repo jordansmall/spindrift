@@ -16,6 +16,7 @@ var testLabels = forge.DispatchLabels{
 	InProgress:   "agent-in-progress",
 	Complete:     "agent-complete",
 	Failed:       "agent-failed",
+	Ambiguous:    "agent-ambiguous-spec",
 }
 
 func TestDispatchLabels_Label(t *testing.T) {
@@ -231,52 +232,6 @@ func TestFake_TransitionState_RefusesEmptyTargetLabel(t *testing.T) {
 	}
 }
 
-// A claim strips stale terminal labels left by a prior run, not just the
-// from-state label, mirroring connectortracker. If the Fake diverges here, a
-// launcher-level test can pass while the real backend misbehaves (#1985).
-func TestFake_TransitionState_ClaimStripsStaleTerminalLabels(t *testing.T) {
-	f := forge.NewFake(testLabels)
-	f.SetIssue(forge.Issue{Number: "42", Labels: []string{"ready-for-agent", "agent-failed"}})
-
-	if err := f.TransitionState("42", forge.Dispatchable, forge.InProgress); err != nil {
-		t.Fatalf("TransitionState: %v", err)
-	}
-
-	iss, err := f.Issue("42")
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
-	if !containsLabel(iss.Labels, "agent-in-progress") {
-		t.Error("want agent-in-progress label, not present")
-	}
-	if containsLabel(iss.Labels, "ready-for-agent") {
-		t.Error("want ready-for-agent removed, still present")
-	}
-	if containsLabel(iss.Labels, "agent-failed") {
-		t.Error("want stale agent-failed removed on claim, still present")
-	}
-}
-
-// testLabels omits Ambiguous, so this uses a local fixture.
-func TestFake_TransitionState_ClaimStripsStaleAmbiguousLabel(t *testing.T) {
-	labels := testLabels
-	labels.Ambiguous = "agent-ambiguous-spec"
-	f := forge.NewFake(labels)
-	f.SetIssue(forge.Issue{Number: "7", Labels: []string{"agent-ambiguous-spec", "ready-for-agent"}})
-
-	if err := f.TransitionState("7", forge.Dispatchable, forge.InProgress); err != nil {
-		t.Fatalf("TransitionState: %v", err)
-	}
-
-	iss, err := f.Issue("7")
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
-	if want := []string{"agent-in-progress"}; !slices.Equal(iss.Labels, want) {
-		t.Errorf("labels = %v, want %v", iss.Labels, want)
-	}
-}
-
 func TestFake_TransitionState_MissingIssueIsNoOp(t *testing.T) {
 	f := forge.NewFake()
 	// Transitions are best-effort, so an unknown issue number must not error.
@@ -315,21 +270,13 @@ func TestFake_CompleteVerdict_RecordsCall(t *testing.T) {
 	}
 }
 
-func TestFake_CompleteVerdict_MissingInProgressErrors(t *testing.T) {
+func TestFake_CompleteVerdict_RecordsCallOnError(t *testing.T) {
 	f := forge.NewFake(researchLabels)
 	f.VerdictLabels = researchVerdictLabels
 	f.SetIssue(forge.Issue{Number: "42", Labels: []string{"unrelated-label"}})
 
 	if err := f.CompleteVerdict("42", forge.Recommend); err == nil {
 		t.Fatal("want error when issue lacks InProgress label, got nil")
-	}
-
-	iss, err := f.Issue("42")
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
-	if want := []string{"unrelated-label"}; !slices.Equal(iss.Labels, want) {
-		t.Errorf("want labels untouched at %v, got %v (verdict label must not be appended on error)", want, iss.Labels)
 	}
 	if len(f.CompleteVerdictCalls) != 1 {
 		t.Fatalf("want 1 CompleteVerdictCall recorded even on error, got %d", len(f.CompleteVerdictCalls))

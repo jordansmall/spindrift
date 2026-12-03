@@ -120,10 +120,10 @@ func TestPlainRow_TrackerContract(t *testing.T) {
 
 	forgetest.RunTrackerContract(t, routedTrackerHarness{e})
 
-	// Two failures are recorded: the injected native-deps read, and the verdict
-	// the contract settles on an issue that is no longer in progress. The lost
+	// Three failures are recorded: the injected native-deps read, and the verdicts
+	// the contract settles on two issues that are not in progress. The lost
 	// claim race it also drives is core policy and stays out of the log.
-	e.assertSplit(t, 2,
+	e.assertSplit(t, 3,
 		[]string{"GET /repos/" + connectorRepo + "/issues", "GET /repos/" + connectorRepo + "/issues/302/dependencies/blocked_by", "POST /graphql", "POST /repos/" + connectorRepo + "/issues"})
 }
 
