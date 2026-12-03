@@ -248,9 +248,12 @@ jobs:
       # reuse (a docs edit must not rebuild check derivations), not PR
       # correctness, and re-evaluates the whole checkset twice. A regression
       # still turns main red within one merge. One leg suffices: the check
-      # compares derivation paths on one system, arch-agnostic.
+      # compares derivation paths on one system, arch-agnostic. It runs on
+      # aarch64-linux because x86_64-linux already carries the agent-image
+      # root above, so the extra evaluation stays off the leg main waits on
+      # (timings in issue #7866).
       - name: Docs-edit isolation (main pushes only)
-        if: github.ref == 'refs/heads/main' && matrix.nix-system == 'x86_64-linux'
+        if: github.ref == 'refs/heads/main' && matrix.nix-system == 'aarch64-linux'
         run: nix build .#legacyPackages.${{ matrix.nix-system }}.docs-edit-isolation --no-link --print-build-logs
 
   # The image set of checks plus the natively realized OCI image, split off
