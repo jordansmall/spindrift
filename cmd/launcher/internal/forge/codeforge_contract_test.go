@@ -54,7 +54,20 @@ func (h *fakeCodeForgeHarness) Unreachable() forge.CodeForge {
 func (h *fakeCodeForgeHarness) BranchPrefix() string { return "agent/issue-" }
 
 func (h *fakeCodeForgeHarness) SeedLandable(num string) string {
-	return forge.AgentBranchName(h.BranchPrefix(), num)
+	name := forge.AgentBranchName(h.BranchPrefix(), num)
+	h.f.SetBranchExists(name, true)
+	return name
+}
+
+// BranchForge returns the Fake itself: trackingCodeForge's interface embedding
+// hides the Fake's DeleteBranch from a type assertion.
+func (h *fakeCodeForgeHarness) BranchForge() forge.CodeForge { return h.f }
+
+func (h *fakeCodeForgeHarness) KnownFailure(name string) string {
+	if name == forgetest.DeleteMissingBranchCase {
+		return "the Fake's DeleteBranch of a branch it does not know succeeds (CodeForgeFake.DeleteBranch doc); assert DeletedBranches instead"
+	}
+	return ""
 }
 
 func (h *fakeCodeForgeHarness) AdvanceBase() {}
@@ -104,6 +117,10 @@ func (h *fakePushOnlyCodeForgeHarness) IsPushOnly() {}
 
 func TestFake_CodeForgeContract(t *testing.T) {
 	forgetest.RunCodeForgeContract(t, newFakeCodeForgeHarness())
+}
+
+func TestFake_BranchContract(t *testing.T) {
+	forgetest.RunBranchContract(t, newFakeCodeForgeHarness())
 }
 
 func TestFake_CodeForgeContract_PushOnly(t *testing.T) {

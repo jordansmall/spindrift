@@ -43,6 +43,10 @@ func (h *localCodeForgeHarness) Unreachable() forge.CodeForge {
 	return NewLocalCodeForge(filepath.Join(h.t.TempDir(), "does-not-exist.git"), IntegrationBranch(h.parent), h.parent, "Test Bot", "bot@example.com")
 }
 
+func (h *localCodeForgeHarness) BranchForge() forge.CodeForge { return h.cf }
+
+func (h *localCodeForgeHarness) LacksBranchDeleter() {}
+
 func (h *localCodeForgeHarness) BranchPrefix() string { return "agent/issue-" }
 
 func (h *localCodeForgeHarness) IsPushOnly() {}
@@ -96,4 +100,8 @@ func (h *localCodeForgeHarness) MarkLanded(num string) string {
 
 func TestLocalCodeForge_CodeForgeContract(t *testing.T) {
 	forgetest.RunCodeForgeContract(t, newLocalCodeForgeHarness(t))
+}
+
+func TestLocalCodeForge_BranchContract(t *testing.T) {
+	forgetest.RunBranchContract(t, newLocalCodeForgeHarness(t))
 }

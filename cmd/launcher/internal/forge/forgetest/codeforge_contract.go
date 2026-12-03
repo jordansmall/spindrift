@@ -56,8 +56,9 @@ type KnownFailure interface {
 }
 
 // checkKnownFailure settles whether the named case passed against h's
-// KnownFailure for it, and reports whether the case should go on to fail.
-func checkKnownFailure(t *testing.T, h CodeForgeHarness, name string, passed bool) bool {
+// KnownFailure for it, and reports whether the case should go on to fail. h is
+// any harness, so BranchHarness shares it with CodeForgeHarness.
+func checkKnownFailure(t *testing.T, h any, name string, passed bool) bool {
 	t.Helper()
 	why := ""
 	if kf, ok := h.(KnownFailure); ok {
