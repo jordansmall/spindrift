@@ -18,32 +18,6 @@
 # list on purpose, never a reject of every unknown token: legitimate
 # pass-through ${...} text must keep rendering.
 {
-  # The six removedIn = "0.23.0" rows predate this table: 0.23.0 is the latest
-  # release they could have shipped in, so their expiry is an upper bound.
-  CAVEMAN_STEP_WORKER = {
-    issue = 4562;
-    removedIn = "0.23.0";
-  };
-  REVIEW_LOOP_INLINE_STEP = {
-    issue = 4291;
-    removedIn = "0.23.0";
-  };
-  CODE_COMMENTS_STEP = {
-    issue = 3505;
-    removedIn = "0.23.0";
-  };
-  COMMIT_STEP = {
-    issue = 3222;
-    removedIn = "0.23.0";
-  };
-  CODE_REVIEW_STEP = {
-    issue = 3222;
-    removedIn = "0.23.0";
-  };
-  TDD_STEP = {
-    issue = 3219;
-    removedIn = "0.23.0";
-  };
   ISSUE_READ_GITHUB_STEP = {
     issue = 5646;
     severity = "deprecated";
