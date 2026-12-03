@@ -402,6 +402,11 @@
     dependsOn = "Box";
     attrs = 1;
   };
+  opencode-self-hosted-provider = {
+    guards = "A Target repo's opencode config cannot replace an operator Provider, and a self-hosted OpenAI-compatible Provider runs on opencode's bundled SDK with no registry reachable.";
+    dependsOn = "Box";
+    attrs = 2;
+  };
   opencode-session-schema = {
     guards = "The opencode session fixture matches the columns the baked opencode actually creates.";
     dependsOn = "Box";
