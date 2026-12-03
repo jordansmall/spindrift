@@ -595,7 +595,6 @@ func TestConnector_ListIssuesSelectsByStatus(t *testing.T) {
 func (h *connectorHarness) KnownGaps() map[string]string {
 	gaps := map[string]string{
 		"LabelRegistry":                "jira has no label registry: CreateLabel registers nothing and ListLabels never names the created label",
-		"TransitionMissingIssue":       "the connector surfaces the backend's 404 on an unknown issue as an error (label-only: tracker.editLabels PUT .../issue/PROJ-999: status 404; status and full mapping: tracker.transition GET .../issue/PROJ-999/transitions: status 404)",
 		"BlocksOf/ReverseOfNativeDeps": "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none; TestConnector_BlocksOfReturnsOutwardLinks seeds reverse links",
 	}
 	maps.Copy(gaps, h.knownGaps)
