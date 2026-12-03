@@ -1365,7 +1365,7 @@ func TestLoadConfig_EmptyDisablesLimit(t *testing.T) {
 		want         string
 		getGot       func(c config) string
 	}{
-		{name: "pidsLimit unset falls back to schema default", env: "PIDS_LIMIT", useRealTable: true, setEnv: false, want: "512", getGot: func(c config) string { return c.PidsLimit }},
+		{name: "pidsLimit unset falls back to schema default", env: "PIDS_LIMIT", useRealTable: true, setEnv: false, want: "2048", getGot: func(c config) string { return c.PidsLimit }},
 		{name: "pidsLimit empty override disables the limit", env: "PIDS_LIMIT", setEnv: true, envVal: "", dflt: "512", want: "", getGot: func(c config) string { return c.PidsLimit }},
 		{name: "pidsLimit non-empty override passes through verbatim", env: "PIDS_LIMIT", setEnv: true, envVal: "4096", dflt: "512", want: "4096", getGot: func(c config) string { return c.PidsLimit }},
 		{name: "mergeGuardPaths unset falls back to schema default", env: "MERGE_GUARD_PATHS", useRealTable: true, setEnv: false, want: ".github/**,.forgejo/**,**/CLAUDE.md,**/AGENTS.md,.claude/**,.opencode/**,.pi/**,spindrift-connector-routes.json", getGot: func(c config) string { return c.MergeGuardPaths }},

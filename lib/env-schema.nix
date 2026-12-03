@@ -321,7 +321,7 @@ withRowKnobs {
   pidsLimit = {
     env = "PIDS_LIMIT";
     group = "infra";
-    default = "512";
+    default = "2048";
     doc = "max processes per agent Box: hard --pids-limit cap under OCI; under bwrap, a per-Box cgroup v2 pids.max when delegation is available, else best-effort (warns and proceeds uncapped -- ADR 0042); empty string disables the limit";
     flakeOption = true;
     nixSubPath = "limits.pids";
