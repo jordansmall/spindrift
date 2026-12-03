@@ -881,10 +881,9 @@ registry is listed in `lib/removed-fragment-vars.nix`, with a
 `severity` of `removed` (the default; a prompt still using it fails the build
 and prompt assembly) or `deprecated` (it still renders, and warns naming its
 `replacement`, at eval time and again at run time). The per-backend variables
-the slots replaced, `${ISSUE_READ_GITHUB_STEP}` among them, are deprecated
-rows, each read from its old root file (the row's `legacyFragment`) only when
-the new path is missing. See [`MIGRATING.md`](../MIGRATING.md) for
-the full list, the file moves and the removal window.
+the slots replaced, `${ISSUE_READ_GITHUB_STEP}` among them, are removed rows
+as of 0.36.2, with no fallback to their old root files. See
+[`MIGRATING.md`](../MIGRATING.md) for the full list and the file moves.
 
 The comment-discipline rule is no longer a fragment anchor: `worker-prompt.md`
 (issue #3419), and now `issue-prompt.md`, `fix-prompt.md`, and
