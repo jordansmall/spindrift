@@ -16,6 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/driver/shadow"
+	"spindrift.dev/launcher/internal/gomaxprocs"
 	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/promptassembly"
 )
@@ -219,6 +220,7 @@ func runShadow(drivers *driver.Set, name, logPath, rawPath string, rawExit int, 
 }
 
 func main() {
+	gomaxprocs.Bound()
 	os.Exit(mainRun(os.Args[1:], os.Stdout, os.Stderr))
 }
 

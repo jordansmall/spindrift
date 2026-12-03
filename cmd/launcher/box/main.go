@@ -34,6 +34,7 @@ import (
 	"spindrift.dev/launcher/internal/driver/bundle" // also registers the bundled backends
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/ecosystem"
+	"spindrift.dev/launcher/internal/gomaxprocs"
 	"spindrift.dev/launcher/internal/homelayout"
 	"spindrift.dev/launcher/internal/outcomebackstop"
 	"spindrift.dev/launcher/internal/promptassembly"
@@ -154,6 +155,7 @@ func execOrchestrator(argv []string, stdout, stderr io.Writer, stdin io.Reader) 
 }
 
 func main() {
+	gomaxprocs.Bound()
 	if rc, ok := runAsInit(os.Getpid(), os.Executable, os.Args[1:], os.Stderr); ok {
 		os.Exit(rc)
 	}
