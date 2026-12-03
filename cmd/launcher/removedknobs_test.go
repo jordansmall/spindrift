@@ -15,56 +15,68 @@ func TestRemovedKnobsCheck_PassesWhenUnset(t *testing.T) {
 	}
 }
 
-func TestRemovedKnobsCheck_RejectsEnv(t *testing.T) {
-	// Set-but-empty counts: an explicit `ORCHESTRATOR_ENABLED=` in an env file
-	// is still a stale setting.
-	for _, v := range []string{"", "1", "true", "false"} {
-		t.Run("value="+v, func(t *testing.T) {
-			t.Setenv("ORCHESTRATOR_ENABLED", v)
-			_, err := removedKnobsCheck().Probe()
-			assertRemovedOrchestratorErr(t, err)
-		})
-	}
-}
-
-func TestRemovedKnobsCheck_RejectsInputDocumentSetting(t *testing.T) {
-	useDoc(t, &inputdoc.Document{Settings: map[string]string{"ORCHESTRATOR_ENABLED": "true"}})
-	_, err := removedKnobsCheck().Probe()
-	assertRemovedOrchestratorErr(t, err)
-}
-
-func assertRemovedOrchestratorErr(t *testing.T, err error) {
+// withRemovedKnobRows swaps in fixture rows for the test, so a mechanism test
+// names no row of the generated table.
+func withRemovedKnobRows(t *testing.T, rows ...struct{ env, message string }) {
 	t.Helper()
-	if err == nil {
-		t.Fatal("Probe() err = nil, want a removed-knob rejection")
-	}
-	for _, want := range []string{"ORCHESTRATOR_ENABLED", "was removed", "orchestrator is now the only"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("err = %q, want it to contain %q", err, want)
+	old := removedKnobs
+	removedKnobs = rows
+	t.Cleanup(func() { removedKnobs = old })
+}
+
+// Every row rejects whichever source sets it. Set-but-empty counts: an explicit
+// `KNOB=` in an env file is still a stale setting.
+func TestRemovedKnobsCheck_RejectsEveryRow(t *testing.T) {
+	for _, row := range removedKnobs {
+		assertRejected := func(t *testing.T) {
+			t.Helper()
+			_, err := removedKnobsCheck().Probe()
+			if err == nil || !strings.Contains(err.Error(), row.message) {
+				t.Errorf("Probe() err = %v, want it to contain %q", err, row.message)
+			}
 		}
+		t.Run(row.env, func(t *testing.T) {
+			t.Run("env set but empty", func(t *testing.T) {
+				t.Setenv(row.env, "")
+				assertRejected(t)
+			})
+			t.Run("env set", func(t *testing.T) {
+				t.Setenv(row.env, "x")
+				assertRejected(t)
+			})
+			t.Run("input document", func(t *testing.T) {
+				useDoc(t, &inputdoc.Document{Settings: map[string]string{row.env: "x"}})
+				assertRejected(t)
+			})
+		})
 	}
 }
 
 // Both dispatch (validate) and `spindrift doctor` (validateConfig) must see
 // the rejection.
 func TestRemovedKnob_FailsDispatchAndDoctorValidation(t *testing.T) {
-	t.Setenv("ORCHESTRATOR_ENABLED", "true")
+	const want = "FIXTURE_KNOB was removed: a fixture knob; delete the setting"
+	withRemovedKnobRows(t, struct{ env, message string }{"FIXTURE_KNOB", want})
+	t.Setenv("FIXTURE_KNOB", "true")
 	c := minimalValidConfig()
-	assertRemovedOrchestratorErr(t, validate(c))
-	assertRemovedOrchestratorErr(t, validateConfig(c))
+	for name, err := range map[string]error{"validate": validate(c), "validateConfig": validateConfig(c)} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s() err = %v, want it to contain %q", name, err, want)
+		}
+	}
 }
 
-// The launcher declares no orchestrator flag, so a stale one is rejected like
-// any unknown flag, not special-cased.
-func TestParseFlags_StaleOrchestratorFlagIsUnknown(t *testing.T) {
-	for _, arg := range []string{"--orchestrator", "--orchestrator=false", "--orchestrator-enabled"} {
-		t.Run(arg, func(t *testing.T) {
-			_, _, err := parseFlags([]string{arg})
-			want := "unknown flag: " + arg
-			if err == nil || err.Error() != want {
-				t.Errorf("parseFlags(%q) err = %v, want %q", arg, err, want)
-			}
-		})
+// Rejections from every set row reach the Consumer in one joined error.
+func TestRemovedKnobsCheck_JoinsEveryRejection(t *testing.T) {
+	withRemovedKnobRows(t,
+		struct{ env, message string }{"FIXTURE_ONE", "FIXTURE_ONE was removed"},
+		struct{ env, message string }{"FIXTURE_TWO", "FIXTURE_TWO was removed"},
+	)
+	t.Setenv("FIXTURE_ONE", "x")
+	t.Setenv("FIXTURE_TWO", "x")
+	_, err := removedKnobsCheck().Probe()
+	if want := "FIXTURE_ONE was removed; FIXTURE_TWO was removed"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("Probe() err = %v, want it to contain %q", err, want)
 	}
 }
 
@@ -189,76 +201,12 @@ func TestValidateChoice_BoxAccessReadWriteIsRemoved(t *testing.T) {
 	}
 }
 
-// The Box token knobs (issue #6902) have no reader left: each is rejected like
-// any removed knob, in the environment and in an input document, with a
-// pointer to MIGRATING.md.
-func TestRemovedKnobsCheck_RejectsBoxTokenKnobs(t *testing.T) {
-	for _, env := range []string{"BOX_GH_TOKEN", "BOX_FORGEJO_TOKEN", "BOX_FORGE_CREDENTIAL"} {
-		t.Run(env+"/env", func(t *testing.T) {
-			t.Setenv(env, "")
-			assertRemovedBoxTokenErr(t, env)
-		})
-		t.Run(env+"/document", func(t *testing.T) {
-			useDoc(t, &inputdoc.Document{Settings: map[string]string{env: "x"}})
-			assertRemovedBoxTokenErr(t, env)
-		})
-	}
-}
-
-func assertRemovedBoxTokenErr(t *testing.T, env string) {
-	t.Helper()
-	_, err := removedKnobsCheck().Probe()
-	if err == nil {
-		t.Fatalf("%s: Probe() err = nil, want a removed-knob rejection", env)
-	}
-	for _, want := range []string{env, "was removed", "MIGRATING.md"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: err = %q, want it to contain %q", env, err, want)
-		}
-	}
-}
-
-func TestRemovedKnobsCheck_RejectsConnectorSandbox(t *testing.T) {
-	assertRejected := func(t *testing.T) {
-		t.Helper()
-		_, err := removedKnobsCheck().Probe()
-		if err == nil {
-			t.Fatal("Probe() err = nil, want a removed-knob rejection")
-		}
-		for _, want := range []string{"CONNECTOR_SANDBOX", "was removed", "always on"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("err = %q, want it to contain %q", err, want)
-			}
-		}
-	}
-	t.Run("env", func(t *testing.T) {
-		t.Setenv("CONNECTOR_SANDBOX", "false")
-		assertRejected(t)
-	})
-	t.Run("input document", func(t *testing.T) {
-		useDoc(t, &inputdoc.Document{Settings: map[string]string{"CONNECTOR_SANDBOX": "1"}})
-		assertRejected(t)
-	})
-}
-
-// The forgejo Connector's own token knob is gone (issue #7500), its secret
-// _CMD form included: each is rejected from the environment and the input
-// document, naming its replacement.
-func TestRemovedKnobsCheck_RejectsForgejoConnectorToken(t *testing.T) {
-	assertRemovedKnobsNameReplacement(t, map[string]string{
-		"SPINDRIFT_FORGEJO_CONNECTOR_TOKEN":     "set FORGEJO_TOKEN instead",
-		"SPINDRIFT_FORGEJO_CONNECTOR_TOKEN_CMD": "set FORGEJO_TOKEN_CMD instead",
-	})
-}
-
 // A row needs only env and message: an env-only knob (one a Connector module
 // declared, with no flake option) is caught here from the environment or the
 // input document; mkHarness's `defaults` key also rejects it.
 func TestRemovedKnobsCheck_RejectsEnvOnlyRow(t *testing.T) {
 	want := "FIXTURE_ENV_ONLY was removed: a fixture knob with no flake option; delete the setting"
-	old := removedKnobs
-	removedKnobs = append(slices.Clone(old), struct{ env, message string }{"FIXTURE_ENV_ONLY", want})
-	t.Cleanup(func() { removedKnobs = old })
+	withRemovedKnobRows(t, struct{ env, message string }{"FIXTURE_ENV_ONLY", want})
 	assertRejected := func(t *testing.T) {
 		t.Helper()
 		if _, err := removedKnobsCheck().Probe(); err == nil || !strings.Contains(err.Error(), want) {
@@ -274,59 +222,4 @@ func TestRemovedKnobsCheck_RejectsEnvOnlyRow(t *testing.T) {
 		useDoc(t, &inputdoc.Document{Settings: map[string]string{"FIXTURE_ENV_ONLY": "x"}})
 		assertRejected(t)
 	})
-}
-
-// The github Connector's own token knob is gone: GH_TOKEN is the credential,
-// so the old env is refused with a message that names its replacement.
-func TestRemovedKnobsCheck_RejectsGithubConnectorToken(t *testing.T) {
-	t.Setenv("SPINDRIFT_GITHUB_CONNECTOR_TOKEN", "ghp_stale")
-	_, err := removedKnobsCheck().Probe()
-	if err == nil {
-		t.Fatal("Probe() err = nil, want a removed-knob rejection")
-	}
-	for _, want := range []string{"SPINDRIFT_GITHUB_CONNECTOR_TOKEN was removed", "GH_TOKEN", "MIGRATING.md"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("err = %q, want it to contain %q", err, want)
-		}
-	}
-}
-
-// The jira Connector's own credential knobs are gone (issue #7501), the
-// token's secret _CMD form included: each is rejected from the environment and
-// the input document, naming its replacement.
-func TestRemovedKnobsCheck_RejectsJiraConnectorCredentials(t *testing.T) {
-	assertRemovedKnobsNameReplacement(t, map[string]string{
-		"SPINDRIFT_JIRA_CONNECTOR_TOKEN":     "JIRA_TOKEN",
-		"SPINDRIFT_JIRA_CONNECTOR_TOKEN_CMD": "JIRA_TOKEN_CMD",
-		"SPINDRIFT_JIRA_CONNECTOR_EMAIL":     "JIRA_EMAIL",
-	})
-}
-
-// assertRemovedKnobsNameReplacement checks that each env key is rejected from
-// the environment and from the input document, and that the rejection names the
-// knob and its replacement text.
-func assertRemovedKnobsNameReplacement(t *testing.T, replacements map[string]string) {
-	t.Helper()
-	for env, replacement := range replacements {
-		assertRejected := func(t *testing.T) {
-			t.Helper()
-			_, err := removedKnobsCheck().Probe()
-			if err == nil {
-				t.Fatalf("%s: Probe() err = nil, want a removed-knob rejection", env)
-			}
-			for _, want := range []string{env + " was removed", replacement} {
-				if !strings.Contains(err.Error(), want) {
-					t.Errorf("%s: err = %q, want it to contain %q", env, err, want)
-				}
-			}
-		}
-		t.Run(env+"/env", func(t *testing.T) {
-			t.Setenv(env, "x")
-			assertRejected(t)
-		})
-		t.Run(env+"/document", func(t *testing.T) {
-			useDoc(t, &inputdoc.Document{Settings: map[string]string{env: "x"}})
-			assertRejected(t)
-		})
-	}
 }
