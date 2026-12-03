@@ -231,7 +231,7 @@
   drivers = {
     guards = "The Driver registry's generic shape and argv-shape rules hold for every entry, and each Driver's own checks are unioned in.";
     dependsOn = "Box";
-    attrs = 32;
+    attrs = 33;
     extraArgs = [ "checkedByRow" ];
   };
   "drivers/claude" = {

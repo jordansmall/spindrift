@@ -135,6 +135,17 @@ in
     };
   };
 
+  # The Box merges this knob under `provider` into the pinned
+  # OPENCODE_CONFIG_CONTENT, so a Target repo's opencode.json cannot redirect
+  # a key the operator sets. Unset leaves OPENCODE_CONFIG_CONTENT untouched.
+  envMerges = [
+    {
+      env = "OPENCODE_PROVIDERS_CONTENT";
+      into = "OPENCODE_CONFIG_CONTENT";
+      key = "provider";
+    }
+  ];
+
   # Issue #5351: opencode's bash tool defaults to a 2-minute timeout. This sets
   # that default; opencode applies no maximum itself, so the guard plugin
   # (agent/opencode-guards.js, issue #5381) caps a longer model-set per-call

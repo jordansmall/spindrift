@@ -519,6 +519,9 @@ in
   # env, so envCommon pins both off through OPENCODE_CONFIG_CONTENT, which
   # outranks a Target repo's opencode.json. opencode-formatter-lsp-pin proves
   # the behaviour; this keeps the value from vanishing.
+  #
+  # The same check pins the envMerges row that the Box merges
+  # OPENCODE_PROVIDERS_CONTENT through (a credential: a literal apiKey).
   drivers-opencode-formatter-lsp-pinned-off =
     assert assertMsg
       (
@@ -533,6 +536,21 @@ in
     assert assertMsg (hasInfix "export OPENCODE_CONFIG_CONTENT=" (
       driverRegistry.renderPreamble entry
     )) "renderPreamble must export OPENCODE_CONFIG_CONTENT from the opencode Driver entry";
+    assert assertMsg
+      (
+        (entry.envMerges or null) == [
+          {
+            env = "OPENCODE_PROVIDERS_CONTENT";
+            into = "OPENCODE_CONFIG_CONTENT";
+            key = "provider";
+          }
+        ]
+      )
+      "opencode Driver entry must merge OPENCODE_PROVIDERS_CONTENT under `provider` into OPENCODE_CONFIG_CONTENT, got: ${
+        builtins.toJSON (entry.envMerges or null)
+      }";
+    assert assertMsg (elem "OPENCODE_PROVIDERS_CONTENT" driverRegistry.credentialEnv)
+      "credentialEnv must include OPENCODE_PROVIDERS_CONTENT (a literal apiKey is a credential)";
     pkgs.runCommand "drivers-opencode-formatter-lsp-pinned-off" { } "touch $out";
 
   # Issue #2152 slice C: opencode's agentFilesTemplate JSON-encodes the

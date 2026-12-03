@@ -464,6 +464,53 @@ mergeOwn realDriverChecks {
     ) "assertShape must accept an empty envFiles list and a well-formed entry";
     pkgs.runCommand "drivers-assert-shape-env-files" { } "touch $out";
 
+  # assertShape validates envMerges when present: a list of exactly
+  # { env, into, key } with shell-style env and into names, `into` a key of
+  # the row's envCommon, and a non-empty key.
+  drivers-assert-shape-env-merges =
+    let
+      mergeOk = {
+        env = "A_VAR";
+        into = "B_VAR";
+        key = "provider";
+      };
+      withMerges =
+        v:
+        stubDriverComplete
+        // {
+          envCommon = {
+            B_VAR = "{}";
+          };
+          envMerges = v;
+        };
+      mergeThrows = v: !(builtins.tryEval (driverRegistry.assertShape "stub" (withMerges v))).success;
+      badMerges = [
+        "not-an-attrset"
+        { env = "A_VAR"; }
+        (mergeOk // { env = "bad name"; })
+        (mergeOk // { into = "bad name"; })
+        (mergeOk // { into = "NOT_IN_ENV_COMMON"; })
+        (mergeOk // { key = ""; })
+        (mergeOk // { key = 1; })
+        (mergeOk // { extra = "x"; })
+      ];
+      mergeNotThrown = filter (e: !(mergeThrows [ e ])) badMerges;
+    in
+    assert assertMsg (mergeNotThrown == [ ])
+      "assertShape must throw for every malformed envMerges entry, but did not for: ${
+        concatStringsSep ", " (map (e: generators.toPretty { } e) mergeNotThrown)
+      }";
+    assert assertMsg (mergeThrows "oops") "assertShape must throw when envMerges is not a list";
+    assert assertMsg (
+      !(mergeThrows [ ]) && !(mergeThrows [ mergeOk ])
+    ) "assertShape must accept an empty envMerges list and a well-formed entry";
+    assert assertMsg (
+      !(builtins.tryEval (
+        driverRegistry.assertShape "stub" (stubDriverComplete // { envMerges = [ mergeOk ]; })
+      )).success
+    ) "assertShape must throw for an envMerges entry on a row with no envCommon";
+    pkgs.runCommand "drivers-assert-shape-env-merges" { } "touch $out";
+
   # assertShape validates authContent when present: { env, oauthProviders,
   # apiKeyProviders? } with a non-empty env string, a non-empty list of
   # non-empty provider strings, and an optional string -> string map.

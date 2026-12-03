@@ -19,6 +19,9 @@ type Descriptor struct {
 	// AuthContent constrains the Provider-keyed auth store a Driver reads from
 	// an env var; nil when the Driver has none.
 	AuthContent *AuthContent `json:"authContent,omitempty"`
+	// EnvMerges are the env values the Box merges, as JSON objects, into a baked
+	// env var's JSON object; nil when the Driver merges none.
+	EnvMerges []EnvMerge `json:"envMerges,omitempty"`
 	// SessionFlags are the flag names the Driver's session answer may carry
 	// (argvShape.sessionFlags); core accepts no other.
 	SessionFlags []string `json:"sessionFlags,omitempty"`
@@ -39,6 +42,7 @@ var descriptors = []Descriptor{
 		Credentials: []CredentialRule{
 			{Env: []string{"OPENCODE_AUTH_CONTENT"}, ModelPrefix: "github-copilot/", Remedy: "set OPENCODE_AUTH_CONTENT for the github-copilot Provider (run 'opencode auth login -p github-copilot' on a host, then export the auth slice) under the opencode Driver"},
 		},
+		EnvMerges:    []EnvMerge{{Env: "OPENCODE_PROVIDERS_CONTENT", Into: "OPENCODE_CONFIG_CONTENT", Key: "provider"}},
 		SessionFlags: []string{"--title", "--session"},
 	},
 	{
