@@ -893,10 +893,11 @@ The comment-discipline rule is no longer a fragment anchor: `worker-prompt.md`
 `${CODE_COMMENTS_STEP}` fragment. A build-time check
 (`prompt-code-comments-inlined`, `nix/checks/prompts.nix`)
 pins all four against `templates/default/skills/code-comments/SKILL.md` and
-fails if any of them drifts from it or still names `/code-comments` or
-`CODE_COMMENTS_STEP`. The `/code-comments` skill itself still bakes into
-every image and stays invocable — only the prompt-side delivery changed, from
-a pointer a coordinator could skip invoking to prose it cannot skip reading.
+fails if any of them drifts from it, and a promptassembly clause contract
+fails if any of them still names `/code-comments`. The `/code-comments`
+skill itself still bakes into every image and stays invocable — only the
+prompt-side delivery changed, from a pointer a coordinator could skip invoking
+to prose it cannot skip reading.
 `fragments/code-comments-default.md` and the `CODE_COMMENTS_STEP` registry
 row are gone; there is nothing left in the Conditional fragment registry for
 comment discipline to opt into.
@@ -6154,9 +6155,10 @@ built the same hermetic way as the launcher itself ([ADR
 two numeric caps call for
 ([ADR 0035](adr/0035-the-in-box-orchestrator-loop-is-a-go-program-above-driver-exec-not-entrypoint-prose.md)).
 It is the only path: the `ORCHESTRATOR_ENABLED` switch and the direct
-single-pass `driver-exec` path were removed in issue #4291, and a leftover
-setting fails preflight (`spindrift doctor`'s `removed-knobs` check, flake
-eval) naming it as removed. The generated shim `entrypoint.sh` `exec`s
+single-pass `driver-exec` path were removed in issue #4291;
+[MIGRATING.md](../MIGRATING.md) covers the upgrade path, though a leftover
+setting no longer fails preflight now that its removal window has closed
+(issue #7853). The generated shim `entrypoint.sh` `exec`s
 `box` (`cmd/launcher/box`) before anything else runs; `box` clones the Target
 repo (issue #4302), recovers the branch and assembles the prompt/`--agents`
 handoff, then runs the first Driver pass (issue #4293) and owns the outcome
