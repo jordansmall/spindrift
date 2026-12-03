@@ -5499,7 +5499,9 @@ and mounts it read-only at `/credentials` in every Box it starts. When the
 token comes from `PI_MODELS_TOKEN_CMD`/`--pi-models-token-cmd`, the launcher
 re-runs the command every 30 minutes and swaps the new value in by rename,
 reaching both a later Box and the pi already running. A failed refresh keeps
-the last good token and prints a warning that never contains it. A literal or
+the last good token, prints a warning that never contains it, and is retried
+every 5 minutes, so a 60-minute token gets about five more attempts before
+it expires; a success returns to the 30-minute cadence. A literal or
 `--pi-models-token-file` value is written once and never refreshed.
 
 `PI_MODELS_TOKEN` never enters the Box environment or argv, and
