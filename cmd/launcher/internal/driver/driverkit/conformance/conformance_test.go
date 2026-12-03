@@ -105,6 +105,33 @@ func streamCase(t *testing.T, golden string) (root string, d driverkit.Driver) {
 	return root, driverkit.New(driverkit.Strategy{})
 }
 
+func TestPassLogScopeSkipsHeartbeatAndBatchDecode(t *testing.T) {
+	root, _ := streamCase(t, "")
+	dir := filepath.Join(root, "c")
+	batched := false
+	s := driverkit.Strategy{
+		NewDecoder: func() driverkit.Decoder { return func(string) []driverkit.Event { return nil } },
+		NewBatchDecoder: func() driverkit.BatchDecoder {
+			return func(lines []string) [][]driverkit.Event {
+				batched = true
+				return make([][]driverkit.Event, len(lines))
+			}
+		},
+	}
+	runCase(t, replay{s: s, d: driverkit.New(s), update: true}, dir, passLogOnly)
+	for _, name := range []string{"classification.golden.json", "resolve-exit.golden.json"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("pass-log scope did not produce %s: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "heartbeat.golden.json")); err == nil {
+		t.Error("pass-log scope wrote heartbeat.golden.json")
+	}
+	if batched {
+		t.Error("pass-log scope ran the batch decode check")
+	}
+}
+
 func TestCheckStreamFailsWhenChunkingChangesTheOutput(t *testing.T) {
 	root, _ := streamCase(t, "line one\nline two\n|")
 	d := driverkit.New(driverkit.Strategy{NewStreamFilter: func(w io.Writer) driverkit.StreamFilter { return markWrites{w} }})
