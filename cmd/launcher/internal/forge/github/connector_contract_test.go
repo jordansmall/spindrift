@@ -112,6 +112,7 @@ func (p routedTrackerHarness) SeedNativeDeps(n string, ids []string)    { p.h.Se
 func (p routedTrackerHarness) SeedComments(n string, c []forge.Comment) { p.h.SeedComments(n, c) }
 func (routedTrackerHarness) IsolatesNativeFailure()                     {}
 func (routedTrackerHarness) IsPriorityCapable()                         {}
+func (routedTrackerHarness) KnownGaps() map[string]string               { return unknownIssueGaps }
 
 // With a plain github row the tracker contract passes: every read and every
 // issue write (claim, transition, verdict, comment) is the Connector's.

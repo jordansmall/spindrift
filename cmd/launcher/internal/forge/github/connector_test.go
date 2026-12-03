@@ -1172,3 +1172,12 @@ func (h *connectorHarness) SeedNeverStartedCheck(url, name, jobID string) {
 		})
 	})
 }
+
+// unknownIssueGaps is the one case the scripted backend cannot host: it records
+// any read of an issue it does not hold as a request outside the Connector's
+// declared work, which fails the run though the Connector answers correctly.
+var unknownIssueGaps = map[string]string{
+	"DepsOf/MissingIssue": "the scripted backend flags a read of an unknown issue as outside the Connector's declared work",
+}
+
+func (h *connectorHarness) KnownGaps() map[string]string { return unknownIssueGaps }

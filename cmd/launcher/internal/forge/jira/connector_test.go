@@ -50,6 +50,8 @@ type connectorHarness struct {
 	audit  *bytes.Buffer
 	// auditPath, when set, is the file the tracker audits to in place of audit.
 	auditPath string
+	// knownGaps are the contract cases this build skips, by case path.
+	knownGaps map[string]string
 	tr        forge.IssueTracker
 
 	seenMu sync.Mutex
@@ -199,6 +201,9 @@ func tryProductionHarness(t *testing.T, cloud bool, tr dispatchkind.Tracker, map
 		t.Fatal(err)
 	}
 	h.auditPath = filepath.Join(hostpaths.LogDir(pwd), connectorrecord.Name("jira", ".audit.jsonl"))
+	h.knownGaps = map[string]string{
+		"DepsOf/BodyWithoutNative": "the production tracker reads dependencies from native links only (forge.BodyGrammarNativeDepsOnly), so a body ref with no native link yields none",
+	}
 
 	t.Setenv("JIRA_TOKEN", connectorToken)
 	r := backendrows.Row{
@@ -308,6 +313,7 @@ var (
 	_ forgetest.NativeCapable  = (*connectorHarness)(nil)
 	_ forgetest.CommentCapable = (*connectorHarness)(nil)
 	_ forgetest.IDMinter       = (*connectorHarness)(nil)
+	_ forgetest.KnownGaps      = (*connectorHarness)(nil)
 )
 
 var connectorFlavours = []struct {
@@ -559,3 +565,5 @@ func TestConnector_ListIssuesSelectsByStatus(t *testing.T) {
 		})
 	}
 }
+
+func (h *connectorHarness) KnownGaps() map[string]string { return h.knownGaps }

@@ -7,6 +7,7 @@ package forgetest
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"spindrift.dev/launcher/internal/forge"
@@ -109,6 +110,7 @@ var readCases = []struct {
 	{"IssueFields", testIssueFields},
 	{"Comments", testComments},
 	{"DemandCount", testDemandCount},
+	{"ListOpenIssues", testListOpenIssues},
 }
 
 // RunTrackerContract runs the shared IssueTracker conformance suite against h,
@@ -282,27 +284,60 @@ func requireLabelsUnchanged(t *testing.T, tr forge.IssueTracker, num string, wan
 	}
 }
 
-// testDepsOf checks DepsOf's native-wins-when-non-empty rule and, where the
-// harness can decouple native failure from body-content availability, the
-// fallback to body (issue #1544 AC2).
+// testDepsOf checks DepsOf's native-wins-when-non-empty rule, the body
+// fallback for an issue with no native entry (every ref the body names, none
+// when it names none), the error for a missing issue and, where the harness can
+// decouple native failure from body-content availability, the fallback to body
+// after a native error (issue #1544 AC2).
 func testDepsOf(t *testing.T, h Harness) {
 	nc, hasNative := h.(NativeCapable)
+
+	t.Run("MissingIssue", func(t *testing.T) {
+		skipKnownGap(t, h, "DepsOf/MissingIssue")
+		if deps, err := forge.DepsOf(h.Tracker(), id(h, "998")); err == nil {
+			t.Fatalf("DepsOf(unknown issue) = %v, want error", deps)
+		}
+	})
+
+	t.Run("NoRefs", func(t *testing.T) {
+		h.SeedIssue(forge.Issue{Number: id(h, "304"), Body: "No deps here."})
+		deps, err := forge.DepsOf(h.Tracker(), id(h, "304"))
+		if err != nil {
+			t.Fatalf("DepsOf: %v", err)
+		}
+		if len(deps) != 0 {
+			t.Fatalf("DepsOf = %v, want none", deps)
+		}
+	})
 
 	if !hasNative {
 		// local has no native concept and uses its own body grammar: a
 		// slug-bullet "## Blocked by" section, not github/Fake's inline
 		// "blocked by #N" prose.
-		h.SeedIssue(forge.Issue{Number: id(h, "301"), Body: "## Blocked by\n- 7\n"})
+		h.SeedIssue(forge.Issue{Number: id(h, "301"), Body: "## Blocked by\n- 7\n- 8\n"})
 		deps, err := forge.DepsOf(h.Tracker(), id(h, "301"))
 		if err != nil {
 			t.Fatalf("DepsOf: %v", err)
 		}
-		want := []forge.Dependency{{ID: "7", Source: forge.DepSourceBody}}
-		if !equalDeps(deps, want) {
+		want := []forge.Dependency{{ID: "7", Source: forge.DepSourceBody}, {ID: "8", Source: forge.DepSourceBody}}
+		if !equalDeps(sortedDeps(deps), want) {
 			t.Fatalf("DepsOf = %v, want %v", deps, want)
 		}
 		return
 	}
+
+	t.Run("BodyWithoutNative", func(t *testing.T) {
+		skipKnownGap(t, h, "DepsOf/BodyWithoutNative")
+		h.SeedIssue(forge.Issue{Number: id(h, "305"), Body: "This issue depends on #3 and #5."})
+		deps, err := forge.DepsOf(h.Tracker(), id(h, "305"))
+		if err != nil {
+			t.Fatalf("DepsOf: %v", err)
+		}
+		want := []forge.Dependency{{ID: "3", Source: forge.DepSourceBody}, {ID: "5", Source: forge.DepSourceBody}}
+		if !equalDeps(sortedDeps(deps), want) {
+			t.Fatalf("DepsOf = %v, want %v (no native entry, so every body ref)", deps, want)
+		}
+	})
 
 	t.Run("NativeWins", func(t *testing.T) {
 		h.SeedIssue(forge.Issue{Number: id(h, "302"), Body: "Blocked by #7"})
@@ -435,7 +470,8 @@ func testDispatchOrder(t *testing.T, h Harness) {
 // unlabeled issue resolves to PriorityNormal on every adapter. A
 // PriorityCapable harness resolves each agent-priority-* label to its tier and
 // a conflicting pair to the highest; jira and local stay at PriorityNormal
-// even when an issue carries one of those labels.
+// even when an issue carries one of those labels. ListIssues and ListOpenIssues
+// report the same Priority as Issue.
 func testLabelToPriority(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	_, capable := h.(PriorityCapable)
@@ -460,6 +496,78 @@ func testLabelToPriority(t *testing.T, h Harness) {
 			want = tc.want
 		}
 		requirePriority(t, tr, id(h, tc.num), want)
+	}
+
+	// Priority is resolved from Labels on every read path, so the list reads
+	// must agree with Issue.
+	num := id(h, "606")
+	h.SeedIssue(forge.Issue{Number: num, Title: "listed", Labels: []string{"agent-priority-high"}})
+	seedState(t, h, num, forge.Dispatchable)
+	want := forge.PriorityNormal
+	if capable {
+		want = forge.PriorityHigh
+	}
+	for _, read := range []struct {
+		name string
+		list func() ([]forge.Issue, error)
+	}{
+		{"ListIssues(Dispatchable)", func() ([]forge.Issue, error) { return tr.ListIssues(forge.Dispatchable) }},
+		{"ListOpenIssues", tr.ListOpenIssues},
+	} {
+		listed, err := read.list()
+		if err != nil {
+			t.Fatalf("%s: %v", read.name, err)
+		}
+		i := slices.IndexFunc(listed, func(iss forge.Issue) bool { return iss.Number == num })
+		if i < 0 {
+			t.Fatalf("%s = %v, missing %s", read.name, numbers(listed), num)
+		}
+		if listed[i].Priority != want {
+			t.Fatalf("%s: %s Priority = %v, want %v", read.name, num, listed[i].Priority, want)
+		}
+	}
+}
+
+// testListOpenIssues checks ListOpenIssues returns the whole open backlog in
+// canonical order whatever each issue's dispatch state, untriaged included,
+// and never a closed issue. The closed leg runs only where the harness's
+// SeedIssue honours Issue.State: an issue it seeds that Issue does not then
+// report as closed is not a closed issue.
+func testListOpenIssues(t *testing.T, h Harness) {
+	tr := h.Tracker()
+	want := []string{id(h, "701"), id(h, "702"), id(h, "703")}
+	h.SeedIssue(forge.Issue{Number: want[0], Title: "open dispatchable"})
+	seedState(t, h, want[0], forge.Dispatchable)
+	h.SeedIssue(forge.Issue{Number: want[1], Title: "open in progress"})
+	seedState(t, h, want[1], forge.InProgress)
+	h.SeedIssue(forge.Issue{Number: want[2], Title: "open untriaged"})
+
+	closed := id(h, "709")
+	h.SeedIssue(forge.Issue{Number: closed, Title: "closed", State: forge.IssueClosed})
+	seeded, err := tr.Issue(closed)
+	if err != nil {
+		t.Fatalf("Issue(%s): %v", closed, err)
+	}
+	seededClosed := seeded.State == forge.IssueClosed
+
+	issues, err := tr.ListOpenIssues()
+	if err != nil {
+		t.Fatalf("ListOpenIssues: %v", err)
+	}
+	var got []string
+	for _, iss := range issues {
+		switch {
+		case slices.Contains(want, iss.Number):
+			got = append(got, iss.Number)
+		case iss.Number == closed && seededClosed:
+			t.Errorf("ListOpenIssues returned closed issue %s", closed)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("ListOpenIssues contains %v of our seeded open issues, want %v in that order", got, want)
+	}
+	if !seededClosed {
+		t.Skipf("closed leg: harness SeedIssue does not honour Issue.State (Issue(%s).State = %q)", closed, seeded.State)
 	}
 }
 
@@ -666,5 +774,30 @@ func testDemandCount(t *testing.T, h Harness) {
 	}
 	if got != len(listed) || got-before != 2 {
 		t.Fatalf("CountReady() = %d, want %d (== len(ListIssues(Dispatchable)) = %v)", got, before+2, numbers(listed))
+	}
+}
+
+// sortedDeps returns deps ordered by id: body order is not part of the
+// contract.
+func sortedDeps(deps []forge.Dependency) []forge.Dependency {
+	out := slices.Clone(deps)
+	slices.SortFunc(out, func(a, b forge.Dependency) int { return strings.Compare(a.ID, b.ID) })
+	return out
+}
+
+// KnownGaps is implemented by a harness whose adapter fails a case for a reason
+// the adapter's maintainers have named: the case skips for that harness alone
+// and states the reason, so no other adapter's run is weakened. Keys are the
+// case's path under the contract, such as "DepsOf/MissingIssue".
+type KnownGaps interface {
+	KnownGaps() map[string]string
+}
+
+func skipKnownGap(t *testing.T, h Harness, path string) {
+	t.Helper()
+	if g, ok := h.(KnownGaps); ok {
+		if reason, ok := g.KnownGaps()[path]; ok {
+			t.Skipf("known gap in this adapter: %s", reason)
+		}
 	}
 }
