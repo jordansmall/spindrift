@@ -2208,24 +2208,26 @@ func TestValidate_ChoiceErrorsPrecedeCrossKnobErrors(t *testing.T) {
 	}
 }
 
-// The same ordering for the registry-proxy-routes row folded into
-// launcherCrossKnobChecks: an invalid MERGE_MODE must surface validateChoice's
-// enum-choice error, not validateRetiredRegistryProxyKnobs' retirement error,
-// even though both are broken (issue #3145).
-func TestValidate_ChoiceErrorsPrecedeRegistryProxyRoutesRetirementError(t *testing.T) {
-	t.Setenv("REGISTRY_PROXY_UPSTREAM_URL", "https://registry.example.com")
-	c := minimalValidConfig()
-	c.MergeMode = "bogus"
+// The inverse: BOX_FORGE_AND_ISSUE_ACCESS is the one choiceKnobRegistry row
+// marked AfterCrossKnobChecks, so with both broken the CODE_FORGE=local
+// cross-knob error must win. This catches AfterCrossKnobChecks flipped to
+// false, or the registry reordered so its validateChoice runs ahead of
+// launcherCrossKnobChecks; either flips precedence silently.
+func TestValidate_CrossKnobErrorsPrecedeBoxForgeAndIssueAccessChoiceError(t *testing.T) {
+	c := minimalValidLocalConfig()
+	c.IssueTracker = "local"
+	c.MergeMode = "auto"
+	c.BoxForgeAndIssueAccess = "read-only-ish"
 
 	err := validate(c)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
-	if strings.Contains(err.Error(), "REGISTRY_PROXY_UPSTREAM_URL") {
-		t.Fatalf("got retirement error (wrong precedence), want MERGE_MODE enum-choice error: %v", err)
+	if strings.Contains(err.Error(), "BOX_FORGE_AND_ISSUE_ACCESS") {
+		t.Fatalf("got enum-choice error (wrong precedence), want cross-knob error first: %v", err)
 	}
-	if !strings.Contains(err.Error(), "MERGE_MODE") {
-		t.Fatalf("want error to mention MERGE_MODE, got: %v", err)
+	if !strings.Contains(err.Error(), "requires MERGE_MODE") {
+		t.Fatalf("want error to mention requires MERGE_MODE, got: %v", err)
 	}
 }
 
@@ -2252,28 +2254,6 @@ func TestValidate_AcceptsBothSignalCarrierValues(t *testing.T) {
 		if err := validate(c); err != nil {
 			t.Errorf("validate() with BOX_SIGNAL_CARRIER=%q = %v, want nil", v, err)
 		}
-	}
-}
-
-// The inverse: BOX_FORGE_AND_ISSUE_ACCESS is the one choiceKnobRegistry row
-// marked AfterCrossKnobChecks, so with both broken the registry-proxy-routes
-// retirement error must win. This catches AfterCrossKnobChecks being flipped
-// to false, or the registry reordered so its validateChoice runs ahead of
-// launcherCrossKnobChecks; either flips precedence silently.
-func TestValidate_RegistryProxyRoutesRetirementErrorPrecedesBoxForgeAndIssueAccessChoiceError(t *testing.T) {
-	t.Setenv("REGISTRY_PROXY_UPSTREAM_URL", "https://registry.example.com")
-	c := minimalValidConfig()
-	c.BoxForgeAndIssueAccess = "read-only-ish"
-
-	err := validate(c)
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if strings.Contains(err.Error(), "BOX_FORGE_AND_ISSUE_ACCESS") {
-		t.Fatalf("got BOX_FORGE_AND_ISSUE_ACCESS enum-choice error (wrong precedence), want registry-proxy-routes retirement error: %v", err)
-	}
-	if !strings.Contains(err.Error(), "REGISTRY_PROXY_UPSTREAM_URL") {
-		t.Fatalf("want error to mention REGISTRY_PROXY_UPSTREAM_URL, got: %v", err)
 	}
 }
 
