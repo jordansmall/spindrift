@@ -9,10 +9,11 @@ credential-store switches), three of them outside the containment test's
 reach. We decided the **Ecosystem row is the only home**: every
 per-ecosystem fact and hook — lockfiles, committed-config parser,
 route-declaration validation, response-rewrite rows, credential store,
-bindings — lives on the row, one file per ecosystem in one package, with
-an ordered table in the package's root file and a parity test that every
-row is in it. (The 2026-10-22 amendment below supersedes the package
-layout.) Consumers walk the table; none spells a name. Alongside it,
+bindings, and the planned lockfile identity (issue #7961) — lives on
+the row, one file per ecosystem in one package, with an ordered table
+in the package's root file and a parity test that every row is in it.
+(The 2026-10-22 amendment below supersedes the package layout.)
+Consumers walk the table; none spells a name. Alongside it,
 a **Registry route carries exactly one credential and one auth scheme for
 its whole host**, never one per ecosystem.
 
@@ -241,3 +242,6 @@ Consequences:
   names back. `dispatch/box.go` is not one of those call sites after
   all: `main.go` fills `dispatch.Config.RegistryProxyRewriteRows` from
   the registered Strategies, so dispatch stays a library.
+- Planned, issue #7961: yarn classic needs one row setting beyond the shared
+  `npmFamilyBinding`, its **lockfile identity** (which tracked lockfiles the
+  git clean/smudge filter arms on). See [the ADR 0044 amendment](0044-private-registry-credentials-live-in-a-launcher-side-proxy.md#amendment-issue-7963-npm-family-lockfile-identity-rides-a-git-cleansmudge-filter).
