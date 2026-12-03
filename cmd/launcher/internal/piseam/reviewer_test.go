@@ -3,18 +3,23 @@
 package piseam
 
 import (
-	"strings"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"spindrift.dev/launcher/internal/driver/driverkit"
+	"spindrift.dev/launcher/internal/driver/pi"
+	"spindrift.dev/launcher/internal/passmachine"
 )
 
-// TestPiReviewerVerdict scripts the reply shape a reviewer role must produce:
-// VERDICT on the first line, findings below. It runs a reasoning model with
-// --thinking high so the captured stream shows a non-off thinking level.
+// TestPiReviewerVerdict pins that a pi reviewer reply, rendered through the pi
+// Driver's RenderTranscript as the reviewer role, reaches passmachine.Scan as
+// APPROVE. It runs a reasoning model with --thinking high so the captured
+// stream shows a non-off thinking level.
 func TestPiReviewerVerdict(t *testing.T) {
 	t.Parallel()
-	const verdict = "VERDICT: APPROVE"
 	s := newStub(t, reasoningTextReply("Checking the diff for blocking defects.",
-		verdict+"\n\n## Blocking\n- none\n\n## Non-blocking\n- none"))
+		"VERDICT: APPROVE\n\n## Blocking\n- none\n\n## Non-blocking\n- none"))
 
 	r := runPiWith(t, s, piOpts{
 		reasoning: true,
@@ -23,8 +28,15 @@ func TestPiReviewerVerdict(t *testing.T) {
 	if r.err != nil {
 		t.Fatalf("pi failed (%s)\nstderr:\n%s\nstdout:\n%s", exitDetail(r.err), r.stderr, r.stdout)
 	}
-	text := finalAssistantText(r.events)
-	if first, _, _ := strings.Cut(text, "\n"); first != verdict {
-		t.Errorf("final assistant text first line = %q, want %q:\n%s", first, verdict, text)
+	log := filepath.Join(t.TempDir(), "stream.log")
+	if err := os.WriteFile(log, []byte(r.stdout), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := driverkit.New(pi.Strategy).RenderTranscript(log, driverkit.RenderOptions{TopLevelRole: driverkit.ReviewerRole})
+	if err != nil {
+		t.Fatalf("RenderTranscript: %v", err)
+	}
+	if got := passmachine.Scan(rendered, passmachine.KindReview).Verdict; got != passmachine.VerdictApprove {
+		t.Errorf("scanned verdict = %q, want %q:\n%s", got, passmachine.VerdictApprove, rendered)
 	}
 }
