@@ -371,15 +371,29 @@ func InTreeRoutes(routes []registrymanifest.Route, port int) (rewrites []HostRew
 // ApplyInTree is in-tree apply mode (issue #2932) followed by the repo-aware home
 // configs (issue #3201): it rewrites every tracked in-tree registry config the
 // manifest names, then, if that succeeded, re-renders each repo-aware home
-// config and hands their env exports to publish once every write succeeded
-// (publish is not called when the gate is closed or nothing repo-aware
-// applies). It returns false on any failure. RevertInTreeBindings reverts it
-// without the manifest or a Forwarder.
+// config, adds the inert placeholders for unset env vars a tracked config
+// references (issue #7964), and hands all their env exports to publish in one
+// call once every write succeeded (publish is not called when the gate is
+// closed or there are no exports). It returns false on any failure.
+// RevertInTreeBindings reverts it without the manifest or a Forwarder.
 func ApplyInTree(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate, publish PublishFunc) bool {
 	if !applyInTree(stdout, workDir, rows, gate) {
 		return false
 	}
-	return applyRepoAwareHomeConfigs(stdout, workDir, rows, gate, publish)
+	exports, ok := applyRepoAwareHomeConfigs(stdout, workDir, rows, gate)
+	if !ok {
+		return false
+	}
+	// The placeholder is inert only while the proxy strips the client's
+	// Authorization header, so export it under a ready gate only.
+	if gate.outcome == gateReady {
+		placeholders, ok := envRefPlaceholderExportsForRows(stdout, workDir, rows)
+		if !ok {
+			return false
+		}
+		exports = append(exports, placeholders...)
+	}
+	return len(exports) == 0 || publish == nil || publish(exports)
 }
 
 // applyInTree loops over every InTreeBindings(rows) Strategy; cargo binds
@@ -534,25 +548,26 @@ func repoAwareHomeConfigRows(rows []ecosystem.Strategy) []ecosystem.Strategy {
 // (issue #3201): a RepoAwareHomeConfig Strategy (cargo) re-renders its whole
 // home config against the repo's own un-rewritten in-tree config, which
 // bindings mode cannot read pre-clone. Collided routes are dropped silently;
-// applyInTree already warned.
-func applyRepoAwareHomeConfigs(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate, publish PublishFunc) bool {
+// applyInTree already warned. It returns the env exports for ApplyInTree to
+// publish, since box keeps only the last publish call's exports.
+func applyRepoAwareHomeConfigs(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate) ([]ecosystem.EnvExport, bool) {
 	switch gate.outcome {
 	case gateAbsent:
-		return true
+		return nil, true
 	case gateUnusable:
 		fmt.Fprintln(stdout, "==> WARNING: "+gate.reason+" — the repo-aware registry binding is skipped, ecosystems fall back to the public registry")
-		return true
+		return nil, true
 	}
 	port := gate.port
 
 	repoAwareRows := repoAwareHomeConfigRows(rows)
 	if len(repoAwareRows) == 0 {
-		return true
+		return nil, true
 	}
 
 	prefix, ok := firstRoutePrefix(stdout, gate.manifest, repoAwareRows)
 	if !ok {
-		return true
+		return nil, true
 	}
 
 	_, routes, _ := InTreeRoutes(gate.manifest.Routes, port)
@@ -596,8 +611,8 @@ func applyRepoAwareHomeConfigs(stdout io.Writer, workDir string, rows []ecosyste
 	}
 
 	if failed {
-		return false
+		return nil, false
 	}
 
-	return publish == nil || publish(exports)
+	return exports, true
 }

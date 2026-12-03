@@ -34,11 +34,10 @@ func TestApplyRepoAwareHomeConfigsWarnsWhenManifestHasNoRoutePrefix(t *testing.T
 				Name:       "plain",
 				HomeConfig: &ecosystem.HomeConfig{HomeEnvVar: "STUB_REPO_AWARE_HOME", ConfigPath: "plain.toml"},
 			}
-			published := false
-			publish := func([]ecosystem.EnvExport) bool { published = true; return true }
 
 			var stdout strings.Builder
-			if !applyRepoAwareHomeConfigs(&stdout, t.TempDir(), []ecosystem.Strategy{plain, repoAware}, ReadyGate(manifest), publish) {
+			exports, ok := applyRepoAwareHomeConfigs(&stdout, t.TempDir(), []ecosystem.Strategy{plain, repoAware}, ReadyGate(manifest))
+			if !ok {
 				t.Fatalf("applyRepoAwareHomeConfigs = false, want true (stdout=%q)", stdout.String())
 			}
 
@@ -46,8 +45,8 @@ func TestApplyRepoAwareHomeConfigsWarnsWhenManifestHasNoRoutePrefix(t *testing.T
 			if stdout.String() != want {
 				t.Errorf("stdout = %q, want %q", stdout.String(), want)
 			}
-			if published {
-				t.Error("publish was called, want it skipped")
+			if len(exports) != 0 {
+				t.Errorf("exports = %v, want none", exports)
 			}
 			if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
 				t.Errorf("home dir %s = %v (err %v), want no files written", home, entries, err)
