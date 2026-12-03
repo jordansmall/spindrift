@@ -207,7 +207,8 @@ Deliberately out of scope, each with the trigger that would reopen it:
   config-as-document option.
 - **`ab-orchestrator.sh`** and its bats: dev measurement tooling. Trigger:
   a measurement is needed after `box` lands; it should then drive `box`
-  and be judged on that.
+  and be judged on that. (Amended by issue #7887: the harness is deleted;
+  see the amendment below.)
 - **CI `run:` blocks and the Forgejo REST helpers**: YAML's medium.
   Trigger: a block grows a loop or a parse.
 - **The `runCommand` bodies under `nix/checks`** (~17k lines): the largest
@@ -239,3 +240,13 @@ create a thread.
   namespace's other processes died with it. Now init forwards
   SIGTERM/SIGINT/SIGHUP/SIGQUIT to the worker and exits with the worker's
   status, 128+signal when the signal kills it (143 rather than 2).
+
+## Amendment (issue #7887): the A/B harness is deleted
+
+`ab-orchestrator.sh` and its bats suite are gone, so the "Deliberately out of
+scope" entry for them no longer names anything in the tree. The harness
+originally paired dispatches of one issue with the `ORCHESTRATOR_ENABLED` knob
+off and on, was later repointed at the worker split (issue #2057), and ended
+as a same-config noise baseline; issue #4291 removed the knob itself. A future
+measurement would be written fresh against `box` rather than revived from the
+script.

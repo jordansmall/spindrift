@@ -200,7 +200,8 @@ duration threshold for "sustained" is fixed when the flag is actually
 flipped to default-on, not speculatively here). The tracking issue for that
 deletion is filed only once the condition is observed to hold, not now.
 (Amended by issue #4290: the default is now on, so the first condition holds;
-see the amendment below for the sustained-run gate.)
+see the amendment below for the sustained-run gate.) (Amended by issue #7887:
+the harness is deleted; see the amendment below.)
 
 ## Amendment (issue #4290): the default flips to on
 
@@ -283,3 +284,12 @@ invocations. `promptassembly.DefaultMaxSlices`
 the value. The "Code-owned caps" bullet in `docs/reference.md` holds the
 current description, including each loop's minimum `max-slices` and when the
 orchestrator warns about an incoherent pair of caps.
+
+## Amendment (issue #7887): the A/B harness is deleted
+
+The live A/B harness (`ab-orchestrator.sh`) that the Demolition trigger named
+is deleted along with its bats suite. It originally compared the
+`ORCHESTRATOR_ENABLED` knob, but was later repointed at the worker split
+(issue #2057) and ended as a same-config noise baseline. The trigger it served
+was discharged by issue #4291, which removed the orchestrator-off path and
+that knob, and nothing else ran it.
