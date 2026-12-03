@@ -40,6 +40,10 @@ func (h *gitCodeForgeHarness) Unreachable() forge.CodeForge {
 	return NewGitClient(filepath.Join(h.t.TempDir(), "does-not-exist.git"), "main", "Test Bot", "bot@example.com")
 }
 
+func (h *gitCodeForgeHarness) BranchForge() forge.CodeForge { return h.cf }
+
+func (h *gitCodeForgeHarness) LacksBranchDeleter() {}
+
 func (h *gitCodeForgeHarness) BranchPrefix() string { return "agent/issue-" }
 
 func (h *gitCodeForgeHarness) IsPushOnly() {}
@@ -68,4 +72,8 @@ func (h *gitCodeForgeHarness) FailNextRebase(ref string) {
 
 func TestGitClient_CodeForgeContract(t *testing.T) {
 	forgetest.RunCodeForgeContract(t, newGitCodeForgeHarness(t))
+}
+
+func TestGitClient_BranchContract(t *testing.T) {
+	forgetest.RunBranchContract(t, newGitCodeForgeHarness(t))
 }
