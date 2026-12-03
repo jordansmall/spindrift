@@ -74,6 +74,7 @@ type Knobs struct {
 	NetworkMode               string
 	OpenaiAPIKey              string
 	OpencodeAuthContent       string
+	OpencodeProvidersContent  string
 	OpenrouterAPIKey          string
 	OverlapGate               string
 	PiAuthContent             string

@@ -633,7 +633,9 @@ let
       # From `shaped`, so a row missing `credentials` fails with assertRow's
       # shape message rather than a raw missing-attribute error.
       credentialEnvNames =
-        lib.concatMap (rule: rule.env) shaped.credentials ++ map (f: f.env) (shaped.envFiles or [ ]);
+        lib.concatMap (rule: rule.env) shaped.credentials
+        ++ map (f: f.env) (shaped.envFiles or [ ])
+        ++ map (m: m.env) (shaped.envMerges or [ ]);
       foreign = lib.filter (e: !(lib.elem e driverRegistry.credentialEnv)) credentialEnvNames;
     in
     if row.name != name then

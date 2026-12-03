@@ -13,6 +13,9 @@ let
   # - envFiles: the Box writes each named env value to a home-relative file
   #   (mode 0600) before the Driver runs, for a CLI with no env-native
   #   credential store.
+  # - envMerges: the Box parses each `env` value as a JSON object and sets it
+  #   under `key` in the JSON-object value of envCommon.`into`, for a CLI whose
+  #   only operator config channel is a baked env var.
   # - authContent: the env var holds a Provider-keyed auth store whose OAuth
   #   entries preflight limits to oauthProviders; apiKeyProviders maps an OAuth
   #   Provider id to the differently named Provider its API key is under.
@@ -48,6 +51,7 @@ let
     "effortOnModelLevels"
     "envCommon"
     "envFiles"
+    "envMerges"
     "module"
     "packageLinks"
     "providerNamespacedModels"
@@ -157,6 +161,33 @@ let
           "pathRelative must be a non-empty relative path with no whitespace and no empty, \".\" or \"..\" segment (so no leading, trailing or doubled \"/\")"
       ++ lib.optional (unknownKeys != [ ]) "unknown key(s): ${lib.concatStringsSep ", " unknownKeys}";
 
+  envMergeKeys = [
+    "env"
+    "into"
+    "key"
+  ];
+
+  # `into` must be an envCommon key so the Box has a baked JSON object to
+  # merge into; both names are rendered into shell, so they must be idents.
+  envMergeErrors =
+    entry: envCommon:
+    if !builtins.isAttrs entry then
+      [ "must be an attribute set, got a ${builtins.typeOf entry}" ]
+    else
+      let
+        unknownKeys = lib.filter (k: !(lib.elem k envMergeKeys)) (builtins.attrNames entry);
+        isIdent = v: builtins.isString v && builtins.match "[A-Za-z_][A-Za-z0-9_]*" v != null;
+      in
+      lib.optional (!(entry ? env && isIdent entry.env)) "env must be a shell-style variable name"
+      ++ lib.optional (!(entry ? into && isIdent entry.into)) "into must be a shell-style variable name"
+      ++ lib.optional (
+        entry ? into && isIdent entry.into && !(envCommon ? ${entry.into})
+      ) "into '${entry.into}' must be a key of the row's envCommon"
+      ++ lib.optional (
+        !(entry ? key && builtins.isString entry.key && entry.key != "")
+      ) "key must be a non-empty string"
+      ++ lib.optional (unknownKeys != [ ]) "unknown key(s): ${lib.concatStringsSep ", " unknownKeys}";
+
   authContentKeys = [
     "env"
     "oauthProviders"
@@ -228,6 +259,23 @@ let
               map (e: "Driver '${driverName}' has an invalid envFiles[${toString i}]: ${e}") (envFileErrors f)
             ) entry.envFiles
           );
+      envMergesErrors =
+        if !(entry ? envMerges) then
+          [ ]
+        else if !builtins.isList entry.envMerges then
+          [ "Driver '${driverName}' envMerges must be a list of { env, into, key } entries" ]
+        else
+          let
+            envCommon = if builtins.isAttrs (entry.envCommon or null) then entry.envCommon else { };
+          in
+          lib.concatLists (
+            lib.imap0 (
+              i: m:
+              map (e: "Driver '${driverName}' has an invalid envMerges[${toString i}]: ${e}") (
+                envMergeErrors m envCommon
+              )
+            ) entry.envMerges
+          );
       # Tolerates malformed envFiles/credentials (those have their own errors)
       # so the drift check never throws a type error.
       declaredEnvs =
@@ -267,6 +315,7 @@ let
           lib.optional (entry ? module && !builtins.isFunction entry.module)
             "Driver '${driverName}' module must be a function of pkgs returning the Connector wasm file path, got a ${builtins.typeOf entry.module}"
         ++ envFilesErrors
+        ++ envMergesErrors
         ++ authContentErrs
         ++ lib.optionals (!(lib.elem "credentials" missing)) credentialsErrors;
     in
@@ -380,6 +429,7 @@ let
       "providerNamespacedModels"
       "effortOnModelLevels"
       "authContent"
+      "envMerges"
     ]) flat;
 
   entries = {
@@ -405,18 +455,20 @@ let
     else
       name;
 
-  # Every env var any Driver credential rule names, plus every envFiles env
-  # (ADR 0066 decision 7): the Box's Bash scrub list and the bwrap runner's
-  # off-argv set both derive from it. An envFiles value is host-supplied
-  # content written into the Box home and may carry a literal secret even when
-  # no credential rule names it (pi's PI_MODELS_CONTENT, issue #6048). Sorted
-  # and deduplicated so a render is stable across row order.
+  # Every env var any Driver credential rule names, plus every envFiles and
+  # envMerges env (ADR 0066 decision 7): the Box's Bash scrub list and the
+  # bwrap runner's off-argv set both derive from it. An envFiles or envMerges
+  # value is host-supplied content written into the Box and may carry a
+  # literal secret even when no credential rule names it (pi's
+  # PI_MODELS_CONTENT, issue #6048; opencode's OPENCODE_PROVIDERS_CONTENT).
+  # Sorted and deduplicated so a render is stable across row order.
   credentialEnv = lib.sort (a: b: a < b) (
     lib.unique (
       lib.concatMap (
         driverEntry:
         lib.concatMap (rule: map (assertShellIdent "credentials env name") rule.env) driverEntry.credentials
         ++ map (f: assertShellIdent "envFiles env name" f.env) (driverEntry.envFiles or [ ])
+        ++ map (m: assertShellIdent "envMerges env name" m.env) (driverEntry.envMerges or [ ])
       ) (builtins.attrValues entries)
     )
   );

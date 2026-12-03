@@ -559,6 +559,13 @@ withRowKnobs {
     doc = "pi Provider config (JSON) — the contents of a pi models.json, which the Box writes to ~/.pi/agent/models.json before the pi Driver runs. Declares custom Providers such as a self-hosted OpenAI-compatible server (llama.cpp, Ollama, LM Studio, vLLM). A Provider it declares under a name no credential rule matches needs no key at preflight; an apiKey that references $VAR resolves only against variables already forwarded into the Box (for a short-lived token use PI_MODELS_TOKEN instead). Ignored under the claude and opencode Drivers. Never placed on argv";
     boxEnv = true;
   };
+  opencodeProvidersContent = {
+    env = "OPENCODE_PROVIDERS_CONTENT";
+    secret = true;
+    hostConfig = true;
+    doc = "opencode Provider map (JSON) — the value of opencode's `provider` config key, which the Box merges under `provider` into OPENCODE_CONFIG_CONTENT before the opencode Driver runs. Declares self-hosted OpenAI-compatible Providers (llama.cpp, Ollama, LM Studio, vLLM) through @ai-sdk/openai-compatible with a baseURL and a hand-listed models map (each Provider is an object with npm, options.baseURL and models). It merges after project config, so a Target repo's opencode.json cannot redirect a key the operator sets; invalid JSON fails preflight. Unset leaves OPENCODE_CONFIG_CONTENT untouched. Ignored under the claude and pi Drivers. Never placed on argv";
+    boxEnv = true;
+  };
   piModelsToken = {
     env = "PI_MODELS_TOKEN";
     secret = true;

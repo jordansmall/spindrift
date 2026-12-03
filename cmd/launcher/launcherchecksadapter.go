@@ -53,18 +53,19 @@ func launcherCheckConfig(c config) launcherchecks.Config {
 // credential is a core field, every other row credential a row knob.
 func launcherCredentials(c config) map[string]string {
 	creds := map[string]string{
-		"CLAUDE_CODE_OAUTH_TOKEN":  c.ClaudeOAuthToken,
-		"ANTHROPIC_API_KEY":        c.AnthropicAPIKey,
-		"OPENCODE_AUTH_CONTENT":    c.OpencodeAuthContent,
-		"PI_AUTH_CONTENT":          c.PiAuthContent,
-		"OPENAI_API_KEY":           c.OpenaiAPIKey,
-		"GEMINI_API_KEY":           c.GeminiAPIKey,
-		"OPENROUTER_API_KEY":       c.OpenrouterAPIKey,
-		"GROQ_API_KEY":             c.GroqAPIKey,
-		"XAI_API_KEY":              c.XaiAPIKey,
-		"MISTRAL_API_KEY":          c.MistralAPIKey,
-		"DEEPSEEK_API_KEY":         c.DeepseekAPIKey,
-		backend.GitHub.TokenEnvVar: c.GhToken,
+		"CLAUDE_CODE_OAUTH_TOKEN":    c.ClaudeOAuthToken,
+		"ANTHROPIC_API_KEY":          c.AnthropicAPIKey,
+		"OPENCODE_AUTH_CONTENT":      c.OpencodeAuthContent,
+		"OPENCODE_PROVIDERS_CONTENT": c.OpencodeProvidersContent,
+		"PI_AUTH_CONTENT":            c.PiAuthContent,
+		"OPENAI_API_KEY":             c.OpenaiAPIKey,
+		"GEMINI_API_KEY":             c.GeminiAPIKey,
+		"OPENROUTER_API_KEY":         c.OpenrouterAPIKey,
+		"GROQ_API_KEY":               c.GroqAPIKey,
+		"XAI_API_KEY":                c.XaiAPIKey,
+		"MISTRAL_API_KEY":            c.MistralAPIKey,
+		"DEEPSEEK_API_KEY":           c.DeepseekAPIKey,
+		backend.GitHub.TokenEnvVar:   c.GhToken,
 	}
 	for _, name := range []string{c.CodeForge, c.IssueTracker} {
 		row, _ := backendkit.ByName(name)

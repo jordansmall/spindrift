@@ -876,6 +876,17 @@ rec {
           }
         )
         (
+          optional "envMerges" "EnvMerges" null
+          // {
+            type = "[]EnvMerge";
+            tag = ''json:"envMerges,omitempty"'';
+            doc = [
+              "EnvMerges are the env values the Box merges, as JSON objects, into a baked"
+              "env var's JSON object; nil when the Driver merges none."
+            ];
+          }
+        )
+        (
           required "sessionFlags" "SessionFlags"
           // {
             type = "[]string";
@@ -927,6 +938,18 @@ rec {
               authAPIKeyProviders (value.apiKeyProviders or { })
             }},\n";
           effortOnModelLevels = goName: value: "\t${goName}: ${goStrings value},\n";
+          envMerges =
+            goName: value:
+            if value == [ ] then
+              ""
+            else
+              "\t${goName}: []EnvMerge{"
+              + builtins.concatStringsSep ", " (
+                map (
+                  m: "{Env: ${builtins.toJSON m.env}, Into: ${builtins.toJSON m.into}, Key: ${builtins.toJSON m.key}}"
+                ) value
+              )
+              + "},\n";
           sessionFlags = goName: value: if value == [ ] then "" else "\t${goName}: ${goStrings value},\n";
           credentials =
             goName: value:

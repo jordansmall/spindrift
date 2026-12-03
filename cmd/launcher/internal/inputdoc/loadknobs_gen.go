@@ -76,6 +76,7 @@ func LoadKnobs(src KnobSource) Knobs {
 		NetworkMode:               src.String("NETWORK_MODE"),
 		OpenaiAPIKey:              src.Secret("OPENAI_API_KEY"),
 		OpencodeAuthContent:       src.Secret("OPENCODE_AUTH_CONTENT"),
+		OpencodeProvidersContent:  src.Secret("OPENCODE_PROVIDERS_CONTENT"),
 		OpenrouterAPIKey:          src.Secret("OPENROUTER_API_KEY"),
 		OverlapGate:               src.String("OVERLAP_GATE"),
 		PiAuthContent:             src.Secret("PI_AUTH_CONTENT"),
