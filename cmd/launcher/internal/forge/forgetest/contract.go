@@ -140,6 +140,7 @@ func RunTrackerWorkContract(t *testing.T, h Harness) {
 	t.Run("DispatchLifecycle", func(t *testing.T) { testDispatchLifecycle(t, h) })
 	t.Run("ClaimAlreadyInProgress", func(t *testing.T) { testClaimAlreadyInProgress(t, h) })
 	t.Run("ClaimStripsStaleTerminal", func(t *testing.T) { testClaimStripsStaleTerminal(t, h) })
+	t.Run("TransitionMissingIssue", func(t *testing.T) { testTransitionMissingIssue(t, h) })
 	t.Run("LabelRegistry", func(t *testing.T) { testLabelRegistry(t, h) })
 	t.Run("AddLabels", func(t *testing.T) { testAddLabels(t, h) })
 	t.Run("CloseIssue", func(t *testing.T) { testCloseIssue(t, h) })
@@ -243,6 +244,19 @@ func testClaimStripsStaleTerminal(t *testing.T, h Harness) {
 		requireNotIn(t, tr, stale, num)
 		requireNotIn(t, tr, forge.Dispatchable, num)
 	}
+}
+
+// testTransitionMissingIssue checks that TransitionState on an issue the
+// tracker never held is a best-effort no-op: no error, and no issue conjured
+// into the failed list (#7896).
+func testTransitionMissingIssue(t *testing.T, h Harness) {
+	skipKnownGap(t, h, "TransitionMissingIssue")
+	tr := h.Tracker()
+	num := id(h, "999")
+	if err := tr.TransitionState(num, forge.InProgress, forge.Failed); err != nil {
+		t.Fatalf("TransitionState on missing issue %s: %v", num, err)
+	}
+	requireNotIn(t, tr, forge.Failed, num)
 }
 
 // testDoubleDispatchGuard checks that CompleteVerdict requires InProgress: it

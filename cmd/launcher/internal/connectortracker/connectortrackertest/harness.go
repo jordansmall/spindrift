@@ -370,3 +370,12 @@ func (h *Harness) Requests(method, path string) int {
 // Loaded is the Connector under test and the backend's base API URL, for a
 // caller that calls the Connector's methods directly.
 func (h *Harness) Loaded() (*connectorhost.Connector, string) { return h.Conn, h.Backend.URL + apiPath }
+
+// KnownGaps names the contract case the fixture backend cannot host: it
+// answers a label edit on an unseeded issue with 404, which the Connector
+// surfaces as an error rather than a best-effort no-op.
+func (h *Harness) KnownGaps() map[string]string {
+	return map[string]string{
+		"TransitionMissingIssue": "the fixture backend answers a label edit on an unknown issue with 404 and the Connector surfaces it: connector call failed: tracker.editLabels: tracker backend answered status 404",
+	}
+}

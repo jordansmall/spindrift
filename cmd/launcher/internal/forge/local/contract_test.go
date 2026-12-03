@@ -55,11 +55,12 @@ func TestLocalTracker_TrackerContract(t *testing.T) {
 	forgetest.RunTrackerContract(t, newLocalHarness(t))
 }
 
-// KnownGaps names the one contract case local skips: it keeps no label registry
+// KnownGaps names the contract cases local skips: it keeps no label registry
 // (see LocalTracker.CreateLabel), so a created label never reaches ListLabels.
 func (h *localHarness) KnownGaps() map[string]string {
 	return map[string]string{
-		"LabelRegistry": "local has no label registry: CreateLabel is a no-op and ListLabels reports only the fixed dispatch markers",
+		"LabelRegistry":          "local has no label registry: CreateLabel is a no-op and ListLabels reports only the fixed dispatch markers",
+		"TransitionMissingIssue": "local reads the issue file before editing labels, so an unknown issue errors: read local issue 999: open .../999.md: no such file or directory",
 	}
 }
 

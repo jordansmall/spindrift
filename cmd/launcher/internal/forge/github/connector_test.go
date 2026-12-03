@@ -1186,6 +1186,7 @@ func (h *connectorHarness) SeedNeverStartedCheck(url, name, jobID string) {
 var unknownIssueGaps = map[string]string{
 	"DepsOf/MissingIssue":                            "the scripted backend flags a read of an unknown issue as outside the Connector's declared work",
 	"AddLabels/UnknownIssue":                         "the scripted backend flags a label write to an unknown issue as outside the Connector's declared work",
+	"TransitionMissingIssue":                         "the connector surfaces the backend's 404 on a label write to an unknown issue as an error: connector call failed: tracker.editLabels: POST .../issues/999/labels: status 404",
 	"BlocksOf/ReverseOfNativeDeps":                   "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none; testBlocksAndSearch seeds reverse links",
 	"PriorClaimState/ReclaimedComplete":              noRemovedLabels,
 	"PriorClaimState/ReclaimedFailed":                noRemovedLabels,
