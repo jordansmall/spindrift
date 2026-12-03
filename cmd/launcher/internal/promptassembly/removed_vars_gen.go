@@ -13,12 +13,8 @@ var removedFragmentVars = []struct {
 	severity    string
 	replacement string
 }{
-	{"CAVEMAN_STEP_WORKER", 4562, "removed", ""},
-	{"CODE_COMMENTS_STEP", 3505, "removed", ""},
-	{"CODE_REVIEW_STEP", 3222, "removed", ""},
 	{"COMMIT_PUSH_LOCAL_STEP", 5647, "deprecated", "COMMIT_PUSH_HOST_MEDIATED_STEP"},
 	{"COMMIT_PUSH_READ_WRITE_STEP", 6901, "removed", ""},
-	{"COMMIT_STEP", 3222, "removed", ""},
 	{"FILER_DEDUP_SEARCH_FORGEJO_STEP", 5647, "deprecated", "FILER_DEDUP_STEP"},
 	{"FILER_DEDUP_SEARCH_LOCAL_STEP", 5647, "deprecated", "FILER_DEDUP_STEP"},
 	{"FILER_DEDUP_SEARCH_STEP", 5647, "deprecated", "FILER_DEDUP_STEP"},
@@ -74,8 +70,6 @@ var removedFragmentVars = []struct {
 	{"RESEARCH_VERDICT_LOCAL_SOCKET_STEP", 5647, "deprecated", "RESEARCH_VERDICT_RELAY_SOCKET_STEP"},
 	{"RESEARCH_VERDICT_LOCAL_STEP", 5647, "deprecated", "RESEARCH_VERDICT_RELAY_STEP"},
 	{"RESEARCH_VERDICT_STEP", 6901, "removed", ""},
-	{"REVIEW_LOOP_INLINE_STEP", 4291, "removed", ""},
 	{"SCOUT_ISSUE_READ_FORGEJO_STEP", 5647, "deprecated", "SCOUT_ISSUE_READ_STEP"},
 	{"SCOUT_ISSUE_READ_GITHUB_STEP", 5647, "deprecated", "SCOUT_ISSUE_READ_STEP"},
-	{"TDD_STEP", 3219, "removed", ""},
 }
