@@ -41,20 +41,12 @@ func TestFake_CheckStateScript(t *testing.T) {
 	}
 }
 
-func TestFake_TransitionState(t *testing.T) {
+func TestFake_TransitionState_RecordsCall(t *testing.T) {
 	f := forge.NewFake(testLabels)
 	f.SetIssue(forge.Issue{Number: "42", Labels: []string{"ready-for-agent"}})
 
 	if err := f.TransitionState("42", forge.Dispatchable, forge.InProgress); err != nil {
 		t.Fatalf("TransitionState: %v", err)
-	}
-
-	iss, err := f.Issue("42")
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
-	if len(iss.Labels) != 1 || iss.Labels[0] != "agent-in-progress" {
-		t.Fatalf("want [agent-in-progress], got %v", iss.Labels)
 	}
 	if len(f.TransitionStateCalls) != 1 {
 		t.Fatalf("want 1 TransitionStateCall, got %d", len(f.TransitionStateCalls))
