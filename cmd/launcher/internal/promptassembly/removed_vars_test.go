@@ -43,8 +43,8 @@ var (
 )
 
 // withRemovedFragmentVars swaps the generated removedFragmentVars for rows
-// until the test ends. No test in this package calls t.Parallel, so the swap
-// cannot race another reader.
+// until the test ends. No test that swaps the table runs in parallel, so the
+// swap cannot race another reader.
 func withRemovedFragmentVars(t *testing.T, rows ...removedFragmentVar) {
 	t.Helper()
 	orig := removedFragmentVars
