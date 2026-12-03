@@ -5723,6 +5723,12 @@ row to also say "(its `--flag` is accepted but inert)" (issue #3855).
 | `PODMAN_NETWORK`       | —       | `sandbox`          | raw `--network` escape hatch for podman run; mutually exclusive with `NETWORK_MODE` at eval time |
 | `BWRAP_UNSHARE_NET`    | —       | `sandbox`          | raw `--unshare-net` escape hatch for bwrap, now pasta-backed (issue #2666); redundant with the isolate-by-default posture unless paired with `NETWORK_MODE=host`, which nix eval already rejects; mutually exclusive with `NETWORK_MODE` at eval time |
 
+The Box's own long-lived Go programs (`box`, `driver-exec`, `orchestrator`)
+bound `GOMAXPROCS` to 2 in-process, so their OS threads stay well inside
+`PIDS_LIMIT`; a positive `GOMAXPROCS` in the Box environment wins, and the
+bound is never exported, so the agent, hooks, and `go` commands size
+themselves from their own environment.
+
 `MEMORY_LIMIT`/`PIDS_LIMIT` degrading without cgroup delegation (above) no
 longer costs `is-running`, `list-running`, and `reap` their visibility:
 under bwrap those resolve a Box through the same per-Box cgroup v2
