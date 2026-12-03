@@ -107,10 +107,10 @@ row.
   and then only while `tuning` is in `BUTLER_CHORES` on a tracker with a
   label registry (`github`/`forgejo`).
 - `agent-flake-finding`, advisory. Settle files it when a no-op fix pass's
-  single CI re-run at an unchanged head turns green (a CI flake). It is
-  deduplicated on check and test, so a repeat comments on the existing issue,
-  and it never carries a dispatch label: a human promotes it to
-  `ready-for-agent`.
+  single CI re-run at an unchanged head turns green (a CI flake); a re-run of
+  a never-started check files none. It is deduplicated on check and test, so
+  a repeat comments on the existing issue, and it never carries a dispatch
+  label: a human promotes it to `ready-for-agent`.
 - When run interactively (TTY attached) and labels are missing, doctor
   offers to create them, with the prompt itself stating the
   required/advisory tier counts and what declining each means; in CI (no
@@ -4626,8 +4626,12 @@ description and a regen.
   when empty; `mergeable` is `MERGEABLE`, `CONFLICTING` or `UNKNOWN`;
   `crossRepo` is true when the PR's head lives in a different repository than
   its base, and absent means same-repo); a check is
-  `{kind, name, conclusion, summary, jobId}`, with `kind` `"CheckRun"` or `"StatusContext"`, and `jobId`
-  (omitted when empty) naming the job whose log `forge.jobLog` reads. A
+  `{kind, name, conclusion, summary, jobId, neverStarted}`, with `kind` `"CheckRun"` or `"StatusContext"`, and `jobId`
+  (omitted when empty) naming the job whose log `forge.jobLog` reads.
+  `neverStarted` (omitted when false, so absent decodes as started) is true
+  when the check was cancelled before any runner ran a step; the GitHub
+  Connector sets it for a cancelled CheckRun with no steps, and core reads it
+  only for a forge that declares `forge.ciRerun`. A
   Connector without `forge.jobLog`, or whose log read fails, still serves
   failure detail, only without logs. Core keeps the policy, including how much
   of a log to keep: it asks for twice `forge.MaxLogExcerptBytes` as `tail`
@@ -4693,7 +4697,7 @@ description and a regen.
   | `forge.autoMerge` | `forge.autoMergeAllowed` (`{target}` → `{allowed}`), `forge.enqueueAutoMerge` (`{target, number}` → `{}`) | auto-merge reads as disallowed |
   | `forge.ciRun` | `forge.ciRun` (`{target, number}` → `{url}`) | no CI run link |
   | `forge.branchProtection` | `forge.branchProtected` (`{target, branch}` → `{protected}`) | doctor's `branch-protection` row is not applicable |
-  | `forge.ciRerun` | `forge.rerunFailedCI` (`{target, number}` → `{}`; runs once, a write) | a fix pass that pushes no commit ends `fix-no-op` without re-running CI |
+  | `forge.ciRerun` | `forge.rerunFailedCI` (`{target, number}` → `{}`; runs once, a write) | a fix pass that pushes no commit ends `fix-no-op` without re-running CI, and a never-started check gets a fix pass like any red |
   | `forge.draftPRs` | `forge.openPR` (`{target, pr: {title, body, base, head, draft}}` → a PR) | no draft-PR creation, host-side branch push, bundle relay or commit subjects: the forge cannot host-mediate a read-only Box (see Host mediation) |
 
   Core pins every PR URL to the remote's web host, fails closed on an unknown
@@ -4779,7 +4783,10 @@ description and a regen.
   which fails fast and loses nothing. The `tracker.statuses` reply also gained
   an optional `categories` map (status name to category); an older Connector
   sends none, so core reads an empty category and the routed daemon's
-  Done-category warning stays silent. Core
+  Done-category warning stays silent. Within 0.4.0, giving a `forge.checks`
+  check an optional `neverStarted` takes no bump either: an older Connector
+  sends none, so core reads every check as started and a cancelled check gets
+  a fix pass as before. Core
   accepts its current `0.y` and the one before it, so today 0.4.z and 0.3.z,
   except that a 0.3 Connector declaring a forge-axis or Driver-axis
   capability is refused at the handshake: the 0.4.0 forge axis dropped
@@ -7132,8 +7139,10 @@ ready-for-agent ──dispatch──▶ agent-in-progress ───landing settl
   (issue #5984).
 - **Red CI self-heals before it fails.** If CI goes genuinely red, the launcher
   dispatches up to `MAX_FIX_ATTEMPTS` fix boxes on the same branch and re-gates
-  after each. Only once those are exhausted (or a fix box exits non-zero
-  after transient retries) does it swap to `agent-failed` and stop. There are
+  after each (a check that never started re-runs CI instead; see **A check that
+  never started re-runs CI without a fix pass** below). Only once those are
+  exhausted (or a fix box exits non-zero after transient retries) does it swap
+  to `agent-failed` and stop. There are
   **no automatic re-dispatches from `ready-for-agent`**: a human inspects
   `.spindrift/logs/issue-<n>.log` and re-labels to retry. A fix box's transient
   exits get the same in-session retry as the initial run — a 429 mid-fix-pass
@@ -7160,6 +7169,23 @@ ready-for-agent ──dispatch──▶ agent-in-progress ───landing settl
   log names, and the captured log excerpt, deduplicated on the check and test
   so a repeat comments on the existing finding instead. Filing is
   best-effort and never changes the PR's or the work issue's lifecycle.
+- **A check that never started re-runs CI without a fix pass.** When the head
+  is red and any failing check never started (cancelled before a runner ran a
+  step; an aggregate such as `ci-ok` fails alongside it) and the forge declares
+  `forge.ciRerun`, settle comments `check(s) <names> never started; re-running
+  failed CI jobs (re-run n of 3)`, re-runs the head's failed CI jobs (progress
+  status `ci-rerun`) and returns to the CI gate. No fix box runs and no
+  `MAX_FIX_ATTEMPTS` slot is spent, so it works with a zero fix budget or an
+  unclaimed PR; a PR with a genuine failure beside the never-started check
+  spends one extra CI cycle before its fix pass. It happens at most 3 times
+  per head SHA: still red with a never-started check after the third ends the
+  landing as `agent-failed` (landing-failed) with `landing failed: check(s)
+  <names> never got a runner after 3 CI re-runs at this head — no green PR
+  exists at the current head`, and no fix pass. A green after such a re-run
+  files no `agent-flake-finding`. A re-run request that errors comments the
+  error and falls through to the usual fix-pass path, and that head asks for no
+  further never-started re-run; a forge without the capability falls through
+  silently.
 - **The fix box is told which checks failed, not left to guess.** At the
   moment genuine-red is declared, `selfHeal` fetches each failing check's name,
   its conclusion or state, its check-run summary or status description, and a
@@ -8464,8 +8490,9 @@ gh label create agent-tuning-finding --repo owner/repo --color 1d76db --descript
 
 The `agent-flake-finding` label is a single fixed, non-configurable provenance
 label on a finding settle files when a no-op fix pass's single CI re-run at an
-unchanged head goes green. It never carries a dispatch label; a human promotes
-it to `ready-for-agent`. `spindrift doctor` checks and, in interactive mode,
+unchanged head goes green (not for a never-started check's re-run). It never
+carries a dispatch label; a human promotes it to `ready-for-agent`. `spindrift
+doctor` checks and, in interactive mode,
 offers to create it, but treats it as advisory: a missing
 `agent-flake-finding` label never fails the check. To create it manually:
 
@@ -9475,7 +9502,7 @@ bound the agent, which holds no token. A classic token needs the `repo` scope
 | Contents | read and write | the ready/draft flip: GitHub refuses `markPullRequestReadyForReview` and `convertPullRequestToDraft` to a fine-grained PAT without it, even with Pull requests write; the rebase merge; branch deletes; also core's own git (push, relay, rebase, mirror seed, Ledger push) |
 | Checks | read | the CI state reads |
 | Commit statuses | read | the CI state reads |
-| Actions | read and write | **optional**: read lets the Connector fetch CI job logs (`GET /actions/jobs/{id}/logs`) for the failure excerpt; without it the excerpt is silently dropped. Write lets self-heal re-run failed CI jobs once when a fix pass pushed no commit; without it the re-run is refused (403 or 404) and the settle ends `fix-no-op` with the error in the comment |
+| Actions | read and write | **optional**: read lets the Connector fetch CI job logs (`GET /actions/jobs/{id}/logs`) for the failure excerpt; without it the excerpt is silently dropped. Write lets self-heal re-run failed CI jobs once when a fix pass pushed no commit, and for a check that never started; without it the re-run is refused (403 or 404): a no-commit fix pass ends `fix-no-op` with the error in the comment, and a never-started check's refused re-run comments and falls through to a fix pass |
 | Administration | read | **optional**: doctor's `branch-protection` row reads the classic protection rule (`GET /branches/{branch}/protection`). Without it the classic rule stays unread, so only a repository ruleset is definitive and a classic-only repo reports an error, never "unprotected" |
 | Workflows | read and write | **off by default**: grant only when an issue edits `.github/workflows/*`. Agent branches run in-repo, so `pull_request` events carry repository secrets, and the Launcher pushes the agent-authored branch: with this permission an injected agent's commits touching `.github/workflows/*` get pushed and can rewrite CI or exfiltrate those secrets; without it the push is refused |
 
