@@ -49,6 +49,7 @@ func (w trackerWriteHarness) SeedNativeDeps(n string, ids []string) {
 	w.h.SeedNativeDeps(n, ids)
 }
 func (w trackerWriteHarness) SeedComments(n string, c []forge.Comment) { w.h.SeedComments(n, c) }
+func (trackerWriteHarness) KnownGaps() map[string]string               { return unknownIssueGaps }
 func (trackerWriteHarness) IsolatesNativeFailure()                     {}
 func (trackerWriteHarness) IsPriorityCapable()                         {}
 

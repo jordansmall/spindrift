@@ -335,76 +335,20 @@ func TestFake_ListIssues_UnmappedStateMatchesEveryOpenIssue(t *testing.T) {
 	}
 }
 
-// ListOpenIssues returns the full backlog, so it ignores dispatch labels
-// entirely, unlike ListIssues which filters to one state.
-func TestFake_ListOpenIssues_AllStatesAscendingExcludesClosed(t *testing.T) {
+// The Fake sorts ListOpenIssues by issue number, not by insertion order; the
+// contract seeds ascending, where every adapter's canonical order agrees.
+func TestFake_ListOpenIssues_AscendsByNumberWhateverInsertionOrder(t *testing.T) {
 	f := forge.NewFake(testLabels)
-	f.SetIssue(forge.Issue{Number: "3", State: forge.IssueOpen, Labels: []string{"ready-for-agent"}})
-	f.SetIssue(forge.Issue{Number: "1", State: forge.IssueOpen, Labels: []string{"agent-in-progress"}})
-	f.SetIssue(forge.Issue{Number: "2", State: forge.IssueOpen}) // untriaged: no dispatch label
-	f.SetIssue(forge.Issue{Number: "9", State: forge.IssueClosed, Labels: []string{"agent-complete"}})
+	f.SetIssue(forge.Issue{Number: "3", State: forge.IssueOpen})
+	f.SetIssue(forge.Issue{Number: "1", State: forge.IssueOpen})
+	f.SetIssue(forge.Issue{Number: "2", State: forge.IssueOpen})
 
 	issues, err := f.ListOpenIssues()
 	if err != nil {
 		t.Fatalf("ListOpenIssues: %v", err)
 	}
-	if len(issues) != 3 {
-		t.Fatalf("want 3 open issues, got %d: %+v", len(issues), issues)
-	}
-	if issues[0].Number != "1" || issues[1].Number != "2" || issues[2].Number != "3" {
+	if len(issues) != 3 || issues[0].Number != "1" || issues[1].Number != "2" || issues[2].Number != "3" {
 		t.Errorf("wrong order: %v", issues)
-	}
-}
-
-func TestFake_DepsOf_ParsesBody(t *testing.T) {
-	f := forge.NewFake()
-	f.SetIssue(forge.Issue{
-		Number: "10",
-		Body:   "This issue depends on #3 and #5.",
-	})
-
-	deps, err := forge.DepsOf(f, "10")
-	if err != nil {
-		t.Fatalf("DepsOf: %v", err)
-	}
-	if len(deps) != 2 {
-		t.Fatalf("want 2 deps, got %d: %v", len(deps), deps)
-	}
-	found3, found5 := false, false
-	for _, d := range deps {
-		if d.Source != forge.DepSourceBody {
-			t.Errorf("want DepSourceBody for %v, got %v", d, d.Source)
-		}
-		if d.ID == "3" {
-			found3 = true
-		}
-		if d.ID == "5" {
-			found5 = true
-		}
-	}
-	if !found3 || !found5 {
-		t.Errorf("want [3 5], got %v", deps)
-	}
-}
-
-func TestFake_DepsOf_EmptyBody(t *testing.T) {
-	f := forge.NewFake()
-	f.SetIssue(forge.Issue{Number: "11", Body: "No deps here."})
-
-	deps, err := forge.DepsOf(f, "11")
-	if err != nil {
-		t.Fatalf("DepsOf: %v", err)
-	}
-	if len(deps) != 0 {
-		t.Fatalf("want no deps, got %v", deps)
-	}
-}
-
-func TestFake_DepsOf_MissingIssue(t *testing.T) {
-	f := forge.NewFake()
-	_, err := forge.DepsOf(f, "999")
-	if err == nil {
-		t.Fatal("want error for unknown issue, got nil")
 	}
 }
 

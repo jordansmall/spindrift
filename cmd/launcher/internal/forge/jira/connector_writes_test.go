@@ -24,11 +24,12 @@ import (
 // them fails the run.
 type connectorWriteHarness struct{ h *connectorHarness }
 
-func (w connectorWriteHarness) Tracker() forge.IssueTracker { return w.h.tr }
-func (w connectorWriteHarness) SeedIssue(i forge.Issue)     { w.h.SeedIssue(i) }
-func (w connectorWriteHarness) FailNativeDeps(n string)     { w.h.FailNativeDeps(n) }
-func (w connectorWriteHarness) ID(n string) string          { return w.h.ID(n) }
-func (w connectorWriteHarness) IsPriorityCapable()          {}
+func (w connectorWriteHarness) Tracker() forge.IssueTracker  { return w.h.tr }
+func (w connectorWriteHarness) SeedIssue(i forge.Issue)      { w.h.SeedIssue(i) }
+func (w connectorWriteHarness) FailNativeDeps(n string)      { w.h.FailNativeDeps(n) }
+func (w connectorWriteHarness) ID(n string) string           { return w.h.ID(n) }
+func (w connectorWriteHarness) IsPriorityCapable()           {}
+func (w connectorWriteHarness) KnownGaps() map[string]string { return w.h.knownGaps }
 func (w connectorWriteHarness) SeedNativeDeps(n string, ids []string) {
 	w.h.SeedNativeDeps(n, ids)
 }
@@ -39,6 +40,7 @@ var (
 	_ forgetest.NativeCapable  = connectorWriteHarness{}
 	_ forgetest.CommentCapable = connectorWriteHarness{}
 	_ forgetest.IDMinter       = connectorWriteHarness{}
+	_ forgetest.KnownGaps      = connectorWriteHarness{}
 )
 
 // writeBackend is a workflow the scripted backend offers: the statuses it has a

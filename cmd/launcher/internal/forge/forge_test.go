@@ -656,41 +656,6 @@ func TestPriority_String(t *testing.T) {
 	}
 }
 
-// Labels, not a separately-set Priority field, is the single source of truth:
-// the Fake resolves Priority at read time so a test that mutates Labels via
-// SetIssue cannot leave the two out of sync. All three read paths must agree.
-func TestFake_ResolvesPriorityFromLabels(t *testing.T) {
-	f := forge.NewFake(testLabels)
-	f.SetIssue(forge.Issue{
-		Number: "42",
-		Labels: []string{"ready-for-agent", "agent-priority-high"},
-	})
-
-	iss, err := f.Issue("42")
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
-	if iss.Priority != forge.PriorityHigh {
-		t.Errorf("Issue(42).Priority = %v, want PriorityHigh", iss.Priority)
-	}
-
-	listed, err := f.ListIssues(forge.Dispatchable)
-	if err != nil {
-		t.Fatalf("ListIssues: %v", err)
-	}
-	if len(listed) != 1 || listed[0].Priority != forge.PriorityHigh {
-		t.Fatalf("ListIssues(Dispatchable) = %+v, want one issue with PriorityHigh", listed)
-	}
-
-	open, err := f.ListOpenIssues()
-	if err != nil {
-		t.Fatalf("ListOpenIssues: %v", err)
-	}
-	if len(open) != 1 || open[0].Priority != forge.PriorityHigh {
-		t.Fatalf("ListOpenIssues() = %+v, want one issue with PriorityHigh", open)
-	}
-}
-
 // ListPRFiles is the merge guard's only source of changed paths.
 func TestFake_ListPRFiles(t *testing.T) {
 	f := forge.NewFake()
