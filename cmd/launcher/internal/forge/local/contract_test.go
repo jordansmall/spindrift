@@ -54,3 +54,11 @@ func (h *localHarness) FailNativeDeps(num string) {}
 func TestLocalTracker_TrackerContract(t *testing.T) {
 	forgetest.RunTrackerContract(t, newLocalHarness(t))
 }
+
+// KnownGaps names the one contract case local skips: it keeps no label registry
+// (see LocalTracker.CreateLabel), so a created label never reaches ListLabels.
+func (h *localHarness) KnownGaps() map[string]string {
+	return map[string]string{
+		"LabelRegistry": "local has no label registry: CreateLabel is a no-op and ListLabels reports only the fixed dispatch markers",
+	}
+}

@@ -110,7 +110,7 @@ func (w trackerWriteHarness) numbersTitled(title string) []string {
 // layers, then the label registry.
 func testTrackerWrites(t *testing.T, w trackerWriteHarness) {
 	forgetest.RunTrackerContract(t, w)
-	t.Run("LabelRegistry", func(t *testing.T) { testLabelRegistry(t, w.h) })
+	t.Run("LabelRegistryPaging", func(t *testing.T) { testLabelRegistry(t, w.h) })
 	t.Run("ResearchMarker", func(t *testing.T) { testResearchMarkerSurvives(t, w) })
 	t.Run("FindingDedup", func(t *testing.T) { testFindingDedupMarkerSurvivesFiling(t, w) })
 }
@@ -119,6 +119,7 @@ func testTrackerWrites(t *testing.T, w trackerWriteHarness) {
 // creating one that exists is an error core can tell from success.
 func testLabelRegistry(t *testing.T, h *connectorHarness) {
 	h.backend.mu.Lock()
+	defined := len(h.backend.labels)
 	for i := range 230 {
 		h.backend.labels = append(h.backend.labels, fmt.Sprintf("seeded-%03d", i))
 	}
@@ -128,8 +129,8 @@ func testLabelRegistry(t *testing.T, h *connectorHarness) {
 		t.Fatalf("CreateLabel: %v", err)
 	}
 	got, err := h.tr.ListLabels()
-	if err != nil || len(got) != 231 || !slices.Contains(got, "fresh") || !slices.Contains(got, "seeded-229") {
-		t.Fatalf("ListLabels = %d labels, %v; want the 230 seeded and the created one", len(got), err)
+	if err != nil || len(got) != defined+231 || !slices.Contains(got, "fresh") || !slices.Contains(got, "seeded-229") {
+		t.Fatalf("ListLabels = %d labels, %v; want the %d already defined, the 230 seeded and the created one", len(got), err, defined)
 	}
 	if err := h.tr.CreateLabel("fresh", "", ""); err == nil {
 		t.Error("CreateLabel of an existing label = nil, want an error")
