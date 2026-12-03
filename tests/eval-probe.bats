@@ -26,51 +26,33 @@ FAKE
   PATH="$FAKE_BIN:$PATH"
 }
 
-@test "reports both counts and the marginal as JSON" {
-  run bash "$EVAL_PROBE_SH" .
+@test "reports the counts, marginal, check attributes and home system as JSON" {
+  run bash "$EVAL_PROBE_SH" github:o/r
   [ "$status" -eq 0 ]
   [ "$(jq -r .oneInstanceFunctionCalls <<<"$output")" = 1000 ]
   [ "$(jq -r .twoInstancesFunctionCalls <<<"$output")" = 1750 ]
   [ "$(jq -r .marginalFunctionCalls <<<"$output")" = 750 ]
+  [ "$(jq -c .checkAttrs <<<"$output")" = '{"aarch64-linux":929,"x86_64-linux":1108}' ]
+  [ "$(jq -r .systemIndependentChecks <<<"$output")" = 179 ]
+  [ "$(jq -r .homeSystem <<<"$output")" = aarch64-linux ]
 }
 
-@test "evaluates evalProbe.one and evalProbe.two of the given flake ref on the current system" {
+@test "evaluates the given flake ref on the current system without the eval cache" {
   run bash "$EVAL_PROBE_SH" github:o/r
   [ "$status" -eq 0 ]
   grep -q 'github:o/r#legacyPackages.x86_64-linux.evalProbe.one' "$NIX_LOG"
   grep -q 'github:o/r#legacyPackages.x86_64-linux.evalProbe.two' "$NIX_LOG"
   [ "$(grep -c -- '--no-eval-cache.*evalProbe' "$NIX_LOG")" -eq 2 ]
+  grep -q 'github:o/r#checks' "$NIX_LOG"
+  grep -q 'github:o/r#legacyPackages.x86_64-linux.checkSystemSplit.systemIndependent' "$NIX_LOG"
+  grep -q 'github:o/r#legacyPackages.x86_64-linux.checkSystemSplit.home' "$NIX_LOG"
 }
 
-@test "a failing eval exits non-zero" {
+@test "a failing eval or a stats file without nrFunctionCalls exits non-zero" {
   FAKE_NIX_FAIL=1 run bash "$EVAL_PROBE_SH" .
   [ "$status" -ne 0 ]
-}
-
-@test "a stats file without nrFunctionCalls exits non-zero" {
   FAKE_NIX_NO_CALLS=1 run bash "$EVAL_PROBE_SH" .
   [ "$status" -ne 0 ]
-}
-
-@test "reports the per-system check attribute counts" {
-  run bash "$EVAL_PROBE_SH" github:o/r
-  [ "$status" -eq 0 ]
-  [ "$(jq -c .checkAttrs <<<"$output")" = '{"aarch64-linux":929,"x86_64-linux":1108}' ]
-  grep -q 'github:o/r#checks' "$NIX_LOG"
-}
-
-@test "reports how many checks only x86_64-linux evaluates" {
-  run bash "$EVAL_PROBE_SH" github:o/r
-  [ "$status" -eq 0 ]
-  [ "$(jq -r .systemIndependentChecks <<<"$output")" = 179 ]
-  grep -q 'github:o/r#legacyPackages.x86_64-linux.checkSystemSplit.systemIndependent' "$NIX_LOG"
-}
-
-@test "reports the home system the stamp checks are evaluated on" {
-  run bash "$EVAL_PROBE_SH" github:o/r
-  [ "$status" -eq 0 ]
-  [ "$(jq -r .homeSystem <<<"$output")" = aarch64-linux ]
-  grep -q 'github:o/r#legacyPackages.x86_64-linux.checkSystemSplit.home' "$NIX_LOG"
 }
 
 # Builds a tracked tree with known line counts; git ls-files reads the index,
