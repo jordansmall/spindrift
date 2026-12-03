@@ -1844,7 +1844,7 @@ in
   # The `run`/`build` app-style aliases removed in v0.5.0 (MIGRATING.md;
   # promised for v0.2.0, see ADR 0010) must stay gone from the flake outputs:
   # `nix run .#run` should give an unknown-output error, not a forwarding alias
-  # (issue #613). The nix-output analogue of TestEngageAliasRemoved.
+  # (issue #613).
   run-build-aliases-removed =
     let
       inherit (pkgs.lib) assertMsg;

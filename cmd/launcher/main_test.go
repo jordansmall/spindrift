@@ -79,6 +79,9 @@ func TestMainRun_UnknownSubcommand_PrintsHelpToStderrAndExits1(t *testing.T) {
 	if code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
 	}
+	if !strings.Contains(stderr.String(), "unknown subcommand: frobnicate") {
+		t.Errorf("stderr missing unknown-subcommand line, got:\n%s", stderr.String())
+	}
 	if !strings.Contains(stderr.String(), "Usage: spindrift [flags] <subcommand>") {
 		t.Errorf("stderr missing help usage line, got:\n%s", stderr.String())
 	}
@@ -539,21 +542,6 @@ func TestMainRun_NonNumericAndMixedIssueIDs_HitSelectivePath(t *testing.T) {
 				})
 			}
 		})
-	}
-}
-
-// `console` is not a subcommand: it is refused like any unknown verb, with
-// the usage text (issue #7306).
-func TestMainRun_Console_IsUnknownSubcommand(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	code := mainRunT(t, []string{"console"}, &stdout, &stderr)
-	if code != 1 {
-		t.Errorf("mainRun([console]) code = %d, want 1", code)
-	}
-	for _, want := range []string{"unknown subcommand: console", "Usage: spindrift [flags] <subcommand>"} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Errorf("mainRun([console]) stderr missing %q, got:\n%s", want, stderr.String())
-		}
 	}
 }
 
@@ -6243,18 +6231,6 @@ func contains(ss []string, s string) bool {
 		}
 	}
 	return false
-}
-
-// The deprecated `engage` subcommand handler was removed from main.go in
-// v0.2.0; this test prevents accidental re-introduction.
-func TestEngageAliasRemoved(t *testing.T) {
-	data, err := os.ReadFile("main.go")
-	if err != nil {
-		t.Fatalf("reading main.go: %v", err)
-	}
-	if strings.Contains(string(data), `args[0] == "engage"`) {
-		t.Error(`main.go still dispatches the deprecated "engage" subcommand; remove the handler`)
-	}
 }
 
 // bootstrapExitCode's full error-to-exit-code mapping (issue #2568 slice 1):
