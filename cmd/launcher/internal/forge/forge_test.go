@@ -79,19 +79,6 @@ func TestFake_Comment(t *testing.T) {
 }
 
 func TestFake_ListLabels(t *testing.T) {
-	t.Run("returns scripted labels", func(t *testing.T) {
-		f := forge.NewFake()
-		f.Labels = []string{"ready-for-agent", "agent-in-progress"}
-
-		labels, err := f.ListLabels()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if len(labels) != 2 || labels[0] != "ready-for-agent" || labels[1] != "agent-in-progress" {
-			t.Fatalf("want [ready-for-agent agent-in-progress], got %v", labels)
-		}
-	})
-
 	t.Run("returns error", func(t *testing.T) {
 		f := forge.NewFake()
 		f.ListLabelsErr = errors.New("api error")
@@ -132,9 +119,9 @@ func TestFake_CreateLabel(t *testing.T) {
 }
 
 func TestFake_AddLabels(t *testing.T) {
-	t.Run("appends missing labels, dedups already-present ones", func(t *testing.T) {
+	t.Run("records call", func(t *testing.T) {
 		f := forge.NewFake()
-		f.SetIssue(forge.Issue{Number: "42", Labels: []string{"agent-butler-finding"}})
+		f.SetIssue(forge.Issue{Number: "42"})
 
 		if err := f.AddLabels("42", []string{"agent-butler-finding", "ready-for-agent"}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -142,32 +129,6 @@ func TestFake_AddLabels(t *testing.T) {
 
 		if len(f.AddLabelsCalls) != 1 {
 			t.Fatalf("want 1 AddLabelsCall, got %d", len(f.AddLabelsCalls))
-		}
-		iss, err := f.Issue("42")
-		if err != nil {
-			t.Fatalf("Issue: %v", err)
-		}
-		want := []string{"agent-butler-finding", "ready-for-agent"}
-		if len(iss.Labels) != len(want) {
-			t.Fatalf("labels = %v, want %v", iss.Labels, want)
-		}
-		for _, l := range want {
-			found := false
-			for _, got := range iss.Labels {
-				if got == l {
-					found = true
-				}
-			}
-			if !found {
-				t.Errorf("labels = %v, missing %q", iss.Labels, l)
-			}
-		}
-	})
-
-	t.Run("errors on unknown issue", func(t *testing.T) {
-		f := forge.NewFake()
-		if err := f.AddLabels("no-such-issue", []string{"ready-for-agent"}); err == nil {
-			t.Fatal("want error for unknown issue, got nil")
 		}
 	})
 

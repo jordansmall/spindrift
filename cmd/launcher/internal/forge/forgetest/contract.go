@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/forge"
 )
 
@@ -126,6 +127,8 @@ func RunTrackerWorkContract(t *testing.T, h Harness) {
 	t.Run("DispatchLifecycle", func(t *testing.T) { testDispatchLifecycle(t, h) })
 	t.Run("ClaimAlreadyInProgress", func(t *testing.T) { testClaimAlreadyInProgress(t, h) })
 	t.Run("ClaimStripsStaleTerminal", func(t *testing.T) { testClaimStripsStaleTerminal(t, h) })
+	t.Run("LabelRegistry", func(t *testing.T) { testLabelRegistry(t, h) })
+	t.Run("AddLabels", func(t *testing.T) { testAddLabels(t, h) })
 	RunTrackerReadContract(t, h)
 }
 
@@ -262,6 +265,82 @@ func testDoubleDispatchGuard(t *testing.T, h Harness) {
 		t.Fatal("CompleteVerdict on an issue never claimed: want error, got nil")
 	}
 	requireLabelsUnchanged(t, tr, id(h, "202"), queued)
+}
+
+// testLabelRegistry checks that a label CreateLabel defines is one ListLabels
+// then names, and that creating it drops none already defined.
+func testLabelRegistry(t *testing.T, h Harness) {
+	skipKnownGap(t, h, "LabelRegistry")
+	tr := h.Tracker()
+	const name = "contract-created-label"
+	before, err := tr.ListLabels()
+	if errors.Is(err, connectorhost.ErrProtocolUnsupported) {
+		t.Skipf("connector does not serve the label registry: %v", err)
+	}
+	if err != nil {
+		t.Fatalf("ListLabels: %v", err)
+	}
+	if slices.Contains(before, name) {
+		t.Fatalf("ListLabels already names %q before it was created: %v", name, before)
+	}
+	if err := tr.CreateLabel(name, "created by the contract", "0075ca"); err != nil {
+		t.Fatalf("CreateLabel(%q): %v", name, err)
+	}
+	after, err := tr.ListLabels()
+	if err != nil {
+		t.Fatalf("ListLabels after CreateLabel: %v", err)
+	}
+	if !slices.Contains(after, name) {
+		t.Errorf("ListLabels after CreateLabel(%q) = %v, want it named", name, after)
+	}
+	for _, l := range before {
+		if !slices.Contains(after, l) {
+			t.Errorf("ListLabels after CreateLabel lost %q: before %v, after %v", l, before, after)
+		}
+	}
+}
+
+// testAddLabels checks that an adapter implementing forge.IssueLabeler adds the
+// labels it lacks to an issue, keeps the ones already there without doubling
+// them, and errors on an issue it does not hold (#4074). Adapters without the
+// capability skip it.
+func testAddLabels(t *testing.T, h Harness) {
+	tr := h.Tracker()
+	lb, ok := forge.As[forge.IssueLabeler](tr)
+	if !ok {
+		t.Skip("adapter does not implement forge.IssueLabeler")
+	}
+
+	t.Run("AppendsAndDedups", func(t *testing.T) {
+		skipKnownGap(t, h, "AddLabels/AppendsAndDedups")
+		num := id(h, "131")
+		h.SeedIssue(forge.Issue{Number: num, Title: "labeler"})
+		if err := lb.AddLabels(num, []string{"contract-first"}); err != nil {
+			t.Fatalf("AddLabels(first): %v", err)
+		}
+		if err := lb.AddLabels(num, []string{"contract-first", "contract-second"}); err != nil {
+			t.Fatalf("AddLabels(first, second): %v", err)
+		}
+		got := issueLabels(t, tr, num)
+		for _, l := range []string{"contract-first", "contract-second"} {
+			n := 0
+			for _, g := range got {
+				if g == l {
+					n++
+				}
+			}
+			if n != 1 {
+				t.Errorf("labels = %v, want %q exactly once, got %d", got, l, n)
+			}
+		}
+	})
+
+	t.Run("UnknownIssue", func(t *testing.T) {
+		skipKnownGap(t, h, "AddLabels/UnknownIssue")
+		if err := lb.AddLabels(id(h, "139"), []string{"contract-first"}); err == nil {
+			t.Fatal("AddLabels on an issue the tracker does not hold: want error, got nil")
+		}
+	})
 }
 
 // issueLabels returns num's labels, sorted so two reads compare regardless of

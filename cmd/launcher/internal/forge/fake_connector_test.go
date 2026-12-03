@@ -313,16 +313,6 @@ func TestFakeForgeReadsReturnScriptedState(t *testing.T) {
 	}
 }
 
-func TestFakeLabelReadsObserveWrites(t *testing.T) {
-	f := NewFake()
-	if err := f.CreateLabel("bug", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := f.ListLabels(); err != nil || len(got) != 1 || got[0] != "bug" {
-		t.Errorf("ListLabels after CreateLabel = %v, %v", got, err)
-	}
-}
-
 func TestFakeProbeKeepsScriptedRepoAndErrorIdentity(t *testing.T) {
 	f := NewFake()
 	f.ProbeRepo = "owner/repo"
