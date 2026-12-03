@@ -716,11 +716,18 @@ func localBaseBranchResolver(c config, it forge.IssueTracker, lw *localloop.Wire
 				// gate until they landed here, so reaching here means one slipped
 				// through onto bare base: say so loudly.
 				deps, derr := forge.DepsOf(it, num)
+				// A cross-repo blocker never lands on the integration branch.
+				landable := 0
+				for _, d := range deps {
+					if _, _, _, foreign := forge.ForeignRef(d.ID); !foreign {
+						landable++
+					}
+				}
 				switch {
 				case derr != nil:
 					fmt.Printf("!! BASE_BRANCH: seam #%s: checking blockers: %v; integration branch %s does not exist, falling back to %s -- cannot confirm the #2130 readiness gate held a blocked seam\n", num, derr, integrationBranch, c.BaseBranch)
-				case len(deps) > 0:
-					fmt.Printf("!! BASE_BRANCH: seam #%s has %d blocker(s) but its integration branch %s does not exist; falling back to %s -- the #2130 readiness gate should have held this seam rather than seeding it onto bare base\n", num, len(deps), integrationBranch, c.BaseBranch)
+				case landable > 0:
+					fmt.Printf("!! BASE_BRANCH: seam #%s has %d blocker(s) but its integration branch %s does not exist; falling back to %s -- the #2130 readiness gate should have held this seam rather than seeding it onto bare base\n", num, landable, integrationBranch, c.BaseBranch)
 				}
 			}
 		}
