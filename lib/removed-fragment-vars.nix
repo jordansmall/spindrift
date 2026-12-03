@@ -20,69 +20,47 @@
 {
   ISSUE_READ_GITHUB_STEP = {
     issue = 5646;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "ISSUE_READ_STEP";
+    removedIn = "0.36.2";
   };
   ISSUE_READ_LOCAL_STEP = {
     issue = 5646;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "ISSUE_READ_STEP";
+    removedIn = "0.36.2";
   };
   ISSUE_READ_FORGEJO_STEP = {
     issue = 5646;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "ISSUE_READ_STEP";
+    removedIn = "0.36.2";
   };
   RESEARCH_ISSUE_READ_GITHUB_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "RESEARCH_ISSUE_READ_STEP";
+    removedIn = "0.36.2";
   };
   RESEARCH_ISSUE_READ_LOCAL_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "RESEARCH_ISSUE_READ_STEP";
+    removedIn = "0.36.2";
   };
   RESEARCH_ISSUE_READ_FORGEJO_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "RESEARCH_ISSUE_READ_STEP";
+    removedIn = "0.36.2";
   };
   SCOUT_ISSUE_READ_GITHUB_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "SCOUT_ISSUE_READ_STEP";
+    removedIn = "0.36.2";
   };
   SCOUT_ISSUE_READ_FORGEJO_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "SCOUT_ISSUE_READ_STEP";
+    removedIn = "0.36.2";
   };
   FILER_DEDUP_SEARCH_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "FILER_DEDUP_STEP";
+    removedIn = "0.36.2";
   };
   FILER_DEDUP_SEARCH_FORGEJO_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "FILER_DEDUP_STEP";
+    removedIn = "0.36.2";
   };
   FILER_DEDUP_SEARCH_LOCAL_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "FILER_DEDUP_STEP";
+    removedIn = "0.36.2";
   };
   RESEARCH_VERDICT_GITHUB_STEP = {
     issue = 6901;
@@ -90,27 +68,19 @@
   };
   RESEARCH_VERDICT_GITHUB_READONLY_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "RESEARCH_VERDICT_RELAY_STEP";
+    removedIn = "0.36.2";
   };
   RESEARCH_VERDICT_GITHUB_READONLY_SOCKET_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "RESEARCH_VERDICT_RELAY_SOCKET_STEP";
+    removedIn = "0.36.2";
   };
   RESEARCH_VERDICT_LOCAL_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "RESEARCH_VERDICT_RELAY_STEP";
+    removedIn = "0.36.2";
   };
   RESEARCH_VERDICT_LOCAL_SOCKET_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "RESEARCH_VERDICT_RELAY_SOCKET_STEP";
+    removedIn = "0.36.2";
   };
   RESEARCH_VERDICT_FORGEJO_STEP = {
     issue = 6901;
@@ -118,15 +88,11 @@
   };
   RESEARCH_VERDICT_FORGEJO_READONLY_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "RESEARCH_VERDICT_RELAY_STEP";
+    removedIn = "0.36.2";
   };
   RESEARCH_VERDICT_FORGEJO_READONLY_SOCKET_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "RESEARCH_VERDICT_RELAY_SOCKET_STEP";
+    removedIn = "0.36.2";
   };
   RESEARCH_OUTCOME_LANDING_GITHUB_STEP = {
     issue = 6901;
@@ -142,15 +108,11 @@
   };
   ISSUE_BLOCKED_COMMENT_GITHUB_READONLY_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "ISSUE_BLOCKED_COMMENT_RELAY_STEP";
+    removedIn = "0.36.2";
   };
   ISSUE_BLOCKED_COMMENT_LOCAL_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "ISSUE_BLOCKED_COMMENT_RELAY_STEP";
+    removedIn = "0.36.2";
   };
   ISSUE_BLOCKED_COMMENT_FORGEJO_STEP = {
     issue = 6901;
@@ -158,9 +120,7 @@
   };
   ISSUE_BLOCKED_COMMENT_FORGEJO_READONLY_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "ISSUE_BLOCKED_COMMENT_RELAY_STEP";
+    removedIn = "0.36.2";
   };
   FILER_FILE_DIRECT_STEP = {
     issue = 6901;
@@ -180,15 +140,11 @@
   };
   FIX_CI_READ_GITHUB_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "FIX_CI_READ_STEP";
+    removedIn = "0.36.2";
   };
   FIX_CI_READ_FORGEJO_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "FIX_CI_READ_STEP";
+    removedIn = "0.36.2";
   };
   OPEN_PR_CREATE_READ_WRITE_STEP = {
     issue = 6901;
@@ -208,33 +164,23 @@
   };
   COMMIT_PUSH_LOCAL_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "COMMIT_PUSH_HOST_MEDIATED_STEP";
+    removedIn = "0.36.2";
   };
   IF_BLOCKED_TRIAGE_LOCAL_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "IF_BLOCKED_TRIAGE_HOST_MEDIATED_STEP";
+    removedIn = "0.36.2";
   };
   IF_BLOCKED_PUSH_LOCAL_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "IF_BLOCKED_PUSH_HOST_MEDIATED_STEP";
+    removedIn = "0.36.2";
   };
   PR_BODY_LOCAL_REF_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "PR_BODY_ISSUE_REF_STEP";
+    removedIn = "0.36.2";
   };
   PR_BODY_LOCAL_NOREF_STEP = {
     issue = 5647;
-    severity = "deprecated";
-    deprecatedIn = "0.29.0";
-    replacement = "PR_BODY_NO_ISSUE_REF_STEP";
+    removedIn = "0.36.2";
   };
   COMMIT_PUSH_READ_WRITE_STEP = {
     issue = 6901;

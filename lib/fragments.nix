@@ -419,37 +419,6 @@ let
       fragment = "filer-dedup-unwritable.md";
       var = "FILER_DEDUP_STEP";
     }
-    # Deprecation-window fills for override prompts still naming the old vars;
-    # like the issue-read fills they render verb wording only where the verb
-    # exists.
-    {
-      gate = "ISSUE_TRACKER_GITHUB_SEARCHABLE";
-      fragment = "github/filer-dedup.md";
-      legacyFragment = "filer-dedup-search.md";
-      var = "FILER_DEDUP_SEARCH_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_GITHUB_UNSEARCHABLE";
-      fragment = "filer-dedup-unwritable.md";
-      var = "FILER_DEDUP_SEARCH_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_FORGEJO_SEARCHABLE";
-      fragment = "forgejo/filer-dedup.md";
-      legacyFragment = "filer-dedup-search-forgejo.md";
-      var = "FILER_DEDUP_SEARCH_FORGEJO_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_FORGEJO_UNSEARCHABLE";
-      fragment = "filer-dedup-unwritable.md";
-      var = "FILER_DEDUP_SEARCH_FORGEJO_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_LOCAL";
-      fragment = "local/filer-dedup.md";
-      legacyFragment = "filer-dedup-search-local.md";
-      var = "FILER_DEDUP_SEARCH_LOCAL_STEP";
-    }
     # The marker lines the relays below splice in. `nix run .#regen` writes
     # these two files from lib/prompt-contract.nix's markerChannels
     # (nix/regen-artifacts.nix); a fragment ships verbatim, so they carry no
@@ -548,19 +517,6 @@ let
       fragment = "fix-ci-read.md";
       var = "FIX_CI_READ_STEP";
     }
-    # Deprecation-window fills for override prompts still naming the old vars.
-    {
-      gate = "FIX_CI_READ_GH";
-      fragment = "github/fix-ci-read.md";
-      legacyFragment = "fix-ci-read-github.md";
-      var = "FIX_CI_READ_GITHUB_STEP";
-    }
-    {
-      gate = "FIX_CI_READ_FORGEJO";
-      fragment = "forgejo/fix-ci-read.md";
-      legacyFragment = "fix-ci-read-forgejo.md";
-      var = "FIX_CI_READ_FORGEJO_STEP";
-    }
     # The PR-body ticket-reference step (issue #1429, ADR 0029): at most one
     # of the three gates is on, so issue-prompt.md concatenates all three
     # vars. PR_BODY_CLOSES is on only when the Code Forge shares the tracker's
@@ -587,18 +543,6 @@ let
       fragment = "pr-body-no-issue-ref.md";
       var = "PR_BODY_NO_ISSUE_REF_STEP";
     }
-    {
-      gate = "PR_BODY_LOCAL_REF";
-      fragment = "local/pr-body-issue-ref.md";
-      legacyFragment = "pr-body-local-ref.md";
-      var = "PR_BODY_LOCAL_REF_STEP";
-    }
-    {
-      gate = "PR_BODY_LOCAL_NOREF";
-      fragment = "local/pr-body-no-issue-ref.md";
-      legacyFragment = "pr-body-local-noref.md";
-      var = "PR_BODY_LOCAL_NOREF_STEP";
-    }
     # The Target-repo boundary of a routed ticket (ADR 0075, issue #7338): a
     # cross-repo spec halts at the ambiguous gate. Names ${REPO_SLUG}, a plain
     # scalar, so it needs no extraSubstVars.
@@ -623,46 +567,12 @@ let
     # Under the log carrier there is no socket to read a linked issue through
     # (local aside, which has its own folder fragment), so each issue-read slot
     # has an unreadable arm sharing its var (exclusive gates, so one binds).
-    # That keeps an override naming only the slot var rendering the step. The
-    # deprecated per-backend rows below get the same sibling arm.
+    # That keeps an override naming only the slot var rendering the step.
     {
       gate = "ISSUE_TRACKER_LINKS_UNREADABLE";
       inverseOf = "ISSUE_TRACKER_LINKS_READABLE";
       fragment = "issue-read-unreadable.md";
       var = "ISSUE_READ_STEP";
-    }
-    # Deprecation-window fill for override prompts that still name the
-    # per-backend vars (issues #5646, #5647); shipped prompts use the slot
-    # vars. legacyFragment is the pre-move root file, read only when
-    # `fragment` is missing, so an override dir still on the old layout
-    # renders as before.
-    {
-      gate = "ISSUE_TRACKER_GITHUB_LINKS_READABLE";
-      fragment = "issue-read.md";
-      legacyFragment = "issue-read-github.md";
-      var = "ISSUE_READ_GITHUB_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_GITHUB_LINKS_UNREADABLE";
-      fragment = "issue-read-unreadable.md";
-      var = "ISSUE_READ_GITHUB_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_LOCAL";
-      fragment = "local/issue-read.md";
-      legacyFragment = "issue-read-local.md";
-      var = "ISSUE_READ_LOCAL_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_FORGEJO_LINKS_READABLE";
-      fragment = "issue-read.md";
-      legacyFragment = "issue-read-forgejo.md";
-      var = "ISSUE_READ_FORGEJO_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_FORGEJO_LINKS_UNREADABLE";
-      fragment = "issue-read-unreadable.md";
-      var = "ISSUE_READ_FORGEJO_STEP";
     }
     # The research issue-read step (issue #5647): one shared body; local's
     # differs in more than its name and has its own file.
@@ -679,34 +589,6 @@ let
       fragment = "research-issue-read-unreadable.md";
       var = "RESEARCH_ISSUE_READ_STEP";
     }
-    {
-      gate = "ISSUE_TRACKER_GITHUB_LINKS_READABLE";
-      fragment = "research-issue-read.md";
-      legacyFragment = "research-issue-read-github.md";
-      var = "RESEARCH_ISSUE_READ_GITHUB_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_GITHUB_LINKS_UNREADABLE";
-      fragment = "research-issue-read-unreadable.md";
-      var = "RESEARCH_ISSUE_READ_GITHUB_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_LOCAL";
-      fragment = "local/research-issue-read.md";
-      legacyFragment = "research-issue-read-local.md";
-      var = "RESEARCH_ISSUE_READ_LOCAL_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_FORGEJO_LINKS_READABLE";
-      fragment = "research-issue-read.md";
-      legacyFragment = "research-issue-read-forgejo.md";
-      var = "RESEARCH_ISSUE_READ_FORGEJO_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_FORGEJO_LINKS_UNREADABLE";
-      fragment = "research-issue-read-unreadable.md";
-      var = "RESEARCH_ISSUE_READ_FORGEJO_STEP";
-    }
     # The scout's issue-read step (issue #5647): every tracker the Box can
     # reach, so local (which has none in-Box) renders nothing.
     {
@@ -722,28 +604,6 @@ let
       gate = "ISSUE_TRACKER_LINKS_UNREADABLE";
       fragment = "scout-issue-read-unreadable.md";
       var = "SCOUT_ISSUE_READ_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_GITHUB_LINKS_READABLE";
-      fragment = "scout-issue-read.md";
-      legacyFragment = "scout-issue-read-github.md";
-      var = "SCOUT_ISSUE_READ_GITHUB_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_GITHUB_LINKS_UNREADABLE";
-      fragment = "scout-issue-read-unreadable.md";
-      var = "SCOUT_ISSUE_READ_GITHUB_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_FORGEJO_LINKS_READABLE";
-      fragment = "scout-issue-read.md";
-      legacyFragment = "scout-issue-read-forgejo.md";
-      var = "SCOUT_ISSUE_READ_FORGEJO_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_FORGEJO_LINKS_UNREADABLE";
-      fragment = "scout-issue-read-unreadable.md";
-      var = "SCOUT_ISSUE_READ_FORGEJO_STEP";
     }
     # The local content-plane write step (issue #1692, ADR 0032): a local Box
     # has no in-box tracker client, so the research verdict travels as a
@@ -771,50 +631,6 @@ let
       var = "RESEARCH_VERDICT_RELAY_SOCKET_STEP";
       signalChannel = "comment";
     }
-    # Deprecation-window fill for override prompts that still name the
-    # per-backend vars (issue #5647); shipped prompts use the slot vars above.
-    {
-      gate = "ISSUE_TRACKER_GITHUB_READONLY_LOG";
-      fragment = "research-verdict-relay.md";
-      legacyFragment = "research-verdict-github-readonly.md";
-      var = "RESEARCH_VERDICT_GITHUB_READONLY_STEP";
-      signalChannel = "comment";
-    }
-    {
-      gate = "ISSUE_TRACKER_GITHUB_READONLY_SOCKET";
-      fragment = "research-verdict-relay-socket.md";
-      legacyFragment = "research-verdict-github-readonly-socket.md";
-      var = "RESEARCH_VERDICT_GITHUB_READONLY_SOCKET_STEP";
-      signalChannel = "comment";
-    }
-    {
-      gate = "ISSUE_TRACKER_LOCAL_LOG";
-      fragment = "local/research-verdict-relay.md";
-      legacyFragment = "research-verdict-local.md";
-      var = "RESEARCH_VERDICT_LOCAL_STEP";
-      signalChannel = "comment";
-    }
-    {
-      gate = "ISSUE_TRACKER_LOCAL_SOCKET";
-      fragment = "local/research-verdict-relay-socket.md";
-      legacyFragment = "research-verdict-local-socket.md";
-      var = "RESEARCH_VERDICT_LOCAL_SOCKET_STEP";
-      signalChannel = "comment";
-    }
-    {
-      gate = "ISSUE_TRACKER_FORGEJO_READONLY_LOG";
-      fragment = "research-verdict-relay.md";
-      legacyFragment = "research-verdict-forgejo-readonly.md";
-      var = "RESEARCH_VERDICT_FORGEJO_READONLY_STEP";
-      signalChannel = "comment";
-    }
-    {
-      gate = "ISSUE_TRACKER_FORGEJO_READONLY_SOCKET";
-      fragment = "research-verdict-relay-socket.md";
-      legacyFragment = "research-verdict-forgejo-readonly-socket.md";
-      var = "RESEARCH_VERDICT_FORGEJO_READONLY_SOCKET_STEP";
-      signalChannel = "comment";
-    }
     # The research OUTCOME's `landing` guidance (issue #5130): the Box never
     # posts the comment itself, so it never sees a URL and reports landing=none.
     # The relayed variant forks on carrier: only the socket acknowledges a
@@ -839,28 +655,6 @@ let
       extraSubstVars = [ "FORGE_DISPLAY_NAME" ];
       fragment = "issue-blocked-comment-relay.md";
       var = "ISSUE_BLOCKED_COMMENT_RELAY_STEP";
-    }
-    {
-      axis = "tracker";
-      shared = true;
-      gate = "ISSUE_TRACKER_GITHUB_READONLY";
-      fragment = "issue-blocked-comment-relay.md";
-      extraSubstVars = [ "FORGE_DISPLAY_NAME" ];
-      legacyFragment = "issue-blocked-comment-github-readonly.md";
-      var = "ISSUE_BLOCKED_COMMENT_GITHUB_READONLY_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_LOCAL";
-      fragment = "local/issue-blocked-comment-relay.md";
-      legacyFragment = "issue-blocked-comment-local.md";
-      var = "ISSUE_BLOCKED_COMMENT_LOCAL_STEP";
-    }
-    {
-      gate = "ISSUE_TRACKER_FORGEJO_READONLY";
-      fragment = "issue-blocked-comment-relay.md";
-      extraSubstVars = [ "FORGE_DISPLAY_NAME" ];
-      legacyFragment = "issue-blocked-comment-forgejo-readonly.md";
-      var = "ISSUE_BLOCKED_COMMENT_FORGEJO_READONLY_STEP";
     }
     # The CODE_FORGE=git block's closing "print one line and stop" step. A Box
     # never pushes (issue #6898): the host relays its bundle.
@@ -937,12 +731,6 @@ let
       var = "COMMIT_PUSH_HOST_MEDIATED_STEP";
     }
     {
-      gate = "HOST_MEDIATED_PUSH";
-      fragment = "commit-push-host-mediated.md";
-      legacyFragment = "commit-push-local.md";
-      var = "COMMIT_PUSH_LOCAL_STEP";
-    }
-    {
       gate = "OUTBOX_PUSH_READ_ONLY";
       fragment = "commit-push-outbox.md";
       var = "COMMIT_PUSH_READ_ONLY_STEP";
@@ -961,12 +749,6 @@ let
       var = "IF_BLOCKED_TRIAGE_HOST_MEDIATED_STEP";
     }
     {
-      gate = "HOST_MEDIATED_PUSH";
-      fragment = "if-blocked-triage-host-mediated.md";
-      legacyFragment = "if-blocked-triage-local.md";
-      var = "IF_BLOCKED_TRIAGE_LOCAL_STEP";
-    }
-    {
       gate = "OUTBOX_PUSH_READ_ONLY";
       fragment = "if-blocked-triage-outbox.md";
       var = "IF_BLOCKED_TRIAGE_READ_ONLY_STEP";
@@ -978,12 +760,6 @@ let
       gate = "HOST_MEDIATED_PUSH";
       fragment = "if-blocked-push-host-mediated.md";
       var = "IF_BLOCKED_PUSH_HOST_MEDIATED_STEP";
-    }
-    {
-      gate = "HOST_MEDIATED_PUSH";
-      fragment = "if-blocked-push-host-mediated.md";
-      legacyFragment = "if-blocked-push-local.md";
-      var = "IF_BLOCKED_PUSH_LOCAL_STEP";
     }
     {
       gate = "OUTBOX_PUSH_READ_ONLY";
