@@ -44,7 +44,7 @@ let
   choreBuiltinsFile = renderers.renderChoreBuiltinsGo choreCatalog;
   agentPaths = import ../lib/agent-paths.nix;
   agentPathsFile = renderers.renderAgentPathsGo agentPaths;
-  credentialVarsFile = renderers.renderCredentialVarsFile driverRegistry.credentialEnv;
+  credentialVarsFile = renderers.renderCredentialVarsFile driverRegistry.bashScrubEnv;
   driverCredentialEnvFile = renderers.renderDriverCredentialEnvGo driverRegistry.credentialEnv;
   runnerFamiliesFile = renderers.renderRunnerFamiliesGo (import ../lib/runners/index.nix { }).rows;
   launcherArtifactsFile = renderers.renderLauncherArtifactsGo (import ../lib/preambles.nix)

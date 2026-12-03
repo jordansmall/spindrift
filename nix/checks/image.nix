@@ -767,6 +767,10 @@ in
           echo "credential-vars missing or not naming OPENCODE_PROVIDERS_CONTENT at $vars" >&2
           exit 1
         }
+        grep -qx OPENCODE_CONFIG_CONTENT "$vars" || {
+          echo "credential-vars missing or not naming OPENCODE_CONFIG_CONTENT at $vars" >&2
+          exit 1
+        }
         grep -qx PI_AUTH_CONTENT "$vars" || {
           echo "credential-vars missing or not naming PI_AUTH_CONTENT at $vars" >&2
           exit 1
