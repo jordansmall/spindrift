@@ -59,7 +59,8 @@ type fakeForgejo struct {
 	shaToNum      map[string]string    // head SHA to PR number
 	checkQueues   map[string][]forge.RollupState
 	failingChecks map[string][]fakeStatus
-	jobLogs       map[int]string // run number to the raw log of that run's second job
+	prFiles       map[string][]string // PR number to the filenames its files route lists
+	jobLogs       map[int]string      // run number to the raw log of that run's second job
 	enqueued      map[string]bool
 	autoMergeOK   bool
 
@@ -98,6 +99,7 @@ var (
 	fakeForgejoPullsListRe = regexp.MustCompile(`^/api/v1/repos/owner/repo/pulls$`)
 	fakeForgejoPullRe      = regexp.MustCompile(`^/api/v1/repos/owner/repo/pulls/([0-9]+)$`)
 	fakeForgejoPullMergeRe = regexp.MustCompile(`^/api/v1/repos/owner/repo/pulls/([0-9]+)/merge$`)
+	fakeForgejoPullFilesRe = regexp.MustCompile(`^/api/v1/repos/owner/repo/pulls/([0-9]+)/files$`)
 	fakeForgejoStatusRe    = regexp.MustCompile(`^/api/v1/repos/owner/repo/commits/([^/]+)/status$`)
 	fakeForgejoStatusesRe  = regexp.MustCompile(`^/api/v1/repos/owner/repo/commits/([^/]+)/statuses$`)
 	fakeForgejoRunsRe      = regexp.MustCompile(`^/api/v1/repos/owner/repo/actions/runs$`)
@@ -119,6 +121,7 @@ func startFakeForgejo(t *testing.T, start func(http.Handler) *httptest.Server) *
 		shaToNum:      map[string]string{},
 		checkQueues:   map[string][]forge.RollupState{},
 		failingChecks: map[string][]fakeStatus{},
+		prFiles:       map[string][]string{},
 		jobLogs:       map[int]string{},
 		enqueued:      map[string]bool{},
 		protected:     map[string]bool{},
@@ -358,6 +361,8 @@ func (f *fakeForgejo) handle(w http.ResponseWriter, r *http.Request) {
 		f.handleGetPull(w, r, fakeForgejoPullRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodPatch && fakeForgejoPullRe.MatchString(r.URL.Path):
 		f.handlePatchPull(w, r, fakeForgejoPullRe.FindStringSubmatch(r.URL.Path)[1])
+	case r.Method == http.MethodGet && fakeForgejoPullFilesRe.MatchString(r.URL.Path):
+		f.handlePullFiles(w, r, fakeForgejoPullFilesRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodGet && fakeForgejoStatusRe.MatchString(r.URL.Path):
 		f.handleCommitStatus(w, r, fakeForgejoStatusRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodGet && fakeForgejoStatusesRe.MatchString(r.URL.Path):
@@ -682,4 +687,26 @@ func (f *fakeForgejo) handleComment(w http.ResponseWriter, r *http.Request, num 
 	}
 	f.comments[num] = append(f.comments[num], body.Body)
 	w.WriteHeader(http.StatusCreated)
+}
+
+// SeedPRFiles scripts the filenames the pull's files route lists.
+func (f *fakeForgejo) SeedPRFiles(url string, files []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.prFiles[prNumFromURL(url)] = append([]string(nil), files...)
+}
+
+func (f *fakeForgejo) handlePullFiles(w http.ResponseWriter, r *http.Request, num string) {
+	f.mu.Lock()
+	_, ok := f.pulls[num]
+	out := []map[string]string{}
+	for _, name := range f.prFiles[num] {
+		out = append(out, map[string]string{"filename": name})
+	}
+	f.mu.Unlock()
+	if !ok {
+		http.NotFound(w, nil)
+		return
+	}
+	json.NewEncoder(w).Encode(windowPage(r, out))
 }

@@ -55,6 +55,8 @@ func (h *fakePRForgeHarness) SeedFailingCheckLog(url, check, log string) {
 	h.f.SetFailureDetail(url, forge.RenderFailureDetail([]forge.FailureDetailEntry{{Name: check, State: "FAILURE", Log: log}}))
 }
 
+func (h *fakePRForgeHarness) SeedPRFiles(url string, files []string) { h.f.SetPRFiles(url, files) }
+
 func (h *fakePRForgeHarness) SeedAutoMergeAllowed(allowed bool) {
 	h.f.AutoMergeAllowed = allowed
 }
