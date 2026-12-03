@@ -9,6 +9,23 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
+## Unreleased
+
+A roomier default process cap, so the in-Box Nix gate stops failing fork.
+
+No breaking changes.
+
+- **The Box's process cap defaults to 2048.** The `PIDS_LIMIT`
+  (`infra.limits.pids`) default moves from 512 to 2048. Under bwrap the
+  per-Box `pids.max` counts threads as well as processes, and a busy Box
+  running the in-Box gate peaks around 640, so gates failed on fork `EAGAIN`
+  ("resource temporarily unavailable") in `launcher-go-seam-test`. 2048 is
+  podman's own `--pids-limit` default, about three times the measured worst
+  case, and still stops a runaway fork quickly. A Consumer who pinned
+  `PIDS_LIMIT` keeps their value; nothing to do if you take the default.
+
+---
+
 ## 0.36.1 — 2026-12-01
 
 Newer default models, and CI flakes now get recorded and root-caused
