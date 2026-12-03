@@ -11428,6 +11428,12 @@ registration documents are streamed rather than buffered. The trigger for
 widening NuGet's rewrite to another document is recorded beside its rows in
 the `nuget` package.
 
+The proxy relays a `3xx` to the client rather than following it, so no
+credential crosses a redirect (ADR 0044). A registry that answers tarball
+downloads with a `302` to signed storage therefore has the client fetch that
+storage URL directly: the storage host must be reachable from the Box. It
+needs no route and gets no credential.
+
 ## Registry transport probe cache
 
 Deciding how a dispatch reaches a Box's registry proxy or Signal socket —
