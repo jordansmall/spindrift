@@ -4,6 +4,7 @@ package bwrap
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"fmt"
 	"net"
@@ -12,7 +13,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -97,6 +100,84 @@ func requireRealBwrapProc(t *testing.T) string {
 	return bashBin
 }
 
+// pastaProbeTimeout bounds a whole pasta-wrapped probe. A healthy probe takes
+// well under a second; the margin only absorbs a starved CI runner.
+const pastaProbeTimeout = 60 * time.Second
+
+// pastaProbeWaitDelay is how long runPastaProbe waits, after killing the
+// process group, for a descendant that escaped it to release the stdout pipe.
+const pastaProbeWaitDelay = 5 * time.Second
+
+// runPastaProbe runs a pasta-wrapped command under a deadline. pasta runs in
+// the foreground and holds the stdout pipe until it exits, and it can outlive
+// its child (#7867: its SIGCHLD handler can reap the child via waitid(P_ALL)
+// and then never see it exit), so an unbounded cmd.Output hangs to go test's
+// timeout. The deadline kills the whole process group, and WaitDelay makes
+// Wait return even if a descendant escaped it and still holds the pipe.
+func runPastaProbe(timeout time.Duration, name string, args ...string) (stdout, stderr []byte, timedOut bool, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = pastaProbeWaitDelay
+	var outBuf, errBuf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &outBuf, &errBuf
+	err = cmd.Run()
+	return outBuf.Bytes(), errBuf.Bytes(), ctx.Err() != nil && err != nil, err
+}
+
+// failPastaTimeout fails t for a probe that hit pastaProbeTimeout. A hang is a
+// pasta bug (#7867), not a host lacking the capability, so it never skips.
+func failPastaTimeout(t *testing.T, waiting string, stdout, stderr []byte) {
+	t.Helper()
+	t.Fatalf("pasta probe still running after %s, waiting on %s; stdout: %q stderr: %q", pastaProbeTimeout, waiting, stdout, stderr)
+}
+
+// A child that never exits and holds stdout, as pasta did when it outlived its
+// own child, must not hold the helper past its deadline.
+func TestRunPastaProbe_DeadlineBoundsChildThatNeverExits(t *testing.T) {
+	start := time.Now()
+	out, _, timedOut, err := runPastaProbe(time.Second, "sh", "-c", "echo up; exec sleep 600")
+	if elapsed := time.Since(start); elapsed > 15*time.Second {
+		t.Errorf("runPastaProbe took %s, want it bounded near its 1s deadline", elapsed)
+	}
+	if !timedOut {
+		t.Errorf("timedOut = false (err: %v), want true", err)
+	}
+	if !strings.Contains(string(out), "up") {
+		t.Errorf("stdout = %q, want it to hold the output printed before the deadline", out)
+	}
+}
+
+// A descendant that escaped the killed process group still holds the stdout
+// pipe, so only WaitDelay lets the helper return.
+func TestRunPastaProbe_WaitDelayBoundsDescendantOutsideGroup(t *testing.T) {
+	start := time.Now()
+	// set -m puts the background sleep in its own process group, out of the
+	// group kill's reach; $! is its pid, which the cleanup kills.
+	out, _, timedOut, err := runPastaProbe(time.Second, "sh", "-c", "set -m; sleep 600 & echo $!; exec sleep 600")
+	pid, convErr := strconv.Atoi(strings.TrimSpace(string(out)))
+	if convErr != nil {
+		t.Fatalf("stdout = %q, want the escaped sleep's pid", out)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	if !timedOut {
+		t.Errorf("timedOut = false (err: %v), want true", err)
+	}
+	if elapsed := time.Since(start); elapsed < pastaProbeWaitDelay || elapsed > pastaProbeWaitDelay+10*time.Second {
+		t.Errorf("runPastaProbe took %s, want it released by WaitDelay (%s) after the 1s deadline", elapsed, pastaProbeWaitDelay)
+	}
+}
+
+// pastaProbeOnce makes the real-pasta probe run once per package run, so a
+// pasta that always hangs costs one pastaProbeTimeout, not one per test.
+var (
+	pastaProbeOnce sync.Once
+	pastaProbeFail string // set: pasta hung, every caller fails
+	pastaProbeSkip string // set: pasta cannot run here, every caller skips
+)
+
 // requireRealPasta skips the test when this host cannot exercise a real
 // pasta+bwrap hierarchy: non-Linux, pasta missing from PATH, or a nested
 // sandbox that can't create the network namespace and tap device pasta needs
@@ -111,10 +192,21 @@ func requireRealPasta(t *testing.T) {
 		skipUnlessRequired(t, "pasta not found on PATH")
 	}
 	trueBin := resolveSandboxBin(t, "true")
-	probeArgs := append(pastaFlags(), "--", trueBin)
-	probe := exec.Command("pasta", probeArgs...)
-	if out, err := probe.CombinedOutput(); err != nil {
-		skipUnlessRequired(t, "pasta cannot create a network namespace/tap device here: %v: %s", err, out)
+	pastaProbeOnce.Do(func() {
+		probeArgs := append(pastaFlags(), "--", trueBin)
+		stdout, stderr, timedOut, err := runPastaProbe(pastaProbeTimeout, "pasta", probeArgs...)
+		switch {
+		case timedOut:
+			pastaProbeFail = fmt.Sprintf("pasta did not exit within %s running %s; stdout: %q stderr: %q", pastaProbeTimeout, trueBin, stdout, stderr)
+		case err != nil:
+			pastaProbeSkip = fmt.Sprintf("pasta cannot create a network namespace/tap device here: %v: %s%s", err, stdout, stderr)
+		}
+	})
+	if pastaProbeFail != "" {
+		t.Fatal(pastaProbeFail)
+	}
+	if pastaProbeSkip != "" {
+		skipUnlessRequired(t, "%s", pastaProbeSkip)
 	}
 }
 
@@ -489,21 +581,40 @@ func TestBwrapIntegration_PastaBlocksHostLoopback(t *testing.T) {
 		accepted <- true
 	}()
 
+	// The guest announces its connect on stdout so a timeout can say where it
+	// stalled, and bounds the connect so a silently dropped SYN is a BLOCKED
+	// verdict rather than a ~127s retransmit stall. A real splice to host
+	// loopback connects in milliseconds, and the accept check below catches a late one.
+	const stepConnect = "guest-connecting"
+	timeoutBin := resolveSandboxBin(t, "timeout")
+	connect := fmt.Sprintf("exec 3<>/dev/tcp/%s/%d", pastaDNSForwardAddr, port)
+	script := fmt.Sprintf("echo %s; %s 10 %s -c %q && echo CONNECTED || echo BLOCKED",
+		stepConnect, timeoutBin, bashBin, connect)
 	box := runner.Box{Env: map[string]string{}}
-	script := fmt.Sprintf("exec 3<>/dev/tcp/%s/%d && echo CONNECTED || echo BLOCKED", pastaDNSForwardAddr, port)
 	program, args := pastaProbeArgs(a, etcDir, box, bashBin, script)
 
 	// Stdout only: pasta warns about the host's routes and bash reports the
 	// failed connect on stderr, neither of which is the verdict.
-	cmd := exec.Command(program, args...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("pasta+bwrap probe failed to run: %v: %s", err, stderr.Bytes())
+	out, stderr, timedOut, err := runPastaProbe(pastaProbeTimeout, program, args...)
+	last := ""
+	if tokens := strings.Fields(string(out)); len(tokens) > 0 {
+		last = tokens[len(tokens)-1]
 	}
-	if got := strings.TrimSpace(string(out)); got != "BLOCKED" {
-		t.Errorf("guest connection to the host loopback via pasta's gateway address = %q (stderr: %q), want BLOCKED (--no-map-gw should drop it)", got, stderr.Bytes())
+	if timedOut {
+		waiting := "pasta to exit after the guest shell finished (pasta outlived its child, #7867)"
+		switch last {
+		case "":
+			waiting = "pasta/bwrap to start the guest shell (pasta or bwrap hung before it ran)"
+		case stepConnect:
+			waiting = fmt.Sprintf("the guest's connect to %s:%d", pastaDNSForwardAddr, port)
+		}
+		failPastaTimeout(t, waiting, out, stderr)
+	}
+	if err != nil {
+		t.Fatalf("pasta+bwrap probe failed to run: %v: %s", err, stderr)
+	}
+	if last != "BLOCKED" {
+		t.Errorf("guest connection to the host loopback via pasta's gateway address: stdout %q (stderr: %q), want last line BLOCKED (--no-map-gw should drop it)", out, stderr)
 	}
 
 	select {
@@ -534,9 +645,13 @@ func TestBwrapIntegration_PastaProvidesWorkingEgressInterface(t *testing.T) {
 	script := fmt.Sprintf("set -e; echo '#link'; %[1]s -o link show; echo '#addr'; %[1]s -o -4 addr show; echo '#route'; %[1]s -4 route show default", ipBin)
 	program, args := pastaProbeArgs(a, etcDir, box, bashBin, script)
 
-	out, err := exec.Command(program, args...).CombinedOutput()
+	// ip's report is on stdout; pasta's route warnings on stderr stay out of the parse.
+	out, stderr, timedOut, err := runPastaProbe(pastaProbeTimeout, program, args...)
+	if timedOut {
+		failPastaTimeout(t, "pasta to exit after the ip probe", out, stderr)
+	}
 	if err != nil {
-		t.Fatalf("pasta+bwrap probe failed (an ip subcommand exited non-zero, or pasta/bwrap setup failed): %v: %s", err, out)
+		t.Fatalf("pasta+bwrap probe failed (an ip subcommand exited non-zero, or pasta/bwrap setup failed): %v: %s%s", err, out, stderr)
 	}
 
 	sections := map[string][]string{}
@@ -866,7 +981,11 @@ func TestBwrapIntegration_PastaChainAppliesSyscallFilter(t *testing.T) {
 		}
 	}
 
-	out, runErr := exec.Command(program, args...).CombinedOutput()
+	stdout, stderr, timedOut, runErr := runPastaProbe(pastaProbeTimeout, program, args...)
+	if timedOut {
+		failPastaTimeout(t, "pasta to exit after the kill(2) probe", stdout, stderr)
+	}
+	out := slices.Concat(stdout, stderr)
 	if strings.Contains(string(out), "Can't read seccomp data") {
 		t.Fatalf("bwrap never received the filter through pasta: %s", out)
 	}
