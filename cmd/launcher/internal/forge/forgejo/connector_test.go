@@ -340,13 +340,8 @@ func (h *composedHostMediationHarness) SeedCommentTarget(failing bool) string {
 	return "902"
 }
 
-func (h *composedHostMediationHarness) CommentPosted(num, body string) bool {
-	for _, c := range h.fake.CommentCalls {
-		if c.Num == num && c.Body == body {
-			return true
-		}
-	}
-	return false
+func (h *composedHostMediationHarness) PostedComments(num string) []string {
+	return h.fake.CommentBodies(num)
 }
 
 func (h *composedHostMediationHarness) MirrorBase() string { return "main" }

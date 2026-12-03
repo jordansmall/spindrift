@@ -166,6 +166,17 @@ type CommentCall struct {
 	Num, Body string
 }
 
+// CommentBodies returns the bodies Comment recorded against num, oldest first.
+func (tf *IssueTrackerFake) CommentBodies(num string) []string {
+	var bodies []string
+	for _, c := range tf.CommentCalls {
+		if c.Num == num {
+			bodies = append(bodies, c.Body)
+		}
+	}
+	return bodies
+}
+
 func (tf *IssueTrackerFake) ListIssues(state DispatchState) ([]Issue, error) {
 	var out []Issue
 	err := tf.read(pathListIssues, &out, func() (any, error) {
