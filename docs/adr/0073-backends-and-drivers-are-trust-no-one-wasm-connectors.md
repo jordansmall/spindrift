@@ -558,6 +558,8 @@ The comparator runs after each Pass in `driver-exec`, against the native
 Strategy that stays authoritative, and its records are `shadow_divergence` and
 `shadow_summary` host ops in the Pass log, which CI already uploads. The
 cut-over count and its recipe are in the reference's Shadow mode section.
+(Amended by issue #6879: the shadow comparator, its records and the Shadow mode
+section are removed.)
 
 ## Amendment (issue #6805): a Connector's backend row reaches the launcher
 
@@ -620,7 +622,9 @@ network host can follow one, and `network_rotate_test.go` covers it).
 (Amended by issue #7499, see the amendment below: github reads `GH_TOKEN`,
 which the refresh file reaches.) The cut-over bar is the same 20 consecutive
 clean runs, counted over the `shadow-github-*.log` records; the reference's
-Shadow mode section has the recipe and what counts as clean.
+Shadow mode section has the recipe and what counts as clean. (Amended by issue
+#6879: the shadow comparator, its records and the Shadow mode section are
+removed.)
 
 ## Amendment (issue #6893): a Route may follow one redirect
 

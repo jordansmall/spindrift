@@ -1422,76 +1422,126 @@ heartbeat header and the Record's Pass efforts.
 
 #### Authoring a new Driver
 
+A Driver is two halves keyed by one name: a registry row in `lib/drivers/`
+(the in-box half: the CLI package, its argv shape, its credentials) and a
+Driver Connector (the host half: the wasm that decodes the CLI's Pass log and
+answers its session flag). `claude`, `opencode` and `pi` are all three, built
+on the SDK's `driver` package (`sdk/driver`), so a fourth Driver is a
+copy-and-adapt of the closest one, not a from-scratch design. A Driver outside
+core starts from a generated scaffold instead: see [Authoring a Driver
+Connector](#authoring-a-driver-connector).
+
+Pick the Connector whose CLI is closest to yours:
+
+- `connectors/claude`: a flag-style CLI (`--agents`) with a stateful decoder,
+  heartbeat phase and tool-kind tracking (`driver.Heartbeat`), and run totals
+  from the CLI's per-session `result` events (`driver.SessionTotals`). Its
+  session flag is `--session-id` with a UUID derived from the repo and issue by
+  the SDK's `driver.SessionUUID`, so it stores nothing between runs.
+- `connectors/opencode`: a positional-prompt CLI with per-call usage
+  (`driver.PerCallTotals`) and the last assistant message as its result
+  (`driver.LastMessage`). Its `ResolveExit` turns an unrecovered mid-run
+  `error` event, which the CLI hides behind exit 0, into a failure, and it
+  pins its session with `--title`, since opencode picks its own session ids.
+- `connectors/pi`: a positional-prompt CLI that also unpacks subagent results
+  into per-role events, resolves its exit like opencode, and is the one with a
+  stream filter (`NewStreamFilter`), which drops the repeated streaming deltas
+  from the Pass log before it is written.
+
+Then, in this order:
+
+1. **Copy and rename.** Copy the closest `connectors/<closest>/` to
+   `connectors/<name>/` and rename every occurrence of the old name: the Go
+   module path in `go.mod`, `Name` in `main.go`, `name` in `flake.nix`, the
+   wasm name in `package.nix` (`<name>.wasm`), the `.<closest>` row lookup in
+   `row.nix`, and `name` in `data.nix`. Delete the copied `testdata/` and
+   `CHANGELOG.md`.
+2. **Adapt the Driver-specific parts.** `decode.go` turns each line of your
+   CLI's output into canonical events (see [Host-side event
+   layer](#host-side-event-layer)); `patterns.go` or `classify.go` hold the
+   CLI's own transient and terminal failure text; `session.go` answers
+   `SessionFlags` with the flag your CLI uses to pin a session; keep, change or
+   delete `ResolveExit`, `Heartbeat` and `NewStreamFilter` by what your CLI
+   needs. `main.go` is the one `driver.Strategy` literal that wires them.
+3. **Write the registry row.** Add `lib/drivers/<name>.nix` (the fields are
+   listed below), list it in `entries` in `lib/drivers/default.nix` and add its
+   name to the `connectorHosted` literal list beside it, a plain list of quoted
+   names that `ci-changes.sh` parses. `argvShape.sessionFlags` must name the flag
+   your `SessionFlags` returns. `connectors/<name>/row.nix` takes this row
+   from `core.lib.driverEntries` and adds the wasm as its `module`. Run
+   `nix run .#regen` so the Go side's Driver Descriptors
+   (`cmd/launcher/internal/driver/descriptor_gen.go`) pick the row up.
+4. **Register the Connector.** Add `../connectors/<name>` to
+   `nix/connector-dirs.nix`, which registers it for the root flake, and its
+   components to `.release-please-config.json` and
+   `.release-please-manifest.json`.
+5. **Prove it.** Record real CLI output into
+   `connectors/<name>/testdata/corpus/<case>/pass.jsonl`, scrubbed of private
+   content, and add the six goldens beside it (see [Driver Pass-log
+   corpus](#driver-pass-log-corpus)); a stream filter adds its own cases under
+   `testdata/streamfilter`. Run `nix run .#connector-dev -- <name> flake
+   check -L`, which builds the wasm and runs the Connector's fmt, vet and unit
+   tests and the Driver Conformance kit over the corpus. The Connector refuses
+   `UPDATE_GOLDENS`, so edit a golden by hand once you have confirmed a change
+   is intended. The row's own pins go in `nix/checks/drivers/<name>.nix` with a
+   `drivers/<name>` Check row in `nix/checks/helpers/check-rows.nix`
+   (`nix/checks/drivers.nix` fails evaluation for a row with no file); the
+   `drivers/<name>.nix` files of `claude`, `opencode` and `pi` are the
+   models.
+
+An edit under `connectors/<name>/` reruns that Connector's checks in CI's
+`connector` lane.
+
+The other adapter families keep per-package Go checks. A runner-family
+(`internal/runner/<name>`) or bundled-backend (`internal/forge/<name>`) edit
+reruns that adapter's own `runners-<name>-go-test` or `backends-<name>-go-test`;
+`launcher-binaries-go-test` (the tests of the packages that link the bundle,
+the bundle's own tests, and the registry's cross-adapter guards); and every
+derivation built from the whole `cmd/launcher` tree or from the launcher
+binaries, such as the binary packages (and so the image, the image-derived
+checks and the bats shards), `launcher-go-seam-test` and the cross-build.
+`launcher-go-seam-test` stays whole-tree because its seam fixtures name the
+image built from the bundle-linking box binary, and several of its
+integration-tagged packages (the root, `box`, `driver-exec`, the runner
+families and `internal/forge/forgejo`) lie outside the core fileset. None of
+that reruns the core checks (`launcher-go-test`, `launcher-go-test-fixtures`,
+`launcher-go-fmt` and `launcher-go-vet`), which build from a source without any
+runner family, bundled backend, bundle or binary; each adapter's check gofmts
+and vets its own package instead. An adapter edit never reruns another
+adapter's check either (the bundled backends that build on another, `forgejo`
+and `github`, build on the core `git` backend), and a runner-family edit never
+reruns a backend check. `runners-go-test-independent` and
+`backends-go-test-independent` pin this on file sets: no adapter's go test
+source holds another adapter's directory. If the tests import an internal
+package missing from that check's fileset, add it to the adapter's `*GoTestShared` list in
+`nix/checks/go.nix`. The check vendors from a source without any adapter
+directory under `launcherCoreVendorHash`, so an adapter importing a third-party
+module no other launcher package uses makes that vendor derivation mismatch the
+hash. A module download failure instead fails it with `go mod vendor:
+unexpected stderr (likely a module download failure):` and the failing line,
+not a hash mismatch. An Ecosystem package (`internal/ecosystem/<name>`) works
+the same way: each directory beneath `internal/ecosystem` other than
+`ecosystemkit` and `testdata` yields an `ecosystems-<name>-go-test` derivation
+with no hand-named attribute, and no other adapter's check holds its directory,
+which `ecosystems-go-test-independent` pins. An `ecosystemkit` edit reruns every
+ecosystem's check (`ecosystems-go-test-kit-edit-reruns-every-package`), and
+`ecosystems-go-test-every-package-has-derivation` fails for a package directory
+without one.
+
 `lib/drivers/default.nix` is the registry: the deep module that both
 validates and renders every `lib/drivers/` entry (see `claude.nix`), so a
 per-Driver file (`claude.nix` itself, and any future sibling) stays pure
 data with no validation or rendering logic of its own (issue #624), except
 that a Driver may render its own `configFiles` content from shared registry
 data (`opencode.nix` expands `lib/credential-paths.nix` and calls
-`builtins.toJSON`). A new
-Driver entry declares:
+`builtins.toJSON`). A Driver row declares:
 
 - `name`, `package`, `bin`, `flagsCommon`, `agentsJsonTemplate` — the
   fields ADR 0009 already documents. The row declares the session flag
-  names core accepts under `argvShape.sessionFlags`; the Driver's
-  `driverkit.Strategy` produces the answer in `SessionFlags`
-  (`cmd/launcher/internal/driver/<name>/strategy.go`), along with the
-  decoder its Pass-log readers share (see [Host-side event layer](#host-side-event-layer)).
-  That package (`cmd/launcher/internal/driver/<name>`) also ships a
-  canonical `testdata/outcome-fixture.jsonl` pinned by an
-  `outcome_fixture_test.go`, as opencode does.
-  It proves itself with the conformance kit
-  (`cmd/launcher/internal/driver/driverkit/conformance`): its corpus lives in
-  `testdata/corpus/<case>/` there (see [Driver Pass-log
-  corpus](#driver-pass-log-corpus)), and a `TestCorpus` calls
-  `conformance.Run` with the Driver's exported `Strategy`. Its tests run in
-  their own `drivers-<name>-go-test` check, generated from the registry row — build it
-  while iterating (`nix build .#checks.<system>.drivers-<name>-go-test -L`).
-  `claude` has no such check: it has no native package, and its Go and
-  conformance checks run in its Connector subflake.
-  A Driver edit reruns that Driver's own check; `launcher-binaries-go-test`
-  (the tests of the packages that link the bundle, the bundle's own tests,
-  and the registry's cross-Driver guards); and every derivation built from
-  the whole `cmd/launcher` tree or from the launcher binaries, such as the
-  binary packages (and so the image, the image-derived checks and the bats
-  shards), `launcher-go-seam-test` and the cross-build.
-  `launcher-go-seam-test` stays whole-tree because its seam fixtures name the
-  image built from the bundle-linking box binary, and several of its
-  integration-tagged packages (the root, `box`, `driver-exec`, the runner
-  families and `internal/forge/forgejo`) lie outside the core fileset. A
-  runner-family (`internal/runner/<name>`) or bundled-backend
-  (`internal/forge/<name>`) edit reruns the same set, with that adapter's
-  `runners-<name>-go-test` or `backends-<name>-go-test` in place of the
-  Driver's check. None of the three reruns the core checks
-  (`launcher-go-test`, `launcher-go-test-fixtures`, `launcher-go-fmt` and
-  `launcher-go-vet`).
-  Those build from a source without any Driver, runner family, bundled
-  backend, bundle or binary, and each adapter's check gofmts and vets its own
-  package instead. A
-  Driver, runner-family or bundled-backend edit never reruns another
-  Driver's, family's or bundled backend's check either (the bundled backends
-  that build on another, `forgejo` and `github`, build on the core `git`
-  backend). `drivers-go-test-independent`, `runners-go-test-independent` and
-  `backends-go-test-independent` pin this on file sets: no adapter's go test
-  source holds another adapter's directory.
-  A runner-family edit never reruns a backend check either, which
-  `backends-go-test-independent` also pins. If
-  the tests import an internal package missing from that check's fileset, add
-  it to `driverGoTestShared` in `nix/checks/go.nix`. The check vendors from a
-  source without any Driver directory under `launcherCoreVendorHash`,
-  so a Driver importing a third-party module no other launcher package uses
-  makes that vendor derivation mismatch the hash. A module download failure
-  instead fails it with `go mod vendor: unexpected stderr (likely a module
-  download failure):` and the failing line, not a hash mismatch.
-  An Ecosystem package (`internal/ecosystem/<name>`) works the same way: each
-  directory beneath `internal/ecosystem` other than `ecosystemkit` and
-  `testdata` yields an `ecosystems-<name>-go-test` derivation with no hand-named
-  attribute, and no other adapter's check holds its directory, which
-  `ecosystems-go-test-independent` pins. An
-  `ecosystemkit` edit reruns every ecosystem's check
-  (`ecosystems-go-test-kit-edit-reruns-every-package`), and
-  `ecosystems-go-test-every-package-has-derivation` fails for a package
-  directory without one.
+  names core accepts under `argvShape.sessionFlags`; the Connector's
+  `SessionFlags` produces the answer (see [Host-side event
+  layer](#host-side-event-layer)). The Connector's decoder is the one its
+  Pass-log readers share.
 - `skillsDirRelative` — where the agent CLI scans for skill files, relative
   to `$HOME`. Required; the harness bakes skill files to the fixed,
   Driver-independent `/agent/skills` path instead (see the `skills` row
@@ -1649,13 +1699,13 @@ never emits the outcome line either.
 
 ##### Host-side event layer
 
-A Driver's Go strategy does not hand-roll its Pass-log readers. It supplies a
+A Driver's Strategy does not hand-roll its Pass-log readers. It supplies a
 decoder, and the shared readers in `cmd/launcher/internal/driver/driverkit`
 turn the decoded stream into the classification, usage report, result text,
 transcript and heartbeat ([ADR
 0065](adr/0065-drivers-decode-pass-logs-into-canonical-events.md)). The
-decoder is a `driverkit.Decoder`: one raw Pass-log line in, zero or more
-canonical `driverkit.Event`s out. A line the grammar does not know yields
+decoder is a `driver.Decoder` in a Connector (`driverkit.Decoder` on the host): one raw Pass-log line in, zero or more
+canonical events (`event.Event`, `driverkit.Event` on the host) out. A line the grammar does not know yields
 none; a line outside it yields one `unparsed` event. A decoder may keep
 minimal state across lines (say, correlating a tool id to a role), so each
 reader takes a `func() Decoder` factory and gets a fresh decoder per scan.
@@ -1667,24 +1717,25 @@ matches it against its terminal markers. Which fields are strict is each
 decoder's choice; opencode's cases close this section. Change the Go doc and
 this section together.
 
-A Driver's host-side half is one `driverkit.Strategy` literal, listed in the
-bundle package (`cmd/launcher/internal/driver/bundle`, `bundle.Drivers`);
-`driverkit.New` turns it into the one shared implementation,
-`driverkit.Driver`, which satisfies `driver.Driver`, so an author writes a
-literal and never calls a reader. Nothing registers a Driver process-wide: a
-binary parses its Driver rows against the bundled Strategies
+A Driver's host-side half is one `driver.Strategy` literal
+(`spindrift.dev/sdk/driver`), which its Connector registers with
+`driver.Register` in `main.go`. The host builds a `driverkit.Strategy` from the
+Connector's exports, and `driverkit.New` turns that into the one shared
+implementation, `driverkit.Driver`, which satisfies `driver.Driver`, so an
+author writes a literal and never calls a reader. The field list below is
+`driver.Strategy`'s; `driverkit.Strategy` is the host's mirror of it. Nothing
+registers a Driver process-wide: a binary parses its Driver rows
 (`driverrows.Parse`) and takes the resulting `driver.Set` from its Connector
 runtime. The `driver` package imports no Driver: only the binaries (launcher,
-box, driver-exec, orchestrator, quickstart and daemon) import the bundle. A
-library test that needs a Driver builds its own `driver.Set` from seamtest's
-compiled-Connector `Strategy()` (the fake Driver); it never imports the bundle
-or a Driver.
+box, driver-exec, orchestrator, quickstart and daemon) import the bundle, which
+holds the backend adapters. A library test that needs a Driver builds its own
+`driver.Set` from seamtest's compiled-Connector `Strategy()` (the fake
+Driver); it never imports the bundle.
 `TestOnlyBinariesReachTheBundle` fails on any package outside the binaries
-whose tests reach the bundle, a Driver,
-or a backend adapter other than `git` and `local` (which core keeps), which
-is what lets the core `launcher-go-test` check build from a source holding
-no Driver and no github, forgejo or jira adapter (ADR 0066 decision 8, ADR
-0068 decision 7). A library test that needs a tracker or Code Forge uses
+whose tests reach the bundle or a backend adapter other than `git` and `local`
+(which core keeps), which is what lets the core `launcher-go-test` check build
+from a source holding no github, forgejo or jira adapter (ADR 0066 decision 8,
+ADR 0068 decision 7). A library test that needs a tracker or Code Forge uses
 `forge.NewFake`, whose reads and writes cross the fixture network
 Connector (RelayBundle excepted) and so need
 the same `SPINDRIFT_CONNECTOR_FIXTURES_DIR` as `seamtest`. The fields are the
@@ -1695,7 +1746,7 @@ contract:
 - `NewDecoder` — builds the CLI's decoder, fresh per scan.
 - `TransientPatterns`, `TerminalPatterns` — extra `Pattern`s for the
   classifier, for this CLI's own failure text.
-- `Classify` — a `driverkit.ClassifyOptions`: the policy for an oversized
+- `Classify` — a `driver.ClassifyOptions`: the policy for an oversized
   line, and `FirstMatch`, which latches the first unrecovered marker instead
   of the last.
 - `Totals` — the usage `TotalsSource`. `PerCallTotals` sums every `usage`
@@ -1707,7 +1758,7 @@ contract:
   comes from the `result` events' per-model summary (issue #6269), and reads
   `n/a` in the Run usage comment when that summary names no figure for it.
 - `WriteTool` — the CLI's file-write tool name; empty tracks no writes.
-- `Heartbeat` — a `driverkit.HeartbeatTracking` opting the heartbeat into
+- `Heartbeat` — a `driver.Heartbeat` opting the heartbeat into
   phase, tool-kind count and model-family labels (`claude` fills it,
   `opencode` leaves it off). Each hook is optional: without `Kind` the
   heartbeat counts no tool calls, so it prints no count lines and never runs
@@ -1744,7 +1795,7 @@ that recognises a `result` line echoing a marker the agent already quoted.
 | `start` | none; `claude` emits one per assistant or user turn as its progress marker | classifier (progress) |
 | `text` | `Text`, and `Synthetic` for a turn the CLI wrote itself | result, transcript, heartbeat; classifier (progress, unless `Synthetic`) |
 | `reasoning` | `Text` | classifier (progress) only, never narration or result |
-| `tool_call` | `ToolID`, `ToolName`, `ToolInput`, `ToolTarget` | transcript; heartbeat (first call per message, counted and phased only with a `HeartbeatTracking` `Kind` hook); classifier (progress) |
+| `tool_call` | `ToolID`, `ToolName`, `ToolInput`, `ToolTarget` | transcript; heartbeat (first call per message, counted and phased only with a `driver.Heartbeat` `Kind` hook); classifier (progress) |
 | `tool_result` | `ToolID`, `ToolName`, `ToolTarget`, `ToolOutput`, `IsError`, `Subagent` | transcript; classifier (progress) |
 | `usage` | `Tokens`, `Model`, `Effort` | usage (not progress); Pass tallies read `Effort` |
 | `model` | `Model`, and `Effort` when the Driver sets it | heartbeat (model change; the role header shows `model:effort` when `Effort` is set) |
@@ -1802,16 +1853,15 @@ opencode's `ResolveExit` finds errors with its own narrower decode; see
 ##### Driver Pass-log corpus
 
 Every Driver also carries a corpus of Pass logs under
-`cmd/launcher/internal/driver/<driver>/testdata/corpus/<case>/pass.jsonl`
+`connectors/<driver>/testdata/corpus/<case>/pass.jsonl`
 (issue #5180), seeded from the synthetic per-Driver fixtures and grown with
 scrubbed real logs. The seed logs are frozen copies that deliberately do not
 track later edits to those fixtures (the corpus pins behaviour, so a fixture
-edit must not move a golden). The Driver's own `TestCorpus` calls
-`conformance.Run` (`cmd/launcher/internal/driver/driverkit/conformance`) with
-its exported `Strategy`, which drives the Driver over each log and compares
-its output to goldens beside it (claude's corpus lives in
-`connectors/claude/testdata/corpus`, where driverrows' `TestCorpus` replays it
-through the wasm under `connector-claude-conformance`):
+edit must not move a golden). The Connector's conformance check replays it:
+driverrows' `TestCorpus` loads the compiled wasm and calls `conformance.Run`
+(`cmd/launcher/internal/driver/driverkit/conformance`) with its Strategy, which
+drives the Driver over each log and compares its output to goldens beside it,
+under `connector-<driver>-conformance`:
 `classification.golden.json` (transient-vs-terminal classification),
 `usage.golden.json` (token and cost report),
 `heartbeat.golden.json` (heartbeat lines and `OnModel` calls),
@@ -1864,15 +1914,15 @@ message structure), blanking only the free text inside; every other pi tool's
 ```sh
 cd cmd/launcher
 go run ./internal/driver/corpus/scrub raw.jsonl \
-  internal/driver/<driver>/testdata/corpus/<case>/pass.jsonl
+  ../../connectors/<driver>/testdata/corpus/<case>/pass.jsonl
 ```
 
-Then write its goldens with `nix run .#regen-goldens`, or, from
-`cmd/launcher`, `UPDATE_GOLDENS=1 go test -run '^TestCorpus$'
-./internal/driver/<driver>`. Goldens are permanent: regenerate them only in
-a change that deliberately alters a reader's output (a behaviour fix), never
-in a Driver's switch to the shared readers (issue #4944), where an unchanged
-golden is the proof the switch preserved behaviour. The kit's `credentials`
+Then write its goldens by hand: a Connector's conformance check refuses
+`UPDATE_GOLDENS`, and a mismatch names the first differing line. Goldens are
+permanent: change them only in a change that deliberately alters a reader's
+output (a behaviour fix), never in a Driver's switch to the shared readers
+(issue #4944), where an unchanged golden is the proof the switch preserved
+behaviour. The kit's `credentials`
 subtest rejects any credential-shaped string, email, host home path or
 `GIT_USER_NAME` value in the corpus, in CI and the in-box gate. It cannot
 recognise repo content, so it does not check that bodies were blanked.
@@ -2360,36 +2410,21 @@ issue #6751. The worked example is the fixture Connector in
   because the module system filters it out before core's merge sees it
   (issue #7623). The root `flakeModules.default`'s own github and forgejo
   registration counts as one, so write a plain list. A
-  definition of `spindrift.connectors.<name>` sets only the switches below,
-  never another key of the row (`lib.mkForce` of the whole row or of one field
-  included), or evaluation fails naming the Connector, the file and the rule, so
+  definition of `spindrift.connectors.<name>` sets none of the row's keys,
+  neither by assignment nor by `lib.mkForce` of the whole row or of one field
+  (any such definition fails evaluation naming the Connector, the file and the rule), so
   a Consumer cannot adjust or replace a Connector's row. A data key core does
   not know fails with the unknown-key message, which is why data cannot set a
   Box image, hooks or prompts.
-  The switches are `shadow` (issues #6797, #6810) and `primary` (issue
-  #6998): a definition that sets only `spindrift.connectors.<name>.shadow =
-  true` or only `primary = true` is a Consumer's switch on the registered
-  Driver row, not a second registration. With `shadow` on, the native Strategy
-  of the same name stays authoritative. A `driver` row must name a core Driver
-  and carry a `module`; the Box replays each Pass log through it and records
-  divergences. A `driver` row with `primary` on makes its Connector the Driver
-  ahead of the native Strategy (see [Driver primary
-  mode](#driver-primary-mode), issue #6999). `shadow` and `primary` are
-  exclusive, and a row with neither a `driver` nor a `backend` is refused. A
-  `backend` row takes neither switch (nor `shadowEvery`): github, jira and
-  forgejo are Connector-only, with no native backend to shadow or replace, and
-  a row that sets one fails evaluation (issue #7456; see [Backend
-  Connectors](#backend-connectors)). Every Consumer of the root
+  The `shadow`, `shadowEvery` and `primary` switches are retired (issue
+  #6879): every Driver and backend is Connector-only, with no native
+  implementation to shadow or replace, so a definition of
+  `spindrift.connectors.<name>.shadow`, `.shadowEvery` or `.primary` fails
+  evaluation naming the switch (see [Backend
+  Connectors](#backend-connectors)). A row with neither a `driver` nor a
+  `backend` is refused. Every Consumer of the root
   `spindrift.flakeModules.default` carries the github row, and a plain row
-  answers every github read and write. `claude`, `pi` and `opencode` take
-  neither: they have no native Strategy to shadow or lead (issues #6799, #6878,
-  #6877), and each Connector is always its Driver, so
-  `spindrift.connectors.claude.shadow`, `.pi.shadow`, `.opencode.shadow` and
-  their `.primary` fail evaluation.
-  spindrift's own dogfood is a pinned exception to mimicking a new Consumer: it
-  shadows the Connectors in `nix/dogfood-shadow.nix` and runs those in
-  `nix/dogfood-primary.nix` as primary, each until cut-over (see [Shadow
-  mode](#shadow-mode)).
+  answers every github read and write.
 - **Registering as data.** A Connector declares itself as plain data (ADR
   0073, decision 11; issues #7557 and #7562), the only way to register one. Its
   `lib.connector` entry exposes `data`, a flat attribute set, built over the
@@ -2486,8 +2521,8 @@ issue #6751. The worked example is the fixture Connector in
   `connector-<name>-go-fmt`, `-go-vet`, `-go-test` and `-conformance`. Its
   conformance check also fails if a tracker or forge capability it declares has
   a method that gives no real answer. They live only in the subflake: core's root `checks` carry none (bar the
-  test-only fixtures'), and the root's `drivers-<name>-go-test` and
-  `backends-<name>-go-test` skip their Connector conformance tests. `nix run
+  test-only fixtures'), and the root's
+  `backends-<name>-go-test` skips its Connector conformance tests. `nix run
   .#connector-dev -- <connector> flake check` runs them, CI's `connector` lane
   runs it per touched Connector or Connector core package
   `cmd/launcher/internal/{forge,driver}/<name>/` (every first-party Connector
@@ -2536,21 +2571,19 @@ into a rows file the Box entrypoint passes as `--driver-rows-file`
 (`DRIVER_ROWS_FILE` in the driver preamble); the handoff carries it on to the
 orchestrator and driver-exec. In the binaries, the `driverrows` package
 overlays those rows on the generated Driver Descriptors, and a row's Driver
-loads lazily through the Connector host. A native Strategy wins unless the row
-is `primary` ([Driver primary mode](#driver-primary-mode)).
+loads lazily through the Connector host.
 
-`claude` has no native Strategy (issue #6799), so its Connector is the claude
-Driver for every Consumer. `mkHarness` always renders the `claude` row, the
-Consumer's own `driverRows.claude` if it sets one and otherwise the batteries
-flake's, into both the input document and the Box rows file, whichever Driver
-the Harness selects, and `DRIVER_ROWS_FILE` is always in the driver preamble. A
-host that cannot evaluate the row's module fails evaluation naming the row. A
-claude Connector that fails to load fails the run with `DRIVER "claude": ...`,
-with no fallback, and a binary given no row for it fails with `DRIVER "claude":
-no Driver row supplies its Connector module`. Quickstart has no input document,
-so it checks `DRIVER` against the generated Descriptors alone. For the other
-Drivers, with no outside rows nothing changes, and a binary with no rows to
-read falls back to the generated Descriptors (`descriptor_gen.go`).
+`claude`, `opencode` and `pi` have no native Strategy (issues #6799, #6877,
+#6878), so each one's Connector is its Driver for every Consumer. `mkHarness`
+always renders those three rows, the Consumer's own `driverRows.<name>` if it
+sets one and otherwise the batteries flake's, into both the input document and
+the Box rows file, whichever Driver the Harness selects, and `DRIVER_ROWS_FILE`
+is always in the driver preamble. A host that cannot evaluate a row's module
+fails evaluation naming the row. A Connector that fails to load fails the run
+with `DRIVER "<name>": ...`, with no fallback, and a binary given no row for it
+fails with `DRIVER "<name>": no Driver row supplies its Connector module`.
+Quickstart has no input document, so it checks `DRIVER` against the generated
+Descriptors alone (`descriptor_gen.go`).
 
 `mkHarness` fails evaluation on a row that:
 
@@ -2575,7 +2608,7 @@ token since #6757. The Box entry (`connectorruntime.InProcess`, which
 driver-exec, the orchestrator and the box build from the Box's row file) still
 accepts an unmarked module row, but loading that Driver fails with
 `driverrows.ErrNotFirstParty`, and there is no in-process fallback. The Box's
-other Drivers run normally, and an unmarked shadow row is skipped with that
+other Drivers run normally, and an unmarked row is skipped with that
 reason and never fails the run. So a Consumer's outside Driver row reaches the
 Launcher and is refused only when the Box loads it; third-party Driver Connectors wait for a design that decodes somewhere
 empty. The mark does not touch the Launcher: host-side `Hosted` is ungated,
@@ -3120,339 +3153,7 @@ lifecycle through the Connector when `SPINDRIFT_BACKEND_CONNECTOR_WASM` and
 harness Forgejo with a TLS proxy because the Connector refuses a non-https
 base.
 
-#### Shadow mode
-
-A Connector can run beside the native code it will replace before it replaces
-it (ADR 0073 point 13). No Driver shadows or runs as primary today: claude, pi
-and opencode have no native Strategy left (issues #6799, #6878, #6877), every
-Driver is connector-hosted, and `mkHarness` refuses all three in
-`shadowDrivers`. The rest of this section describes plumbing issue #6879
-deletes. In shadow mode the native Strategy stays authoritative: the run's exit
-code, result text and every decision come from it, and the Connector's answer
-is only compared and recorded. The switch is
-the row option `spindrift.connectors.<name>.shadow`, set `true` as a bare
-definition by whoever owns the flake that evaluates the row (see **Module**).
-It is not an env knob, because a Connector row's knobs reach no flake option or
-Box env yet. `mkHarness` takes the shadowed names as `shadowDrivers` and
-refuses one with no `module` or no core Driver of that name. Only a Box
-running the shadowed Driver replays anything, and the Box rows file carries the
-flag to `driver-exec`. Only a Driver row can shadow: a backend row (github,
-jira or forgejo) is Connector-only, and evaluation refuses `shadow`,
-`shadowEvery` and `primary` on it (issue #7456; see [Backend
-Connectors](#backend-connectors)). The github Connector's row is registered for every Consumer of the root `spindrift.flakeModules.default`
-(issue #7139, which reverses #6912's conditional row). A flake with no github
-row, one importing core's module directly, carries no github backend row, fails
-github reads with `ErrNoRoute`, has no such variable, and doctor prints no
-`connector-routes[github]` or `connector-routes-widened[github]` row. spindrift's own dogfood shadows the
-Connectors listed in `nix/dogfood-shadow.nix` (none today) and runs those in
-`nix/dogfood-primary.nix` (none today) as
-primary, a pinned exception to mimicking a new Consumer; its accepted github
-Route table is baselined in `spindrift-connector-routes.json` by `spindrift
-connectors accept`.
-
-##### Driver replay
-
-After each Pass, `driver-exec` replays the Pass log through the Connector and
-compares it with the native Strategy on three things:
-
-- `events`: the decoded events of each line, canonically encoded. `ResetAt` is
-  compared exactly, as both sides resolve it against the host's wall clock; the
-  two read it microseconds apart, so a replay at a reset's grace edge can
-  rarely diverge.
-- `resolveExit`: the exit code each side resolves from the log and the native
-  exit.
-- `resultEvent`: the result text, with the native `ReadResult` as the
-  Connector's input.
-
-A Driver whose native Strategy filters its stdout (none today: pi's was
-deleted with its native Strategy, issue #6878) gets a fourth check,
-`streamFilter`, after the three above: the stream filter sits on the live
-stdout path, which a replay cannot reach, so the shadow feeds the native and
-the Connector filter the Pass's raw stdout and compares the Connector's output
-with the Pass log. A Connector without a filter compares as passthrough.
-
-Records are `spindrift_op` lines on `driver-exec`'s stdout, so they land in the
-Pass log, `.spindrift/logs/issue-<n>.log`, with the other host ops, and CI
-uploads that directory as an artifact (see the `dispatch_start` stamp under
-[Stats](#stats)).
-
-**`shadow_divergence`**, one per mismatch, under `shadow_divergence`: `driver`,
-`check` (`events`, `resolveExit`, `resultEvent` or `streamFilter`), `line_no`
-and `line` (the Pass log line for `events`; for `resultEvent`, the result text,
-with `line_no` absent on both `resolveExit` and `resultEvent`; for
-`streamFilter`, see below), and `native` and `shadow`, each side's
-result, JSON-encoded. A Pass records at most 100 divergences, and each side is
-clipped to 8 KiB; the summary's `diverged` still counts every mismatch.
-
-**`shadow_summary`**, one per Pass, under `shadow_summary`: `driver`, `loaded`,
-`error`, `compared` (lines compared), `diverged`, `recorded` (divergence ops
-emitted), `native_ns_per_line` and `shadow_ns_per_line`, the mean cost of
-decoding one line on each side, and `replayed`, set only by a [replay of an
-archived log](#replaying-archived-pass-logs). The shadow decodes in batches of about 1 MiB
-of lines, so its figure is each batch call's time averaged over the lines
-compared. A run spans several Passes, so its totals are
-the sum over the summaries in its Pass logs. The Connector runs on wazero's
-interpreter, as in production; ADR 0073's interpreter-unless-measured
-decision means these cost fields are the measurement that decides whether a
-Connector needs the compiler.
-
-The filter check needs the raw stdout: `driver-exec` keeps a copy in `TMPDIR`,
-teed before the heartbeat writer, only for a shadowed Driver whose native
-Strategy filters (none today), and removes it after the comparison, also when the
-run errors or `driver-exec` is terminated. After the decode, both filters read
-that copy and the Connector's output is compared with the Pass log. One
-`shadow_divergence` per Pass records a mismatch, with `check: "streamFilter"`:
-`line_no` is the first output line that differs, and `native` and `shadow` are
-each output from that line on, as JSON strings, with up to 1 KiB of the matched
-head of that line in front for context. A side that is not valid UTF-8, a clip
-cut mid-rune at the cap included, is recorded as an object
-`{"invalidUTF8": "<Go-quoted string>"}` instead of a plain string, so two
-outputs differing only in invalid bytes still differ. Each side is clipped to
-8 KiB, and the divergence counts in `diverged` and under the 100-record cap
-like any other. The `shadow_summary` adds these fields, all omitted when the
-filter did not run: `filter_ran`, `filter_bytes` (raw bytes fed),
-`filter_diverged`, `filter_error`, and `filter_native_ns_per_kib` and
-`filter_shadow_ns_per_kib`, the cost of filtering one KiB of raw stdout on each
-side. The filter runs inside the Pass's 2-minute budget, after the decode.
-
-Every error the filter check returns (no raw copy, a trap, a budget overrun
-during the filter) lands in `filter_error` and never fails the run. A Connector
-that fails to load, or whose decode fails or uses up the shared 2-minute
-budget, lands in `error` instead, and the filter check is then skipped, so the
-summary has no `filter_*` fields. A summary with a `filter_error` or with
-`filter_diverged` is not clean, and a filter divergence counts in `diverged`.
-
-Shadow mode never fails a run. A Connector that cannot be loaded gives a
-summary with `loaded: false` and an `error`. One that fails closed mid-run
-(a trap, a budget overrun, a response that does not decode) or panics gives a
-summary with `loaded: true`, the `error`, and the counts up to that point.
-A Connector that answers with malformed events, or events a Connector may
-not emit, does not fail closed: the line decodes as an unparsed event, which
-counts as a divergence against the native decode.
-The replay as a whole, load included, is capped at 2 minutes per Pass: a run
-that hits the cap is aborted mid-call and gives a summary with that `error`
-and the counts up to that point, so a slow Connector cannot delay the Pass's
-exit code by more than 2 minutes. A Pass whose run step fails, such as one
-whose stream driver-exec could not copy, whatever the Driver's own exit code,
-gives a summary with that `error` and no replay. None of these runs is clean.
-
-A run is **clean** when its Pass logs hold one `shadow_summary` for the shadowed
-Driver per `pass_start` op, and every summary has `loaded: true`, no `error`,
-`compared` above zero and `diverged` zero, and a live summary has no
-`filter_error` and no `filter_diverged` either. A Pass that never emitted a
-summary, such as one whose replay hit an early error, therefore makes the run
-not clean, as does a run where the shadow never ran. `pass_start` does not name
-its Driver, but a Box runs one Driver and its log's `dispatch_start` stamp does, so
-the recipe skips a log whose stamp names another Driver (dogfood also runs
-opencode). A Pass has ended once its `pass_usage` op is in the log. A log with a
-Pass not yet ended is a run still in flight, and the recipe skips it, so a live
-daemon's newest log does not break the streak. A run has finished once its
-Dispatch's primary `issue-<n>.log` holds `dispatch_settled`, which the host
-writes only there, after the `-fix-N` and `-conflict-resolve` satellites have
-run. So an unended Pass is dirty in a finished run, satellite logs included,
-and a finished Pass with a missing summary is dirty too. A launcher killed
-mid-Pass (a CI timeout, an out-of-memory kill, a reboot) never writes
-`dispatch_settled`, so on a live host its log reads as in flight and is
-skipped, as is a satellite log whose primary log is missing. After a daemon
-crash or reboot, once the daemon is known to be down, rerun the recipe with
-`finished=1` so those killed runs count dirty instead of being skipped. Logs
-fetched from CI with `gh run download` have all ended, so for them set
-`finished=1`: every log then counts as finished, an unended Pass or a missing
-summary counts dirty, and a satellite fetched without its primary is not
-skipped. A Driver shadow moves on to primary mode (#6999) after 20 consecutive
-clean dogfood runs; once a Driver is primary it emits no `shadow_summary`, so
-the recipe applies only while the Driver is shadowed. opencode's shadow bar was
-20 consecutive clean runs, live or replayed, because dogfood rarely runs it;
-the recipe counts [replayed runs](#replaying-archived-pass-logs) with live
-ones. The bar was lowered to 5 on 2026-12-02, and 11 consecutive replayed runs
-met it (issue #7000), so opencode is primary now. pi's shadow bar was the same
-20, lowered to 5 consecutive clean live runs on the same day and met (issue
-#7001); pi went primary and was then cut over (issue #6878), as opencode was
-(issue #6877; see [Driver primary mode](#driver-primary-mode)).
-claude's bar stayed live-only: it cut over this way
-(issue #6799), on 41 consecutive clean dogfood runs in primary mode (16 work
-Boxes and 25 research dispatches) before its native Strategy was deleted. The
-recipe counts them from the newest log back, with `logs` the directory of Pass
-logs
-(`.spindrift/logs`, or a directory of artifacts fetched with `gh run download
-<run-id> -n agent-logs-<issue> -D logs`). It orders logs by the
-instant the `started` stamp in each log's `dispatch_start` names, UTC offset
-included, not by file time, which `gh run download` resets. Logs from older
-dispatches carry no stamp and so no `started`, and a malformed stamp reads as
-none; the recipe sorts under `LC_ALL=C`, so those land after every stamped log
-whatever the shell's locale and keep their verdict:
-
-```sh
-logs=.spindrift/logs
-driver=opencode
-finished=
-for f in "$logs"/issue-*.log; do
-  [ -e "$f" ] || continue
-  base=${f##*/}; base=${base%.log}; base=${base%-fix-*}; base=${base%-conflict-resolve}
-  primary=${f%/*}/$base.log
-  rep=${f%.log}.shadow-replay.jsonl
-  [ -e "$rep" ] || rep=/dev/null
-  settled=${finished:+true}
-  [ -n "$settled" ] || settled=$(jq -Rrs '
-    [split("\n")[] | fromjson? | objects | select(.type == "spindrift_op") | .spindrift_op.op]
-    | any(. == "dispatch_settled")' "$primary" 2>/dev/null)
-  jq -Rrs --arg driver "$driver" --argjson settled "${settled:-false}" --slurpfile rep "$rep" '
-    def utc: if . == "" then "" else
-      try ((.[0:19] + "Z" | fromdateiso8601)
-      - ((capture("(?<s>[+-])(?<h>\\d\\d):(?<m>\\d\\d)$") // {s: "+", h: "0", m: "0"})
-         | (if .s == "-" then -1 else 1 end) * ((.h | tonumber) * 3600 + (.m | tonumber) * 60))
-      | tostring) catch "" end;
-    [split("\n")[] | fromjson? | objects | select(.type == "spindrift_op") | .spindrift_op] as $ops
-    | ([$ops[] | select(.op == "dispatch_start") | .dispatch_start][0] // {}) as $start
-    | def sums: [.[] | select(.op == "shadow_summary") | .shadow_summary | select(.driver == $driver)];
-    ($ops | sums | map(select(.replayed != true))) as $live
-    | ([$rep[] | objects | select(.type == "spindrift_op") | .spindrift_op]) as $repops
-    | (if ([$repops[] | select(.op == "dispatch_start") | .dispatch_start][0] // null) == $start
-       then $repops | sums else [] end) as $replayed
-    | ([$ops[] | select(.op == "pass_start")] | length) as $passes
-    | ([$ops[] | select(.op == "pass_usage")] | length) as $ended
-    | ([$live, $replayed | select(length > 0)]) as $sets
-    | (if $passes == 0 or ($start.driver // $driver) != $driver then "skip"
-       elif $ended < $passes and ($settled | not) then "skip"
-       elif ($sets | length) > 0 and all($sets[]; length == $passes
-         and all(.[]; .loaded and (.error // "") == ""
-           and ((.filter_error // "") == ""
-             or (.replayed == true and ($live | length) == $passes))
-           and (.filter_diverged // false | not)
-           and .compared > 0 and .diverged == 0))
-       then "clean" else "dirty" end) as $verdict
-    | "\(($start.started // "") | utc)\t\($verdict)"' "$f"
-done | LC_ALL=C sort -r | awk -F'\t' '
-  $2 == "skip" { next }
-  $2 != "clean" { exit }
-  { n++ }
-  END { print n + 0, "consecutive clean runs (primary bar: 20)" }'
-```
-
-Pass logs mix Driver JSON with host ops and may hold lines that are not JSON;
-`fromjson?` drops those. A log with no `pass_start` op, such as one a Box
-never reached, ran no Pass and is skipped rather than counted or treated as a
-break. A finished run of the shadowed Driver with a missing summary breaks the
-count.
-
-The recipe also reads each log's `.shadow-replay.jsonl` sidecar. A run is one
-log, so it counts once however many summaries it has; its live and replayed
-summaries are each checked against the clean rule, and a divergence in either
-breaks the count. Set `driver` to the shadowed Driver. A
-shadowed Driver whose native Strategy filters is clean only when its decode and
-its filter shadow both are:
-a filter divergence counts in `diverged`, a summary with `filter_diverged` is
-dirty too, and a live summary's `filter_error` breaks the count on its own. A
-replayed summary always carries a `filter_error` (replay has no raw stdout), so
-the recipe forgives it only beside a complete live set, which judges the
-filter; a run only a replay can judge counts dirty. The two sets are judged
-separately: each non-empty set must be clean with one summary per Pass, so a
-complete clean replay does not fill the gaps in a partial live set, and such a
-run counts dirty. A sidecar counts only when it opens with its log's own
-`dispatch_start`; otherwise it is ignored, so replay again.
-
-###### Replaying archived Pass logs
-
-`spindrift shadow-replay --driver <name> [--connector <driver.wasm>] [<log-dir>]`
-replays logs that already ran through the comparator, so a Connector can be
-checked against real Passes without a Dispatch. `<log-dir>` defaults to
-`.spindrift/logs` and may be a directory of artifacts fetched with `gh run
-download`. The native Strategy is the Driver's linked-in one, so a Driver with
-none (claude, since issue #6799) is a usage error. The Connector is
-`--connector`, else the module of the Driver's shadow row, and loads through
-the Connector sandbox like any other.
-
-Each `issue-*.log` (satellites included) is replayed Pass by Pass, and the
-shadow ops are written to a sidecar beside it, `issue-<n>.shadow-replay.jsonl`,
-whose summaries carry `replayed: true`. The sidecar opens with the log's
-`dispatch_start`, which tells it from one left by an earlier Dispatch of the
-same issue (the host renames old logs aside but not their sidecars). Only
-`issue-*.log` is replayed: rotated and quarantined earlier runs
-(`issue-<n>.log.N`, `issue-<n>.log.prior-run.N`) are neither replayed nor
-counted. The archive is never modified, and the sidecar's name keeps the
-Dispatch Record scan, which reads `issue-*.log`, from taking it for a Pass log.
-A log whose `dispatch_start` stamps another Driver or none is reported
-`skipped` with no sidecar, and a Pass not yet ended is not replayed. The
-archive does not record the CLI's raw exit code, so every Pass resolves its
-exit against 0. A log that fails is reported and makes the verb exit non-zero
-once the rest are done. Running the verb again replaces a log's sidecar.
-
-Replaying a Dispatch that is still running writes a sidecar holding only the
-Passes ended so far, which makes the run count dirty once it settles; run the
-verb again after it settles.
-
-Pass logs hold the CLI's output after the stream filter, so replay cannot
-shadow the filter: for a Driver whose native Strategy filters, the raw
-stdout copy exists only during a live shadowed Pass, so a replay's summary
-carries a `filter_error` and no `filter_ran`. Such a filter is judged by its live
-shadow, where a Consumer shadows it, and its Conformance goldens. The archive
-also merges the CLI's and
-driver-exec's stderr into the stream, so replay keeps only JSON-object lines: a
-non-JSON stdout line that live compared is dropped and a JSON-shaped stderr
-line is compared, so a replay's `compared` can differ from live's for such a
-Pass. `gh run download <run-id>` without `-n agent-logs-<n>` nests the logs one
-directory down, and the verb then reports no Pass logs found; point it at the
-nested directory.
-
-##### Driver primary mode
-
-A `driver` row with `primary` on (issue #6999) registers its Connector as the
-Driver ahead of the native Strategy of the same name, in the launcher (through
-the `drivers` of the launcher input document) and in the Box (through the Box
-rows file). It needs a `module` and a core Driver of its name, and excludes
-`shadow`. `mkHarness` takes the names as `primaryDrivers` and carries a primary
-row to both sides whichever Driver the Harness selects; a host whose packages
-cannot evaluate the module fails evaluation naming the row. The native Strategy
-stays linked in and remains the default for every Consumer that sets no
-`primary`. claude, pi and opencode are the exceptions: they have no native
-Strategy (issues #6799, #6878, #6877), so their rows are always rendered and
-`primaryDrivers` refuses them. The Box still
-refuses a Connector that is not first-party.
-
-There is no fallback. A Connector that fails to load fails the run with an
-error naming the Driver (`DRIVER "<name>": ...`), even for a Driver whose
-native Strategy is linked in. Dropping the name from
-`nix/dogfood-primary.nix`, or `primary` from the row, restores the native
-Strategy with no code revert, except for claude, pi and opencode, whose native
-Strategies are gone. A primary Driver emits no `shadow_summary`, so the
-[streak recipe](#driver-replay) no longer counts its runs.
-
-A primary Driver's stream filter moves onto the live path too (issue #7001).
-When the Connector advertises one, `driver-exec` runs it in the live stdout tee,
-before the Pass log, in place of the native filter, and keeps no raw-stdout
-copy, which only the filter shadow needs. A filter that fails mid-Pass fails
-the Pass: `driver-exec` prints `driver-exec: <err>` and exits 1, the error is
-the filter's own `ErrCall` (`connector call failed: ...`), and nothing more
-reaches the Pass log. There is no native filter to fall back to. The Connector
-costs far more per call than native code, about 11 µs a byte of filtered
-stdout on the interpreter (ADR 0073 has the measurements, and the decode's), so
-a research Pass's stdout of about 1.5 MB adds on the order of 15 s.
-
-pi ran primary on dogfood (issue #7001) and is cut over (issue #6878): its
-native Strategy and stream filter are deleted, and its Connector is the Driver
-for every Consumer, as claude's is. Its delete bar was 5 consecutive live
-primary-mode runs with zero Connector load or filter errors. A replayed run
-could not count toward it: `spindrift shadow-replay` decodes
-a finished Pass log, so replay never puts the Connector on the live path and
-never runs the filter in the tee. A load or filter failure fails the run, and
-its error (`DRIVER "pi": ...`, or the filter's `driver-exec: ...` line) is in
-the archived log, which merges `driver-exec`'s stderr. A decode failure fails
-nothing: the host turns a line the guest fails on, or answers with something
-the host rejects, into one `unparsed` event, which a live run does not report
-apart from a CLI line that is not JSON. So the bar does not count decode; the
-corpus goldens judge it, with the shadow streak that preceded the switch.
-
-opencode ran primary on dogfood (issue #7000), with no stream filter, since its
-native Strategy had none, and is cut over (issue #6877): the native Strategy is
-deleted and its Connector is the Driver for every Consumer. Its delete bar was 5
-consecutive live primary-mode runs with zero Connector load or decode errors,
-and it was met on 2026-12-03: 5 of 5 live runs (#7908 to #7912) with none. A
-replayed run could not count toward it, since replay never puts the Connector
-on the live path. A load failure now fails the run with `DRIVER "opencode":
-...` and no fallback. A live run cannot report a decode failure, as for pi, so
-the corpus goldens in `connectors/opencode/testdata` judge decode.
-
-##### Backend Connectors
+#### Backend Connectors
 
 A backend row's Connector answers in place of a native backend (issues #6998,
 #7127, #7128), in every launcher process that builds the adapter (dispatch,
@@ -3499,12 +3200,11 @@ writes, always; it is [documented with its
 Connector](#the-forgejo-connector). The rest of this section describes
 github's. On github, no read or write stays on `gh`.
 
-A backend row that sets `shadow`, `shadowEvery` or `primary` fails evaluation
-(issue #7456): ``Connector '<name>': `<switches>` cannot be set on a backend
-row: <name> is Connector-only, with no native backend to shadow or replace.
-Delete the setting from spindrift.connectors.<name>.`` Delete the line. `mkHarness`
-ignores those fields on a `backendRows` entry. A Driver row keeps both switches
-([Shadow mode](#shadow-mode), [Driver primary mode](#driver-primary-mode)).
+A Connector row that sets `shadow`, `shadowEvery` or `primary` fails evaluation
+(issue #7456): ``Connector '<name>': `<switches>` cannot be set: the switch is
+retired, since <name> is Connector-only, with no native implementation to
+shadow or replace. Delete the setting from spindrift.connectors.<name>.``
+Delete the line.
 
 There is no fallback. A Connector that fails to load, or a request its Route
 table refuses, fails the read or write with the Connector's own error and the
@@ -3718,13 +3418,12 @@ Jira Cloud's search APIs, `server` keeps Server/Data Center's v2 `/search`.
 removed knobs that fail at launch, naming `JIRA_TOKEN` (`JIRA_TOKEN_CMD`) and `JIRA_EMAIL` (see
 [MIGRATING.md](../MIGRATING.md)). Each process appends the Connector's audit lines to
 `.spindrift/logs/connector-jira-<stamp>-<pid>.audit.jsonl` and every failed
-load or call to the matching `.log`. The jira row is not on dogfood's
-`nix/dogfood-primary.nix`, so no streak recipe counts its runs.
+load or call to the matching `.log`.
 
 ### Authoring a Connector
 
-A new tracker, forge or Driver Connector starts from a generated repository,
-not a copy of `connectors/jira`, `connectors/forgejo` or `connectors/opencode`.
+A new tracker, forge or Driver Connector outside core starts from a generated repository,
+not a copy of `connectors/jira`, `connectors/forgejo` or `connectors/opencode` (a Driver that joins core copies one instead: see [Authoring a new Driver](#authoring-a-new-driver)).
 This section is the walk from empty directory to a checked build, for a tracker
 or forge and then for a Driver
 ([Authoring a Driver Connector](#authoring-a-driver-connector));
@@ -4323,8 +4022,8 @@ description and a regen.
   `driver.decode` becomes one `unparsed` event carrying the line, so the
   classifier still sees it. `driver.decodeBatch` decodes many lines in order on
   one decoder, and the host uses it where the Connector advertises the
-  capability, one line per call otherwise; the shadow replay batches about 1 MiB
-  of lines a call. Requests are packed under the 8 MiB request cap. A
+  capability, one line per call otherwise. Requests are packed under the 8 MiB
+  request cap. A
   `spindrift_op` line in a batch decodes as core's host op. A failed batch
   request, or an answer that is not one element per line, makes each of its
   lines one `unparsed` event; a rejected element makes only its own line one.
@@ -4854,7 +4553,7 @@ description and a regen.
 - **Conformance.** `conformance.RunConnector(t, wasmPath, corpusDir)`
   (`cmd/launcher/internal/driver/driverkit/conformance`) loads a compiled
   Driver Connector and runs the same suite over the same corpus as
-  `conformance.Run` does for a native Strategy. The seamtest fake Driver is
+  `conformance.Run` does for a host-side Strategy. The seamtest fake Driver is
   compiled from
   [`nix/fixtures/connector-wasm/seamtest-driver`](../nix/fixtures/connector-wasm/seamtest-driver),
   and `seamtest.Strategy()` loads it as the one Driver every core test runs
