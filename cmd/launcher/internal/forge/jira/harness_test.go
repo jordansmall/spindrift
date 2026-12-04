@@ -103,6 +103,16 @@ var jqlLabelClause = regexp.MustCompile(`labels = "([^"]+)"`)
 var jqlStatusClause = regexp.MustCompile(`status = "([^"]+)"`)
 var jqlDoneClause = regexp.MustCompile(`statusCategory (!?=) Done`)
 
+// jqlDispatchClause is the dispatch selection the Connector puts right after
+// the project scope: a parenthesised status/labels group, or the bare label of
+// a labeled-backlog read. The route clauses are searched after it. A query
+// with no dispatch group (MatchesRoute's `project AND key AND route`) does not
+// match, so the whole JQL is the remainder. A lone `(labels = "x")` group is
+// ambiguous between selector and route; either reading filters identically.
+var jqlDispatchClause = regexp.MustCompile(`^project = "[^"]*" AND (?:\(((?:status|labels) = "[^"]*"(?: OR labels = "[^"]*")*)\)|(labels = "[^"]*"))`)
+var jqlRouteLabelClause = regexp.MustCompile(` AND \(labels = "([^"]+)"\)`)
+var jqlKeyClause = regexp.MustCompile(` AND key = "([^"]+)"`)
+
 // newJiraBackend serves the scripted Jira API from start's server; the
 // Connector harness needs TLS, which the Connector host requires of every
 // route.
@@ -218,8 +228,7 @@ func (h *jiraHarness) handle(w http.ResponseWriter, r *http.Request) {
 	defer h.mu.Unlock()
 
 	if h.searchReject != "" && strings.Contains(r.URL.Path, "/search") {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]any{"errorMessages": []string{h.searchReject}, "errors": map[string]string{}})
+		h.rejectSearch(w, h.searchReject)
 		return
 	}
 
@@ -227,6 +236,9 @@ func (h *jiraHarness) handle(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && r.URL.Path == "/rest/api/2/search":
 		if h.cloud {
 			w.WriteHeader(http.StatusGone)
+			return
+		}
+		if h.rejectMissingKey(w, r.URL.Query().Get("jql")) {
 			return
 		}
 		out := h.matching(r.URL.Query().Get("jql"), fullPayload, r.URL.Query().Get("properties"))
@@ -273,6 +285,9 @@ func (h *jiraHarness) handle(w http.ResponseWriter, r *http.Request) {
 		if q.Get("fields") != "" {
 			shape = fullPayload
 		}
+		if h.rejectMissingKey(w, q.Get("jql")) {
+			return
+		}
 		out := h.matching(q.Get("jql"), shape, q.Get("properties"))
 
 		// The token is opaque to the client; here it encodes the next offset.
@@ -311,6 +326,9 @@ func (h *jiraHarness) handle(w http.ResponseWriter, r *http.Request) {
 			JQL string `json:"jql"`
 		}
 		json.NewDecoder(r.Body).Decode(&body)
+		if h.rejectMissingKey(w, body.JQL) {
+			return
+		}
 		json.NewEncoder(w).Encode(map[string]any{"count": len(h.matching(body.JQL, fullPayload, ""))})
 		return
 
@@ -616,6 +634,26 @@ func statusOf(rec *jiraIssueRecord) string {
 	return rec.status
 }
 
+func (h *jiraHarness) rejectSearch(w http.ResponseWriter, msg string) {
+	w.WriteHeader(http.StatusBadRequest)
+	json.NewEncoder(w).Encode(map[string]any{"errorMessages": []string{msg}, "errors": map[string]string{}})
+}
+
+// rejectMissingKey answers 400 when the JQL names an issue key that does not
+// exist, as real Jira does under its default strict JQL validation, instead of
+// matching zero rows. It reports whether it answered.
+func (h *jiraHarness) rejectMissingKey(w http.ResponseWriter, jql string) bool {
+	sub := jqlKeyClause.FindStringSubmatch(jql)
+	if sub == nil {
+		return false
+	}
+	if _, ok := h.issues[sub[1]]; ok {
+		return false
+	}
+	h.rejectSearch(w, fmt.Sprintf("An issue with key '%s' does not exist for field 'key'.", sub[1]))
+	return true
+}
+
 // matching returns the payloads of the issues satisfying the JQL's selector,
 // in creation order: with both a status and a labels clause an issue matches
 // either (as the Connector's query spells them), with neither every issue
@@ -624,16 +662,34 @@ func statusOf(rec *jiraIssueRecord) string {
 func (h *jiraHarness) matching(jql string, shape payloadShape, wantProps string) []map[string]any {
 	var wantLabel, wantStatus string
 	category := jqlDoneClause.FindStringSubmatch(jql)
-	if sub := jqlLabelClause.FindStringSubmatch(jql); sub != nil {
+	selector, rest := "", jql
+	if m := jqlDispatchClause.FindStringSubmatch(jql); m != nil {
+		selector, rest = m[1]+m[2], jql[len(m[0]):]
+	}
+	if sub := jqlLabelClause.FindStringSubmatch(selector); sub != nil {
 		wantLabel = sub[1]
 	}
-	if sub := jqlStatusClause.FindStringSubmatch(jql); sub != nil {
+	if sub := jqlStatusClause.FindStringSubmatch(selector); sub != nil {
 		wantStatus = sub[1]
+	}
+	var key string
+	if sub := jqlKeyClause.FindStringSubmatch(jql); sub != nil {
+		key = sub[1]
+	}
+	var routeLabels []string
+	for _, sub := range jqlRouteLabelClause.FindAllStringSubmatch(rest, -1) {
+		routeLabels = append(routeLabels, sub[1])
 	}
 	var out []map[string]any
 	for _, num := range h.order {
 		rec := h.issues[num]
 		if category != nil && rec.done != (category[1] == "=") {
+			continue
+		}
+		if key != "" && num != key {
+			continue
+		}
+		if !hasAll(rec.labels, routeLabels) {
 			continue
 		}
 		if (wantLabel != "" || wantStatus != "") &&
@@ -759,4 +815,14 @@ func (h *jiraHarness) projectStatuses(w http.ResponseWriter, r *http.Request) {
 		out = append(out, map[string]any{"name": ty, "statuses": statuses})
 	}
 	json.NewEncoder(w).Encode(out)
+}
+
+// hasAll reports whether have carries every label in want.
+func hasAll(have, want []string) bool {
+	for _, l := range want {
+		if !contains(have, l) {
+			return false
+		}
+	}
+	return true
 }
