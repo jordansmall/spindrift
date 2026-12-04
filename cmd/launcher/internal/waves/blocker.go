@@ -55,28 +55,36 @@ func NewReadiness(it forge.IssueTracker, issues []Issue) (Readiness, error) {
 	}
 	wg.Wait()
 
-	edges := map[string][]string{}
-	sources := Sources{}
-	failed := map[string]bool{}
+	r := newEmptyReadiness()
 	for i, iss := range issues {
-		deps, depsErr := results[i].deps, results[i].err
-		if depsErr != nil {
-			failed[iss.Number] = true
-			continue
-		}
-		if len(deps) == 0 {
-			continue
-		}
-		ids := make([]string, len(deps))
-		srcs := make(map[string]forge.DepSource, len(deps))
-		for j, d := range deps {
-			ids[j] = d.ID
-			srcs[d.ID] = d.Source
-		}
-		edges[iss.Number] = ids
-		sources[iss.Number] = srcs
+		r.fold(iss.Number, results[i].deps, results[i].err)
 	}
-	return Readiness{Edges: edges, Sources: sources, Failed: failed}, nil
+	return r, nil
+}
+
+func newEmptyReadiness() Readiness {
+	return Readiness{Edges: map[string][]string{}, Sources: Sources{}, Failed: map[string]bool{}}
+}
+
+// fold records one issue's DepsOf result in r, shared by NewReadiness and the
+// lazy drain (see Batch.Lazy). An error marks num Failed and adds no edges; no
+// deps adds nothing.
+func (r Readiness) fold(num string, deps []forge.Dependency, depsErr error) {
+	if depsErr != nil {
+		r.Failed[num] = true
+		return
+	}
+	if len(deps) == 0 {
+		return
+	}
+	ids := make([]string, len(deps))
+	srcs := make(map[string]forge.DepSource, len(deps))
+	for j, d := range deps {
+		ids[j] = d.ID
+		srcs[d.ID] = d.Source
+	}
+	r.Edges[num] = ids
+	r.Sources[num] = srcs
 }
 
 // Status reports num's blocker readiness against r.Edges without transitioning

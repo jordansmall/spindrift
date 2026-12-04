@@ -198,9 +198,10 @@ func printSelectiveRerunHint(cfg Config, held []Issue) {
 
 // drainMaxJobs drains up to cfg.MaxJobs currently-unblocked issues and exits;
 // cfg.MaxJobs == 0 is uncapped. Blocked issues are skipped rather than waited
-// on, so no slot goes to a dependency that hasn't merged yet. NewPlan has
-// already cycle-checked the in-batch dependency graph.
-func drainMaxJobs(cfg Config, it forge.IssueTracker, cf forge.CodeForge, pwd string, f *dispatch.Factory, s settle.Settler, issues []Issue, edges map[string][]string, sources Sources, depsOfFailed map[string]bool, origin Origin, claimer Claimer, session *Session) error {
+// on, so no slot goes to a dependency that hasn't merged yet. A lazy drain
+// (see Batch.Lazy) resolves blockers in this walk and cycle-checks what it read
+// before anything launches.
+func drainMaxJobs(cfg Config, it forge.IssueTracker, cf forge.CodeForge, pwd string, f *dispatch.Factory, s settle.Settler, issues []Issue, edges map[string][]string, sources Sources, depsOfFailed map[string]bool, origin Origin, lazy bool, claimer Claimer, session *Session) error {
 	checkOverlap := waveOverlapCheck(cfg, it, cf)
 	// Resolved once per drain (#2946). Zero-value descriptors are fine: the
 	// blocker gate reads only PRForge and LandingContainmentQuery.
@@ -209,18 +210,23 @@ func drainMaxJobs(cfg Config, it forge.IssueTracker, cf forge.CodeForge, pwd str
 	// Kept so the claimed-path marker does not re-fetch the touch-set: a
 	// failed re-fetch fails open and would strand the claim.
 	deferredBy := map[string]string{}
+	resolved := Readiness{Edges: edges, Sources: sources, Failed: depsOfFailed}
 outer:
 	for _, iss := range issues {
+		if lazy {
+			deps, depsErr := forge.DepsOf(it, iss.Number)
+			resolved.fold(iss.Number, deps, depsErr)
+		}
 		// A failed DepsOf looks like zero blockers in edges (#752, #1103), so
 		// hold rather than launch. Never fail it: the lookup failed, not a
 		// dependency.
-		if !cfg.IgnoreBlockers && depsOfFailed[iss.Number] {
+		if !cfg.IgnoreBlockers && resolved.Failed[iss.Number] {
 			fmt.Printf("    ~~ #%s blocker check failed; will retry\n", iss.Number)
 			continue
 		}
 		var unready []string
 		if !cfg.IgnoreBlockers {
-			unready = unreadyBlockers(it, caps, cfg.BranchPrefix, iss.Number, edges, cfg.SeedScopeOf)
+			unready = unreadyBlockers(it, caps, cfg.BranchPrefix, iss.Number, resolved.Edges, cfg.SeedScopeOf)
 		}
 		switch {
 		// agent-failed is recoverable (agent-recover retries it), so a blocker
@@ -240,6 +246,11 @@ outer:
 			}
 		}
 	}
+	if lazy {
+		if err := checkCycle(resolved.Edges, issues); err != nil {
+			return err
+		}
+	}
 	if len(selected) == 0 {
 		// The caller already claimed the issue, so a bare skip would strand it
 		// in-progress; the marker makes the pipeline release the claim.
@@ -247,16 +258,16 @@ outer:
 			num := issues[0].Number
 			if !cfg.IgnoreBlockers {
 				switch {
-				case depsOfFailed[num]:
-					// edges[num] is unreliable (#1103); the release workflow
+				case resolved.Failed[num]:
+					// Edges[num] is unreliable (#1103); the release workflow
 					// reverts the claim and the operator re-triggers.
 					if err := writeDepsOfFailedMarker(pwd); err != nil {
 						return err
 					}
 					fmt.Printf("==> #%s blocker check failed; wrote .spindrift/logs/%s for the pipeline to release the claim\n", num, blockedMarker)
 				default:
-					if blockers := unreadyBlockers(it, caps, cfg.BranchPrefix, num, edges, cfg.SeedScopeOf); len(blockers) > 0 {
-						if err := writeBlockedMarker(pwd, blockers, sources[num]); err != nil {
+					if blockers := unreadyBlockers(it, caps, cfg.BranchPrefix, num, resolved.Edges, cfg.SeedScopeOf); len(blockers) > 0 {
+						if err := writeBlockedMarker(pwd, blockers, resolved.Sources[num]); err != nil {
 							return err
 						}
 						fmt.Printf("==> #%s blocked; wrote .spindrift/logs/%s for the pipeline to release the claim\n", num, blockedMarker)
@@ -311,7 +322,7 @@ func run(cfg Config, session *Session, it forge.IssueTracker, cf forge.CodeForge
 	if err := os.MkdirAll(dispatch.HostLogDirFor(pwd), 0o755); err != nil {
 		return err
 	}
-	return drainMaxJobs(cfg, it, cf, pwd, f, s, plan.Issues, plan.Edges, plan.Sources, plan.Failed, plan.Origin, claimer, session)
+	return drainMaxJobs(cfg, it, cf, pwd, f, s, plan.Issues, plan.Edges, plan.Sources, plan.Failed, plan.Origin, plan.Lazy, claimer, session)
 }
 
 // SignalledStopAlready is a non-blocking read of a stop/abort channel pair:
@@ -333,9 +344,10 @@ func SignalledStopAlready(stop, abort <-chan struct{}) bool {
 
 // Dispatch is the one-shot headless entry point (#1547): it validates in as a
 // Plan, reporting a dependency cycle among in.Issues as an error, and runs it
-// as one wave. Callers resolve in.Edges and in.Sources through NewReadiness
-// first because selective dispatch needs that graph to evict externally
-// blocked issues; rebuilding it here would cost a second DepsOf sweep.
+// as one wave. Discovered and claimed drains build in with NewDrainInput (a
+// capped one arrives Lazy, see Batch.Lazy); selective dispatch resolves its
+// graph through NewReadiness first, since it needs it to evict externally
+// blocked issues and rebuilding it here would cost a second DepsOf sweep.
 // session may be nil (#3522).
 //
 // The cfg.Stop/cfg.Abort override applies once here, at the boundary:

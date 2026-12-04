@@ -34,7 +34,7 @@ func TestDrainMaxJobs_IgnoreBlockers_DispatchesDespiteUnmetBlocker(t *testing.T)
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
 	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
 		{Number: "1", Title: "blocked issue"},
-	}, edges, nil, nil, OriginDiscovered, claimer, nil); err != nil {
+	}, edges, nil, nil, OriginDiscovered, false, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
@@ -67,7 +67,7 @@ func TestDrainMaxJobs_IgnoreBlockers_FailedBlockerDoesNotCascade(t *testing.T) {
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
 	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
 		{Number: "1", Title: "dependent issue"},
-	}, edges, nil, nil, OriginDiscovered, claimer, nil); err != nil {
+	}, edges, nil, nil, OriginDiscovered, false, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
@@ -100,7 +100,7 @@ func TestDrainMaxJobs_Selective_RerunHint_UsesConfigVerb(t *testing.T) {
 		if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
 			{Number: "10", Title: "first"},
 			{Number: "15", Title: "second"},
-		}, nil, nil, nil, OriginSelective, claimer, nil); err != nil {
+		}, nil, nil, nil, OriginSelective, false, claimer, nil); err != nil {
 			t.Fatalf("drainMaxJobs: %v", err)
 		}
 	})
@@ -133,7 +133,7 @@ func TestDrainMaxJobs_IgnoreBlockers_ClaimedIssueWritesNoBlockedMarker(t *testin
 	claimer := NewLabelClaimer(fc, testInProgressLabel, testInProgressLabel)
 	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
 		{Number: "1", Title: "claimed issue"},
-	}, edges, nil, nil, OriginClaimed, claimer, nil); err != nil {
+	}, edges, nil, nil, OriginClaimed, false, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
@@ -164,7 +164,7 @@ func TestDrainMaxJobs_IgnoreBlockers_ClaimedIssueSkipsOverlapGate(t *testing.T) 
 	claimer := NewLabelClaimer(fc, testInProgressLabel, testInProgressLabel)
 	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
 		{Number: "10", Title: "claimed issue"},
-	}, nil, nil, nil, OriginClaimed, claimer, nil); err != nil {
+	}, nil, nil, nil, OriginClaimed, false, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
