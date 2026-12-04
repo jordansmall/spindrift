@@ -27,12 +27,14 @@ import (
 // this test notices berry rejecting a Forwarder URL (issue #6408).
 const yarnBinEnv = "SPINDRIFT_YARN_BIN"
 
-func tarballOf(t *testing.T, name string) []byte {
+func tarballOf(t *testing.T, name string) []byte { return tarballOfVersion(t, name, "1.0.0") }
+
+func tarballOfVersion(t *testing.T, name, version string) []byte {
 	t.Helper()
 	var raw bytes.Buffer
 	gz := gzip.NewWriter(&raw)
 	tw := tar.NewWriter(gz)
-	body := []byte(`{"name":"` + name + `","version":"1.0.0"}`)
+	body := []byte(`{"name":"` + name + `","version":"` + version + `"}`)
 	if err := tw.WriteHeader(&tar.Header{Name: "package/package.json", Mode: 0o644, Size: int64(len(body))}); err != nil {
 		t.Fatal(err)
 	}
