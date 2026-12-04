@@ -6,7 +6,7 @@ import (
 	"spindrift.dev/sdk/driver"
 )
 
-// The ids are core's driverkit.SessionUUID("owner/repo", "7") and its issue-8
+// The ids are the SDK's driver.SessionUUID("owner/repo", "7") and its issue-8
 // counterpart, the ones pi's --session-id opens or creates.
 const sessionTestUUID = "bf718c96-aa0c-c4fa-d029-3a6bbb980c63"
 

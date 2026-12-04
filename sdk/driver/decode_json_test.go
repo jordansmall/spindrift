@@ -1,4 +1,4 @@
-package driverkit
+package driver
 
 import (
 	"encoding/json"

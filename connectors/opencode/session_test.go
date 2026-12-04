@@ -6,7 +6,7 @@ import (
 	"spindrift.dev/sdk/driver"
 )
 
-// The key is core's driverkit.SessionKey("owner/repo", "7"), the one the claude
+// The key is the SDK's driver.SessionKey("owner/repo", "7"), the one the claude
 // Connector's session id folds into a UUID.
 const sessionTestKey = "bf718c96aa0cc4fad0293a6bbb980c63"
 

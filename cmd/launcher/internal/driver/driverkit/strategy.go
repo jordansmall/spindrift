@@ -72,14 +72,6 @@ func (s SessionFlag) Args() []string {
 	return []string{s.Flag, s.Value}
 }
 
-// InfallibleSessionFlags adapts a session-flags func that cannot fail to
-// Strategy.SessionFlags.
-func InfallibleSessionFlags(f func(mode, repoSlug, issue, home string) SessionFlag) func(mode, repoSlug, issue, home string) (SessionFlag, error) {
-	return func(mode, repoSlug, issue, home string) (SessionFlag, error) {
-		return f(mode, repoSlug, issue, home), nil
-	}
-}
-
 // BatchDecoder returns a fresh batch decoder: the Strategy's own when it has
 // one, else one NewDecoder decoder run over each line in turn.
 func (s Strategy) BatchDecoder() BatchDecoder {

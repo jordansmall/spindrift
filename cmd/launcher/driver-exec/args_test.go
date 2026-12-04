@@ -478,8 +478,9 @@ var piShape = promptassembly.ArgvShape{
 // A Driver's structured session answer crosses the Box's gate and its JSON
 // session file into the agent argv at the session slot, one word per element.
 func TestSessionAnswerReachesAgentArgv(t *testing.T) {
-	uuid := driverkit.SessionUUID("o/r", "7")
-	title := "spindrift-" + driverkit.SessionKey("o/r", "7")
+	// SessionUUID("o/r", "7") and SessionKey("o/r", "7") from sdk/driver.
+	uuid := "fdf41d2d-1060-2f89-75ba-99d35d7ea6f8"
+	title := "spindrift-fdf41d2d10602f8975ba99d35d7ea6f8"
 	for _, c := range []struct {
 		name, driver string
 		shape        promptassembly.ArgvShape

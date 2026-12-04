@@ -470,16 +470,6 @@ func TestStrategyDriverSessionFlags(t *testing.T) {
 	}
 }
 
-func TestInfallibleSessionFlags(t *testing.T) {
-	f := InfallibleSessionFlags(func(mode, repoSlug, issue, home string) SessionFlag {
-		return SessionFlag{Flag: mode, Value: repoSlug + issue + home}
-	})
-	got, err := f("m", "r", "i", "h")
-	if got != (SessionFlag{Flag: "m", Value: "rih"}) || err != nil {
-		t.Fatalf("got (%+v, %v), want ({m rih}, nil)", got, err)
-	}
-}
-
 func TestSessionFlagArgs(t *testing.T) {
 	for _, c := range []struct {
 		in   SessionFlag

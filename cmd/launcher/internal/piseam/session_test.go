@@ -12,7 +12,8 @@ import (
 	"spindrift.dev/launcher/internal/driver/driverkit"
 )
 
-const sessionSlug, sessionIssue = "owner/repo", "5481"
+// sessionID is the id pi's Connector derives for owner/repo issue 5481.
+const sessionID = "7924e73a-3950-01c3-18c5-76b17c998a39"
 
 // sessionArgs are the pi args that run the stub model under the Driver's own
 // session flags for mode.
@@ -132,7 +133,7 @@ func TestPiModelThinkingSuffix(t *testing.T) {
 
 func TestPiSessionIDOpenOrCreate(t *testing.T) {
 	t.Parallel()
-	id := driverkit.SessionUUID(sessionSlug, sessionIssue)
+	id := sessionID
 	s := newStub(t, textReply("first-answer"), textReply("second-answer"))
 	dirs := newPiDirs(t)
 	withFlags := func(mode string) piOpts {
@@ -175,7 +176,7 @@ func TestPiSessionIDOpenOrCreate(t *testing.T) {
 
 func TestPiResumeWithoutStoredSessionStartsFresh(t *testing.T) {
 	t.Parallel()
-	id := driverkit.SessionUUID(sessionSlug, sessionIssue)
+	id := sessionID
 	s := newStub(t, textReply("answer"))
 	dirs := newPiDirs(t)
 
@@ -201,7 +202,7 @@ func TestPiResumeWithoutStoredSessionStartsFresh(t *testing.T) {
 // $HOME/.pi/agent/sessions, the path lib/drivers/pi.nix bind-mounts.
 func TestPiSessionsLandInDefaultAgentDir(t *testing.T) {
 	t.Parallel()
-	id := driverkit.SessionUUID(sessionSlug, sessionIssue)
+	id := sessionID
 	s := newStub(t, textReply("answer"))
 	dirs := newPiDirs(t)
 	dirs.agentDir = filepath.Join(dirs.home, ".pi", "agent")
@@ -236,7 +237,7 @@ func TestPiSessionIDRejectsInvalid(t *testing.T) {
 func sessionFlags(mode string) driverkit.SessionFlag {
 	switch mode {
 	case "initial", "resume":
-		return driverkit.SessionFlag{Flag: "--session-id", Value: driverkit.SessionUUID(sessionSlug, sessionIssue)}
+		return driverkit.SessionFlag{Flag: "--session-id", Value: sessionID}
 	}
 	return driverkit.SessionFlag{}
 }
