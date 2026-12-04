@@ -39,14 +39,22 @@ func cmdCompleteIssues(connectors *connectorruntime.Runtime) int {
 }
 
 // discoverCompletionIssues lists the tracker's Dispatchable queue for
-// `__complete-issues` (issue #556). it.ListIssues takes no context, so the call
+// `__complete-issues` (issue #556). The read takes no context, so the call
 // runs in a goroutine racing a timer: on timeout this returns empty and leaves
 // the goroutine and its detached gh/curl child running, which only stays bounded
 // because this one-shot command exits right after.
 func discoverCompletionIssues(it forge.IssueTracker, timeout time.Duration) []issue {
 	result := make(chan []forge.Issue, 1)
 	go func() {
-		fi, err := it.ListIssues(forge.Dispatchable)
+		// Completion prints number and title only, so one page of the queue
+		// suffices where a work loop needs the whole priority pool.
+		var fi []forge.Issue
+		var err error
+		if pl, ok := forge.As[forge.DispatchablePageLister](it); ok {
+			fi, err = pl.ListDispatchablePage()
+		} else {
+			fi, err = it.ListIssues(forge.Dispatchable)
+		}
 		if err != nil {
 			result <- nil
 			return
