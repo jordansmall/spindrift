@@ -2,10 +2,12 @@ package settle
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/retry"
 )
 
 func neverTerminated() bool { return false }
@@ -325,3 +327,37 @@ var (
 	errFirstPollBoom   = errors.New("boom")
 	errConfirmPollBoom = errors.New("boom-confirm")
 )
+
+// Internal seam: the deadline bounding the whole watch is cheaper to drive on
+// watch.poll than through a landing.
+func TestInternalSeam_WatchPoll_TransientBackoffCountsTowardDeadline(t *testing.T) {
+	_, clock := recordingClock()
+	transient := fmt.Errorf("502: %w", forge.ErrCheckStateTransient)
+	const maxRetries = 50
+	w := watch{
+		pollInterval: 1,
+		deadline:     25,
+		clock:        clock,
+		transients: &retryLoop{
+			backoff:    retry.LinearBackoff{Unit: 10 * time.Second, Clock: clock},
+			maxRetries: maxRetries,
+			stopped:    neverTerminated,
+			progress:   &ProgressRecorder{},
+		},
+	}
+	calls := 0
+	obs := w.poll(neverTerminated, func() (forge.RollupState, error) {
+		calls++
+		return forge.StateNone, transient
+	})
+
+	if obs.outcome != gateTerminal || obs.err != nil {
+		t.Fatalf("outcome = %v, err = %v, want a plain timeout (gateTerminal, nil)", obs.outcome, obs.err)
+	}
+	if obs.elapsed < w.deadline {
+		t.Errorf("elapsed = %d, want >= deadline %d", obs.elapsed, w.deadline)
+	}
+	if calls >= maxRetries {
+		t.Errorf("checkState called %d times, want the deadline to cut the retries well short of %d", calls, maxRetries)
+	}
+}

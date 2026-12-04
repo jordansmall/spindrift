@@ -599,12 +599,15 @@ func (s prLander) gateToGreen(num string, gen uint64, pr string, opts gateOpts) 
 	key := s.keyFor(num)
 	report.CIWait(key, pr, "")
 	deadline := s.cfg.MergePollTimeout
+	transients := s.newRetryLoop(num, gen)
 	w := watch{
 		pollInterval:        s.cfg.MergePollInterval,
 		deadline:            deadline,
 		requireRegistration: opts.requireRegistration,
 		distrustRed:         opts.afterRerun,
 		clock:               s.clock,
+		transients:          &transients,
+		landing:             pr,
 	}
 	checkState := func() (forge.RollupState, error) { return s.pr.CheckState(pr) }
 	if rr := s.ciRun; rr != nil {

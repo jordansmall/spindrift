@@ -2,10 +2,13 @@ package settle
 
 import (
 	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/retry"
 )
 
 // ciStateCases are the rows where the CI rollup sequence the gate polls is the
@@ -24,6 +27,14 @@ func ciStateCases() []prCase {
 	}
 	checkErrs := func(errs ...error) func(*testing.T, *forge.Fake, *Config) {
 		return func(_ *testing.T, fc *forge.Fake, _ *Config) { fc.SetCheckStateErrors(testPR, errs) }
+	}
+	errTransient := fmt.Errorf("gh api graphql: status 502: %w", forge.ErrCheckStateTransient)
+	// retries sets the transient-retry budget the CI watch rides a flaky read out with.
+	retries := func(max int, errs ...error) func(*testing.T, *forge.Fake, *Config) {
+		return func(t *testing.T, fc *forge.Fake, c *Config) {
+			c.Policy = retry.Policy{Max: max, Unit: time.Second}
+			checkErrs(errs...)(t, fc, c)
+		}
 	}
 	// An API error must not be silently dropped as StateNone.
 	checkErrored := func(c prCase) prCase {
@@ -70,6 +81,47 @@ func ciStateCases() []prCase {
 			name: "a check-state error on the first poll ends the landing", setup: checkErrs(errForbidden),
 			wantStatuses: []Status{detailOnly, StatusCheckStateError, StatusGateTerminal, StatusFailed},
 		}),
+		checkErrored(prCase{
+			name: "a non-transient check-state error ends the landing despite a retry budget", setup: retries(3, errForbidden),
+			wantStatuses: []Status{detailOnly, StatusCheckStateError, StatusGateTerminal, StatusFailed},
+		}),
+		{
+			name: "a transient check-state error is retried and the landing merges", checks: []forge.RollupState{green, green},
+			setup:        retries(3, errTransient),
+			wantStatuses: []Status{detailOnly, StatusCheckStateTransientRetry, StatusVerifiedMerged},
+			want:         merged, wantLabels: complete, wantNoLabels: failed, wantMerged: testPR, wantCalls: flipThenMerge,
+			wantSteps: []Step{stepAt(testPR, StatusCheckStateTransientRetry, "attempt=1/3  !! "+errTransient.Error())},
+		},
+		{
+			name:         "a check-state error that stays transient ends the landing once the retries are spent",
+			setup:        retries(2, errTransient, errTransient, errTransient),
+			wantStatuses: []Status{detailOnly, StatusCheckStateTransientRetry, StatusCheckStateTransientRetry, StatusCheckStateError, StatusGateTerminal, StatusFailed},
+			want:         settledAs(dispatchrecord.ReasonGateTerminal, "ci-check-error: "+errTransient.Error()),
+			wantPRClosed: true, wantLabels: failed, wantNoLabels: complete,
+			wantComments: []string{"landing failed: ci-check-error: " + errTransient.Error()},
+			wantSteps: []Step{
+				stepAt(testPR, StatusCheckStateTransientRetry, "attempt=1/2  !! "+errTransient.Error()),
+				stepAt(testPR, StatusCheckStateTransientRetry, "attempt=2/2  !! "+errTransient.Error()),
+			},
+		},
+		{
+			// The first backoff (Unit 2s) already passes the 1s deadline, so the
+			// remaining retries never run and the watch times out, not errors.
+			name: "a transient retry backoff that runs past the poll timeout ends as a timeout",
+			setup: func(t *testing.T, fc *forge.Fake, c *Config) {
+				retries(3, errTransient, errTransient, errTransient)(t, fc, c)
+				c.Policy.Unit = 2 * time.Second
+				c.MergePollTimeout = 1
+			},
+			wantStatuses: []Status{detailOnly, StatusCheckStateTransientRetry, StatusGateTerminal, StatusFailed},
+			want:         settledAs(dispatchrecord.ReasonGateTerminal, "ci-timeout: CI-watch deadline reached after 1s"),
+			wantPRClosed: true, wantLabels: failed, wantNoLabels: complete,
+			wantComments: []string{"landing failed: ci-timeout: CI-watch deadline reached after 1s"},
+			wantSteps: []Step{
+				stepAt(testPR, StatusCheckStateTransientRetry, "attempt=1/3  !! "+errTransient.Error()),
+				stepAt(testPR, StatusGateTerminal, "!! ci-timeout: CI-watch deadline reached after 1s"),
+			},
+		},
 		checkErrored(prCase{
 			name: "a check-state error on the confirmation poll ends the landing", setup: checkErrs(nil, errForbidden),
 			wantStatuses: []Status{detailOnly, StatusCheckStateError, StatusGateTerminal, StatusFailed},

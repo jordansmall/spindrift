@@ -1,6 +1,7 @@
 package settle
 
 import (
+	"errors"
 	"time"
 
 	"spindrift.dev/launcher/internal/dispatch"
@@ -22,7 +23,8 @@ type watchObservation struct {
 	// ended the registration window's withheld trust (requireRegistration or
 	// distrustRed).
 	windowElapsed bool
-	// elapsed is poll-count * actualIv, in the same seconds unit as the deadline.
+	// elapsed is poll-count * actualIv plus any transient-retry backoff, in the
+	// same seconds unit as the deadline.
 	elapsed int
 }
 
@@ -40,6 +42,12 @@ type watch struct {
 	// a red after a green read is new.
 	distrustRed bool
 	clock       dispatch.Clock
+	// transients retries a CheckState read that fails with
+	// forge.ErrCheckStateTransient; nil (watch tests that don't exercise
+	// retries) fails such a read at once.
+	transients *retryLoop
+	// landing is the PR the transient-retry progress steps name.
+	landing string
 }
 
 // registrationWindowPolls bounds how many poll intervals watch.poll withholds
@@ -107,6 +115,33 @@ func (s pollState) observation(outcome gateResult, err error) watchObservation {
 	}
 }
 
+// read is one CheckState read. A transient failure is retried with the shared
+// loop's backoff, each read with its own Policy.Max budget. The backoff counts
+// toward the watch deadline, but the check follows each full backoff sleep, so
+// the watch can overrun the deadline by at most one backoff. timedOut reports
+// the deadline hit in a backoff, which poll settles as an ordinary timeout
+// rather than a check error.
+func (w watch) read(st *pollState, checkState func() (forge.RollupState, error)) (state forge.RollupState, timedOut bool, err error) {
+	if w.transients == nil {
+		state, err = checkState()
+		return state, false, err
+	}
+	loop := w.transients.fresh()
+	err = loop.run(StatusCheckStateTransientRetry, "", w.landing,
+		func() (err error) { state, err = checkState(); return },
+		func(err error) bool { return !errors.Is(err, forge.ErrCheckStateTransient) },
+		func() bool {
+			slept := loop.backoff.Duration(loop.failed)
+			st.elapsed += int((slept + time.Second - 1) / time.Second)
+			timedOut = st.elapsed >= w.deadline
+			return timedOut
+		})
+	if timedOut {
+		return state, true, nil
+	}
+	return state, false, err
+}
+
 // poll runs the bounded loop, calling checkState each iteration and terminated
 // before each poll to detect abandonment.
 func (w watch) poll(terminated func() bool, checkState func() (forge.RollupState, error)) watchObservation {
@@ -121,7 +156,10 @@ func (w watch) poll(terminated func() bool, checkState func() (forge.RollupState
 		if terminated() {
 			return st.observation(gateTerminal, errAbandoned)
 		}
-		state, stateErr := checkState()
+		state, timedOut, stateErr := w.read(&st, checkState)
+		if timedOut {
+			return st.observation(gateTerminal, nil)
+		}
 		if stateErr != nil {
 			return st.observation(gateTerminal, stateErr)
 		}
@@ -146,7 +184,10 @@ func (w watch) poll(terminated func() bool, checkState func() (forge.RollupState
 			// same snapshot, so a late-registered job would not yet appear and
 			// a partial registration reads SUCCESS.
 			w.clock.Sleep(time.Duration(pollIv) * time.Second)
-			confirm, confirmErr := checkState()
+			confirm, timedOut, confirmErr := w.read(&st, checkState)
+			if timedOut {
+				return st.observation(gateTerminal, nil)
+			}
 			if confirmErr != nil {
 				return st.observation(gateTerminal, confirmErr)
 			}

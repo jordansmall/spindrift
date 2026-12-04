@@ -159,6 +159,16 @@ func terminateCases() []prCase {
 			midCall: stopOn("MarkReady"), wantAbandoned: true, wantCalls: flip,
 		},
 		{
+			name:         "a stop during a check-state transient backoff abandons instead of failing the run",
+			wantStatuses: []Status{detailOnly, StatusCheckStateTransientRetry},
+			setup: func(_ *testing.T, fc *forge.Fake, c *Config) {
+				c.Policy = retry.Policy{Max: 3, Unit: 5 * time.Second}
+				c.Clock = dispatch.Clock{Now: time.Now, Sleep: func(time.Duration) { stopNow() }}
+				fc.SetCheckStateErrors(testPR, []error{fmt.Errorf("gh api graphql: 502: %w", forge.ErrCheckStateTransient)})
+			},
+			midCall: armSleep, wantAbandoned: true,
+		},
+		{
 			name:         "a stop during a ready-flip transient backoff abandons instead of flipping again",
 			wantStatuses: []Status{detailOnly, StatusMarkReadyTransientRetry},
 			setup: func(t *testing.T, fc *forge.Fake, c *Config) {
