@@ -62,6 +62,12 @@ var ErrFiledUnusableURL = errors.New("tracker reported the issue filed but retur
 // refusal (permission, closed PR). Callers may retry with backoff.
 var ErrMarkReadyTransient = errors.New("transient mark-ready failure")
 
+// ErrCheckStateTransient is returned by the Connector-backed forge's
+// CheckState and CheckRun when a CI-status read fails for a transient transport or server reason (a 502, a
+// dropped connection) rather than a genuine refusal. Callers may retry with
+// backoff.
+var ErrCheckStateTransient = errors.New("transient check-state failure")
+
 // ErrAuthFailure means the forge credentials are missing or invalid: Probe
 // returns it, as do the REST adapters on a 401 or 403. Callers should name the
 // selected backend's token (doctor's Config.TokenHint).

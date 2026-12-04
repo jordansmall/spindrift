@@ -140,6 +140,43 @@ func TestMarkReadyMapsTransientToTheRetriedSentinel(t *testing.T) {
 	}
 }
 
+// A transient CI-status read is the sentinel the settle watch rides out, on
+// both the rollup read (CheckState, CheckRun's first leg) and the run-link read.
+func TestCIStatusReadsMapTransientToTheRetriedSentinel(t *testing.T) {
+	t.Parallel()
+	reads := map[string]func(*prHarness) error{
+		"CheckState": func(h *prHarness) error { _, err := h.pr().CheckState(prURL7); return err },
+		"CheckRun rollup": func(h *prHarness) error {
+			_, _, err := h.caps.CIRunReporter.CheckRun(prURL7)
+			return err
+		},
+	}
+	for name, read := range reads {
+		for _, tc := range []struct {
+			class  connectorhost.Class
+			marked bool
+		}{{connectorhost.Transient, true}, {connectorhost.Permanent, false}, {connectorhost.NotFound, false}, {connectorhost.Auth, false}} {
+			h := newPRHarness(t, []string{capCIRun}, map[string]any{"forge.checks": classed(tc.class)})
+			err := read(h)
+			if got := errors.Is(err, forge.ErrCheckStateTransient); got != tc.marked {
+				t.Fatalf("%s/%v: err = %v, marked = %t, want %t", name, tc.class, err, got, tc.marked)
+			}
+			if err == nil || connectorhost.ErrorClass(err) != tc.class {
+				t.Errorf("%s/%v: class lost: %v", name, tc.class, err)
+			}
+			if tc.marked && !strings.HasSuffix(err.Error(), forge.ErrCheckStateTransient.Error()) {
+				t.Errorf("%s: %q, want the sentinel text last", name, err)
+			}
+		}
+	}
+	h := newPRHarness(t, []string{capCIRun}, map[string]any{
+		"forge.checks": `{"state":"PENDING","checks":[]}`, "forge.ciRun": classed(connectorhost.Transient)})
+	_, _, err := h.caps.CIRunReporter.CheckRun(prURL7)
+	if !errors.Is(err, forge.ErrCheckStateTransient) || connectorhost.ErrorClass(err) != connectorhost.Transient {
+		t.Errorf("CheckRun run-link read = %v, want the sentinel with its class kept", err)
+	}
+}
+
 func TestMergeFailureIsClassifiedFromThePR(t *testing.T) {
 	t.Parallel()
 	notMergeable := classed(connectorhost.NotMergeable)

@@ -136,6 +136,22 @@ func (l draftPRLayer) PushBranch(srcDir, localRef, branch, base string) error {
 	return l.p.pushBranch(srcDir, localRef, branch, base)
 }
 
+// CheckState shadows reads.CheckState to mark a transient read for the settle
+// watch's retry; checkRun's two reads map the same way.
+func (f *prForge) CheckState(prURL string) (forge.RollupState, error) {
+	state, err := f.reads.CheckState(prURL)
+	return state, markCheckTransient(err)
+}
+
+// markCheckTransient marks a Transient-class Connector error with
+// forge.ErrCheckStateTransient, keeping the class.
+func markCheckTransient(err error) error {
+	if err != nil && connectorhost.ErrorClass(err) == connectorhost.Transient {
+		return fmt.Errorf("%w: %w", err, forge.ErrCheckStateTransient)
+	}
+	return err
+}
+
 func (f *prForge) checkRun(prURL string) (forge.RollupState, string, error) {
 	state, err := f.CheckState(prURL)
 	if err != nil {
@@ -143,7 +159,7 @@ func (f *prForge) checkRun(prURL string) (forge.RollupState, string, error) {
 	}
 	var res wireRunLink
 	if err := f.numbered("forge.ciRun", prURL, &res); err != nil {
-		return "", "", err
+		return "", "", markCheckTransient(err)
 	}
 	return state, res.URL, nil
 }
