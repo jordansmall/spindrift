@@ -214,8 +214,8 @@ the artifact base path is registry-specific, not a fixed shape.
 > same armed-proxy gate as the other Bindings. The value is never a
 > credential, and the proxy deletes the client's `Authorization` header before
 > every upstream request. This unblocks yarn classic's startup only; its
-> `yarn.lock` absolute URLs still bypass the proxy until the lockfile filter
-> lands (#7961).
+> `yarn.lock` absolute URLs bypassed the proxy until the lockfile filter
+> landed (#7965).
 
 > **Update.** `pnpm` (issue #2855) needed no new path-allowlist table entry —
 > `allowlist.go`'s existing `npm` entry already matches pnpm's requests,
@@ -1484,7 +1484,9 @@ subagents, and the Box's own git, whatever their environment.
 `ecosystem.RouteLocalURL`'s output plus a trailing `/`. Routes are
 host-rooted with per-host prefixes
 ([ADR 0047](0047-registry-routes-host-rooted-enforced-by-construction.md)),
-so the pairs are already one-to-one. Matching is on exact bytes, not
+so the pairs are already one-to-one; a host shared by several routes gets no
+pair (amended by issue #7965). The manifest route carries `upstreamScheme` so the upstream base URL
+can be rebuilt. Matching is on exact bytes, not
 case-folded, so `clean(smudge(x)) == x` for any lockfile that names no
 Forwarder URL. Unlike the in-tree `.npmrc` rewrite, which folds host case
 (the issue #3706 amendment), the filter does not, so a lockfile spelling a

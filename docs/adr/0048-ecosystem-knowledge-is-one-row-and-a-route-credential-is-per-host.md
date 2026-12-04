@@ -9,7 +9,7 @@ credential-store switches), three of them outside the containment test's
 reach. We decided the **Ecosystem row is the only home**: every
 per-ecosystem fact and hook — lockfiles, committed-config parser,
 route-declaration validation, response-rewrite rows, credential store,
-bindings, and the planned lockfile identity (issue #7961) — lives on
+bindings, and the lockfile identity (issue #7961, landed in #7965) — lives on
 the row, one file per ecosystem in one package, with an ordered table
 in the package's root file and a parity test that every row is in it.
 (The 2026-10-22 amendment below supersedes the package layout.)
@@ -242,7 +242,7 @@ Consequences:
   names back. `dispatch/box.go` is not one of those call sites after
   all: `main.go` fills `dispatch.Config.RegistryProxyRewriteRows` from
   the registered Strategies, so dispatch stays a library.
-- Planned, issue #7961: yarn classic's git clean/smudge filter arms on its
+- Landed, issue #7965: yarn classic's git clean/smudge filter arms on its
   **lockfile identity** (which tracked lockfiles qualify), the
   `IdentityLockfile` setting of the [issue #7964
   amendment](#amendment-2026-12-03-issue-7964-two-content-keyed-strategy-settings)
@@ -257,8 +257,8 @@ Target repo's content rather than a file name. Two Strategy settings carry it:
 - **`IdentityLockfile`** selects, by content, which of `LockfileNames` the
   lockfile-identity Bindings act on. Yarn's matches the v1 header
   `# yarn lockfile v1` and never berry's `__metadata`, since both lineages
-  share the name `yarn.lock`. The planned `yarn.lock` git filter (#7961) is
-  meant to reuse it.
+  share the name `yarn.lock`. The `yarn.lock` git filter (#7965) reuses
+  it.
 - **`EnvRefPlaceholders{ConfigPath, Refs}`** names a tracked repo-root config
   and a parser for the env var names its values reference (yarn: `.npmrc`,
   `${NAME}` in values). When a tracked `IdentityLockfile` match exists,
