@@ -73,12 +73,16 @@ sandbox](#connector-sandbox)); the sweep never changes its verdict.
   source because the scoped git credential belongs to it; a tracker probe
   may echo the configured name, and Jira has no slug. Skipped for push-only
   forges (`CODE_FORGE=git`, `local`), whose probe answers no repo slug
-  (issue #7467). On Forgejo a rename or transfer instead fails as a
-  connectivity error, not this row, because Forgejo's API answers every call
-  for the old path with a redirect (read from its source; not yet confirmed
-  against a live instance): the `issue-tracker` row names `REPO_SLUG`, and the
-  `code-forge` row names the new slug only when Forgejo is the code forge
-  alone (a different tracker), as the first failure stops the run.
+  (issue #7467). On GitHub and Forgejo a rename or transfer of the tracker's
+  repository instead fails as a connectivity error, not this row, because
+  their APIs answer every call for the old path with a redirect (GitHub's
+  confirmed live, a 301 to `/repositories/<id>`; Forgejo's read from its
+  source, not yet confirmed against a live instance): the `issue-tracker` row
+  names `REPO_SLUG`, and the `code-forge` row names the new slug only when
+  Forgejo is the code forge alone (a different tracker), as the first failure
+  stops the run. Outside doctor, a GitHub REST call on a `/repos/` route
+  under the old slug, tracker or forge, fails the same way, naming the likely
+  rename and `REPO_SLUG` rather than a bare `status 301` (issue #8030).
 - `recover kind`, always ok: reports whether the daemon's recover kind is on
   (`CODE_FORGE` github, forgejo or a third-party forge with a read-only Box,
   which relays the outbox bundle) or off, and when off, the `CODE_FORGE` and
