@@ -428,6 +428,29 @@ func TestArmLockfileFilter_FailedArmLeavesNothingBehind(t *testing.T) {
 	}
 }
 
+// A stale Forwarder pin already committed (crashed or pre-filter run) must
+// survive the disarm's clean pass as a scan hit: HEAD still ships it.
+func TestDisarmLockfileFilter_CommittedForwarderPinStillScanned(t *testing.T) {
+	dir := filterRepo(t, map[string]string{"yarn.lock": v1Lock(lockBody(fwdURL))})
+	armFilter(t, dir)
+
+	var out strings.Builder
+	if DisarmLockfileFilter(dir, &out) {
+		t.Fatalf("DisarmLockfileFilter failed: %s", out.String())
+	}
+	if got := readFile(t, filepath.Join(dir, "yarn.lock")); strings.Contains(got, "127.0.0.1") {
+		t.Fatalf("worktree after disarm = %q, want real URLs", got)
+	}
+
+	hits, err := ScanLockfilesForForwarder(dir, 4321, []ecosystem.Strategy{yarnV1Row})
+	if err != nil {
+		t.Fatalf("ScanLockfilesForForwarder: %v", err)
+	}
+	if len(hits) != 1 || hits[0].Path != "yarn.lock" {
+		t.Fatalf("hits = %+v, want one hit for yarn.lock", hits)
+	}
+}
+
 func TestArmLockfileFilter_KeepsIndexFlagsAcrossArmAndDisarm(t *testing.T) {
 	for _, tc := range []struct{ flag, tag string }{
 		{"--assume-unchanged", "h"},
