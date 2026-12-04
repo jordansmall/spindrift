@@ -46,8 +46,8 @@ func TestResolveExit(t *testing.T) {
 	}
 }
 
-// native logscan skips a line whose bytes before the newline reach 4 MiB, with
-// or without a terminating newline, and the host lets such a line through.
+// ResolveExit skips a line whose bytes before the newline reach 4 MiB, with or
+// without a terminating newline, though the host lets such a line through.
 func TestResolveExit_SkipsOversizedLines(t *testing.T) {
 	errLineOf := func(n int) string {
 		const head, tail = `{"type":"error","error":"`, `"}`

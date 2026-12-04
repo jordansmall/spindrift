@@ -8,10 +8,9 @@ import (
 	"spindrift.dev/sdk/event"
 )
 
-// scanBufSize is the native logscan line buffer. Its SkipOversized policy drops
-// a line whose bytes before the newline reach it, so ResolveExit must drop the
-// same lines: the host's own oversize skip is looser and lets 4-8 MiB lines
-// through.
+// scanBufSize is the line-length cap: ResolveExit drops a line whose bytes
+// before the newline reach it, with or without a terminating newline. The
+// host's own oversize skip is looser and lets 4-8 MiB lines through.
 const scanBufSize = 4 * 1024 * 1024
 
 // ResolveExit returns exitCode unless it is 0 and log holds an unrecovered
@@ -54,8 +53,7 @@ func ResolveExit(log []byte, exitCode int) (int, error) {
 // isErrorEvent reports whether root is a type:"error" event. It reads only
 // type and part.text, so a malformed field elsewhere on an error line still
 // counts as an error, where decodeRoot would drop the line to KindUnparsed.
-// part.text stays only for parity with the native decode: an error line whose
-// part.text is not a string is dropped, not counted.
+// An error line whose part.text is not a string is dropped, not counted.
 func isErrorEvent(root driver.Value) bool {
 	if !objectOrNull(root) {
 		return false

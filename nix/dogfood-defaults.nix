@@ -100,8 +100,8 @@ in
   # use it too: the NPU's qwen3.5:4b overflowed its 32k context on #6003.
   pi = selfHostedGlm;
   # The opencode Driver on the same Provider, supplied through
-  # OPENCODE_PROVIDERS_CONTENT, so live primary-mode runs (issue #6877) need
-  # no Copilot credits and no OPENCODE_AUTH_CONTENT.
+  # OPENCODE_PROVIDERS_CONTENT, so opencode dogfood runs need no Copilot
+  # credits and no OPENCODE_AUTH_CONTENT.
   opencodeLocal = selfHostedGlm;
   defaults = {
     repoSlug = "jordansmall/spindrift";

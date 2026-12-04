@@ -1,5 +1,35 @@
 # Migration Guide
 
+## The native opencode Strategy is gone: opencode runs through its Connector (issue #6877)
+
+opencode's host half is its Connector for every Consumer; the native Strategy
+is deleted, and no native Driver Strategy remains. See [Driver rows on a
+Connector](docs/reference.md#driver-rows-on-a-connector).
+
+What changed for a Consumer:
+
+- **The opencode row is always rendered.** `mkHarness` uses your
+  `driverRows.opencode` if set, else the batteries flake's, whichever Driver is
+  selected. A row whose module does not evaluate fails evaluation, naming the
+  opencode Driver's host half; a row with no `module` (for example one set to
+  the core entry) fails evaluation instead of falling back to the batteries
+  row, so set a row with a `module` or drop the override. A Connector that
+  fails to load fails the run with `DRIVER "opencode": ...`, with no fallback
+  to a native Strategy.
+- **`shadow` and `primary` on opencode are refused.** With no native Strategy
+  there is nothing to compare against or replace, so
+  `spindrift.connectors.opencode.shadow` and `.primary`, and `shadowDrivers` or
+  `primaryDrivers` naming `opencode`, now fail evaluation. Delete them.
+- **`spindrift shadow-replay --driver opencode` is refused.** It reports
+  `driver "opencode" has no native Strategy to compare against` and exits
+  non-zero.
+- **A resumed opencode Pass starts cold.** The Box no longer looks up the
+  earlier session in `OPENCODE_DB`, so the outcome nudge, the PR-intent nudge
+  and the fix box run the cold-context flow instead of `--session <id>`. The
+  initial run still pins its `--title`, and `OPENCODE_DB` still relocates
+  opencode's own store into the session cache directory. spindrift's own
+  dogfood has worked this way since the switch in #7000.
+
 ## The native pi Strategy is gone: pi runs through its Connector (issue #6878)
 
 pi's host half is its Connector for every Consumer; the native Strategy and its

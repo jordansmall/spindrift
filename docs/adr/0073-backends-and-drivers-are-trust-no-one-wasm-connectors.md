@@ -1295,6 +1295,27 @@ it), and pi's corpus and stream-filter goldens moved byte-identical to
 `connectors/pi/testdata`. The shadow plumbing stays for opencode alone and is
 deleted by #6879 once opencode cuts over (#6877).
 
+## Amendment (issue #6877): opencode cuts over
+
+The native opencode Strategy is deleted, and the opencode Connector is the
+opencode Driver for every Consumer, as claude's and pi's are. `mkHarness`
+always renders its row, and `shadowDrivers` and `primaryDrivers` refuse
+`opencode`. `nix/dogfood-primary.nix` is now empty, and no native Driver
+Strategy is linked into the bundle. opencode's corpus and goldens moved
+byte-identical to `connectors/opencode/testdata`, and the frozen copy of the
+native decoder that compared the two halves went with the Strategy. The
+session-schema fixture and its regen app are gone too, since only the native
+resume lookup read them.
+
+One consequence is visible, and matches claude's: a resumed opencode Pass no
+longer looks up its earlier session in `OPENCODE_DB`, because a guest cannot
+read that SQLite store, so it falls back to the cold-context flow. That was
+already true on dogfood under primary mode and now holds for every Consumer.
+
+Evidence (issue #7000, 2026-12-03): 5 of 5 live primary-mode runs (#7908 to
+#7912) with zero Connector load or decode errors. The shadow plumbing has no
+Driver left to serve and is deleted by #6879.
+
 ## Amendment (issue #7139): github runs through its Connector for every Consumer
 
 The github Connector becomes the default backend for every Consumer, ahead of
