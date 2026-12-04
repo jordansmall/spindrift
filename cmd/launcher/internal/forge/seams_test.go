@@ -177,9 +177,9 @@ func TestFake_AsIssueFiler_ImplementsHostPostedIssueFiler(t *testing.T) {
 	}
 }
 
-// PickIssue's double-box guard (#1742) uses LabeledTracker to skip a
-// ListIssues round-trip for a state the tracker's label family leaves
-// unmapped, so the Fake must offer it like the github/local adapters.
+// Doctor's Recoverable check and the forgetest contract's unmappedTerminal
+// spot a state the tracker's label family leaves unmapped through
+// LabeledTracker, so the Fake must offer it like the github/local adapters.
 func TestFake_ImplementsLabeledTracker(t *testing.T) {
 	var _ forge.LabeledTracker = forge.NewFake()
 }

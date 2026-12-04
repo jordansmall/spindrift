@@ -331,10 +331,9 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 			Name: "recoverable-issues",
 			Tier: Required,
 			Probe: func() (any, error) {
-				// Query only when Recoverable resolves to a real label. GitHub
-				// and Forgejo ignore an empty label filter instead of erroring,
-				// so an unconditional call would match every open issue on a
-				// tracker that leaves Recoverable unmapped.
+				// Query only when Recoverable resolves to a real label: a
+				// tracker that leaves it unmapped lists no issue, so the
+				// round-trip is wasted.
 				recoverableCount := 0
 				if caps.LabeledTracker == nil || caps.LabeledTracker.StateLabels().Label(forge.Recoverable) != "" {
 					recoverable, err := it.ListIssues(forge.Recoverable)
