@@ -119,11 +119,6 @@ var (
 		{"internal/forge/fake_connector.go", "loadInProcess", "",
 			"forge.Fake's test seam; only tests construct a Fake (checked below), never a production binary"},
 	}
-	// The Box mains also replay a shadow, which loads the shadow Module in-process.
-	boxAllowed = append(slices.Clone(commonAllowed), allowedCall{
-		"driver-exec/main.go", "runShadow", "",
-		"driver-exec hands its shadow replay the in-process loader; internal/driver/shadow takes the Loader as a parameter",
-	})
 )
 
 // mains are the production binaries, as module-relative package directories.
@@ -237,7 +232,7 @@ func TestNoProductionBinaryLoadsAConnectorInProcess(t *testing.T) {
 	for _, side := range []struct {
 		mains   []string
 		allowed []allowedCall
-	}{{launcherMains, commonAllowed}, {boxMains, boxAllowed}} {
+	}{{launcherMains, commonAllowed}, {boxMains, commonAllowed}} {
 		for _, main := range side.mains {
 			dirs := prodClosure(t, root, main)
 			if len(dirs) < 2 {

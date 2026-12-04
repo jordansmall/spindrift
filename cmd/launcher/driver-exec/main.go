@@ -4,18 +4,15 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 
-	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/driver/bundle" // also registers the bundled backends
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/driverrows"
-	"spindrift.dev/launcher/internal/driver/shadow"
 	"spindrift.dev/launcher/internal/gomaxprocs"
 	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/promptassembly"
@@ -145,8 +142,6 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stdout, hostop.EncodeSpindriftOp(hostop.SpindriftOp{Op: hostop.OpPassModel, Model: model, Effort: effort}))
 	}
 
-	raw := newRawCopy(drivers, handoff.Driver, stderr)
-	defer raw.remove()
 	rc, err := run(execConfig{
 		driver:       handoff.Driver,
 		drivers:      drivers,
@@ -158,73 +153,19 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		heartbeatLog: heartbeatLog,
 		issue:        issue,
 		topLevelRole: *topLevelRole,
-		raw:          raw,
 	}, stdout)
 	if err != nil {
 		fmt.Fprintln(stderr, "driver-exec:", err)
-		runShadow(drivers, handoff.Driver, *logPath, raw.path(), 0, err, stdout)
 		return 1
 	}
 
 	exit := resolveExit(d, rc, *logPath)
-	runShadow(drivers, handoff.Driver, *logPath, raw.path(), rc, nil, stdout)
 	return exit
 }
 
 // nativeDrivers is a seam for tests that need a native Driver the bundle does
 // not ship, such as one carrying a stream filter.
 var nativeDrivers = bundle.Drivers
-
-// shadowReplay is a seam for tests that stub the wasm replay to observe what
-// runShadow hands it.
-var shadowReplay = shadow.Run
-
-// shadowOf is the shadow decision runShadow and newRawCopy share: the Connector
-// module shadowing the named native Driver, and that Driver's Strategy.
-func shadowOf(drivers *driver.Set, name string) (module string, native driverkit.Strategy, ok bool) {
-	module, ok = drivers.ShadowModule(name)
-	if !ok {
-		return "", driverkit.Strategy{}, false
-	}
-	native, ok = drivers.NativeStrategy(name)
-	return module, native, ok
-}
-
-// runShadow replays the Pass log through the Connector shadowing the named
-// native Driver, if a Driver row declared one, writing the comparison to
-// stdout as spindrift ops. It never alters the run: the native result stays
-// authoritative, and an unreadable Connector or malformed shadow row is a
-// summary, not an error. rawExit is the CLI's own code (the comparator
-// resolves it per side). A non-nil runErr means the log may be truncated:
-// the summary carries it as the error and nothing is replayed, so the Pass
-// cannot read as clean. rawPath is the copy of the CLI's stdout the stream
-// filter is replayed from, empty when there is none.
-func runShadow(drivers *driver.Set, name, logPath, rawPath string, rawExit int, runErr error, stdout io.Writer) {
-	emit := func(op hostop.SpindriftOp) { fmt.Fprint(stdout, hostop.EncodeSpindriftOp(op)) }
-	resolved := driver.ResolveName(name)
-	if reason, ok := drivers.ShadowSkipped(name); ok {
-		emit(hostop.SpindriftOp{Op: hostop.OpShadowSummary, ShadowSummary: &hostop.ShadowSummary{Driver: resolved, Error: reason}})
-		return
-	}
-	module, native, ok := shadowOf(drivers, name)
-	if !ok {
-		return
-	}
-	if runErr != nil {
-		emit(hostop.SpindriftOp{Op: hostop.OpShadowSummary, ShadowSummary: &hostop.ShadowSummary{Driver: resolved, Error: "driver-exec: " + runErr.Error()}})
-		return
-	}
-	wasm, err := os.ReadFile(module)
-	if err != nil {
-		emit(hostop.SpindriftOp{Op: hostop.OpShadowSummary, ShadowSummary: &hostop.ShadowSummary{Driver: resolved, Error: err.Error()}})
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), shadow.Budget)
-	defer cancel()
-	// The interpreter, not LoadCompiled: a compiled module is cached on disk,
-	// and a shadow must not depend on, or write to, the host's filesystem.
-	shadowReplay(ctx, native, connectorhost.Load, wasm, logPath, rawPath, rawExit, emit)
-}
 
 func main() {
 	gomaxprocs.Bound()

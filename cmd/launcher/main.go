@@ -2102,9 +2102,8 @@ var verbHandlers = map[string]verbHandler{
 		}
 		return cmdDispatch(lc, stdout, stderr)
 	},
-	"butler":        butlerVerbHandler,
-	"stats":         cmdStats,
-	"shadow-replay": cmdShadowReplay,
+	"butler": butlerVerbHandler,
+	"stats":  cmdStats,
 	"registry": func(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
 		if len(args) == 0 || args[0] != "discover" {
 			fmt.Fprintln(stderr, subcommandUsage("registry"))

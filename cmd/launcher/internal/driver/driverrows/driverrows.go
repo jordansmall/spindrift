@@ -26,9 +26,8 @@ type Row struct {
 	// Module is the path of the Connector's compiled wasm. Empty for a Driver
 	// whose Strategy is linked in.
 	Module string `json:"module,omitempty"`
-	// Shadow marks Module as a Connector that shadows the native Driver the row
-	// names: the Box replays each Pass log through it and reports where it
-	// disagrees, while the native Strategy stays the Driver.
+	// Shadow is retired: a row carrying it is decoded and ignored, until
+	// mkHarness stops rendering it.
 	Shadow bool `json:"shadow,omitempty"`
 	// Primary makes Module the Driver the row names, in place of the native
 	// Strategy, which stays linked in: the Connector decodes in the Box and on
@@ -68,13 +67,10 @@ type Loader func(ctx context.Context, wasm []byte) (*connectorhost.Connector, er
 // already holds the name; a Primary row registers its Module in place of the
 // native Strategy. A row naming a native Driver must carry its Descriptor
 // unchanged: native is authoritative for the Descriptor as for the Strategy. A
-// Primary row and a Shadow row for one Driver are an error in either order, even
-// when the Shadow row would be skipped.
+// Primary row and a Shadow row for one Driver are an error in either order.
 //
-// A Shadow row registers no Driver: it records its Module as the native
-// Driver's shadow and may sit beside the native Driver's own row. One that
-// cannot apply is skipped with a reason driver-exec reports, never an error
-// (shadow never fails a run).
+// A Shadow row registers no Driver and is otherwise ignored; it may sit beside
+// the native Driver's own row.
 func Parse(raw json.RawMessage, natives []driverkit.Strategy) (Rows, error) {
 	out := Rows{natives: natives}
 	if len(bytes.TrimSpace(raw)) == 0 {
@@ -151,7 +147,7 @@ func (r Rows) Hosted(load Loader) *driver.Set {
 
 // InProcess builds the Box's Set: its natives and every row's Driver, loaded
 // in-process. A row not marked FirstParty still registers, but loading its
-// Driver fails with ErrNotFirstParty, and a shadow row it refuses is skipped.
+// Driver fails with ErrNotFirstParty.
 func (r Rows) InProcess() *driver.Set {
 	s := driver.NewSet(r.natives...)
 	r.apply(s, boxLoads, nil)
@@ -186,24 +182,8 @@ func (p loadPolicy) load(ctx context.Context, host Loader, wasm []byte) (*connec
 
 // apply writes r's rows into s under p, loading through host.
 func (r Rows) apply(s *driver.Set, p loadPolicy, host Loader) {
-	skipped := map[string]string{}
-	seenShadow := map[string]bool{}
 	for _, row := range r.rows {
 		if row.Shadow {
-			if reason := shadowSkip(s, row, seenShadow[row.Name], p); reason != "" {
-				skipped[row.Name] = "shadow row skipped: " + reason
-			}
-			seenShadow[row.Name] = true
-		}
-	}
-	for _, row := range r.rows {
-		if row.Shadow {
-			if reason, ok := skipped[row.Name]; ok {
-				s.SkipShadow(row.Name, reason)
-			} else {
-				s.UseDescriptor(row.Descriptor)
-				s.UseShadow(row.Name, row.Module)
-			}
 			continue
 		}
 		s.UseDescriptor(row.Descriptor)
@@ -220,8 +200,7 @@ func (r Rows) apply(s *driver.Set, p loadPolicy, host Loader) {
 	}
 }
 
-// notFirstParty is the one text of a refused Driver Connector, shared by the
-// load refusal and the shadow skip reason.
+// notFirstParty is the one text of a refused Driver Connector.
 func notFirstParty(name string) error {
 	return fmt.Errorf("Driver %q: %w", name, ErrNotFirstParty)
 }
@@ -264,21 +243,4 @@ func sameDescriptor(a, b driver.Descriptor) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return bytes.Equal(x, y)
-}
-
-// shadowSkip returns why a shadow row cannot apply, or "" if it can. repeated
-// is whether an earlier shadow row names the same Driver; p is who applies it.
-func shadowSkip(s *driver.Set, row Row, repeated bool, p loadPolicy) string {
-	switch {
-	case repeated:
-		return fmt.Sprintf("Driver %q has more than one shadow row", row.Name)
-	case p.refuses(row):
-		return notFirstParty(row.Name).Error()
-	case !s.HasNative(row.Name) || row.Module == "":
-		return fmt.Sprintf("Driver %q needs a native Strategy and a module", row.Name)
-	}
-	if cur, ok := s.DescriptorFor(row.Name); ok && !sameDescriptor(cur, row.Descriptor) {
-		return fmt.Sprintf("Driver %q is native, so its row must equal its generated Descriptor", row.Name)
-	}
-	return ""
 }

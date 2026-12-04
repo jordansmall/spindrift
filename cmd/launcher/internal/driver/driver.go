@@ -101,14 +101,13 @@ type Driver interface {
 
 // Set is the Drivers one runtime offers: the native Strategies linked into the
 // binary, the Connector Drivers its rows load (lazily, once), the Descriptors
-// in force (the generated ones overlaid by rows), and each native Driver's
-// shadow row. The zero value is not usable; build one with NewSet. A Set is
+// in force (the generated ones overlaid by rows). The zero value is not usable;
+// build one with NewSet. A Set is
 // built by one goroutine, then read concurrently.
 type Set struct {
 	natives     map[string]Driver
 	lazy        map[string]func() (Driver, error)
 	descriptors []Descriptor
-	shadows     map[string]shadowRow
 }
 
 // NewSet returns a Set holding natives, keyed on each Strategy's Name, over the
@@ -120,7 +119,6 @@ func NewSet(natives ...driverkit.Strategy) *Set {
 		natives:     map[string]Driver{},
 		lazy:        map[string]func() (Driver, error){},
 		descriptors: slices.Clone(descriptors),
-		shadows:     map[string]shadowRow{},
 	}
 	for _, n := range natives {
 		if s.Has(n.Name) {
@@ -143,7 +141,7 @@ func (s *Set) AddConnector(name string, load func() (driverkit.Strategy, error))
 
 // UsePrimary makes the Connector load builds the Driver name, in place of the
 // native Strategy linked in under it. The native Strategy stays in the Set, for
-// NativeStrategy and a shadow, but New never falls back to it: a load failure
+// NativeStrategy, but New never falls back to it: a load failure
 // is the Driver's error. It panics unless a native Strategy holds name and no
 // Connector does yet.
 func (s *Set) UsePrimary(name string, load func() (driverkit.Strategy, error)) {
@@ -183,32 +181,6 @@ func (s *Set) Has(name string) bool {
 func (s *Set) NativeStrategy(name string) (driverkit.Strategy, bool) {
 	d, ok := s.natives[orDefault(name)].(driverkit.Driver)
 	return d.Strategy(), ok
-}
-
-// shadowRow is what a Driver row declared as the shadow of a native Driver: the
-// Connector module the Box replays each Pass log through to compare, while the
-// native Strategy stays the Driver, or why the row was skipped, which the Box
-// reports instead of failing the run. Exactly one of the two is set.
-type shadowRow struct{ module, skip string }
-
-// UseShadow records module as the Connector shadowing the native Driver name.
-func (s *Set) UseShadow(name, module string) { s.shadows[name] = shadowRow{module: module} }
-
-// SkipShadow records why the shadow row for name was not applied.
-func (s *Set) SkipShadow(name, reason string) { s.shadows[name] = shadowRow{skip: reason} }
-
-// ShadowSkipped returns why the shadow row for name was skipped, which an empty
-// name defaults to "claude" for.
-func (s *Set) ShadowSkipped(name string) (reason string, ok bool) {
-	row := s.shadows[orDefault(name)]
-	return row.skip, row.skip != ""
-}
-
-// ShadowModule returns the module shadowing name, which an empty name defaults
-// to "claude" for.
-func (s *Set) ShadowModule(name string) (module string, ok bool) {
-	row := s.shadows[orDefault(name)]
-	return row.module, row.module != ""
 }
 
 var _ Driver = driverkit.Driver{}

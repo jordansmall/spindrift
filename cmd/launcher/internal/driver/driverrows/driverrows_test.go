@@ -244,74 +244,6 @@ func TestParseRejectsDuplicateRowNames(t *testing.T) {
 	}
 }
 
-func TestShadowRowRecordsModuleAndKeepsNativeDriver(t *testing.T) {
-	t.Parallel()
-	if _, ok := driver.NewSet(natives("nat")...).ShadowModule("nat"); ok {
-		t.Fatal("nat has a shadow before any row")
-	}
-	s := hosted(t, json.RawMessage(`[{"name":"nat","module":"/m/nat.wasm","shadow":true}]`), natives("nat")...)
-	if got, ok := s.ShadowModule("nat"); !ok || got != "/m/nat.wasm" {
-		t.Errorf("ShadowModule(nat) = %q, %v, want /m/nat.wasm", got, ok)
-	}
-	after, err := s.New("nat")
-	if _, native := s.NativeStrategy("nat"); err != nil || !native || after.Name() != "nat" {
-		t.Errorf("New(nat) = %v, %v, want the native Driver", after, err)
-	}
-}
-
-func TestShadowRowWithoutNativeDriverOrModuleIsSkippedNotFatal(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct{ raw, driver string }{
-		"unknown":    {`[{"name":"nope","module":"/x.wasm","shadow":true}]`, "nope"},
-		"connector":  {`[{"name":"lazy","module":"/x.wasm"},{"name":"lazy","module":"/x.wasm","shadow":true}]`, "lazy"},
-		"moduleless": {`[{"name":"nat","shadow":true}]`, "nat"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			s := hosted(t, json.RawMessage(tc.raw), natives("nat")...)
-			if reason, ok := s.ShadowSkipped(tc.driver); !ok || reason == "" {
-				t.Errorf("ShadowSkipped = %q, %v, want a reason", reason, ok)
-			}
-			if _, ok := s.ShadowModule(tc.driver); ok {
-				t.Error("a skipped row left a shadow behind")
-			}
-			if name == "unknown" && s.Has("nope") {
-				t.Error("a skipped shadow row registered a Driver")
-			}
-		})
-	}
-}
-
-// A shadow row is never worth failing the run over: one that disagrees with the
-// native Descriptor or repeats a shadow row is skipped with a reason.
-func TestMalformedShadowRowsAreSkippedNotFatal(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct{ raw, driver string }{
-		// An empty Descriptor is not opencode's generated one.
-		"descriptor": {`[{"name":"opencode","module":"/x.wasm","shadow":true}]`, "opencode"},
-		"duplicate":  {`[{"name":"nat","module":"/x.wasm","shadow":true},{"name":"nat","module":"/y.wasm","shadow":true}]`, "nat"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			s := hosted(t, json.RawMessage(tc.raw), natives("nat", "opencode")...)
-			if reason, ok := s.ShadowSkipped(tc.driver); !ok || reason == "" {
-				t.Errorf("ShadowSkipped = %q, %v, want a reason", reason, ok)
-			}
-			if _, ok := s.ShadowModule(tc.driver); ok {
-				t.Error("a skipped row left a shadow behind")
-			}
-		})
-	}
-}
-
-func TestShadowRowBesideNativeRowOfSameNameIsFine(t *testing.T) {
-	t.Parallel()
-	s := hosted(t, json.RawMessage(`[{"name":"nat"},{"name":"nat","module":"/m.wasm","shadow":true}]`), natives("nat")...)
-	if got, ok := s.ShadowModule("nat"); !ok || got != "/m.wasm" {
-		t.Errorf("ShadowModule(nat) = %q, %v, want /m.wasm", got, ok)
-	}
-}
-
 func TestBoxRefusesToLoadConnectorDriverNotFirstParty(t *testing.T) {
 	t.Parallel()
 	s := box(t, rows(t, []map[string]any{{"name": "outsider", "module": "/m/outsider.wasm"}}))
@@ -348,39 +280,12 @@ func TestBoxLoadsFirstPartyConnectorDriver(t *testing.T) {
 	}
 }
 
-func TestBoxAppliesFirstPartyShadowRow(t *testing.T) {
-	t.Parallel()
-	s := box(t, nativeShadowRow(t, true), natives("opencode")...)
-	if got, ok := s.ShadowModule("opencode"); !ok || got != "/m/opencode.wasm" {
-		t.Errorf("ShadowModule(opencode) = %q, %v, want /m/opencode.wasm", got, ok)
-	}
-}
-
-func TestBoxSkipsShadowRowNotFirstParty(t *testing.T) {
-	t.Parallel()
-	s := box(t, nativeShadowRow(t, false), natives("opencode")...)
-	reason, ok := s.ShadowSkipped("opencode")
-	if !ok || !strings.Contains(reason, driverrows.ErrNotFirstParty.Error()) {
-		t.Errorf("ShadowSkipped = %q, %v, want the not-first-party reason", reason, ok)
-	}
-	if _, ok := s.ShadowModule("opencode"); ok {
-		t.Error("a skipped row left a shadow behind")
-	}
-}
-
 func TestHostedAcceptsConnectorDriverNotFirstParty(t *testing.T) {
 	t.Parallel()
 	s := hosted(t, rows(t, []map[string]any{{"name": "outsider", "module": "/m/outsider.wasm"}}))
 	if !s.Has("outsider") {
 		t.Error("Hosted registered no Driver, want the Launcher to carry no first-party gate")
 	}
-}
-
-// nativeShadowRow is opencode's shadow row, carrying its generated Descriptor so
-// only the first-party mark decides whether it applies.
-func nativeShadowRow(t *testing.T, firstParty bool) json.RawMessage {
-	t.Helper()
-	return rows(t, []driverrows.Row{{Descriptor: generated(t, "opencode"), Module: "/m/opencode.wasm", Shadow: true, FirstParty: firstParty}})
 }
 
 // nativePrimaryRow is opencode's primary row, carrying its generated Descriptor.
@@ -458,29 +363,13 @@ func TestPrimaryConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
 	}
 }
 
-// A claude row cannot be primary or shadow: there is no native Strategy to
-// replace or to compare against.
-func TestClaudePrimaryRowRefusedAndShadowRowSkipped(t *testing.T) {
+// A claude row cannot be primary: there is no native Strategy to replace.
+func TestClaudePrimaryRowRefused(t *testing.T) {
 	t.Parallel()
-	desc := generated(t, "claude")
-	primary := rows(t, []driverrows.Row{{Descriptor: desc, Module: "/m/claude.wasm", Primary: true, FirstParty: true}})
-	shadow := rows(t, []driverrows.Row{{Descriptor: desc, Module: "/m/claude.wasm", Shadow: true, FirstParty: true}})
-	t.Run("primary", func(t *testing.T) {
-		t.Parallel()
-		if _, err := driverrows.Parse(primary, nil); err == nil || !strings.Contains(err.Error(), `Driver "claude" is primary but has no native Strategy`) {
-			t.Errorf("Parse = %v, want the no-native-Strategy refusal", err)
-		}
-	})
-	t.Run("shadow", func(t *testing.T) {
-		t.Parallel()
-		s := hosted(t, shadow)
-		if reason, ok := s.ShadowSkipped("claude"); !ok || reason == "" {
-			t.Errorf("ShadowSkipped = %q, %v, want a reason", reason, ok)
-		}
-		if _, ok := s.ShadowModule("claude"); ok {
-			t.Error("a claude shadow row left a shadow behind")
-		}
-	})
+	primary := rows(t, []driverrows.Row{{Descriptor: generated(t, "claude"), Module: "/m/claude.wasm", Primary: true, FirstParty: true}})
+	if _, err := driverrows.Parse(primary, nil); err == nil || !strings.Contains(err.Error(), `Driver "claude" is primary but has no native Strategy`) {
+		t.Errorf("Parse = %v, want the no-native-Strategy refusal", err)
+	}
 }
 
 func TestBoxRefusesPrimaryRowNotFirstParty(t *testing.T) {

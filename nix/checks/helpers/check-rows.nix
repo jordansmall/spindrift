@@ -145,6 +145,13 @@
     attrs = 2;
     docsLane = "Reads .release-please-manifest.json, which is on the docs allowlist.";
   };
+  connector-record-run-recipes = {
+    guards = "Each consecutive-clean-runs recipe in the reference docs runs as written over fixture logs.";
+    dependsOn = "Consumer";
+    attrs = 1;
+    linuxOnly = "Pins an en_US.UTF-8 sort through pkgs.glibcLocales, which is null off Linux, so interpolating it throws during darwin eval.";
+    docsLane = "Extracts the \"consecutive clean runs\" recipes from docs/reference.md and runs them over fixture logs.";
+  };
   connector-registration = {
     guards = "Core refuses a second registration of a Connector name, however the registration is expressed.";
     dependsOn = "Consumer";
@@ -524,13 +531,6 @@
     dependsOn = "Box";
     attrs = 3;
     linuxOnly = "lib/seccomp.nix builds against pkgs.libseccomp, whose meta.platforms is Linux-only, so evaluating it on darwin throws \"Refusing to evaluate package 'libseccomp'\" before the check derivation runs.";
-  };
-  shadow-clean-run-recipes = {
-    guards = "Each consecutive-clean-runs recipe in the reference docs runs as written over fixture logs.";
-    dependsOn = "Consumer";
-    attrs = 1;
-    linuxOnly = "Pins an en_US.UTF-8 sort through pkgs.glibcLocales, which is null off Linux, so interpolating it throws during darwin eval.";
-    docsLane = "Extracts the \"consecutive clean runs\" recipes from docs/reference.md and runs them over fixture logs.";
   };
   shellcheck = {
     guards = "The repo's bash scripts pass shellcheck.";

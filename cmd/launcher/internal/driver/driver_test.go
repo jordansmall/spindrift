@@ -195,14 +195,13 @@ func TestNewSetPanicsOnDuplicateNative(t *testing.T) {
 	NewSet(driverkit.Strategy{Name: "twice"}, driverkit.Strategy{Name: "twice"})
 }
 
-// Each Set owns its Drivers, Descriptors and shadows.
+// Each Set owns its Drivers and Descriptors.
 func TestSetsAreIndependent(t *testing.T) {
 	t.Parallel()
 	a, b := NewSet(driverkit.Strategy{Name: "only-a"}), NewSet()
 	a.AddConnector("lazy-a", nil)
 	a.UseDescriptor(Descriptor{Name: "claude", ProviderNamespacedModels: true})
 	a.UseDescriptor(Descriptor{Name: "added"})
-	a.UseShadow("only-a", "m.wasm")
 	if b.Has("only-a") || b.Has("lazy-a") {
 		t.Error("a Driver added to one Set is in another")
 	}
@@ -211,9 +210,6 @@ func TestSetsAreIndependent(t *testing.T) {
 	}
 	if _, ok := b.DescriptorFor("added"); ok {
 		t.Error("a Descriptor added to one Set is in another")
-	}
-	if _, ok := b.ShadowModule("only-a"); ok {
-		t.Error("a shadow recorded in one Set is in another")
 	}
 }
 

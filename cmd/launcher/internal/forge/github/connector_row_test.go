@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -20,7 +19,6 @@ import (
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectorsandbox"
 	"spindrift.dev/launcher/internal/forge"
-	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/hostpaths"
 )
 
@@ -473,23 +471,6 @@ func TestRecordRoutedSandboxTotals_AppendsOneLineToTheAuditFile(t *testing.T) {
 	}
 	if got := connectorFiles(t, filepath.Dir(audit), ".log"); len(got) != 0 {
 		t.Errorf("recording totals created %v, want no .log", got)
-	}
-
-	// The docs promise the keys shadow_summary carries.
-	var keys map[string]any
-	if err := json.Unmarshal([]byte(lines[1]), &keys); err != nil {
-		t.Fatal(err)
-	}
-	summary := map[string]bool{}
-	st := reflect.TypeOf(hostop.ShadowSummary{})
-	for i := range st.NumField() {
-		name, _, _ := strings.Cut(st.Field(i).Tag.Get("json"), ",")
-		summary[name] = true
-	}
-	for k := range keys {
-		if !summary[k] {
-			t.Errorf("totals key %q is not a hostop.ShadowSummary json key", k)
-		}
 	}
 }
 

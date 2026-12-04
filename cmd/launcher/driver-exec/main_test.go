@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,7 +16,6 @@ import (
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/driver/drivertest"
-	"spindrift.dev/launcher/internal/driver/shadow"
 	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/promptassembly"
 )
@@ -602,7 +600,7 @@ func TestMainRunLoadsFirstPartyMarkedDriverRow(t *testing.T) {
 // TestMainRunUnmarkedRowDoesNotBlockOtherDriver pins that an unmarked third-party
 // row only refuses its own Driver: the run selecting native opencode still runs.
 func TestMainRunUnmarkedRowDoesNotBlockOtherDriver(t *testing.T) {
-	rc, _ := shadowRun(t, `[{"name":"outsider","module":"/m/outsider.wasm"}]`, 3)
+	rc, _ := runOpencode(t, `[{"name":"outsider","module":"/m/outsider.wasm"}]`, 3)
 	if rc != 3 {
 		t.Errorf("exit code = %d, want the native opencode's 3", rc)
 	}
@@ -611,7 +609,7 @@ func TestMainRunUnmarkedRowDoesNotBlockOtherDriver(t *testing.T) {
 // TestMainRunAppliesFirstPartyClaudeRowFromNix pins that the claude row the
 // Nix renders for the batteries claude Connector carries the first-party mark,
 // so driver-exec applies it (claude has no native Strategy) rather than
-// refusing it, with no shadow replay riding along.
+// refusing it.
 func TestMainRunAppliesFirstPartyClaudeRowFromNix(t *testing.T) {
 	rows := os.Getenv("SPINDRIFT_FIXTURE_CLAUDE_ROWS_FILE")
 	if rows == "" {
@@ -621,42 +619,39 @@ func TestMainRunAppliesFirstPartyClaudeRowFromNix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rc, out := shadowRunDriver(t, "claude", string(b), `{"type":"system","subtype":"init"}`, 3)
+	rc, _ := runDriver(t, "claude", string(b), `{"type":"system","subtype":"init"}`, 3)
 	if rc != 3 {
 		t.Errorf("exit code = %d, want the Connector's resolved 3", rc)
 	}
-	if strings.Contains(out, "shadow_") {
-		t.Errorf("stdout carries a shadow op for a plain claude row: %q", out)
-	}
 }
 
-// shadowRun drives mainRun for the opencode Driver over a fake CLI exiting rc,
+// runOpencode drives mainRun for the opencode Driver over a fake CLI exiting rc,
 // with rows (empty for none) as the handoff's Driver rows file, and returns the
 // exit code and stdout.
-func shadowRun(t *testing.T, rows string, rc int) (int, string) {
+func runOpencode(t *testing.T, rows string, rc int) (int, string) {
 	t.Helper()
-	return shadowRunDriver(t, "opencode", rows, `{"type":"system","subtype":"init"}`, rc)
+	return runDriver(t, "opencode", rows, `{"type":"system","subtype":"init"}`, rc)
 }
 
-// shadowRunDriver is shadowRun for the named Driver, whose fake CLI writes
+// runDriver is runOpencode for the named Driver, whose fake CLI writes
 // logLine and exits rc.
-func shadowRunDriver(t *testing.T, name, rows, logLine string, rc int) (int, string) {
+func runDriver(t *testing.T, name, rows, logLine string, rc int) (int, string) {
 	t.Helper()
 	var stdout bytes.Buffer
-	got := shadowRunDriverTo(t, name, rows, logLine, rc, &stdout)
+	got := runDriverTo(t, name, rows, logLine, rc, &stdout)
 	return got, stdout.String()
 }
 
-// shadowRunDriverTo is shadowRunDriver writing stdout to the given writer.
-func shadowRunDriverTo(t *testing.T, name, rows, logLine string, rc int, stdout io.Writer) int {
-	rc, _ = shadowRunDriverLog(t, name, rows, logLine, rc, stdout, &bytes.Buffer{})
+// runDriverTo is runDriver writing stdout to the given writer.
+func runDriverTo(t *testing.T, name, rows, logLine string, rc int, stdout io.Writer) int {
+	rc, _ = runDriverLog(t, name, rows, logLine, rc, stdout, &bytes.Buffer{})
 	return rc
 }
 
-// shadowRunDriverLog is shadowRunDriverTo with the stderr writer given and the
+// runDriverLog is runDriverTo with the stderr writer given and the
 // Pass log path returned. An opencode run gets the fake native opencode unless
 // the test already installed its own.
-func shadowRunDriverLog(t *testing.T, name, rows, logLine string, rc int, stdout, stderr io.Writer) (int, string) {
+func runDriverLog(t *testing.T, name, rows, logLine string, rc int, stdout, stderr io.Writer) (int, string) {
 	t.Helper()
 	if name == "opencode" && len(nativeDrivers()) == 0 {
 		useNativeDrivers(t, fakeOpencode())
@@ -676,178 +671,4 @@ func shadowRunDriverLog(t *testing.T, name, rows, logLine string, rc int, stdout
 	}
 	logPath := filepath.Join(dir, "stream.log")
 	return mainRun([]string{"-handoff-file", writeHandoffFile(t, h), "-log-path", logPath}, stdout, stderr), logPath
-}
-
-// failFirstWrite fails its first Write, then accepts the rest so the later
-// summary still lands. With no model in the handoff that first Write is the
-// Driver's stream chunk; a model would put the pass_model op first.
-type failFirstWrite struct {
-	buf    bytes.Buffer
-	failed bool
-}
-
-func (w *failFirstWrite) Write(p []byte) (int, error) {
-	if !w.failed {
-		w.failed = true
-		return 0, errors.New("broken pipe")
-	}
-	return w.buf.Write(p)
-}
-
-// A Pass whose stream driver-exec could not copy still ends in a
-// shadow_summary naming why, even though the Driver exited non-zero, and the
-// truncated log is never replayed (it could read as clean).
-func TestMainRunShadowedRunFailureIsSummarisedWithoutReplay(t *testing.T) {
-	var out failFirstWrite
-	var replayed bool
-	// Readable, so only the runErr guard keeps runShadow from replaying it.
-	module := filepath.Join(t.TempDir(), "driver.wasm")
-	writeTestFile(t, module, "not wasm")
-	prev := shadowReplay
-	shadowReplay = func(context.Context, driverkit.Strategy, shadow.Loader, []byte, string, string, int, func(hostop.SpindriftOp)) {
-		replayed = true
-	}
-	t.Cleanup(func() { shadowReplay = prev })
-	rc := shadowRunDriverTo(t, "opencode", nativeShadowRow(t, module), `{"type":"system","subtype":"init"}`, 3, &out)
-	if rc != 1 {
-		t.Errorf("exit code = %d, want 1", rc)
-	}
-	if replayed {
-		t.Error("the truncated log was replayed")
-	}
-	_, sum := shadowOps(t, out.buf.String())
-	if !strings.Contains(sum.Error, "broken pipe") || sum.Loaded || sum.Driver != "opencode" {
-		t.Errorf("summary = %+v, want a dirty opencode summary naming the broken pipe", sum)
-	}
-}
-
-func nativeShadowRow(t *testing.T, module string) string {
-	t.Helper()
-	return shadowRow(t, "opencode", module)
-}
-
-func shadowRow(t *testing.T, name, module string) string {
-	t.Helper()
-	desc, ok := testDrivers(t).DescriptorFor(name)
-	if !ok {
-		t.Fatalf("%s has no Descriptor", name)
-	}
-	b, err := json.Marshal(struct {
-		driver.Descriptor
-		Module     string `json:"module"`
-		Shadow     bool   `json:"shadow"`
-		FirstParty bool   `json:"firstParty"`
-	}{desc, module, true, true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return "[" + string(b) + "]"
-}
-
-func TestMainRunWithoutShadowRowEmitsNoShadowOps(t *testing.T) {
-	rc, out := shadowRun(t, "", 3)
-	if rc != 3 {
-		t.Errorf("exit code = %d, want 3", rc)
-	}
-	if strings.Contains(out, "shadow_") {
-		t.Errorf("stdout carries a shadow op without a shadow row: %q", out)
-	}
-}
-
-func shadowOps(t *testing.T, out string) (divs []hostop.ShadowDivergence, sum hostop.ShadowSummary) {
-	t.Helper()
-	var last hostop.SpindriftOp
-	for _, line := range strings.Split(out, "\n") {
-		if !strings.Contains(line, `"shadow_`) {
-			continue
-		}
-		if last.Op == hostop.OpShadowSummary {
-			t.Fatalf("op after the shadow_summary: %s", line)
-		}
-		var ev hostop.Event
-		if err := json.Unmarshal([]byte(line), &ev); err != nil || ev.SpindriftOp == nil {
-			t.Fatalf("decode %q: %v", line, err)
-		}
-		last = *ev.SpindriftOp
-		if last.Op == hostop.OpShadowDivergence {
-			divs = append(divs, *last.Divergence)
-		}
-	}
-	if last.Op != hostop.OpShadowSummary || last.ShadowSummary == nil {
-		t.Fatalf("no shadow_summary in stdout: %q", out)
-	}
-	return divs, *last.ShadowSummary
-}
-
-func TestMainRunShadowReportsDivergenceAndKeepsNativeExit(t *testing.T) {
-	dir := os.Getenv("SPINDRIFT_CONNECTOR_FIXTURES_DIR")
-	if dir == "" {
-		t.Skip("SPINDRIFT_CONNECTOR_FIXTURES_DIR is unset")
-	}
-	rc, out := shadowRun(t, nativeShadowRow(t, filepath.Join(dir, "driver.wasm")), 3)
-	if rc != 3 {
-		t.Errorf("exit code = %d, want the native 3", rc)
-	}
-	divs, sum := shadowOps(t, out)
-	if !sum.Loaded || sum.Error != "" || sum.Driver != "opencode" || sum.Compared == 0 {
-		t.Errorf("summary = %+v, want a clean opencode replay", sum)
-	}
-	if len(divs) == 0 || divs[0].Line == "" || len(divs[0].Native) == 0 || len(divs[0].Shadow) == 0 {
-		t.Errorf("divergences = %+v, want line with native and shadow results", divs)
-	}
-}
-
-func TestMainRunShadowLoadFailureIsSummarisedNotFatal(t *testing.T) {
-	garbage := filepath.Join(t.TempDir(), "garbage.wasm")
-	writeTestFile(t, garbage, "not wasm")
-	for name, module := range map[string]string{"missing": filepath.Join(t.TempDir(), "absent.wasm"), "garbage": garbage} {
-		rc, out := shadowRun(t, nativeShadowRow(t, module), 3)
-		if rc != 3 {
-			t.Errorf("%s: exit code = %d, want 3", name, rc)
-		}
-		if _, sum := shadowOps(t, out); sum.Loaded || sum.Error == "" {
-			t.Errorf("%s: summary = %+v, want Loaded=false with an Error", name, sum)
-		}
-	}
-}
-
-func TestMainRunMalformedShadowRowIsSummarisedNotFatal(t *testing.T) {
-	rc, out := shadowRun(t, nativeShadowRow(t, ""), 3)
-	if rc != 3 {
-		t.Errorf("exit code = %d, want 3", rc)
-	}
-	_, sum := shadowOps(t, out)
-	if sum.Loaded || !strings.Contains(sum.Error, "shadow row skipped") {
-		t.Errorf("summary = %+v, want Loaded=false naming the skipped row", sum)
-	}
-	if sum.Driver != "opencode" {
-		t.Errorf("summary Driver = %q, want the handoff Driver", sum.Driver)
-	}
-}
-
-// The comparator's resolveExit check applies each side's correction to the
-// CLI's raw code; handing it the already-corrected code would hide a Connector
-// that does not port the correction.
-func TestMainRunShadowHandsTheComparatorTheRawExitCode(t *testing.T) {
-	module := filepath.Join(t.TempDir(), "driver.wasm")
-	writeTestFile(t, module, "unused: the replay is stubbed")
-	var got []int
-	prev := shadowReplay
-	shadowReplay = func(_ context.Context, _ driverkit.Strategy, _ shadow.Loader, _ []byte, _, _ string, exitCode int, _ func(hostop.SpindriftOp)) {
-		got = append(got, exitCode)
-	}
-	t.Cleanup(func() { shadowReplay = prev })
-
-	// A native Driver that corrects a mid-run error's exit 0 to 1, as opencode's did.
-	native := fakeOpencode()
-	native.ResolveExit = func(_ string, code int) (int, error) { return code + 1, nil }
-	useNativeDrivers(t, native)
-
-	rc, _ := shadowRunDriver(t, "opencode", shadowRow(t, "opencode", module), `{"type":"error","error":"boom"}`, 0)
-	if rc != 1 {
-		t.Fatalf("exit code = %d, want the native-corrected 1", rc)
-	}
-	if len(got) != 1 || got[0] != 0 {
-		t.Errorf("comparator exit codes = %v, want the CLI's raw [0]", got)
-	}
 }
