@@ -258,22 +258,6 @@ func TestHostedConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
 	}
 }
 
-func TestParseRefusesPrimaryRow(t *testing.T) {
-	t.Parallel()
-	primary := rows(t, []driverrows.Row{{Descriptor: generated(t, "opencode"), Module: "/m/opencode.wasm", Primary: true}})
-	if _, err := driverrows.Parse(primary); err == nil || !strings.Contains(err.Error(), `Driver "opencode" is primary`) {
-		t.Errorf("Parse = %v, want the primary-row refusal", err)
-	}
-}
-
-func TestRowWithoutPrimaryOmitsKey(t *testing.T) {
-	t.Parallel()
-	b := rows(t, driverrows.Row{Descriptor: driver.Descriptor{Name: "x"}})
-	if strings.Contains(string(b), "primary") {
-		t.Errorf("row JSON = %s, want no primary key", b)
-	}
-}
-
 // The module is read but never compiled: the Launcher refuses before any
 // in-process load, so a row it cannot sandbox fails closed rather than loading
 // in its own address space.

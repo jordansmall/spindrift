@@ -104,31 +104,12 @@ let
       (import ./connector-baseline.nix).rowFields "spindrift-connector-routes.json" name
         acceptedRoutesBaseline.${name}
     );
-  # Connectors whose row asks for shadow mode (ADR 0073, issues #6797, #6810).
-  # A row with a `driver` is shadowed through mkHarness's `shadowDrivers`; a
-  # `backend` row refuses `shadow` in checkedConnectors (issue #7456), and a
-  # row with neither has nothing to shadow, so it is refused by name rather
-  # than ignored.
-  shadowRows = lib.mapAttrs (
-    name: r:
-    if r.driver == null && r.backend == null then
-      throw "Connector '${name}': `shadow` needs a `driver` row to shadow"
-    else
-      r
-  ) (lib.filterAttrs (_: r: r.shadow) config.spindrift.connectors);
   # connectorBackendRows filters every row through here, which forces each
-  # row's `primary` checks.
+  # row's retired-switch check.
   checkedConnectors = lib.mapAttrs (
     name: r:
     let
-      nativeDriverNames = (import ./drivers/default.nix { inherit lib; }).nativeDriverNames;
-      err =
-        if r.backend != null && r.definedSwitches != [ ] then
-          names.backendSwitchError name r.definedSwitches
-        else if r.primary then
-          names.primaryError nativeDriverNames name r
-        else
-          null;
+      err = names.retiredSwitchError name r.definedSwitches;
     in
     if err != null then throw err else r
   ) config.spindrift.connectors;
@@ -218,11 +199,6 @@ let
           { gitRemoteEnv = config.spindrift.envSchema.${b.gitRemote}.env; }
       )
   ) (lib.filterAttrs (_: r: r.backend != null) checkedConnectors);
-  shadowConnectors = lib.attrNames (lib.filterAttrs (_: r: r.driver != null) shadowRows);
-  # Driver rows asking for primary mode, already checked by checkedConnectors.
-  primaryDriverConnectors = lib.attrNames (
-    lib.filterAttrs (_: r: r.primary && r.driver != null) checkedConnectors
-  );
   # The fragment contributions Connectors register (issue #6857), a list in
   # Connector-name order; lib/fragment-paths.nix's `withConnectors` validates it.
   connectorFragments = lib.filter (f: f != null) (
@@ -804,47 +780,26 @@ in
                     type = types.bool;
                     default = false;
                     description = ''
-                      Run this Connector in shadow mode: the native Strategy of
-                      the same name stays authoritative, and the Box replays each
-                      Pass log through the row's Driver `module`, recording any
-                      divergence from the native decode. A `driver` row must
-                      name a core Driver and carry a `module`; only the Harness
-                      running that Driver bakes the module. A Driver-only
-                      switch: a `backend` row refuses it at evaluation, since
-                      every backend is Connector-only with no native read to
-                      sample beside. A row with neither throws. mkHarness
-                      throws on any other mismatch. Off by default, which
-                      leaves the Consumer's outputs byte-identical.
+                      Retired: every Driver is a Connector with no native
+                      Strategy to shadow. Setting it on any row is refused at
+                      evaluation.
                     '';
                   };
                   primary = mkOption {
                     type = types.bool;
                     default = false;
                     description = ''
-                      Make this Connector authoritative over the native
-                      implementation of the same name (issues #6998, #6999).
-                      A Driver-only switch: a `backend` row refuses it at
-                      evaluation, since every backend is Connector-only with no
-                      native backend to replace. On a `driver`
-                      row it is the Driver in place of the native Strategy, in
-                      the Box during the Pass and on the host when it reads
-                      Pass logs back; a Connector that fails to load fails the
-                      run, with no fallback to the native Strategy. A host that
-                      cannot evaluate the module fails evaluation naming the row.
-                      Exclusive with `shadow`, and a row with no native
-                      implementation of its name throws, each naming the row.
-                      Off by default, which leaves the Consumer's outputs
-                      byte-identical. Dropping it from a `driver` row restores
-                      the native Strategy.
+                      Retired: every Driver and backend is a Connector with no
+                      native implementation to replace. Setting it on any row
+                      is refused at evaluation.
                     '';
                   };
                   shadowEvery = mkOption {
                     type = types.ints.positive;
                     default = 10;
                     description = ''
-                      Retired with backend shadowing (issue #7456): no Driver
-                      samples, so the rate has no effect, and a `backend` row
-                      refuses it at evaluation, like `shadow` and `primary`.
+                      Retired with `shadow`: setting it on any row is refused
+                      at evaluation.
                     '';
                   };
                 };
@@ -1025,8 +980,6 @@ in
       // lib.optionalAttrs (connectorDriverRows != { }) { driverRows = connectorDriverRows; }
       // lib.optionalAttrs (connectorBackendRows != { }) { backendRows = connectorBackendRows; }
       // lib.optionalAttrs (connectorFragments != [ ]) { inherit connectorFragments; }
-      // lib.optionalAttrs (shadowConnectors != [ ]) { shadowDrivers = shadowConnectors; }
-      // lib.optionalAttrs (primaryDriverConnectors != [ ]) { primaryDrivers = primaryDriverConnectors; }
       // lib.optionalAttrs (byNameModels != null) { byName = byNameModels; }
       // lib.optionalAttrs (runDefaults != { }) { defaults = runDefaults; };
       removedKnobHits = removedKnobFlake.hits cfg;

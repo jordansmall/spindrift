@@ -34,8 +34,6 @@ let
     "flake.nix"
     "nix/dogfood-defaults.nix"
     "lib/default-model-fixture.nix"
-    "nix/dogfood-shadow.nix"
-    "nix/dogfood-primary.nix"
     # Reaches the dogfood via its restated schema default, not dogfood-defaults.nix.
     "spindrift-connector-routes.json"
     "connectors/*/routes.nix"

@@ -5,7 +5,6 @@
 # generated list would silently disagree with it.
 {
   pkgs,
-  corpusParity,
   config,
   fixtures,
   nixpkgs,
@@ -25,18 +24,14 @@ let
     })
     registry
     core
-    mkHarness
     fixtureConnector
     fixtureRow
     withRows
     claudeConnector
     claudeRow
     piConnector
-    piRow
-    opencodeRow
     opencodeConnector
     evaluates
-    preambleEvaluates
     ;
   githubConnector = (import ../../connectors/github).lib.connector { inherit core; };
   githubProgramWith =
@@ -120,182 +115,57 @@ in
       touch $out
     '';
 
-  connector-driver-rows-shadow-outside-registry-fails-closed =
-    assert assertMsg (
-      !(preambleEvaluates (mkHarness {
-        shadowDrivers = [ "fixture" ];
-        driverRows.fixture = fixtureRow;
-      }))
-    ) "a shadow row outside the core registry has no native Strategy and must fail closed";
-    pkgs.runCommand "connector-driver-rows-shadow-outside-registry-fails-closed" { } "touch $out";
-
-  # claude's host half is its Connector (issue #6799): the Consumer switches
-  # `shadow` and `primary` have no native Strategy to compare against or
-  # replace, so each fails evaluation, in mkHarness and through the module.
-  # The primary-row rules' truth table is
-  # cmd/launcher/internal/driver/driverrows/testdata/primary-cases.json, shared
-  # with the Go test TestPrimaryRowValidation. That table is handed facts
-  # directly, so the body also pins how primaryError maps a row onto them.
-  connector-driver-rows-primary-rules =
+  # The retired Consumer switches `shadow`, `primary` and `shadowEvery` fail
+  # evaluation on a hosted Driver's Connector, since no native Strategy
+  # remains to shadow or replace.
+  connector-driver-rows-retired-switches-refused =
     let
-      names = import ../../lib/connector-names.nix;
-      sites = [
-        "connector"
-        "harness"
-      ];
-    in
-    corpusParity
-      {
-        name = "connector-driver-rows-primary-rules";
-        file = ../../cmd/launcher/internal/driver/driverrows/testdata/primary-cases.json;
-        subject = "lib/connector-names.nix's primaryBroken";
-        # Every site's check order must give the case file's one answer.
-        parse = facts: map (site: names.primaryBroken site facts) sites;
-        want = row: map (_: row.breaks) sites;
-        errorOptional = true;
-      }
-      (
-        let
-          consumerWith =
-            modules:
-            fixtures.connectorConsumerVia (
-              [
-                ../../lib/flakeModule.nix
-                (fixtures.registerData claudeConnector.data)
-                (fixtures.registerData piConnector.data)
-                (fixtures.registerData opencodeConnector.data)
-              ]
-              ++ modules
-            );
-          evaluatesWith =
-            modules:
-            (builtins.tryEval (builtins.deepSeq (consumerWith modules).apps.${system}.default.program true))
-            .success;
-          errorFor =
-            name: row:
-            # No native Driver remains registered, so the rules' native fact is
-            # exercised against a stub list of one.
-            names.primaryError [ "nativeStub" ] name (
-              {
-                shadow = false;
-                driver = null;
-                backend = null;
-              }
-              // row
-            );
-          brokenAt =
-            site: shadow: module: native:
-            names.primaryBroken site { inherit shadow module native; };
-          rankTies = builtins.filter (
-            site:
-            let
-              ranks = map (r: r.rank.${site}) (builtins.attrValues names.primaryRules);
-            in
-            pkgs.lib.unique ranks != ranks
-          ) sites;
-          refusals = [
-            {
-              name = "nativeStub";
-              got = errorFor "nativeStub" {
-                shadow = true;
-                driver = { };
-              };
-              rule = names.primaryRules.shadow;
-            }
-            {
-              name = "nativeStub";
-              got = errorFor "nativeStub" { };
-              rule = names.primaryRules.module;
-            }
-            {
-              name = "claude";
-              got = errorFor "claude" { driver = { }; };
-              rule = names.primaryRules.native;
-            }
-          ];
-        in
-        assert assertMsg (builtins.all (
-          r: r.got == r.rule.connector r.name
-        ) refusals) "primaryError must map a row onto the rule it breaks";
-        assert assertMsg (builtins.all (
-          r: pkgs.lib.hasInfix "Connector '${r.name}'" r.got
-        ) refusals) "every `primary` refusal must name the row";
-        assert assertMsg (rankTies == [ ])
-          "each site's primary-rule ranks must be distinct (tied at: ${builtins.concatStringsSep ", " rankTies})";
-        assert assertMsg (
-          brokenAt "connector" true false false == "shadow" && brokenAt "harness" true false false == "native"
-        ) "each site must refuse in its own rank order when a row breaks every rule";
-        assert assertMsg (
-          brokenAt "connector" false false false == "module"
-          && brokenAt "harness" false false false == "native"
-        ) "module ranks before native at the connector site, after it at the harness site";
-        assert assertMsg (brokenAt "harness" true false true == "module")
-          "the harness site must check shadow last: its fact forces shadowNames, whose checkShadow can throw";
-        assert assertMsg (
-          errorFor "claude" {
-            shadow = true;
-            driver = { };
-          } == names.primaryRules.shadow.connector "claude"
-        ) "primaryError must refuse a shadow row with no native Driver for its shadow";
-        assert assertMsg (
-          errorFor "nativeStub" { driver = { }; } == null
-        ) "control: a Driver row with a native Strategy must be accepted";
-        assert assertMsg (evaluatesWith [ ]) "control: the hosted Connectors with no switch must evaluate";
-        assert assertMsg (
-          !(evaluates (mkHarness {
-            driverRows.fixture = fixtureRow;
-            primaryDrivers = [ "fixture" ];
-          }))
-        ) "`primary` on a Driver outside the core registry must fail closed";
-        assert builtins.all (x: x) (
-          builtins.attrValues (
-            builtins.mapAttrs
-              (
-                name: row:
-                assert assertMsg (
-                  !(evaluatesWith [ { spindrift.connectors.${name}.shadow = true; } ])
-                ) "`shadow` on the ${name} Connector must fail evaluation";
-                assert assertMsg (
-                  !(evaluatesWith [ { spindrift.connectors.${name}.primary = true; } ])
-                ) "`primary` on the ${name} Connector must fail evaluation";
-                assert assertMsg (
-                  !(preambleEvaluates (mkHarness {
-                    driverRows.${name} = row;
-                    shadowDrivers = [ name ];
-                  }))
-                ) "mkHarness must refuse `shadowDrivers = [ \"${name}\" ]`";
-                assert assertMsg (
-                  !(preambleEvaluates (mkHarness {
-                    shadowDrivers = [ name ];
-                  }))
-                ) "mkHarness must refuse `shadowDrivers = [ \"${name}\" ]` with no row too";
-                assert assertMsg (
-                  !(evaluates (mkHarness {
-                    driverRows.${name} = row;
-                    primaryDrivers = [ name ];
-                  }))
-                ) "mkHarness must refuse `primaryDrivers = [ \"${name}\" ]`";
-                assert assertMsg (
-                  !(evaluates (mkHarness {
-                    primaryDrivers = [ name ];
-                  }))
-                ) "mkHarness must refuse `primaryDrivers = [ \"${name}\" ]` with no row too";
-                true
-              )
-              {
-                claude = claudeRow;
-                pi = piRow;
-                opencode = opencodeRow;
-              }
-          )
+      consumerWith =
+        modules:
+        fixtures.connectorConsumerVia (
+          [
+            ../../lib/flakeModule.nix
+            (fixtures.registerData claudeConnector.data)
+            (fixtures.registerData piConnector.data)
+            (fixtures.registerData opencodeConnector.data)
+          ]
+          ++ modules
         );
-        pkgs.runCommand "connector-driver-rows-primary-rules" { } "touch $out"
-      );
+      evaluatesWith =
+        modules:
+        (builtins.tryEval (builtins.deepSeq (consumerWith modules).apps.${system}.default.program true))
+        .success;
+      switches = {
+        shadow = true;
+        primary = true;
+        shadowEvery = 3;
+      };
+    in
+    assert assertMsg (evaluatesWith [ ]) "control: the hosted Connectors with no switch must evaluate";
+    assert builtins.all (x: x) (
+      builtins.concatMap
+        (
+          name:
+          map (
+            switch:
+            assert assertMsg (
+              !(evaluatesWith [ { spindrift.connectors.${name}.${switch} = switches.${switch}; } ])
+            ) "`${switch}` on the ${name} Connector must fail evaluation";
+            true
+          ) (builtins.attrNames switches)
+        )
+        [
+          "claude"
+          "pi"
+          "opencode"
+        ]
+    );
+    pkgs.runCommand "connector-driver-rows-retired-switches-refused" { } "touch $out";
 
   # Doctor's `connector-routes-widened[<name>]` reads each backend row's
-  # `routes` against its `acceptedRoutes`. The forgejo row is registered but
-  # neither primary nor shadowed, so only its place in the dogfood document
-  # (routes == baseline, host from FORGEJO_BASE_URL) is pinned here.
+  # `routes` against its `acceptedRoutes`. Only the forgejo row's place in
+  # the dogfood document (routes == baseline, host from FORGEJO_BASE_URL) is
+  # pinned here.
   connector-driver-rows-dogfood-forgejo-route-table =
     pkgs.runCommand "connector-driver-rows-dogfood-forgejo-route-table"
       { nativeBuildInputs = [ pkgs.jq ]; }
@@ -307,14 +177,13 @@ in
               and .routes == .acceptedRoutes
               and all(.routes[]; .host == "{base}")
               and .baseEnv == "FORGEJO_BASE_URL"
-              and .credentialKnob == "forgejoToken"
-              and (has("primary") | not) and (has("shadow") | not))' "$doc"
+              and .credentialKnob == "forgejoToken")' "$doc"
         touch $out
       '';
 
   # Issue #7139: the github Connector registers its backend row whatever
-  # `primary` says. The document carries one row with its Route table and the
-  # accepted baseline doctor diffs that table against, and neither flag.
+  # a Consumer switch says. The document carries one row with its Route table
+  # and the accepted baseline doctor diffs that table against.
   connector-driver-rows-github-row-unconditional =
     pkgs.runCommand "connector-driver-rows-github-row-unconditional"
       { nativeBuildInputs = [ pkgs.jq ]; }
@@ -323,7 +192,6 @@ in
         jq -e --slurpfile b ${../../spindrift-connector-routes.json} '
           .backends | length == 1 and (.[0]
           | .credentialKnob == "ghToken"
-            and (has("primary") | not) and (has("shadow") | not)
             and (.routes | length) > 0
             and .acceptedRoutes == ($b[0].github | if type == "array" then . else .routes // [] end))' "$doc"
         touch $out

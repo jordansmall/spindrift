@@ -1,10 +1,8 @@
 # The Driver registry (ADR 0009): one entry per in-box agent CLI. Rendering
 # lives here (issue #624) so per-Driver files like ./claude.nix stay pure data.
-# The Go launcher's registry carries the same names, less the connectorHosted
-# Drivers, which have no native Strategy;
-# cmd/launcher/internal/driver/parity_test.go asserts the two never drift.
-# Other Go-read facts reach Go through the generated Descriptors, kept in step
-# by the "regen is clean" check.
+# Go reads these rows through the generated Descriptors (descriptor_gen.go),
+# kept in step by the "regen is clean" check. No Driver has a native Strategy:
+# each is a Connector, loaded from its row's `module`.
 { lib }:
 let
   # Optional attributes, shape-checked by the validators below unless noted:
@@ -25,8 +23,8 @@ let
   #   the model, lib/effort-on-model.nix) and packageLinks (home-relative path
   #   -> path inside the Driver's package; lib/image.nix symlinks each into the
   #   home layout, failing the build on a missing path) are unvalidated.
-  # - module (ADR 0073) is carried only by a Connector's row; a core row has a
-  #   native Strategy unless its name is in connectorHosted.
+  # - module (ADR 0073) is the compiled Connector wasm that implements the
+  #   Driver, carried by the Connector's row (a function of pkgs).
   requiredAttrs = [
     "name"
     "package"
@@ -439,16 +437,15 @@ let
   };
 
   # Core Drivers whose host half is a Connector (ADR 0073, issue #6799): they
-  # keep their in-box half here but have no native Go Strategy, so nothing can
-  # be primary or shadow for them and every Consumer's host and Box load the
-  # Connector. Keep this a literal list of quoted names: ci-changes.sh parses
-  # it, and anything else fails closed to the full CI matrix.
+  # keep their in-box half here but have no native Go Strategy, so every
+  # Consumer's host and Box load the Connector. Keep this a literal list of
+  # quoted names: ci-changes.sh parses it, and anything else fails closed to
+  # the full CI matrix.
   connectorHosted = [
     "claude"
     "pi"
     "opencode"
   ];
-  nativeDriverNames = lib.filter (n: !(lib.elem n connectorHosted)) (builtins.attrNames entries);
 
   # Names rendered into the preamble are interpolated into shell, so each must
   # be a plain identifier; `what` labels the offending field in the error.
@@ -590,7 +587,6 @@ in
   inherit
     entries
     connectorHosted
-    nativeDriverNames
     assertShape
     assertArgvShape
     assertRow

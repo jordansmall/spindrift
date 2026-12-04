@@ -20,15 +20,11 @@ let
   rowFragments = import ./fixtures/connector-fragments-rows.nix;
   connectorData = import ../lib/connector-data.nix;
 
-  dogfoodShadow = import ./dogfood-shadow.nix;
-  dogfoodPrimary = import ./dogfood-primary.nix;
   githubConnector = (import ../connectors/github).lib.connector { core = import ../core; };
   forgejoConnector = (import ../connectors/forgejo).lib.connector { core = import ../core; };
   jiraConnector = (import ../connectors/jira).lib.connector { core = import ../core; };
-  dogfoodDriverPrimaries = builtins.filter (n: dogfoodDriverRows ? ${n}) dogfoodPrimary;
-  # Every Driver Connector's row, as the module registers it, so the
-  # nix/dogfood-*.nix lists alone decide which are shadowed or primary. A
-  # backend Connector has no Driver row; the directory name is the row's name.
+  # Every Driver Connector's row, as the module registers it. A backend
+  # Connector has no Driver row; the directory name is the row's name.
   dogfoodDriverRows = builtins.listToAttrs (
     builtins.concatMap (
       dir:
@@ -111,16 +107,8 @@ let
     # dogfoodBwrapHarness inherits it, so `.#dogfood-bwrap` layers too.
     multiDriver = true;
     # The Connector modules' work, done by hand: flake.nix registers the Driver
-    # Connectors' and github's rows, shadowing the nix/dogfood-shadow.nix
-    # Connectors and running those in nix/dogfood-primary.nix as primary, so
-    # the module path hands mkHarness all of it. A Driver row is shadowed or
-    # primary by name in `shadowDrivers` / `primaryDrivers`, and a shadowed row
-    # bakes only into the Harness running that Driver; a backend row is never
-    # either (issue #7456). claude's row is neither: it has no native Strategy
-    # (issue #6799).
+    # Connectors' and github's rows, so the module path hands mkHarness all of it.
     driverRows = dogfoodDriverRows;
-    shadowDrivers = builtins.filter (n: dogfoodDriverRows ? ${n}) dogfoodShadow;
-    primaryDrivers = dogfoodDriverPrimaries;
     # Connector-shipped fragment files (issue #6857), as the module collects them.
     connectorFragments = import ./connector-fragments.nix;
     backendRows.github = {
@@ -916,7 +904,6 @@ in
 {
   inherit
     dogfoodSkills
-    dogfoodDriverPrimaries
     batsHarness
     multiDriverBatsHarness
     seamFixtures

@@ -138,19 +138,6 @@
   # lib/fragment-paths.nix's Connector shape (issue #6857). Their dirs overlay
   # the image's prompts/fragments, and a path one declares is read from it.
   connectorFragments ? [ ],
-  # Core Drivers whose Connector row (a `driverRows` entry carrying `module`)
-  # runs in shadow mode (ADR 0073, issue #6797): the native Strategy stays
-  # authoritative while the Box replays each Pass log through the module and
-  # records divergences. Only the Harness's own `driver` bakes its shadow wasm;
-  # a connectorHosted Driver has nothing to shadow and is refused. Set from
-  # `spindrift.connectors.<name>.shadow`.
-  shadowDrivers ? [ ],
-  # Core Drivers whose Connector row is primary (ADR 0073, issue #6999): the
-  # Connector replaces the native Strategy on the host and in the Box,
-  # whichever Driver the Harness selects, with no fallback. A connectorHosted
-  # Driver is always Connector-run and is refused here. Set from
-  # `spindrift.connectors.<name>.primary`.
-  primaryDrivers ? [ ],
   # Set by lib/flakeModule.nix when more than one Driver is declared (ADR 0064,
   # issue #5053): the wrapper then layers harness.<driver>.env over harness.env.
   multiDriver ? false,
@@ -656,51 +643,13 @@ let
   checkedRows = lib.mapAttrs checkConnectorRow driverRows;
   # Forced whole, so every row is checked whichever Driver the Harness selects.
   connectorEntries = builtins.deepSeq checkedRows checkedRows;
-  # A shadow replays through the row's module and compares against the native
-  # Strategy of the same name, so it needs both a native Driver and a module.
-  checkShadow =
-    name:
-    if lib.elem name driverRegistry.connectorHosted then
-      throw "mkHarness: shadowDrivers names '${name}', whose host half is its Connector: there is no native Strategy to compare against"
-    else if !(connectorEntries ? ${name}) then
-      throw "mkHarness: shadowDrivers names '${name}' but driverRows has no such Connector row"
-    else if !(driverRegistry.entries ? ${name}) then
-      throw "mkHarness: shadowDrivers names '${name}', which is outside the core registry and has no native Strategy to compare against"
-    else if !(connectorEntries.${name} ? module) then
-      throw "mkHarness: shadowDrivers names '${name}' but its Connector row carries no `module`"
-    else
-      name;
-  checkedShadows = map checkShadow shadowDrivers;
-  # Forced whole, like checkedRows, whichever Driver the Harness selects.
-  shadowNames = builtins.deepSeq checkedShadows checkedShadows;
-  shadowActive = lib.elem driver shadowNames;
-  # A primary row replaces the native Strategy of the same name, so it needs a
-  # native Driver and a module, and is never also shadowed.
-  checkPrimary =
-    name:
-    if lib.elem name driverRegistry.connectorHosted then
-      throw "mkHarness: primaryDrivers names '${name}', whose host half is its Connector: there is no native Strategy to replace, its Connector is always the Driver"
-    else if !(connectorEntries ? ${name}) then
-      throw "mkHarness: primaryDrivers names '${name}' but driverRows has no such Connector row"
-    else
-      let
-        id = connectorNames.primaryBroken "harness" {
-          shadow = lib.elem name shadowNames;
-          module = connectorEntries.${name} ? module;
-          native = driverRegistry.entries ? ${name};
-        };
-      in
-      if id == null then name else throw (connectorNames.primaryRules.${id}.harness name);
-  checkedPrimaries = map checkPrimary primaryDrivers;
-  primaryNames = builtins.deepSeq checkedPrimaries checkedPrimaries;
   driverEntries = driverRegistry.entries // connectorEntries;
   outsideRows = removeAttrs connectorEntries (lib.attrNames driverRegistry.entries);
   # The rows the launcher input document and the Box's rows file carry: the
   # Descriptor facts plus the wasm path, built with `p` (the host's pkgs for
-  # the document, the Box's for the image). The document carries outside,
-  # connectorHosted and primary rows only, since the host never runs a shadow;
-  # a host that cannot evaluate a module fails eval here rather than reading
-  # Pass logs with no Driver.
+  # the document, the Box's for the image). The rows are the outside and
+  # connectorHosted ones; a host that cannot evaluate a module fails eval here
+  # rather than reading Pass logs with no Driver.
   rowOf =
     p: r:
     driverRegistry.descriptorFacts r
@@ -709,16 +658,9 @@ let
     }
     // lib.optionalAttrs (isBatteriesBuild p r) { firstParty = true; };
   moduleEvaluates = p: r: (builtins.tryEval (builtins.deepSeq (toString (r.module p)) true)).success;
-  primaryRowOf =
-    p: name:
-    if moduleEvaluates p connectorEntries.${name} then
-      rowOf p connectorEntries.${name} // { primary = true; }
-    else
-      throw "mkHarness: driverRows.${name} is primary, so its Connector module must evaluate for ${p.stdenv.hostPlatform.system}, and it does not";
   # A connectorHosted Driver has no native Strategy, so its Connector row is
   # always rendered, whichever Driver the Harness selects: the Consumer's own
-  # `driverRows` entry when it sets one, else the batteries flake's. It carries
-  # no `primary` mark; the Go side registers it as the only host half.
+  # `driverRows` entry when it sets one, else the batteries flake's.
   hostedRowOf =
     p: name:
     let
@@ -732,16 +674,10 @@ let
       throw "mkHarness: the ${name} Driver's host half is its Connector, so its module must evaluate for ${p.stdenv.hostPlatform.system}, and it does not";
   docDriverRows =
     p:
-    lib.mapAttrsToList (_: rowOf p) outsideRows
-    ++ map (hostedRowOf p) driverRegistry.connectorHosted
-    ++ map (primaryRowOf p) primaryNames;
-  boxDriverRows =
-    p:
-    docDriverRows p
-    ++ lib.optional shadowActive (rowOf p connectorEntries.${driver} // { shadow = true; });
+    lib.mapAttrsToList (_: rowOf p) outsideRows ++ map (hostedRowOf p) driverRegistry.connectorHosted;
   # A host-side test renders the rows with its own pkgs, so a darwin check
   # never demands the Linux wasm.
-  driverRowsFileWith = p: p.writeText "driver-rows.json" (builtins.toJSON (boxDriverRows p));
+  driverRowsFileWith = p: p.writeText "driver-rows.json" (builtins.toJSON (docDriverRows p));
   driverRowsFile = driverRowsFileWith pkgs;
 
   # Backend rows (issue #6805): the Go side refuses a built-in name, a row

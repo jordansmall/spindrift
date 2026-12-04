@@ -38,9 +38,6 @@ let
   # The batteries rows every Harness renders, as jq array literals.
   hostedJson = builtins.toJSON registry.connectorHosted;
   withFixtureJson = builtins.toJSON ([ "fixture" ] ++ registry.connectorHosted);
-  # The dogfood's primary Connectors are Drivers, named in mkHarness's
-  # `primaryDrivers`; a backend row carries no `primary` (issue #7456).
-  driverPrimaries = fixtures.dogfoodDriverPrimaries;
 in
 {
   # The Box loads a Driver Connector in-process only when its wire row carries
@@ -173,8 +170,8 @@ in
       '';
 
   # Issue #6799: claude's Connector row is rendered for every Consumer, with no
-  # `driverRows` at all and whichever Driver is selected. The row is the
-  # batteries wasm, marked first-party, and neither shadow nor primary, in both
+  # batteries wasm, marked first-party, in both the launcher input document
+  # and the Box's rows file.
   # the launcher input document and the Box's rows file.
   connector-driver-rows-claude-row-always-rendered =
     let
@@ -182,15 +179,13 @@ in
         jq -e --arg w '${builtins.unsafeDiscardStringContext (claudeRow.module pkgs)}' '
           [.[] | select(.name == "claude")]
           | length == 1
-            and (.[0] | .module == $w and .firstParty == true
-              and (has("shadow") | not) and (has("primary") | not))'
+            and (.[0] | .module == $w and .firstParty == true)'
       '';
       docRow = pkgs.lib.removeSuffix "\n" ''
         jq -e --arg w '${builtins.unsafeDiscardStringContext (claudeRow.module pkgs)}' '
           [.drivers[] | select(.name == "claude")]
           | length == 1
-            and (.[0] | .module == $w and .firstParty == true
-              and (has("shadow") | not) and (has("primary") | not))'
+            and (.[0] | .module == $w and .firstParty == true)'
       '';
       other = mkHarness {
         driver = "opencode";
@@ -247,48 +242,26 @@ in
         touch $out
       '';
 
-  # Issues #6797, #6799, #6810, #6874, #6876, #6888, #6998, #6999, #7000,
-  # #7001, #6878, #6877: the dogfood runs no backend or Driver as primary
-  # (github has no native adapter left), and shadows nothing; claude's, pi's
-  # and opencode's Connector rows are always rendered but, with no native
-  # Strategy, are neither shadow nor primary. The real flake's default app
-  # (flake.nix's `spindrift.connectors` through the module) must equal the
-  # direct mirror's, whose Box rows file and input document carry `primary` on
-  # the primaries only (none now); the default Harness carries no `shadow`, and
-  # the opencode Harness's own row carries neither. The app program embeds
-  # both, so dropping flake.nix's wiring changes it. The mirror alone would not
-  # notice: it reads the nix/dogfood-*.nix lists itself.
+  # Issues #6799, #6878, #6877: claude's, pi's and opencode's Connector rows
+  # are always rendered, first-party, in every Harness's Box rows file and in
+  # the input document. The real flake's default app (flake.nix through the
+  # module) must equal the direct mirror's, which carries the same rows: the
+  # app program embeds both, so dropping flake.nix's wiring changes it.
   connector-driver-rows-dogfood-pins =
     assert assertMsg (config.apps.default.program == fixtures.harness.apps.default.program)
-      "flake.nix must wire the nix/dogfood-shadow.nix and nix/dogfood-primary.nix Connectors: the dogfood app differs from the mirror (fixtures.harness)";
+      "flake.nix must wire the same Connector rows as the mirror: the dogfood app differs from the mirror (fixtures.harness)";
     pkgs.runCommand "connector-driver-rows-dogfood-pins" { nativeBuildInputs = [ pkgs.jq ]; } ''
-      jq -e --argjson names '${builtins.toJSON driverPrimaries}' '
-        all(.[]; has("shadow") | not)
-          and ([.[] | select(.name as $n | $names | index($n))] as $rows
-            | ($rows | length) == ($names | length)
-              and all($rows[]; .primary == true and .firstParty == true and has("module")))
-      ' ${fixtures.harness.internals.driverRowsFile}
       jq -e '[.[] | select(.name == "claude")]
-        | length == 1 and (.[0] | .firstParty == true and has("module")
-          and (has("shadow") | not) and (has("primary") | not))' ${fixtures.harness.internals.driverRowsFile}
+        | length == 1 and (.[0] | .firstParty == true and has("module"))' ${fixtures.harness.internals.driverRowsFile}
       jq -e '[.[] | select(.name == "opencode")]
-        | length == 1 and (.[0] | .firstParty == true and has("module")
-          and (has("shadow") | not) and (has("primary") | not))' \
+        | length == 1 and (.[0] | .firstParty == true and has("module"))' \
         ${fixtures.dogfoodOpencodeHarness.internals.driverRowsFile}
       jq -e '[.[] | select(.name == "pi")]
-        | length == 1 and (.[0] | .firstParty == true and has("module")
-          and (has("shadow") | not) and (has("primary") | not))' \
+        | length == 1 and (.[0] | .firstParty == true and has("module"))' \
         ${fixtures.dogfoodPiHarness.internals.driverRowsFile}
       ${fixtures.runInputDocOf config.apps.default.program}
-      jq -e --argjson names '${builtins.toJSON driverPrimaries}' '
-        ([.drivers[]? | select(.name as $n | $names | index($n))] as $rows
-          | ($rows | length) == ($names | length)
-            and all($rows[]; .primary == true and has("module")))
-          and all((.drivers // [])[]; has("shadow") | not)
-      ' "$doc"
       jq -e '[.drivers[] | select(.name == "claude" or .name == "pi" or .name == "opencode")]
-        | length == 3 and all(.[]; has("module") and (has("shadow") | not) and (has("primary") | not))' "$doc"
-      jq -e 'all(.backends[]; has("shadow") or has("shadowEvery") or has("primary") | not)' "$doc"
+        | length == 3 and all(.[]; has("module"))' "$doc"
       touch $out
     '';
 }
