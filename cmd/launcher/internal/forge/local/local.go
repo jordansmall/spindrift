@@ -226,9 +226,14 @@ func (lt *LocalTracker) StateLabels() forge.DispatchLabels {
 }
 
 // ListIssues returns open issues whose frontmatter state marker matches state,
-// oldest created first.
+// oldest created first. A state with no label lists nothing.
 func (lt *LocalTracker) ListIssues(state forge.DispatchState) ([]forge.Issue, error) {
 	want := lt.labels.Label(state)
+	if want == "" {
+		// Unmapped and Untriaged both yield "", which would match every
+		// untriaged file (#1742).
+		return nil, nil
+	}
 	return lt.listIssues(func(li localIssue) bool {
 		return !li.frontmatter.Closed && li.frontmatter.State == want && lt.route.MatchesLabels(li.frontmatter.Labels)
 	})

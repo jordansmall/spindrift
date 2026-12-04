@@ -380,11 +380,9 @@ func (h *Harness) Requests(method, path string) int {
 func (h *Harness) Loaded() (*connectorhost.Connector, string) { return h.Conn, h.Backend.URL + apiPath }
 
 // KnownGaps names the contract cases the Connector fails, each with its reason
-// in the map: these are adapter gaps (the Connector surfaces the backend's 404,
-// and lists a state with no label or status as no issue), not harness limits.
+// in the map: these are adapter gaps, not harness limits.
 func (h *Harness) KnownGaps() map[string]string {
 	return map[string]string{
-		"ListUnmappedState":      "the Connector lists a state with no label or status as no issue, so an issue in that state is missing from the list (connectortracker reads.ListIssues)",
 		"TransitionMissingIssue": "the Connector surfaces the backend's 404 on a label edit to an unknown issue as an error instead of a no-op (tracker.editLabels)",
 	}
 }

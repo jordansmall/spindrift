@@ -72,7 +72,8 @@ func WithSource(ids []string, source DepSource) []Dependency {
 // Jira workflow statuses, local file frontmatter.
 type IssueTracker interface {
 	// ListIssues returns open issues in the given dispatch state, in
-	// canonical order (GitHub: ascending issue number).
+	// canonical order (GitHub: ascending issue number). A state the tracker
+	// maps to no label or status lists no issue.
 	ListIssues(state DispatchState) ([]Issue, error)
 	// ListOpenIssues returns every open issue in canonical order whatever
 	// its dispatch state, including issues the operator has not yet

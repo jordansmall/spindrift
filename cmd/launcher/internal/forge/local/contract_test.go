@@ -61,7 +61,6 @@ func (h *localHarness) KnownGaps() map[string]string {
 	return map[string]string{
 		"LabelRegistry":            "local has no label registry: CreateLabel is a no-op and ListLabels reports only the fixed dispatch markers",
 		"TransitionUnmappedTarget": "local writes the unmapped target's empty label as the state marker and returns nil instead of refusing (LocalTracker.TransitionState)",
-		"ListUnmappedState":        "local lists a state with no label as only the untriaged issues (State == \"\"), so a claimed issue is missing from the list (LocalTracker.ListIssues)",
 		"TransitionMissingIssue":   "local reads the issue file before editing labels, so a transition on an unknown issue errors instead of being a no-op (LocalTracker.TransitionState)",
 	}
 }

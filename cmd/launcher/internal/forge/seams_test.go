@@ -714,3 +714,14 @@ func TestRerunFake_NeverStartedChecksReadsWhatPRForgeFakeScripted(t *testing.T) 
 		t.Errorf("after clearing, NeverStartedChecks = %q, want none", got)
 	}
 }
+
+// CountReady shares ListIssues's unmapped-state rule: a family with no
+// Dispatchable label has no demand, not every open issue.
+func TestFake_CountReady_ZeroWhenDispatchableUnmapped(t *testing.T) {
+	f := forge.NewFake(forge.DispatchLabels{InProgress: "agent-in-progress"})
+	f.SetIssue(forge.Issue{Number: "1", State: forge.IssueOpen})
+
+	if n, err := f.CountReady(false); err != nil || n != 0 {
+		t.Errorf("CountReady = %d, %v; want 0, nil", n, err)
+	}
+}
