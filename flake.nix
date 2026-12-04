@@ -181,6 +181,7 @@
               infra.image.packages = dogfoodDefaults.packages;
               infra.image.extraClosures = dogfoodDefaults.extraClosures;
               infra.nix.storeWritable = dogfoodDefaults.nixStoreWritable;
+              infra.nix.hostPrebuild = dogfoodDefaults.defaults.bwrapHostPrebuild;
               infra.limits.memory = dogfoodDefaults.defaults.memoryLimit;
               agents.skills = dogfoodSkills;
               forge.repoSlug = dogfoodDefaults.defaults.repoSlug;

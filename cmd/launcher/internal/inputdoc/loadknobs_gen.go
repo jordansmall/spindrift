@@ -101,6 +101,7 @@ func LoadKnobs(src KnobSource) Knobs {
 			"BUTLER_TUNING_DIGEST_BYTES":       strconv.Itoa(src.PositiveInt("BUTLER_TUNING_DIGEST_BYTES")),
 			"BUTLER_TUNING_MIN_RECORDS":        strconv.Itoa(src.PositiveInt("BUTLER_TUNING_MIN_RECORDS")),
 			"BUTLER_TUNING_MIN_SAMPLE":         strconv.Itoa(src.PositiveInt("BUTLER_TUNING_MIN_SAMPLE")),
+			"BWRAP_HOST_PREBUILD":              src.String("BWRAP_HOST_PREBUILD"),
 			"BWRAP_UNSHARE_NET":                src.String("BWRAP_UNSHARE_NET"),
 			"CODE_FORGE_ACCUMULATION_REPO_DIR": src.String("CODE_FORGE_ACCUMULATION_REPO_DIR"),
 			"CODE_FORGE_REMOTE_URL":            src.String("CODE_FORGE_REMOTE_URL"),

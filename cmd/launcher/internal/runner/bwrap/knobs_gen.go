@@ -3,12 +3,16 @@ package bwrap
 
 // The env name each knob is read from.
 const (
+	// BwrapHostPrebuildEnv names BwrapHostPrebuild's env var.
+	BwrapHostPrebuildEnv = "BWRAP_HOST_PREBUILD"
 	// BwrapUnshareNetEnv names BwrapUnshareNet's env var.
 	BwrapUnshareNetEnv = "BWRAP_UNSHARE_NET"
 )
 
 // Knobs holds the typed value of each knob the row declares.
 type Knobs struct {
+	// BwrapHostPrebuild is BWRAP_HOST_PREBUILD.
+	BwrapHostPrebuild string
 	// BwrapUnshareNet is BWRAP_UNSHARE_NET.
 	BwrapUnshareNet bool
 }
@@ -24,7 +28,11 @@ type Lookup = func(env string) (value string, ok bool)
 // Regenerate with `nix run .#regen` after editing lib/runners/bwrap.nix.
 func ReadKnobs(lookup Lookup) (Knobs, error) {
 	k := Knobs{
-		BwrapUnshareNet: false,
+		BwrapHostPrebuild: "",
+		BwrapUnshareNet:   false,
+	}
+	if v, ok := lookup(BwrapHostPrebuildEnv); ok && v != "" {
+		k.BwrapHostPrebuild = v
 	}
 	if v, ok := lookup(BwrapUnshareNetEnv); ok {
 		k.BwrapUnshareNet = v != ""

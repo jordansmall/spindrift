@@ -97,5 +97,15 @@
       nixSubPath = "network.bwrapUnshare";
       boxEnv = false;
     };
+    bwrapHostPrebuild = {
+      env = "BWRAP_HOST_PREBUILD";
+      group = "infra";
+      default = "";
+      doc = "a flake attribute (e.g. `checks-inbox`) the bwrap runner builds on the host, at the rev the launcher was built from (the rev a Daemon pinned; never HEAD), rooting its derivation and its direct input derivations under the generation, while preparing a cold closure generation with nix-in-box and before writing its nix-var snapshot, so every Box of that generation sees those outputs as valid paths in its store (ADR 0042); it skips while any Box on the checkout is live, so under a busy pool it mostly does not run; a cold start it does run on pays a host eval of the attribute (about 65 s for `checks-inbox`) unless a marker records the rev as built; a failed build warns and the Box still dispatches; empty disables it; bwrap only";
+      flakeOption = true;
+      legacySettingsExempt = true;
+      nixSubPath = "nix.hostPrebuild";
+      boxEnv = false;
+    };
   };
 }
