@@ -17,10 +17,11 @@ type Status string
 const StatusMergeByHand = Status(dispatchrecord.ReasonMergeByHand)
 
 const (
-	StatusPostForcePushWait       Status = "post-force-push-wait"
-	StatusPostForcePushRed        Status = "post-force-push-red"
-	StatusMarkReadyFailed         Status = "mark-ready-failed"
-	StatusMarkReadyTransientRetry Status = "mark-ready-transient-retry"
+	StatusPostForcePushWait        Status = "post-force-push-wait"
+	StatusPostForcePushRed         Status = "post-force-push-red"
+	StatusMarkReadyFailed          Status = "mark-ready-failed"
+	StatusMarkReadyTransientRetry  Status = "mark-ready-transient-retry"
+	StatusCheckStateTransientRetry Status = "check-state-transient-retry"
 
 	StatusGateTerminal         Status = "gate-terminal"
 	StatusBudgetExhausted      Status = "budget-exhausted"
