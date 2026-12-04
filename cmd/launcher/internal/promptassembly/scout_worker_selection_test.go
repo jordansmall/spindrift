@@ -7,31 +7,27 @@ import (
 )
 
 // Issue #4562: a roster subagent's SKILL_PREAMBLE follows SKILLS_FOUND alone,
-// not the per-skill baked flags (the scout and worker carry no caveman anchor,
-// which the clause contracts pin on their templates).
+// not the per-skill baked flags (the worker carries no caveman anchor, which
+// the clause contracts pin on its template).
 func TestAgentSkillPreambleFollowsSkillsFound(t *testing.T) {
-	for _, agent := range []string{"scout", "worker"} {
-		t.Run(agent, func(t *testing.T) {
-			reg, env := syntheticRegistry(t,
-				[]FragmentRow{{Gate: "SKILLS_FOUND", Fragment: "skill-preamble.md", Var: "SKILL_PREAMBLE"}},
-				map[string]string{
-					agent + "-prompt.md":          "${SKILL_PREAMBLE}persona\n",
-					"fragments/skill-preamble.md": "PREAMBLE\n",
-				})
-
-			env.CavemanSkillBaked = false
-			if got := agentPrompt(t, env, reg, agent); !strings.Contains(got, "PREAMBLE") {
-				t.Errorf("SkillsFound set: prompt = %q, want the preamble regardless of the caveman flag", got)
-			}
-
-			env.SkillsFound = ""
-			got := agentPrompt(t, env, reg, agent)
-			if strings.Contains(got, "PREAMBLE") {
-				t.Errorf("SkillsFound empty: prompt = %q, want no preamble", got)
-			}
-			assertNoUnsubstituted(t, "SkillsFound empty", got)
+	reg, env := syntheticRegistry(t,
+		[]FragmentRow{{Gate: "SKILLS_FOUND", Fragment: "skill-preamble.md", Var: "SKILL_PREAMBLE"}},
+		map[string]string{
+			"worker-prompt.md":            "${SKILL_PREAMBLE}persona\n",
+			"fragments/skill-preamble.md": "PREAMBLE\n",
 		})
+
+	env.CavemanSkillBaked = false
+	if got := agentPrompt(t, env, reg, "worker"); !strings.Contains(got, "PREAMBLE") {
+		t.Errorf("SkillsFound set: prompt = %q, want the preamble regardless of the caveman flag", got)
 	}
+
+	env.SkillsFound = ""
+	got := agentPrompt(t, env, reg, "worker")
+	if strings.Contains(got, "PREAMBLE") {
+		t.Errorf("SkillsFound empty: prompt = %q, want no preamble", got)
+	}
+	assertNoUnsubstituted(t, "SkillsFound empty", got)
 }
 
 // Issue #3157: WORKER_SCOUT_BRIEF follows ScoutProvisioned; with no scout the
