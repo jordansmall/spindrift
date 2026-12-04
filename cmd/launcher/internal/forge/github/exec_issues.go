@@ -15,6 +15,14 @@ func (e *execClient) ListIssues(state forge.DispatchState) ([]forge.Issue, error
 	return e.listIssues(row, state)
 }
 
+func (e *execClient) ListDispatchablePage() ([]forge.Issue, error) {
+	row, err := routeRow(e.connectors)
+	if err != nil {
+		return nil, err
+	}
+	return e.listDispatchablePage(row)
+}
+
 // ListOpenIssues returns every open issue in ascending number order. Unlike
 // ListIssues it filters on no label, so issues with no dispatch label
 // yet are included.
@@ -57,6 +65,7 @@ func (e *execClient) Comments(num string) ([]forge.Comment, error) {
 }
 
 var _ forge.CommentLister = (*execClient)(nil)
+var _ forge.DispatchablePageLister = (*execClient)(nil)
 
 // StateLabels returns the DispatchLabels e resolves DispatchState values through.
 func (e *execClient) StateLabels() forge.DispatchLabels {
