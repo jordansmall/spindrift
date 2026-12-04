@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"sync"
 	"testing"
 
+	"spindrift.dev/launcher/internal/bindregistry"
 	"spindrift.dev/launcher/internal/branchrecovery"
 	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/drivertest"
@@ -832,29 +834,37 @@ func TestBoxSeamDriverInvocationGolden(t *testing.T) {
 		// readonly arms a read-only Box with the outbox relay, so box installs
 		// the guards.
 		readonly bool
+		// agentExit makes the fake Agent exit nonzero after its lockfile side
+		// effects: the Box must still revert the filter, so the run asserts the
+		// exit state instead of the golden.
+		agentExit int
 	}{
 		{"work-registry", map[string]string{
 			"DISPATCH_KIND": "work", "DISPATCH_KEYING": "issue", "DISPATCH_ANNOUNCE_VERB": "implementing",
 			"DISPATCH_KEY": "7", "ISSUE_NUMBER": "7", "BOX_OUTBOX_RELAY_CAPABLE": "1",
-		}, true, true},
+		}, true, true, 0},
+		{"work-registry-agent-fails", map[string]string{
+			"DISPATCH_KIND": "work", "DISPATCH_KEYING": "issue", "DISPATCH_ANNOUNCE_VERB": "implementing",
+			"DISPATCH_KEY": "7", "ISSUE_NUMBER": "7", "BOX_OUTBOX_RELAY_CAPABLE": "1",
+		}, true, true, 17},
 		{"work-readonly", map[string]string{
 			"DISPATCH_KIND": "work", "DISPATCH_KEYING": "issue", "DISPATCH_ANNOUNCE_VERB": "implementing",
 			"DISPATCH_KEY": "7", "ISSUE_NUMBER": "7",
 			"BOX_OUTBOX_RELAY_CAPABLE": "1",
-		}, false, true},
+		}, false, true, 0},
 		{"work-readonly-forgejo", readonlyWorkEnv(map[string]string{
 			"BOX_OUTBOX_RELAY_CAPABLE": "1", "CODE_FORGE": "forgejo", "BOX_FORGE_BACKEND": "FORGEJO",
 			"FORGEJO_TOKEN": "s3cr3t-forgejo-token", "FORGEJO_BASE_URL": "https://forge.example/",
-		}), false, true},
+		}), false, true, 0},
 		{"work-readonly-local", readonlyWorkEnv(map[string]string{
 			"CODE_FORGE": "local", "BOX_HOST_MEDIATED_REMOTE": "1", "BOX_FULLY_LOCAL": "1",
 			"GH_TOKEN": "", "REPO_SLUG": "",
-		}), false, true},
-		{"work-readonly-git", readonlyWorkEnv(map[string]string{"CODE_FORGE": "git"}), false, true},
+		}), false, true, 0},
+		{"work-readonly-git", readonlyWorkEnv(map[string]string{"CODE_FORGE": "git"}), false, true, 0},
 		{"research", map[string]string{
 			"DISPATCH_KIND": "research", "DISPATCH_KEYING": "issue", "DISPATCH_ANNOUNCE_VERB": "researching",
 			"DISPATCH_KEY": "7", "ISSUE_NUMBER": "7",
-		}, false, false},
+		}, false, false, 0},
 		// A self-contained run has no clone: the work dir is empty and the
 		// token and slug are absent, so the env guards must exempt it.
 		{"research-self-contained", map[string]string{
@@ -862,12 +872,12 @@ func TestBoxSeamDriverInvocationGolden(t *testing.T) {
 			"DISPATCH_KEY": "7", "ISSUE_NUMBER": "7", "SELF_CONTAINED": "1", "ISSUE_TRACKER": "local",
 			"BOX_TRACKER_AXIS_READ": "LOCAL", "BOX_TRACKER_AXIS_WRITE": "", "BOX_IN_BOX_UNREACHABLE_TRACKER": "1",
 			"GH_TOKEN": "", "REPO_SLUG": "",
-		}, false, false},
+		}, false, false, 0},
 		{"butler", map[string]string{
 			"DISPATCH_KIND": "butler", "DISPATCH_KEYING": "chore", "DISPATCH_ANNOUNCE_VERB": "sweeping",
 			"DISPATCH_KEY": "butler-bugs", "CHORE_NAME": "bugs", "ISSUE_TITLE": "", "CHORE_HEAD": "deadbeef",
 			"CHORE_DIFF_RANGE": "cafef00d..deadbeef", "CHORE_SLICE": "cmd/launcher/main.go", "CHORE_MAX_FINDINGS": "5",
-		}, false, false},
+		}, false, false, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.kind, func(t *testing.T) {
@@ -886,8 +896,13 @@ func TestBoxSeamDriverInvocationGolden(t *testing.T) {
 			}
 			seamQuietHome(t, home)
 			registryEnv := map[string]string{}
+			var agentSh string
+			var pathDirs []string
 			if c.registry {
 				registryEnv = seamRegistryRoute(t, workDir)
+				agentSh = seamLockfileAgentSh(workDir)
+				// git runs the lockfile filter as driver-exec off its PATH.
+				pathDirs = []string{filepath.Dir(seamtest.Build(t, "./driver-exec"))}
 			}
 
 			fakeNames := []string{"claude", "orchestrator"}
@@ -896,10 +911,10 @@ func TestBoxSeamDriverInvocationGolden(t *testing.T) {
 			mergeEnv(base, map[string]string{
 				"REPO_SLUG": "owner/repo",
 				"HOME":      home,
-				"PATH":      fakes + string(os.PathListSeparator) + os.Getenv("PATH"),
+				"PATH":      strings.Join(append(pathDirs, fakes, os.Getenv("PATH")), string(os.PathListSeparator)),
 			}, c.env, registryEnv, seamtest.WriteFakeConfig(t, "claude", seamtest.DriverConfig{
 				Record: filepath.Join(root, "driver.rec"),
-				Runs:   []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "golden"))}},
+				Runs:   []seamtest.DriverRun{{Sh: agentSh, Stdout: seamResult(seamOutcomeLine("done", "golden")), Exit: c.agentExit}},
 			}), seamtest.WriteFakeConfig(t, "orchestrator", seamtest.OrchestratorConfig{
 				Record:   filepath.Join(root, "orch.rec"),
 				Snapshot: snapshots,
@@ -921,7 +936,11 @@ func TestBoxSeamDriverInvocationGolden(t *testing.T) {
 				CleanEnv: true,
 				Dir:      root,
 			})
-			res.WantExit(t, 0)
+			res.WantExit(t, c.agentExit)
+			if c.agentExit != 0 {
+				assertRegistryBound(t, workDir, home, res.Stdout)
+				return
+			}
 
 			got := normaliseDriverInvocation(t, seamtest.ReadSnapshot(t, snapshots, 1), base, outbox, root)
 			goldenPath := filepath.Join("testdata", "driver-invocation", c.kind+".golden")
@@ -1005,7 +1024,7 @@ func seamRegistryRoute(t *testing.T, workDir string) map[string]string {
 
 	return map[string]string{
 		"REGISTRY_PROXY_MANIFEST": `{"endpoint":"unix://` + sock + `","routes":[{"prefix":"r0","upstreamHost":"` + seamRegistryUpstream +
-			`","enforcedPaths":[{"ecosystem":"npm","path":"/"}]}]}`,
+			`","upstreamScheme":"http","enforcedPaths":[{"ecosystem":"npm","path":"/"}]}]}`,
 	}
 }
 
@@ -1018,9 +1037,62 @@ func seamHeadBlob(t *testing.T, workDir, path string) string {
 	return string(out)
 }
 
+const (
+	seamForwarderLockURL = "http://127.0.0.1:" + seamForwarderPort + "/r0/"
+	seamUpstreamLockURL  = "http://" + seamRegistryUpstream + "/"
+	seamLockEdit         = "# uncommitted edit"
+)
+
+// seamLockfileAgentSh is the registry cell's Agent side effect: it proves the
+// working-tree yarn.lock names the Forwarder, commits an entry that names the
+// Forwarder, then leaves a further uncommitted edit.
+func seamLockfileAgentSh(workDir string) string {
+	return "cd '" + workDir + "' && grep -q '" + seamForwarderLockURL + "left-pad' yarn.lock" +
+		" && printf 'is-odd@^3.0.0:\\n  version \"3.0.1\"\\n  resolved \"" + seamForwarderLockURL + "is-odd/-/is-odd-3.0.1.tgz#def\"\\n\\n' >> yarn.lock" +
+		" && git add yarn.lock && git commit -q -m 'chore: add is-odd'" +
+		" && echo '" + seamLockEdit + "' >> yarn.lock"
+}
+
+// assertLockfileFilterReverted checks the lockfile filter's exit state: git
+// recorded only real URLs, nothing of the filter remains, and the working tree
+// names real URLs with the Agent's uncommitted edit intact.
+func assertLockfileFilterReverted(t *testing.T, workDir, stdout string) {
+	t.Helper()
+	if want := "lockfile yarn.lock armed with the registry proxy lockfile filter"; !strings.Contains(stdout, want) {
+		t.Errorf("stdout lacks the armed-lockfile summary %q:\n%s", want, stdout)
+	}
+	if strings.Contains(stdout, "still names the registry proxy Forwarder URL") {
+		t.Errorf("the settle lockfile scan flagged a Forwarder URL:\n%s", stdout)
+	}
+	committed := seamHeadBlob(t, workDir, "yarn.lock")
+	if strings.Contains(committed, "127.0.0.1:") || !strings.Contains(committed, seamUpstreamLockURL+"is-odd/-/is-odd-3.0.1.tgz") {
+		t.Errorf("committed yarn.lock must name only real URLs, including the new entry:\n%s", committed)
+	}
+	worktree := string(readSeamFile(t, filepath.Join(workDir, "yarn.lock")))
+	if strings.Contains(worktree, "127.0.0.1:") || !strings.Contains(worktree, seamUpstreamLockURL+"left-pad/") || !strings.HasSuffix(worktree, seamLockEdit+"\n") {
+		t.Errorf("working-tree yarn.lock must name real URLs and keep the uncommitted edit:\n%s", worktree)
+	}
+	// Exit status 1 is git's "nothing matched"; any other failure must not
+	// pass the assertion vacuously.
+	out, err := exec.Command("git", "-C", workDir, "config", "--get-regexp", `^filter\.`).Output()
+	var exit *exec.ExitError
+	if err != nil && !(errors.As(err, &exit) && exit.ExitCode() == 1) {
+		t.Fatalf("git config --get-regexp: %v", err)
+	}
+	if len(out) != 0 {
+		t.Errorf("filter config remains after box exit:\n%s", out)
+	}
+	if attrs, err := os.ReadFile(filepath.Join(workDir, ".git", "info", "attributes")); err == nil && strings.Contains(string(attrs), "filter=") {
+		t.Errorf(".git/info/attributes still names a filter:\n%s", attrs)
+	}
+	if _, err := os.Stat(filepath.Join(workDir, ".git", bindregistry.LockfileFilterMapName)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("lockfile filter map file remains in the git dir (stat err %v)", err)
+	}
+}
+
 // assertRegistryBound checks what the golden's env cannot: the cargo bindings
 // land in $HOME/.cargo/config.toml, never the tracked config, and box's exit
-// reverts the in-tree npm rewrite so the tree ends pristine.
+// reverts the in-tree npm rewrite and the lockfile filter.
 func assertRegistryBound(t *testing.T, workDir, home, stdout string) {
 	t.Helper()
 	if strings.Contains(stdout, "bind-registry") || strings.Contains(stdout, "driver-exec") {
@@ -1053,9 +1125,11 @@ func assertRegistryBound(t *testing.T, workDir, home, stdout string) {
 			t.Errorf("%s still carries the skip-worktree bit: %s", path, out)
 		}
 	}
-	if out, err := exec.Command("git", "-C", workDir, "status", "--short").Output(); err != nil || len(out) != 0 {
-		t.Errorf("git status --short after box exit = %q (%v); want a pristine tree", out, err)
+	// Only the Agent's own uncommitted lockfile edit may remain.
+	if out, err := exec.Command("git", "-C", workDir, "status", "--short").Output(); err != nil || string(out) != " M yarn.lock\n" {
+		t.Errorf("git status --short after box exit = %q (%v); want only the uncommitted yarn.lock edit", out, err)
 	}
+	assertLockfileFilterReverted(t, workDir, stdout)
 }
 
 // boxArgs is seamBoxArgs with the case's baked skills and agent prompt map.
