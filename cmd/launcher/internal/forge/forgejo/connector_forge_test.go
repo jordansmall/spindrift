@@ -248,7 +248,7 @@ func TestNoConnectorRow_RefusesTheCodeForgeAndTheTracker(t *testing.T) {
 	if !errors.Is(err, forgejo.ErrNoConnectorRow) || cf != nil {
 		t.Errorf("buildForge = (%v, %v), want (nil, ErrNoConnectorRow)", cf, err)
 	}
-	tr, err := buildTrackerOn(rt, srv, testLabels)
+	tr, err := buildTrackerOn(rt, srv, testLabels, nil)
 	if !errors.Is(err, forgejo.ErrNoConnectorRow) || tr != nil {
 		t.Errorf("buildTracker = (%v, %v), want (nil, ErrNoConnectorRow)", tr, err)
 	}
@@ -344,12 +344,12 @@ func TestConnectorForge_SelfHostedUnderASubpath(t *testing.T) {
 // buildTracker runs the production constructor for the issue tracker.
 func buildTracker(t *testing.T, rt *connectorruntime.Runtime, srv *httptest.Server) (forge.IssueTracker, error) {
 	t.Helper()
-	return buildTrackerOn(rt, srv, testLabels)
+	return buildTrackerOn(rt, srv, testLabels, nil)
 }
 
-func buildTrackerOn(rt *connectorruntime.Runtime, srv *httptest.Server, labels forge.DispatchLabels) (forge.IssueTracker, error) {
+func buildTrackerOn(rt *connectorruntime.Runtime, srv *httptest.Server, labels forge.DispatchLabels, route forge.Route) (forge.IssueTracker, error) {
 	l := mapLookup(map[string]string{forgejo.ForgejoBaseURLEnv: srv.URL, forgejo.ForgejoTokenEnv: connectorToken})
-	return forgejo.Strategy.NewIssueTracker(backendkit.Shared{RepoSlug: connectorRepo, Labels: labels, VerdictLabels: forge.ResearchVerdictLabels(), Connectors: rt}, l)
+	return forgejo.Strategy.NewIssueTracker(backendkit.Shared{RepoSlug: connectorRepo, Labels: labels, VerdictLabels: forge.ResearchVerdictLabels(), Route: route, Connectors: rt}, l)
 }
 
 // strippedSandbox loads every Connector with the capabilities of drop removed
@@ -396,7 +396,7 @@ func TestConnectorTracker_RefusesAConnectorMissingACapability(t *testing.T) {
 	t.Cleanup(forgejo.SetConnectorClient(srv.Client()))
 	t.Chdir(t.TempDir())
 
-	tr, err := buildTrackerOn(rt, srv, testLabels)
+	tr, err := buildTrackerOn(rt, srv, testLabels, nil)
 
 	if err == nil || !strings.Contains(err.Error(), "forgejo Connector lacks required capabilities: tracker.probe, tracker.labeled") || tr != nil {
 		t.Errorf("buildTracker = (%v, %v), want (nil, the missing capabilities named)", tr, err)

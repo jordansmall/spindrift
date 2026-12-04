@@ -36,6 +36,7 @@ var (
 	_ forgetest.HostPostedCommentHarness = trackerHarness{}
 	_ forgetest.CommentCapable           = trackerHarness{}
 	_ forgetest.IssueFilerHarness        = trackerHarness{}
+	_ forgetest.RouteCapable             = trackerHarness{}
 )
 
 func newTrackerHarness(t *testing.T) trackerHarness { return newTrackerHarnessWith(t, testLabels) }
@@ -46,7 +47,7 @@ func newTrackerHarnessWith(t *testing.T, labels forge.DispatchLabels) trackerHar
 	t.Helper()
 	h := newConnectorHarness(t, true)
 	rt := useForgejoRow(t, h.srv.URL, func(*backendrows.Row) {})
-	tr, err := buildTrackerOn(rt, h.srv, labels)
+	tr, err := buildTrackerOn(rt, h.srv, labels, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +56,20 @@ func newTrackerHarnessWith(t *testing.T, labels forge.DispatchLabels) trackerHar
 
 func (w trackerHarness) Tracker() forge.IssueTracker           { return w.tr }
 func (w trackerHarness) IssueFilerTracker() forge.IssueTracker { return w.tr }
-func (trackerHarness) IsolatesNativeFailure()                  {}
-func (trackerHarness) IsPriorityCapable()                      {}
+
+// RoutedTracker builds a second tracker over the same server, so the harness's
+// own tracker stays unrouted for the cases after Route.
+func (w trackerHarness) RoutedTracker(t *testing.T, route forge.Route) forge.IssueTracker {
+	t.Helper()
+	tr, err := buildTrackerOn(w.rt, w.srv, testLabels, route)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tr
+}
+
+func (trackerHarness) IsolatesNativeFailure() {}
+func (trackerHarness) IsPriorityCapable()     {}
 
 // SeedCommentTarget is a seeded issue, or one the forge has no record of.
 func (w trackerHarness) SeedCommentTarget(failing bool) string {
@@ -275,13 +288,7 @@ func TestConnectorTracker_IssueRouteNarrowsReadsAndFilesWithItsLabel(t *testing.
 		t.Fatalf("unrouted ListIssuesWithLabels = %v, %v; want 2 issues", got, err)
 	}
 
-	tr, err := forgejo.Strategy.NewIssueTracker(backendkit.Shared{
-		RepoSlug: connectorRepo, Labels: testLabels, VerdictLabels: forge.ResearchVerdictLabels(),
-		Route: forge.Route{{Kind: "label", Value: routeLabel}}, Connectors: w.rt,
-	}, mapLookup(map[string]string{forgejo.ForgejoBaseURLEnv: w.srv.URL, forgejo.ForgejoTokenEnv: connectorToken}))
-	if err != nil {
-		t.Fatal(err)
-	}
+	tr := w.RoutedTracker(t, forge.Route{{Kind: "label", Value: routeLabel}})
 	if n, err := countReady(tr); err != nil || n != 1 {
 		t.Errorf("routed CountReady = %d, %v; want 1", n, err)
 	}
