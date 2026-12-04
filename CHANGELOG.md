@@ -1,5 +1,110 @@
 # Changelog
 
+## [0.37.0](https://github.com/jordansmall/spindrift/compare/v0.36.2...v0.37.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **nix:** spindrift.connectors.<name>.shadow, shadowEvery and primary are retired; setting any of them is an evaluation error. mkHarness no longer takes shadowDrivers or primaryDrivers, so passing either is an unexpected-argument error.
+* **driver:** the shadow-replay verb and the shadow_divergence and shadow_summary host ops are gone.
+* **driver:** spindrift.connectors.opencode.primary and .shadow, and opencode in shadowDrivers or primaryDrivers, fail evaluation, and `spindrift shadow-replay --driver opencode` is refused; the opencode Connector is always the opencode Driver. A resumed opencode Pass no longer looks up its earlier session in OPENCODE_DB, so it falls back to the cold-context flow, as it already did on dogfood.
+* **driver:** spindrift.connectors.pi.primary and .shadow, and pi in shadowDrivers or primaryDrivers, fail evaluation, and `spindrift shadow-replay --driver pi` is refused; the pi Connector is always the pi Driver.
+
+### Features
+
+* **bind-registry:** arm and disarm the lockfile filter in a clone ([798fbea](https://github.com/jordansmall/spindrift/commit/798fbeaf08fecda791fd3bee9cfc5e1e954633d6)), closes [#7965](https://github.com/jordansmall/spindrift/issues/7965)
+* **bind-registry:** export inert placeholders for unset .npmrc vars ([05e6b55](https://github.com/jordansmall/spindrift/commit/05e6b554174e467582282dca8d2589cb9a623826)), closes [#7964](https://github.com/jordansmall/spindrift/issues/7964)
+* **bind-registry:** map lockfile URLs between upstream and Forwarder ([895ab22](https://github.com/jordansmall/spindrift/commit/895ab22d9dd9c441c340eff4f01be7e99f4de730)), closes [#7965](https://github.com/jordansmall/spindrift/issues/7965)
+* **bind-registry:** scan each lockfile's HEAD blob for a stale pin ([45032bb](https://github.com/jordansmall/spindrift/commit/45032bbb077c39d2cbbbc0d46606408b3a42f226)), closes [#7965](https://github.com/jordansmall/spindrift/issues/7965)
+* **box:** arm the lockfile filter at bind and disarm it before settle ([efba6af](https://github.com/jordansmall/spindrift/commit/efba6af8962006ca086847b164cb6e7be52578a7)), closes [#7965](https://github.com/jordansmall/spindrift/issues/7965)
+* **bwrap:** add the BWRAP_HOST_PREBUILD knob ([ee4bba4](https://github.com/jordansmall/spindrift/commit/ee4bba459b578c6f9d6e1d1a2dd08e0465d9965b)), closes [#5851](https://github.com/jordansmall/spindrift/issues/5851)
+* **bwrap:** list and remove leftover Connector sandbox cgroups ([4625bb1](https://github.com/jordansmall/spindrift/commit/4625bb1e616011b496406454dce8795eaa211e31)), closes [#7936](https://github.com/jordansmall/spindrift/issues/7936)
+* **bwrap:** pre-build BWRAP_HOST_PREBUILD on the host ([790f3c3](https://github.com/jordansmall/spindrift/commit/790f3c3de53bbbc47c34191f59b3551030e63121)), closes [#5851](https://github.com/jordansmall/spindrift/issues/5851)
+* **connectorforge:** mark transient CI-status reads with a sentinel ([ef70f35](https://github.com/jordansmall/spindrift/commit/ef70f3540cb0810eb5759bf7dbc5960ffb1724e8)), closes [#7988](https://github.com/jordansmall/spindrift/issues/7988)
+* **driver-exec:** add a lockfile-filter verb for git's clean and smudge ([a72918a](https://github.com/jordansmall/spindrift/commit/a72918aa14bf0ac031305e8e83098755f24274e0)), closes [#7965](https://github.com/jordansmall/spindrift/issues/7965)
+* **driver:** delete the native opencode Strategy ([f07af39](https://github.com/jordansmall/spindrift/commit/f07af393cbebc74deafaf98d204f12fdd0bc83c9)), closes [#6877](https://github.com/jordansmall/spindrift/issues/6877)
+* **driver:** delete the native pi Strategy and its stream filter ([edbc22e](https://github.com/jordansmall/spindrift/commit/edbc22eb0edceb408344e7f7d9f01049a254de39)), closes [#6878](https://github.com/jordansmall/spindrift/issues/6878)
+* **driver:** delete the shadow comparator and its replay verb ([07fc611](https://github.com/jordansmall/spindrift/commit/07fc611e9174c34d804fadfae379ccfe5f383f8c)), closes [#6879](https://github.com/jordansmall/spindrift/issues/6879)
+* **ecosystem:** declare yarn v1 lockfile and .npmrc env references ([e31abc5](https://github.com/jordansmall/spindrift/commit/e31abc5c14693ef39e56761c348b21d68cba061c)), closes [#7964](https://github.com/jordansmall/spindrift/issues/7964)
+* **forge:** let DepsOf parse a body the listing already returned ([7460fe7](https://github.com/jordansmall/spindrift/commit/7460fe7a4b39392014e68f7ceaea82d17f5bc467)), closes [#8013](https://github.com/jordansmall/spindrift/issues/8013)
+* **nix:** retire the shadow and primary row switches ([f4686e8](https://github.com/jordansmall/spindrift/commit/f4686e830d517811aa690da44200c96271e9336c)), closes [#6879](https://github.com/jordansmall/spindrift/issues/6879)
+* **registrymanifest:** carry each route's upstream scheme ([8a97776](https://github.com/jordansmall/spindrift/commit/8a977766a0b2949e513638e26c09a47503be822a)), closes [#7965](https://github.com/jordansmall/spindrift/issues/7965)
+
+
+### Bug Fixes
+
+* **bwrap:** anchor a sandbox cgroup on the caps it writes ([41ea355](https://github.com/jordansmall/spindrift/commit/41ea355050f49129fdec1d4714a077b69720f124)), closes [#7935](https://github.com/jordansmall/spindrift/issues/7935)
+* **bwrap:** pass controllers in busy-cgroup test ([4fc8f50](https://github.com/jordansmall/spindrift/commit/4fc8f5010aca59a5ad308f88bbc32dd3b7ae269e)), closes [#8025](https://github.com/jordansmall/spindrift/issues/8025)
+* **bwrap:** probe the Connector sandbox's controllers in doctor ([db2fd96](https://github.com/jordansmall/spindrift/commit/db2fd96d8e8207d3e654857dc179ae5610749c75)), closes [#7935](https://github.com/jordansmall/spindrift/issues/7935)
+* **bwrap:** wait for a Connector sandbox's cgroup to empty ([998c397](https://github.com/jordansmall/spindrift/commit/998c39739fc83aeb12b4ecb5ebfa2c39894a1a95)), closes [#7936](https://github.com/jordansmall/spindrift/issues/7936)
+* **connectorforge:** keep the rollup when only forge.ciRun fails ([8765002](https://github.com/jordansmall/spindrift/commit/8765002342aeb8c89ce29bc7084998079d39185b)), closes [#7989](https://github.com/jordansmall/spindrift/issues/7989)
+* **connectors/github:** keep the body in the issue listing ([905a8d6](https://github.com/jordansmall/spindrift/commit/905a8d6130aeec9b6b74b077e9cd6d5eeb7fd2d6)), closes [#8013](https://github.com/jordansmall/spindrift/issues/8013)
+* **connectortracker:** refuse MERGED in SearchIssues ([75d706c](https://github.com/jordansmall/spindrift/commit/75d706c868aae15300affd1225dbc3dc57580423)), closes [#7948](https://github.com/jordansmall/spindrift/issues/7948)
+* **dispatch:** build a capped drain's input lazily ([c8aeb0c](https://github.com/jordansmall/spindrift/commit/c8aeb0ce2c97be3f4979c39fd0f150ba78809247)), closes [#8012](https://github.com/jordansmall/spindrift/issues/8012)
+* **forge:** error on a CompleteVerdict for a missing issue ([3844fb8](https://github.com/jordansmall/spindrift/commit/3844fb83f5e23c5aaf8e0b906455019ca27e25cc)), closes [#7946](https://github.com/jordansmall/spindrift/issues/7946)
+* **forge:** error on a TransitionState for a missing issue ([1d930df](https://github.com/jordansmall/spindrift/commit/1d930df0b65cbe0ab8a4d11bd89a52fb0f15da73)), closes [#7946](https://github.com/jordansmall/spindrift/issues/7946)
+* **forge:** list no issue for an unmapped dispatch state ([9242099](https://github.com/jordansmall/spindrift/commit/9242099c1ac201944ee44f2d3bc6bc1d61e0f3bb)), closes [#1742](https://github.com/jordansmall/spindrift/issues/1742) [#7947](https://github.com/jordansmall/spindrift/issues/7947)
+* **sandbox:** sweep a dead launcher's leftover sandbox cgroups ([92cf5e7](https://github.com/jordansmall/spindrift/commit/92cf5e78737843e087afe164427fac5547d423fa)), closes [#7936](https://github.com/jordansmall/spindrift/issues/7936)
+* **settle:** keep a failed CI-run-link lookup from failing the CI watch ([1a928f6](https://github.com/jordansmall/spindrift/commit/1a928f6843248f2e7dda067a42e5db5361f9711b)), closes [#7989](https://github.com/jordansmall/spindrift/issues/7989)
+* **settle:** ride out a transient forge error in the CI watch ([5ffbeb9](https://github.com/jordansmall/spindrift/commit/5ffbeb947840fac87922f22ba82aea695a726b19)), closes [#7988](https://github.com/jordansmall/spindrift/issues/7988)
+* **waves:** resolve blockers from the listed body without a re-read ([c4594b0](https://github.com/jordansmall/spindrift/commit/c4594b08dbc13bf9a16465089e66c72410a358d1)), closes [#8013](https://github.com/jordansmall/spindrift/issues/8013)
+* **waves:** resolve blockers per candidate in a capped drain ([00ae4de](https://github.com/jordansmall/spindrift/commit/00ae4de3bfa852e2e8760fe8f54d21174b7525ae)), closes [#8012](https://github.com/jordansmall/spindrift/issues/8012)
+
+
+### Documentation
+
+* add 0.37.0 release notes ([d9bbf88](https://github.com/jordansmall/spindrift/commit/d9bbf8862f94ac596c75c621448aa2cb2bfaf476))
+* **adr:** amend ADR 0042 for Connector sandbox cgroup anchoring ([4554114](https://github.com/jordansmall/spindrift/commit/45541146f1f9d733849d5b8ad1994282fe655b65)), closes [#7935](https://github.com/jordansmall/spindrift/issues/7935)
+* **adr:** name lockfile identity as a planned ADR 0048 row axis ([42ef7e2](https://github.com/jordansmall/spindrift/commit/42ef7e2fae8d0d83b30a3f590885f3f95346555f)), closes [#7963](https://github.com/jordansmall/spindrift/issues/7963)
+* **adr:** record npm-family lockfile identity in ADR 0044 ([b3e376a](https://github.com/jordansmall/spindrift/commit/b3e376adabbe96a7995d3378863670f22200e46c)), closes [#7963](https://github.com/jordansmall/spindrift/issues/7963)
+* **adr:** record the bwrap host pre-build in ADR 0042 ([0bbfceb](https://github.com/jordansmall/spindrift/commit/0bbfceb295de23a5141d7b37103ac4470045e138)), closes [#5851](https://github.com/jordansmall/spindrift/issues/5851)
+* author a new Driver by copying a Driver Connector ([658128c](https://github.com/jordansmall/spindrift/commit/658128cef55891883069b9efc50d0716c0b051e7)), closes [#6879](https://github.com/jordansmall/spindrift/issues/6879)
+* **forge:** drop stale double-box guard references ([94b437b](https://github.com/jordansmall/spindrift/commit/94b437ba9d429027fd342f4a8891aaa22ee19cc1)), closes [#7947](https://github.com/jordansmall/spindrift/issues/7947)
+* record the opencode cut-over ([4568997](https://github.com/jordansmall/spindrift/commit/45689975121fc040739ba26e44f57a40a3eadfec)), closes [#6877](https://github.com/jordansmall/spindrift/issues/6877)
+* record the pi cut-over ([5d2fc4d](https://github.com/jordansmall/spindrift/commit/5d2fc4dad4aa5b02445f60ceaada4262d37b2055)), closes [#6878](https://github.com/jordansmall/spindrift/issues/6878)
+* **reference:** document the CI watch's transient retry ([55807b1](https://github.com/jordansmall/spindrift/commit/55807b1d53f79d996356c02845a0a8c13f0f2414)), closes [#7988](https://github.com/jordansmall/spindrift/issues/7988)
+* **reference:** say redirect targets must be reachable from the Box ([6f70aed](https://github.com/jordansmall/spindrift/commit/6f70aed5a70266db06dae514637a6091766d6b55)), closes [#7963](https://github.com/jordansmall/spindrift/issues/7963)
+* **registry:** document the .npmrc placeholders for yarn classic ([0c312ee](https://github.com/jordansmall/spindrift/commit/0c312ee297b541d0cdfa44dd7b58341b64c5ce94)), closes [#7964](https://github.com/jordansmall/spindrift/issues/7964)
+* **registry:** document the yarn classic lockfile filter ([84e5d21](https://github.com/jordansmall/spindrift/commit/84e5d21acd9f2699d1f5c0b0e6eb7ce90527dfbb)), closes [#7965](https://github.com/jordansmall/spindrift/issues/7965)
+
+
+### Code Refactoring
+
+* **bind-registry:** add a ready gate for a Forwarder on any port ([f994823](https://github.com/jordansmall/spindrift/commit/f994823f96a7c6086a9d5c8d5b07bd337cb2ce16)), closes [#7966](https://github.com/jordansmall/spindrift/issues/7966)
+* **driver:** drop the native Strategy slots from the Driver Set ([811b99e](https://github.com/jordansmall/spindrift/commit/811b99e3440b7cb19ad0ed31afc2f9d2f9ff1f10)), closes [#6879](https://github.com/jordansmall/spindrift/issues/6879)
+* **driverkit:** move the session and JSON helpers to the SDK ([0f2716e](https://github.com/jordansmall/spindrift/commit/0f2716e1e9088b3200c9d926f8a574268a69a6c9)), closes [#6879](https://github.com/jordansmall/spindrift/issues/6879)
+
+
+### Tests
+
+* **box:** assert the Agent sees the .npmrc placeholder in the seam ([62de58e](https://github.com/jordansmall/spindrift/commit/62de58e396ac109745e6b1d00e3aa95d5d8280f9)), closes [#7964](https://github.com/jordansmall/spindrift/issues/7964)
+* **box:** commit a Forwarder-URL lockfile entry in the registry seam ([8677a7e](https://github.com/jordansmall/spindrift/commit/8677a7ef8505876fbf775b59d2ecf1da9941ec0f)), closes [#7965](https://github.com/jordansmall/spindrift/issues/7965)
+* **driver:** supply every connector-hosted Driver's wasm to tests ([5032229](https://github.com/jordansmall/spindrift/commit/50322297a913bbe7775e99a1fa218bf7ec78f466)), closes [#6878](https://github.com/jordansmall/spindrift/issues/6878)
+* **ecosystem:** pin yarn classic placeholder exports in the corpus ([931ef33](https://github.com/jordansmall/spindrift/commit/931ef332ae16d9341e5f0f9c0e5b9cd4d85741e9)), closes [#7964](https://github.com/jordansmall/spindrift/issues/7964)
+* **ecosystem:** replay the lockfile filter over the corpus ([2c447e4](https://github.com/jordansmall/spindrift/commit/2c447e487dd817bf71ca58bd7882296304fd58f4)), closes [#7965](https://github.com/jordansmall/spindrift/issues/7965)
+* **forge:** drop the fake's PRForge tests the contract now covers ([aa5f258](https://github.com/jordansmall/spindrift/commit/aa5f258c3bc4e9c37ab8d7fb16597c94a2ab04c9)), closes [#7898](https://github.com/jordansmall/spindrift/issues/7898)
+* **forgejo:** run the Route contract case against the Connector ([f9bb1da](https://github.com/jordansmall/spindrift/commit/f9bb1da25be4444918a939addfdd49eca1a4ed9e)), closes [#7950](https://github.com/jordansmall/spindrift/issues/7950)
+* **forgejo:** run the unmapped-state contract cases on the lane ([21f4cac](https://github.com/jordansmall/spindrift/commit/21f4cac05981c294e6d6be63eeff12246264651e)), closes [#7951](https://github.com/jordansmall/spindrift/issues/7951)
+* **forge:** run SearchIssues/RejectsOtherStates on Connector harnesses ([350fff5](https://github.com/jordansmall/spindrift/commit/350fff54b63eb0572f57336a27aae005eec0660e)), closes [#7948](https://github.com/jordansmall/spindrift/issues/7948)
+* **forgetest:** cover a claim into an unmapped InProgress ([5dbb74b](https://github.com/jordansmall/spindrift/commit/5dbb74b925621525a65ba449994e71db6b346838)), closes [#7951](https://github.com/jordansmall/spindrift/issues/7951)
+* **forgetest:** cover ListPRFiles in the PRForge read contract ([7dcd3b3](https://github.com/jordansmall/spindrift/commit/7dcd3b3cf560d0c53a2e076f8c50a19bed790af2)), closes [#7898](https://github.com/jordansmall/spindrift/issues/7898)
+* **forgetest:** fail a KnownGaps key that names no contract case ([7ae4204](https://github.com/jordansmall/spindrift/commit/7ae4204d29b422de0084dbac3ef2cdee4c3f0bb3)), closes [#7949](https://github.com/jordansmall/spindrift/issues/7949)
+* **forgetest:** require Merge to drop the PR from OpenPRForBranch ([b1cef95](https://github.com/jordansmall/spindrift/commit/b1cef95958c97b5d77aa4b047598acb8f3d50368)), closes [#7898](https://github.com/jordansmall/spindrift/issues/7898)
+* **forgetest:** require PRState to fail for an unknown PR ([9753f03](https://github.com/jordansmall/spindrift/commit/9753f032d61e71d3fdebca1de7bc792503eb1b4b)), closes [#7898](https://github.com/jordansmall/spindrift/issues/7898)
+* **forgetest:** split the missing-issue probe out of Route/MatchesRoute ([d398c01](https://github.com/jordansmall/spindrift/commit/d398c01ae05d9617d35ad20e4e83124766f073d1)), closes [#7950](https://github.com/jordansmall/spindrift/issues/7950)
+* **github:** run the Route contract case against the Connector ([87015f4](https://github.com/jordansmall/spindrift/commit/87015f4ba583ed1bbc89cb7df50e3c81304080c2)), closes [#7950](https://github.com/jordansmall/spindrift/issues/7950)
+* **github:** run the unmapped-state contract cases on the lane ([e240da9](https://github.com/jordansmall/spindrift/commit/e240da9edec76943bd84e1011768ed1e1f0802e7)), closes [#7951](https://github.com/jordansmall/spindrift/issues/7951)
+* **jira:** honour route clauses and key in the scripted backend's JQL ([fddfcb1](https://github.com/jordansmall/spindrift/commit/fddfcb102e8391728213ea3f37d3870047ae60aa)), closes [#7950](https://github.com/jordansmall/spindrift/issues/7950)
+* **jira:** run the Route contract case against the Connector ([8d5d5d2](https://github.com/jordansmall/spindrift/commit/8d5d5d2a1de97ada4c6f5ba9095a301ea2b78249)), closes [#7950](https://github.com/jordansmall/spindrift/issues/7950)
+* **npmfamily:** run a real yarn 1.x past an unset .npmrc variable ([ac62c6e](https://github.com/jordansmall/spindrift/commit/ac62c6e99fd45f0c1194109de2634984ebeb13bf)), closes [#7964](https://github.com/jordansmall/spindrift/issues/7964)
+* **registry:** add and upgrade with real yarn 1.x through the Forwarder ([2d7021a](https://github.com/jordansmall/spindrift/commit/2d7021ac8ce0b6dc6e6ec93a47c2c08fca22112d)), closes [#7966](https://github.com/jordansmall/spindrift/issues/7966)
+* **registry:** install with real yarn 1.x through the Forwarder ([f9de6f2](https://github.com/jordansmall/spindrift/commit/f9de6f2177f2cf423ba9c13d3005f70cf9b6a495)), closes [#7966](https://github.com/jordansmall/spindrift/issues/7966)
+
+
+### Continuous Integration
+
+* **changes:** read a multi-line connectorHosted list ([2018dd7](https://github.com/jordansmall/spindrift/commit/2018dd7f4c7aa312beac7f1701f925780e4b9e3b)), closes [#6878](https://github.com/jordansmall/spindrift/issues/6878)
+
 ## [0.36.2](https://github.com/jordansmall/spindrift/compare/v0.36.1...v0.36.2) (2026-12-03)
 
 

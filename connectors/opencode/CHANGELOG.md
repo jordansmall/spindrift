@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.3.0](https://github.com/jordansmall/spindrift/compare/opencode-v0.2.0...opencode-v0.3.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **nix:** spindrift.connectors.<name>.shadow, shadowEvery and primary are retired; setting any of them is an evaluation error. mkHarness no longer takes shadowDrivers or primaryDrivers, so passing either is an unexpected-argument error.
+* **driver:** spindrift.connectors.opencode.primary and .shadow, and opencode in shadowDrivers or primaryDrivers, fail evaluation, and `spindrift shadow-replay --driver opencode` is refused; the opencode Connector is always the opencode Driver. A resumed opencode Pass no longer looks up its earlier session in OPENCODE_DB, so it falls back to the cold-context flow, as it already did on dogfood.
+
+### Features
+
+* **driver:** delete the native opencode Strategy ([f07af39](https://github.com/jordansmall/spindrift/commit/f07af393cbebc74deafaf98d204f12fdd0bc83c9)), closes [#6877](https://github.com/jordansmall/spindrift/issues/6877)
+* **nix:** retire the shadow and primary row switches ([f4686e8](https://github.com/jordansmall/spindrift/commit/f4686e830d517811aa690da44200c96271e9336c)), closes [#6879](https://github.com/jordansmall/spindrift/issues/6879)
+
+
+### Documentation
+
+* record the opencode cut-over ([4568997](https://github.com/jordansmall/spindrift/commit/45689975121fc040739ba26e44f57a40a3eadfec)), closes [#6877](https://github.com/jordansmall/spindrift/issues/6877)
+
+
+### Code Refactoring
+
+* **driverkit:** move the session and JSON helpers to the SDK ([0f2716e](https://github.com/jordansmall/spindrift/commit/0f2716e1e9088b3200c9d926f8a574268a69a6c9)), closes [#6879](https://github.com/jordansmall/spindrift/issues/6879)
+
 ## [0.2.0](https://github.com/jordansmall/spindrift/compare/opencode-v0.1.2...opencode-v0.2.0) (2026-12-01)
 
 

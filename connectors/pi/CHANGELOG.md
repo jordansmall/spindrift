@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.0](https://github.com/jordansmall/spindrift/compare/pi-v0.2.0...pi-v0.3.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **nix:** spindrift.connectors.<name>.shadow, shadowEvery and primary are retired; setting any of them is an evaluation error. mkHarness no longer takes shadowDrivers or primaryDrivers, so passing either is an unexpected-argument error.
+* **driver:** spindrift.connectors.pi.primary and .shadow, and pi in shadowDrivers or primaryDrivers, fail evaluation, and `spindrift shadow-replay --driver pi` is refused; the pi Connector is always the pi Driver.
+
+### Features
+
+* **driver:** delete the native pi Strategy and its stream filter ([edbc22e](https://github.com/jordansmall/spindrift/commit/edbc22eb0edceb408344e7f7d9f01049a254de39)), closes [#6878](https://github.com/jordansmall/spindrift/issues/6878)
+* **nix:** retire the shadow and primary row switches ([f4686e8](https://github.com/jordansmall/spindrift/commit/f4686e830d517811aa690da44200c96271e9336c)), closes [#6879](https://github.com/jordansmall/spindrift/issues/6879)
+
+
+### Code Refactoring
+
+* **driverkit:** move the session and JSON helpers to the SDK ([0f2716e](https://github.com/jordansmall/spindrift/commit/0f2716e1e9088b3200c9d926f8a574268a69a6c9)), closes [#6879](https://github.com/jordansmall/spindrift/issues/6879)
+
 ## [0.2.0](https://github.com/jordansmall/spindrift/compare/pi-v0.1.1...pi-v0.2.0) (2026-12-01)
 
 

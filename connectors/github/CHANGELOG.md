@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/jordansmall/spindrift/compare/github-v0.6.1...github-v0.6.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **connectors/github:** keep the body in the issue listing ([905a8d6](https://github.com/jordansmall/spindrift/commit/905a8d6130aeec9b6b74b077e9cd6d5eeb7fd2d6)), closes [#8013](https://github.com/jordansmall/spindrift/issues/8013)
+
 ## [0.6.1](https://github.com/jordansmall/spindrift/compare/github-v0.6.0...github-v0.6.1) (2026-12-03)
 
 
