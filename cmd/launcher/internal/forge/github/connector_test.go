@@ -932,6 +932,20 @@ func TestConnector_Contracts(t *testing.T) {
 		testTrackerWrites(t, w)
 		cov.record(t, w.h)
 	})
+	// testLabels maps every state, so the cases needing one left unmapped run over other families.
+	t.Run("TrackerLabelFamilyContracts", func(t *testing.T) {
+		run := func(contract func(*testing.T, forgetest.Harness), lc connectortracker.Lifecycle) func(*testing.T) {
+			return func(t *testing.T) {
+				w := trackerWriteHarness{newHarnessWith(t, connectorRepo, lc, nil)}
+				contract(t, w)
+				cov.record(t, w.h)
+			}
+		}
+		t.Run("ResearchFamily", run(forgetest.RunTrackerVerdictContract, connectortracker.Lifecycle{
+			Labels: forge.ResearchDispatchLabels(), VerdictLabels: forge.ResearchVerdictLabels()}))
+		t.Run("NoInProgressLabel", run(forgetest.RunTrackerUnmappedClaimContract, connectortracker.Lifecycle{
+			Labels: forge.DispatchLabels{Dispatchable: testLabels.Dispatchable}}))
+	})
 	t.Run("HostPostedComment", func(t *testing.T) {
 		w := newTrackerWriteHarness(t)
 		forgetest.RunHostPostedCommentContract(t, w)
@@ -1198,6 +1212,7 @@ var connectorGaps = map[string]string{
 	"DepsOf/MissingIssue":                            "the scripted backend flags a read of an unknown issue as outside the Connector's declared work",
 	"AddLabels/UnknownIssue":                         "the scripted backend flags a label write to an unknown issue as outside the Connector's declared work",
 	"TransitionMissingIssue":                         "the Connector surfaces the backend's 404 on a label write to an unknown issue as an error instead of a no-op (tracker.editLabels)",
+	"ListUnmappedState":                              "connectortracker's reads.ListIssues lists no issue for a state with neither a label nor a status, while the contract expects every open issue; #7959 decides the direction",
 	"BlocksOf/ReverseOfNativeDeps":                   "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none; testBlocksAndSearch seeds reverse links",
 	"PriorClaimState/ReclaimedComplete":              noRemovedLabels,
 	"PriorClaimState/ReclaimedFailed":                noRemovedLabels,
