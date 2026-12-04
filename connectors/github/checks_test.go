@@ -11,7 +11,7 @@ import (
 )
 
 func TestTrackerProbeReturnsStatusWithoutFailingOnNon2xx(t *testing.T) {
-	for _, status := range []int{200, 401, 404} {
+	for _, status := range []int{200, 301, 401, 404} {
 		got := stub(t, map[string]connector.Response{
 			"https://api.github.com/repos/o/r/issues?state=open&per_page=1": {Status: status, Body: []byte("{}")},
 		})

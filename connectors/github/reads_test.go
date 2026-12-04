@@ -752,3 +752,45 @@ func TestMatchesRouteRefusesWithoutARequest(t *testing.T) {
 		t.Error("bad number: no error")
 	}
 }
+
+// GitHub answers a renamed repo's old slug with a 301 to /repositories/<id>, so
+// the new slug is unknowable here; the error names the rename and the remedy.
+func TestRenamedRepoNamesTheRemedy(t *testing.T) {
+	stub(t, map[string]connector.Response{
+		"https://api.github.com/repos/o/r/issues/5": {Status: 301, Body: []byte("{}")},
+	})
+	_, err := issue(tgt, "5")
+	var ce *connector.Error
+	if !errors.As(err, &ce) || ce.Class != connector.Permanent {
+		t.Fatalf("err = %v; want a Permanent *connector.Error", err)
+	}
+	for _, want := range []string{"GET https://api.github.com/repos/o/r/issues/5", "301", "renamed or transferred", "REPO_SLUG / --repo-slug / forge.repoSlug"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q; want it to contain %q", err, want)
+		}
+	}
+}
+
+// Only a rename's 301 or 307 on a /repos/ route names the remedy: a 304 or a
+// logs 302 is no rename, and a path outside /repos/ carries no slug.
+func TestRedirectNamesTheRemedyOnlyForARename(t *testing.T) {
+	for _, c := range []struct {
+		method, path string
+		status       int
+		want         bool
+	}{
+		{"POST", "/repos/o/r/pulls", 307, true},
+		{"GET", "/repos/o/r/issues", 304, false},
+		{"GET", "/repos/o/r/actions/jobs/1/logs", 302, false},
+		{"GET", "/search/issues", 301, false},
+	} {
+		stub(t, map[string]connector.Response{tgt.API + c.path: {Status: c.status}})
+		_, err := send(c.method, tgt.API, c.path, nil, nil)
+		if err == nil {
+			t.Fatalf("%s %s %d: no error", c.method, c.path, c.status)
+		}
+		if got := strings.Contains(err.Error(), "REPO_SLUG"); got != c.want {
+			t.Errorf("%s %s %d: err = %q; names REPO_SLUG = %v, want %v", c.method, c.path, c.status, err, got, c.want)
+		}
+	}
+}
