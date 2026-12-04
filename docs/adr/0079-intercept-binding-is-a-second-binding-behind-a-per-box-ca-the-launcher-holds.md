@@ -1,0 +1,170 @@
+# Intercept Binding is a second Binding, behind a per-Box CA the launcher holds
+
+Status: proposed
+
+Nothing here is built. The decision stays proposed until the spike under
+"Open questions" reports.
+
+## Context
+
+[ADR 0044](0044-private-registry-credentials-live-in-a-launcher-side-proxy.md)
+rejected "TLS interception with a per-run ephemeral CA" for v1. It called
+interception "the only design needing *zero* per-toolchain knowledge" and
+rejected it "on reviewability, not correctness", because "the alternative's
+cost turned out to be smaller than feared". It also wrote down how to reopen
+the question: the binding mechanism is "a swappable last mile", and
+interception "can be added later as an additional binding mode, on evidence".
+
+The evidence has arrived. The alternative, pointing each toolchain's config at
+the Forwarder's local URL, breaks wherever a real registry URL is written
+somewhere the toolchain reads verbatim:
+
+- Yarn classic fetches the absolute `resolved` URLs in `yarn.lock`. Serving it
+  took a git clean/smudge filter over the lockfile and inert placeholders for
+  unset `.npmrc` variables (issues #7961, #7963 to #7965).
+- npm's `package-lock.json` has the same problem and is a named follow-on.
+- cargo, npm and NuGet each need the proxy to rewrite URLs inside response
+  bodies so that embedded links stay on the credentialed path (ADR 0045).
+- Every new ecosystem needs a Strategy with Binding code before it works at
+  all. pip, Maven and others have none.
+
+All of that work exists because the toolchain must be told a URL other than
+the real one. Under interception it keeps the real one.
+
+## Decision
+
+1. **Intercept Binding is a second variant of Binding. Config Binding stays
+   the default.** Everything above the Binding is shared: Registry routes,
+   Credential references resolved on the host, the read-only `GET`/`HEAD`
+   contract, and the enforced path-set of
+   [ADR 0047](0047-registry-routes-host-rooted-enforced-by-construction.md).
+   Deleting Config Binding is a separate, later decision, made on evidence
+   from real runs.
+
+2. **Only Registry route hosts are intercepted.** Inside the Box each route's
+   hostname resolves to the Forwarder. No other traffic is steered: it leaves
+   the Box as it does today, and the interceptor never sees it. This is not an
+   egress proxy and carries no allowlist.
+
+3. **TLS terminates in the launcher.** Under Intercept Binding the Forwarder
+   carries the still-encrypted connection to the Registry proxy and reads none
+   of it. The proxy terminates TLS, selects the route by server name, applies
+   the path-set and the credential, and re-originates upstream over verified
+   TLS.
+
+4. **Each Box gets its own Box CA, and its private key never leaves launcher
+   memory.**
+   - The launcher generates it when it starts that Box's Registry proxy and
+     drops it when the Box exits. Each fix pass gets a fresh one.
+   - It is name-constrained to the route hosts, so it cannot vouch for any
+     other site, even inside its own Box.
+   - Its expiry is the Box's maximum run time plus a small margin. Expiry is
+     the backstop. Dropping the key is the control, so nothing is revoked or
+     rotated.
+   - Leaf certificates are minted per route host on demand and held in
+     memory.
+   - Only the public certificate enters the Box.
+
+5. **The choice is one setting for the whole routes file.** A Dispatch runs
+   every route under Intercept Binding or every route under Config Binding. No
+   Box runs both.
+
+6. **CA trust is one Runtime trust table, keyed by runtime and not by
+   ecosystem.** It is applied to every intercepted Box, whichever Strategies
+   are in play. A runtime that needs a generated artifact, such as a JVM
+   truststore, is one row with a generator. Launch refuses Intercept Binding
+   when a route's ecosystem has no known way to trust the Box CA, instead of
+   failing mid-run on certificate errors.
+
+   This is a deliberate exception to
+   [ADR 0048](0048-ecosystem-knowledge-is-one-row-and-a-route-credential-is-per-host.md),
+   which puts every per-ecosystem fact on the Strategy. Trust belongs to the
+   TLS stack: one Node row serves npm, yarn and pnpm, and a new ecosystem on a
+   known runtime costs nothing.
+
+7. **A Declared-path route needs no Strategy.** Under Intercept Binding a
+   route may be served for an ecosystem with no Strategy, provided the
+   operator declares the path prefixes its credential may reach, using the
+   existing `allow` list. Where a Strategy exists the path-set is derived as
+   today. Enforcement is unchanged, and only the source of the set differs.
+
+8. **Sequence: spike, then the lockfile cases, with new Config Binding glue
+   paused.**
+   - The first ticket is the spike under "Open questions".
+   - The first real target is the npm family with lockfiles holding absolute
+     URLs, yarn classic and npm `package-lock.json`, served with no lockfile
+     filter and no response rewrites.
+   - The npm `package-lock.json` lockfile filter is not built. Config Binding
+     gets bug fixes only.
+
+## Considered options
+
+- **A general egress interceptor.** All Box HTTPS would pass through one
+  host-side proxy that intercepts route hosts and splices the rest through
+  untouched. It gives a single place to add an allowlist or other credentials
+  later. Not chosen: the goal is less per-ecosystem glue, not egress control,
+  and it would make every Box connection depend on the interceptor. Item 2 can
+  grow into it without redoing the certificate work.
+- **Replace Config Binding outright.** The largest reduction in glue. Not
+  chosen: it leaves no path for sites that ban TLS interception, which was ADR
+  0044's reason for rejecting it.
+- **Terminate TLS in the Box.** The Forwarder would hold the CA key and send
+  plaintext to an almost unchanged proxy. The key would be worth little: it is
+  trusted only inside that Box, constrained to route hosts and short-lived.
+  Not chosen: reviewability was the original objection, and "the signing key
+  never enters the Box" is the simpler claim to defend.
+- **Per-route choice of Binding.** Would let one registry move alone. Not
+  chosen: a Box running both variants needs every Strategy to skip its Config
+  Binding for intercepted hosts only, which is new per-ecosystem branching. It
+  can be added if a Consumer needs it.
+- **Trust as a field on each Strategy.** Keeps ADR 0048's rule whole. Not
+  chosen: it repeats the Node fact three times and gives every new ecosystem a
+  trust step again.
+- **One CA per Dispatch, or a CA rotated on a timer.** A per-Dispatch CA helps
+  only if something persisting between Boxes embeds the trust, and nothing
+  does. Rotation breaks long-lived processes that read trust once at startup,
+  such as a Gradle daemon.
+- **Host-wide access under Intercept Binding.** No path-set, so no ecosystem
+  knowledge at all. Not chosen: it reverses ADR 0047 and would let a
+  prompt-injected Agent read every repository the credential can see.
+
+## Consequences
+
+- **What Intercept Binding removes, per ecosystem:** config rewrites and env
+  overrides that re-point URLs, response-body rewrites, and the lockfile
+  filter.
+- **What stays:**
+  - Path-set derivation and Route discovery still read each ecosystem's
+    committed config. They are policy, not Binding.
+  - Inert placeholders stay for toolchains that refuse to start without a
+    credential, such as yarn classic on an unset `.npmrc` variable.
+  - The upstream auth scheme is still one per host.
+- **A request to a route host outside the path-set is refused.** Under Config
+  Binding such a request left the Box directly, without a credential. Under
+  Intercept Binding the whole host resolves to the Forwarder, so it gets a
+  403.
+- **Hosts that are not routes are untouched.** A redirect or embedded URL
+  pointing at one, such as a storage CDN, goes direct and unauthenticated, as
+  it does today.
+- **A hand-declared path-set is likely broader than a derived one**, and
+  Route discovery and `doctor` drift checks cannot help with an ecosystem
+  they cannot read.
+- **A Consumer who cannot use interception stays unserved for npm lockfiles**
+  until the pause in item 8 is revisited.
+- **Both variants are maintained and tested** until Config Binding's future
+  is decided.
+
+## Open questions
+
+The spike answers the first two. The rest belong to the spec.
+
+- Can a listener bind port 443 inside the Box on bwrap, podman and docker? The
+  Box runs as an unprivileged user with every capability dropped, and name
+  resolution cannot change the port.
+- Does each runtime in the Box image honour its trust variable? Today the Box
+  sets only `SSL_CERT_FILE` and `GIT_SSL_CAINFO`, both pointing at a fixed
+  bundle in the image.
+- How is the TCP-fallback secret presented? It is an HTTP header today, and a
+  Forwarder carrying encrypted bytes has no HTTP layer.
+- Registries on ports other than 443.
+- Whether the interceptor offers HTTP/2.
