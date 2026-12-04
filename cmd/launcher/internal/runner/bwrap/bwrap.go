@@ -1,6 +1,7 @@
 package bwrap
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -151,8 +153,12 @@ var Strategy = runner.Strategy{
 	New: func(cfg runner.Config, art inputdoc.Artifacts, l runner.KnobLookup, pwd string) (runner.Runner, error) {
 		return New(cfg, bwrapPart(art), l, pwd)
 	},
-	NewBuild: func(cfg runner.Config, art inputdoc.Artifacts, _ runner.KnobLookup, pwd string) (runner.Runner, error) {
-		return NewBuild(cfg, bwrapPart(art), pwd), nil
+	NewBuild: func(cfg runner.Config, art inputdoc.Artifacts, l runner.KnobLookup, pwd string) (runner.Runner, error) {
+		k, err := ReadKnobs(l)
+		if err != nil {
+			return nil, err
+		}
+		return NewBuild(cfg, bwrapPart(art), pwd, k.BwrapHostPrebuild), nil
 	},
 	Prerequisites: func(cfg runner.Config, art inputdoc.Artifacts, l runner.KnobLookup) []runner.Prerequisite {
 		return Prerequisites(cfg, bwrapPart(art), l)
@@ -178,13 +184,13 @@ func bwrapPart(art inputdoc.Artifacts) inputdoc.BwrapArtifacts {
 // own network namespace with egress via a hardened pasta helper (ADR 0042),
 // matching rootless podman.
 func New(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.KnobLookup, pwd string) (runner.Runner, error) {
-	net, err := network(cfg, l)
+	k, err := ReadKnobs(l)
 	if err != nil {
 		return nil, err
 	}
 	generation := ClosureGeneration(art.ImageTag.String())
 	return &bwrapAdapter{
-		prepare:            newBuildAdapter(cfg, art, pwd),
+		prepare:            newBuildAdapter(cfg, art, pwd, k.BwrapHostPrebuild),
 		agentFiles:         art.AgentFiles.String(),
 		agentEnv:           art.AgentEnv.String(),
 		passwdFile:         art.PasswdFile.String(),
@@ -197,7 +203,7 @@ func New(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.KnobLookup, pw
 		generation:         generation,
 		nixStoreWritable:   art.NixStoreWritable.Bool(),
 		mountParams:        cfg.MountParams,
-		network:            net,
+		network:            network(cfg, k),
 		pidsLimit:          cfg.PidsLimit,
 		memoryLimit:        cfg.MemoryLimit,
 		syscallFilterPath:  art.SyscallFilter.String(),
@@ -902,6 +908,20 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 	// sees every path valid at launch and no writer disturbs its lower (issue
 	// #6072).
 	var nixVarSnapshotLock, nixVarVersionLock *os.File
+	// Taken before ensureRunSnapshot resolves the host DB version, so a host
+	// pre-build cannot realise paths after the Box's snapshot; see
+	// HostPrebuildLockPath. pwd is empty only for an adapter not built by New.
+	var hostPrebuildLock *os.File
+	if a.nixConfigFile != "" && a.prepare.pwd != "" {
+		lf, lockErr := lockHostPrebuildShared(a.prepare.pwd, func() {
+			fmt.Printf("==> bwrap runner: box %q is waiting for a host pre-build to finish\n", box.Name)
+		})
+		if lockErr != nil {
+			fmt.Printf("==> bwrap runner: warning: could not acquire host pre-build lock %s (%v); a host pre-build may realise paths box %q cannot see as valid\n", HostPrebuildLockPath(a.prepare.pwd), lockErr, box.Name)
+		} else {
+			hostPrebuildLock = lf
+		}
+	}
 	// genDir is empty only for an adapter not built by New, where
 	// SnapshotLockPath would be a cwd-relative ".lock". The flat path with
 	// nixInBox off has no mount, no root and no sweep, so a lock would be litter.
@@ -920,6 +940,7 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 		if a.nixConfigFile != "" {
 			dir, vlf, ensureErr := a.ensureRunSnapshot(box, genDir)
 			if ensureErr != nil {
+				UnlockSnapshot(hostPrebuildLock)
 				UnlockSnapshot(nixVarSnapshotLock)
 				if cgroupDir != "" {
 					_ = os.Remove(cgroupDir)
@@ -973,6 +994,7 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 
 	cmd, err := a.startInCgroup(box.Name, cgroupDir, newCmd, handOff)
 	if err != nil {
+		UnlockSnapshot(hostPrebuildLock)
 		UnlockSnapshot(nixVarSnapshotLock)
 		UnlockSnapshot(nixVarVersionLock)
 		return err
@@ -983,6 +1005,7 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 	// launcher needs no recovery path.
 	defer UnlockSnapshot(nixVarSnapshotLock)
 	defer UnlockSnapshot(nixVarVersionLock)
+	defer UnlockSnapshot(hostPrebuildLock)
 	if cgroupDir != "" {
 		// A cgroup dir can only be rmdir'd once no process remains (ADR 0042).
 		defer func() {
@@ -1232,17 +1255,24 @@ type bwrapBuildAdapter struct {
 	nixConfigFile     string
 	syscallFilterPath string
 	nixGCRootsRoot    string
+	// hostPrebuild is the BWRAP_HOST_PREBUILD flake attribute publishSnapshot
+	// builds on the host; empty is off. revision is the launcher's own build
+	// revision: a daemon child's is the rev the daemon pinned, which pwd's
+	// checkout need not have as HEAD.
+	hostPrebuild string
+	revision     string
+	pwd          string
 }
 
 // NewBuild constructs a bwrap adapter for the build command.
-func NewBuild(cfg runner.Config, art inputdoc.BwrapArtifacts, pwd string) runner.Runner {
-	b := newBuildAdapter(cfg, art, pwd)
+func NewBuild(cfg runner.Config, art inputdoc.BwrapArtifacts, pwd, hostPrebuild string) runner.Runner {
+	b := newBuildAdapter(cfg, art, pwd, hostPrebuild)
 	return &b
 }
 
 // newBuildAdapter is shared with New, whose run adapter prepares a cold
 // generation through the same steps.
-func newBuildAdapter(cfg runner.Config, art inputdoc.BwrapArtifacts, pwd string) bwrapBuildAdapter {
+func newBuildAdapter(cfg runner.Config, art inputdoc.BwrapArtifacts, pwd, hostPrebuild string) bwrapBuildAdapter {
 	generation := ClosureGeneration(art.ImageTag.String())
 	return bwrapBuildAdapter{
 		agentFilesDrv:      art.AgentFilesDrv.String(),
@@ -1261,6 +1291,9 @@ func newBuildAdapter(cfg runner.Config, art inputdoc.BwrapArtifacts, pwd string)
 		nixConfigFile:      art.NixConfigFile.String(),
 		syscallFilterPath:  art.SyscallFilter.String(),
 		nixGCRootsRoot:     NixGCRootsRoot(pwd),
+		hostPrebuild:       hostPrebuild,
+		revision:           cfg.Revision,
+		pwd:                pwd,
 	}
 }
 
@@ -1303,9 +1336,10 @@ func (a *bwrapBuildAdapter) reclaimStale() {
 }
 
 // ensureReady is the preparation both adapters share: realize the closures,
-// lock and root the generation and, when nixInBox is on, write the snapshot
-// if absent. It reports the image_build pair even when all is realized: nix is
-// fast then, and the defer clears the pair on failure.
+// then lock and root the generation, pre-build BWRAP_HOST_PREBUILD and, when
+// nixInBox is on, write the snapshot if absent. It reports the image_build
+// pair even when all is realized: nix is fast then, and the defer clears the
+// pair on failure.
 func (a *bwrapBuildAdapter) ensureReady() error {
 	report.ImageBuild(report.ImageBuildStarted)
 	defer report.ImageBuild(report.ImageBuildFinished)
@@ -1315,6 +1349,125 @@ func (a *bwrapBuildAdapter) ensureReady() error {
 		return err
 	}
 	return a.publishSnapshot()
+}
+
+// launcherRevRE admits the hex short or full rev a flake's shortRev carries;
+// the "unknown" a build without a git rev bakes in does not match.
+var launcherRevRE = regexp.MustCompile(`^[0-9a-f]{4,40}$`)
+
+// prebuildMarker names the file in a generation's roots dir recording the rev
+// last fully pre-built there; it dies with the roots on reclaim.
+const prebuildMarker = "prebuild.rev"
+
+// prebuildOnHost builds the hostPrebuild attribute on the host so the Box's
+// nix finds its outputs already in the store. Best-effort like root
+// registration: a failure only costs the Box a slower first nix build.
+func (a *bwrapBuildAdapter) prebuildOnHost() {
+	if a.hostPrebuild == "" {
+		return
+	}
+	if err := a.runHostPrebuild(); err != nil {
+		fmt.Printf("==> bwrap runner: warning: could not pre-build %s on the host (%v); the Box builds it itself\n", a.hostPrebuild, err)
+	}
+}
+
+// pinnedRev resolves the launcher's build revision to a full rev in pwd's
+// repo. A daemon child's baked revision is the rev the daemon pinned in its
+// `nix run` flakeref (the daemon never moves the local branch), so HEAD is the
+// wrong rev; with no usable revision there is no fallback.
+func (a *bwrapBuildAdapter) pinnedRev() (string, error) {
+	short := strings.TrimSuffix(a.revision, "-dirty")
+	if !launcherRevRE.MatchString(short) {
+		return "", fmt.Errorf("launcher build revision %q is not a git revision", a.revision)
+	}
+	rev, err := hostOutput("git", "-C", a.pwd, "rev-parse", "--verify", short+"^{commit}")
+	if err != nil {
+		return "", fmt.Errorf("git rev-parse %s: %w", short, err)
+	}
+	if rev == "" {
+		return "", fmt.Errorf("git rev-parse %s printed no revision", short)
+	}
+	return rev, nil
+}
+
+// hostOutput runs a command and returns its trimmed stdout; a failure carries
+// the command's stderr.
+func hostOutput(name string, args ...string) (string, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := execCommand(name, args...)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSpace(stdout.String()), nil
+}
+
+// runHostPrebuild roots the outputs of the attribute's derivation and of its
+// direct input derivations: an aggregate such as checks-inbox is an empty stamp
+// with no runtime references, so rooting it alone would let a host GC delete
+// every check output while the stamp stays valid. Outputs are rooted in the
+// generation's roots dir (reclaimed with it); an unscoped generation has none,
+// so they are built unrooted. Called under publishSnapshot's shared lock.
+func (a *bwrapBuildAdapter) runHostPrebuild() error {
+	rev, err := a.pinnedRev()
+	if err != nil {
+		return err
+	}
+	genDir, marker := "", ""
+	if a.nixVarGeneration != "" && a.nixGCRootsRoot != "" {
+		genDir = filepath.Join(a.nixGCRootsRoot, a.nixVarGeneration)
+		marker = filepath.Join(genDir, prebuildMarker)
+		if got, err := os.ReadFile(marker); err == nil && strings.TrimSpace(string(got)) == rev {
+			fmt.Printf("==> bwrap runner: %s already pre-built at %s for this generation\n", a.hostPrebuild, rev)
+			return nil
+		}
+	}
+	lock, held, err := tryLockHostPrebuildExclusive(a.pwd)
+	if err != nil {
+		return fmt.Errorf("take host pre-build lock: %w", err)
+	}
+	if held {
+		fmt.Printf("==> bwrap runner: skipping the pre-build of %s: a Box or another pre-build on this checkout holds the host pre-build lock, and paths realised now would be invalid in a live Box's database (EPERM)\n", a.hostPrebuild)
+		return nil
+	}
+	defer UnlockSnapshot(lock)
+	fmt.Printf("==> bwrap runner: pre-building %s at %s on the host\n", a.hostPrebuild, rev)
+	drv, err := hostOutput("nix", "path-info", "--derivation", runner.HermeticFlakeRef(a.pwd, rev, a.hostPrebuild))
+	if err != nil {
+		return fmt.Errorf("nix path-info --derivation: %w", err)
+	}
+	refs, err := hostOutput("nix-store", "--query", "--references", drv)
+	if err != nil {
+		return fmt.Errorf("nix-store --query --references: %w", err)
+	}
+	installables := []string{drv + "^*"}
+	for _, ref := range strings.Fields(refs) {
+		if strings.HasSuffix(ref, ".drv") {
+			installables = append(installables, ref+"^*")
+		}
+	}
+	args := []string{"build", "--keep-going", "--no-link"}
+	if genDir != "" {
+		if err := os.MkdirAll(genDir, 0o755); err != nil {
+			return err
+		}
+		if err := clearPrebuildLinks(genDir); err != nil {
+			return err
+		}
+		args = []string{"build", "--keep-going", "--out-link", filepath.Join(genDir, "prebuild")}
+	}
+	cmd := execCommand("nix", append(args, installables...)...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("nix build: %w (nix links nothing when a build fails, so outputs it did build may be unrooted)", err)
+	}
+	if marker != "" {
+		if err := os.WriteFile(marker, []byte(rev+"\n"), 0o644); err != nil {
+			return fmt.Errorf("record pre-build marker: %w", err)
+		}
+	}
+	return nil
 }
 
 func (a *bwrapBuildAdapter) realizeClosures() error {
@@ -1339,10 +1492,11 @@ func (a *bwrapBuildAdapter) realizeClosures() error {
 }
 
 // publishSnapshot locks and roots the generation's artifacts and, when nixInBox
-// is on, writes its store-DB snapshot for the host DB's current version (ADR
-// 0042, issues #6072, #6101). An existing db.sqlite for that version is kept
-// and not re-vacuumed, since a running Box may be reading it; a host GC moves
-// the version key, so a refresh lands in a fresh dir instead.
+// is on, pre-builds BWRAP_HOST_PREBUILD and writes its store-DB snapshot for
+// the host DB's current version (ADR 0042, issues #6072, #6101). An existing
+// db.sqlite for that version is kept and not re-vacuumed, since a running Box
+// may be reading it; a host GC moves the version key, so a refresh lands in a
+// fresh dir instead.
 func (a *bwrapBuildAdapter) publishSnapshot() error {
 	// Guarded like Run's lock.
 	if a.nixVarSnapshotDir != "" && (a.nixConfigFileDrv != "" || a.nixConfigFile != "" || a.nixVarGeneration != "") {
@@ -1383,6 +1537,11 @@ func (a *bwrapBuildAdapter) publishSnapshot() error {
 	if a.nixConfigFileDrv == "" {
 		return nil
 	}
+	// Before the snapshot: it is keyed on the host DB version, so a host
+	// realise after a Box resolves the version makes in-box nix hit EPERM (ADR
+	// 0042). Under the generation lock so a concurrent reclaim cannot drop the
+	// pre-build's roots. Pointless without nix in the Box.
+	a.prebuildOnHost()
 	// The version lock is dropped on return: a Box takes it itself for its life.
 	_, vlf, err := prepareSnapshotVersion(a.nixVarSnapshotDir)
 	UnlockSnapshot(vlf)
@@ -1758,4 +1917,27 @@ func (a *bwrapAdapter) StartConnectorSandbox(name string) (runner.ConnectorSandb
 // StartConnectorSandbox fails closed; the build adapter launches nothing.
 func (a *bwrapBuildAdapter) StartConnectorSandbox(string) (runner.ConnectorSandbox, error) {
 	return runner.ConnectorSandbox{}, errNoConnectorSandbox
+}
+
+var prebuildLinkRE = regexp.MustCompile(`^prebuild(-[0-9]+)?$`)
+
+// clearPrebuildLinks drops the out-links (and marker) of an earlier pre-build.
+// `nix build --out-link L` with N installables writes L, L-1, ... L-(N-1), so
+// a rebuild with fewer installables would otherwise leave the higher-numbered
+// links rooting superseded outputs. The marker goes too: a failed rebuild must
+// not leave it vouching for links that are gone.
+func clearPrebuildLinks(genDir string) error {
+	entries, err := os.ReadDir(genDir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.Name() != prebuildMarker && !prebuildLinkRE.MatchString(e.Name()) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(genDir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
 }

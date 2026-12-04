@@ -17,7 +17,7 @@ type NixRealizer struct{}
 func (NixRealizer) Start(pwd, rev, attr string) (func() error, error) {
 	// No ".outPath" suffix, unlike NixEvaluator.Eval: nix build wants the
 	// derivation attr itself, not its output path.
-	ref := hermeticFlakeRef(pwd, rev, attr)
+	ref := HermeticFlakeRef(pwd, rev, attr)
 	cmd := execCommand("nix", "build", ref, "--no-link")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stderr := &BoundedWriter{}

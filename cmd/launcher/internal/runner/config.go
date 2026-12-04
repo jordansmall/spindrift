@@ -58,4 +58,9 @@ type Config struct {
 	// MountParams carries the mount-gating facts the run adapters share; the
 	// build adapters ignore them.
 	MountParams
+
+	// Revision is the launcher's own build revision (its -X main.revision):
+	// the rev a daemon child was pinned to, which the bwrap host pre-build
+	// resolves rather than trusting pwd's HEAD.
+	Revision string
 }

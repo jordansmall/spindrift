@@ -60,6 +60,61 @@ func NixGCRootsRoot(pwd string) string {
 	return filepath.Join(pwd, ".spindrift", "nix-gcroots")
 }
 
+// HostPrebuildLockPath is the per-checkout lock ordering the host pre-build
+// against Boxes. A sibling of the snapshot and GC-roots roots, never inside
+// them, and never removed, so a plain open plus flock needs no identity retry.
+func HostPrebuildLockPath(pwd string) string {
+	return filepath.Join(pwd, ".spindrift", "nix-host-prebuild.lock")
+}
+
+func openHostPrebuildLock(pwd string) (*os.File, error) {
+	path := HostPrebuildLockPath(pwd)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
+}
+
+// lockHostPrebuildShared takes the shared lock a Box with nix holds for life,
+// calling onWait before it blocks behind a running pre-build so a starting Box
+// waits it out instead of racing it.
+func lockHostPrebuildShared(pwd string, onWait func()) (*os.File, error) {
+	lf, err := openHostPrebuildLock(pwd)
+	if err != nil {
+		return nil, err
+	}
+	err = syscall.Flock(int(lf.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		onWait()
+		err = syscall.Flock(int(lf.Fd()), syscall.LOCK_SH)
+	}
+	if err != nil {
+		lf.Close()
+		return nil, err
+	}
+	return lf, nil
+}
+
+// tryLockHostPrebuildExclusive reports held (with a nil file) when a Box or a
+// sibling pre-build has the lock. It never waits: a failed probe proves a Box
+// on this checkout is live, and a realise now would leave paths in its lower
+// store but invalid in its DB (the #6095 EPERM). The lock is per checkout; a
+// launcher on another checkout sharing the host store is not covered.
+func tryLockHostPrebuildExclusive(pwd string) (lf *os.File, held bool, err error) {
+	lf, err = openHostPrebuildLock(pwd)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		lf.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, true, nil
+		}
+		return nil, false, err
+	}
+	return lf, false, nil
+}
+
 // snapshotDBPath is where a generation dir's snapshot lands. Its presence, not
 // the dir's, marks the snapshot complete: VacuumStoreDBInto creates the dir
 // before it installs db.sqlite.
