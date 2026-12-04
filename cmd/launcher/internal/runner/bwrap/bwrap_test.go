@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/driver"
+	"spindrift.dev/launcher/internal/flock"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/runner/runnertest"
 )
@@ -3353,7 +3354,7 @@ func runOrphanSweepAdversary(lockPath string, openToFlockDelay time.Duration, st
 			lf.Close()
 			continue // still referenced, sweepOrphanedLock leaves it alone
 		}
-		if LockedFDMatchesPath(lf, lockPath) {
+		if flock.FDMatchesPath(lf, lockPath) {
 			_ = os.Remove(lockPath)
 		}
 		_ = syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)

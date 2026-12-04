@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"spindrift.dev/launcher/internal/flock"
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/registrymanifest"
 	"spindrift.dev/launcher/internal/report"
@@ -1737,7 +1738,7 @@ func reclaimGeneration(root, gcRootsRoot, name string, lock lockDisposition) {
 		return
 	}
 	defer UnlockSnapshot(lf)
-	if !LockedFDMatchesPath(lf, lockPath) {
+	if !flock.FDMatchesPath(lf, lockPath) {
 		return
 	}
 	if err := os.RemoveAll(genDir); err != nil {
@@ -1829,7 +1830,7 @@ func removeSnapshotVersion(dir string, withDir bool) {
 		return
 	}
 	defer UnlockSnapshot(lf)
-	if !LockedFDMatchesPath(lf, lockPath) {
+	if !flock.FDMatchesPath(lf, lockPath) {
 		return
 	}
 	if withDir {
@@ -1867,7 +1868,7 @@ func sweepOrphanedLock(root, entryName, keepGeneration string, knownGenerations 
 		lf.Close()
 		return
 	}
-	if LockedFDMatchesPath(lf, lockPath) {
+	if flock.FDMatchesPath(lf, lockPath) {
 		_ = os.Remove(lockPath)
 	}
 	UnlockSnapshot(lf)

@@ -67,3 +67,38 @@ func TestTryExclusiveOtherErrnoIsNotHeld(t *testing.T) {
 		t.Fatalf("err = %v, a non-EWOULDBLOCK failure must not read as held", err)
 	}
 }
+
+func TestFDMatchesPath(t *testing.T) {
+	t.Run("fd still identifies path", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "lock")
+		f := openLockFile(t, path)
+		if !FDMatchesPath(f, path) {
+			t.Errorf("FDMatchesPath(%q) = false, want true", path)
+		}
+	})
+
+	t.Run("path unlinked after open", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "lock")
+		f := openLockFile(t, path)
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if FDMatchesPath(f, path) {
+			t.Errorf("FDMatchesPath(%q) = true, want false (os.Stat(path) should fail)", path)
+		}
+	})
+
+	t.Run("path replaced by a new file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "lock")
+		f := openLockFile(t, path)
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if FDMatchesPath(f, path) {
+			t.Errorf("FDMatchesPath(%q) = true, want false (path now resolves to a different inode)", path)
+		}
+	})
+}
