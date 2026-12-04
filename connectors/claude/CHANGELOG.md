@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.1](https://github.com/jordansmall/spindrift/compare/claude-v0.4.0...claude-v0.4.1) (2026-12-04)
+
+
+### Documentation
+
+* author a new Driver by copying a Driver Connector ([658128c](https://github.com/jordansmall/spindrift/commit/658128cef55891883069b9efc50d0716c0b051e7)), closes [#6879](https://github.com/jordansmall/spindrift/issues/6879)
+
+
+### Code Refactoring
+
+* **driverkit:** move the session and JSON helpers to the SDK ([0f2716e](https://github.com/jordansmall/spindrift/commit/0f2716e1e9088b3200c9d926f8a574268a69a6c9)), closes [#6879](https://github.com/jordansmall/spindrift/issues/6879)
+
 ## [0.4.0](https://github.com/jordansmall/spindrift/compare/claude-v0.3.1...claude-v0.4.0) (2026-12-01)
 
 
