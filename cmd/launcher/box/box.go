@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/boxclone"
@@ -206,8 +207,10 @@ func run(in inputs, env promptassembly.Env, d deps) (int, error) {
 	}
 
 	// The bindings come next: the toolchain decision's prefetch hook may
-	// already run cargo or npm. The deferred revert covers every exit below.
-	defer r.bindRegistry()()
+	// already run cargo or npm. The deferred revert covers every exit below;
+	// the settle scan reverts early; sync.OnceFunc makes this call a no-op then.
+	revertRegistry := sync.OnceFunc(r.bindRegistry())
+	defer revertRegistry()
 
 	// The toolchain decision comes next: the home layout and everything after
 	// it run on the devShell choice it records (issue #4297). On a conflict the
@@ -269,6 +272,10 @@ func run(in inputs, env promptassembly.Env, d deps) (int, error) {
 	// Only a self-contained dispatch has no clone to scan; a crashed run can
 	// still have committed a stale lockfile (issue #3199).
 	if !env.SelfContained {
+		// Revert first: an armed working tree names the Forwarder by design.
+		// The scan also reads each lockfile's HEAD blob, so a committed stale
+		// pin still shows.
+		revertRegistry()
 		d.WarnLockfiles(d.Stdout, r.in.WorkDir)
 	}
 	if err := r.bundleOut(); err != nil {
