@@ -374,3 +374,75 @@ func TestWarnCrossRepoWarnsOncePerRef(t *testing.T) {
 		t.Errorf("stderr has %d warnings, want 3 (one per distinct num/ref): %q", got, out)
 	}
 }
+
+func TestDepsOfListed(t *testing.T) {
+	const (
+		listed   = "## Blocked by\n\n- #7\n"
+		tracker  = "## Blocked by\n\n- #9\n"
+		slugBody = "## Blocked by\n\n- other-slug\n\n## Comments\n\n- Blocked by: comment-slug\n"
+	)
+	tests := []struct {
+		name       string
+		build      func(*depsStub) IssueTracker
+		listed     string
+		want       []string
+		wantSource DepSource
+		wantRead   bool
+	}{
+		{
+			name:       "listed body stands in for the issue read",
+			build:      func(s *depsStub) IssueTracker { return s },
+			listed:     listed,
+			want:       []string{"7"},
+			wantSource: DepSourceBody,
+		},
+		{
+			name:       "empty listed body still reads the issue",
+			build:      func(s *depsStub) IssueTracker { return s },
+			want:       []string{"9"},
+			wantSource: DepSourceBody,
+			wantRead:   true,
+		},
+		{
+			name:       "native deps win and the listed body is ignored",
+			build:      func(s *depsStub) IssueTracker { return nativeStub{s, []string{"3"}, nil} },
+			listed:     listed,
+			want:       []string{"3"},
+			wantSource: DepSourceNative,
+		},
+		{
+			name: "no-deps grammar never parses the listed body",
+			build: func(s *depsStub) IssueTracker {
+				return nativeGrammarStub{nativeStub{s, nil, nil}, BodyGrammarNativeDepsOnly}
+			},
+			listed: listed,
+		},
+		{
+			name:       "local grammar drops slugs under Comments in the listed body",
+			build:      func(s *depsStub) IssueTracker { return grammarStub{s, BodyGrammarLocal} },
+			listed:     slugBody,
+			want:       []string{"other-slug"},
+			wantSource: DepSourceBody,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &depsStub{body: tracker}
+			deps, err := DepsOfListed(tc.build(s), "1", tc.listed)
+			if err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+			if got := ids(deps); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("deps = %v, want %v", got, tc.want)
+			}
+			for _, d := range deps {
+				if d.Source != tc.wantSource {
+					t.Errorf("dep %s source = %v, want %v", d.ID, d.Source, tc.wantSource)
+				}
+			}
+			if s.issueRead != tc.wantRead {
+				t.Errorf("issue read = %v, want %v", s.issueRead, tc.wantRead)
+			}
+		})
+	}
+}

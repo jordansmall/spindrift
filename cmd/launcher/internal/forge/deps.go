@@ -79,18 +79,28 @@ func rulesOf(it IssueTracker) grammarRules {
 	return grammars[BodyGrammarIssueRefs]
 }
 
-// DepsOf returns issue num's dependencies, each tagged with its source: the
-// tracker's native relationships (NativeDepsReader) when it has any, otherwise
-// those parsed from the Issue body. The two are never merged. A native lookup
-// failure warns and falls back to the body, except under
+// DepsOf is DepsOfListed with no listed body, so it always reads the issue.
+func DepsOf(it IssueTracker, num string) ([]Dependency, error) {
+	return DepsOfListed(it, num, "")
+}
+
+// DepsOfListed returns issue num's dependencies, each tagged with its source:
+// the tracker's native relationships (NativeDepsReader) when it has any,
+// otherwise those parsed from the Issue body. The two are never merged. A native
+// lookup failure warns and falls back to the body, except under
 // BodyGrammarNativeDepsOnly, which returns the error unchanged and never reads
 // the body. A body ref into another repo comes back as a Dependency whose ID is
 // the qualified "owner/repo#N", or "https://host/owner/repo#N" on another host
 // (see ForeignRef).
 //
+// A caller whose issue listing already returned num's body passes it as
+// listedBody, and it stands in for the issue read. An empty listedBody still
+// reads the issue, because "" cannot tell an empty body from a listing that
+// omits bodies (the protocol allows that).
+//
 // It looks up NativeDepsReader and BodyGrammarer on the bare tracker rather than
 // reading Capabilities: its callers (waves) hold no Capabilities.
-func DepsOf(it IssueTracker, num string) ([]Dependency, error) {
+func DepsOfListed(it IssueTracker, num, listedBody string) ([]Dependency, error) {
 	rules := rulesOf(it)
 	if nr, ok := As[NativeDepsReader](it); ok {
 		deps, err := nr.NativeDepsOf(num)
@@ -110,9 +120,13 @@ func DepsOf(it IssueTracker, num string) ([]Dependency, error) {
 	if rules.nativeOnly {
 		return nil, nil
 	}
-	iss, err := it.Issue(num)
-	if err != nil {
-		return nil, err
+	body := listedBody
+	if body == "" {
+		iss, err := it.Issue(num)
+		if err != nil {
+			return nil, err
+		}
+		body = iss.Body
 	}
 	repo := ""
 	if rn, ok := As[TargetRepoNamer](it); ok {
@@ -122,7 +136,7 @@ func DepsOf(it IssueTracker, num string) ([]Dependency, error) {
 	if hn, ok := As[TrackerHostNamer](it); ok {
 		host = hn.TrackerHost()
 	}
-	deps, foreign := rules.parseDeps(iss.Body, repo, host)
+	deps, foreign := rules.parseDeps(body, repo, host)
 	return WithSource(append(deps, foreign...), DepSourceBody), nil
 }
 
