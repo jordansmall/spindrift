@@ -42,8 +42,11 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 			return runProbeRegistryTCP(argv[1:], stdout)
 		case "forward-registry-tcp":
 			return runForwardRegistryTCP(argv[1:], stdout)
+		case "lockfile-filter":
+			// Handed stdin: git pipes the lockfile through it.
+			return runLockfileFilter(argv[1:], os.Stdin, stdout, stderr)
 		case "signal":
-			// The only verb handed stdin: a signal's body never travels on argv.
+			// Handed stdin: a signal's body never travels on argv.
 			return runSignal(argv[1:], os.Stdin, stdout)
 		}
 	}
