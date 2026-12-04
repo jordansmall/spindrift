@@ -138,8 +138,8 @@ func TestArtifact_HostTaintDiagnostic(t *testing.T) {
 				"the evaluated closure identity /nix/store/aaa-agent-closure still does not match the loaded closure identity /nix/store/bbb-agent-closure.\n" +
 				"This persisted across a rebuild to the base tip, so the divergence is " +
 				"structural (host), not stale content — a rebuild cannot fix it.\n" +
-				"Likely cause: a consumer flake's packages, extraClosures, or skills " +
-				"pulls in a host-realized derivation (e.g. one that differs by host " +
+				"Likely cause: a consumer flake's packages or skills " +
+				"pull in a host-realized derivation (e.g. one that differs by host " +
 				"architecture, or any other non-deterministic host-realized output) " +
 				"that reaches the " + attr + " closure graph. Such a derivation can never " +
 				"evaluate to the same store path the baked closure carries, so the " +
