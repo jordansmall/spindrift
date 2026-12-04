@@ -1,5 +1,18 @@
 # Migration Guide
 
+## The scout prompt drops the skill preamble (issue #8006)
+
+`scout-prompt.md` no longer opens with `${SKILL_PREAMBLE}`. A custom
+`scout-prompt.md` override copied from the previous default should drop it.
+`${SKILL_PREAMBLE}` still renders for the worker, issue, fix and
+conflict-resolve prompts, so a leftover does not fail assembly: it keeps
+offering skills the scout has no Skill tool to invoke. The same rule holds for
+any custom roster entry whose `tools` list omits `Skill`: keep
+`${SKILL_PREAMBLE}` out of its prompt. The
+`roster-no-skill-grant-omits-skill-preamble` check reads only the default
+templates (`templates/default/prompts`), so it does not catch a consumer
+override.
+
 ## The github Connector reads `X-RateLimit-Remaining`, so re-accept its Routes (issue #7997)
 
 **Every github Route now declares the `X-RateLimit-Remaining` response header,
