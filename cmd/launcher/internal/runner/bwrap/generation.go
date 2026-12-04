@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/runner"
@@ -77,8 +78,9 @@ func openHostPrebuildLock(pwd string) (*os.File, error) {
 
 // lockHostPrebuildShared takes the shared lock a Box with nix holds for life,
 // calling onWait before it blocks behind a running pre-build so a starting Box
-// waits it out instead of racing it.
-func lockHostPrebuildShared(pwd string, onWait func()) (*os.File, error) {
+// waits it out instead of racing it. Closing cancel ends that wait with
+// runner.ErrKilled and no lock held.
+func lockHostPrebuildShared(pwd string, onWait func(), cancel <-chan struct{}) (*os.File, error) {
 	lf, err := openHostPrebuildLock(pwd)
 	if err != nil {
 		return nil, err
@@ -86,13 +88,33 @@ func lockHostPrebuildShared(pwd string, onWait func()) (*os.File, error) {
 	err = syscall.Flock(int(lf.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
 	if errors.Is(err, syscall.EWOULDBLOCK) {
 		onWait()
-		err = syscall.Flock(int(lf.Fd()), syscall.LOCK_SH)
+		err = pollHostPrebuildShared(lf, cancel)
 	}
 	if err != nil {
 		lf.Close()
 		return nil, err
 	}
 	return lf, nil
+}
+
+// hostPrebuildPollInterval paces the shared-lock retry: a blocking flock
+// cannot be interrupted from Go, so the wait polls LOCK_NB to stay cancellable.
+const hostPrebuildPollInterval = 250 * time.Millisecond
+
+func pollHostPrebuildShared(lf *os.File, cancel <-chan struct{}) error {
+	tick := time.NewTicker(hostPrebuildPollInterval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-cancel:
+			return runner.ErrKilled
+		case <-tick.C:
+		}
+		err := syscall.Flock(int(lf.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			return err
+		}
+	}
 }
 
 // tryLockHostPrebuildExclusive reports held (with a nil file) when a Box or a
