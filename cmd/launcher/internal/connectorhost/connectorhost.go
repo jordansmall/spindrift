@@ -378,6 +378,7 @@ func (c *Connector) exchange(ctx context.Context, method string, req []byte, res
 	if c.host != nil {
 		c.host.failed = false
 		c.host.sendErr = nil
+		c.host.limit = rateLimitSignal{}
 	}
 	raw, err := c.engine.call(ctx, req)
 	if errors.Is(err, ErrExport) {
@@ -407,7 +408,14 @@ func (c *Connector) exchange(ctx context.Context, method string, req []byte, res
 		return err
 	}
 	if resp.Error != nil {
-		return failWithHost(resp.callError())
+		ce := resp.callError()
+		// The host saw the limit, so it overrides the untrusted guest's class: a
+		// guest reads GitHub's limited 403 as auth, which the daemon never pauses on.
+		if c.host != nil && c.host.limit.kind != "" {
+			ce.Class = RateLimited
+			ce.Reset = c.host.limit.reset
+		}
+		return failWithHost(ce)
 	}
 	return nil
 }

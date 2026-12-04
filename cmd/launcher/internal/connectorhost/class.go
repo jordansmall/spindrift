@@ -2,6 +2,7 @@ package connectorhost
 
 import (
 	"errors"
+	"time"
 
 	"spindrift.dev/launcher/internal/driver/driverkit"
 )
@@ -38,6 +39,10 @@ const (
 type CallError struct {
 	Class   Class
 	Message string
+	// Reset is when the tracker said the limit lifts, read host-side from the
+	// Call's last http_request when the host saw a rate limit; zero when none
+	// was reported.
+	Reset time.Time
 }
 
 func (e *CallError) Error() string { return e.Message }

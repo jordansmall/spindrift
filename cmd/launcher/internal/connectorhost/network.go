@@ -338,7 +338,7 @@ type AuditEntry struct {
 	Decision  Decision `json:"decision"`
 	Reason    string   `json:"reason,omitempty"`
 	// RateLimit is RateLimitPrimary or RateLimitSecondary when a 403 or 429 carries a
-	// rate-limit signal, else empty; see rateLimitKind.
+	// rate-limit signal, else empty; see rateLimit.
 	RateLimit string `json:"rate_limit,omitempty"`
 	// RetryAfter is the response's Retry-After value verbatim, on a 403 or 429.
 	RetryAfter string `json:"retry_after,omitempty"`
@@ -375,24 +375,74 @@ const (
 	RateLimitSecondary = "secondary"
 )
 
-// rateLimitKind classifies a 403 or 429 response from GitHub's documented
+// maxRateLimitWait caps a reset the host passes on: GitHub's primary window is
+// an hour, and a tracker's far-future or overflowing value must not park the
+// daemon's dispatch indefinitely.
+const maxRateLimitWait = time.Hour
+
+// rateLimitSignal is what a response says about a rate limit. kind is empty
+// when it is not one, and then retryAfter and reset are empty and zero too.
+type rateLimitSignal struct {
+	kind       string
+	retryAfter string
+	// reset is when the limit lifts, zero when the response names none; one
+	// already past stays as parsed.
+	reset time.Time
+}
+
+// rateLimit classifies a 403 or 429 response from GitHub's documented
 // rate-limit signals: x-ratelimit-remaining of 0 is the primary limit, a
 // retry-after header or a "secondary rate limit" body is the secondary one. It
-// is read host-side because the guest sees only status and body. A 429 with
-// neither is still secondary (it means too many requests on any server); a
-// plain 403 is not a limit, so Status alone tells it apart.
-func rateLimitKind(status int, h http.Header, body []byte) (kind, retryAfter string) {
+// is read host-side: the host sees the whole header, the guest only the
+// readable set. A 429 with neither is still secondary (it means too many
+// requests on any server); a plain 403 is not a limit, so Status alone tells it
+// apart.
+//
+// The reset is Retry-After (delta-seconds or an HTTP date), else, when that is
+// absent or unusable, the epoch-seconds X-RateLimit-Reset once
+// X-RateLimit-Remaining is 0, clamped to now plus maxRateLimitWait.
+func rateLimit(status int, h http.Header, body []byte, now time.Time) rateLimitSignal {
 	if status != http.StatusForbidden && status != http.StatusTooManyRequests {
-		return "", ""
+		return rateLimitSignal{}
 	}
-	retryAfter = h.Get("Retry-After")
+	sig := rateLimitSignal{retryAfter: h.Get("Retry-After")}
+	remainingZero := h.Get("X-RateLimit-Remaining") == "0"
 	switch {
-	case h.Get("X-RateLimit-Remaining") == "0":
-		kind = RateLimitPrimary
-	case status == http.StatusTooManyRequests || retryAfter != "" || bytes.Contains(bytes.ToLower(body), []byte("secondary rate limit")):
-		kind = RateLimitSecondary
+	case remainingZero:
+		sig.kind = RateLimitPrimary
+	case status == http.StatusTooManyRequests || sig.retryAfter != "" || bytes.Contains(bytes.ToLower(body), []byte("secondary rate limit")):
+		sig.kind = RateLimitSecondary
+	default:
+		return rateLimitSignal{}
 	}
-	return kind, retryAfter
+	ceiling := now.Add(maxRateLimitWait)
+	if ra := sig.retryAfter; ra != "" {
+		if secs, err := strconv.ParseInt(ra, 10, 64); err == nil {
+			switch {
+			case secs < 0:
+			case secs > int64(maxRateLimitWait/time.Second):
+				sig.reset = ceiling
+			default:
+				sig.reset = now.Add(time.Duration(secs) * time.Second)
+			}
+		} else if t, err := http.ParseTime(ra); err == nil {
+			sig.reset = t
+		}
+	}
+	if sig.reset.IsZero() && remainingZero {
+		if epoch, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64); err == nil && epoch >= 0 {
+			// Compared as an epoch: time.Unix wraps for a huge one.
+			if epoch > ceiling.Unix() {
+				sig.reset = ceiling
+			} else {
+				sig.reset = time.Unix(epoch, 0)
+			}
+		}
+	}
+	if sig.reset.After(ceiling) {
+		sig.reset = ceiling
+	}
+	return sig
 }
 
 // AuditLog writes AuditEntry records as JSON lines. Each record is one Write
@@ -536,12 +586,22 @@ func contentRangeTotal(h string) (total int64, ok bool) {
 	return total, err == nil && total >= 0
 }
 
+// httpResult is one http_request's answer: the response status, body and
+// readable headers, and the rate limit the host read from the response.
+type httpResult struct {
+	status int
+	body   []byte
+	header http.Header
+	limit  rateLimitSignal
+}
+
 // do runs one http_request: match, authorize, send, audit. One audit entry is
 // recorded whatever the outcome; if that write fails the answer is withheld.
-func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, body []byte, hdr http.Header, err error) {
+func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (res httpResult, err error) {
 	entry := AuditEntry{Connector: n.Name}
+	var status int
 	defer func() {
-		entry.Status = status
+		entry.Status = res.status
 		switch {
 		case err == nil:
 			entry.Decision = DecisionSent
@@ -554,7 +614,7 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, 
 			entry.Reason = err.Error()
 		}
 		if aerr := n.record(entry); aerr != nil && err == nil {
-			status, body, hdr, err = 0, nil, nil, fmt.Errorf("%w: connector %q: %v", ErrAudit, n.Name, aerr)
+			res, err = httpResult{}, fmt.Errorf("%w: connector %q: %v", ErrAudit, n.Name, aerr)
 		}
 	}()
 
@@ -566,27 +626,27 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, 
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if derr := dec.Decode(&in); derr != nil {
-		return 0, nil, nil, refuse("malformed request: %v", derr)
+		return httpResult{}, refuse("malformed request: %v", derr)
 	}
 	if dec.More() {
-		return 0, nil, nil, refuse("malformed request: trailing data after the request object")
+		return httpResult{}, refuse("malformed request: trailing data after the request object")
 	}
 	sum := sha256.Sum256([]byte(in.Body))
 	entry.BodySHA256 = hex.EncodeToString(sum[:])
 	if len(in.URL) > maxHTTPURL {
-		return 0, nil, nil, refuse("url is %d bytes, over the %d-byte limit", len(in.URL), maxHTTPURL)
+		return httpResult{}, refuse("url is %d bytes, over the %d-byte limit", len(in.URL), maxHTTPURL)
 	}
 	if !slices.Contains(httpMethods, in.Method) {
-		return 0, nil, nil, refuse("%v", errMethodNotAllowed)
+		return httpResult{}, refuse("%v", errMethodNotAllowed)
 	}
 	entry.Method = in.Method
 	u, perr := url.Parse(in.URL)
 	if perr != nil {
-		return 0, nil, nil, refuse("%s: unparseable url", in.Method)
+		return httpResult{}, refuse("%s: unparseable url", in.Method)
 	}
 	entry.Host, entry.Path, entry.Query = u.Host, u.Path, u.RawQuery
 	if u.Scheme != "https" || u.User != nil || u.Fragment != "" {
-		return 0, nil, nil, refuse("%s %s%s: only https urls without userinfo or fragment are allowed", in.Method, u.Host, u.Path)
+		return httpResult{}, refuse("%s %s%s: only https urls without userinfo or fragment are allowed", in.Method, u.Host, u.Path)
 	}
 	// Admits cleans the path, so a non-canonical or escaped form must be refused
 	// first: the server would resolve it differently from the way it was matched.
@@ -601,7 +661,7 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, 
 		}
 	}
 	if matched == nil {
-		return 0, nil, nil, refuse("no route admits %s %s%s", in.Method, u.Host, u.Path)
+		return httpResult{}, refuse("no route admits %s %s%s", in.Method, u.Host, u.Path)
 	}
 	entry.Route = matched.String()
 
@@ -609,15 +669,15 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, 
 		// A GraphQL server may also read ?query= on a POST, and would run a
 		// document the host never matched.
 		if u.RawQuery != "" {
-			return 0, nil, nil, refuse("%s %s%s: a route that declares documents admits no query string", in.Method, u.Host, u.Path)
+			return httpResult{}, refuse("%s %s%s: a route that declares documents admits no query string", in.Method, u.Host, u.Path)
 		}
 		query, qerr := graphQLQuery(in.Body)
 		if qerr != nil {
-			return 0, nil, nil, refuse("%s %s%s: %v", in.Method, u.Host, u.Path, qerr)
+			return httpResult{}, refuse("%s %s%s: %v", in.Method, u.Host, u.Path, qerr)
 		}
 		entry.Document = matchDocument(matched.Documents, query)
 		if entry.Document == "" {
-			return 0, nil, nil, refuse("%s %s%s: query is not a document the route declares", in.Method, u.Host, u.Path)
+			return httpResult{}, refuse("%s %s%s: query is not a document the route declares", in.Method, u.Host, u.Path)
 		}
 	}
 
@@ -630,7 +690,7 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, 
 			if len(name) > maxHeaderName {
 				name = name[:maxHeaderName] + "..."
 			}
-			return 0, nil, nil, refuse("%s %s%s: request header %q is not declared by the route", in.Method, u.Host, u.Path, name)
+			return httpResult{}, refuse("%s %s%s: request header %q is not declared by the route", in.Method, u.Host, u.Path, name)
 		}
 	}
 
@@ -654,14 +714,14 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, 
 
 	req, rerr := http.NewRequestWithContext(ctx, in.Method, u.String(), strings.NewReader(in.Body))
 	if rerr != nil {
-		return 0, nil, nil, sendFailed("", rerr)
+		return httpResult{}, sendFailed("", rerr)
 	}
 	for k, v := range in.Headers {
 		req.Header.Set(k, v)
 	}
 	if n.Authorize != nil {
 		if aerr := n.Authorize(req); aerr != nil {
-			return 0, nil, nil, sendFailed("authorize", aerr)
+			return httpResult{}, sendFailed("authorize", aerr)
 		}
 	}
 	entry.Headers = slices.Sorted(maps.Keys(req.Header))
@@ -669,10 +729,10 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, 
 	resp, serr := n.send(req, matched.NamedByKnob, &entry)
 	var refused *notPublicError
 	if errors.As(serr, &refused) {
-		return 0, nil, nil, refuse("%s %s%s: %v", in.Method, u.Host, u.Path, refused)
+		return httpResult{}, refuse("%s %s%s: %v", in.Method, u.Host, u.Path, refused)
 	}
 	if serr != nil {
-		return 0, nil, nil, sendFailed("", serr)
+		return httpResult{}, sendFailed("", serr)
 	}
 	if matched.FollowRedirect && resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		loc, lerr := resp.Location()
@@ -684,7 +744,7 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, 
 				entry.RedirectStatus = status
 			}
 			if loc.Scheme != "https" || loc.User != nil || loc.Host == "" {
-				return status, nil, nil, refuse("redirect from %s%s: only https locations without userinfo are followed", u.Host, u.Path)
+				return httpResult{status: status}, refuse("redirect from %s%s: only https locations without userinfo are followed", u.Host, u.Path)
 			}
 			// A fresh request: the guest's headers and the credential must not
 			// leave the admitted host. The hop's share covers its body read; the
@@ -708,7 +768,7 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, 
 			}
 			hop, herr := http.NewRequestWithContext(hopCtx, http.MethodGet, loc.String(), nil)
 			if herr != nil {
-				return status, nil, nil, hopFailed(herr)
+				return httpResult{status: status}, hopFailed(herr)
 			}
 			// A server honouring the suffix range sends only the tail; one that
 			// ignores it sends the whole body, which readTail trims. A suffix
@@ -720,10 +780,10 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, 
 			// network.
 			resp, serr = n.send(hop, false, &entry)
 			if errors.As(serr, &refused) {
-				return status, nil, nil, refuse("redirect from %s%s: %v", u.Host, u.Path, refused)
+				return httpResult{status: status}, refuse("redirect from %s%s: %v", u.Host, u.Path, refused)
 			}
 			if serr != nil {
-				return status, nil, nil, hopFailed(serr)
+				return httpResult{status: status}, hopFailed(serr)
 			}
 		} else {
 			entry.Reason = "redirect not followed: " + lerr.Error()
@@ -750,14 +810,15 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (status int, 
 		data, rderr = io.ReadAll(io.LimitReader(resp.Body, int64(maxBody)+1))
 		entry.Size = int64(len(data))
 	}
-	entry.RateLimit, entry.RetryAfter = rateLimitKind(status, resp.Header, data)
+	limit := rateLimit(status, resp.Header, data, time.Now())
+	entry.RateLimit, entry.RetryAfter = limit.kind, limit.retryAfter
 	if rderr != nil {
-		return status, nil, nil, sendFailed("reading response", rderr)
+		return httpResult{status: status}, sendFailed("reading response", rderr)
 	}
 	if len(data) > maxBody {
-		return status, nil, nil, fmt.Errorf("%w: connector %q: over %d bytes", ErrResponseTooLarge, n.Name, maxBody)
+		return httpResult{status: status}, fmt.Errorf("%w: connector %q: over %d bytes", ErrResponseTooLarge, n.Name, maxBody)
 	}
-	return status, data, matched.readable(resp.Header), nil
+	return httpResult{status: status, body: data, header: matched.readable(resp.Header), limit: limit}, nil
 }
 
 // send sends req through the caller's client, or the address-checked one where
@@ -784,7 +845,7 @@ func (n *Network) send(req *http.Request, knobNamed bool, entry *AuditEntry) (*h
 }
 
 // readable is the part of h a guest may read on this route: the fixed set and
-// the route's declared extras. The host's own reads (rateLimitKind) use the
+// the route's declared extras. The host's own reads (rateLimit) use the
 // whole header.
 func (r Route) readable(h http.Header) http.Header {
 	out := http.Header{}

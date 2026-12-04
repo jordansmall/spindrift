@@ -55,14 +55,15 @@ var LogWindow = logWindow
 // Do exposes the unexported do to the external tests.
 func (n *Network) Do(ctx context.Context, raw []byte, maxBody int) (int, []byte, error) {
 	n.useChecked()
-	status, body, _, err := n.do(ctx, raw, maxBody)
-	return status, body, err
+	res, err := n.do(ctx, raw, maxBody)
+	return res.status, res.body, err
 }
 
 // DoHeader is Do that also returns the response headers the host would hold.
 func (n *Network) DoHeader(ctx context.Context, raw []byte, maxBody int) (int, []byte, http.Header, error) {
 	n.useChecked()
-	return n.do(ctx, raw, maxBody)
+	res, err := n.do(ctx, raw, maxBody)
+	return res.status, res.body, res.header, err
 }
 
 // MaxHTTPResponse is the response cap, exposed so the tests probe it.
@@ -316,3 +317,6 @@ func SetCallBudgetIn(d time.Duration, testBinary bool) (restore func(), err erro
 // CheckSeams is checkSeams, so a test can pass the testBinary a production
 // binary would see.
 func CheckSeams(n Network, testBinary bool) error { return checkSeams(n, testBinary) }
+
+// Reset is the reset of the handler's last http_request.
+func (t *HostCalls) LimitReset() time.Time { return t.h.limit.reset }

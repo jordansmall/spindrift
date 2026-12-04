@@ -3905,6 +3905,13 @@ description and a regen.
   such as `ErrBudget`). The Go SDK's `connector.Errorf(class, ...)` attaches
   a class, `ClassForStatus` maps an HTTP status to one, and an error with no
   class reports `permanent`.
+  The `*forge.RateLimitError`'s `Reset` comes from the host, not the
+  Connector: it reads the Call's last `http_request` response (`Retry-After`,
+  else `X-RateLimit-Reset` once `X-RateLimit-Remaining` is 0), capped at one
+  hour. When the host saw the Call's last `http_request` as a rate limit (not
+  whatever caused the failure), it reports the
+  failure as `rate-limited` whatever class the Connector named, so GitHub's
+  403 primary limit reads as a rate limit, not `auth`.
 - **Limits.** Every call into the module runs under a wall-clock budget:
   30 seconds for `_initialize`, 5 seconds for the handshake, and one budget
   shared by a call's `connector_alloc` and `connector_call`. The budget
@@ -12731,7 +12738,8 @@ delayed start, never a wrong claim. A probe refused by the tracker's rate limit
 (`forge.ErrRateLimit`, a `*forge.RateLimitError`) is not a failure: it pauses
 probes and child starts for every kind on that tracker (work and research
 share `ISSUE_TRACKER` today) until the reset the tracker reported (GitHub:
-`Retry-After`, else `X-RateLimit-Reset` once `X-RateLimit-Remaining` is 0), or
+`Retry-After`, else `X-RateLimit-Reset` once `X-RateLimit-Remaining` is 0,
+capped at one hour (`maxRateLimitWait`)), or
 four probe intervals when none was reported or it has already passed. It never
 counts toward the breaker and never sleeps `DAEMON_FAILURE_BACKOFF`; the slot
 parks until the pause ends (a parked slot's deadline includes the rate-limit
