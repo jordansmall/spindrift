@@ -339,9 +339,9 @@ func unmappedTerminal(t *testing.T, tr forge.IssueTracker) forge.DispatchState {
 }
 
 // testListUnmappedState checks that listing a state the label family maps to
-// no label matches every open issue, not only issues carrying a literal empty
-// label (the #1742 false match): an untriaged one and a claimed one are
-// listed, a closed one is not.
+// no label lists no issue, so an empty label never matches every open issue
+// (the #1742 false match): an untriaged one, a claimed one and a closed one are
+// all absent.
 func testListUnmappedState(t *testing.T, h Harness) {
 	skipKnownGap(t, h, "ListUnmappedState")
 	tr := h.Tracker()
@@ -352,8 +352,8 @@ func testListUnmappedState(t *testing.T, h Harness) {
 	h.SeedIssue(forge.Issue{Number: claimed, Title: "unmapped list, claimed"})
 	walk(t, tr, claimed, forge.Dispatchable, forge.InProgress)
 
-	requireIn(t, tr, target, untriaged)
-	requireIn(t, tr, target, claimed)
+	requireNotIn(t, tr, target, untriaged)
+	requireNotIn(t, tr, target, claimed)
 
 	t.Run("Closed", func(t *testing.T) {
 		c, ok := forge.As[forge.IssueCloser](tr)

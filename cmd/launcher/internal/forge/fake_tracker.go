@@ -215,6 +215,10 @@ func (tf *IssueTrackerFake) ProbeInterval() time.Duration { return time.Second }
 // caller holds tf.mu.
 func (tf *IssueTrackerFake) listState(state DispatchState) []Issue {
 	label := tf.labels.Label(state)
+	if label == "" {
+		// An unmapped state lists nothing (forgetest ListUnmappedState, #1742).
+		return nil
+	}
 	var out []Issue
 	for _, iss := range tf.issues {
 		if iss.State == IssueClosed {
@@ -225,13 +229,6 @@ func (tf *IssueTrackerFake) listState(state DispatchState) []Issue {
 		// connectortracker resolves at its own read edge for the same reason.
 		iss.Priority = ResolvePriority(iss.Labels)
 		if !tf.Route.MatchesLabels(iss.Labels) {
-			continue
-		}
-		if label == "" {
-			// The contract's target (forgetest ListUnmappedState, #1742): an
-			// unmapped state matches every open issue. Real adapters diverge
-			// today (KnownGaps); the Fake states the target, not their behaviour.
-			out = append(out, iss)
 			continue
 		}
 		for _, l := range iss.Labels {
