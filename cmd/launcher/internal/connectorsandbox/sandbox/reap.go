@@ -100,8 +100,23 @@ type Reaper interface {
 	Kill(name string) error
 }
 
+// CgroupSweeper is what a Reaper can also implement to reclaim the empty cgroup dirs a dead
+// Launcher left behind, which ListRunning never reports. Only bwrap has them.
+type CgroupSweeper interface {
+	LeftoverCgroups() []string
+	RemoveLeftoverCgroup(name string) error
+}
+
+// ownedByDeadLauncher reports whether name is a sandbox this process's owner
+// identity started under a pid that is gone, so it can hold nothing live.
+func ownedByDeadLauncher(name, me string) bool {
+	owner, pid, ok := parseName(name)
+	return ok && owner == me && !pidAlive(pid)
+}
+
 // ReapOrphans kills the Connector sandboxes whose owning Launcher is gone,
-// which only a hard kill of the Launcher or the runtime CLI leaves behind.
+// which only a hard kill of the Launcher or the runtime CLI leaves behind, and
+// removes their empty leftover cgroups under the same owner and pid rule.
 // Other Launchers may be live and a shared runtime daemon lists every pid
 // namespace's sandboxes, so it reaps only one whose owner identity matches
 // this process's (see namespaceIdentity; none off Linux and macOS) and whose
@@ -120,12 +135,11 @@ func ReapOrphans(r Reaper, w io.Writer) {
 		return
 	}
 	for _, n := range names {
-		owner, pid, ok := parseName(n)
-		if ok && (owner == "" || owner == unowned) {
+		if hasNoOwner(n) {
 			fmt.Fprintf(w, "note: skipped Connector sandbox with no owner identity (remove it by hand if orphaned): %s\n", n)
 			continue
 		}
-		if !ok || owner != me || pidAlive(pid) {
+		if !ownedByDeadLauncher(n, me) {
 			continue
 		}
 		if err := r.Kill(n); err != nil {
@@ -134,6 +148,36 @@ func ReapOrphans(r Reaper, w io.Writer) {
 		}
 		fmt.Fprintf(w, "==> reaped orphaned Connector sandbox: %s\n", n)
 	}
+	if s, ok := r.(CgroupSweeper); ok {
+		sweepLeftoverCgroups(s, me, w)
+	}
+}
+
+// sweepLeftoverCgroups removes s's empty cgroups that ownedByDeadLauncher
+// vouches for. An empty unowned dir is never running, so the kill loop has not
+// noted it: note it here.
+func sweepLeftoverCgroups(s CgroupSweeper, me string, w io.Writer) {
+	for _, n := range s.LeftoverCgroups() {
+		if hasNoOwner(n) {
+			fmt.Fprintf(w, "note: skipped leftover Connector sandbox cgroup with no owner identity (remove it by hand): %s\n", n)
+			continue
+		}
+		if !ownedByDeadLauncher(n, me) {
+			continue
+		}
+		if err := s.RemoveLeftoverCgroup(n); err != nil {
+			fmt.Fprintf(w, "warning: removing leftover Connector sandbox cgroup %s: %v\n", n, err)
+			continue
+		}
+		fmt.Fprintf(w, "==> removed leftover Connector sandbox cgroup: %s\n", n)
+	}
+}
+
+// hasNoOwner reports whether name parses as a sandbox name but carries no
+// owner identity, so no Launcher can vouch for it.
+func hasNoOwner(name string) bool {
+	owner, _, ok := parseName(name)
+	return ok && (owner == "" || owner == unowned)
 }
 
 // pidAlive treats any error but ESRCH as alive; EPERM means the process
