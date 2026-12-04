@@ -1,16 +1,24 @@
 package bwrap
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"spindrift.dev/launcher/internal/runner"
 )
+
+// stubTestBound is how long a stub-pasta test waits on Run or the validator
+// before declaring it hung. Generous so a starved CI runner never trips it.
+const stubTestBound = 15 * time.Second
 
 func lookPathOK(file string) (string, error) { return "/usr/bin/" + file, nil }
 
@@ -481,5 +489,58 @@ func TestNetnsProbeRequested(t *testing.T) {
 				t.Errorf("netnsProbeRequested(%q, %q) = %v, want %v", tc.env, tc.args, got, tc.want)
 			}
 		})
+	}
+}
+
+// A pasta that never exits (issue #7884) must fail the probe within its
+// deadline, with a remedy, rather than hang the launcher.
+func TestValidatePastaWith_BoundsPastaThatNeverExits(t *testing.T) {
+	old := pastaProbeTimeout
+	pastaProbeTimeout = time.Second
+	t.Cleanup(func() { pastaProbeTimeout = old })
+	var name string
+	var args []string
+	start := time.Now()
+	err := validatePastaWith(lookPathOK, fakeRun("echo partial; exec sleep 600", &name, &args), nil)
+	if elapsed := time.Since(start); elapsed > stubTestBound {
+		t.Errorf("validatePastaWith took %s, want it bounded near its 1s deadline", elapsed)
+	}
+	if err == nil {
+		t.Fatal("validatePastaWith() should error when pasta never exits")
+	}
+	for _, want := range []string{"did not exit within 1s", "SIGCHLD race", "partial", hostNetOptOut} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want it to contain %q", err.Error(), want)
+		}
+	}
+}
+
+// runBufferedPastaProbe runs a command through runPastaProbe, returning its
+// stdout and stderr separately. Shared with the integration-tagged tests.
+func runBufferedPastaProbe(timeout time.Duration, name string, args ...string) (stdout, stderr []byte, timedOut bool, err error) {
+	var outBuf, errBuf bytes.Buffer
+	cmd := exec.Command(name, args...)
+	cmd.Stdout, cmd.Stderr = &outBuf, &errBuf
+	timedOut, err = runPastaProbe(cmd, timeout)
+	return outBuf.Bytes(), errBuf.Bytes(), timedOut, err
+}
+
+// A descendant that escaped the killed process group still holds the stdout
+// pipe, so only WaitDelay lets the helper return.
+func TestRunPastaProbe_WaitDelayBoundsDescendantOutsideGroup(t *testing.T) {
+	start := time.Now()
+	// set -m puts the background sleep in its own process group, out of the
+	// group kill's reach; $! is its pid, which the cleanup kills.
+	out, _, timedOut, err := runBufferedPastaProbe(time.Second, "sh", "-c", "set -m; sleep 600 & echo $!; exec sleep 600")
+	pid, convErr := strconv.Atoi(strings.TrimSpace(string(out)))
+	if convErr != nil {
+		t.Fatalf("stdout = %q, want the escaped sleep's pid", out)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	if !timedOut {
+		t.Errorf("timedOut = false (err: %v), want true", err)
+	}
+	if elapsed := time.Since(start); elapsed < pastaProbeWaitDelay || elapsed > pastaProbeWaitDelay+10*time.Second {
+		t.Errorf("runPastaProbe took %s, want it released by WaitDelay (%s) after the 1s deadline", elapsed, pastaProbeWaitDelay)
 	}
 }

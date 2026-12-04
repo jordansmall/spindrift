@@ -1,18 +1,56 @@
 package bwrap
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
 )
 
 // hostNetOptOut is the shared tail of every refusal that offers
 // --network-mode host as the way out of the pasta requirement. The
 // NETWORK_MODE env var is refused by the launcher, so never name it here.
 const hostNetOptOut = "pass --network-mode host (or set infra.network.mode = \"host\") to explicitly opt into the shared-network-namespace behaviour"
+
+// pastaProbeTimeout bounds a whole pasta-wrapped probe. A healthy probe takes
+// well under a second; the margin only absorbs a starved CI runner. A var so a
+// test can shrink it. docs/reference.md quotes the value.
+var pastaProbeTimeout = 60 * time.Second
+
+// pastaProbeWaitDelay is how long runPastaProbe waits, after killing the
+// process group, for a descendant that escaped it to release the output pipe.
+const pastaProbeWaitDelay = 5 * time.Second
+
+// runPastaProbe runs cmd under a deadline, because pasta can outlive its child
+// and hang forever (issue #7884). cmd arrives built by an injected seam, so it
+// cannot carry a Context for CommandContext to cancel; the timer kills the
+// process group instead. WaitDelay needs no Context: its clock starts when Wait
+// sees the group-killed child exit, so a descendant that escaped the group
+// cannot hold the output pipe open past it.
+func runPastaProbe(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setpgid = true
+	cmd.WaitDelay = pastaProbeWaitDelay
+	if err := cmd.Start(); err != nil {
+		return false, err
+	}
+	var fired atomic.Bool
+	timer := time.AfterFunc(timeout, func() {
+		fired.Store(true)
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	})
+	defer timer.Stop()
+	err = cmd.Wait()
+	return fired.Load() && err != nil, err
+}
 
 // ValidatePasta checks that pasta is on PATH, can create a network namespace
 // on this host, and leaves it with an UP interface, an IPv4 address and a
@@ -36,7 +74,13 @@ func validatePastaWith(lookPath func(string) (string, error), run func(string, .
 	}
 	cmd := run("pasta", append(append([]string{}, flags...), "--", exe, netnsProbeArg)...)
 	cmd.Env = append(os.Environ(), netnsProbeEnv+"=1")
-	out, runErr := cmd.CombinedOutput()
+	var buf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &buf, &buf
+	timedOut, runErr := runPastaProbe(cmd, pastaProbeTimeout)
+	out := buf.Bytes()
+	if timedOut {
+		return fmt.Errorf("pasta did not exit within %s of starting the network namespace probe (output: %s) — likely the passt SIGCHLD race in which pasta loses its child's exit and never exits (issue #7884); run a patched or newer passt, or "+hostNetOptOut, pastaProbeTimeout, strings.TrimSpace(string(out)))
+	}
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, netnsProbeMarker) {
