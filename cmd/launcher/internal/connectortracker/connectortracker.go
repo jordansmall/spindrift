@@ -979,7 +979,7 @@ func (t *reads) list(label, status string, route []Selector, b listBound) ([]for
 	}
 	issues := make([]forge.Issue, len(res.Issues))
 	for i, w := range res.Issues {
-		issues[i] = w.issue()
+		issues[i] = w.listedIssue()
 	}
 	// The check validated the numbers.
 	sort.Slice(issues, func(i, j int) bool { return t.ids.less(issues[i].Number, issues[j].Number) })
@@ -1071,6 +1071,17 @@ func (w wireIssue) check(g idGrammar, read readKind) error {
 		return fmt.Errorf("issue %s: %w", w.Number, err)
 	}
 	return nil
+}
+
+// listedIssue converts a wire issue from a list reply, folding the dedup marker
+// only into a non-empty body. An empty listed body means the Connector omitted
+// it, and forge.DepsOfListed reads the issue only on an empty body: a folded
+// marker-only body would hide the body-grammar blockers.
+func (w wireIssue) listedIssue() forge.Issue {
+	if w.Body == "" {
+		w.DedupMarker = ""
+	}
+	return w.issue()
 }
 
 // issue converts a wire issue its check accepted.
