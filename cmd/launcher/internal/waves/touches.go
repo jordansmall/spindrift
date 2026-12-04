@@ -43,7 +43,7 @@ func waveOverlapCheck(cfg Config, it forge.IssueTracker, cf forge.CodeForge) fun
 	}
 	entries := make([]inProgressTouches, len(inProgress))
 	for i, fi := range inProgress {
-		// TouchesOf refetches the full issue: ListIssues' summary has no body.
+		// TouchesOf refetches the full issue: ListIssues' summary may omit the body.
 		// A failed fetch falls back to the PR's files, but prints so the gap is
 		// visible.
 		touches, err := forge.TouchesOf(it, fi.Number)

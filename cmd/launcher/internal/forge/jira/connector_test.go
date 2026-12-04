@@ -542,6 +542,10 @@ func TestConnector_MarkersRestoredOnRead(t *testing.T) {
 // tier rather than defaulting to PriorityNormal.
 func (h *connectorHarness) IsPriorityCapable() {}
 
+// IsListedBodyCapable: the jira search requests the description field and maps
+// it to Body, so the listing carries each issue body.
+func (h *connectorHarness) IsListedBodyCapable() {}
+
 // Jira reports a comment's created time in its own layout; the Connector
 // re-spells it as RFC3339, so the scripted backend must speak Jira's.
 func (h *connectorHarness) SeedComments(num string, comments []forge.Comment) {

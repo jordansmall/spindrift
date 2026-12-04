@@ -46,6 +46,7 @@ func (h *fakeHarness) SeedComments(num string, comments []forge.Comment) {
 }
 func (h *fakeHarness) IsolatesNativeFailure() {}
 func (h *fakeHarness) IsPriorityCapable()     {}
+func (h *fakeHarness) IsListedBodyCapable()   {}
 
 // RoutedTracker routes the shared Fake itself, which has no second view, and
 // lifts the route when t ends.

@@ -56,6 +56,7 @@ func (w trackerWriteHarness) SeedComments(n string, c []forge.Comment) { w.h.See
 func (trackerWriteHarness) KnownGaps() map[string]string               { return connectorGaps }
 func (trackerWriteHarness) IsolatesNativeFailure()                     {}
 func (trackerWriteHarness) IsPriorityCapable()                         {}
+func (trackerWriteHarness) IsListedBodyCapable()                       {}
 
 // SeedCommentTarget is a seeded issue, or one GitHub has no record of.
 func (w trackerWriteHarness) SeedCommentTarget(failing bool) string {

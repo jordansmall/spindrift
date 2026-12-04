@@ -116,11 +116,11 @@ type BlockersLister interface {
 // LabeledBacklogLister is the optional IssueTracker capability for the
 // finding-backlog dedup scan (issue #3873), which reads closed findings too:
 // a closed finding is a triage decision the host must not refile.
-// ListOpenIssues won't do: on GitHub it omits body and truncates to the
-// *oldest* ResultPageLimit issues. Its newest-first order means a truncated
-// page drops the oldest findings, not the ones a later run is likeliest to
-// re-file. An implementation may return the labels that succeeded with a nil
-// error, failing only when every label failed.
+// ListOpenIssues won't do: on GitHub it truncates to the *oldest*
+// ResultPageLimit issues. Its newest-first order means a truncated page drops
+// the oldest findings, not the ones a later run is likeliest to re-file. An
+// implementation may return the labels that succeeded with a nil error, failing
+// only when every label failed.
 type LabeledBacklogLister interface {
 	// ListIssuesWithLabels returns every issue in state carrying at least
 	// one of labels, Body populated, newest first. state must be IssueOpen

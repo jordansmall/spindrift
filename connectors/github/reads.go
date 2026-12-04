@@ -157,9 +157,10 @@ func listIssues(t tracker.Target, query tracker.Query, limit int) ([]tracker.Iss
 			if r.PullRequest != nil {
 				continue
 			}
-			// Matches `gh issue list --json number,title,labels`: no body or state.
+			// Body is kept: the REST list already returns it, and a caller may need it
+			// without a per-issue re-read.
 			i := r.issue()
-			i.Body, i.State = "", ""
+			i.State = ""
 			out = append(out, i)
 		}
 		return len(out) >= limit

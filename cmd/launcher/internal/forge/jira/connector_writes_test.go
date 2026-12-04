@@ -29,6 +29,7 @@ func (w connectorWriteHarness) SeedIssue(i forge.Issue)      { w.h.SeedIssue(i) 
 func (w connectorWriteHarness) FailNativeDeps(n string)      { w.h.FailNativeDeps(n) }
 func (w connectorWriteHarness) ID(n string) string           { return w.h.ID(n) }
 func (w connectorWriteHarness) IsPriorityCapable()           {}
+func (w connectorWriteHarness) IsListedBodyCapable()         {}
 func (w connectorWriteHarness) KnownGaps() map[string]string { return w.h.KnownGaps() }
 func (w connectorWriteHarness) SeedNativeDeps(n string, ids []string) {
 	w.h.SeedNativeDeps(n, ids)

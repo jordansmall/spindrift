@@ -306,6 +306,9 @@ func (h *Harness) Tracker() forge.IssueTracker { return h.tr }
 // IsPriorityCapable marks the tracker as resolving priority from its labels.
 func (h *Harness) IsPriorityCapable() {}
 
+// IsListedBodyCapable marks the tracker as returning bodies in ListIssues.
+func (h *Harness) IsListedBodyCapable() {}
+
 // mutate applies f to issue num, creating it when absent.
 func (h *Harness) mutate(num string, f func(*issue)) {
 	n, err := strconv.Atoi(num)
