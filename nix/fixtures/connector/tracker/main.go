@@ -5,6 +5,9 @@
 // "" is faithful and read-only; "violate" answers Issue with a wrong title,
 // which the read contract must catch; "writes" also registers tracker.Writer
 // (transition and editLabels, by label name) so the full tracker contract runs;
+// "writes-full" is "writes" plus tracker.comment (POST on an issue's comments)
+// and tracker.fileIssue, the posting writes a third-party tracker row requires
+// (registered to advertise the capability backendkit demands, not exercised);
 // "writes-violate" is "writes" with an editLabels that ignores removals, which
 // the full contract must catch as a stale label; "dialect" is faithful and
 // read-only but probes GET {Target.API}/repos/{Target.Repo}/dialect before each
@@ -35,6 +38,9 @@ var mode string
 func init() {
 	if mode == "writes" || mode == "writes-violate" {
 		tracker.RegisterWrites(tracker.Writer{Transition: transition, EditLabels: editLabels})
+	}
+	if mode == "writes-full" {
+		tracker.RegisterWrites(tracker.Writer{Transition: transition, EditLabels: editLabels, Comment: comment, FileIssue: fileIssue})
 	}
 	if mode == "hostile" {
 		tracker.RegisterWrites(tracker.Writer{FileIssue: fileIssue, ListLabels: listLabels})
@@ -115,6 +121,15 @@ func editLabels(t tracker.Target, number string, add, remove []string) error {
 		}
 	}
 	return nil
+}
+
+func comment(t tracker.Target, number string, r tracker.CommentRequest) error {
+	body, err := json.Marshal(map[string]string{"body": r.Body})
+	if err != nil {
+		return err
+	}
+	_, err = send(http.MethodPost, issuesURL(t)+"/"+number+"/comments", string(body))
+	return err
 }
 
 func fileIssue(t tracker.Target, r tracker.IssueRequest) (string, error) {

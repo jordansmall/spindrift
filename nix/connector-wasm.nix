@@ -61,6 +61,7 @@ pkgs.runCommand "connector-wasm-fixtures" { nativeBuildInputs = [ pkgs.go ]; } '
     build forge-pr-$mode.wasm -ldflags=-X=main.mode=$mode ./forgepr
   done
   build tracker-violate.wasm -ldflags=-X=main.mode=violate ./tracker
+  build tracker-writes-full.wasm -ldflags=-X=main.mode=writes-full ./tracker
   build tracker-writes-violate.wasm -ldflags=-X=main.mode=writes-violate ./tracker
   build tracker-undeclared.wasm -ldflags=-X=main.mode=undeclared ./tracker
 ''
