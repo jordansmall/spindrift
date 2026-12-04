@@ -709,6 +709,30 @@ hosted_repo() {
   [ "$output" = code ]
 }
 
+@test "connector hosted: nixfmt's multi-line list names each hosted Connector on its own line" {
+  hosted_repo '{
+  connectorHosted = [
+    "claude"
+    "foo"
+  ];
+}'
+  classify_at <<<'M	connectors/foo/a.go
+'
+  [ "$output" = code ]
+}
+
+@test "connector hosted: a multi-line list leaves an unlisted Connector a connector" {
+  hosted_repo '{
+  connectorHosted = [
+    "claude"
+    "bar"
+  ];
+}'
+  classify_at <<<'M	connectors/foo/a.go
+'
+  [ "$output" = connector ]
+}
+
 @test "connector hosted: an empty list leaves every Connector a connector" {
   hosted_repo '{
   connectorHosted = [ ];
@@ -732,11 +756,10 @@ hosted_repo() {
   [ "$output" = code ]
 }
 
-@test "fail closed: a multi-line connectorHosted makes every Connector core" {
+@test "fail closed: an unterminated multi-line connectorHosted makes every Connector core" {
   hosted_repo '{
   connectorHosted = [
     "claude"
-  ];
 }'
   classify_at <<<'M	connectors/foo/a.go
 '

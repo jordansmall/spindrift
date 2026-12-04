@@ -91,22 +91,39 @@ connector_of() {
   flake_at_new "$connector_name"
 }
 
-# Fills hosted from the single-line `connectorHosted = [ "a" "b" ];` in
-# lib/drivers/default.nix at the new revision. hosted_ok stays 0 (fail closed)
-# when the line is missing, repeated, or anything but quoted names.
+# Fills hosted from the `connectorHosted = [ ... ];` literal in
+# lib/drivers/default.nix at the new revision, either on one line or in
+# nixfmt's form (one quoted name per line, closed by a `];` line). hosted_ok
+# stays 0 (fail closed) when the list is missing, repeated, unterminated, or
+# anything but quoted names.
 declare -A hosted=()
 hosted_loaded=0
 hosted_ok=0
 load_hosted() {
   [ "$hosted_loaded" -eq 0 ] || return 0
   hosted_loaded=1
-  local src line body name
-  local line_re='^[[:space:]]*connectorHosted = \[(.*)\];[[:space:]]*$'
+  local src line body name closed=0
+  local open_re='^[[:space:]]*connectorHosted = \['
+  local line_re="$open_re(.*)\\];[[:space:]]*\$"
+  local close_re='^[[:space:]]*\];[[:space:]]*$'
   local body_re="^([[:space:]]*\"$connector_name_re\")*[[:space:]]*\$"
   src=$(git show "$new_rev:lib/drivers/default.nix" 2>/dev/null) || return 0
-  line=$(grep -E "$line_re" <<<"$src") || return 0
-  [[ $line =~ $line_re ]] || return 0
-  body=${BASH_REMATCH[1]}
+  [ "$(grep -cE "$open_re" <<<"$src")" -eq 1 ] || return 0
+  line=$(grep -E "$open_re" <<<"$src")
+  if [[ $line =~ $line_re ]]; then
+    body=${BASH_REMATCH[1]}
+  else
+    [[ $line =~ ${open_re}[[:space:]]*$ ]] || return 0
+    body=
+    while IFS= read -r line; do
+      if [[ $line =~ $close_re ]]; then
+        closed=1
+        break
+      fi
+      body+=" $line"
+    done < <(sed -nE "/$open_re/,\$p" <<<"$src" | tail -n +2)
+    [ "$closed" -eq 1 ] || return 0
+  fi
   [[ $body =~ $body_re ]] || return 0
   body=${body//\"/ }
   for name in $body; do hosted[$name]=1; done
