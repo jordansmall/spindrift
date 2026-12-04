@@ -76,6 +76,11 @@ type Descriptor struct {
 	// without a LabelRegistry. False for local: its frontmatter labels are
 	// still read, but a body marker can stand in for a missing one.
 	IssuesWearLabels bool
+	// RecoverableState is true for an ISSUE_TRACKER backend that holds
+	// Recoverable (ADR 0039) as an issue state of its own, local's
+	// frontmatter marker, rather than a label. Settle's push-only salvage
+	// parks any other tracker's issue at Failed instead (issue #8010).
+	RecoverableState bool
 	// TrackerAxisRead is this tracker's read-step axis value ("GITHUB",
 	// "LOCAL", "FORGEJO", or "JIRA"); empty means "GITHUB", both for github's
 	// row and an unregistered name's zero Descriptor.
@@ -136,6 +141,7 @@ var Local = Descriptor{
 	InBoxUnreachableTracker: true,
 	RelayCapable:            true,
 	HostPostingCapable:      true,
+	RecoverableState:        true,
 	TrackerAxisRead:         "LOCAL",
 	RouteKinds:              []string{"label"},
 }
