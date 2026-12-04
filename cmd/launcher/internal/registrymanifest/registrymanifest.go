@@ -140,6 +140,9 @@ func ParseEndpoint(raw string) (Endpoint, error) {
 type Route struct {
 	Prefix       string `json:"prefix"`
 	UpstreamHost string `json:"upstreamHost"`
+	// UpstreamScheme is the scheme of the route's upstream origin, so a Box-side
+	// consumer can rebuild the upstream base URL (issue #7965).
+	UpstreamScheme string `json:"upstreamScheme,omitempty"`
 	// EnforcedPaths copies registryproxy.Route's EnforcedSubtrees (issue
 	// #3259), tagged by declaring ecosystem so a client-side binding renderer
 	// can pick out its own paths before a Box has a checkout to re-derive

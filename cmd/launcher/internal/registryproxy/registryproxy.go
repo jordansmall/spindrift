@@ -1034,15 +1034,17 @@ func (p *Proxy) Close() error {
 func ManifestRoutes(routes []Route) []registrymanifest.Route {
 	out := make([]registrymanifest.Route, len(routes))
 	for i, route := range routes {
-		var upstreamHost string
+		var upstreamHost, upstreamScheme string
 		if u, err := url.Parse(route.Upstream); err == nil {
 			upstreamHost = u.Host
+			upstreamScheme = u.Scheme
 		}
 		out[i] = registrymanifest.Route{
-			Prefix:        route.Prefix,
-			UpstreamHost:  upstreamHost,
-			EnforcedPaths: slices.Clone(route.EnforcedSubtrees),
-			Ecosystems:    route.Ecosystems,
+			Prefix:         route.Prefix,
+			UpstreamHost:   upstreamHost,
+			UpstreamScheme: upstreamScheme,
+			EnforcedPaths:  slices.Clone(route.EnforcedSubtrees),
+			Ecosystems:     route.Ecosystems,
 		}
 	}
 	return out
