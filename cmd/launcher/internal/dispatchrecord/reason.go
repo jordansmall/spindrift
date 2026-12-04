@@ -132,7 +132,7 @@ var reasons = []ReasonRow{
 	{Name: ReasonBudgetExhausted, State: StateFailed, Gloss: "the run's budget ran out before another fix pass"},
 	{Name: ReasonFixFailed, State: StateFailed, Gloss: "a fix pass failed"},
 	{Name: ReasonFixNoOp, State: StateFailed, Gloss: "a fix pass changed nothing"},
-	{Name: ReasonRelayFailed, State: StateFailed, Gloss: "the relay failed (also recover's park)"},
+	{Name: ReasonRelayFailed, State: StateFailed, Gloss: "the relay failed (also recover's park, and salvage's park on a non-local tracker)"},
 	{Name: ReasonDraftPRFailed, State: StateFailed, Gloss: "the relay landed, the draft-PR create failed"},
 	{Name: ReasonBlocked, State: StateFailed, Gloss: "the Box reported itself blocked"},
 	{Name: ReasonNoOutcome, State: StateFailed, Gloss: "the Box printed no outcome line"},

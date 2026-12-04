@@ -191,8 +191,9 @@ in
     }
   ];
 
-  # A local-only frontmatter marker, never a real created GitHub/Forgejo label:
-  # forge.DispatchLabels.AllLabels() (cmd/launcher/internal/forge/dispatch.go)
+  # A local-tracker-only frontmatter marker, never a real created
+  # GitHub/Forgejo label: forge.DispatchLabels.AllLabels()
+  # (cmd/launcher/internal/forge/dispatch.go)
   # excludes it, and the Go renderer must not emit it into TriageLabelMeta or
   # any doctor-visible create path. It is here only so the registry covers every
   # label family (issue #2528).

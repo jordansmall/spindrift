@@ -494,9 +494,10 @@ func repoBanner(c config) string {
 
 // dispatchLabels builds the DispatchLabels mapping from loaded config.
 // Recoverable is a fixed literal, not env-sourced: it applies only to
-// CODE_FORGE=local push-only runs and is stored as a local frontmatter marker,
-// never a real GitHub label (#2254). Ambiguous is a real GitHub label but is
-// fixed too, since issue #2275 does not ask for it to be configurable.
+// push-only runs on the local Issue Tracker (its backend row sets
+// RecoverableState, #8010) and is stored as a local frontmatter marker, never
+// a real GitHub label (#2254). Ambiguous is a real GitHub label but is fixed
+// too, since issue #2275 does not ask for it to be configurable.
 func dispatchLabels(c config) forge.DispatchLabels {
 	return forge.DispatchLabels{
 		Dispatchable: c.Label,
