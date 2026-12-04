@@ -2,47 +2,16 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/driver/driverkit"
-	"spindrift.dev/launcher/internal/driver/driverrows"
 )
-
-// The Connector is the Driver and its filter when primary, so the live tee is
-// the only copy of the filter's input: no raw copy is made for a replay that
-// never runs.
-func TestNewRawCopyIsNilForAPrimaryDriver(t *testing.T) {
-	tmp := isolatedTmp(t)
-	module := filepath.Join(t.TempDir(), "driver.wasm")
-	writeTestFile(t, module, "unused: the module is never loaded")
-	desc, ok := testDrivers(t).DescriptorFor("opencode")
-	if !ok {
-		t.Fatal("opencode has no Descriptor")
-	}
-	raw, err := json.Marshal([]driverrows.Row{{Descriptor: desc, Module: module, Primary: true, FirstParty: true}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows, err := driverrows.Parse(raw, []driverkit.Strategy{fakeOpencode()})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if rc := newRawCopy(rows.InProcess(), "opencode", io.Discard); rc != nil {
-		t.Errorf("newRawCopy = %v, want nil for a primary row", rc)
-	}
-	if left := tmpEntries(t, tmp); len(left) != 0 {
-		t.Errorf("temp dir holds %v, want no raw copy", left)
-	}
-}
 
 // failingFilter forwards the stream through its first newline, then fails
 // closed like a guest filter that trapped: that error and every later one is
@@ -80,7 +49,6 @@ func (f *failingFilter) Flush() error {
 // mid-Pass fails the Pass with the filter's own error, and the Pass log stops
 // where the filter did.
 func TestRunFailsThePassWhenAPrimaryDriversFilterFailsMidPass(t *testing.T) {
-	isolatedTmp(t)
 	filterErr := errors.Join(connectorhost.ErrCall, connectorhost.ErrTrap)
 	drivers := driver.NewSet(filteringOpencode())
 	drivers.UsePrimary("opencode", func() (driverkit.Strategy, error) {
@@ -109,4 +77,17 @@ func TestRunFailsThePassWhenAPrimaryDriversFilterFailsMidPass(t *testing.T) {
 	if strings.Contains(out.String(), "second") {
 		t.Errorf("stdout = %q, want nothing after the failure", out.String())
 	}
+}
+
+// passthroughFilter forwards every byte, so a filtering Driver's Pass log
+// equals its stdout.
+type passthroughFilter struct{ io.Writer }
+
+func (passthroughFilter) Flush() error { return nil }
+
+// filteringOpencode is fakeOpencode with a stream filter.
+func filteringOpencode() driverkit.Strategy {
+	s := fakeOpencode()
+	s.NewStreamFilter = func(w io.Writer) driverkit.StreamFilter { return passthroughFilter{w} }
+	return s
 }

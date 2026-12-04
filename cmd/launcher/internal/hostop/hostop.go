@@ -71,12 +71,6 @@ type SpindriftOp struct {
 	// Settled carries a Dispatch's terminal state on a "dispatch_settled" op;
 	// nil on every other op kind.
 	Settled *DispatchSettled `json:"dispatch_settled,omitempty"`
-	// Divergence carries one shadow-mode mismatch on a "shadow_divergence" op;
-	// nil on every other op kind.
-	Divergence *ShadowDivergence `json:"shadow_divergence,omitempty"`
-	// ShadowSummary carries a shadow run's totals on a "shadow_summary" op; nil
-	// on every other op kind.
-	ShadowSummary *ShadowSummary `json:"shadow_summary,omitempty"`
 }
 
 // PromptHashes is the payload of a "prompt_hashes" SpindriftOp (issue #4786),
@@ -123,11 +117,6 @@ const (
 	OpPromptHashes = "prompt_hashes"
 	// OpDispatchSettled is the host's terminal-state record.
 	OpDispatchSettled = "dispatch_settled"
-	// OpShadowDivergence records one place a Connector's Strategy disagreed
-	// with the native one during a shadow run.
-	OpShadowDivergence = "shadow_divergence"
-	// OpShadowSummary closes a shadow run with its totals.
-	OpShadowSummary = "shadow_summary"
 )
 
 // DispatchSettled is the payload of a "dispatch_settled" SpindriftOp (issue
@@ -194,62 +183,4 @@ func EncodeSpindriftOp(op SpindriftOp) string {
 		return ""
 	}
 	return string(b) + "\n"
-}
-
-// ShadowDivergence is the payload of a "shadow_divergence" SpindriftOp: the
-// Box replays a Pass log through the native Strategy and a Connector's, and
-// reports each mismatch. Like PromptHashes it is Box-reported, so untrusted.
-// Check is "events" (one line's decoded events), "resolveExit" (no LineNo, no
-// Line) or "resultEvent" (no LineNo; Line is the native result text). Native
-// and Shadow are each side's JSON-encoded result.
-type ShadowDivergence struct {
-	Driver string          `json:"driver"`
-	Check  string          `json:"check"`
-	LineNo int             `json:"line_no,omitempty"`
-	Line   string          `json:"line,omitempty"`
-	Native json.RawMessage `json:"native,omitempty"`
-	Shadow json.RawMessage `json:"shadow,omitempty"`
-}
-
-// ShadowSummary is the payload of a "shadow_summary" SpindriftOp, the last op
-// of a shadow run and Box-reported (see ShadowDivergence). Loaded is false
-// when the Connector never loaded; Error with Loaded true means it failed
-// closed mid-run and the counts are those so far. Diverged counts every
-// mismatch, Recorded only those emitted as shadow_divergence ops.
-//
-// Forbidden, RateLimited, SecondaryRateLimited, Skipped and the Sandbox*
-// fields were filled only by the retired backend read shadow; nothing writes
-// them now, but the keys stay for archived summaries. Replayed is set only by
-// a replay of an archived Pass log.
-//
-// The Filter* fields cover the stream-filter check, set only for a Driver that
-// filters its stdout: FilterRan is true once the whole raw copy was fed to both
-// filters and compared, FilterBytes is how much was fed, FilterDiverged
-// whether the outputs differed, and FilterError why the check could not finish
-// (a returned error never sets Error; a panic in a filter does). *_ns_per_kib
-// is each filter's cost per KiB of input.
-type ShadowSummary struct {
-	Driver               string `json:"driver"`
-	Loaded               bool   `json:"loaded"`
-	Replayed             bool   `json:"replayed,omitempty"`
-	Error                string `json:"error,omitempty"`
-	Compared             int    `json:"compared"`
-	Diverged             int    `json:"diverged"`
-	Recorded             int    `json:"recorded"`
-	Forbidden            int    `json:"forbidden,omitempty"`
-	RateLimited          int    `json:"rate_limited,omitempty"`
-	SecondaryRateLimited int    `json:"secondary_rate_limited,omitempty"`
-	Skipped              int    `json:"skipped,omitempty"`
-	NativeNsPerLine      int64  `json:"native_ns_per_line"`
-	ShadowNsPerLine      int64  `json:"shadow_ns_per_line"`
-	FilterRan            bool   `json:"filter_ran,omitempty"`
-	FilterBytes          int64  `json:"filter_bytes,omitempty"`
-	FilterDiverged       bool   `json:"filter_diverged,omitempty"`
-	FilterError          string `json:"filter_error,omitempty"`
-	FilterNativeNsPerKiB int64  `json:"filter_native_ns_per_kib,omitempty"`
-	FilterShadowNsPerKiB int64  `json:"filter_shadow_ns_per_kib,omitempty"`
-	SandboxStartNs       int64  `json:"sandbox_start_ns,omitempty"`
-	SandboxCalls         int64  `json:"sandbox_calls,omitempty"`
-	SandboxHostCalls     int64  `json:"sandbox_host_calls,omitempty"`
-	SandboxHopNs         int64  `json:"sandbox_hop_ns,omitempty"`
 }

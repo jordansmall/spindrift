@@ -16,8 +16,8 @@ import (
 )
 
 // RecordRoutedSandboxTotals appends the run's Connector sandbox cost to this
-// process's Connector audit file, the only home a routed run has for it: a
-// routed row writes no shadow summary. It does nothing for a runtime without
+// process's Connector audit file, the only home a routed run has for it. It
+// does nothing for a runtime without
 // the github row. Call it once, after the sandbox
 // closed, so the totals are final. It writes nothing unless the audit file
 // already exists, since a pair for a process that never read through its

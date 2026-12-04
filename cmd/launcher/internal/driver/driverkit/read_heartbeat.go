@@ -14,7 +14,7 @@ import (
 // narrates at most once, from its first KindText event, and only when that
 // event is top-level and non-empty after TrimNarration; a later text event
 // never stands in for it. Each KindHostOp payload gets one FormatSpindriftOp
-// line, except pass_model and shadow_divergence. With Track set it also emits
+// line, except pass_model. With Track set it also emits
 // per-role phase and count lines, and a turn line at each KindResult.
 type HeartbeatWriter struct {
 	raw          io.Writer
@@ -150,9 +150,8 @@ func (w *HeartbeatWriter) parseLine(line string) {
 			w.emit()
 		case KindHostOp:
 			// pass_model is not a heartbeat line: a Driver's decoder consumes it
-			// itself, so the writer skips it. shadow_divergence can run to a
-			// hundred a Pass and lives in the log; shadow_summary is the one line.
-			if ev.HostOp != nil && ev.HostOp.Op != hostop.OpPassModel && ev.HostOp.Op != hostop.OpShadowDivergence {
+			// itself, so the writer skips it.
+			if ev.HostOp != nil && ev.HostOp.Op != hostop.OpPassModel {
 				fmt.Fprintln(w.out, FormatSpindriftOp(w.issue, *ev.HostOp))
 			}
 		}
