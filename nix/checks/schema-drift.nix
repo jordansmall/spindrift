@@ -1019,7 +1019,6 @@ in
         "PATH"
         "GITHUB_OUTPUT" # GitHub Actions step-output file (issue #6611)
         "GH_HOST" # gh CLI host override
-        "OPENCODE_DB" # lib/drivers/opencode.nix envCommon, read by the opencode resume lookup (issue #5378)
         "GOMAXPROCS" # a user value outranks the Box programs' own bound (issue #7944)
         # Go ecosystem proxy settings forwarded as-is.
         "GOPRIVATE"

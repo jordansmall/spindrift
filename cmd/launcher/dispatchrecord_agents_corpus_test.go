@@ -123,7 +123,7 @@ func TestParseLogRealClaudeSubagentsBreakDownThePass(t *testing.T) {
 }
 
 func TestParseLogRealOpencodeSubagentTaskIsMainOnly(t *testing.T) {
-	rec := corpusRecord(t, "opencode", "opencode/testdata/corpus/subagent-task-fixture",
+	rec := corpusRecord(t, "opencode", "../../../../connectors/opencode/testdata/corpus/subagent-task-fixture",
 		hostop.EncodeSpindriftOp(hostop.SpindriftOp{Op: "pass_start", Pass: 1, Role: "implement"}))
 	if len(rec.Passes) != 1 {
 		t.Fatalf("passes = %+v", rec.Passes)

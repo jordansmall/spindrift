@@ -109,18 +109,6 @@ func TestConnectorLoadingPathsUseTheProgramsRuntime(t *testing.T) {
 		"lateMergeSweep": func(t *testing.T, rt *connectorruntime.Runtime) {
 			cmdLateMergeSweep(rt, io.Discard, io.Discard)
 		},
-		// The archive holds a Pass of the named driver, so the replay reaches
-		// the runtime's sandbox; the module is not wasm, so it fails there.
-		"shadowReplay": func(t *testing.T, rt *connectorruntime.Runtime) {
-			logs, wasm := t.TempDir(), filepath.Join(t.TempDir(), "d.wasm")
-			if err := os.WriteFile(wasm, []byte("not wasm"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(logs, "issue-1.log"), []byte(shadowReplayArchive("opencode")), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			cmdShadowReplay(rt, []string{"--driver", "opencode", "--connector", wasm, logs}, io.Discard, io.Discard)
-		},
 	}
 	for name, run := range paths {
 		t.Run(name, func(t *testing.T) {

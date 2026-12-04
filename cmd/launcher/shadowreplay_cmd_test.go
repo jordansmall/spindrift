@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"spindrift.dev/launcher/internal/hostop"
 )
 
 func shadowReplayFixture(t *testing.T) string {
@@ -19,54 +17,8 @@ func shadowReplayFixture(t *testing.T) string {
 	return filepath.Join(dir, "driver.wasm")
 }
 
-// shadowReplayArchive is a one-Pass host log stamped as driver's.
-func shadowReplayArchive(driver string) string {
-	enc := hostop.EncodeSpindriftOp
-	return enc(hostop.SpindriftOp{Op: hostop.OpDispatchStart, Start: &hostop.DispatchStart{RecordID: "r1", Driver: driver}}) +
-		enc(hostop.SpindriftOp{Op: hostop.OpPassStart, Pass: 1, Role: "implement"}) +
-		`{"type":"step_start"}` + "\n" +
-		enc(hostop.SpindriftOp{Op: hostop.OpPassUsage, Pass: 1, Usage: &hostop.PassUsage{APICalls: 1}})
-}
-
-func TestShadowReplayVerb_ReplaysOnlyTheNamedDriversLogs(t *testing.T) {
-	wasm := shadowReplayFixture(t)
-	dir := t.TempDir()
-	opencode := filepath.Join(dir, "issue-1.log")
-	pi := filepath.Join(dir, "issue-2.log")
-	archives := map[string]string{opencode: shadowReplayArchive("opencode"), pi: shadowReplayArchive("pi")}
-	for path, body := range archives {
-		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	var stdout, stderr bytes.Buffer
-	code := cmdShadowReplay(driverRuntime(t), []string{"--driver", "opencode", "--connector", wasm, dir}, &stdout, &stderr)
-
-	if code != 0 {
-		t.Fatalf("exit = %d, stderr = %q", code, stderr.String())
-	}
-	sidecar := filepath.Join(dir, "issue-1.shadow-replay.jsonl")
-	if _, err := os.Stat(sidecar); err != nil {
-		t.Errorf("no sidecar for the opencode log: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "issue-2.shadow-replay.jsonl")); err == nil {
-		t.Error("the pi log got a sidecar")
-	}
-	out := stdout.String()
-	if !strings.Contains(out, opencode+": replayed 1 Passes -> "+sidecar) {
-		t.Errorf("stdout = %q, want the replayed line for the opencode log", out)
-	}
-	if !strings.Contains(out, pi+": skipped: ") {
-		t.Errorf("stdout = %q, want the pi log reported skipped", out)
-	}
-	for path, body := range archives {
-		if got, _ := os.ReadFile(path); string(got) != body {
-			t.Errorf("%s changed", path)
-		}
-	}
-}
-
+// Every Driver is a Connector now, so none has a native Strategy to compare
+// against and shadow-replay refuses each by name.
 func TestShadowReplayVerb_UsageErrors(t *testing.T) {
 	wasm := shadowReplayFixture(t)
 	tests := []struct {
@@ -75,8 +27,9 @@ func TestShadowReplayVerb_UsageErrors(t *testing.T) {
 		want string
 	}{
 		{"no driver", []string{"--connector", wasm}, "--driver"},
-		{"no native Strategy", []string{"--driver", "claude", "--connector", wasm}, "no native Strategy"},
-		{"no connector", []string{"--driver", "opencode"}, "--connector"},
+		{"claude has no native Strategy", []string{"--driver", "claude", "--connector", wasm}, "no native Strategy"},
+		{"opencode has no native Strategy", []string{"--driver", "opencode", "--connector", wasm}, "no native Strategy"},
+		{"pi has no native Strategy", []string{"--driver", "pi", "--connector", wasm}, "no native Strategy"},
 		{"unknown flag", []string{"--driver", "opencode", "--bogus"}, "--bogus"},
 		{"two dirs", []string{"--driver", "opencode", "--connector", wasm, "a", "b"}, "one"},
 	}
@@ -90,27 +43,5 @@ func TestShadowReplayVerb_UsageErrors(t *testing.T) {
 				t.Errorf("stderr = %q, want it to mention %q", stderr.String(), tc.want)
 			}
 		})
-	}
-}
-
-func TestShadowReplayVerb_NoLogsIsAnError(t *testing.T) {
-	dir := t.TempDir()
-	// The Connector is only read, never loaded, when there is no log to replay.
-	wasm := filepath.Join(dir, "driver.wasm")
-	if err := os.WriteFile(wasm, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, "agent-logs-1"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	var stdout, stderr bytes.Buffer
-	code := cmdShadowReplay(driverRuntime(t), []string{"--driver", "opencode", "--connector", wasm, dir}, &stdout, &stderr)
-
-	if code == 0 {
-		t.Errorf("exit = 0 with no logs, want non-zero")
-	}
-	if !strings.Contains(stderr.String(), "agent-logs-<n>") {
-		t.Errorf("stderr = %q, want the gh run download hint", stderr.String())
 	}
 }

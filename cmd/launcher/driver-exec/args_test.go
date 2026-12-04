@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/driver/driverkit"
-	"spindrift.dev/launcher/internal/driver/opencode"
 	"spindrift.dev/launcher/internal/promptassembly"
 )
 
@@ -491,7 +490,7 @@ func TestSessionAnswerReachesAgentArgv(t *testing.T) {
 			[]string{"-p", "do it", "--model", "m", "--session-id", uuid}},
 		{"claude resume", "claude", claudeShape, driverkit.SessionFlag{},
 			[]string{"-p", "do it", "--model", "m"}},
-		{"opencode initial", "opencode", opencodeShape, opencode.SessionFlags("initial", "o/r", "7", ""),
+		{"opencode initial", "opencode", opencodeShape, driverkit.SessionFlag{Flag: "--title", Value: title},
 			[]string{"-m", "m", "--title", title, "do it"}},
 		{"opencode resume", "opencode", opencodeShape, driverkit.SessionFlag{Flag: "--session", Value: "ses_x"},
 			[]string{"-m", "m", "--session", "ses_x", "do it"}},

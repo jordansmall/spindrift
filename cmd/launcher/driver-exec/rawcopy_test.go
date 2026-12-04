@@ -14,7 +14,6 @@ import (
 
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/driver/driverkit"
-	"spindrift.dev/launcher/internal/driver/opencode"
 	"spindrift.dev/launcher/internal/driver/shadow"
 	"spindrift.dev/launcher/internal/hostop"
 )
@@ -240,10 +239,10 @@ type passthroughFilter struct{ io.Writer }
 
 func (passthroughFilter) Flush() error { return nil }
 
-// filteringOpencode is opencode's Strategy with a stream filter: the one shape
-// that keeps a raw stdout copy once a Connector shadows it.
+// filteringOpencode is fakeOpencode with a stream filter: the one shape that
+// keeps a raw stdout copy once a Connector shadows it.
 func filteringOpencode() driverkit.Strategy {
-	s := opencode.Strategy
+	s := fakeOpencode()
 	s.NewStreamFilter = func(w io.Writer) driverkit.StreamFilter { return passthroughFilter{w} }
 	return s
 }
@@ -258,9 +257,7 @@ func nativeWithFilter() *driver.Set {
 // useFilteringOpencode makes mainRun's native opencode carry a stream filter.
 func useFilteringOpencode(t *testing.T) {
 	t.Helper()
-	prev := nativeDrivers
-	nativeDrivers = func() []driverkit.Strategy { return []driverkit.Strategy{filteringOpencode()} }
-	t.Cleanup(func() { nativeDrivers = prev })
+	useNativeDrivers(t, filteringOpencode())
 }
 
 // filterShadowRow is a shadow row for opencode whose replay is stubbed, so the

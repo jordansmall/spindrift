@@ -12,7 +12,6 @@ import (
 
 	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/driver"
-	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 )
@@ -32,7 +31,7 @@ func TestNewRawCopyIsNilForAPrimaryDriver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := driverrows.Parse(raw, bundle.Drivers())
+	rows, err := driverrows.Parse(raw, []driverkit.Strategy{fakeOpencode()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,11 +82,11 @@ func (f *failingFilter) Flush() error {
 func TestRunFailsThePassWhenAPrimaryDriversFilterFailsMidPass(t *testing.T) {
 	isolatedTmp(t)
 	filterErr := errors.Join(connectorhost.ErrCall, connectorhost.ErrTrap)
-	drivers := driver.NewSet(bundle.Drivers()...)
+	drivers := driver.NewSet(filteringOpencode())
 	drivers.UsePrimary("opencode", func() (driverkit.Strategy, error) {
 		s, ok := drivers.NativeStrategy("opencode")
 		if !ok {
-			t.Fatal("the bundle has no native opencode Strategy to wrap")
+			t.Fatal("the Set has no native opencode Strategy to wrap")
 		}
 		s.NewStreamFilter = func(w io.Writer) driverkit.StreamFilter { return &failingFilter{w: w, err: filterErr} }
 		return s, nil

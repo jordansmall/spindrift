@@ -402,11 +402,6 @@
     dependsOn = "Box";
     attrs = 2;
   };
-  opencode-session-schema = {
-    guards = "The opencode session fixture matches the columns the baked opencode actually creates.";
-    dependsOn = "Box";
-    attrs = 2;
-  };
   preambles = {
     guards = "The generated preambles render the expected content, beyond the byte-identity equivalence checks.";
     dependsOn = "Box";

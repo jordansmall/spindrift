@@ -389,12 +389,12 @@ func nativePrimaryRow(t *testing.T, module string, firstParty bool) json.RawMess
 	return rows(t, []driverrows.Row{{Descriptor: generated(t, "opencode"), Module: module, Primary: true, FirstParty: firstParty}})
 }
 
-// claude and pi are Connector-hosted with no native Strategy behind them, so a
+// claude, opencode and pi are Connector-hosted with no native Strategy behind them, so a
 // Connector that cannot load fails the run with a named error and nothing
 // falls back to a native Driver.
 func TestHostedConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
 	t.Parallel()
-	for _, driverName := range []string{"claude", "pi"} {
+	for _, driverName := range []string{"claude", "opencode", "pi"} {
 		desc := generated(t, driverName)
 		notWasm := filepath.Join(t.TempDir(), driverName+".wasm")
 		if err := os.WriteFile(notWasm, []byte("not wasm"), 0o600); err != nil {
