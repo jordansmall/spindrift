@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"spindrift.dev/launcher/internal/flock"
 	"spindrift.dev/launcher/internal/hostpaths"
 	"spindrift.dev/launcher/internal/inputdoc"
+	"spindrift.dev/launcher/internal/lockeddir"
 )
 
 func TestStartPiModelsToken_RefreshesFile(t *testing.T) {
@@ -52,8 +52,8 @@ func TestStartPiModelsToken_RefreshesFile(t *testing.T) {
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("dir %s survives release: %v", dir, err)
 	}
-	if _, err := os.Stat(dir + runLockSuffix); !os.IsNotExist(err) {
-		t.Errorf("lock %s%s survives release: %v", dir, runLockSuffix, err)
+	if _, err := os.Stat(lockeddir.LockPath(dir)); !os.IsNotExist(err) {
+		t.Errorf("lock %s survives release: %v", lockeddir.LockPath(dir), err)
 	}
 }
 
@@ -69,7 +69,7 @@ func seedRun(t *testing.T, root, name string, withLock bool) string {
 		t.Fatal(err)
 	}
 	if withLock {
-		if err := os.WriteFile(dir+runLockSuffix, nil, 0o600); err != nil {
+		if err := os.WriteFile(lockeddir.LockPath(dir), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -99,7 +99,7 @@ func TestStartPiModelsToken_SweepsStaleRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	if pathExists(stale) || pathExists(stale+runLockSuffix) {
+	if pathExists(stale) || pathExists(lockeddir.LockPath(stale)) {
 		t.Errorf("stale run %s (or its lock) survives the sweep", stale)
 	}
 }
@@ -116,15 +116,15 @@ func TestStartPiModelsToken_KeepsLiveSiblingRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer releaseSecond()
-	if !pathExists(filepath.Join(first, piModelsTokenFile)) || !pathExists(first+runLockSuffix) {
+	if !pathExists(filepath.Join(first, piModelsTokenFile)) || !pathExists(lockeddir.LockPath(first)) {
 		t.Errorf("live sibling run %s was swept", first)
 	}
 }
 
-func TestSweepStaleRunDirs_KeepsRunLockedByAnotherFD(t *testing.T) {
+func TestStartPiModelsToken_SweepKeepsRunLockedByAnotherFD(t *testing.T) {
 	root := seedCredentialRoot(t, t.TempDir())
 	live := seedRun(t, root, "run-live", true)
-	f, err := os.Open(live + runLockSuffix)
+	f, err := os.Open(lockeddir.LockPath(live))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,17 +132,17 @@ func TestSweepStaleRunDirs_KeepsRunLockedByAnotherFD(t *testing.T) {
 	if err := flock.TryExclusive(f); err != nil {
 		t.Fatal(err)
 	}
-	sweepStaleRunDirs(root, io.Discard)
-	if !pathExists(live) || !pathExists(live+runLockSuffix) {
+	lockeddir.Sweep(root, runPrefix, "credentials dir", io.Discard)
+	if !pathExists(live) || !pathExists(lockeddir.LockPath(live)) {
 		t.Errorf("run %s with a held lock was swept", live)
 	}
 }
 
-func TestSweepStaleRunDirs_LegacyDirKeptWithNote(t *testing.T) {
+func TestStartPiModelsToken_SweepNotesLegacyDir(t *testing.T) {
 	root := seedCredentialRoot(t, t.TempDir())
 	legacy := seedRun(t, root, "run-legacy", false)
 	var stderr strings.Builder
-	sweepStaleRunDirs(root, &stderr)
+	lockeddir.Sweep(root, runPrefix, "credentials dir", &stderr)
 	if !pathExists(legacy) {
 		t.Errorf("legacy dir %s without a lock was removed", legacy)
 	}
@@ -159,7 +159,7 @@ func TestStartPiModelsToken_UnsetSweepsExistingRoot(t *testing.T) {
 		t.Fatalf("dir=%q err=%v, want empty", dir, err)
 	}
 	release()
-	if pathExists(stale) || pathExists(stale+runLockSuffix) {
+	if pathExists(stale) || pathExists(lockeddir.LockPath(stale)) {
 		t.Errorf("stale run %s survives an unset-value start", stale)
 	}
 }
@@ -195,142 +195,6 @@ func TestPiModelsTokenDocPinsCadences(t *testing.T) {
 	}
 }
 
-// setRunLockRaceWindowHook installs hook for the test's life.
-func setRunLockRaceWindowHook(t *testing.T, hook func(lockPath string)) {
-	t.Helper()
-	orig := runLockRaceWindowHook
-	t.Cleanup(func() { runLockRaceWindowHook = orig })
-	runLockRaceWindowHook = hook
-}
-
-func TestCreateLockedRunDir_RetriesWhenLockUnlinkedBeforeFlock(t *testing.T) {
-	root := seedCredentialRoot(t, t.TempDir())
-	calls := 0
-	setRunLockRaceWindowHook(t, func(lockPath string) {
-		if calls++; calls == 1 {
-			if err := os.Remove(lockPath); err != nil {
-				t.Error(err)
-			}
-		}
-	})
-	f, dir, err := createLockedRunDir(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if calls != 2 {
-		t.Errorf("hook calls = %d, want 2 (one retry)", calls)
-	}
-	if !flock.FDMatchesPath(f, dir+runLockSuffix) {
-		t.Fatalf("held fd does not name %s%s", dir, runLockSuffix)
-	}
-	probe, err := os.Open(dir + runLockSuffix)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer probe.Close()
-	if err := flock.TryExclusive(probe); !errors.Is(err, flock.ErrHeld) {
-		t.Errorf("fresh fd on the returned lock: err = %v, want ErrHeld", err)
-	}
-}
-
-func TestCreateLockedRunDir_RetriesWhenSweeperHoldsLock(t *testing.T) {
-	root := seedCredentialRoot(t, t.TempDir())
-	var heldPath string
-	setRunLockRaceWindowHook(t, func(lockPath string) {
-		if heldPath != "" {
-			return
-		}
-		heldPath = lockPath
-		sweeper, err := os.Open(lockPath)
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		t.Cleanup(func() { _ = sweeper.Close() })
-		if err := flock.TryExclusive(sweeper); err != nil {
-			t.Error(err)
-		}
-	})
-	f, dir, err := createLockedRunDir(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if got := dir + runLockSuffix; got == heldPath {
-		t.Errorf("returned the lock %s a sweeper holds", got)
-	}
-	if !pathExists(heldPath) {
-		t.Errorf("sweeper's lock %s removed; it is left for the sweeper", heldPath)
-	}
-}
-
-func TestCreateLockedRunDir_RetriesWhenLegacyDirTakesTheName(t *testing.T) {
-	root := seedCredentialRoot(t, t.TempDir())
-	var legacy string
-	setRunLockRaceWindowHook(t, func(lockPath string) {
-		if legacy != "" {
-			return
-		}
-		legacy = runDirOf(lockPath)
-		if err := os.Mkdir(legacy, 0o700); err != nil {
-			t.Error(err)
-		}
-	})
-	f, dir, err := createLockedRunDir(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if dir == legacy {
-		t.Errorf("returned the pre-existing dir %s", legacy)
-	}
-	if !pathExists(legacy) {
-		t.Errorf("pre-existing dir %s removed", legacy)
-	}
-	if pathExists(runLockPath(legacy)) {
-		t.Errorf("lock %s left beside the pre-existing dir", runLockPath(legacy))
-	}
-}
-
-func TestCreateLockedRunDir_GivesUpAfterMaxAttempts(t *testing.T) {
-	root := seedCredentialRoot(t, t.TempDir())
-	setRunLockRaceWindowHook(t, func(lockPath string) {
-		if err := os.Remove(lockPath); err != nil {
-			t.Error(err)
-		}
-	})
-	f, _, err := createLockedRunDir(root)
-	if err == nil {
-		_ = f.Close()
-		t.Fatal("err = nil, want attempts exhausted")
-	}
-	if want := fmt.Sprintf("%d attempts", maxRunLockAttempts); !strings.Contains(err.Error(), want) {
-		t.Errorf("err = %q, want it to mention %q", err, want)
-	}
-	entries, rerr := os.ReadDir(root)
-	if rerr != nil || len(entries) != 0 {
-		t.Errorf("root = %v, %v; want empty", entries, rerr)
-	}
-}
-
-func TestSweepStaleRunDirs_KeepsRunWhoseLockWasReplaced(t *testing.T) {
-	root := seedCredentialRoot(t, t.TempDir())
-	run := seedRun(t, root, "run-raced", true)
-	setRunLockRaceWindowHook(t, func(lockPath string) {
-		if err := os.Remove(lockPath); err != nil {
-			t.Error(err)
-		}
-		if err := os.WriteFile(lockPath, nil, 0o600); err != nil {
-			t.Error(err)
-		}
-	})
-	sweepStaleRunDirs(root, io.Discard)
-	if !pathExists(filepath.Join(run, piModelsTokenFile)) || !pathExists(run+runLockSuffix) {
-		t.Errorf("run %s swept although its lock file was replaced", run)
-	}
-}
-
 func TestStartPiModelsToken_UnremovableStaleDirOnlyWarns(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
@@ -353,7 +217,7 @@ func TestStartPiModelsToken_UnremovableStaleDirOnlyWarns(t *testing.T) {
 	if !strings.Contains(stderr.String(), stuck) {
 		t.Errorf("stderr %q does not name %s", stderr.String(), stuck)
 	}
-	if pathExists(gone) || pathExists(gone+runLockSuffix) {
+	if pathExists(gone) || pathExists(lockeddir.LockPath(gone)) {
 		t.Errorf("stale run %s survives; one unremovable dir must not stop the sweep", gone)
 	}
 }
