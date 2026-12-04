@@ -27,21 +27,25 @@ type hostCalls interface {
 // is the full send error of the Call's last http_request if that request
 // failed to send, and nil if it was sent, refused or failed fatally, or if
 // none was made yet; a refused http_response_header leaves it as is. The guest
-// sees only the fixed reason, Call's error the detail.
+// sees only the fixed reason, Call's error the detail. limit is what the last
+// http_request's response said about a rate limit, zero if it was not one or no
+// response came.
 type networkCalls struct {
 	n       *Network
 	failed  bool
 	sendErr error
+	limit   rateLimitSignal
 }
 
 var _ hostCalls = (*networkCalls)(nil)
 
 func (h *networkCalls) httpRequest(ctx context.Context, raw []byte, bufCap int) (int, []byte, http.Header, error) {
 	h.sendErr = nil
+	h.limit = rateLimitSignal{}
 	if len(raw) > maxRequest {
 		return 0, nil, nil, h.refuse(hostRequest, fmt.Sprintf("request of %d bytes, cap %d", len(raw), maxRequest))
 	}
-	status, body, header, err := h.n.do(ctx, raw, min(bufCap, maxHTTPResponse))
+	res, err := h.n.do(ctx, raw, min(bufCap, maxHTTPResponse))
 	switch {
 	case errors.Is(err, ErrHTTPSend):
 		// A fixed reason for the guest: err carries the request URL and whatever
@@ -55,8 +59,9 @@ func (h *networkCalls) httpRequest(ctx context.Context, raw []byte, bufCap int) 
 	}
 	// Set-Cookie is withheld defensively: nothing a Connector needs rides in
 	// one, and a session cookie is the header least meant for a sandboxed guest.
-	header.Del("Set-Cookie")
-	return status, body, header, nil
+	res.header.Del("Set-Cookie")
+	h.limit = res.limit
+	return res.status, res.body, res.header, nil
 }
 
 func (h *networkCalls) refuse(call, why string) error {
@@ -68,6 +73,7 @@ func (h *networkCalls) refuse(call, why string) error {
 	// clear there may not have run; a refused header lookup is no request.
 	if call == hostRequest {
 		h.sendErr = nil
+		h.limit = rateLimitSignal{}
 	}
 	return err
 }
