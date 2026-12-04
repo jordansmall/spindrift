@@ -109,6 +109,10 @@ func TestStrategyRemoteMatch(t *testing.T) {
 		{"empty slug", "", "git@codeberg.org:owner/repo.git", nil, false},
 		{"explicit blank base", "owner/repo", "git@codeberg.org:owner/repo.git", map[string]string{"FORGEJO_BASE_URL": ""}, false},
 		{"hostless base", "owner/repo", "git@codeberg.org:owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "not a url"}, false},
+		{":443 base vs scp remote", "owner/repo", "git@git.example.com:owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com:443"}, true},
+		{":443 base vs https remote", "owner/repo", "https://git.example.com/owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com:443"}, true},
+		{"portless base vs :443 remote", "owner/repo", "https://git.example.com:443/owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com"}, true},
+		{":8443 base vs portless remote", "owner/repo", "git@git.example.com:owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com:8443"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := forgejo.Strategy.RemoteMatch(backendkit.Shared{RepoSlug: tc.slug}, mapLookup(tc.env), tc.remote); got != tc.want {
