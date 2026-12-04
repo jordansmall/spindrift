@@ -105,12 +105,12 @@ func TestScanLockfilesForForwarderUsesOnlyTheGivenRows(t *testing.T) {
 }
 
 // Git still tracks the lockfile, but the working tree lacks it (deleted, or a
-// sparse-checkout exclusion). ScanLockfilesForForwarder must skip it silently
-// rather than report the stat/read failure as an error.
+// sparse-checkout exclusion) and HEAD is clean. ScanLockfilesForForwarder must
+// skip it silently rather than report the stat/read failure as an error.
 func TestScanLockfilesForForwarderSkipsTrackedFileMissingFromWorkingTree(t *testing.T) {
 	dir := newTestRepo(t)
 
-	writeTrackedFile(t, dir, "synthetic.lock", []byte("127.0.0.1:27182\n"))
+	writeTrackedFile(t, dir, "synthetic.lock", []byte("https://real.example/\n"))
 	runGit(t, dir, "commit", "-m", "add lockfile")
 
 	if err := os.Remove(filepath.Join(dir, "synthetic.lock")); err != nil {
@@ -153,4 +153,82 @@ func writeTrackedFile(t *testing.T, repoDir, relPath string, content []byte) {
 		t.Fatal(err)
 	}
 	runGit(t, repoDir, "add", relPath)
+}
+
+// A committed pin whose working tree was then edited to real URLs still ships
+// in the HEAD blob, so the scan reports it once, not twice.
+func TestScanLockfilesForForwarderReportsHeadBlobWhenWorkingTreeIsClean(t *testing.T) {
+	dir := newTestRepo(t)
+
+	writeTrackedFile(t, dir, "synthetic.lock", []byte("127.0.0.1:27182\n"))
+	runGit(t, dir, "commit", "-m", "add lockfile")
+	if err := os.WriteFile(filepath.Join(dir, "synthetic.lock"), []byte("https://real.example/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	hits, err := ScanLockfilesForForwarder(dir, 27182, scanRows)
+	if err != nil {
+		t.Fatalf("ScanLockfilesForForwarder: %v", err)
+	}
+	if len(hits) != 1 || hits[0].Path != "synthetic.lock" {
+		t.Fatalf("hits = %+v, want one hit for synthetic.lock", hits)
+	}
+}
+
+// A tracked file absent from the working tree is still checked via HEAD.
+func TestScanLockfilesForForwarderReportsHeadBlobWhenWorkingTreeFileIsMissing(t *testing.T) {
+	dir := newTestRepo(t)
+
+	writeTrackedFile(t, dir, "sub dir/synthetic.lock", []byte("127.0.0.1:27182\n"))
+	runGit(t, dir, "commit", "-m", "add lockfile")
+	if err := os.Remove(filepath.Join(dir, "sub dir/synthetic.lock")); err != nil {
+		t.Fatal(err)
+	}
+
+	hits, err := ScanLockfilesForForwarder(dir, 27182, scanRows)
+	if err != nil {
+		t.Fatalf("ScanLockfilesForForwarder: %v", err)
+	}
+	if len(hits) != 1 || hits[0].Path != "sub dir/synthetic.lock" {
+		t.Fatalf("hits = %+v, want one hit for the spaced path", hits)
+	}
+}
+
+// Several lockfiles in HEAD: the batch framing must attribute each blob to its
+// own path, including a clean blob between two pinned ones.
+func TestScanLockfilesForForwarderHeadBlobsAttributedPerPath(t *testing.T) {
+	dir := newTestRepo(t)
+
+	writeTrackedFile(t, dir, "a/synthetic.lock", []byte("127.0.0.1:27182\n"))
+	writeTrackedFile(t, dir, "b/synthetic.lock", []byte("https://real.example/\n"))
+	writeTrackedFile(t, dir, "c/synthetic.lock", []byte("127.0.0.1:27182\n"))
+	runGit(t, dir, "commit", "-m", "add lockfiles")
+	for _, p := range []string{"a", "b", "c"} {
+		if err := os.WriteFile(filepath.Join(dir, p, "synthetic.lock"), []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	hits, err := ScanLockfilesForForwarder(dir, 27182, scanRows)
+	if err != nil {
+		t.Fatalf("ScanLockfilesForForwarder: %v", err)
+	}
+	if len(hits) != 2 || hits[0].Path != "a/synthetic.lock" || hits[1].Path != "c/synthetic.lock" {
+		t.Fatalf("hits = %+v, want a/ and c/", hits)
+	}
+}
+
+// A repo with only `git add` (no HEAD commit) has no blob to read; the
+// working-tree read still applies and nothing errors.
+func TestScanLockfilesForForwarderWorksWithoutHeadCommit(t *testing.T) {
+	dir := newEmptyTestRepo(t)
+	writeTrackedFile(t, dir, "synthetic.lock", []byte("127.0.0.1:27182\n"))
+
+	hits, err := ScanLockfilesForForwarder(dir, 27182, scanRows)
+	if err != nil {
+		t.Fatalf("ScanLockfilesForForwarder: %v", err)
+	}
+	if len(hits) != 1 {
+		t.Fatalf("hits = %+v, want 1", hits)
+	}
 }
