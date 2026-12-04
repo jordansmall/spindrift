@@ -58,12 +58,19 @@ the real one. Under interception it keeps the real one.
      drops it when the Box exits. Each fix pass gets a fresh one.
    - It is name-constrained to the route hosts, so it cannot vouch for any
      other site, even inside its own Box.
+   - It is two certificates, a root and one intermediate. The root signs the
+     intermediate and its key is discarded at once. The intermediate carries
+     the name constraints and issues the leaves. The Box trusts the root, and
+     the proxy serves a leaf with the intermediate.
+   - The constraint sits on the intermediate because the spike (issue #8037)
+     found the JVM ignores a name constraint on a trusted root and enforces
+     one on an intermediate. Every other runtime tested enforces both.
    - Its expiry is the Box's maximum run time plus a small margin. Expiry is
      the backstop. Dropping the key is the control, so nothing is revoked or
      rotated.
    - Leaf certificates are minted per route host on demand and held in
      memory.
-   - Only the public certificate enters the Box.
+   - Only the root's public certificate enters the Box.
 
 5. **The choice is one setting for the whole routes file.** A Dispatch runs
    every route under Intercept Binding or every route under Config Binding. No
@@ -120,6 +127,9 @@ the real one. Under interception it keeps the real one.
 - **Trust as a field on each Strategy.** Keeps ADR 0048's rule whole. Not
   chosen: it repeats the Node fact three times and gives every new ecosystem a
   trust step again.
+- **A single name-constrained root.** One certificate fewer, and the first
+  shape proposed. Not chosen: a JVM trusting that root accepted a certificate
+  for a name outside the constraint, so Gradle would have had no protection.
 - **One CA per Dispatch, or a CA rotated on a timer.** A per-Dispatch CA helps
   only if something persisting between Boxes embeds the trust, and nothing
   does. Rotation breaks long-lived processes that read trust once at startup,
