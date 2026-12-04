@@ -7080,6 +7080,16 @@ ready-for-agent ──dispatch──▶ agent-in-progress ───landing settl
   non-conflict rebase failure (issue #7224). A PR that is already ready and
   then fails to merge keeps `agent-complete` with the merge-blocked note, so a
   merge-blocked hand-off is always a ready PR, never a draft.
+  The settle retries share that budget's shape and are logged as progress
+  statuses: `mark-ready-transient-retry` for the flip, `merge-transient-retry`
+  for the merge, and `check-state-transient-retry` for the CI watch. A
+  Connector-backed CI-status poll that fails transiently (5xx, timeout, dropped
+  connection) is retried on its own `TRANSIENT_RETRY_MAX` budget with linear
+  backoff, one line per retry (`attempt=N/Max  !! <error>`). Backoff counts
+  toward the `MERGE_POLL_TIMEOUT` deadline, so a backoff that runs past it ends
+  the watch as an ordinary timeout; only an exhausted budget or a
+  non-transient error (a 401 or 403) ends it as `ci-check-error`. An operator
+  stop during a backoff abandons the run rather than failing it.
   A post-force-push re-wait that ends red takes a fix pass from the same
   `MAX_FIX_ATTEMPTS` budget as a pre-merge red, and a head the fix turns green
   re-enters the merge gate afresh; the issue ends `agent-failed` only when that
