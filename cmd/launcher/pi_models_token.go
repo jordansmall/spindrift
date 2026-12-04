@@ -22,9 +22,9 @@ const piModelsTokenRefresh = 30 * time.Minute
 // attempt), so the last attempt still lands before a 60-minute token expires.
 const piModelsTokenRetry = 5 * time.Minute
 
-// runPrefix names the per-process dirs (and their run-*.lock files) under the
-// credential root.
-const runPrefix = "run-"
+// credentialRunPrefix names the per-process dirs (and their run-*.lock files)
+// under the credential root.
+const credentialRunPrefix = "run-"
 
 // piModelsTokenFile is the file name inside the mounted credentials dir.
 const piModelsTokenFile = "pi-models-token"
@@ -39,17 +39,14 @@ const piModelsTokenFile = "pi-models-token"
 // collide. It is 0755 inside a 0700 root: rootless podman remaps the Box uid
 // and needs o+rx, while the root keeps other host users out.
 //
-// A SIGKILLed launcher skips release and leaves its token on disk, so every
-// start first sweeps stale run dirs. Each dir this launcher creates has a
-// flock'd run-*.lock beside it (not inside: the dir is the Box's /credentials),
-// held for the run's life; a held lock marks a live sibling whose dir must
-// survive. A flock failure other than contention (e.g. ENOLCK on a filesystem
-// without lock support) fails the launch when a token is set.
+// A SIGKILLed launcher skips release and leaves its token on disk, which the
+// next start's sweepOrphanedLockedDirs reaps (see lockeddir; its lock sits
+// beside the dir, which is the Box's /credentials). A flock failure other than
+// contention (e.g. ENOLCK) fails the launch when a token is set.
 func startPiModelsToken(pwd, value, cmd string, every, retry time.Duration, stderr io.Writer) (dir string, release func(), err error) {
 	const env = "PI_MODELS_TOKEN"
 	root := hostpaths.CredentialRoot(pwd)
 	if value == "" {
-		lockeddir.Sweep(root, runPrefix, "credentials dir", stderr)
 		return "", func() {}, nil
 	}
 	if err := os.MkdirAll(root, 0o700); err != nil {
@@ -58,8 +55,7 @@ func startPiModelsToken(pwd, value, cmd string, every, retry time.Duration, stde
 	if err := os.Chmod(root, 0o700); err != nil {
 		return "", nil, err
 	}
-	lockeddir.Sweep(root, runPrefix, "credentials dir", stderr)
-	lock, dir, err := lockeddir.Create(root, runPrefix)
+	lock, dir, err := lockeddir.Create(root, credentialRunPrefix)
 	if err != nil {
 		return "", nil, err
 	}

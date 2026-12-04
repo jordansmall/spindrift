@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"spindrift.dev/launcher/internal/flock"
 	"spindrift.dev/launcher/internal/hostpaths"
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/lockeddir"
@@ -90,77 +89,26 @@ func pathExists(p string) bool {
 	return err == nil
 }
 
-func TestStartPiModelsToken_SweepsStaleRun(t *testing.T) {
+func TestSweepOrphanedLockedDirs_RemovesStaleCredentialsRun(t *testing.T) {
 	pwd := t.TempDir()
 	stale := seedRun(t, seedCredentialRoot(t, pwd), "run-stale", true)
 
-	_, release, err := startPiModelsToken(pwd, "tok", "", time.Hour, time.Minute, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	sweepOrphanedLockedDirs(pwd, io.Discard)
 	if pathExists(stale) || pathExists(lockeddir.LockPath(stale)) {
 		t.Errorf("stale run %s (or its lock) survives the sweep", stale)
 	}
 }
 
-func TestStartPiModelsToken_KeepsLiveSiblingRun(t *testing.T) {
+func TestSweepOrphanedLockedDirs_KeepsLiveCredentialsRun(t *testing.T) {
 	pwd := t.TempDir()
-	first, releaseFirst, err := startPiModelsToken(pwd, "tok", "", time.Hour, time.Minute, io.Discard)
+	dir, release, err := startPiModelsToken(pwd, "tok", "", time.Hour, time.Minute, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer releaseFirst()
-	_, releaseSecond, err := startPiModelsToken(pwd, "tok", "", time.Hour, time.Minute, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer releaseSecond()
-	if !pathExists(filepath.Join(first, piModelsTokenFile)) || !pathExists(lockeddir.LockPath(first)) {
-		t.Errorf("live sibling run %s was swept", first)
-	}
-}
-
-func TestStartPiModelsToken_SweepKeepsRunLockedByAnotherFD(t *testing.T) {
-	root := seedCredentialRoot(t, t.TempDir())
-	live := seedRun(t, root, "run-live", true)
-	f, err := os.Open(lockeddir.LockPath(live))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if err := flock.TryExclusive(f); err != nil {
-		t.Fatal(err)
-	}
-	lockeddir.Sweep(root, runPrefix, "credentials dir", io.Discard)
-	if !pathExists(live) || !pathExists(lockeddir.LockPath(live)) {
-		t.Errorf("run %s with a held lock was swept", live)
-	}
-}
-
-func TestStartPiModelsToken_SweepNotesLegacyDir(t *testing.T) {
-	root := seedCredentialRoot(t, t.TempDir())
-	legacy := seedRun(t, root, "run-legacy", false)
-	var stderr strings.Builder
-	lockeddir.Sweep(root, runPrefix, "credentials dir", &stderr)
-	if !pathExists(legacy) {
-		t.Errorf("legacy dir %s without a lock was removed", legacy)
-	}
-	if !strings.Contains(stderr.String(), legacy) {
-		t.Errorf("stderr %q does not name %s", stderr.String(), legacy)
-	}
-}
-
-func TestStartPiModelsToken_UnsetSweepsExistingRoot(t *testing.T) {
-	pwd := t.TempDir()
-	stale := seedRun(t, seedCredentialRoot(t, pwd), "run-stale", true)
-	dir, release, err := startPiModelsToken(pwd, "", "", time.Hour, time.Minute, io.Discard)
-	if err != nil || dir != "" {
-		t.Fatalf("dir=%q err=%v, want empty", dir, err)
-	}
-	release()
-	if pathExists(stale) || pathExists(lockeddir.LockPath(stale)) {
-		t.Errorf("stale run %s survives an unset-value start", stale)
+	defer release()
+	sweepOrphanedLockedDirs(pwd, io.Discard)
+	if !pathExists(filepath.Join(dir, piModelsTokenFile)) || !pathExists(lockeddir.LockPath(dir)) {
+		t.Errorf("live run %s was swept", dir)
 	}
 }
 
@@ -192,32 +140,5 @@ func TestPiModelsTokenDocPinsCadences(t *testing.T) {
 		if !strings.Contains(doc, want) {
 			t.Errorf("PI_MODELS_TOKEN doc lacks %q; update lib/env-schema.nix's PI_MODELS_TOKEN doc and docs/reference.md, then run `nix run .#regen`", want)
 		}
-	}
-}
-
-func TestStartPiModelsToken_UnremovableStaleDirOnlyWarns(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
-	}
-	pwd := t.TempDir()
-	root := seedCredentialRoot(t, pwd)
-	stuck := seedRun(t, root, "run-stuck", true)
-	gone := seedRun(t, root, "run-gone", true)
-	if err := os.Chmod(stuck, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(stuck, 0o700) })
-
-	var stderr strings.Builder
-	dir, release, err := startPiModelsToken(pwd, "tok", "", time.Hour, time.Minute, &stderr)
-	if err != nil || dir == "" {
-		t.Fatalf("dir=%q err=%v, want a dir and no error", dir, err)
-	}
-	defer release()
-	if !strings.Contains(stderr.String(), stuck) {
-		t.Errorf("stderr %q does not name %s", stderr.String(), stuck)
-	}
-	if pathExists(gone) || pathExists(lockeddir.LockPath(gone)) {
-		t.Errorf("stale run %s survives; one unremovable dir must not stop the sweep", gone)
 	}
 }

@@ -20,6 +20,12 @@ func MirrorRoot(pwd string) string {
 	return filepath.Join(pwd, ".spindrift", "mirror")
 }
 
+// ScratchMirrorRoot is the .spindrift root itself, where the mirror-* scratch
+// mirrors sit.
+func ScratchMirrorRoot(pwd string) string {
+	return filepath.Join(pwd, ".spindrift")
+}
+
 // CredentialRoot is the directory holding each launcher process's credential
 // dir, the host side of the Box's /credentials mount.
 func CredentialRoot(pwd string) string {
