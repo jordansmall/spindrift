@@ -5234,7 +5234,10 @@ on start the launcher removes any earlier run's directory whose lock is no
 longer held, so a token left by a killed or crashed launcher does not stay
 on disk. A directory with no lock file (left by a launcher version that
 predates run locks) is kept, with a note naming it, for you to remove by
-hand. If the filesystem does not support the lock (for example ENOLCK), a
+hand. Under the OCI runner a Box can outlive a SIGKILLed launcher, and the
+next start removes that Box's `/credentials` directory too; its token
+stopped refreshing when the launcher died and expires anyway. If the
+filesystem does not support the lock (for example ENOLCK), a
 launch with a token set fails rather than run without one. When the token
 comes from `PI_MODELS_TOKEN_CMD`/`--pi-models-token-cmd`, the launcher
 re-runs the command every 30 minutes and swaps the new value in by rename,
@@ -6008,7 +6011,10 @@ host-mediated (issue #6898): the Box holds no credential for
 credential above. Before each Pass the launcher clones every branch of the
 remote into a bare mirror under `.spindrift/mirror-*/repo.git` (re-seeded
 every Pass, removed when the launcher exits) and mounts it read-only at
-`/repo`; the Box clones that
+`/repo`. Like a credentials directory, each mirror directory holds a lock on
+a `mirror-*.lock` file beside it, so the next start removes a mirror that a
+killed or crashed launcher left behind, and notes one with no lock file
+instead. The Box clones that
 mirror, with no userinfo in its
 `CODE_FORGE_REMOTE_URL` (the launcher strips it). The Box commits, writes
 `seam.bundle` to the outbox, and prints `landing=agent/issue-N
