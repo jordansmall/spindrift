@@ -399,8 +399,8 @@ and in the in-box `box` program; the only bash left is the generated shim that
   `connectors/jira` is the jira backend's tracker read and write paths
   (transitions, label edits, label list and create); `connectors/forgejo` is
   the forgejo backend's forge path (branch and PR primitives);
-  `connectors/pi` is the pi Driver's host half, ported from the native
-  Strategy, which stays authoritative until cut-over.
+  `connectors/pi` is the pi Driver's host half, the only pi implementation
+  since its native Strategy was deleted (issue #6878).
   Each subflake gets `connector-<name>-go-{fmt,vet,test}` and
   `connector-<name>-conformance` from `core.lib.connectorChecks`; core's root
   `checks` carry none of them. A backend Connector named after no core backend
