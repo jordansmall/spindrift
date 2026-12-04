@@ -671,6 +671,55 @@ func TestTrackerRestoresDedupMarkerAsNativeDoes(t *testing.T) {
 	}
 }
 
+func TestTrackerListedBodyDepsReadIssueOnlyWhenBodyOmitted(t *testing.T) {
+	const blocked = "## Blocked by\n\n- #7\n"
+	marker := dedupmarker.Build([]string{"a"})
+	for name, tc := range map[string]struct {
+		listBody   string
+		wantBody   string
+		reReadFail bool
+	}{
+		"omitted body reads the issue": {"", "", false},
+		"listed body is not re-read":   {blocked, dedupmarker.Append(blocked, marker), true},
+	} {
+		for lname, list := range map[string]func(forge.IssueTracker) ([]forge.Issue, error){
+			"ListIssues":     func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListIssues(forge.Dispatchable) },
+			"ListOpenIssues": func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListOpenIssues() },
+			"ListDispatchablePage": func(tr forge.IssueTracker) ([]forge.Issue, error) {
+				pager, ok := forge.As[forge.DispatchablePageLister](tr)
+				if !ok {
+					return nil, errors.New("layered tracker does not expose DispatchablePageLister")
+				}
+				return pager.ListDispatchablePage()
+			},
+		} {
+			t.Run(name+"/"+lname, func(t *testing.T) {
+				var issueErrs map[string][]error
+				if tc.reReadFail {
+					issueErrs = map[string][]error{"tracker.issue": {errors.New("must not re-read")}}
+				}
+				call, _ := stubGuestErrs(t, map[string]string{
+					"tracker.listIssues": `{"issues":[{"number":"4","state":"open","body":` + strconv.Quote(tc.listBody) +
+						`,"dedupMarker":` + strconv.Quote(marker) + `}]}`,
+					"tracker.issue": `{"number":"4","state":"open","body":` + strconv.Quote(blocked) + `}`,
+				}, issueErrs)
+				tr := mustTracker(t, call, testLifecycle, testTarget, nil)
+				got, err := list(tr)
+				if err != nil || len(got) != 1 {
+					t.Fatalf("got %v, err %v", got, err)
+				}
+				if got[0].Body != tc.wantBody {
+					t.Errorf("body = %q, want %q", got[0].Body, tc.wantBody)
+				}
+				deps, err := forge.DepsOfListed(tr, "4", got[0].Body)
+				if err != nil || len(deps) != 1 || deps[0].ID != "7" {
+					t.Errorf("deps = %v, err %v; want blocker #7", deps, err)
+				}
+			})
+		}
+	}
+}
+
 func TestTrackerClosedFields(t *testing.T) {
 	read := func(body string) forge.Issue {
 		t.Helper()
