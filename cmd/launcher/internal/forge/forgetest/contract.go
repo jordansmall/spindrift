@@ -68,8 +68,8 @@ type StateSeeder interface {
 // (ADR 0075) that the harness can set. Without it the Route case skips.
 type RouteCapable interface {
 	// RoutedTracker returns a tracker over the same seeded backend with route
-	// applied. The harness lifts the route again when t ends, so the unrouted
-	// Tracker stays unrouted for the cases after Route.
+	// applied. The harness's own Tracker must stay unrouted for the cases
+	// after Route.
 	RoutedTracker(t *testing.T, route forge.Route) forge.IssueTracker
 }
 
@@ -1106,6 +1106,14 @@ func testRoute(t *testing.T, h Harness) {
 				t.Errorf("MatchesRoute(%s) = %v, %v, want %v", num, got, err, want)
 			}
 		}
+	})
+
+	t.Run("MatchesRouteMissingIssue", func(t *testing.T) {
+		skipKnownGap(t, h, "Route/MatchesRouteMissingIssue")
+		rm, ok := forge.As[forge.RouteMatcher](routed)
+		if !ok {
+			t.Skip("adapter does not implement forge.RouteMatcher")
+		}
 		if _, err := rm.MatchesRoute(missing); err == nil {
 			t.Errorf("MatchesRoute(%s) of a missing issue = nil error, want not found", missing)
 		}
@@ -1141,6 +1149,7 @@ var knownGapPaths = map[string]bool{
 	"Route/NarrowsCount":                             true,
 	"Route/IssueReadByKeyIsNotNarrowed":              true,
 	"Route/MatchesRoute":                             true,
+	"Route/MatchesRouteMissingIssue":                 true,
 	"BlocksOf/ReverseOfNativeDeps":                   true,
 	"SearchIssues/OpenMatchesEveryTermInTitleOrBody": true,
 	"SearchIssues/CaseInsensitive":                   true,
