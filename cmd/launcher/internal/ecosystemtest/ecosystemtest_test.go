@@ -607,3 +607,30 @@ func TestCaseConfigProbeFixture(t *testing.T) {
 		})
 	}
 }
+
+func TestLockfileFilterGoldenShowsTheSmudgeAndTheRoundTrip(t *testing.T) {
+	got := readGolden(t, "matched", "lockfile-filter.golden.txt")
+	for _, want := range []string{
+		"synthetic.lock",
+		// smudged: the routed upstream host names the Forwarder
+		"http://127.0.0.1:27182/reg-example-test/pkg-1.0.tgz",
+		// the clean pass restores the committed upstream URL
+		"https://reg.example.test/pkg-1.0.tgz",
+		// an unrouted host is left alone
+		"https://other.example.test/",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lockfile filter golden lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestLockfileFilterStageSkipsRowWithoutIdentityLockfile(t *testing.T) {
+	row := synthetic.Strategy
+	row.IdentityLockfile = nil
+	for _, s := range stages {
+		if s.golden == "lockfile-filter.golden.txt" && s.takesPart(row) {
+			t.Errorf("%s takes part in a row declaring no IdentityLockfile", s.name)
+		}
+	}
+}
