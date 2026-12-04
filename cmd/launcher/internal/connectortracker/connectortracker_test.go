@@ -101,6 +101,26 @@ func TestTrackerListIssuesSortsAndResolves(t *testing.T) {
 	schematest.RequireConforms(t, *calls, listIssuesReplies)
 }
 
+func TestTrackerDispatchablePageReadsOnePage(t *testing.T) {
+	call, calls := stubGuest(t, listIssuesReplies)
+	tr := mustTracker(t, call, testLifecycle, testTarget, nil)
+
+	pager, ok := forge.As[forge.DispatchablePageLister](tr)
+	if !ok {
+		t.Fatal("layered tracker does not expose DispatchablePageLister")
+	}
+	if _, err := pager.ListDispatchablePage(); err != nil {
+		t.Fatal(err)
+	}
+	want := recordedCall{Method: "tracker.listIssues", Params: map[string]any{
+		"target": map[string]any{"api": "https://api.example", "repo": "o/r", "dialect": ""},
+		"label":  "ready-for-agent", "status": "", "limit": float64(forge.ResultPageLimit),
+	}}
+	if len(*calls) != 1 || !reflect.DeepEqual((*calls)[0], want) {
+		t.Errorf("calls = %+v, want [%+v]", *calls, want)
+	}
+}
+
 func TestTrackerListOpenIssuesSendsNoSelector(t *testing.T) {
 	call, calls := stubGuest(t, map[string]string{"tracker.listIssues": `{"issues":[]}`})
 	lc := Lifecycle{Labels: testLabels, Statuses: map[forge.DispatchState]string{forge.Dispatchable: "Ready"}}

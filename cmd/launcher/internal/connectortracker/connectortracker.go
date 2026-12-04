@@ -805,29 +805,30 @@ func (l labeledLayer) walkLabeled(state forge.IssueState, source, label string) 
 }
 
 var (
-	_ forge.FullyPaginated        = (*reads)(nil)
-	_ forge.LabeledTracker        = (*reads)(nil)
-	_ forge.RouteMatcher          = (*reads)(nil)
-	_ forge.Unwrapper             = commentsLayer{}
-	_ forge.CommentLister         = commentsLayer{}
-	_ forge.Unwrapper             = nativeDepsLayer{}
-	_ forge.NativeDepsReader      = nativeDepsLayer{}
-	_ forge.Unwrapper             = blocksLayer{}
-	_ forge.BlockersLister        = blocksLayer{}
-	_ forge.Unwrapper             = probeLayer{}
-	_ forge.Unwrapper             = statusesLayer{}
-	_ forge.StatusMappingChecker  = statusesLayer{}
-	_ forge.StatusCategoryReader  = statusesLayer{}
-	_ forge.Unwrapper             = createMetaLayer{}
-	_ forge.IssueTypeChecker      = createMetaLayer{}
-	_ forge.Unwrapper             = countLayer{}
-	_ forge.DemandCounter         = countLayer{}
-	_ forge.Unwrapper             = priorClaimLayer{}
-	_ forge.PriorClaimStateReader = priorClaimLayer{}
-	_ forge.Unwrapper             = searchLayer{}
-	_ forge.IssueSearcher         = searchLayer{}
-	_ forge.Unwrapper             = labeledLayer{}
-	_ forge.LabeledBacklogLister  = labeledLayer{}
+	_ forge.FullyPaginated         = (*reads)(nil)
+	_ forge.DispatchablePageLister = (*reads)(nil)
+	_ forge.LabeledTracker         = (*reads)(nil)
+	_ forge.RouteMatcher           = (*reads)(nil)
+	_ forge.Unwrapper              = commentsLayer{}
+	_ forge.CommentLister          = commentsLayer{}
+	_ forge.Unwrapper              = nativeDepsLayer{}
+	_ forge.NativeDepsReader       = nativeDepsLayer{}
+	_ forge.Unwrapper              = blocksLayer{}
+	_ forge.BlockersLister         = blocksLayer{}
+	_ forge.Unwrapper              = probeLayer{}
+	_ forge.Unwrapper              = statusesLayer{}
+	_ forge.StatusMappingChecker   = statusesLayer{}
+	_ forge.StatusCategoryReader   = statusesLayer{}
+	_ forge.Unwrapper              = createMetaLayer{}
+	_ forge.IssueTypeChecker       = createMetaLayer{}
+	_ forge.Unwrapper              = countLayer{}
+	_ forge.DemandCounter          = countLayer{}
+	_ forge.Unwrapper              = priorClaimLayer{}
+	_ forge.PriorClaimStateReader  = priorClaimLayer{}
+	_ forge.Unwrapper              = searchLayer{}
+	_ forge.IssueSearcher          = searchLayer{}
+	_ forge.Unwrapper              = labeledLayer{}
+	_ forge.LabeledBacklogLister   = labeledLayer{}
 )
 
 // New builds core's tracker from a tracker Connector. A core IssueTracker method
@@ -930,6 +931,17 @@ func newTracker(call guestCall, lifecycle Lifecycle, target Target, caps []strin
 }
 
 func (t *reads) ListIssues(state forge.DispatchState) ([]forge.Issue, error) {
+	if state == forge.Dispatchable {
+		return t.listState(state, poolBound)
+	}
+	return t.listState(state, pageBound)
+}
+
+func (t *reads) ListDispatchablePage() ([]forge.Issue, error) {
+	return t.listState(forge.Dispatchable, pageBound)
+}
+
+func (t *reads) listState(state forge.DispatchState, b listBound) ([]forge.Issue, error) {
 	label, status := t.lifecycle.Labels.Label(state), t.lifecycle.Statuses[state]
 	if label == "" && status == "" {
 		// Both empty means every open issue to the Connector; a state with no
@@ -940,10 +952,7 @@ func (t *reads) ListIssues(state forge.DispatchState) ([]forge.Issue, error) {
 	if err != nil {
 		return nil, err
 	}
-	if state == forge.Dispatchable {
-		return t.list(label, status, route, poolBound)
-	}
-	return t.list(label, status, route, pageBound)
+	return t.list(label, status, route, b)
 }
 
 func (t *reads) ListOpenIssues() ([]forge.Issue, error) {
