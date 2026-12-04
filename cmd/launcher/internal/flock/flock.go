@@ -25,3 +25,20 @@ func TryExclusive(f *os.File) error {
 	}
 	return err
 }
+
+// FDMatchesPath reports whether f, an fd a caller just flocked, still
+// identifies whatever currently sits at path. A successful flock proves the fd
+// is locked, not that it still names path: a concurrent remove/recreate can win
+// the window between the caller's open and its flock (issues #2680, #3005). Any
+// stat failure counts as a mismatch.
+func FDMatchesPath(f *os.File, path string) bool {
+	fdStat, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	pathStat, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	return os.SameFile(fdStat, pathStat)
+}

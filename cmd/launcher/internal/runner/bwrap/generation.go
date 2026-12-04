@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"spindrift.dev/launcher/internal/flock"
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/runner"
 )
@@ -27,7 +28,7 @@ var statHostNixDB = func() error {
 
 // lockRaceWindowHook runs between the os.OpenFile that opens a lock path and the
 // syscall.Flock that follows, so a test can deterministically swap the path's
-// inode inside the window LockedFDMatchesPath guards (issue #3005). No-op in
+// inode inside the window flock.FDMatchesPath guards (issue #3005). No-op in
 // production.
 var lockRaceWindowHook = func() {}
 
@@ -270,29 +271,12 @@ func LockSnapshotShared(dir string) (*os.File, error) {
 			lf.Close()
 			return nil, err
 		}
-		if LockedFDMatchesPath(lf, path) {
+		if flock.FDMatchesPath(lf, path) {
 			return lf, nil
 		}
 		UnlockSnapshot(lf)
 	}
 	return nil, fmt.Errorf("lockSnapshotShared: %s kept changing identity after locking across %d attempts", path, maxAttempts)
-}
-
-// LockedFDMatchesPath reports whether lf, an fd a caller just flocked, still
-// identifies whatever currently sits at path. A successful flock proves the fd
-// is locked, not that it still names path: a concurrent remove/recreate can win
-// the window between the caller's open and its flock (issues #2680, #3005). Any
-// stat failure counts as a mismatch.
-func LockedFDMatchesPath(lf *os.File, path string) bool {
-	fdStat, err := lf.Stat()
-	if err != nil {
-		return false
-	}
-	pathStat, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-	return os.SameFile(fdStat, pathStat)
 }
 
 // UnlockSnapshot releases lf's flock and closes it; a nil lf is a no-op so
@@ -436,7 +420,7 @@ func createLockedVacuumTemp(dir string) (*os.File, error) {
 			removeVacuumTemp(tmp)
 			return nil, fmt.Errorf("lock temp nix store db snapshot %s: %w", tmp, err)
 		}
-		if LockedFDMatchesPath(f, tmp) {
+		if flock.FDMatchesPath(f, tmp) {
 			return f, nil
 		}
 		f.Close()
@@ -719,7 +703,7 @@ func retireFlatSnapshot(genDir string) {
 		return
 	}
 	defer UnlockSnapshot(lf)
-	if !LockedFDMatchesPath(lf, lockPath) {
+	if !flock.FDMatchesPath(lf, lockPath) {
 		fmt.Printf("==> bwrap runner: warning: generation lock %s was replaced or removed; leaving flat nix-var snapshot %s in place\n", lockPath, flat)
 		return
 	}

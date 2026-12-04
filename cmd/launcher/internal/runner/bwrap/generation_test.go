@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"testing"
 
+	"spindrift.dev/launcher/internal/flock"
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/runner/runnertest"
 )
@@ -156,7 +157,7 @@ func TestCreateLockedVacuumTemp_RetriesAfterSweep(t *testing.T) {
 	if *calls != 2 {
 		t.Errorf("hook fired %d times, want 2 (one swept attempt, one retry)", *calls)
 	}
-	if !LockedFDMatchesPath(f, f.Name()) {
+	if !flock.FDMatchesPath(f, f.Name()) {
 		t.Errorf("returned fd does not identify %s", f.Name())
 	}
 	matches := tempSiblings(t, dir)
@@ -483,67 +484,6 @@ func TestClosureGeneration_TruncatesOverlongRejectedLabel(t *testing.T) {
 	if !strings.Contains(out, strings.Repeat("a", generationLabelWarnLimit)) {
 		t.Errorf("warning %q does not name the truncated prefix of the rejected label", out)
 	}
-}
-
-// The helper's three outcomes: an fd that still identifies whatever sits at
-// path returns true; an fd whose path was swapped (removed and a same-named
-// file recreated, so fstat identity changes but os.Stat succeeds) returns
-// false; an fd whose path was removed outright, so the fresh os.Stat fails,
-// also returns false rather than panicking or trusting a nil stat.
-func TestLockedFDMatchesPath(t *testing.T) {
-	t.Run("fd still identifies path", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "lock")
-		lf, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
-		if err != nil {
-			t.Fatalf("OpenFile: %v", err)
-		}
-		defer lf.Close()
-		if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
-			t.Fatalf("Flock: %v", err)
-		}
-		if !LockedFDMatchesPath(lf, path) {
-			t.Errorf("LockedFDMatchesPath(%q) = false, want true", path)
-		}
-	})
-
-	t.Run("path swapped for a different inode", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "lock")
-		lf, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
-		if err != nil {
-			t.Fatalf("OpenFile: %v", err)
-		}
-		defer lf.Close()
-		if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
-			t.Fatalf("Flock: %v", err)
-		}
-		if err := os.Remove(path); err != nil {
-			t.Fatalf("Remove: %v", err)
-		}
-		if err := os.WriteFile(path, nil, 0o644); err != nil {
-			t.Fatalf("WriteFile: %v", err)
-		}
-		if LockedFDMatchesPath(lf, path) {
-			t.Errorf("LockedFDMatchesPath(%q) = true, want false (path now resolves to a different inode)", path)
-		}
-	})
-
-	t.Run("path removed entirely", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "lock")
-		lf, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
-		if err != nil {
-			t.Fatalf("OpenFile: %v", err)
-		}
-		defer lf.Close()
-		if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
-			t.Fatalf("Flock: %v", err)
-		}
-		if err := os.Remove(path); err != nil {
-			t.Fatalf("Remove: %v", err)
-		}
-		if LockedFDMatchesPath(lf, path) {
-			t.Errorf("LockedFDMatchesPath(%q) = true, want false (os.Stat(path) should fail)", path)
-		}
-	})
 }
 
 // The bwrap family prepares a hot-swapped closure by snapshotting it; core
