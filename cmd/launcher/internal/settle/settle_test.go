@@ -53,3 +53,11 @@ func newTestSettle(cfg Config, it forge.IssueTracker, cf forge.CodeForge) *Settl
 	cfg.Capabilities = forge.ResolveCapabilities(cf, it, githubRow, githubRow)
 	return New(cfg, it, cf)
 }
+
+// newLocalTrackerSettle is newTestSettle for a tracker that holds Recoverable
+// as a state (the local row), so salvage promotes to it; forgeRow is the row
+// matching cf.
+func newLocalTrackerSettle(cfg Config, it forge.IssueTracker, cf forge.CodeForge, forgeRow backend.Descriptor) *Settle {
+	cfg.Capabilities = forge.ResolveCapabilities(cf, it, forgeRow, backend.Local)
+	return New(cfg, it, cf)
+}

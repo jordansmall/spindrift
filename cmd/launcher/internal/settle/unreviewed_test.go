@@ -115,7 +115,7 @@ func pushOnlyUnreviewedCases() []pushOnlyCase {
 		})
 	}
 	cases = append(cases, pushOnlyCase{
-		name: "local killed run without a report that reached its land pass is recoverable", local: true, bundle: true,
+		name: "local killed run without a report that reached its land pass is recoverable", local: true, localTracker: true, bundle: true,
 		setup:  withPassesEnv(landLastNoOutcomePasses()),
 		result: func(*pushOnlyEnv) dispatch.Result { return dispatch.Result{KilledBySignal: true} },
 		want:   Settlement{Verdict: ForReason(dispatchrecord.ReasonRecoverable), Note: "killed by signal"}, wantBundle: bundleKept,

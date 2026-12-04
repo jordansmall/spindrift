@@ -46,8 +46,9 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 		// A read-only Box cut short before any outcome line leaves no ADR 0036
 		// synthetic backstop to key off (issue #2253), so the Lander salvages
 		// from the run's own evidence: a PR forge adopts the relayed branch and
-		// local push-only (ADR 0039) promotes to Recoverable for `spindrift
-		// recover` to land, but either fails an unreviewed run.
+		// a push-only forge with a BundleRelay (ADR 0039) promotes to Recoverable
+		// on a tracker that holds it as a state (local), else parks Failed for
+		// `spindrift recover`; either fails an unreviewed run.
 		if s.lander.salvage(d, num, gen, result) {
 			return
 		}

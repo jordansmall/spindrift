@@ -660,7 +660,7 @@ func TestWire_ComposedLoop_NoOutcomeBundlePresentRecoversAndLands(t *testing.T) 
 		CompleteLabel:     testLabels.Complete,
 		OutboxDir:         lw.OutboxDir,
 		CodeForgeForIssue: lw.CodeForgeForIssue,
-		Capabilities:      forge.ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{}),
+		Capabilities:      forge.ResolveCapabilities(cf, it, backend.Local, backend.Local),
 	}
 	s := settle.New(cfg, it, cf)
 	result := dispatch.Result{
