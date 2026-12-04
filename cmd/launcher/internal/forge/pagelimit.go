@@ -61,6 +61,14 @@ func WarnDedupScanStopped(source, label, bound string, pages, count int) {
 		source, bound, pages, count, label)
 }
 
+// DispatchablePageLister is the optional IssueTracker interface for adapters
+// whose ListIssues(Dispatchable) reads the whole DispatchablePoolLimit pool.
+// ListDispatchablePage reads only the first ResultPageLimit of it, for a
+// caller that needs no priority order (shell completion, #7859).
+type DispatchablePageLister interface {
+	ListDispatchablePage() ([]Issue, error)
+}
+
 // FullyPaginated is the optional IssueTracker interface for adapters that walk
 // every page of the forge API instead of returning one page capped at
 // ResultPageLimit (DispatchablePoolLimit for a Connector's Dispatchable read).

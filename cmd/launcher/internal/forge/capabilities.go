@@ -28,28 +28,29 @@ type Capabilities struct {
 
 	// One field per optional IssueTracker-side interface. The same directory
 	// scan covers these fields.
-	BlockersLister        BlockersLister
-	HostPostedCommenter   HostPostedCommenter
-	HostPostedIssueFiler  HostPostedIssueFiler
-	LandingRecorder       LandingRecorder
-	LandingPassRecorder   LandingPassRecorder
-	IssueCloser           IssueCloser
-	MergeCloser           MergeCloser
-	AbandonedFlagger      AbandonedFlagger
-	SeamLister            SeamLister
-	PriorClaimStateReader PriorClaimStateReader
-	LabeledTracker        LabeledTracker
-	FullyPaginated        FullyPaginated
-	CommentLister         CommentLister
-	LinkedIssueLister     LinkedIssueLister
-	LabeledBacklogLister  LabeledBacklogLister
-	IssueSearcher         IssueSearcher
-	RouteMatcher          RouteMatcher
-	IssueLabeler          IssueLabeler
-	DemandCounter         DemandCounter
-	IssueTypeChecker      IssueTypeChecker
-	StatusMappingChecker  StatusMappingChecker
-	StatusCategoryReader  StatusCategoryReader
+	BlockersLister         BlockersLister
+	HostPostedCommenter    HostPostedCommenter
+	HostPostedIssueFiler   HostPostedIssueFiler
+	LandingRecorder        LandingRecorder
+	LandingPassRecorder    LandingPassRecorder
+	IssueCloser            IssueCloser
+	MergeCloser            MergeCloser
+	AbandonedFlagger       AbandonedFlagger
+	SeamLister             SeamLister
+	PriorClaimStateReader  PriorClaimStateReader
+	LabeledTracker         LabeledTracker
+	FullyPaginated         FullyPaginated
+	DispatchablePageLister DispatchablePageLister
+	CommentLister          CommentLister
+	LinkedIssueLister      LinkedIssueLister
+	LabeledBacklogLister   LabeledBacklogLister
+	IssueSearcher          IssueSearcher
+	RouteMatcher           RouteMatcher
+	IssueLabeler           IssueLabeler
+	DemandCounter          DemandCounter
+	IssueTypeChecker       IssueTypeChecker
+	StatusMappingChecker   StatusMappingChecker
+	StatusCategoryReader   StatusCategoryReader
 	// DepsOf and TouchesOf look these up on the bare IssueTracker instead.
 	NativeDepsReader   NativeDepsReader
 	BodyGrammarer      BodyGrammarer
@@ -105,6 +106,7 @@ func ResolveCapabilities(cf CodeForge, it IssueTracker, forgeDesc, trackerDesc b
 	c.PriorClaimStateReader, _ = As[PriorClaimStateReader](it)
 	c.LabeledTracker, _ = As[LabeledTracker](it)
 	c.FullyPaginated, _ = As[FullyPaginated](it)
+	c.DispatchablePageLister, _ = As[DispatchablePageLister](it)
 	c.CommentLister, _ = As[CommentLister](it)
 	c.LinkedIssueLister, _ = As[LinkedIssueLister](it)
 	c.LabeledBacklogLister, _ = As[LabeledBacklogLister](it)
