@@ -11,7 +11,6 @@ import (
 	"io"
 	"os"
 
-	"spindrift.dev/launcher/internal/driver/bundle" // also registers the bundled backends
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/gomaxprocs"
 	"spindrift.dev/launcher/internal/passmachine"
@@ -55,7 +54,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "orchestrator:", err)
 		return 1
 	}
-	rows, err := driverrows.ReadFile(handoff.DriverRowsFile, bundle.Drivers())
+	rows, err := driverrows.ReadFile(handoff.DriverRowsFile)
 	if err != nil {
 		fmt.Fprintln(stderr, "orchestrator:", err)
 		return 1

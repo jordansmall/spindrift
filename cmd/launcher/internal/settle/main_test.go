@@ -13,6 +13,6 @@ import (
 var testDrivers *driver.Set
 
 func TestMain(m *testing.M) {
-	testDrivers = driver.NewSet(seamtest.Strategy())
+	testDrivers = seamtest.Drivers(seamtest.Strategy())
 	os.Exit(m.Run())
 }

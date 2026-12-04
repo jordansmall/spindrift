@@ -8,7 +8,6 @@ import (
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectorsetup"
 	"spindrift.dev/launcher/internal/connectorsetup/connectorsetuptest"
-	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/driver/drivertest"
 	"spindrift.dev/launcher/internal/inputdoc"
@@ -67,11 +66,11 @@ func TestMain(m *testing.M) {
 // document and a test document leaves it out.
 func withClaudeConnector(build func(connectorsetup.Input, connectorsetup.Options) (*connectorruntime.Runtime, error)) func(connectorsetup.Input, connectorsetup.Options) (*connectorruntime.Runtime, error) {
 	return func(in connectorsetup.Input, opts connectorsetup.Options) (*connectorruntime.Runtime, error) {
-		raw, err := drivertest.WithHostedRows(launcherInput.Drivers, bundle.Drivers())
+		raw, err := drivertest.WithHostedRows(launcherInput.Drivers)
 		if err != nil {
 			return nil, err
 		}
-		if in.Drivers, err = driverrows.Parse(raw, bundle.Drivers()); err != nil {
+		if in.Drivers, err = driverrows.Parse(raw); err != nil {
 			return nil, err
 		}
 		return build(in, opts)

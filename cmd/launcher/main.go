@@ -26,7 +26,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/driver"
-	"spindrift.dev/launcher/internal/driver/bundle" // the bundled Drivers; its init registers the backends and runner families
+	_ "spindrift.dev/launcher/internal/driver/bundle" // its init registers the backends and runner families
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/exitcode"
@@ -2236,7 +2236,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		}
 		return 1
 	}
-	rows, err := driverrows.Parse(resolved.Drivers, bundle.Drivers())
+	rows, err := driverrows.Parse(resolved.Drivers)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s\n", err)
 		return configErrorCode(verb, int(exitcode.ConfigInvalid))

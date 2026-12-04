@@ -5,18 +5,17 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/driver"
-	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/drivertest"
 )
 
 var loadDrivers = sync.OnceValues(func() (*driver.Set, error) {
-	return drivertest.NewDrivers(bundle.Drivers())
+	return drivertest.NewDrivers()
 })
 
-// bundledDrivers is the Set a binary linking the bundle offers: the bundle's
-// native Drivers plus claude from its row. It is built once, as loading the
-// claude Connector compiles its wasm.
+// bundledDrivers is the Set a binary linking the bundle offers: every Driver
+// from its row. It is built once, as loading a Connector compiles its wasm.
 func bundledDrivers(t testing.TB) *driver.Set {
+	// from its row. It is built once, as loading a Connector compiles its wasm.
 	t.Helper()
 	s, err := loadDrivers()
 	if err != nil {

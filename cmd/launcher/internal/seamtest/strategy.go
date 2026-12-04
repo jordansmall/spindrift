@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/connectorhost"
+	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/fixturebuild"
 )
@@ -64,4 +65,15 @@ func Millis(rfc3339 string) int64 {
 		panic(err)
 	}
 	return t.UnixMilli()
+}
+
+// Drivers is a Driver Set holding each of ss, keyed on its Name: for a test
+// that needs Strategies it built or adjusted rather than the rows' Connectors.
+// It panics on a duplicate name.
+func Drivers(ss ...driverkit.Strategy) *driver.Set {
+	set := driver.NewSet()
+	for _, s := range ss {
+		set.AddConnector(s.Name, func() (driverkit.Strategy, error) { return s, nil })
+	}
+	return set
 }

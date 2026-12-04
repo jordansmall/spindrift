@@ -1,10 +1,7 @@
 package driver_test
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -251,12 +248,6 @@ func TestHostSideProblemsClassifiesPlantedReach(t *testing.T) {
 	}
 }
 
-// orchestratorExcludedBundleFiles are the bundle files lib/harness-core.nix
-// driverTreeFiles drops from the orchestrator's source (the Box and
-// driver-exec add some back). The inbox-bins-register-ecosystems Nix check
-// fails unless this list equals the bundle files the orchestrator's src lacks.
-var orchestratorExcludedBundleFiles = []string{"runners.go", "backends.go", "ecosystems.go"}
-
 // ecosystemProblems names each package in deps that is internal/ecosystem or
 // lives under it.
 func ecosystemProblems(bin string, deps []string) []string {
@@ -271,38 +262,10 @@ func ecosystemProblems(bin string, deps []string) []string {
 }
 
 // TestOrchestratorLinksNoEcosystem pins that the orchestrator never binds an
-// ecosystem, so ecosystem churn leaves its drvPath and vendor hash alone. The
-// full tree's orchestrator does link the bundle, and through it ecosystems.go;
-// Nix drops that file from the orchestrator's source, so the closure is taken
-// with the same files deleted through a go -overlay.
+// ecosystem, so ecosystem churn leaves its drvPath and vendor hash alone.
 func TestOrchestratorLinksNoEcosystem(t *testing.T) {
 	t.Parallel()
-	bundleDir, err := filepath.Abs("bundle")
-	if err != nil {
-		t.Fatal(err)
-	}
-	replace := map[string]string{}
-	for _, f := range orchestratorExcludedBundleFiles {
-		path := filepath.Join(bundleDir, f)
-		if _, err := os.Stat(path); err != nil {
-			t.Fatalf("orchestratorExcludedBundleFiles names %s: %v", f, err)
-		}
-		replace[path] = ""
-	}
-	overlay, err := json.Marshal(map[string]map[string]string{"Replace": replace})
-	if err != nil {
-		t.Fatal(err)
-	}
-	overlayPath := filepath.Join(t.TempDir(), "overlay.json")
-	if err := os.WriteFile(overlayPath, overlay, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	deps := strings.Fields(goList(t, "-overlay", overlayPath, "-deps", module+"/orchestrator"))
-	if !slices.Contains(deps, module+"/internal/driver/bundle") {
-		t.Fatal("orchestrator's closure lost the bundle; the overlay no longer models the Nix source")
-	}
-	for _, p := range ecosystemProblems("orchestrator", deps) {
+	for _, p := range ecosystemProblems("orchestrator", strings.Fields(goList(t, "-deps", module+"/orchestrator"))) {
 		t.Error(p)
 	}
 }

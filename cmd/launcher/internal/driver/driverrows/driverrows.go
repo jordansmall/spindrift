@@ -23,17 +23,13 @@ import (
 // plus the compiled Connector that implements the Driver.
 type Row struct {
 	driver.Descriptor
-	// Module is the path of the Connector's compiled wasm. Empty for a Driver
-	// whose Strategy is linked in.
+	// Module is the path of the Connector's compiled wasm.
 	Module string `json:"module,omitempty"`
 	// Shadow is retired: a row carrying it is decoded and ignored, until
 	// mkHarness stops rendering it.
 	Shadow bool `json:"shadow,omitempty"`
-	// Primary makes Module the Driver the row names, in place of the native
-	// Strategy, which stays linked in: the Connector decodes in the Box and on
-	// the host alike. A Module that fails to load fails the run with an error
-	// naming the Driver; there is no fallback to the native Strategy. It needs a
-	// Module and a native Driver, and excludes Shadow.
+	// Primary is retired: no native Strategy remains for a primary Connector to
+	// replace, so Parse refuses it, until mkHarness stops rendering it.
 	Primary bool `json:"primary,omitempty"`
 	// FirstParty is rendered only by mkHarness, and only when Module is the wasm
 	// the batteries flake itself builds under this name; no Nix row can set it
@@ -49,30 +45,23 @@ type Row struct {
 // run never selects does not fail it.
 var ErrNotFirstParty = errors.New("Driver Connector is not first-party; the Box loads only the batteries flake's Connectors in-process")
 
-// Rows is a validated set of Driver rows and the native Strategies they were
-// validated against; it loads nothing. Hosted and InProcess each build a
-// driver.Set from it.
+// Rows is a validated set of Driver rows; it loads nothing. Hosted and
+// InProcess each build a driver.Set from it.
 type Rows struct {
-	natives []driverkit.Strategy
-	rows    []Row
+	rows []Row
 }
 
 // Loader loads a Connector's wasm into a sandbox: the Launcher's shared one.
 type Loader func(ctx context.Context, wasm []byte) (*connectorhost.Connector, error)
 
-// Parse decodes raw, a JSON array of Row, and validates it whole against
-// natives, the Strategies linked into the binary; empty raw is no rows. Each
-// row replaces the Descriptor of the Driver it names when a Set is built. A row
-// with a Module registers a lazily loaded Driver unless a native Strategy
-// already holds the name; a Primary row registers its Module in place of the
-// native Strategy. A row naming a native Driver must carry its Descriptor
-// unchanged: native is authoritative for the Descriptor as for the Strategy. A
-// Primary row and a Shadow row for one Driver are an error in either order.
+// Parse decodes raw, a JSON array of Row, and validates it whole; empty raw is
+// is built, and registers its Module as a lazily loaded Driver. A Primary row
+// is an error: no native Strategy remains for it to replace.
+// in either order.
 //
-// A Shadow row registers no Driver and is otherwise ignored; it may sit beside
-// the native Driver's own row.
-func Parse(raw json.RawMessage, natives []driverkit.Strategy) (Rows, error) {
-	out := Rows{natives: natives}
+// A Shadow row registers no Driver and is otherwise ignored.
+func Parse(raw json.RawMessage) (Rows, error) {
+	var out Rows
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return out, nil
 	}
@@ -82,41 +71,20 @@ func Parse(raw json.RawMessage, natives []driverkit.Strategy) (Rows, error) {
 	if err := dec.Decode(&rows); err != nil {
 		return Rows{}, fmt.Errorf("driver rows: %w", err)
 	}
-	base := driver.NewSet(natives...)
 	seen := map[string]bool{}
-	seenPrimary := map[string]bool{}
-	seenShadow := map[string]bool{}
 	for _, row := range rows {
-		if row.Primary && row.Shadow {
-			return Rows{}, fmt.Errorf("driver rows: Driver %q cannot be both shadow and primary", row.Name)
-		}
-		if row.Primary && seenShadow[row.Name] || row.Shadow && seenPrimary[row.Name] {
-			return Rows{}, fmt.Errorf("driver rows: Driver %q has both a primary row and a shadow row", row.Name)
+		if row.Primary {
+			return Rows{}, fmt.Errorf("driver rows: Driver %q is primary but has no native Strategy", row.Name)
 		}
 		if row.Shadow {
-			seenShadow[row.Name] = true
 			continue
 		}
 		if seen[row.Name] {
 			return Rows{}, fmt.Errorf("driver rows: Driver %q has more than one row", row.Name)
 		}
 		seen[row.Name] = true
-		if !base.Has(row.Name) && row.Module == "" {
-			return Rows{}, fmt.Errorf("driver rows: Driver %q has no native Strategy and no module", row.Name)
-		}
-		if row.Primary {
-			seenPrimary[row.Name] = true
-			if row.Module == "" {
-				return Rows{}, fmt.Errorf("driver rows: Driver %q is primary but has no module", row.Name)
-			}
-			if !base.HasNative(row.Name) {
-				return Rows{}, fmt.Errorf("driver rows: Driver %q is primary but has no native Strategy", row.Name)
-			}
-		}
-		if base.HasNative(row.Name) {
-			if cur, ok := base.DescriptorFor(row.Name); ok && !sameDescriptor(cur, row.Descriptor) {
-				return Rows{}, fmt.Errorf("driver rows: Driver %q is native, so its row must equal its generated Descriptor", row.Name)
-			}
+		if row.Module == "" {
+			return Rows{}, fmt.Errorf("driver rows: Driver %q has no module", row.Name)
 		}
 	}
 	out.rows = rows
@@ -125,31 +93,31 @@ func Parse(raw json.RawMessage, natives []driverkit.Strategy) (Rows, error) {
 
 // ReadFile parses the JSON file at path, the Box's row file; an empty path is
 // no rows.
-func ReadFile(path string, natives []driverkit.Strategy) (Rows, error) {
+func ReadFile(path string) (Rows, error) {
 	if path == "" {
-		return Rows{natives: natives}, nil
+		return Rows{}, nil
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return Rows{}, fmt.Errorf("driver rows: %w", err)
 	}
-	return Parse(raw, natives)
+	return Parse(raw)
 }
 
-// Hosted builds the Launcher's Set: its natives and every row's Driver, any
-// Connector loaded through load. A nil load fails each Connector load with
+// Hosted builds the Launcher's Set: every row's Driver, any Connector loaded
+// through load. A nil load fails each Connector load with
 // connectorsandbox.ErrNoConnectorSandbox.
 func (r Rows) Hosted(load Loader) *driver.Set {
-	s := driver.NewSet(r.natives...)
+	s := driver.NewSet()
 	r.apply(s, hostLoads, load)
 	return s
 }
 
-// InProcess builds the Box's Set: its natives and every row's Driver, loaded
-// in-process. A row not marked FirstParty still registers, but loading its
-// Driver fails with ErrNotFirstParty.
+// InProcess builds the Box's Set: every row's Driver, loaded in-process. A row
+// not marked FirstParty still registers, but loading its Driver fails with
+// ErrNotFirstParty.
 func (r Rows) InProcess() *driver.Set {
-	s := driver.NewSet(r.natives...)
+	s := driver.NewSet()
 	r.apply(s, boxLoads, nil)
 	return s
 }
@@ -191,12 +159,7 @@ func (r Rows) apply(s *driver.Set, p loadPolicy, host Loader) {
 		if p.refuses(row) {
 			load = refusal(row.Name)
 		}
-		switch {
-		case row.Primary:
-			s.UsePrimary(row.Name, load)
-		case row.Module != "" && !s.Has(row.Name):
-			s.AddConnector(row.Name, load)
-		}
+		s.AddConnector(row.Name, load)
 	}
 }
 
@@ -235,12 +198,4 @@ func loader(name, module string, p loadPolicy, host Loader) func() (driverkit.St
 		}
 		return s, nil
 	}
-}
-
-// sameDescriptor compares through the wire form, where an absent key and an
-// empty one are the same fact.
-func sameDescriptor(a, b driver.Descriptor) bool {
-	x, _ := json.Marshal(a)
-	y, _ := json.Marshal(b)
-	return bytes.Equal(x, y)
 }

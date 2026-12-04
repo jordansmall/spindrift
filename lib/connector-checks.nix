@@ -99,8 +99,7 @@ let
             export SPINDRIFT_DRIVER_CONNECTOR_NAME=${name}
           ''
           # fixturebuild.HostedConnectorWasm reads the Driver's own variable;
-          # driverrows' tests read the HOSTED marker to run TestCorpus, not the
-          # primary-row test, for it.
+          # driverrows' tests read the HOSTED marker to run TestCorpus.
           + pkgs.lib.optionalString connectorHosted ''
             export SPINDRIFT_${pkgs.lib.toUpper name}_CONNECTOR_WASM=${connector.package pkgs}/${name}.wasm
             export SPINDRIFT_DRIVER_CONNECTOR_HOSTED=1
@@ -109,16 +108,12 @@ let
           '';
       # A Driver with no native package has this Connector alone as its host
       # half: driverrows' TestCorpus registers its wasm and replays the
-      # corpus beside the Connector, in place of the native-vs-Connector
-      # comparison a Driver with a native Strategy gets.
+      # corpus beside the Connector.
       connectorHosted = !isBackend && pkgs.lib.elem name drivers.connectorHosted;
       connectorOnlyDriver = !isBackend && !coreDriver;
       testPkg = if isBackend then "forge" else "driver";
-      # driverrows' primary-row corpus test runs the Connector; the Driver's own
-      # tests cannot, as they may not import the registry root. A Driver named
-      # after no core Driver has no row there
-      # (TestPrimaryRowConnectorPassesCorpus fails for it), so the kit's
-      # package, home of TestConnectorCorpus, stands in.
+      # A Driver named after no core Driver has no row in driverrows' tests, so
+      # the kit's package, home of TestConnectorCorpus, stands in.
       testPkgs =
         if connectorOnlyDriver then
           "./internal/driver/driverkit/conformance/..."
@@ -127,11 +122,9 @@ let
         else
           pkgs.lib.optionalString (!connectorHosted) "./internal/${testPkg}/${name}/..."
           + pkgs.lib.optionalString (!isBackend) " ./internal/driver/driverrows/...";
-      # The tests that run the Connector: TestCorpus for a hosted Driver,
-      # TestPrimaryRowConnectorPassesCorpus (and the Driver's own
-      # TestConnectorResolveExitMatchesNative, if it has one) for one with a
-      # native Strategy. The path stays `../cmd/launcher + "..."`: a deeper
-      # literal would make ci-connector-contract-covers-reads walk that tree.
+      # The tests that run the Connector: TestCorpus for a hosted Driver.
+      # The path stays `../cmd/launcher + "..."`: a deeper literal would make
+      # ci-connector-contract-covers-reads walk that tree.
       requiredPasses =
         if connectorOnlyDriver then
           [ "TestConnectorCorpus" ]
@@ -139,11 +132,6 @@ let
           [ "TestCorpus" ]
         else if generic then
           [ "TestConnectorConformance" ]
-        else if !isBackend then
-          [ "TestPrimaryRowConnectorPassesCorpus" ]
-          ++ pkgs.lib.optional (builtins.pathExists (
-            ../cmd/launcher + "/internal/driver/${name}/connector_test.go"
-          )) "TestConnectorResolveExitMatchesNative"
         else
           [ ];
     in

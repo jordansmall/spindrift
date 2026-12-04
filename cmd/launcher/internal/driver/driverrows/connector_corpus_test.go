@@ -2,6 +2,8 @@ package driverrows_test
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,6 +13,15 @@ import (
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/fixturebuild"
 	"spindrift.dev/launcher/internal/golden"
+)
+
+const (
+	// connectorNameEnv names the Driver whose Connector TestCorpus replays;
+	// lib/connector-checks.nix sets it alongside connectorHostedEnv.
+	connectorNameEnv = "SPINDRIFT_DRIVER_CONNECTOR_NAME"
+	// connectorHostedEnv is set (non-empty) when that Driver is Connector-hosted,
+	// so TestCorpus runs its Connector.
+	connectorHostedEnv = "SPINDRIFT_DRIVER_CONNECTOR_HOSTED"
 )
 
 // A Connector-hosted Driver's Connector, built through the production path,
@@ -58,4 +69,18 @@ func TestCorpus(t *testing.T) {
 		}
 		t.Run("streamfilter", func(t *testing.T) { conformance.RunStreamFilter(t, kd.Strategy(), dir) })
 	}
+}
+
+// hasDir reports whether p is a directory. Only a missing one means "absent";
+// any other stat error would otherwise skip a Driver's stream-filter goldens unseen.
+func hasDir(t *testing.T, p string) bool {
+	t.Helper()
+	fi, err := os.Stat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fi.IsDir()
 }

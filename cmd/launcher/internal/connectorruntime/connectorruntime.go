@@ -127,8 +127,8 @@ func (r *Runtime) Load(ctx context.Context, wasm []byte) (*connectorhost.Connect
 	return r.sandbox.Load(ctx, wasm)
 }
 
-// UseDriverRows makes the runtime's Drivers the natives rows carries plus each
-// row's Driver, a Connector Driver loading into the runtime's own shared
+// UseDriverRows makes the runtime's Drivers each row's Driver, a Connector
+// Driver loading into the runtime's own shared
 // sandbox (for an OwningLoader its own Load, which every Driver Connector
 // shares). With no sandbox such a load fails with
 // connectorsandbox.ErrNoConnectorSandbox. Call it before the first Drivers.

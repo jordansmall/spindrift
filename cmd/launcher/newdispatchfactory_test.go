@@ -15,7 +15,6 @@ import (
 	"spindrift.dev/launcher/internal/connectorsandbox"
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
 	"spindrift.dev/launcher/internal/driver"
-	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/forge"
 )
@@ -49,7 +48,7 @@ func hostedRows(t *testing.T, wasm string) driverrows.Rows {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := driverrows.Parse(raw, bundle.Drivers())
+	rows, err := driverrows.Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}

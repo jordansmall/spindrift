@@ -1,7 +1,6 @@
 package driver
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -185,24 +184,14 @@ func TestAddConnectorPanicsOnLazyDuplicate(t *testing.T) {
 	s.AddConnector("lazydup", nil)
 }
 
-func TestNewSetPanicsOnDuplicateNative(t *testing.T) {
-	t.Parallel()
-	defer func() {
-		if recover() == nil {
-			t.Error("NewSet of a repeated native name did not panic")
-		}
-	}()
-	NewSet(driverkit.Strategy{Name: "twice"}, driverkit.Strategy{Name: "twice"})
-}
-
 // Each Set owns its Drivers and Descriptors.
 func TestSetsAreIndependent(t *testing.T) {
 	t.Parallel()
-	a, b := NewSet(driverkit.Strategy{Name: "only-a"}), NewSet()
+	a, b := NewSet(), NewSet()
 	a.AddConnector("lazy-a", nil)
 	a.UseDescriptor(Descriptor{Name: "claude", ProviderNamespacedModels: true})
 	a.UseDescriptor(Descriptor{Name: "added"})
-	if b.Has("only-a") || b.Has("lazy-a") {
+	if b.Has("lazy-a") {
 		t.Error("a Driver added to one Set is in another")
 	}
 	if b.ProviderNamespacedModels("claude") {
@@ -211,62 +200,6 @@ func TestSetsAreIndependent(t *testing.T) {
 	if _, ok := b.DescriptorFor("added"); ok {
 		t.Error("a Descriptor added to one Set is in another")
 	}
-}
-
-func TestUsePrimaryReplacesNativeInNew(t *testing.T) {
-	t.Parallel()
-	s := NewSet(driverkit.Strategy{Name: "prim"})
-	s.UsePrimary("prim", func() (driverkit.Strategy, error) {
-		return driverkit.Strategy{Name: "prim", SessionFlags: func(mode, _, _, _ string) (driverkit.SessionFlag, error) {
-			return driverkit.SessionFlag{Flag: "--from-connector", Value: mode}, nil
-		}}, nil
-	})
-	d, err := s.New("prim")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := d.SessionFlags("initial", "", "", ""); err != nil || got != (driverkit.SessionFlag{Flag: "--from-connector", Value: "initial"}) {
-		t.Errorf("SessionFlags = %+v, %v; want the Connector's", got, err)
-	}
-	if !s.HasNative("prim") {
-		t.Error("HasNative(prim) = false, want the linked-in Strategy kept")
-	}
-	if _, ok := s.NativeStrategy("prim"); !ok {
-		t.Error("NativeStrategy(prim) not ok, want the linked-in Strategy kept")
-	}
-	if n := slices.Index(s.Names(), "prim"); n < 0 || slices.Index(s.Names()[n+1:], "prim") >= 0 {
-		t.Errorf("Names() = %v, want prim listed once", s.Names())
-	}
-}
-
-func TestUsePrimaryLoadFailureNamesDriverAndDoesNotFallBack(t *testing.T) {
-	t.Parallel()
-	s := NewSet(driverkit.Strategy{Name: "prim"})
-	s.UsePrimary("prim", func() (driverkit.Strategy, error) { return driverkit.Strategy{}, errors.New("boom") })
-	d, err := s.New("prim")
-	if err == nil || !strings.Contains(err.Error(), `DRIVER "prim"`) || !strings.Contains(err.Error(), "boom") {
-		t.Fatalf("New(prim) = %v, %v, want an error naming DRIVER \"prim\"", d, err)
-	}
-}
-
-func TestUsePrimaryPanicsWithoutNativeOrOnRepeat(t *testing.T) {
-	t.Parallel()
-	s := NewSet(driverkit.Strategy{Name: "twice"})
-	load := func() (driverkit.Strategy, error) { return driverkit.Strategy{}, nil }
-	mustPanic := func(what string, f func()) {
-		t.Helper()
-		defer func() {
-			if recover() == nil {
-				t.Errorf("%s did not panic", what)
-			}
-		}()
-		f()
-	}
-	mustPanic("UsePrimary without a native Strategy", func() { s.UsePrimary("nonative", load) })
-	s.AddConnector("lazyonly", load)
-	mustPanic("UsePrimary of a lazy-only name", func() { s.UsePrimary("lazyonly", load) })
-	s.UsePrimary("twice", load)
-	mustPanic("a repeated UsePrimary", func() { s.UsePrimary("twice", load) })
 }
 
 // A Descriptor without a registered Driver is a Connector-only Driver whose

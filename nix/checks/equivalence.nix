@@ -1632,8 +1632,6 @@ in
     let
       file = "internal/driver/bundle/ecosystems.go";
       internals = nonRustHarness.internals;
-      guardTest = ../../cmd/launcher/internal/driver/bundle_guard_test.go;
-      bundleTree = ../../cmd/launcher/internal/driver/bundle;
     in
     pkgs.runCommand "inbox-bins-register-ecosystems" { } ''
       fail=0
@@ -1657,21 +1655,6 @@ in
       }
       if [ -e ${internals.orchestratorBin.src}/${file} ]; then
         echo "orchestratorBin.src contains ${file}: the orchestrator must not link ecosystems" >&2
-        fail=1
-      fi
-      # The Go guard's orchestratorExcludedBundleFiles must name exactly the
-      # bundle files the orchestrator's src drops: its os.Stat check catches a
-      # stale name but not a missing one.
-      declared=$(grep '^var orchestratorExcludedBundleFiles = ' ${guardTest} | grep -o '"[^"]*"' | tr -d '"' | sort)
-      dropped=$(for f in ${bundleTree}/*.go; do
-        n=$(basename "$f")
-        case "$n" in *_test.go) continue ;; esac
-        [ -e ${internals.orchestratorBin.src}/internal/driver/bundle/"$n" ] || echo "$n"
-      done | sort)
-      if [ -z "$declared" ] || [ "$declared" != "$dropped" ]; then
-        echo "orchestratorExcludedBundleFiles in bundle_guard_test.go must equal the bundle files absent from orchestratorBin.src" >&2
-        echo "declared: $(echo $declared)" >&2
-        echo "dropped:  $(echo $dropped)" >&2
         fail=1
       fi
       if [ "$fail" -ne 0 ]; then

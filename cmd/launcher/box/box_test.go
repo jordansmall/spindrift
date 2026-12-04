@@ -24,6 +24,7 @@ import (
 	"spindrift.dev/launcher/internal/outcomebackstop"
 	"spindrift.dev/launcher/internal/promptassembly"
 	"spindrift.dev/launcher/internal/readonlyguards"
+	"spindrift.dev/launcher/internal/seamtest"
 	"spindrift.dev/launcher/internal/signalwire"
 	"spindrift.dev/launcher/internal/testutil"
 	"spindrift.dev/launcher/internal/testutil/repopath"
@@ -2433,7 +2434,7 @@ func TestRun_SessionFlagsErrorIsDriverPhaseError(t *testing.T) {
 		},
 	}
 	f := newFixture(t)
-	f.in.Assembly.Drivers = driver.NewSet(flagfail)
+	f.in.Assembly.Drivers = seamtest.Drivers(flagfail)
 	f.useDriver("flagfail")
 	orchestrated := 0
 	f.d.Orchestrate = func([]string) int { orchestrated++; return 0 }
@@ -2463,7 +2464,7 @@ func TestRun_RefusedSessionAnswerIsDriverPhaseErrorAndNeverOrchestrates(t *testi
 		{"value with no flag", nil, driverkit.SessionFlag{Value: "--settings"}, `session value "--settings" with no flag`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			drivers := driver.NewSet(driverkit.Strategy{
+			drivers := seamtest.Drivers(driverkit.Strategy{
 				Name: "badflag",
 				SessionFlags: func(string, string, string, string) (driverkit.SessionFlag, error) {
 					return c.answer, nil

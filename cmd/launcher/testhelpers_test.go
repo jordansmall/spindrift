@@ -19,7 +19,6 @@ import (
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/driver"
-	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/driver/drivertest"
 	"spindrift.dev/launcher/internal/forge"
@@ -214,7 +213,7 @@ var sharedDriverSetOnce struct {
 func sharedDriverSet(t testing.TB) *driver.Set {
 	t.Helper()
 	sharedDriverSetOnce.Do(func() {
-		sharedDriverSetOnce.set = drivertest.Drivers(t, bundle.Drivers())
+		sharedDriverSetOnce.set = drivertest.Drivers(t)
 	})
 	return sharedDriverSetOnce.set
 }
@@ -380,11 +379,11 @@ func runGit(pwd string, args ...string) error {
 // include claude's Connector, as a built Launcher's runtime does.
 func driverRuntime(t testing.TB) *connectorruntime.Runtime {
 	t.Helper()
-	raw, err := drivertest.WithHostedRows(nil, bundle.Drivers())
+	raw, err := drivertest.WithHostedRows(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := driverrows.Parse(raw, bundle.Drivers())
+	rows, err := driverrows.Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
