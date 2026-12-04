@@ -117,6 +117,7 @@ type prCase struct {
 	wantClosed      []string          // MergeCloser's CloseMergedIssueCalls; unchecked when nil, non-nil empty means none
 	wantStepsLike   []Step            // steps by Key, Landing, Status and a Detail substring
 	runURLs         []string          // the CI run URL each successive check poll reports; non-nil makes the forge a run URL reporter
+	runURLErrs      []error           // the run-link lookup failure each successive check poll hits, nil for none; needs runURLs
 	rerun           bool              // makes the forge a CIRerunner
 	rerunErr        error             // what the re-run call returns
 	neverStartedErr error             // what the never-started-checks read returns
@@ -381,6 +382,7 @@ func TestSettle_PRLander(t *testing.T) {
 				runURLForge = forge.NewRunURLFake(testDispatchLabels)
 				fc = runURLForge.Fake
 				runURLForge.SetRunURLs(testPR, tc.runURLs)
+				runURLForge.SetRunURLErrs(testPR, tc.runURLErrs)
 			}
 			var readRecords func() []report.Record
 			if tc.wantCIWaits != nil {

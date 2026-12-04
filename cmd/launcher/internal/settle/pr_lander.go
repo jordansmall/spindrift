@@ -616,6 +616,12 @@ func (s prLander) gateToGreen(num string, gen uint64, pr string, opts gateOpts) 
 		var announced string
 		checkState = func() (forge.RollupState, error) {
 			state, run, err := rr.CheckRun(pr)
+			if errors.Is(err, forge.ErrRunLinkUnread) {
+				// The link is display-only: keep the rollup and leave the
+				// announced URL as it was, so a later read announces only a
+				// real change.
+				return state, nil
+			}
 			if err == nil && run != announced {
 				announced = run
 				report.CIWait(key, pr, run)
