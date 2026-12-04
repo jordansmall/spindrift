@@ -9,6 +9,60 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
+## 0.37.0 — 2026-12-04
+
+pi and opencode now run only as Connectors, yarn classic repos install
+through the registry proxy, and Connector sandboxes under bwrap finally get
+their resource caps.
+
+**⚠ Breaking changes** this release: shadow and primary mode are gone, along
+with their Connector options, `mkHarness` arguments and `spindrift
+shadow-replay`.
+
+- **⚠ Breaking: shadow and primary mode are gone.** Every Driver now runs as
+  its Connector, so there's nothing left to shadow or switch over. Setting
+  `spindrift.connectors.<name>.shadow`, `.shadowEvery` or `.primary` fails
+  evaluation, and so does passing `shadowDrivers` or `primaryDrivers` to
+  `mkHarness`: delete them. `spindrift shadow-replay` is removed, and Pass
+  logs no longer carry shadow records. [`MIGRATING.md`](MIGRATING.md) has
+  the details.
+- **⚠ Breaking: pi and opencode always run as their Connectors.** Their
+  native Drivers are deleted, so `primary` or `shadow` on either one is
+  refused along with everything above. One behaviour change to know about:
+  a resumed opencode Pass no longer looks up its earlier session in
+  `OPENCODE_DB` and starts from the cold-context flow instead.
+- **yarn classic installs go through the registry proxy.** yarn v1 fetches
+  the absolute URLs in `yarn.lock` as written, so it used to bypass the
+  proxy. With the proxy on, the Box now points those URLs at the local
+  Forwarder in the working tree while git keeps recording the real upstream
+  URLs, so no commit or PR ever carries a `127.0.0.1` URL. Variables the
+  repo's `.npmrc` references but the Box leaves unset get a harmless
+  placeholder so yarn can start; the proxy supplies the real credential.
+- **Connector sandboxes get their caps under bwrap.** A Connector sandbox
+  was meant to run under a 128-process and 512 MiB cap but ran with neither.
+  It now lands in a cgroup that enforces both, and `spindrift doctor`'s
+  cgroup delegation check now asks for the memory and pids controllers those
+  caps need, so a host that only delegates what your Box limits use will
+  start failing it. Empty sandbox cgroups left behind by a crashed launcher
+  are swept up.
+- **Optional host pre-build for bwrap Boxes.** Set `BWRAP_HOST_PREBUILD`
+  (`infra.nix.hostPrebuild`, off by default) to a flake attribute and a cold
+  start builds it once on the host, so every Box of that store generation
+  starts with those outputs already valid instead of each building them. It
+  skips while any Box on the checkout is running, and a failure only warns.
+- **A forge hiccup no longer fails a landing.** A transient error while
+  polling CI status (a one-off GraphQL 502, say) is now retried with the
+  same backoff the merge step uses, instead of ending the run as
+  `ci-check-error`. A failed lookup of the CI run's link no longer fails the
+  watch either.
+- **Dispatch makes fewer tracker calls.** Blockers are now read from the
+  issue bodies the listing already returned, instead of reading every
+  candidate a second time; that was about half the tracker calls in a
+  research pass here. A `MAX_JOBS`-capped pass also only resolves blockers
+  for the candidates it actually walks.
+
+---
+
 ## 0.36.2 — 2026-12-03
 
 Boxes stop running out of processes, dropped CI jobs get re-run instead of
