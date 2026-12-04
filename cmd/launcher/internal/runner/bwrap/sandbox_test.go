@@ -387,7 +387,7 @@ func sandboxWithBusyCgroup(t *testing.T, name string) (sb runner.ConnectorSandbo
 	if err != nil {
 		t.Fatalf("StartConnectorSandbox: %v", err)
 	}
-	dir, err := a.cgroupDirForName(name)
+	dir, err := cgroupDirForName(name, CgroupControllers(runner.SandboxMemoryLimit, runner.SandboxPidsLimit))
 	if err != nil {
 		t.Fatal(err)
 	}
