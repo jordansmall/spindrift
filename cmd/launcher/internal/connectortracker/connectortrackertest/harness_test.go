@@ -92,3 +92,9 @@ func TestFixtureWriteTracker_RemovesTheLabelsItLeaves(t *testing.T) {
 func TestFixtureWriteTracker_VerdictContract_ResearchLabels(t *testing.T) {
 	forgetest.RunTrackerVerdictContract(t, connectortrackertest.NewWithLabels(t, writeFixtureConnector(t, "tracker-writes.wasm"), forge.ResearchDispatchLabels()))
 }
+
+// TestFixtureWriteTracker_UnmappedClaimContract runs the unmapped-InProgress
+// refusal against the real tracker over a family mapping only Dispatchable.
+func TestFixtureWriteTracker_UnmappedClaimContract(t *testing.T) {
+	forgetest.RunTrackerUnmappedClaimContract(t, connectortrackertest.NewWithLabels(t, writeFixtureConnector(t, "tracker-writes.wasm"), forge.DispatchLabels{Dispatchable: "ready-for-agent"}))
+}

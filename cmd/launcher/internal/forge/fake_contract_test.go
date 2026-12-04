@@ -116,3 +116,9 @@ func TestFake_TrackerContract_RemoteEngine(t *testing.T) {
 func TestFake_TrackerVerdictContract_ResearchLabels(t *testing.T) {
 	forgetest.RunTrackerVerdictContract(t, newFakeHarness(forge.ResearchDispatchLabels()))
 }
+
+// TestFake_TrackerUnmappedClaimContract runs the unmapped-InProgress refusal on
+// a Fake whose label family maps only Dispatchable.
+func TestFake_TrackerUnmappedClaimContract(t *testing.T) {
+	forgetest.RunTrackerUnmappedClaimContract(t, newFakeHarness(forge.DispatchLabels{Dispatchable: testLabels.Dispatchable}))
+}
