@@ -991,8 +991,8 @@ func TestConnector_Contracts(t *testing.T) {
 
 // A limit the tracker answers on the wire reaches the caller as a
 // forge.RateLimitError carrying the tracker's reset, whatever class the
-// Connector gave the response: the host reads the response itself. GitHub's
-// primary limit is a 403, which the Connector alone classes as auth.
+// Connector gave the response: the host reads the response itself, and only
+// the host knows the reset.
 func TestConnector_RateLimitedResponseCarriesTheReset(t *testing.T) {
 	epoch := time.Now().Add(600 * time.Second).Unix()
 	cases := []struct {

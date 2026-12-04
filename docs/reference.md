@@ -3279,8 +3279,10 @@ only `ISSUE_TRACKER` on `github`, the Connector carries no PR writes, so they
 name Issues write and drop Pull requests and Contents. `spindrift doctor`
 reports the same.
 
-The host classifies a 403 or 429 itself, since the guest sees only status and
-body, and marks the audit line: `rate_limit` is `primary` when
+The host classifies a 403 or 429 itself for the audit line and the reset, and
+the github Connector applies the same rules to class its own error (every
+github Route declares `X-RateLimit-Remaining` for it). The audit line's
+`rate_limit` is `primary` when
 `x-ratelimit-remaining` is `0` and `secondary` when the response has a
 `Retry-After` header or a "secondary rate limit" body, and `retry_after`
 carries that header verbatim. A 429 that is not primary counts as secondary,
@@ -4201,8 +4203,9 @@ description and a regen.
   `Host`, `Cookie`, `Authorization`, `Forwarded`, `Via`, `X-Real-IP`,
   `X-Forwarded-*` and `Proxy-*`; response `Set-Cookie` and `Set-Cookie2`.
   Evaluation fails on one, and the host refuses such a table at load. The
-  github Connector declares `X-GitHub-Api-Version` on every route and
-  `X-OAuth-Scopes` (response) on `POST /graphql`; forgejo declares
+  github Connector declares `X-GitHub-Api-Version` on every route,
+  `X-RateLimit-Remaining` (response) on every route, and `X-OAuth-Scopes`
+  (response) on `POST /graphql`; forgejo declares
   `X-Total-Count` (response) on its repository route. A credential taken from
   `GH_TOKEN_REFRESH_FILE` reaches a request without touching `GH_TOKEN`: the
   Connector runtime's credential source for the github row re-reads the file

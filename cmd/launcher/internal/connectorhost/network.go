@@ -393,10 +393,10 @@ type rateLimitSignal struct {
 // rateLimit classifies a 403 or 429 response from GitHub's documented
 // rate-limit signals: x-ratelimit-remaining of 0 is the primary limit, a
 // retry-after header or a "secondary rate limit" body is the secondary one. It
-// is read host-side: the host sees the whole header, the guest only the
-// readable set. A 429 with neither is still secondary (it means too many
-// requests on any server); a plain 403 is not a limit, so Status alone tells it
-// apart.
+// is read host-side from the whole header; the github Connector applies the
+// same rules guest-side when it classes an error, so the two must agree. A 429
+// with neither is still secondary (it means too many requests on any server); a
+// plain 403 is not a limit, so Status alone tells it apart.
 //
 // The reset is Retry-After (delta-seconds or an HTTP date), else, when that is
 // absent or unusable, the epoch-seconds X-RateLimit-Reset once
