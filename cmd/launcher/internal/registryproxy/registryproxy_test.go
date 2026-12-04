@@ -2636,6 +2636,9 @@ func TestManifestRoutes_ProjectsPrefixAndEcosystems(t *testing.T) {
 	if got[0].Prefix != "npm-example-com" {
 		t.Errorf("got[0].Prefix = %q, want %q", got[0].Prefix, "npm-example-com")
 	}
+	if got[0].UpstreamScheme != "https" {
+		t.Errorf("got[0].UpstreamScheme = %q, want %q", got[0].UpstreamScheme, "https")
+	}
 	if want := []string{"mirror"}; !slices.Equal(routeRegistries(got[0].Ecosystems), want) {
 		t.Errorf("got[0] registries = %v, want %v", routeRegistries(got[0].Ecosystems), want)
 	}
