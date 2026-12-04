@@ -159,7 +159,7 @@ func (f *prForge) checkRun(prURL string) (forge.RollupState, string, error) {
 	}
 	var res wireRunLink
 	if err := f.numbered("forge.ciRun", prURL, &res); err != nil {
-		return "", "", markCheckTransient(err)
+		return state, "", forge.RunLinkUnread(markCheckTransient(err))
 	}
 	return state, res.URL, nil
 }
