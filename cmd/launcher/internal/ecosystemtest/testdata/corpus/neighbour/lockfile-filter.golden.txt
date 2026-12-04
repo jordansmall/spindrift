@@ -1,0 +1,4 @@
+=== twin.lock: smudged ===
+resolved = http://127.0.0.1:27182/twin/pkg-1.0.tgz
+=== twin.lock: clean of smudged ===
+resolved = http://127.0.0.1:27182/twin/pkg-1.0.tgz

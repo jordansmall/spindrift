@@ -24,6 +24,7 @@ import (
 var Strategy = ecosystem.Strategy{
 	Name:             "synthetic",
 	LockfileNames:    []string{"synthetic.lock"},
+	IdentityLockfile: func([]byte) bool { return true },
 	Classification:   "synthetic",
 	InTreeConfigPath: ".synthetic/registries",
 	ConfigParser:     parseSynthetic,

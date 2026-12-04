@@ -1,0 +1,6 @@
+=== synthetic.lock: smudged ===
+resolved = http://127.0.0.1:27182/synth/pkg-1.0.tgz
+resolved = http://127.0.0.1:27182/reg-example-test/pkg-2.0.tgz
+=== synthetic.lock: clean of smudged ===
+resolved = http://127.0.0.1:27182/synth/pkg-1.0.tgz
+resolved = https://reg.example.test/pkg-2.0.tgz

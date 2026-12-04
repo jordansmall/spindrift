@@ -13,7 +13,7 @@
 //	                              instead of discovery's rendered output; one the parser
 //	                              refuses is pinned in routes.golden.json, and the stages
 //	                              that consume the resolved routes (path-set, binding,
-//	                              bindings summary, rewrites) have no golden;
+//	                              bindings summary, rewrites, lockfile filter) have no golden;
 //	                              classification and the lockfile scan still run
 //	env.json                      optional JSON object of string to string: the prior
 //	                              environment the binding and bindings summary stages
@@ -42,6 +42,9 @@
 //	binding.golden.json           stage 6: the env exports, home config and in-tree rewrite
 //	summary.golden.txt            stage 7: what bindings mode prints for those routes
 //	rewrites.golden.json          stage 8: the proxy's responses for the upstream bodies
+//	lockfile-filter.golden.txt    stage 9: each tracked identity lockfile smudged to the Forwarder
+//	                              and cleaned back; a lockfile naming no Forwarder URL that does
+//	                              not round-trip fails the stage
 //
 // A stage the Strategy does not take part in has no golden and is skipped; a stale
 // golden for one fails. Importing this package from non-test code pulls in
@@ -154,6 +157,13 @@ var stages = []stage{
 		afterRoutes: true,
 		takesPart:   func(row ecosystem.Strategy) bool { return len(row.RewriteRows) > 0 },
 		replay:      (*replay).rewrites,
+	},
+	{
+		name:        "lockfile filter",
+		golden:      "lockfile-filter.golden.txt",
+		afterRoutes: true,
+		takesPart:   func(row ecosystem.Strategy) bool { return row.IdentityLockfile != nil },
+		replay:      (*replay).lockfileFilter,
 	},
 }
 

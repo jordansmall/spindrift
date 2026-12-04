@@ -174,6 +174,33 @@ func TestCorpus_EveryEnvRefPlaceholderRowHasAPlaceholderCase(t *testing.T) {
 	}
 }
 
+// The lockfile filter golden is empty unless a tracked identity lockfile names
+// a routed host, so a Strategy declaring IdentityLockfile whose cases all leave
+// it empty proves nothing about the filter reaching that Strategy.
+func TestCorpus_EveryIdentityLockfileRowHasAFilterCase(t *testing.T) {
+	for _, row := range strategies {
+		if row.IdentityLockfile == nil {
+			continue
+		}
+		t.Run(row.Name, func(t *testing.T) {
+			goldens, err := filepath.Glob(filepath.Join("testdata", "corpus", row.Name, "*", "lockfile-filter.golden.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, g := range goldens {
+				raw, err := os.ReadFile(g)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if bytes.Contains(raw, []byte("http://127.0.0.1:")) {
+					return
+				}
+			}
+			t.Errorf("no corpus case under testdata/corpus/%s has a lockfile-filter.golden.txt naming a Forwarder URL", row.Name)
+		})
+	}
+}
+
 // strategies lists the family in the Bundle's order, since Strategy order is the
 // precedence this package's tests lean on.
 var strategies = []ecosystem.Strategy{npmfamily.Npm, npmfamily.Yarn, npmfamily.Pnpm}
