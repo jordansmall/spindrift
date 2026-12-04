@@ -4492,3 +4492,70 @@ func TestStartConnectorSandbox_BuildAdapterFailsClosed(t *testing.T) {
 		t.Error("build adapter StartConnectorSandbox = nil, want it to fail closed")
 	}
 }
+
+// writeSandboxCgroup makes an on-disk Connector sandbox cgroup dir for name
+// with the given cgroup.procs content and returns its path.
+func writeSandboxCgroup(t *testing.T, root, name, procs string) string {
+	t.Helper()
+	dir := filepath.Join(root, "spindrift-"+name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cgroup.procs"), []byte(procs), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestBwrapLeftoverCgroups_ListsOnlyEmptyConnectorSandboxDirs(t *testing.T) {
+	root := stubCgroupSeams(t, nil, nil)
+	empty := runner.ConnectorSandboxPrefix + "0123456789ab-1-1"
+	busy := runner.ConnectorSandboxPrefix + "0123456789ab-2-2"
+	writeSandboxCgroup(t, filepath.Join(root, "x"), empty, "")
+	writeSandboxCgroup(t, filepath.Join(root, "x"), busy, "4242\n")
+	writeSandboxCgroup(t, filepath.Join(root, "x"), "test-box", "")
+
+	got := (&bwrapAdapter{}).LeftoverCgroups()
+	if want := []string{empty}; !reflect.DeepEqual(got, want) {
+		t.Errorf("LeftoverCgroups: got %v, want %v", got, want)
+	}
+}
+
+func TestBwrapRemoveLeftoverCgroup(t *testing.T) {
+	name := runner.ConnectorSandboxPrefix + "0123456789ab-1-1"
+	tests := []struct {
+		name       string
+		procs      string
+		track      func(a *bwrapAdapter) func()
+		wantRemove bool
+	}{
+		{name: "empty untracked is removed", wantRemove: true},
+		{name: "populated is kept", procs: "4242\n"},
+		{name: "provisioning is kept", track: func(a *bwrapAdapter) func() {
+			_, release := a.beginProvisioning(name)
+			return release
+		}},
+		{name: "running is kept", track: func(a *bwrapAdapter) func() {
+			handOff, _ := a.beginProvisioning(name)
+			handOff(&os.Process{})
+			return func() {}
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			root := stubCgroupSeams(t, nil, nil)
+			dir := writeSandboxCgroup(t, root, name, tc.procs)
+			a := &bwrapAdapter{}
+			if tc.track != nil {
+				defer tc.track(a)()
+			}
+			if err := a.RemoveLeftoverCgroup(name); (err == nil) != tc.wantRemove {
+				t.Errorf("RemoveLeftoverCgroup err = %v, want error only when kept", err)
+			}
+			_, err := os.Stat(dir)
+			if gone := errors.Is(err, os.ErrNotExist); gone != tc.wantRemove {
+				t.Fatalf("dir removed = %v, want %v", gone, tc.wantRemove)
+			}
+		})
+	}
+}

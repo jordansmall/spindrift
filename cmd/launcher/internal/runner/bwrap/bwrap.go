@@ -1193,23 +1193,21 @@ func (a *bwrapAdapter) ListRunning() ([]string, error) {
 	return names, nil
 }
 
-// liveCgroup is one per-Box cgroup dir whose cgroup.procs was non-empty, with
-// the pids read from it.
-type liveCgroup struct{ name, dir, procs string }
+// spindriftCgroup is one spindrift-* cgroup dir under cgroupFSRoot: its name
+// without the prefix, its path, and the pids read from cgroup.procs. readable
+// is false when cgroup.procs could not be read.
+type spindriftCgroup struct {
+	name, dir, procs string
+	readable         bool
+}
 
-// liveCgroups walks cgroupFSRoot for spindrift-* dirs and returns those whose
-// own cgroup.procs is non-empty, so a leftover empty dir is excluded. It is the
-// one lookup behind ListRunning, IsRunning and killCgroup.
-func liveCgroups() []liveCgroup {
-	var live []liveCgroup
+// spindriftCgroups walks cgroupFSRoot for every spindrift-* dir, Box and
+// Connector sandbox alike. It is the one walk behind liveCgroups and
+// leftoverCgroupDirs.
+func spindriftCgroups() []spindriftCgroup {
+	var dirs []spindriftCgroup
 	_ = filepath.WalkDir(cgroupFSRoot, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if path == cgroupFSRoot {
-			return nil
-		}
-		if !entry.IsDir() {
+		if err != nil || path == cgroupFSRoot || !entry.IsDir() {
 			return nil
 		}
 		name, ok := strings.CutPrefix(entry.Name(), "spindrift-")
@@ -1217,12 +1215,75 @@ func liveCgroups() []liveCgroup {
 			return nil
 		}
 		procs, err := os.ReadFile(filepath.Join(path, "cgroup.procs"))
-		if err == nil && len(strings.TrimSpace(string(procs))) > 0 {
-			live = append(live, liveCgroup{name: name, dir: path, procs: string(procs)})
-		}
-		return fs.SkipDir // box cgroup dirs are leaves
+		dirs = append(dirs, spindriftCgroup{name: name, dir: path, procs: string(procs), readable: err == nil})
+		return fs.SkipDir // spindrift-* cgroup dirs are leaves
 	})
+	return dirs
+}
+
+// liveCgroups returns the spindrift-* dirs whose own cgroup.procs is
+// non-empty, so a leftover empty dir is excluded. It is the one lookup behind
+// ListRunning, IsRunning and killCgroup.
+func liveCgroups() []spindriftCgroup {
+	var live []spindriftCgroup
+	for _, cg := range spindriftCgroups() {
+		if cg.readable && strings.TrimSpace(cg.procs) != "" {
+			live = append(live, cg)
+		}
+	}
 	return live
+}
+
+// leftoverCgroupDirs returns the Connector sandbox cgroup dirs whose
+// cgroup.procs reads as empty: what liveCgroups drops. An unreadable
+// cgroup.procs is skipped, as reclaimLeftoverCgroupDir does. Box dirs never
+// match.
+func leftoverCgroupDirs() []spindriftCgroup {
+	var left []spindriftCgroup
+	for _, cg := range spindriftCgroups() {
+		if strings.HasPrefix(cg.name, runner.ConnectorSandboxPrefix) && cg.readable && strings.TrimSpace(cg.procs) == "" {
+			left = append(left, cg)
+		}
+	}
+	return left
+}
+
+// LeftoverCgroups names the empty Connector sandbox cgroups under cgroupFSRoot,
+// which a crashed launcher or a timed-out removal leaves behind and ListRunning
+// never reports. It is the sandbox package's CgroupSweeper.
+func (a *bwrapAdapter) LeftoverCgroups() []string {
+	var names []string
+	for _, cg := range leftoverCgroupDirs() {
+		names = append(names, cg.name)
+	}
+	return names
+}
+
+// RemoveLeftoverCgroup removes name's empty cgroup dir unless this adapter is
+// provisioning or running it. The caller owns the cross-launcher check; a
+// populated cgroup is also refused here, and by the kernel (EBUSY) beyond that.
+// In production the guard sees a fresh adapter's empty maps (the sweep builds a
+// new runner), so the caller's dead-pid filter is what protects a live sandbox;
+// the guard only covers same-adapter use. The per-name re-walk is deliberate:
+// it re-reads cgroup.procs right before the removal.
+func (a *bwrapAdapter) RemoveLeftoverCgroup(name string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.provisioning[name] > 0 || a.running[name] != nil {
+		return fmt.Errorf("%s is still provisioning or running", name)
+	}
+	found := false
+	var errs []error
+	for _, cg := range leftoverCgroupDirs() {
+		if cg.name == name {
+			found = true
+			errs = append(errs, removeCgroupDir(cg.dir))
+		}
+	}
+	if !found {
+		return fmt.Errorf("no empty cgroup for %s", name)
+	}
+	return errors.Join(errs...)
 }
 
 // bwrapBuildAdapter implements Runner for the `launcher build` bwrap path.
