@@ -33,10 +33,14 @@ func (w connectorWriteHarness) KnownGaps() map[string]string { return w.h.KnownG
 func (w connectorWriteHarness) SeedNativeDeps(n string, ids []string) {
 	w.h.SeedNativeDeps(n, ids)
 }
+func (w connectorWriteHarness) RoutedTracker(t *testing.T, r forge.Route) forge.IssueTracker {
+	return w.h.RoutedTracker(t, r)
+}
 func (w connectorWriteHarness) SeedComments(n string, c []forge.Comment) { w.h.SeedComments(n, c) }
 
 var (
 	_ forgetest.Harness        = connectorWriteHarness{}
+	_ forgetest.RouteCapable   = connectorWriteHarness{}
 	_ forgetest.NativeCapable  = connectorWriteHarness{}
 	_ forgetest.CommentCapable = connectorWriteHarness{}
 	_ forgetest.IDMinter       = connectorWriteHarness{}

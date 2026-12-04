@@ -54,6 +54,9 @@ type connectorHarness struct {
 	// knownGaps are the contract cases this build skips, by case path.
 	knownGaps map[string]string
 	tr        forge.IssueTracker
+	// routedTracker builds a second tracker over the same backend with route
+	// applied, the way this build builds its own.
+	routedTracker func(forge.Route) (forge.IssueTracker, error)
 
 	seenMu sync.Mutex
 	seen   []string // "METHOD path" of every request the backend received
@@ -105,8 +108,13 @@ func newConnectorHarnessWith(t *testing.T, cloud bool, lc connectortracker.Lifec
 	if lc.IssueURL == "" {
 		lc.IssueURL = jira.IssueURLForTest("https://" + u.Host)
 	}
-	h.tr, err = connectortracker.New(conn, lc,
-		connectortracker.Target{API: h.srv.URL, Repo: connectorProject, Dialect: dialect}, retry.NoSleepClock())
+	target := connectortracker.Target{API: h.srv.URL, Repo: connectorProject, Dialect: dialect}
+	h.routedTracker = func(route forge.Route) (forge.IssueTracker, error) {
+		routed := lc
+		routed.Route = route
+		return connectortracker.New(conn, routed, target, retry.NoSleepClock())
+	}
+	h.tr, err = h.routedTracker(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,9 +247,13 @@ func tryProductionHarness(t *testing.T, cloud bool, tr dispatchkind.Tracker, map
 	}
 	t.Cleanup(jira.ConnectorClientForTest(h.srv.Client()))
 
-	h.tr, err = jira.Strategy.NewIssueTracker(
-		backendkit.Shared{Labels: testLabels, VerdictLabels: forge.ResearchVerdictLabels(), Tracker: tr, Connectors: newRuntime(t, set, env)},
-		func(k string) (string, bool) { v, ok := env[k]; return v, ok })
+	shared := backendkit.Shared{Labels: testLabels, VerdictLabels: forge.ResearchVerdictLabels(), Tracker: tr, Connectors: newRuntime(t, set, env)}
+	h.routedTracker = func(route forge.Route) (forge.IssueTracker, error) {
+		s := shared
+		s.Route = route
+		return jira.Strategy.NewIssueTracker(s, func(k string) (string, bool) { v, ok := env[k]; return v, ok })
+	}
+	h.tr, err = h.routedTracker(nil)
 	if err != nil {
 		return nil, err
 	}
@@ -267,6 +279,16 @@ func (h *connectorHarness) record(r *http.Request, wantAuth string) {
 }
 
 func (h *connectorHarness) Tracker() forge.IssueTracker { return h.tr }
+
+// RoutedTracker leaves h.tr unrouted for the cases after Route.
+func (h *connectorHarness) RoutedTracker(t *testing.T, route forge.Route) forge.IssueTracker {
+	t.Helper()
+	tr, err := h.routedTracker(route)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tr
+}
 
 // ID spells the kit's decimal ids as keys of the one project.
 func (h *connectorHarness) ID(n string) string { return connectorProject + "-" + n }
@@ -313,6 +335,7 @@ var (
 	_ forgetest.StateSeeder    = (*connectorHarness)(nil)
 	_ forgetest.NativeCapable  = (*connectorHarness)(nil)
 	_ forgetest.CommentCapable = (*connectorHarness)(nil)
+	_ forgetest.RouteCapable   = (*connectorHarness)(nil)
 	_ forgetest.IDMinter       = (*connectorHarness)(nil)
 	_ forgetest.KnownGaps      = (*connectorHarness)(nil)
 )
