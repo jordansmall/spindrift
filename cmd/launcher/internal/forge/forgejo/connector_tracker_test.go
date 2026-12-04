@@ -38,11 +38,15 @@ var (
 	_ forgetest.IssueFilerHarness        = trackerHarness{}
 )
 
-func newTrackerHarness(t *testing.T) trackerHarness {
+func newTrackerHarness(t *testing.T) trackerHarness { return newTrackerHarnessWith(t, testLabels) }
+
+// newTrackerHarnessWith builds the tracker over the given label family (the
+// unmapped-state cases pass one other than testLabels).
+func newTrackerHarnessWith(t *testing.T, labels forge.DispatchLabels) trackerHarness {
 	t.Helper()
 	h := newConnectorHarness(t, true)
 	rt := useForgejoRow(t, h.srv.URL, func(*backendrows.Row) {})
-	tr, err := buildTracker(t, rt, h.srv)
+	tr, err := buildTrackerOn(rt, h.srv, labels)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,6 +373,7 @@ func (trackerHarness) KnownGaps() map[string]string {
 	const search = "the scripted backend ignores the search query, state and limit and answers with the whole backlog"
 	return map[string]string{
 		"BlocksOf/ReverseOfNativeDeps":                   "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none",
+		"ListUnmappedState":                              "connectortracker's reads.ListIssues lists no issue for a state with neither a label nor a status, while the contract expects every open issue; #7959 decides the direction",
 		"TransitionMissingIssue":                         "the Connector surfaces the backend's 404 on a label edit to an unknown issue as an error instead of a no-op (tracker.editLabels)",
 		"SearchIssues/OpenMatchesEveryTermInTitleOrBody": search,
 		"SearchIssues/CaseInsensitive":                   search,

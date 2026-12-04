@@ -56,7 +56,7 @@ func TestConnectorForgeAndTracker_ShareOneConnector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr, err := buildTrackerOn(rt, srv)
+	tr, err := buildTrackerOn(rt, srv, testLabels)
 	if err != nil {
 		t.Fatal(err)
 	}
