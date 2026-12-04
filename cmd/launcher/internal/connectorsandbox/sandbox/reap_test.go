@@ -164,3 +164,67 @@ func TestNameIsUniqueWithinOneTick(t *testing.T) {
 		t.Errorf("parseName(%q) rejects a generated name", b)
 	}
 }
+
+// sweepFake is a Reaper that also lists and removes empty leftover cgroups.
+type sweepFake struct {
+	*runner.Fake
+	leftover  []string
+	removeErr error
+	removed   []string
+}
+
+func (s *sweepFake) LeftoverCgroups() []string { return s.leftover }
+
+func (s *sweepFake) RemoveLeftoverCgroup(name string) error {
+	s.removed = append(s.removed, name)
+	return s.removeErr
+}
+
+func TestReapOrphansSweepsLeftoverCgroups(t *testing.T) {
+	const deadP, liveP = 1111, 2222
+	setOwner(t, mine, nil)
+	setAlive(t, func(pid int) bool { return pid == liveP })
+	dead := sandboxName(mine, deadP, time.Now())
+	live := sandboxName(mine, liveP, time.Now())
+	foreign := sandboxName("ba9876543210", deadP, time.Now())
+	unownedDead := sandboxName(unowned, deadP, time.Now())
+	legacy := runner.ConnectorSandboxPrefix + "1234567-" + "1700000000000000000"
+	tests := []struct {
+		name      string
+		leftover  []string
+		removeErr error
+		want      []string
+		out       string
+	}{
+		{name: "dead same-owner leftover is removed", leftover: []string{dead}, want: []string{dead}, out: "==> removed leftover Connector sandbox cgroup: " + dead},
+		{name: "live owner is left", leftover: []string{live}},
+		{name: "foreign owner is left", leftover: []string{foreign}},
+		{name: "unowned name is noted and left", leftover: []string{unownedDead}, out: "note: skipped leftover Connector sandbox cgroup with no owner identity (remove it by hand): " + unownedDead},
+		{name: "legacy name has no owner and is noted", leftover: []string{legacy}, out: "no owner identity (remove it by hand): " + legacy},
+		{name: "unparsable and Box names are left", leftover: []string{runner.ConnectorSandboxPrefix + "x-y", "agent-issue-1"}},
+		{name: "only the dead one of several", leftover: []string{live, foreign, dead}, want: []string{dead}, out: "removed leftover"},
+		{name: "remove error warns and continues", leftover: []string{dead}, removeErr: errors.New("nope"), want: []string{dead}, out: "nope"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &sweepFake{Fake: &runner.Fake{}, leftover: tc.leftover, removeErr: tc.removeErr}
+			var w bytes.Buffer
+			ReapOrphans(f, &w)
+			if strings.Join(f.removed, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("removed %v, want %v", f.removed, tc.want)
+			}
+			if !strings.Contains(w.String(), tc.out) || (tc.out == "" && w.Len() != 0) {
+				t.Fatalf("output %q, want containing %q", w.String(), tc.out)
+			}
+		})
+	}
+}
+
+func TestReapOrphansUnreadableOwnerSweepsNoCgroups(t *testing.T) {
+	setOwner(t, "", errors.New("no proc"))
+	f := &sweepFake{Fake: &runner.Fake{}, leftover: []string{sandboxName(mine, 1111, time.Now())}}
+	ReapOrphans(f, &bytes.Buffer{})
+	if len(f.removed) != 0 {
+		t.Fatalf("removed %v, want none", f.removed)
+	}
+}

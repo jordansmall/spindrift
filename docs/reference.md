@@ -4984,7 +4984,10 @@ never falling back to its own process.
   sweep that cannot read its own identity, or runs on a host with none,
   reaps nothing. Box names never match the prefix, so the sweep never
   touches a Box. Under bwrap, `Kill` reaches a sandbox or Box an earlier
-  Launcher started through its cgroup.
+  Launcher started through its cgroup, and the same sweep removes a dead
+  Launcher's empty leftover sandbox cgroup dirs, logging `==> removed leftover
+  Connector sandbox cgroup: <name>`; a cgroup that holds a process is kept, and
+  an empty one with no owner identity is noted and left for removal by hand.
 - **What stays in-process.** Only the Box's first-party Driver Connectors
   (`driver-exec` loads them in the Box's own process and refuses any other)
   and test binaries, which install the in-process engine from
