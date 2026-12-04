@@ -1,22 +1,21 @@
 # Update-mode regenerator for the Go-test goldens (issue #2951): prompt
-# assembly, `spindrift stats`, the per-Driver Pass-log corpus, the Digest
-# corpora (the digestkit's own and each Chore's), the Ecosystem corpora,
-# and the Jira wiki-markup goldens. It runs the Go golden tests
+# assembly, `spindrift stats`, the Digest corpora (the digestkit's own and
+# each Chore's), the Ecosystem corpora, and the Jira wiki-markup goldens. It
+# runs the Go golden tests
 # (cmd/launcher/internal/promptassembly/golden_integration_test.go,
 # cmd/launcher/stats_test.go, cmd/launcher/stats_by_test.go,
 # cmd/launcher/stats_reverts_test.go, cmd/launcher/stats_churn_test.go,
-# cmd/launcher/internal/driver/<driver>/corpus_test.go,
 # cmd/launcher/internal/driver/bundle/referencedocs_test.go,
 # cmd/launcher/internal/ecosystem/<ecosystem>/corpus_test.go,
 # cmd/launcher/internal/ecosystemtest/ecosystemtest_test.go,
 # cmd/launcher/internal/digestkit/digestkit_test.go,
 # connectors/jira/wikimarkup_test.go,
 # cmd/launcher/internal/<chore>/digest_corpus_test.go) with
-# UPDATE_GOLDENS=1 (claude's and pi's goldens are not regenerated: their Connectors own them
-# and refuse UPDATE_GOLDENS), which flips their compare helpers from fail to
-# overwrite. Separate from nix/regen.nix's regen verb because these
-# goldens are the output of running the test, not a pure render of a
-# Nix value.
+# UPDATE_GOLDENS=1 (no Driver's Pass-log corpus is regenerated: each
+# Driver's Connector owns its corpus and refuses UPDATE_GOLDENS), which flips
+# their compare helpers from fail to overwrite. Separate from nix/regen.nix's
+# regen verb because these goldens are the output of running the test, not a
+# pure render of a Nix value.
 { pkgs, fixtures }:
 let
   buildConstants = import ../lib/build-constants.nix;
@@ -29,6 +28,7 @@ let
       src = ../cmd/launcher;
       vendorHash = buildConstants.launcherVendorHash;
     }).goModules;
+  jira = (import ../connectors/jira).lib.connector { core = import ../core; };
 in
 pkgs.writeShellApplication {
   name = "regen-goldens";
@@ -53,8 +53,7 @@ pkgs.writeShellApplication {
     # ../../templates, ../../docs, and ../../dashboard relative to the module,
     # so those three are symlinks back into the checkout. So are the module's
     # own testdata/golden, the promptassembly goldens
-    # (internal/promptassembly/testdata/prompt-assembly-golden), each Driver's corpus
-    # (internal/driver/<driver>/testdata/corpus), each Digest corpus
+    # (internal/promptassembly/testdata/prompt-assembly-golden), each Digest corpus
     # (internal/*/testdata/digest, plus the digestkit's own testdata/corpus),
     # every Ecosystem corpus (internal/ecosystem{/*,test}/testdata/corpus),
     # and the Jira Connector's wiki-markup goldens (connectors/jira/testdata/wikimarkup),
@@ -73,22 +72,8 @@ pkgs.writeShellApplication {
     golden_dir=internal/promptassembly/testdata/prompt-assembly-golden
     rm -rf "$scratch/src/cmd/launcher/$golden_dir"
     ln -s "$root/cmd/launcher/$golden_dir" "$scratch/src/cmd/launcher/$golden_dir"
-    # The Driver list is whatever carries a corpus, so a new Driver is picked
-    # up without touching this file.
-    driver_pkgs=()
-    for corpus in "$root"/cmd/launcher/internal/driver/*/testdata/corpus; do
-      [ -d "$corpus" ] || continue
-      rel="''${corpus#"$root"/cmd/launcher/}"
-      rm -rf "$scratch/src/cmd/launcher/$rel"
-      ln -s "$corpus" "$scratch/src/cmd/launcher/$rel"
-      driver_pkgs+=("./''${rel%/testdata/corpus}")
-    done
-    if [ "''${#driver_pkgs[@]}" -eq 0 ]; then
-      echo "regen-goldens: no Driver corpus found under cmd/launcher/internal/driver/*/testdata/corpus" >&2
-      exit 1
-    fi
 
-    # Likewise for the Digest corpora: any package with a testdata/digest
+    # The Digest corpora: any package with a testdata/digest
     # directory is a Chore's corpus, so a new records Chore is picked up
     # without touching this file.
     digest_pkgs=()
@@ -140,8 +125,20 @@ pkgs.writeShellApplication {
     chmod -R +w "$scratch/src/connectors/jira"
     rm -rf "$scratch/src/$jira_goldens"
     ln -s "$root/$jira_goldens" "$scratch/src/$jira_goldens"
+    # Every other Connector contributes only its prompt fragments
+    # (repopath.MergedPromptsDir globs ../../connectors/*/fragments). Copied, not
+    # linked: copyTree's WalkDir does not follow a symlinked root.
+    for fragments in "$root"/connectors/*/fragments; do
+      [ -d "$fragments" ] || continue
+      name="$(basename "$(dirname "$fragments")")"
+      [ -d "$scratch/src/connectors/$name" ] && continue
+      mkdir -p "$scratch/src/connectors/$name"
+      cp -r "$fragments" "$scratch/src/connectors/$name/fragments"
+      chmod -R +w "$scratch/src/connectors/$name"
+    done
 
     ${import ./checks/helpers/go-check-env.nix}
+    ${import ./checks/helpers/hosted-connector-env.nix { inherit pkgs; }}
     export SPINDRIFT_SEAM_FIXTURES_DIR=${fixtures.seamFixtures}
     export UPDATE_GOLDENS=1
 
@@ -152,11 +149,10 @@ pkgs.writeShellApplication {
     # also matches TestStats_ByDimensionsDocumented, which reads ../../docs,
     # hence the docs link above (issue #5248).
     go test -count=1 -run '^TestStats_(.*Golden|By.*)$' .
-    go test -count=1 -run '^TestCorpus$' "''${driver_pkgs[@]}"
     go test -count=1 -run '^TestDigestCorpus$' "''${digest_pkgs[@]}"
     go test -count=1 -run '^TestRunReplaysCorpusIntoGoldens$' ./internal/digestkit
     go test -count=1 -run '^TestCorpus$' "''${eco_pkgs[@]}"
-    (cd "$scratch/src/connectors/jira" && GOFLAGS=-mod=mod GOPROXY=off go test -count=1 -run '^TestToWikiMarkup_Goldens$' .)
+    (cd "$scratch/src/connectors/jira" && SPINDRIFT_BACKEND_CONNECTOR_ROUTES=${pkgs.lib.escapeShellArg (builtins.toJSON jira.routes)} GOFLAGS=-mod=mod GOPROXY=off go test -count=1 -run '^TestToWikiMarkup_Goldens$' .)
     go test -count=1 -run '^TestContractFixture$' ./internal/daemon
     # Rewrites the generated spans in docs/reference.md (the docs link above).
     go test -count=1 -run '^TestReferenceDocs_GeneratedSpans$' ./internal/driver/bundle
