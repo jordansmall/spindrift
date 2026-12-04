@@ -13,9 +13,11 @@ import (
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/dispatchkind"
+	"spindrift.dev/launcher/internal/flock"
 	"spindrift.dev/launcher/internal/forge/forgetest"
 	"spindrift.dev/launcher/internal/forge/local"
 	"spindrift.dev/launcher/internal/hostpaths"
+	"spindrift.dev/launcher/internal/lockeddir"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/testutil"
 )
@@ -1130,5 +1132,63 @@ func TestSeedMirrorHook_HostFetch_FailureNamesFetchAndLeavesNoDir(t *testing.T) 
 	}
 	if entries, _ := os.ReadDir(hostpaths.MirrorRoot(pwd)); len(entries) != 0 {
 		t.Errorf("%d entries left under .spindrift/mirror after a failed fetch", len(entries))
+	}
+}
+
+func TestNewScratchMirrorDir_LocksBesideDirAndRemoveDropsBoth(t *testing.T) {
+	pwd := t.TempDir()
+	t.Cleanup(removeScratchMirrors)
+	seedMirrorMu.Lock()
+	repo, err := newScratchMirrorDir(pwd)
+	seedMirrorMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(repo)
+	if _, err := os.Stat(lockeddir.LockPath(dir)); err != nil {
+		t.Fatalf("no lock beside %s: %v", dir, err)
+	}
+	removeScratchMirrors()
+	for _, p := range []string{dir, lockeddir.LockPath(dir)} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s survives removeScratchMirrors: stat err = %v", p, err)
+		}
+	}
+}
+
+func TestSweepOrphanedLockedDirs_RemovesOrphanScratchMirrorKeepsLive(t *testing.T) {
+	pwd := t.TempDir()
+	root := hostpaths.ScratchMirrorRoot(pwd)
+	mk := func(name string) string {
+		d := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Join(d, "repo.git"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(lockeddir.LockPath(d), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	orphan, live := mk("mirror-orphan"), mk("mirror-live")
+	f, err := os.Open(lockeddir.LockPath(live))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := flock.TryExclusive(f); err != nil {
+		t.Fatal(err)
+	}
+
+	sweepOrphanedLockedDirs(pwd, io.Discard)
+
+	for _, p := range []string{orphan, lockeddir.LockPath(orphan)} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("orphan %s survives the sweep: stat err = %v", p, err)
+		}
+	}
+	for _, p := range []string{live, lockeddir.LockPath(live)} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("live %s was swept: %v", p, err)
+		}
 	}
 }

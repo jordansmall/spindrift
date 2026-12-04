@@ -17,6 +17,7 @@ import (
 	"spindrift.dev/launcher/internal/forge/local"
 	"spindrift.dev/launcher/internal/hostpaths"
 	"spindrift.dev/launcher/internal/localloop"
+	"spindrift.dev/launcher/internal/lockeddir"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/terminate"
@@ -82,6 +83,7 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 
 	// Ahead of every gate so a start that fails one still reaps.
 	sweepOrphanedSandboxes(seedConfig, os.Stderr)
+	sweepOrphanedLockedDirs(pwd, os.Stderr)
 
 	// One-time relocation (issue #2138): fold a legacy top-level logs/ into
 	// .spindrift/logs before anything reads or creates a log path this run.
@@ -234,19 +236,36 @@ func seedAccumulationRepoIfHostSeeded(c config, pwd string) (*local.Accumulation
 // guards scratchMirrors.
 var seedMirrorMu sync.Mutex
 
+// scratchMirror is one scratch mirror dir with the lock fd that marks it live.
+type scratchMirror struct {
+	lock *os.File
+	dir  string
+}
+
 // scratchMirrors are the per-process mirror dirs seedMirrorHook made for a
 // forge with no HostRepoDir of its own; removeScratchMirrors deletes them.
-var scratchMirrors []string
+var scratchMirrors []scratchMirror
 
-// removeScratchMirrors deletes every scratch mirror dir, on the launch
-// context's cleanup.
+// removeScratchMirrors deletes every scratch mirror dir and its lock, on the
+// launch context's cleanup.
 func removeScratchMirrors() {
 	seedMirrorMu.Lock()
 	defer seedMirrorMu.Unlock()
-	for _, d := range scratchMirrors {
-		_ = os.RemoveAll(d)
+	for _, m := range scratchMirrors {
+		lockeddir.Release(m.lock, m.dir)
 	}
 	scratchMirrors = nil
+}
+
+const scratchMirrorPrefix = "mirror-"
+
+// sweepOrphanedLockedDirs reaps the per-process scratch mirror and credentials
+// dirs a SIGKILLed launcher left behind, which only that launcher's own
+// release would have removed. Best-effort and unconditional, like
+// sweepOrphanedSandboxes.
+func sweepOrphanedLockedDirs(pwd string, stderr io.Writer) {
+	lockeddir.Sweep(hostpaths.ScratchMirrorRoot(pwd), scratchMirrorPrefix, "scratch mirror", stderr)
+	lockeddir.Sweep(hostpaths.CredentialRoot(pwd), credentialRunPrefix, "credentials dir", stderr)
 }
 
 // newScratchMirrorDir makes a fresh dir under pwd's .spindrift for a mirror and
@@ -254,15 +273,15 @@ func removeScratchMirrors() {
 // on macOS shares $HOME with the VM, not /tmp, so only a path in the checkout
 // is mountable. The caller holds seedMirrorMu.
 func newScratchMirrorDir(pwd string) (string, error) {
-	root := filepath.Join(pwd, ".spindrift")
+	root := hostpaths.ScratchMirrorRoot(pwd)
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return "", err
 	}
-	d, err := os.MkdirTemp(root, "mirror-*")
+	lock, d, err := lockeddir.Create(root, scratchMirrorPrefix)
 	if err != nil {
 		return "", err
 	}
-	scratchMirrors = append(scratchMirrors, d)
+	scratchMirrors = append(scratchMirrors, scratchMirror{lock: lock, dir: d})
 	return filepath.Join(d, "repo.git"), nil
 }
 
