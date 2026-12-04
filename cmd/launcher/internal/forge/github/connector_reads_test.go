@@ -117,6 +117,26 @@ func TestExecClient_ConfiguredRowReadsGoThroughTheConnector(t *testing.T) {
 
 }
 
+// Shell completion reads one page of the Dispatchable queue (#7859); the
+// narrower bound must reach the Connector rather than fall back to the pool.
+func TestExecClient_ListDispatchablePageReadsOnePage(t *testing.T) {
+	h, c := routedHarness(t)
+	total := forge.ResultPageLimit + 20
+	for i := 1; i <= total; i++ {
+		h.SeedIssue(forge.Issue{Number: fmt.Sprint(i), Title: "t", Labels: []string{testLabels.Dispatchable}})
+	}
+	pl, ok := forge.As[forge.DispatchablePageLister](c)
+	if !ok {
+		t.Fatal("execClient does not resolve as a forge.DispatchablePageLister")
+	}
+	if got, err := pl.ListDispatchablePage(); err != nil || len(got) != forge.ResultPageLimit {
+		t.Errorf("ListDispatchablePage = %d issues, %v; want %d", len(got), err, forge.ResultPageLimit)
+	}
+	if got, err := c.ListIssues(forge.Dispatchable); err != nil || len(got) != total {
+		t.Errorf("ListIssues(Dispatchable) = %d issues, %v; want %d", len(got), err, total)
+	}
+}
+
 // A Connector that does not declare the capability a read needs makes that
 // read unsupported.
 func TestExecClient_ConfiguredRowWithoutTheCapabilityIsUnsupported(t *testing.T) {

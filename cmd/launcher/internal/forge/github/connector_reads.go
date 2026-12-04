@@ -320,6 +320,10 @@ func (e *execClient) listIssues(row backendrows.Row, state forge.DispatchState) 
 	return viaTracker(e, row, coreTracker, "list issues", func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListIssues(state) })
 }
 
+func (e *execClient) listDispatchablePage(row backendrows.Row) ([]forge.Issue, error) {
+	return viaTrackerCap(e, row, coreTracker, "list a page of dispatchable issues", func(p forge.DispatchablePageLister) ([]forge.Issue, error) { return p.ListDispatchablePage() })
+}
+
 func (e *execClient) listOpenIssues(row backendrows.Row) ([]forge.Issue, error) {
 	return viaTracker(e, row, coreTracker, "list open issues", func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListOpenIssues() })
 }
