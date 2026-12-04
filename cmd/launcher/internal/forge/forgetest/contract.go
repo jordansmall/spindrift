@@ -104,6 +104,11 @@ func seedState(t *testing.T, h Harness, num string, state forge.DispatchState) {
 // a tracker that cannot write. It never calls TransitionState, CompleteVerdict,
 // or Comment.
 func RunTrackerReadContract(t *testing.T, h Harness) {
+	requireKnownGapsDeclared(t, h)
+	runReadCases(t, h)
+}
+
+func runReadCases(t *testing.T, h Harness) {
 	for _, c := range readCases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, h) })
 	}
@@ -130,13 +135,21 @@ var readCases = []struct {
 // RunTrackerContract runs the shared IssueTracker conformance suite against h,
 // backed by the calling adapter's own scripted-backend Harness.
 func RunTrackerContract(t *testing.T, h Harness) {
-	RunTrackerWorkContract(t, h)
-	RunTrackerVerdictContract(t, h)
+	requireKnownGapsDeclared(t, h)
+	runWorkCases(t, h)
+	runReadCases(t, h)
+	runVerdictCases(t, h)
 }
 
 // RunTrackerWorkContract runs the cases a work tracker answers whatever its
 // lifecycle: state transitions, the claim check, and the read cases.
 func RunTrackerWorkContract(t *testing.T, h Harness) {
+	requireKnownGapsDeclared(t, h)
+	runWorkCases(t, h)
+	runReadCases(t, h)
+}
+
+func runWorkCases(t *testing.T, h Harness) {
 	t.Run("DispatchLifecycle", func(t *testing.T) { testDispatchLifecycle(t, h) })
 	t.Run("ClaimAlreadyInProgress", func(t *testing.T) { testClaimAlreadyInProgress(t, h) })
 	t.Run("ClaimStripsStaleTerminal", func(t *testing.T) { testClaimStripsStaleTerminal(t, h) })
@@ -145,7 +158,6 @@ func RunTrackerWorkContract(t *testing.T, h Harness) {
 	t.Run("AddLabels", func(t *testing.T) { testAddLabels(t, h) })
 	t.Run("CloseIssue", func(t *testing.T) { testCloseIssue(t, h) })
 	t.Run("PriorClaimState", func(t *testing.T) { testPriorClaimState(t, h) })
-	RunTrackerReadContract(t, h)
 }
 
 // RunTrackerVerdictContract runs the cases that land a verdict as a label over
@@ -154,6 +166,11 @@ func RunTrackerWorkContract(t *testing.T, h Harness) {
 // carries no InProgress label for them to guard, so it runs these on a
 // label-only tracker (research's, ADR 0022).
 func RunTrackerVerdictContract(t *testing.T, h Harness) {
+	requireKnownGapsDeclared(t, h)
+	runVerdictCases(t, h)
+}
+
+func runVerdictCases(t *testing.T, h Harness) {
 	t.Run("TransitionUnmappedTarget", func(t *testing.T) { testTransitionUnmappedTarget(t, h) })
 	t.Run("ListUnmappedState", func(t *testing.T) { testListUnmappedState(t, h) })
 	t.Run("DoubleDispatchGuard", func(t *testing.T) { testDoubleDispatchGuard(t, h) })
@@ -1063,13 +1080,68 @@ func testRoute(t *testing.T, h Harness) {
 // KnownGaps is implemented by a harness whose adapter fails a case for a reason
 // the adapter's maintainers have named: the case skips for that harness alone
 // and states the reason, so no other adapter's run is weakened. Keys are the
-// case's path under the contract, such as "DepsOf/MissingIssue".
+// case's path under the contract, such as "DepsOf/MissingIssue"; a key outside
+// knownGapPaths fails the run. A case renamed without its knownGapPaths entry
+// fails skipKnownGap; renaming the entry too leaves the old harness key
+// undeclared, which fails the run.
 type KnownGaps interface {
 	KnownGaps() map[string]string
 }
 
-func skipKnownGap(t *testing.T, h Harness, path string) {
+// knownGapPaths is every path a case passes to skipKnownGap. It is declared
+// rather than collected from the cases that ran, because a capability skip or
+// a -run filter would otherwise hide the keys of cases that never reached the
+// lookup. Deleting a case must delete its entry: nothing flags an unused one.
+var knownGapPaths = map[string]bool{
+	"TransitionMissingIssue":                         true,
+	"TransitionUnmappedTarget":                       true,
+	"ListUnmappedState":                              true,
+	"LabelRegistry":                                  true,
+	"AddLabels/AppendsAndDedups":                     true,
+	"AddLabels/UnknownIssue":                         true,
+	"DepsOf/MissingIssue":                            true,
+	"DepsOf/BodyWithoutNative":                       true,
+	"Route/NarrowsList":                              true,
+	"Route/NarrowsCount":                             true,
+	"Route/IssueReadByKeyIsNotNarrowed":              true,
+	"Route/MatchesRoute":                             true,
+	"BlocksOf/ReverseOfNativeDeps":                   true,
+	"SearchIssues/OpenMatchesEveryTermInTitleOrBody": true,
+	"SearchIssues/CaseInsensitive":                   true,
+	"SearchIssues/Closed":                            true,
+	"SearchIssues/Label":                             true,
+	"SearchIssues/Limit":                             true,
+	"SearchIssues/RejectsOtherStates":                true,
+	"SearchIssues/NegativeLimitMatchesNothing":       true,
+	"PriorClaimState/ReclaimedComplete":              true,
+	"PriorClaimState/ReclaimedFailed":                true,
+}
+
+// requireKnownGapsDeclared fails the run, naming every h.KnownGaps key that is
+// not in knownGapPaths.
+func requireKnownGapsDeclared(t testing.TB, h Harness) {
 	t.Helper()
+	g, ok := h.(KnownGaps)
+	if !ok {
+		return
+	}
+	var stale []string
+	for path := range g.KnownGaps() {
+		if !knownGapPaths[path] {
+			stale = append(stale, path)
+		}
+	}
+	if len(stale) > 0 {
+		slices.Sort(stale)
+		t.Fatalf("KnownGaps keys name no contract case: %q", stale)
+	}
+}
+
+func skipKnownGap(t testing.TB, h Harness, path string) {
+	t.Helper()
+	if !knownGapPaths[path] {
+		t.Fatalf("skipKnownGap(%q): path missing from knownGapPaths", path)
+	}
 	if g, ok := h.(KnownGaps); ok {
 		if reason, ok := g.KnownGaps()[path]; ok {
 			t.Skipf("known gap in this adapter: %s", reason)
