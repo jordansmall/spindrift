@@ -3002,7 +3002,12 @@ through `http_request`, with project-key ids (`tracker.ids.projectKey`) and the
 `dialect` (`cloud` or `server`) taken from the target. It advertises
 `tracker.comments` because Jira has no minimized comments, so `minimized` is
 faithfully always false. It returns the dedup and research markers from entity
-properties rather than splicing them into text. Its count is Cloud's
+properties rather than splicing them into text. A `tracker.listIssues` row
+carries no description, so its `body` is empty and core appends only the dedup
+marker: a Dispatchable read lists up to `forge.DispatchablePoolLimit` issues in
+one call, under the host's per-call output cap, and core never reads a listed
+Jira body. `tracker.issue` and `tracker.labeled` carry the description, which
+the agent's prompt and the dedup scan read. Its count is Cloud's
 approximate count or, on Server, the total of a zero-row search, over the same
 query as `tracker.listIssues`. It also performs the writes core asks for:
 `tracker.transition` (a workflow transition, with the mapped resolution when
