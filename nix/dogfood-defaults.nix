@@ -156,6 +156,10 @@ in
     # (issue #712); native Linux shares host RAM with the container, so no cap
     # is needed there (issue #2379).
     memoryLimit = if isLinux then "" else "5g";
+    # The host realises the inbox checks at the launcher's baked revision before a
+    # Box generation's nix-var snapshot is written, so Boxes start with them valid
+    # in their store (ADR 0042, issue #5851).
+    bwrapHostPrebuild = "checks-inbox";
     # Butler paused: an empty list drops the butler kind from a bare daemon.
     # Restore "bugs docs-drift" to resume; the caps below are inert until then.
     butlerChores = "";
