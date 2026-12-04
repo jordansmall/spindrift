@@ -11,7 +11,7 @@ import (
 )
 
 func TestTrackerProbeReturnsStatusWithoutFailingOnNon2xx(t *testing.T) {
-	for _, status := range []int{200, 301, 401, 404} {
+	for _, status := range []int{200, 301, 401, 403, 404} {
 		got := stub(t, map[string]connector.Response{
 			"https://api.github.com/repos/o/r/issues?state=open&per_page=1": {Status: status, Body: []byte("{}")},
 		})
@@ -22,6 +22,21 @@ func TestTrackerProbeReturnsStatusWithoutFailingOnNon2xx(t *testing.T) {
 		if len(*got) != 1 || (*got)[0].Method != "GET" {
 			t.Fatalf("requests = %#v, want one GET", *got)
 		}
+	}
+}
+
+// A rate-limited 403 must reach core as an error: a status would be read as an
+// auth failure.
+func TestTrackerProbeErrorsOnRateLimited403(t *testing.T) {
+	stub(t, map[string]connector.Response{
+		"https://api.github.com/repos/o/r/issues?state=open&per_page=1": {Status: 403, Header: map[string]string{"X-RateLimit-Remaining": "0"}},
+	})
+	s, err := trackerProbe(tgt)
+	if err == nil {
+		t.Fatalf("probe = %d, nil; want a rate-limited error", s)
+	}
+	if got := classOf(t, err); got != connector.RateLimited {
+		t.Errorf("class %q, want %q", got, connector.RateLimited)
 	}
 }
 

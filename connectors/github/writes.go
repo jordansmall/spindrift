@@ -253,7 +253,9 @@ func branchProtected(t forge.Target, branch string) (bool, error) {
 	switch {
 	case err == nil:
 		return true, nil
-	case resp.Status != 404 && resp.Status != 403:
+	case resp.Status != 404 && resp.Status != 403,
+		// A rate-limited 403 says nothing about the token's grant.
+		rateLimited(err):
 		return false, err
 	}
 	// The rules endpoint answers 200 with [] when none applies, never 404.

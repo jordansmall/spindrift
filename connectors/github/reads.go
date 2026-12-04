@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -43,7 +44,23 @@ func sendWith(method, api, path string, in, out any, extra map[string]string) (c
 		return resp, connector.Errorf(connector.Permanent,
 			"%v: the repository answered a redirect, so it was likely renamed or transferred: update REPO_SLUG / --repo-slug / forge.repoSlug to its new name", err)
 	}
+	// GitHub answers a primary or secondary rate limit as a 403; the rules match
+	// the host's own rateLimit read, so a limit is never mistaken for bad auth.
+	if err != nil && resp.Status == 403 {
+		remaining, _ := connector.ResponseHeader("X-RateLimit-Remaining")
+		retryAfter, _ := connector.ResponseHeader("Retry-After")
+		if remaining == "0" || retryAfter != "" || strings.Contains(strings.ToLower(string(resp.Body)), "secondary rate limit") {
+			return resp, &connector.Error{Class: connector.RateLimited, Err: err}
+		}
+	}
 	return resp, err
+}
+
+// rateLimited reports whether err is a rate-limit refusal: GitHub's 429 or the
+// 403 sendWith reclassed.
+func rateLimited(err error) bool {
+	var ce *connector.Error
+	return errors.As(err, &ce) && ce.Class == connector.RateLimited
 }
 
 type rawIssue struct {

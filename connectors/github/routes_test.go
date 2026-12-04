@@ -37,17 +37,18 @@ func TestRoutesDeclareOnlyHeadersSent(t *testing.T) {
 	}
 }
 
-// TestRoutesDeclareTheScopesHeaderOnGraphQLOnly pins the one non-fixed response
-// header the Connector reads, X-OAuth-Scopes, to the Route its read rides.
-func TestRoutesDeclareTheScopesHeaderOnGraphQLOnly(t *testing.T) {
+// TestRoutesDeclareTheResponseHeadersRead pins the non-fixed response headers
+// the Connector reads: X-RateLimit-Remaining on every Route (a rate-limited 403
+// is classed from it) and X-OAuth-Scopes on the GraphQL Route its read rides.
+func TestRoutesDeclareTheResponseHeadersRead(t *testing.T) {
 	routes, err := connector.LoadRoutes()
 	if err != nil {
 		t.Fatalf("%v\nthe Connector's checks export the Route table: run `nix run .#connector-dev -- github flake check`", err)
 	}
 	for _, r := range routes {
-		want := []string(nil)
+		want := []string{"X-RateLimit-Remaining"}
 		if r.Method == "POST" && r.Path == "/graphql" {
-			want = []string{"X-OAuth-Scopes"}
+			want = []string{"X-OAuth-Scopes", "X-RateLimit-Remaining"}
 		}
 		if !slices.Equal(r.ResponseHeaders, want) {
 			t.Errorf("%s %s declares responseHeaders %v, want %v", r.Method, r.Path, r.ResponseHeaders, want)

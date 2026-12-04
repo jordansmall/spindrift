@@ -25,15 +25,29 @@ func classOf(t *testing.T, err error) connector.Class {
 }
 
 func TestSendClassesNon2xx(t *testing.T) {
-	for status, want := range map[int]connector.Class{
-		502: connector.Transient, 429: connector.RateLimited, 404: connector.NotFound,
-		403: connector.Auth, 405: connector.Permanent,
+	for _, c := range []struct {
+		name string
+		resp connector.Response
+		want connector.Class
+	}{
+		{"502", connector.Response{Status: 502}, connector.Transient},
+		{"429", connector.Response{Status: 429}, connector.RateLimited},
+		{"404", connector.Response{Status: 404}, connector.NotFound},
+		{"405", connector.Response{Status: 405}, connector.Permanent},
+		{"plain 403", connector.Response{Status: 403}, connector.Auth},
+		{"403 naming no limit", connector.Response{Status: 403, Body: []byte(`{"message":"Resource not accessible"}`)}, connector.Auth},
+		{"403 remaining zero", connector.Response{Status: 403, Header: map[string]string{"X-RateLimit-Remaining": "0"}}, connector.RateLimited},
+		{"403 remaining left", connector.Response{Status: 403, Header: map[string]string{"X-RateLimit-Remaining": "7"}}, connector.Auth},
+		{"403 retry-after", connector.Response{Status: 403, Header: map[string]string{"Retry-After": "60"}}, connector.RateLimited},
+		{"403 secondary body", connector.Response{Status: 403, Body: []byte(`{"message":"You have exceeded a Secondary Rate Limit."}`)}, connector.RateLimited},
 	} {
-		stub(t, map[string]connector.Response{"https://api.github.com/repos/o/r/issues": {Status: status}})
-		_, err := send("GET", "https://api.github.com", "/repos/o/r/issues", nil, nil)
-		if got := classOf(t, err); got != want {
-			t.Errorf("status %d: class %q, want %q", status, got, want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			stub(t, map[string]connector.Response{"https://api.github.com/repos/o/r/issues": c.resp})
+			_, err := send("GET", "https://api.github.com", "/repos/o/r/issues", nil, nil)
+			if got := classOf(t, err); got != c.want {
+				t.Errorf("class %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 
@@ -361,22 +375,29 @@ func TestBranchProtected(t *testing.T) {
 	classic := apiRepo + "/branches/release/1/protection"
 	rules := apiRepo + "/rules/branches/release/1"
 	for name, c := range map[string]struct {
-		resp    map[string]connector.Response
-		want    bool
-		wantErr bool
+		resp      map[string]connector.Response
+		want      bool
+		wantErr   bool
+		wantClass connector.Class // pinned only when set
 	}{
-		"classic rule":         {map[string]connector.Response{classic: ok(`{}`)}, true, false},
-		"absent, ruleset":      {map[string]connector.Response{rules: ok(`[{"type":"pull_request"}]`)}, true, false},
-		"absent, no ruleset":   {map[string]connector.Response{rules: ok(`[]`)}, false, false},
-		"unreadable, ruleset":  {map[string]connector.Response{classic: {Status: 403, Body: []byte("{}")}, rules: ok(`[{}]`)}, true, false},
-		"unreadable, none":     {map[string]connector.Response{classic: {Status: 403, Body: []byte("{}")}, rules: ok(`[]`)}, false, true},
-		"classic read failure": {map[string]connector.Response{classic: {Status: 502, Body: []byte("{}")}}, false, true},
-		"ruleset read failure": {map[string]connector.Response{rules: {Status: 500, Body: []byte("{}")}}, false, true},
+		"classic rule":         {map[string]connector.Response{classic: ok(`{}`)}, true, false, ""},
+		"absent, ruleset":      {map[string]connector.Response{rules: ok(`[{"type":"pull_request"}]`)}, true, false, ""},
+		"absent, no ruleset":   {map[string]connector.Response{rules: ok(`[]`)}, false, false, ""},
+		"unreadable, ruleset":  {map[string]connector.Response{classic: {Status: 403, Body: []byte("{}")}, rules: ok(`[{}]`)}, true, false, ""},
+		"unreadable, none":     {map[string]connector.Response{classic: {Status: 403, Body: []byte("{}")}, rules: ok(`[]`)}, false, true, ""},
+		"rate limited":         {map[string]connector.Response{classic: {Status: 403, Header: map[string]string{"X-RateLimit-Remaining": "0"}, Body: []byte("{}")}, rules: ok(`[{}]`)}, false, true, connector.RateLimited},
+		"classic read failure": {map[string]connector.Response{classic: {Status: 502, Body: []byte("{}")}}, false, true, ""},
+		"ruleset read failure": {map[string]connector.Response{rules: {Status: 500, Body: []byte("{}")}}, false, true, ""},
 	} {
 		stub(t, c.resp)
 		got, err := branchProtected(ftgt, "release/1")
 		if got != c.want || (err != nil) != c.wantErr {
 			t.Errorf("%s: protected = %v, err = %v", name, got, err)
+		}
+		if c.wantClass != "" {
+			if got := classOf(t, err); got != c.wantClass {
+				t.Errorf("%s: class %q, want %q", name, got, c.wantClass)
+			}
 		}
 	}
 	if _, err := branchProtected(ftgt, ""); err == nil {
