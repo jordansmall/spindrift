@@ -750,6 +750,11 @@ marker as the `spindrift.dedup` issue property, and returns the filed issue's
 browse URL. Both writes go through POST `/rest/api/2/issue`, already in its
 Route table.
 
+*Amended by issue #8001:* the two stay optional in the Connector protocol, but
+a third-party tracker row's tracker axis requires them beside
+`tracker.transition` and `tracker.editLabels`, so a Connector missing any is
+refused at load.
+
 ## Amendment (issue #6884): a response-header read beside `http_request`
 
 A network Connector may also import `spindrift.http_response_header`, which

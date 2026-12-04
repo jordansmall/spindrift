@@ -3,8 +3,8 @@
 // The scaffold answers core's read primitives against a forgejo-shaped REST
 // backend, which is what the conformance suite's scripted backend serves. Make
 // each function below speak your tracker's API instead, and declare the routes
-// it calls in routes.nix. Register tracker.Writer for the writes core asks for
-// (transition, label edits, comments) once you implement them.
+// it calls in routes.nix. A tracker must register a tracker.Writer with all four
+// writes (transition, editLabels, comment, fileIssue) or core refuses to load it.
 package main
 
 import (

@@ -3469,10 +3469,11 @@ skeleton that already passes the generic conformance contract against a
 scripted backend: stub functions for a tracker, a working forgejo-shaped REST
 client for a forge.
 
-**Implement.** `main.go` registers the tracker reader with `tracker.Register`
-(and, when the Connector writes, a `tracker.Writer` with
-`tracker.RegisterWrites`); replace the stub functions with calls to your
-tracker's API through `http_request`. `routes.nix` is the whole
+**Implement.** `main.go` registers the tracker reader with `tracker.Register`;
+add a `tracker.Writer` with `tracker.RegisterWrites` covering `transition`,
+`editLabels`, `comment` and `fileIssue` (a Connector missing any is refused at
+load). Replace the stub functions with calls to your tracker's API through
+`http_request`. `routes.nix` is the whole
 of the Connector's network authority: list every method, host and path subtree
 it requests and no more, with `{base}` for the tracker's base URL and `{repo}`
 for the project. `data.nix` declares the Connector as data (below): the
