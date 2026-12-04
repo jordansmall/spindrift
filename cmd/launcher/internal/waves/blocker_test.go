@@ -173,6 +173,27 @@ func TestNewReadiness_MixedNativeAndBodySources(t *testing.T) {
 	}
 }
 
+// A body the listing already returned stands in for the per-issue read; an
+// issue listed without one still reads the tracker.
+func TestNewReadiness_ListedBodySkipsIssueRead(t *testing.T) {
+	fc := forge.NewFake()
+	fc.SetIssue(forge.Issue{Number: "1", Body: "## Blocked by\n- #3"})
+	fc.SetIssue(forge.Issue{Number: "2", Body: "## Blocked by\n- #3"})
+
+	result, err := NewReadiness(fc, []Issue{{Number: "1", Body: "## Blocked by\n- #3"}, {Number: "2"}})
+	if err != nil {
+		t.Fatalf("NewReadiness: %v", err)
+	}
+	for _, num := range []string{"1", "2"} {
+		if !reflect.DeepEqual(result.Edges[num], []string{"3"}) {
+			t.Errorf("edges[%s] = %v, want [3]", num, result.Edges[num])
+		}
+	}
+	if !reflect.DeepEqual(fc.IssueCalls, []string{"2"}) {
+		t.Errorf("IssueCalls = %v, want only the issue listed without a body", fc.IssueCalls)
+	}
+}
+
 // captureStdout returns what fn printed. It restores os.Stdout on cleanup so a
 // panic inside fn cannot strand the rest of the package writing to a closed
 // pipe.

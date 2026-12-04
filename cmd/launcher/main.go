@@ -233,13 +233,14 @@ type issue struct {
 	number   string
 	title    string
 	priority forge.Priority
+	body     string
 }
 
 // newIssue is the sole conversion point from forge.Issue to the launcher's
 // local issue type; build an issue through this rather than hand-copying
 // fields (issue #2925).
 func newIssue(fi forge.Issue) issue {
-	return issue{number: fi.Number, title: fi.Title, priority: fi.Priority}
+	return issue{number: fi.Number, title: fi.Title, priority: fi.Priority, body: fi.Body}
 }
 
 func loadConfig(connectors *connectorruntime.Runtime) config {
@@ -935,7 +936,7 @@ func selectiveWavesConfig(c config) waves.Config {
 func toWaveIssues(issues []issue) []waves.Issue {
 	out := make([]waves.Issue, len(issues))
 	for i, iss := range issues {
-		out[i] = waves.Issue{Number: iss.number, Title: iss.title, Priority: iss.priority}
+		out[i] = waves.Issue{Number: iss.number, Title: iss.title, Priority: iss.priority, Body: iss.body}
 	}
 	return out
 }

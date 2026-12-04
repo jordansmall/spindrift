@@ -475,3 +475,27 @@ func TestIssueSearcher_NeedsReaderAndCapability(t *testing.T) {
 		})
 	}
 }
+
+// The listing's body rides through readinessFor, so the daemon drain resolves
+// body-grammar blockers without a per-candidate issue read.
+func TestReadinessFor_UsesListedBodyWithoutIssueRead(t *testing.T) {
+	c := baseConfig()
+	c.Label = "ready-for-agent"
+	fc := forge.NewFake(testDispatchLabels)
+	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{c.Label}, Body: "## Blocked by\n- #2"})
+
+	issues, _, err := queryOpenIssues(c, fc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch, err := readinessFor(fc, issues)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := batch.Edges["1"]; !reflect.DeepEqual(got, []string{"2"}) {
+		t.Errorf("edges[1] = %v, want [2]", got)
+	}
+	if len(fc.IssueCalls) != 0 {
+		t.Errorf("IssueCalls = %v, want none", fc.IssueCalls)
+	}
+}

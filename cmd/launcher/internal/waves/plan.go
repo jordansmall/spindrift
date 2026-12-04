@@ -57,6 +57,10 @@ type Issue struct {
 	// Priority is the issue's agent-priority-{critical,high,low} tier (ADR
 	// 0040). Only forge.SortByPriority reads it.
 	Priority forge.Priority
+
+	// Body is the body the issue listing returned; NewReadiness hands it to
+	// forge.DepsOfListed so it skips an issue read. Empty when unknown.
+	Body string
 }
 
 // Batch is discovery's sealed result: the candidate issues plus the blocker

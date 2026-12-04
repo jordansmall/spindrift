@@ -49,7 +49,7 @@ func NewReadiness(it forge.IssueTracker, issues []Issue) (Readiness, error) {
 			defer wg.Done()
 			limiter.Acquire()
 			defer limiter.Release()
-			deps, depsErr := forge.DepsOf(it, iss.Number)
+			deps, depsErr := forge.DepsOfListed(it, iss.Number, iss.Body)
 			results[i] = depsResult{deps: deps, err: depsErr}
 		})
 	}
