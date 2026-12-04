@@ -31,6 +31,9 @@ func newLocalHarness(t *testing.T) *localHarness {
 
 func (h *localHarness) Tracker() forge.IssueTracker { return h.lt }
 
+// IsListedBodyCapable: the listing reads each issue file whole.
+func (h *localHarness) IsListedBodyCapable() {}
+
 // SeedIssue writes iss as a local issue file, stamping Created from a
 // monotonically increasing counter so insertion order — the order
 // forgetest's DispatchOrder scenario seeds in — matches the local adapter's

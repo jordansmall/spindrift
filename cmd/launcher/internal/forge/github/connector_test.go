@@ -865,6 +865,9 @@ func (h *connectorHarness) IsolatesNativeFailure() {}
 
 func (h *connectorHarness) IsPriorityCapable() {}
 
+// IsListedBodyCapable: the Connector listing keeps each issue body.
+func (h *connectorHarness) IsListedBodyCapable() {}
+
 func (h *connectorHarness) auditEntries(t *testing.T) []connectorhost.AuditEntry {
 	t.Helper()
 	var out []connectorhost.AuditEntry

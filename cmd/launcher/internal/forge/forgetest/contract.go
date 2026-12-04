@@ -49,6 +49,15 @@ type PriorityCapable interface {
 	IsPriorityCapable()
 }
 
+// ListedBodyCapable is implemented by harnesses whose tracker's ListIssues
+// carries each issue's body, so testIssueFields requires it exact: every
+// first-party harness (github, forgejo, jira, local, the Fake and
+// connectortrackertest). Without it the listing may omit the body, which the
+// protocol allows.
+type ListedBodyCapable interface {
+	IsListedBodyCapable()
+}
+
 // CommentCapable is implemented by harnesses whose adapter satisfies
 // forge.CommentLister. The local adapter inlines its thread into the body, so
 // the Comments case skips it; a harness and tracker that disagree fail it.
@@ -871,9 +880,13 @@ func testIssueFields(t *testing.T, h Harness) {
 	}
 	for _, iss := range listed {
 		if iss.Number == num {
-			// Body is empty or exact: the github list read fetches no body, other trackers fill it.
 			check("ListIssues", iss)
-			if iss.Body != "" && iss.Body != seed.Body {
+			if _, ok := h.(ListedBodyCapable); ok {
+				if iss.Body != seed.Body {
+					t.Errorf("ListIssues Body = %q, want %q", iss.Body, seed.Body)
+				}
+			} else if iss.Body != "" && iss.Body != seed.Body {
+				// The protocol lets a listing omit the body.
 				t.Errorf("ListIssues Body = %q, want empty or %q", iss.Body, seed.Body)
 			}
 			return

@@ -113,6 +113,7 @@ func (p routedTrackerHarness) SeedNativeDeps(n string, ids []string)    { p.h.Se
 func (p routedTrackerHarness) SeedComments(n string, c []forge.Comment) { p.h.SeedComments(n, c) }
 func (routedTrackerHarness) IsolatesNativeFailure()                     {}
 func (routedTrackerHarness) IsPriorityCapable()                         {}
+func (routedTrackerHarness) IsListedBodyCapable()                       {}
 
 // RoutedTracker builds a second tracker over the same Shared, so the harness's
 // own tracker stays unrouted for the cases after Route.

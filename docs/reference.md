@@ -4550,7 +4550,7 @@ description and a regen.
   An issue is `{number, title, body, state, labels, closedAt, closedNotPlanned,
   dedupMarker, status}`. `number` is a string id and `state` is `"open"` or `"closed"`; a
   `tracker.listIssues` answer may leave `body` and `state` empty (every listed
-  issue is open), as native github's list does.
+  issue is open); native github's list leaves only `state` empty.
   `closedAt` is RFC3339, `""` when the issue is open or the date is unknown;
   core ignores it and `closedNotPlanned` for an open issue. `status` is the
   workflow status name, `""` for a tracker without one. `dedupMarker` is

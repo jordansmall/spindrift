@@ -70,6 +70,7 @@ func (w trackerHarness) RoutedTracker(t *testing.T, route forge.Route) forge.Iss
 
 func (trackerHarness) IsolatesNativeFailure() {}
 func (trackerHarness) IsPriorityCapable()     {}
+func (trackerHarness) IsListedBodyCapable()   {}
 
 // SeedCommentTarget is a seeded issue, or one the forge has no record of.
 func (w trackerHarness) SeedCommentTarget(failing bool) string {
