@@ -1288,17 +1288,14 @@ func (h *connectorHarness) SeedNeverStartedCheck(url, name, jobID string) {
 	})
 }
 
-// connectorGaps are the contract cases the Connector run cannot pass: those
-// the scripted backend cannot host, and ListUnmappedState (#7959), which
-// connectortracker itself fails. The backend records any read or write of
-// an unknown issue as a request outside the Connector's declared work, which
-// fails the run though the Connector answers correctly; it also serves no
-// removed-label timeline, no reverse links and no search filtering. A search
-// limit below 1 is refused by the Connector before any request, so it is not a
-// gap.
+// connectorGaps are the contract cases the scripted backend cannot host. The
+// backend records any read or write of an unknown issue as a request outside
+// the Connector's declared work, which fails the run though the Connector
+// answers correctly; it also serves no removed-label timeline, no reverse links
+// and no search filtering. A search limit below 1 is refused by the Connector
+// before any request, so it is not a gap.
 var connectorGaps = map[string]string{
 	"Route/MatchesRouteMissingIssue":                 unknownIssueRead,
-	"ListUnmappedState":                              "connectortracker's reads.ListIssues lists no issue for a state with neither a label nor a status, while the contract expects every open issue; #7959 decides the direction",
 	"DepsOf/MissingIssue":                            unknownIssueRead,
 	"AddLabels/UnknownIssue":                         unknownIssueWrite,
 	"TransitionMissingIssue":                         unknownIssueWrite,
