@@ -20,6 +20,8 @@
   hostSeededMirror = true;
   # ADR 0032: local is not reachable from inside the Box at all.
   inBoxUnreachableTracker = true;
+  # ADR 0039: Recoverable is a frontmatter state of a local issue file (issue #8010).
+  recoverableState = true;
   # ADR 0075: an issue file's frontmatter labels both filter and stamp a label
   # route.
   routeKinds = [ "label" ];

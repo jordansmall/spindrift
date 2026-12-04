@@ -326,3 +326,13 @@ func TestThirdPartyCarriesEveryForgeField(t *testing.T) {
 		}
 	}
 }
+
+// TestRecoverableState pins that only local holds Recoverable as an issue
+// state of its own; elsewhere it is not a real label (issue #8010).
+func TestRecoverableState(t *testing.T) {
+	for _, d := range Registry {
+		if got, want := d.RecoverableState, d.Name == "local"; got != want {
+			t.Errorf("%s.RecoverableState = %v, want %v", d.Name, got, want)
+		}
+	}
+}

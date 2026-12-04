@@ -1521,6 +1521,12 @@ rec {
           "without a LabelRegistry. False for local: its frontmatter labels are"
           "still read, but a body marker can stand in for a missing one."
         ] (optional "issuesWearLabels" "IssuesWearLabels" false))
+        (typed "bool" [
+          "RecoverableState is true for an ISSUE_TRACKER backend that holds"
+          "Recoverable (ADR 0039) as an issue state of its own, local's"
+          "frontmatter marker, rather than a label. Settle's push-only salvage"
+          "parks any other tracker's issue at Failed instead (issue #8010)."
+        ] (optional "recoverableState" "RecoverableState" false))
         (typed "string" [
           "TrackerAxisRead is this tracker's read-step axis value (\"GITHUB\","
           "\"LOCAL\", \"FORGEJO\", or \"JIRA\"); empty means \"GITHUB\", both for github's"
