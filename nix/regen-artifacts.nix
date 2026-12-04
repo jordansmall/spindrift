@@ -151,8 +151,6 @@ let
   ]
   ++ map (path: goFile path sdkProtocolFiles.${path}) (builtins.attrNames sdkProtocolFiles)
   ++ map driverkitCopy [
-    "decode_json"
-    "session"
     "framer"
     "streamfilter"
     "sessionflag"
