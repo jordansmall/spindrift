@@ -1570,15 +1570,14 @@ func run(lc *launchContext, stdout, stderr io.Writer) error {
 		return errQueueEmpty
 	}
 
-	readiness, err := waves.NewReadiness(it, toWaveIssues(issues))
-	if err != nil {
-		return signalledOr(stopCh, abortCh, err)
-	}
-	in := waves.NewInput(origin, readiness, toWaveIssues(issues))
 	cfg := wavesConfig(c)
 	cfg.SeedScopeOf = localloop.SeedScopeResolver(it, caps)
 	cfg.Stop = stopCh
 	cfg.Abort = abortCh
+	in, err := waves.NewDrainInput(cfg, it, origin, toWaveIssues(issues))
+	if err != nil {
+		return signalledOr(stopCh, abortCh, err)
+	}
 	claimer := waves.NewLabelClaimer(it, c.Label, c.InProgressLabel)
 	tally := &settle.Tally{}
 	if err := waves.Dispatch(cfg, &waves.Session{Terminated: terminated, Tally: tally}, it, cf, pwd, f, s, in, claimer); err != nil {

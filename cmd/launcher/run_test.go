@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -917,4 +918,55 @@ func captureRunStdout(t *testing.T, lc *launchContext, want int) string {
 			t.Errorf("runExitCode(lc) = %d, want %d", got, want)
 		}
 	})
+}
+
+// A MAX_JOBS-capped batch dispatch resolves blockers per candidate and stops
+// once the cap is met, so five discovered candidates with the first unblocked
+// cost one native-dependency read, not five (#8012). MAX_JOBS=0 keeps the
+// eager sweep: every discovered candidate is read up front, so the cycle check
+// sees the whole batch.
+func TestRun_MaxJobsReadsOnlyWhatItWalks(t *testing.T) {
+	cases := []struct {
+		name      string
+		maxJobs   int
+		issues    []string
+		wantReads []string
+	}{
+		{"cap reads only until met", 1, []string{"1", "2", "3", "4", "5"}, []string{"1"}},
+		{"zero reads every candidate", 0, []string{"1", "2", "3"}, []string{"1", "2", "3"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := baseConfig()
+			c.Label = "ready-for-agent"
+			c.MaxJobs = tc.maxJobs
+			dir := tempLogDir(t)
+
+			fc := forge.NewFake(testDispatchLabels)
+			for _, n := range tc.issues {
+				fc.SetIssue(forge.Issue{Number: n, Labels: []string{c.Label}})
+			}
+			fr := runner.NewFake()
+			lc := &launchContext{
+				config:       c,
+				pwd:          dir,
+				issueTracker: fc,
+				codeForge:    fc,
+				factory:      testFactory(t, dir, fr),
+				merge:        settle.NewFake(),
+				terminated:   terminate.NewRegistry(),
+			}
+
+			if err := run(lc, io.Discard, io.Discard); err != nil {
+				t.Fatalf("run(lc): %v", err)
+			}
+
+			if tc.maxJobs == 1 && (len(fr.RunCalls) != 1 || fr.RunCalls[0].Issue != "1") {
+				t.Fatalf("RunCalls: got %v, want exactly issue 1", fr.RunCalls)
+			}
+			if got := slices.Sorted(slices.Values(fc.NativeDepsCalls)); !slices.Equal(got, tc.wantReads) {
+				t.Errorf("NativeDepsOf calls = %v, want %v", got, tc.wantReads)
+			}
+		})
+	}
 }
