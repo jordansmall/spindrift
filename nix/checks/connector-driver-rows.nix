@@ -33,10 +33,8 @@ let
     claudeRow
     piConnector
     piRow
-    shadowOn
     opencodeRow
-    opencodeDefaults
-    opencodeConnectorModule
+    opencodeConnector
     evaluates
     preambleEvaluates
     ;
@@ -50,15 +48,6 @@ let
       ]
       ++ modules
     )).apps.${system}.default.program;
-  plainOpencode = mkHarness {
-    driver = "opencode";
-    defaults = opencodeDefaults;
-  };
-  shadowOff = mkHarness {
-    driver = "opencode";
-    defaults = opencodeDefaults;
-    driverRows.opencode = opencodeRow;
-  };
   noModule = removeAttrs fixtureRow [ "module" ];
   foreignEnv = fixtureRow // {
     credentials = [
@@ -127,53 +116,18 @@ in
     ) "with no Connector Driver row the module's app must be unchanged";
     pkgs.runCommand "connector-driver-rows-data-forwards-row" { nativeBuildInputs = [ pkgs.jq ]; } ''
       ${fixtures.runInputDocOf withRow.apps.${system}.connectors-accept.program}
-      jq -e '[.drivers[].name] == ["fixture", "claude", "pi"]' "$doc"
+      jq -e '[.drivers[].name] == ["fixture", "claude", "pi", "opencode"]' "$doc"
       touch $out
     '';
 
-  connector-driver-rows-shadow-off-is-unchanged =
-    assert assertMsg (
-      shadowOff.internals.driverPreambleFile.drvPath == plainOpencode.internals.driverPreambleFile.drvPath
-    ) "a Connector row without `shadow` must leave the Box preamble unchanged";
-    assert assertMsg (
-      shadowOff.internals.runInputDocumentFile.drvPath
-      == plainOpencode.internals.runInputDocumentFile.drvPath
-    ) "a Connector row without `shadow` must leave the input document unchanged";
-    pkgs.runCommand "connector-driver-rows-shadow-off-is-unchanged" { } "touch $out";
-
-  connector-driver-rows-shadow-needs-core-driver-with-module =
-    assert assertMsg (preambleEvaluates shadowOn) "control: a core row with a module must shadow";
-    assert assertMsg (
-      !(preambleEvaluates (mkHarness {
-        shadowDrivers = [ "opencode" ];
-        driverRows.opencode = registry.entries.opencode;
-      }))
-    ) "a shadow row without a module must fail closed";
+  connector-driver-rows-shadow-outside-registry-fails-closed =
     assert assertMsg (
       !(preambleEvaluates (mkHarness {
         shadowDrivers = [ "fixture" ];
         driverRows.fixture = fixtureRow;
       }))
     ) "a shadow row outside the core registry has no native Strategy and must fail closed";
-    assert assertMsg (
-      !(preambleEvaluates (mkHarness {
-        shadowDrivers = [ "opencode" ];
-      }))
-    ) "shadowing a Connector with no row must fail closed";
-    pkgs.runCommand "connector-driver-rows-shadow-needs-core-driver-with-module" { } "touch $out";
-
-  # The flake option is the switch; mkHarness only hears of it when on, and the
-  # Connector's own module may be the only other writer of its row.
-  connector-driver-rows-flake-module-shadow-option =
-    let
-      consumerWith = modules: fixtures.connectorConsumerVia ([ ../../lib/flakeModule.nix ] ++ modules);
-      shadowed = consumerWith [ (opencodeConnectorModule { shadow = true; }) ];
-      programOf = c: c.apps.${system}.default.program;
-    in
-    assert assertMsg (
-      programOf shadowed != programOf (consumerWith [ (opencodeConnectorModule { }) ])
-    ) "`shadow` on a native Driver's Connector must reach mkHarness";
-    pkgs.runCommand "connector-driver-rows-flake-module-shadow-option" { } "touch $out";
+    pkgs.runCommand "connector-driver-rows-shadow-outside-registry-fails-closed" { } "touch $out";
 
   # claude's host half is its Connector (issue #6799): the Consumer switches
   # `shadow` and `primary` have no native Strategy to compare against or
@@ -209,6 +163,7 @@ in
                 ../../lib/flakeModule.nix
                 (fixtures.registerData claudeConnector.data)
                 (fixtures.registerData piConnector.data)
+                (fixtures.registerData opencodeConnector.data)
               ]
               ++ modules
             );
@@ -218,7 +173,9 @@ in
             .success;
           errorFor =
             name: row:
-            names.primaryError registry.nativeDriverNames name (
+            # No native Driver remains registered, so the rules' native fact is
+            # exercised against a stub list of one.
+            names.primaryError [ "nativeStub" ] name (
               {
                 shadow = false;
                 driver = null;
@@ -238,16 +195,16 @@ in
           ) sites;
           refusals = [
             {
-              name = "opencode";
-              got = errorFor "opencode" {
+              name = "nativeStub";
+              got = errorFor "nativeStub" {
                 shadow = true;
                 driver = { };
               };
               rule = names.primaryRules.shadow;
             }
             {
-              name = "opencode";
-              got = errorFor "opencode" { };
+              name = "nativeStub";
+              got = errorFor "nativeStub" { };
               rule = names.primaryRules.module;
             }
             {
@@ -281,9 +238,15 @@ in
           } == names.primaryRules.shadow.connector "claude"
         ) "primaryError must refuse a shadow row with no native Driver for its shadow";
         assert assertMsg (
-          errorFor "opencode" { driver = { }; } == null
+          errorFor "nativeStub" { driver = { }; } == null
         ) "control: a Driver row with a native Strategy must be accepted";
         assert assertMsg (evaluatesWith [ ]) "control: the hosted Connectors with no switch must evaluate";
+        assert assertMsg (
+          !(evaluates (mkHarness {
+            driverRows.fixture = fixtureRow;
+            primaryDrivers = [ "fixture" ];
+          }))
+        ) "`primary` on a Driver outside the core registry must fail closed";
         assert builtins.all (x: x) (
           builtins.attrValues (
             builtins.mapAttrs
@@ -322,6 +285,7 @@ in
               {
                 claude = claudeRow;
                 pi = piRow;
+                opencode = opencodeRow;
               }
           )
         );

@@ -5,14 +5,14 @@
 # nix, so update this file first, then its "Bumping the pin" section.
 {
   launcherVendorHash = "sha256-NKs16IMPgutW4b454RXZhoch/qbQmA8W1PadS+zImaM=";
-  driverExecVendorHash = "sha256-ORguP1625BQ59YKDB2xN4yRivQF0YQE5pgs7PLqa+ug=";
+  driverExecVendorHash = "sha256-7ygqvavy25lU++PKbnpkZ0n4VXlCCKc4CS9BFxkw6ps=";
   # Its own field because the orchestrator's fileset never pulled in go-toml
   # the way driver-exec's did once the ecosystem Strategies took over the
   # committed-config parsers.
-  orchestratorVendorHash = "sha256-pnhMTBmZqWrW1ylLFjXIHoTr/d3Xh5bqIB1hSf4hVDg=";
+  orchestratorVendorHash = "sha256-KvOHLHkHqxo5t2+jiDndvB3wkjTG/OohIbL/EPo1S4I=";
   # Equal to driverExecVendorHash today (same vendored tree) but its own field:
   # the two filesets drift independently.
-  boxVendorHash = "sha256-ORguP1625BQ59YKDB2xN4yRivQF0YQE5pgs7PLqa+ug=";
+  boxVendorHash = "sha256-7ygqvavy25lU++PKbnpkZ0n4VXlCCKc4CS9BFxkw6ps=";
   # launcher-currency's narrower fileset (lib/harness-core.nix's
   # launcherCurrencyFileset, issue #2677) can vendor differently off identical
   # go.mod/go.sum (#784); equal to launcherVendorHash today, but the two

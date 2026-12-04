@@ -561,6 +561,9 @@ let
           }
         );
       sets = builtins.foldl' (a: r: a // setsOf r) { } ([ { inherit testsFor names; } ] ++ others);
+      # A registry with no Drivers left (every one connector-hosted) has no
+      # test set to plant a directory into.
+      populated = builtins.filter (r: r.names != [ ]) others;
       # The attrs of `held` whose source holds files under `dir`.
       leakers = dir: held: builtins.filter (a: holds held.${a} dir) (builtins.attrNames held);
       # The pattern rejects an `independence` missing either key at the call,
@@ -592,7 +595,7 @@ let
         { dirFor, ... }:
         let
           p = builtins.elemAt names 0;
-          r = builtins.head others;
+          r = builtins.head populated;
           o = adapterGoTestAttr r.prefix (builtins.head r.names);
         in
         assertMsg (
@@ -616,7 +619,7 @@ let
       ${independentName} =
         assert builtins.all (independent independence) names;
         assert builtins.length names < 2 || plantedLeak independence;
-        assert others == [ ] || plantedOther independence;
+        assert populated == [ ] || plantedOther independence;
         pkgs.runCommand independentName { } "touch $out";
     };
   # go test guards config-parsing regressions (#112). docs/, .github/,

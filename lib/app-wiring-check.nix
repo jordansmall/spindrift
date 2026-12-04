@@ -1,7 +1,6 @@
-# Three checks (nix/checks/schema-drift.nix's regen-app-wiring, issue #3128,
-# nix/checks/promptassembly-linux.nix's regen-goldens-app-wiring, issue #2951,
-# and nix/checks/opencode-session-schema.nix's
-# regen-opencode-schema-app-wiring, issue #5492) guard the identical shape:
+# Two checks (nix/checks/schema-drift.nix's regen-app-wiring, issue #3128, and
+# nix/checks/promptassembly-linux.nix's regen-goldens-app-wiring, issue #2951)
+# guard the identical shape:
 # flake.nix's top-level apps.<name> must resolve to the same derivation this
 # check itself built. Each `*Reason` is a sentence fragment the shared
 # diagnostic tail continues, so it takes no trailing punctuation.

@@ -446,6 +446,7 @@ let
   connectorHosted = [
     "claude"
     "pi"
+    "opencode"
   ];
   nativeDriverNames = lib.filter (n: !(lib.elem n connectorHosted)) (builtins.attrNames entries);
 

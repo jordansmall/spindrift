@@ -27,10 +27,6 @@ let
     withRows
     claudeConnector
     claudeRow
-    shadowOn
-    opencodeRow
-    opencodeDefaults
-    opencodeConnectorModule
     evaluates
     preambleEvaluates
     ;
@@ -45,14 +41,6 @@ let
   # The dogfood's primary Connectors are Drivers, named in mkHarness's
   # `primaryDrivers`; a backend row carries no `primary` (issue #7456).
   driverPrimaries = fixtures.dogfoodDriverPrimaries;
-  shadowOther = mkHarness {
-    driver = "fixture";
-    driverRows = {
-      opencode = opencodeRow;
-      fixture = fixtureRow;
-    };
-    shadowDrivers = [ "opencode" ];
-  };
 in
 {
   # The Box loads a Driver Connector in-process only when its wire row carries
@@ -184,48 +172,6 @@ in
         touch $out
       '';
 
-  # Issue #6797: shadow mode. A Connector row naming a core Driver and carrying
-  # a `module` can ask for its wasm to replay each Pass log beside the native
-  # Strategy, which stays authoritative. Only the Box sees the shadow row.
-  connector-driver-rows-shadow-reaches-box-only =
-    let
-      on = shadowOn.internals;
-      facts = pkgs.writeText "opencode-facts.json" (
-        builtins.toJSON (registry.descriptorFacts registry.entries.opencode)
-      );
-    in
-    pkgs.runCommand "connector-driver-rows-shadow-reaches-box-only" { nativeBuildInputs = [ pkgs.jq ]; }
-      ''
-        line=$(grep '^DRIVER_ROWS_FILE=' ${on.driverPreambleFile})
-        eval "$line"
-        # claude's and pi's always-rendered rows precede the shadow row.
-        jq -e --slurpfile facts ${facts} '
-          [.[].name] == ["claude", "pi", "opencode"]
-          and (.[2] | .shadow == true
-            and (.module | endswith("/driver.wasm"))
-            and (has("firstParty") | not)
-            and (del(.module, .shadow)) == $facts[0])
-          and (.[0] | has("shadow") | not)
-        ' "$DRIVER_ROWS_FILE"
-        test -f "$(jq -r '.[2].module' "$DRIVER_ROWS_FILE")"
-
-        # The host never runs the shadow, so its document carries the hosted rows
-        # only.
-        jq -e '[.drivers[].name] == ${hostedJson}' ${on.runInputDocumentFile}
-        touch $out
-      '';
-
-  # opencode is shadowed but the Harness runs the fixture Driver: its rows file
-  # carries no shadow row, so the image never bakes the shadowed wasm.
-  connector-driver-rows-shadow-only-for-selected-driver =
-    pkgs.runCommand "connector-driver-rows-shadow-only-for-selected-driver"
-      { nativeBuildInputs = [ pkgs.jq ]; }
-      ''
-        jq -e '[.[].name] == ${withFixtureJson} and all(.[]; has("shadow") | not)' \
-          ${shadowOther.internals.driverRowsFile}
-        touch $out
-      '';
-
   # Issue #6799: claude's Connector row is rendered for every Consumer, with no
   # `driverRows` at all and whichever Driver is selected. The row is the
   # batteries wasm, marked first-party, and neither shadow nor primary, in both
@@ -248,7 +194,7 @@ in
       '';
       other = mkHarness {
         driver = "opencode";
-        defaults = opencodeDefaults;
+        defaults = fixtures.opencodeNamespacedDefaults;
       };
     in
     pkgs.runCommand "connector-driver-rows-claude-row-always-rendered"
@@ -258,7 +204,7 @@ in
         ${docRow} ${plain.internals.runInputDocumentFile}
         ${row} ${other.internals.driverRowsFile}
         ${docRow} ${other.internals.runInputDocumentFile}
-        jq -e '[.[].name] | sort == ["claude", "pi"]' ${plain.internals.driverRowsFile}
+        jq -e '[.[].name] == ${hostedJson}' ${plain.internals.driverRowsFile}
         grep -q '^DRIVER_ROWS_FILE=' ${plain.internals.driverPreambleFile}
         grep -q '^DRIVER_ROWS_FILE=' ${other.internals.driverPreambleFile}
         touch $out
@@ -302,15 +248,15 @@ in
       '';
 
   # Issues #6797, #6799, #6810, #6874, #6876, #6888, #6998, #6999, #7000,
-  # #7001, #6878: the dogfood runs no backend as primary (github has no native adapter
-  # left), shadows nothing and runs opencode as primary; claude's and pi's
-  # Connector rows are always rendered but, with no native Strategy, are neither
-  # shadow nor primary. The real flake's default app (flake.nix's
-  # `spindrift.connectors` through the module) must equal the direct mirror's,
-  # whose Box rows file and input document carry `primary` on the primaries
-  # only; the default Harness carries no `shadow`, and the opencode
-  # Harness carries `primary` on its own row. The app program embeds both,
-  # so dropping flake.nix's wiring changes it. The mirror alone would not
+  # #7001, #6878, #6877: the dogfood runs no backend or Driver as primary
+  # (github has no native adapter left), and shadows nothing; claude's, pi's
+  # and opencode's Connector rows are always rendered but, with no native
+  # Strategy, are neither shadow nor primary. The real flake's default app
+  # (flake.nix's `spindrift.connectors` through the module) must equal the
+  # direct mirror's, whose Box rows file and input document carry `primary` on
+  # the primaries only (none now); the default Harness carries no `shadow`, and
+  # the opencode Harness's own row carries neither. The app program embeds
+  # both, so dropping flake.nix's wiring changes it. The mirror alone would not
   # notice: it reads the nix/dogfood-*.nix lists itself.
   connector-driver-rows-dogfood-pins =
     assert assertMsg (config.apps.default.program == fixtures.harness.apps.default.program)
@@ -326,8 +272,8 @@ in
         | length == 1 and (.[0] | .firstParty == true and has("module")
           and (has("shadow") | not) and (has("primary") | not))' ${fixtures.harness.internals.driverRowsFile}
       jq -e '[.[] | select(.name == "opencode")]
-        | length == 1 and (.[0] | .primary == true and .firstParty == true and has("module")
-          and (has("shadow") | not))' \
+        | length == 1 and (.[0] | .firstParty == true and has("module")
+          and (has("shadow") | not) and (has("primary") | not))' \
         ${fixtures.dogfoodOpencodeHarness.internals.driverRowsFile}
       jq -e '[.[] | select(.name == "pi")]
         | length == 1 and (.[0] | .firstParty == true and has("module")
@@ -340,62 +286,9 @@ in
             and all($rows[]; .primary == true and has("module")))
           and all((.drivers // [])[]; has("shadow") | not)
       ' "$doc"
-      jq -e '[.drivers[] | select(.name == "claude" or .name == "pi")]
-        | length == 2 and all(.[]; has("module") and (has("shadow") | not) and (has("primary") | not))' "$doc"
+      jq -e '[.drivers[] | select(.name == "claude" or .name == "pi" or .name == "opencode")]
+        | length == 3 and all(.[]; has("module") and (has("shadow") | not) and (has("primary") | not))' "$doc"
       jq -e 'all(.backends[]; has("shadow") or has("shadowEvery") or has("primary") | not)' "$doc"
-      touch $out
-    '';
-
-  # Issue #6999: `primary` on a `driver` row reaches both sides. The launcher
-  # input document (host) and the Box's rows file each carry the opencode row
-  # with `primary` and its module (never the first-party mark: the fixture's
-  # wasm is not the batteries build). Off, no `primary` key appears anywhere,
-  # so the Consumer's outputs are unchanged. claude is not eligible
-  # (connector-driver-rows-primary-rules).
-  connector-driver-rows-primary-driver =
-    let
-      consumerWith = modules: fixtures.connectorConsumerVia ([ ../../lib/flakeModule.nix ] ++ modules);
-      programOf = c: c.apps.${system}.default.program;
-      primaryBox = mkHarness {
-        driverRows.opencode = opencodeRow;
-        primaryDrivers = [ "opencode" ];
-      };
-      plainBox = mkHarness { driverRows.opencode = opencodeRow; };
-      bothBox = mkHarness {
-        driverRows.opencode = opencodeRow;
-        shadowDrivers = [ "opencode" ];
-        primaryDrivers = [ "opencode" ];
-      };
-      outsideBox = mkHarness {
-        driverRows.fixture = fixtureRow;
-        primaryDrivers = [ "fixture" ];
-      };
-      moduleless = mkHarness {
-        driverRows.opencode = registry.entries.opencode;
-        primaryDrivers = [ "opencode" ];
-      };
-    in
-    assert assertMsg (evaluates primaryBox) "control: a primary opencode row must evaluate";
-    assert assertMsg (
-      !(evaluates bothBox)
-    ) "a row both shadowed and primary must fail closed in mkHarness";
-    assert assertMsg (
-      !(evaluates outsideBox)
-    ) "`primary` on a Driver outside the core registry must fail closed";
-    assert assertMsg (!(evaluates moduleless)) "`primary` on a row without a module must fail closed";
-    pkgs.runCommand "connector-driver-rows-primary-driver" { nativeBuildInputs = [ pkgs.jq ]; } ''
-      ${fixtures.runInputDocOf (
-        programOf (consumerWith [ (opencodeConnectorModule { primary = true; }) ])
-      )}
-      jq -e '[.drivers[] | select(.name == "opencode")]
-        | length == 1 and all(.[]; .primary == true and has("module") and (has("shadow") | not))' "$doc"
-      jq -e '[.drivers[] | select(.name == "claude")] | length == 1 and (.[0] | has("primary") | not)' "$doc"
-      jq -e '[.[] | select(.name == "opencode")]
-        | length == 1 and all(.[]; .primary == true and has("module") and (has("firstParty") | not) and (has("shadow") | not))' \
-        ${primaryBox.internals.driverRowsFile}
-      ${fixtures.runInputDocOf (programOf (consumerWith [ (opencodeConnectorModule { }) ]))}
-      jq -e 'all((.drivers // [])[]; has("primary") | not)' "$doc"
-      jq -e 'all(.[]; has("primary") | not)' ${plainBox.internals.driverRowsFile}
       touch $out
     '';
 }

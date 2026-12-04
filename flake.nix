@@ -280,6 +280,7 @@
               # SPINDRIFT_<NAME>_CONNECTOR_WASM is unset).
               claude-connector = ((import ./connectors/claude).lib.connector { inherit core; }).package pkgs;
               pi-connector = ((import ./connectors/pi).lib.connector { inherit core; }).package pkgs;
+              opencode-connector = ((import ./connectors/opencode).lib.connector { inherit core; }).package pkgs;
               # The static out-of-process Connector host (issue #7013).
               connector-host = fixtures.connectorHost;
               # The test-only escape host (issue #7017); see nix/fixtures.nix.
@@ -351,14 +352,6 @@
                     self = inputs.self;
                   }
                 }/bin/new-connector";
-              };
-
-              # Rewrites the opencode session-store fixture from the baked
-              # opencode (issue #5492); nix/checks/opencode-session-schema.nix
-              # pins it to the derivation built here.
-              regen-opencode-schema = {
-                type = "app";
-                program = "${import ./nix/regen-opencode-schema.nix { inherit pkgs; }}/bin/regen-opencode-schema";
               };
 
               # The pre-CLI interactive setup (ADR 0027), standalone from the

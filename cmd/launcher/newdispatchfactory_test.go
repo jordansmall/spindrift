@@ -33,9 +33,9 @@ func (l *loadRecorder) Load(_ context.Context, wasm []byte) (*connectorhost.Conn
 	return nil, l.err
 }
 
-// primaryRows is one primary row for opencode, a native Driver, whose module
+// hostedRows is one row for opencode, a Connector-hosted Driver, whose module
 // holds wasm.
-func primaryRows(t *testing.T, wasm string) driverrows.Rows {
+func hostedRows(t *testing.T, wasm string) driverrows.Rows {
 	t.Helper()
 	module := filepath.Join(t.TempDir(), "opencode.wasm")
 	if err := os.WriteFile(module, []byte(wasm), 0o600); err != nil {
@@ -45,7 +45,7 @@ func primaryRows(t *testing.T, wasm string) driverrows.Rows {
 	if !ok {
 		t.Fatal("no generated Descriptor for opencode")
 	}
-	raw, err := json.Marshal([]driverrows.Row{{Descriptor: desc, Module: module, Primary: true}})
+	raw, err := json.Marshal([]driverrows.Row{{Descriptor: desc, Module: module}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,14 +56,14 @@ func primaryRows(t *testing.T, wasm string) driverrows.Rows {
 	return rows
 }
 
-// A primary Connector that fails to load fails the run with its named error:
+// A hosted Connector that fails to load fails the run with its named error:
 // there is no native fallback, and no Factory is built around a nil Driver. The
 // Connector loads into the runtime's own sandbox.
-func TestNewDispatchFactoryPrimaryLoadFailureFailsRun(t *testing.T) {
+func TestNewDispatchFactoryConnectorLoadFailureFailsRun(t *testing.T) {
 	errBoom := errors.New("boom")
 	sb := &loadRecorder{Loader: connectorsandboxtest.InProcess(), err: errBoom}
 	rt := connectorruntime.New(backendrows.NewSet(), nil, sb)
-	rt.UseDriverRows(primaryRows(t, "primary-wasm"))
+	rt.UseDriverRows(hostedRows(t, "primary-wasm"))
 	f, err := newDispatchFactory(config{driver: "opencode", connectors: rt}, "", nil, nil, nil, nil, forge.Capabilities{})
 	if f != nil || err == nil {
 		t.Fatalf("newDispatchFactory = %v, %v, want a nil Factory and an error", f, err)
@@ -80,7 +80,7 @@ func TestNewDispatchFactoryPrimaryLoadFailureFailsRun(t *testing.T) {
 // claude Connector offers none.
 func TestNewDispatchFactoryTakesItsDriverFromTheRuntime(t *testing.T) {
 	rt := connectorruntime.New(backendrows.NewSet(), nil, connectorsandboxtest.InProcess())
-	rt.UseDriverRows(primaryRows(t, "unused"))
+	rt.UseDriverRows(hostedRows(t, "unused"))
 	f, err := newDispatchFactory(config{driver: "claude", connectors: rt}, "", nil, nil, nil, nil, forge.Capabilities{})
 	if f != nil || err == nil || !strings.Contains(err.Error(), "no Driver row supplies its Connector module") {
 		t.Fatalf("newDispatchFactory = %v, %v, want the missing-Connector-row error", f, err)

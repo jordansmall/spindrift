@@ -24,8 +24,9 @@ var registry = reflect.TypeOf(driver.Descriptor{}).PkgPath()
 // connectorCorpora maps each Connector-only Driver, which has no package under
 // driver/, to its corpus directory; driverrows's TestCorpus replays it.
 var connectorCorpora = map[string]string{
-	"claude": filepath.Join("..", "..", "..", "..", "connectors", "claude", "testdata", "corpus"),
-	"pi":     filepath.Join("..", "..", "..", "..", "connectors", "pi", "testdata", "corpus"),
+	"claude":   filepath.Join("..", "..", "..", "..", "connectors", "claude", "testdata", "corpus"),
+	"pi":       filepath.Join("..", "..", "..", "..", "connectors", "pi", "testdata", "corpus"),
+	"opencode": filepath.Join("..", "..", "..", "..", "connectors", "opencode", "testdata", "corpus"),
 }
 
 // nativeNames is the registered Drivers that have a package under driver/.
@@ -46,79 +47,6 @@ func goList(t *testing.T, args ...string) string {
 		t.Fatalf("go list %s: %v", strings.Join(args, " "), err)
 	}
 	return string(out)
-}
-
-// forbiddenFor reports the import paths a Driver's test closure must not
-// reach: the registry itself, and any other Driver's package or subpackage.
-// The Driver's own subpackages stay allowed.
-func forbiddenFor(name string, names []string) func(path string) bool {
-	return func(path string) bool {
-		if path == registry {
-			return true
-		}
-		for _, other := range names {
-			if other == name {
-				continue
-			}
-			pkg := registry + "/" + other
-			if path == pkg || strings.HasPrefix(path, pkg+"/") {
-				return true
-			}
-		}
-		return false
-	}
-}
-
-// forbiddenInClosure returns the forbidden packages named in `go list -deps
-// -test -f {{.ImportPath}}` output.
-func forbiddenInClosure(out string, forbidden func(path string) bool) []string {
-	var found []string
-	for _, line := range strings.Split(out, "\n") {
-		// Test variants print as "path [pkg.test]".
-		path, _, _ := strings.Cut(strings.TrimSpace(line), " ")
-		if forbidden(path) {
-			found = append(found, path)
-		}
-	}
-	return found
-}
-
-// TestDriverTestClosuresStandAlone pins issue #5506: a Driver package's tests
-// stand alone. Its test import closure, subpackages included, must not reach
-// the registry or another Driver's package, so a Driver can be built and
-// tested without the others. The Driver list comes from the registry, so a
-// new Driver is covered the moment it registers.
-func TestDriverTestClosuresStandAlone(t *testing.T) {
-	t.Parallel()
-	names := nativeNames()
-	if len(names) == 0 {
-		t.Fatal("driver.DescriptorNames() is empty; nothing to guard")
-	}
-	for _, name := range names {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			pkg := registry + "/" + name
-			out := goList(t, "-deps", "-test", "-f", "{{.ImportPath}}", pkg+"/...")
-			for _, path := range forbiddenInClosure(out, forbiddenFor(name, names)) {
-				t.Errorf("%s's test closure contains %s", pkg, path)
-			}
-		})
-	}
-}
-
-func TestForbiddenInClosureReportsPlantedImports(t *testing.T) {
-	t.Parallel()
-	forbidden := forbiddenFor("claude", []string{"claude", "codex"})
-	m := registry
-	out := "fmt\n" + m + "/claude\n" + m + "/claude/sub\n" + m + "/driverkit\n" +
-		m + " [" + m + "/claude.test]\n" + m + "/codex\n" + m + "/codex/x\n" + m + "/codexfoo\n"
-	got := forbiddenInClosure(out, forbidden)
-	if want := []string{m, m + "/codex", m + "/codex/x"}; !slices.Equal(got, want) {
-		t.Errorf("forbiddenInClosure = %v, want %v", got, want)
-	}
-	if got := forbiddenInClosure("fmt\n"+m+"/claude\n"+m+"/claude/sub\n", forbidden); len(got) != 0 {
-		t.Errorf("clean closure reported %v", got)
-	}
 }
 
 // callsConformanceRun reports whether the Go file at path declares TestCorpus

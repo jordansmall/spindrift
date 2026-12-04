@@ -654,9 +654,13 @@ func shadowRunDriverTo(t *testing.T, name, rows, logLine string, rc int, stdout 
 }
 
 // shadowRunDriverLog is shadowRunDriverTo with the stderr writer given and the
-// Pass log path returned.
+// Pass log path returned. An opencode run gets the fake native opencode unless
+// the test already installed its own.
 func shadowRunDriverLog(t *testing.T, name, rows, logLine string, rc int, stdout, stderr io.Writer) (int, string) {
 	t.Helper()
+	if name == "opencode" && len(nativeDrivers()) == 0 {
+		useNativeDrivers(t, fakeOpencode())
+	}
 	dir := t.TempDir()
 	promptFile := filepath.Join(dir, "prompt.txt")
 	writeTestFile(t, promptFile, "run the task")
@@ -834,7 +838,11 @@ func TestMainRunShadowHandsTheComparatorTheRawExitCode(t *testing.T) {
 	}
 	t.Cleanup(func() { shadowReplay = prev })
 
-	// opencode exits 0 after a mid-run error, which its ResolveExit turns into 1.
+	// A native Driver that corrects a mid-run error's exit 0 to 1, as opencode's did.
+	native := fakeOpencode()
+	native.ResolveExit = func(_ string, code int) (int, error) { return code + 1, nil }
+	useNativeDrivers(t, native)
+
 	rc, _ := shadowRunDriver(t, "opencode", shadowRow(t, "opencode", module), `{"type":"error","error":"boom"}`, 0)
 	if rc != 1 {
 		t.Fatalf("exit code = %d, want the native-corrected 1", rc)
