@@ -1,6 +1,8 @@
 package settle
 
 import (
+	"errors"
+
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/report"
 )
@@ -11,9 +13,11 @@ import (
 // dashboard can show "waiting on CI".
 func ciWaitCases() []prCase {
 	const runA, runB = "https://example.test/actions/runs/1", "https://example.test/actions/runs/2"
+	errBadGateway, errForbidden := errors.New("forge.ciRun: status 502"), errors.New("forge.ciRun: status 403")
 	flipThenMerge := []string{"MarkReady:" + testPR, "Merge:" + testPR}
 	rebased := []string{"MarkReady:" + testPR, "Merge:" + testPR, "MarkDraft:" + testPR, "MarkReady:" + testPR, "Merge:" + testPR}
 	three := []forge.RollupState{forge.StatePending, forge.StatePending, forge.StatePending, forge.StateSuccess, forge.StateSuccess}
+	lookupFails := []error{nil, nil, errBadGateway, nil, nil}
 
 	waits := func(c prCase) prCase {
 		c.maxFix = 3
@@ -53,6 +57,28 @@ func ciWaitCases() []prCase {
 			wantStatuses: []Status{detailOnly, StatusVerifiedMerged},
 			checks:       []forge.RollupState{forge.StatePending, forge.StatePending, green, green},
 			runURLs:      []string{"", "", "", ""}, wantCIWaits: []string{""},
+		}),
+		waits(prCase{
+			name: "a failed run-link lookup neither announces nor clears the announced URL", checks: three,
+			wantStatuses: []Status{detailOnly, StatusVerifiedMerged},
+			runURLs:      []string{"", runA, "", runA, runA}, runURLErrs: lookupFails, wantCIWaits: []string{"", runA},
+		}),
+		waits(prCase{
+			name: "a run URL read after a failed lookup still announces when it is new", checks: three,
+			wantStatuses: []Status{detailOnly, StatusVerifiedMerged},
+			runURLs:      []string{"", runA, "", runB, runB}, runURLErrs: lookupFails, wantCIWaits: []string{"", runA, runB},
+		}),
+		waits(prCase{
+			name:         "a run-link lookup that fails on every poll still lands on green",
+			checks:       []forge.RollupState{forge.StatePending, green, green},
+			wantStatuses: []Status{detailOnly, StatusVerifiedMerged},
+			runURLs:      []string{"", "", ""}, runURLErrs: []error{errBadGateway, errBadGateway, errBadGateway}, wantCIWaits: []string{""},
+		}),
+		waits(prCase{
+			name:         "a run-link lookup failure of any class never ends the watch in ci-check-error",
+			checks:       []forge.RollupState{forge.StatePending, green, green},
+			wantStatuses: []Status{detailOnly, StatusVerifiedMerged},
+			runURLs:      []string{"", "", ""}, runURLErrs: []error{errForbidden, errors.New("connection reset"), errBadGateway}, wantCIWaits: []string{""},
 		}),
 	}
 }
