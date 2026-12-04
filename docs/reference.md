@@ -12045,7 +12045,19 @@ sibling already wrote it. It is deliberately not the per-generation
 `<generation>.lock`, which a running Box holds shared for its whole
 lifetime, so a running Box never blocks a sibling's readiness. `launcher
 build` takes the same realize lock and writes the snapshot only if absent
-(issue #6101).
+(issue #6101). With `BWRAP_HOST_PREBUILD` (`infra.nix.hostPrebuild`, off by
+default) set and nix in the Box, a cold preparation also builds that flake
+attribute on the host, pinned to the rev the launcher was built from (the rev a
+Daemon pinned; never HEAD), under the generation lock before writing the
+snapshot, so every Box of the generation starts with those outputs valid. It
+roots the attribute's derivation and its direct input derivations' outputs
+under the generation, and a `prebuild.rev` marker skips a repeat of the same
+rev. It skips while any Box on the checkout is live (every nix-in-box `Run`
+holds `.spindrift/nix-host-prebuild.lock` shared), so under a busy pool it
+mostly does not run, and the lock is per checkout. A cold start it does run on
+pays a host eval of the attribute, about 65 s for `checks-inbox`. A failure
+warns and the Box still dispatches (issue #5851, [ADR
+0042](adr/0042-the-bwrap-box-gets-in-box-nix-from-an-ephemeral-overlay-store.md)).
 
 After a cold prepare the run path reclaims stale snapshot generations
 exactly as `launcher build` does: a non-blocking exclusive probe on each
