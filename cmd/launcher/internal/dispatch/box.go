@@ -110,8 +110,10 @@ type Dispatch struct {
 var _ Dispatcher = (*Dispatch)(nil)
 
 // errKilled reports that Factory.Kill landed before this attempt created its
-// container, so the attempt must not start one (issue #3521).
-var errKilled = errors.New("dispatch: killed before launch")
+// container, so the attempt must not start one (issue #3521). It is the
+// runner's sentinel so the latch path and a runner that cancelled the launch
+// itself (issue #8021) are one case to callers.
+var errKilled = runner.ErrKilled
 
 // isKilled reports whether this issue's kill latch has closed.
 func (d *Dispatch) isKilled() bool {

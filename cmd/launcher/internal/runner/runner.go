@@ -137,6 +137,8 @@ type Runner interface {
 
 	// Kill force-stops and removes the sandbox named name, whether running or
 	// not (ADR 0024, issue #649). A sandbox already gone is not an error.
+	// Optionally (bwrap does), a Kill landing before Run tracks the sandbox's
+	// process cancels the launch and makes Run return ErrKilled.
 	Kill(name string) error
 
 	// RemoveHostTree removes a host directory tree a Box wrote into through a

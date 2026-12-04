@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -148,5 +149,33 @@ func TestKill_LeavesUnkilledClaimsRunnable(t *testing.T) {
 				t.Error("want succeeded for an unkilled claim, got false")
 			}
 		})
+	}
+}
+
+// A Runner that reports the kill itself (bwrap cancelling a launch parked on
+// the host pre-build lock) must end the dispatch like the latch does, not
+// feed the transient-retry loop.
+func TestKill_RunnerReportsKilled_NoRetry(t *testing.T) {
+	fr := runner.NewFake()
+	fr.RunErr = runner.ErrKilled
+	clock := Clock{
+		Now:   time.Now,
+		Sleep: func(time.Duration) { t.Error("Sleep called; want no retry after kill") },
+	}
+	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
+		return driver.Classification{Class: driver.Transient, Reason: driver.Network}, nil
+	}}
+	f := newKillFactory(t, retryConfig(3, 5, 0), fr, drv, clock)
+
+	result := f.New("1", "t").Run()
+
+	if len(fr.RunCalls) != 1 {
+		t.Errorf("RunCalls = %d, want 1 (no retry)", len(fr.RunCalls))
+	}
+	if result.ok() || result.skipped() {
+		t.Errorf("want failed, got ok=%v skipped=%v", result.ok(), result.skipped())
+	}
+	if !reflect.DeepEqual(result, Failed(Result{})) {
+		t.Errorf("want Failed(Result{}), got %+v", result)
 	}
 }
