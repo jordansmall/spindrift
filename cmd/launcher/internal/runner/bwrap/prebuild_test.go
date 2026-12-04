@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -672,4 +673,62 @@ func TestBwrapRun_NixConfigEmptyTakesNoHostPrebuildLock(t *testing.T) {
 		t.Fatalf("Kill: %v", err)
 	}
 	<-done
+}
+
+// A Kill after the lock is taken but before handOff finds neither a tracked
+// process nor a waiter on the cancel, so handOff itself must honour it.
+func TestBwrapRun_KillBetweenLockAndHandOffReturnsErrKilled(t *testing.T) {
+	a, pwd := runLockAdapter(t, "/fake/nix.conf")
+	root := stubCgroupSeams(t, func() (string, error) { return "", nil }, nil)
+	a.pidsLimit = "256"
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	closeRelease := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(closeRelease) // a t.Fatalf below must not strand Run in the stubbed probe
+	stubHostVersion(t, func() (string, error) {
+		close(entered)
+		<-release
+		return testHostVersion, nil
+	})
+	const name = "agent-issue-8021-handoff"
+	done := make(chan error, 1)
+	go func() { done <- a.Run(runner.Box{Name: name, Env: map[string]string{}}) }()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run never reached the host DB version probe")
+	}
+	if err := a.Kill(name); err != nil {
+		t.Fatalf("Kill: %v", err)
+	}
+	closeRelease()
+	select {
+	case err := <-done:
+		if !errors.Is(err, runner.ErrKilled) {
+			t.Fatalf("Run = %v, want runner.ErrKilled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run kept running a Box killed before its handOff")
+	}
+	if a.tracked(name) {
+		t.Error("a killed Run left a tracked process")
+	}
+	if _, err := os.Stat(filepath.Join(root, "spindrift-"+name)); !os.IsNotExist(err) {
+		t.Errorf("cgroup dir stat err = %v, want removed", err)
+	}
+	a.mu.Lock()
+	_, leaked := a.provisioning[name]
+	a.mu.Unlock()
+	if leaked {
+		t.Error("provisioning entry survived the killed Run")
+	}
+	lf, err := os.OpenFile(HostPrebuildLockPath(pwd), os.O_RDWR, 0o644)
+	if err != nil {
+		t.Fatalf("lock file: %v", err)
+	}
+	defer lf.Close()
+	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Errorf("exclusive probe after Run returned = %v, want released", err)
+	}
 }

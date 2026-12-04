@@ -916,7 +916,7 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 	// Marked before provisionCgroup's mkdir, not after (see the provisioning
 	// field). The deferred release covers every early return; handOff below
 	// covers the launched case.
-	handOff, releaseProvisioning, cancelProvisioning := a.beginProvisioning(box.Name)
+	handOff, releaseProvisioning, provisioningCancelled := a.beginProvisioning(box.Name)
 	defer releaseProvisioning()
 
 	// Provisioned before Start, which clones the child straight into it. Empty
@@ -939,7 +939,7 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 	if a.nixConfigFile != "" && a.prepare.pwd != "" {
 		lf, lockErr := lockHostPrebuildShared(a.prepare.pwd, func() {
 			fmt.Printf("==> bwrap runner: box %q is waiting for a host pre-build to finish\n", box.Name)
-		}, cancelProvisioning)
+		}, provisioningCancelled)
 		if errors.Is(lockErr, runner.ErrKilled) {
 			if cgroupDir != "" {
 				_ = removeCgroupDir(cgroupDir)
@@ -1044,7 +1044,13 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 			}
 		}()
 	}
-	return runner.AsRunError(cmd.Wait())
+	waitErr := cmd.Wait()
+	select {
+	case <-provisioningCancelled:
+		return runner.ErrKilled
+	default:
+	}
+	return runner.AsRunError(waitErr)
 }
 
 // ensureRunSnapshot resolves the snapshot dir box mounts as /nix/var's lower:
@@ -1100,9 +1106,11 @@ func (a *bwrapAdapter) untrackRunning(name string) {
 // reclaim skips it. handOff records proc in running and drops the guard under
 // one a.mu hold, so no observer sees the name in neither map; release is the
 // early-return path. One sync.Once keeps the second of them from
-// double-decrementing a concurrent same-name Run's refcount. cancel closes when
-// Kill lands while name is still provisioning.
-func (a *bwrapAdapter) beginProvisioning(name string) (handOff func(proc *os.Process), release func(), cancel <-chan struct{}) {
+// double-decrementing a concurrent same-name Run's refcount. cancelled closes
+// when Kill lands while name is still provisioning; if that is after the
+// caller's last check, handOff SIGKILLs the new process and the caller reports
+// the closed channel as runner.ErrKilled once the process is reaped.
+func (a *bwrapAdapter) beginProvisioning(name string) (handOff func(proc *os.Process), release func(), cancelled <-chan struct{}) {
 	a.mu.Lock()
 	if a.provisioning == nil {
 		a.provisioning = map[string]*provisioningGuard{}
@@ -1131,6 +1139,12 @@ func (a *bwrapAdapter) beginProvisioning(name string) (handOff func(proc *os.Pro
 				a.running = map[string]*os.Process{}
 			}
 			a.running[name] = proc
+			// A Kill that landed before this hold saw no process to signal and
+			// nobody selecting on cancel; honouring it here, atomically with the
+			// record, leaves no gap for it to fall through.
+			if g.cancelled() {
+				_ = proc.Kill()
+			}
 			dropGuard()
 		})
 	}
@@ -1145,11 +1159,20 @@ func (a *bwrapAdapter) beginProvisioning(name string) (handOff func(proc *os.Pro
 }
 
 // provisioningGuard is one name's provisioning state: n counts the Runs
-// between beginProvisioning and handOff/release; cancel closes once, on Kill.
+// between beginProvisioning and handOff/release; cancel closes once, on Kill,
+// under a.mu (so a second Kill must check cancelled before closing it again).
 type provisioningGuard struct {
 	n      int
 	cancel chan struct{}
-	killed bool
+}
+
+func (g *provisioningGuard) cancelled() bool {
+	select {
+	case <-g.cancel:
+		return true
+	default:
+		return false
+	}
 }
 
 // RemoveHostTree removes path directly: bwrap maps the Box uid to the invoking
@@ -1166,8 +1189,7 @@ func (a *bwrapAdapter) RemoveHostTree(path string) error { return os.RemoveAll(p
 func (a *bwrapAdapter) Kill(name string) error {
 	a.mu.Lock()
 	proc := a.running[name]
-	if g := a.provisioning[name]; proc == nil && g != nil && !g.killed {
-		g.killed = true
+	if g := a.provisioning[name]; proc == nil && g != nil && !g.cancelled() {
 		close(g.cancel)
 	}
 	a.mu.Unlock()
@@ -1948,7 +1970,8 @@ var errNoConnectorSandbox = errors.New("the bwrap build adapter cannot start a C
 // cgrouped like a Box so Kill(name) and ListRunning see it. It fails closed on
 // anything that would weaken isolation: a missing connector-host or syscall
 // filter (unlike a Box, which only warns), and never uses pasta, so the host
-// gets no network whatever the Box's mode is.
+// gets no network whatever the Box's mode is. A Kill that lands while it
+// provisions returns runner.ErrKilled, the killed process already reaped.
 func (a *bwrapAdapter) StartConnectorSandbox(name string) (runner.ConnectorSandbox, error) {
 	if a.connectorHost == "" {
 		return runner.ConnectorSandbox{}, errors.New("no connector-host in the input document")
@@ -1998,7 +2021,7 @@ func (a *bwrapAdapter) StartConnectorSandbox(name string) (runner.ConnectorSandb
 		return cmd
 	}
 
-	handOff, release, _ := a.beginProvisioning(name)
+	handOff, release, provisioningCancelled := a.beginProvisioning(name)
 	defer release()
 	cgroupDir := a.provisionCgroup(name, runner.SandboxPidsLimit, runner.SandboxMemoryLimit)
 	cmd, err := a.startInCgroup(name, cgroupDir, newCmd, handOff)
@@ -2023,6 +2046,14 @@ func (a *bwrapAdapter) StartConnectorSandbox(name string) (runner.ConnectorSandb
 		}()
 		return cmd.Wait()
 	})
+	select {
+	case <-provisioningCancelled:
+		// handOff SIGKILLed it; wait runs the same cleanup a caller's Wait would.
+		stdinW.Close()
+		_ = wait()
+		return runner.ConnectorSandbox{}, runner.ErrKilled
+	default:
+	}
 	return runner.ConnectorSandbox{Stdin: stdinW, Stdout: stdoutR, Wait: wait, Stderr: stderr.String}, nil
 }
 
