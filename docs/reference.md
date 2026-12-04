@@ -11433,8 +11433,56 @@ command, and the bind summary names them:
 
 The value is not a secret: the proxy deletes the client's `Authorization`
 header before every upstream request and supplies the route's credential
-(ADR 0044, ADR 0048). This only lets yarn classic start. It does not route its
-installs through the proxy, since `yarn.lock` records absolute tarball URLs.
+(ADR 0044, ADR 0048). This only lets yarn classic start; the [lockfile
+filter](#registry-lockfile-filter-for-yarn-classic) routes its installs through
+the proxy.
+
+## Registry lockfile filter for yarn classic
+
+yarn v1 fetches the absolute `resolved` URLs in `yarn.lock` verbatim, so the
+proxy's env and `.npmrc` bindings never redirect it. In the bind phase, after
+branch recovery and before prefetch, `box` arms a git clean/smudge filter,
+`spindrift-lockfile`, on every tracked identity lockfile (a `yarn.lock` headed
+`# yarn lockfile v1`, workspace-nested ones included; never berry's), but only
+when the proxy gate is armed. The working tree then names the local Forwarder
+while git records the real upstream URLs, so a commit or PR never carries
+`127.0.0.1` URLs.
+
+The filter lives only in the clone's private git config
+(`filter.spindrift-lockfile.*`, `required = true`) and its
+`.git/info/attributes`, never in tracked files. Both verbs are
+`driver-exec lockfile-filter clean|smudge`, reading
+`<git dir>/spindrift-lockfile-filter.json`, which holds one exact pair per
+route: `<upstream scheme>://<upstream host>/` and
+`http://127.0.0.1:<port>/<prefix>/`. Matching is byte-exact with no case
+folding. A host shared by several routes gets no pair, and an unrouted host is
+left untouched. Arming rewrites each working-tree lockfile in place and
+refreshes the index without a checkout, so `git status` stays clean. The bind
+summary names each lockfile:
+
+```
+==> yarn lockfile yarn.lock armed with the registry proxy lockfile filter — the working tree names the local Forwarder (http://127.0.0.1:<port>/), git records the real upstream URLs
+```
+
+Two cases skip the filter and leave lockfile URLs as committed, each with a
+warning. If `driver-exec` is not on `PATH`, the whole filter is skipped:
+
+```
+==> WARNING: driver-exec not found — the registry proxy lockfile filter is skipped, lockfile URLs stay as committed
+```
+
+A lockfile path that git attributes cannot name safely (whitespace, glob
+metacharacters, quotes, a backslash, or a leading `!` or `#`) is skipped alone.
+
+On every exit path `box` reverts: it cleans each armed lockfile in place,
+removes the attribute lines, the filter config and the map file, and refreshes
+the index. Uncommitted edits survive, with real URLs. The revert runs once
+right before the settle lockfile scan (#3199), which reads each lockfile's
+working tree and its `HEAD` blob, so a committed stale pin still shows after
+the revert. The scan stays the tripwire for anything the filter did not cover.
+
+The `ecosystemtest` corpus replays the filter in its "lockfile filter" stage
+against `lockfile-filter.golden.txt`.
 
 ## Registry response rewrites
 
