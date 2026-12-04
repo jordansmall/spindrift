@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -129,6 +130,9 @@ type restBackend struct {
 	unexpected []string
 	// listStatus, when set, is the status every issues-list read answers with.
 	listStatus int
+	// canned, when set, answers every authorised API request in place of the
+	// scripted handlers, as a tracker answering a rate limit does.
+	canned func(http.ResponseWriter)
 	// host and web are the backend's host and the repository's web URL.
 	host string
 	web  string
@@ -230,6 +234,10 @@ func (b *restBackend) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.auths = append(b.auths, auth)
+	if b.canned != nil {
+		b.canned(w)
+		return
+	}
 	if r.URL.Path == "/installation/repositories" {
 		// Token introspection of an installation token: it may push.
 		writeJSON(w, map[string]any{"repositories": []map[string]any{
@@ -979,6 +987,63 @@ func TestConnector_Contracts(t *testing.T) {
 		cov.record(t, w.h)
 	})
 	cov.assertUsed(t)
+}
+
+// A limit the tracker answers on the wire reaches the caller as a
+// forge.RateLimitError carrying the tracker's reset, whatever class the
+// Connector gave the response: the host reads the response itself. GitHub's
+// primary limit is a 403, which the Connector alone classes as auth.
+func TestConnector_RateLimitedResponseCarriesTheReset(t *testing.T) {
+	epoch := time.Now().Add(600 * time.Second).Unix()
+	cases := []struct {
+		name      string
+		status    int
+		headers   map[string]string
+		wantLimit bool
+		// wantReset is when the limit lifts, within slack of it: Retry-After is
+		// relative to the host's clock, not the test's.
+		wantReset time.Time
+		slack     time.Duration
+	}{
+		{"403 primary limit names an epoch reset", http.StatusForbidden, map[string]string{
+			"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": strconv.FormatInt(epoch, 10),
+		}, true, time.Unix(epoch, 0), 0},
+		{"429 names a Retry-After", http.StatusTooManyRequests, map[string]string{
+			"Retry-After": "120",
+		}, true, time.Now().Add(120 * time.Second), 10 * time.Second},
+		{"plain 403 is not a rate limit", http.StatusForbidden, nil, false, time.Time{}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newComposedHarness(t)
+			h.backend.mu.Lock()
+			h.backend.canned = func(w http.ResponseWriter) {
+				for k, v := range tc.headers {
+					w.Header().Set(k, v)
+				}
+				w.WriteHeader(tc.status)
+			}
+			h.backend.mu.Unlock()
+
+			_, err := h.tr.ListIssues(forge.Dispatchable)
+			if err == nil {
+				t.Fatal("ListIssues succeeded against a refused backend")
+			}
+			if got := errors.Is(err, forge.ErrRateLimit); got != tc.wantLimit {
+				t.Fatalf("errors.Is(err, ErrRateLimit) = %v, want %v: %v", got, tc.wantLimit, err)
+			}
+			if !tc.wantLimit {
+				return
+			}
+			var rl *forge.RateLimitError
+			if !errors.As(err, &rl) {
+				t.Fatalf("err = %v, want a *forge.RateLimitError", err)
+			}
+			if d := rl.Reset.Sub(tc.wantReset); d < -tc.slack || d > tc.slack {
+				t.Errorf("Reset = %v, want %v within %v", rl.Reset, tc.wantReset, tc.slack)
+			}
+		})
+	}
 }
 
 func TestConnector_ListIssuesOmitsPullRequests(t *testing.T) {
