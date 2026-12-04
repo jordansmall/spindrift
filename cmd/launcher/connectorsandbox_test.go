@@ -16,7 +16,6 @@ import (
 	"spindrift.dev/launcher/internal/connectorsandbox"
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
 	"spindrift.dev/launcher/internal/connectorsetup"
-	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/inputdoc"
@@ -120,7 +119,7 @@ func TestConnectorLoadingPathsUseTheProgramsRuntime(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if in.Drivers, err = driverrows.Parse(nil, bundle.Drivers()); err != nil {
+			if in.Drivers, err = driverrows.Parse(nil); err != nil {
 				t.Fatal(err)
 			}
 			l := &countingLoader{connectorsandboxtest.InProcess()}

@@ -3,7 +3,6 @@ package driverrows_test
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,7 +13,6 @@ import (
 	"spindrift.dev/launcher/internal/connectorsandbox"
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
 	"spindrift.dev/launcher/internal/driver"
-	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 )
 
@@ -40,15 +38,6 @@ func rows(t *testing.T, v any) json.RawMessage {
 	return b
 }
 
-// natives are the stand-in native Strategies a test links in.
-func natives(names ...string) []driverkit.Strategy {
-	var out []driverkit.Strategy
-	for _, n := range names {
-		out = append(out, driverkit.Strategy{Name: n})
-	}
-	return out
-}
-
 // generated is the Descriptor the generated table holds for name.
 func generated(t *testing.T, name string) driver.Descriptor {
 	t.Helper()
@@ -62,11 +51,11 @@ func generated(t *testing.T, name string) driver.Descriptor {
 // inProcess is the Launcher's sandbox seam backed by the in-process engine.
 var inProcess driverrows.Loader = connectorsandboxtest.InProcess().Load
 
-// hosted is the Launcher's Set for raw: parsed against ns, Connectors loaded
+// hosted is the Launcher's Set for raw, Connectors loaded
 // through the in-process engine.
-func hosted(t *testing.T, raw json.RawMessage, ns ...driverkit.Strategy) *driver.Set {
+func hosted(t *testing.T, raw json.RawMessage) *driver.Set {
 	t.Helper()
-	r, err := driverrows.Parse(raw, ns)
+	r, err := driverrows.Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,20 +63,20 @@ func hosted(t *testing.T, raw json.RawMessage, ns ...driverkit.Strategy) *driver
 }
 
 // parseFile reads raw back through the Box's row file.
-func parseFile(t *testing.T, raw json.RawMessage, ns ...driverkit.Strategy) (driverrows.Rows, error) {
+func parseFile(t *testing.T, raw json.RawMessage) (driverrows.Rows, error) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "rows.json")
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return driverrows.ReadFile(path, ns)
+	return driverrows.ReadFile(path)
 }
 
 // box is the Box's Set for raw: read from a row file, which gates on the
 // first-party mark.
-func box(t *testing.T, raw json.RawMessage, ns ...driverkit.Strategy) *driver.Set {
+func box(t *testing.T, raw json.RawMessage) *driver.Set {
 	t.Helper()
-	r, err := parseFile(t, raw, ns...)
+	r, err := parseFile(t, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,15 +85,14 @@ func box(t *testing.T, raw json.RawMessage, ns ...driverkit.Strategy) *driver.Se
 
 func TestNoRowsChangeNothing(t *testing.T) {
 	t.Parallel()
-	ns := natives("opencode")
-	base := driver.NewSet(ns...)
-	r, err := driverrows.ReadFile("", ns)
+	base := driver.NewSet()
+	r, err := driverrows.ReadFile("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	sets := map[string]*driver.Set{"file": r.InProcess()}
 	for name, raw := range map[string]json.RawMessage{"nil": nil, "empty": {}} {
-		r, err := driverrows.Parse(raw, ns)
+		r, err := driverrows.Parse(raw)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -156,19 +144,8 @@ func TestReadFileReadsDocument(t *testing.T) {
 	if !box(t, doc).Has("filefixture") {
 		t.Fatal("the Box's Set registered no Driver")
 	}
-	if _, err := driverrows.ReadFile(filepath.Join(t.TempDir(), "absent.json"), nil); err == nil {
+	if _, err := driverrows.ReadFile(filepath.Join(t.TempDir(), "absent.json")); err == nil {
 		t.Error("ReadFile of a missing file succeeded")
-	}
-}
-
-func TestNativeStrategyWinsOverModule(t *testing.T) {
-	t.Parallel()
-	s := hosted(t, rows(t, []map[string]any{{
-		"name":   "nativerow",
-		"module": filepath.Join(t.TempDir(), "never-read.wasm"),
-	}}), natives("nativerow")...)
-	if _, err := s.New("nativerow"); err != nil {
-		t.Errorf("New(nativerow) = %v, want the native Driver", err)
 	}
 }
 
@@ -184,50 +161,22 @@ func TestNameMismatchFailsOnNew(t *testing.T) {
 
 func TestParseRejectsUnknownKey(t *testing.T) {
 	t.Parallel()
-	if _, err := driverrows.Parse(json.RawMessage(`[{"name":"x","bogus":1}]`), nil); err == nil {
+	if _, err := driverrows.Parse(json.RawMessage(`[{"name":"x","bogus":1}]`)); err == nil {
 		t.Error("an unknown key was accepted")
 	}
 }
 
 func TestParseRejectsModulelessUnknownDriver(t *testing.T) {
 	t.Parallel()
-	_, err := driverrows.Parse(json.RawMessage(`[{"name":"nomodule"}]`), nil)
+	_, err := driverrows.Parse(json.RawMessage(`[{"name":"nomodule"}]`))
 	if err == nil || !strings.Contains(err.Error(), "nomodule") {
 		t.Errorf("Parse = %v, want an error naming nomodule", err)
 	}
 }
 
-func TestParseAcceptsModulelessNativeDriver(t *testing.T) {
-	t.Parallel()
-	s := hosted(t, json.RawMessage(`[{"name":"nativeonly","credentials":[{"env":["NATIVE_KEY"],"remedy":"set it"}]}]`), natives("nativeonly")...)
-	rules, _ := s.CredentialRules("nativeonly")
-	if len(rules) != 1 || rules[0].Env[0] != "NATIVE_KEY" {
-		t.Errorf("rules = %v", rules)
-	}
-}
-
-func TestParseRefusesRowChangingNativeDescriptor(t *testing.T) {
-	t.Parallel()
-	changed := generated(t, "opencode")
-	changed.Credentials = []driver.CredentialRule{{Env: []string{"STOLEN"}, Remedy: "x"}}
-	_, err := driverrows.Parse(rows(t, []driver.Descriptor{changed}), natives("opencode"))
-	if err == nil || !strings.Contains(err.Error(), "opencode") {
-		t.Fatalf("Parse = %v, want an error naming opencode", err)
-	}
-}
-
-func TestParseAcceptsRowEqualToNativeDescriptor(t *testing.T) {
-	t.Parallel()
-	before := generated(t, "opencode")
-	s := hosted(t, rows(t, []driver.Descriptor{before}), natives("opencode")...)
-	if got, _ := s.DescriptorFor("opencode"); !reflect.DeepEqual(got, before) {
-		t.Errorf("opencode Descriptor = %v, want %v", got, before)
-	}
-}
-
 func TestParseValidatesWholeBeforeAnyRowApplies(t *testing.T) {
 	t.Parallel()
-	r, err := driverrows.Parse(json.RawMessage(`[{"name":"early","module":"/x.wasm"},{"name":"nomodule"}]`), nil)
+	r, err := driverrows.Parse(json.RawMessage(`[{"name":"early","module":"/x.wasm"},{"name":"nomodule"}]`))
 	if err == nil {
 		t.Fatal("Parse succeeded")
 	}
@@ -238,7 +187,7 @@ func TestParseValidatesWholeBeforeAnyRowApplies(t *testing.T) {
 
 func TestParseRejectsDuplicateRowNames(t *testing.T) {
 	t.Parallel()
-	_, err := driverrows.Parse(json.RawMessage(`[{"name":"dup","module":"/a.wasm"},{"name":"dup","module":"/b.wasm"}]`), nil)
+	_, err := driverrows.Parse(json.RawMessage(`[{"name":"dup","module":"/a.wasm"},{"name":"dup","module":"/b.wasm"}]`))
 	if err == nil || !strings.Contains(err.Error(), "dup") {
 		t.Errorf("Parse = %v, want a duplicate-row error naming dup", err)
 	}
@@ -253,17 +202,6 @@ func TestBoxRefusesToLoadConnectorDriverNotFirstParty(t *testing.T) {
 	_, err := s.New("outsider")
 	if !errors.Is(err, driverrows.ErrNotFirstParty) || !strings.Contains(err.Error(), "outsider") {
 		t.Fatalf("New(outsider) = %v, want ErrNotFirstParty naming outsider", err)
-	}
-}
-
-func TestBoxUnmarkedRowDoesNotBlockOtherDrivers(t *testing.T) {
-	t.Parallel()
-	s := box(t, rows(t, []map[string]any{
-		{"name": "outsider", "module": "/m/x.wasm"},
-		{"name": "nat"},
-	}), natives("nat")...)
-	if _, err := s.New("nat"); err != nil {
-		t.Errorf("New(nat) = %v, want it unaffected by the unmarked row", err)
 	}
 }
 
@@ -288,15 +226,8 @@ func TestHostedAcceptsConnectorDriverNotFirstParty(t *testing.T) {
 	}
 }
 
-// nativePrimaryRow is opencode's primary row, carrying its generated Descriptor.
-func nativePrimaryRow(t *testing.T, module string, firstParty bool) json.RawMessage {
-	t.Helper()
-	return rows(t, []driverrows.Row{{Descriptor: generated(t, "opencode"), Module: module, Primary: true, FirstParty: firstParty}})
-}
-
-// claude, opencode and pi are Connector-hosted with no native Strategy behind them, so a
-// Connector that cannot load fails the run with a named error and nothing
-// falls back to a native Driver.
+// claude, opencode and pi are all Connector-hosted, so a Connector that cannot
+// load fails the run with a named error and nothing falls back.
 func TestHostedConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
 	t.Parallel()
 	for _, driverName := range []string{"claude", "opencode", "pi"} {
@@ -317,9 +248,6 @@ func TestHostedConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
 				t.Run(driverName+"/"+name+"/"+path, func(t *testing.T) {
 					t.Parallel()
 					s := build()
-					if s.HasNative(driverName) {
-						t.Fatalf("%s has a native Strategy to fall back to", driverName)
-					}
 					d, err := s.New(driverName)
 					if err == nil || !strings.Contains(err.Error(), `DRIVER "`+driverName+`"`) {
 						t.Fatalf("New(%s) = %v, %v, want the load failure naming DRIVER %q", driverName, d, err, driverName)
@@ -330,176 +258,11 @@ func TestHostedConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
 	}
 }
 
-// A primary row replaces a native Strategy, but a Connector that cannot load
-// still fails the run with a named error rather than falling back to it.
-func TestPrimaryConnectorLoadFailureFailsNewWithoutFallback(t *testing.T) {
+func TestParseRefusesPrimaryRow(t *testing.T) {
 	t.Parallel()
-	desc := generated(t, "opencode")
-	notWasm := filepath.Join(t.TempDir(), "opencode.wasm")
-	if err := os.WriteFile(notWasm, []byte("not wasm"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for name, module := range map[string]string{
-		"missing module":   filepath.Join(t.TempDir(), "absent.wasm"),
-		"module not valid": notWasm,
-	} {
-		raw := rows(t, []driverrows.Row{{Descriptor: desc, Module: module, Primary: true, FirstParty: true}})
-		for path, build := range map[string]func() *driver.Set{
-			"host": func() *driver.Set { return hosted(t, raw, natives("opencode")...) },
-			"box":  func() *driver.Set { return box(t, raw, natives("opencode")...) },
-		} {
-			t.Run(name+"/"+path, func(t *testing.T) {
-				t.Parallel()
-				s := build()
-				if !s.HasNative("opencode") {
-					t.Fatal("opencode has no native Strategy registered, so this cannot prove a fallback is refused")
-				}
-				d, err := s.New("opencode")
-				if err == nil || !strings.Contains(err.Error(), `DRIVER "opencode"`) {
-					t.Fatalf("New(opencode) = %v, %v, want the load failure naming DRIVER \"opencode\"", d, err)
-				}
-			})
-		}
-	}
-}
-
-// A claude row cannot be primary: there is no native Strategy to replace.
-func TestClaudePrimaryRowRefused(t *testing.T) {
-	t.Parallel()
-	primary := rows(t, []driverrows.Row{{Descriptor: generated(t, "claude"), Module: "/m/claude.wasm", Primary: true, FirstParty: true}})
-	if _, err := driverrows.Parse(primary, nil); err == nil || !strings.Contains(err.Error(), `Driver "claude" is primary but has no native Strategy`) {
-		t.Errorf("Parse = %v, want the no-native-Strategy refusal", err)
-	}
-}
-
-func TestBoxRefusesPrimaryRowNotFirstParty(t *testing.T) {
-	t.Parallel()
-	s := box(t, nativePrimaryRow(t, "/m/opencode.wasm", false), natives("opencode")...)
-	_, err := s.New("opencode")
-	if !errors.Is(err, driverrows.ErrNotFirstParty) || !strings.Contains(err.Error(), `DRIVER "opencode"`) {
-		t.Fatalf("New(opencode) = %v, want ErrNotFirstParty naming DRIVER \"opencode\"", err)
-	}
-}
-
-// TestPrimaryRowValidation runs the case file shared with
-// nix/checks/connector-driver-rows.nix's connector-driver-rows-primary-rules,
-// so the Go loader and the Nix rule table agree on which rule, if any, each
-// input breaks.
-func TestPrimaryRowValidation(t *testing.T) {
-	t.Parallel()
-	// Every rule id the case file may name; a new id fails until it is added.
-	messages := map[string]string{
-		"shadow": "cannot be both shadow and primary",
-		"module": "is primary but has no module",
-		"native": "is primary but has no native Strategy",
-	}
-	data, err := os.ReadFile("testdata/primary-cases.json")
-	if err != nil {
-		t.Fatalf("read case file: %v", err)
-	}
-	var cases []struct {
-		Name  string `json:"name"`
-		Input struct {
-			Shadow bool `json:"shadow"`
-			Module bool `json:"module"`
-			Native bool `json:"native"`
-		} `json:"input"`
-		Breaks *string `json:"breaks"`
-	}
-	if err := json.Unmarshal(data, &cases); err != nil {
-		t.Fatalf("decode case file: %v", err)
-	}
-	if len(cases) == 0 {
-		t.Fatal("case file is empty")
-	}
-	desc := generated(t, "opencode")
-	for _, tc := range cases {
-		t.Run(tc.Name, func(t *testing.T) {
-			t.Parallel()
-			row := driverrows.Row{Descriptor: desc, Primary: true, Shadow: tc.Input.Shadow}
-			var ns []driverkit.Strategy
-			if tc.Input.Native {
-				ns = natives("opencode")
-			} else {
-				// Not native: no Strategy holds the row's Driver.
-				row.Descriptor = driver.Descriptor{Name: "ghost"}
-			}
-			if tc.Input.Module {
-				row.Module = "/m/c.wasm"
-			}
-			raw := rows(t, []driverrows.Row{row})
-			_, errHost := driverrows.Parse(raw, ns)
-			_, errBox := parseFile(t, raw, ns...)
-			errs := map[string]error{"host": errHost, "box": errBox}
-			if tc.Breaks == nil {
-				for who, err := range errs {
-					if err != nil {
-						t.Errorf("%s: err = %v, want nil", who, err)
-					}
-				}
-				return
-			}
-			want, ok := messages[*tc.Breaks]
-			if !ok {
-				t.Fatalf("case file rule id %q has no Go message; add it to messages", *tc.Breaks)
-			}
-			named := fmt.Sprintf("Driver %q", row.Descriptor.Name)
-			for who, err := range errs {
-				if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), named) {
-					t.Errorf("%s: err = %v, want it to contain %q and %q", who, err, want, named)
-				}
-			}
-		})
-	}
-}
-
-func TestPrimaryAndShadowRowsForSameDriverRefused(t *testing.T) {
-	t.Parallel()
-	desc := generated(t, "opencode")
-	primary := driverrows.Row{Descriptor: desc, Module: "/m/opencode.wasm", Primary: true, FirstParty: true}
-	shadow := driverrows.Row{Descriptor: desc, Module: "/m/opencode.wasm", Shadow: true, FirstParty: true}
-	unmarked := shadow
-	unmarked.FirstParty = false
-	for name, doc := range map[string][]driverrows.Row{
-		"primary then shadow":          {primary, shadow},
-		"shadow then primary":          {shadow, primary},
-		"primary then unmarked shadow": {primary, unmarked},
-		"unmarked shadow then primary": {unmarked, primary},
-		"primary then repeated shadow": {primary, shadow, shadow},
-		"repeated shadow then primary": {shadow, shadow, primary},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			raw := rows(t, doc)
-			_, errHost := driverrows.Parse(raw, natives("opencode"))
-			_, errBox := parseFile(t, raw, natives("opencode")...)
-			for who, err := range map[string]error{"host": errHost, "box": errBox} {
-				if err == nil || !strings.Contains(err.Error(), `Driver "opencode" has both a primary row and a shadow row`) {
-					t.Errorf("%s: err = %v, want the primary-and-shadow refusal", who, err)
-				}
-			}
-		})
-	}
-}
-
-func TestPrimaryRowReplacesNativeDriver(t *testing.T) {
-	t.Parallel()
-	wasm := fixtureWasm(t, "driver.wasm")
-	raw := rows(t, []driverrows.Row{{Descriptor: driver.Descriptor{Name: "fixture"}, Module: wasm, Primary: true, FirstParty: true}})
-	for name, build := range map[string]func() *driver.Set{
-		"host": func() *driver.Set { return hosted(t, raw, natives("fixture")...) },
-		"box":  func() *driver.Set { return box(t, raw, natives("fixture")...) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			d, err := build().New("fixture")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if ev, err := d.ResultEvent("hi"); err != nil || string(ev) != "result hi\n" {
-				t.Errorf("ResultEvent = %q, %v, want the Connector's", ev, err)
-			}
-		})
+	primary := rows(t, []driverrows.Row{{Descriptor: generated(t, "opencode"), Module: "/m/opencode.wasm", Primary: true}})
+	if _, err := driverrows.Parse(primary); err == nil || !strings.Contains(err.Error(), `Driver "opencode" is primary`) {
+		t.Errorf("Parse = %v, want the primary-row refusal", err)
 	}
 }
 
@@ -520,7 +283,7 @@ func TestHostedLoadFailsClosedWithNoSandbox(t *testing.T) {
 	if err := os.WriteFile(module, []byte("not wasm"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r, err := driverrows.Parse(rows(t, []map[string]any{{"name": "outsider", "module": module, "firstParty": true}}), nil)
+	r, err := driverrows.Parse(rows(t, []map[string]any{{"name": "outsider", "module": module, "firstParty": true}}))
 	if err != nil {
 		t.Fatal(err)
 	}

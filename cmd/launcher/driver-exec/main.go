@@ -10,7 +10,7 @@ import (
 	"os"
 
 	"spindrift.dev/launcher/internal/driver"
-	"spindrift.dev/launcher/internal/driver/bundle" // also registers the bundled backends
+	_ "spindrift.dev/launcher/internal/driver/bundle" // registers the bundled ecosystems
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/gomaxprocs"
@@ -69,7 +69,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "driver-exec:", err)
 		return 1
 	}
-	rows, err := driverrows.ReadFile(handoff.DriverRowsFile, nativeDrivers())
+	rows, err := driverrows.ReadFile(handoff.DriverRowsFile)
 	if err != nil {
 		fmt.Fprintln(stderr, "driver-exec:", err)
 		return 1
@@ -162,10 +162,6 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	exit := resolveExit(d, rc, *logPath)
 	return exit
 }
-
-// nativeDrivers is a seam for tests that need a native Driver the bundle does
-// not ship, such as one carrying a stream filter.
-var nativeDrivers = bundle.Drivers
 
 func main() {
 	gomaxprocs.Bound()

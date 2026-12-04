@@ -15,6 +15,7 @@ import (
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/seamtest"
 	"spindrift.dev/launcher/internal/testutil"
 )
 
@@ -28,7 +29,7 @@ const stampDriverName = "stamp-fake"
 var stampDrivers = sync.OnceValue(func() *driver.Set {
 	s := testStrategy
 	s.Name = stampDriverName
-	return driver.NewSet(s)
+	return seamtest.Drivers(s)
 })
 
 // stampBoxOutput is what each fake Box writes: one pass with a turn and a

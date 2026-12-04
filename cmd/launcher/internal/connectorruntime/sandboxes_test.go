@@ -276,7 +276,7 @@ func hostedDriverRows(t *testing.T) driverrows.Rows {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := driverrows.Parse(raw, nil)
+	rows, err := driverrows.Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}

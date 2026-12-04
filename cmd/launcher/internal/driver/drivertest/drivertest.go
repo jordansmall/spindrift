@@ -14,14 +14,13 @@ import (
 
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
 	"spindrift.dev/launcher/internal/driver"
-	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/fixturebuild"
 )
 
 // RequireBundled fails t unless drivers, the Set a binary's runtime offers, holds
 // exactly the Drivers the Nix registry declares and refuses any other name: the
-// bundle's native Drivers plus the Connector-hosted ones, from their rows.
+// Connector-hosted ones, from their rows.
 func RequireBundled(t testing.TB, drivers *driver.Set) {
 	t.Helper()
 	if got, want := drivers.Names(), driver.DescriptorNames(); !slices.Equal(got, want) {
@@ -32,16 +31,12 @@ func RequireBundled(t testing.TB, drivers *driver.Set) {
 	}
 }
 
-// hostedRows is a Driver row for each Descriptor that natives, the Strategies
-// the binary links, has no Strategy for: the Connector-hosted Drivers.
+// hostedRows is a Driver row for each Descriptor: every Driver is Connector-hosted.
 // firstParty marks them as Nix renders them into the Box's rows file.
-func hostedRows(natives []driverkit.Strategy, firstParty bool) ([]driverrows.Row, error) {
-	set := driver.NewSet(natives...)
+func hostedRows(firstParty bool) ([]driverrows.Row, error) {
+	set := driver.NewSet()
 	var rows []driverrows.Row
 	for _, name := range driver.DescriptorNames() {
-		if set.HasNative(name) {
-			continue
-		}
 		wasm, err := fixturebuild.HostedConnectorWasm(name)
 		if err != nil {
 			return nil, fmt.Errorf("%s Connector: %w", name, err)
@@ -56,18 +51,17 @@ func hostedRows(natives []driverkit.Strategy, firstParty bool) ([]driverrows.Row
 }
 
 // WithHostedRows is raw, a Driver rows document, with a row added for each
-// Connector-hosted Driver (one natives has no Strategy for) that raw has none
-// for: the rows Nix renders into the document of any real Launcher, which a
+// Connector-hosted Driver that raw has none
 // test document leaves out. Parse the result for the runtime under test
 // (connectorsetup.Input.Drivers).
-func WithHostedRows(raw json.RawMessage, natives []driverkit.Strategy) (json.RawMessage, error) {
+func WithHostedRows(raw json.RawMessage) (json.RawMessage, error) {
 	var rows []driverrows.Row
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &rows); err != nil {
 			return nil, fmt.Errorf("driver rows: %w", err)
 		}
 	}
-	hosted, err := hostedRows(natives, false)
+	hosted, err := hostedRows(false)
 	if err != nil {
 		return nil, err
 	}
@@ -87,9 +81,9 @@ func WithHostedRows(raw json.RawMessage, natives []driverkit.Strategy) (json.Raw
 // HostedRowsFile writes the first-party rows the Nix renders into the Box's
 // rows file, one per Connector-hosted Driver, and returns its path, for a test
 // that runs a built binary, which builds its Drivers from this file.
-func HostedRowsFile(t testing.TB, natives []driverkit.Strategy) string {
+func HostedRowsFile(t testing.TB) string {
 	t.Helper()
-	rows, err := hostedRows(natives, true)
+	rows, err := hostedRows(true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,11 +99,11 @@ func HostedRowsFile(t testing.TB, natives []driverkit.Strategy) string {
 }
 
 // Drivers is the Driver set a Launcher built from the Connector-hosted rows
-// plus natives offers, with Connectors loaded in-process: for a test that reads
+// offers, with Connectors loaded in-process: for a test that reads
 // a log stamped with a real Driver and has no runtime of its own.
-func Drivers(t testing.TB, natives []driverkit.Strategy) *driver.Set {
+func Drivers(t testing.TB) *driver.Set {
 	t.Helper()
-	s, err := NewDrivers(natives)
+	s, err := NewDrivers()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,12 +112,12 @@ func Drivers(t testing.TB, natives []driverkit.Strategy) *driver.Set {
 
 // NewDrivers is Drivers for a TestMain, which has no testing.TB: the error is
 // the caller's to report.
-func NewDrivers(natives []driverkit.Strategy) (*driver.Set, error) {
-	raw, err := WithHostedRows(nil, natives)
+func NewDrivers() (*driver.Set, error) {
+	raw, err := WithHostedRows(nil)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := driverrows.Parse(raw, natives)
+	rows, err := driverrows.Parse(raw)
 	if err != nil {
 		return nil, err
 	}

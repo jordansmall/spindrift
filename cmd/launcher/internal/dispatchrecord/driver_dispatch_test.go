@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/seamtest"
@@ -163,7 +162,7 @@ func TestParseLogResolvesTheStampedDriverFromTheSetItIsGiven(t *testing.T) {
 	}
 	alt := seamtest.Strategy()
 	alt.Name = altDriver
-	withoutClaude := driver.NewSet(alt)
+	withoutClaude := seamtest.Drivers(alt)
 	_, _, err := ParseLog(p, withoutClaude)
 	if err == nil || !strings.Contains(err.Error(), "no Driver row supplies its Connector module") {
 		t.Fatalf("ParseLog with no claude in the set: err = %v, want the no-Driver-row error", err)

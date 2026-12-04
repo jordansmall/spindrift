@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/drivertest"
 	"spindrift.dev/launcher/internal/passmachine"
@@ -33,7 +32,7 @@ func TestPiReviewerVerdict(t *testing.T) {
 	if err := os.WriteFile(log, []byte(r.stdout), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	pi, err := drivertest.Drivers(t, bundle.Drivers()).New("pi")
+	pi, err := drivertest.Drivers(t).New("pi")
 	if err != nil {
 		t.Fatal(err)
 	}

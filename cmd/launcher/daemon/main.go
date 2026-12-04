@@ -32,7 +32,7 @@ import (
 	"spindrift.dev/launcher/internal/connectorsetup"
 	"spindrift.dev/launcher/internal/daemon"
 	"spindrift.dev/launcher/internal/dispatchkind"
-	"spindrift.dev/launcher/internal/driver/bundle" // the bundled Drivers; its init registers the rest
+	_ "spindrift.dev/launcher/internal/driver/bundle" // its init registers the bundled backends and runner families
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/inputdoc"
@@ -712,7 +712,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return refuse(err)
 	}
-	driverRows, err := driverrows.Parse(doc.Drivers, bundle.Drivers())
+	driverRows, err := driverrows.Parse(doc.Drivers)
 	if err != nil {
 		return refuse(err)
 	}

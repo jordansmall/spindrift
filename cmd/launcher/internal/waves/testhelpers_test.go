@@ -7,7 +7,6 @@ import (
 
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/dispatch"
-	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/retry"
 	"spindrift.dev/launcher/internal/runner"
@@ -112,7 +111,7 @@ func fakePending(fc *forge.Fake, c Config, edges map[string][]string, failed map
 // tests where nothing dispatches pass nil for f and s (issue #2940).
 func testFactory(t *testing.T, dir string, r runner.Runner) *dispatch.Factory {
 	t.Helper()
-	drivers := driver.NewSet(seamtest.Strategy())
+	drivers := seamtest.Drivers(seamtest.Strategy())
 	drv, err := drivers.New("")
 	if err != nil {
 		t.Fatalf("drivers.New: %v", err)

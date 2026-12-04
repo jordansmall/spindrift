@@ -99,54 +99,30 @@ type Driver interface {
 	SessionFlags(mode, repoSlug, issue, home string) (driverkit.SessionFlag, error)
 }
 
-// Set is the Drivers one runtime offers: the native Strategies linked into the
-// binary, the Connector Drivers its rows load (lazily, once), the Descriptors
-// in force (the generated ones overlaid by rows). The zero value is not usable;
-// build one with NewSet. A Set is
-// built by one goroutine, then read concurrently.
+// Set is the Drivers one runtime offers: the Connector Drivers its rows load
+// (lazily, once) and the Descriptors in force (the generated ones overlaid by
+// rows). The zero value is not usable; build one with NewSet. A Set is built by
+// one goroutine, then read concurrently.
 type Set struct {
-	natives     map[string]Driver
 	lazy        map[string]func() (Driver, error)
 	descriptors []Descriptor
 }
 
-// NewSet returns a Set holding natives, keyed on each Strategy's Name, over the
-// generated Descriptors. This package imports no Driver, so the binary supplies
-// the natives (ADR 0066 decision 8). It panics on a duplicate name, which is a
-// programming error rather than a runtime condition.
-func NewSet(natives ...driverkit.Strategy) *Set {
-	s := &Set{
-		natives:     map[string]Driver{},
+// NewSet returns an empty Set over the generated Descriptors.
+func NewSet() *Set {
+	return &Set{
 		lazy:        map[string]func() (Driver, error){},
 		descriptors: slices.Clone(descriptors),
 	}
-	for _, n := range natives {
-		if s.Has(n.Name) {
-			panic("driver: duplicate registration for " + n.Name)
-		}
-		s.natives[n.Name] = driverkit.New(n)
-	}
-	return s
 }
 
 // AddConnector adds a Driver that load builds on first use, keyed on name.
 // load runs at most once, so a Connector is compiled only when a run selects
-// it. It panics on a duplicate name, as NewSet does.
+// it. It panics on a duplicate name, which is a programming error rather than
+// a runtime condition.
 func (s *Set) AddConnector(name string, load func() (driverkit.Strategy, error)) {
 	if s.Has(name) {
 		panic("driver: duplicate registration for " + name)
-	}
-	s.lazy[name] = lazyDriver(name, load)
-}
-
-// UsePrimary makes the Connector load builds the Driver name, in place of the
-// native Strategy linked in under it. The native Strategy stays in the Set, for
-// NativeStrategy, but New never falls back to it: a load failure
-// is the Driver's error. It panics unless a native Strategy holds name and no
-// Connector does yet.
-func (s *Set) UsePrimary(name string, load func() (driverkit.Strategy, error)) {
-	if _, lazy := s.lazy[name]; lazy || !s.HasNative(name) {
-		panic("driver: primary Connector needs a native Strategy and no other Connector for " + name)
 	}
 	s.lazy[name] = lazyDriver(name, load)
 }
@@ -162,25 +138,10 @@ func lazyDriver(name string, load func() (driverkit.Strategy, error)) func() (Dr
 	})
 }
 
-// HasNative reports whether a Strategy linked into the binary holds name.
-func (s *Set) HasNative(name string) bool {
-	_, native := s.natives[name]
-	return native
-}
-
-// Has reports whether a Driver is in the Set under name, linked in or lazily
-// loaded, without loading it.
+// Has reports whether a Driver is in the Set under name, without loading it.
 func (s *Set) Has(name string) bool {
-	_, native := s.natives[name]
 	_, lazy := s.lazy[name]
-	return native || lazy
-}
-
-// NativeStrategy returns the Strategy linked in under name, which an empty name
-// defaults to "claude" for; ok is false for a lazily loaded or unknown Driver.
-func (s *Set) NativeStrategy(name string) (driverkit.Strategy, bool) {
-	d, ok := s.natives[orDefault(name)].(driverkit.Driver)
-	return d.Strategy(), ok
+	return lazy
 }
 
 var _ Driver = driverkit.Driver{}
@@ -201,16 +162,12 @@ func orDefault(name string) string {
 func ResolveName(name string) string { return orDefault(name) }
 
 // New returns the Driver strategy for name. An empty name defaults to
-// "claude". A name with a Descriptor but no Driver is a Connector-only Driver
-// (claude) that no Driver row supplied a module for; that is an error, never a
-// fallback.
+// "claude". A name with a Descriptor but no Driver is one that no Driver row
+// supplied a module for; that is an error, never a fallback.
 func (s *Set) New(name string) (Driver, error) {
 	name = orDefault(name)
 	if load, ok := s.lazy[name]; ok {
 		return load()
-	}
-	if d, ok := s.natives[name]; ok {
-		return d, nil
 	}
 	if _, ok := s.DescriptorFor(name); ok {
 		return nil, fmt.Errorf("DRIVER %q: no Driver row supplies its Connector module", name)
@@ -276,14 +233,9 @@ func (s *Set) CredentialRules(name string) (rules []CredentialRule, ok bool) {
 // Names returns the sorted Driver names in the Set. The nix/Go parity test
 // compares them against the nix registry to catch drift.
 func (s *Set) Names() []string {
-	names := make([]string, 0, len(s.natives))
-	for name := range s.natives {
-		names = append(names, name)
-	}
+	names := make([]string, 0, len(s.lazy))
 	for name := range s.lazy {
-		if !s.HasNative(name) { // a primary Connector shares its native Driver's name
-			names = append(names, name)
-		}
+		names = append(names, name)
 	}
 	sort.Strings(names)
 	return names

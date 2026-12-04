@@ -18,6 +18,6 @@ func TestMain(m *testing.M) {
 	// off result lines still count.
 	claude := seamtest.Strategy()
 	claude.Totals = driverkit.SessionTotals
-	testDrivers = driver.NewSet(claude)
+	testDrivers = seamtest.Drivers(claude)
 	os.Exit(m.Run())
 }

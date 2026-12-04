@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/driver"
-	"spindrift.dev/launcher/internal/driver/bundle"
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/driver/drivertest"
@@ -38,7 +37,7 @@ func TestMain(m *testing.M) {
 func writeHandoffFile(t *testing.T, h promptassembly.Handoff) string {
 	t.Helper()
 	if h.DriverRowsFile == "" {
-		h.DriverRowsFile = drivertest.HostedRowsFile(t, bundle.Drivers()) // the Box always hands driver-exec its rows file
+		h.DriverRowsFile = drivertest.HostedRowsFile(t) // the Box always hands driver-exec its rows file
 	}
 	data, err := json.Marshal(h)
 	if err != nil {
@@ -597,18 +596,8 @@ func TestMainRunLoadsFirstPartyMarkedDriverRow(t *testing.T) {
 	}
 }
 
-// TestMainRunUnmarkedRowDoesNotBlockOtherDriver pins that an unmarked third-party
-// row only refuses its own Driver: the run selecting native opencode still runs.
-func TestMainRunUnmarkedRowDoesNotBlockOtherDriver(t *testing.T) {
-	rc, _ := runOpencode(t, `[{"name":"outsider","module":"/m/outsider.wasm"}]`, 3)
-	if rc != 3 {
-		t.Errorf("exit code = %d, want the native opencode's 3", rc)
-	}
-}
-
 // TestMainRunAppliesFirstPartyClaudeRowFromNix pins that the claude row the
-// Nix renders for the batteries claude Connector carries the first-party mark,
-// so driver-exec applies it (claude has no native Strategy) rather than
+// so driver-exec applies it rather than refusing it.
 // refusing it.
 func TestMainRunAppliesFirstPartyClaudeRowFromNix(t *testing.T) {
 	rows := os.Getenv("SPINDRIFT_FIXTURE_CLAUDE_ROWS_FILE")
@@ -625,15 +614,7 @@ func TestMainRunAppliesFirstPartyClaudeRowFromNix(t *testing.T) {
 	}
 }
 
-// runOpencode drives mainRun for the opencode Driver over a fake CLI exiting rc,
-// with rows (empty for none) as the handoff's Driver rows file, and returns the
-// exit code and stdout.
-func runOpencode(t *testing.T, rows string, rc int) (int, string) {
-	t.Helper()
-	return runDriver(t, "opencode", rows, `{"type":"system","subtype":"init"}`, rc)
-}
-
-// runDriver is runOpencode for the named Driver, whose fake CLI writes
+// runDriver drives mainRun for the named Driver, whose fake CLI writes
 // logLine and exits rc.
 func runDriver(t *testing.T, name, rows, logLine string, rc int) (int, string) {
 	t.Helper()
@@ -649,13 +630,9 @@ func runDriverTo(t *testing.T, name, rows, logLine string, rc int, stdout io.Wri
 }
 
 // runDriverLog is runDriverTo with the stderr writer given and the
-// Pass log path returned. An opencode run gets the fake native opencode unless
-// the test already installed its own.
+// Pass log path returned.
 func runDriverLog(t *testing.T, name, rows, logLine string, rc int, stdout, stderr io.Writer) (int, string) {
 	t.Helper()
-	if name == "opencode" && len(nativeDrivers()) == 0 {
-		useNativeDrivers(t, fakeOpencode())
-	}
 	dir := t.TempDir()
 	promptFile := filepath.Join(dir, "prompt.txt")
 	writeTestFile(t, promptFile, "run the task")

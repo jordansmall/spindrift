@@ -1,3 +1,8 @@
+// Package bundle registers the bundled backends (backends.go, ADR 0068
+// decision 1), ecosystems (ecosystems.go) and runner families (runners.go) a
+// binary links. Only binaries import it (ADR 0066 decision 8); the registries
+// and their readers import no concrete adapter. Each file says which in-box
+// binaries carry it.
 package bundle
 
 import (

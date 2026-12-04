@@ -323,7 +323,7 @@ func TestDriverConnectorLoadsIntoTheRuntimesSandbox(t *testing.T) {
 	if err := os.WriteFile(module, []byte("wasm-bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	driverRows, err := driverrows.Parse([]byte(`[{"name":"setupdrv","module":`+strconv.Quote(module)+`}]`), nil)
+	driverRows, err := driverrows.Parse([]byte(`[{"name":"setupdrv","module":` + strconv.Quote(module) + `}]`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,8 +350,8 @@ func TestRuntimeWithoutDriverRowsOffersNoDrivers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Close()
-	if rt.Drivers().HasNative("claude") {
-		t.Error("a runtime given no rows offers a native Driver")
+	if rt.Drivers().Has("claude") {
+		t.Error("a runtime given no rows offers a Driver")
 	}
 }
 

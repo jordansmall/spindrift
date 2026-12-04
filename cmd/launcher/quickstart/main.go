@@ -12,7 +12,7 @@ import (
 	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/credsource"
-	"spindrift.dev/launcher/internal/driver/bundle" // the bundled Drivers; its init registers the backends and runner families
+	_ "spindrift.dev/launcher/internal/driver/bundle" // its init registers the backends and runner families
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/runner"
 )
@@ -128,7 +128,7 @@ func main() {
 	connectors := connectorruntime.New(baked, hostExportedCredentials(baked), nil)
 	// Quickstart reads no input document, so it offers the bundled Drivers and
 	// their generated Descriptors alone.
-	rows, err := driverrows.Parse(nil, bundle.Drivers())
+	rows, err := driverrows.Parse(nil)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "quickstart: %s\n", err)
 		os.Exit(1)

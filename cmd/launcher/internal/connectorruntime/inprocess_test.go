@@ -19,7 +19,7 @@ func boxRuntime(t *testing.T, rows []map[string]any) *connectorruntime.Runtime {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := driverrows.Parse(raw, nil)
+	parsed, err := driverrows.Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}

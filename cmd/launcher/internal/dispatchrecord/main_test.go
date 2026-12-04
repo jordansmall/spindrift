@@ -19,6 +19,6 @@ func TestMain(m *testing.M) {
 	claude.Totals = driverkit.SessionTotals
 	alt := seamtest.Strategy()
 	alt.Name = altDriver
-	testDrivers = driver.NewSet(claude, alt)
+	testDrivers = seamtest.Drivers(claude, alt)
 	os.Exit(m.Run())
 }

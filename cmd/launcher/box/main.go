@@ -31,7 +31,7 @@ import (
 	"spindrift.dev/launcher/internal/branchrecovery"
 	"spindrift.dev/launcher/internal/bundleout"
 	"spindrift.dev/launcher/internal/connectorruntime"
-	"spindrift.dev/launcher/internal/driver/bundle" // also registers the bundled backends
+	_ "spindrift.dev/launcher/internal/driver/bundle" // registers the bundled backends
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/gomaxprocs"
@@ -102,7 +102,7 @@ func mainRun(args []string, env promptassembly.Env, d deps) int {
 		}
 		return 2
 	}
-	rows, err := driverrows.ReadFile(in.Assembly.Passthrough.DriverRowsFile, bundle.Drivers())
+	rows, err := driverrows.ReadFile(in.Assembly.Passthrough.DriverRowsFile)
 	if err != nil {
 		fmt.Fprintln(d.Stderr, "box:", err)
 		return 1
