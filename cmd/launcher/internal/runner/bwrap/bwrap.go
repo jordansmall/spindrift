@@ -1045,7 +1045,12 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 			}
 		}()
 	}
-	waitErr := cmd.Wait()
+	var waitErr error
+	if a.network.Pasta {
+		waitErr = waitPasta(cmd, box.Name)
+	} else {
+		waitErr = cmd.Wait()
+	}
 	select {
 	case <-provisioningCancelled:
 		return runner.ErrKilled
