@@ -189,7 +189,8 @@ func (f *Fake) AsFullyPaginated() IssueTracker {
 var _ FullyPaginated = fullyPaginatedIssueTracker{}
 
 // pushOnlyForge hides a Fake's PRForge methods so a type assertion against
-// PRForge reports absence, giving tests the git adapter's push-only shape.
+// PRForge reports absence. It is the bare push-only shape; AsGit adds the
+// BundleRelay the real git adapter implements.
 type pushOnlyForge struct{ f *Fake }
 
 // AsPushOnly returns f wrapped so it satisfies CodeForge but not PRForge.
@@ -201,6 +202,18 @@ func (p pushOnlyForge) Probe() (string, error)                   { return p.f.Pr
 func (p pushOnlyForge) BranchExists(branch string) (bool, error) { return p.f.BranchExists(branch) }
 
 var _ CodeForge = pushOnlyForge{}
+
+// gitForge adds BundleRelay (but not LandingRef) to the push-only shape,
+// matching the git adapter.
+type gitForge struct{ pushOnlyForge }
+
+// AsGit returns f in the git adapter's shape: CodeForge and BundleRelay, but
+// not PRForge or LandingRef.
+func (f *Fake) AsGit() CodeForge { return gitForge{pushOnlyForge{f}} }
+
+func (g gitForge) RelayBundle(outboxDir, ref string) error { return g.f.relayBundle(outboxDir, ref) }
+
+var _ BundleRelay = gitForge{}
 
 // localForge adds the BundleRelay and LandingRef methods CODE_FORGE=local's
 // adapter implements (ADR 0033) to the push-only shape.

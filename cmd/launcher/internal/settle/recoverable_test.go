@@ -4,8 +4,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
+	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/outcome"
@@ -45,7 +48,7 @@ func TestSettle_LocalPushOnly_NoOutcomeBundlePresentMarksRecoverable(t *testing.
 
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
-	s := newTestSettle(c, fc, fc.AsLocal())
+	s := newLocalTrackerSettle(c, fc.AsLocalShaped(), fc.AsLocal(), backend.Local)
 	s.Settle(d, issNum, 0, result)
 
 	found := false
@@ -95,7 +98,7 @@ func TestSettle_LocalPushOnly_SyntheticBlockedBundlePresentMarksRecoverable(t *t
 
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
-	s := newTestSettle(c, fc, fc.AsLocal())
+	s := newLocalTrackerSettle(c, fc.AsLocalShaped(), fc.AsLocal(), backend.Local)
 	s.Settle(d, issNum, 0, result)
 
 	found := false
@@ -253,7 +256,7 @@ func TestSettle_LocalPushOnly_KilledBySignalBundlePresentMarksRecoverable(t *tes
 
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
-	s := newTestSettle(c, fc, fc.AsLocal())
+	s := newLocalTrackerSettle(c, fc.AsLocalShaped(), fc.AsLocal(), backend.Local)
 	s.Settle(d, issNum, 0, result)
 
 	found := false
@@ -339,10 +342,10 @@ func TestSettle_LocalPushOnly_CleanFailureBundlePresentFallsBackToFailed(t *test
 	}
 }
 
-// A plain git push-only forge (not a forge.BundleRelay) has no landing arm of
+// A push-only forge without a forge.BundleRelay has no landing arm of
 // its own, so Recover relays nothing for it rather than routing it into the
 // local-shaped landing.
-func TestRecover_GitPushOnlyRelaysNothing(t *testing.T) {
+func TestRecover_PushOnlyWithoutBundleRelayRelaysNothing(t *testing.T) {
 	const issNum = "1"
 
 	fc := forge.NewFake(testDispatchLabels)
@@ -357,10 +360,102 @@ func TestRecover_GitPushOnlyRelaysNothing(t *testing.T) {
 		Begin: func() (dispatch.Dispatcher, error) { return dispatch.NewFake(), nil },
 	})
 	if !errors.Is(err, ErrNothingToRecover) {
-		t.Fatalf("Recover err = %v, want ErrNothingToRecover for a git-shaped push-only forge", err)
+		t.Fatalf("Recover err = %v, want ErrNothingToRecover for a push-only forge without a BundleRelay", err)
 	}
 	if fc.Merged != "" {
 		t.Errorf("expected no merge to have run; fc.Merged=%q", fc.Merged)
+	}
+}
+
+// recoverableLabels adds the Recoverable label production wires, so a stray
+// write of it is observable.
+func recoverableLabels() forge.DispatchLabels {
+	l := testDispatchLabels
+	l.Recoverable = "agent-recoverable"
+	return l
+}
+
+// Recoverable is a real tracker state only on local; a bundle relay on a
+// GitHub/Jira tracker must not promote a read-only run to a label nothing
+// strips (issue #8010). It parks Failed and names `spindrift recover` instead,
+// except an unreviewed run, which fails with its own comment.
+func TestSettle_PushOnly_NonLocalTrackerParksFailedNotRecoverable(t *testing.T) {
+	const issNum = "1"
+	ready := selfReportReady()
+	killed := dispatch.Result{KilledBySignal: true, Resolved: ready.Resolved}
+	unreviewed := selfReportReady()
+	unreviewed.Passes = implementReadyPasses()
+	cases := []struct {
+		name        string
+		cf          func(*forge.Fake) forge.CodeForge
+		result      dispatch.Result
+		wantComment string
+		wantStatus  Status
+	}{
+		{"git forge, self-report", (*forge.Fake).AsGit, ready, "spindrift recover 1", StatusRelayFailed},
+		{"git forge, killed by signal", (*forge.Fake).AsGit, killed, "spindrift recover 1", StatusRelayFailed},
+		{"git forge, unreviewed", (*forge.Fake).AsGit, unreviewed, "stopped before its land pass finished", StatusFailed},
+		{"local forge, self-report", (*forge.Fake).AsLocal, ready, "spindrift recover 1", StatusRelayFailed},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			outbox := t.TempDir()
+			writeBundle(t, outbox)
+
+			fc := forge.NewFake(recoverableLabels())
+			fc.SetIssue(forge.Issue{Number: issNum, Labels: []string{"agent-in-progress"}})
+
+			rec := &ProgressRecorder{}
+			c := baseConfig()
+			c.Progress = rec
+			c.OutboxDir = func(string) string { return outbox }
+			s := newTestSettle(c, fc, tc.cf(fc))
+			s.Settle(dispatch.NewFake(), issNum, 0, tc.result)
+
+			for _, call := range fc.TransitionStateCalls {
+				if call.To == forge.Recoverable {
+					t.Errorf("must not transition to Recoverable on a non-local tracker; calls=%+v", fc.TransitionStateCalls)
+				}
+			}
+			if n := len(fc.TransitionStateCalls); n == 0 || fc.TransitionStateCalls[n-1].To != forge.Failed {
+				t.Errorf("want a final transition to Failed; calls=%+v", fc.TransitionStateCalls)
+			}
+			if iss, _ := fc.Issue(issNum); slices.Contains(iss.Labels, "agent-recoverable") {
+				t.Errorf("labels = %v, want no agent-recoverable", iss.Labels)
+			}
+			bodies := fc.CommentBodies(issNum)
+			if len(bodies) == 0 || !strings.Contains(bodies[0], tc.wantComment) {
+				t.Errorf("comments = %q, want first containing %q", bodies, tc.wantComment)
+			}
+			var statuses []Status
+			for _, st := range rec.Steps() {
+				statuses = append(statuses, st.Status)
+			}
+			if !slices.Contains(statuses, tc.wantStatus) {
+				t.Errorf("statuses = %v, want %q", statuses, tc.wantStatus)
+			}
+		})
+	}
+}
+
+// The same bundle on a local tracker, which holds Recoverable as a state,
+// still reaches it.
+func TestSettle_GitPushOnly_LocalTrackerMarksRecoverable(t *testing.T) {
+	const issNum = "1"
+	outbox := t.TempDir()
+	writeBundle(t, outbox)
+
+	fc := forge.NewFake(recoverableLabels())
+	fc.SetIssue(forge.Issue{Number: issNum, Labels: []string{"agent-in-progress"}})
+
+	c := baseConfig()
+	c.OutboxDir = func(string) string { return outbox }
+	it, cf := fc.AsLocalShaped(), fc.AsGit()
+	s := newLocalTrackerSettle(c, it, cf, backend.Git)
+	s.Settle(dispatch.NewFake(), issNum, 0, selfReportReady())
+
+	if n := len(fc.TransitionStateCalls); n == 0 || fc.TransitionStateCalls[n-1].To != forge.Recoverable {
+		t.Errorf("want a final transition to Recoverable; calls=%+v", fc.TransitionStateCalls)
 	}
 }
 

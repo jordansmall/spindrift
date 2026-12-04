@@ -158,12 +158,14 @@ func (s pushOnlyLander) landRelayedBranch(d dispatch.Dispatcher, num string, gen
 	s.gateAdopted(d, num, gen, s.agentBranch(num), note, passes)
 }
 
-// salvage promotes a local push-only issue to Recoverable (ADR 0039) when a
-// genuine success self-report or a signal kill (#2378) coincides with an
-// outbox bundle, leaving the land to `spindrift recover`, so nothing
-// fast-forwards on unauthenticated evidence alone. An unreviewed run fails
-// instead, since recover would decline its bundle (issues #5973, #5984). True
-// means the issue is settled.
+// salvage settles a push-only issue when a genuine success self-report or a
+// signal kill (#2378) coincides with an outbox bundle, leaving the land to
+// `spindrift recover`, so nothing fast-forwards on unauthenticated evidence
+// alone. It promotes to Recoverable (ADR 0039) only where the tracker holds
+// that as a state; elsewhere it parks Failed with a recover comment, since a
+// Recoverable label there is never stripped (issue #8010). An unreviewed run
+// fails instead, since recover would decline its bundle (issues #5973,
+// #5984). True means the issue is settled.
 func (s pushOnlyLander) salvage(d dispatch.Dispatcher, num string, _ uint64, result dispatch.Result) bool {
 	cf := s.cfForNum(num)
 	selfReportOK := result.Resolved.SelfReportFound && isSuccessSelfReport(result.Resolved.SelfReport.Status)
@@ -179,6 +181,13 @@ func (s pushOnlyLander) salvage(d dispatch.Dispatcher, num string, _ uint64, res
 	reason := "genuine success self-report"
 	if !selfReportOK {
 		reason = "killed by signal"
+	}
+	if !s.cfg.Capabilities.TrackerDescriptor.RecoverableState {
+		note := "bundle preserved in outbox; recover to land it (" + reason + ")"
+		s.cfg.Progress.Step(Step{Key: num, Status: StatusRelayFailed, Detail: "!! " + note})
+		s.it.Comment(num, fmt.Sprintf("the run's work is preserved as a bundle in the outbox (%s). Run `spindrift recover %s` to land it.", reason, num))
+		s.transitionState(num, ForReason(dispatchrecord.ReasonRelayFailed), note)
+		return true
 	}
 	s.cfg.Progress.Step(Step{Key: num, Status: StatusRecoverable, Detail: fmt.Sprintf("note=%s; bundle present in outbox; run `spindrift recover %s` to land it", reason, num)})
 	s.transitionState(num, ForReason(dispatchrecord.ReasonRecoverable), reason)

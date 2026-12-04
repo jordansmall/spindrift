@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
@@ -51,16 +52,17 @@ const (
 // entry point: the Settlement, the progress steps, the tracker's labels and
 // the side effects the Lander owns on the forge fake.
 type pushOnlyCase struct {
-	name      string
-	entry     pushOnlyEntry                      // which public entry reaches the landing
-	labels    []string                           // the issue's labels going in; default agent-in-progress
-	shaped    bool                               // wrap the tracker as LocalShaped even with no passes
-	result    func(*pushOnlyEnv) dispatch.Result // default: a ready outcome, or a ready self-report for Recover
-	local     bool                               // BundleRelay + LandingRef shape (CODE_FORGE=local); else git
-	mergeMode string                             // default immediate
-	bundle    bool                               // seed seam.bundle in the outbox
-	setup     func(*pushOnlyEnv)                 // before the Settle exists
-	arm       func(*pushOnlyEnv)                 // once e.s exists, ahead of Settle
+	name         string
+	entry        pushOnlyEntry                      // which public entry reaches the landing
+	labels       []string                           // the issue's labels going in; default agent-in-progress
+	shaped       bool                               // wrap the tracker as LocalShaped even with no passes
+	result       func(*pushOnlyEnv) dispatch.Result // default: a ready outcome, or a ready self-report for Recover
+	localTracker bool                               // a tracker holding Recoverable as a state (backend.Local)
+	local        bool                               // BundleRelay + LandingRef shape (CODE_FORGE=local); else AsPushOnly (no BundleRelay)
+	mergeMode    string                             // default immediate
+	bundle       bool                               // seed seam.bundle in the outbox
+	setup        func(*pushOnlyEnv)                 // before the Settle exists
+	arm          func(*pushOnlyEnv)                 // once e.s exists, ahead of Settle
 
 	want         Settlement
 	abandoned    bool // a stop or a decline left the issue untouched
@@ -566,7 +568,11 @@ func TestSettle_PushOnlyLander(t *testing.T) {
 			}
 			rec := &ProgressRecorder{}
 			env.c.Progress = rec
-			env.s = newTestSettle(env.c, tracker, cf)
+			if tc.localTracker {
+				env.s = newLocalTrackerSettle(env.c, tracker, cf, backend.Local)
+			} else {
+				env.s = newTestSettle(env.c, tracker, cf)
+			}
 			gen := env.s.term.Begin("1")
 			if tc.arm != nil {
 				tc.arm(env)
