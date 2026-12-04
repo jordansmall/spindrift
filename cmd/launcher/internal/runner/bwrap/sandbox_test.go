@@ -226,6 +226,57 @@ func TestStartConnectorSandbox_CgroupUsesFixedCaps(t *testing.T) {
 	}
 }
 
+// The anchor is chosen from the controllers the sandbox's fixed caps write,
+// not the adapter's Box limits: an adapter hosting Connectors has none, and
+// fewer-controller Box limits must not move the sandbox off the delegation
+// root either. With no qualifying ancestor it degrades under the launcher's
+// own cgroup (ADR 0042), still tracked.
+func TestStartConnectorSandbox_AnchorFollowsFixedCaps(t *testing.T) {
+	tests := []struct {
+		name        string
+		controllers string
+		pidsLimit   string
+		underAnchor bool
+	}{
+		{name: "no Box limits", controllers: "memory pids", underAnchor: true},
+		{name: "pids-only Box limits", controllers: "memory pids", pidsLimit: "256", underAnchor: true},
+		{name: "no ancestor qualifies", controllers: "", underAnchor: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, _ := startableSandbox(t, func([]string) *exec.Cmd { return exec.Command("cat") })
+			anchor, scope := systemdUserSessionFixture(t, tt.controllers)
+			writeSubtreeControl(t, scope, "")
+			a.pidsLimit, a.memoryLimit = tt.pidsLimit, ""
+			name := runner.ConnectorSandboxPrefix + "anchor"
+			var sb runner.ConnectorSandbox
+			var err error
+			runnertest.CaptureStdoutDuring(t, func() { sb, err = a.StartConnectorSandbox(name) })
+			if err != nil {
+				t.Fatalf("StartConnectorSandbox: %v", err)
+			}
+			parent := scope
+			if tt.underAnchor {
+				parent = anchor
+			}
+			dir := filepath.Join(parent, "spindrift-"+name)
+			pids, _ := os.ReadFile(filepath.Join(dir, "pids.max"))
+			mem, _ := os.ReadFile(filepath.Join(dir, "memory.max"))
+			_, statErr := os.Stat(dir)
+			_ = sb.Stdin.Close()
+			if err := sb.Wait(); err != nil {
+				t.Fatalf("Wait: %v", err)
+			}
+			if statErr != nil {
+				t.Errorf("sandbox cgroup %s not created: %v", dir, statErr)
+			}
+			if tt.underAnchor && (string(pids) != "128" || string(mem) != "536870912") {
+				t.Errorf("limits under %s = pids %q mem %q, want 128 and 536870912", dir, pids, mem)
+			}
+		})
+	}
+}
+
 // An empty leftover dir under an earlier anchor must not hide the live cgroup
 // of the same name, or Kill would signal nothing and the orphan reap would
 // report a sandbox it never stopped.

@@ -2258,8 +2258,7 @@ func TestResolveCgroupAnchor_WritableTreeTopIsNoAnchor(t *testing.T) {
 		t.Errorf("resolveCgroupAnchor = (%q, true), want (_, false) with a writable tree top", got)
 	}
 
-	a := &bwrapAdapter{pidsLimit: "256", memoryLimit: "5g"}
-	gotDir, err := a.cgroupDirForName("test-box")
+	gotDir, err := cgroupDirForName("test-box", []string{"memory", "pids"})
 	wantDir := filepath.Join(selfDir, "spindrift-test-box")
 	if err != nil || gotDir != wantDir {
 		t.Errorf("cgroupDirForName = (%q, %v), want (%q, nil)", gotDir, err, wantDir)
@@ -2408,7 +2407,7 @@ func TestCgroupParentDir_ReadSelfCgroupError(t *testing.T) {
 	}
 }
 
-func TestBwrapAdapter_CgroupControllers(t *testing.T) {
+func TestCgroupControllers(t *testing.T) {
 	tests := []struct {
 		name        string
 		pidsLimit   string
@@ -2422,10 +2421,9 @@ func TestBwrapAdapter_CgroupControllers(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := &bwrapAdapter{pidsLimit: tt.pidsLimit, memoryLimit: tt.memoryLimit}
-			got := a.cgroupControllers()
+			got := CgroupControllers(tt.memoryLimit, tt.pidsLimit)
 			if !slices.Equal(got, tt.want) {
-				t.Errorf("cgroupControllers() = %v, want %v", got, tt.want)
+				t.Errorf("CgroupControllers() = %v, want %v", got, tt.want)
 			}
 		})
 	}

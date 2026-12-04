@@ -617,20 +617,17 @@ func resolvedRunEnv(boxEnv map[string]string) []string {
 	return out
 }
 
-// cgroupDirForName computes the per-Box cgroup v2 directory provisionCgroup
-// creates, under the outermost ancestor delegating the needed controllers.
+// cgroupDirForName computes the per-Box or per-sandbox cgroup v2 directory
+// provisionCgroup creates, under the outermost ancestor delegating the want
+// controllers (the ones the caller will write, not the adapter's Box limits).
 // Creation-time only: IsRunning and ListRunning walk the whole tree, since the
 // creating and polling launchers often resolve different anchors.
-func (a *bwrapAdapter) cgroupDirForName(name string) (string, error) {
-	parent, err := cgroupParentDir(a.cgroupControllers())
+func cgroupDirForName(name string, want []string) (string, error) {
+	parent, err := cgroupParentDir(want)
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(parent, "spindrift-"+name), nil
-}
-
-func (a *bwrapAdapter) cgroupControllers() []string {
-	return CgroupControllers(a.memoryLimit, a.pidsLimit)
 }
 
 // CgroupControllers returns the cgroup v2 controllers the given limits need,
@@ -783,7 +780,7 @@ func (a *bwrapAdapter) reclaimLeftoverCgroupDir(name, dir string) bool {
 // PID tracking. A crashed launcher's leftover empty dir is reclaimed rather
 // than failing every retry on EEXIST (issue #4164).
 func (a *bwrapAdapter) provisionCgroup(name, pidsLimit, memoryLimit string) (dir string) {
-	dir, err := a.cgroupDirForName(name)
+	dir, err := cgroupDirForName(name, CgroupControllers(memoryLimit, pidsLimit))
 	if err != nil {
 		fmt.Printf("==> bwrap runner: warning: cgroup v2 delegation unavailable (%v); running %q without cgroup resource containment\n", err, name)
 		return ""
