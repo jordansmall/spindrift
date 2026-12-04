@@ -2788,8 +2788,8 @@ func assertProvisioningGuardReleased(t *testing.T, newCmd func(string, ...string
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if n, ok := a.provisioning["test-box"]; ok {
-		t.Errorf("provisioning[test-box] = %d after Run returned, want no entry (guard leaked)", n)
+	if g, ok := a.provisioning["test-box"]; ok {
+		t.Errorf("provisioning[test-box] = %d after Run returned, want no entry (guard leaked)", g.n)
 	}
 }
 
@@ -2830,10 +2830,13 @@ func TestBeginProvisioning_RefcountsConcurrentCallers(t *testing.T) {
 	count := func() int {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		return a.provisioning["test-box"]
+		if g := a.provisioning["test-box"]; g != nil {
+			return g.n
+		}
+		return 0
 	}
-	_, releaseFirst := a.beginProvisioning("test-box")
-	_, releaseSecond := a.beginProvisioning("test-box")
+	_, releaseFirst, _ := a.beginProvisioning("test-box")
+	_, releaseSecond, _ := a.beginProvisioning("test-box")
 
 	releaseFirst()
 	releaseFirst()
@@ -2854,13 +2857,16 @@ func TestBeginProvisioning_HandOffTracksAndDropsGuardOnce(t *testing.T) {
 	state := func(a *bwrapAdapter) (running *os.Process, count int, present bool) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		count, present = a.provisioning["test-box"]
+		g, present := a.provisioning["test-box"]
+		if present {
+			count = g.n
+		}
 		return a.running["test-box"], count, present
 	}
 
 	t.Run("sole caller", func(t *testing.T) {
 		a := &bwrapAdapter{}
-		handOff, release := a.beginProvisioning("test-box")
+		handOff, release, _ := a.beginProvisioning("test-box")
 		handOff(proc)
 		running, _, present := state(a)
 		if running != proc {
@@ -2877,8 +2883,8 @@ func TestBeginProvisioning_HandOffTracksAndDropsGuardOnce(t *testing.T) {
 
 	t.Run("sibling still provisioning", func(t *testing.T) {
 		a := &bwrapAdapter{}
-		handOffFirst, releaseFirst := a.beginProvisioning("test-box")
-		_, releaseSecond := a.beginProvisioning("test-box")
+		handOffFirst, releaseFirst, _ := a.beginProvisioning("test-box")
+		_, releaseSecond, _ := a.beginProvisioning("test-box")
 		handOffFirst(proc)
 		running, count, _ := state(a)
 		if running != proc || count != 1 {
@@ -4036,7 +4042,7 @@ func TestBwrapRun_ReclaimsEmptyLeftoverCgroupDir(t *testing.T) {
 // launcher in another process.
 func (f *reclaimFixture) assertReclaimRefused(t *testing.T, procs string) {
 	t.Helper()
-	_, release := f.adapter.beginProvisioning("leftover-box")
+	_, release, _ := f.adapter.beginProvisioning("leftover-box")
 	defer release()
 	if f.adapter.reclaimLeftoverCgroupDir("leftover-box", f.dir) {
 		t.Error("reclaimLeftoverCgroupDir removed a dir that must not be reused")
@@ -4064,7 +4070,7 @@ func TestBwrapRun_DoesNotReclaimLeftoverCgroupDirWithLivePID(t *testing.T) {
 // while its cgroup.procs still reads empty.
 func TestBwrapRun_DoesNotReclaimLeftoverCgroupDirWhileSiblingProvisioning(t *testing.T) {
 	f := newReclaimFixture(t, "")
-	_, release := f.adapter.beginProvisioning("leftover-box")
+	_, release, _ := f.adapter.beginProvisioning("leftover-box")
 	t.Cleanup(release)
 	out := f.run(t)
 	f.assertNotReclaimed(t, out, "")
@@ -4096,7 +4102,7 @@ func TestBwrapRun_ReclaimRefusedInsideLaunchWindow(t *testing.T) {
 				probed = true
 				_ = os.WriteFile(filepath.Join(dir, "cgroup.procs"), nil, 0o644)
 				// The sibling's own provisioning entry makes the count 2.
-				_, release := a.beginProvisioning("launch-box")
+				_, release, _ := a.beginProvisioning("launch-box")
 				reclaimed = a.reclaimLeftoverCgroupDir("launch-box", dir)
 				release()
 				_, err := os.Stat(dir)
@@ -4530,11 +4536,11 @@ func TestBwrapRemoveLeftoverCgroup(t *testing.T) {
 		{name: "empty untracked is removed", wantRemove: true},
 		{name: "populated is kept", procs: "4242\n"},
 		{name: "provisioning is kept", track: func(a *bwrapAdapter) func() {
-			_, release := a.beginProvisioning(name)
+			_, release, _ := a.beginProvisioning(name)
 			return release
 		}},
 		{name: "running is kept", track: func(a *bwrapAdapter) func() {
-			handOff, _ := a.beginProvisioning(name)
+			handOff, _, _ := a.beginProvisioning(name)
 			handOff(&os.Process{})
 			return func() {}
 		}},

@@ -137,8 +137,11 @@ type bwrapAdapter struct {
 	// matching handOff or release (issue #2960): while a per-Box cgroup dir's
 	// cgroup.procs is still empty, provisionCgroup's leftover reclaim would
 	// delete a sibling Run's mid-launch dir (issue #4164). Refcounted so two
-	// concurrent Runs for one name cannot release each other's guard.
-	provisioning map[string]int
+	// concurrent Runs for one name cannot release each other's guard. The
+	// entry also carries the cancel Kill closes to end a Run's wait on the
+	// host pre-build lock; it goes with the last guard, so a later Run of the
+	// name is not born cancelled.
+	provisioning map[string]*provisioningGuard
 
 	// prefetchFallbackLogged holds the PrefetchFile paths whose read-error
 	// fallback prefetchFor has logged (issue #3356), so it logs once per
@@ -786,7 +789,7 @@ func waitCgroupEmpty(dir string) {
 func (a *bwrapAdapter) reclaimLeftoverCgroupDir(name, dir string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.provisioning[name] != 1 || a.running[name] != nil {
+	if g := a.provisioning[name]; g == nil || g.n != 1 || a.running[name] != nil {
 		return false
 	}
 	procs, err := os.ReadFile(filepath.Join(dir, "cgroup.procs"))
@@ -913,7 +916,7 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 	// Marked before provisionCgroup's mkdir, not after (see the provisioning
 	// field). The deferred release covers every early return; handOff below
 	// covers the launched case.
-	handOff, releaseProvisioning := a.beginProvisioning(box.Name)
+	handOff, releaseProvisioning, cancelProvisioning := a.beginProvisioning(box.Name)
 	defer releaseProvisioning()
 
 	// Provisioned before Start, which clones the child straight into it. Empty
@@ -936,7 +939,13 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 	if a.nixConfigFile != "" && a.prepare.pwd != "" {
 		lf, lockErr := lockHostPrebuildShared(a.prepare.pwd, func() {
 			fmt.Printf("==> bwrap runner: box %q is waiting for a host pre-build to finish\n", box.Name)
-		})
+		}, cancelProvisioning)
+		if errors.Is(lockErr, runner.ErrKilled) {
+			if cgroupDir != "" {
+				_ = removeCgroupDir(cgroupDir)
+			}
+			return lockErr
+		}
 		if lockErr != nil {
 			fmt.Printf("==> bwrap runner: warning: could not acquire host pre-build lock %s (%v); a host pre-build may realise paths box %q cannot see as valid\n", HostPrebuildLockPath(a.prepare.pwd), lockErr, box.Name)
 		} else {
@@ -1091,20 +1100,26 @@ func (a *bwrapAdapter) untrackRunning(name string) {
 // reclaim skips it. handOff records proc in running and drops the guard under
 // one a.mu hold, so no observer sees the name in neither map; release is the
 // early-return path. One sync.Once keeps the second of them from
-// double-decrementing a concurrent same-name Run's refcount.
-func (a *bwrapAdapter) beginProvisioning(name string) (handOff func(proc *os.Process), release func()) {
+// double-decrementing a concurrent same-name Run's refcount. cancel closes when
+// Kill lands while name is still provisioning.
+func (a *bwrapAdapter) beginProvisioning(name string) (handOff func(proc *os.Process), release func(), cancel <-chan struct{}) {
 	a.mu.Lock()
 	if a.provisioning == nil {
-		a.provisioning = map[string]int{}
+		a.provisioning = map[string]*provisioningGuard{}
 	}
-	a.provisioning[name]++
+	g := a.provisioning[name]
+	if g == nil {
+		g = &provisioningGuard{cancel: make(chan struct{})}
+		a.provisioning[name] = g
+	}
+	g.n++
 	a.mu.Unlock()
 
 	var once sync.Once
 	// Caller holds a.mu.
 	dropGuard := func() {
-		a.provisioning[name]--
-		if a.provisioning[name] <= 0 {
+		g.n--
+		if g.n <= 0 {
 			delete(a.provisioning, name)
 		}
 	}
@@ -1126,7 +1141,15 @@ func (a *bwrapAdapter) beginProvisioning(name string) (handOff func(proc *os.Pro
 			dropGuard()
 		})
 	}
-	return handOff, release
+	return handOff, release, g.cancel
+}
+
+// provisioningGuard is one name's provisioning state: n counts the Runs
+// between beginProvisioning and handOff/release; cancel closes once, on Kill.
+type provisioningGuard struct {
+	n      int
+	cancel chan struct{}
+	killed bool
 }
 
 // RemoveHostTree removes path directly: bwrap maps the Box uid to the invoking
@@ -1137,10 +1160,16 @@ func (a *bwrapAdapter) RemoveHostTree(path string) error { return os.RemoveAll(p
 // name's live cgroup, so a Box or Connector sandbox a previous launcher started
 // is killed by name as the OCI runners do (the orphan sweep, Reclaim's reap).
 // A miss (already exited, or never launched) is not an error: the reap is
-// best-effort.
+// best-effort. A name still provisioning in this process has no process yet, so
+// Kill cancels its Run's wait on the host pre-build lock instead (Run then
+// returns runner.ErrKilled); repeat Kills are harmless.
 func (a *bwrapAdapter) Kill(name string) error {
 	a.mu.Lock()
 	proc := a.running[name]
+	if g := a.provisioning[name]; proc == nil && g != nil && !g.killed {
+		g.killed = true
+		close(g.cancel)
+	}
 	a.mu.Unlock()
 	if proc == nil {
 		return killCgroup(name)
@@ -1289,7 +1318,7 @@ func (a *bwrapAdapter) LeftoverCgroups() []string {
 func (a *bwrapAdapter) RemoveLeftoverCgroup(name string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.provisioning[name] > 0 || a.running[name] != nil {
+	if a.provisioning[name] != nil || a.running[name] != nil {
 		return fmt.Errorf("%s is still provisioning or running", name)
 	}
 	found := false
@@ -1969,7 +1998,7 @@ func (a *bwrapAdapter) StartConnectorSandbox(name string) (runner.ConnectorSandb
 		return cmd
 	}
 
-	handOff, release := a.beginProvisioning(name)
+	handOff, release, _ := a.beginProvisioning(name)
 	defer release()
 	cgroupDir := a.provisionCgroup(name, runner.SandboxPidsLimit, runner.SandboxMemoryLimit)
 	cmd, err := a.startInCgroup(name, cgroupDir, newCmd, handOff)

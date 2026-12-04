@@ -196,6 +196,11 @@ type ConnectorSandbox struct {
 // lost create race (the runtime refuses the taken name) report it too.
 var ErrAlreadyRunning = errors.New("box: a container/sandbox for this issue is already running")
 
+// ErrKilled is returned by Run when Kill landed before the Box's process was
+// tracked (cancelled before start, or SIGKILLed right after), so it reads as
+// a kill, not a failure.
+var ErrKilled = errors.New("box: killed during launch")
+
 // RunError wraps a non-zero exit from a box.
 type RunError struct {
 	ExitCode int

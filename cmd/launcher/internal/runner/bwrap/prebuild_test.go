@@ -1,6 +1,7 @@
 package bwrap
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -497,6 +498,20 @@ func waitTracked(t *testing.T, a *bwrapAdapter, name string, want bool, within t
 	return false
 }
 
+// waitProvisioning blocks until a Run has entered beginProvisioning for name.
+func waitProvisioning(t *testing.T, a *bwrapAdapter, name string, within time.Duration) {
+	t.Helper()
+	for deadline := time.Now().Add(within); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		a.mu.Lock()
+		p := a.provisioning[name]
+		a.mu.Unlock()
+		if p != nil {
+			return
+		}
+	}
+	t.Fatalf("Run never began provisioning %s", name)
+}
+
 func TestBwrapRun_HoldsSharedHostPrebuildLockForTheBoxLife(t *testing.T) {
 	a, pwd := runLockAdapter(t, "/fake/nix.conf")
 	done := make(chan error, 1)
@@ -551,6 +566,93 @@ func TestBwrapRun_WaitsForARunningHostPrebuildBeforeLaunching(t *testing.T) {
 		t.Error("host DB version never resolved after the pre-build released the lock")
 	}
 	if err := a.Kill("agent-issue-2"); err != nil {
+		t.Fatalf("Kill: %v", err)
+	}
+	<-done
+}
+
+// Kill of a Box still waiting on the pre-build lock must end the wait: the
+// lock stays held, so only the cancel can unblock Run.
+func TestBwrapRun_KillWhileWaitingOnHostPrebuildReturnsErrKilled(t *testing.T) {
+	a, pwd := runLockAdapter(t, "/fake/nix.conf")
+	root := stubCgroupSeams(t, func() (string, error) { return "", nil }, nil)
+	a.pidsLimit = "256"
+	pre := holdHostPrebuildLock(t, pwd, syscall.LOCK_EX)
+	const name = "agent-issue-8021"
+	done := make(chan error, 1)
+	go func() { done <- a.Run(runner.Box{Name: name, Env: map[string]string{}}) }()
+
+	cgroupDir := filepath.Join(root, "spindrift-"+name)
+	waitProvisioning(t, a, name, 2*time.Second)
+	if err := a.Kill(name); err != nil {
+		t.Fatalf("Kill: %v", err)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, runner.ErrKilled) {
+			t.Fatalf("Run = %v, want runner.ErrKilled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run still blocked on the pre-build lock after Kill")
+	}
+	if err := a.Kill(name); err != nil {
+		t.Fatalf("second Kill: %v", err)
+	}
+
+	if a.tracked(name) {
+		t.Error("a cancelled Run left a tracked process")
+	}
+	if _, err := os.Stat(cgroupDir); !os.IsNotExist(err) {
+		t.Errorf("cgroup dir stat err = %v, want removed", err)
+	}
+	a.mu.Lock()
+	_, leaked := a.provisioning[name]
+	a.mu.Unlock()
+	if leaked {
+		t.Error("provisioning entry survived the cancelled Run")
+	}
+	if err := syscall.Flock(int(pre.Fd()), syscall.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+	lf, err := os.OpenFile(HostPrebuildLockPath(pwd), os.O_RDWR, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lf.Close()
+	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Errorf("exclusive probe after the cancelled Run = %v, want no shared lock left held", err)
+	}
+}
+
+// The cancel dies with the provisioning it interrupted, so a relaunch under the
+// same name is not pre-cancelled.
+func TestBwrapRun_RunAfterACancelledRunLaunches(t *testing.T) {
+	a, pwd := runLockAdapter(t, "/fake/nix.conf")
+	pre := holdHostPrebuildLock(t, pwd, syscall.LOCK_EX)
+	const name = "agent-issue-8021b"
+	done := make(chan error, 1)
+	go func() { done <- a.Run(runner.Box{Name: name, Env: map[string]string{}}) }()
+	waitProvisioning(t, a, name, 2*time.Second)
+	if err := a.Kill(name); err != nil {
+		t.Fatalf("Kill: %v", err)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, runner.ErrKilled) {
+			t.Fatalf("first Run = %v, want runner.ErrKilled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("first Run still blocked on the pre-build lock after Kill")
+	}
+	if err := syscall.Flock(int(pre.Fd()), syscall.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+
+	go func() { done <- a.Run(runner.Box{Name: name, Env: map[string]string{}}) }()
+	if !waitTracked(t, a, name, true, 2*time.Second) {
+		t.Fatal("a Run after a cancelled one never launched")
+	}
+	if err := a.Kill(name); err != nil {
 		t.Fatalf("Kill: %v", err)
 	}
 	<-done
