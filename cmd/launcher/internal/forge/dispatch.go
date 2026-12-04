@@ -68,7 +68,7 @@ type DispatchLabels struct {
 	InProgress   string // default "agent-in-progress"
 	Complete     string // default "agent-complete"
 	Failed       string // default "agent-failed"
-	Recoverable  string // local-only frontmatter marker; not a real GitHub label
+	Recoverable  string // local-tracker-only frontmatter marker; not a real GitHub label
 	// Ambiguous, unlike Recoverable, is a real issue-tracker label: the fixed
 	// literal "agent-ambiguous-spec".
 	Ambiguous string
@@ -95,16 +95,17 @@ func (d DispatchLabels) Label(s DispatchState) string {
 }
 
 // AllLabels returns the dispatch labels that back a real GitHub label.
-// Recoverable is excluded because it is a local-only frontmatter marker, so
-// adapters like the local tracker's ListLabels must not report it as present.
-// Ambiguous is a real label and is included.
+// Recoverable is excluded because it is a local-tracker-only frontmatter
+// marker, so adapters like the local tracker's ListLabels must not report it as
+// present. Ambiguous is a real label and is included.
 func (d DispatchLabels) AllLabels() []string {
 	return []string{d.Dispatchable, d.InProgress, d.Complete, d.Failed, d.Ambiguous}
 }
 
 // SettledLabels returns the non-empty, deduplicated labels a settle may write
 // on reaching a terminal state (Complete, Failed, Ambiguous); a claim strips
-// them all. Recoverable is excluded: it is a local-only frontmatter marker.
+// them all. Recoverable is excluded: it is a local-tracker-only frontmatter
+// marker.
 func (d DispatchLabels) SettledLabels() []string {
 	seen := map[string]bool{}
 	var out []string

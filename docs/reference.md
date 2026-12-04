@@ -8423,10 +8423,11 @@ landing: "https://github.com/owner/repo/pull/123"
   `FAILED_LABEL`, which still apply — the local adapter uses them as the
   frontmatter value instead of a GitHub label). Two further, fixed values can
   appear: `agent-ambiguous-spec` after a `status=ambiguous` stop, and the
-  local-only `agent-recoverable` marker when a `CODE_FORGE=local` run that
-  self-reported success (or was killed by a signal) leaves a bundle in the
-  outbox for `spindrift recover` (ADR 0039), unless its review loop stopped
-  before its land pass finished (`agent-failed`, reason `unreviewed`).
+  local-only `agent-recoverable` marker when a push-only run
+  (`CODE_FORGE=local` or `git`) on this tracker that self-reported success (or
+  was killed by a signal) leaves a bundle in the outbox for `spindrift
+  recover` (ADR 0039), unless its review loop stopped before its land pass
+  finished (`agent-failed`, reason `unreviewed`).
 - `parent` is optional. A `parent:` naming another local slug is resolved
   host-side, like a `## Blocked by` entry (see above): that issue's body,
   plus its own link chain, renders into the prompt's `## Linked issues`
@@ -8860,7 +8861,10 @@ recover` finds and lands one such issue itself, moving it `agent-failed` →
 `agent-failed` otherwise (issue #4654). The [daemon](#daemon) runs it as its
 `recover` kind where enabled (issue #4656). Queue mode refuses
 `CODE_FORGE=local`; a local Recoverable issue stays manual, `spindrift
-recover <n>` (ADR 0039).
+recover <n>` (ADR 0039). Only `ISSUE_TRACKER=local` marks a push-only run's
+salvaged bundle Recoverable; on any other tracker (including under
+`CODE_FORGE=git`) the issue parks `agent-failed`, reason `relay-failed`, with a
+comment naming `spindrift recover <n>` (issue #8010).
 Eligibility reads the run's last driver self-report, the same evidence
 `recover <n>` trusts. A ready from a review-loop pass other than the land
 pass is not eligible, though: recover reads the run's pass manifest, the
@@ -10547,10 +10551,11 @@ so a tokened log it settles (an older `spindrift recover`, say) reads
   marked ready, so it was neither merged nor handed off), `gate-terminal`,
   `ci-red` (CI red with no fix pass budget), `fix-exhausted`,
   `budget-exhausted`, `fix-failed`, `fix-no-op`,
-  `relay-failed` (also recover's park), `draft-pr-failed` (the relay landed,
-  the draft-PR create failed), `blocked`, `no-outcome` (the Box printed no
-  outcome line), `merge-unverified` (a merge `verifyMerged`'s reads
-  contradicted; a read that keeps failing never produces it), `no-pr`
+  `relay-failed` (also recover's park, and salvage's park on a non-local
+  tracker), `draft-pr-failed` (the relay landed, the draft-PR create failed),
+  `blocked`, `no-outcome` (the Box printed no outcome line), `merge-unverified`
+  (a merge `verifyMerged`'s reads contradicted; a read that keeps failing never
+  produces it), `no-pr`
   (`status=merged` named a branch with no PR to verify), `box-failed` (the Box
   failed before settle), `research-failed`, `chore-failed`,
   `ledger-finish-failed`, `stopped`, and `unreviewed` (the review loop
