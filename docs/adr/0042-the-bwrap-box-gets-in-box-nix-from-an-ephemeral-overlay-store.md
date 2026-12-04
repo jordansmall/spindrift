@@ -662,3 +662,97 @@ registration with one `gate:` line. In a Box the lock lives in the Box's own
 Restricting the step to a Box was rejected: no reliable in-Box signal exists
 (`NIX_STORE_WRITABLE` is not forwarded into bwrap Boxes, issue #6103), and a
 new one would need launcher plumbing for a dev tool.
+
+## Amendment (issue #5851): the host pre-builds an opt-in attribute before the snapshot
+
+The first `nix run .#gate` in a fresh bwrap Box took 624 s, with 1190 builds
+and 52 fetches; an immediate second gate took 35 s. About 94% of a first gate
+is building outputs the base commit already defines, once per Box, and under
+six concurrent Boxes that stretched to 17-19 minutes.
+
+The `BWRAP_HOST_PREBUILD` knob (`infra.nix.hostPrebuild`, off by default;
+dogfood sets `checks-inbox`) names a flake attribute that the host builds while
+preparing a cold generation with nix in the Box. Because the #6072 snapshot is
+keyed on the host DB's version, outputs the host realises before the snapshot
+is written are valid paths in every Box of that generation.
+
+What is built:
+
+- **Rev.** The launcher's own baked build revision (`main.revision`, from the
+  flake's `shortRev` or `dirtyShortRev`, carried in `runner.Config.Revision`),
+  resolved to a full rev in the checkout with `git rev-parse --verify`. For a
+  Daemon child that is the rev the Daemon pinned in its `nix run` flakeref.
+  It is never HEAD, which a Daemon's fetch may have moved. An `unknown`
+  revision skips the build with a warning. The attribute is addressed through
+  the same hermetic `git+file` ref the freshness realize uses.
+- **Rooting.** `checks-inbox` is a stamp with no runtime references, so
+  building it realises nothing worth keeping. The launcher takes its
+  derivation (`nix path-info --derivation`), lists the derivation's input
+  `.drv` files (`nix-store --query --references`), and builds the derivation's
+  outputs and each input's outputs in one `nix build --keep-going --out-link`
+  into the generation's GC-root directory. Those inputs are the checks
+  themselves. Without the out-links the store, which runs with
+  `keep-outputs = false`, would let GC reclaim them, and the Box would rebuild
+  them. The roots are reclaimed with the generation (#5995).
+- **Marker.** A `prebuild.rev` file in that directory records the rev built
+  for the generation; a later cold preparation of the same rev and generation
+  returns before any eval.
+- **Failure.** A failure warns and the Box still dispatches, without the head
+  start.
+
+Ordering against #6095, the hazard that a path the host realises under a live
+Box is in that Box's lower store but not its database (EPERM):
+
+- The build runs in `publishSnapshot`, under the generation's shared lock,
+  after root registration and before `prepareSnapshotVersion` writes the
+  snapshot, so a Box of this launcher never sees these paths as newly realised.
+- A per-checkout lock, `.spindrift/nix-host-prebuild.lock`, covers Boxes that
+  are already live. Every nix-in-box `Run` takes it shared, blocking, before it
+  resolves the DB version, and holds it for the Box's life. The build takes it
+  exclusive and non-blocking, and skips when any Box on the checkout holds it
+  or a sibling build does. A Box that starts while a build runs waits for the
+  build and then resolves its DB version after it.
+
+Accepted limits:
+
+- It runs only on the cold path (bootstrap, `launcher build`, or a moved host
+  DB), never at hot-swap (`PrepareHotSwap`). A hot-swap runs while Boxes are
+  live, and an input-addressed check output the host realises under a live Box
+  is exactly the #6095 hazard the gate cannot repair.
+- The lock is per checkout. A launcher on another checkout of the same host
+  store, with live Boxes, is not covered and is exposed to the same hazard as
+  it already is to a Daemon's tip realise.
+- Under a busy pool the build mostly skips, because it runs only when no Box on
+  the checkout is live. The outputs of an earlier rev's build still serve every
+  check whose derivation is unchanged, so a long-lived Daemon's pre-built rev
+  lagging the base tip costs only the checks that changed since.
+- A cold start the marker does not cover pays a host eval of `checks-inbox`,
+  measured at about 65 s single-threaded, before the Box is ready. It is paid
+  once per generation and rev, not per Box.
+
+Measurement: the first-gate time with the pre-build on was not measured, and
+the acceptance criterion (about 10 minutes down to roughly the eval-only 35 s)
+is expected, not confirmed, because measuring it needs a host-side Daemon run
+and this change was built inside a Box. The expectation follows from
+construction. The research's second gate, with every inbox output already
+present, ran in 35 s with 0 builds. The gate evaluates
+`legacyPackages.<system>.checks-inbox-set` (`nix/gate.nix:20`), which is
+`checksInboxSet` (`nix/checks/default.nix:1181`), the same set `checks-inbox`
+aggregates (`nix/checks/default.nix:1175`), and the pre-build roots those
+members' outputs. What can still differ is a rev mismatch between the
+pre-built rev and the Box's checkout, which rebuilds the changed checks.
+
+Trust: the host builds the same trusted checkout it already evaluates the
+harness from. Nothing flows from a Box to the host, so ADR 0018's
+no-shared-mutable-state property holds.
+
+Rejected or out of scope:
+
+- Podman: its store is baked into the image, and baking check outputs through
+  `extraClosures` would change the image hash on almost every merge (ADR
+  0043). A host binary cache would need an ADR 0018 amendment.
+- Sharing a Box-written store: that is the durable-poisoning channel ADR 0018
+  closes.
+- Rendering the attribute's drv into the run document: it would add the
+  checkset eval to every run-document render and risk a cycle where checks
+  depend on the harness.
