@@ -137,7 +137,11 @@ row.
   the launcher's flags, or a host or enclosing sandbox that bars
   unprivileged user/network namespaces), and when the namespace comes up
   with no usable network, each naming the
-  `--network-mode host` opt-out; the launch gate runs the same probe.
+  `--network-mode host` opt-out; the launch gate runs the same probe. The
+  probe also fails, rather than hangs, when pasta does not exit within 60s
+  (the passt SIGCHLD race, issue #7884, where pasta loses its child's exit and never
+  exits), naming a patched or newer passt or `--network-mode host` as the
+  remedy.
 - For every non-bwrap runner kind (never under bwrap), a
   `podman-machine-memory` row, Required tier — unlike the bwrap rows above,
   which stay informational, this row's failure fails `spindrift doctor`
@@ -5531,6 +5535,17 @@ Setting both `NETWORK_MODE` and a raw knob (`PODMAN_NETWORK` /
 `BWRAP_UNSHARE_NET`, i.e. `infra.network.podman` / `infra.network.bwrapUnshare`)
 on the same Consumer flake is an eval error — there is no precedence rule
 between them, pick one.
+
+On the pasta chain (`open`), a bwrap Box's run does not wait on pasta
+forever. The launcher watches pasta's `/proc` children for the Box command
+and, once it has stayed absent for 5s of checks (or none shows up within 60s
+of pasta starting, as when it exits before the first check) while pasta is
+still running (the passt SIGCHLD race, issue #7884), prints a warning, kills
+pasta, and fails the run with an error saying pasta lost the Box's exit
+status; run a patched or newer passt. A check that finds the command, or cannot
+tell, restarts the 5s. On a kernel without `CONFIG_PROC_CHILDREN` or `NSpid`
+in `/proc/<pid>/status` (or a non-Linux host) the watcher cannot tell and the
+wait stays unbounded.
 
 #### Reaching a local/self-hosted model server under egress restriction
 
