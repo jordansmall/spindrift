@@ -21,9 +21,10 @@ import (
 // shared path: each error class against an idempotent and a never-retried
 // method.
 func TestClassifyAcrossAxes(t *testing.T) {
+	reset := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	failure := func(c connectorhost.Class) error {
 		// Wrapped as connectorhost.Connector.Call wraps a guest error.
-		return fmt.Errorf("%w: m: %w", connectorhost.ErrCall, &connectorhost.CallError{Class: c, Message: "boom"})
+		return fmt.Errorf("%w: m: %w", connectorhost.ErrCall, &connectorhost.CallError{Class: c, Message: "boom", Reset: reset})
 	}
 	backoff := []time.Duration{connectorcall.BackoffUnit, 2 * connectorcall.BackoffUnit}
 	axes := []struct {
@@ -90,9 +91,8 @@ func TestClassifyAcrossAxes(t *testing.T) {
 						if !errors.Is(err, forge.ErrRateLimit) || !errors.As(err, &rl) {
 							t.Fatalf("err = %v, want a *forge.RateLimitError", err)
 						}
-						// A Connector's CallError carries no reset on the wire.
-						if !rl.Reset.IsZero() {
-							t.Errorf("Reset = %v, want zero", rl.Reset)
+						if !rl.Reset.Equal(reset) {
+							t.Errorf("Reset = %v, want %v", rl.Reset, reset)
 						}
 					default:
 						if errors.Is(err, forge.ErrRateLimit) {

@@ -71,8 +71,9 @@ func (r *countRunner) Prebuild(context.Context, daemon.Tip) error { return nil }
 func (r *countRunner) SweepLateMerges(context.Context, string) error { return nil }
 
 // A tracker Connector that answers rate-limited holds the daemon's demand
-// probe, as a forge rate limit does: the Connector's limit names no reset, so
-// the pool pauses four probe intervals, then resumes and starts a child.
+// probe, as a forge rate limit does: the stub's rate-limited error sets no
+// reset, so the pool pauses four probe intervals, then resumes and starts a
+// child.
 func TestConnectorRateLimitHoldsAndResumesTheDemandProbe(t *testing.T) {
 	call, _ := stubGuestErrs(t,
 		map[string]string{

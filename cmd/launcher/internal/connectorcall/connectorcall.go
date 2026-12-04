@@ -6,6 +6,7 @@ package connectorcall
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -62,7 +63,12 @@ func Classify(raw Call, clock retry.Clock, caps []string) Call {
 		})
 		switch connectorhost.ErrorClass(err) {
 		case connectorhost.RateLimited:
-			return &forge.RateLimitError{Err: err}
+			rl := &forge.RateLimitError{Err: err}
+			var ce *connectorhost.CallError
+			if errors.As(err, &ce) {
+				rl.Reset = ce.Reset
+			}
+			return rl
 		case connectorhost.Auth:
 			return fmt.Errorf("%w: %w", forge.ErrAuthFailure, err)
 		}
