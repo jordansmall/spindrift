@@ -11,18 +11,12 @@ let
   inherit (fixtures) consumerFormatter;
   fs = pkgs.lib.fileset;
   driverRegistry = import ../../lib/drivers/default.nix { inherit (pkgs) lib; };
-  # Native Strategies only: a connectorHosted Driver has no package, source
-  # directory or go test derivation here (its Connector is checked by
-  # lib/connector-checks.nix).
-  driverNames = driverRegistry.nativeDriverNames;
   backendNames = map (row: row.name) (import ../../lib/backends/default.nix);
   runnerNames = map (row: row.name) (import ../../lib/runners/index.nix { }).rows;
-  driverDir = name: ../../cmd/launcher/internal/driver + "/${name}";
   adapterGoTestAttr = prefix: name: "${prefix}-${name}-go-test";
   launcherDir = ../../cmd/launcher;
   # The Connector under connectors/<name>, built from the batteries core.
   connectorFor = dir: (import dir).lib.connector { core = import ../../core; };
-  allDriverDirs = map driverDir driverNames;
   # Everything that links the Driver bundle: the root package, its testdata and
   # the mains. The root's *.go files are listed one by one because internal/
   # lies beneath it. They run in launcher-binaries-go-test, so the core go test
@@ -86,12 +80,7 @@ let
     files:
     fs.difference files (
       fs.unions (
-        allDriverDirs
-        ++ allRunnerDirs
-        ++ ecosystemPkgDirs
-        ++ bundledBackendDirs
-        ++ [ bundleDir ]
-        ++ bundleBinaryDirs
+        allRunnerDirs ++ ecosystemPkgDirs ++ bundledBackendDirs ++ [ bundleDir ] ++ bundleBinaryDirs
       )
     );
   # The vendor tree is re-derived from a source with no Driver, runner family,
@@ -159,30 +148,6 @@ let
       exit 1
     fi
   '';
-  # Packages a Driver's tests reach (go list -deps -test over every Driver's
-  # package). Hand-listed so one Driver's edits never rebuild another's check;
-  # a Driver whose tests import a new internal package must add it here, and a
-  # stale list fails the build loudly. Never the registry root internal/driver
-  # or another Driver's directory (internal/driver/closure_test.go).
-  driverGoTestShared = map (p: ../../cmd/launcher/internal + "/${p}") [
-    "connectorhost"
-    "connectorprotocol"
-    "dispatchkey"
-    "dispatchkind"
-    "driver/corpus"
-    "driver/driverkit"
-    "golden"
-    "hostop"
-    "landdelta"
-    "logscan"
-    "outcome"
-    "panicguard"
-    "passmachine"
-    "registryvocab"
-    "report"
-    "testutil"
-    "usage"
-  ];
   # One go test derivation per adapter of any registry (ADR 0066 decision 5,
   # ADR 0068 decision 7) or Ecosystem package directory, so a new row or
   # directory yields `${prefix}-${name}-go-test` with no hand-pinned attr.
@@ -249,23 +214,6 @@ let
             '';
       }) names
     );
-  driverGoTestsFor =
-    { files, names }:
-    adapterGoTests {
-      inherit files names;
-      prefix = "drivers";
-      pkgFor = name: "internal/driver/${name}";
-      sharedFor = _: driverGoTestShared;
-      # A Driver's shadow test replays its corpus through the divergent
-      # fixture Connector.
-      setupFor = _: ''
-        export SPINDRIFT_CONNECTOR_FIXTURES_DIR=${fixtures.connectorWasm}
-      '';
-    };
-  driverGoTests = driverGoTestsFor {
-    files = launcherDir;
-    names = driverNames;
-  };
   # Packages the backends' tests reach (go list -test -deps over every
   # backend's package): the union of their closures, so one list serves
   # every backend. Never a backend's directory. The forge, driver and runner
@@ -461,7 +409,7 @@ let
     names = runnerNames;
   };
   # Packages an ecosystem's tests reach (go list -deps -test over every
-  # ecosystem package): hand-listed like driverGoTestShared, and a stale list
+  # ecosystem package): hand-listed like backendGoTestShared, and a stale list
   # fails the build loudly. The kit and the core ecosystem package's non-test
   # files, never another ecosystem's directory, so one ecosystem's edit leaves
   # every other's derivation alone while a kit edit reruns them all.
@@ -558,9 +506,6 @@ let
           }
         );
       sets = builtins.foldl' (a: r: a // setsOf r) { } ([ { inherit testsFor names; } ] ++ others);
-      # A registry with no Drivers left (every one connector-hosted) has no
-      # test set to plant a directory into.
-      populated = builtins.filter (r: r.names != [ ]) others;
       # The attrs of `held` whose source holds files under `dir`.
       leakers = dir: held: builtins.filter (a: holds held.${a} dir) (builtins.attrNames held);
       # The pattern rejects an `independence` missing either key at the call,
@@ -592,7 +537,7 @@ let
         { dirFor, ... }:
         let
           p = builtins.elemAt names 0;
-          r = builtins.head populated;
+          r = builtins.head others;
           o = adapterGoTestAttr r.prefix (builtins.head r.names);
         in
         assertMsg (
@@ -616,7 +561,7 @@ let
       ${independentName} =
         assert builtins.all (independent independence) names;
         assert builtins.length names < 2 || plantedLeak independence;
-        assert populated == [ ] || plantedOther independence;
+        assert others == [ ] || plantedOther independence;
         pkgs.runCommand independentName { } "touch $out";
     };
   # go test guards config-parsing regressions (#112). docs/, .github/,
@@ -739,12 +684,10 @@ let
       cp -r ${src} src/cmd/launcher
       ${sideTrees}
       chmod -R +w src
-      for held in bundle ${pkgs.lib.concatStringsSep " " driverNames}; do
-        if [ -e "src/cmd/launcher/internal/driver/$held" ]; then
-          echo "${name}'s source holds internal/driver/$held" >&2
-          exit 1
-        fi
-      done
+      if [ -e src/cmd/launcher/internal/driver/bundle ]; then
+        echo "${name}'s source holds internal/driver/bundle" >&2
+        exit 1
+      fi
       for held in ${pkgs.lib.concatStringsSep " " bundledBackendNames}; do
         if [ -e "src/cmd/launcher/internal/forge/$held" ]; then
           echo "${name}'s source holds internal/forge/$held" >&2
@@ -853,19 +796,9 @@ let
     cd src/sdk
   '';
 in
-driverGoTests
-// backendGoTests
+backendGoTests
 // runnerGoTests
 // ecosystemGoTests
-// adapterRegistryChecks {
-  prefix = "drivers";
-  testsFor = driverGoTestsFor;
-  names = driverNames;
-  independence = {
-    dirFor = driverDir;
-    noun = "Driver";
-  };
-}
 // adapterRegistryChecks {
   prefix = "backends";
   testsFor = backendGoTestsFor;
@@ -889,11 +822,6 @@ driverGoTests
     noun = "ecosystem";
   };
   others = [
-    {
-      prefix = "drivers";
-      testsFor = driverGoTestsFor;
-      names = driverNames;
-    }
     {
       prefix = "backends";
       testsFor = backendGoTestsFor;

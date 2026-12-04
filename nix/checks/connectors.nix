@@ -231,18 +231,18 @@ in
         )).connectors.${name}.definedSwitches;
     in
     assert assertMsg (
-      connectorNames.backendSwitchError "github" [ ] == null
+      connectorNames.retiredSwitchError "github" [ ] == null
     ) "a row setting no switch must not be refused";
     assert assertMsg (
-      connectorNames.backendSwitchError "github" [ "shadow" ]
-      == "Connector 'github': `shadow` cannot be set on a backend row: github is Connector-only, with no native backend to shadow or replace. Delete the setting from spindrift.connectors.github."
+      connectorNames.retiredSwitchError "github" [ "shadow" ]
+      == "Connector 'github': `shadow` cannot be set: the switch is retired, since github is Connector-only, with no native implementation to shadow or replace. Delete the setting from spindrift.connectors.github."
     ) "the refusal must name the row and the switch and tell the Consumer to delete it";
     assert assertMsg (
-      connectorNames.backendSwitchError "jira" [
+      connectorNames.retiredSwitchError "jira" [
         "shadowEvery"
         "primary"
       ]
-      == "Connector 'jira': `shadowEvery`, `primary` cannot be set on a backend row: jira is Connector-only, with no native backend to shadow or replace. Delete the setting from spindrift.connectors.jira."
+      == "Connector 'jira': `shadowEvery`, `primary` cannot be set: the switch is retired, since jira is Connector-only, with no native implementation to shadow or replace. Delete the setting from spindrift.connectors.jira."
     ) "the refusal must name every switch the row sets";
     assert assertMsg (builtins.all (name: evaluatesWith rows.${name} [ ]) (
       builtins.attrNames rows

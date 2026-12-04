@@ -25,12 +25,6 @@ type Row struct {
 	driver.Descriptor
 	// Module is the path of the Connector's compiled wasm.
 	Module string `json:"module,omitempty"`
-	// Shadow is retired: a row carrying it is decoded and ignored, until
-	// mkHarness stops rendering it.
-	Shadow bool `json:"shadow,omitempty"`
-	// Primary is retired: no native Strategy remains for a primary Connector to
-	// replace, so Parse refuses it, until mkHarness stops rendering it.
-	Primary bool `json:"primary,omitempty"`
 	// FirstParty is rendered only by mkHarness, and only when Module is the wasm
 	// the batteries flake itself builds under this name; no Nix row can set it
 	// (mkHarness throws), though Go decodes it from any rows JSON. It
@@ -55,11 +49,7 @@ type Rows struct {
 type Loader func(ctx context.Context, wasm []byte) (*connectorhost.Connector, error)
 
 // Parse decodes raw, a JSON array of Row, and validates it whole; empty raw is
-// is built, and registers its Module as a lazily loaded Driver. A Primary row
-// is an error: no native Strategy remains for it to replace.
-// in either order.
-//
-// A Shadow row registers no Driver and is otherwise ignored.
+// no rows. Each row registers its Module as a lazily loaded Driver.
 func Parse(raw json.RawMessage) (Rows, error) {
 	var out Rows
 	if len(bytes.TrimSpace(raw)) == 0 {
@@ -73,12 +63,6 @@ func Parse(raw json.RawMessage) (Rows, error) {
 	}
 	seen := map[string]bool{}
 	for _, row := range rows {
-		if row.Primary {
-			return Rows{}, fmt.Errorf("driver rows: Driver %q is primary but has no native Strategy", row.Name)
-		}
-		if row.Shadow {
-			continue
-		}
 		if seen[row.Name] {
 			return Rows{}, fmt.Errorf("driver rows: Driver %q has more than one row", row.Name)
 		}
@@ -151,9 +135,6 @@ func (p loadPolicy) load(ctx context.Context, host Loader, wasm []byte) (*connec
 // apply writes r's rows into s under p, loading through host.
 func (r Rows) apply(s *driver.Set, p loadPolicy, host Loader) {
 	for _, row := range r.rows {
-		if row.Shadow {
-			continue
-		}
 		s.UseDescriptor(row.Descriptor)
 		load := loader(row.Name, row.Module, p, host)
 		if p.refuses(row) {

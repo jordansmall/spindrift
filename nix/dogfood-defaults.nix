@@ -133,10 +133,6 @@ in
       # mirrors the pins (issue #4974).
       "nix/dogfood-defaults.nix"
       "lib/default-model-fixture.nix"
-      # Which Connectors dogfood shadows (issue #6797).
-      "nix/dogfood-shadow.nix"
-      # Which Connectors dogfood runs as primary (issue #6998).
-      "nix/dogfood-primary.nix"
       # First-party Connectors' grant-bearing declarations: Route table
       # (routes.nix), backend row and credential knob (data.nix),
       # Driver row (row.nix) (ADR 0073, issue #7465). module.nix stays guarded

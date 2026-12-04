@@ -1,5 +1,46 @@
 # Migration Guide
 
+## Shadow and primary mode are gone: every Driver runs as its Connector (issue #6879)
+
+With claude, opencode and pi all hosted as Connectors, no native Strategy is
+left to shadow or replace, so the shadow comparator, primary mode and the replay
+verb are deleted. See [Driver rows on a
+Connector](docs/reference.md#driver-rows-on-a-connector).
+
+What changed for a Consumer:
+
+- **`shadow`, `shadowEvery` and `primary` are refused on every row.** Setting
+  `spindrift.connectors.<name>.shadow`, `.shadowEvery` or `.primary`, on a
+  Driver or a backend row, fails evaluation, naming each switch it sets:
+
+  ``Connector '<name>': `<switches>` cannot be set: the switch is retired, since
+  <name> is Connector-only, with no native implementation to shadow or replace.
+  Delete the setting from spindrift.connectors.<name>.``
+
+  Delete the line; the row runs as its Connector without it. A Consumer config
+  that never set them evaluates unchanged. The options stay declared only to
+  carry this message.
+- **`mkHarness` no longer takes `shadowDrivers` or `primaryDrivers`.** Passing
+  either to `mkHarness` directly is now an unexpected-argument evaluation error,
+  since the function accepts no undeclared arguments. `spindrift.connectors`
+  never needed them; drop them from a hand-written `mkHarness` call.
+- **`spindrift shadow-replay` is removed**, with its `--driver` and
+  `--connector` flags. Running it prints `unknown subcommand: shadow-replay`
+  and the usage text, and exits non-zero. A `.shadow-replay.jsonl` sidecar left
+  beside an archived log is no longer written; delete it when convenient.
+- **No shadow records are written.** The `shadow_divergence` and
+  `shadow_summary` host ops are gone, so a Pass log carries neither and no
+  Driver compares a Pass against a native decode. Nothing reads one in an
+  archived log either.
+- **A stale Driver rows file fails to load.** A `driverRows` entry in the
+  launcher input document or the Box's rows file that still carries `shadow` or
+  `primary` is rejected as an unknown field, so regenerate it with the new core.
+- **The reference sections are gone.** `Shadow mode`, `Driver replay`,
+  `Replaying archived Pass logs` and `Driver primary mode` no longer exist, so
+  the anchors `docs/reference.md#shadow-mode`, `#driver-replay`,
+  `#replaying-archived-pass-logs` and `#driver-primary-mode` no longer resolve.
+  `Authoring a new Driver` now walks through copying a Driver Connector.
+
 ## The native opencode Strategy is gone: opencode runs through its Connector (issue #6877)
 
 opencode's host half is its Connector for every Consumer; the native Strategy
@@ -22,7 +63,7 @@ What changed for a Consumer:
   `primaryDrivers` naming `opencode`, now fail evaluation. Delete them.
 - **`spindrift shadow-replay --driver opencode` is refused.** It reports
   `driver "opencode" has no native Strategy to compare against` and exits
-  non-zero.
+  non-zero. (Superseded by issue #6879: the verb is removed.)
 - **A resumed opencode Pass starts cold.** The Box no longer looks up the
   earlier session in `OPENCODE_DB`, so the outcome nudge, the PR-intent nudge
   and the fix box run the cold-context flow instead of `--session <id>`. The
@@ -52,6 +93,7 @@ What changed for a Consumer:
   `primaryDrivers` naming `pi`, now fail evaluation. Delete them.
 - **`spindrift shadow-replay --driver pi` is refused.** It reports
   `driver "pi" has no native Strategy to compare against` and exits non-zero.
+  (Superseded by issue #6879: the verb is removed.)
 
 ## A cross-repo blocker holds its dependent until it closes (issue #7751)
 
@@ -275,6 +317,7 @@ still carries github and forgejo, so a Consumer of only those needs no edit.
   `lib.mkForce` of the whole row or of one field included, fails naming the
   Connector, the file and the rule. To change a Connector's row, fork its data
   and register the fork (see the forgejo fragments entry below for an example).
+  (Superseded by issue #6879: the three switches are retired, so no key is settable.)
 - **A Connector author exports `connectorData`.** `core.lib.connectorModule` is
   gone. A `lib.connector` entry returns `data` (plus `package`, `routes` and
   the like) and no `flakeModule`, and the Connector's flake exports
@@ -567,13 +610,17 @@ switch it sets:
 Connector-only, with no native backend to shadow or replace. Delete the setting
 from spindrift.connectors.<name>.``
 
+(Superseded by issue #6879: it reworded this and refuses the switches on every row;
+the first entry above quotes the current text.)
+
 Delete the line; the row routes through its Connector without it. A Consumer
 config that never set them evaluates unchanged.
 
 What else changed:
 
-- **Driver rows keep both switches.** `shadow` and `primary` on a `driver` row
-  (opencode, pi) work as before.
+- **Driver rows keep both switches.** (Superseded by issue #6879: they are retired on
+  every row, so `shadow` and `primary` on a `driver` row now fail evaluation
+  too.)
 - **`mkHarness` ignores them on `backendRows`.** A `shadow`, `shadowEvery` or
   `primary` field on a `backendRows` entry is dropped from the launcher input
   document, not refused.
@@ -582,6 +629,7 @@ What else changed:
   the document with the new core.
 - **No `shadow-<backend>-*.log` is written, and the connector audit line has no
   `shadow` mark.** Archived `shadow_summary` records keep their shape.
+  (Superseded by issue #6879: the `shadow_summary` op is deleted.)
 
 See [Backend Connectors](docs/reference.md#backend-connectors).
 
@@ -591,7 +639,8 @@ forgejo's issue tracker is built only from the forgejo Connector row, as its
 Code Forge already was (issue #6868). `spindrift.connectors.forgejo.primary`
 is refused, as no native tracker remains to switch: a forgejo row that sets
 it fails evaluation with ``Connector 'forgejo': `primary` needs a native backend of the
-same name to replace; none is registered``. Delete the line; the row routes
+same name to replace; none is registered`` (since reworded by issues #7456 and #6879, see
+the first entry above). Delete the line; the row routes
 through the Connector without it. A forgejo Consumer that never set `primary`
 evaluates unchanged.
 
@@ -600,7 +649,8 @@ What else changed:
 - **An `ISSUE_TRACKER=forgejo` run needs
   `SPINDRIFT_FORGEJO_CONNECTOR_TOKEN`**, as a `CODE_FORGE=forgejo` run does.
 - **A missing or `shadow` forgejo row fails the tracker build** with
-  `ErrNoConnectorRow`, as it does the forge build.
+  `ErrNoConnectorRow`, as it does the forge build. (Superseded by issue #6879:
+  `shadow` is refused on every row, so no forgejo row carries it.)
 
 See [The forgejo Connector](docs/reference.md#the-forgejo-connector).
 
@@ -680,7 +730,8 @@ What changed for a forgejo Consumer:
   such as `FORGEJO_BASE_URL must be an https URL`.
 - **A forgejo row set `shadow = true` fails the forge build.** With
   `CODE_FORGE=forgejo` it ends in `ErrNoConnectorRow`: a shadow row only
-  observes, so drop `shadow`.
+  observes, so drop `shadow`. (Superseded by issue #6879: setting `shadow` on
+  any row now fails evaluation.)
 - **Importing `core.flakeModules.default` directly has no forgejo row.** A
   forgejo run then fails with `ErrNoConnectorRow`. Only the root
   `flakeModules.default` carries it; a Consumer that also imports the Connector
@@ -771,7 +822,8 @@ What changed for a Consumer:
 - **Importing `core.flakeModules.default` directly fails github reads.** Only
   the root `flakeModules.default` carries the github row; import it instead.
 - **A github `shadow` row fails every read.** No native read path is left to
-  compare against; drop `shadow` from the row.
+  compare against; drop `shadow` from the row. (Superseded by issue #6879:
+  setting `shadow` on any row now fails evaluation.)
 - **Quickstart needs its baked row.** A `go run` of quickstart, or a run under
   a `GH_HOST` other than `github.com`, fails its probe and token audit with
   `ErrNoReadRoute`.
@@ -838,7 +890,8 @@ What changed for a github Consumer:
 - **`shadow` is unchanged on github.com.** A shadow row stays
   native-authoritative and sampled, and keeps its read-only token rule. Under a
   `GH_HOST` other than `github.com` the row is dropped, so reads are no longer
-  sampled there.
+  sampled there. (Superseded by issue #6879: `shadow` is refused on every row,
+  github.com included.)
 - **GitHub Enterprise keeps native `gh`.** Under a `GH_HOST` other than
   `github.com` the row is dropped, because the Connector's Routes pin
   `api.github.com`. The run keeps native `gh` and fetches no connector token.
