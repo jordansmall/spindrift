@@ -626,8 +626,11 @@ type connectorHarness struct {
 	audit   *bytes.Buffer
 	conn    *connectorhost.Connector
 	tr      forge.IssueTracker
-	cf      forge.CodeForge
-	caps    forge.Capabilities
+	// routedTracker builds a tracker over the same Connector and backend whose
+	// lifecycle carries route, leaving tr unrouted.
+	routedTracker func(forge.Route) (forge.IssueTracker, error)
+	cf            forge.CodeForge
+	caps          forge.Capabilities
 }
 
 // loadGithubConnector loads the compiled github Connector with its declared
@@ -738,7 +741,12 @@ func newHarnessWith(t *testing.T, targetRepo string, lc connectortracker.Lifecyc
 	if lc.IssueURL == "" {
 		lc.IssueURL = issueURL(b.host)
 	}
-	h.tr, err = connectortracker.New(conn, lc, connectortracker.Target{API: b.URL, Repo: connectorRepo}, retry.NoSleepClock())
+	h.routedTracker = func(route forge.Route) (forge.IssueTracker, error) {
+		lc := lc
+		lc.Route = route
+		return connectortracker.New(conn, lc, connectortracker.Target{API: b.URL, Repo: connectorRepo}, retry.NoSleepClock())
+	}
+	h.tr, err = h.routedTracker(lc.Route)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -750,6 +758,16 @@ func newHarnessWith(t *testing.T, targetRepo string, lc connectortracker.Lifecyc
 }
 
 func (h *connectorHarness) Tracker() forge.IssueTracker { return h.tr }
+
+// RoutedTracker leaves h.tr unrouted for the cases after Route.
+func (h *connectorHarness) RoutedTracker(t *testing.T, route forge.Route) forge.IssueTracker {
+	t.Helper()
+	tr, err := h.routedTracker(route)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tr
+}
 
 func (h *connectorHarness) Forge() forge.PRForge       { return h.caps.PRForge }
 func (h *connectorHarness) CodeForge() forge.CodeForge { return h.cf }
@@ -865,6 +883,7 @@ func (h *connectorHarness) auditEntries(t *testing.T) []connectorhost.AuditEntry
 
 var (
 	_ forgetest.StateSeeder        = (*connectorHarness)(nil)
+	_ forgetest.RouteCapable       = (*connectorHarness)(nil)
 	_ forgetest.CommentCapable     = (*connectorHarness)(nil)
 	_ forgetest.PRForgeReadHarness = (*connectorHarness)(nil)
 )
@@ -1210,6 +1229,7 @@ func (h *connectorHarness) SeedNeverStartedCheck(url, name, jobID string) {
 // is refused by the Connector before any request, so it is not a gap.
 var connectorGaps = map[string]string{
 	"DepsOf/MissingIssue":                            "the scripted backend flags a read of an unknown issue as outside the Connector's declared work",
+	"Route/MatchesRouteMissingIssue":                 "the scripted backend flags a read of an unknown issue as outside the Connector's declared work",
 	"AddLabels/UnknownIssue":                         "the scripted backend flags a label write to an unknown issue as outside the Connector's declared work",
 	"TransitionMissingIssue":                         "the Connector surfaces the backend's 404 on a label write to an unknown issue as an error instead of a no-op (tracker.editLabels)",
 	"ListUnmappedState":                              "connectortracker's reads.ListIssues lists no issue for a state with neither a label nor a status, while the contract expects every open issue; #7959 decides the direction",
