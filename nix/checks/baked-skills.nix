@@ -21,12 +21,7 @@ let
   # driver-exec's TestMain registers each connectorHosted Driver from its
   # compiled Connector (issue #6799); there is no flake beside the copied tree
   # to build it.
-  hostedConnectorEnv = pkgs.lib.concatMapStringsSep "\n" (
-    name:
-    "export SPINDRIFT_${pkgs.lib.toUpper name}_CONNECTOR_WASM=${
-      ((import (../../connectors + "/${name}")).lib.connector { core = import ../../core; }).package pkgs
-    }/${name}.wasm"
-  ) (import ../../lib/drivers/default.nix { inherit (pkgs) lib; }).connectorHosted;
+  hostedConnectorEnv = import ./helpers/hosted-connector-env.nix { inherit pkgs; };
   # The documentedFacts registry keys on path and markers, not name, so this
   # lookup is the only place a duplicate name would surface.
   rowByNameIn =

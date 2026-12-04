@@ -603,17 +603,8 @@ let
     ''
   ) driverRegistry.connectorHosted;
   # Tests that build a Driver Set load each connectorHosted Driver from its
-  # compiled Connector (drivertest.Drivers); without these they would try to
-  # `nix build` it inside the sandbox. SPINDRIFT_<NAME>_CONNECTOR_WASM is
-  # fixturebuild.HostedConnectorWasm's override.
-  hostedConnectorWasms = pkgs.lib.genAttrs driverRegistry.connectorHosted (
-    name: "${(connectorFor (../../connectors + "/${name}")).package pkgs}/${name}.wasm"
-  );
-  hostedConnectorEnv = pkgs.lib.concatStringsSep "\n" (
-    pkgs.lib.mapAttrsToList (
-      name: wasm: "export SPINDRIFT_${pkgs.lib.toUpper name}_CONNECTOR_WASM=${wasm}"
-    ) hostedConnectorWasms
-  );
+  # compiled Connector (drivertest.Drivers).
+  hostedConnectorEnv = import ./helpers/hosted-connector-env.nix { inherit pkgs; };
   goTestInputs = [
     pkgs.go
     pkgs.git

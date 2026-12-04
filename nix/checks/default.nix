@@ -498,14 +498,14 @@ let
   # lane, so each such file a module outside the docs lane names (other
   # than to import it) must match .github/scripts/ci-comment-readers, and each
   # named source tree must be reviewed into commentTreeReaders (a Driver check
-  # file's reads key under `drivers/<name>:`). Blind spots: as
-  # checks-docs-covers-docs-readers.
+  # file's reads key under `drivers/<name>:`, a helper's under `helpers/<name>:`).
+  # Blind spots: as checks-docs-covers-docs-readers.
   commentTreeReaders = {
     "bats:.github/scripts" = "the classifier suite builds ci-go-tokens.go";
     "bats:templates" = "new-connector.bats diffs and greps the generated template text";
     "box-access-default:." = "a consumer flake fixture's outPath";
     "baked-skills:cmd/launcher" = "spliced and built; its marker files are under promptassembly/";
-    "baked-skills:connectors" =
+    "helpers/hosted-connector-env:connectors" =
       "imports each connectorHosted Connector's default.nix for its wasm, never reads its text";
     "connector-checks-any-name:templates/connector-driver" =
       "builds and golden-diffs the scaffold; its text is matched by ci-comment-readers";
