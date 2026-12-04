@@ -33,11 +33,15 @@
 #
 # Every Route declares `requestHeaders = apiVersion` (`[ "X-GitHub-Api-Version" ]`): the request
 # helper pins the API version on each request, and the host refuses a header
-# outside its fixed set unless the Route names it. `POST /graphql` also declares
-# `responseHeaders = [ "X-OAuth-Scopes" ]`, which the token-grant read takes from
-# its answer. routes_test.go pins both lists to what the Connector sends and reads.
+# outside its fixed set unless the Route names it. Every Route also declares
+# `responseHeaders = rateLimit` (`[ "X-RateLimit-Remaining" ]`), which the
+# Connector reads to class a GitHub 403 as rate-limited rather than an auth
+# failure; `POST /graphql` adds `X-OAuth-Scopes`, which the token-grant read
+# takes from its answer. routes_test.go pins both lists to what the Connector
+# sends and reads.
 let
   apiVersion = [ "X-GitHub-Api-Version" ];
+  rateLimit = [ "X-RateLimit-Remaining" ];
 in
 [
   {
@@ -45,19 +49,21 @@ in
     host = "api.github.com";
     path = "/repos/{repo}/issues";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "GET";
     host = "api.github.com";
     path = "/repos/{repo}/pulls";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "POST";
     host = "api.github.com";
     path = "/graphql";
     requestHeaders = apiVersion;
-    responseHeaders = [ "X-OAuth-Scopes" ];
+    responseHeaders = [ "X-OAuth-Scopes" ] ++ rateLimit;
     documents = {
       rollup = "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){url commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:50){nodes{__typename ... on CheckRun{name conclusion status summary detailsUrl steps(first:1){totalCount}} ... on StatusContext{context state description}}}}}}}}}}";
       comments = "query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){issue(number:$number){comments(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{author{login} createdAt body isMinimized minimizedReason authorAssociation}}}}}";
@@ -78,83 +84,97 @@ in
     path = "/repos/{repo}/actions/jobs/*/logs";
     followRedirect = true;
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "POST";
     host = "api.github.com";
     path = "/repos/{repo}/actions/runs/*/rerun-failed-jobs";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "POST";
     host = "api.github.com";
     path = "/repos/{repo}/pulls";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "PUT";
     host = "api.github.com";
     path = "/repos/{repo}/pulls";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "POST";
     host = "api.github.com";
     path = "/repos/{repo}/issues";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "GET";
     host = "api.github.com";
     path = "/repos/{repo}/compare";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "GET";
     host = "api.github.com";
     path = "/repos/{repo}/git/matching-refs/heads";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "DELETE";
     host = "api.github.com";
     path = "/repos/{repo}/git/refs/heads";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "GET";
     host = "api.github.com";
     path = "/repos/{repo}/branches";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "GET";
     host = "api.github.com";
     path = "/repos/{repo}/rules/branches";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "GET";
     host = "api.github.com";
     path = "/repos/{repo}/labels";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "POST";
     host = "api.github.com";
     path = "/repos/{repo}/labels";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "GET";
     host = "api.github.com";
     path = "/installation/repositories";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
   {
     method = "GET";
     host = "api.github.com";
     path = "/search/issues";
     requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
   }
 ]

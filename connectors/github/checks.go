@@ -16,10 +16,11 @@ const countInterval = 60 * time.Second
 // trackerProbe is one authenticated read of the repository's issues, the surface the
 // tracker needs: a bad credential answers 401 and a missing repository 404. A
 // non-2xx is reported as its status, not an error, so core decides what an
-// auth failure means.
+// auth failure means; a rate limit comes back as an error, so core does not
+// take its 403 for an auth failure.
 func trackerProbe(t tracker.Target) (int, error) {
 	resp, err := send("GET", t.API, repoPath(t)+"?state=open&per_page=1", nil, nil)
-	if resp.Status == 0 {
+	if resp.Status == 0 || rateLimited(err) {
 		return 0, err
 	}
 	return resp.Status, nil

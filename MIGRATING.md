@@ -1,5 +1,20 @@
 # Migration Guide
 
+## The github Connector reads `X-RateLimit-Remaining`, so re-accept its Routes (issue #7997)
+
+**Every github Route now declares the `X-RateLimit-Remaining` response header,
+so the Connector can class a rate-limited 403 as rate-limited rather than as an
+auth failure.**
+
+- **Re-run `spindrift connectors accept` and commit the diff** to
+  `spindrift-connector-routes.json`. Until you do, `spindrift doctor` reports
+  `connector-routes-widened[github]` as an advisory (it refuses nothing), with a
+  `+` line for each github Route, because your baseline records those Routes
+  without the header.
+- **The same re-accept also records the `rollup` document change from issue
+  #7927**, which adds each check's step count to flag a check that never
+  started, so a diff line touching the rollup Route is expected.
+
 ## Shadow and primary mode are gone: every Driver runs as its Connector (issue #6879)
 
 With claude, opencode and pi all hosted as Connectors, no native Strategy is
