@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/connectorsandbox"
@@ -227,4 +228,27 @@ func TestPoolOwnAfterCloseStartsNothing(t *testing.T) {
 	if len(f.ConnectorSandboxStarts) != 0 {
 		t.Fatalf("starts = %v, want none after Pool.Close", f.ConnectorSandboxStarts)
 	}
+}
+
+func TestPoolKeepsAnOwnSandboxWhoseStopTimedOut(t *testing.T) {
+	stuckKillCases(t, func(t *testing.T, killErr error) {
+		f := runner.NewFake()
+		f.KillErr = killErr
+		h, unstick := stuckFirstHost()
+		f.StartConnectorSandboxFunc = h.start
+		p := NewPool(f, "podman")
+		t.Cleanup(unstick)
+		o := p.Own("github")
+		_, _ = o.LoadNetwork(context.Background(), notWasm, connectorhost.Network{})
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		var err error
+		within(t, "Close", func() { err = o.Close(ctx) })
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Close = %v, want the timed-out stop", err)
+		}
+		if len(p.owns) != 1 {
+			t.Fatalf("owns = %d after a timed-out stop, want it kept for Pool.Close", len(p.owns))
+		}
+	})
 }

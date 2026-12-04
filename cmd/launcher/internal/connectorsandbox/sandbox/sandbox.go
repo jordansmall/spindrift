@@ -37,6 +37,11 @@ var logOut io.Writer = os.Stderr
 // helloTimeout bounds the wait for a started sandbox's connector host to speak.
 var helloTimeout = 30 * time.Second
 
+// reapGrace is how long Close waits past its ctx, in all, for kills to reap the
+// stops still running: a killed host is reaped promptly, so one still running
+// after it is stuck. A var so a test can shorten it.
+var reapGrace = time.Second
+
 // stderrTail bounds the sandbox's stderr quoted in a start error.
 const stderrTail = 2048
 
@@ -80,6 +85,13 @@ type generation struct {
 	stopped bool
 }
 
+// stopping is a stop running off s.mu. err is set under s.mu before done
+// closes, so a waiter reads it only after the channel.
+type stopping struct {
+	done chan struct{}
+	err  error
+}
+
 // Sandbox is one run's Connector sandbox, started by its first load and
 // restarted by the first load after its host died. Sessions open on a dead
 // generation fail with it; they are not moved to the next.
@@ -103,17 +115,17 @@ type Sandbox struct {
 	past   connectorsandbox.Stats
 	served bool
 	err    error
-	// retiring is the generations whose stop is still running off mu, each with
-	// a channel closed once that stop returns. A stop can hang on a host the
-	// runner failed to kill, so nothing holding mu may wait on one.
-	retiring map[*generation]chan struct{}
+	// retiring is the generations whose stop is still running off mu. A stop can
+	// hang on a host the runner failed to kill, so nothing holding mu may wait on
+	// one. Close's stop of cur is tracked here too.
+	retiring map[*generation]*stopping
 }
 
 var _ connectorsandbox.Loader = (*Sandbox)(nil)
 
 // New returns a Sandbox that starts through r. label names r in a start error.
 func New(r Starter, label string) *Sandbox {
-	return &Sandbox{r: r, label: label, state: idle, retiring: map[*generation]chan struct{}{}}
+	return &Sandbox{r: r, label: label, state: idle, retiring: map[*generation]*stopping{}}
 }
 
 // transition moves s to state to. An illegal move is a bug in this file, so it
@@ -177,15 +189,23 @@ func (s *Sandbox) ensure() (*connectorhost.Sessions, error) {
 // of the process. s.mu is held.
 func (s *Sandbox) retire(g *generation) {
 	s.past = g.addStats(s.past)
-	done := make(chan struct{})
-	s.retiring[g] = done
+	s.startStop(context.Background(), g)
+}
+
+// startStop runs g.stop(ctx) in a goroutine and tracks it in s.retiring until
+// it returns. s.mu is held; only the stop runs off it.
+func (s *Sandbox) startStop(ctx context.Context, g *generation) *stopping {
+	st := &stopping{done: make(chan struct{})}
+	s.retiring[g] = st
 	panicguard.Go(func() {
-		_ = g.stop(context.Background())
+		err := g.stop(ctx)
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		st.err = err
 		delete(s.retiring, g)
-		close(done)
+		close(st.done)
 	})
+	return st
 }
 
 // addStats folds g's start time and exchanges into st; a generation whose hello
@@ -288,41 +308,102 @@ func (s *Sandbox) Stats() (connectorsandbox.Stats, bool) {
 
 // Close closes the Sandbox, so no load starts a sandbox after it, and stops the
 // current sandbox, if one started. It also retries the Kill of every
-// generation whose retirement is still running and waits for those stops to
-// finish, until ctx ends: a stuck retirement is then reported by name. ctx does
-// not bound the current sandbox's stop, which waits on its host without limit.
-// Concurrent Closes serialize on closeMu, so none returns before the host is
-// reaped; s.mu is taken only to snapshot the generations.
+// generation whose retirement is still running, once, up front. It waits for
+// all those stops to finish until ctx ends. The current stop, if still running
+// then, is killed once more, and every stop still running is given one shared
+// reapGrace past ctx to reap, so the waits end at most that long after ctx. A
+// stop still running after that is reported still stopping by name and left
+// running off s.mu. No Close reports success before the host is reaped.
+// Concurrent Closes serialize on closeMu; s.mu is taken only to snapshot the
+// generations.
 func (s *Sandbox) Close(ctx context.Context) error {
 	s.closeMu.Lock()
 	defer s.closeMu.Unlock()
+	grace := reapGrace // read once: the timer below outlives a test's restore
 	s.mu.Lock()
 	s.transition(closed)
-	cur := s.cur
+	// Cloned before cur's stop starts, so a first Close does not kill cur ahead
+	// of its graceful stdin close.
 	pending := maps.Clone(s.retiring)
+	// cur stays in place for Stats. It is already stopping, and so in pending, if
+	// an earlier Close timed out on it.
+	cur := s.cur
+	var fresh *stopping
+	if cur != nil && s.retiring[cur] == nil {
+		fresh = s.startStop(ctx, cur)
+	}
 	s.mu.Unlock()
 
-	// The retirements are killed first: cur's stop may itself never return.
-	var errs []error
-	for g := range pending {
-		errs = append(errs, g.kill())
+	var freshKill chan error
+	reaps := make([]reap, 0, len(pending)+1)
+	for g, st := range pending {
+		r := reap{g: g, st: st, kill: make(chan error, 1)}
+		r.kill <- g.kill()
+		reaps = append(reaps, r)
 	}
-	if cur != nil {
-		errs = append(errs, cur.stop(ctx))
+	if fresh != nil {
+		freshKill = make(chan error, 1)
+		reaps = append(reaps, reap{g: cur, st: fresh, kill: freshKill})
 	}
-	for g, done := range pending {
-		// Checked first: select picks at random when both are ready, and a
-		// finished retirement must not be reported as still stopping.
+
+	// graceOver closes grace after ctx ends, the one deadline every wait shares.
+	graceOver := make(chan struct{})
+	stopTimer := context.AfterFunc(ctx, func() {
+		time.AfterFunc(grace, func() { close(graceOver) })
+		if fresh != nil && !fresh.finished() {
+			// Off this goroutine: it serializes on cur's stopMu with a killer
+			// Sessions.Close fired on ctx, and a runner Kill can be slow.
+			panicguard.Go(func() { freshKill <- cur.kill() })
+		}
+	})
+	defer stopTimer()
+	for _, r := range reaps {
 		select {
-		case <-done:
+		case <-r.st.done:
+		case <-graceOver:
+		}
+	}
+
+	var errs []error
+	for _, r := range reaps {
+		done := r.st.finished()
+		if r.g == cur && done {
+			// st.err already joins the stop's own Kill error.
+			errs = append(errs, r.st.err)
 			continue
+		}
+		// A ctx-end kill still running after the grace has no result yet and is
+		// dropped: the stop is then reported still stopping, which is the failure
+		// Close owes the caller either way.
+		select {
+		case err := <-r.kill:
+			if err != nil {
+				errs = append(errs, err)
+			}
 		default:
 		}
-		select {
-		case <-done:
-		case <-ctx.Done():
-			errs = append(errs, fmt.Errorf("Connector sandbox %s: still stopping: %w", g.name, ctx.Err()))
+		if !done {
+			errs = append(errs, fmt.Errorf("Connector sandbox %s: still stopping: %w", r.g.name, ctx.Err()))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// reap is one stop Close waits on. kill receives the result of the Kill Close
+// fired at g for it: up front for a retirement, at ctx's end for the current
+// stop.
+type reap struct {
+	g    *generation
+	st   *stopping
+	kill chan error
+}
+
+// finished reports whether the stop is over, without waiting.
+func (st *stopping) finished() bool {
+	select {
+	case <-st.done:
+		return true
+	default:
+		return false
+	}
 }

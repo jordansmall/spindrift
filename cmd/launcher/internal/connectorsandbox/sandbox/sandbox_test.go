@@ -277,12 +277,35 @@ func TestHostKilledBySessionsIsNotStoppedTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A cancelled ctx makes Sessions.Close kill the host at once rather than
-	// after closeGrace.
+	// after closeGrace; Close's own kill at ctx end then finds it stopped.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_ = s.Close(ctx)
+	if err := s.Close(ctx); err != nil {
+		t.Fatalf("Close = %v, want nil: the host was reaped by the kill", err)
+	}
+	eventually(t, "the stop never finished", func() bool { return retiringCount(s) == 0 })
 	if got := killCount(f); got != 1 {
 		t.Fatalf("Kill calls = %v, want exactly one", f.KillCalls)
+	}
+}
+
+func TestCloseWithAnExpiringCtxReapsAHostThatIgnoresStdinClose(t *testing.T) {
+	f := runner.NewFake()
+	k := &killClosesHost{Fake: f}
+	f.StartConnectorSandboxFunc = func(name string) (runner.ConnectorSandbox, error) {
+		sb, err := inMemoryHost(name)
+		k.stdin = sb.Stdin
+		sb.Stdin = nopWriteCloser{sb.Stdin}
+		return sb, err
+	}
+	s := New(k, "podman")
+	if _, err := s.Load(context.Background(), notWasm); errors.Is(err, connectorsandbox.ErrConnectorSandboxStart) {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := s.Close(ctx); err != nil {
+		t.Fatalf("Close = %v, want nil: the kill at ctx end reaped the host", err)
 	}
 }
 
@@ -298,15 +321,17 @@ func TestFailedStopIsRetriedByCloseAndReported(t *testing.T) {
 	if _, err := s.Load(context.Background(), notWasm); errors.Is(err, connectorsandbox.ErrConnectorSandboxStart) {
 		t.Fatal(err)
 	}
-	// A cancelled ctx makes Sessions.Close kill the host through its killer,
-	// which discards the error; Close's own stop must still surface it. The
-	// host may exit on its stdin closing before the killer runs, so only
-	// Close's own Kill is certain.
-	ctx, cancel := context.WithCancel(context.Background())
+	// Close's own stop must surface the Kill error, also when ctx has already
+	// ended; the host exiting on its stdin closing makes Close's own Kill the
+	// one certain call.
+	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := s.Close(ctx); !errors.Is(err, f.KillErr) {
+	if err := s.Close(cancelled); !errors.Is(err, f.KillErr) {
 		t.Fatalf("Close = %v, want the Kill error", err)
 	}
+	// The ctx killer Sessions.Close fired may still be mid-Kill when Close
+	// returns; it finishes before the stop does.
+	eventually(t, "the stop never finished", func() bool { return retiringCount(s) == 0 })
 	before := killCount(f)
 	if before < 1 {
 		t.Fatalf("Kill calls = %v, want at least Close's own", f.KillCalls)
@@ -461,7 +486,7 @@ func eventually(t *testing.T, msg string, cond func() bool) {
 }
 
 // within fails the test unless fn returns in a few seconds, well under
-// closeGrace; a stuck retirement would otherwise hang the test.
+// closeGrace; a stuck stop would otherwise hang the test.
 func within(t *testing.T, what string, fn func()) {
 	t.Helper()
 	done := make(chan struct{})
@@ -469,21 +494,33 @@ func within(t *testing.T, what string, fn func()) {
 	select {
 	case <-done:
 	case <-time.After(3 * time.Second):
-		t.Fatalf("%s blocked behind the stuck retirement", what)
+		t.Fatalf("%s blocked behind a stuck stop", what)
 	}
+}
+
+// shortReapGrace shortens reapGrace for the test, so a timed-out Close does not
+// pay the production grace.
+func shortReapGrace(t *testing.T, d time.Duration) {
+	t.Helper()
+	old := reapGrace
+	reapGrace = d
+	t.Cleanup(func() { reapGrace = old })
 }
 
 // stuckFirstHost is a killableHosts whose first generation's Wait never
 // returns until unstick is called, the way a host whose Kill failed never
 // reaps. Register unstick as a cleanup after the Sandbox's Close, so it runs
 // first, since a failing test may leave Sandbox state locked behind the hang.
-func stuckFirstHost() (h *killableHosts, unstick func()) {
+func stuckFirstHost() (h *killableHosts, unstick func()) { return stuckHosts(1) }
+
+// stuckHosts is stuckFirstHost with the first n generations stuck.
+func stuckHosts(n int32) (h *killableHosts, unstick func()) {
 	h = &killableHosts{}
 	release := make(chan struct{})
 	unstick = sync.OnceFunc(func() { close(release) })
-	var n atomic.Int32
+	var c atomic.Int32
 	h.wrap = func(wait func() error) func() error {
-		if n.Add(1) != 1 {
+		if c.Add(1) > n {
 			return wait
 		}
 		return func() error { <-release; return wait() }
@@ -491,7 +528,42 @@ func stuckFirstHost() (h *killableHosts, unstick func()) {
 	return h, unstick
 }
 
-// retiringCount is how many retired generations are still being stopped.
+// stuckKillCases runs body once with a Kill that fails and once with one that
+// succeeds but never reaps, under a short reapGrace: a stuck stop must bound
+// Close either way.
+func stuckKillCases(t *testing.T, body func(t *testing.T, killErr error)) {
+	t.Helper()
+	for name, killErr := range map[string]error{
+		"kill fails":    errors.New("podman rm -f: boom"),
+		"kill succeeds": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			shortReapGrace(t, 300*time.Millisecond)
+			body(t, killErr)
+		})
+	}
+}
+
+// closeTimedOut closes s under a short ctx and fails the test unless Close
+// returns promptly with the ctx deadline, naming the stuck generation, and Err
+// stays answerable.
+func closeTimedOut(t *testing.T, s *Sandbox, generation string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	var err error
+	within(t, "Close", func() { err = s.Close(ctx) })
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Close = %v, want the ctx deadline", err)
+	}
+	if !strings.Contains(err.Error(), generation) {
+		t.Fatalf("Close = %v, want it to name the stuck generation %s", err, generation)
+	}
+	within(t, "Err", func() { _ = s.Err() })
+}
+
+// retiringCount is how many generations are still being stopped: retired ones
+// and the current one once Close has started its stop.
 func retiringCount(s *Sandbox) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -729,26 +801,18 @@ func TestTransitionRejectsIllegalMoves(t *testing.T) {
 }
 
 func TestCloseBoundedByCtxWhileARetirementIsStuck(t *testing.T) {
-	f, s, retired, unstick := deadStuckGeneration(t, errors.New("podman rm -f: boom"))
-	_, _ = s.Load(context.Background(), notWasm)
+	stuckKillCases(t, func(t *testing.T, killErr error) {
+		f, s, retired, unstick := deadStuckGeneration(t, killErr)
+		_, _ = s.Load(context.Background(), notWasm)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-	var err error
-	within(t, "Close", func() { err = s.Close(ctx) })
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Close = %v, want the ctx deadline", err)
-	}
-	if !strings.Contains(err.Error(), retired) {
-		t.Fatalf("Close = %v, want it to name the stuck generation %s", err, retired)
-	}
-	if !slices.Contains(f.KillCalls, retired) {
-		t.Fatalf("Kill calls = %v, want Close's retry of %s", f.KillCalls, retired)
-	}
-	within(t, "Err", func() { _ = s.Err() })
-	within(t, "Stats", func() { _, _ = s.Stats() })
-	unstick()
-	eventually(t, "the retirement never finished", func() bool { return retiringCount(s) == 0 })
+		closeTimedOut(t, s, retired)
+		if !slices.Contains(f.KillCalls, retired) {
+			t.Fatalf("Kill calls = %v, want Close's retry of %s", f.KillCalls, retired)
+		}
+		within(t, "Stats", func() { _, _ = s.Stats() })
+		unstick()
+		eventually(t, "the retirement never finished", func() bool { return retiringCount(s) == 0 })
+	})
 }
 
 func TestCloseWaitsForAFinishingRetirement(t *testing.T) {
@@ -773,5 +837,80 @@ func TestCloseWaitsForAFinishingRetirement(t *testing.T) {
 	}
 	if !slices.Contains(f.KillCalls, retired) {
 		t.Fatalf("Kill calls = %v, want the retired %s killed", f.KillCalls, retired)
+	}
+}
+
+func TestCloseBoundedByCtxWhileTheCurrentStopIsStuck(t *testing.T) {
+	stuckKillCases(t, func(t *testing.T, killErr error) {
+		f := runner.NewFake()
+		f.KillErr = killErr
+		h, unstick := stuckFirstHost()
+		f.StartConnectorSandboxFunc = h.start
+		s := New(f, "podman")
+		t.Cleanup(unstick)
+		_, _ = s.Load(context.Background(), notWasm)
+		before, ok := s.Stats()
+		if !ok || before.Start == 0 {
+			t.Fatalf("Stats = %+v, %v before Close, want the generation's start", before, ok)
+		}
+
+		closeTimedOut(t, s, s.cur.name)
+		var st connectorsandbox.Stats
+		var served bool
+		within(t, "Stats", func() { st, served = s.Stats() })
+		if !served || st != before {
+			t.Fatalf("Stats = %+v, %v after the timed-out Close, want %+v", st, served, before)
+		}
+
+		// The stuck stop is left running, so a later Close still waits for the host.
+		second := make(chan error, 1)
+		go func() { second <- s.Close(context.Background()) }()
+		select {
+		case err := <-second:
+			t.Fatalf("second Close returned %v while the host was still unreaped", err)
+		case <-time.After(200 * time.Millisecond):
+		}
+		unstick()
+		var err2 error
+		within(t, "second Close", func() { err2 = <-second })
+		if killErr != nil && !errors.Is(err2, killErr) {
+			t.Fatalf("second Close = %v, want the stop's kill error", err2)
+		}
+		if killErr == nil && err2 != nil {
+			t.Fatalf("second Close = %v once the host was reaped, want nil", err2)
+		}
+		eventually(t, "the stop never finished", func() bool { return retiringCount(s) == 0 })
+	})
+}
+
+func TestCloseSharesOneGraceAcrossStuckStops(t *testing.T) {
+	const grace = 500 * time.Millisecond
+	const ctxTimeout = 100 * time.Millisecond
+	shortReapGrace(t, grace)
+	f := runner.NewFake()
+	h, unstick := stuckHosts(2)
+	f.StartConnectorSandboxFunc = h.start
+	s := New(f, "podman")
+	t.Cleanup(func() { _ = s.Close(context.Background()) })
+	t.Cleanup(unstick)
+	_, _ = s.Load(context.Background(), notWasm)
+	retired := s.cur.name
+	h.kill(t, 0, s.cur.sessions)
+	_, _ = s.Load(context.Background(), notWasm)
+	cur := s.cur.name
+
+	ctx, cancel := context.WithTimeout(context.Background(), ctxTimeout)
+	defer cancel()
+	var err error
+	start := time.Now()
+	within(t, "Close", func() { err = s.Close(ctx) })
+	// Sequential graces would take ctxTimeout + 2*grace.
+	if took := time.Since(start); took > ctxTimeout+grace+grace/2 {
+		t.Fatalf("Close took %v with two stuck stops, want about one grace (%v) past ctx", took, grace)
+	}
+	for _, name := range []string{retired, cur} {
+		if !strings.Contains(fmt.Sprint(err), name) {
+			t.Fatalf("Close = %v, want it to name the stuck generation %s", err, name)
+		}
 	}
 }
