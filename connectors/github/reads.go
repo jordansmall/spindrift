@@ -35,7 +35,15 @@ func sendWith(method, api, path string, in, out any, extra map[string]string) (c
 	for k, v := range extra {
 		headers[k] = v
 	}
-	return connector.SendJSON(connector.Request{Method: method, URL: api + path, Headers: headers}, in, out)
+	resp, err := connector.SendJSON(connector.Request{Method: method, URL: api + path, Headers: headers}, in, out)
+	// GitHub answers a renamed repo's old slug with a 301 (a 307 for non-GET)
+	// to /repositories/<id>, which names no slug. Following it would let routes
+	// still bound to the old slug act on a repo they no longer name.
+	if err != nil && (resp.Status == 301 || resp.Status == 307) && strings.HasPrefix(path, "/repos/") {
+		return resp, connector.Errorf(connector.Permanent,
+			"%v: the repository answered a redirect, so it was likely renamed or transferred: update REPO_SLUG / --repo-slug / forge.repoSlug to its new name", err)
+	}
+	return resp, err
 }
 
 type rawIssue struct {
