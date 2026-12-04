@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -277,11 +278,11 @@ func TestCloudWalksTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(issues) != 2 || issues[0].Number != "ENG-1" || issues[1].Number != "ENG-2" ||
-		issues[0].Title != "t" || issues[0].Body != "b" || !reflect.DeepEqual(issues[0].Labels, []string{"l"}) {
+		issues[0].Title != "t" || !reflect.DeepEqual(issues[0].Labels, []string{"l"}) {
 		t.Fatalf("issues = %#v", issues)
 	}
 	q := mustQuery(t, (*got)[0])
-	if q.Get("fields") != "summary,description,status,labels,resolution,resolutiondate" ||
+	if q.Get("fields") != "summary,status,labels,resolution,resolutiondate" ||
 		q.Get("properties") != "spindrift.dedup" || q.Get("maxResults") != "50" {
 		t.Fatalf("query = %v", q)
 	}
@@ -331,7 +332,7 @@ func TestServerWalksStartAt(t *testing.T) {
 		t.Fatalf("issues = %v, err = %v", issues, err)
 	}
 	q := mustQuery(t, (*got)[0])
-	if q.Get("properties") != "spindrift.dedup" || q.Get("fields") != "" {
+	if q.Get("properties") != "spindrift.dedup" || q.Get("fields") != "summary,status,labels,resolution,resolutiondate" {
 		t.Fatalf("query = %v", q)
 	}
 }
@@ -726,5 +727,83 @@ func TestSearchCloudFailsPastPageBound(t *testing.T) {
 	}
 	if !strings.HasPrefix(err.Error(), "GET /rest/api/2/search/jql: ") {
 		t.Errorf("err = %v, want the endpoint as prefix", err)
+	}
+}
+
+// describedPage renders rows ENG-<from+1>..ENG-<to>, each with a 9 KiB
+// description only when the request would get one back: fields names it, or
+// is absent (Server's default field set includes it).
+func describedPage(u *url.URL, from, to int) string {
+	fields, named := u.Query()["fields"]
+	desc := ""
+	if !named || strings.Contains(fields[0], "description") {
+		desc = `,"description":"` + strings.Repeat("d", 9<<10) + `"`
+	}
+	rows := make([]string, 0, to-from)
+	for i := from + 1; i <= to; i++ {
+		rows = append(rows, fmt.Sprintf(`{"key":"ENG-%d","fields":{"summary":"t"%s,"status":{"statusCategory":{"key":"new"}},"labels":["l"]}}`, i, desc))
+	}
+	return strings.Join(rows, ",")
+}
+
+func TestListIssuesOmitsDescriptionsAcrossAFullDispatchablePool(t *testing.T) {
+	const pool = 1000 // enough that 9 KiB descriptions on every row would top the host's 8 MiB per-call output cap
+	const pages = pool / pageSize
+	for _, c := range []struct {
+		name string
+		tgt  tracker.Target
+		page func(u *url.URL) string
+	}{
+		{"cloud", cloud, func(u *url.URL) string {
+			page, _ := strconv.Atoi(strings.TrimPrefix(u.Query().Get("nextPageToken"), "p"))
+			body := describedPage(u, page*pageSize, (page+1)*pageSize)
+			if page == pages-1 {
+				return `{"isLast":true,"issues":[` + body + `]}`
+			}
+			return fmt.Sprintf(`{"isLast":false,"nextPageToken":"p%d","issues":[%s]}`, page+1, body)
+		}},
+		{"server", server, func(u *url.URL) string {
+			at, _ := strconv.Atoi(u.Query().Get("startAt"))
+			return fmt.Sprintf(`{"total":%d,"issues":[%s]}`, pool, describedPage(u, at, at+pageSize))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			script(t, func(_ connector.Request, u *url.URL) (int, string) { return 200, c.page(u) })
+			issues, err := listIssues(c.tgt, tracker.Query{Label: "ready"}, pool)
+			if err != nil || len(issues) != pool {
+				t.Fatalf("len = %d, err = %v", len(issues), err)
+			}
+			for _, is := range issues {
+				if is.Body != "" {
+					t.Fatalf("%s carries a %d-byte body; the list read must omit descriptions", is.Number, len(is.Body))
+				}
+			}
+		})
+	}
+}
+
+func TestLabeledReadCarriesDescription(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		tgt  tracker.Target
+		page func(u *url.URL) string
+	}{
+		{"cloud", cloud, func(u *url.URL) string {
+			return `{"isLast":true,"issues":[` + describedPage(u, 0, 1) + `]}`
+		}},
+		{"server", server, func(u *url.URL) string {
+			return `{"total":1,"issues":[` + describedPage(u, 0, 1) + `]}`
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			script(t, func(_ connector.Request, u *url.URL) (int, string) { return 200, c.page(u) })
+			issues, _, err := labeledPage(c.tgt, "x", nil, "open", "", 5)
+			if err != nil || len(issues) != 1 {
+				t.Fatalf("issues = %#v, err = %v", issues, err)
+			}
+			if issues[0].Body == "" {
+				t.Fatal("labeled read dropped the description; its contract populates Body")
+			}
+		})
 	}
 }

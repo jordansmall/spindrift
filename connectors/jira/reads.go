@@ -306,9 +306,10 @@ func labeledPage(t tracker.Target, label string, route []tracker.Selector, state
 }
 
 // cloudPage fetches one /search/jql page; its next is the response's token.
+// The v2 variant returns description as plain text rather than ADF.
 func cloudPage(t tracker.Target, jql string, limit int, token string) ([]rawIssue, string, error) {
 	var p searchPayload
-	if err := get(t, "/rest/api/2/search/jql?"+cloudQuery(jql, limit, token).Encode(), &p); err != nil {
+	if err := get(t, "/rest/api/2/search/jql?"+cloudQuery(jql, labeledFields, limit, token).Encode(), &p); err != nil {
 		return nil, "", err
 	}
 	if p.IsLast {
@@ -333,7 +334,7 @@ func serverPage(t tracker.Target, jql string, limit int, cursor string) ([]rawIs
 		startAt, prevFirstKey = n, key
 	}
 	var p searchPayload
-	if err := get(t, "/rest/api/2/search?"+serverQuery(jql, limit, startAt).Encode(), &p); err != nil {
+	if err := get(t, "/rest/api/2/search?"+serverQuery(jql, labeledFields, limit, startAt).Encode(), &p); err != nil {
 		return nil, "", err
 	}
 	if len(p.Issues) == 0 && startAt < p.Total {
@@ -348,10 +349,21 @@ func serverPage(t tracker.Target, jql string, limit int, cursor string) ([]rawIs
 	return p.Issues, "", nil
 }
 
-func cloudQuery(jql string, limit int, token string) url.Values {
+// listFields omits description: a Dispatchable read lists up to
+// forge.DispatchablePoolLimit rows in one call under the host's
+// per-call output cap, and core never reads a listed Jira body
+// (BodyGrammarNativeDepsOnly; the dedup marker rides the spindrift.dedup
+// property). The labeled read is cursor-walked and its contract populates
+// Body, so labeledFields keeps it.
+const (
+	listFields    = "summary,status,labels,resolution,resolutiondate"
+	labeledFields = listFields + ",description"
+)
+
+func cloudQuery(jql, fields string, limit int, token string) url.Values {
 	q := url.Values{
 		"jql":        {jql},
-		"fields":     {"summary,description,status,labels,resolution,resolutiondate"},
+		"fields":     {fields},
 		"properties": {dedupPropertyKey},
 		"maxResults": {strconv.Itoa(min(limit, pageSize))},
 	}
@@ -361,9 +373,10 @@ func cloudQuery(jql string, limit int, token string) url.Values {
 	return q
 }
 
-func serverQuery(jql string, limit, startAt int) url.Values {
+func serverQuery(jql, fields string, limit, startAt int) url.Values {
 	return url.Values{
 		"jql":        {jql},
+		"fields":     {fields},
 		"properties": {dedupPropertyKey},
 		"startAt":    {strconv.Itoa(startAt)},
 		"maxResults": {strconv.Itoa(min(limit, pageSize))},
@@ -393,8 +406,8 @@ func search(t tracker.Target, jql string, limit int) ([]tracker.Issue, error) {
 }
 
 // searchCloud walks /search/jql by nextPageToken. Cloud removed v2 /search
-// (410); the v2 variant is used because it returns description as plain text
-// rather than ADF, and its fields must be named or only the id comes back.
+// (410); the v2 variant is used, and its fields must be named or only the id
+// comes back.
 // Cloud may not honour maxResults, so the walk never counts rows to find the
 // end, and it fails on a repeated token rather than spin.
 func searchCloud(t tracker.Target, jql string, limit int) ([]rawIssue, error) {
@@ -402,7 +415,7 @@ func searchCloud(t tracker.Target, jql string, limit int) ([]rawIssue, error) {
 	const path = "/rest/api/2/search/jql"
 	err := pages("GET "+path, maxPages, "", func(token string) (string, bool, error) {
 		var p searchPayload
-		if err := get(t, path+"?"+cloudQuery(jql, limit, token).Encode(), &p); err != nil {
+		if err := get(t, path+"?"+cloudQuery(jql, listFields, limit, token).Encode(), &p); err != nil {
 			return "", false, err
 		}
 		all = append(all, p.Issues...)
@@ -426,7 +439,7 @@ func searchServer(t tracker.Target, jql string, limit int) ([]rawIssue, error) {
 	const path = "/rest/api/2/search"
 	err := pages("GET "+path, maxPages, 0, func(startAt int) (int, bool, error) {
 		var p searchPayload
-		if err := get(t, path+"?"+serverQuery(jql, limit, startAt).Encode(), &p); err != nil {
+		if err := get(t, path+"?"+serverQuery(jql, listFields, limit, startAt).Encode(), &p); err != nil {
 			return 0, false, err
 		}
 		if len(p.Issues) == 0 && startAt < p.Total {
