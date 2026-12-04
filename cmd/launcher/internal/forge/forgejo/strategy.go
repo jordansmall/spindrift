@@ -90,8 +90,10 @@ var Strategy = backendkit.Strategy{
 		if err != nil || u.Host == "" {
 			return false
 		}
+		// ParseHostSlug strips any port, so a base on a non-default port
+		// such as :8443 never matches (#8019).
 		host, slug := gitremote.ParseHostSlug(remote)
-		return strings.EqualFold(host, u.Host) && strings.EqualFold(slug, s.RepoSlug)
+		return forge.SameHTTPSHost(host, u.Host) && strings.EqualFold(slug, s.RepoSlug)
 	},
 	KnobsFromRemote: func(remote string) map[string]string {
 		host, _ := gitremote.ParseHostSlug(remote)
