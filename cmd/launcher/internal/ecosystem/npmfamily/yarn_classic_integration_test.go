@@ -18,6 +18,25 @@ import (
 // aborting a script run on an unset .npmrc ${VAR} reference (issue #7964).
 const yarnClassicBinEnv = "SPINDRIFT_YARN_CLASSIC_BIN"
 
+// hermeticYarn is yarn in dir with only exports in its environment: no ambient
+// YARN_*, npm_config_* or user .npmrc reaches it.
+func hermeticYarn(t *testing.T, yarn, dir string, exports []ecosystem.EnvExport, args ...string) *exec.Cmd {
+	t.Helper()
+	home := t.TempDir()
+	cmd := exec.Command(yarn, args...)
+	cmd.Dir = dir
+	cmd.Env = []string{
+		"PATH=" + os.Getenv("PATH"),
+		"HOME=" + home,
+		"YARN_CACHE_FOLDER=" + filepath.Join(home, "cache"),
+		"YARN_IGNORE_PATH=1",
+	}
+	for _, e := range exports {
+		cmd.Env = append(cmd.Env, e.Name+"="+e.Value)
+	}
+	return cmd
+}
+
 func TestYarnClassicRunsWithPlaceholderForUnsetNpmrcVar(t *testing.T) {
 	yarn := os.Getenv(yarnClassicBinEnv)
 	if yarn == "" {
@@ -60,20 +79,7 @@ func TestYarnClassicRunsWithPlaceholderForUnsetNpmrcVar(t *testing.T) {
 	}
 
 	run := func(t *testing.T, exports []ecosystem.EnvExport) (string, error) {
-		home := t.TempDir()
-		cmd := exec.Command(yarn, "run", "--non-interactive", "hello")
-		cmd.Dir = repo
-		// Hermetic: no ambient YARN_*, npm_config_* or user .npmrc reaches yarn.
-		cmd.Env = []string{
-			"PATH=" + os.Getenv("PATH"),
-			"HOME=" + home,
-			"YARN_CACHE_FOLDER=" + filepath.Join(home, "cache"),
-			"YARN_IGNORE_PATH=1",
-		}
-		for _, e := range exports {
-			cmd.Env = append(cmd.Env, e.Name+"="+e.Value)
-		}
-		out, err := cmd.CombinedOutput()
+		out, err := hermeticYarn(t, yarn, repo, exports, "run", "--non-interactive", "hello").CombinedOutput()
 		return string(out), err
 	}
 

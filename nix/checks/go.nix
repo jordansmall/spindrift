@@ -1338,7 +1338,7 @@ driverGoTests
         SPINDRIFT_PI_BIN = "${pkgs.pi-coding-agent}/bin/pi";
         # A yarn berry for the npmfamily test that drives a real install at a loopback stub.
         SPINDRIFT_YARN_BIN = "${pkgs.yarn-berry}/bin/yarn";
-        # A yarn 1.x for the test that runs a script past an unset .npmrc ${VAR} reference.
+        # A yarn 1.x for the tests that run a script past an unset .npmrc ${VAR} reference and drive the Forwarder install, add and upgrade.
         SPINDRIFT_YARN_CLASSIC_BIN = "${pkgs.yarn}/bin/yarn";
         # Handed in because only cmd/launcher is copied below; the hooks carry
         # store-pinned shebangs, as the sandbox has no /usr/bin/env.
