@@ -350,8 +350,9 @@ and in the in-box `box` program; the only bash left is the generated shim that
   `outcome`, `runner` (the Runner interface and the runner family Strategy
   registry; each family's constructors live in a sibling subpackage, e.g.
   `runner/oci`, registered by the Bundle, `driver/bundle`),
-  `driver` (the Driver interface and registry; each
-  Driver's own behavior lives in a sibling subpackage, e.g. `driver/opencode`),
+  `driver` (the Driver interface and registry; shared Driver helpers live in
+  sibling subpackages, e.g. `driver/driverkit`; each Driver's own behavior is
+  its Connector under `connectors/`),
   `dispatchkind` (the Dispatch kind descriptors; `kinds_gen.go` is generated
   from `lib/dispatch-kinds/default.nix`),
   `connectorprotocol` (the Connector protocol description; `protocol_gen.go`
@@ -393,8 +394,8 @@ and in the in-box `box` program; the only bash left is the generated shim that
 - **`connectors/`** — shipped Connector subflakes, each its own Go module built
   to a wasip1 reactor by its own `package.nix`. `connectors/claude` is the
   claude Driver's host half (`spindrift.dev/connector/claude`);
-  `connectors/opencode` is the opencode Driver's host half, registered beside
-  the native opencode Strategy, which stays authoritative;
+  `connectors/opencode` is the opencode Driver's host half, the only opencode
+  implementation since its native Strategy was deleted (issue #6877);
   `connectors/github` is the github backend's tracker and forge read paths;
   `connectors/jira` is the jira backend's tracker read and write paths
   (transitions, label edits, label list and create); `connectors/forgejo` is
@@ -440,9 +441,7 @@ and in the in-box `box` program; the only bash left is the generated shim that
   tracker write contract and the native transition cases). Also here:
   `fixtures.nix` (the
   harness variants the checks build), `regen.nix` (`nix run .#regen`, the
-  schema-artifact regenerator), `regen-opencode-schema.nix` (`nix run
-  .#regen-opencode-schema`, which rewrites the opencode session-store fixture
-  from the baked opencode), and `regen-goldens.nix` (`nix run
+  schema-artifact regenerator), and `regen-goldens.nix` (`nix run
   .#regen-goldens`, which reruns the Go golden test
   `cmd/launcher/internal/promptassembly/golden_integration_test.go` with
   `UPDATE_GOLDENS=1` to overwrite

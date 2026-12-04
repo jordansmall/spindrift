@@ -497,9 +497,9 @@ in
     pkgs.runCommand "drivers-render-preamble-session-cache-dir-opencode" { } "touch $out";
 
   # Pins opencode's sessionCacheDirRelative (issue #5349) and that OPENCODE_DB
-  # sits inside it. The Go resume lookup reads OPENCODE_DB itself, so this pin
-  # is the whole tie to the Go side. Claude's ".claude/projects" value is
-  # pinned by drivers-render-preamble-session-cache-dir.
+  # sits inside it, so the relocated store lands in the mounted cache dir. Nothing
+  # in spindrift reads OPENCODE_DB; opencode itself does. Claude's
+  # ".claude/projects" value is pinned by drivers-render-preamble-session-cache-dir.
   drivers-session-cache-dir-relative-opencode =
     assert assertMsg
       ((entry.sessionCacheDirRelative or null) == ".local/share/opencode/spindrift-session")

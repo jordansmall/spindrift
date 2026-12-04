@@ -1045,12 +1045,11 @@ sha256("spindrift-session:" + REPO_SLUG + ":" + ISSUE_NUMBER)>`. opencode's
 session store is a SQLite database, relocated by `OPENCODE_DB` to
 `opencode.db` inside the mounted directory (a dedicated
 `spindrift-session` subdirectory, so the mount never shadows the sibling
-`auth.json`). On a resume — the outcome nudge, the PR-intent nudge, and the
-fix box — the Box reads that database for the newest root, non-archived
-session carrying the pinned title and renders `--session <id>`. A missing
-database, no matching session, or any read error renders nothing and the pass
-runs cold, with no error; `--continue` is never used, since it resumes the
-last session rather than this issue's.
+`auth.json`). A resume — the outcome nudge, the PR-intent nudge, and the fix
+box — renders nothing, as claude's does: a Connector's guest cannot read that
+database, and nothing else in spindrift does since issue #6877, so the pass
+runs cold with no error. `--continue` is never used, since it resumes the last
+session rather than this issue's.
 
 pi pins the session id itself: both the initial run and every resume render
 `--session-id <id>`, where the id is the same `REPO_SLUG` + `ISSUE_NUMBER`
@@ -1446,10 +1445,8 @@ Driver entry declares:
   (`cmd/launcher/internal/driver/driverkit/conformance`): its corpus lives in
   `testdata/corpus/<case>/` there (see [Driver Pass-log
   corpus](#driver-pass-log-corpus)), and a `TestCorpus` calls
-  `conformance.Run` with the Driver's exported `Strategy`. A Driver package's
-  tests never import the registry or another Driver, which
-  `TestDriverTestClosuresStandAlone` guards. Its tests run in their own
-  `drivers-<name>-go-test` check, generated from the registry row — build it
+  `conformance.Run` with the Driver's exported `Strategy`. Its tests run in
+  their own `drivers-<name>-go-test` check, generated from the registry row — build it
   while iterating (`nix build .#checks.<system>.drivers-<name>-go-test -L`).
   `claude` has no such check: it has no native package, and its Go and
   conformance checks run in its Connector subflake.
@@ -2328,13 +2325,11 @@ root flake registers six Connectors, `connectors/claude`,
 `connectors/github` (see [The github Connector](#the-github-connector)),
 `connectors/jira` (see [The jira Connector](#the-jira-connector)),
 `connectors/forgejo` (see [The forgejo Connector](#the-forgejo-connector)),
-`connectors/opencode`, the opencode Driver's host half, whose row is neither
-`primary` nor `shadow` by default (the native Strategy stays authoritative; a
-Consumer opts in), and `connectors/pi`, the pi Driver's host half, which is the
-only pi implementation (issue #6878 deleted its native Strategy) and takes
-neither `shadow` nor `primary`; what the other registered facts mean at runtime
-is issue #6751. The worked example
-is the fixture Connector in
+`connectors/opencode`, the opencode Driver's host half, and `connectors/pi`,
+the pi Driver's host half. Both are the only implementation of their Driver
+(issues #6877 and #6878 deleted the native Strategies) and take neither
+`shadow` nor `primary`; what the other registered facts mean at runtime is
+issue #6751. The worked example is the fixture Connector in
 [`nix/fixtures/connector/`](../nix/fixtures/connector/).
 
 - **Entry point.** `default.nix` is a plain-Nix file that exports
@@ -2387,10 +2382,11 @@ is the fixture Connector in
   a row that sets one fails evaluation (issue #7456; see [Backend
   Connectors](#backend-connectors)). Every Consumer of the root
   `spindrift.flakeModules.default` carries the github row, and a plain row
-  answers every github read and write. `claude` and `pi` take neither: they
-  have no native Strategy to shadow or lead (issues #6799, #6878), and each
-  Connector is always its Driver, so `spindrift.connectors.claude.shadow`,
-  `.pi.shadow` and their `.primary` fail evaluation.
+  answers every github read and write. `claude`, `pi` and `opencode` take
+  neither: they have no native Strategy to shadow or lead (issues #6799, #6878,
+  #6877), and each Connector is always its Driver, so
+  `spindrift.connectors.claude.shadow`, `.pi.shadow`, `.opencode.shadow` and
+  their `.primary` fail evaluation.
   spindrift's own dogfood is a pinned exception to mimicking a new Consumer: it
   shadows the Connectors in `nix/dogfood-shadow.nix` and runs those in
   `nix/dogfood-primary.nix` as primary, each until cut-over (see [Shadow
@@ -3128,13 +3124,13 @@ base.
 #### Shadow mode
 
 A Connector can run beside the native code it will replace before it replaces
-it (ADR 0073 point 13). claude and pi have no native Strategy left to shadow
-(issues #6799, #6878), so Driver shadow serves a Driver only until it cuts over
-(dogfood shadows none now: pi went primary in issue #7001 and opencode in issue
-#7000), and `mkHarness` refuses `claude` and `pi` in `shadowDrivers`. In
-shadow mode the native Strategy stays authoritative: the run's exit code,
-result text and every decision come from it,
-and the Connector's answer is only compared and recorded. The switch is
+it (ADR 0073 point 13). No Driver shadows or runs as primary today: claude, pi
+and opencode have no native Strategy left (issues #6799, #6878, #6877), every
+Driver is connector-hosted, and `mkHarness` refuses all three in
+`shadowDrivers`. The rest of this section describes plumbing issue #6879
+deletes. In shadow mode the native Strategy stays authoritative: the run's exit
+code, result text and every decision come from it, and the Connector's answer
+is only compared and recorded. The switch is
 the row option `spindrift.connectors.<name>.shadow`, set `true` as a bare
 definition by whoever owns the flake that evaluates the row (see **Module**).
 It is not an env knob, because a Connector row's knobs reach no flake option or
@@ -3150,7 +3146,7 @@ row, one importing core's module directly, carries no github backend row, fails
 github reads with `ErrNoRoute`, has no such variable, and doctor prints no
 `connector-routes[github]` or `connector-routes-widened[github]` row. spindrift's own dogfood shadows the
 Connectors listed in `nix/dogfood-shadow.nix` (none today) and runs those in
-`nix/dogfood-primary.nix` (opencode, issue #7000) as
+`nix/dogfood-primary.nix` (none today) as
 primary, a pinned exception to mimicking a new Consumer; its accepted github
 Route table is baselined in `spindrift-connector-routes.json` by `spindrift
 connectors accept`.
@@ -3272,8 +3268,8 @@ the recipe counts [replayed runs](#replaying-archived-pass-logs) with live
 ones. The bar was lowered to 5 on 2026-12-02, and 11 consecutive replayed runs
 met it (issue #7000), so opencode is primary now. pi's shadow bar was the same
 20, lowered to 5 consecutive clean live runs on the same day and met (issue
-#7001); pi went primary and was then cut over (issue #6878). opencode's delete
-bar is in [Driver primary mode](#driver-primary-mode).
+#7001); pi went primary and was then cut over (issue #6878), as opencode was
+(issue #6877; see [Driver primary mode](#driver-primary-mode)).
 claude's bar stayed live-only: it cut over this way
 (issue #6799), on 41 consecutive clean dogfood runs in primary mode (16 work
 Boxes and 25 research dispatches) before its native Strategy was deleted. The
@@ -3343,7 +3339,7 @@ count.
 The recipe also reads each log's `.shadow-replay.jsonl` sidecar. A run is one
 log, so it counts once however many summaries it has; its live and replayed
 summaries are each checked against the clean rule, and a divergence in either
-breaks the count. Set `driver` to the shadowed Driver (`opencode`). A
+breaks the count. Set `driver` to the shadowed Driver. A
 shadowed Driver whose native Strategy filters is clean only when its decode and
 its filter shadow both are:
 a filter divergence counts in `diverged`, a summary with `filter_diverged` is
@@ -3409,16 +3405,16 @@ rows file). It needs a `module` and a core Driver of its name, and excludes
 row to both sides whichever Driver the Harness selects; a host whose packages
 cannot evaluate the module fails evaluation naming the row. The native Strategy
 stays linked in and remains the default for every Consumer that sets no
-`primary`. claude and pi are the exceptions: they have no native Strategy
-(issues #6799, #6878), so their rows are always rendered and `primaryDrivers`
-refuses them. The Box still
+`primary`. claude, pi and opencode are the exceptions: they have no native
+Strategy (issues #6799, #6878, #6877), so their rows are always rendered and
+`primaryDrivers` refuses them. The Box still
 refuses a Connector that is not first-party.
 
 There is no fallback. A Connector that fails to load fails the run with an
 error naming the Driver (`DRIVER "<name>": ...`), even for a Driver whose
 native Strategy is linked in. Dropping the name from
 `nix/dogfood-primary.nix`, or `primary` from the row, restores the native
-Strategy with no code revert, except for claude and pi, whose native
+Strategy with no code revert, except for claude, pi and opencode, whose native
 Strategies are gone. A primary Driver emits no `shadow_summary`, so the
 [streak recipe](#driver-replay) no longer counts its runs.
 
@@ -3447,17 +3443,15 @@ the host rejects, into one `unparsed` event, which a live run does not report
 apart from a CLI line that is not JSON. So the bar does not count decode; the
 corpus goldens judge it, with the shadow streak that preceded the switch.
 
-dogfood runs opencode primary too (issue #7000), with no stream filter, since
-opencode's native Strategy has none. Its delete bar (issue #6877) is 5
-consecutive live primary-mode runs with zero Connector load or decode errors.
-A replayed run cannot count toward it, though replay is what met the shadow
-gate: `spindrift shadow-replay` decodes a finished Pass log, so replay never
-puts the Connector on the live path, and a load failure shows only there. A
-load failure fails the run, and its error (`DRIVER "opencode": ...`) is in the
-archived log. A live run cannot report a decode failure, as for pi: the host
-turns it into one `unparsed` event, so the live bar judges load and the corpus
-goldens judge decode. Dropping `opencode` from `nix/dogfood-primary.nix`
-restores the native Strategy on dogfood.
+opencode ran primary on dogfood (issue #7000), with no stream filter, since its
+native Strategy had none, and is cut over (issue #6877): the native Strategy is
+deleted and its Connector is the Driver for every Consumer. Its delete bar was 5
+consecutive live primary-mode runs with zero Connector load or decode errors,
+and it was met on 2026-12-03: 5 of 5 live runs (#7908 to #7912) with none. A
+replayed run could not count toward it, since replay never puts the Connector
+on the live path. A load failure now fails the run with `DRIVER "opencode":
+...` and no fallback. A live run cannot report a decode failure, as for pi, so
+the corpus goldens in `connectors/opencode/testdata` judge decode.
 
 ##### Backend Connectors
 
