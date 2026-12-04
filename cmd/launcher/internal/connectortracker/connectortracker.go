@@ -681,6 +681,9 @@ func (l searchLayer) Unwrap() forge.IssueTracker { return l.IssueTracker }
 // guest is asked for limit but is not trusted to honour it, nor the state and
 // label filters.
 func (l searchLayer) SearchIssues(text string, state forge.IssueState, label string, limit int) ([]forge.Issue, error) {
+	if err := checkIssueState(state); err != nil {
+		return nil, err
+	}
 	var res wireIssues
 	p := searchIssuesParams{Target: l.r.target, Text: text, State: state.Wire(), Label: label, Limit: limit}
 	if err := l.r.call(context.Background(), CapSearchIssues, p, &res); err != nil {
@@ -733,8 +736,8 @@ func (a *labeledAnswer) UnmarshalJSON(b []byte) error {
 // ListIssuesWithLabels merges one guest read per label, as the native adapter
 // does; walkLabeled reads one label.
 func (l labeledLayer) ListIssuesWithLabels(state forge.IssueState, labels []string) ([]forge.Issue, error) {
-	if state != forge.IssueOpen && state != forge.IssueClosed {
-		return nil, fmt.Errorf("connector tracker: unsupported issue state %q", state)
+	if err := checkIssueState(state); err != nil {
+		return nil, err
 	}
 	source := "connector tracker.labeled " + state.Wire()
 	return forge.MergeLabeledIssues("connector tracker", labels, func(label string) ([]forge.Issue, error) {
@@ -1098,6 +1101,15 @@ func checkLabels(labels []string) error {
 		if !cleanText(l) {
 			return fmt.Errorf("%w: empty or control-character label name %q", ErrAnswer, l)
 		}
+	}
+	return nil
+}
+
+// checkIssueState admits only open and closed: Wire reads every other state
+// (merged included) as "open", so the guest cannot be asked for it.
+func checkIssueState(state forge.IssueState) error {
+	if state != forge.IssueOpen && state != forge.IssueClosed {
+		return fmt.Errorf("connector tracker: unsupported issue state %q", state)
 	}
 	return nil
 }
