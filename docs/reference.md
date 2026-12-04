@@ -4650,11 +4650,14 @@ never falling back to its own process.
   stdin, then calls the runner's `Kill` on its name as the backstop, logging
   `==> stopped Connector sandbox: <name>` once it succeeds.
   A failed `Kill` logs a warning instead and is retried by the next exit step;
-  the close also kills every restart's dead sandbox still being reaped, and
-  waits for those reaps only until its context ends, reporting one still
-  stopping by name and leaving it to the **Orphans** sweep. That context
-  bounds only those reaps, not the current sandbox's own stop, and a `Kill`
-  that failed after a reap returned is not retried, also left to the sweep.
+  the close also kills every restart's dead sandbox still being reaped, once,
+  up front, and waits for those reaps and the current sandbox's own stop only
+  until its context ends. The current stop, if still running then, is killed
+  once more, and every stop still running gets one short grace, shared, past
+  that context to reap: the waits end at most that long after it. A stop
+  still running after that is reported still stopping by name and left for the
+  **Orphans** sweep. A `Kill` that failed after a reap returned is not
+  retried, also left to the sweep.
   The sandbox outlives an interrupted run's settle: the runner starts it in a
   process group of its own, so a terminal Ctrl-C reaches the Launcher but not
   the sandbox, and the close comes only after the settle's tracker writes
