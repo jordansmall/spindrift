@@ -72,8 +72,8 @@ var StoreClosure = Artifact{
 	hostTaint: func(baseBranch, rev, flakeImageAttr, tipTag, imageTag string) string {
 		return hostTaintText(baseBranch, rev, flakeImageAttr,
 			fmt.Sprintf("the evaluated closure identity %s still does not match the loaded closure identity %s.", tipTag, imageTag),
-			"Likely cause: a consumer flake's packages, extraClosures, or skills "+
-				"pulls in a host-realized derivation (e.g. one that differs by host "+
+			"Likely cause: a consumer flake's packages or skills "+
+				"pull in a host-realized derivation (e.g. one that differs by host "+
 				"architecture, or any other non-deterministic host-realized output) "+
 				"that reaches the "+flakeImageAttr+" closure graph. Such a derivation can never "+
 				"evaluate to the same store path the baked closure carries, so the "+
