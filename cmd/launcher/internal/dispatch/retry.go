@@ -63,8 +63,10 @@ func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold b
 				return Skipped()
 			}
 			if errors.Is(err, errKilled) {
-				// The abort already released this issue; waves abandons it
-				// before reading its Disposition (issue #3521).
+				// The abort already released this issue; waves abandons it before
+				// reading its Disposition (issues #3521, #8021). A runner reports a
+				// kill only via Factory.Kill, which closes the kill latch before
+				// calling runner.Kill, so that release has already happened.
 				return Failed(Result{})
 			}
 

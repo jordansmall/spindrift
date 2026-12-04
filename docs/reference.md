@@ -12057,8 +12057,11 @@ roots the attribute's derivation and its direct input derivations' outputs
 under the generation, and a `prebuild.rev` marker skips a repeat of the same
 rev. It skips while any Box on the checkout is live (every nix-in-box `Run`
 holds `.spindrift/nix-host-prebuild.lock` shared), so under a busy pool it
-mostly does not run, and the lock is per checkout. A cold start it does run on
-pays a host eval of the attribute, about 65 s for `checks-inbox`. A failure
+mostly does not run, and the lock is per checkout. A `Kill` landing while a Box
+still waits on that lock, or just before it starts, cancels the launch;
+dispatch treats it as killed and does not retry (issue #8021). A cold start it
+does run on pays a host eval of the attribute, about 65 s for `checks-inbox`. A
+failure
 warns and the Box still dispatches (issue #5851, [ADR
 0042](adr/0042-the-bwrap-box-gets-in-box-nix-from-an-ephemeral-overlay-store.md)).
 
