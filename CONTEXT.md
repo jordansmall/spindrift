@@ -125,9 +125,9 @@ The swappable agent CLI baked into the Box. `claude` (the default),
 build-time seam (one Driver per image, picked beside `runtime`), analogous to
 the Forge and runner seams. Each Driver normalizes its tool's quirks at its own
 boundary and has two coordinated halves keyed by one name — a nix-generated
-in-box half (invocation, agent-config) and a host-side Strategy in the
-launcher (how its Pass log decodes into canonical events, which shared reader
-takes its final message, and the few facts the shared readers need).
+in-box half (invocation, agent-config) and a host-side Strategy, shipped as a
+Driver Connector (how its Pass log decodes into canonical events, which shared
+reader takes its final message, and the few facts the shared readers need).
 _Provisional name_ — may be renamed (e.g. "agent harness"). _Avoid_: engine,
 backend, tool.
 
@@ -135,7 +135,9 @@ backend, tool.
 A Driver's host-side half, as a declarative literal (ADR 0066): its decoder,
 its classify patterns, the facts the shared readers vary on, and its exit
 resolution, result event and session flags. The registry builds the Driver
-interface from it; a Driver author writes a Strategy, never a reader. _Avoid_:
+interface from it; a Driver author writes a Strategy, never a reader. It is a
+`driver.Strategy` in the SDK, registered by a Driver Connector (`claude`,
+`opencode` and `pi` each have one). _Avoid_:
 adapter, spec, profile, plugin.
 
 **Driver Descriptor**:
@@ -158,8 +160,8 @@ per-Driver credential list is checked against it. _Avoid_: credential arm,
 auth switch, auth config, secret spec.
 
 **Conformance kit**:
-The shared test runner a Driver's own package calls to prove its Strategy
-against its corpus: the goldens, the chunked heartbeat replay, the
+The shared test runner that proves a Driver Connector's Strategy
+against the corpus beside it: the goldens, the chunked heartbeat replay, the
 [[Stream filter]] check and the credential guard, so each Driver's tests stand
 alone (ADR 0066). `RunStreamFilter` runs only the stream-filter check and the
 credential guard, for a Driver whose corpus has no Pass-log goldens. The Driver
@@ -631,24 +633,6 @@ Connector), registry, bootstrap.
 A backend that stays native in core because it needs capabilities Connectors
 are denied: `local` (filesystem) and `git` (git operations) (ADR 0073).
 _Avoid_: bundled backend (every first-party backend is bundled), core adapter.
-
-**Shadow mode**:
-A migration stage in which the native implementation stays authoritative and
-its Connector processes the same inputs alongside, with every divergence
-recorded; a Connector moves to Primary mode after 20 consecutive dogfood runs
-with none (ADR 0073). _Avoid_: canary, dry run.
-
-**Primary mode**:
-The migration stage after Shadow mode, in which a Driver's Connector is the
-Driver in place of the native Strategy, with no fallback: a Connector that
-fails to load fails the run. Only a Driver row takes `primary`. github, jira
-and forgejo are backend rows with no native path left: their Connectors are
-always the implementation, and a row that sets `primary` fails evaluation.
-Dropping a Driver row's `primary` restores the native Strategy; the native
-Strategy is deleted (cut-over) after 20 consecutive dogfood runs with no
-divergence (ADR 0073; a Driver's own bar is in docs/reference.md's Shadow mode
-section). _Avoid_: cut-over (the
-later deletion of the native path), promotion.
 
 **Connector protocol**:
 The versioned contract between the Connector host and Connectors: the

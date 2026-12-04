@@ -127,8 +127,9 @@ and the baked `gofmt -l .`, `go vet ./...`, `go test ./...`, and say so; a
 bwrap Box with both knobs runs real checks too (ADR 0042).
 
 A Driver's Nix checks live in `nix/checks/drivers/<name>.nix`, named after its
-row in `lib/drivers/default.nix`; `nix/checks/go.nix` generates its
-`drivers-<name>-go-test` from the same row.
+row in `lib/drivers/default.nix`. Its Go tests are not generated there: a Driver
+is a Connector under `connectors/<name>`, so they run from its own subflake via
+`nix run .#connector-dev -- <name> flake check`.
 
 A fact about the Box's baked toolchain, even one about a Driver (for example
 `drivers-claude-cli-knows-disable-background-tasks-env`), is the exception: it

@@ -23,9 +23,7 @@ nix build .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).laun
 nix build .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).launcher-go-test-fixtures -L
                                 # the core packages that read the fixture Connectors (connectorFixtureReaders in nix/checks/go.nix)
 nix build .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).launcher-binaries-go-test -L
-                                # the tests of the mains, which link every native Driver through the bundle (claude is its Connector row)
-nix build .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).drivers-opencode-go-test -L
-                                # one Driver's own tests (drivers-<name>-go-test); skips its Connector conformance
+                                # the tests of the mains, which link the bundle
 nix build .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).backends-github-go-test -L
                                 # one backend's own tests (backends-<name>-go-test); skips its Connector conformance
 nix run .#connector-dev -- claude flake check -L
@@ -427,9 +425,10 @@ and in the in-box `box` program; the only bash left is the generated shim that
   in `lib/drivers/default.nix`, with a `drivers/<name>` Check row, and
   `checks/drivers.nix` unions it in and
   runs the parity checks over every row — a row with no file fails
-  evaluation (issue #5502). Its Go tests run in `drivers-<name>-go-test`,
-  which `checks/go.nix` generates from the same row; each bundled (non-core)
-  backend row in `lib/backends/default.nix` likewise yields
+  evaluation (issue #5502). A Driver's Go tests live in its Connector and run
+  in the Connector's subflake (`connector-<name>-go-test`); each bundled
+  (non-core)
+  backend row in `lib/backends/default.nix` yields
   `backends-<name>-go-test` over its `internal/forge/<name>` package, while
   the core rows' packages run in the core `launcher-go-test` (or
   `launcher-go-test-fixtures`, if they read the fixture Connectors). Those root

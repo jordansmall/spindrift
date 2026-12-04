@@ -1,6 +1,6 @@
 # Dogfood-sized corpus
 
-Synthetic Pass logs sized to dogfood shadow summaries (issue #6849): a 2-8 KB
+Synthetic Pass logs sized after the dogfood Pass logs the since-deleted shadow comparator measured (issue #6849): a 2-8 KB
 mean line, with a tail of single `tool_result` lines from ~100 KB to ~800 KB.
 They exist because a ~730 B/line corpus understates Connector read cost; only
 `TestDogfoodCorpusShape` reads them now. The event shapes follow the `real-*`
