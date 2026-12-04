@@ -103,6 +103,7 @@ var (
 	_ forgetest.NativeFailureIsolatable = routedTrackerHarness{}
 	_ forgetest.PriorityCapable         = routedTrackerHarness{}
 	_ forgetest.CommentCapable          = routedTrackerHarness{}
+	_ forgetest.RouteCapable            = routedTrackerHarness{}
 )
 
 func (p routedTrackerHarness) Tracker() forge.IssueTracker              { return p.tr }
@@ -112,7 +113,21 @@ func (p routedTrackerHarness) SeedNativeDeps(n string, ids []string)    { p.h.Se
 func (p routedTrackerHarness) SeedComments(n string, c []forge.Comment) { p.h.SeedComments(n, c) }
 func (routedTrackerHarness) IsolatesNativeFailure()                     {}
 func (routedTrackerHarness) IsPriorityCapable()                         {}
-func (routedTrackerHarness) KnownGaps() map[string]string               { return connectorGaps }
+
+// RoutedTracker builds a second tracker over the same Shared, so the harness's
+// own tracker stays unrouted for the cases after Route.
+func (p routedTrackerHarness) RoutedTracker(t *testing.T, route forge.Route) forge.IssueTracker {
+	t.Helper()
+	s := p.shared
+	s.Route = route
+	tr, err := Strategy.NewIssueTracker(s, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tr
+}
+
+func (routedTrackerHarness) KnownGaps() map[string]string { return connectorGaps }
 
 // With a plain github row the tracker contract passes: every read and every
 // issue write (claim, transition, verdict, comment) is the Connector's.

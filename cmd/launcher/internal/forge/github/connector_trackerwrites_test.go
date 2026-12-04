@@ -35,6 +35,7 @@ var (
 	_ forgetest.HostPostedCommentHarness = trackerWriteHarness{}
 	_ forgetest.CommentCapable           = trackerWriteHarness{}
 	_ forgetest.IssueFilerHarness        = trackerWriteHarness{}
+	_ forgetest.RouteCapable             = trackerWriteHarness{}
 )
 
 func newTrackerWriteHarness(t *testing.T) trackerWriteHarness {
@@ -43,8 +44,11 @@ func newTrackerWriteHarness(t *testing.T) trackerWriteHarness {
 
 func (w trackerWriteHarness) Tracker() forge.IssueTracker           { return w.h.tr }
 func (w trackerWriteHarness) IssueFilerTracker() forge.IssueTracker { return w.h.tr }
-func (w trackerWriteHarness) SeedIssue(i forge.Issue)               { w.h.SeedIssue(i) }
-func (w trackerWriteHarness) FailNativeDeps(n string)               { w.h.FailNativeDeps(n) }
+func (w trackerWriteHarness) RoutedTracker(t *testing.T, r forge.Route) forge.IssueTracker {
+	return w.h.RoutedTracker(t, r)
+}
+func (w trackerWriteHarness) SeedIssue(i forge.Issue) { w.h.SeedIssue(i) }
+func (w trackerWriteHarness) FailNativeDeps(n string) { w.h.FailNativeDeps(n) }
 func (w trackerWriteHarness) SeedNativeDeps(n string, ids []string) {
 	w.h.SeedNativeDeps(n, ids)
 }
