@@ -9,6 +9,11 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
+// completionHangGuard is the timeout for tests that assert what completion
+// returns, not how fast: the Fake's first read compiles its WASM Connector,
+// which on a cold cache and a loaded core outlasts a second.
+const completionHangGuard = time.Minute
+
 // The completion helper must list only issues carrying the tracker's
 // Dispatchable label, the same candidate set that dispatch, preview and
 // recover discovery use (issue #556).
@@ -17,7 +22,7 @@ func TestDiscoverCompletionIssues_ReturnsDispatchableIssues(t *testing.T) {
 	f.SetIssue(forge.Issue{Number: "12", Title: "Fix the thing", State: forge.IssueOpen, Labels: []string{"ready-for-agent"}})
 	f.SetIssue(forge.Issue{Number: "13", Title: "In progress already", State: forge.IssueOpen, Labels: []string{"agent-in-progress"}})
 
-	got := discoverCompletionIssues(f, time.Second)
+	got := discoverCompletionIssues(f, completionHangGuard)
 
 	want := []issue{{number: "12", title: "Fix the thing"}}
 	if len(got) != len(want) || got[0] != want[0] {
@@ -32,7 +37,7 @@ func TestDiscoverCompletionIssues_DropsPriority(t *testing.T) {
 	f := forge.NewFake(testDispatchLabels)
 	f.SetIssue(forge.Issue{Number: "12", Title: "Fix the thing", State: forge.IssueOpen, Labels: []string{"ready-for-agent", "agent-priority-high"}})
 
-	got := discoverCompletionIssues(f, time.Second)
+	got := discoverCompletionIssues(f, completionHangGuard)
 
 	want := []issue{{number: "12", title: "Fix the thing", priority: forge.PriorityNormal}}
 	if len(got) != len(want) || got[0] != want[0] {
@@ -47,7 +52,7 @@ func TestDiscoverCompletionIssues_TrackerError_ReturnsEmpty(t *testing.T) {
 	f := forge.NewFake(testDispatchLabels)
 	f.ListIssuesErr = forge.ErrAuthFailure
 
-	got := discoverCompletionIssues(f, time.Second)
+	got := discoverCompletionIssues(f, completionHangGuard)
 
 	if len(got) != 0 {
 		t.Errorf("discoverCompletionIssues() = %+v, want empty", got)
@@ -98,7 +103,7 @@ func TestPrintCompletionIssues_TabSeparatedNumberAndTitle(t *testing.T) {
 	f.SetIssue(forge.Issue{Number: "12", Title: "Fix the thing", State: forge.IssueOpen, Labels: []string{"ready-for-agent"}})
 
 	var buf bytes.Buffer
-	printCompletionIssues(&buf, f, time.Second)
+	printCompletionIssues(&buf, f, completionHangGuard)
 
 	if got, want := buf.String(), "12\tFix the thing\n"; got != want {
 		t.Errorf("printCompletionIssues() wrote %q, want %q", got, want)
