@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/registrymanifest"
@@ -746,14 +747,37 @@ func cgroupParentDir(want []string) (string, error) {
 	return filepath.Join(cgroupFSRoot, self), nil
 }
 
-// removeCgroupDir removes a per-Box cgroup v2 directory. The control-file
+// removeCgroupDir removes a Box or Connector sandbox cgroup v2 directory. The control-file
 // removes are no-ops on a real cgroupfs; they only matter on the plain
 // directory tests use, where those files would make rmdir ENOTEMPTY.
 func removeCgroupDir(dir string) error {
-	for _, f := range []string{"pids.max", "memory.max", "cgroup.procs"} {
+	for _, f := range []string{"pids.max", "memory.max", "cgroup.procs", "cgroup.events"} {
 		_ = os.Remove(filepath.Join(dir, f))
 	}
 	return os.Remove(dir)
+}
+
+// cgroupEmptyBound caps how long a Connector sandbox's Wait waits for its
+// cgroup to empty; cgroupEmptyPoll is the poll interval. Vars so tests shrink them.
+var (
+	cgroupEmptyBound = 5 * time.Second
+	cgroupEmptyPoll  = 20 * time.Millisecond
+)
+
+// waitCgroupEmpty polls dir's cgroup.events for "populated 0" until
+// cgroupEmptyBound elapses. The kernel can still be tearing down the sandbox's
+// PID namespace after bwrap is reaped, and an rmdir before then fails EBUSY.
+// An unreadable cgroup.events (a plain test dir, a dir already gone) counts as
+// empty.
+func waitCgroupEmpty(dir string) {
+	deadline := time.Now().Add(cgroupEmptyBound)
+	for {
+		events, err := os.ReadFile(filepath.Join(dir, "cgroup.events"))
+		if err != nil || !strings.Contains("\n"+string(events), "\npopulated 1") || !time.Now().Before(deadline) {
+			return
+		}
+		time.Sleep(cgroupEmptyPoll)
+	}
 }
 
 // reclaimLeftoverCgroupDir removes dir, a per-Box cgroup that already existed at
@@ -1904,8 +1928,9 @@ func (a *bwrapAdapter) StartConnectorSandbox(name string) (runner.ConnectorSandb
 			stdoutR.Close()
 			a.untrackRunning(name)
 			if cgroupDir != "" {
+				waitCgroupEmpty(cgroupDir)
 				if err := removeCgroupDir(cgroupDir); err != nil {
-					fmt.Printf("==> bwrap runner: warning: could not remove cgroup %s: %v\n", cgroupDir, err)
+					fmt.Printf("==> bwrap runner: warning: could not remove cgroup %s (left for a later launcher's sweep): %v\n", cgroupDir, err)
 				}
 			}
 		}()

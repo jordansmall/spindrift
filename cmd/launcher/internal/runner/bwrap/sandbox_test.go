@@ -324,3 +324,74 @@ func TestKill_SameIssueUnderTwoCheckoutsLeavesTheOtherLive(t *testing.T) {
 		t.Error("IsRunning(B) = false after Kill(A), want true")
 	}
 }
+
+// sandboxWithBusyCgroup starts a sandbox whose child exits at once, then
+// leaves its cgroup populated: a sentinel file makes rmdir fail until the
+// returned release clears it and flips cgroup.events to "populated 0", the way
+// the kernel does once the PID namespace is torn down.
+func sandboxWithBusyCgroup(t *testing.T, name string) (sb runner.ConnectorSandbox, release func()) {
+	t.Helper()
+	a, _ := startableSandbox(t, func([]string) *exec.Cmd { return exec.Command("true") })
+	sb, err := a.StartConnectorSandbox(name)
+	if err != nil {
+		t.Fatalf("StartConnectorSandbox: %v", err)
+	}
+	dir, err := a.cgroupDirForName(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, sentinel := filepath.Join(dir, "cgroup.events"), filepath.Join(dir, "busy")
+	for path, body := range map[string]string{events: "populated 1\nfrozen 0\n", sentinel: ""} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return sb, func() {
+		_ = os.Remove(sentinel)
+		_ = os.WriteFile(events, []byte("populated 0\nfrozen 0\n"), 0o644)
+	}
+}
+
+// bwrap being reaped does not mean the kernel is done with the sandbox's PID
+// namespace: removal must wait for the cgroup to empty, not rmdir into EBUSY.
+func TestStartConnectorSandbox_WaitsForCgroupToEmptyBeforeRemoval(t *testing.T) {
+	name := runner.ConnectorSandboxPrefix + "draining"
+	sb, release := sandboxWithBusyCgroup(t, name)
+	_ = sb.Stdin.Close()
+	time.AfterFunc(50*time.Millisecond, release)
+
+	out := runnertest.CaptureStdoutDuring(t, func() {
+		if err := sb.Wait(); err != nil {
+			t.Errorf("Wait: %v", err)
+		}
+	})
+	if strings.Contains(out, "could not remove cgroup") {
+		t.Errorf("output = %q, want no removal warning once the cgroup emptied", out)
+	}
+	if entries, _ := os.ReadDir(cgroupFSRoot); len(entries) != 0 {
+		t.Errorf("cgroup tree = %v, want the sandbox's dir removed", entries)
+	}
+}
+
+// A cgroup that never empties must not hang Wait: it warns once and leaves the
+// dir for a later launcher's sweep.
+func TestStartConnectorSandbox_BusyCgroupWarnsOnceAndWaitReturns(t *testing.T) {
+	origBound, origPoll := cgroupEmptyBound, cgroupEmptyPoll
+	t.Cleanup(func() { cgroupEmptyBound, cgroupEmptyPoll = origBound, origPoll })
+	cgroupEmptyBound, cgroupEmptyPoll = 100*time.Millisecond, 5*time.Millisecond
+
+	sb, _ := sandboxWithBusyCgroup(t, runner.ConnectorSandboxPrefix+"stuck")
+	_ = sb.Stdin.Close()
+
+	start := time.Now()
+	out := runnertest.CaptureStdoutDuring(t, func() { _ = sb.Wait() })
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("Wait took %v, want it bounded", took)
+	}
+	if n := strings.Count(out, "could not remove cgroup"); n != 1 {
+		t.Errorf("removal warnings = %d in %q, want exactly 1", n, out)
+	}
+	if entries, _ := os.ReadDir(cgroupFSRoot); len(entries) != 1 {
+		t.Errorf("cgroup tree = %v, want the busy dir left behind", entries)
+	}
+}
