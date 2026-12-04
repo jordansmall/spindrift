@@ -1,6 +1,7 @@
 package forge
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -68,13 +69,23 @@ type LandingContainmentQuery interface {
 	LandingContained(landing Landing, scope SeedScope) (contained bool, err error)
 }
 
+// ErrRunLinkUnread marks a CheckRun whose rollup read succeeded but whose
+// run-link lookup failed, whatever the failure's class.
+var ErrRunLinkUnread = errors.New("CI run link unread")
+
+// RunLinkUnread wraps err as a run-link lookup failure, matching ErrRunLinkUnread.
+func RunLinkUnread(err error) error { return fmt.Errorf("%w: %w", ErrRunLinkUnread, err) }
+
 // CIRunReporter is the optional interface for a PRForge that can name the CI
 // run behind a PR's head commit (github only, issue #4962). Forgejo has no
 // equivalent and does not implement it.
 type CIRunReporter interface {
 	// CheckRun returns CheckState's rollup state together with the URL of the CI
 	// run for the PR's head commit, or "" when none is registered yet. One call
-	// returns both so a poll loop spends one forge call per tick.
+	// returns both so a poll loop spends one forge call per tick. When the
+	// rollup read succeeds but the run-link lookup fails, it returns the rollup
+	// state, "" and an error wrapping ErrRunLinkUnread, so a caller can treat
+	// the link as unknown for that read rather than as "no run registered".
 	CheckRun(url string) (RollupState, string, error)
 }
 

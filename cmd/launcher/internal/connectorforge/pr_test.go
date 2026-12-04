@@ -480,6 +480,33 @@ func TestCheckRunDropsAForeignRunLink(t *testing.T) {
 	}
 }
 
+func TestCheckRunKeepsTheRollupWhenOnlyTheRunLinkFails(t *testing.T) {
+	t.Parallel()
+	for _, c := range []connectorhost.Class{connectorhost.Transient, connectorhost.Permanent, connectorhost.Auth, connectorhost.NotFound, connectorhost.RateLimited, connectorhost.NotMergeable} {
+		t.Run(string(c), func(t *testing.T) {
+			h := newPRHarness(t, []string{capCIRun}, map[string]any{
+				"forge.checks": `{"state":"PENDING","checks":[]}`, "forge.ciRun": classed(c)})
+			state, url, err := h.caps.CIRunReporter.CheckRun(prURL7)
+			if state != forge.StatePending || url != "" || !errors.Is(err, forge.ErrRunLinkUnread) {
+				t.Fatalf("CheckRun = (%q, %q, %v), want (PENDING, \"\", ErrRunLinkUnread)", state, url, err)
+			}
+			if got := connectorhost.ErrorClass(err); got != c {
+				t.Errorf("error class = %v, want %v kept in the chain", got, c)
+			}
+		})
+	}
+}
+
+func TestCheckRunRollupFailureIsNotARunLinkFailure(t *testing.T) {
+	t.Parallel()
+	h := newPRHarness(t, []string{capCIRun}, map[string]any{
+		"forge.checks": classed(connectorhost.Transient), "forge.ciRun": `{"url":"` + runURL + `"}`})
+	state, url, err := h.caps.CIRunReporter.CheckRun(prURL7)
+	if err == nil || errors.Is(err, forge.ErrRunLinkUnread) || state != "" || url != "" {
+		t.Fatalf("CheckRun = (%q, %q, %v), want a plain rollup error", state, url, err)
+	}
+}
+
 func TestMergeFailureKeepsTheCauseWhenThePRLookupFails(t *testing.T) {
 	t.Parallel()
 	h := newPRHarness(t, nil, map[string]any{"forge.merge": classed(connectorhost.NotMergeable), "forge.pr": classed(connectorhost.Permanent)})
