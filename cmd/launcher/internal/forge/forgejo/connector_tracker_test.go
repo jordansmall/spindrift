@@ -364,10 +364,7 @@ func listLabeled(tr forge.IssueTracker, labels ...string) ([]forge.Issue, error)
 // KnownGaps names the contract cases the Connector run cannot pass. The
 // scripted backend answers a search with the whole backlog whatever the query
 // or limit, and holds only forward dependency edges, so the reverse read finds
-// none; TransitionMissingIssue is a gap in the Connector itself. A state
-// other than open or closed is a gap in the adapter: connectortracker's
-// searchLayer sends IssueState.Wire(), which maps MERGED to open, so the
-// Connector's state guard never sees it.
+// none; TransitionMissingIssue is a gap in the Connector itself.
 func (trackerHarness) KnownGaps() map[string]string {
 	const search = "the scripted backend ignores the search query, state and limit and answers with the whole backlog"
 	return map[string]string{
@@ -377,6 +374,5 @@ func (trackerHarness) KnownGaps() map[string]string {
 		"SearchIssues/CaseInsensitive":                   search,
 		"SearchIssues/Closed":                            search,
 		"SearchIssues/Limit":                             search,
-		"SearchIssues/RejectsOtherStates":                "connectortracker's searchLayer sends IssueState.Wire(), which maps MERGED to open, so the Connector's state guard never sees it and the search runs",
 	}
 }
