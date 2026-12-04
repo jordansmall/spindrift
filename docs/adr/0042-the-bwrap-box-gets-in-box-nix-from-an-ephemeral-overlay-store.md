@@ -756,3 +756,20 @@ Rejected or out of scope:
 - Rendering the attribute's drv into the run document: it would add the
   checkset eval to every run-document render and risk a cycle where checks
   depend on the harness.
+
+## Amendment (issue #7935): a Connector sandbox anchors on its own fixed caps
+
+`provisionCgroup` now resolves its anchor from the controllers its caller
+writes, not from the adapter's Box limits. A Connector sandbox always
+writes `runner.SandboxPidsLimit` and `runner.SandboxMemoryLimit`, so it
+anchors on memory and pids even from an adapter built with no Box
+limits, which previously fell back to the launcher's own cgroup and left
+every sandbox unenforced. A Box still passes its own limits, so Box
+placement is unchanged, and a host where no ancestor qualifies keeps the
+degrade path above.
+
+The doctor's `bwrap-cgroup-delegation` row now probes that memory and
+pids pair, which covers any Box's set too, and names the Connector
+sandbox caps on failure. The #3273 amendment's pids-only host therefore
+reports the row red: its Boxes are contained, but its Connector sandboxes
+are not.
