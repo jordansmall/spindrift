@@ -72,6 +72,14 @@ type Batch struct {
 	// Edges alone they look like confirmed zero-blocker issues, so the
 	// engine holds them for retry.
 	Failed map[string]bool
+
+	// Lazy marks a MAX_JOBS-capped drain's batch (#8012): Edges, Sources and
+	// Failed start empty and drainMaxJobs fills them per candidate as it
+	// reaches it, so a drain that selects early never reads the rest. NewPlan
+	// cannot cycle-check a Lazy batch, so drainMaxJobs does once its walk ends.
+	// Every other batch is eager: resolved up front by NewReadiness and
+	// cycle-checked by NewPlan.
+	Lazy bool
 }
 
 // Input is what a caller supplies to NewPlan: an Origin plus an
@@ -93,6 +101,35 @@ func NewInput(origin Origin, readiness Readiness, issues []Issue) Input {
 			Failed:  readiness.Failed,
 		},
 	}
+}
+
+// NewDrainInput resolves a drain's Input, the only place that chooses the lazy
+// path (see Batch.Lazy): a capped, non-selective drain makes no DepsOf call
+// here. Selective lists need the whole graph up front to evict externally
+// blocked issues.
+func NewDrainInput(cfg Config, it forge.IssueTracker, origin Origin, issues []Issue) (Input, error) {
+	if cfg.MaxJobs == 0 || origin == OriginSelective {
+		readiness, err := NewReadiness(it, issues)
+		if err != nil {
+			return Input{}, err
+		}
+		return NewInput(origin, readiness, issues), nil
+	}
+	in := NewInput(origin, newEmptyReadiness(), issues)
+	in.Lazy = true
+	return in, nil
+}
+
+// checkCycle reports a dependency cycle among issues in edges, shared by
+// NewPlan and the lazy drain.
+func checkCycle(edges map[string][]string, issues []Issue) error {
+	if len(edges) == 0 {
+		return nil
+	}
+	if node, cycle := detectCycle(edges, forge.Numbers(issues, func(i Issue) string { return i.Number })); cycle {
+		return fmt.Errorf("ERROR: dependency cycle detected (issue #%s is in the cycle)", node)
+	}
+	return nil
 }
 
 // Plan is the pure result of validating a batch of issues for dispatch: the
@@ -162,12 +199,10 @@ type Config struct {
 // ModeDrain (ADR 0019 / #524): one selection pass gates each issue, the
 // selected set dispatches as a single wave, and the invocation exits.
 // MAX_JOBS=0 means an uncapped drain batch. A dependency cycle in in.Edges is
-// reported as an error.
+// reported as an error (a Lazy batch is checked by drainMaxJobs instead).
 func NewPlan(cfg Config, in Input) (Plan, error) {
-	if len(in.Edges) > 0 {
-		if node, cycle := detectCycle(in.Edges, forge.Numbers(in.Issues, func(i Issue) string { return i.Number })); cycle {
-			return Plan{}, fmt.Errorf("ERROR: dependency cycle detected (issue #%s is in the cycle)", node)
-		}
+	if err := checkCycle(in.Edges, in.Issues); err != nil {
+		return Plan{}, err
 	}
 	if in.Origin != OriginSelective {
 		forge.SortByPriority(in.Issues, func(i Issue) forge.Priority { return i.Priority })
