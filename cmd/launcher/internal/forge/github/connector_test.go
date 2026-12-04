@@ -1206,12 +1206,10 @@ var connectorGaps = map[string]string{
 	"SearchIssues/Closed":                            ignoresSearch,
 	"SearchIssues/Label":                             ignoresSearch,
 	"SearchIssues/Limit":                             ignoresSearch,
-	"SearchIssues/RejectsOtherStates":                mergedAsOpen,
 }
 
 const (
 	noRemovedLabels = "the scripted backend records no removed labels, so a claim leaves no timeline to read back"
-	mergedAsOpen    = "connectortracker's searchLayer sends IssueState.Wire(), which maps MERGED to open, so the Connector's state guard never sees it and the search runs"
 	ignoresSearch   = "the scripted backend ignores the search query, state and limit and answers with every issue; testBlocksAndSearch covers the route"
 )
 
