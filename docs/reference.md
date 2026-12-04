@@ -3673,7 +3673,8 @@ Connector whose row declares the `tracker` axis. Evaluation, `spindrift
 doctor`, preflight and the daemon's demand scan accept the name, and the
 Launcher serves it through one generic backend built from the Connector's
 tracker session. The Connector must advertise the tracker capability plus
-`transition` and `editLabels`, or the load fails with `ErrTrackerAxisUncovered`
+`transition`, `editLabels`, `comment` and `fileIssue` (the row claims host posting,
+which the read-only gate trusts), or the load fails with `ErrTrackerAxisUncovered`
 naming the row. The row gets core's fixed descriptor: host-mediated like jira,
 its signal derived on every axis, and no route kinds, so `ISSUE_ROUTE` is
 refused beside it. The Launcher reads the derived `<NAME>_TOKEN` at each

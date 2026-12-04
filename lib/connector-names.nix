@@ -229,6 +229,9 @@ rec {
   # capability fact. The Box holds no client or credential for it (filing and
   # comments relay through the host, as jira's do), and its signal derives from
   # the name on every axis (backend.TrackerAxisSignals is the Go mirror).
+  # `hostPostingCapable` is earned: backendkit requires tracker.comment and
+  # tracker.fileIssue at load, so a host-posted comment or finding never meets
+  # an unadvertised capability.
   # `routeKinds` is empty: core cannot know which kinds the Connector's Route
   # translates, so an ISSUE_ROUTE on a third-party tracker is refused.
   # `issuesWearLabels` is left false on purpose: body markers still count, so a

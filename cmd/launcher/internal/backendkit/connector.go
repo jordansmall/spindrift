@@ -18,11 +18,15 @@ import (
 var ErrTrackerAxisUncovered = errors.New("Connector does not cover the tracker axis its row declares")
 
 // trackerAxisCapabilities is the least a Connector must advertise to serve the
-// tracker axis: reads, and the transition and label writes core's lifecycle
-// claims and settles through. Everything else a tracker offers is optional and
+// tracker axis: reads, the transition and label writes core's lifecycle claims
+// and settles through, and comment and fileIssue. The last two are required
+// because the third-party row is HostPostingCapable and the read-only gate
+// trusts that bit: host-posted verdicts, IF BLOCKED comments and filed
+// findings go through them. Everything else a tracker offers is optional and
 // reaches core as a capability the tracker either has or lacks.
 var trackerAxisCapabilities = []string{
 	connectorprotocol.CapTracker, connectortracker.CapTransition, connectortracker.CapEditLabels,
+	connectortracker.CapComment, connectortracker.CapFileIssue,
 }
 
 // ErrForgeAxisUncovered is a Connector whose handshake does not cover the

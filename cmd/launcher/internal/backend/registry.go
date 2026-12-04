@@ -127,7 +127,8 @@ func RelaysBundle(d Descriptor) bool {
 // first-party row owns, the Go mirror of lib/connector-names.nix's
 // thirdPartyTrackerRow: host-mediated like jira, every axis the derived signal,
 // and no route kinds (core cannot know which a third-party Route translates).
-// IssuesWearLabels stays false although the row requires editLabels: body
+// HostPostingCapable is earned by backendkit requiring comment and fileIssue at
+// load. IssuesWearLabels stays false although the row requires editLabels: body
 // markers still count, so a labelless read errs safe.
 func ThirdPartyTracker(name, displayName string) Descriptor {
 	s := ThirdPartySignal(name)

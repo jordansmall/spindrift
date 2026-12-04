@@ -110,7 +110,7 @@ func useFixtureRowAxes(t *testing.T, module string, b *fixtureTrackerBackend, ax
 // the derived credential is read when each request is sent.
 func TestNewIssueTracker_ThirdPartyRowThroughGenericConnector(t *testing.T) {
 	b := newFixtureTrackerBackend(t)
-	c := useThirdPartyTrackerRow(t, fixtureModule(t, "tracker-writes.wasm"), b)
+	c := useThirdPartyTrackerRow(t, fixtureModule(t, "tracker-writes-full.wasm"), b)
 	t.Setenv("FIXTURE_TOKEN", "first")
 
 	it := mustBuild(newIssueTracker(c))
@@ -136,21 +136,34 @@ func TestNewIssueTracker_ThirdPartyRowThroughGenericConnector(t *testing.T) {
 	}
 }
 
-// A module whose handshake lacks the lifecycle writes cannot serve the tracker
-// axis its row declares, and the build fails at load naming the row and axis.
+// A third-party tracker row claims host posting, which the read-only gate
+// trusts, so a module missing any lifecycle write (transition, editLabels) or
+// posting write (comment, fileIssue) cannot serve the tracker axis, and the
+// build fails at load naming the row and the missing capabilities.
 func TestNewIssueTracker_ThirdPartyRowMissingCapabilityFailsAtLoad(t *testing.T) {
-	b := newFixtureTrackerBackend(t)
-	c := useThirdPartyTrackerRow(t, fixtureModule(t, "tracker.wasm"), b)
-	t.Setenv("FIXTURE_TOKEN", "tok")
+	for _, tc := range []struct {
+		name   string
+		module string
+		want   []string
+	}{
+		{"no writes", "tracker.wasm", []string{`"fixture"`, "tracker.transition", "tracker.editLabels", "tracker.comment", "tracker.fileIssue"}},
+		{"lifecycle writes without posting writes", "tracker-writes.wasm", []string{`"fixture"`, "tracker.comment", "tracker.fileIssue"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newFixtureTrackerBackend(t)
+			c := useThirdPartyTrackerRow(t, fixtureModule(t, tc.module), b)
+			t.Setenv("FIXTURE_TOKEN", "tok")
 
-	_, err := newIssueTracker(c)
-	if !errors.Is(err, backendkit.ErrTrackerAxisUncovered) || !errors.Is(err, connectorruntime.ErrMissingCapabilities) {
-		t.Fatalf("newIssueTracker err = %v, want ErrTrackerAxisUncovered wrapping ErrMissingCapabilities", err)
-	}
-	for _, want := range []string{`"fixture"`, "tracker.transition", "tracker.editLabels"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("err = %q, want it to name %s", err, want)
-		}
+			_, err := newIssueTracker(c)
+			if !errors.Is(err, backendkit.ErrTrackerAxisUncovered) || !errors.Is(err, connectorruntime.ErrMissingCapabilities) {
+				t.Fatalf("newIssueTracker err = %v, want ErrTrackerAxisUncovered wrapping ErrMissingCapabilities", err)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("err = %q, want it to name %s", err, want)
+				}
+			}
+		})
 	}
 }
 
@@ -159,7 +172,7 @@ func TestNewIssueTracker_ThirdPartyRowMissingCapabilityFailsAtLoad(t *testing.T)
 // tracker already opened the row's shared session.
 func TestNewCodeForge_BothAxesRowMissingForgeCapabilityFailsAfterTracker(t *testing.T) {
 	b := newFixtureTrackerBackend(t)
-	c := useFixtureRowAxes(t, fixtureModule(t, "tracker-writes.wasm"), b, "tracker", "forge")
+	c := useFixtureRowAxes(t, fixtureModule(t, "tracker-writes-full.wasm"), b, "tracker", "forge")
 	c.CodeForge = c.IssueTracker
 	t.Setenv("FIXTURE_TOKEN", "tok")
 
