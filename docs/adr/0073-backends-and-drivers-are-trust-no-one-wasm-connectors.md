@@ -1284,6 +1284,17 @@ primary mode, 16 work Boxes and 25 research dispatches, with no launcher-side
 `DRIVER "claude": ...` line in any. #6825, the resets-time clock, was a blocker
 and is closed.
 
+## Amendment (issue #6878): pi cuts over
+
+The native pi Strategy and its stream filter are deleted, and the pi Connector
+is the pi Driver for every Consumer, as claude's is (#6799). `mkHarness` always
+renders its row, and `shadowDrivers` and `primaryDrivers` refuse `pi`.
+`nix/dogfood-primary.nix` lists only opencode. pi's stream filter now exists
+only in the Connector (the #6875 benchmark's native package path is gone with
+it), and pi's corpus and stream-filter goldens moved byte-identical to
+`connectors/pi/testdata`. The shadow plumbing stays for opencode alone and is
+deleted by #6879 once opencode cuts over (#6877).
+
 ## Amendment (issue #7139): github runs through its Connector for every Consumer
 
 The github Connector becomes the default backend for every Consumer, ahead of

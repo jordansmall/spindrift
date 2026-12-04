@@ -1,5 +1,28 @@
 # Migration Guide
 
+## The native pi Strategy is gone: pi runs through its Connector (issue #6878)
+
+pi's host half is its Connector for every Consumer; the native Strategy and its
+stream filter are deleted. See [Driver rows on a
+Connector](docs/reference.md#driver-rows-on-a-connector).
+
+What changed for a Consumer:
+
+- **The pi row is always rendered.** `mkHarness` uses your `driverRows.pi` if
+  set, else the batteries flake's, whichever Driver is selected. A row whose
+  module does not evaluate fails evaluation, naming the pi Driver's host half;
+  a row with no `module` (for example one set to the core entry) fails
+  evaluation instead of falling back to the batteries row, so set a row with a
+  `module` or drop the override. A Connector that fails to load fails the run
+  with `DRIVER "pi": ...`, and a stream filter that fails mid-Pass fails the
+  Pass, with no fallback to a native Strategy.
+- **`shadow` and `primary` on pi are refused.** With no native Strategy there
+  is nothing to compare against or replace, so
+  `spindrift.connectors.pi.shadow` and `.primary`, and `shadowDrivers` or
+  `primaryDrivers` naming `pi`, now fail evaluation. Delete them.
+- **`spindrift shadow-replay --driver pi` is refused.** It reports
+  `driver "pi" has no native Strategy to compare against` and exits non-zero.
+
 ## A cross-repo blocker holds its dependent until it closes (issue #7751)
 
 A `## Blocked by` bullet or native dependency naming another repo's issue
