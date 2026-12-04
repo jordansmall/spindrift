@@ -5209,8 +5209,15 @@ pi runs a leading-`!` `apiKey` as a command on every request, uncached, so
 each request reads the current file. The launcher writes the token to a
 per-process directory under `.spindrift/credentials/` (mode `0755` inside a
 `0700` root, so a rootless Box uid can read it and other host users cannot)
-and mounts it read-only at `/credentials` in every Box it starts. When the
-token comes from `PI_MODELS_TOKEN_CMD`/`--pi-models-token-cmd`, the launcher
+and mounts it read-only at `/credentials` in every Box it starts. Each run
+also holds an advisory lock on a `run-*.lock` file beside its directory, and
+on start the launcher removes any earlier run's directory whose lock is no
+longer held, so a token left by a killed or crashed launcher does not stay
+on disk. A directory with no lock file (left by a launcher version that
+predates run locks) is kept, with a note naming it, for you to remove by
+hand. If the filesystem does not support the lock (for example ENOLCK), a
+launch with a token set fails rather than run without one. When the token
+comes from `PI_MODELS_TOKEN_CMD`/`--pi-models-token-cmd`, the launcher
 re-runs the command every 30 minutes and swaps the new value in by rename,
 reaching both a later Box and the pi already running. A failed refresh keeps
 the last good token, prints a warning that never contains it, and is retried
