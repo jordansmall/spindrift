@@ -1742,4 +1742,25 @@ in
         fi
         touch $out
       '';
+
+  # Issue #8006: the skill preamble tells an agent to load skills through its
+  # Skill tool, so a prompt for an agent granted a tools list without Skill
+  # must not render it. Keyed on the grant, not skill names. An entry that
+  # omits `tools` is unrestricted, so it is not a no-Skill agent.
+  roster-no-skill-grant-omits-skill-preamble =
+    let
+      offenders = builtins.filter (
+        e:
+        e ? tools
+        && !(builtins.elem "Skill" e.tools)
+        && hasInfix "\${SKILL_PREAMBLE}" (
+          builtins.readFile (../../templates/default/prompts + "/${e.promptFile}")
+        )
+      ) (rosterLib.defaultRoster { });
+    in
+    assert assertMsg (offenders == [ ])
+      "agents granted tools without Skill must not render \${SKILL_PREAMBLE} in their prompt, but: ${
+        builtins.toJSON (map (e: "${e.name} (${e.promptFile})") offenders)
+      }";
+    pkgs.runCommand "roster-no-skill-grant-omits-skill-preamble" { } "touch $out";
 }
