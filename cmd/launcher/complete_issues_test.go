@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -101,5 +102,78 @@ func TestPrintCompletionIssues_TabSeparatedNumberAndTitle(t *testing.T) {
 
 	if got, want := buf.String(), "12\tFix the thing\n"; got != want {
 		t.Errorf("printCompletionIssues() wrote %q, want %q", got, want)
+	}
+}
+
+// pageTracker stands in for the Connector tracker: it offers the one-page
+// Dispatchable read, and its pool read blocks until release closes, standing
+// in for ten sequential Connector pages that outlast the completion timeout.
+type pageTracker struct {
+	forge.IssueTracker
+	page      []forge.Issue
+	release   <-chan struct{}
+	pageCalls atomic.Int32
+	listCalls atomic.Int32
+}
+
+func (p *pageTracker) ListDispatchablePage() ([]forge.Issue, error) {
+	p.pageCalls.Add(1)
+	return p.page, nil
+}
+
+func (p *pageTracker) ListIssues(state forge.DispatchState) ([]forge.Issue, error) {
+	p.listCalls.Add(1)
+	<-p.release
+	return nil, nil
+}
+
+// unwrapLayer embeds forge.IssueTracker, so it hides pageTracker's capability from a
+// bare type assertion; only forge.As, following Unwrap, finds it.
+type unwrapLayer struct{ forge.IssueTracker }
+
+func (l unwrapLayer) Unwrap() forge.IssueTracker { return l.IssueTracker }
+
+// With the real production bound, completion must read one page, not the pool:
+// a pool read slower than completeIssuesTimeout would print nothing.
+func TestPrintCompletionIssues_PageLister_ReadsOnePage(t *testing.T) {
+	cases := []struct {
+		name string
+		wrap func(*testing.T, *pageTracker) forge.IssueTracker
+	}{
+		{"bare", func(_ *testing.T, p *pageTracker) forge.IssueTracker { return p }},
+		{"wrapped", func(t *testing.T, p *pageTracker) forge.IssueTracker {
+			wrapped := unwrapLayer{p}
+			if _, ok := forge.IssueTracker(wrapped).(forge.DispatchablePageLister); ok {
+				t.Fatal("unwrapLayer exposes the capability to a bare type assertion; the case would not prove forge.As")
+			}
+			return wrapped
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &pageTracker{
+				page:    []forge.Issue{{Number: "12", Title: "Fix the thing"}},
+				release: t.Context().Done(),
+			}
+
+			var buf bytes.Buffer
+			printCompletionIssues(&buf, tc.wrap(t, p), completeIssuesTimeout)
+
+			if p.pageCalls.Load() != 1 || p.listCalls.Load() != 0 {
+				t.Errorf("page reads = %d, ListIssues calls = %d, want 1 and 0", p.pageCalls.Load(), p.listCalls.Load())
+			}
+			if got, want := buf.String(), "12\tFix the thing\n"; got != want {
+				t.Errorf("printCompletionIssues() wrote %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// The fake offers no page read, so the other completion tests cover the
+// ListIssues fallback only while this holds.
+func TestFake_IsNotADispatchablePageLister(t *testing.T) {
+	var it forge.IssueTracker = forge.NewFake(testDispatchLabels)
+	if _, ok := forge.As[forge.DispatchablePageLister](it); ok {
+		t.Error("forge.NewFake implements DispatchablePageLister; fallback tests no longer cover ListIssues")
 	}
 }
