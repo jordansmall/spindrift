@@ -662,6 +662,7 @@ func runnerConfig(c config) runner.Config {
 		PidsLimit:   c.PidsLimit,
 		MemoryLimit: c.MemoryLimit,
 		MaxParallel: c.MaxParallel,
+		Revision:    revision,
 		MountParams: runner.MountParams{
 			PromptDir:             c.SpindriftPromptDir,
 			SkillsDir:             c.SpindriftSkillsDir,

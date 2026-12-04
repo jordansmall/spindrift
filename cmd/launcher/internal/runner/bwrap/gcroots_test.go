@@ -70,19 +70,31 @@ func assertOutLinkHoldsSnapshotLock(t *testing.T, lockPath string) *bool {
 	return probed
 }
 
-func stubNix(t *testing.T, failOutLink bool) *[][]string {
+// stubExecWith records every exec. respond may return a fake command for a call,
+// or nil to let it succeed silently.
+func stubExecWith(t *testing.T, respond func(name string, args []string) *exec.Cmd) *[][]string {
 	t.Helper()
 	orig := execCommand
 	t.Cleanup(func() { execCommand = orig })
 	var calls [][]string
 	execCommand = func(name string, args ...string) *exec.Cmd {
 		calls = append(calls, append([]string{name}, args...))
-		if name == "nix" && slices.Contains(args, "--out-link") && failOutLink {
-			return exec.Command("sh", "-c", "echo boom >&2; exit 1")
+		if cmd := respond(name, args); cmd != nil {
+			return cmd
 		}
 		return exec.Command("true")
 	}
 	return &calls
+}
+
+func stubNix(t *testing.T, failOutLink bool) *[][]string {
+	t.Helper()
+	return stubExecWith(t, func(name string, args []string) *exec.Cmd {
+		if name == "nix" && slices.Contains(args, "--out-link") && failOutLink {
+			return exec.Command("sh", "-c", "echo boom >&2; exit 1")
+		}
+		return nil
+	})
 }
 
 func rootedAdapter(t *testing.T, generation string) (*bwrapBuildAdapter, string) {
@@ -108,6 +120,7 @@ func rootedAdapter(t *testing.T, generation string) (*bwrapBuildAdapter, string)
 		nixVarSnapshotRoot: NixVarSnapshotRoot(pwd),
 		nixVarGeneration:   generation,
 		nixGCRootsRoot:     NixGCRootsRoot(pwd),
+		pwd:                pwd,
 	}, pwd
 }
 

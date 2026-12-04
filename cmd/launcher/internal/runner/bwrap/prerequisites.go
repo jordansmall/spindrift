@@ -28,8 +28,8 @@ func Prerequisites(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.Knob
 	// so the check never fires for a Box that will not invoke pasta. A malformed
 	// knob, which New would also refuse, fails the network row rather than
 	// guess at the decision.
-	net, knobErr := network(cfg, l)
-	networkAdvisory := knobErr == nil && !net.Pasta
+	k, knobErr := ReadKnobs(l)
+	networkAdvisory := knobErr == nil && !network(cfg, k).Pasta
 
 	overlayRemedy := "ensure the host kernel allows an unprivileged user namespace to mount overlayfs (e.g. the unprivileged_userns_clone sysctl on some distros)"
 	if overlayRequired {
@@ -89,15 +89,11 @@ func Prerequisites(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.Knob
 	}
 }
 
-// network resolves the plan's Box network from cfg and the family knobs read
-// through l. New and Prerequisites share it so the doctor check inspects the
+// network resolves the plan's Box network from cfg and the already-read family
+// knobs k. New and Prerequisites share it so the doctor check inspects the
 // decision the adapter renders.
-func network(cfg runner.Config, l runner.KnobLookup) (runner.BwrapNetwork, error) {
-	k, err := ReadKnobs(l)
-	if err != nil {
-		return runner.BwrapNetwork{}, err
-	}
-	return cfg.BwrapNetwork(k.BwrapUnshareNet), nil
+func network(cfg runner.Config, k Knobs) runner.BwrapNetwork {
+	return cfg.BwrapNetwork(k.BwrapUnshareNet)
 }
 
 // RawNetworkKnobs names BwrapUnshareNetEnv when l sets it.

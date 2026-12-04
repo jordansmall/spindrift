@@ -41,7 +41,7 @@ func TestNewBwrap_ReadsArtifactsFromBwrapPart(t *testing.T) {
 		t.Fatalf("New did not return *bwrapAdapter")
 	}
 	want := bwrapAdapter{
-		prepare:            newBuildAdapter(cfg, art, "/pwd"),
+		prepare:            newBuildAdapter(cfg, art, "/pwd", ""),
 		agentFiles:         "/agent-files",
 		agentEnv:           "/agent-env",
 		passwdFile:         "/nix/store/abc-passwd/passwd",
@@ -105,7 +105,7 @@ func TestNewBwrapBuild_ReadsArtifactsFromBwrapPart(t *testing.T) {
 		NixConfigFileDrv: inputdoc.ValueOf("/nix-config.drv"),
 		SyscallFilterDrv: inputdoc.ValueOf("/filter.drv"),
 	}
-	r := NewBuild(runner.Config{}, art, "/pwd")
+	r := NewBuild(runner.Config{}, art, "/pwd", "")
 	a, ok := r.(*bwrapBuildAdapter)
 	if !ok {
 		t.Fatalf("NewBuild did not return *bwrapBuildAdapter")
@@ -121,6 +121,7 @@ func TestNewBwrapBuild_ReadsArtifactsFromBwrapPart(t *testing.T) {
 		nixVarSnapshotRoot: NixVarSnapshotRoot("/pwd"),
 		nixVarGeneration:   ClosureGeneration(""),
 		nixGCRootsRoot:     NixGCRootsRoot("/pwd"),
+		pwd:                "/pwd",
 	}
 	if *a != want {
 		t.Errorf("NewBuild(cfg) fields = %+v, want %+v", *a, want)
@@ -151,7 +152,7 @@ func TestNewBwrap_ImageTagScopesSnapshotDirToClosureGeneration(t *testing.T) {
 // resolve to the same generation-scoped path for a given ImageTag.
 func TestNewBwrapBuild_ImageTagScopesSnapshotDirToClosureGeneration(t *testing.T) {
 	art := inputdoc.BwrapArtifacts{ImageTag: inputdoc.ValueOf("/nix/store/abc123-agent-closure")}
-	r := NewBuild(runner.Config{}, art, "/pwd")
+	r := NewBuild(runner.Config{}, art, "/pwd", "")
 	a, ok := r.(*bwrapBuildAdapter)
 	if !ok {
 		t.Fatalf("NewBuild did not return *bwrapBuildAdapter")

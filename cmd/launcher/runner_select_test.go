@@ -40,7 +40,7 @@ func TestRunnerForKind_And_BuildRunnerForKind(t *testing.T) {
 				t.Fatal(err)
 			}
 			if sel.name == "buildRunnerForKind" {
-				bwrapWant = bwrap.NewBuild(rc, inputdoc.BwrapArtifacts{}, pwd)
+				bwrapWant = bwrap.NewBuild(rc, inputdoc.BwrapArtifacts{}, pwd, "")
 			}
 			cases := []struct {
 				name       string

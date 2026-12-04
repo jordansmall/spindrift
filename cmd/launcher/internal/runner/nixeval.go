@@ -7,9 +7,9 @@ import (
 	"strings"
 )
 
-// hermeticFlakeRef builds the flake reference that nix eval and nix build both
+// HermeticFlakeRef builds the flake reference that nix eval and nix build both
 // read. It pins the flake to a fetched commit-ish, never the working tree.
-func hermeticFlakeRef(pwd, rev, attr string) string {
+func HermeticFlakeRef(pwd, rev, attr string) string {
 	return fmt.Sprintf("git+file://%s?rev=%s#%s", pwd, rev, attr)
 }
 
@@ -23,7 +23,7 @@ type NixEvaluator struct{}
 func (NixEvaluator) Eval(pwd, rev, attr string) (string, error) {
 	// nix eval needs the ".outPath" suffix to resolve a derivation's output
 	// path; nix build wants the bare derivation attr instead.
-	ref := hermeticFlakeRef(pwd, rev, attr) + ".outPath"
+	ref := HermeticFlakeRef(pwd, rev, attr) + ".outPath"
 	cmd := execCommand("nix", "eval", "--raw", ref)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
