@@ -465,6 +465,18 @@ func TestConnector_Contracts(t *testing.T) {
 		testTrackerRoutes(t, w)
 		cov.record(t, w.connectorHarness)
 	})
+	// testLabels maps every state, so the cases needing one left unmapped run over other families.
+	t.Run("TrackerLabelFamilyContracts", func(t *testing.T) {
+		run := func(contract func(*testing.T, forgetest.Harness), labels forge.DispatchLabels) func(*testing.T) {
+			return func(t *testing.T) {
+				w := newTrackerHarnessWith(t, labels)
+				contract(t, w)
+				cov.record(t, w.connectorHarness)
+			}
+		}
+		t.Run("ResearchFamily", run(forgetest.RunTrackerVerdictContract, forge.ResearchDispatchLabels()))
+		t.Run("NoInProgressLabel", run(forgetest.RunTrackerUnmappedClaimContract, forge.DispatchLabels{Dispatchable: testLabels.Dispatchable}))
+	})
 	t.Run("HostPostedComment", func(t *testing.T) {
 		w := newTrackerHarness(t)
 		forgetest.RunHostPostedCommentContract(t, w)
