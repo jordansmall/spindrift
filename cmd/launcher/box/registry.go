@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -49,10 +50,24 @@ func realRegistryDeps() registryDeps {
 			return bindregistry.BindHomes(w, ecosystem.Registered(), gate, publish, os.Getenv)
 		},
 		ApplyInTree: func(w io.Writer, workDir string, gate bindregistry.Gate, publish bindregistry.PublishFunc) bool {
-			return bindregistry.ApplyInTree(w, workDir, ecosystem.Registered(), gate, publish)
+			if !bindregistry.ApplyInTree(w, workDir, ecosystem.Registered(), gate, publish) {
+				return false
+			}
+			// Without driver-exec, or on a failed arm, only the filter is skipped:
+			// the in-tree rewrite stands and lockfile URLs stay as committed.
+			bin, err := exec.LookPath("driver-exec")
+			if err != nil {
+				fmt.Fprintln(w, "==> WARNING: driver-exec not found — "+bindregistry.LockfileFilterSkippedWarning)
+				return true
+			}
+			bindregistry.ArmLockfileFilter(w, workDir, ecosystem.Registered(), gate, bin)
+			return true
 		},
 		Revert: func(workDir string, w io.Writer) bool {
-			return !bindregistry.RevertInTreeBindings(workDir, bindregistry.InTreeBindings(ecosystem.Registered()), w)
+			// Both always run: a failed in-tree revert must not strand the filter.
+			treeFailed := bindregistry.RevertInTreeBindings(workDir, bindregistry.InTreeBindings(ecosystem.Registered()), w)
+			filterFailed := bindregistry.DisarmLockfileFilter(workDir, w)
+			return !treeFailed && !filterFailed
 		},
 		Setenv: os.Setenv,
 	}
@@ -62,7 +77,8 @@ func realRegistryDeps() registryDeps {
 // cloned repo applies the in-tree bindings. It runs before anything that could
 // first build with them, the prefetch hook included. A failed step warns and the
 // run carries on without it, so nothing here returns an error. The returned
-// func reverts the in-tree bindings; call it on every exit.
+// func reverts the in-tree bindings and the lockfile filter; call it on every
+// exit, and before the settle lockfile scan.
 func (r *boxRun) bindRegistry() (revert func()) {
 	reg, w := r.d.Registry, r.d.Stdout
 	gate := reg.Gate(w)
