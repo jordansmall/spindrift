@@ -4690,9 +4690,8 @@ func TestDoctor_ReportsRecoverableCount(t *testing.T) {
 
 // doctor reports zero recoverable issues, not the full open-issue count,
 // against a tracker whose label family leaves Recoverable unmapped (#2255).
-// GitHub and Forgejo both ignore an empty label filter and return every open
-// issue, so a naive unconditional ListIssues(Recoverable) would misreport all
-// of them as recoverable.
+// The adapters list no issue for an unmapped state, so the Recoverable count
+// stays zero and doctor skips the round-trip.
 func TestDoctor_RecoverableCount_ZeroWhenLabelUnmapped(t *testing.T) {
 	f := forge.NewFake(forge.DispatchLabels{
 		Dispatchable: "ready-for-agent",
@@ -4715,6 +4714,9 @@ func TestDoctor_RecoverableCount_ZeroWhenLabelUnmapped(t *testing.T) {
 	out := buf.String()
 	if !strings.Contains(out, "0 recoverable issue(s)") {
 		t.Errorf("want output to report 0 recoverable issue(s), got:\n%s", out)
+	}
+	if slices.Contains(f.ListIssuesCalls, forge.Recoverable) {
+		t.Errorf("ListIssuesCalls = %v; want no Recoverable round-trip", f.ListIssuesCalls)
 	}
 }
 

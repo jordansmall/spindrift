@@ -377,10 +377,9 @@ type PriorClaimStateReader interface {
 
 // LabeledTracker is the optional IssueTracker capability for adapters whose
 // whole DispatchState space reduces to one DispatchLabels value (github,
-// forgejo, local, the Fake; jira's StatusMapping blend does not). PickIssue's
-// double-box guard (#1742) uses it to spot a state the labels leave unmapped,
-// like research's Complete (ADR 0022), where a ListIssues filter would match
-// every open issue.
+// forgejo, local, the Fake; jira's StatusMapping blend does not). Doctor's
+// Recoverable check and the forgetest contract's unmappedTerminal use it to
+// spot a state the labels leave unmapped, like research's Complete (ADR 0022).
 type LabeledTracker interface {
 	// StateLabels returns the DispatchLabels family this tracker resolves
 	// DispatchState values through.

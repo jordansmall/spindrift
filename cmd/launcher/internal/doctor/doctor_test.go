@@ -573,10 +573,9 @@ func TestRun_BranchProtection_ProtectedAndRequiredSucceeds(t *testing.T) {
 }
 
 func TestRun_RecoverableIssuesProbeFailure_WrapsErrConnectivity(t *testing.T) {
-	// Recoverable must map to a real label or the probe skips ListIssues
-	// entirely to avoid false-matching every open issue, and this test would
-	// never reach the failure it pins. The zero-value forge.NewFake() default
-	// leaves Recoverable unmapped.
+	// Recoverable must map to a real label: the probe skips the ListIssues
+	// round-trip for an unmapped state (it lists no issue anyway), so this test
+	// would never reach the failure it pins. forge.NewFake() leaves it unmapped.
 	f := forge.NewFake(forge.DispatchLabels{Recoverable: "needs-recovery"})
 	f.ProbeRepo = "owner/repo"
 	wantErr := errors.New("boom")
