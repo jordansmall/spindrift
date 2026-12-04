@@ -475,7 +475,7 @@
   roster = {
     guards = "Roster normalization validates names, rejects duplicates, and injects the default prompt file.";
     dependsOn = "Consumer";
-    attrs = 73;
+    attrs = 74;
     docsLane = "Reads docs/reference.md's \"Subagent roster\" shape and docs/adr/0049 to check the roster entry keys and role capability profiles.";
   };
   row-knobs = {
