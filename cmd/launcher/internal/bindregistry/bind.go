@@ -176,7 +176,13 @@ func resolveHomeConfigPath(stdout io.Writer, row ecosystem.Strategy, getenv func
 // ReadyGate is the ready gate a replay drives BindHomes through without probing
 // or spawning a Forwarder (the ecosystemtest kit).
 func ReadyGate(manifest registrymanifest.Manifest) Gate {
-	return Gate{outcome: gateReady, manifest: manifest, port: ForwarderPort}
+	return ReadyGateAt(manifest, ForwarderPort)
+}
+
+// ReadyGateAt is ReadyGate for a Forwarder on port, so a test can run a real
+// one on an ephemeral port instead of contending for the fixed ForwarderPort.
+func ReadyGateAt(manifest registrymanifest.Manifest, port int) Gate {
+	return Gate{outcome: gateReady, manifest: manifest, port: port}
 }
 
 // BindHomes is bindings mode: it computes each Strategy's env exports from
