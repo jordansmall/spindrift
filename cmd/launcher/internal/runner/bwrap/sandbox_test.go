@@ -2,6 +2,7 @@ package bwrap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -150,6 +151,35 @@ func TestStartConnectorSandbox_ArgvAndFilterFD(t *testing.T) {
 	}
 	if len(cmd.Env) != 0 || cmd.Env == nil {
 		t.Errorf("Env = %v, want an empty, non-nil environment", cmd.Env)
+	}
+}
+
+// A Kill landing while the sandbox provisions makes handOff SIGKILL the new
+// process; the caller must get ErrKilled, not a dead sandbox with a nil error.
+func TestStartConnectorSandbox_KillDuringProvisioningReturnsErrKilled(t *testing.T) {
+	const name = runner.ConnectorSandboxPrefix + "killed"
+	var a *bwrapAdapter
+	a, _ = startableSandbox(t, func([]string) *exec.Cmd {
+		if err := a.Kill(name); err != nil {
+			t.Errorf("Kill: %v", err)
+		}
+		return exec.Command("cat")
+	})
+	sb, err := a.StartConnectorSandbox(name)
+	if !errors.Is(err, runner.ErrKilled) {
+		t.Fatalf("StartConnectorSandbox = %v, want runner.ErrKilled", err)
+	}
+	if sb.Wait != nil || sb.Stdin != nil {
+		t.Errorf("sandbox = %+v, want the zero value", sb)
+	}
+	if a.tracked(name) {
+		t.Error("a killed StartConnectorSandbox left a tracked process")
+	}
+	a.mu.Lock()
+	_, leaked := a.provisioning[name]
+	a.mu.Unlock()
+	if leaked {
+		t.Error("provisioning entry survived the killed StartConnectorSandbox")
 	}
 }
 
