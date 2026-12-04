@@ -170,6 +170,14 @@ func RunTrackerVerdictContract(t *testing.T, h Harness) {
 	runVerdictCases(t, h)
 }
 
+// RunTrackerUnmappedClaimContract runs the refusal of a claim into an
+// InProgress its label family leaves unmapped. It stays out of
+// RunTrackerVerdictContract because that runner's cases need a working claim.
+func RunTrackerUnmappedClaimContract(t *testing.T, h Harness) {
+	requireKnownGapsDeclared(t, h)
+	t.Run("ClaimUnmappedInProgress", func(t *testing.T) { testClaimUnmappedInProgress(t, h) })
+}
+
 func runVerdictCases(t *testing.T, h Harness) {
 	t.Run("TransitionUnmappedTarget", func(t *testing.T) { testTransitionUnmappedTarget(t, h) })
 	t.Run("ListUnmappedState", func(t *testing.T) { testListUnmappedState(t, h) })
@@ -334,18 +342,45 @@ func testTransitionUnmappedTarget(t *testing.T, h Harness) {
 	requireLabelsUnchanged(t, tr, num, before)
 }
 
-// unmappedTerminal returns the terminal state the tracker's label family maps
-// to no label, skipping when the tracker exposes no family or maps them all.
-// It reads only the label family (StateLabels), so it assumes a label-only
-// family: a state with an empty label but a native status mapping would be
-// misread as unmapped.
-func unmappedTerminal(t *testing.T, tr forge.IssueTracker) forge.DispatchState {
+// testClaimUnmappedInProgress checks that a TransitionState into InProgress
+// is refused, changing no labels, when the label family maps InProgress to no
+// label: the claim would otherwise record nothing and the issue be re-claimed.
+// A tracker exposing no family, or mapping InProgress, skips.
+func testClaimUnmappedInProgress(t *testing.T, h Harness) {
+	skipKnownGap(t, h, "ClaimUnmappedInProgress")
+	tr := h.Tracker()
+	if stateLabels(t, tr).Label(forge.InProgress) != "" {
+		t.Skip("the tracker's label family maps InProgress")
+	}
+
+	num := id(h, "207")
+	h.SeedIssue(forge.Issue{Number: num, Title: "unmapped claim"})
+	walk(t, tr, num, forge.Dispatchable)
+	before := issueLabels(t, tr, num)
+
+	if err := tr.TransitionState(num, forge.Dispatchable, forge.InProgress); err == nil {
+		t.Fatal("TransitionState(Dispatchable, InProgress) with no label for it: want error, got nil")
+	}
+	requireLabelsUnchanged(t, tr, num, before)
+}
+
+// stateLabels returns the tracker's label family, skipping when it exposes
+// none. It reads only StateLabels, so it assumes a label-only family: a state
+// with an empty label but a native status mapping would be misread as unmapped.
+func stateLabels(t *testing.T, tr forge.IssueTracker) forge.DispatchLabels {
 	t.Helper()
 	lt, ok := forge.As[forge.LabeledTracker](tr)
 	if !ok {
 		t.Skip("adapter does not implement forge.LabeledTracker")
 	}
-	labels := lt.StateLabels()
+	return lt.StateLabels()
+}
+
+// unmappedTerminal returns the terminal state the tracker's label family maps
+// to no label, skipping when the tracker exposes no family or maps them all.
+func unmappedTerminal(t *testing.T, tr forge.IssueTracker) forge.DispatchState {
+	t.Helper()
+	labels := stateLabels(t, tr)
 	for _, st := range []forge.DispatchState{forge.Complete, forge.Failed, forge.Ambiguous} {
 		if labels.Label(st) == "" {
 			return st
@@ -1095,6 +1130,7 @@ type KnownGaps interface {
 var knownGapPaths = map[string]bool{
 	"TransitionMissingIssue":                         true,
 	"TransitionUnmappedTarget":                       true,
+	"ClaimUnmappedInProgress":                        true,
 	"ListUnmappedState":                              true,
 	"LabelRegistry":                                  true,
 	"AddLabels/AppendsAndDedups":                     true,
