@@ -632,7 +632,7 @@ func cgroupDirForName(name string, want []string) (string, error) {
 
 // CgroupControllers returns the cgroup v2 controllers the given limits need,
 // so an anchor is never rejected for a controller nothing here needs.
-// Exported so `spindrift doctor` resolves the same set (#3273).
+// Exported so `spindrift doctor` probes the Connector sandbox's set (#7935).
 func CgroupControllers(memoryLimit, pidsLimit string) []string {
 	var want []string
 	if memoryLimit != "" {

@@ -1,6 +1,9 @@
 package bwrap
 
 import (
+	"fmt"
+	"strings"
+
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/runner"
 )
@@ -78,12 +81,16 @@ func Prerequisites(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.Knob
 		{
 			Name:   "bwrap-cgroup-delegation",
 			Launch: runner.DoctorOnly,
-			Remedy: "delegate a writable cgroup v2 subtree to this process (ADR 0042) -- without it, bwrap continues without PIDS_LIMIT/MEMORY_LIMIT enforcement",
+			Remedy: "delegate a writable cgroup v2 subtree with the memory and pids controllers to this process (ADR 0042) -- without it, bwrap continues without PIDS_LIMIT/MEMORY_LIMIT enforcement and without the Connector sandbox caps",
 			Probe: func() (any, error) {
-				// The controller set comes from the same limits that feed
-				// runner.Config, so the row asks about exactly the delegation
-				// this config needs and no more (issue #3273).
-				return nil, validateCgroupDelegationFn(CgroupControllers(cfg.MemoryLimit, cfg.PidsLimit))
+				// The Connector sandbox always writes its fixed pids and memory
+				// caps, whatever the Box's own limits are, and CgroupControllers
+				// only ever yields those two, so this set covers every Box's too.
+				want := CgroupControllers(runner.SandboxMemoryLimit, runner.SandboxPidsLimit)
+				if err := validateCgroupDelegationFn(want); err != nil {
+					return nil, fmt.Errorf("%w; Connector sandboxes need %s delegated to enforce their fixed caps (%s processes, %s memory)", err, strings.Join(want, " and "), runner.SandboxPidsLimit, runner.SandboxMemoryLimit)
+				}
+				return nil, nil
 			},
 		},
 	}

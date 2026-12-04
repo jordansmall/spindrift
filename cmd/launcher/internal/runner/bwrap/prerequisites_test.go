@@ -3,6 +3,7 @@ package bwrap
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -220,26 +221,88 @@ func TestPrerequisites_NetworkIsolationRemedyHint(t *testing.T) {
 	}
 }
 
-// The row must ask about exactly the controllers this config's limits make
-// the runner need (issue #3273).
-func TestPrerequisites_CgroupDelegationPassesConfiguredControllers(t *testing.T) {
-	var got []string
-	stubValidators(t, nil, nil, func(controllers []string) error {
-		got = controllers
-		return nil
-	})
-	row := prereq(t, runner.Config{PidsLimit: "256"}, inputdoc.BwrapArtifacts{}, nil, "bwrap-cgroup-delegation")
-	if _, err := row.Probe(); err != nil {
-		t.Fatalf("Probe() = %v, want nil", err)
+// Connector sandboxes carry fixed memory and pids caps whatever the Box's
+// limits are, so the row asks for both controllers even when the config needs
+// fewer (issue #7935).
+func TestPrerequisites_CgroupDelegationPassesSandboxControllers(t *testing.T) {
+	for name, cfg := range map[string]runner.Config{
+		"no limits": {},
+		"pids only": {PidsLimit: "256"},
+		"both":      {PidsLimit: "256", MemoryLimit: "1g"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			stubValidators(t, nil, nil, func(controllers []string) error {
+				got = controllers
+				return nil
+			})
+			row := prereq(t, cfg, inputdoc.BwrapArtifacts{}, nil, "bwrap-cgroup-delegation")
+			if _, err := row.Probe(); err != nil {
+				t.Fatalf("Probe() = %v, want nil", err)
+			}
+			if want := []string{"memory", "pids"}; !reflect.DeepEqual(got, want) {
+				t.Errorf("controllers = %v, want %v", got, want)
+			}
+		})
 	}
-	if want := []string{"pids"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("controllers = %v, want %v", got, want)
+}
+
+// The real probe on a systemd user-session tree: a host whose delegation root
+// lacks memory or pids fails with a message naming the Connector sandbox caps
+// even when the Box's own limits need neither, and the dogfood shape passes.
+// The stat fake reports a control file only when the probe dir's parent
+// delegates that controller, as cgroupfs does.
+func TestPrerequisites_CgroupDelegationSandboxCaps(t *testing.T) {
+	for _, tc := range []struct {
+		name, controllers string
+		wantErr           bool
+	}{
+		{"pids only", "pids", true},
+		{"memory only", "memory", true},
+		{"dogfood", "cpu io memory pids", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubValidators(t, nil, nil, ValidateCgroupDelegation)
+			systemdUserSessionFixture(t, tc.controllers)
+			origStat := statCgroupControllerFile
+			t.Cleanup(func() { statCgroupControllerFile = origStat })
+			statCgroupControllerFile = func(path string) (os.FileInfo, error) {
+				parent := filepath.Dir(filepath.Dir(path))
+				delegated, err := os.ReadFile(filepath.Join(parent, "cgroup.subtree_control"))
+				if err != nil {
+					return nil, err
+				}
+				ctrl := strings.TrimSuffix(filepath.Base(path), ".max")
+				for _, c := range strings.Fields(string(delegated)) {
+					if c == ctrl {
+						return nil, nil
+					}
+				}
+				return nil, os.ErrNotExist
+			}
+			row := prereq(t, runner.Config{}, inputdoc.BwrapArtifacts{}, nil, "bwrap-cgroup-delegation")
+			_, err := row.Probe()
+			if !tc.wantErr {
+				if err != nil {
+					t.Fatalf("Probe() = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("Probe() = nil, want an error")
+			}
+			want := fmt.Sprintf("%s processes, %s memory", runner.SandboxPidsLimit, runner.SandboxMemoryLimit)
+			if !strings.Contains(err.Error(), "Connector sandbox") || !strings.Contains(err.Error(), want) {
+				t.Errorf("Probe() = %v, want it to name the Connector sandbox caps (%s)", err, want)
+			}
+		})
 	}
 }
 
 // A distinguishable sentinel per validator catches two rows wired to the same
 // or a swapped validator (issue #2671 AC1/AC5). Launch returns a gate Probe's
-// error verbatim, so the match is identity, not errors.Is.
+// error verbatim, but the cgroup row wraps its validator's error (issue
+// #7935), so only that row matches with errors.Is.
 func TestPrerequisites_ProbeWiring(t *testing.T) {
 	overlayErr := errors.New("distinguishable overlay sentinel")
 	pastaErr := errors.New("distinguishable pasta sentinel")
@@ -254,8 +317,13 @@ func TestPrerequisites_ProbeWiring(t *testing.T) {
 		"bwrap-network-isolation": pastaErr,
 		"bwrap-cgroup-delegation": cgroupErr,
 	} {
-		if _, err := prereq(t, runner.Config{}, inputdoc.BwrapArtifacts{}, nil, name).Probe(); err != want {
-			t.Errorf("%s Probe() = %v, want %v verbatim", name, err, want)
+		_, err := prereq(t, runner.Config{}, inputdoc.BwrapArtifacts{}, nil, name).Probe()
+		if name == "bwrap-cgroup-delegation" {
+			if !errors.Is(err, want) {
+				t.Errorf("%s Probe() = %v, want it to wrap %v", name, err, want)
+			}
+		} else if err != want {
+			t.Errorf("%s Probe() = %v, want %v", name, err, want)
 		}
 	}
 }

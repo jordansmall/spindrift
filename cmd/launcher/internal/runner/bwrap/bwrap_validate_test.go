@@ -370,11 +370,8 @@ func TestValidateCgroupDelegation_NoControllersChecksWritabilityOnly(t *testing.
 	}
 }
 
-// The dogfood Linux default sets PIDS_LIMIT, leaves MEMORY_LIMIT unset, and
-// gets a delegation carrying only pids. Doctor must ask exactly what the
-// runner will, probing only pids.max at the same anchor (issue #3273). Asking
-// for memory too finds no anchor, falls back to the launcher's own scope, and
-// reports the row failing while the runner enforces PIDS_LIMIT fine.
+// Given only pids wanted and a pids-only delegation, ValidateCgroupDelegation
+// probes only pids.max at the delegation root (issue #3273).
 func TestValidateCgroupDelegation_PidsOnlyDelegation(t *testing.T) {
 	anchor, scope := systemdUserSessionFixture(t, "pids")
 
