@@ -4,7 +4,6 @@ package bwrap
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"fmt"
 	"net"
@@ -13,7 +12,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -100,74 +98,11 @@ func requireRealBwrapProc(t *testing.T) string {
 	return bashBin
 }
 
-// pastaProbeTimeout bounds a whole pasta-wrapped probe. A healthy probe takes
-// well under a second; the margin only absorbs a starved CI runner.
-const pastaProbeTimeout = 60 * time.Second
-
-// pastaProbeWaitDelay is how long runPastaProbe waits, after killing the
-// process group, for a descendant that escaped it to release the stdout pipe.
-const pastaProbeWaitDelay = 5 * time.Second
-
-// runPastaProbe runs a pasta-wrapped command under a deadline. pasta runs in
-// the foreground and holds the stdout pipe until it exits, and it can outlive
-// its child (#7867: its SIGCHLD handler can reap the child via waitid(P_ALL)
-// and then never see it exit), so an unbounded cmd.Output hangs to go test's
-// timeout. The deadline kills the whole process group, and WaitDelay makes
-// Wait return even if a descendant escaped it and still holds the pipe.
-func runPastaProbe(timeout time.Duration, name string, args ...string) (stdout, stderr []byte, timedOut bool, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = pastaProbeWaitDelay
-	var outBuf, errBuf bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &outBuf, &errBuf
-	err = cmd.Run()
-	return outBuf.Bytes(), errBuf.Bytes(), ctx.Err() != nil && err != nil, err
-}
-
 // failPastaTimeout fails t for a probe that hit pastaProbeTimeout. A hang is a
-// pasta bug (#7867), not a host lacking the capability, so it never skips.
+// pasta bug (issue #7884), not a host lacking the capability, so it never skips.
 func failPastaTimeout(t *testing.T, waiting string, stdout, stderr []byte) {
 	t.Helper()
 	t.Fatalf("pasta probe still running after %s, waiting on %s; stdout: %q stderr: %q", pastaProbeTimeout, waiting, stdout, stderr)
-}
-
-// A child that never exits and holds stdout, as pasta did when it outlived its
-// own child, must not hold the helper past its deadline.
-func TestRunPastaProbe_DeadlineBoundsChildThatNeverExits(t *testing.T) {
-	start := time.Now()
-	out, _, timedOut, err := runPastaProbe(time.Second, "sh", "-c", "echo up; exec sleep 600")
-	if elapsed := time.Since(start); elapsed > 15*time.Second {
-		t.Errorf("runPastaProbe took %s, want it bounded near its 1s deadline", elapsed)
-	}
-	if !timedOut {
-		t.Errorf("timedOut = false (err: %v), want true", err)
-	}
-	if !strings.Contains(string(out), "up") {
-		t.Errorf("stdout = %q, want it to hold the output printed before the deadline", out)
-	}
-}
-
-// A descendant that escaped the killed process group still holds the stdout
-// pipe, so only WaitDelay lets the helper return.
-func TestRunPastaProbe_WaitDelayBoundsDescendantOutsideGroup(t *testing.T) {
-	start := time.Now()
-	// set -m puts the background sleep in its own process group, out of the
-	// group kill's reach; $! is its pid, which the cleanup kills.
-	out, _, timedOut, err := runPastaProbe(time.Second, "sh", "-c", "set -m; sleep 600 & echo $!; exec sleep 600")
-	pid, convErr := strconv.Atoi(strings.TrimSpace(string(out)))
-	if convErr != nil {
-		t.Fatalf("stdout = %q, want the escaped sleep's pid", out)
-	}
-	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
-	if !timedOut {
-		t.Errorf("timedOut = false (err: %v), want true", err)
-	}
-	if elapsed := time.Since(start); elapsed < pastaProbeWaitDelay || elapsed > pastaProbeWaitDelay+10*time.Second {
-		t.Errorf("runPastaProbe took %s, want it released by WaitDelay (%s) after the 1s deadline", elapsed, pastaProbeWaitDelay)
-	}
 }
 
 // pastaProbeOnce makes the real-pasta probe run once per package run, so a
@@ -194,7 +129,7 @@ func requireRealPasta(t *testing.T) {
 	trueBin := resolveSandboxBin(t, "true")
 	pastaProbeOnce.Do(func() {
 		probeArgs := append(pastaFlags(), "--", trueBin)
-		stdout, stderr, timedOut, err := runPastaProbe(pastaProbeTimeout, "pasta", probeArgs...)
+		stdout, stderr, timedOut, err := runBufferedPastaProbe(pastaProbeTimeout, "pasta", probeArgs...)
 		switch {
 		case timedOut:
 			pastaProbeFail = fmt.Sprintf("pasta did not exit within %s running %s; stdout: %q stderr: %q", pastaProbeTimeout, trueBin, stdout, stderr)
@@ -595,13 +530,13 @@ func TestBwrapIntegration_PastaBlocksHostLoopback(t *testing.T) {
 
 	// Stdout only: pasta warns about the host's routes and bash reports the
 	// failed connect on stderr, neither of which is the verdict.
-	out, stderr, timedOut, err := runPastaProbe(pastaProbeTimeout, program, args...)
+	out, stderr, timedOut, err := runBufferedPastaProbe(pastaProbeTimeout, program, args...)
 	last := ""
 	if tokens := strings.Fields(string(out)); len(tokens) > 0 {
 		last = tokens[len(tokens)-1]
 	}
 	if timedOut {
-		waiting := "pasta to exit after the guest shell finished (pasta outlived its child, #7867)"
+		waiting := "pasta to exit after the guest shell finished (pasta outlived its child, issue #7884)"
 		switch last {
 		case "":
 			waiting = "pasta/bwrap to start the guest shell (pasta or bwrap hung before it ran)"
@@ -646,7 +581,7 @@ func TestBwrapIntegration_PastaProvidesWorkingEgressInterface(t *testing.T) {
 	program, args := pastaProbeArgs(a, etcDir, box, bashBin, script)
 
 	// ip's report is on stdout; pasta's route warnings on stderr stay out of the parse.
-	out, stderr, timedOut, err := runPastaProbe(pastaProbeTimeout, program, args...)
+	out, stderr, timedOut, err := runBufferedPastaProbe(pastaProbeTimeout, program, args...)
 	if timedOut {
 		failPastaTimeout(t, "pasta to exit after the ip probe", out, stderr)
 	}
@@ -981,7 +916,7 @@ func TestBwrapIntegration_PastaChainAppliesSyscallFilter(t *testing.T) {
 		}
 	}
 
-	stdout, stderr, timedOut, runErr := runPastaProbe(pastaProbeTimeout, program, args...)
+	stdout, stderr, timedOut, runErr := runBufferedPastaProbe(pastaProbeTimeout, program, args...)
 	if timedOut {
 		failPastaTimeout(t, "pasta to exit after the kill(2) probe", stdout, stderr)
 	}
