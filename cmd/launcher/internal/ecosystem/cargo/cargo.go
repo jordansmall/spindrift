@@ -18,6 +18,7 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem/ecosystemkit"
 	"spindrift.dev/launcher/internal/registrymanifest"
 	"spindrift.dev/launcher/internal/registryvocab"
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 // nameCargo is Cargo's Name and its rewrite rows' tag: registryproxy matches a
@@ -29,6 +30,7 @@ const nameCargo = "cargo"
 // an in-tree rewrite (issue #3201).
 var Strategy = ecosystem.Strategy{
 	Name:             nameCargo,
+	Runtime:          runtimetrust.Cargo,
 	CredentialStores: []string{"netrc", "npmrc", "gradle-properties", "cargo-credentials"},
 	LockfileNames:    []string{"Cargo.lock"},
 	Classification:   "cargo",

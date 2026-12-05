@@ -8,6 +8,7 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/ecosystem/ecosystemkit"
 	"spindrift.dev/launcher/internal/registrymanifest"
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 // nameYarn and yarnBindingEnvVar are consts because Yarn's EnvExports cannot
@@ -23,6 +24,7 @@ const (
 // Yarn is the yarn Strategy, which the Bundle registers.
 var Yarn = ecosystem.Strategy{
 	Name:               nameYarn,
+	Runtime:            runtimetrust.Node,
 	CredentialStores:   []string{"netrc", "npmrc", "gradle-properties"},
 	LockfileNames:      []string{"yarn.lock"},
 	IdentityLockfile:   isYarnV1Lockfile,

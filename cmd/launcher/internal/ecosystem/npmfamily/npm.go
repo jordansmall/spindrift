@@ -10,6 +10,7 @@ import (
 	"spindrift.dev/launcher/internal/npmrcvalue"
 	"spindrift.dev/launcher/internal/registrymanifest"
 	"spindrift.dev/launcher/internal/registryvocab"
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 // nameNpm and npmBindingEnvVar are consts because Npm's EnvExports cannot
@@ -23,6 +24,7 @@ const (
 // Npm is the npm Strategy, which the Bundle registers.
 var Npm = ecosystem.Strategy{
 	Name:             nameNpm,
+	Runtime:          runtimetrust.Node,
 	CredentialStores: []string{"netrc", "npmrc", "gradle-properties"},
 	LockfileNames:    []string{"package-lock.json"},
 	Classification:   "npm/pnpm/yarn",
