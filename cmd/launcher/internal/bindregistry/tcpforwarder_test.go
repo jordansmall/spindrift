@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"testing"
+	"time"
 
 	"spindrift.dev/launcher/internal/registrymanifest"
 )
@@ -150,5 +151,141 @@ func TestNewTCPForwarder_PreservesInboundHost(t *testing.T) {
 	}
 	if gotSecret != wantSecret {
 		t.Errorf("upstream saw secret %q, want %q", gotSecret, wantSecret)
+	}
+}
+
+func TestServeRawRelay_WritesSecretPreambleThenRelaysBothWaysUntouched(t *testing.T) {
+	up, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	const secret = "s3cr3t"
+	const payload = "\x16\x03\x01 not http, just bytes \x00\xff"
+	got := make(chan string, 1)
+	go func() {
+		c, err := up.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		pre := make([]byte, len(secret))
+		if _, err := io.ReadFull(c, pre); err != nil {
+			got <- "preamble read: " + err.Error()
+			return
+		}
+		got <- string(pre)
+		io.Copy(c, c) // echo until the client half-closes
+	}()
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	upPort := up.Addr().(*net.TCPAddr).Port
+	go ServeRawRelay(l, "127.0.0.1", upPort, secret)
+
+	c, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := c.Write([]byte(payload)); err != nil {
+		t.Fatal(err)
+	}
+	c.(*net.TCPConn).CloseWrite()
+	echoed, err := io.ReadAll(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pre := <-got; pre != secret {
+		t.Errorf("upstream preamble = %q, want %q", pre, secret)
+	}
+	if string(echoed) != payload {
+		t.Errorf("echoed = %q, want %q", echoed, payload)
+	}
+}
+
+func TestServeRawRelay_RejectsEmptyArguments(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	for name, fn := range map[string]func() error{
+		"host":   func() error { return ServeRawRelay(l, "", 1, "s") },
+		"port":   func() error { return ServeRawRelay(l, "h", 0, "s") },
+		"secret": func() error { return ServeRawRelay(l, "h", 1, "") },
+	} {
+		if err := fn(); err == nil {
+			t.Errorf("empty %s: err = nil, want an error", name)
+		}
+	}
+}
+
+type tempErr struct{}
+
+func (tempErr) Error() string   { return "temporary accept failure" }
+func (tempErr) Timeout() bool   { return false }
+func (tempErr) Temporary() bool { return true }
+
+// flakyListener fails its first Accept with a temporary error, then delegates.
+type flakyListener struct {
+	net.Listener
+	failed bool
+}
+
+func (f *flakyListener) Accept() (net.Conn, error) {
+	if !f.failed {
+		f.failed = true
+		return nil, tempErr{}
+	}
+	return f.Listener.Accept()
+}
+
+func TestServeRawRelay_SurvivesTemporaryAcceptError(t *testing.T) {
+	up, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	const secret = "s3cr3t"
+	got := make(chan string, 1)
+	go func() {
+		c, err := up.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		pre := make([]byte, len(secret))
+		io.ReadFull(c, pre)
+		got <- string(pre)
+	}()
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	errc := make(chan error, 1)
+	go func() {
+		errc <- ServeRawRelay(&flakyListener{Listener: l}, "127.0.0.1", up.Addr().(*net.TCPAddr).Port, secret)
+	}()
+
+	c, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	select {
+	case pre := <-got:
+		if pre != secret {
+			t.Errorf("upstream preamble = %q, want %q", pre, secret)
+		}
+	case err := <-errc:
+		t.Fatalf("ServeRawRelay returned on a temporary Accept error: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("no connection relayed after a temporary Accept error")
 	}
 }
