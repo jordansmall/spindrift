@@ -1252,6 +1252,8 @@ backendGoTests
           pkgs.jq
           # The bwrap GC-root test drives a throwaway chroot store with it.
           pkgs.nix
+          # The Intercept Box seam cells spawn the Forwarder, which is socat.
+          pkgs.socat
         ];
         SPINDRIFT_SEAM_FIXTURES_DIR = fixtures.seamFixtures;
         SPINDRIFT_PI_BIN = "${pkgs.pi-coding-agent}/bin/pi";
@@ -1264,6 +1266,8 @@ backendGoTests
         SPINDRIFT_PI_BRIDGE = ../../agent/pi-hook-bridge.js;
         SPINDRIFT_PI_HOOKS_DIR = import ../../lib/agent-hooks.nix pkgs;
         SPINDRIFT_PI_ENV_FILES = driverRegistry.renderEnvFiles driverRegistry.entries.pi.envFiles;
+        # Fails, not skips, the Intercept Box seam cells when the sandbox refuses a user+network namespace clone.
+        SPINDRIFT_REQUIRE_NETNS = "1";
         # The Connector sandbox seam's tracker rows run the compiled github
         # Connector against a fake backend: its module and Route table, which the
         # test points at that backend's address.

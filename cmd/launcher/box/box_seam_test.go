@@ -286,6 +286,9 @@ type seamCase struct {
 	nix *seamtest.NixConfig
 	// unset names Box env vars dropped entirely, not blanked.
 	unset []string
+	// cmd adjusts the box command just before it runs, for a case that needs a
+	// wrapper or namespace around box itself.
+	cmd func(*seamtest.Cmd)
 }
 
 type seamRun struct {
@@ -374,13 +377,17 @@ func runBoxSeam(t *testing.T, c seamCase) seamRun {
 	if c.homeArgs != nil {
 		args = append(args, c.homeArgs(home)...)
 	}
-	res := seamtest.Run(t, seamtest.Cmd{
+	cmd := seamtest.Cmd{
 		Bin:      box,
 		Args:     args,
 		Env:      env,
 		Unset:    c.unset,
 		PathDirs: []string{seamtest.InstallFakes(t, fakeNames...)},
-	})
+	}
+	if c.cmd != nil {
+		c.cmd(&cmd)
+	}
+	res := seamtest.Run(t, cmd)
 	run := seamRun{
 		res:       res,
 		driverRec: seamtest.ReadRecord(t, driverRec),

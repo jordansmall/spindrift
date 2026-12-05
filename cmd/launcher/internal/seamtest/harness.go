@@ -164,6 +164,10 @@ type Cmd struct {
 	// OwnGroup starts the child as leader of a new process group, so
 	// SignalGroup can reach it and its same-group descendants without the test.
 	OwnGroup bool
+	// SysProcAttr, when set, replaces the child's process attributes (a
+	// namespace clone, say); OwnGroup is ignored then, so a caller needing
+	// both sets Setpgid itself.
+	SysProcAttr *syscall.SysProcAttr
 }
 
 // Result is a finished subprocess's captured output.
@@ -243,6 +247,9 @@ func Start(tb testing.TB, c Cmd) *Proc {
 	p.cmd.Dir = c.Dir
 	if c.OwnGroup {
 		p.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	}
+	if c.SysProcAttr != nil {
+		p.cmd.SysProcAttr = c.SysProcAttr
 	}
 	// Later duplicates win in os/exec, so the overlay order above is the
 	// precedence order.
