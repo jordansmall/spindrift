@@ -40,6 +40,9 @@
             git.user.email = "ada@example.com";
             issues.tracker = "fixture";
             forge.backend = "fixture";
+
+            # Fixture backend (fixture)
+            # issues.forgejo.baseURL = "https://codeberg.org";
           };
 
           devShells.default = pkgs.mkShell {
