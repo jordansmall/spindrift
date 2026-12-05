@@ -978,7 +978,8 @@ const (
 
 // Proxy serves an http.Handler over a unix domain socket, over a
 // TLS-terminating one via ListenAndServeTLS, or, via ListenAndServeTCP, a
-// secret-gated TCP port bound on every interface.
+// secret-gated TCP port bound on every interface, plain HTTP or, via
+// ListenAndServeTCPTLS, TLS behind a secret preamble.
 type Proxy struct {
 	// Handler is the http.Handler to serve, typically built with New, or with
 	// NewIntercept for ListenAndServeTLS.
@@ -1008,7 +1009,7 @@ func (p *Proxy) listenAndServeUnix(socketPath string, tlsConfig *tls.Config) err
 	if err != nil {
 		return err
 	}
-	p.serve(l, p.Handler, tlsConfig)
+	p.serve(l, p.Handler, tlsConfig, "")
 
 	return nil
 }
@@ -1063,17 +1064,125 @@ func (p *Proxy) ListenAndServeTCP(addr, secret string) error {
 		p.Handler.ServeHTTP(w, r)
 	})
 
-	p.serve(l, gated, nil)
+	p.serve(l, gated, nil, "")
 
 	return nil
+}
+
+// ListenAndServeTCPTLS is ListenAndServeTLS over TCP, bound like
+// ListenAndServeTCP. A TCP port has no filesystem permissions and the TLS
+// bytes carry no header to gate on, so each connection must first send secret
+// as a raw preamble of exactly len(secret) bytes; anything else closes it
+// before the handshake, so no certificate is ever minted for an
+// unauthenticated peer. An empty secret fails closed.
+func (p *Proxy) ListenAndServeTCPTLS(addr, secret string, getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)) error {
+	if secret == "" {
+		return errors.New("registryproxy: refusing to listen on TCP with an empty secret")
+	}
+
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("registryproxy: listen on %q: %w", addr, err)
+	}
+
+	p.serve(l, p.Handler, &tls.Config{GetCertificate: getCertificate, MinVersion: tls.VersionTLS12}, secret)
+
+	return nil
+}
+
+// preambleTimeout bounds the wait for a connection's secret preamble. It is a
+// var only so tests can shorten it.
+var preambleTimeout = 2 * time.Second
+
+// preambleListener wraps each accepted conn in a preambleConn. The check runs
+// on the conn's first Read, in the http.Server's per-conn goroutine, never in
+// Accept, so one stalled client cannot block the others.
+type preambleListener struct {
+	net.Listener
+	secret string
+}
+
+func (l preambleListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &preambleConn{Conn: c, secret: l.secret}, nil
+}
+
+// preambleConn reads and verifies the secret preamble before its first byte
+// reaches the reader, closing the conn on any failure.
+type preambleConn struct {
+	net.Conn
+	secret string
+
+	once sync.Once
+	err  error
+
+	// mu guards readDeadline, the caller's most recent read deadline. The
+	// http.Server arms the handshake deadline before the first Read, and the
+	// preamble read's own deadline would otherwise replace it, leaving a
+	// stalled handshake unbounded.
+	mu           sync.Mutex
+	readDeadline time.Time
+}
+
+func (c *preambleConn) SetReadDeadline(t time.Time) error {
+	c.mu.Lock()
+	c.readDeadline = t
+	c.mu.Unlock()
+	return c.Conn.SetReadDeadline(t)
+}
+
+func (c *preambleConn) SetDeadline(t time.Time) error {
+	c.mu.Lock()
+	c.readDeadline = t
+	c.mu.Unlock()
+	return c.Conn.SetDeadline(t)
+}
+
+func (c *preambleConn) Read(b []byte) (int, error) {
+	c.once.Do(func() {
+		if c.err = c.verifyPreamble(); c.err != nil {
+			_ = c.Conn.Close()
+		}
+	})
+	if c.err != nil {
+		return 0, c.err
+	}
+	return c.Conn.Read(b)
+}
+
+func (c *preambleConn) verifyPreamble() error {
+	c.mu.Lock()
+	caller := c.readDeadline
+	c.mu.Unlock()
+
+	deadline := time.Now().Add(preambleTimeout)
+	if !caller.IsZero() && caller.Before(deadline) {
+		deadline = caller
+	}
+	if err := c.Conn.SetReadDeadline(deadline); err != nil {
+		return err
+	}
+	got := make([]byte, len(c.secret))
+	if _, err := io.ReadFull(c.Conn, got); err != nil {
+		return fmt.Errorf("registryproxy: read preamble: %w", err)
+	}
+	// Constant time for the same reason as the header gate in ListenAndServeTCP.
+	if subtle.ConstantTimeCompare(got, []byte(c.secret)) != 1 {
+		return errors.New("registryproxy: bad preamble")
+	}
+	return c.Conn.SetReadDeadline(caller)
 }
 
 // serve runs h on sock in the background, behind the connection cap and the
 // server timeouts every transport shares. A non-nil tlsConfig terminates TLS
 // on the capped listener, so a handshake holds a slot and the http.Server sees
-// *tls.Conn (r.TLS, handshake deadline). Addr keeps reading the raw sock so an
-// ephemeral port is still discoverable.
-func (p *Proxy) serve(sock net.Listener, h http.Handler, tlsConfig *tls.Config) {
+// *tls.Conn (r.TLS, handshake deadline). A non-empty preamble secret gates each
+// connection beneath the TLS layer, so a pending preamble also holds a slot.
+// Addr keeps reading the raw sock so an ephemeral port is still discoverable.
+func (p *Proxy) serve(sock net.Listener, h http.Handler, tlsConfig *tls.Config, preamble string) {
 	p.listener = sock
 	p.server = &http.Server{
 		Handler:           h,
@@ -1085,6 +1194,9 @@ func (p *Proxy) serve(sock net.Listener, h http.Handler, tlsConfig *tls.Config) 
 		// package download mid-response.
 	}
 	capped := connlimit.Listener(sock, maxConns)
+	if preamble != "" {
+		capped = preambleListener{Listener: capped, secret: preamble}
+	}
 	if tlsConfig != nil {
 		capped = tls.NewListener(capped, tlsConfig)
 	}
@@ -1094,8 +1206,7 @@ func (p *Proxy) serve(sock net.Listener, h http.Handler, tlsConfig *tls.Config) 
 }
 
 // Addr returns the address the proxy's listener is bound to, or nil when
-// none of ListenAndServe, ListenAndServeTLS or ListenAndServeTCP has been
-// called.
+// none of the ListenAndServe variants has been called.
 func (p *Proxy) Addr() net.Addr {
 	if p.listener == nil {
 		return nil
