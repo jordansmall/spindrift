@@ -1716,3 +1716,63 @@ func TestValidate_InterceptPortNamesRoute_HostMediatedPreSeed(t *testing.T) {
 		})
 	}
 }
+
+// ADR 0079: a Declared-path route resolves without a Target-repo registry on
+// its host, enforcing its declared prefixes against its own host.
+func TestBuildRegistryProxyRoutes_DeclaredPaths_NeedsNoTargetRepoRegistry(t *testing.T) {
+	t.Setenv("SPINDRIFT_TEST_ROUTES_DECLARED_CRED", "tok")
+	repoDir := t.TempDir()
+	testutil.WriteFixture(t, repoDir, synthetic.Strategy.InTreeConfigPath, "main = https://other.example.com/index\n")
+
+	origDir := registryRouteDriftRepoDirFn
+	registryRouteDriftRepoDirFn = func() (string, error) { return repoDir, nil }
+	t.Cleanup(func() { registryRouteDriftRepoDirFn = origDir })
+	origRemote := registryRouteDriftOriginRemoteFn
+	registryRouteDriftOriginRemoteFn = func(string) string { return "git@github.com:owner/repo.git" }
+	t.Cleanup(func() { registryRouteDriftOriginRemoteFn = origRemote })
+
+	path := writeRoutesFile(t, `
+binding = "intercept"
+
+[[routes]]
+match-host = "host.example.com"
+credential = { env = "SPINDRIFT_TEST_ROUTES_DECLARED_CRED" }
+path-set = "declared"
+allow = ["/api/pkgs", "/v2"]
+`)
+
+	c := minimalValidConfig()
+	c.RegistryProxyRoutesFile = path
+	routes, binding, err := buildRegistryProxyRoutes(c, resolveRows)
+	if err != nil {
+		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
+	}
+	if binding != registryvocab.BindingIntercept || len(routes) != 1 {
+		t.Fatalf("binding = %q, %d routes, want intercept with 1", binding, len(routes))
+	}
+	if got := routes[0]; got.Upstream != "https://host.example.com" || !reflect.DeepEqual(got.EnforcedPaths, []string{"/api/pkgs", "/v2"}) {
+		t.Errorf("route = upstream %q paths %v, want https://host.example.com with the declared prefixes", got.Upstream, got.EnforcedPaths)
+	}
+}
+
+func TestCheckBinding_InterceptExemptsDeclaredPathRoute(t *testing.T) {
+	declared := registryproxy.Route{
+		MatchHost:       "declared.example.com",
+		Upstream:        "https://declared.example.com",
+		EnforcedPaths:   []string{"/artifactory/api"},
+		DeclaredPathSet: true,
+	}
+	check := func(routes ...registryproxy.Route) error {
+		return checkBinding(registryvocab.BindingIntercept, func() []registryproxy.Route { return routes }, runtimeRows)
+	}
+	if err := check(declared); err != nil {
+		t.Fatalf("checkBinding(declared) = %v, want nil", err)
+	}
+	err := check(declared, routeOn("ghost.example.com", "ghost"))
+	if err == nil || !strings.Contains(err.Error(), "ghost.example.com") {
+		t.Fatalf("checkBinding(declared, ghost) = %v, want a refusal naming ghost.example.com", err)
+	}
+	if strings.Contains(err.Error(), "declared.example.com") {
+		t.Errorf("checkBinding() error = %q, want it not to name the Declared-path route", err)
+	}
+}

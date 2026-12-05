@@ -819,7 +819,7 @@ func (h *routeLogHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// h.mu is taken for the learned set (ADR 0047) only on a miss.
 	if !registryvocab.PathSet(sel.rs.enforcedPaths).Admits(upstreamPath) && !h.learnedAdmits(sel.rs.prefix, upstreamPath) {
 		http.Error(w, fmt.Sprintf(
-			"registry proxy: enforcement refused %s %s: not in the derived path-set (%s)",
+			"registry proxy: enforcement refused %s %s: not in the route's path-set (%s)",
 			r.Method, upstreamPath, strings.Join(sel.rs.enforcedPaths, ", "),
 		), http.StatusForbidden)
 		return

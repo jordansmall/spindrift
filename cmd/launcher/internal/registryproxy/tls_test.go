@@ -228,7 +228,7 @@ func TestNewIntercept_PathOutsideThePathSetIs403NamingTheSet(t *testing.T) {
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", resp.StatusCode)
 	}
-	for _, want := range []string{"not in the derived path-set", "/index"} {
+	for _, want := range []string{"not in the route's path-set", "/index"} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("body %q lacks %q", body, want)
 		}
@@ -352,5 +352,45 @@ func TestNewIntercept_RedirectIsRelayedNotFollowedAndCarriesNoCredential(t *test
 	resp.Header.Write(&headers)
 	if strings.Contains(headers.String(), cred) || strings.Contains(string(body), cred) {
 		t.Error("relayed response leaks the route credential")
+	}
+}
+
+// A Declared-path route (ADR 0079) reaches NewIntercept with EnforcedPaths set
+// to its declared prefixes and no Ecosystems; it is enforced like a derived one.
+func TestNewIntercept_DeclaredPathRoute_AdmitsInsideAndRefusesOutside(t *testing.T) {
+	var hits atomic.Int32
+	var gotPath, gotAuth string
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		gotPath, gotAuth = r.URL.Path, r.Header.Get("Authorization")
+		io.WriteString(w, "ok")
+	})
+	client := tlsHarness(t, []Route{{
+		MatchHost: "registry.example.com", DeclaredPathSet: true,
+		Allow:         []string{"/api/pkgs", "/v2"},
+		EnforcedPaths: []string{"/api/pkgs", "/v2"}, Upstream: up.URL, Credential: "tok",
+	}}, "registry.example.com")
+
+	resp, err := client.Get("https://registry.example.com/api/pkgs/left-pad/1.0.0")
+	if err != nil {
+		t.Fatalf("GET inside: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || gotPath != "/api/pkgs/left-pad/1.0.0" || gotAuth != "Bearer tok" {
+		t.Errorf("inside: status %d path %q auth %q, want 200 with the credential", resp.StatusCode, gotPath, gotAuth)
+	}
+
+	before := hits.Load()
+	resp, err = client.Get("https://registry.example.com/other/x")
+	if err != nil {
+		t.Fatalf("GET outside: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(body), "/api/pkgs") {
+		t.Errorf("outside: got %d %q, want 403 naming the prefixes", resp.StatusCode, body)
+	}
+	if hits.Load() != before {
+		t.Errorf("upstream saw %d requests for the outside path, want 0", hits.Load()-before)
 	}
 }
