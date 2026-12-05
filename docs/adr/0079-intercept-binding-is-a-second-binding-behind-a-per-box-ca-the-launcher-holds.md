@@ -56,7 +56,8 @@ the real one. Under interception it keeps the real one.
    memory.**
    - The launcher generates it when it starts that Box's Registry proxy and
      drops it when the Box exits. Each fix pass gets a fresh one.
-   - It is name-constrained to the route hosts, so it cannot vouch for any
+   - It is name-constrained to the route hosts and, as X.509 name
+     constraints always allow, their subdomains, so it cannot vouch for any
      other site, even inside its own Box.
    - It is two certificates, a root and one intermediate. The root signs the
      intermediate and its key is discarded at once. The intermediate carries
