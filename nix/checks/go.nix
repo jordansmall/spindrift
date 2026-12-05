@@ -1259,8 +1259,10 @@ backendGoTests
         SPINDRIFT_PI_BIN = "${pkgs.pi-coding-agent}/bin/pi";
         # A yarn berry for the npmfamily test that drives a real install at a loopback stub.
         SPINDRIFT_YARN_BIN = "${pkgs.yarn-berry}/bin/yarn";
-        # A yarn 1.x for the tests that run a script past an unset .npmrc ${VAR} reference and drive the Forwarder install, add and upgrade.
+        # A yarn 1.x for the tests that run a script past an unset .npmrc ${VAR} reference, drive the Forwarder install, add and upgrade, and the Intercept Box seam install cell.
         SPINDRIFT_YARN_CLASSIC_BIN = "${pkgs.yarn}/bin/yarn";
+        # An npm for the Intercept Box seam cell that runs npm ci from an absolute-URL package-lock.json.
+        SPINDRIFT_NPM_BIN = "${pkgs.nodejs}/bin/npm";
         # Handed in because only cmd/launcher is copied below; the hooks carry
         # store-pinned shebangs, as the sandbox has no /usr/bin/env.
         SPINDRIFT_PI_BRIDGE = ../../agent/pi-hook-bridge.js;
