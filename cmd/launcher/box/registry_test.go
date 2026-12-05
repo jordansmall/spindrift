@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,14 @@ func (g *regFake) deps() registryDeps {
 			g.events = append(g.events, "setenv "+k)
 			g.env[k] = v
 			return g.setenvErr
+		},
+		// The real table minus its generated artifacts, which need the mounted
+		// bundle; runtimetrust's own tests cover those.
+		ApplyTrust: func(setenv func(k, v string) error) error {
+			rows := slices.DeleteFunc(slices.Clone(runtimetrust.Table), func(rt runtimetrust.Runtime) bool {
+				return rt.Artifact != nil
+			})
+			return runtimetrust.Apply(rows, runtimetrust.BundlePath, "", os.Getenv, setenv)
 		},
 	}
 }
@@ -325,7 +334,7 @@ func TestRegistry_InterceptAppliesNothingAndExportsPlaceholdersAndTrustVars(t *t
 	if !reflect.DeepEqual(g.events[:len(want)], want) {
 		t.Fatalf("events = %v, want a prefix %v", g.events, want)
 	}
-	for _, v := range []string{"SSL_CERT_FILE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS"} {
+	for _, v := range []string{"SSL_CERT_FILE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS", "CARGO_HTTP_CAINFO"} {
 		if g.env[v] != runtimetrust.BundlePath {
 			t.Errorf("%s = %q, want %q", v, g.env[v], runtimetrust.BundlePath)
 		}
