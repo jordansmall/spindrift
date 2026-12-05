@@ -35,7 +35,10 @@ type Decoded struct {
 	// PortFloor is the unprivileged-port floor the launch lowers the Box's
 	// network namespace to; empty when it lowers none.
 	PortFloor string
-	Network   runner.NetworkMode
+	// TrustBundle is the content of the file the launch binds read-only at
+	// runner.TrustBundleTarget, as the Box saw it; nil when it binds none.
+	TrustBundle []byte
+	Network     runner.NetworkMode
 	// ClosureGeneration is nil when the argv binds no generation.
 	ClosureGeneration *runner.AgentGeneration
 	// ClosurePrefetch is the PREFETCH content a bound generation rendered;
@@ -49,6 +52,9 @@ type Decoded struct {
 type Launch struct {
 	Box     runner.Box
 	Network runner.NetworkMode
+	// ImageRoots is the harness's ImageRoots, which checkRow fills in so a
+	// facet can compose the bundle the Box should have seen.
+	ImageRoots []byte
 }
 
 // BakedSet names what an adapter renders whatever its Box.
@@ -84,6 +90,10 @@ type RenderingHarness interface {
 	// are keyed by env key and mount target because their values vary per
 	// closure generation and per run.
 	Baked(l Launch) BakedSet
+	// ImageRoots is the public-roots file the harness's fake environment holds
+	// where the adapter reads it (runner.ImageRootsPath), which the adapter
+	// must compose into the bundle bound at runner.TrustBundleTarget.
+	ImageRoots() []byte
 }
 
 const (
@@ -356,9 +366,22 @@ func boolInt(b bool) int {
 }
 
 // mounts wants the launch's binds to be exactly the ones the spec asks for,
-// in any order.
+// in any order, plus under Intercept Binding one read-only bind at
+// runner.TrustBundleTarget whatever its source: the intercept facet pins what
+// that file holds.
 func mounts(d Decoded, l Launch) error {
-	got := slices.SortedFunc(slices.Values(d.Mounts), compareMounts)
+	all := slices.Clone(d.Mounts)
+	if l.Box.Intercept.On() {
+		i := slices.IndexFunc(all, func(m Mount) bool { return m.Target == runner.TrustBundleTarget })
+		if i < 0 {
+			return fmt.Errorf("mounts = %+v, want a bind at %s", d.Mounts, runner.TrustBundleTarget)
+		}
+		if !all[i].ReadOnly {
+			return fmt.Errorf("trust bundle bind %+v is writable, want read-only", all[i])
+		}
+		all = slices.Delete(all, i, i+1)
+	}
+	got := slices.SortedFunc(slices.Values(all), compareMounts)
 	want := slices.SortedFunc(slices.Values(ownedMounts(l.Box)), compareMounts)
 	if !slices.Equal(got, want) {
 		return fmt.Errorf("mounts = %+v, want %+v", got, want)
@@ -534,6 +557,7 @@ func checkRow(t *testing.T, h RenderingHarness, r row) error {
 			return fmt.Errorf("row %s: env key %s is off-argv by design", r.name, k)
 		}
 	}
+	l.ImageRoots = h.ImageRoots()
 	baked := h.Baked(l)
 	if err := bakedCollision(l, baked); err != nil {
 		return fmt.Errorf("row %s: %w", r.name, err)
@@ -564,12 +588,24 @@ func checkRow(t *testing.T, h RenderingHarness, r row) error {
 }
 
 func routeHosts(hosts ...string) func(*testing.T, *runner.Box) {
-	return func(_ *testing.T, b *runner.Box) { b.Intercept.RouteHosts = hosts }
+	return func(t *testing.T, b *runner.Box) {
+		b.Intercept.RouteHosts = hosts
+		b.Intercept.BoxCACert = runnertest.CertPEM(t)
+	}
 }
 
-// intercept wants exactly the route hosts mapped to loopback, in order, and
-// the port floor lowered to 443; neither when Intercept is off.
+// intercept wants exactly the route hosts mapped to loopback, in order, the
+// port floor lowered to 443, and the trust bundle the Box saw to be the
+// image's roots plus the Box CA certificate; none of them when Intercept is
+// off.
 func intercept(d Decoded, l Launch) error {
+	var wantBundle []byte
+	if l.Box.Intercept.On() {
+		wantBundle = runner.TrustBundle(l.ImageRoots, l.Box.Intercept.BoxCACert)
+	}
+	if !bytes.Equal(d.TrustBundle, wantBundle) {
+		return fmt.Errorf("trust bundle = %q, want %q", d.TrustBundle, wantBundle)
+	}
 	if want := l.Box.Intercept.RouteHosts; !slices.Equal(d.LoopbackHosts, want) {
 		return fmt.Errorf("loopback hosts = %v, want %v", d.LoopbackHosts, want)
 	}

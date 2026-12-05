@@ -442,6 +442,7 @@ func (a *bwrapAdapter) buildArgs(etcDir string, box runner.Box, nixVarLower stri
 	}
 	if box.Intercept.On() {
 		args = append(args, "--ro-bind", filepath.Join(etcDir, "hosts"), "/etc/hosts")
+		args = append(args, "--ro-bind", filepath.Join(etcDir, runner.TrustBundleFile), runner.TrustBundleTarget)
 	}
 	agentEnv := a.agentEnvFor(box)
 	// Shebangs (#!/bin/sh), libc system(), and passwd's login shell resolve
@@ -482,8 +483,8 @@ func (a *bwrapAdapter) buildArgs(etcDir string, box runner.Box, nixVarLower stri
 	args = append(args,
 		"--setenv", "HOME", "/home/agent",
 		"--setenv", "PATH", agentEnv+"/bin",
-		"--setenv", "SSL_CERT_FILE", agentEnv+"/etc/ssl/certs/ca-bundle.crt",
-		"--setenv", "GIT_SSL_CAINFO", agentEnv+"/etc/ssl/certs/ca-bundle.crt",
+		"--setenv", "SSL_CERT_FILE", agentEnv+runner.ImageRootsPath,
+		"--setenv", "GIT_SSL_CAINFO", agentEnv+runner.ImageRootsPath,
 		"--setenv", "PREFETCH", a.prefetchFor(box),
 	)
 	for k, v := range box.Env {
@@ -927,6 +928,19 @@ func interceptHosts(i runner.Intercept) string {
 	return b.String()
 }
 
+// writeTrustBundle composes the image's roots, read from the agentEnv this
+// launch binds so a ClosureGeneration swap trusts the roots its own closure
+// ships, with the Box CA certificate into etcDir. 0644: the Box's uid is not
+// the launcher's.
+func (a *bwrapAdapter) writeTrustBundle(etcDir string, box runner.Box) error {
+	rootsPath := a.agentEnvFor(box) + runner.ImageRootsPath
+	roots, err := os.ReadFile(rootsPath)
+	if err != nil {
+		return fmt.Errorf("intercept: cannot build the Box trust bundle: read the image's public roots: %w", err)
+	}
+	return os.WriteFile(filepath.Join(etcDir, runner.TrustBundleFile), runner.TrustBundle(roots, box.Intercept.BoxCACert), 0o644)
+}
+
 // Run launches a single issue into a bubblewrap sandbox. It returns
 // runner.ErrAlreadyRunning, before touching anything, when a Box of that name is
 // already live: tracked in this adapter (a sibling Run) or resident in a
@@ -964,6 +978,9 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 	if box.Intercept.On() {
 		if err := os.WriteFile(filepath.Join(etcDir, "hosts"), []byte(interceptHosts(box.Intercept)), 0o644); err != nil {
 			return fmt.Errorf("intercept: cannot write the Box /etc/hosts: %w", err)
+		}
+		if err := a.writeTrustBundle(etcDir, box); err != nil {
+			return err
 		}
 	}
 

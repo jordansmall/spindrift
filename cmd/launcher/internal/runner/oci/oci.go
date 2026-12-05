@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -42,6 +43,11 @@ type ociAdapter struct {
 	network     runner.OCINetwork // from runner.Config.OCINetwork + PODMAN_NETWORK
 	pidsLimit   string            // --pids-limit value; empty disables the flag
 	memoryLimit string            // --memory value; empty disables the flag
+
+	// roots caches the Box image's public roots from a successful trust bundle
+	// probe (Intercept Binding); nil probes every launch. A pointer so the
+	// adapter stays comparable.
+	roots *rootsCache
 }
 
 // execCommand is the test seam for the host `nix build` EnsureReady runs.
@@ -105,6 +111,7 @@ func New(cfg runner.Config, art inputdoc.OCIArtifacts, l runner.KnobLookup, pwd 
 		network:         cfg.OCINetwork(k.PodmanNetwork, noHostLoopbackNetwork(runner.BinaryFor(cfg.Runtime))),
 		pidsLimit:       cfg.PidsLimit,
 		memoryLimit:     cfg.MemoryLimit,
+		roots:           &rootsCache{},
 	}, nil
 }
 
@@ -502,6 +509,13 @@ func (a *ociAdapter) mountSpecs(box runner.Box) []runner.MountSpec {
 // buildRunArgs assembles the argument slice for `podman/docker run`. Split out
 // of Run so the arg construction can be tested without exec.
 func (a *ociAdapter) buildRunArgs(box runner.Box) []string {
+	return a.runArgs(box, "")
+}
+
+// runArgs is buildRunArgs with trustBundle, when non-empty, the host file
+// bound read-only at runner.TrustBundleTarget: Run passes the composed bundle,
+// the probe a marker file, and a Config Binding Box none.
+func (a *ociAdapter) runArgs(box runner.Box, trustBundle string) []string {
 	args := []string{"run", "--name", box.Name}
 	if a.network.Arg != "" {
 		args = append(args, "--network", a.network.Arg)
@@ -522,7 +536,11 @@ func (a *ociAdapter) buildRunArgs(box runner.Box) []string {
 	// spec is scoped to the Driver's declared session-cache dir, never the
 	// whole .claude, which would shadow the baked .claude/skills the image
 	// ships.
-	for _, m := range a.mountSpecs(box) {
+	specs := a.mountSpecs(box)
+	if trustBundle != "" {
+		specs = append(specs, runner.MountSpec{Source: trustBundle, Target: runner.TrustBundleTarget, ReadOnly: true})
+	}
+	for _, m := range specs {
 		if m.Message != "" {
 			fmt.Print(m.Message)
 		}
@@ -643,27 +661,34 @@ func (a *ociAdapter) StartConnectorSandbox(name string) (runner.ConnectorSandbox
 	return runner.ConnectorSandbox{Stdin: stdin, Stdout: stdout, Wait: cmd.Wait, Stderr: stderr.String}, nil
 }
 
-// probeSocketDir returns a fresh directory for the throwaway probe socket,
-// preferring os.TempDir() but falling back to /tmp when that base would
-// overflow AF_UNIX's sun_path limit (issue #3077), as macOS's per-user $TMPDIR
-// under nix develop's nix-shell.XXXXXX/ prefix does. The fallback duplicates
-// dispatch.registryProxySocketDir because runner cannot import dispatch.
+// probeSocketDir returns a fresh directory for the throwaway probe socket.
 func probeSocketDir() (string, error) {
-	dir, err := os.MkdirTemp("", "spindrift-registry-probe-*")
+	return socketBaseTempDir("spindrift-registry-probe-*", "registry proxy probe dir")
+}
+
+// socketBaseTempDir makes a fresh directory from pattern in the base a socket
+// dir gets: os.TempDir(), falling back to /tmp when that base would overflow
+// AF_UNIX's sun_path limit (issue #3077), as macOS's per-user $TMPDIR under nix
+// develop's nix-shell.XXXXXX/ prefix does. The trust bundle dirs use it too,
+// because that base is the one known to work with runtimes that reject the
+// default temp dir. The fallback duplicates dispatch.registryProxySocketDir
+// because runner cannot import dispatch.
+func socketBaseTempDir(pattern, what string) (string, error) {
+	dir, err := os.MkdirTemp("", pattern)
 	if err != nil {
-		return "", fmt.Errorf("mktemp registry proxy probe dir: %w", err)
+		return "", fmt.Errorf("mktemp %s: %w", what, err)
 	}
 	if !unixsocket.TooLong(filepath.Join(dir, "probe.sock")) {
 		return dir, nil
 	}
 	if err := os.RemoveAll(dir); err != nil {
-		return "", fmt.Errorf("remove over-long registry proxy probe dir: %w", err)
+		return "", fmt.Errorf("remove over-long %s: %w", what, err)
 	}
 	// A too-long path from this fallback is net.Listen's error to raise, not
 	// this function's.
-	dir, err = os.MkdirTemp("/tmp", "spindrift-registry-probe-*")
+	dir, err = os.MkdirTemp("/tmp", pattern)
 	if err != nil {
-		return "", fmt.Errorf("mktemp registry proxy probe dir under /tmp: %w", err)
+		return "", fmt.Errorf("mktemp %s under /tmp: %w", what, err)
 	}
 	return dir, nil
 }
@@ -964,17 +989,23 @@ const orphanedRebaseDirAge = 24 * time.Hour
 // package's tests can keep Run's reap out of the shared temp dir.
 var rebaseTempRoot = os.TempDir
 
-// reapOrphanedRebaseDirs removes leftover spindrift-rebase-* directories in
-// root. forge.Rebase cleans these up with defer, which a killed launcher skips.
-// It only takes dirs older than orphanedRebaseDirAge: root is shared, so a
-// concurrent launcher's live Rebase clone also lives there (issue #4658).
-func reapOrphanedRebaseDirs(root string) {
+// orphanedTempDirPrefixes name the dirs a killed launcher leaves behind:
+// forge.Rebase's clones and this package's trust bundle and probe dirs.
+var orphanedTempDirPrefixes = []string{"spindrift-rebase-", "spindrift-trust-"}
+
+// reapOrphanedTempDirs removes leftover spindrift-rebase-* and
+// spindrift-trust-* directories in root. Both are cleaned up with defer, which
+// a killed launcher skips. It only takes dirs older than orphanedRebaseDirAge:
+// root is shared, so a concurrent launcher's live dirs also live there (issue
+// #4658). A trust dir that fell back to /tmp (a $TMPDIR too long for a socket
+// path) is not reaped.
+func reapOrphanedTempDirs(root string) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return
 	}
 	for _, e := range entries {
-		if !e.IsDir() || !strings.HasPrefix(e.Name(), "spindrift-rebase-") {
+		if !e.IsDir() || !slices.ContainsFunc(orphanedTempDirPrefixes, func(p string) bool { return strings.HasPrefix(e.Name(), p) }) {
 			continue
 		}
 		info, err := e.Info()
@@ -983,7 +1014,7 @@ func reapOrphanedRebaseDirs(root string) {
 		}
 		path := filepath.Join(root, e.Name())
 		if err := os.RemoveAll(path); err == nil {
-			fmt.Printf("==> reaped orphaned rebase temp dir: %s\n", path)
+			fmt.Printf("==> reaped orphaned temp dir: %s\n", path)
 		}
 	}
 }
@@ -1009,7 +1040,10 @@ func (a *ociAdapter) Run(box runner.Box) error {
 	if err := box.Intercept.Validate(); err != nil {
 		return err
 	}
-	reapOrphanedRebaseDirs(rebaseTempRoot())
+	if box.Intercept.On() && (a.network.Arg == "host" || strings.HasPrefix(a.network.Arg, "container:")) {
+		return fmt.Errorf("intercept: --network %s shares another network namespace, so the Box's unprivileged-port floor cannot be lowered to %d; Intercept Binding needs a network of its own (unset PODMAN_NETWORK)", a.network.Arg, runner.InterceptPortFloor)
+	}
+	reapOrphanedTempDirs(rebaseTempRoot())
 	// Never touch a live container: a concurrent launcher may own one still
 	// within midCreationGrace, and a force-remove would silently destroy its
 	// run; it would also collide on the name, so report ErrAlreadyRunning
@@ -1022,6 +1056,19 @@ func (a *ociAdapter) Run(box runner.Box) error {
 		_ = a.remove(c)
 	}
 
+	// After the live-container check, so a Box that is already running never
+	// pays for a probe; before the run, so a runtime that rejects the bundle
+	// mount fails the launch with a clear message instead of a half-started Box.
+	var trustBundle string
+	if box.Intercept.On() {
+		file, dir, err := a.writeTrustBundle(box)
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		trustBundle = file
+	}
+
 	out := box.Output
 	if out == nil {
 		out = io.Discard
@@ -1032,7 +1079,7 @@ func (a *ociAdapter) Run(box runner.Box) error {
 	// output to check for that refusal, never removing by name, which would
 	// race a sibling's in-flight create.
 	head := &headTee{w: out, limit: collisionHeadLimit}
-	cmd := exec.Command(a.cli, a.buildRunArgs(box)...)
+	cmd := exec.Command(a.cli, a.runArgs(box, trustBundle)...)
 	cmd.Env = ociRunEnv(box.Env)
 	cmd.Stdout = head
 	cmd.Stderr = head

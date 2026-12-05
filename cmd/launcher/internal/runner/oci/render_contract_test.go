@@ -3,6 +3,7 @@ package oci
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,25 +18,34 @@ import (
 const contractImage = "spindrift:contract"
 
 func TestRenderingContract(t *testing.T) {
-	contract.Rendering(t, ociRenderingHarness{})
+	contract.Rendering(t, &ociRenderingHarness{})
 }
 
-type ociRenderingHarness struct{}
+// ociRenderingHarness carries the last Render's trust bundle, which Run removes
+// before Decode runs: Decode reads only argv.
+type ociRenderingHarness struct{ bundle []byte }
 
-func (ociRenderingHarness) Family() string { return runner.KindOCI }
+// contractRoots is what the fake image holds as its public roots.
+const contractRoots = "contract-image-roots\n"
+
+func (*ociRenderingHarness) ImageRoots() []byte { return []byte(contractRoots) }
+
+func (h *ociRenderingHarness) Family() string { return runner.KindOCI }
 
 // Baked is empty: the image carries its own env and mounts, so nothing rides argv.
-func (ociRenderingHarness) Baked(contract.Launch) contract.BakedSet { return contract.BakedSet{} }
+func (h *ociRenderingHarness) Baked(contract.Launch) contract.BakedSet { return contract.BakedSet{} }
 
-func (ociRenderingHarness) Render(t *testing.T, l contract.Launch) []string {
+func (h *ociRenderingHarness) Render(t *testing.T, l contract.Launch) []string {
 	t.Helper()
-	// Inspect misses, the run prints the marker, and the post-success reap's
-	// inspect misses again.
-	script, dir := runnertest.NewFakeCLI(t,
-		runnertest.Call{Exit: 1},
-		runnertest.Call{Stdout: contract.Stdout},
-		runnertest.Call{Exit: 1},
-	)
+	// Inspect misses, then under Intercept Binding the trust bundle probe
+	// echoes the image roots and the probe file it was handed, the run prints
+	// the marker, and the post-success reap's inspect misses again.
+	calls := []runnertest.Call{{Exit: 1}}
+	if l.Box.Intercept.On() {
+		calls = append(calls, runnertest.Call{Shell: probeEchoShell(contractRoots)})
+	}
+	calls = append(calls, runnertest.Call{Stdout: contract.Stdout, Shell: snapshotBundleShell}, runnertest.Call{Exit: 1})
+	script, dir := runnertest.NewFakeCLI(t, calls...)
 	// a.cli is exec'd by name from PATH, so the fake is reached through a
 	// podman-named link; the plan below resolves against Runtime "podman".
 	bin := t.TempDir()
@@ -57,8 +67,13 @@ func (ociRenderingHarness) Render(t *testing.T, l contract.Launch) []string {
 	if err := a.Run(l.Box); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
+	h.bundle = nil
+	if b, err := os.ReadFile(filepath.Join(dir, "bundle.snapshot")); err == nil {
+		h.bundle = b
+	}
 	for i := 0; i < runnertest.CallCount(t, dir); i++ {
-		if argv := runnertest.ReadCall(t, dir, i); argv[0] == "run" {
+		// The trust bundle probe is a `run` too, but never the Box.
+		if argv := runnertest.ReadCall(t, dir, i); argv[0] == "run" && !slices.Contains(argv, "--entrypoint") {
 			return argv
 		}
 	}
@@ -66,7 +81,7 @@ func (ociRenderingHarness) Render(t *testing.T, l contract.Launch) []string {
 	return nil
 }
 
-func (ociRenderingHarness) Decode(t *testing.T, argv []string) contract.Decoded {
+func (h *ociRenderingHarness) Decode(t *testing.T, argv []string) contract.Decoded {
 	t.Helper()
 	d := contract.Decoded{Env: map[string]string{}, Network: runner.NetworkModeOpen}
 	flagValue := func(i int) string {
@@ -144,5 +159,6 @@ func (ociRenderingHarness) Decode(t *testing.T, argv []string) contract.Decoded 
 	if i >= len(argv) {
 		t.Fatalf("image %q not found in argv: %v", contractImage, argv)
 	}
+	d.TrustBundle = h.bundle
 	return d
 }

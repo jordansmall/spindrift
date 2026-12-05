@@ -24,20 +24,33 @@ func TestRenderingContract(t *testing.T) {
 // tell "no generation bound" from "the baked one".
 const (
 	bakedAgentFiles    = "/nix/store/baked-agent-files"
-	bakedAgentEnv      = "/nix/store/baked-agent-env"
 	bakedNixConfigFile = "/nix/store/baked-nix-conf"
 	bakedGeneration    = "baked-gen"
 )
 
-// bwrapRenderingHarness carries the last Render's /etc/hosts content, which Run
-// removes with its etc dir before Decode runs: Decode reads only argv.
-type bwrapRenderingHarness struct{ hosts string }
+// bwrapRenderingHarness carries the last Render's /etc/hosts and trust bundle
+// content, which Run removes with its etc dir before Decode runs: Decode reads
+// only argv. agentEnv is the baked agentEnv, a real directory so the adapter
+// can read the image roots under it.
+type bwrapRenderingHarness struct {
+	hosts    string
+	bundle   []byte
+	agentEnv string
+}
 
-// snapshotHostsShell copies the file the launch binds at /etc/hosts into the
-// fake CLI's dir while it runs, since Run removes it on return.
+// imageRoots is what the fake agentEnv holds as the image's public roots.
+const imageRoots = "contract-image-roots\n"
+
+func (h *bwrapRenderingHarness) ImageRoots() []byte { return []byte(imageRoots) }
+
+// snapshotShell copies the files the launch binds at /etc/hosts and at
+// runner.TrustBundleTarget into the fake CLI's dir while it runs, since Run
+// removes them on return.
 const (
-	hostsSnapshot      = "hosts.snapshot"
-	snapshotHostsShell = `prev=; for a in "$@"; do [ "$a" = /etc/hosts ] && cp "$prev" ` + hostsSnapshot + `; prev=$a; done`
+	hostsSnapshot  = "hosts.snapshot"
+	bundleSnapshot = "bundle.snapshot"
+	snapshotShell  = `prev=; for a in "$@"; do [ "$a" = /etc/hosts ] && cp "$prev" ` + hostsSnapshot +
+		`; [ "$a" = ` + runner.TrustBundleTarget + ` ] && cp "$prev" ` + bundleSnapshot + `; prev=$a; done`
 )
 
 func (h *bwrapRenderingHarness) Family() string { return runner.KindBwrap }
@@ -63,7 +76,7 @@ func (h *bwrapRenderingHarness) Baked(l contract.Launch) contract.BakedSet {
 
 func (h *bwrapRenderingHarness) Render(t *testing.T, l contract.Launch) []string {
 	t.Helper()
-	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Stdout: contract.Stdout, Shell: snapshotHostsShell})
+	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Stdout: contract.Stdout, Shell: snapshotShell})
 
 	// Whichever program Run picks (bwrap, or pasta wrapping bwrap) runs the fake.
 	origExec := execCommand
@@ -76,6 +89,15 @@ func (h *bwrapRenderingHarness) Render(t *testing.T, l contract.Launch) []string
 	t.Cleanup(func() { readSelfCgroup = origSelf })
 	readSelfCgroup = func() (string, error) { return "", errors.New("no cgroup in contract test") }
 	t.Cleanup(stubResolvConfPresent())
+
+	h.agentEnv = t.TempDir()
+	rootsFile := filepath.Join(h.agentEnv, runner.ImageRootsPath)
+	if err := os.MkdirAll(filepath.Dir(rootsFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rootsFile, h.ImageRoots(), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	// Run locks the generation it mounts and writes a missing current-version
 	// snapshot, so each carries a db-1-1 (the stubbed host version) db.sqlite.
@@ -95,7 +117,7 @@ func (h *bwrapRenderingHarness) Render(t *testing.T, l contract.Launch) []string
 		},
 		inputdoc.BwrapArtifacts{
 			AgentFiles:    inputdoc.ValueOf(bakedAgentFiles),
-			AgentEnv:      inputdoc.ValueOf(bakedAgentEnv),
+			AgentEnv:      inputdoc.ValueOf(h.agentEnv),
 			PasswdFile:    inputdoc.ValueOf("/nix/store/contract-passwd"),
 			GroupFile:     inputdoc.ValueOf("/nix/store/contract-group"),
 			BakedPrefetch: inputdoc.ValueOf("echo ok"),
@@ -120,6 +142,10 @@ func (h *bwrapRenderingHarness) Render(t *testing.T, l contract.Launch) []string
 	h.hosts = ""
 	if b, err := os.ReadFile(filepath.Join(dir, hostsSnapshot)); err == nil {
 		h.hosts = string(b)
+	}
+	h.bundle = nil
+	if b, err := os.ReadFile(filepath.Join(dir, bundleSnapshot)); err == nil {
+		h.bundle = b
 	}
 	return runnertest.ReadCall(t, dir, 0)
 }
@@ -230,7 +256,7 @@ func (h *bwrapRenderingHarness) Decode(t *testing.T, argv []string) contract.Dec
 	}
 	baked := runner.AgentGeneration{
 		AgentFiles:    bakedAgentFiles,
-		AgentEnv:      bakedAgentEnv,
+		AgentEnv:      h.agentEnv,
 		NixConfigFile: bakedNixConfigFile,
 		Generation:    bakedGeneration,
 	}
@@ -243,6 +269,7 @@ func (h *bwrapRenderingHarness) Decode(t *testing.T, argv []string) contract.Dec
 		d.ClosurePrefetch = prefetch
 	}
 	d.LoopbackHosts = loopbackHosts(t, h.hosts)
+	d.TrustBundle = h.bundle
 	return d
 }
 

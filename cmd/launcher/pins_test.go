@@ -203,8 +203,9 @@ func TestNoBoxConstructionOutsideDispatchPackage(t *testing.T) {
 		content := string(data)
 		for _, needle := range forbidden {
 			// oci.go builds throwaway probe Boxes for the registry-proxy
-			// reachability check; the other needles still apply to it.
-			if needle == `runner.Box{` && filepath.ToSlash(path) == "internal/runner/oci/oci.go" {
+			// reachability check, and trustbundle.go one for the trust-bundle
+			// mount probe; the other needles still apply to them.
+			if needle == `runner.Box{` && (filepath.ToSlash(path) == "internal/runner/oci/oci.go" || filepath.ToSlash(path) == "internal/runner/oci/trustbundle.go") {
 				continue
 			}
 			if strings.Contains(content, needle) {

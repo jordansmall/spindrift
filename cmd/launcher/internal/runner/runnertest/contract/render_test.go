@@ -48,12 +48,21 @@ type stubHarness struct {
 
 	wrongClosure *runner.AgentGeneration // decoded as the closure generation, when non-nil
 	wrongHosts   []string                // decoded as the add-hosts, when non-nil
+
+	wrongBundle    []byte // decoded as the trust bundle, when non-nil
+	writableBundle bool   // renders the trust bundle bind read-write
+	noBundleMount  bool   // renders the bundle content but no bind for it
 }
 
 // bakedMount is the one bind the stub renders on every launch.
 var bakedMount = Mount{"/baked-src", "/baked", false}
 
 func (s *stubHarness) Family() string { return s.family }
+
+// stubRoots is what the stub environment holds as the image roots.
+const stubRoots = "stub-image-roots\n"
+
+func (s *stubHarness) ImageRoots() []byte { return []byte(stubRoots) }
 
 func (s *stubHarness) Baked(Launch) BakedSet {
 	baked := BakedSet{EnvKeys: []string{"BAKED"}, MountTargets: []string{bakedMount.Target}}
@@ -128,6 +137,13 @@ func (s *stubHarness) Decode(t *testing.T, _ []string) Decoded {
 		d.LoopbackHosts = b.Intercept.RouteHosts
 		if b.Intercept.On() {
 			d.PortFloor = "443"
+			d.TrustBundle = runner.TrustBundle(s.ImageRoots(), b.Intercept.BoxCACert)
+			if s.wrongBundle != nil {
+				d.TrustBundle = s.wrongBundle
+			}
+			if !s.noBundleMount {
+				d.Mounts = append(d.Mounts, Mount{"/stub-bundle", runner.TrustBundleTarget, !s.writableBundle})
+			}
 		}
 	}
 	if s.wrongHosts != nil {
@@ -383,5 +399,49 @@ func TestValidateRejectsMalformedTables(t *testing.T) {
 	}
 	if err := validate(t, table, unrendered); err != nil {
 		t.Errorf("shipped table invalid: %v", err)
+	}
+}
+
+func TestInterceptRowsPinTheTrustBundle(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		h    stubHarness
+		want string
+	}{
+		{"roots left out of the bundle", stubHarness{wrongBundle: []byte("only-the-cert")}, "trust bundle ="},
+		{"no bundle content", stubHarness{wrongBundle: []byte{}}, "trust bundle ="},
+		{"no bundle bind", stubHarness{noBundleMount: true}, "want a bind at /trust-bundle.crt"},
+		{"writable bundle bind", stubHarness{writableBundle: true}, "writable"},
+	} {
+		for _, family := range []string{runner.KindOCI, runner.KindBwrap} {
+			h := tc.h
+			h.family = family
+			err := checkRow(t, &h, rowNamed(t, "Intercept/one-route-host"))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("%s (%s): err = %v, want it to mention %q", tc.name, family, err, tc.want)
+			}
+		}
+	}
+}
+
+func TestOffRowsRejectATrustBundleBindAndContent(t *testing.T) {
+	bundle := Mount{"/stray-bundle", runner.TrustBundleTarget, true}
+	h := &stubHarness{family: runner.KindOCI, extraMount: &bundle}
+	if err := checkRow(t, h, rowNamed(t, "Intercept/off")); err == nil || !strings.Contains(err.Error(), "mounts =") {
+		t.Errorf("stray bundle bind under Config Binding: err = %v, want a mounts failure", err)
+	}
+	if err := facets["Intercept"](Decoded{TrustBundle: []byte("x")}, Launch{}); err == nil {
+		t.Error("bundle content under Config Binding passed")
+	}
+}
+
+func TestInterceptRowsCarryAValidBoxCACert(t *testing.T) {
+	for _, r := range table {
+		if r.field != "Intercept" {
+			continue
+		}
+		if err := r.launch(t).Box.Intercept.Validate(); err != nil {
+			t.Errorf("%s: Validate = %v", r.name, err)
+		}
 	}
 }
