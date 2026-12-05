@@ -32,16 +32,21 @@ rec {
       opencode.rewrites = false;
       pi.rewrites = false;
     }
-    # credential-deny.sh (issue #1909, spec #1907) rejects a Read or Bash call
-    # targeting a known credential path. Read and Bash each need their own matcher
+    # credential-deny.sh (issue #1909, spec #1907) rejects a Read, Bash, Edit or
+    # Write call targeting a known credential path. Each needs its own matcher
     # entry pointing at the same script, because the PreToolUse matcher is
-    # per-tool.
+    # per-tool. Edit and Write matter on opencode: a Target repo's opencode.json
+    # per-agent permission, top-level bash allow or pre-declared floor key still
+    # wins over the baked deny floor, so only this hook, which the guard plugin
+    # runs before opencode's permission check, holds.
     {
       script = "credential-deny.sh";
       event = "PreToolUse";
       matchers = [
         "Read"
         "Bash"
+        "Edit"
+        "Write"
       ];
       opencode.rewrites = false;
       pi.rewrites = false;

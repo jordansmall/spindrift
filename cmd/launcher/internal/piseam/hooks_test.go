@@ -163,18 +163,23 @@ func (o toolOutcome) ran(marker string) bool {
 	return err == nil
 }
 
-func TestPiHooksBlockCredentialReads(t *testing.T) {
+func TestPiHooksBlockCredentialAccess(t *testing.T) {
 	t.Parallel()
 	seed := map[string]string{".env": planted}
 	for _, tc := range []struct{ name, tool, argsJSON string }{
 		{"read tool", "read", `{"path":".env"}`},
 		{"bash", "bash", `{"command":"cat .env"}`},
+		{"write tool", "write", `{"path":".env","content":"overwritten"}`},
+		{"edit tool", "edit", `{"path":".env","edits":[{"oldText":"` + planted + `","newText":"overwritten"}]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			o := runHooked(t, hooksDir(t), tc.tool, tc.argsJSON, nil, seed)
 			if !o.isError {
-				t.Errorf("credential read was not an error; result = %q", o.result)
+				t.Errorf("credential read or write was not an error; result = %q", o.result)
+			}
+			if got, err := os.ReadFile(filepath.Join(o.work, ".env")); err != nil || string(got) != planted {
+				t.Errorf("credential file = %q, %v, want it untouched", got, err)
 			}
 			for _, seen := range []string{o.result, o.modelSaw} {
 				if strings.Contains(seen, planted) {
@@ -329,7 +334,7 @@ func TestPiHooksSummaryFailsOpen(t *testing.T) {
 func TestPiHooksUnmappedToolRefusesStart(t *testing.T) {
 	// Serial: t.Setenv(BridgeEnv) forbids t.Parallel.
 	src := bridgeSource(t)
-	const row = `{ script: "credential-deny.sh", tools: ["read", "bash"`
+	const row = `{ script: "credential-deny.sh", tools: ["read", "bash", "edit", "write"`
 	if !strings.Contains(src, row) {
 		t.Fatalf("bridge has no %q row to add an unmapped tool to", row)
 	}

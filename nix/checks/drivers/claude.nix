@@ -376,11 +376,11 @@ in
         }
       done <<<"$hookPaths"
       for p in ${concatStringsSep " " (map escapeShellArg paths)}; do
-        for tool in Read Bash; do
-          if [ "$tool" = Read ]; then
-            input=$(jq -nc --arg p "/home/agent/$p" '{tool_name:"Read",tool_input:{file_path:$p}}')
-          else
+        for tool in Read Bash Edit Write; do
+          if [ "$tool" = Bash ]; then
             input=$(jq -nc --arg c "cat /home/agent/$p" '{tool_name:"Bash",tool_input:{command:$c}}')
+          else
+            input=$(jq -nc --arg t "$tool" --arg p "/home/agent/$p" '{tool_name:$t,tool_input:{file_path:$p}}')
           fi
           verdict=$(printf '%s' "$input" | bash ${../../../agent/credential-deny.sh})
           printf '%s' "$verdict" | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null || {
