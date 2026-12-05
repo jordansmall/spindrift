@@ -18,7 +18,7 @@
 > four-scalar Box handoff becomes one manifest. This document remains the
 > record of the decisions and evidence that got there.
 
-> **Reopened by [ADR 0079](0079-intercept-binding-is-a-second-binding-behind-a-per-box-ca-the-launcher-holds.md) (proposed).**
+> **Reopened by [ADR 0079](0079-intercept-binding-is-a-second-binding-behind-a-per-box-ca-the-launcher-holds.md).**
 > The TLS interception rejected below for v1 returns as Intercept Binding,
 > the additional binding mode the Consequences anticipate. Config Binding
 > stays the default.

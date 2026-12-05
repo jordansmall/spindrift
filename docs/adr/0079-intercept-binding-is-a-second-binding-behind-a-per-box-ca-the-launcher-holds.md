@@ -1,9 +1,6 @@
 # Intercept Binding is a second Binding, behind a per-Box CA the launcher holds
 
-Status: proposed
-
-Nothing here is built. The decision stays proposed until the spike under
-"Open questions" reports.
+Status: accepted
 
 ## Context
 
@@ -99,7 +96,7 @@ the real one. Under interception it keeps the real one.
 
 8. **Sequence: spike, then the lockfile cases, with new Config Binding glue
    paused.**
-   - The first ticket is the spike under "Open questions".
+   - The first ticket was the spike, reported under "Spike findings".
    - The first real target is the npm family with lockfiles holding absolute
      URLs, yarn classic and npm `package-lock.json`, served with no lockfile
      filter and no response rewrites.
@@ -166,17 +163,45 @@ the real one. Under interception it keeps the real one.
 - **Both variants are maintained and tested** until Config Binding's future
   is decided.
 
-## Open questions
+## Spike findings
 
-The spike answers the first two. The rest belong to the spec.
+The spike (issue #8037, reported on #8033) ran on one Linux host with bwrap
+behind pasta, rootless podman and rootless Docker Engine, using a real Box
+image. It answered the open questions this ADR was proposed with.
 
-- Can a listener bind port 443 inside the Box on bwrap, podman and docker? The
-  Box runs as an unprivileged user with every capability dropped, and name
-  resolution cannot change the port.
-- Does each runtime in the Box image honour its trust variable? Today the Box
-  sets only `SSL_CERT_FILE` and `GIT_SSL_CAINFO`, both pointing at a fixed
-  bundle in the image.
-- How is the TCP-fallback secret presented? It is an HTTP header today, and a
-  Forwarder carrying encrypted bytes has no HTTP layer.
-- Registries on ports other than 443.
-- Whether the interceptor offers HTTP/2.
+- **Port 443 inside the Box.** The Box cannot bind 443 as first rendered: it
+  runs as an unprivileged user with every capability dropped, and the port
+  floor in its network namespace is 1024. Lowering the floor to 443 in the
+  Box's own namespace fixes it with no capability added back and no host
+  privilege. Rootless Docker already sets the floor to 0 there, so it binds
+  without the flag. Built: every Runner renders the same floor of 443. OCI
+  passes `--sysctl`, and bwrap's pasta wrapper writes it before the exec.
+  bwrap with `networkMode` `host` or `none` has no wrapper to lower it in,
+  so launch refuses Intercept Binding there.
+- **Steering.** OCI `--add-host <route-host>:127.0.0.1` and a synthesised
+  bwrap `/etc/hosts` both resolve a route host to loopback. Built as
+  observed.
+- **Runtime trust.** Every runtime tested honours a trust variable and
+  enforces a name constraint on an intermediate. All but the JVM enforce one
+  on a trusted root too. The JVM ignores it there, which is why item 4 puts
+  the constraint on an intermediate. The JVM also reads no PEM bundle: it
+  needs a generated truststore holding the public roots as well as the Box CA
+  root, named through `JAVA_TOOL_OPTIONS`. Built as the Runtime trust table:
+  `SSL_CERT_FILE`, `GIT_SSL_CAINFO`, `NODE_EXTRA_CA_CERTS`,
+  `CARGO_HTTP_CAINFO` and the JVM row. `PIP_CERT` was not needed, since
+  `SSL_CERT_FILE` sufficed for pip.
+- **TCP-fallback secret.** Settled by reasoning, then built: with encrypted
+  bytes there is no HTTP header to carry it. The Forwarder writes it as a raw
+  preamble of exactly its length. The launcher reads that many bytes under a
+  short deadline, compares in constant time, and closes the connection before
+  the handshake on any mismatch, so no certificate is minted for an
+  unauthenticated peer.
+- **Registries on ports other than 443.** Out of scope. Intercept Binding
+  serves only 443, and launch and `doctor` name any route on another port.
+  Config Binding serves those registries.
+- **HTTP/2.** Out of scope. The interceptor offers HTTP/1.1 only.
+
+The spike did not observe rootful Docker Engine, nerdctl, yarn berry, Gradle
+itself (only a plain JVM HTTP client), `dotnet restore` (only an HTTP client
+on the same runtime) or macOS container desktops. Claims about them are
+expectations, not evidence.

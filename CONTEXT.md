@@ -348,7 +348,7 @@ _Avoid_: host strategy, host adapter, plugin.
 **Binding**:
 How a Project toolchain's registry requests are made to reach the Registry
 proxy. Two variants, Config Binding and Intercept Binding, chosen by one
-setting for the whole routes file, so no Box runs both (ADR 0079, proposed).
+setting for the whole routes file, so no Box runs both (ADR 0079).
 Everything above the Binding is the same under either: routes, credentials,
 the read-only contract and the path-set. Distinct from the Forwarder and the
 proxy it reaches.
@@ -369,26 +369,26 @@ a prior run.
 _Avoid_: config rewrite, URL rewriting.
 
 **Intercept Binding**:
-The Binding in which the toolchain keeps its real registry URLs (ADR 0079,
-proposed). Inside the Box each Registry route's hostname resolves to the
-Forwarder, and the Registry proxy terminates TLS with a certificate issued by
-the Box CA. Only route hosts are intercepted: all other traffic leaves the Box
-directly and is never seen. It needs no per-ecosystem re-pointing, response
-rewriting or lockfile filtering.
+The Binding in which the toolchain keeps its real registry URLs (ADR 0079).
+Inside the Box each Registry route's hostname resolves to the Forwarder, and
+the Registry proxy terminates TLS with a certificate issued by the Box CA. Only
+route hosts are intercepted: all other traffic leaves the Box directly and is
+never seen. It needs no per-ecosystem re-pointing, response rewriting or
+lockfile filtering.
 _Avoid_: MITM, TLS inspection, transparent proxy, egress proxy.
 
 **Box CA**:
 The certificate authority the launcher creates for one Box under Intercept
-Binding (ADR 0079, proposed). Its private key exists only in launcher memory
-and is discarded when the Box's proxy closes; only its public certificate
-enters the Box. It is name-constrained to the Registry route hosts, so it
-cannot vouch for any other site. One per Box, never shared across a
+Binding (ADR 0079). Its private key exists only in launcher memory and is
+discarded at Box exit, when the Box's Registry proxy closes; only its public
+certificate enters the Box. It is name-constrained to the Registry route hosts,
+so it cannot vouch for any other site. One per Box, never shared across a
 Dispatch's Boxes.
 _Avoid_: root cert, ephemeral cert (the CA is not the leaf), proxy cert.
 
 **Runtime trust table**:
 The ecosystem-neutral list of how each language runtime is told to trust the
-Box CA (ADR 0079, proposed). Keyed by runtime (Node, the JVM, Go, .NET, cargo,
+Box CA (ADR 0079). Keyed by runtime (Node, the JVM, Go, .NET, cargo,
 git, OpenSSL-based tools), never by ecosystem, so one row serves every
 ecosystem on that runtime. A row is an env var, or one that also carries a
 generated artifact (the JVM's truststore). Each Ecosystem Strategy names its
@@ -400,7 +400,7 @@ _Avoid_: trust store (that is one runtime's artifact), CA config.
 **Declared-path route**:
 A Registry route served for an ecosystem that has no Ecosystem Strategy: its
 path-set is the path prefixes the operator declares, not one derived from the
-Target repo's committed config (ADR 0079, proposed). Valid only under Intercept
+Target repo's committed config (ADR 0079). Valid only under Intercept
 Binding. Enforcement is the same as for any route.
 _Avoid_: Strategy-less route, generic route, pass-through route.
 
@@ -408,7 +408,7 @@ _Avoid_: Strategy-less route, generic route, pass-through route.
 The small in-Box process that presents the Registry proxy's endpoint as a
 local TCP endpoint, because package managers take a URL and not a socket.
 Under Intercept Binding it carries the toolchain's still-encrypted connection
-and reads none of it (ADR 0079, proposed).
+and reads none of it (ADR 0079).
 Transport is probed per Dispatch, not assumed (ADR 0044): `socat` over the
 mounted socket where the runtime carries a unix socket across, else secret-gated
 TCP from the launcher. That TCP transport binds every host interface, so the

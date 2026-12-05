@@ -17,7 +17,7 @@ Consumers walk the table; none spells a name. Alongside it,
 a **Registry route carries exactly one credential and one auth scheme for
 its whole host**, never one per ecosystem.
 
-> **Exception proposed by [ADR 0079](0079-intercept-binding-is-a-second-binding-behind-a-per-box-ca-the-launcher-holds.md).**
+> **Amended by [ADR 0079](0079-intercept-binding-is-a-second-binding-behind-a-per-box-ca-the-launcher-holds.md):**
 > How a runtime trusts the Box CA is keyed by runtime in the Runtime trust
 > table, not held on the row.
 
