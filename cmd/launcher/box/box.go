@@ -57,11 +57,13 @@ type inputs struct {
 	DevShellName         string
 	DevShellProbeTimeout string
 	// ForbiddenMarkersFile is the registry the read-only guards render from.
-	ForbiddenMarkersFile  string
-	Assembly              assemblyInputs
-	HarnessSkillsDir      string
-	OperatorSkillsDir     string
-	HarnessHomeAgentDir   string
+	ForbiddenMarkersFile string
+	Assembly             assemblyInputs
+	HarnessSkillsDir     string
+	OperatorSkillsDir    string
+	HarnessHomeAgentDir  string
+	// TrustBundlePath is where the Runner mounts the per-Box CA bundle.
+	TrustBundlePath       string
 	DriverSessionCacheDir string
 	// DriverEnvFiles are the Driver's envFiles: environment values written to
 	// home-relative files before the Driver runs.

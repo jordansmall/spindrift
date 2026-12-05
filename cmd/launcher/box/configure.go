@@ -1,6 +1,10 @@
 package main
 
-import "io"
+import (
+	"io"
+
+	"spindrift.dev/launcher/internal/runtimetrust"
+)
 
 // storeNotice must be loud: it prints when box starts. NIX_STORE_WRITABLE is
 // baked by mkHarness's nixStoreWritable knob (ADR 0018, issue #469), and
@@ -48,5 +52,7 @@ func withDirDefaults(in inputs, getenv func(string) string) inputs {
 	// mountpoint inside a read-only bind. The OCI image bakes the same content
 	// writable at the real /home/agent.
 	in.HarnessHomeAgentDir = orDefault("HARNESS_HOME_AGENT_DIR", "/home-agent-staged")
+	// Runners mount the per-Box CA bundle at the default; seams point it elsewhere.
+	in.TrustBundlePath = orDefault("TRUST_BUNDLE_PATH", runtimetrust.BundlePath)
 	return in
 }
