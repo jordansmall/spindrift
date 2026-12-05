@@ -457,16 +457,88 @@ dns.lookup = function (host, options, cb) {
 	return path
 }
 
+const (
+	yarnClassicBinEnv = "SPINDRIFT_YARN_CLASSIC_BIN"
+	npmBinEnv         = "SPINDRIFT_NPM_BIN"
+)
+
+// seamInterceptPMCmd is seamNetnsCmd with driver-exec on PATH, so a lockfile
+// filter that wrongly armed would show in the filter config the cells read.
+func seamInterceptPMCmd(t *testing.T) func(*seamtest.Cmd) {
+	t.Helper()
+	netns := seamNetnsCmd(t, true)
+	// git runs the lockfile filter as driver-exec off its PATH.
+	execDir := filepath.Dir(seamtest.Build(t, "./driver-exec"))
+	return func(c *seamtest.Cmd) {
+		netns(c)
+		c.PathDirs = append(c.PathDirs, execDir)
+	}
+}
+
+// seamPMAgentSh is the Agent script of the real-package-manager cells: dump the
+// env, probe the git filter config, run pm with the DNS steer and Box CA, then
+// capture its output, exit code and the tree's git status under at().
+func seamPMAgentSh(t *testing.T, repo string, at func(string) string, pm string) string {
+	t.Helper()
+	return "cd '" + repo + "' && env >'" + at("env") + "'" +
+		" && { git config --get-regexp '^filter\\.' >'" + at("filter") + "' || true; }" +
+		" && NODE_OPTIONS=--require=" + seamNodeDNSPreload(t) + " NODE_EXTRA_CA_CERTS=\"$" + seamCAFileEnv + "\"" +
+		" " + pm + " >'" + at("pm.out") + "' 2>&1" +
+		" ; echo $? >'" + at("pm.exit") + "'" +
+		" ; git status --short >'" + at("status") + "'"
+}
+
+// assertSeamPMInstall holds the checks both real-package-manager cells share:
+// box and the install exited 0, every upstream request carried the injected
+// credential and none leaked into the Agent, no lockfile filter ran, and the
+// install left every committed file in lockfiles (and the tree) unchanged. It
+// returns the package manager's output and what the upstream saw.
+func assertSeamPMInstall(t *testing.T, r seamRun, repo string, at func(string) string, up *seamUpstream, lockfiles ...string) (out string, seen []string) {
+	t.Helper()
+	r.res.WantExit(t, 0)
+	out = string(readSeamFile(t, at("pm.out")))
+	if got := strings.TrimSpace(string(readSeamFile(t, at("pm.exit")))); got != "0" {
+		t.Fatalf("install exited %s:\n%s", got, out)
+	}
+	seen = up.seen()
+	if len(seen) == 0 {
+		t.Fatal("upstream saw no request")
+	}
+	for _, req := range seen {
+		if !strings.Contains(req, " auth=Bearer "+seamCredential+" ") {
+			t.Errorf("upstream request %q lacks the injected credential", req)
+		}
+	}
+	for _, leak := range []string{"env", "pm.out"} {
+		if strings.Contains(string(readSeamFile(t, at(leak))), seamCredential) {
+			t.Errorf("the route credential leaked into the Agent's %s", leak)
+		}
+	}
+	if got := string(readSeamFile(t, at("filter"))); got != "" {
+		t.Errorf("filter config is set during the run:\n%s", got)
+	}
+	if got := string(readSeamFile(t, at("status"))); got != "" {
+		t.Errorf("tracked files changed by the install; git status --short:\n%s", got)
+	}
+	for _, path := range lockfiles {
+		if got, want := string(readSeamFile(t, filepath.Join(repo, path))), seamHeadBlob(t, repo, path); got != want {
+			t.Errorf("%s = %q; want the committed %q", path, got, want)
+		}
+	}
+	return out, seen
+}
+
 // TestBoxSeamInterceptRealYarnClassicInstallsThroughTheForwarder runs a real
 // yarn 1.x as the Agent: `yarn install --frozen-lockfile` from a committed
 // yarn.lock whose resolved URLs are the registry's real absolute URLs. Nothing
 // is re-pointed and no lockfile filter or response rewrite exists, so the
-// install must succeed on the Forwarder alone.
+// install must succeed on the Forwarder alone. (No response rewrite is by
+// construction: seamInterceptRouteWith's registryproxy.NewIntercept takes none.)
 func TestBoxSeamInterceptRealYarnClassicInstallsThroughTheForwarder(t *testing.T) {
 	t.Parallel()
-	yarn := os.Getenv("SPINDRIFT_YARN_CLASSIC_BIN")
+	yarn := os.Getenv(yarnClassicBinEnv)
 	if yarn == "" {
-		t.Skip("SPINDRIFT_YARN_CLASSIC_BIN unset")
+		t.Skip(yarnClassicBinEnv + " unset")
 	}
 	yarn, err := filepath.Abs(yarn)
 	if err != nil {
@@ -495,61 +567,115 @@ func TestBoxSeamInterceptRealYarnClassicInstallsThroughTheForwarder(t *testing.T
 
 	art := t.TempDir()
 	at := func(name string) string { return filepath.Join(art, name) }
-	agent := "cd '" + repo + "' && env >'" + at("env") + "'" +
-		" && { git config --get-regexp '^filter\\.' >'" + at("filter") + "' || true; }" +
-		" && NODE_OPTIONS=--require=" + seamNodeDNSPreload(t) + " NODE_EXTRA_CA_CERTS=\"$" + seamCAFileEnv + "\"" +
-		" '" + yarn + "' install --frozen-lockfile --non-interactive --no-progress --cache-folder '" + at("yarn-cache") + "'" +
-		" >'" + at("yarn.out") + "' 2>&1" +
-		" ; echo $? >'" + at("yarn.exit") + "'" +
-		" ; git status --short >'" + at("status") + "'"
+	agent := seamPMAgentSh(t, repo, at, "'"+yarn+"' install --frozen-lockfile --non-interactive --no-progress --cache-folder '"+at("yarn-cache")+"'")
 
 	r := runBoxSeam(t, seamCase{
 		repo:       repo,
 		env:        routeEnv,
-		cmd:        seamNetnsCmd(t, true),
+		cmd:        seamInterceptPMCmd(t),
 		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("done", "yarn-classic-install"))}},
 	})
-	r.res.WantExit(t, 0)
+	_, seen := assertSeamPMInstall(t, r, repo, at, up, ".npmrc", "yarn.lock", "package.json")
 
-	out := string(readSeamFile(t, at("yarn.out")))
-	if got := strings.TrimSpace(string(readSeamFile(t, at("yarn.exit")))); got != "0" {
-		t.Fatalf("yarn install exited %s:\n%s", got, out)
-	}
 	if got := string(readSeamFile(t, filepath.Join(repo, "node_modules", name, "package.json"))); got != tgz.pkgJSON {
 		t.Errorf("installed package.json = %q; want the upstream tarball's %q", got, tgz.pkgJSON)
 	}
-
-	seen := up.seen()
-	if len(seen) == 0 {
-		t.Fatal("upstream saw no request")
-	}
-	for _, req := range seen {
-		if !strings.Contains(req, " auth=Bearer "+seamCredential+" ") {
-			t.Errorf("upstream request %q lacks the injected credential", req)
-		}
-	}
 	if !strings.HasPrefix(seen[0], tarballPath+" ") {
 		t.Errorf("upstream saw %q; want the lockfile's tarball path first", seen)
-	}
-
-	for _, leak := range []string{"env", "yarn.out"} {
-		if strings.Contains(string(readSeamFile(t, at(leak))), seamCredential) {
-			t.Errorf("the route credential leaked into the Agent's %s", leak)
-		}
 	}
 	env := envMap(strings.Split(strings.TrimSpace(string(readSeamFile(t, at("env")))), "\n"))
 	if env[seamUnsetNpmrcVar] == "" {
 		t.Errorf("Agent env lacks the inert placeholder for %s, so yarn classic would not start", seamUnsetNpmrcVar)
 	}
-	if got := string(readSeamFile(t, at("filter"))); got != "" {
-		t.Errorf("filter config is set during the run:\n%s", got)
+}
+
+// TestBoxSeamInterceptRealNpmCiInstallsThroughTheForwarder runs a real npm as
+// the Agent: `npm ci` from a committed package-lock.json whose resolved URLs
+// are the registry's real absolute URLs. One dependency is pinned by a resolved
+// URL; the other has no resolved, so npm fetches its packument and follows the
+// absolute dist.tarball the upstream serves. Nothing is re-pointed and no
+// lockfile filter or response rewrite exists. (No response rewrite is by
+// construction: seamInterceptRouteWith's registryproxy.NewIntercept takes none.)
+func TestBoxSeamInterceptRealNpmCiInstallsThroughTheForwarder(t *testing.T) {
+	t.Parallel()
+	npm := os.Getenv(npmBinEnv)
+	if npm == "" {
+		t.Skip(npmBinEnv + " unset")
 	}
-	if got := string(readSeamFile(t, at("status"))); got != "" {
-		t.Errorf("tracked files changed by the install; git status --short:\n%s", got)
+	npm, err := filepath.Abs(npm)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, path := range []string{".npmrc", "yarn.lock", "package.json"} {
-		if got, want := string(readSeamFile(t, filepath.Join(repo, path))), seamHeadBlob(t, repo, path); got != want {
-			t.Errorf("%s = %q; want the committed %q", path, got, want)
+	const pinned, viaPackument = "seam-npm-pinned", "seam-npm-packument"
+	pinnedTgz := newSeamNpmTarball(t, pinned, "1.0.0")
+	packTgz := newSeamNpmTarball(t, viaPackument, "1.0.0")
+	base := "https://" + seamInterceptHost + "/allowed/"
+	tarballPath := func(name string) string { return "/allowed/" + name + "/-/" + name + "-1.0.0.tgz" }
+	tarballURL := func(name string) string { return "https://" + seamInterceptHost + tarballPath(name) }
+	packument := `{"name":"` + viaPackument + `","dist-tags":{"latest":"1.0.0"},"versions":{"1.0.0":{"name":"` +
+		viaPackument + `","version":"1.0.0","dist":{"tarball":"` + tarballURL(viaPackument) +
+		`","integrity":"` + packTgz.integrity + `"}}}}`
+
+	repo := seamRepo(t)
+	routeEnv, up := seamInterceptRouteWith(t, repo, map[string]string{
+		".gitignore": "node_modules/\n",
+		"package.json": `{"name":"app","version":"1.0.0","private":true,"dependencies":{"` +
+			pinned + `":"1.0.0","` + viaPackument + `":"1.0.0"}}` + "\n",
+		".npmrc": "registry=" + base + "\n//" + seamInterceptHost + "/allowed/:_authToken=${" + seamUnsetNpmrcVar + "}\n",
+		"package-lock.json": `{"name":"app","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{` +
+			`"":{"name":"app","version":"1.0.0","dependencies":{"` + pinned + `":"1.0.0","` + viaPackument + `":"1.0.0"}},` +
+			`"node_modules/` + pinned + `":{"version":"1.0.0","resolved":"` + tarballURL(pinned) +
+			`","integrity":"` + pinnedTgz.integrity + `"},` +
+			`"node_modules/` + viaPackument + `":{"version":"1.0.0","integrity":"` + packTgz.integrity + `"}}}` + "\n",
+	}, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case tarballPath(pinned):
+			w.Write(pinnedTgz.bytes) //nolint:errcheck
+		case tarballPath(viaPackument):
+			w.Write(packTgz.bytes) //nolint:errcheck
+		case "/allowed/" + viaPackument:
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, packument) //nolint:errcheck
+		default:
+			http.NotFound(w, r)
 		}
+	})
+
+	art := t.TempDir()
+	at := func(name string) string { return filepath.Join(art, name) }
+	agent := seamPMAgentSh(t, repo, at, "'"+npm+"' ci --no-audit --no-fund --no-update-notifier --cache '"+at("npm-cache")+"'")
+
+	r := runBoxSeam(t, seamCase{
+		repo:       repo,
+		env:        routeEnv,
+		cmd:        seamInterceptPMCmd(t),
+		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("done", "npm-ci"))}},
+	})
+	out, seen := assertSeamPMInstall(t, r, repo, at, up, ".npmrc", "package-lock.json", "package.json")
+
+	for name, tgz := range map[string]seamNpmTarball{pinned: pinnedTgz, viaPackument: packTgz} {
+		if got := string(readSeamFile(t, filepath.Join(repo, "node_modules", name, "package.json"))); got != tgz.pkgJSON {
+			t.Errorf("installed %s package.json = %q; want the upstream tarball's %q", name, got, tgz.pkgJSON)
+		}
+	}
+	index := func(path string) int {
+		for i, req := range seen {
+			if strings.HasPrefix(req, path+" ") {
+				return i
+			}
+		}
+		return -1
+	}
+	if index(tarballPath(pinned)) < 0 {
+		t.Errorf("upstream saw %q; want the lockfile's resolved tarball path", seen)
+	}
+	pi, ti := index("/allowed/"+viaPackument), index(tarballPath(viaPackument))
+	if pi < 0 || ti < pi {
+		t.Errorf("upstream saw %q; want the packument request, then the tarball its dist.tarball names", seen)
+	}
+	// Unlike yarn classic, npm starts past an unset ${VAR} in .npmrc, so the Box
+	// exports no placeholder for it.
+	if strings.Contains(out, "Failed to replace env") {
+		t.Errorf("npm choked on the unset %s reference:\n%s", seamUnsetNpmrcVar, out)
 	}
 }
