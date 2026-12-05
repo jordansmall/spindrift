@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -8,6 +9,7 @@ import (
 
 	"spindrift.dev/launcher/internal/bindregistry"
 	"spindrift.dev/launcher/internal/ecosystem"
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 // spawnTCPForwarder spawns the TCP Forwarder through driver-exec: box cannot
@@ -29,7 +31,10 @@ type registryDeps struct {
 	// Every step reports success.
 	BindHomes   func(w io.Writer, gate bindregistry.Gate, publish bindregistry.PublishFunc) bool
 	ApplyInTree func(w io.Writer, workDir string, gate bindregistry.Gate, publish bindregistry.PublishFunc) bool
-	Revert      func(workDir string, w io.Writer) bool
+	// Placeholders publishes the inert credential placeholders without the
+	// in-tree rewrite ApplyInTree bundles them with.
+	Placeholders func(w io.Writer, workDir string, gate bindregistry.Gate, publish bindregistry.PublishFunc) bool
+	Revert       func(workDir string, w io.Writer) bool
 	// Setenv exports a binding to box's environment, which every child inherits.
 	Setenv func(key, value string) error
 }
@@ -63,6 +68,9 @@ func realRegistryDeps() registryDeps {
 			bindregistry.ArmLockfileFilter(w, workDir, ecosystem.Registered(), gate, bin)
 			return true
 		},
+		Placeholders: func(w io.Writer, workDir string, gate bindregistry.Gate, publish bindregistry.PublishFunc) bool {
+			return bindregistry.PublishPlaceholders(w, workDir, ecosystem.Registered(), gate, publish)
+		},
 		Revert: func(workDir string, w io.Writer) bool {
 			// Both always run: a failed in-tree revert must not strand the filter.
 			treeFailed := bindregistry.RevertInTreeBindings(workDir, bindregistry.InTreeBindings(ecosystem.Registered()), w)
@@ -75,11 +83,14 @@ func realRegistryDeps() registryDeps {
 
 // bindRegistry points cargo/npm/pnpm/yarn/Go at the in-Box Forwarder, and for a
 // cloned repo applies the in-tree bindings. It runs before anything that could
-// first build with them, the prefetch hook included. A failed step warns and the
-// run carries on without it, so nothing here returns an error. The returned
-// func reverts the in-tree bindings and the lockfile filter; call it on every
-// exit, and before the settle lockfile scan.
-func (r *boxRun) bindRegistry() (revert func()) {
+// first build with them, the prefetch hook included. Under Config Binding a
+// failed step warns and the run carries on without it, so the error is always
+// nil; under Intercept Binding a Forwarder that never becomes ready is returned
+// as an error, since the Box has no other path to the registry, and so is a
+// leftover Config Binding that cannot be reverted. The returned
+// func reverts the in-tree bindings and the lockfile filter, reporting whether
+// it succeeded; call it on every exit, and before the settle lockfile scan.
+func (r *boxRun) bindRegistry() (revert func() bool, err error) {
 	reg, w := r.d.Registry, r.d.Stdout
 	gate := reg.Gate(w)
 
@@ -100,20 +111,55 @@ func (r *boxRun) bindRegistry() (revert func()) {
 		return true
 	}
 
+	revert = func() bool {
+		if !reg.Revert(r.in.WorkDir, w) {
+			r.say("==> WARNING: in-tree registry binding revert failed")
+			return false
+		}
+		return true
+	}
+
+	if gate.Intercept() {
+		return func() bool { return true }, r.bindIntercept(gate, step, revert)
+	}
+
 	step(func(p bindregistry.PublishFunc) bool { return reg.BindHomes(w, gate, p) },
 		"==> WARNING: registry proxy home binding failed — skipping registry proxy bindings")
 	if r.env.SelfContained {
-		return func() {}
-	}
-	revert = func() {
-		if !reg.Revert(r.in.WorkDir, w) {
-			r.say("==> WARNING: in-tree registry binding revert failed")
-		}
+		return func() bool { return true }, nil
 	}
 	if !step(func(p bindregistry.PublishFunc) bool { return reg.ApplyInTree(w, r.in.WorkDir, gate, p) },
 		"==> WARNING: in-tree registry binding apply failed — skipping in-tree registry binding") {
 		// No partial apply may stay on disk (issues #2932, #3027).
 		revert()
 	}
-	return revert
+	return revert, nil
+}
+
+// bindIntercept is Intercept Binding's side: package manager config stays as
+// committed, so nothing is rewritten or filtered and only the Runtime trust
+// table points TLS clients at the per-Box bundle. A Config Binding an earlier
+// run left in the tree is reverted first, since it would point fetches at a
+// Config Forwarder nothing listens on. A trust variable that cannot be set is
+// fatal for the same reason a Forwarder that is never ready is.
+func (r *boxRun) bindIntercept(gate bindregistry.Gate, step func(func(bindregistry.PublishFunc) bool, string) bool, revert func() bool) error {
+	reg, w := r.d.Registry, r.d.Stdout
+	if !r.env.SelfContained && !revert() {
+		return errors.New("a leftover Config Binding could not be reverted before Intercept Binding")
+	}
+	if !gate.Ready() {
+		return fmt.Errorf("the Intercept Binding Forwarder is not ready: %s", gate.Reason())
+	}
+	if !r.env.SelfContained {
+		step(func(p bindregistry.PublishFunc) bool { return reg.Placeholders(w, r.in.WorkDir, gate, p) },
+			"==> WARNING: registry proxy credential placeholders failed — skipping them")
+	}
+	for _, rt := range runtimetrust.Table {
+		for _, v := range rt.Vars {
+			if err := reg.Setenv(v, runtimetrust.BundlePath); err != nil {
+				return fmt.Errorf("trust bundle variable %s for %s could not be exported: %w", v, rt.Name, err)
+			}
+		}
+	}
+	return nil
 }

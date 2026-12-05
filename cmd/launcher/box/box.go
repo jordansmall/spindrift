@@ -209,7 +209,11 @@ func run(in inputs, env promptassembly.Env, d deps) (int, error) {
 	// The bindings come next: the toolchain decision's prefetch hook may
 	// already run cargo or npm. The deferred revert covers every exit below;
 	// the settle scan reverts early; sync.OnceFunc makes this call a no-op then.
-	revertRegistry := sync.OnceFunc(r.bindRegistry())
+	revert, err := r.bindRegistry()
+	if err != nil {
+		return 0, phaseErr("registry-proxy", err)
+	}
+	revertRegistry := sync.OnceFunc(func() { revert() })
 	defer revertRegistry()
 
 	// The toolchain decision comes next: the home layout and everything after
