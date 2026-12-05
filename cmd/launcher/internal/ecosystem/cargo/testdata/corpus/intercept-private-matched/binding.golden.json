@@ -1,0 +1,9 @@
+{
+  "binding": "intercept",
+  "envExports": [
+    {
+      "Name": "CARGO_REGISTRIES_ACME_TOKEN",
+      "Value": "spindrift-registry-proxy-placeholder-not-a-secret"
+    }
+  ]
+}

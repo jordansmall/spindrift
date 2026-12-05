@@ -1,0 +1,6 @@
+binding = "intercept"
+
+[[routes]]
+match-host = "registry.acme.test"
+auth-scheme = "bearer"
+credential = { npmrc = "stores/npmrc" }
