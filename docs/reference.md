@@ -168,6 +168,11 @@ socket](#signal-socket-box_signal_carriersocket)). These are the same gates
   `registry-route-origin[<match-host>]` row per declared route, so a broken
   credential or a malformed `upstream-origin` names the offending route
   directly.
+- An advisory `registry-route-runtime[<match-host>]` row per route, reporting
+  the runtime the route's Ecosystem Strategy runs on and whether the Runtime
+  trust table covers it (`npm: Node (supported)`), or `no derived ecosystem,
+  exempt from Runtime trust` for a Declared-path route. It is advisory, and
+  fails only under Intercept Binding when the runtime has no row (ADR 0079).
 - An advisory `registry-route-drift` row reporting any host the repo names
   that no route covers (ADR 0045) — under `CODE_FORGE=local` sourced from
   the Accumulation repo's own `BASE_BRANCH` ref (ADR 0033), the same
@@ -11285,11 +11290,38 @@ No Config Binding is applied, home-level or in-tree, and no lockfile filter
 runs; a tree holding Config Binding left by an earlier run is reverted first.
 The inert credential placeholders are still exported.
 
-Every Intercept Box also exports the runtime trust table's rows, each pointing
-at `/trust-bundle.crt` whichever ecosystems the Box serves: `SSL_CERT_FILE`
-for OpenSSL-based tools, `GIT_SSL_CAINFO` for git and `NODE_EXTRA_CA_CERTS`
-for Node. A request to a route host that falls outside the route's path-set
-gets a 403.
+Every Intercept Box also exports the runtime trust table's rows whichever
+ecosystems the Box serves. The table is keyed by runtime, never by ecosystem,
+and each row points its runtime at `/trust-bundle.crt` (or at the path in
+`TRUST_BUNDLE_PATH`, which seams use to override it):
+
+- `SSL_CERT_FILE` for OpenSSL-based tools, Go and .NET.
+- `GIT_SSL_CAINFO` for git.
+- `NODE_EXTRA_CA_CERTS` for Node.
+- `CARGO_HTTP_CAINFO` for cargo.
+- `JAVA_TOOL_OPTIONS` for the JVM. The JVM reads a truststore, not a PEM
+  bundle, so the Box generates a JKS truststore at the Intercept bind
+  step, into a per-Box temporary directory, and exports
+  `-Djavax.net.ssl.trustStore=<path> -Djavax.net.ssl.trustStoreType=JKS`.
+  Naming a truststore replaces the JDK's defaults, so the truststore holds the
+  whole per-Box bundle, the public roots and the Box CA root together. The
+  export is appended after any `JAVA_TOOL_OPTIONS` already set in the Box env,
+  so operator flags survive, and every JVM prints a `Picked up
+  JAVA_TOOL_OPTIONS` line on stderr.
+
+Each Ecosystem Strategy names its runtime: npm, yarn and pnpm run on Node,
+gradle on the JVM, nuget on .NET, go on Go and cargo on cargo. Launch refuses
+Intercept Binding when a route's derived ecosystem names a runtime with no row
+in the table:
+
+```
+route "<host>": ecosystem <name> runs on runtime "<R>", which has no Runtime trust table row: Intercept Binding cannot make it trust the Box CA
+```
+
+A [Declared-path route](#registry-route-discovery) has no Ecosystem Strategy
+and so no runtime to check, and is exempt. `doctor` fails its
+`registry-proxy-routes` row on the same refusal. A request to a route host
+that falls outside the route's path-set gets a 403.
 
 ## Registry placeholders for unset `.npmrc` variables
 
