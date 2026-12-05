@@ -52,6 +52,7 @@ let
   quickstartPathTable = import ../lib/quickstart-path-table.nix;
   quickstartPathsFile = renderers.renderQuickstartPathsGo quickstartPathTable;
   consumerStanzasFile = renderers.renderConsumerStanzasGo consumerStanzas;
+  coreKnobsFile = renderers.renderCoreKnobsGo schema;
   subcommands = import ../lib/subcommands.nix;
   subcommandsFile = renderers.renderSubcommandsGo subcommands;
   cliFlags = import ../lib/cli-flags.nix;
@@ -169,6 +170,7 @@ let
     (whole "cmd/launcher/internal/runner/credentialenv_gen.go" driverCredentialEnvFile)
     (whole "cmd/launcher/quickstart/quickstart_paths_gen.go" quickstartPathsFile)
     (goFile "cmd/launcher/quickstart/consumer_stanzas_gen.go" consumerStanzasFile)
+    (goFile "cmd/launcher/quickstart/core_knobs_gen.go" coreKnobsFile)
     (whole "cmd/launcher/subcommands_gen.go" subcommandsFile)
     (whole "cmd/launcher/cliflags_gen.go" cliFlagsFile)
     (goFile "cmd/launcher/internal/outcome/status_gen.go" outcomeStatusGoFile)
