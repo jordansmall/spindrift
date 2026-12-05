@@ -85,11 +85,13 @@ func TestEnsureReady_ImagePresentPrintsMessage(t *testing.T) {
 	}
 }
 
-func TestReapOrphanedRebaseDirs_RemovesStaleAndKeepsOthers(t *testing.T) {
+func TestReapOrphanedTempDirs_RemovesStaleAndKeepsOthers(t *testing.T) {
 	root := t.TempDir()
 	stale := []string{
 		filepath.Join(root, "spindrift-rebase-abc123"),
 		filepath.Join(root, "spindrift-rebase-def456"),
+		filepath.Join(root, "spindrift-trust-abc123"),
+		filepath.Join(root, "spindrift-trust-probe-def456"),
 	}
 	for _, d := range stale {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -104,12 +106,12 @@ func TestReapOrphanedRebaseDirs_RemovesStaleAndKeepsOthers(t *testing.T) {
 	if err := os.MkdirAll(fresh, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	other := filepath.Join(root, "not-a-rebase-dir")
+	other := filepath.Join(root, "not-a-spindrift-dir")
 	if err := os.MkdirAll(other, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	reapOrphanedRebaseDirs(root)
+	reapOrphanedTempDirs(root)
 
 	for _, d := range stale {
 		if _, err := os.Stat(d); !os.IsNotExist(err) {
@@ -117,16 +119,16 @@ func TestReapOrphanedRebaseDirs_RemovesStaleAndKeepsOthers(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(other); os.IsNotExist(err) {
-		t.Errorf("expected non-rebase dir %s to be kept", filepath.Base(other))
+		t.Errorf("expected unrelated dir %s to be kept", filepath.Base(other))
 	}
 	if _, err := os.Stat(fresh); err != nil {
-		t.Errorf("expected fresh (possibly live) rebase dir %s to be kept: %v", filepath.Base(fresh), err)
+		t.Errorf("expected fresh (possibly live) dir %s to be kept: %v", filepath.Base(fresh), err)
 	}
 }
 
-func TestReapOrphanedRebaseDirs_NoopOnMissingRoot(t *testing.T) {
+func TestReapOrphanedTempDirs_NoopOnMissingRoot(t *testing.T) {
 	// The call must not panic on a missing root; there is nothing else to assert.
-	reapOrphanedRebaseDirs("/tmp/spindrift-test-nonexistent-root-xyz")
+	reapOrphanedTempDirs("/tmp/spindrift-test-nonexistent-root-xyz")
 }
 
 func TestIsDigestPinned(t *testing.T) {

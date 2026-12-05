@@ -23,6 +23,15 @@ const RegistryProxySocketTarget = "/registry-proxy.sock"
 // Box clones from it.
 const MirrorTarget = "/repo"
 
+// TrustBundleTarget is the in-Box path of the per-Box trust bundle, mounted
+// read-only: the image's public roots plus the Box CA certificate. Pointing
+// TLS clients at it is the Runtime trust table's job, not the mount's.
+const TrustBundleTarget = "/trust-bundle.crt"
+
+// TrustBundleFile names the bundle in the per-launch directory a Runner
+// writes it to before binding it at TrustBundleTarget.
+const TrustBundleFile = "trust-bundle.crt"
+
 // CredentialsTarget is the in-box path MountParams.CredentialDir mounts
 // read-only onto: launcher-kept secret files (the pi models token) a Box reads
 // by path, never through env or argv.

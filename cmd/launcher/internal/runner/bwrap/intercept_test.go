@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/runner/runnertest"
 )
 
 func TestRun_InterceptRefusesBeforeRendering(t *testing.T) {
@@ -24,7 +25,7 @@ func TestRun_InterceptRefusesBeforeRendering(t *testing.T) {
 		{"none network", runner.BwrapNetwork{Isolate: true}, "api.example.com", "networkMode=none has no pasta wrapper"},
 	} {
 		a := &bwrapAdapter{network: tc.network}
-		err := a.Run(runner.Box{Name: "b", Intercept: runner.Intercept{RouteHosts: []string{tc.host}}})
+		err := a.Run(runner.Box{Name: "b", Intercept: runner.Intercept{RouteHosts: []string{tc.host}, BoxCACert: runnertest.CertPEM(t)}})
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: Run = %v, want error containing %q", tc.name, err, tc.want)
 		}
@@ -134,5 +135,87 @@ func TestPastaFloorScript_FilterOpenOpensFdAfterTheWrite(t *testing.T) {
 	out, err := exec.Command("sh", args...).CombinedOutput()
 	if err != nil || string(out) != "bpf" {
 		t.Errorf("out = %q, err = %v, want fd 3 to carry the filter", out, err)
+	}
+}
+
+func seedRoots(t *testing.T, agentEnv, roots string) {
+	t.Helper()
+	p := filepath.Join(agentEnv, runner.ImageRootsPath)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(roots), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func interceptBox(t *testing.T) runner.Box {
+	return runner.Box{Name: "b", Intercept: runner.Intercept{RouteHosts: []string{"api.example.com"}, BoxCACert: runnertest.CertPEM(t)}}
+}
+
+func TestWriteTrustBundle_ComposesRootsAndCert(t *testing.T) {
+	env, etc := t.TempDir(), t.TempDir()
+	seedRoots(t, env, "roots-no-newline")
+	a := &bwrapAdapter{agentEnv: env}
+	box := interceptBox(t)
+	if err := a.writeTrustBundle(etc, box); err != nil {
+		t.Fatalf("writeTrustBundle: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(etc, runner.TrustBundleFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A root without a trailing newline gets one, so the cert's header never
+	// fuses onto the last root line.
+	if want := "roots-no-newline\n" + string(box.Intercept.BoxCACert); string(got) != want {
+		t.Errorf("bundle = %q, want %q", got, want)
+	}
+	fi, err := os.Stat(filepath.Join(etc, runner.TrustBundleFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o644 {
+		t.Errorf("bundle mode = %v, want 0644: the Box's uid must read it", fi.Mode().Perm())
+	}
+}
+
+func TestWriteTrustBundle_ReadsTheGenerationAgentEnv(t *testing.T) {
+	baked, swapped, etc := t.TempDir(), t.TempDir(), t.TempDir()
+	seedRoots(t, baked, "baked-roots\n")
+	seedRoots(t, swapped, "swapped-roots\n")
+	a := &bwrapAdapter{agentEnv: baked}
+	box := interceptBox(t)
+	box.ClosureGeneration = &runner.AgentGeneration{AgentEnv: swapped}
+	if err := a.writeTrustBundle(etc, box); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(etc, runner.TrustBundleFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(got), "swapped-roots\n") {
+		t.Errorf("bundle = %q, want the swapped generation's roots", got)
+	}
+}
+
+func TestRun_InterceptRefusesUnreadableImageRoots(t *testing.T) {
+	env := t.TempDir() // no roots file under it
+	a := &bwrapAdapter{network: runner.BwrapNetwork{Isolate: true, Pasta: true}, agentEnv: env}
+	err := a.Run(interceptBox(t))
+	want := filepath.Join(env, runner.ImageRootsPath)
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "trust bundle") {
+		t.Errorf("Run = %v, want an error naming the trust bundle and %s", err, want)
+	}
+}
+
+func TestBuildArgs_BindsTheTrustBundleReadOnlyOnlyUnderIntercept(t *testing.T) {
+	a := &bwrapAdapter{network: testNet(""), agentFiles: "/fake/agent", agentEnv: "/fake/env", bakedPrefetch: "echo ok"}
+	on := a.buildArgs("/tmp/etc", interceptBox(t), "")
+	bind := []string{"--ro-bind", "/tmp/etc/" + runner.TrustBundleFile, runner.TrustBundleTarget}
+	if i := slices.Index(on, runner.TrustBundleTarget); i < 2 || !slices.Equal(on[i-2:i+1], bind) {
+		t.Errorf("args lack %v: %v", bind, on)
+	}
+	if off := a.buildArgs("/tmp/etc", runner.Box{Name: "b"}, ""); slices.Contains(off, runner.TrustBundleTarget) {
+		t.Errorf("Config Binding args bind the trust bundle: %v", off)
 	}
 }
