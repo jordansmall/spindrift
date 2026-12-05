@@ -1,5 +1,101 @@
 # Changelog
 
+## [0.37.1](https://github.com/jordansmall/spindrift/compare/v0.37.0...v0.37.1) (2026-12-05)
+
+
+### Features
+
+* **backend:** add a RecoverableState tracker axis ([8d484bf](https://github.com/jordansmall/spindrift/commit/8d484bf7c75abd10e4ae0dae14b24500d9212099)), closes [#8010](https://github.com/jordansmall/spindrift/issues/8010)
+* **boxca:** add a per-Box, name-constrained CA held in memory ([3fba0a2](https://github.com/jordansmall/spindrift/commit/3fba0a2bae3d621bba48ff9bf0e9dc5ca49e0191)), closes [#8038](https://github.com/jordansmall/spindrift/issues/8038)
+* **connectortracker:** offer a one-page Dispatchable read ([6b0d66a](https://github.com/jordansmall/spindrift/commit/6b0d66a7933e2a03d0583d86f5ceda4556aac9b7)), closes [#7859](https://github.com/jordansmall/spindrift/issues/7859)
+* **doctor:** report the routes file's Binding variant ([440d599](https://github.com/jordansmall/spindrift/commit/440d599d75d5be6b75f8c25ffb7b8059f5d1dee4)), closes [#8040](https://github.com/jordansmall/spindrift/issues/8040)
+* **forge/github:** forward the one-page Dispatchable read ([a31427f](https://github.com/jordansmall/spindrift/commit/a31427f09ac5fd9fd5c714a24cd3e5286340c3c9)), closes [#7859](https://github.com/jordansmall/spindrift/issues/7859)
+* **launcher:** name the off-443 route when refusing Intercept ([20a0c85](https://github.com/jordansmall/spindrift/commit/20a0c850b709d99ef80da6a14021483d73ee0137)), closes [#8040](https://github.com/jordansmall/spindrift/issues/8040)
+* **launcher:** refuse Intercept Binding at launch for now ([e2fbf00](https://github.com/jordansmall/spindrift/commit/e2fbf00bceb6d515709e92f771adc479a384fc24)), closes [#8040](https://github.com/jordansmall/spindrift/issues/8040)
+* **registrymanifest:** carry the Binding variant to the Box ([b83df34](https://github.com/jordansmall/spindrift/commit/b83df346eb627b08ed59d6ff5bd539a01740e83f)), closes [#8040](https://github.com/jordansmall/spindrift/issues/8040)
+* **registryproxy:** terminate TLS for route hosts behind the Box CA ([e2595bb](https://github.com/jordansmall/spindrift/commit/e2595bb0cd4b60f1d46e9d8b6ab368b23666913c)), closes [#8039](https://github.com/jordansmall/spindrift/issues/8039)
+* **registryroutes:** parse a file-wide binding setting ([4337e6e](https://github.com/jordansmall/spindrift/commit/4337e6efa269ab90875c7d3107a02fa65298a471)), closes [#8040](https://github.com/jordansmall/spindrift/issues/8040)
+* **runner:** bind the per-Box trust bundle under Intercept ([e97ad56](https://github.com/jordansmall/spindrift/commit/e97ad56016661ca0bef3ae52b6119e170e6160ae)), closes [#8041](https://github.com/jordansmall/spindrift/issues/8041)
+* **runner:** let an Intercept Box bind port 443 ([a7f2e60](https://github.com/jordansmall/spindrift/commit/a7f2e60d7e8611de87e96a1af08cd9321e8a740e)), closes [#8041](https://github.com/jordansmall/spindrift/issues/8041)
+* **runner:** steer Intercept route hosts to loopback ([2875219](https://github.com/jordansmall/spindrift/commit/2875219a3a4c7cb6560868bfac6d9dd107d704b5)), closes [#8041](https://github.com/jordansmall/spindrift/issues/8041)
+
+
+### Bug Fixes
+
+* **backendkit:** require comment and fileIssue on the tracker axis ([6c3fa8d](https://github.com/jordansmall/spindrift/commit/6c3fa8d7933dd3e9132df7b8f034aa5311ccd245)), closes [#8001](https://github.com/jordansmall/spindrift/issues/8001)
+* **bwrap:** kill a Box whose Kill landed just before handOff ([2fdbbd3](https://github.com/jordansmall/spindrift/commit/2fdbbd3f5222259ae0a589f24eb6e637b82b2d50)), closes [#8021](https://github.com/jordansmall/spindrift/issues/8021)
+* **bwrap:** let Kill end a Box's wait on the host pre-build lock ([e1bd533](https://github.com/jordansmall/spindrift/commit/e1bd533362d48a409afd197f6883423589c377b3)), closes [#8021](https://github.com/jordansmall/spindrift/issues/8021)
+* **complete-issues:** read one page of the Dispatchable queue ([01ead4b](https://github.com/jordansmall/spindrift/commit/01ead4bc8f9c80eb421b2b28627ea0399e8ba7f2)), closes [#7859](https://github.com/jordansmall/spindrift/issues/7859)
+* **connectorcall:** carry a Connector's rate-limit reset to the forge ([24569f1](https://github.com/jordansmall/spindrift/commit/24569f143f844fa01a522190b6a196918dd24f8a)), closes [#8032](https://github.com/jordansmall/spindrift/issues/8032)
+* **connectorhost:** attach the tracker's reset to a rate-limited error ([2c7bfc1](https://github.com/jordansmall/spindrift/commit/2c7bfc10232b0b0b6531868ef81a4fabe540be49)), closes [#8032](https://github.com/jordansmall/spindrift/issues/8032)
+* **connectors/github:** class a rate-limited 403 as rate-limited ([c8bda4b](https://github.com/jordansmall/spindrift/commit/c8bda4b16066ca685eaaa3070ff4ac358ffeb360)), closes [#7997](https://github.com/jordansmall/spindrift/issues/7997)
+* **connectorsandbox:** bound Close's stop of the current generation ([00201e0](https://github.com/jordansmall/spindrift/commit/00201e00aa3e6dcb5b044c3015c4b2cce366aa84)), closes [#7668](https://github.com/jordansmall/spindrift/issues/7668)
+* **connectortracker:** keep a marker-only listed body empty ([6915c57](https://github.com/jordansmall/spindrift/commit/6915c57cd440edac7fb2d3ca8cbbe0ab87ead426)), closes [#8015](https://github.com/jordansmall/spindrift/issues/8015)
+* **dispatch:** treat a runner-cancelled launch as killed ([27a6110](https://github.com/jordansmall/spindrift/commit/27a611049883b001c1039ccae66b28b07c9a2cb5)), closes [#8021](https://github.com/jordansmall/spindrift/issues/8021)
+* **forgejo:** match default https port in RemoteMatch ([93b6be4](https://github.com/jordansmall/spindrift/commit/93b6be4bfbaf43fa11390702c0bfb2f2f2a03188)), closes [#7663](https://github.com/jordansmall/spindrift/issues/7663)
+* **forgejo:** match remotes by hostname, ignoring the base URL port ([61f7973](https://github.com/jordansmall/spindrift/commit/61f7973bb30f39254d35986ab55ce047174a2b34)), closes [#8019](https://github.com/jordansmall/spindrift/issues/8019)
+* **freshness:** drop extraClosures from the store-closure hint ([161d1a3](https://github.com/jordansmall/spindrift/commit/161d1a3527c0899f01a6d4c843e5b0bc1fd51d5d)), closes [#7840](https://github.com/jordansmall/spindrift/issues/7840)
+* **launcher:** sweep scratch mirrors a killed launcher left behind ([bcf4ef6](https://github.com/jordansmall/spindrift/commit/bcf4ef62ae95be6dc1df1d2da0bcde96a445d587)), closes [#7998](https://github.com/jordansmall/spindrift/issues/7998)
+* **prompts:** drop the skill preamble from the scout prompt ([fc06c1e](https://github.com/jordansmall/spindrift/commit/fc06c1e517d86f7fb09ef98763de52dc1acd93d5)), closes [#8006](https://github.com/jordansmall/spindrift/issues/8006)
+* **quickstart:** resolve base and gitRemote against the core schema ([13c9e15](https://github.com/jordansmall/spindrift/commit/13c9e15130cfd5ccad52455ece45379ebb18d23c)), closes [#7685](https://github.com/jordansmall/spindrift/issues/7685)
+* **regen-goldens:** give the scratch tree what the tests expect ([1e00aa0](https://github.com/jordansmall/spindrift/commit/1e00aa02bb5e956ec294abbf5df9db9344d77204)), closes [#7845](https://github.com/jordansmall/spindrift/issues/7845)
+* **runner/bwrap:** bound ValidatePasta's pasta probe with a deadline ([12b92a8](https://github.com/jordansmall/spindrift/commit/12b92a8a62281951a90ecfa9cca12a9ee7fe0357)), closes [#7884](https://github.com/jordansmall/spindrift/issues/7884)
+* **runner/bwrap:** release Run once pasta's Box command has exited ([4517a45](https://github.com/jordansmall/spindrift/commit/4517a45d4672239becd76777ac4817300f978264)), closes [#7884](https://github.com/jordansmall/spindrift/issues/7884)
+* **settle:** park Failed instead of Recoverable off a local tracker ([6a2dc52](https://github.com/jordansmall/spindrift/commit/6a2dc5270c4de576186a238375e935512670560d)), closes [#8010](https://github.com/jordansmall/spindrift/issues/8010)
+
+
+### Security
+
+* **hooks:** run the credential deny hook for Edit and Write calls ([3ccca00](https://github.com/jordansmall/spindrift/commit/3ccca00e914403a9f616b7aa59589c44cc232e89)), closes [#7744](https://github.com/jordansmall/spindrift/issues/7744)
+* **launcher:** sweep stale run credentials dirs on start ([0ff478e](https://github.com/jordansmall/spindrift/commit/0ff478edb171e0c03b226a9d0fb43fa69ff4b55e)), closes [#7813](https://github.com/jordansmall/spindrift/issues/7813)
+* **opencode:** move the read and edit deny floors into config content ([221b0c9](https://github.com/jordansmall/spindrift/commit/221b0c9455e2f93e2d672885fc66544be4ad949c)), closes [#7744](https://github.com/jordansmall/spindrift/issues/7744)
+* **opencode:** omit granted keys from a roster agent's permission map ([627c004](https://github.com/jordansmall/spindrift/commit/627c004eaf8e1303146db5551886ad47322f970a)), closes [#7744](https://github.com/jordansmall/spindrift/issues/7744)
+
+
+### Documentation
+
+* **adr:** make the Box CA a root plus a constrained intermediate ([0766256](https://github.com/jordansmall/spindrift/commit/0766256392153b706f2776e0bf03b801c238510d)), closes [#8037](https://github.com/jordansmall/spindrift/issues/8037)
+* **adr:** note the Box CA constraint admits route host subdomains ([de34558](https://github.com/jordansmall/spindrift/commit/de34558dbf210c4dc2085a8a764a9eca48219e00)), closes [#8038](https://github.com/jordansmall/spindrift/issues/8038)
+* **adr:** propose Intercept Binding with a per-Box CA ([0a60f52](https://github.com/jordansmall/spindrift/commit/0a60f52e01ccac68a618e0fc88a360535126c930))
+* **connectorhost:** say the github Connector classes rate limits too ([fca499b](https://github.com/jordansmall/spindrift/commit/fca499bbdbb7dc2b861cd60ac6d8d002b30baee1)), closes [#7997](https://github.com/jordansmall/spindrift/issues/7997)
+* describe where opencode's credential floors live now ([bbc4211](https://github.com/jordansmall/spindrift/commit/bbc421188232986ca95aadc2f40dd155bcff6a00)), closes [#7744](https://github.com/jordansmall/spindrift/issues/7744)
+* **migrating:** note the scout prompt's dropped skill preamble ([494bade](https://github.com/jordansmall/spindrift/commit/494badef109172005502e015cb2db31e44c97852)), closes [#8006](https://github.com/jordansmall/spindrift/issues/8006)
+* name the tracker writes a third-party Connector must register ([b110641](https://github.com/jordansmall/spindrift/commit/b110641f0da6390b679dbbe82cb928044c87c3eb)), closes [#8001](https://github.com/jordansmall/spindrift/issues/8001)
+* **reference:** describe a renamed GitHub repo in the repo-name row ([197463d](https://github.com/jordansmall/spindrift/commit/197463d4843c7b8f7a1d396c2cedf973add01303)), closes [#8030](https://github.com/jordansmall/spindrift/issues/8030)
+* **reference:** describe the bounded waits on pasta ([269678a](https://github.com/jordansmall/spindrift/commit/269678a80de6abcd0942f2fe0d04bdcfe94fea4c)), closes [#7884](https://github.com/jordansmall/spindrift/issues/7884)
+* **reference:** describe the start-up credentials dir sweep ([4387499](https://github.com/jordansmall/spindrift/commit/43874992edc889362fc3380f8b777913f9021428)), closes [#7813](https://github.com/jordansmall/spindrift/issues/7813)
+* **reference:** describe what Runners render for Intercept ([50365d2](https://github.com/jordansmall/spindrift/commit/50365d2d0eb36f4183890695c541e917bd1ee594)), closes [#8041](https://github.com/jordansmall/spindrift/issues/8041)
+* **reference:** document the routes file binding setting ([7aa68ef](https://github.com/jordansmall/spindrift/commit/7aa68ef86de14e28ef43f1bb36f274b9ca04738e)), closes [#8040](https://github.com/jordansmall/spindrift/issues/8040)
+* **reference:** note quickstart accepts core knobs for base ([e04b928](https://github.com/jordansmall/spindrift/commit/e04b9288475be706ceb4a2a59be229dafe9766a7)), closes [#7685](https://github.com/jordansmall/spindrift/issues/7685)
+* **reference:** say forgejo's Target remote match ignores the port ([57f96cc](https://github.com/jordansmall/spindrift/commit/57f96ccf53f60c07fe8c9d3056cdec689d1de181)), closes [#8019](https://github.com/jordansmall/spindrift/issues/8019)
+* **reference:** say Jira list rows carry no description ([988c63b](https://github.com/jordansmall/spindrift/commit/988c63b6be9efcc1483f81322136c222d695b757)), closes [#7860](https://github.com/jordansmall/spindrift/issues/7860)
+* **reference:** say the close's context bounds the current stop too ([4c4ee81](https://github.com/jordansmall/spindrift/commit/4c4ee81cfdfb2c5ae8cd1ac6637706b2b9d038bb))
+* **reference:** say the start sweep reclaims mirrors and credentials ([9e6ea62](https://github.com/jordansmall/spindrift/commit/9e6ea629e6c83fbfd6a82a9234bbe05757fab764)), closes [#7998](https://github.com/jordansmall/spindrift/issues/7998)
+* scope agent-recoverable to the local Issue Tracker ([6766341](https://github.com/jordansmall/spindrift/commit/676634176f2c493ea699140a6f5bee0ad6d3c6e6)), closes [#8010](https://github.com/jordansmall/spindrift/issues/8010)
+
+
+### Code Refactoring
+
+* **checks:** share the hosted Connector wasm env snippet ([02b471d](https://github.com/jordansmall/spindrift/commit/02b471d469405a1dc7ade59c829154840e111e60)), closes [#7845](https://github.com/jordansmall/spindrift/issues/7845)
+* **flock:** move the locked-fd identity check into flock ([484d9c9](https://github.com/jordansmall/spindrift/commit/484d9c916891b9c90e336a12a597f7b0abdb343a))
+* **launcher:** share the locked per-process dir logic ([e04074d](https://github.com/jordansmall/spindrift/commit/e04074d3412021b631a8ee7bc03dec526a19b504)), closes [#7998](https://github.com/jordansmall/spindrift/issues/7998)
+
+
+### Tests
+
+* **complete-issues:** give outcome tests a hang-guard timeout ([cc74120](https://github.com/jordansmall/spindrift/commit/cc741205ca256ac16a86d4307449231e6dc4384b)), closes [#7859](https://github.com/jordansmall/spindrift/issues/7859)
+* **daemon:** close the handoff doc file in rollback tests ([1a1784b](https://github.com/jordansmall/spindrift/commit/1a1784bb49105a5c720f7cee2dcf0e127250e8ce)), closes [#8075](https://github.com/jordansmall/spindrift/issues/8075)
+* **fixtures:** add a tracker Connector mode with the posting writes ([32a1a01](https://github.com/jordansmall/spindrift/commit/32a1a018c40f63fbeffe6e8b632d3b695e7b15d3)), closes [#8001](https://github.com/jordansmall/spindrift/issues/8001)
+* **forge/github:** pin a rate limit's reset through the Connector ([a4f08ed](https://github.com/jordansmall/spindrift/commit/a4f08eddfdaa2ac58f9bf181bb7e5a81a40dca34)), closes [#8032](https://github.com/jordansmall/spindrift/issues/8032)
+* **forge:** run ListUnmappedState on the github and forgejo lanes ([9de4ce6](https://github.com/jordansmall/spindrift/commit/9de4ce6854a13e2886525232571c7881ba3ddc30)), closes [#7959](https://github.com/jordansmall/spindrift/issues/7959)
+* **roster:** pin the skill preamble to agents granted Skill ([cfb8b0a](https://github.com/jordansmall/spindrift/commit/cfb8b0a3ddaecc1c0ae0c7d24ae581366a90c61e)), closes [#8006](https://github.com/jordansmall/spindrift/issues/8006)
+* **runner:** cover an Intercept Box on real bwrap and OCI ([69e921e](https://github.com/jordansmall/spindrift/commit/69e921e3e53d650367afca4067d98390a2156fc7)), closes [#8041](https://github.com/jordansmall/spindrift/issues/8041)
+
+
+### Build System
+
+* **regen:** render the core env-schema knobs for quickstart ([e720c8f](https://github.com/jordansmall/spindrift/commit/e720c8ffbc8f0929fd106efb526381d973775e85)), closes [#7685](https://github.com/jordansmall/spindrift/issues/7685)
+
 ## [0.37.0](https://github.com/jordansmall/spindrift/compare/v0.36.2...v0.37.0) (2026-12-04)
 
 
