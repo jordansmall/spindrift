@@ -2,6 +2,7 @@ package registrypathset
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"spindrift.dev/launcher/internal/ecosystem"
@@ -14,8 +15,13 @@ import (
 // host-rooted Upstream carrying a path. A route naming a host absent from sets
 // and declaring no upstream-origin of its own is an error, never a route left
 // unenforced; one declaring an origin enforces only what it declares itself.
+// A Declared-path route instead enforces its own allow list alone, and is an
+// error when sets holds a host entry: a Strategy derives that host's path-set.
 func ApplyToRoute(route registryproxy.Route, sets map[string]HostPathSet, rows []ecosystem.Strategy) (registryproxy.Route, error) {
 	hp, ok := sets[registryvocab.HostKey(route.MatchHost)]
+	if route.DeclaredPathSet {
+		return applyDeclaredPathSet(route, hp, ok)
+	}
 	if !ok && route.UpstreamOrigin == "" {
 		if label := declaredPathAloneLabel(route, rows); label != "" {
 			return registryproxy.Route{}, fmt.Errorf("registry proxy: route %q is host-rooted but the Target repo declares no registry on that host; %s alone cannot establish a host-rooted route's upstream origin -- declare a discoverable %s registry on this host in the Target repo's committed config, or set the route's upstream-origin (registries are read from %s)", route.MatchHost, label, discoverableNames(rows), ecosystem.ConfigLocations(rows))
@@ -58,6 +64,28 @@ func ApplyToRoute(route registryproxy.Route, sets map[string]HostPathSet, rows [
 	}
 	route.EnforcedPaths = paths
 	route.EnforcedSubtrees = subtrees
+	return route, nil
+}
+
+// applyDeclaredPathSet is ApplyToRoute for a Declared-path route; hp and
+// hasHost are sets' entry for route's match-host.
+func applyDeclaredPathSet(route registryproxy.Route, hp HostPathSet, hasHost bool) (registryproxy.Route, error) {
+	if hasHost {
+		var names []string
+		for _, sub := range hp.Subtrees {
+			if !slices.Contains(names, sub.Ecosystem) {
+				names = append(names, sub.Ecosystem)
+			}
+		}
+		slices.Sort(names)
+		return registryproxy.Route{}, fmt.Errorf("registry proxy: route %q declares path-set = %q but the Target repo's committed config names a registry on that host (%s), so a Strategy derives its path-set -- remove path-set = %q from the route", route.MatchHost, registryvocab.RoutePathSetDeclared, strings.Join(names, ", "), registryvocab.RoutePathSetDeclared)
+	}
+	// Declared prefixes are the whole path-set (ADR 0079), so the Target
+	// repo's registries never widen it. Under Intercept the route is
+	// selected by SNI, hence the match-host is the default upstream.
+	route.Upstream = registryvocab.UpstreamOrDefault(route.UpstreamOrigin, route.MatchHost)
+	route.EnforcedPaths = append([]string(nil), route.Allow...)
+	route.EnforcedSubtrees = nil
 	return route, nil
 }
 

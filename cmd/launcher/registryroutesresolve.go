@@ -165,7 +165,9 @@ func matchHostPort(host string) (string, error) {
 // (all host-rooted since ADR 0047, issue #3261). Derivation runs even for a
 // route declaring its own upstream-origin: that origin replaces the derived
 // origin, never the derived subtrees, so what a route enforces never depends
-// on whether a checkout was reachable. Every failure fails the launch closed.
+// on whether a checkout was reachable. It also runs for a Declared-path route,
+// so ApplyToRoute can refuse one whose host a Strategy derives a set for. Every
+// failure fails the launch closed.
 func resolveHostRootedUpstreams(c config, routes []registryproxy.Route, rows []ecosystem.Strategy) ([]registryproxy.Route, error) {
 	if len(routes) == 0 {
 		return routes, nil
