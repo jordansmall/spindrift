@@ -26,12 +26,15 @@ type TCPSpawnFunc func(upstreamHost string, upstreamPort int, secret string, lis
 
 // GateDeps are ResolveGate's injected dependencies.
 type GateDeps struct {
-	Probe        ProbeFunc
-	Spawn        SpawnFunc
-	SpawnTCP     TCPSpawnFunc
-	LookPath     LookPathFunc
-	Timeout      time.Duration
-	PollInterval time.Duration
+	Probe    ProbeFunc
+	Spawn    SpawnFunc
+	SpawnTCP TCPSpawnFunc
+	// SpawnTCPRelay is SpawnTCP for Intercept Binding: a raw byte relay that
+	// prepends the secret preamble instead of an HTTP reverse proxy.
+	SpawnTCPRelay TCPSpawnFunc
+	LookPath      LookPathFunc
+	Timeout       time.Duration
+	PollInterval  time.Duration
 }
 
 // PublishFunc receives the env exports a bind mode computed: BindHomes calls it
@@ -131,13 +134,8 @@ func resolveGate(deps GateDeps) Gate {
 			}
 		}
 	case manifest.Endpoint.IsTCP():
-		if intercept {
-			// The launcher refuses this pairing too: the TLS entry is served on
-			// the unix socket only.
-			return Gate{outcome: gateUnusable, manifest: manifest, reason: "registry proxy endpoint " + endpointName + " is a TCP endpoint, which Intercept Binding does not support"}
-		}
 		// The launcher decided the unix socket cannot cross into this Box
-		// (issue #3111). SpawnTCP re-execs a binary, so no PATH check: a missing
+		// (issue #3111). The spawner re-execs a binary, so no PATH check: a missing
 		// binary surfaces as an EnsureForwarderReady failure. The launcher always
 		// mints REGISTRY_PROXY_TCP_SECRET with a TCP endpoint.
 		secret := os.Getenv("REGISTRY_PROXY_TCP_SECRET")
@@ -149,8 +147,12 @@ func resolveGate(deps GateDeps) Gate {
 		if err != nil {
 			return Gate{outcome: gateUnusable, manifest: manifest, reason: "registry proxy endpoint " + endpointName + " has a non-numeric port"}
 		}
+		spawnTCP := deps.SpawnTCP
+		if intercept {
+			spawnTCP = deps.SpawnTCPRelay
+		}
 		effectiveSpawn = func(_ string, listenPort int) (int, error) {
-			return deps.SpawnTCP(host, upstreamPort, secret, listenPort)
+			return spawnTCP(host, upstreamPort, secret, listenPort)
 		}
 	default:
 		// The zero Endpoint: Parse accepts valid JSON with no "endpoint" field.

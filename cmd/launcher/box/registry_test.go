@@ -244,7 +244,7 @@ func TestSpawnTCPForwarder_ExecsDriverExecFromPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	pid, err := spawnTCPForwarder("up.example", 8080, "s3cret", 27182)
+	pid, err := spawnHTTPForwarder("up.example", 8080, "s3cret", 27182)
 	if err != nil || pid == 0 {
 		t.Fatalf("pid=%d err=%v", pid, err)
 	}
@@ -262,7 +262,7 @@ func TestSpawnTCPForwarder_ExecsDriverExecFromPath(t *testing.T) {
 
 func TestSpawnTCPForwarder_MissingDriverExecIsAnError(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	if _, err := spawnTCPForwarder("up.example", 8080, "s", 27182); !errors.Is(err, exec.ErrNotFound) {
+	if _, err := spawnHTTPForwarder("up.example", 8080, "s", 27182); !errors.Is(err, exec.ErrNotFound) {
 		t.Fatalf("err = %v, want exec.ErrNotFound", err)
 	}
 }
@@ -293,7 +293,7 @@ func interceptGate() bindregistry.Gate {
 }
 
 // unusableInterceptGate is an Intercept gate that never became ready: a TCP
-// endpoint, which Intercept Binding refuses without spawning anything.
+// endpoint whose secret env is empty, so nothing is spawned.
 func unusableInterceptGate(t *testing.T) bindregistry.Gate {
 	t.Helper()
 	encoded, err := registrymanifest.Encode(registrymanifest.Manifest{
@@ -304,7 +304,7 @@ func unusableInterceptGate(t *testing.T) bindregistry.Gate {
 		t.Fatal(err)
 	}
 	t.Setenv(registrymanifest.EnvVar, encoded)
-	t.Setenv("REGISTRY_PROXY_TCP_SECRET", "s")
+	t.Setenv("REGISTRY_PROXY_TCP_SECRET", "")
 	return bindregistry.ResolveGate(io.Discard, bindregistry.GateDeps{})
 }
 
@@ -381,7 +381,7 @@ func TestRegistry_InterceptForwarderNeverReadyFailsTheDispatch(t *testing.T) {
 	if !errors.As(err, &pe) || pe.phase != "registry-proxy" || rc != 0 {
 		t.Fatalf("rc = %d, err = %v, want a registry-proxy phase error", rc, err)
 	}
-	for _, want := range []string{"Forwarder", "TCP endpoint"} {
+	for _, want := range []string{"Forwarder", "REGISTRY_PROXY_TCP_SECRET"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %q, want it to mention %q", err, want)
 		}
@@ -418,5 +418,29 @@ func TestRegistry_ConfigBindingExportsNoTrustVarsAndNeverFails(t *testing.T) {
 	}
 	if _, ok := g.env["SSL_CERT_FILE"]; ok {
 		t.Errorf("env = %v, want no trust vars under Config Binding", g.env)
+	}
+}
+
+func TestSpawnTCPRelayForwarder_ExecsDriverExecInInterceptMode(t *testing.T) {
+	bin := t.TempDir()
+	argv := filepath.Join(bin, "argv")
+	script := "#!/bin/sh\necho \"$*\" >" + argv + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "driver-exec"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	pid, err := spawnTCPRelayForwarder("up.example", 8080, "s3cret", 443)
+	if err != nil || pid == 0 {
+		t.Fatalf("pid=%d err=%v", pid, err)
+	}
+	want := "forward-registry-tcp -listen-port 443 -upstream-host up.example -upstream-port 8080 -intercept"
+	var got []byte
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if got, _ = os.ReadFile(argv); strings.HasSuffix(string(got), "\n") {
+			break
+		}
+	}
+	if strings.TrimSpace(string(got)) != want {
+		t.Errorf("driver-exec argv = %q, want %q", got, want)
 	}
 }

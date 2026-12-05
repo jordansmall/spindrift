@@ -40,19 +40,46 @@ func TestResolveGate_InterceptListensOnPort443RelayingTheUnixSocket(t *testing.T
 	}
 }
 
-func TestResolveGate_InterceptRefusesATCPEndpoint(t *testing.T) {
+func TestResolveGate_InterceptSpawnsTheRawRelayForATCPEndpoint(t *testing.T) {
 	setInterceptManifestEnv(t, registrymanifest.NewTCPEndpoint("host.example", "1234"))
-	t.Setenv("REGISTRY_PROXY_TCP_SECRET", "s")
+	t.Setenv("REGISTRY_PROXY_TCP_SECRET", "s3cr3t")
+	var gotHost, gotSecret string
+	var gotUpstreamPort, gotListenPort int
+	up := false
+	gate := ResolveGate(&bytes.Buffer{}, withGateDefaults(GateDeps{
+		Probe: func(int) bool { return up },
+		Spawn: spawnNoop,
+		SpawnTCP: func(string, int, string, int) (int, error) {
+			t.Fatal("spawned the HTTP TCP Forwarder under Intercept")
+			return 0, nil
+		},
+		SpawnTCPRelay: func(h string, p int, s string, l int) (int, error) {
+			gotHost, gotUpstreamPort, gotSecret, gotListenPort = h, p, s, l
+			up = true
+			return 9, nil
+		},
+	}))
+	if !gate.Ready() || !gate.Intercept() {
+		t.Fatalf("ready=%v intercept=%v reason=%q, want both ready and intercept", gate.Ready(), gate.Intercept(), gate.Reason())
+	}
+	if gotHost != "host.example" || gotUpstreamPort != 1234 || gotSecret != "s3cr3t" || gotListenPort != InterceptForwarderPort {
+		t.Errorf("SpawnTCPRelay called with (%q, %d, %q, %d), want (host.example, 1234, s3cr3t, %d)", gotHost, gotUpstreamPort, gotSecret, gotListenPort, InterceptForwarderPort)
+	}
+}
+
+func TestResolveGate_InterceptTCPEndpointWithoutSecretIsUnusable(t *testing.T) {
+	setInterceptManifestEnv(t, registrymanifest.NewTCPEndpoint("host.example", "1234"))
+	t.Setenv("REGISTRY_PROXY_TCP_SECRET", "")
 	gate := ResolveGate(&bytes.Buffer{}, withGateDefaults(GateDeps{
 		Probe: probeNever,
 		Spawn: spawnNoop,
-		SpawnTCP: func(string, int, string, int) (int, error) {
-			t.Fatal("spawned a TCP Forwarder under Intercept")
+		SpawnTCPRelay: func(string, int, string, int) (int, error) {
+			t.Fatal("spawned the raw relay without a secret")
 			return 0, nil
 		},
 	}))
-	if gate.Ready() || !gate.Intercept() || !strings.Contains(gate.Reason(), "TCP") {
-		t.Errorf("ready=%v intercept=%v reason=%q, want an unusable gate naming the TCP endpoint", gate.Ready(), gate.Intercept(), gate.Reason())
+	if gate.Ready() || !strings.Contains(gate.Reason(), "REGISTRY_PROXY_TCP_SECRET") {
+		t.Errorf("ready=%v reason=%q, want an unusable gate naming the missing secret", gate.Ready(), gate.Reason())
 	}
 }
 

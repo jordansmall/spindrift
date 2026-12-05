@@ -12,14 +12,23 @@ import (
 	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
-// spawnTCPForwarder spawns the TCP Forwarder through driver-exec: box cannot
-// serve forward-registry-tcp itself.
-func spawnTCPForwarder(upstreamHost string, upstreamPort int, secret string, port int) (int, error) {
-	bin, err := exec.LookPath("driver-exec")
-	if err != nil {
-		return 0, err
+// spawnHTTPForwarder spawns the HTTP TCP Forwarder through driver-exec: box
+// cannot serve forward-registry-tcp itself.
+var spawnHTTPForwarder = viaDriverExec(bindregistry.SpawnHTTPForwarder)
+
+// spawnTCPRelayForwarder is spawnHTTPForwarder's Intercept Binding sibling.
+var spawnTCPRelayForwarder = viaDriverExec(bindregistry.SpawnRawRelayForwarder)
+
+// viaDriverExec adapts a bindregistry spawn func to run against the
+// driver-exec binary on PATH.
+func viaDriverExec(spawn func(binary, upstreamHost string, upstreamPort int, secret string, port int) (int, error)) func(upstreamHost string, upstreamPort int, secret string, port int) (int, error) {
+	return func(upstreamHost string, upstreamPort int, secret string, port int) (int, error) {
+		bin, err := exec.LookPath("driver-exec")
+		if err != nil {
+			return 0, err
+		}
+		return spawn(bin, upstreamHost, upstreamPort, secret, port)
 	}
-	return bindregistry.SpawnHTTPForwarder(bin, upstreamHost, upstreamPort, secret, port)
 }
 
 // registryDeps are the registry proxy binding steps (ADR 0044, ADR 0045),
@@ -43,12 +52,13 @@ func realRegistryDeps() registryDeps {
 	return registryDeps{
 		Gate: func(w io.Writer) bindregistry.Gate {
 			return bindregistry.ResolveGate(w, bindregistry.GateDeps{
-				Probe:        bindregistry.DialProbe,
-				Spawn:        bindregistry.SpawnSocat,
-				LookPath:     exec.LookPath,
-				SpawnTCP:     spawnTCPForwarder,
-				Timeout:      bindregistry.ForwarderReadyTimeout,
-				PollInterval: bindregistry.ForwarderPollInterval,
+				Probe:         bindregistry.DialProbe,
+				Spawn:         bindregistry.SpawnSocat,
+				LookPath:      exec.LookPath,
+				SpawnTCP:      spawnHTTPForwarder,
+				SpawnTCPRelay: spawnTCPRelayForwarder,
+				Timeout:       bindregistry.ForwarderReadyTimeout,
+				PollInterval:  bindregistry.ForwarderPollInterval,
 			})
 		},
 		BindHomes: func(w io.Writer, gate bindregistry.Gate, publish bindregistry.PublishFunc) bool {
