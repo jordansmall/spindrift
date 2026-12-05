@@ -11236,15 +11236,12 @@ every route: there is no per-route form. The launcher carries the choice to
 the Box in the registry manifest's `binding` field. An unknown value is
 rejected, naming the valid ones.
 
-`binding = "intercept"` is served over the unix-socket transport only. The
-TCP transport refuses it at launch (Intercept Binding is not yet available
-over it) and never falls back to Config Binding. Intercept Binding serves only
+`binding = "intercept"` is served over both transports, the unix socket and
+the secret-gated TCP fallback. Intercept Binding serves only
 443, so the launch and `spindrift doctor` both name any route whose match-host
 or upstream is on another port (a plain `http` upstream counts as port 80).
 `spindrift doctor` reports the selected variant on its `registry-proxy-routes`
 row as `configured, binding: config` or `configured, binding: intercept`.
-Doctor cannot know which transport a launch will probe, so it leaves the
-transport refusal to the launch.
 The port check runs on each route's upstream derived from the Target-repo
 checkout's base branch (under a host-mediated forge, the snapshot the seed
 pushes), else its declared `upstream-origin` when derivation fails. A route
@@ -11273,6 +11270,17 @@ Forwarder (`socat`) listens on `127.0.0.1:443` and relays bytes to the proxy
 socket without reading them. Its readiness is probed before any toolchain
 runs, and a Forwarder that never becomes ready fails the Dispatch with
 `box: registry-proxy: the Intercept Binding Forwarder is not ready: <reason>`.
+Where the runtime cannot carry the unix socket into the Box (a container
+desktop's VM on macOS, a remote daemon), the launcher serves the same TLS
+entry point on its TCP fallback port instead, and the Forwarder is
+`driver-exec forward-registry-tcp -intercept`. Before relaying, it writes the
+per-run secret (`REGISTRY_PROXY_TCP_SECRET`, from its environment, never argv)
+as a raw preamble of exactly the secret's length. The launcher reads that many
+bytes under a short deadline and compares them in constant time. A connection whose
+preamble is missing, wrong, short or late is closed before the TLS handshake,
+so no certificate is issued for it. As under Config Binding, a TCP fallback
+under a `NETWORK_MODE` that denies host loopback (`no-host-loopback`, `none`)
+fails the Dispatch.
 No Config Binding is applied, home-level or in-tree, and no lockfile filter
 runs; a tree holding Config Binding left by an earlier run is reverted first.
 The inert credential placeholders are still exported.
