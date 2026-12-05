@@ -1391,3 +1391,80 @@ func TestRoute_ProxyRoute_CarriesRoutesFileFieldsOnly(t *testing.T) {
 		t.Errorf("ProxyRoute() = %+v, want %+v (Upstream, Prefix, EnforcedPaths, EnforcedSubtrees and Credential left for later)", got, want)
 	}
 }
+
+func parseFile(data string) (registryroutes.File, error) {
+	return registryroutes.ParseFile([]byte(data), []ecosystem.Strategy{synthetic.Strategy})
+}
+
+const bindingRoute = `
+[[routes]]
+match-host = "artifactory.example.com"
+credential = { netrc = "~/.netrc" }
+`
+
+func TestParseFile_Binding(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prefix string
+		want   registryvocab.Binding
+	}{
+		"absent is config": {"", registryvocab.BindingConfig},
+		"config":           {"binding = \"config\"\n", registryvocab.BindingConfig},
+		"intercept":        {"binding = \"intercept\"\n", registryvocab.BindingIntercept},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, err := parseFile(tc.prefix + bindingRoute)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if f.Binding != tc.want {
+				t.Errorf("Binding = %q, want %q", f.Binding, tc.want)
+			}
+			if len(f.Routes) != 1 {
+				t.Errorf("len(Routes) = %d, want 1", len(f.Routes))
+			}
+		})
+	}
+}
+
+func TestParseFile_BindingUnknownValueListsValid(t *testing.T) {
+	for _, v := range []string{"foo", ""} {
+		_, err := parseFile(fmt.Sprintf("binding = %q\n", v) + bindingRoute)
+		if err == nil {
+			t.Fatalf("binding %q: expected error, got nil", v)
+		}
+		want := fmt.Sprintf(`registryroutes: binding %q is not one of "config", "intercept"`, v)
+		if err.Error() != want {
+			t.Errorf("binding %q: error = %q, want %q", v, err.Error(), want)
+		}
+	}
+}
+
+// binding is file-wide only: written inside a [[routes]] table (or after the
+// first one, where a top-level key scopes to that route) it is an unknown route
+// key, not the file's Binding.
+func TestParseFile_BindingInsideRouteIsUnknownKey(t *testing.T) {
+	for name, doc := range map[string]string{
+		"after routes": bindingRoute + "binding = \"intercept\"\n",
+		"in route":     "[[routes]]\nmatch-host = \"artifactory.example.com\"\nbinding = \"intercept\"\ncredential = { netrc = \"~/.netrc\" }\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, err := parseFile(doc)
+			if err == nil || !strings.Contains(err.Error(), "registryroutes: parsing routes file") {
+				t.Fatalf("error = %v, want unknown-key rejection", err)
+			}
+			if f.Binding != "" {
+				t.Errorf("Binding = %q, want unset on error", f.Binding)
+			}
+		})
+	}
+}
+
+func TestParse_AcceptsBindingKey(t *testing.T) {
+	routes, err := parse([]byte("binding = \"intercept\"\n" + bindingRoute))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(routes) != 1 {
+		t.Errorf("len(routes) = %d, want 1", len(routes))
+	}
+}
