@@ -7379,7 +7379,7 @@ for this. It refuses, naming the cause, before it prompts or writes anything:
 - a row with no backend (a `module` only)
 - invalid `axes` (empty, unknown, or a duplicate axis), or a name that does not match `^[a-z][a-z0-9-]*$`
 - a name that is an input the Consumer flake already declares (`nixpkgs`, `flake-parts`, `spindrift`, `self`)
-- a backend field that names a knob the Connector does not own
+- an `identity` that names no knob the Connector owns, or a `base` or knob-key `gitRemote` that names neither one of its knobs nor a core knob a Consumer configures, a flake setting or a secret (Core resolves any env-schema key, the Box-internal ones included; quickstart refuses one a Consumer cannot configure)
 - a forge-axis Connector that declares no Git remote
 - a knob whose `env` is not a shell variable name (`^[A-Z_][A-Z0-9_]*$`), since `harness.env` is shell-sourced
 - a control or format character (a bidi override, say) in `displayName`, `scheme`, `gitRemote`, or a knob default, since quickstart prints that text and writes it into the shell-sourced `harness.env`
@@ -7394,6 +7394,14 @@ environment or asks for it masked. It writes:
   `flake.nix`
 - the Connector's knobs in `harness.env`, the credential filled in and each
   defaulted knob commented out
+- a core knob its `base` or `gitRemote` names: a settings knob goes in
+  `flake.nix`'s `spindrift` settings block at its path, under the Connector's
+  backend header and commented out at its default (for example
+  `# issues.forgejo.baseURL = "https://codeberg.org";`), and one with no
+  default (`issues.jira.baseURL`) must be set there before the row applies; a
+  secret goes in `harness.env` as a blank line to fill in. A settings knob never goes
+  in `harness.env`, since the launcher refuses one set in the environment
+  (exit 6)
 
 The first-party stanzas stay generated as before. After writing, quickstart
 prints the Connector's whole grant: its Routes with their headers and
