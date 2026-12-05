@@ -15,6 +15,11 @@ import (
 // contract between the Forwarder and the bindings computed against it.
 const ForwarderPort = 27182
 
+// InterceptForwarderPort is where the Forwarder listens under Intercept
+// Binding: route hosts resolve to 127.0.0.1 and clients dial their https
+// default, so the Forwarder relays port 443 to the proxy's TLS socket unread.
+const InterceptForwarderPort = 443
+
 // The Forwarder readiness poll is 50 tries at 100ms. Not flags: no caller
 // overrides them.
 const (

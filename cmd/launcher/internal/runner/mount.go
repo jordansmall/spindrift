@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"spindrift.dev/launcher/internal/agentpaths"
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 // operatorSkillsDir is the staging path SPINDRIFT_SKILLS_DIR mounts onto
@@ -26,7 +27,7 @@ const MirrorTarget = "/repo"
 // TrustBundleTarget is the in-Box path of the per-Box trust bundle, mounted
 // read-only: the image's public roots plus the Box CA certificate. Pointing
 // TLS clients at it is the Runtime trust table's job, not the mount's.
-const TrustBundleTarget = "/trust-bundle.crt"
+const TrustBundleTarget = runtimetrust.BundlePath
 
 // TrustBundleFile names the bundle in the per-launch directory a Runner
 // writes it to before binding it at TrustBundleTarget.

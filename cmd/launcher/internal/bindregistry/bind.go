@@ -12,6 +12,7 @@ import (
 
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/registrymanifest"
+	"spindrift.dev/launcher/internal/registryvocab"
 )
 
 // LookPathFunc is ResolveGate's seam for the socat-on-PATH check (issue
@@ -68,6 +69,15 @@ type Gate struct {
 	reason string
 }
 
+// Ready reports whether the Forwarder is confirmed listening.
+func (g Gate) Ready() bool { return g.outcome == gateReady }
+
+// Reason explains an unusable gate; empty otherwise.
+func (g Gate) Reason() string { return g.reason }
+
+// Intercept reports whether the manifest selected Intercept Binding (ADR 0079).
+func (g Gate) Intercept() bool { return g.manifest.Binding == registryvocab.BindingIntercept }
+
 // isMountedSocket confirms a manifest's unix endpoint is actually reachable in
 // this Box before ResolveGate probes or spawns against it.
 func isMountedSocket(path string) bool {
@@ -97,7 +107,11 @@ func resolveGate(deps GateDeps) Gate {
 		return Gate{outcome: gateUnusable, reason: "REGISTRY_PROXY_MANIFEST is malformed: " + err.Error()}
 	}
 
+	intercept := manifest.Binding == registryvocab.BindingIntercept
 	port := ForwarderPort
+	if intercept {
+		port = InterceptForwarderPort
+	}
 	endpointName := manifest.Endpoint.String()
 	forwarderSocketArg := ""
 	effectiveSpawn := deps.Spawn
@@ -117,6 +131,11 @@ func resolveGate(deps GateDeps) Gate {
 			}
 		}
 	case manifest.Endpoint.IsTCP():
+		if intercept {
+			// The launcher refuses this pairing too: the TLS entry is served on
+			// the unix socket only.
+			return Gate{outcome: gateUnusable, manifest: manifest, reason: "registry proxy endpoint " + endpointName + " is a TCP endpoint, which Intercept Binding does not support"}
+		}
 		// The launcher decided the unix socket cannot cross into this Box
 		// (issue #3111). SpawnTCP re-execs a binary, so no PATH check: a missing
 		// binary surfaces as an EnsureForwarderReady failure. The launcher always
@@ -390,16 +409,30 @@ func ApplyInTree(stdout io.Writer, workDir string, rows []ecosystem.Strategy, ga
 	if !ok {
 		return false
 	}
-	// The placeholder is inert only while the proxy strips the client's
-	// Authorization header, so export it under a ready gate only.
-	if gate.outcome == gateReady {
-		placeholders, ok := envRefPlaceholderExportsForRows(stdout, workDir, rows)
-		if !ok {
-			return false
-		}
-		exports = append(exports, placeholders...)
+	placeholders, ok := PlaceholderExports(stdout, workDir, rows, gate)
+	if !ok {
+		return false
 	}
+	exports = append(exports, placeholders...)
+	return publishExports(exports, publish)
+}
+
+// publishExports hands exports to publish, skipping it when there is nothing
+// to export or no publisher; it returns false only on a failed publish.
+func publishExports(exports []ecosystem.EnvExport, publish PublishFunc) bool {
 	return len(exports) == 0 || publish == nil || publish(exports)
+}
+
+// PlaceholderExports is the inert placeholders for unset env vars a tracked
+// config references (issue #7964), without any in-tree rewrite: Intercept
+// Binding leaves config alone but still needs them. The placeholder is inert
+// only while the proxy strips the client's Authorization header, so it
+// exports under a ready gate only.
+func PlaceholderExports(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate) ([]ecosystem.EnvExport, bool) {
+	if gate.outcome != gateReady {
+		return nil, true
+	}
+	return envRefPlaceholderExportsForRows(stdout, workDir, rows)
 }
 
 // applyInTree loops over every InTreeBindings(rows) Strategy; cargo binds
@@ -621,4 +654,11 @@ func applyRepoAwareHomeConfigs(stdout io.Writer, workDir string, rows []ecosyste
 	}
 
 	return exports, true
+}
+
+// PublishPlaceholders is PlaceholderExports handed to publish the way
+// ApplyInTree hands its exports over. It returns false on a failure.
+func PublishPlaceholders(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate, publish PublishFunc) bool {
+	exports, ok := PlaceholderExports(stdout, workDir, rows, gate)
+	return ok && publishExports(exports, publish)
 }

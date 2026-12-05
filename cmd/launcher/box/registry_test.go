@@ -13,6 +13,9 @@ import (
 
 	"spindrift.dev/launcher/internal/bindregistry"
 	"spindrift.dev/launcher/internal/ecosystem"
+	"spindrift.dev/launcher/internal/registrymanifest"
+	"spindrift.dev/launcher/internal/registryvocab"
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 const (
@@ -30,6 +33,9 @@ type regFake struct {
 	setenvErr                       error
 	env                             map[string]string
 	workDirs                        []string
+	// gate is what Gate resolves to; the zero Gate is the absent one.
+	gate               bindregistry.Gate
+	placeholderExports []ecosystem.EnvExport
 }
 
 func newRegFake() *regFake { return &regFake{env: map[string]string{}} }
@@ -38,7 +44,7 @@ func (g *regFake) deps() registryDeps {
 	return registryDeps{
 		Gate: func(io.Writer) bindregistry.Gate {
 			g.events = append(g.events, "gate")
-			return bindregistry.Gate{}
+			return g.gate
 		},
 		BindHomes: func(_ io.Writer, _ bindregistry.Gate, publish bindregistry.PublishFunc) bool {
 			g.events = append(g.events, "bind")
@@ -50,6 +56,11 @@ func (g *regFake) deps() registryDeps {
 			g.workDirs = append(g.workDirs, workDir)
 			publish(g.applyExports)
 			return !g.applyFail
+		},
+		Placeholders: func(_ io.Writer, _ string, _ bindregistry.Gate, publish bindregistry.PublishFunc) bool {
+			g.events = append(g.events, "placeholders")
+			publish(g.placeholderExports)
+			return true
 		},
 		Revert: func(workDir string, _ io.Writer) bool {
 			g.events = append(g.events, "revert")
@@ -273,5 +284,139 @@ func TestRegistry_RevertFailureIsPrefixedRegistryBinding(t *testing.T) {
 	got := out.String()
 	if !strings.Contains(got, "registry binding: revert in-tree ") || strings.Contains(got, "box: revert") {
 		t.Errorf("revert output = %q, want the %q prefix and no process name", got, "registry binding:")
+	}
+}
+
+// interceptGate is a ready Forwarder under Intercept Binding.
+func interceptGate() bindregistry.Gate {
+	return bindregistry.ReadyGate(registrymanifest.Manifest{Binding: registryvocab.BindingIntercept})
+}
+
+// unusableInterceptGate is an Intercept gate that never became ready: a TCP
+// endpoint, which Intercept Binding refuses without spawning anything.
+func unusableInterceptGate(t *testing.T) bindregistry.Gate {
+	t.Helper()
+	encoded, err := registrymanifest.Encode(registrymanifest.Manifest{
+		Endpoint: registrymanifest.NewTCPEndpoint("host.example", "1234"),
+		Binding:  registryvocab.BindingIntercept,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(registrymanifest.EnvVar, encoded)
+	t.Setenv("REGISTRY_PROXY_TCP_SECRET", "s")
+	return bindregistry.ResolveGate(io.Discard, bindregistry.GateDeps{})
+}
+
+func TestRegistry_InterceptAppliesNothingAndExportsPlaceholdersAndTrustVars(t *testing.T) {
+	f, g := registryFixture(t)
+	g.gate = interceptGate()
+	g.placeholderExports = []ecosystem.EnvExport{{Name: "SYNTHETIC_TOKEN", Value: "placeholder"}}
+	g.bindExports = []ecosystem.EnvExport{{Name: "SYNTHETIC_REGISTRY", Value: "http://127.0.0.1:1"}}
+	if rc := f.run(); rc != 0 {
+		t.Fatalf("rc = %d", rc)
+	}
+	for _, ev := range g.events {
+		if ev == "bind" || ev == "apply" {
+			t.Fatalf("events = %v, want no %s under Intercept", g.events, ev)
+		}
+	}
+	want := []string{"gate", "revert", "placeholders", "setenv SYNTHETIC_TOKEN"}
+	if !reflect.DeepEqual(g.events[:len(want)], want) {
+		t.Fatalf("events = %v, want a prefix %v", g.events, want)
+	}
+	for _, v := range []string{"SSL_CERT_FILE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS"} {
+		if g.env[v] != runtimetrust.BundlePath {
+			t.Errorf("%s = %q, want %q", v, g.env[v], runtimetrust.BundlePath)
+		}
+	}
+	if g.env["SYNTHETIC_TOKEN"] != "placeholder" || g.env["SYNTHETIC_REGISTRY"] != "" {
+		t.Errorf("env = %v", g.env)
+	}
+	if last := g.events[len(g.events)-1]; last == "revert" {
+		t.Errorf("events = %v, want no second revert at exit: nothing was applied", g.events)
+	}
+}
+
+func TestRegistry_InterceptSelfContainedSkipsTheTreeButStillExportsTrust(t *testing.T) {
+	f, g := registryFixture(t)
+	g.gate = interceptGate()
+	f.env.SelfContained = true
+	f.run()
+	for _, ev := range g.events {
+		if ev == "revert" || ev == "placeholders" {
+			t.Fatalf("events = %v, want no tree step without a clone", g.events)
+		}
+	}
+	if g.env["SSL_CERT_FILE"] != runtimetrust.BundlePath {
+		t.Errorf("env = %v", g.env)
+	}
+}
+
+func TestRegistry_InterceptFailedLeftoverRevertFailsTheDispatch(t *testing.T) {
+	f, g := registryFixture(t)
+	g.gate = interceptGate()
+	g.revertFail = true
+	rc, err := run(f.in, f.env, f.d)
+	var pe *phaseError
+	if !errors.As(err, &pe) || pe.phase != "registry-proxy" || rc != 0 {
+		t.Fatalf("rc = %d, err = %v, want a registry-proxy phase error", rc, err)
+	}
+	if !strings.Contains(err.Error(), "revert") {
+		t.Errorf("err = %q, want it to mention the revert", err)
+	}
+	if countLine(f.lines(), revertWarning) != 1 {
+		t.Errorf("stdout = %q, want %q once", f.lines(), revertWarning)
+	}
+	if len(f.nixCalls) != 0 || len(g.env) != 0 {
+		t.Errorf("later phases ran: nix=%v env=%v", f.nixCalls, g.env)
+	}
+}
+
+func TestRegistry_InterceptForwarderNeverReadyFailsTheDispatch(t *testing.T) {
+	f, g := registryFixture(t)
+	g.gate = unusableInterceptGate(t)
+	rc, err := run(f.in, f.env, f.d)
+	var pe *phaseError
+	if !errors.As(err, &pe) || pe.phase != "registry-proxy" || rc != 0 {
+		t.Fatalf("rc = %d, err = %v, want a registry-proxy phase error", rc, err)
+	}
+	for _, want := range []string{"Forwarder", "TCP endpoint"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to mention %q", err, want)
+		}
+	}
+	if len(f.nixCalls) != 0 || len(g.env) != 0 {
+		t.Errorf("later phases ran: nix=%v env=%v", f.nixCalls, g.env)
+	}
+}
+
+func TestRegistry_InterceptFailedTrustSetenvFailsTheDispatch(t *testing.T) {
+	f, g := registryFixture(t)
+	g.gate = interceptGate()
+	g.setenvErr = errors.New("boom")
+	rc, err := run(f.in, f.env, f.d)
+	var pe *phaseError
+	if !errors.As(err, &pe) || pe.phase != "registry-proxy" || rc != 0 {
+		t.Fatalf("rc = %d, err = %v, want a registry-proxy phase error", rc, err)
+	}
+	for _, want := range []string{"SSL_CERT_FILE", "OpenSSL-based tools", "boom"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to mention %q", err, want)
+		}
+	}
+	if len(f.nixCalls) != 0 {
+		t.Errorf("later phases ran: nix=%v", f.nixCalls)
+	}
+}
+
+func TestRegistry_ConfigBindingExportsNoTrustVarsAndNeverFails(t *testing.T) {
+	f, g := registryFixture(t)
+	g.gate = bindregistry.ReadyGate(registrymanifest.Manifest{})
+	if rc := f.run(); rc != 0 {
+		t.Fatalf("rc = %d", rc)
+	}
+	if _, ok := g.env["SSL_CERT_FILE"]; ok {
+		t.Errorf("env = %v, want no trust vars under Config Binding", g.env)
 	}
 }
