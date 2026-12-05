@@ -126,6 +126,9 @@ func (s *stubHarness) Decode(t *testing.T, _ []string) Decoded {
 	}
 	if keep("Intercept") {
 		d.LoopbackHosts = b.Intercept.RouteHosts
+		if b.Intercept.On() {
+			d.PortFloor = "443"
+		}
 	}
 	if s.wrongHosts != nil {
 		d.AddHosts = s.wrongHosts

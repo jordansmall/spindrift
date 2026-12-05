@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -123,6 +124,10 @@ func (h *bwrapRenderingHarness) Render(t *testing.T, l contract.Launch) []string
 	return runnertest.ReadCall(t, dir, 0)
 }
 
+// portFloorWrite matches the write the pasta wrapper makes into the Box's own
+// network namespace.
+var portFloorWrite = regexp.MustCompile(`echo (\d+) >` + regexp.QuoteMeta(runner.PortFloorProcPath()) + ` `)
+
 func (h *bwrapRenderingHarness) Decode(t *testing.T, argv []string) contract.Decoded {
 	t.Helper()
 	d := contract.Decoded{Env: map[string]string{}, Network: runner.NetworkModeHost}
@@ -130,10 +135,29 @@ func (h *bwrapRenderingHarness) Decode(t *testing.T, argv []string) contract.Dec
 	// pasta wraps bwrap as `<pasta flags> -- bwrap <bwrap argv>`.
 	if len(argv) > 0 && argv[0] == "-t" {
 		i := slices.Index(argv, "--")
-		if i < 0 || i+1 >= len(argv) || argv[i+1] != "bwrap" {
+		if i < 0 || i+1 >= len(argv) {
+			t.Fatalf("pasta argv has no wrapped command: %v", argv)
+		}
+		rest := argv[i+1:]
+		// Under Intercept Binding the command is an `sh -c <script> _ ...`
+		// wrapper that lowers the port floor before it execs bwrap.
+		if rest[0] == "sh" && len(rest) > 3 && rest[1] == "-c" {
+			m := portFloorWrite.FindStringSubmatch(rest[2])
+			if m == nil {
+				t.Fatalf("pasta wrapper script writes no port floor: %q", rest[2])
+			}
+			d.PortFloor = m[1]
+			rest = rest[3:]
+			j := slices.Index(rest, "bwrap")
+			if j < 0 {
+				t.Fatalf("pasta wrapper never execs bwrap: %v", argv)
+			}
+			rest = rest[j:]
+		}
+		if rest[0] != "bwrap" {
 			t.Fatalf("pasta argv has no `-- bwrap`: %v", argv)
 		}
-		argv = argv[i+2:]
+		argv = rest[1:]
 		d.Network = runner.NetworkModeNoHostLoopback
 	}
 

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	"spindrift.dev/launcher/internal/registrymanifest"
@@ -31,7 +32,10 @@ type Decoded struct {
 	AddHosts []string          // hosts mapped to host-gateway
 	// LoopbackHosts are the hosts the launch maps to loopback, in order.
 	LoopbackHosts []string
-	Network       runner.NetworkMode
+	// PortFloor is the unprivileged-port floor the launch lowers the Box's
+	// network namespace to; empty when it lowers none.
+	PortFloor string
+	Network   runner.NetworkMode
 	// ClosureGeneration is nil when the argv binds no generation.
 	ClosureGeneration *runner.AgentGeneration
 	// ClosurePrefetch is the PREFETCH content a bound generation rendered;
@@ -564,10 +568,17 @@ func routeHosts(hosts ...string) func(*testing.T, *runner.Box) {
 }
 
 // intercept wants exactly the route hosts mapped to loopback, in order, and
-// none when Intercept is off.
+// the port floor lowered to 443; neither when Intercept is off.
 func intercept(d Decoded, l Launch) error {
 	if want := l.Box.Intercept.RouteHosts; !slices.Equal(d.LoopbackHosts, want) {
 		return fmt.Errorf("loopback hosts = %v, want %v", d.LoopbackHosts, want)
+	}
+	want := ""
+	if l.Box.Intercept.On() {
+		want = strconv.Itoa(runner.InterceptPortFloor)
+	}
+	if d.PortFloor != want {
+		return fmt.Errorf("port floor = %q, want %q", d.PortFloor, want)
 	}
 	return nil
 }

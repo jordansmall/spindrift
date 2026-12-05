@@ -548,7 +548,13 @@ func (a *bwrapAdapter) execTarget(etcDir string, box runner.Box, nixVarLower str
 		program, args = "bwrap", bwrapArgs
 	} else {
 		pastaArgs := append(pastaFlags(), "--")
-		if filterOpen {
+		switch {
+		case box.Intercept.On():
+			pastaArgs = append(pastaArgs, "sh", "-c", pastaFloorScript(interceptProcFloor, filterOpen), "_")
+			if filterOpen {
+				pastaArgs = append(pastaArgs, a.syscallFilterPath)
+			}
+		case filterOpen:
 			pastaArgs = append(pastaArgs, "sh", "-c", pastaFilterTrampoline, "_", a.syscallFilterPath)
 		}
 		pastaArgs = append(pastaArgs, "bwrap")
@@ -592,6 +598,26 @@ const seccompFilterFD = 3
 // filter is open: $1 is the filter path, the rest is bwrap's argv. sh opens the
 // filter onto seccompFilterFD itself (see there).
 var pastaFilterTrampoline = fmt.Sprintf(`f=$1; shift; exec "$@" %d<"$f"`, seccompFilterFD)
+
+// interceptProcFloor is the file the Intercept wrapper writes the port floor to.
+var interceptProcFloor = runner.PortFloorProcPath()
+
+// pastaFloorScript is the sh -c script run as pasta's COMMAND under Intercept
+// Binding, ahead of the same exec the plain chain makes. It runs as root with
+// full capabilities inside pasta's own network namespace, so the write lowers
+// that namespace's floor and never the host's, before bwrap drops capabilities
+// or the filter applies. It fails closed: a Box that cannot bind 443 never
+// starts. The shell prints its own redirect error first; the second line names
+// the setting so the launch output says what was being set.
+func pastaFloorScript(procPath string, filterOpen bool) string {
+	rest := `exec "$@"`
+	if filterOpen {
+		rest = pastaFilterTrampoline
+	}
+	return fmt.Sprintf(
+		`echo %d >%s || { echo "spindrift: cannot set %s=%d in the Box network namespace" >&2; exit 1; }; %s`,
+		runner.InterceptPortFloor, procPath, runner.PortFloorSysctl, runner.InterceptPortFloor, rest)
+}
 
 // removeSeccompFlag strips a "--seccomp <fd>" pair out of a flattened argv.
 func removeSeccompFlag(args []string) []string {
@@ -910,11 +936,12 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 		return err
 	}
 	if box.Intercept.On() && !a.network.Pasta {
-		mode := "host"
+		// Binding 443 needs the Box's own network namespace floor lowered, which
+		// only pasta's wrapper does (see pastaFloorScript).
 		if a.network.Isolate {
-			mode = "none"
+			return errors.New("intercept: networkMode=none has no pasta wrapper to lower the Box's unprivileged-port floor to 443")
 		}
-		return fmt.Errorf("intercept: the bwrap runner renders route hosts only under pasta networking, not network mode %q", mode)
+		return errors.New("intercept: networkMode=host shares the host's network namespace, so the Box's unprivileged-port floor cannot be lowered to 443; Intercept Binding needs an isolated mode (open or no-host-loopback)")
 	}
 	if a.alreadyRunning(box.Name) {
 		return runner.ErrAlreadyRunning
