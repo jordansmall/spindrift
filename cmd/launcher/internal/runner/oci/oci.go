@@ -544,6 +544,9 @@ func (a *ociAdapter) buildRunArgs(box runner.Box) []string {
 	for _, host := range box.Intercept.RouteHosts {
 		args = append(args, "--add-host", host+":127.0.0.1")
 	}
+	if box.Intercept.On() {
+		args = append(args, "--sysctl", fmt.Sprintf("%s=%d", runner.PortFloorSysctl, runner.InterceptPortFloor))
+	}
 	args = append(args, hardeningArgs...)
 	if a.pidsLimit != "" {
 		args = append(args, "--pids-limit="+a.pidsLimit)

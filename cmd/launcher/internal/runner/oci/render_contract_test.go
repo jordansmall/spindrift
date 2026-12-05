@@ -117,6 +117,13 @@ func (ociRenderingHarness) Decode(t *testing.T, argv []string) contract.Decoded 
 				t.Fatalf("--add-host %q maps to neither host-gateway nor loopback: %v", mapping, argv)
 			}
 			i++
+		case arg == "--sysctl":
+			name, value, _ := strings.Cut(flagValue(i), "=")
+			if name != runner.PortFloorSysctl {
+				t.Fatalf("unrecognised --sysctl %q: %v", name, argv)
+			}
+			d.PortFloor = value
+			i++
 		case arg == "--network":
 			switch v := flagValue(i); v {
 			case "pasta":
