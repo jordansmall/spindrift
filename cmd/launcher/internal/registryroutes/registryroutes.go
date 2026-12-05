@@ -566,3 +566,12 @@ func (r Route) ProxyRoute() registryproxy.Route {
 		Allow:          r.Allow,
 	}
 }
+
+// ProxyRoutes is ProxyRoute over every route in f.
+func (f File) ProxyRoutes() []registryproxy.Route {
+	routes := make([]registryproxy.Route, len(f.Routes))
+	for i, r := range f.Routes {
+		routes[i] = r.ProxyRoute()
+	}
+	return routes
+}
