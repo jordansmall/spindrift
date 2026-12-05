@@ -130,6 +130,11 @@ type Strategy struct {
 	Name          string
 	LockfileNames []string
 
+	// Runtime names the runtimetrust row for the TLS client this toolchain
+	// runs on; Intercept Binding refuses a route whose ecosystem names a
+	// runtime with no row. npm, yarn and pnpm share one.
+	Runtime string
+
 	// IdentityLockfile selects, by content, which LockfileNames files the
 	// lockfile-identity bindings act on; nil means none. It exists for names
 	// shared by incompatible lineages; the planned lockfile git filter (#7961)

@@ -6,6 +6,7 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/ecosystem/ecosystemkit"
 	"spindrift.dev/launcher/internal/registrymanifest"
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 // initScript compares against this const rather than Strategy.Name to avoid a
@@ -17,6 +18,7 @@ const name = "gradle"
 // EnvExports nor BindingEnvVar.
 var Strategy = ecosystem.Strategy{
 	Name:             name,
+	Runtime:          runtimetrust.JVM,
 	CredentialStores: []string{"netrc", "npmrc", "gradle-properties"},
 	LockfileNames: []string{
 		"build.gradle",

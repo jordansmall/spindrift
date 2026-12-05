@@ -6,6 +6,7 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/ecosystem/ecosystemkit"
 	"spindrift.dev/launcher/internal/registrymanifest"
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 // namePnpm and pnpmBindingEnvVar are consts because Pnpm's EnvExports cannot
@@ -19,6 +20,7 @@ const (
 // Pnpm is the pnpm Strategy, which the Bundle registers.
 var Pnpm = ecosystem.Strategy{
 	Name:             namePnpm,
+	Runtime:          runtimetrust.Node,
 	CredentialStores: []string{"netrc", "npmrc", "gradle-properties"},
 	LockfileNames:    []string{"pnpm-lock.yaml"},
 	Classification:   "npm/pnpm/yarn",

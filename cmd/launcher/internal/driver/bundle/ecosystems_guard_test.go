@@ -20,6 +20,7 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem/gradle"
 	"spindrift.dev/launcher/internal/ecosystem/npmfamily"
 	"spindrift.dev/launcher/internal/ecosystem/nuget"
+	"spindrift.dev/launcher/internal/runtimetrust"
 	"spindrift.dev/launcher/internal/testutil"
 )
 
@@ -333,6 +334,25 @@ func TestEveryRegisteredStrategyPairsConfigPathsWithParser(t *testing.T) {
 		}
 		if s.ConfigParser != nil && len(s.ConfigPaths()) == 0 {
 			t.Errorf("Strategy %q has a ConfigParser but no config paths", s.Name)
+		}
+	}
+}
+
+// Intercept Binding refuses a route whose ecosystem names no trusted runtime,
+// so a Strategy without a Runtime row would silently never bind.
+func TestEveryRegisteredStrategyNamesATrustedRuntime(t *testing.T) {
+	t.Parallel()
+	registered := ecosystem.Registered()
+	if len(registered) == 0 {
+		t.Fatal("the Bundle registered no ecosystem Strategies")
+	}
+	for _, s := range registered {
+		if s.Runtime == "" {
+			t.Errorf("Strategy %q names no Runtime", s.Name)
+			continue
+		}
+		if _, ok := runtimetrust.Lookup(s.Runtime); !ok {
+			t.Errorf("Strategy %q names Runtime %q with no runtimetrust row", s.Name, s.Runtime)
 		}
 	}
 }

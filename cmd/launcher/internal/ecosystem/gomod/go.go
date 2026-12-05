@@ -6,6 +6,7 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/ecosystem/ecosystemkit"
 	"spindrift.dev/launcher/internal/registrymanifest"
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 // nameGo lets computeBindings name the ecosystem without reading Strategy.Name,
@@ -19,6 +20,7 @@ const goToolchainLocal = "local"
 // Strategy keeps the Name "go" though the package is gomod: go is a keyword.
 var Strategy = ecosystem.Strategy{
 	Name:             nameGo,
+	Runtime:          runtimetrust.Go,
 	CredentialStores: []string{"netrc", "npmrc", "gradle-properties"},
 	LockfileNames:    []string{"go.sum"},
 	Classification:   "go mod",

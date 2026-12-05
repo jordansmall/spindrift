@@ -434,6 +434,7 @@ let
       "registryproxy"
       "registryroutes"
       "registryvocab"
+      "runtimetrust"
       "unixsocket"
     ]
     ++ rootGoFiles ecosystemDir;

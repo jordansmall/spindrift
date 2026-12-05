@@ -15,6 +15,7 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/ecosystem/ecosystemkit"
 	"spindrift.dev/launcher/internal/registryvocab"
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 // Strategy binds nuget.config in place: ApplyInTreeBinding repoints each routed
@@ -31,6 +32,7 @@ import (
 // reaches the proxy.
 var Strategy = ecosystem.Strategy{
 	Name:                 nameNuGet,
+	Runtime:              runtimetrust.DotNet,
 	CredentialStores:     []string{"netrc", "npmrc", "gradle-properties"},
 	LockfileNames:        []string{"packages.lock.json"},
 	Classification:       "dotnet",
