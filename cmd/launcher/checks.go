@@ -7,6 +7,7 @@ import (
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/launcherchecks"
+	"spindrift.dev/launcher/internal/registryproxy"
 	"spindrift.dev/launcher/internal/runner"
 )
 
@@ -74,12 +75,12 @@ func registryProxyRoutesCheck(c config, peekCredentials bool) doctor.Check {
 			if err != nil {
 				return nil, err
 			}
-			if !file.Binding.Available() {
-				// Derive upstreams only on this refusal path: validate() stops
-				// here, before buildRegistryProxyRoutes could name a non-443
-				// route. See resolvePreSeedUpstreams for where they derive from.
-				routes := resolvePreSeedUpstreams(c, file.ProxyRoutes(), ecosystem.Registered())
-				return nil, refuseUnavailableBinding(file.Binding, routes)
+			if err := checkBindingPorts(file.Binding, func() []registryproxy.Route {
+				// Upstreams are derived only for the Intercept port check. See
+				// resolvePreSeedUpstreams for where they derive from.
+				return resolvePreSeedUpstreams(c, file.ProxyRoutes(), ecosystem.Registered())
+			}); err != nil {
+				return nil, err
 			}
 			if peekCredentials {
 				for _, route := range file.Routes {

@@ -23,8 +23,8 @@ import (
 // resolve over: ecosystem.Registered() in production.
 //
 // The returned Binding is the file's setting (ADR 0079), "" with no routes
-// file. Intercept Binding has no end-to-end path yet, so it always errors here,
-// before any Box or manifest exists, rather than falling back to Config.
+// file. Intercept Binding errors here, before any Box or manifest exists, on a
+// route it cannot serve rather than falling back to Config.
 func buildRegistryProxyRoutes(c config, rows []ecosystem.Strategy) ([]registryproxy.Route, registryvocab.Binding, error) {
 	if c.RegistryProxyRoutesFile == "" {
 		return nil, "", nil
@@ -37,25 +37,20 @@ func buildRegistryProxyRoutes(c config, rows []ecosystem.Strategy) ([]registrypr
 	if err != nil {
 		return nil, "", err
 	}
-	if err := refuseUnavailableBinding(binding, routes); err != nil {
+	if err := checkBindingPorts(binding, func() []registryproxy.Route { return routes }); err != nil {
 		return nil, "", err
 	}
 	return registryproxy.AssignPrefixes(routes), binding, nil
 }
 
-// refuseUnavailableBinding errors for a Binding with no end-to-end path yet.
-// Under Intercept the port check runs first so a non-443 route is named rather
-// than hidden behind the generic refusal.
-func refuseUnavailableBinding(binding registryvocab.Binding, routes []registryproxy.Route) error {
-	if binding == registryvocab.BindingIntercept {
-		if err := checkInterceptPorts(routes); err != nil {
-			return err
-		}
-	}
-	if binding.Available() {
+// checkBindingPorts is the one place launch and Doctor refuse a Binding whose
+// routes it cannot serve: under Intercept, any non-443 route. routes is lazy
+// because Doctor derives upstreams only when the check applies.
+func checkBindingPorts(binding registryvocab.Binding, routes func() []registryproxy.Route) error {
+	if binding != registryvocab.BindingIntercept {
 		return nil
 	}
-	return fmt.Errorf("binding = %q is selected but Intercept Binding is not yet available; remove it or set binding = \"config\" to launch under Config Binding", binding)
+	return checkInterceptPorts(routes())
 }
 
 // checkInterceptPorts rejects any route not on port 443: Intercept Binding

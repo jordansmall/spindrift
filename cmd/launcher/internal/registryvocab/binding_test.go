@@ -34,14 +34,3 @@ func TestBindingOrDefault(t *testing.T) {
 		}
 	}
 }
-
-func TestBindingAvailable(t *testing.T) {
-	for in, want := range map[registryvocab.Binding]bool{
-		registryvocab.BindingConfig:    true,
-		registryvocab.BindingIntercept: false,
-	} {
-		if got := in.Available(); got != want {
-			t.Errorf("%q.Available() = %v, want %v", in, got, want)
-		}
-	}
-}

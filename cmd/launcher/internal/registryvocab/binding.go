@@ -42,9 +42,3 @@ func (b Binding) OrDefault() Binding {
 	}
 	return b
 }
-
-// Available reports whether b has an end-to-end path. Intercept Binding does
-// not yet (ADR 0079; it lands under #8033), so this is the one place to flip.
-func (b Binding) Available() bool {
-	return b != BindingIntercept
-}

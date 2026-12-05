@@ -1568,7 +1568,7 @@ upstream-origin = "%s"
 	}{
 		{"absent is config", fmt.Sprintf(route, "https://host.example.com"), registryvocab.BindingConfig, nil},
 		{"explicit config", "binding = \"config\"\n" + fmt.Sprintf(route, "https://host.example.com:8443"), registryvocab.BindingConfig, nil},
-		{"intercept refused as unavailable", "binding = \"intercept\"\n" + fmt.Sprintf(route, "https://host.example.com"), "", []string{"not yet available", `binding = "config"`}},
+		{"intercept at 443", "binding = \"intercept\"\n" + fmt.Sprintf(route, "https://host.example.com"), registryvocab.BindingIntercept, nil},
 		{"intercept non-443 names route", "binding = \"intercept\"\n" + fmt.Sprintf(route, "https://host.example.com:8443"), "", []string{`"host.example.com"`, "port 8443", "port 443"}},
 	}
 	for _, tt := range tests {
