@@ -388,10 +388,13 @@ _Avoid_: root cert, ephemeral cert (the CA is not the leaf), proxy cert.
 
 **Runtime trust table**:
 The ecosystem-neutral list of how each language runtime is told to trust the
-Box CA (ADR 0079, proposed). Keyed by runtime (Node, the JVM, OpenSSL-based
-tools), never by ecosystem, so one row serves every ecosystem on that runtime.
-The one deliberate exception to the rule that per-ecosystem knowledge lives on
-the Ecosystem Strategy.
+Box CA (ADR 0079, proposed). Keyed by runtime (Node, the JVM, Go, .NET, cargo,
+git, OpenSSL-based tools), never by ecosystem, so one row serves every
+ecosystem on that runtime. A row is an env var, or one that also carries a
+generated artifact (the JVM's truststore). Each Ecosystem Strategy names its
+runtime, and Intercept Binding refuses a route whose runtime has no row. The
+one deliberate exception to the rule that per-ecosystem knowledge lives on the
+Ecosystem Strategy.
 _Avoid_: trust store (that is one runtime's artifact), CA config.
 
 **Declared-path route**:
