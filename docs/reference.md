@@ -11246,22 +11246,37 @@ every route: there is no per-route form. The launcher carries the choice to
 the Box in the registry manifest's `binding` field. An unknown value is
 rejected, naming the valid ones.
 
-`binding = "intercept"` is served over both transports, the unix socket and
-the secret-gated TCP fallback. Intercept Binding serves only
-443, so the launch and `spindrift doctor` both name any route whose match-host
-or upstream is on another port (a plain `http` upstream counts as port 80).
-`spindrift doctor` reports the selected variant on its `registry-proxy-routes`
-row as `configured, binding: config` or `configured, binding: intercept`.
-The port check runs on each route's upstream derived from the Target-repo
-checkout's base branch (under a host-mediated forge, the snapshot the seed
-pushes), else its declared `upstream-origin` when derivation fails. A route
-with neither gets only its match-host port checked.
+### Intercept Binding
+
+Under Intercept Binding the toolchain keeps each route host's real name and
+config, and the launcher terminates the TLS for the route hosts under a CA the
+Box trusts. Select it with [`binding = "intercept"`](#routes-file-binding).
+
+A [Declared-path route](#declared-path-routes-path-set) (`path-set =
+"declared"`, for an ecosystem with no Ecosystem Strategy) has a path-set of
+exactly its own `allow` prefixes: a request to its host outside them gets the
+403 described below unless added to `allow`.
+
+Intercept Binding is served over both transports, the unix socket and the
+secret-gated TCP fallback. It serves only 443, so the launch and `spindrift
+doctor` both name any route whose match-host or upstream is on another port
+(a plain `http` upstream counts as port 80). `spindrift doctor` reports
+the selected variant on its `registry-proxy-routes` row as `configured,
+binding: config` or `configured, binding: intercept`. The port check runs
+on each route's upstream derived from the Target-repo checkout's base branch
+(under a host-mediated forge, the snapshot the seed pushes), else its declared
+`upstream-origin` when derivation fails. A route with neither gets only its
+match-host port checked.
 
 Once selected, each Runner renders an Intercept Box the same way. Each route
 host resolves to `127.0.0.1` inside the Box (OCI `--add-host`; bwrap a
 synthesised `/etc/hosts`); no other name is redirected and no proxy variable
-is set. The Box reads a per-Box trust bundle, the image's public roots
-followed by the Box CA certificate, read-only at `/trust-bundle.crt`; OCI
+is set. A redirect or an embedded URL (a tarball URL in package metadata, say)
+that points at a host that is not a route therefore goes direct and
+unauthenticated, as it does under Config Binding: the proxy relays a `3xx`
+rather than following it ([redirects](#registry-response-rewrites)). The Box
+reads a per-Box trust bundle, the image's public roots followed by the Box CA
+certificate, read-only at `/trust-bundle.crt`; OCI
 first proves the runtime accepts that mount with a throwaway container, so a
 rejected mount fails the launch. The Box's own unprivileged-port floor is
 lowered to 443 (`net.ipv4.ip_unprivileged_port_start`: OCI `--sysctl`, bwrap's
@@ -11274,26 +11289,26 @@ Over the unix socket the launcher creates a Box CA when it starts that Box's
 Registry proxy and serves the proxy's TLS entry point on the same socket
 instead of the HTTP one, choosing the route by SNI. The CA is valid for 24
 hours at most, since no per-Box maximum run time exists yet to bound it. Every
-Box gets its own, a fix pass included, and the launcher discards it when the
-proxy closes; its private key never leaves launcher memory. The Box's
-Forwarder (`socat`) listens on `127.0.0.1:443` and relays bytes to the proxy
-socket without reading them. Its readiness is probed before any toolchain
-runs, and a Forwarder that never becomes ready fails the Dispatch with
-`box: registry-proxy: the Intercept Binding Forwarder is not ready: <reason>`.
-Where the runtime cannot carry the unix socket into the Box (a container
-desktop's VM on macOS, a remote daemon), the launcher serves the same TLS
-entry point on its TCP fallback port instead, and the Forwarder is
+Box gets its own, a fix pass included, and the launcher discards it at Box
+exit, when the Box's Registry proxy closes; its private key never leaves
+launcher memory. The Box's Forwarder (`socat`) listens on `127.0.0.1:443` and
+relays bytes to the proxy socket without reading them. Its readiness is probed
+before any toolchain runs, and a Forwarder that never becomes ready fails the
+Dispatch with `box: registry-proxy: the Intercept Binding Forwarder is not
+ready: <reason>`. Where the runtime cannot carry the unix socket into the Box
+(a container desktop's VM on macOS, a remote daemon), the launcher serves the
+same TLS entry point on its TCP fallback port instead, and the Forwarder is
 `driver-exec forward-registry-tcp -intercept`. Before relaying, it writes the
 per-run secret (`REGISTRY_PROXY_TCP_SECRET`, from its environment, never argv)
 as a raw preamble of exactly the secret's length. The launcher reads that many
-bytes under a short deadline and compares them in constant time. A connection whose
-preamble is missing, wrong, short or late is closed before the TLS handshake,
-so no certificate is issued for it. As under Config Binding, a TCP fallback
-under a `NETWORK_MODE` that denies host loopback (`no-host-loopback`, `none`)
-fails the Dispatch.
-No Config Binding is applied, home-level or in-tree, and no lockfile filter
-runs; a tree holding Config Binding left by an earlier run is reverted first.
-The inert credential placeholders are still exported.
+bytes under a short deadline and compares them in constant time. A connection
+whose preamble is missing, wrong, short or late is closed before the TLS
+handshake, so no certificate is issued for it. As under Config Binding, a TCP
+fallback under a `NETWORK_MODE` that denies host loopback (`no-host-loopback`,
+`none`) fails the Dispatch. No Config Binding is applied, home-level or
+in-tree, and no lockfile filter runs; a tree holding Config Binding left by
+an earlier run is reverted first. The inert credential placeholders are still
+exported.
 
 Every Intercept Box also exports the runtime trust table's rows whichever
 ecosystems the Box serves. The table is keyed by runtime, never by ecosystem,
@@ -11325,8 +11340,14 @@ route "<host>": ecosystem <name> runs on runtime "<R>", which has no Runtime tru
 
 A [Declared-path route](#declared-path-routes-path-set) has no Ecosystem Strategy
 and so no runtime to check, and is exempt. `doctor` fails its
-`registry-proxy-routes` row on the same refusal. A request to a route host
-that falls outside the route's path-set gets a 403.
+`registry-proxy-routes` row on the same refusal.
+
+The toolchain uses a route host's real name, so every request from inside the
+Box to that host reaches the proxy, not just package fetches. One that falls
+outside the route's path-set gets a 403 whose body reads `not in the route's
+path-set (...)`. A Consumer that relies on unauthenticated access to other
+paths on a route host must add them to the route's `allow`; a request that
+matches `allow` forwards with the route's credential.
 
 ### Declared-path routes (`path-set`)
 
@@ -11358,7 +11379,7 @@ The route's upstream is its `upstream-origin` when set, else
 route:
 
 - is in a file whose top-level `binding` is not `"intercept"`; a Declared-path
-  route needs [Intercept Binding](#routes-file-binding);
+  route needs [Intercept Binding](#intercept-binding);
 - has an empty or absent `allow`, since an empty path-set would deny everything;
 - carries a `[routes.ecosystems.<name>]` block, which is a Strategy's surface.
 
