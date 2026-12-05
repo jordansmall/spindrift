@@ -1,6 +1,10 @@
 {
   "envExports": [
     {
+      "Name": "CARGO_REGISTRIES_ACME_TOKEN",
+      "Value": "spindrift-registry-proxy-placeholder-not-a-secret"
+    },
+    {
       "Name": "CARGO_REGISTRIES_SPINDRIFT_REGISTRY_PROXY_TOKEN",
       "Value": "spindrift-registry-proxy-placeholder-not-a-secret"
     }

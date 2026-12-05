@@ -124,3 +124,40 @@ func TestInTreeBindings_ExcludesCargo(t *testing.T) {
 		}
 	}
 }
+
+func TestStrategy_EnvRefPlaceholders(t *testing.T) {
+	spec := Strategy.EnvRefPlaceholders
+	if spec == nil || spec.ConfigPath != ".cargo/config.toml" || spec.Refs == nil {
+		t.Fatalf("EnvRefPlaceholders = %+v, want .cargo/config.toml with Refs", spec)
+	}
+	if Strategy.IdentityLockfile != nil {
+		t.Error("cargo must not declare IdentityLockfile: its placeholders are not lockfile-gated")
+	}
+
+	cases := map[string]struct {
+		content string
+		want    []string
+	}{
+		"registries": {
+			content: "[registries.x]\nindex = \"sparse+https://a/\"\n\n[registries.my-reg]\nindex = \"sparse+https://b/\"\n",
+			want:    []string{"CARGO_REGISTRIES_MY_REG_TOKEN", "CARGO_REGISTRIES_X_TOKEN"},
+		},
+		"colliding names dedupe": {
+			content: "[registries.a-b]\nindex = \"sparse+https://a/\"\n[registries.a_b]\nindex = \"sparse+https://b/\"\n",
+			want:    []string{"CARGO_REGISTRIES_A_B_TOKEN"},
+		},
+		"invalid name skipped": {
+			content: "[registries.\"$(id)\"]\nindex = \"sparse+https://a/\"\n[registries.ok]\nindex = \"sparse+https://b/\"\n",
+			want:    []string{"CARGO_REGISTRIES_OK_TOKEN"},
+		},
+		"no registries": {content: "[source.crates-io]\nreplace-with = \"x\"\n"},
+		"malformed":     {content: "[registries.x\n"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := spec.Refs(tc.content); !slices.Equal(got, tc.want) {
+				t.Errorf("Refs = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

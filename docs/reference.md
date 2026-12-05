@@ -11346,6 +11346,15 @@ header before every upstream request and supplies the route's credential
 filter](#registry-lockfile-filter-for-yarn-classic) routes its installs through
 the proxy.
 
+cargo gets the same treatment with no lockfile condition. cargo will not fetch
+from a sparse registry whose `config.json` sets `auth-required` until it finds
+a token, so for every `[registries.<name>]` table in a git-tracked root
+`.cargo/config.toml`, `box` exports the inert placeholder as
+`CARGO_REGISTRIES_<NAME>_TOKEN` when the Box env leaves it unset. Under
+Intercept Binding the repo's registries stay as committed, so these are the
+names cargo reads. Under Config Binding they are exported too but go unused,
+because cargo reads the token of the proxy source it is re-pointed at.
+
 ## Registry lockfile filter for yarn classic
 
 yarn v1 fetches the absolute `resolved` URLs in `yarn.lock` verbatim, so the

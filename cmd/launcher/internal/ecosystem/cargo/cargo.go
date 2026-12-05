@@ -44,6 +44,10 @@ var Strategy = ecosystem.Strategy{
 		},
 	},
 	RepoAwareHomeConfig: cargoRepoAwareConfig,
+	// Under Intercept Binding no home config is rendered, so the repo's own
+	// [registries.NAME] stay as committed and cargo wants a token for each
+	// before fetching from an auth-required sparse registry.
+	EnvRefPlaceholders: &ecosystem.EnvRefPlaceholders{ConfigPath: ".cargo/config.toml", Refs: cargoRegistryTokenRefs},
 	RewriteRows: []registryvocab.RewriteRow{{
 		Name:      "cargo config.json",
 		Ecosystem: nameCargo,
@@ -578,6 +582,18 @@ func cargoRepoAwareConfig(port int, prefix string, routes []registrymanifest.Rou
 	content = cargoConfigTOMLWithReplacements(port, prefix, replacements)
 	exports = cargoReplacementPlaceholders(replacements)
 	return content, exports, warnings
+}
+
+// cargoRegistryTokenRefs is the cargo row's EnvRefPlaceholders.Refs: the token
+// env var for each repo-declared registry, deduped (a-b and a_b collide).
+func cargoRegistryTokenRefs(content string) []string {
+	var names []string
+	for _, d := range parseCargoRegistryDecls(content) {
+		if name := cargoRegistryEnvVarName(d.Name); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // cargoReplacementPlaceholders renders one CARGO_REGISTRIES_<PROXY-SOURCE>_TOKEN
