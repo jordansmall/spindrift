@@ -37,7 +37,7 @@ var (
 func TestResolveRegistryRoutesFromFile_MissingFile_WrapsReadError(t *testing.T) {
 	missing := t.TempDir() + "/does-not-exist.toml"
 
-	routes, err := resolveRegistryRoutesFromFile(missing, resolveRows)
+	routes, _, err := resolveRegistryRoutesFromFile(missing, resolveRows)
 	if err == nil {
 		t.Fatal("resolveRegistryRoutesFromFile() = nil error, want an error: the file doesn't exist")
 	}
@@ -57,7 +57,7 @@ func TestResolveRegistryRoutesFromFile_MissingFile_WrapsReadError(t *testing.T) 
 func TestResolveRegistryRoutesFromFile_InvalidTOML_PropagatesParseError(t *testing.T) {
 	invalid := writeRoutesFile(t, `not valid toml [[[`)
 
-	routes, err := resolveRegistryRoutesFromFile(invalid, resolveRows)
+	routes, _, err := resolveRegistryRoutesFromFile(invalid, resolveRows)
 	if err == nil {
 		t.Fatal("resolveRegistryRoutesFromFile() = nil error, want an error: the file is not valid TOML")
 	}
@@ -80,7 +80,7 @@ match-host = "registry.example.com"
 credential = { env = "SPINDRIFT_TEST_ROUTES_RESOLVE_CRED_DOES_NOT_EXIST" }
 `)
 
-	routes, err := resolveRegistryRoutesFromFile(path, resolveRows)
+	routes, _, err := resolveRegistryRoutesFromFile(path, resolveRows)
 	if err == nil {
 		t.Fatal("resolveRegistryRoutesFromFile() = nil error, want an error: the route's env credential is unresolvable")
 	}
@@ -101,7 +101,7 @@ upstream-origin = "https://registry.example.com"
 credential = { env = "SPINDRIFT_TEST_ROUTES_HAPPY_CRED" }
 `)
 
-	routes, err := resolveRegistryRoutesFromFile(path, resolveRows)
+	routes, _, err := resolveRegistryRoutesFromFile(path, resolveRows)
 	if err != nil {
 		t.Fatalf("resolveRegistryRoutesFromFile() error = %v, want nil", err)
 	}
@@ -137,7 +137,7 @@ path = "/mirror"
 mirror-path = "/other"
 `)
 
-	routes, err := resolveRegistryRoutesFromFile(path, resolveRows)
+	routes, _, err := resolveRegistryRoutesFromFile(path, resolveRows)
 	if err != nil {
 		t.Fatalf("resolveRegistryRoutesFromFile() error = %v, want nil", err)
 	}
@@ -175,7 +175,7 @@ mirror-path = "/other"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
 	}
@@ -195,7 +195,7 @@ mirror-path = "/other"
 func TestBuildRegistryProxyRoutes_NoRoutesFile_ReturnsNil(t *testing.T) {
 	c := config{}
 
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
 	}
@@ -213,7 +213,7 @@ func TestResolveRegistryRoutesFromFile_HostRooted_LeavesUpstreamEmpty(t *testing
 match-host = "host.example.com"
 `)
 
-	routes, err := resolveRegistryRoutesFromFile(path, resolveRows)
+	routes, _, err := resolveRegistryRoutesFromFile(path, resolveRows)
 	if err != nil {
 		t.Fatalf("resolveRegistryRoutesFromFile() error = %v, want nil", err)
 	}
@@ -239,7 +239,7 @@ match-host = "host.example.com"
 	t.Cleanup(func() { registryRouteDriftRepoDirFn = orig })
 
 	c := config{Knobs: inputdoc.Knobs{RegistryProxyRoutesFile: path}}
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err == nil {
 		t.Fatal("buildRegistryProxyRoutes() = nil error, want an error: no Target-repo checkout is available")
 	}
@@ -265,7 +265,7 @@ match-host = "host.example.com"
 	t.Cleanup(func() { registryRouteDriftRepoDirFn = orig })
 
 	c := config{Knobs: inputdoc.Knobs{RegistryProxyRoutesFile: path}}
-	_, err := buildRegistryProxyRoutes(c, resolveRows)
+	_, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err == nil {
 		t.Fatal("buildRegistryProxyRoutes() = nil error, want an error: the resolved checkout is not the Target repo")
 	}
@@ -295,7 +295,7 @@ match-host = "host.example.com"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	_, err := buildRegistryProxyRoutes(c, resolveRows)
+	_, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err == nil {
 		t.Fatal("buildRegistryProxyRoutes() = nil error, want an error: the repo declares no registry on host.example.com")
 	}
@@ -322,7 +322,7 @@ match-host = "host.example.com"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
 	}
@@ -361,7 +361,7 @@ match-host = "host.example.com"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	if _, err := buildRegistryProxyRoutes(c, resolveRows); err != nil {
+	if _, _, err := buildRegistryProxyRoutes(c, resolveRows); err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil: a GH_HOST-matching origin must derive routes", err)
 	}
 }
@@ -388,7 +388,7 @@ allow = ["/dl"]
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
 	}
@@ -436,7 +436,7 @@ credential = { env = "SPINDRIFT_TEST_ALLOW_LOOP_CRED" }
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
 	}
@@ -496,7 +496,7 @@ match-host = "host.example.com"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
 	}
@@ -790,7 +790,7 @@ path = "/mirror"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
 	}
@@ -834,7 +834,7 @@ path = "/mirror"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	_, err := buildRegistryProxyRoutes(c, resolveRows)
+	_, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err == nil {
 		t.Fatal("buildRegistryProxyRoutes() = nil error, want an error: no other ecosystem's config is discoverable on this host")
 	}
@@ -937,7 +937,7 @@ mirror-path = "/keyed"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	routes, err := buildRegistryProxyRoutes(c, threeRows)
+	routes, _, err := buildRegistryProxyRoutes(c, threeRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
 	}
@@ -1004,7 +1004,7 @@ match-host = "gradle.example.com"
 credential = { gradle-properties = "`+propsPath+`", key = "registryToken" }
 `)
 
-	routes, err := resolveRegistryRoutesFromFile(path, resolveRows)
+	routes, _, err := resolveRegistryRoutesFromFile(path, resolveRows)
 	if err != nil {
 		t.Fatalf("resolveRegistryRoutesFromFile() error = %v, want nil", err)
 	}
@@ -1080,7 +1080,7 @@ match-host = "env.example.com"
 credential = { env = "SPINDRIFT_TEST_ROUTES_ORDER_ENV_CRED" }
 `, execEchoOrAbsentArgv("SPINDRIFT_TEST_ROUTES_ORDER_ENV_CRED")))
 
-	routes, err := resolveRegistryRoutesFromFile(path, resolveRows)
+	routes, _, err := resolveRegistryRoutesFromFile(path, resolveRows)
 	if err != nil {
 		t.Fatalf("resolveRegistryRoutesFromFile() error = %v, want nil", err)
 	}
@@ -1120,7 +1120,7 @@ credential = { env = "SSH_AUTH_SOCK" }
 			t.Setenv("SSH_AUTH_SOCK", "permute-secret")
 			path := writeRoutesFile(t, doc)
 
-			routes, err := resolveRegistryRoutesFromFile(path, resolveRows)
+			routes, _, err := resolveRegistryRoutesFromFile(path, resolveRows)
 			if err != nil {
 				t.Fatalf("resolveRegistryRoutesFromFile() error = %v, want nil", err)
 			}
@@ -1149,7 +1149,7 @@ match-host = "env.example.com"
 credential = { env = "SPINDRIFT_TEST_ROUTES_BOTH_FAIL_ENV_DOES_NOT_EXIST" }
 `)
 
-	routes, err := resolveRegistryRoutesFromFile(path, resolveRows)
+	routes, _, err := resolveRegistryRoutesFromFile(path, resolveRows)
 	if err == nil {
 		t.Fatal("resolveRegistryRoutesFromFile() = nil error, want an error: both routes fail to resolve")
 	}
@@ -1213,7 +1213,7 @@ match-host = "host.example.com"
 	c := minimalValidLocalConfigForRoutes(accumRepo)
 	c.RegistryProxyRoutesFile = path
 
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
 	}
@@ -1250,7 +1250,7 @@ match-host = "host.example.com"
 	c := minimalValidLocalConfigForRoutes(accumRepo)
 	c.RegistryProxyRoutesFile = path
 
-	_, err := buildRegistryProxyRoutes(c, resolveRows)
+	_, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err == nil {
 		t.Fatal("buildRegistryProxyRoutes() = nil error, want an error: the Accumulation repo's main branch never received the config commit")
 	}
@@ -1270,7 +1270,7 @@ match-host = "host.example.com"
 	c := minimalValidLocalConfigForRoutes(filepath.Join(t.TempDir(), "does-not-exist.git"))
 	c.RegistryProxyRoutesFile = path
 
-	_, err := buildRegistryProxyRoutes(c, resolveRows)
+	_, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err == nil {
 		t.Fatal("buildRegistryProxyRoutes() = nil error, want an error: the Accumulation repo does not exist")
 	}
@@ -1292,7 +1292,7 @@ match-host = "host.example.com"
 	c := minimalValidLocalConfigForRoutes(accumRepo)
 	c.RegistryProxyRoutesFile = path
 
-	_, err := buildRegistryProxyRoutes(c, resolveRows)
+	_, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err == nil {
 		t.Fatal("buildRegistryProxyRoutes() = nil error, want an error: the Accumulation repo declares no registry on host.example.com")
 	}
@@ -1324,7 +1324,7 @@ upstream-origin = "https://host.example.com:8443"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
 	}
@@ -1367,7 +1367,7 @@ upstream-origin = "http://host.example.com:8081"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil: upstream-origin alone establishes the route", err)
 	}
@@ -1408,7 +1408,7 @@ path = "/declared"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	routes, err := buildRegistryProxyRoutes(c, resolveRows)
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err != nil {
 		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
 	}
@@ -1445,7 +1445,7 @@ match-host = "host.example.com"
 
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = path
-	_, err := buildRegistryProxyRoutes(c, resolveRows)
+	_, _, err := buildRegistryProxyRoutes(c, resolveRows)
 	if err == nil {
 		t.Fatal("buildRegistryProxyRoutes() = nil error, want an error: nothing establishes this route's upstream origin")
 	}
@@ -1495,5 +1495,113 @@ func TestApplyToRoute_DeclaredPathLandsUnscopedEvenBesideDerivedScopedDuplicate(
 	}
 	if wantPaths := []string{"/dup", "/only"}; !reflect.DeepEqual(got.EnforcedPaths, wantPaths) {
 		t.Errorf("EnforcedPaths = %v, want %v", got.EnforcedPaths, wantPaths)
+	}
+}
+
+func TestCheckInterceptPorts(t *testing.T) {
+	tests := []struct {
+		name     string
+		route    registryproxy.Route
+		wantPort string // "" means accepted
+		wantSide string // the offending side the error names
+	}{
+		{"https no port", registryproxy.Route{MatchHost: "a.example.com", Upstream: "https://a.example.com"}, "", ""},
+		{"https 443", registryproxy.Route{MatchHost: "a.example.com", Upstream: "https://a.example.com:443"}, "", ""},
+		{"https 8443", registryproxy.Route{MatchHost: "a.example.com", Upstream: "https://a.example.com:8443"}, "8443", "upstream"},
+		{"http default 80", registryproxy.Route{MatchHost: "a.example.com", Upstream: "http://a.example.com"}, "80", "upstream"},
+		{"match-host port", registryproxy.Route{MatchHost: "a.example.com:8443", Upstream: "https://a.example.com"}, "8443", "match-host"},
+		{"match-host 443 hides http upstream port", registryproxy.Route{MatchHost: "a.example.com:443", Upstream: "http://a.example.com:8080"}, "8080", "upstream"},
+		{"match-host 443 http default 80", registryproxy.Route{MatchHost: "a.example.com:443", Upstream: "http://a.example.com"}, "80", "upstream"},
+		{"match-host 443 https upstream", registryproxy.Route{MatchHost: "a.example.com:443", Upstream: "https://a.example.com"}, "", ""},
+		{"bracketed IPv6 is portless", registryproxy.Route{MatchHost: "[::1]", Upstream: "https://a.example.com"}, "", ""},
+		{"empty match-host port falls through to upstream", registryproxy.Route{MatchHost: "a.example.com:", Upstream: "https://a.example.com"}, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := checkInterceptPorts([]registryproxy.Route{tt.route})
+			if tt.wantPort == "" {
+				if err != nil {
+					t.Fatalf("checkInterceptPorts() error = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("checkInterceptPorts() = nil, want a port error")
+			}
+			for _, want := range []string{tt.route.MatchHost, tt.wantSide, "port " + tt.wantPort, "port 443"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %q, want it to contain %q", err.Error(), want)
+				}
+			}
+		})
+	}
+}
+
+func stubRouteDriftCheckout(t *testing.T) {
+	t.Helper()
+	origDir := registryRouteDriftRepoDirFn
+	registryRouteDriftRepoDirFn = func() (string, error) { return t.TempDir(), nil }
+	t.Cleanup(func() { registryRouteDriftRepoDirFn = origDir })
+	origRemote := registryRouteDriftOriginRemoteFn
+	registryRouteDriftOriginRemoteFn = func(string) string { return "git@github.com:owner/repo.git" }
+	t.Cleanup(func() { registryRouteDriftOriginRemoteFn = origRemote })
+}
+
+func TestBuildRegistryProxyRoutes_Binding(t *testing.T) {
+	const route = `
+[[routes]]
+match-host = "host.example.com"
+upstream-origin = "%s"
+`
+	tests := []struct {
+		name        string
+		doc         string
+		wantBinding registryvocab.Binding
+		wantErr     []string // nil means success
+	}{
+		{"absent is config", fmt.Sprintf(route, "https://host.example.com"), registryvocab.BindingConfig, nil},
+		{"explicit config", "binding = \"config\"\n" + fmt.Sprintf(route, "https://host.example.com:8443"), registryvocab.BindingConfig, nil},
+		{"intercept refused as unavailable", "binding = \"intercept\"\n" + fmt.Sprintf(route, "https://host.example.com"), "", []string{"not yet available", `binding = "config"`}},
+		{"intercept non-443 names route", "binding = \"intercept\"\n" + fmt.Sprintf(route, "https://host.example.com:8443"), "", []string{`"host.example.com"`, "port 8443", "port 443"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stubRouteDriftCheckout(t)
+			c := minimalValidConfig()
+			c.RegistryProxyRoutesFile = writeRoutesFile(t, tt.doc)
+			routes, binding, err := buildRegistryProxyRoutes(c, resolveRows)
+			if tt.wantErr == nil {
+				if err != nil {
+					t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
+				}
+				if len(routes) != 1 || binding != tt.wantBinding {
+					t.Fatalf("buildRegistryProxyRoutes() = %d routes, binding %q; want 1 route, %q", len(routes), binding, tt.wantBinding)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("buildRegistryProxyRoutes() = nil error, want a refusal")
+			}
+			if routes != nil || binding != "" {
+				t.Errorf("buildRegistryProxyRoutes() = %+v, %q on error, want nil routes and no binding", routes, binding)
+			}
+			for _, want := range tt.wantErr {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %q, want it to contain %q", err.Error(), want)
+				}
+			}
+		})
+	}
+}
+
+func TestCheckInterceptPorts_MalformedMatchHost(t *testing.T) {
+	err := checkInterceptPorts([]registryproxy.Route{{MatchHost: "::1", Upstream: "https://a.example.com"}})
+	if err == nil {
+		t.Fatal("checkInterceptPorts() = nil, want a malformed match-host error")
+	}
+	for _, want := range []string{`"::1"`, "malformed match-host"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want it to contain %q", err.Error(), want)
+		}
 	}
 }

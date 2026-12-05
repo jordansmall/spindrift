@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strings"
 
@@ -11,6 +13,7 @@ import (
 	"spindrift.dev/launcher/internal/registrypathset"
 	"spindrift.dev/launcher/internal/registryproxy"
 	"spindrift.dev/launcher/internal/registryroutes"
+	"spindrift.dev/launcher/internal/registryvocab"
 )
 
 // buildRegistryProxyRoutes resolves dispatch.Config's registry-proxy route
@@ -18,19 +21,74 @@ import (
 // here, not in the parser, so every production table carries a Prefix (issue
 // #3142) while the parser stays testable alone. rows is the Strategies to
 // resolve over: ecosystem.Registered() in production.
-func buildRegistryProxyRoutes(c config, rows []ecosystem.Strategy) ([]registryproxy.Route, error) {
+//
+// The returned Binding is the file's setting (ADR 0079), "" with no routes
+// file. Intercept Binding has no end-to-end path yet, so it always errors here,
+// before any Box or manifest exists, rather than falling back to Config.
+func buildRegistryProxyRoutes(c config, rows []ecosystem.Strategy) ([]registryproxy.Route, registryvocab.Binding, error) {
 	if c.RegistryProxyRoutesFile == "" {
-		return nil, nil
+		return nil, "", nil
 	}
-	routes, err := resolveRegistryRoutesFromFile(c.RegistryProxyRoutesFile, rows)
+	routes, binding, err := resolveRegistryRoutesFromFile(c.RegistryProxyRoutesFile, rows)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	routes, err = resolveHostRootedUpstreams(c, routes, rows)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return registryproxy.AssignPrefixes(routes), nil
+	if binding == registryvocab.BindingIntercept {
+		// Port check first so the more specific error wins; it needs the
+		// derived Upstream, which exists only after resolveHostRootedUpstreams.
+		if err := checkInterceptPorts(routes); err != nil {
+			return nil, "", err
+		}
+	}
+	if !binding.Available() {
+		return nil, "", fmt.Errorf("binding = %q is selected but Intercept Binding is not yet available; remove it or set binding = \"config\" to launch under Config Binding", binding)
+	}
+	return registryproxy.AssignPrefixes(routes), binding, nil
+}
+
+// checkInterceptPorts rejects any route not on port 443: Intercept Binding
+// serves only 443 (ADR 0079). Both the match-host's explicit port and the
+// upstream's effective port must be 443; the upstream defaults by scheme, so
+// http://host is port 80. The match-host is checked first.
+func checkInterceptPorts(routes []registryproxy.Route) error {
+	for _, r := range routes {
+		port, err := matchHostPort(r.MatchHost)
+		if err != nil {
+			return fmt.Errorf("route %q: %w", r.MatchHost, err)
+		}
+		if port != "" && port != "443" {
+			return fmt.Errorf("route %q: match-host is on port %s: Intercept Binding serves only registries on port 443", r.MatchHost, port)
+		}
+		u, err := url.Parse(r.Upstream)
+		if err != nil {
+			return fmt.Errorf("route %q: parsing upstream %q: %w", r.MatchHost, r.Upstream, err)
+		}
+		upstreamPort := u.Port()
+		if upstreamPort == "" && u.Scheme == "http" {
+			upstreamPort = "80"
+		}
+		if upstreamPort != "" && upstreamPort != "443" {
+			return fmt.Errorf("route %q: upstream %q is on port %s: Intercept Binding serves only registries on port 443", r.MatchHost, r.Upstream, upstreamPort)
+		}
+	}
+	return nil
+}
+
+// matchHostPort returns host's explicit port, "" when it has none, and an error
+// when host is malformed (a bare IPv6 literal, say) rather than portless.
+func matchHostPort(host string) (string, error) {
+	if !strings.Contains(host, ":") || (strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]")) {
+		return "", nil
+	}
+	_, port, err := net.SplitHostPort(host)
+	if err != nil {
+		return "", fmt.Errorf("malformed match-host: %w", err)
+	}
+	return port, nil
 }
 
 // resolveHostRootedUpstreams fills Upstream and EnforcedPaths for every route
@@ -105,16 +163,17 @@ func deriveHostRootedPathSets(c config, hostRootedHosts []string, rows []ecosyst
 // included. Every env var the file names is thus gone before any exec helper
 // runs, whatever the route order. As a consequence, when an env-sourced and a
 // non-env route would both fail, the env failure always surfaces first.
-func resolveRegistryRoutesFromFile(routesFile string, rows []ecosystem.Strategy) ([]registryproxy.Route, error) {
+func resolveRegistryRoutesFromFile(routesFile string, rows []ecosystem.Strategy) ([]registryproxy.Route, registryvocab.Binding, error) {
 	data, err := os.ReadFile(routesFile)
 	if err != nil {
-		return nil, fmt.Errorf("reading REGISTRY_PROXY_ROUTES_FILE %q: %w", routesFile, err)
+		return nil, "", fmt.Errorf("reading REGISTRY_PROXY_ROUTES_FILE %q: %w", routesFile, err)
 	}
-	parsed, err := registryroutes.Parse(data, rows)
+	file, err := registryroutes.ParseFile(data, rows)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
+	parsed := file.Routes
 	routes := make([]registryproxy.Route, len(parsed))
 	for i, r := range parsed {
 		routes[i] = r.ProxyRoute()
@@ -136,10 +195,10 @@ func resolveRegistryRoutesFromFile(routesFile string, rows []ecosystem.Strategy)
 		return nil
 	}
 	if err := resolvePass(true); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := resolvePass(false); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return routes, nil
+	return routes, file.Binding, nil
 }
