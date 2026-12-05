@@ -570,20 +570,17 @@ match-host = "registry.example.com"
 	}
 }
 
-// Every launch refuses Intercept Binding, so the row must fail rather than
-// leave doctor green on a config that cannot start.
-func TestLauncherChecks_RegistryProxyRoutes_InterceptIsError(t *testing.T) {
+func TestLauncherChecks_RegistryProxyRoutes_InterceptReportsBinding(t *testing.T) {
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = writeRoutesFile(t, "binding = \"intercept\"\n[[routes]]\nmatch-host = \"registry.example.com\"\n")
 	ch := checkByName(t, launcherChecks(c), "registry-proxy-routes")
-	_, err := ch.Probe()
-	if err == nil {
-		t.Fatal("Probe() = nil error, want Intercept Binding refused as not yet available")
+	output, err := ch.Probe()
+	if err != nil {
+		t.Fatalf("Probe() unexpected error: %v", err)
 	}
-	for _, want := range []string{`"intercept"`, "not yet available"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("Probe() error %q must contain %q", err.Error(), want)
-		}
+	const want = "registry-proxy-routes (configured, binding: intercept)"
+	if msg := ch.SuccessMsg(output); msg != want {
+		t.Errorf("SuccessMsg() = %q, want %q", msg, want)
 	}
 }
 
