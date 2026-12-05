@@ -65,7 +65,10 @@ type Route struct {
 // unknown-key checks name the offending route and key, which
 // DisallowUnknownFields alone cannot, and "exec"'s value is a TOML array.
 type rawFile struct {
-	Routes []rawRoute `toml:"routes"`
+	// Binding is a pointer so an explicit `binding = ""` is rejected rather than
+	// read as absent.
+	Binding *string    `toml:"binding"`
+	Routes  []rawRoute `toml:"routes"`
 }
 
 type rawRoute struct {
@@ -80,21 +83,46 @@ type rawRoute struct {
 	Ecosystems map[string]map[string]any `toml:"ecosystems"`
 }
 
-// Parse decodes, validates, and normalizes a routes file (ADR 0045) from data,
-// resolving per-ecosystem names against the given Strategies.
+// File is a parsed routes file: the file-wide Binding (ADR 0079) and its
+// routes.
+type File struct {
+	Binding registryvocab.Binding
+	Routes  []Route
+}
+
+// Parse is ParseFile for callers that need only the routes.
+func Parse(data []byte, rows []ecosystem.Strategy) ([]Route, error) {
+	f, err := ParseFile(data, rows)
+	if err != nil {
+		return nil, err
+	}
+	return f.Routes, nil
+}
+
+// ParseFile decodes, validates, and normalizes a routes file (ADR 0045) from
+// data, resolving per-ecosystem names against the given Strategies. An absent
+// top-level binding is registryvocab.BindingConfig.
 // Every returned error names the offending route (by its match-host, or "route
 // N" when match-host itself is the problem) and field.
-func Parse(data []byte, rows []ecosystem.Strategy) ([]Route, error) {
+func ParseFile(data []byte, rows []ecosystem.Strategy) (File, error) {
 	dec := toml.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 
 	var raw rawFile
 	if err := dec.Decode(&raw); err != nil {
-		return nil, fmt.Errorf("registryroutes: parsing routes file: %w", err)
+		return File{}, fmt.Errorf("registryroutes: parsing routes file: %w", err)
+	}
+
+	var binding registryvocab.Binding
+	if raw.Binding != nil {
+		var err error
+		if binding, err = registryvocab.ParseBinding(*raw.Binding); err != nil {
+			return File{}, fmt.Errorf("registryroutes: %w", err)
+		}
 	}
 
 	if len(raw.Routes) == 0 {
-		return nil, fmt.Errorf("registryroutes: routes file declares no [[routes]] entries")
+		return File{}, fmt.Errorf("registryroutes: routes file declares no [[routes]] entries")
 	}
 
 	seenHosts := make(map[string]bool, len(raw.Routes))
@@ -103,14 +131,14 @@ func Parse(data []byte, rows []ecosystem.Strategy) ([]Route, error) {
 		label := routeLabel(rr.MatchHost, i)
 
 		if rr.MatchHost == "" {
-			return nil, fmt.Errorf("registryroutes: %s: match-host is empty", label)
+			return File{}, fmt.Errorf("registryroutes: %s: match-host is empty", label)
 		}
 		if strings.TrimSpace(rr.MatchHost) != rr.MatchHost {
-			return nil, fmt.Errorf("registryroutes: %s: match-host %q has leading or trailing whitespace, which can never be a real registry hostname and would corrupt the route's derived path prefix (see registryproxy.AssignPrefixes)", label, rr.MatchHost)
+			return File{}, fmt.Errorf("registryroutes: %s: match-host %q has leading or trailing whitespace, which can never be a real registry hostname and would corrupt the route's derived path prefix (see registryproxy.AssignPrefixes)", label, rr.MatchHost)
 		}
 		normalizedHost := registryvocab.HostKey(rr.MatchHost)
 		if seenHosts[normalizedHost] {
-			return nil, fmt.Errorf("registryroutes: %s: match-host %q is declared by more than one route", label, rr.MatchHost)
+			return File{}, fmt.Errorf("registryroutes: %s: match-host %q is declared by more than one route", label, rr.MatchHost)
 		}
 		seenHosts[normalizedHost] = true
 
@@ -120,7 +148,7 @@ func Parse(data []byte, rows []ecosystem.Strategy) ([]Route, error) {
 		var upstreamOrigin string
 		if rr.UpstreamOrigin != "" {
 			if err := ValidateUpstreamOrigin(rr.UpstreamOrigin); err != nil {
-				return nil, fmt.Errorf("registryroutes: %s: %w", label, err)
+				return File{}, fmt.Errorf("registryroutes: %s: %w", label, err)
 			}
 			upstreamOrigin = strings.TrimSuffix(rr.UpstreamOrigin, "/")
 		}
@@ -130,7 +158,7 @@ func Parse(data []byte, rows []ecosystem.Strategy) ([]Route, error) {
 			authScheme = "bearer"
 		}
 		if err := validateAuthScheme(label, authScheme); err != nil {
-			return nil, err
+			return File{}, err
 		}
 
 		// The netrc source parses Credential.UpstreamURL only for its bare host,
@@ -143,16 +171,16 @@ func Parse(data []byte, rows []ecosystem.Strategy) ([]Route, error) {
 
 		cred, err := parseCredential(label, rr.MatchHost, rr.Credential, credentialUpstreamURL)
 		if err != nil {
-			return nil, err
+			return File{}, err
 		}
 
 		if err := validateAllowPatterns(label, rr.Allow); err != nil {
-			return nil, err
+			return File{}, err
 		}
 
 		ecosystems, err := buildRouteEcosystems(label, rr, rows)
 		if err != nil {
-			return nil, err
+			return File{}, err
 		}
 
 		routes = append(routes, Route{
@@ -164,7 +192,7 @@ func Parse(data []byte, rows []ecosystem.Strategy) ([]Route, error) {
 			Allow:          rr.Allow,
 		})
 	}
-	return routes, nil
+	return File{Binding: binding.OrDefault(), Routes: routes}, nil
 }
 
 // buildRouteEcosystems builds rr's Ecosystems block, validating each declared
