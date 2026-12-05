@@ -2,6 +2,7 @@ package bwrap
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -15,7 +16,7 @@ import (
 )
 
 func TestRenderingContract(t *testing.T) {
-	contract.Rendering(t, bwrapRenderingHarness{})
+	contract.Rendering(t, &bwrapRenderingHarness{})
 }
 
 // The adapter's baked closure, which the decoder compares a launch against to
@@ -27,15 +28,24 @@ const (
 	bakedGeneration    = "baked-gen"
 )
 
-type bwrapRenderingHarness struct{}
+// bwrapRenderingHarness carries the last Render's /etc/hosts content, which Run
+// removes with its etc dir before Decode runs: Decode reads only argv.
+type bwrapRenderingHarness struct{ hosts string }
 
-func (bwrapRenderingHarness) Family() string { return runner.KindBwrap }
+// snapshotHostsShell copies the file the launch binds at /etc/hosts into the
+// fake CLI's dir while it runs, since Run removes it on return.
+const (
+	hostsSnapshot      = "hosts.snapshot"
+	snapshotHostsShell = `prev=; for a in "$@"; do [ "$a" = /etc/hosts ] && cp "$prev" ` + hostsSnapshot + `; prev=$a; done`
+)
+
+func (h *bwrapRenderingHarness) Family() string { return runner.KindBwrap }
 
 // Baked is what a launch renders whatever the Box. nix.conf and resolv.conf
 // are conditional in the adapter, but Render sets nixConfigFile and stubs
 // statResolvConf, so both are baked here. Values vary per generation and run,
 // so only keys and targets are named.
-func (bwrapRenderingHarness) Baked(l contract.Launch) contract.BakedSet {
+func (h *bwrapRenderingHarness) Baked(l contract.Launch) contract.BakedSet {
 	baked := contract.BakedSet{
 		EnvKeys:      []string{"HOME", "PATH", "PREFETCH", "SSL_CERT_FILE", "GIT_SSL_CAINFO"},
 		MountTargets: []string{"/nix/store", "/etc/passwd", "/etc/group", "/etc/nix/nix.conf", "/bin", "/agent", "/home-agent-staged"},
@@ -43,12 +53,16 @@ func (bwrapRenderingHarness) Baked(l contract.Launch) contract.BakedSet {
 	if l.Network != runner.NetworkModeNone {
 		baked.MountTargets = append(baked.MountTargets, "/etc/resolv.conf")
 	}
+	// Absent when Intercept is off, so the off row proves no /etc/hosts bind.
+	if l.Box.Intercept.On() {
+		baked.MountTargets = append(baked.MountTargets, "/etc/hosts")
+	}
 	return baked
 }
 
-func (bwrapRenderingHarness) Render(t *testing.T, l contract.Launch) []string {
+func (h *bwrapRenderingHarness) Render(t *testing.T, l contract.Launch) []string {
 	t.Helper()
-	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Stdout: contract.Stdout})
+	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Stdout: contract.Stdout, Shell: snapshotHostsShell})
 
 	// Whichever program Run picks (bwrap, or pasta wrapping bwrap) runs the fake.
 	origExec := execCommand
@@ -102,10 +116,14 @@ func (bwrapRenderingHarness) Render(t *testing.T, l contract.Launch) []string {
 	if n := runnertest.CallCount(t, dir); n != 1 {
 		t.Fatalf("fake CLI recorded %d invocations, want 1", n)
 	}
+	h.hosts = ""
+	if b, err := os.ReadFile(filepath.Join(dir, hostsSnapshot)); err == nil {
+		h.hosts = string(b)
+	}
 	return runnertest.ReadCall(t, dir, 0)
 }
 
-func (bwrapRenderingHarness) Decode(t *testing.T, argv []string) contract.Decoded {
+func (h *bwrapRenderingHarness) Decode(t *testing.T, argv []string) contract.Decoded {
 	t.Helper()
 	d := contract.Decoded{Env: map[string]string{}, Network: runner.NetworkModeHost}
 
@@ -200,5 +218,28 @@ func (bwrapRenderingHarness) Decode(t *testing.T, argv []string) contract.Decode
 		}
 		d.ClosurePrefetch = prefetch
 	}
+	d.LoopbackHosts = loopbackHosts(t, h.hosts)
 	return d
+}
+
+// loopbackHosts reads the route hosts out of a synthesised /etc/hosts: every
+// name mapped to 127.0.0.1 other than localhost.
+func loopbackHosts(t *testing.T, hosts string) []string {
+	t.Helper()
+	var out []string
+	for _, line := range strings.Split(hosts, "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		if len(f) < 2 {
+			t.Fatalf("malformed /etc/hosts line %q", line)
+		}
+		for _, name := range f[1:] {
+			if f[0] == "127.0.0.1" && name != "localhost" {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
 }

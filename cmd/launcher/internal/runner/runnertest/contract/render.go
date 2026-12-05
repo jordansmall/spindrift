@@ -29,7 +29,9 @@ type Decoded struct {
 	Env      map[string]string // every on-argv env entry, baked ones included; build it with PutEnv
 	Mounts   []Mount           // every bind, baked ones included
 	AddHosts []string          // hosts mapped to host-gateway
-	Network  runner.NetworkMode
+	// LoopbackHosts are the hosts the launch maps to loopback, in order.
+	LoopbackHosts []string
+	Network       runner.NetworkMode
 	// ClosureGeneration is nil when the argv binds no generation.
 	ClosureGeneration *runner.AgentGeneration
 	// ClosurePrefetch is the PREFETCH content a bound generation rendered;
@@ -240,6 +242,9 @@ var table = []row{
 	{"SignalSocket/tcp-no-add-host", "SignalSocket", withBox(func(_ *testing.T, b *runner.Box) {
 		b.SignalSocket = runner.SignalSocketLocation{Endpoint: tcpHost}
 	}), nil},
+	{"Intercept/off", "Intercept", withBox(func(*testing.T, *runner.Box) {}), nil},
+	{"Intercept/one-route-host", "Intercept", withBox(routeHosts("api.example.com")), nil},
+	{"Intercept/two-route-hosts", "Intercept", withBox(routeHosts("api.example.com", "git.example.org")), nil},
 	{"ClosureGeneration/unset", "ClosureGeneration", withBox(func(*testing.T, *runner.Box) {}), nil},
 	{"ClosureGeneration/set", "ClosureGeneration", closureGenerationWith("echo contract-prefetch"), bwrapOnlyClosure},
 	// An empty prefetch is a legitimate swapped value, not "unset": bwrap must
@@ -283,6 +288,7 @@ var facets = map[string]func(d Decoded, l Launch) error{
 	"RegistryProxy":     addHosts,
 	"SignalSocket":      addHosts,
 	"ClosureGeneration": closureGeneration,
+	"Intercept":         intercept,
 	networkField: func(d Decoded, l Launch) error {
 		// The zero value is specced as open: OCINetwork emits no --network
 		// flag for it, so both families render it exactly as they render open.
@@ -551,4 +557,17 @@ func checkRow(t *testing.T, h RenderingHarness, r row) error {
 		return nil
 	}
 	return err
+}
+
+func routeHosts(hosts ...string) func(*testing.T, *runner.Box) {
+	return func(_ *testing.T, b *runner.Box) { b.Intercept.RouteHosts = hosts }
+}
+
+// intercept wants exactly the route hosts mapped to loopback, in order, and
+// none when Intercept is off.
+func intercept(d Decoded, l Launch) error {
+	if want := l.Box.Intercept.RouteHosts; !slices.Equal(d.LoopbackHosts, want) {
+		return fmt.Errorf("loopback hosts = %v, want %v", d.LoopbackHosts, want)
+	}
+	return nil
 }

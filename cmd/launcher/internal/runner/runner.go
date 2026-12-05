@@ -63,6 +63,10 @@ type Box struct {
 	// RegistryProxy locates the launcher-side registry-credential proxy.
 	RegistryProxy RegistryProxyLocation
 
+	// Intercept is the Intercept Binding rendering (ADR 0079); zero is Config
+	// Binding.
+	Intercept Intercept
+
 	// Sockets lists launcher-owned unix sockets mounted read-write at fixed
 	// in-Box paths (issue #3723); an entry exists only when the Dispatch's
 	// transport verdict was unix.
