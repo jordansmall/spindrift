@@ -11236,14 +11236,16 @@ every route: there is no per-route form. The launcher carries the choice to
 the Box in the registry manifest's `binding` field. An unknown value is
 rejected, naming the valid ones.
 
-`binding = "intercept"` is not yet available: the launch refuses it, first
-naming any route whose match-host or upstream is on a port other than 443 (a
-plain `http` upstream counts as port 80; Intercept Binding serves only 443),
-and never falls back to Config Binding. `spindrift doctor` reports the
-selected variant on its `registry-proxy-routes` row as
-`configured, binding: config`, and fails that row under
-`binding = "intercept"` since every launch refuses it. Both that row and the
-launch run the port check, on each route's upstream derived from the Target-repo
+`binding = "intercept"` is served over the unix-socket transport only. The
+TCP transport refuses it at launch (Intercept Binding is not yet available
+over it) and never falls back to Config Binding. Intercept Binding serves only
+443, so the launch and `spindrift doctor` both name any route whose match-host
+or upstream is on another port (a plain `http` upstream counts as port 80).
+`spindrift doctor` reports the selected variant on its `registry-proxy-routes`
+row as `configured, binding: config` or `configured, binding: intercept`.
+Doctor cannot know which transport a launch will probe, so it leaves the
+transport refusal to the launch.
+The port check runs on each route's upstream derived from the Target-repo
 checkout's base branch (under a host-mediated forge, the snapshot the seed
 pushes), else its declared `upstream-origin` when derivation fails. A route
 with neither gets only its match-host port checked.
@@ -11260,6 +11262,26 @@ pasta wrapper writes it) so its Forwarder can listen there, with no
 capability added and the host's floor untouched. bwrap with `networkMode`
 `host` or `none` refuses Intercept Binding: only the pasta wrapper of the
 isolated modes lowers the floor.
+
+Over the unix socket the launcher creates a Box CA when it starts that Box's
+Registry proxy and serves the proxy's TLS entry point on the same socket
+instead of the HTTP one, choosing the route by SNI. The CA is valid for 24
+hours at most, since no per-Box maximum run time exists yet to bound it. Every
+Box gets its own, a fix pass included, and the launcher discards it when the
+proxy closes; its private key never leaves launcher memory. The Box's
+Forwarder (`socat`) listens on `127.0.0.1:443` and relays bytes to the proxy
+socket without reading them. Its readiness is probed before any toolchain
+runs, and a Forwarder that never becomes ready fails the Dispatch with
+`box: registry-proxy: the Intercept Binding Forwarder is not ready: <reason>`.
+No Config Binding is applied, home-level or in-tree, and no lockfile filter
+runs; a tree holding Config Binding left by an earlier run is reverted first.
+The inert credential placeholders are still exported.
+
+Every Intercept Box also exports the runtime trust table's rows, each pointing
+at `/trust-bundle.crt` whichever ecosystems the Box serves: `SSL_CERT_FILE`
+for OpenSSL-based tools, `GIT_SSL_CAINFO` for git and `NODE_EXTRA_CA_CERTS`
+for Node. A request to a route host that falls outside the route's path-set
+gets a 403.
 
 ## Registry placeholders for unset `.npmrc` variables
 

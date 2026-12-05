@@ -380,9 +380,10 @@ _Avoid_: MITM, TLS inspection, transparent proxy, egress proxy.
 **Box CA**:
 The certificate authority the launcher creates for one Box under Intercept
 Binding (ADR 0079, proposed). Its private key exists only in launcher memory
-and is dropped when the Box exits; only its public certificate enters the Box.
-It is name-constrained to the Registry route hosts, so it cannot vouch for any
-other site. One per Box, never shared across a Dispatch's Boxes.
+and is discarded when the Box's proxy closes; only its public certificate
+enters the Box. It is name-constrained to the Registry route hosts, so it
+cannot vouch for any other site. One per Box, never shared across a
+Dispatch's Boxes.
 _Avoid_: root cert, ephemeral cert (the CA is not the leaf), proxy cert.
 
 **Runtime trust table**:

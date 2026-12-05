@@ -68,7 +68,8 @@ the real one. Under interception it keeps the real one.
      one on an intermediate. Every other runtime tested enforces both.
    - Its expiry is the Box's maximum run time plus a small margin. Expiry is
      the backstop. Dropping the key is the control, so nothing is revoked or
-     rotated.
+     rotated. (Amended by issue #8042: the expiry is a fixed 24 hours, since no
+     per-Box maximum run time exists yet to derive it from.)
    - Leaf certificates are minted per route host on demand and held in
      memory.
    - Only the root's public certificate enters the Box.
