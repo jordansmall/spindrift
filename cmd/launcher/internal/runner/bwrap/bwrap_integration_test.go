@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/runner/runnertest"
 )
 
 // requireBwrapEnv turns the host-capability skips below into failures. CI sets
@@ -1022,5 +1023,78 @@ func TestBwrapIntegration_ValidatePastaRejectsMissingConfigNet(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "unusable") {
 		t.Fatalf("validatePastaWith without --config-net = %v, want an \"unusable\" namespace error", err)
+	}
+}
+
+// TestBwrapIntegration_InterceptBoxResolvesRouteHostToLoopbackAndBinds443 drives
+// the real pasta-wrapped Intercept launch and checks, from inside the Box, what
+// the Forwarder needs: a route host resolves to loopback and an unrelated name
+// does not, an unprivileged uid can listen on loopback port 443, and the Box
+// reads the per-Box trust bundle ending in the Box CA certificate.
+func TestBwrapIntegration_InterceptBoxResolvesRouteHostToLoopbackAndBinds443(t *testing.T) {
+	requireRealPasta(t)
+	bashBin := requireRealBwrap(t)
+	socatBin := resolveSandboxBin(t, "socat")
+	timeoutBin := resolveSandboxBin(t, "timeout")
+	trueBin := resolveSandboxBin(t, "true")
+	a, etcDir := newIntegrationBwrapAdapterIsolated(t)
+
+	// The roots the launch composes the bundle from; the content is arbitrary.
+	rootsPath := filepath.Join(a.agentEnv, runner.ImageRootsPath)
+	if err := os.MkdirAll(filepath.Dir(rootsPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rootsPath, []byte("image-roots\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	const routeHost, otherHost = "registry.intercept.test", "unrelated.intercept.test"
+	box := runner.Box{Env: map[string]string{}, Intercept: runner.Intercept{
+		RouteHosts: []string{routeHost},
+		BoxCACert:  runnertest.CertPEM(t),
+	}}
+	// Run writes these into its etcDir before execTarget builds the argv.
+	if err := os.WriteFile(filepath.Join(etcDir, "hosts"), []byte(interceptHosts(box.Intercept)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.writeTrustBundle(etcDir, box); err != nil {
+		t.Fatal(err)
+	}
+
+	// bash's /dev/tcp resolves through glibc, so a connect by name proves the
+	// name resolved to the loopback listener (the Box has no other listener,
+	// and the offline DNS fallback for the unrelated name cannot connect).
+	connect := func(host string) string {
+		return fmt.Sprintf("%s 5 %s -c 'exec 3<>/dev/tcp/%s/%d'", timeoutBin, bashBin, host, runner.InterceptPortFloor)
+	}
+	script := strings.Join([]string{
+		`echo "UID=$UID"`,
+		fmt.Sprintf("%s TCP-LISTEN:%d,bind=127.0.0.1,reuseaddr,fork EXEC:%s & l=$!", socatBin, runner.InterceptPortFloor, trueBin),
+		// The listener races the first connect: wait until loopback answers.
+		fmt.Sprintf("for _ in 1 2 3 4 5 6 7 8 9 10; do %s && break; sleep 0.5; done", connect("127.0.0.1")),
+		fmt.Sprintf("%s && echo ROUTE=ok || echo ROUTE=fail", connect(routeHost)),
+		fmt.Sprintf("%s && echo OTHER=loopback || echo OTHER=unresolved", connect(otherHost)),
+		fmt.Sprintf("%s && echo LOCALHOST=ok || echo LOCALHOST=fail", connect("localhost")),
+		`kill $l`,
+		`echo BUNDLE; echo "$(<` + runner.TrustBundleTarget + `)"`,
+	}, "\n")
+	program, args := pastaProbeArgs(a, etcDir, box, bashBin, script)
+
+	out, stderr, timedOut, err := runBufferedPastaProbe(pastaProbeTimeout, program, args...)
+	if timedOut {
+		failPastaTimeout(t, "the Intercept probe script to finish", out, stderr)
+	}
+	if err != nil {
+		t.Fatalf("pasta+bwrap Intercept probe failed: %v: stdout %q stderr %q", err, out, stderr)
+	}
+	got := string(out)
+	for _, want := range []string{"UID=1000\n", "ROUTE=ok\n", "OTHER=unresolved\n", "LOCALHOST=ok\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("probe output missing %q; stdout %q stderr %q", want, out, stderr)
+		}
+	}
+	_, bundle, _ := strings.Cut(got, "BUNDLE\n")
+	if !strings.HasPrefix(bundle, "image-roots\n") || !strings.HasSuffix(strings.TrimSpace(bundle), strings.TrimSpace(string(box.Intercept.BoxCACert))) {
+		t.Errorf("%s = %q, want the image roots followed by the Box CA certificate", runner.TrustBundleTarget, bundle)
 	}
 }
