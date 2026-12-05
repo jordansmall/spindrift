@@ -82,6 +82,9 @@ type Route struct {
 	// registrypathset.ApplyToRoute already folded into EnforcedPaths before
 	// this Route was built, so enforcement here reads EnforcedPaths alone.
 	Allow []string
+	// DeclaredPathSet mirrors registryroutes.Route.DeclaredPathSet for
+	// registrypathset.ApplyToRoute; this package never reads it.
+	DeclaredPathSet bool `json:"-"`
 	// EnforcedSubtrees is EnforcedPaths tagged with the ecosystem that
 	// declared each subtree (issue #3259). New groups them into
 	// routeState.basesByEcosystem so a RewriteRow matches only its own

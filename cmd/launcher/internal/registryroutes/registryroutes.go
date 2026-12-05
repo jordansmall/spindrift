@@ -53,11 +53,17 @@ type Route struct {
 	// declaration (issue #3403), keyed by Strategy name; downstream hops read
 	// them from here, not dedicated fields. Nil, never empty, when none.
 	Ecosystems registryvocab.RouteEcosystems
-	// Allow extends a host-rooted route's derived enforced path-set (ADR 0047,
-	// issue #3258) for a path the Target repo's manifests don't expose, such as
-	// an Artifactory sibling download endpoint. Every route is host-rooted
-	// (issue #3261), so this is the only recourse; it never gates enforcement.
+	// Allow extends a derived route's enforced path-set (ADR 0047, issue #3258)
+	// for a path the Target repo's manifests don't expose, such as an
+	// Artifactory sibling download endpoint. For a Declared-path route
+	// (DeclaredPathSet) it is the whole path-set.
 	Allow []string
+	// DeclaredPathSet marks a Declared-path route (ADR 0079): its Allow prefixes
+	// are the whole path-set, for an ecosystem with no Strategy. Parse accepts
+	// it only under Intercept Binding. The marker rides on registryproxy.Route
+	// for registrypathset.ApplyToRoute; routing never reads it. json:"-" keeps
+	// it out of corpus goldens.
+	DeclaredPathSet bool `json:"-"`
 }
 
 // rawFile is the strict TOML decode target for a routes file. A route's
@@ -77,6 +83,8 @@ type rawRoute struct {
 	AuthScheme     string         `toml:"auth-scheme"`
 	Credential     map[string]any `toml:"credential"`
 	Allow          []string       `toml:"allow"`
+	// PathSet is "derived" (absent) or "declared"; see Route.DeclaredPathSet.
+	PathSet registryvocab.RoutePathSet `toml:"path-set"`
 	// Ecosystems decodes [routes.ecosystems.<name>] (issue #3403). Each block
 	// stays a bare map so the key checks can name the offending route, name and
 	// key, and a Strategy-specific key like cargo's "registries" decodes at all.
@@ -164,10 +172,7 @@ func ParseFile(data []byte, rows []ecosystem.Strategy) (File, error) {
 		// The netrc source parses Credential.UpstreamURL only for its bare host,
 		// so "https://" + match-host supplies that host without inventing a
 		// path when the route declares no origin.
-		credentialUpstreamURL := upstreamOrigin
-		if credentialUpstreamURL == "" {
-			credentialUpstreamURL = "https://" + rr.MatchHost
-		}
+		credentialUpstreamURL := registryvocab.UpstreamOrDefault(upstreamOrigin, rr.MatchHost)
 
 		cred, err := parseCredential(label, rr.MatchHost, rr.Credential, credentialUpstreamURL)
 		if err != nil {
@@ -178,21 +183,50 @@ func ParseFile(data []byte, rows []ecosystem.Strategy) (File, error) {
 			return File{}, err
 		}
 
+		declared, err := parseDeclaredPathSet(label, rr, binding)
+		if err != nil {
+			return File{}, err
+		}
+
 		ecosystems, err := buildRouteEcosystems(label, rr, rows)
 		if err != nil {
 			return File{}, err
 		}
 
 		routes = append(routes, Route{
-			MatchHost:      rr.MatchHost,
-			UpstreamOrigin: upstreamOrigin,
-			AuthScheme:     authScheme,
-			Credential:     cred,
-			Ecosystems:     ecosystems,
-			Allow:          rr.Allow,
+			MatchHost:       rr.MatchHost,
+			UpstreamOrigin:  upstreamOrigin,
+			AuthScheme:      authScheme,
+			Credential:      cred,
+			Ecosystems:      ecosystems,
+			Allow:           rr.Allow,
+			DeclaredPathSet: declared,
 		})
 	}
 	return File{Binding: binding.OrDefault(), Routes: routes}, nil
+}
+
+// parseDeclaredPathSet reports whether rr is a Declared-path route (ADR 0079).
+// Parse cannot tell which Strategy matches a route (that happens at launch,
+// against the Target repo), so the route says so with path-set = "declared".
+func parseDeclaredPathSet(label string, rr rawRoute, binding registryvocab.Binding) (bool, error) {
+	switch rr.PathSet {
+	case "", registryvocab.RoutePathSetDerived:
+		return false, nil
+	case registryvocab.RoutePathSetDeclared:
+		if binding.OrDefault() != registryvocab.BindingIntercept {
+			return false, fmt.Errorf("registryroutes: %s: a Declared-path route (path-set = %q) needs Intercept Binding; set binding = \"intercept\" in the routes file", label, registryvocab.RoutePathSetDeclared)
+		}
+		if len(rr.Allow) == 0 {
+			return false, fmt.Errorf("registryroutes: %s: a Declared-path route must declare at least one path prefix in allow", label)
+		}
+		if len(rr.Ecosystems) > 0 {
+			return false, fmt.Errorf("registryroutes: %s: a Declared-path route cannot carry a [routes.ecosystems.<name>] block, which names an ecosystem Strategy", label)
+		}
+		return true, nil
+	default:
+		return false, fmt.Errorf("registryroutes: %s: path-set %q is not one of %q, %q", label, rr.PathSet, registryvocab.RoutePathSetDerived, registryvocab.RoutePathSetDeclared)
+	}
 }
 
 // buildRouteEcosystems builds rr's Ecosystems block, validating each declared
@@ -559,11 +593,12 @@ func routeLabel(matchHost string, index int) string {
 // paths, and registryproxy.AssignPrefixes sets Prefix.
 func (r Route) ProxyRoute() registryproxy.Route {
 	return registryproxy.Route{
-		MatchHost:      r.MatchHost,
-		AuthScheme:     r.AuthScheme,
-		Ecosystems:     r.Ecosystems,
-		UpstreamOrigin: r.UpstreamOrigin,
-		Allow:          r.Allow,
+		MatchHost:       r.MatchHost,
+		AuthScheme:      r.AuthScheme,
+		Ecosystems:      r.Ecosystems,
+		UpstreamOrigin:  r.UpstreamOrigin,
+		Allow:           r.Allow,
+		DeclaredPathSet: r.DeclaredPathSet,
 	}
 }
 

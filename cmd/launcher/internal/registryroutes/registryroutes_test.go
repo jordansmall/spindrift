@@ -1468,3 +1468,69 @@ func TestParse_AcceptsBindingKey(t *testing.T) {
 		t.Errorf("len(routes) = %d, want 1", len(routes))
 	}
 }
+
+const declaredRoute = `
+[[routes]]
+match-host = "artifactory.example.com"
+credential = { netrc = "~/.netrc" }
+path-set = "declared"
+allow = ["/artifactory/api/foo"]
+`
+
+func TestParseFile_PathSetDeclared(t *testing.T) {
+	f, err := parseFile("binding = \"intercept\"\n" + declaredRoute)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	r := f.Routes[0]
+	if !r.DeclaredPathSet {
+		t.Error("Route.DeclaredPathSet = false, want true")
+	}
+	if !r.ProxyRoute().DeclaredPathSet {
+		t.Error("ProxyRoute().DeclaredPathSet = false, want true")
+	}
+}
+
+func TestParseFile_PathSetDerivedIsNotDeclared(t *testing.T) {
+	for name, line := range map[string]string{"absent": "", "derived": "path-set = \"derived\"\n"} {
+		t.Run(name, func(t *testing.T) {
+			f, err := parseFile("binding = \"intercept\"\n[[routes]]\nmatch-host = \"h.example.com\"\n" + line)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if f.Routes[0].DeclaredPathSet || f.Routes[0].ProxyRoute().DeclaredPathSet {
+				t.Error("route marked declared, want not")
+			}
+		})
+	}
+}
+
+func TestParseFile_PathSetDeclaredRejections(t *testing.T) {
+	for name, tc := range map[string]struct {
+		data string
+		want []string
+	}{
+		"absent binding": {declaredRoute, []string{`route "artifactory.example.com"`, "Intercept Binding", `binding = "intercept"`}},
+		"config binding": {"binding = \"config\"\n" + declaredRoute, []string{`route "artifactory.example.com"`, "Intercept Binding", `binding = "intercept"`}},
+		"no allow": {"binding = \"intercept\"\n[[routes]]\nmatch-host = \"h.example.com\"\npath-set = \"declared\"\n",
+			[]string{`route "h.example.com"`, "at least one path prefix in allow"}},
+		"empty allow": {"binding = \"intercept\"\n[[routes]]\nmatch-host = \"h.example.com\"\npath-set = \"declared\"\nallow = []\n",
+			[]string{"at least one path prefix in allow"}},
+		"ecosystem block": {"binding = \"intercept\"\n" + declaredRoute + "[routes.ecosystems.synthetic]\npath = \"/mirror\"\n",
+			[]string{`route "artifactory.example.com"`, `[routes.ecosystems.`, "Declared-path"}},
+		"unknown value": {"binding = \"intercept\"\n[[routes]]\nmatch-host = \"h.example.com\"\npath-set = \"bogus\"\n",
+			[]string{`route "h.example.com"`, `"bogus"`, `"derived"`, `"declared"`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := parseFile(tc.data)
+			if err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("error %q does not contain %q", err, w)
+				}
+			}
+		})
+	}
+}
