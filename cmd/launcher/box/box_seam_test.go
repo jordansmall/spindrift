@@ -1022,7 +1022,7 @@ func seamRegistryRoute(t *testing.T, workDir string) map[string]string {
 	})
 
 	return map[string]string{
-		"REGISTRY_PROXY_MANIFEST": `{"endpoint":"unix://` + sock + `","routes":[{"prefix":"r0","upstreamHost":"` + seamRegistryUpstream +
+		"REGISTRY_PROXY_MANIFEST": `{"endpoint":"unix://` + sock + `","binding":"config","routes":[{"prefix":"r0","upstreamHost":"` + seamRegistryUpstream +
 			`","upstreamScheme":"http","enforcedPaths":[{"ecosystem":"npm","path":"/"}]}]}`,
 	}
 }
@@ -1819,7 +1819,7 @@ func TestBoxSeamLockfileScanWarnsAtSettle(t *testing.T) {
 			r := runBoxSeam(t, seamCase{
 				repo: repo,
 				env: map[string]string{
-					"REGISTRY_PROXY_MANIFEST": `{"endpoint":"unix://` + filepath.Join(t.TempDir(), "proxy.sock") + `","routes":[]}`,
+					"REGISTRY_PROXY_MANIFEST": `{"endpoint":"unix://` + filepath.Join(t.TempDir(), "proxy.sock") + `","binding":"config","routes":[]}`,
 				},
 				driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "scan")), Exit: c.exit}},
 			})

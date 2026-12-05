@@ -74,6 +74,7 @@ func TestEndpoint_String(t *testing.T) {
 func TestEncodeParse_RoundTrip(t *testing.T) {
 	want := Manifest{
 		Endpoint: NewUnixEndpoint("/registry-proxy.sock"),
+		Binding:  registryvocab.BindingIntercept,
 		Routes: []Route{
 			{
 				Prefix:        "r0",
@@ -88,7 +89,7 @@ func TestEncodeParse_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
-	for _, field := range []string{`"endpoint"`, `"prefix"`, `"upstreamHost"`, `"enforcedPaths"`, `"ecosystem"`, `"ecosystems"`} {
+	for _, field := range []string{`"endpoint"`, `"binding"`, `"prefix"`, `"upstreamHost"`, `"enforcedPaths"`, `"ecosystem"`, `"ecosystems"`} {
 		if !strings.Contains(encoded, field) {
 			t.Fatalf("Encode() = %s, missing field %s", encoded, field)
 		}
@@ -97,6 +98,9 @@ func TestEncodeParse_RoundTrip(t *testing.T) {
 	got, err := Parse(encoded)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
+	}
+	if got.Binding != want.Binding {
+		t.Fatalf("Parse().Binding = %q, want %q", got.Binding, want.Binding)
 	}
 	if got.Endpoint.String() != want.Endpoint.String() {
 		t.Fatalf("Parse().Endpoint = %v, want %v", got.Endpoint, want.Endpoint)
@@ -116,6 +120,7 @@ func TestEncodeParse_RoundTrip(t *testing.T) {
 func TestEncodeParse_RoundTrip_Ecosystems(t *testing.T) {
 	want := Manifest{
 		Endpoint: NewUnixEndpoint("/registry-proxy.sock"),
+		Binding:  registryvocab.BindingIntercept,
 		Routes: []Route{
 			{
 				Prefix:       "r0",
@@ -177,6 +182,7 @@ func TestEncodeParse_RoundTrip_Ecosystems(t *testing.T) {
 func TestEncode_ExactJSON(t *testing.T) {
 	m := Manifest{
 		Endpoint: NewUnixEndpoint("/registry-proxy.sock"),
+		Binding:  registryvocab.BindingIntercept,
 		Routes: []Route{
 			{
 				Prefix:        "r0",
@@ -195,7 +201,7 @@ func TestEncode_ExactJSON(t *testing.T) {
 			},
 		},
 	}
-	want := `{"endpoint":"unix:///registry-proxy.sock","routes":[{"prefix":"r0","upstreamHost":"artifactory.example.com","enforcedPaths":[{"ecosystem":"synthetic","path":"/synthetic"}],"ecosystems":{"twin":{"registries":["example-remote"]}}},{"prefix":"r1","upstreamHost":"artifactory.example.com","enforcedPaths":[{"ecosystem":"twin","path":"/index"}]}]}`
+	want := `{"endpoint":"unix:///registry-proxy.sock","binding":"intercept","routes":[{"prefix":"r0","upstreamHost":"artifactory.example.com","enforcedPaths":[{"ecosystem":"synthetic","path":"/synthetic"}],"ecosystems":{"twin":{"registries":["example-remote"]}}},{"prefix":"r1","upstreamHost":"artifactory.example.com","enforcedPaths":[{"ecosystem":"twin","path":"/index"}]}]}`
 	got, err := Encode(m)
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
@@ -249,7 +255,7 @@ func TestParse_BadEndpoint(t *testing.T) {
 // GOPROXY export and the gradle init script's GString interpolate a prefix
 // verbatim.
 func TestParse_RejectsInvalidPrefixCharset(t *testing.T) {
-	const doc = `{"endpoint":"unix:///registry-proxy.sock","routes":[{"prefix":"r0$(id)","upstreamHost":"upstream.example"}]}`
+	const doc = `{"endpoint":"unix:///registry-proxy.sock","binding":"config","routes":[{"prefix":"r0$(id)","upstreamHost":"upstream.example"}]}`
 	_, err := Parse(doc)
 	if err == nil {
 		t.Fatalf("Parse: got nil error, want error")
@@ -262,10 +268,42 @@ func TestParse_RejectsInvalidPrefixCharset(t *testing.T) {
 	}
 }
 
+// An absent Binding variant (ADR 0079) means Config; an unknown one is
+// malformed rather than silently Config.
+func TestParse_Binding(t *testing.T) {
+	for _, tt := range []struct {
+		name, doc string
+		want      registryvocab.Binding
+		wantErr   bool
+	}{
+		{"absent is Config", `{"endpoint":"unix:///registry-proxy.sock","routes":[]}`, registryvocab.BindingConfig, false},
+		{"unknown is malformed", `{"endpoint":"unix:///registry-proxy.sock","binding":"proxy","routes":[]}`, "", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Parse(tt.doc)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("Parse(%s): got nil error, want error", tt.doc)
+				}
+				if errors.Is(err, ErrAbsent) {
+					t.Fatalf("Parse(%s): err wraps ErrAbsent, want distinct error", tt.doc)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if got.Binding != tt.want {
+				t.Fatalf("Binding = %q, want %q", got.Binding, tt.want)
+			}
+		})
+	}
+}
+
 // The charset guard must not regress the no-prefix handling other callers
 // depend on, such as bindregistry.BindHomes' empty-prefix warn-and-skip.
 func TestParse_AllowsEmptyPrefix(t *testing.T) {
-	const doc = `{"endpoint":"unix:///registry-proxy.sock","routes":[{"prefix":"","upstreamHost":"upstream.example"}]}`
+	const doc = `{"endpoint":"unix:///registry-proxy.sock","binding":"config","routes":[{"prefix":"","upstreamHost":"upstream.example"}]}`
 	m, err := Parse(doc)
 	if err != nil {
 		t.Fatalf("Parse: unexpected error: %v", err)

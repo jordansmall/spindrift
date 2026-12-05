@@ -9,11 +9,12 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/registrymanifest"
+	"spindrift.dev/launcher/internal/registryvocab"
 )
 
 func setManifestOn(t *testing.T) {
 	t.Helper()
-	m := registrymanifest.Manifest{Endpoint: registrymanifest.NewUnixEndpoint(filepath.Join(t.TempDir(), "p.sock"))}
+	m := registrymanifest.Manifest{Endpoint: registrymanifest.NewUnixEndpoint(filepath.Join(t.TempDir(), "p.sock")), Binding: registryvocab.BindingConfig}
 	encoded, err := registrymanifest.Encode(m)
 	if err != nil {
 		t.Fatalf("registrymanifest.Encode: %v", err)
