@@ -1341,7 +1341,7 @@ func TestRunOnce_RegistryProxyManifest_CarriesBinding(t *testing.T) {
 			defer upstream.Close()
 
 			cfg := retryConfig(3, 0, 0)
-			cfg.RegistryProxyRoutes = registryproxy.AssignPrefixes([]registryproxy.Route{{Upstream: upstream.URL, EnforcedPaths: []string{"/"}}})
+			cfg.RegistryProxyRoutes = registryproxy.AssignPrefixes([]registryproxy.Route{{MatchHost: "registry.example.com", Upstream: upstream.URL, EnforcedPaths: []string{"/"}}})
 			cfg.RegistryProxyBinding = tc.set
 
 			fr := runner.NewFake()
