@@ -11180,6 +11180,29 @@ scheme, such as a public registry's, has no scheme to depart from. The
 warning never fails doctor: edit the route's `auth-scheme` or `allow` only
 if the departure isn't deliberate.
 
+### Routes file `binding`
+
+A routes file may set a top-level `binding` key to choose how the Box's
+package managers reach the registry proxy ([ADR
+0079](adr/0079-intercept-binding-is-a-second-binding-behind-a-per-box-ca-the-launcher-holds.md)).
+`config` (the default when the key is absent) is Config Binding, which
+rewrites their config; `intercept` is Intercept Binding, which leaves it
+alone and terminates the proxied TLS under a per-Box CA. The key sits
+before the first `[[routes]]` entry, since TOML would otherwise scope it
+into the last route, which rejects it as an unknown key, and it applies to
+every route: there is no per-route form. The launcher carries the choice to
+the Box in the registry manifest's `binding` field. An unknown value is
+rejected, naming the valid ones.
+
+`binding = "intercept"` is not yet available: the launch refuses it, first
+naming any route whose match-host or upstream is on a port other than 443 (a
+plain `http` upstream counts as port 80; Intercept Binding serves only 443),
+and never falls back to Config Binding. `spindrift doctor` reports the
+selected variant on its `registry-proxy-routes` row as
+`configured, binding: config`, and fails that row under
+`binding = "intercept"` since every launch refuses it. The port check runs
+only at launch, where the upstreams are derived.
+
 ## Registry placeholders for unset `.npmrc` variables
 
 Yarn classic substitutes `${NAME}` in the top-level string values of the
