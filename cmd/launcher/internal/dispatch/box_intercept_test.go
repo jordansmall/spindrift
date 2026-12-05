@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"spindrift.dev/launcher/internal/registrymanifest"
 	"spindrift.dev/launcher/internal/registryproxy"
@@ -207,16 +208,110 @@ func TestRunOnce_InterceptBinding_EachBoxGetsItsOwnCA(t *testing.T) {
 	}
 }
 
-func TestRunOnce_InterceptBinding_TCPTransportRefused(t *testing.T) {
+func TestRunOnce_InterceptBinding_TCPTransportServesTLSBehindSecretPreamble(t *testing.T) {
+	var gotAuth string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		io.WriteString(w, "from upstream") //nolint:errcheck
+	}))
+	defer upstream.Close()
+
+	var box runner.Box
+	var body string
+	var getErr error
+	handshakeNoPreamble := true
+	fr := interceptRunner(func(b runner.Box) {
+		box = b
+		roots := x509.NewCertPool()
+		roots.AppendCertsFromPEM(b.Intercept.BoxCACert)
+		addr := net.JoinHostPort("127.0.0.1", b.RegistryProxy.Endpoint.Port())
+
+		conn, err := net.Dial("tcp", addr)
+		if err != nil {
+			getErr = err
+			return
+		}
+		defer conn.Close()
+		io.WriteString(conn, b.RegistryProxy.TCPSecret) //nolint:errcheck
+		client := &http.Client{Transport: &http.Transport{
+			DialContext:       func(context.Context, string, string) (net.Conn, error) { return conn, nil },
+			TLSClientConfig:   &tls.Config{RootCAs: roots},
+			DisableKeepAlives: true,
+		}}
+		resp, err := client.Get("https://" + interceptHost + "/allowed/x")
+		if err != nil {
+			getErr = err
+		} else {
+			raw, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			body = string(raw)
+		}
+
+		bare, err := net.Dial("tcp", addr)
+		if err != nil {
+			t.Errorf("dial: %v", err)
+			return
+		}
+		defer bare.Close()
+		bare.SetDeadline(time.Now().Add(5 * time.Second)) //nolint:errcheck
+		tc := tls.Client(bare, &tls.Config{RootCAs: roots, ServerName: interceptHost})
+		handshakeNoPreamble = tc.Handshake() == nil
+	})
+	fr.RegistryProxyTransportEndpoint = registrymanifest.NewTCPEndpoint("host.docker.internal", "")
+	d := newTestDispatch(t, interceptConfig(upstream.URL, "tok"), fr, fakeDriver{}, RealClock())
+	if result := d.Run(); !result.ok() {
+		t.Fatalf("Run: want succeeded, got %+v", result)
+	}
+
+	if !box.Intercept.On() {
+		t.Fatal("box.Intercept is off under Intercept Binding over TCP")
+	}
+	if err := box.Intercept.Validate(); err != nil {
+		t.Errorf("box.Intercept.Validate() = %v", err)
+	}
+	if getErr != nil || body != "from upstream" {
+		t.Errorf("preamble + TLS GET: err=%v body=%q, want the upstream body", getErr, body)
+	}
+	if gotAuth != "Bearer tok" {
+		t.Errorf("upstream Authorization = %q, want the route credential", gotAuth)
+	}
+	if handshakeNoPreamble {
+		t.Error("TLS handshake without the secret preamble succeeded")
+	}
+
+	secret := box.Env["REGISTRY_PROXY_TCP_SECRET"]
+	if secret == "" || secret != box.RegistryProxy.TCPSecret {
+		t.Errorf("REGISTRY_PROXY_TCP_SECRET = %q, want the location's secret %q", secret, box.RegistryProxy.TCPSecret)
+	}
+	m, err := registrymanifest.Parse(box.Env[registrymanifest.EnvVar])
+	if err != nil {
+		t.Fatalf("parse manifest: %v", err)
+	}
+	if !m.Endpoint.IsTCP() || m.Binding != registryvocab.BindingIntercept {
+		t.Errorf("manifest = endpoint %+v binding %q, want TCP endpoint and intercept", m.Endpoint, m.Binding)
+	}
+	if strings.Contains(box.Env[registrymanifest.EnvVar], secret) {
+		t.Error("manifest carries the TCP secret")
+	}
+}
+
+func TestRunOnce_InterceptBinding_TCPTransportUnderDenyingNetworkMode_Fails(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer upstream.Close()
 
+	cfg := interceptConfig(upstream.URL, "")
+	cfg.NetworkMode = runner.NetworkModeNoHostLoopback
 	fr := runner.NewFake()
 	fr.RegistryProxyTransportEndpoint = registrymanifest.NewTCPEndpoint("host.docker.internal", "")
-	d := newTestDispatch(t, interceptConfig(upstream.URL, ""), fr, fakeDriver{}, RealClock())
-	result := d.Run()
-	if result.ok() {
-		t.Fatal("Run succeeded, want Intercept Binding refused over the TCP transport")
+	d := newTestDispatch(t, cfg, fr, fakeDriver{}, RealClock())
+	env, err := buildBoxEnv(d.cfg, d.subject, 0, "", d.nonce)
+	if err != nil {
+		t.Fatalf("buildBoxEnv: %v", err)
+	}
+	err = d.runOnce(d.logPath(), env, d.cacheDir)
+	want := "registry proxy: unsupported under NETWORK_MODE=no-host-loopback -- this runtime can only reach the registry proxy over its TCP fallback, which this mode blocks; use a different NETWORK_MODE or drop REGISTRY_PROXY_ROUTES"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("runOnce error = %v, want it to contain %q", err, want)
 	}
 	if len(fr.RunCalls) != 0 {
 		t.Errorf("runner ran %d Boxes, want none", len(fr.RunCalls))
