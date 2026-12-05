@@ -4433,7 +4433,11 @@ func rollbackRefusedForVersion(t *testing.T, v string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := io.ReadAll(os.NewFile(uintptr(fd), "handoff doc"))
+	// An unclosed File's finalizer closes this fd whenever GC runs, possibly
+	// between another test's inheritableFDs snapshots.
+	doc := os.NewFile(uintptr(fd), "handoff doc")
+	raw, err := io.ReadAll(doc)
+	_ = doc.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
