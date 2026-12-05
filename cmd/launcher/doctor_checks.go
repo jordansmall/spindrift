@@ -24,7 +24,8 @@ func doctorCheckSets(c config) (classify, report []doctor.Check) {
 		extra = replaceCheckByName(extra, registryProxyRoutesCheckName, registryProxyRoutesCheck(c, false))
 		// One parse feeds both row families. A read or parse failure
 		// yields nil for both, leaving the failure to registryProxyRoutesCheck.
-		if routes, err := loadRegistryRoutes(c.RegistryProxyRoutesFile, ecosystem.Registered()); err == nil {
+		if file, err := loadRegistryRoutesFile(c.RegistryProxyRoutesFile, ecosystem.Registered()); err == nil {
+			routes := file.Routes
 			perRoute = routeChecksFor(routes)
 			advisory = registryRouteDriftCheckForRoutes(c, routes, ecosystem.Registered())
 			advisory = append(advisory, registryRouteProfileCheckForRoutes(c, routes, ecosystem.Registered())...)
