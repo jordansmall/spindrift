@@ -46,6 +46,9 @@ type registryDeps struct {
 	Revert       func(workDir string, w io.Writer) bool
 	// Setenv exports a binding to box's environment, which every child inherits.
 	Setenv func(key, value string) error
+	// ApplyTrust points the Runtime trust table at the per-Box bundle through
+	// setenv, generating any trust artifact into a per-Box directory.
+	ApplyTrust func(setenv func(key, value string) error) error
 }
 
 func realRegistryDeps() registryDeps {
@@ -88,6 +91,15 @@ func realRegistryDeps() registryDeps {
 			return !treeFailed && !filterFailed
 		},
 		Setenv: os.Setenv,
+		ApplyTrust: func(setenv func(key, value string) error) error {
+			// Never removed: the exported variables point into it for every
+			// child the Box runs, so it must outlive them; it dies with the Box.
+			dir, err := os.MkdirTemp("", "spindrift-trust-")
+			if err != nil {
+				return fmt.Errorf("trust artifact directory: %w", err)
+			}
+			return runtimetrust.Apply(runtimetrust.Table, runtimetrust.BundlePath, dir, os.Getenv, setenv)
+		},
 	}
 }
 
@@ -164,12 +176,5 @@ func (r *boxRun) bindIntercept(gate bindregistry.Gate, step func(func(bindregist
 		step(func(p bindregistry.PublishFunc) bool { return reg.Placeholders(w, r.in.WorkDir, gate, p) },
 			"==> WARNING: registry proxy credential placeholders failed — skipping them")
 	}
-	for _, rt := range runtimetrust.Table {
-		for _, v := range rt.Vars {
-			if err := reg.Setenv(v, runtimetrust.BundlePath); err != nil {
-				return fmt.Errorf("trust bundle variable %s for %s could not be exported: %w", v, rt.Name, err)
-			}
-		}
-	}
-	return nil
+	return reg.ApplyTrust(reg.Setenv)
 }
