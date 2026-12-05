@@ -175,7 +175,11 @@ socket](#signal-socket-box_signal_carriersocket)). These are the same gates
   ref isn't available; under every other Code Forge, only when invoked
   inside a checkout whose `origin` remote matches the configured Target
   repo (the same-repo/dogfood case) (issue #3311) — see [Registry route
-  discovery](#registry-route-discovery).
+  discovery](#registry-route-discovery). Under `CODE_FORGE=forgejo` that
+  remote match compares hostnames only and ignores any `FORGEJO_BASE_URL`
+  port, since the web and git ports are independent (issue #8019). That
+  differs from [the forgejo Connector](#the-forgejo-connector)'s filed-issue
+  and PR URL check, where a non-default port must match exactly.
 - An advisory `registry-route-profile` row (ADR 0071), read from the same
   Target-repo snapshot as `registry-route-drift`, and skipped whenever that
   row is skipped:
