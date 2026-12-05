@@ -14,7 +14,12 @@
 //	                              refuses is pinned in routes.golden.json, and the stages
 //	                              that consume the resolved routes (path-set, binding,
 //	                              bindings summary, rewrites, lockfile filter) have no golden;
-//	                              classification and the lockfile scan still run
+//	                              classification and the lockfile scan still run; a top-level
+//	                              binding = "intercept" there switches the case to Intercept
+//	                              Binding (ADR 0079): the binding golden holds only the inert
+//	                              env-ref placeholders, the bindings summary and lockfile
+//	                              filter stages have no golden, and the rewrites stage runs
+//	                              the Intercept handler, which passes bodies through
 //	env.json                      optional JSON object of string to string: the prior
 //	                              environment the binding and bindings summary stages
 //	                              read (default empty)
@@ -40,6 +45,7 @@
 //	pathset.golden.json           stage 5: {"derived": the in-tree path-sets, "enforced":
 //	                              each route's enforced paths and tagged subtrees}
 //	binding.golden.json           stage 6: the env exports, home config and in-tree rewrite
+//	                              (under Intercept, {"binding":"intercept"} and the placeholders)
 //	summary.golden.txt            stage 7: what bindings mode prints for those routes
 //	rewrites.golden.json          stage 8: the proxy's responses for the upstream bodies
 //	lockfile-filter.golden.txt    stage 9: each tracked identity lockfile smudged to the Forwarder
@@ -89,8 +95,12 @@ type stage struct {
 	golden      string
 	asJSON      bool
 	afterRoutes bool
-	takesPart   func(row ecosystem.Strategy) bool
-	replay      func(c *replay) ([]byte, error)
+	// configOnly marks a stage that pins Config Binding alone: production's
+	// Intercept path never runs BindHomes or arms the lockfile filter, so an
+	// Intercept case has no golden for it.
+	configOnly bool
+	takesPart  func(row ecosystem.Strategy) bool
+	replay     func(c *replay) ([]byte, error)
 }
 
 // everyRow is the predicate of a stage no Strategy can opt out of.
@@ -139,7 +149,7 @@ var stages = []stage{
 		asJSON:      true,
 		afterRoutes: true,
 		takesPart: func(row ecosystem.Strategy) bool {
-			return row.EnvExports != nil || row.HomeConfig != nil || len(bindregistry.InTreeBindings([]ecosystem.Strategy{row})) > 0
+			return row.EnvExports != nil || row.EnvRefPlaceholders != nil || row.HomeConfig != nil || len(bindregistry.InTreeBindings([]ecosystem.Strategy{row})) > 0
 		},
 		replay: (*replay).binding,
 	},
@@ -147,6 +157,7 @@ var stages = []stage{
 		name:        "bindings summary",
 		golden:      "summary.golden.txt",
 		afterRoutes: true,
+		configOnly:  true,
 		takesPart:   func(row ecosystem.Strategy) bool { return row.EnvExports != nil || row.HomeConfig != nil },
 		replay:      (*replay).bindingsSummary,
 	},
@@ -162,6 +173,7 @@ var stages = []stage{
 		name:        "lockfile filter",
 		golden:      "lockfile-filter.golden.txt",
 		afterRoutes: true,
+		configOnly:  true,
 		takesPart:   func(row ecosystem.Strategy) bool { return row.IdentityLockfile != nil },
 		replay:      (*replay).lockfileFilter,
 	},
@@ -226,7 +238,7 @@ func replayCase(row ecosystem.Strategy, dir string, update bool, lookup Strategy
 	var errs []error
 	for _, s := range stages {
 		path := filepath.Join(dir, s.golden)
-		if !s.takesPart(row) || (s.afterRoutes && c.refused()) {
+		if !s.takesPart(row) || (s.afterRoutes && c.refused()) || (s.configOnly && c.intercept()) {
 			if err := golden.RemoveIfUpdate(path, update); err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", s.name, err))
 			}
@@ -363,7 +375,7 @@ type replay struct {
 	dir     string
 
 	rendered memo[[]byte]
-	parsed   memo[[]registryroutes.Route]
+	parsed   memo[registryroutes.File]
 	sets     memo[[]registrypathset.HostPathSet]
 	proxied  memo[[]registryproxy.Route]
 }
@@ -413,20 +425,35 @@ func (c *replay) discovery() ([]byte, error) {
 }
 
 func (c *replay) parsedRoutes() ([]registryroutes.Route, error) {
-	return c.parsed.get(func() ([]registryroutes.Route, error) {
+	f, err := c.parsedFile()
+	return f.Routes, err
+}
+
+// intercept reports whether the operator routes file selects Intercept
+// Binding, as production's does. Discovery never writes a binding key, so a
+// case with no routes.toml is always Config Binding. A routes parse error also
+// reads as Config Binding; that is safe only because a refused case skips
+// every after-routes stage.
+func (c *replay) intercept() bool {
+	f, err := c.parsedFile()
+	return err == nil && f.Binding == registryvocab.BindingIntercept
+}
+
+func (c *replay) parsedFile() (registryroutes.File, error) {
+	return c.parsed.get(func() (registryroutes.File, error) {
 		input, err := os.ReadFile(filepath.Join(c.dir, "routes.toml"))
 		operator := err == nil
 		if errors.Is(err, fs.ErrNotExist) {
 			input, err = c.discovery()
 		}
 		if err != nil {
-			return nil, err
+			return registryroutes.File{}, err
 		}
-		routes, err := registryroutes.Parse(input, c.allRows)
+		f, err := registryroutes.ParseFile(input, c.allRows)
 		if err != nil && operator {
-			return nil, &refusedError{err}
+			return registryroutes.File{}, &refusedError{err}
 		}
-		return routes, err
+		return f, err
 	})
 }
 

@@ -11,11 +11,14 @@ import (
 
 	"spindrift.dev/launcher/internal/bindregistry"
 	"spindrift.dev/launcher/internal/ecosystem"
+	"spindrift.dev/launcher/internal/registryvocab"
 )
 
 // bindingOutput is the binding stage's golden. Parts the Strategy does not render
 // are omitted.
 type bindingOutput struct {
+	// Binding is set only under Intercept, so a Config golden is unchanged.
+	Binding string `json:"binding,omitempty"`
 	// NoRoutePrefix is set instead of every other part when the manifest
 	// carries no route prefix, which production binding warns about and skips.
 	NoRoutePrefix bool                  `json:"noRoutePrefix,omitempty"`
@@ -58,6 +61,9 @@ func (c *replay) env() (env map[string]string, shipped bool, err error) {
 // ApplyInTree needs a Gate that only a live Forwarder and manifest env build.
 // Like BindHomes, every renderer gets the first route's prefix.
 func (c *replay) binding() ([]byte, error) {
+	if c.intercept() {
+		return c.interceptBinding()
+	}
 	routes, err := c.manifestRoutes()
 	if err != nil {
 		return nil, err
@@ -111,6 +117,25 @@ func (c *replay) binding() ([]byte, error) {
 		}
 	}
 	return json.Marshal(out)
+}
+
+// interceptBinding is production's bindIntercept as this stage sees it: no
+// renderer runs, so no home config, in-tree rewrite or re-pointing export
+// exists and the tracked tree is never written; only the inert placeholders
+// are exported. It needs no route prefix, unlike Config Binding.
+func (c *replay) interceptBinding() ([]byte, error) {
+	env, shipped, err := c.env()
+	if err != nil {
+		return nil, err
+	}
+	if shipped && c.row.EnvRefPlaceholders == nil {
+		return nil, fmt.Errorf("env.json is shipped but row %q has no EnvRefPlaceholders to read it under Intercept Binding", c.row.Name)
+	}
+	placeholders, err := c.envRefPlaceholders(env)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(bindingOutput{Binding: string(registryvocab.BindingIntercept), EnvExports: placeholders})
 }
 
 // gitCopy returns a throwaway git copy of repo/ with every file committed, and
