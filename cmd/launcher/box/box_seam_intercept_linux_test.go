@@ -396,7 +396,7 @@ func TestBoxSeamInterceptBindingServesTheAgentThroughTheForwarder(t *testing.T) 
 	})
 	r.res.WantExit(t, 0)
 
-	env := envMap(strings.Split(strings.TrimSpace(string(readSeamFile(t, at("env")))), "\n"))
+	env := seamAgentEnv(t, at)
 	bundle := routeEnv[seamTrustBundleEnv]
 	for _, name := range []string{"SSL_CERT_FILE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS"} {
 		if env[name] != bundle {
@@ -540,6 +540,7 @@ dns.lookup = function (host, options, cb) {
 }
 
 const (
+	yarnBerryBinEnv   = "SPINDRIFT_YARN_BIN"
 	yarnClassicBinEnv = "SPINDRIFT_YARN_CLASSIC_BIN"
 	npmBinEnv         = "SPINDRIFT_NPM_BIN"
 )
@@ -568,6 +569,23 @@ func seamPMAgentSh(t *testing.T, repo string, at func(string) string, pm string)
 		" " + pm + " >'" + at("pm.out") + "' 2>&1" +
 		" ; echo $? >'" + at("pm.exit") + "'" +
 		" ; git status --short >'" + at("status") + "'"
+}
+
+// seamAgentEnv is the Agent's recorded environment, keyed by variable name.
+func seamAgentEnv(t *testing.T, at func(string) string) map[string]string {
+	t.Helper()
+	return envMap(strings.Split(strings.TrimSpace(string(readSeamFile(t, at("env")))), "\n"))
+}
+
+// seamRequestIndex is the position in seen of the first upstream request for
+// path, or -1.
+func seamRequestIndex(seen []string, path string) int {
+	for i, req := range seen {
+		if strings.HasPrefix(req, path+" ") {
+			return i
+		}
+	}
+	return -1
 }
 
 // assertSeamPMInstall holds the checks both real-package-manager cells share:
@@ -665,9 +683,87 @@ func TestBoxSeamInterceptRealYarnClassicInstallsThroughTheForwarder(t *testing.T
 	if !strings.HasPrefix(seen[0], tarballPath+" ") {
 		t.Errorf("upstream saw %q; want the lockfile's tarball path first", seen)
 	}
-	env := envMap(strings.Split(strings.TrimSpace(string(readSeamFile(t, at("env")))), "\n"))
+	env := seamAgentEnv(t, at)
 	if env[seamUnsetNpmrcVar] == "" {
 		t.Errorf("Agent env lacks the inert placeholder for %s, so yarn classic would not start", seamUnsetNpmrcVar)
+	}
+}
+
+// TestBoxSeamInterceptRealYarnBerryInstallsThroughTheForwarder runs a real
+// yarn berry as the Agent: `yarn install` with the registry's real https URL in
+// the committed .yarnrc.yml. Config Binding must re-point berry at a loopback
+// http Forwarder and whitelist it (YN0081 otherwise); under Intercept Binding
+// the URL is https on the route host, so nothing is re-pointed or whitelisted
+// and the install must succeed on the Forwarder alone. The install is not
+// immutable, so yarn.lock is git-ignored: the committed .yarnrc.yml and
+// package.json are what the cell holds unchanged.
+func TestBoxSeamInterceptRealYarnBerryInstallsThroughTheForwarder(t *testing.T) {
+	t.Parallel()
+	yarn := os.Getenv(yarnBerryBinEnv)
+	if yarn == "" {
+		t.Skip(yarnBerryBinEnv + " unset")
+	}
+	yarn, err := filepath.Abs(yarn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = "seam-berry-pkg"
+	tgz := newSeamNpmTarball(t, name, "1.0.0")
+	tarballPath := "/allowed/" + name + "/-/" + name + "-1.0.0.tgz"
+	packument := `{"name":"` + name + `","dist-tags":{"latest":"1.0.0"},` +
+		// Berry 4.x quarantines versions younger than its minimal age gate.
+		`"time":{"1.0.0":"2020-01-01T00:00:00.000Z"},"versions":{"1.0.0":{"name":"` + name +
+		`","version":"1.0.0","dist":{"tarball":"https://` + seamInterceptHost + tarballPath +
+		`","shasum":"` + tgz.sha1Hex + `","integrity":"` + tgz.integrity + `"}}}}`
+
+	repo := seamRepo(t)
+	routeEnv, up := seamInterceptRouteWith(t, repo, map[string]string{
+		".gitignore": "node_modules/\n.yarn/\n.pnp.*\nyarn.lock\n",
+		// Berry rewrites package.json in its own layout, so commit that layout.
+		"package.json": "{\n  \"name\": \"app\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"dependencies\": {\n    \"" + name + "\": \"^1.0.0\"\n  }\n}\n",
+		".yarnrc.yml":  "nodeLinker: node-modules\nnpmRegistryServer: \"https://" + seamInterceptHost + "/allowed/\"\n",
+	}, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/allowed/" + name:
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, packument) //nolint:errcheck
+		case tarballPath:
+			w.Write(tgz.bytes) //nolint:errcheck
+		default:
+			http.NotFound(w, r)
+		}
+	})
+
+	art := t.TempDir()
+	at := func(name string) string { return filepath.Join(art, name) }
+	// Hermetic like the Config harness; none of these re-points the registry.
+	agent := seamPMAgentSh(t, repo, at, "YARN_ENABLE_TELEMETRY=0 YARN_ENABLE_GLOBAL_CACHE=0 YARN_ENABLE_IMMUTABLE_INSTALLS=0"+
+		" YARN_CACHE_FOLDER='"+at("yarn-cache")+"' '"+yarn+"' install")
+
+	r := runBoxSeam(t, seamCase{
+		repo:       repo,
+		env:        routeEnv,
+		cmd:        seamInterceptPMCmd(t),
+		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("done", "yarn-berry-install"))}},
+	})
+	out, seen := assertSeamPMInstall(t, r, repo, at, up, ".yarnrc.yml", "package.json")
+
+	if got := string(readSeamFile(t, filepath.Join(repo, "node_modules", name, "package.json"))); got != tgz.pkgJSON {
+		t.Errorf("installed package.json = %q; want the upstream tarball's %q", got, tgz.pkgJSON)
+	}
+	if strings.Contains(out, "YN0081") {
+		t.Errorf("something re-pointed yarn at an http registry, which it refuses (YN0081):\n%s", out)
+	}
+	index := func(path string) int { return seamRequestIndex(seen, path) }
+	pi, ti := index("/allowed/"+name), index(tarballPath)
+	if pi < 0 || ti < pi {
+		t.Errorf("upstream saw %q; want the packument request, then the tarball", seen)
+	}
+	env := seamAgentEnv(t, at)
+	for _, v := range []string{"YARN_NPM_REGISTRY_SERVER", "YARN_UNSAFE_HTTP_WHITELIST"} {
+		if val, ok := env[v]; ok {
+			t.Errorf("Agent env sets %s=%q; Intercept Binding re-points nothing", v, val)
+		}
 	}
 }
 
@@ -740,14 +836,7 @@ func TestBoxSeamInterceptRealNpmCiInstallsThroughTheForwarder(t *testing.T) {
 			t.Errorf("installed %s package.json = %q; want the upstream tarball's %q", name, got, tgz.pkgJSON)
 		}
 	}
-	index := func(path string) int {
-		for i, req := range seen {
-			if strings.HasPrefix(req, path+" ") {
-				return i
-			}
-		}
-		return -1
-	}
+	index := func(path string) int { return seamRequestIndex(seen, path) }
 	if index(tarballPath(pinned)) < 0 {
 		t.Errorf("upstream saw %q; want the lockfile's resolved tarball path", seen)
 	}
