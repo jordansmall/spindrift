@@ -30,11 +30,14 @@ let
   # spindrift reads the store since the native resume lookup went (issue #6877).
   sessionCacheDirRelative = ".local/share/opencode/spindrift-session";
 
-  # opencode treats an unset permission key as allow, so an entry's tools list
-  # restricts nothing until every other mapped key is denied. An unmapped tool
-  # throws rather than silently changing what the subagent may do. Keys the
-  # table never produces (lsp, MCP/custom tools, ...) keep opencode's defaults.
-  # An explicit `tools = [ ]` denies every mapped key, unlike an omitted one.
+  # An entry's `tools` list denies every mapped key it does not grant. A
+  # granted key is omitted, never set to "allow": agent permission applies
+  # after the global rules (last-match-wins), so an "allow" would override the
+  # baked credential deny floor (issue #7744); an omitted key inherits the
+  # floor, then opencode's default allow. An unmapped tool throws rather than
+  # silently changing what the subagent may do. Keys the table never produces
+  # (lsp, MCP/custom tools, ...) keep opencode's defaults. An explicit
+  # `tools = [ ]` denies every mapped key, unlike an omitted one.
   #
   # `spawns` makes `task` a map (issue #5368). opencode rules are
   # last-match-wins, so `*` must come first: builtins.toJSON sorts it before
@@ -53,18 +56,17 @@ let
         "*" = "deny";
       }
       // lib.genAttrs spawns (_: "allow");
-      keys =
-        if e ? tools then
-          permissionKeys
-        else if e ? spawns then
-          [ "task" ]
-        else
-          [ ];
+      denied = k: e ? tools && !(lib.elem k allowed);
+      # A granted key is omitted (see above) except task: opencode denies a
+      # spawned subagent's own task tool unless its agent has an explicit task
+      # rule, and task is no credential path, so "allow" cannot override the floor.
+      grantsTask = e ? tools && lib.elem "task" allowed;
+      keys = lib.filter (k: denied k || (k == "task" && (e ? spawns || grantsTask))) permissionKeys;
       valueFor =
         k:
-        if e ? tools && !(lib.elem k allowed) then
+        if denied k then
           "deny"
-        else if k == "task" && e ? spawns then
+        else if e ? spawns then
           scopedTask
         else
           "allow";

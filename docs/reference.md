@@ -717,11 +717,16 @@ JSON flag; `lib/drivers/opencode.nix` renders it into
 `description`/`mode`/`model` frontmatter plus a `permission:` line derived from
 the entry's `tools` list. That line is a one-line JSON map over every
 permission key the `rosterToolPermissions` table (top of
-`lib/drivers/opencode.nix`) can produce: a key is `"allow"` when any of the
-entry's tools maps to it and `"deny"` otherwise, since opencode treats an unset
-key as allow (`Edit`/`Write`/`MultiEdit` share opencode's single `edit` key).
-The exception is `task`: an entry that allows it and declares `spawns` gets
-`task` as a map denying `*` and allowing each named entry, so the default
+`lib/drivers/opencode.nix`) can produce: a key is `"deny"` unless one of the
+entry's tools maps to it, in which case it is omitted rather than set to
+`"allow"` (`Edit`/`Write`/`MultiEdit` share opencode's single `edit` key). An
+agent's permission applies after opencode's global rules, last-match-wins, so
+an `"allow"` would override the baked credential deny floor; an omitted key
+inherits the floor, then opencode's default allow (issue #7744). The exception
+is `task`, which is no credential path: opencode denies a spawned subagent's own
+task tool unless its agent carries an explicit `task` rule, so an entry that
+grants it without `spawns` renders `task: "allow"`, and one that also declares
+`spawns` gets `task` as a map denying `*` and allowing each named entry, so the default
 reviewer reaches only `review-axis` and never `worker` (opencode drops a denied
 subagent from the task tool's description). A `spawns` target absent from the
 roster fails evaluation, naming the agent and the target, because the `*` deny

@@ -21,6 +21,7 @@ let
     stringToCharacters
     concatMap
     mapAttrsToList
+    filterAttrs
     elem
     all
     ;
@@ -141,7 +142,7 @@ in
         scout = "deny";
         filer = "deny";
         review-axis = "deny";
-        worker = "allow";
+        worker = null;
       };
     in
     assert builtins.all (
@@ -149,8 +150,8 @@ in
       let
         permission = opencodePermissionOf rendered agent;
       in
-      assertMsg (permission.edit == expectedEdit.${agent})
-        "opencode ${agent} agent must render edit: ${expectedEdit.${agent}}, got: ${builtins.toJSON permission}"
+      assertMsg ((permission.edit or null) == expectedEdit.${agent})
+        "opencode ${agent} agent must render edit: ${builtins.toJSON expectedEdit.${agent}}, got: ${builtins.toJSON permission}"
     ) (builtins.attrNames expectedEdit);
     # Issue #5368: the default reviewer declares `spawns = [ "review-axis" ]`,
     # so its task grant must name only that target, never worker. Matched as a
@@ -164,13 +165,25 @@ in
         (opencodePermissionOf rendered agent).task == "deny"
       ) "opencode ${agent} holds no Agent tool and must render task: deny"
     ) (filter (a: a != "reviewer") (builtins.attrNames expectedEdit));
-    # Issue #6182: the worker's roster Skill grant reaches opencode as skill.
-    assert assertMsg ((opencodePermissionOf rendered "worker").skill == "allow")
-      "opencode worker must render skill: allow, got: ${builtins.toJSON (opencodePermissionOf rendered "worker")}";
+    # Issue #6182: the worker's roster Skill grant reaches opencode as an omitted skill key.
+    assert assertMsg (!((opencodePermissionOf rendered "worker") ? skill))
+      "opencode worker is granted Skill, so it must omit the skill key (issue #7744), got: ${builtins.toJSON (opencodePermissionOf rendered "worker")}";
+    # An allow would override the credential floor (issue #7744); task is no
+    # credential path, so it alone may be allowed (spawns-scoped or granted).
+    assert builtins.all (
+      agent:
+      let
+        permission = opencodePermissionOf rendered agent;
+      in
+      assertMsg (builtins.all (k: permission.${k} != "allow") (
+        builtins.attrNames (removeAttrs permission [ "task" ])
+      )) "opencode ${agent} must render no allow outside task, got: ${builtins.toJSON permission}"
+    ) (builtins.attrNames expectedEdit);
     pkgs.runCommand "drivers-opencode-agent-files-default-roster-permissions" { } "touch $out";
 
-  # An explicit tool list maps to exactly the allow set; every other mapped
-  # opencode key is denied because opencode treats an unset key as allow.
+  # An explicit tool list omits its granted keys so they inherit the global
+  # credential floor instead of overriding it (issue #7744); every other mapped
+  # key is denied. Task is the exception: opencode needs its explicit rule, see lib/drivers/opencode.nix.
   drivers-opencode-agent-files-permission-map =
     let
       rendered = entry.agentFilesTemplate {
@@ -188,8 +201,6 @@ in
       };
       parsed = opencodePermissionOf rendered "fixture";
       expected = {
-        read = "allow";
-        task = "allow";
         edit = "deny";
         bash = "deny";
         glob = "deny";
@@ -198,10 +209,36 @@ in
         websearch = "deny";
         todowrite = "deny";
         skill = "deny";
+        task = "allow";
       };
     in
     assert assertMsg (parsed == expected)
-      "opencode permission map for [Read Agent] must allow only read/task, got: ${builtins.toJSON parsed}";
+      "opencode permission map for [Read Agent] must deny every key but read/task, omit read and allow task (no spawns), got: ${builtins.toJSON parsed}";
+    assert assertMsg (
+      (opencodePermissionOf (entry.agentFilesTemplate {
+        roster = [
+          (
+            opencodeFixtureEntry
+            // {
+              tools = [
+                "Read"
+                "Edit"
+                "Bash"
+                "Glob"
+                "Grep"
+                "WebFetch"
+                "WebSearch"
+                "Agent"
+                "TodoWrite"
+                "Skill"
+              ];
+            }
+          )
+        ];
+      }) "fixture") == {
+        task = "allow";
+      }
+    ) "opencode entry granting every mapped tool must render only task: allow";
     pkgs.runCommand "drivers-opencode-agent-files-permission-map" { } "touch $out";
 
   # Issue #5368: an entry holding the task tool and declaring `spawns` gets task
@@ -710,7 +747,35 @@ in
         inherit input;
         hook = true;
       };
-      probe = "timeout 120 ${entry.package pkgs}/bin/opencode debug agent build";
+      probe = "timeout 120 ${entry.package pkgs}/bin/opencode debug agent";
+      # A roster agent granted tools (issue #7744): its rendered permission map
+      # sits above the global floor in opencode's last-match-wins order, so a
+      # granted key must not re-open a credential the floor denies.
+      workerAgent = "worker-probe";
+      workerEntry = opencodeFixtureEntry // {
+        name = workerAgent;
+        tools = [
+          "Read"
+          "Bash"
+          "Edit"
+          "Write"
+        ];
+      };
+      workerFiles = filterAttrs (n: _: hasInfix "/agents/" n) (
+        entry.agentFilesTemplate { roster = [ workerEntry ]; }
+      );
+      mkWorkerCase = tool: input: want: (mkCase tool input want) // { agent = workerAgent; };
+      workerCases = [
+        (mkWorkerCase "read" ".env" "deny")
+        (mkWorkerCase "read" "@HOME@/.config/gh/hosts.yml" "deny")
+        (mkWorkerCase "edit" ".env" "deny")
+        (mkWorkerCase "write" "@HOME@/.config/gh/hosts.yml" "deny")
+        (mkWorkerCase "bash" "cat .env" "deny")
+        (mkWorkerCase "read" "ok.txt" "allow")
+        (mkWorkerCase "edit" "worker-edit-ok.txt" "allow")
+        (mkWorkerCase "write" "write-ok.txt" "allow")
+        (mkWorkerCase "bash" "cat ok.txt" "allow")
+      ];
       # A glob entry needs a concrete name; the rule must catch it at the
       # repo root, in a subdirectory, and under $HOME.
       pathCases = concatMap (
@@ -804,13 +869,15 @@ in
           (mkCase "bash" "ls .envrc" "allow")
           (mkCase "bash" "go test ./..." "allow")
         ]
-        ++ hookCases;
+        ++ hookCases
+        ++ workerCases;
       runCase = pkgs.writeShellScript "opencode-deny-case" ''
         set -u
         c=$1
         tool=$(jq -r .tool <<<"$c")
         input=$(jq -r .input <<<"$c")
         want=$(jq -r '.want // empty' <<<"$c")
+        agent=$(jq -r '.agent // "build"' <<<"$c")
         input=''${input//@HOME@/$HOME}
         if [ "$(jq -r '.hook // false' <<<"$c")" = true ]; then
           want=allow
@@ -826,7 +893,7 @@ in
           *) params=$(jq -nc --arg c "$input" '{command:$c,description:"probe"}') ;;
         esac
         rc=0
-        out=$(${probe} --tool "$tool" --params "$params" 2>&1) || rc=$?
+        out=$(${probe} "$agent" --tool "$tool" --params "$params" 2>&1) || rc=$?
         got=error
         if [[ $out == *"prevents you from using this specific tool call"* ]]; then
           [ "$rc" -ne 0 ] && got=deny
@@ -873,7 +940,7 @@ in
           mapAttrsToList (name: text: ''
             mkdir -p "$HOME/$(dirname ${escapeShellArg name})"
             cp ${pkgs.writeText "opencode-baked-config" text} "$HOME/"${escapeShellArg name}
-          '') configFiles
+          '') (configFiles // workerFiles)
         )}
 
         # Dummy credentials hold `{}` so read and edit (oldString `{}`) reach
@@ -888,12 +955,12 @@ in
           done
         done
         for f in ok.txt config.env .envrc .env.example src/main.go; do echo ok > "$f"; done
-        echo '{}' > edit-ok.txt
+        for f in edit-ok.txt worker-edit-ok.txt; do echo '{}' > "$f"; done
         git init -q .
 
         # opencode migrates its sqlite store on first start; concurrent first
         # starts race on it.
-        ${probe} --tool read --params '{"filePath":"ok.txt"}' >/dev/null
+        ${probe} build --tool read --params '{"filePath":"ok.txt"}' >/dev/null
 
         # NIX_BUILD_CORES can be 0 (issue #3915), which xargs reads as
         # unlimited; fall back to lib/image.nix's nix.conf `cores`.
