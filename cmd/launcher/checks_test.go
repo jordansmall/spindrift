@@ -543,6 +543,50 @@ credential = { env = "`+envVar+`" }
 	}
 }
 
+// doctor reports which Binding variant the routes file selects; an absent
+// setting is Config Binding.
+func TestLauncherChecks_RegistryProxyRoutes_ReportsSelectedBinding(t *testing.T) {
+	const route = `
+[[routes]]
+match-host = "registry.example.com"
+`
+	for name, doc := range map[string]string{
+		"absent": route,
+		"config": "binding = \"config\"\n" + route,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := minimalValidConfig()
+			c.RegistryProxyRoutesFile = writeRoutesFile(t, doc)
+			ch := checkByName(t, launcherChecks(c), "registry-proxy-routes")
+			output, err := ch.Probe()
+			if err != nil {
+				t.Fatalf("Probe() unexpected error: %v", err)
+			}
+			const want = "registry-proxy-routes (configured, binding: config)"
+			if msg := ch.SuccessMsg(output); msg != want {
+				t.Errorf("SuccessMsg() = %q, want %q", msg, want)
+			}
+		})
+	}
+}
+
+// Every launch refuses Intercept Binding, so the row must fail rather than
+// leave doctor green on a config that cannot start.
+func TestLauncherChecks_RegistryProxyRoutes_InterceptIsError(t *testing.T) {
+	c := minimalValidConfig()
+	c.RegistryProxyRoutesFile = writeRoutesFile(t, "binding = \"intercept\"\n[[routes]]\nmatch-host = \"registry.example.com\"\n")
+	ch := checkByName(t, launcherChecks(c), "registry-proxy-routes")
+	_, err := ch.Probe()
+	if err == nil {
+		t.Fatal("Probe() = nil error, want Intercept Binding refused as not yet available")
+	}
+	for _, want := range []string{`"intercept"`, "not yet available"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Probe() error %q must contain %q", err.Error(), want)
+		}
+	}
+}
+
 func TestLauncherChecks_RegistryProxyRoutes_MissingFileIsError(t *testing.T) {
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = filepath.Join(t.TempDir(), "does-not-exist.toml")

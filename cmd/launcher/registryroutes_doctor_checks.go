@@ -10,16 +10,16 @@ import (
 	"spindrift.dev/launcher/internal/registryroutes"
 )
 
-// loadRegistryRoutes reads and parses file so doctorCheckSets and
-// registryProxyRoutesCheck word a read failure the same way. A Parse
-// failure passes through unwrapped: registryroutes.Parse's own
+// loadRegistryRoutesFile reads and parses file so doctorCheckSets and
+// registryProxyRoutesCheck word a read failure the same way. A
+// registryroutes.ParseFile failure passes through unwrapped: its own
 // "registryroutes: ..." message already names what is wrong.
-func loadRegistryRoutes(file string, rows []ecosystem.Strategy) ([]registryroutes.Route, error) {
+func loadRegistryRoutesFile(file string, rows []ecosystem.Strategy) (registryroutes.File, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return nil, fmt.Errorf("reading REGISTRY_PROXY_ROUTES_FILE %q: %w", file, err)
+		return registryroutes.File{}, fmt.Errorf("reading REGISTRY_PROXY_ROUTES_FILE %q: %w", file, err)
 	}
-	return registryroutes.Parse(data, rows)
+	return registryroutes.ParseFile(data, rows)
 }
 
 // routeChecksFor takes an already-parsed route slice so a test can pass a route

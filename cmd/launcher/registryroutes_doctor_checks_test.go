@@ -362,11 +362,11 @@ func checkNames(checks []doctor.Check) []string {
 // these tests exercise the production parse rather than hand-built Routes.
 func mustLoadRoutes(t *testing.T, file string, rows []ecosystem.Strategy) []registryroutes.Route {
 	t.Helper()
-	routes, err := loadRegistryRoutes(file, rows)
+	f, err := loadRegistryRoutesFile(file, rows)
 	if err != nil {
-		t.Fatalf("loadRegistryRoutes(%q) unexpected error: %v", file, err)
+		t.Fatalf("loadRegistryRoutesFile(%q) unexpected error: %v", file, err)
 	}
-	return routes
+	return f.Routes
 }
 
 // The remedy takes its synopsis from the registry, so a placeholder rename in

@@ -54,7 +54,7 @@ func doctorExtraChecks(c config) []doctor.Check {
 const registryProxyRoutesCheckName = "registry-proxy-routes"
 
 // registryProxyRoutesCheck builds the registry-proxy-routes row. It stays in
-// cmd/launcher because it reads main-only state, loadRegistryRoutes, that
+// cmd/launcher because it reads main-only state, loadRegistryRoutesFile, that
 // Quickstart has no equivalent of. Pass peekCredentials false where
 // doctorCheckSets already emits a per-route credential row, so an exec
 // credential's prompt cannot fire twice (#3144).
@@ -70,12 +70,15 @@ func registryProxyRoutesCheck(c config, peekCredentials bool) doctor.Check {
 			// The Probe loads the file on every call rather than reusing a
 			// hoisted load: it must report a read or parse failure even on
 			// validate()'s fail-fast path, where the per-route rows never run.
-			routes, err := loadRegistryRoutes(c.RegistryProxyRoutesFile, ecosystem.Registered())
+			file, err := loadRegistryRoutesFile(c.RegistryProxyRoutesFile, ecosystem.Registered())
 			if err != nil {
 				return nil, err
 			}
+			if !file.Binding.Available() {
+				return nil, fmt.Errorf("binding = %q is selected but Intercept Binding is not yet available", file.Binding)
+			}
 			if peekCredentials {
-				for _, route := range routes {
+				for _, route := range file.Routes {
 					// This peeks rather than resolves: an env-sourced
 					// credential's Resolve unsets the variable, and that must
 					// happen exactly once, at resolveRegistryRoutesFromFile.
@@ -84,7 +87,7 @@ func registryProxyRoutesCheck(c config, peekCredentials bool) doctor.Check {
 					}
 				}
 			}
-			return "configured", nil
+			return "configured, binding: " + string(file.Binding), nil
 		},
 		SuccessMsg: func(output any) string {
 			return fmt.Sprintf("%s (%s)", registryProxyRoutesCheckName, output)
