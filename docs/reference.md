@@ -1358,8 +1358,9 @@ What the Driver carries:
   `PI_AUTH_CONTENT` instead; see [pi Driver: github-copilot Provider
   credential](#pi-driver-github-copilot-provider-credential).
 - **Hooks through a bridge extension (issue #5482).** pi has no hook config,
-  so claude's five tool hooks (credential deny on `read` and `bash`, env
-  credential scrub, background-Bash rejection, Bash output tee and summary) run
+  so claude's five tool hooks (credential deny on `read`, `bash`, `edit` and
+  `write`, env credential scrub, background-Bash rejection, Bash output tee and
+  summary) run
   through `agent/pi-hook-bridge.js`, baked at
   `~/.pi/agent/extensions/spindrift-hooks.js`. Its hook list is generated from
   the `pi` column of `lib/bash-hooks.nix` by `nix run .#regen`. pi's `bash`
@@ -1582,7 +1583,7 @@ data (`opencode.nix` expands `lib/credential-paths.nix` and calls
   into the image's home (issue #5345). Optional and unvalidated; a Driver
   whose config lives in hooks (`claude`) omits it. `lib/image.nix` fails the
   build if a path collides with an `agentFilesTemplate` path. opencode uses
-  it for `.config/opencode/opencode.json`, its credential deny rules.
+  it for `.config/opencode/opencode.json`, its bash credential deny rules.
 - `envFiles` — a list of `{ env; pathRelative; }`, for a Driver CLI that
   reads a secret only from a file. Optional. The `box` binary writes each
   set `env` value to `$HOME/<pathRelative>` (mode `0600`, parent `0700`)
@@ -2141,14 +2142,17 @@ and the guard plugin described after this list (issue #5346):
 - **Credential-read deny hook.** A second `PreToolUse` hook,
   `agent/credential-deny.sh`, is baked in and registered in the image's
   `~/.claude/settings.json` alongside `reject-background-bash.sh` (issue
-  #1609) — one `Read`-matched entry and one `Bash`-matched entry, both
+  #1609) — one entry each matched on `Read`, `Bash`, `Edit` and `Write`, all
   pointing at the same script, since a Bash call can `cat` a credential path
-  the same way a Read call can open it directly. Matching is boundary-aware,
-  not a full-string suffix check, so it catches the path anywhere in a Bash
+  the same way a Read call can open it, and an Edit or Write call can
+  overwrite one. Matching is boundary-aware, not a full-string suffix
+  check, so it catches the path anywhere in a Bash
   command — piped, redirected, or passed to `cp` — not just when the
-  command ends with it. It denies a `Read`/`Bash` call naming
+  command ends with it. It denies a `Read`/`Bash`/`Edit`/`Write` call naming
   `.claude/.credentials.json`, `.config/gh/hosts.yml`, or a `.env`/
-  `.env.<variant>` dotenv file, home-wide (not gated to any one Driver
+  `.env.<variant>` dotenv file (Edit and Write match under every Driver, so
+  an Edit or Write of a template such as `.env.example` in a Target repo is
+  refused like a read), home-wide (not gated to any one Driver
   invocation, since every pass sharing the Box's `$HOME` — main run,
   conflict-resolve, fix — should be equally unable to read these paths).
   Implemented as a hook, not a
@@ -2158,18 +2162,29 @@ and the guard plugin described after this list (issue #5346):
   own enforcement layer and still fire under that flag.
 - **opencode credential deny config (issue #5345).** Under the opencode
   Driver the hooks above do not run directly; the guard plugin below runs
-  `credential-deny.sh` on opencode's `bash` and `read` calls. The Driver entry
-  (`lib/drivers/opencode.nix`) also bakes `~/.config/opencode/opencode.json`
-  with `permission.read`, `permission.edit` and `permission.bash` rules, all
-  literal `"deny"`, generated from `lib/credential-paths.nix` (the hook's
+  `credential-deny.sh` on opencode's `bash`, `read`, `edit` and `write` calls.
+  The Driver entry (`lib/drivers/opencode.nix`) also carries `permission.read`,
+  `permission.edit` and `permission.bash` rules, all literal `"deny"`,
+  generated from `lib/credential-paths.nix` (the hook's
   paths, pinned to it by a parity check, including opencode's own auth store,
-  `.local/share/opencode/auth.json`) as a floor beneath the plugin. The Box
+  `.local/share/opencode/auth.json`) as a floor beneath the plugin. The read
+  and edit rules ride in `OPENCODE_CONFIG_CONTENT`, the one source opencode
+  merges after project config: it keeps permission keys in first-insertion
+  position and matches last-wins, so keys in the baked global file sat before a
+  Target repo's `"*": "allow"` and lost to it, while env-merged keys land
+  after it (barring the pre-declared-key residual below). The bash rules stay
+  in the baked `~/.config/opencode/opencode.json` (`configFiles`), since at
+  about 231 KB they exceed the 128 KiB single-argument limit
+  (`MAX_ARG_STRLEN`) an env value must fit. A roster agent's `permission:`
+  map omits granted keys, so it cannot re-allow these paths (see the roster
+  text above). The Box
   runs opencode with `--auto`, which approves only asks that no rule denies,
   and a deny wins over opencode's built-in read defaults because its
   permission evaluation takes the last matching rule and user config follows
   its defaults. Read and edit rules match the worktree-relative path
   (`P` and `*/P`); `permission.edit` gates opencode's edit, write and
-  apply_patch tools, which the plugin does not cover, so it is their only
+  apply_patch tools; the plugin covers edit and write but not apply_patch,
+  whose paths live in `patchText` headers, so the floor is apply_patch's only
   guard (the runtime check exercises edit and write, not apply_patch); bash
   rules match each parsed command's text, with the hook's lead/trail boundary
   classes enumerated character by character (a check sweeps them against the
@@ -2182,11 +2197,25 @@ and the guard plugin described after this list (issue #5346):
   refuses all of them. Residuals stay open:
   - Like the hook, it is a text match: a path split across arguments or
     built from a variable escapes it.
-  - opencode merges a Target repo's own project config (`opencode.json`,
-    `.opencode/`) after the global file, and the last matching rule wins, so
-    a Target repo's allow rule (top-level or per-agent `permission`) can
-    widen this config. It cannot widen the plugin's refusal, which throws
-    before opencode's permission check, and the plugin covers the same paths.
+  - A Target repo's top-level `permission.read` or `permission.edit` allow
+    (`opencode.json` or `.opencode/opencode.json`, string-valued or a `"*"`
+    key) no longer widens the floor: `drivers-opencode-credential-deny-runtime`
+    exports the env and proves read, edit and write stay denied under each.
+    Three forms still widen the config: a project's per-agent
+    `agent.<name>.permission` allow, which opencode applies after top-level
+    rules; a top-level `permission.bash` allow, which beats the baked bash
+    rules; and a top-level `permission.read` or `permission.edit` map that
+    itself declares a floor key (say `.env`) before its `"*"`. That key keeps
+    the project's earlier position, the env merge changes only its value, and
+    the `"*"` wins; the runtime check pins this, while a floor key the project
+    did not declare still holds. Only the plugin holds there, and it throws
+    before opencode's permission check. The runtime check cannot drive it,
+    because `opencode debug agent --tool` skips plugin `tool.execute.before`
+    hooks; `opencode-guards-test` covers the plugin's refusal for read, bash,
+    edit and write.
+  - `apply_patch` has no plugin coverage, and the pinned opencode enables it
+    only for `gpt-*` models. Under a per-agent project override that allows
+    it, nothing refuses a credential path.
   - A Target repo's own `.opencode/plugin/` (or `.opencode/plugins/`) code
     loads after the global plugin and runs arbitrary code in the Driver
     process, so it could rewrite a call's arguments after the guards ran. No
@@ -2195,9 +2224,9 @@ and the guard plugin described after this list (issue #5346):
     plugin` and runs without it, leaving only this config. Nothing refuses
     the run then; `opencode-guards-test` proves the baked file importable at
     build time instead (see the plugin section below).
-  - opencode tools other than `bash` and `read` (such as `grep` or `glob`) are
-    not guarded by the hook, as under claude, whose matchers are `Read` and
-    `Bash`.
+  - opencode tools other than `bash`, `read`, `edit` and `write` (such as
+    `grep`, `glob` or `apply_patch`) are not guarded by the hook, as under
+    claude, whose matchers are `Read`, `Bash`, `Edit` and `Write`.
   - The env-credential scrub has no permission-config equivalent; the guard
     plugin below runs the scrub hook itself on each opencode Bash call.
   - Formatters and LSP servers are subprocesses opencode starts with its full
@@ -2241,8 +2270,8 @@ bakes a plugin instead (issue #5346): `agent/opencode-guards.js`, placed at
 `~/.config/opencode/plugins/spindrift-guards.js`, which opencode registers on
 its own — no `opencode.json` entry. It is absent from the `claude` image. Its
 `tool.execute.before` hook runs the same baked scripts on every `bash` call
-(and `credential-deny.sh` on every `read` call, its `filePath` mapped to the
-hook's `file_path`), in this order:
+(and `credential-deny.sh` on every `read`, `edit` and `write` call, its
+`filePath` mapped to the hook's `file_path`), in this order:
 
 <!-- BEGIN GENERATED OPENCODE HOOK ORDER -- nix run .#regen -- DO NOT EDIT -->
 1. `reject-background-bash.sh`
@@ -9232,14 +9261,14 @@ boundary does and does not promise.
    Bash call to `unset` every variable in the shared credential list
    (the variables of every credential rule, `envFiles` and `envMerges` row,
    `agent/credential-vars`) before it runs, so a spawned subprocess never
-   inherits a credential, and a second `PreToolUse` hook (`credential-deny.sh`) denies any `Read`/`Bash`
-   call targeting a known credential path. Both are always-on Harness
+   inherits a credential, and a second `PreToolUse` hook (`credential-deny.sh`) denies any
+   `Read`/`Bash`/`Edit`/`Write` call targeting a known credential path. Both are always-on Harness
    defaults, no operator configuration. The opencode Driver never runs
    Claude's hook registration; a baked plugin (issue #5346) runs the path
-   deny on its `bash` and `read` calls and the scrub on `bash`, and a baked
-   opencode permission config denies the same paths as a floor (issue
-   #5345). A Target repo's own opencode config can widen that floor but not
-   the plugin's refusal; a Target repo's own opencode plugin could still
+   deny on its `bash`, `read`, `edit` and `write` calls and the scrub on
+   `bash`, and an opencode permission config denies the same paths as a floor
+   (issue #5345). A Target repo's own opencode config can widen parts of that
+   floor but not the plugin's refusal; a Target repo's own opencode plugin could still
    rewrite a call after the guards ran, and if opencode cannot import the
    baked plugin it runs without it, leaving only the floor.
    The Driver also pins formatters and LSP servers off so a Target repo
