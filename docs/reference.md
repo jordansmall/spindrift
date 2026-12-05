@@ -195,6 +195,11 @@ socket](#signal-socket-box_signal_carriersocket)). These are the same gates
   route's derived path-set or `allow`. It makes no network probe and never
   fails doctor, so a deliberate departure from a profile doesn't block a
   launch.
+- An advisory `registry-route-declared[<match-host>]` row per Declared-path route
+  (ADR 0079), always warning that its `allow` prefixes are not checked for
+  drift, since no Ecosystem Strategy reads its ecosystem's config. It does not
+  depend on the Target-repo snapshot, so it appears when the drift row is
+  skipped.
 - A `registry-proxy-transport` row naming which transport (`unix socket` or
   `tcp`) a dispatch would use to reach the launcher-side registry proxy,
   probed through the identical seam a dispatch itself calls (issue #3111)
@@ -11318,10 +11323,55 @@ in the table:
 route "<host>": ecosystem <name> runs on runtime "<R>", which has no Runtime trust table row: Intercept Binding cannot make it trust the Box CA
 ```
 
-A [Declared-path route](#registry-route-discovery) has no Ecosystem Strategy
+A [Declared-path route](#declared-path-routes-path-set) has no Ecosystem Strategy
 and so no runtime to check, and is exempt. `doctor` fails its
 `registry-proxy-routes` row on the same refusal. A request to a route host
 that falls outside the route's path-set gets a 403.
+
+### Declared-path routes (`path-set`)
+
+A route may carry an optional `path-set` key: `"derived"` (the default, the
+same as leaving it out) or `"declared"`. `path-set = "declared"` marks a
+Declared-path route, for an ecosystem that has no Ecosystem Strategy to read
+its config ([ADR
+0079](adr/0079-intercept-binding-is-a-second-binding-behind-a-per-box-ca-the-launcher-holds.md)).
+Its path-set is exactly its own `allow` prefixes; the Target repo's committed
+config never widens it. Launch refuses a Declared-path route on a host the Target
+repo's committed config names a registry on, since a Strategy derives that
+host's path-set. Launch still derives for that host to detect the conflict, so a
+Declared-path route needs a derivable Target-repo checkout like any other route.
+A request inside a prefix forwards with the route's credential and one outside every prefix gets a 403 whose body reads
+`not in the route's path-set (...)`, the same enforcement as any other route.
+
+```toml
+binding = "intercept"
+
+[[routes]]
+match-host = "pkg.example.com"
+allow = ["/simple", "/packages"]
+credential = { env = "EXAMPLE_PKG_TOKEN" }
+path-set = "declared"
+```
+
+The route's upstream is its `upstream-origin` when set, else
+`https://<match-host>`. The file is rejected at parse time when a declared
+route:
+
+- is in a file whose top-level `binding` is not `"intercept"`; a Declared-path
+  route needs [Intercept Binding](#routes-file-binding);
+- has an empty or absent `allow`, since an empty path-set would deny everything;
+- carries a `[routes.ecosystems.<name>]` block, which is a Strategy's surface.
+
+Each prefix is validated like any `allow` pattern, so the bare root `/` is
+refused.
+
+A hand-declared path-set is likely broader than a derived one, and
+[Route discovery](#registry-route-discovery) and `spindrift doctor`'s drift
+checks cannot help with an ecosystem they cannot read. Doctor therefore prints
+an advisory `registry-route-declared[<match-host>]` row for each Declared-path
+route, warning that its prefixes are not checked for drift. It is also exempt
+from any per-Strategy runtime check at launch, since no Strategy exists to name
+a runtime.
 
 ## Registry placeholders for unset `.npmrc` variables
 
