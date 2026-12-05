@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/backend"
+	"spindrift.dev/launcher/internal/boxca"
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/driver/driverkit"
@@ -23,6 +25,7 @@ import (
 	"spindrift.dev/launcher/internal/passmanifest"
 	"spindrift.dev/launcher/internal/registrymanifest"
 	"spindrift.dev/launcher/internal/registryproxy"
+	"spindrift.dev/launcher/internal/registryvocab"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/signalsocket"
@@ -489,8 +492,16 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 	// static configuration mistake, so it must not wait on -- or lose its
 	// error to -- a container-runtime probe subprocess.
 	var proxy *registryproxy.Proxy
+	intercept := d.cfg.RegistryProxyBinding.OrDefault() == registryvocab.BindingIntercept
+	var interceptBox runner.Intercept
 	if needRegistryProxy {
-		handler, err := registryproxy.New(d.cfg.RegistryProxyRoutes, d.cfg.RegistryProxyRewriteRows)
+		var handler http.Handler
+		var err error
+		if intercept {
+			handler, err = registryproxy.NewIntercept(d.cfg.RegistryProxyRoutes)
+		} else {
+			handler, err = registryproxy.New(d.cfg.RegistryProxyRoutes, d.cfg.RegistryProxyRewriteRows)
+		}
 		if err != nil {
 			return fmt.Errorf("registry proxy: %w", err)
 		}
@@ -532,13 +543,30 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 			defer os.RemoveAll(proxyDir)
 
 			socketPath := filepath.Join(proxyDir, registryProxySocketFile)
-			if err := proxy.ListenAndServe(socketPath); err != nil {
+			if intercept {
+				// Under Intercept Binding the Box never speaks the HTTP entry,
+				// so the one Proxy serves TLS on the same socket.
+				ca, hosts, err := newInterceptCA(d.cfg.RegistryProxyRoutes)
+				if err != nil {
+					return fmt.Errorf("registry proxy: %w", err)
+				}
+				defer ca.Discard()
+				if err := proxy.ListenAndServeTLS(socketPath, ca.GetCertificate); err != nil {
+					return fmt.Errorf("registry proxy: %w", err)
+				}
+				// Only the public root leaves this function: the CA's key stays
+				// in memory, never in env, argv or a file.
+				interceptBox = runner.Intercept{RouteHosts: hosts, BoxCACert: ca.RootPEM()}
+			} else if err := proxy.ListenAndServe(socketPath); err != nil {
 				return fmt.Errorf("registry proxy: %w", err)
 			}
 			registryProxyLocation = runner.RegistryProxyLocation{Endpoint: registrymanifest.NewUnixEndpoint(socketPath)}
 			manifestEndpoint = registrymanifest.NewUnixEndpoint(runner.RegistryProxySocketTarget)
 			boxSockets = append(boxSockets, runner.SocketMount{Source: socketPath, Target: runner.RegistryProxySocketTarget})
 		case transport.IsTCP():
+			if intercept {
+				return fmt.Errorf("registry proxy: Intercept Binding is not yet available over the TCP transport; set binding = %q in the routes file to launch under Config Binding", registryvocab.BindingConfig)
+			}
 			// Backstop for a TCP verdict the probe never returns, nor its
 			// cache replays (#3775), under a denying mode: on docker
 			// no-host-loopback renders as plain bridge, so the route would
@@ -616,10 +644,28 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 		MirrorDir:         mirrorDir,
 		RegistryProxy:     registryProxyLocation,
 		Sockets:           boxSockets,
+		Intercept:         interceptBox,
 		SignalSocket:      signalSocketLocation,
 		ClosureGeneration: d.agentGeneration,
 	}
 	return d.runner.Run(box)
+}
+
+// interceptCALifetime bounds a Box CA's validity. No per-Box maximum run time
+// exists to derive it from, so it is a generous ceiling over any real run; the
+// CA is discarded when the Box's proxy closes regardless.
+const interceptCALifetime = 24 * time.Hour
+
+// newInterceptCA creates the per-Box CA for routes' hosts and returns it with
+// those hosts: a route's match-host minus any port, which is the name the Box
+// dials and sends as SNI.
+func newInterceptCA(routes []registryproxy.Route) (*boxca.CA, []string, error) {
+	hosts := make([]string, len(routes))
+	for i, r := range routes {
+		hosts[i] = registryvocab.HostKey(r.MatchHost)
+	}
+	ca, err := boxca.New(hosts, interceptCALifetime)
+	return ca, hosts, err
 }
 
 // newRegistryProxyTCPSecret mints a fresh per-run secret (issue #3111) gating
