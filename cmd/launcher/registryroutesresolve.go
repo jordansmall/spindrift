@@ -14,6 +14,7 @@ import (
 	"spindrift.dev/launcher/internal/registryproxy"
 	"spindrift.dev/launcher/internal/registryroutes"
 	"spindrift.dev/launcher/internal/registryvocab"
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 // buildRegistryProxyRoutes resolves dispatch.Config's registry-proxy route
@@ -37,20 +38,79 @@ func buildRegistryProxyRoutes(c config, rows []ecosystem.Strategy) ([]registrypr
 	if err != nil {
 		return nil, "", err
 	}
-	if err := checkBindingPorts(binding, func() []registryproxy.Route { return routes }); err != nil {
+	if err := checkBinding(binding, func() []registryproxy.Route { return routes }, rows); err != nil {
 		return nil, "", err
 	}
 	return registryproxy.AssignPrefixes(routes), binding, nil
 }
 
-// checkBindingPorts is the one place launch and Doctor refuse a Binding whose
-// routes it cannot serve: under Intercept, any non-443 route. routes is lazy
-// because Doctor derives upstreams only when the check applies.
-func checkBindingPorts(binding registryvocab.Binding, routes func() []registryproxy.Route) error {
+// checkBinding is the one place launch and Doctor refuse a Binding whose
+// routes it cannot serve: under Intercept, any non-443 route and any route
+// whose ecosystem runs on a runtime with no Runtime trust table row. routes is
+// lazy because Doctor derives upstreams only when the check applies.
+func checkBinding(binding registryvocab.Binding, routes func() []registryproxy.Route, rows []ecosystem.Strategy) error {
 	if binding != registryvocab.BindingIntercept {
 		return nil
 	}
-	return checkInterceptPorts(routes())
+	derived := routes()
+	if err := checkInterceptPorts(derived); err != nil {
+		return err
+	}
+	return checkInterceptRuntimes(derived, rows)
+}
+
+// routeEcosystemRuntime is one derived ecosystem of a route and the runtime
+// its toolchain runs on. An ecosystem with no Strategy, or whose Strategy names
+// no runtime, has an empty Runtime and is never Supported.
+type routeEcosystemRuntime struct {
+	Ecosystem, Runtime string
+	Supported          bool
+}
+
+// routeEcosystemRuntimes lists r's distinct derived ecosystems with their
+// runtimes, in first-seen order. A declared-path route has no
+// EnforcedSubtrees and so none. An ecosystem with no Strategy in rows is
+// reported unsupported, so Intercept fails closed rather than serving a route
+// whose runtime it cannot name.
+func routeEcosystemRuntimes(r registryproxy.Route, rows []ecosystem.Strategy) []routeEcosystemRuntime {
+	var out []routeEcosystemRuntime
+	seen := map[string]bool{}
+	for _, st := range r.EnforcedSubtrees {
+		if seen[st.Ecosystem] {
+			continue
+		}
+		seen[st.Ecosystem] = true
+		er := routeEcosystemRuntime{Ecosystem: st.Ecosystem}
+		for _, s := range rows {
+			if s.Name != st.Ecosystem {
+				continue
+			}
+			_, ok := runtimetrust.Lookup(s.Runtime)
+			er = routeEcosystemRuntime{Ecosystem: s.Name, Runtime: s.Runtime, Supported: ok}
+			break
+		}
+		out = append(out, er)
+	}
+	return out
+}
+
+// checkInterceptRuntimes rejects a route whose ecosystem runs on a runtime
+// Intercept Binding cannot make trust the Box CA, or that has no runtime to
+// trust at all. A Declared-path route carries no derived ecosystem and is
+// exempt.
+func checkInterceptRuntimes(routes []registryproxy.Route, rows []ecosystem.Strategy) error {
+	for _, r := range routes {
+		for _, er := range routeEcosystemRuntimes(r, rows) {
+			switch {
+			case er.Supported:
+			case er.Runtime == "":
+				return fmt.Errorf("route %q: ecosystem %s has no Ecosystem Strategy naming a runtime, so no runtime to trust: Intercept Binding cannot make it trust the Box CA", r.MatchHost, er.Ecosystem)
+			default:
+				return fmt.Errorf("route %q: ecosystem %s runs on runtime %q, which has no Runtime trust table row: Intercept Binding cannot make it trust the Box CA", r.MatchHost, er.Ecosystem, er.Runtime)
+			}
+		}
+	}
+	return nil
 }
 
 // checkInterceptPorts rejects any route not on port 443: Intercept Binding

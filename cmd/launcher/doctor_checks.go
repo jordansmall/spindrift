@@ -5,6 +5,7 @@ import (
 
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/ecosystem"
+	"spindrift.dev/launcher/internal/registryproxy"
 )
 
 // doctorCheckSets builds the classify and report halves (issue #3144).
@@ -29,6 +30,9 @@ func doctorCheckSets(c config) (classify, report []doctor.Check) {
 			perRoute = routeChecksFor(routes)
 			advisory = registryRouteDriftCheckForRoutes(c, routes, ecosystem.Registered())
 			advisory = append(advisory, registryRouteProfileCheckForRoutes(c, routes, ecosystem.Registered())...)
+			advisory = append(advisory, registryRouteRuntimeChecks(file.Binding, routes, func() []registryproxy.Route {
+				return resolvePreSeedUpstreams(c, file.ProxyRoutes(), ecosystem.Registered())
+			}, ecosystem.Registered())...)
 		}
 	}
 	extra = memoizeCheckProbes(extra)
