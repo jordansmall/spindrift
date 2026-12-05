@@ -41,6 +41,7 @@ import (
 	"spindrift.dev/launcher/internal/reconcile"
 	"spindrift.dev/launcher/internal/recoverrecord"
 	"spindrift.dev/launcher/internal/registryproxy"
+	"spindrift.dev/launcher/internal/registryvocab"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/retry"
 	"spindrift.dev/launcher/internal/runner"
@@ -114,6 +115,8 @@ type config struct {
 	// path, never a credential value; bootstrap resolves it exactly once via
 	// buildRegistryProxyRoutes. Nil when the registry proxy is off entirely.
 	registryProxyRoutes []registryproxy.Route
+	// registryProxyBinding is the routes file's Binding variant (ADR 0079).
+	registryProxyBinding registryvocab.Binding
 
 	// boxEnvVars is the space-separated list of env var names forwarded into
 	// each Box container. The nix-rendered preamble sets it from the schema's
@@ -797,6 +800,7 @@ func dispatchConfig(c config, pwd string, it forge.IssueTracker, lw *localloop.W
 		Stamp:                    dispatchStamp(reviewModel),
 		DriverSessionCacheDir:    c.driverSessionCacheDir,
 		RegistryProxyRoutes:      c.registryProxyRoutes,
+		RegistryProxyBinding:     c.registryProxyBinding,
 		RegistryProxyRewriteRows: ecosystem.ResponseRewriteRows(ecosystem.Registered()),
 		SignalCarrier:            c.SignalCarrier,
 		SeedMirror:               seedMirrorHook(c, pwd, caps.MirrorSeeder),

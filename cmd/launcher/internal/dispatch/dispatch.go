@@ -135,6 +135,10 @@ type Config struct {
 	// itself, never a file path or env var name. Empty turns the proxy off.
 	RegistryProxyRoutes []registryproxy.Route
 
+	// RegistryProxyBinding is the routes file's Binding variant (ADR 0079),
+	// minted into the manifest. The zero value means Config Binding.
+	RegistryProxyBinding registryvocab.Binding
+
 	// RegistryProxyRewriteRows are the response-rewrite rows the proxy
 	// applies, in the registered Strategies' order; the launcher fills it so
 	// dispatch never reads the registry.

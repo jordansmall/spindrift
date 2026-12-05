@@ -20,6 +20,7 @@ import (
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/registrymanifest"
 	"spindrift.dev/launcher/internal/registryproxy"
+	"spindrift.dev/launcher/internal/registryvocab"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/unixsocket"
 )
@@ -1318,6 +1319,52 @@ func TestRunOnce_RegistryProxyManifest_UnixEndpoint(t *testing.T) {
 	wantHost := strings.TrimPrefix(upstream.URL, "http://")
 	if manifest.Routes[0].UpstreamHost != wantHost {
 		t.Errorf("manifest.Routes[0].UpstreamHost = %q, want %q", manifest.Routes[0].UpstreamHost, wantHost)
+	}
+}
+
+// TestRunOnce_RegistryProxyManifest_CarriesBinding verifies the routes file's
+// Binding (ADR 0079) reaches the Box through REGISTRY_PROXY_MANIFEST, with an
+// unset Config Binding minted as "config".
+func TestRunOnce_RegistryProxyManifest_CarriesBinding(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		set  registryvocab.Binding
+		want registryvocab.Binding
+	}{
+		{"unset defaults to config", "", registryvocab.BindingConfig},
+		{"intercept", registryvocab.BindingIntercept, registryvocab.BindingIntercept},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer upstream.Close()
+
+			cfg := retryConfig(3, 0, 0)
+			cfg.RegistryProxyRoutes = registryproxy.AssignPrefixes([]registryproxy.Route{{Upstream: upstream.URL, EnforcedPaths: []string{"/"}}})
+			cfg.RegistryProxyBinding = tc.set
+
+			fr := runner.NewFake()
+			fr.RegistryProxyTransportEndpoint = registrymanifest.NewUnixEndpoint("")
+			var envSnapshot map[string]string
+			fr.RunFunc = func(box runner.Box) error {
+				envSnapshot = box.Env
+				box.Output.Write([]byte("SPINDRIFT_OUTCOME issue=1 landing=https://github.com/o/r/pull/1 status=ready note=ok nonce=" + box.Env["RUN_NONCE"] + "\n")) //nolint:errcheck
+				return nil
+			}
+
+			d := newTestDispatch(t, cfg, fr, fakeDriver{}, RealClock())
+			if result := d.Run(); !result.ok() {
+				t.Fatalf("Run: want succeeded, got %+v", result)
+			}
+			manifest, err := registrymanifest.Parse(envSnapshot[registrymanifest.EnvVar])
+			if err != nil {
+				t.Fatalf("registrymanifest.Parse(box.Env[REGISTRY_PROXY_MANIFEST]): %v", err)
+			}
+			if manifest.Binding != tc.want {
+				t.Errorf("manifest.Binding = %q, want %q", manifest.Binding, tc.want)
+			}
+		})
 	}
 }
 

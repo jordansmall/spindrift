@@ -156,10 +156,12 @@ type Route struct {
 }
 
 // Manifest is the full REGISTRY_PROXY_MANIFEST payload (ADR 0045): the
-// endpoint the proxy is reachable at, plus every route the Box needs.
+// endpoint the proxy is reachable at, the Binding variant the routes file
+// selected (ADR 0079), plus every route the Box needs.
 type Manifest struct {
-	Endpoint Endpoint `json:"endpoint"`
-	Routes   []Route  `json:"routes"`
+	Endpoint Endpoint              `json:"endpoint"`
+	Binding  registryvocab.Binding `json:"binding"`
+	Routes   []Route               `json:"routes"`
 }
 
 // ErrAbsent is Parse's distinct "no manifest" answer for an empty string, so
@@ -201,6 +203,10 @@ func Parse(raw string) (Manifest, error) {
 	}
 	var m Manifest
 	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		return Manifest{}, fmt.Errorf("registrymanifest: parsing %s: %w", EnvVar, err)
+	}
+	m.Binding = m.Binding.OrDefault()
+	if _, err := registryvocab.ParseBinding(string(m.Binding)); err != nil {
 		return Manifest{}, fmt.Errorf("registrymanifest: parsing %s: %w", EnvVar, err)
 	}
 	for _, route := range m.Routes {

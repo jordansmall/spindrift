@@ -15,6 +15,7 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/ecosystemtest/synthetic"
 	"spindrift.dev/launcher/internal/registrymanifest"
+	"spindrift.dev/launcher/internal/registryvocab"
 )
 
 // hermeticHome points $HOME at a fresh directory and empties the synthetic and
@@ -69,7 +70,7 @@ func listenOnFakeSocket(t *testing.T, socketPath string) {
 // naming a unix endpoint (issue #3141).
 func setUnixManifestEnv(t *testing.T, socketPath string, routes ...registrymanifest.Route) {
 	t.Helper()
-	m := registrymanifest.Manifest{Endpoint: registrymanifest.NewUnixEndpoint(socketPath), Routes: routes}
+	m := registrymanifest.Manifest{Endpoint: registrymanifest.NewUnixEndpoint(socketPath), Binding: registryvocab.BindingConfig, Routes: routes}
 	encoded, err := registrymanifest.Encode(m)
 	if err != nil {
 		t.Fatalf("registrymanifest.Encode: %v", err)
@@ -81,7 +82,7 @@ func setUnixManifestEnv(t *testing.T, socketPath string, routes ...registrymanif
 // TCP-fallback transport).
 func setTCPManifestEnv(t *testing.T, host, port string, routes ...registrymanifest.Route) {
 	t.Helper()
-	m := registrymanifest.Manifest{Endpoint: registrymanifest.NewTCPEndpoint(host, port), Routes: routes}
+	m := registrymanifest.Manifest{Endpoint: registrymanifest.NewTCPEndpoint(host, port), Binding: registryvocab.BindingConfig, Routes: routes}
 	encoded, err := registrymanifest.Encode(m)
 	if err != nil {
 		t.Fatalf("registrymanifest.Encode: %v", err)

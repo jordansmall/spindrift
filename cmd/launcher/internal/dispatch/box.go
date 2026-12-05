@@ -577,6 +577,7 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 
 		manifest := registrymanifest.Manifest{
 			Endpoint: manifestEndpoint,
+			Binding:  d.cfg.RegistryProxyBinding.OrDefault(),
 			Routes:   registryproxy.ManifestRoutes(d.cfg.RegistryProxyRoutes),
 		}
 		encoded, err := registrymanifest.Encode(manifest)

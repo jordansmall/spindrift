@@ -8,6 +8,7 @@ import (
 
 	"spindrift.dev/launcher/internal/bindregistry"
 	"spindrift.dev/launcher/internal/registrymanifest"
+	"spindrift.dev/launcher/internal/registryvocab"
 )
 
 // forwarderEndpoint stands in for the Forwarder's endpoint: neither stage
@@ -24,7 +25,7 @@ func (c *replay) lockfileScan() ([]byte, error) {
 	}
 	defer cleanup()
 
-	encoded, err := registrymanifest.Encode(registrymanifest.Manifest{Endpoint: forwarderEndpoint})
+	encoded, err := registrymanifest.Encode(registrymanifest.Manifest{Endpoint: forwarderEndpoint, Binding: registryvocab.BindingConfig})
 	if err != nil {
 		return nil, err
 	}
