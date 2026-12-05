@@ -49,7 +49,7 @@ rationale is in [`docs/reference.md`](docs/reference.md#threat-model).
   when the Box's Registry proxy closes, after which it can issue nothing. Only
   the route hosts are intercepted; all other traffic leaves the Box directly,
   unseen by the launcher. See
-  [`docs/reference.md`](docs/reference.md#routes-file-binding).
+  [`docs/reference.md`](docs/reference.md#intercept-binding).
 - **The label is the launch button.** Applying the dispatch label (`agent-trigger`
   / `ready-for-agent`) is the authorization step, and GitHub gates it behind the
   triage role. The trust boundary is the label, not the issue or comment author —
