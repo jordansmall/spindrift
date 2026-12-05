@@ -13,6 +13,7 @@ import (
 	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
+	"spindrift.dev/launcher/internal/inputdoc"
 )
 
 // fixtureConnectorJSON is the projection the host reads for the fixture
@@ -102,6 +103,27 @@ func TestParseThirdPartyConnector_ResolvesKnobKeysToEnvs(t *testing.T) {
 	}
 }
 
+// Core resolves base and a knob-key gitRemote against the whole env schema, so
+// a Connector may name a core knob, as the first-party forgejo Connector does.
+func TestParseThirdPartyConnector_BaseAndGitRemoteMayNameACoreKnob(t *testing.T) {
+	c, err := parseThirdPartyConnector("path:/x", []byte(fixtureWith(t, "base", "forgejoBaseURL", "gitRemote", "forgejoBaseURL")))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if c.Row.BaseEnv != "FORGEJO_BASE_URL" || c.Row.GitRemoteEnv != "FORGEJO_BASE_URL" {
+		t.Errorf("BaseEnv/GitRemoteEnv = %q/%q, want FORGEJO_BASE_URL for both", c.Row.BaseEnv, c.Row.GitRemoteEnv)
+	}
+	if k := c.Core["forgejoBaseURL"]; k.Env != "FORGEJO_BASE_URL" || k.Path != "issues.forgejo.baseURL" {
+		t.Errorf("Core[forgejoBaseURL] = %+v, want the core settings knob at its flake path", k)
+	}
+	if _, ok := c.Knobs["forgejoBaseURL"]; ok {
+		t.Error("a core knob is in the Connector's own Knobs")
+	}
+	if k := c.Knobs["fixtureToken"]; k.Env != "FIXTURE_TOKEN" {
+		t.Errorf("own knob lost: %+v", k)
+	}
+}
+
 func TestParseThirdPartyConnector_LiteralOriginStaysGitRemote(t *testing.T) {
 	const data = `{
   "name": "forgex", "displayName": "Forge X", "axes": ["forge"], "backend": true,
@@ -133,6 +155,8 @@ func TestParseThirdPartyConnector_Refusals(t *testing.T) {
 		{"unsafe name", fixtureWith(t, "name", "a\"b"), errBadConnectorName, `a\"b`},
 		{"uppercase name", fixtureWith(t, "name", "Fixture"), errBadConnectorName, "Fixture"},
 		{"identity not a knob", fixtureWith(t, "identity", "nope"), errUnknownKnobKey, "identity"},
+		{"identity may not name a core knob", fixtureWith(t, "identity", "forgejoBaseURL"), errUnknownKnobKey, "identity"},
+		{"base may not name a Box-internal core knob", fixtureWith(t, "base", "issueNumber"), errUnknownKnobKey, "base"},
 		{"base not a knob", fixtureWith(t, "base", "nope"), errUnknownKnobKey, "base"},
 		{"gitRemote not a knob", fixtureWith(t, "gitRemote", "nope"), errUnknownKnobKey, "gitRemote"},
 		{"forge axis without gitRemote", fixtureWith(t, "axes", []string{"tracker", "forge"}), errNoGitRemote, "gitRemote"},
@@ -342,6 +366,65 @@ func TestRunQuickstart_ThirdPartyConnector_BothAxesScaffold(t *testing.T) {
 	}
 	if strings.Count(env, "FIXTURE_TOKEN=") != 1 {
 		t.Errorf("credential written more than once:\n%s", env)
+	}
+}
+
+// A core knob that base names is written where Core reads it: a settings knob
+// in the flake settings block at its path, never in harness.env (the launcher
+// rejects such a knob in the environment), a secret in harness.env.
+func TestRunQuickstart_ThirdPartyConnector_CoreBaseKnobScaffold(t *testing.T) {
+	for _, tc := range []struct {
+		name, base           string
+		flakeHas, envHas     []string
+		flakeLacks, envLacks []string
+	}{
+		{"settings knob with a default", "forgejoBaseURL",
+			[]string{"# issues.forgejo.baseURL = \"https://codeberg.org\";\n"}, nil,
+			nil, []string{"FORGEJO_BASE_URL"}},
+		{"settings knob without a default", "jiraBaseURL",
+			[]string{"# issues.jira.baseURL = \"\";\n"}, nil,
+			nil, []string{"JIRA_BASE_URL"}},
+		{"secret knob", "ghToken",
+			nil, []string{"GH_TOKEN=\n"},
+			[]string{"GH_TOKEN"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := fixtureWith(t, "axes", []string{"tracker", "forge"}, "gitRemote", "https://git.fixture.test", "base", tc.base)
+			dir, transcript, err := quickstartWithConnector(t, fixtureEnv(), data,
+				"", "", "owner/repo", "", "Ada Lovelace", "ada@example.com", "fixture-faketoken")
+			if err != nil {
+				t.Fatalf("runQuickstart: %v\n%s", err, transcript)
+			}
+			flake, env := readScaffold(t, dir, "flake.nix"), readScaffold(t, dir, "harness.env")
+			for _, want := range tc.flakeHas {
+				if !strings.Contains(flake, want) {
+					t.Errorf("flake.nix missing %q:\n%s", want, flake)
+				}
+			}
+			for _, want := range tc.envHas {
+				if !strings.Contains(env, want) {
+					t.Errorf("harness.env missing %q:\n%s", want, env)
+				}
+			}
+			for _, bad := range tc.flakeLacks {
+				if strings.Contains(flake, bad) {
+					t.Errorf("flake.nix has %q:\n%s", bad, flake)
+				}
+			}
+			for _, bad := range tc.envLacks {
+				if strings.Contains(env, bad) {
+					t.Errorf("harness.env has %q:\n%s", bad, env)
+				}
+			}
+			// The launcher exits config-invalid on an env var that has a flake
+			// settings path (inputdoc.AmbientKnobError), so none may be scaffolded.
+			for _, line := range strings.Split(env, "\n") {
+				name, _, ok := strings.Cut(strings.TrimPrefix(line, "# "), "=")
+				if f, found := inputdoc.SchemaFlag(name); ok && found && f.SettingsPath != "" {
+					t.Errorf("harness.env sets %s, a settings knob at %s:\n%s", name, f.SettingsPath, env)
+				}
+			}
+		})
 	}
 }
 

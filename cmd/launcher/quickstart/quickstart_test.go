@@ -2378,13 +2378,13 @@ func TestGoldenPairings_MatchGoldenDirs(t *testing.T) {
 }
 
 // goldenFixtureConnector is the fixture Connector as the third-party golden
-// pairing sees it: the real fixture's projection with both axes and a literal
-// Git remote, the overlay nix/checks/quickstart-golden.nix applies to the
-// fixture's data so CODE_FORGE=fixture evaluates (a forge row declares a Git
-// remote).
+// pairing sees it: the real fixture's projection with both axes, a literal
+// Git remote and a core-key base (issue #7685), the overlay
+// nix/checks/quickstart-golden.nix applies to the fixture's data so
+// CODE_FORGE=fixture evaluates (a forge row declares a Git remote).
 func goldenFixtureConnector(t *testing.T) thirdPartyConnector {
 	t.Helper()
-	c, err := parseThirdPartyConnector("github:example/connector-fixture", []byte(bothAxesFixtureJSON(t)))
+	c, err := parseThirdPartyConnector("github:example/connector-fixture", []byte(fixtureWith(t, "axes", []string{"tracker", "forge"}, "gitRemote", "https://git.fixture.test", "base", "forgejoBaseURL")))
 	if err != nil {
 		t.Fatalf("parse fixture connector: %v", err)
 	}
@@ -2457,10 +2457,19 @@ func TestRender_PairingGoldens(t *testing.T) {
 			}
 
 			chosen := map[string]bool{p.tracker: true, p.forge: true}
+			// A chosen Connector's core-key base writes that core knob's
+			// setting into flake.nix, whichever backend owns it (issue #7685).
+			coreSettings := map[string]bool{}
+			if chosen["fixture"] {
+				for _, k := range goldenFixtureConnector(t).Core {
+					coreSettings[k.Path] = true
+				}
+			}
 			for name, stanza := range consumerStanzas {
 				for _, s := range stanza.Settings {
 					want := (name == p.tracker && slices.Contains(s.Axes, axisTracker)) ||
-						(name == p.forge && slices.Contains(s.Axes, axisForge))
+						(name == p.forge && slices.Contains(s.Axes, axisForge)) ||
+						coreSettings[s.Path]
 					if has := strings.Contains(got["flake.nix"], s.Path); has != want {
 						t.Errorf("flake.nix mentions %s (backend %q) = %v, want %v", s.Path, name, has, want)
 					}

@@ -28,7 +28,7 @@ var (
 	errBadConnectorName        = errors.New("Connector name is not a valid identifier")
 	errNoBackendRow            = errors.New("Connector declares no backend row")
 	errBadAxes                 = errors.New("Connector declares invalid axes")
-	errUnknownKnobKey          = errors.New("backend field does not name one of the Connector's own knobs")
+	errUnknownKnobKey          = errors.New("backend field names no knob it may use")
 	errKnobNoEnv               = errors.New("backend field names a knob with no env")
 	errBadKnobEnv              = errors.New("knob env is not an upper-case env name")
 	errBadKnobDefault          = errors.New("knob default holds a control or format character")
@@ -75,8 +75,11 @@ type thirdPartyConnector struct {
 	// variable from the name, its identity, base and Git remote variables from
 	// the knob keys the data names (lib/flakeModule.nix).
 	Row backendrows.Row
-	// Knobs is the Connector's own knobs by key.
+	// Knobs is the Connector's own knobs, by key.
 	Knobs map[string]connectorKnob
+	// Core is the core knobs its base or gitRemote names, by key: Core resolves
+	// those against the whole env schema, so they are not in Knobs.
+	Core map[string]coreKnob
 }
 
 // connectorProjection is the JSON hostEnvironment.ConnectorData returns: the
@@ -150,18 +153,29 @@ func parseThirdPartyConnector(ref string, data []byte) (thirdPartyConnector, err
 		row.CredentialScheme = p.Scheme
 	}
 	var err error
+	// Core resolves identity against the Connector's own knobs alone
+	// (names.backendKnobError), base and a knob-key gitRemote against those, then
+	// the whole env schema. Nothing here refuses a Connector knob that shares a
+	// core knob's key or env, so the own knob wins the lookup; only Core's fold
+	// refuses the collision, at eval time, after the scaffold is written.
+	core := map[string]coreKnob{}
 	if row.IdentityEnv, err = knobEnv(name, "identity", p.Identity, p.Knobs); err != nil {
 		return thirdPartyConnector{}, err
 	}
-	if row.BaseEnv, err = knobEnv(name, "base", p.Base, p.Knobs); err != nil {
+	var hit *coreKnob
+	if row.BaseEnv, hit, err = baseKnobEnv(name, "base", p.Base, p.Knobs); err != nil {
 		return thirdPartyConnector{}, err
+	} else if hit != nil {
+		core[p.Base] = *hit
 	}
 	if gitOriginPattern.MatchString(p.GitRemote) {
 		row.GitRemote = p.GitRemote
-	} else if row.GitRemoteEnv, err = knobEnv(name, "gitRemote", p.GitRemote, p.Knobs); err != nil {
+	} else if row.GitRemoteEnv, hit, err = baseKnobEnv(name, "gitRemote", p.GitRemote, p.Knobs); err != nil {
 		return thirdPartyConnector{}, err
+	} else if hit != nil {
+		core[p.GitRemote] = *hit
 	}
-	return thirdPartyConnector{Ref: ref, Row: row, Knobs: p.Knobs}, nil
+	return thirdPartyConnector{Ref: ref, Row: row, Knobs: p.Knobs, Core: core}, nil
 }
 
 func checkAxes(name string, axes []string) error {
@@ -209,6 +223,20 @@ func knobEnv(name, field, key string, knobs map[string]connectorKnob) (string, e
 		return "", fmt.Errorf("%w: %s's `%s` knob %q has no `env`", errKnobNoEnv, name, field, key)
 	}
 	return k.Env, nil
+}
+
+// baseKnobEnv is knobEnv for a field Core also resolves against the core env
+// schema: the Connector's own knob, else a core knob, which it returns.
+func baseKnobEnv(name, field, key string, own map[string]connectorKnob) (string, *coreKnob, error) {
+	if _, ok := own[key]; ok || key == "" {
+		env, err := knobEnv(name, field, key, own)
+		return env, nil, err
+	}
+	k, ok := coreKnobs[key]
+	if !ok {
+		return "", nil, fmt.Errorf("%w: %s's `%s` names %q, which is neither one of its `knobs` nor a core knob a Consumer can configure (a flake setting or a secret)", errUnknownKnobKey, name, field, key)
+	}
+	return k.Env, &k, nil
 }
 
 // absoluteFlakeRef makes a relative path flake reference absolute against the
@@ -281,8 +309,11 @@ func (c *thirdPartyConnector) strategy() backendkit.Strategy {
 // choice resolves the Consumer facts of c chosen as backend row: the flake
 // input and connectorData that import it, and a harness.env group of its
 // credential, then its other knobs by env. A knob with a default is written
-// commented out, so the default still applies; the flake settings block has
-// no entry, a third-party knob being a host env knob.
+// commented out, so the default still applies. The Connector's own knobs are
+// host env knobs, so the flake settings block has no entry for them; a core
+// secret its base or gitRemote names joins harness.env, and a core settings
+// knob goes to the flake settings block at its path, as harness.env may not
+// set it (inputdoc.AmbientKnobError).
 func (c *thirdPartyConnector) choice(row backendkit.Strategy) backendChoice {
 	name, env := c.Row.Name, c.Row.CredentialEnv
 	stanza := consumerStanza{
@@ -302,6 +333,17 @@ func (c *thirdPartyConnector) choice(row backendkit.Strategy) backendChoice {
 			stanza.Secrets = append(stanza.Secrets, stanzaSecret{Env: k.Env})
 		default:
 			defaults[k.Env] = knobDefault(k.Default)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(c.Core)) {
+		k := c.Core[key]
+		switch {
+		case k.Secret:
+			if k.Env != env {
+				stanza.Secrets = append(stanza.Secrets, stanzaSecret{Env: k.Env, Secret: true})
+			}
+		default:
+			stanza.Settings = append(stanza.Settings, stanzaSetting{Env: k.Env, Path: k.Path, Default: k.Default, Axes: c.Row.Axes})
 		}
 	}
 	return backendChoice{name: name, row: row, stanza: stanza, tokenEnv: env, defaults: defaults}

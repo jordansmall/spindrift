@@ -2,6 +2,7 @@
   "fixture": {
     "credentialEnv": "FIXTURE_TOKEN",
     "credentialScheme": "bearer",
+    "baseEnv": "FORGEJO_BASE_URL",
     "gitRemote": "https://git.fixture.test",
     "axes": ["tracker","forge"],
     "routes": [

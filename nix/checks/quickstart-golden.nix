@@ -36,7 +36,9 @@ let
   # The fixture Connector's real data, as the third-party golden's
   # `inputs.fixture.connectorData`, with the overlay of connector-backend-rows'
   # `forgeRow`: it serves the forge axis too, which needs a Git remote (issue
-  # #7650) and so ships the fragments serving it (issue #7647).
+  # #7650) and so ships the fragments serving it (issue #7647). Its base names
+  # a core env-schema key (issue #7685), so the golden covers a base Core
+  # resolves against the whole schema, not only the Connector's own knobs.
   # nix/fixtures/connector/data.nix itself stays tracker-only, its row pinned
   # by the first-party renders.
   fixtureDataFor = core: ((import ../fixtures/connector).lib.connector { inherit core; }).data;
@@ -49,6 +51,7 @@ let
         "forge"
       ];
       gitRemote = "https://git.fixture.test";
+      base = "forgejoBaseURL";
       fragments = import ../fixtures/connector-fragments-rows.nix {
         name = "fixture";
         axes = [
@@ -355,13 +358,18 @@ in
 
   # The third-party pairing selects the fixture on both axes, and its
   # harness.env holds only knobs the evaluated Consumer's env schema declares:
-  # the Connector's own (FIXTURE_TOKEN, FIXTURE_GREETING) beside core's.
+  # the Connector's own (FIXTURE_TOKEN, FIXTURE_GREETING) beside core's. Its
+  # base names a core settings knob (issue #7685): the run input carries that
+  # env as the backend's baseEnv, and harness.env must not set it, as the
+  # launcher refuses a flakeOption knob in the environment.
   quickstart-golden-fixture-fixture-selects-fixture =
     let
       name = "quickstart-golden-fixture-fixture-selects-fixture";
       outputs = evalGoldenDebug (pairingGolden "fixture-fixture");
-      knownEnvs = builtins.filter (e: e != null) (
-        map (k: k.env or null) (builtins.attrValues outputs.debug.config.spindrift.envSchema)
+      schema = builtins.attrValues outputs.debug.config.spindrift.envSchema;
+      knownEnvs = builtins.filter (e: e != null) (map (k: k.env or null) schema);
+      flakeOptionEnvs = builtins.filter (e: e != null) (
+        map (k: if k.flakeOption or false then k.env or null else null) schema
       );
       assigned = builtins.concatMap (
         line:
@@ -371,9 +379,12 @@ in
         pkgs.lib.optional (m != null) (pkgs.lib.removeSuffix "_CMD" (builtins.head m))
       ) (pkgs.lib.splitString "\n" (builtins.readFile (goldenDir + "/fixture-fixture/harness.env")));
       unknown = builtins.filter (k: !builtins.elem k knownEnvs) assigned;
+      ambient = builtins.filter (k: builtins.elem k flakeOptionEnvs) assigned;
     in
     assert assertMsg (unknown == [ ])
       "${name}: harness.env assigns ${builtins.concatStringsSep ", " unknown}, which the evaluated Consumer's env schema does not declare";
+    assert assertMsg (ambient == [ ])
+      "${name}: harness.env assigns ${builtins.concatStringsSep ", " ambient}, flakeOption knobs the launcher refuses in the environment (inputdoc.AmbientKnobError); they belong in the flake settings block";
     assert assertMsg (
       builtins.elem "FIXTURE_TOKEN" assigned && builtins.elem "FIXTURE_GREETING" assigned
     ) "${name}: harness.env must carry the fixture Connector's credential and its greeting knob";
@@ -386,6 +397,8 @@ in
         input=$(grep -o -- '--input [^ ]*' "$launcher" | head -n 1 | cut -d' ' -f2)
         jq -e '.artifacts | .FORGE_BACKEND == "FIXTURE" and .TRACKER_AXIS_READ == "FIXTURE" and .TRACKER_AXIS_WRITE == "FIXTURE"' "$input"
         jq -e '.backends[0] | .axes == ["tracker", "forge"] and .gitRemote == "https://git.fixture.test"' "$input"
+        jq -e '.backends[0].baseEnv == "FORGEJO_BASE_URL"' "$input"
+        jq -e '.settings.FORGEJO_BASE_URL | type == "string" and length > 0' "$input"
         touch $out
       '';
 }
