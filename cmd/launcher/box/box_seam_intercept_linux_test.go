@@ -48,6 +48,13 @@ const (
 	seamGetHelper   = "seam-https-get"
 	seamCAFileEnv   = "SEAM_CA_FILE"
 
+	// seamBridgeSockEnv names the host unix socket seam-netns bridges the TCP
+	// cell's 127.0.0.1:seamBridgePort to. The test process's TCP listener is
+	// not reachable from the fresh network namespace; a unix socket path is.
+	seamBridgeSockEnv = "SEAM_TCP_BRIDGE_SOCK"
+	seamBridgePort    = "8443"
+	seamTCPSecret     = "seam-tcp-preamble-secret-0123456789"
+
 	seamInterceptHost = "registry.example.com"
 	seamCredential    = "s3kr1t"
 )
@@ -64,7 +71,9 @@ func init() {
 }
 
 // seamNetnsMain is `seam-netns lo|- argv...`: with lo it brings the fresh
-// namespace's loopback up (it starts down), then execs argv.
+// namespace's loopback up (it starts down), then execs argv. With
+// seamBridgeSockEnv set it first starts a socat relaying the namespace's
+// 127.0.0.1:seamBridgePort byte for byte to that unix socket.
 func seamNetnsMain(args []string) int {
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "seam-netns: want lo|- and a command")
@@ -76,9 +85,35 @@ func seamNetnsMain(args []string) int {
 			return 1
 		}
 	}
+	if sock := os.Getenv(seamBridgeSockEnv); sock != "" {
+		os.Unsetenv(seamBridgeSockEnv) //nolint:errcheck
+		if err := seamStartBridge(sock); err != nil {
+			fmt.Fprintln(os.Stderr, "seam-netns: bridge:", err)
+			return 1
+		}
+	}
 	err := syscall.Exec(args[1], args[1:], os.Environ())
 	fmt.Fprintln(os.Stderr, "seam-netns: exec:", err)
 	return 1
+}
+
+// seamStartBridge starts the socat that outlives the exec that follows and
+// waits for it to listen. It gets no stdio, so it never holds box's pipes
+// open, and Pdeathsig reaps it with the box: the signal binds to the thread
+// that forked, the init goroutine's main thread, which syscall.Exec keeps.
+func seamStartBridge(sock string) error {
+	bridge := exec.Command("socat", "TCP-LISTEN:"+seamBridgePort+",bind=127.0.0.1,reuseaddr,fork", "UNIX-CONNECT:"+sock)
+	bridge.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	if err := bridge.Start(); err != nil {
+		return err
+	}
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if c, err := net.Dial("tcp", "127.0.0.1:"+seamBridgePort); err == nil {
+			c.Close()
+			return nil
+		}
+	}
+	return errors.New("socat bridge never listened on " + seamBridgePort)
 }
 
 func seamLoopbackUp() error {
@@ -225,6 +260,15 @@ func seamInterceptRoute(t *testing.T, workDir string) (env map[string]string, up
 // packages live under it. The upstream records each request before handler runs.
 func seamInterceptRouteWith(t *testing.T, workDir string, files map[string]string, handler http.HandlerFunc) (env map[string]string, up *seamUpstream) {
 	t.Helper()
+	return seamInterceptRouteOver(t, workDir, files, handler, false)
+}
+
+// seamInterceptRouteOver is seamInterceptRouteWith with the transport chosen:
+// over tcp the proxy listens on a loopback TCP port behind seamTCPSecret, the
+// manifest names tcp://127.0.0.1:seamBridgePort, and the env carries the secret
+// and the bridge socket seam-netns relays that port to (see seamBridgeSockEnv).
+func seamInterceptRouteOver(t *testing.T, workDir string, files map[string]string, handler http.HandlerFunc, tcp bool) (env map[string]string, up *seamUpstream) {
+	t.Helper()
 	up = &seamUpstream{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		up.record(r)
@@ -255,7 +299,17 @@ func seamInterceptRouteWith(t *testing.T, workDir string, files map[string]strin
 	t.Cleanup(func() { os.RemoveAll(sockDir) })
 	sock := filepath.Join(sockDir, "proxy.sock")
 	proxy := &registryproxy.Proxy{Handler: h}
-	if err := proxy.ListenAndServeTLS(sock, ca.GetCertificate); err != nil {
+	endpoint, env := "unix://"+sock, map[string]string{}
+	if tcp {
+		if err := proxy.ListenAndServeTCPTLS("127.0.0.1:0", seamTCPSecret, ca.GetCertificate); err != nil {
+			t.Fatal(err)
+		}
+		bridge := filepath.Join(sockDir, "bridge.sock")
+		seamBridgeUnixToTCP(t, bridge, proxy.Addr().String())
+		endpoint = "tcp://127.0.0.1:" + seamBridgePort
+		env["REGISTRY_PROXY_TCP_SECRET"] = seamTCPSecret
+		env[seamBridgeSockEnv] = bridge
+	} else if err := proxy.ListenAndServeTLS(sock, ca.GetCertificate); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { proxy.Close() }) //nolint:errcheck
@@ -267,11 +321,46 @@ func seamInterceptRouteWith(t *testing.T, workDir string, files map[string]strin
 
 	seamOriginCommit(t, workDir, "chore: pin private registries", files)
 
-	return map[string]string{
-		seamCAFileEnv: caFile,
-		"REGISTRY_PROXY_MANIFEST": `{"endpoint":"unix://` + sock + `","binding":"intercept","routes":[{"prefix":"r0","upstreamHost":"` +
-			seamInterceptHost + `","upstreamScheme":"https","enforcedPaths":[{"ecosystem":"npm","path":"/allowed"}]}]}`,
-	}, up
+	env[seamCAFileEnv] = caFile
+	env["REGISTRY_PROXY_MANIFEST"] = `{"endpoint":"` + endpoint + `","binding":"intercept","routes":[{"prefix":"r0","upstreamHost":"` +
+		seamInterceptHost + `","upstreamScheme":"https","enforcedPaths":[{"ecosystem":"npm","path":"/allowed"}]}]}`
+	return env, up
+}
+
+// seamBridgeUnixToTCP accepts on the unix socket path and relays each
+// connection byte for byte to the TCP address: the host half of the bridge
+// seam-netns starts.
+func seamBridgeUnixToTCP(t *testing.T, path, addr string) {
+	t.Helper()
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() }) //nolint:errcheck
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				up, err := net.Dial("tcp", addr)
+				if err != nil {
+					return
+				}
+				defer up.Close()
+				done := make(chan struct{})
+				go func() {
+					io.Copy(c, up) //nolint:errcheck
+					close(done)
+				}()
+				io.Copy(up, c) //nolint:errcheck
+				up.(*net.TCPConn).CloseWrite()
+				<-done
+			}()
+		}
+	}()
 }
 
 // seamUpstream records what the proxy forwarded.
@@ -677,5 +766,81 @@ func TestBoxSeamInterceptRealNpmCiInstallsThroughTheForwarder(t *testing.T) {
 	// exports no placeholder for it.
 	if strings.Contains(out, "Failed to replace env") {
 		t.Errorf("npm choked on the unset %s reference:\n%s", seamUnsetNpmrcVar, out)
+	}
+}
+
+// seamTCPRoute is seamInterceptRoute over the secret-gated TCP transport.
+func seamTCPRoute(t *testing.T, workDir string) (env map[string]string, up *seamUpstream) {
+	t.Helper()
+	return seamInterceptRouteOver(t, workDir, map[string]string{
+		".npmrc": "registry=https://" + seamInterceptHost + "/\n",
+	}, func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, "from upstream") //nolint:errcheck
+	}, true)
+}
+
+// TestBoxSeamInterceptBindingServesTheAgentOverTCP is the Forwarder cell over
+// the TCP transport: the real raw-relay Forwarder (driver-exec) writes the
+// secret preamble to a real ListenAndServeTCPTLS proxy and relays the Agent's
+// TLS untouched, so the path-set, credential injection and 403 hold as over a
+// unix socket, and the secret rides the Forwarder's env, never its argv.
+func TestBoxSeamInterceptBindingServesTheAgentOverTCP(t *testing.T) {
+	t.Parallel()
+	repo := seamRepo(t)
+	routeEnv, up := seamTCPRoute(t, repo)
+	art := t.TempDir()
+	at := func(name string) string { return filepath.Join(art, name) }
+	agent := "for f in /proc/[0-9]*/cmdline; do tr '\\0' ' ' <\"$f\"; echo; done >'" + at("argv") + "' 2>/dev/null" +
+		" && " + seamGetHelper + " " + seamInterceptHost + " /allowed/pkg >'" + at("allowed") + "'" +
+		" && " + seamGetHelper + " " + seamInterceptHost + " /elsewhere >'" + at("denied") + "'"
+
+	r := runBoxSeam(t, seamCase{
+		repo:       repo,
+		env:        routeEnv,
+		cmd:        seamInterceptPMCmd(t),
+		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("done", "intercept-tcp"))}},
+	})
+	r.res.WantExit(t, 0)
+
+	if got := string(readSeamFile(t, at("allowed"))); got != "200\nfrom upstream" {
+		t.Errorf("GET inside the path-set over TCP = %q; want 200 and the upstream body", got)
+	}
+	if got := string(readSeamFile(t, at("denied"))); !strings.HasPrefix(got, "403\n") {
+		t.Errorf("GET outside the path-set over TCP = %q; want 403", got)
+	}
+	if got := up.seen(); len(got) != 1 || !strings.HasPrefix(got[0], "/allowed/pkg auth=Bearer "+seamCredential+" ") {
+		t.Errorf("upstream saw %q; want exactly the one credentialed /allowed/pkg request", got)
+	}
+	if argv := string(readSeamFile(t, at("argv"))); !strings.Contains(argv, "forward-registry-tcp") {
+		t.Errorf("the scan of /proc/*/cmdline did not see the Forwarder, so it proves nothing:\n%s", argv)
+	} else if strings.Contains(argv, seamTCPSecret) {
+		t.Errorf("the TCP secret is on a process argv:\n%s", argv)
+	}
+}
+
+// TestBoxSeamInterceptBindingTCPWrongSecretReachesNothing gives the Box a
+// secret the proxy does not hold: the proxy closes each connection before the
+// handshake, so the Agent's GET fails and the upstream sees nothing.
+func TestBoxSeamInterceptBindingTCPWrongSecretReachesNothing(t *testing.T) {
+	t.Parallel()
+	repo := seamRepo(t)
+	routeEnv, up := seamTCPRoute(t, repo)
+	routeEnv["REGISTRY_PROXY_TCP_SECRET"] = strings.ToUpper(seamTCPSecret)
+	art := t.TempDir()
+	at := func(name string) string { return filepath.Join(art, name) }
+	agent := seamGetHelper + " " + seamInterceptHost + " /allowed/pkg >'" + at("out") + "' 2>&1; echo $? >'" + at("exit") + "'"
+
+	r := runBoxSeam(t, seamCase{
+		repo:       repo,
+		env:        routeEnv,
+		cmd:        seamInterceptPMCmd(t),
+		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("done", "intercept-tcp-bad"))}},
+	})
+	r.res.WantExit(t, 0)
+	if got := strings.TrimSpace(string(readSeamFile(t, at("exit")))); got == "0" {
+		t.Errorf("the Agent's GET succeeded with a wrong preamble secret:\n%s", readSeamFile(t, at("out")))
+	}
+	if got := up.seen(); len(got) != 0 {
+		t.Errorf("upstream saw %q; want nothing", got)
 	}
 }
