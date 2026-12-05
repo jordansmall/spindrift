@@ -183,6 +183,24 @@ for (const entry of credentialPaths) {
   });
 }
 
+// A Target repo's per-agent permission or pre-declared floor key can still win
+// over the deny floor, so only the plugin's throw keeps a credential path closed.
+for (const tool of ["edit", "write"]) {
+  for (const entry of credentialPaths) {
+    const filePath = `/work/x/${entry.replaceAll("*", "local")}`;
+    test(`${tool} of ${filePath} is refused`, async () => {
+      await assert.rejects(run(plugin.before, tool, { filePath }), {
+        message: credentialDeny(tool === "edit" ? "Edit" : "Write", { file_path: filePath }),
+      });
+    });
+  }
+
+  test(`${tool} of a non-credential file is untouched`, async () => {
+    const args = { filePath: "/work/lib/image.nix", content: "x" };
+    assert.deepEqual(await run(plugin.before, tool, args), { filePath: "/work/lib/image.nix", content: "x" });
+  });
+}
+
 test("read of a non-credential file is untouched", async () => {
   const args = { filePath: "/etc/hostname", offset: 1 };
   assert.deepEqual(await run(plugin.before, "read", args), { filePath: "/etc/hostname", offset: 1 });

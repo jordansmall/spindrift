@@ -1,6 +1,6 @@
 // pi extension (issue #5482). The claude hooks never run under pi, so its
-// bash and read tools would otherwise keep the Box's credentials, accept
-// backgrounded work and reach credential files. This runs the very same baked
+// bash, read, edit and write tools would otherwise keep the Box's credentials,
+// accept backgrounded work and reach credential files. This runs the very same baked
 // hooks around each call, so the guard logic, its messages, and the credential
 // list (credential-vars) stay single-sourced rather than re-implemented here.
 // It also blocks a `subagent` call whose agentScope is not "user", keeping the
@@ -33,18 +33,20 @@ const SUMMARY_TIMEOUT_MS = 60_000;
 // BEGIN GENERATED PI HOOKS -- nix run .#regen -- DO NOT EDIT
 const HOOKS = [
   { script: "reject-background-bash.sh", tools: ["bash"], rewrites: false },
-  { script: "credential-deny.sh", tools: ["read", "bash"], rewrites: false },
+  { script: "credential-deny.sh", tools: ["read", "bash", "edit", "write"], rewrites: false },
   { script: "env-credential-scrub.sh", tools: ["bash"], rewrites: true },
   { script: "bash-output-tee.sh", tools: ["bash"], rewrites: true },
 ];
 const SUMMARY_HOOK = "bash-output-summary.sh";
 // END GENERATED PI HOOKS
 
-// The hooks read claude's tool names and argument names; pi's read tool calls
-// its path `path`, where claude's calls it `file_path`.
+// The hooks read claude's tool names and argument names; pi's read, edit and
+// write tools call their path `path`, where claude's calls it `file_path`.
 const CLAUDE_TOOLS = {
   bash: { name: "Bash", input: (args) => args },
   read: { name: "Read", input: (args) => ({ file_path: args.path }) },
+  edit: { name: "Edit", input: (args) => ({ file_path: args.path }) },
+  write: { name: "Write", input: (args) => ({ file_path: args.path }) },
 };
 
 // Every tool a generated hook names must be mapped: the handler skips unmapped

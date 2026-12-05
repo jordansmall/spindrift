@@ -706,9 +706,9 @@ in
 
   # The Driver must not reach a credential file even under
   # --dangerously-skip-permissions (issue #1909, spec #1907), so
-  # credential-deny.sh is registered for both the Read and Bash matchers: a
-  # Bash call can shell-cat a credential path the same way a Read call can
-  # open it.
+  # credential-deny.sh is registered for the Read, Bash, Edit and Write matchers:
+  # a Bash call can shell-cat a credential path the same way a Read call can
+  # open it, and Edit/Write can overwrite one.
   credential-deny-hook-baked-into-image =
     pkgs.runCommand "credential-deny-hook-baked-into-image" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
@@ -718,7 +718,7 @@ in
           exit 1
         }
         settings=${nonRustHarness.internals.agentFiles}/home/agent/.claude/settings.json
-        for matcher in Read Bash; do
+        for matcher in Read Bash Edit Write; do
           jq -e --arg matcher "$matcher" \
             'any(.hooks.PreToolUse[]; .matcher == $matcher and (.hooks[0].command | (contains("/home/agent/.claude/hooks/credential-deny.sh") and contains("refusing the call"))))' \
             "$settings" >/dev/null || {

@@ -1,6 +1,6 @@
 // opencode plugin (issue #5346). The claude PreToolUse hooks never run under
-// opencode, so its bash and read tools would otherwise keep the Box's
-// credentials, accept backgrounded work and reach credential files. This runs
+// opencode, so its bash, read, edit and write tools would otherwise keep the
+// Box's credentials, accept backgrounded work and reach credential files. This runs
 // the very same baked hooks on each call, so the guard logic, its messages, and
 // the credential list (credential-vars) stay single-sourced rather than
 // re-implemented here; its one policy of its own is the bash timeout cap. A
@@ -24,7 +24,7 @@ const SUMMARY_TIMEOUT_MS = 60_000;
 // BEGIN GENERATED OPENCODE HOOKS -- nix run .#regen -- DO NOT EDIT
 const HOOKS = [
   { script: "reject-background-bash.sh", tools: ["bash"], rewrites: false },
-  { script: "credential-deny.sh", tools: ["read", "bash"], rewrites: false },
+  { script: "credential-deny.sh", tools: ["read", "bash", "edit", "write"], rewrites: false },
   { script: "env-credential-scrub.sh", tools: ["bash"], rewrites: true },
   { script: "bash-output-tee.sh", tools: ["bash"], rewrites: true },
 ];
@@ -36,11 +36,13 @@ const SUMMARY_HOOK = "bash-output-summary.sh";
 const SHELL_METADATA_OPEN = "\n\n<shell_metadata>\n";
 const SHELL_METADATA_CLOSE = "</shell_metadata>";
 
-// The hooks read claude's tool names and argument names; opencode's read tool
-// calls its path `filePath`, where claude's calls it `file_path`.
+// The hooks read claude's tool names and argument names; opencode's read, edit
+// and write tools call their path `filePath`, where claude's calls it `file_path`.
 const CLAUDE_TOOLS = {
   bash: { name: "Bash", input: (args) => args },
   read: { name: "Read", input: (args) => ({ file_path: args.filePath }) },
+  edit: { name: "Edit", input: (args) => ({ file_path: args.filePath }) },
+  write: { name: "Write", input: (args) => ({ file_path: args.filePath }) },
 };
 
 // Every tool a generated hook names must be mapped: the handler skips unmapped

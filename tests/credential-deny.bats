@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# PreToolUse hook (issue #1909, spec #1907): rejects a Read/Bash tool call
-# targeting a known credential path, so the Driver cannot read its own secrets
+# PreToolUse hook (issue #1909, spec #1907): rejects a Read/Bash/Edit/Write
+# tool call targeting a known credential path, so the Driver cannot read its own secrets
 # even under --dangerously-skip-permissions. The hook runs outside the
 # permission system, the same way reject-background-bash.sh does (issue #1609).
 
@@ -75,8 +75,32 @@ setup() {
   [ -z "$output" ]
 }
 
-@test "ignores a non-Read/Bash tool call even over a credential path" {
-  run bash "$CREDENTIAL_DENY_HOOK_SCRIPT" <<<'{"tool_name":"Write","tool_input":{"file_path":"/home/agent/.claude/.credentials.json"}}'
+@test "ignores a tool call outside Read/Bash/Edit/Write even over a credential path" {
+  run bash "$CREDENTIAL_DENY_HOOK_SCRIPT" <<<'{"tool_name":"Glob","tool_input":{"file_path":"/home/agent/.claude/.credentials.json"}}'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "denies a Write to ~/.claude/.credentials.json" {
+  run bash "$CREDENTIAL_DENY_HOOK_SCRIPT" <<<'{"tool_name":"Write","tool_input":{"file_path":"/home/agent/.claude/.credentials.json","content":"x"}}'
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$output")" = "deny" ]
+}
+
+@test "denies an Edit of ~/.config/gh/hosts.yml" {
+  run bash "$CREDENTIAL_DENY_HOOK_SCRIPT" <<<'{"tool_name":"Edit","tool_input":{"file_path":"/home/agent/.config/gh/hosts.yml","old_string":"a","new_string":"b"}}'
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$output")" = "deny" ]
+}
+
+@test "allows a Write to an ordinary repository file" {
+  run bash "$CREDENTIAL_DENY_HOOK_SCRIPT" <<<'{"tool_name":"Write","tool_input":{"file_path":"/work/lib/image.nix","content":"x"}}'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "allows an Edit of an ordinary repository file" {
+  run bash "$CREDENTIAL_DENY_HOOK_SCRIPT" <<<'{"tool_name":"Edit","tool_input":{"file_path":"/work/lib/image.nix","old_string":"a","new_string":"b"}}'
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }

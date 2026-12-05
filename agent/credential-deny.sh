@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# PreToolUse hook (issue #1909, spec #1907): denies a Read/Bash call naming a
-# known credential path. It is a home-wide hook, not a permissions.deny rule,
-# because the Box runs the Driver with --dangerously-skip-permissions, which
-# bypasses permission rules; hooks are evaluated separately and still fire.
+# PreToolUse hook (issue #1909, spec #1907): denies a Read/Bash/Edit/Write
+# call naming a known credential path. It is a home-wide hook, not a
+# permissions.deny rule, because the Box runs the Driver with
+# --dangerously-skip-permissions, which bypasses permission rules; hooks are
+# evaluated separately and still fire.
 set -euo pipefail
 
-# Matches $1 (a Read call's file_path, or a Bash call's raw command text)
-# anywhere in the text, not just as a suffix, because a Bash command can pipe,
-# redirect, or copy a credential path mid-command, and a bare relative form
-# ("cat .env") must be caught too. The boundary classes stop a longer name
-# that merely contains the letters ("config.env").
+# Matches $1 (a Read/Edit/Write call's file_path, or a Bash call's raw command
+# text) anywhere in the text, not just as a suffix, because a Bash command can
+# pipe, redirect, or copy a credential path mid-command, and a bare relative
+# form ("cat .env") must be caught too. The boundary classes stop a longer
+# name that merely contains the letters ("config.env").
 
 # The optional .env variant suffix also denies safe committed templates such
 # as .env.example. Deliberate (issue #1921): an allowlist of "safe" suffixes
@@ -41,9 +42,10 @@ input="$(cat)"
 # matching call" below and allows it. `|| true` keeps a jq parse failure from
 # tripping `set -e` on the assignment itself.
 tool_name="$(jq -r '.tool_name // empty' 2>/dev/null <<<"$input" || true)"
-if [ "$tool_name" != "Read" ] && [ "$tool_name" != "Bash" ]; then
-  exit 0
-fi
+case "$tool_name" in
+  Read | Bash | Edit | Write) ;;
+  *) exit 0 ;;
+esac
 
 # Claude Code expects exit 0 either way: the decision is in the JSON printed
 # to stdout, and printing nothing means allow.
@@ -61,7 +63,7 @@ deny() {
 target="$(jq -r '.tool_input.file_path // .tool_input.command // empty' 2>/dev/null <<<"$input" || true)"
 
 if [ -n "$target" ] && targets_credential_path "$target"; then
-  deny "Reading credential files is rejected in headless Box runs -- auth is environment-based, so the Driver never needs to read this file directly."
+  deny "Reading or writing credential files is rejected in headless Box runs -- auth is environment-based, so the Driver never needs to touch this file directly."
 fi
 
 exit 0
