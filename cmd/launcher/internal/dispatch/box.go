@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -534,6 +535,29 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 		// TARGET, a host path being meaningless inside the Box.
 		var manifestEndpoint registrymanifest.Endpoint
 
+		// Backstop for a TCP verdict the probe never returns, nor its
+		// cache replays (#3775), under a denying mode: on docker
+		// no-host-loopback renders as plain bridge, so the route would
+		// otherwise silently work against the operator's mode (ADR 0044).
+		if transport.IsTCP() && d.cfg.NetworkMode.DeniesHostLoopback() {
+			return fmt.Errorf("registry proxy: unsupported under NETWORK_MODE=%s -- "+tcpFallbackBlockedReason+"; use a different NETWORK_MODE or drop REGISTRY_PROXY_ROUTES", d.cfg.NetworkMode, "registry proxy")
+		}
+
+		// Under Intercept Binding the Box never speaks the HTTP entry, so
+		// the one Proxy serves TLS on whichever transport carries it.
+		var getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)
+		if intercept {
+			ca, hosts, err := newInterceptCA(d.cfg.RegistryProxyRoutes)
+			if err != nil {
+				return fmt.Errorf("registry proxy: %w", err)
+			}
+			defer ca.Discard()
+			getCertificate = ca.GetCertificate
+			// Only the public root leaves this function: the CA's key stays
+			// in memory, never in env, argv or a file.
+			interceptBox = runner.Intercept{RouteHosts: hosts, BoxCACert: ca.RootPEM()}
+		}
+
 		switch {
 		case transport.IsUnix():
 			proxyDir, err := registryProxySocketDir()
@@ -544,44 +568,32 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 
 			socketPath := filepath.Join(proxyDir, registryProxySocketFile)
 			if intercept {
-				// Under Intercept Binding the Box never speaks the HTTP entry,
-				// so the one Proxy serves TLS on the same socket.
-				ca, hosts, err := newInterceptCA(d.cfg.RegistryProxyRoutes)
-				if err != nil {
-					return fmt.Errorf("registry proxy: %w", err)
-				}
-				defer ca.Discard()
-				if err := proxy.ListenAndServeTLS(socketPath, ca.GetCertificate); err != nil {
-					return fmt.Errorf("registry proxy: %w", err)
-				}
-				// Only the public root leaves this function: the CA's key stays
-				// in memory, never in env, argv or a file.
-				interceptBox = runner.Intercept{RouteHosts: hosts, BoxCACert: ca.RootPEM()}
-			} else if err := proxy.ListenAndServe(socketPath); err != nil {
+				err = proxy.ListenAndServeTLS(socketPath, getCertificate)
+			} else {
+				err = proxy.ListenAndServe(socketPath)
+			}
+			if err != nil {
 				return fmt.Errorf("registry proxy: %w", err)
 			}
 			registryProxyLocation = runner.RegistryProxyLocation{Endpoint: registrymanifest.NewUnixEndpoint(socketPath)}
 			manifestEndpoint = registrymanifest.NewUnixEndpoint(runner.RegistryProxySocketTarget)
 			boxSockets = append(boxSockets, runner.SocketMount{Source: socketPath, Target: runner.RegistryProxySocketTarget})
 		case transport.IsTCP():
-			if intercept {
-				return fmt.Errorf("registry proxy: Intercept Binding is not yet available over the TCP transport; set binding = %q in the routes file to launch under Config Binding", registryvocab.BindingConfig)
-			}
-			// Backstop for a TCP verdict the probe never returns, nor its
-			// cache replays (#3775), under a denying mode: on docker
-			// no-host-loopback renders as plain bridge, so the route would
-			// otherwise silently work against the operator's mode (ADR 0044).
-			if d.cfg.NetworkMode.DeniesHostLoopback() {
-				return fmt.Errorf("registry proxy: unsupported under NETWORK_MODE=%s -- "+tcpFallbackBlockedReason+"; use a different NETWORK_MODE or drop REGISTRY_PROXY_ROUTES", d.cfg.NetworkMode, "registry proxy")
-			}
 			tcpHost := transport.Host()
 			secret := newRegistryProxyTCPSecret()
+			var err error
 			// Binds every interface, not loopback (issue #3111): on a plain
 			// Linux docker bridge the host name the Box dials resolves to the
-			// bridge IP (e.g. 172.17.0.1). registrymanifest.TCPSecretHeader is
-			// the sole access control; ADR 0044's issue #3772 amendment
-			// records why and what bounds it.
-			if err := proxy.ListenAndServeTCP("0.0.0.0:0", secret); err != nil {
+			// bridge IP (e.g. 172.17.0.1). The secret is the sole access
+			// control (registrymanifest.TCPSecretHeader under Config Binding,
+			// a raw preamble before the TLS handshake under Intercept); ADR
+			// 0044's issue #3772 amendment records why and what bounds it.
+			if intercept {
+				err = proxy.ListenAndServeTCPTLS("0.0.0.0:0", secret, getCertificate)
+			} else {
+				err = proxy.ListenAndServeTCP("0.0.0.0:0", secret)
+			}
+			if err != nil {
 				return fmt.Errorf("registry proxy: %w", err)
 			}
 			tcpAddr, ok := proxy.Addr().(*net.TCPAddr)
