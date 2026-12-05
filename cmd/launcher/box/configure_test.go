@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
 const wantStoreNotice = "==> WARNING: /nix/store is writable (self-test mode) — this Box is not hermetic; do not use for untrusted issues"
@@ -53,15 +55,22 @@ func TestDirDefaults(t *testing.T) {
 		got.HarnessHomeAgentDir != "/home-agent-staged" {
 		t.Errorf("defaults = %q %q %q", got.HarnessSkillsDir, got.OperatorSkillsDir, got.HarnessHomeAgentDir)
 	}
+	if got.TrustBundlePath != runtimetrust.BundlePath {
+		t.Errorf("TrustBundlePath default = %q", got.TrustBundlePath)
+	}
 	if got.WorkDir != "/w" {
 		t.Errorf("WorkDir = %q, want the other inputs left alone", got.WorkDir)
 	}
 	env := map[string]string{
 		"HARNESS_SKILLS_DIR": "/h", "OPERATOR_SKILLS_DIR": "/o", "HARNESS_HOME_AGENT_DIR": "/a",
+		"TRUST_BUNDLE_PATH": "/t.crt",
 	}
 	got = withDirDefaults(inputs{}, func(k string) string { return env[k] })
 	if got.HarnessSkillsDir != "/h" || got.OperatorSkillsDir != "/o" || got.HarnessHomeAgentDir != "/a" {
 		t.Errorf("env values = %q %q %q", got.HarnessSkillsDir, got.OperatorSkillsDir, got.HarnessHomeAgentDir)
+	}
+	if got.TrustBundlePath != "/t.crt" {
+		t.Errorf("TrustBundlePath override = %q", got.TrustBundlePath)
 	}
 }
 

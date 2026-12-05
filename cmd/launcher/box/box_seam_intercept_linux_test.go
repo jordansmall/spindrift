@@ -4,14 +4,14 @@ package main
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha1"
 	"crypto/sha512"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -44,9 +44,9 @@ const requireNetnsEnv = "SPINDRIFT_REQUIRE_NETNS"
 // Runner's netns, in which the real Box binds 443. The proxy itself stays on
 // the host side of a unix socket, which crosses network namespaces.
 const (
-	seamNetnsHelper = "seam-netns"
-	seamGetHelper   = "seam-https-get"
-	seamCAFileEnv   = "SEAM_CA_FILE"
+	seamNetnsHelper    = "seam-netns"
+	seamGetHelper      = "seam-https-get"
+	seamTrustBundleEnv = "TRUST_BUNDLE_PATH"
 
 	// seamBridgeSockEnv names the host unix socket seam-netns bridges the TCP
 	// cell's 127.0.0.1:seamBridgePort to. The test process's TCP listener is
@@ -139,30 +139,21 @@ func seamLoopbackUp() error {
 // https://host/path, always dialling 127.0.0.1:443 as the Runner's name
 // steering would resolve it, so the request meets the Forwarder on 443. This
 // seam does not prove the route host resolves there; the Runner contract does.
-// Trust is the Box CA file named by SEAM_CA_FILE; the real bundle is mounted by
-// a Runner, which this seam has none of. It prints the status line then the
-// body.
+// It sets no RootCAs: trust comes from the SSL_CERT_FILE the Runtime trust
+// table exports, which Go reads when it first builds the system pool, so the
+// cell proves the Table's SSL_CERT_FILE export (which the OpenSSL and Go rows
+// share) rather than a client-side workaround. It prints the
+// status line then the body.
 func seamGetMain(args []string) int {
 	if len(args) != 2 {
 		fmt.Fprintln(os.Stderr, "seam-https-get: want host and path")
 		return 2
-	}
-	pem, err := os.ReadFile(os.Getenv(seamCAFileEnv))
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "seam-https-get:", err)
-		return 1
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(pem) {
-		fmt.Fprintln(os.Stderr, "seam-https-get: no certificate in", seamCAFileEnv)
-		return 1
 	}
 	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "tcp", "127.0.0.1:443")
 		},
-		TLSClientConfig:   &tls.Config{RootCAs: roots},
 		DisableKeepAlives: true,
 	}}
 	resp, err := client.Get("https://" + args[0] + args[1])
@@ -321,7 +312,7 @@ func seamInterceptRouteOver(t *testing.T, workDir string, files map[string]strin
 
 	seamOriginCommit(t, workDir, "chore: pin private registries", files)
 
-	env[seamCAFileEnv] = caFile
+	env[seamTrustBundleEnv] = caFile
 	env["REGISTRY_PROXY_MANIFEST"] = `{"endpoint":"` + endpoint + `","binding":"intercept","routes":[{"prefix":"r0","upstreamHost":"` +
 		seamInterceptHost + `","upstreamScheme":"https","enforcedPaths":[{"ecosystem":"npm","path":"/allowed"}]}]}`
 	return env, up
@@ -406,11 +397,13 @@ func TestBoxSeamInterceptBindingServesTheAgentThroughTheForwarder(t *testing.T) 
 	r.res.WantExit(t, 0)
 
 	env := envMap(strings.Split(strings.TrimSpace(string(readSeamFile(t, at("env")))), "\n"))
+	bundle := routeEnv[seamTrustBundleEnv]
 	for _, name := range []string{"SSL_CERT_FILE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS"} {
-		if env[name] != "/trust-bundle.crt" {
-			t.Errorf("Agent env %s = %q; want /trust-bundle.crt", name, env[name])
+		if env[name] != bundle {
+			t.Errorf("Agent env %s = %q; want the trust bundle %q", name, env[name], bundle)
 		}
 	}
+	assertSeamJVMTruststoreHoldsBoxCA(t, env["JAVA_TOOL_OPTIONS"], bundle)
 	if env[seamUnsetNpmrcVar] == "" {
 		t.Errorf("Agent env lacks the inert placeholder for %s", seamUnsetNpmrcVar)
 	}
@@ -565,13 +558,13 @@ func seamInterceptPMCmd(t *testing.T) func(*seamtest.Cmd) {
 }
 
 // seamPMAgentSh is the Agent script of the real-package-manager cells: dump the
-// env, probe the git filter config, run pm with the DNS steer and Box CA, then
+// env, probe the git filter config, run pm with the DNS steer, then
 // capture its output, exit code and the tree's git status under at().
 func seamPMAgentSh(t *testing.T, repo string, at func(string) string, pm string) string {
 	t.Helper()
 	return "cd '" + repo + "' && env >'" + at("env") + "'" +
 		" && { git config --get-regexp '^filter\\.' >'" + at("filter") + "' || true; }" +
-		" && NODE_OPTIONS=--require=" + seamNodeDNSPreload(t) + " NODE_EXTRA_CA_CERTS=\"$" + seamCAFileEnv + "\"" +
+		" && NODE_OPTIONS=--require=" + seamNodeDNSPreload(t) +
 		" " + pm + " >'" + at("pm.out") + "' 2>&1" +
 		" ; echo $? >'" + at("pm.exit") + "'" +
 		" ; git status --short >'" + at("status") + "'"
@@ -842,5 +835,31 @@ func TestBoxSeamInterceptBindingTCPWrongSecretReachesNothing(t *testing.T) {
 	}
 	if got := up.seen(); len(got) != 0 {
 		t.Errorf("upstream saw %q; want nothing", got)
+	}
+}
+
+// assertSeamJVMTruststoreHoldsBoxCA checks the JVM row of the Runtime trust
+// table: the Agent's JAVA_TOOL_OPTIONS names a truststore file generated from
+// the bundle, which holds the Box CA root. No JDK is in the closure, so this
+// reads the file rather than completing a handshake; runtimetrust's unit tests
+// pin the JKS format.
+func assertSeamJVMTruststoreHoldsBoxCA(t *testing.T, opts, bundle string) {
+	t.Helper()
+	const flag = "-Djavax.net.ssl.trustStore="
+	var store string
+	for _, f := range strings.Fields(opts) {
+		if p, ok := strings.CutPrefix(f, flag); ok {
+			store = p
+		}
+	}
+	if store == "" {
+		t.Fatalf("Agent JAVA_TOOL_OPTIONS = %q; want %s<file>", opts, flag)
+	}
+	block, _ := pem.Decode(readSeamFile(t, bundle))
+	if block == nil {
+		t.Fatalf("no certificate in the trust bundle %s", bundle)
+	}
+	if !bytes.Contains(readSeamFile(t, store), block.Bytes) {
+		t.Errorf("truststore %s does not hold the Box CA root", store)
 	}
 }

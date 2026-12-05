@@ -75,11 +75,11 @@ func (g *regFake) deps() registryDeps {
 		},
 		// The real table minus its generated artifacts, which need the mounted
 		// bundle; runtimetrust's own tests cover those.
-		ApplyTrust: func(setenv func(k, v string) error) error {
+		ApplyTrust: func(bundlePath string, setenv func(k, v string) error) error {
 			rows := slices.DeleteFunc(slices.Clone(runtimetrust.Table), func(rt runtimetrust.Runtime) bool {
 				return rt.Artifact != nil
 			})
-			return runtimetrust.Apply(rows, runtimetrust.BundlePath, "", os.Getenv, setenv)
+			return runtimetrust.Apply(rows, bundlePath, "", os.Getenv, setenv)
 		},
 	}
 }
@@ -320,6 +320,7 @@ func unusableInterceptGate(t *testing.T) bindregistry.Gate {
 func TestRegistry_InterceptAppliesNothingAndExportsPlaceholdersAndTrustVars(t *testing.T) {
 	f, g := registryFixture(t)
 	g.gate = interceptGate()
+	f.in.TrustBundlePath = "/custom/bundle.crt"
 	g.placeholderExports = []ecosystem.EnvExport{{Name: "SYNTHETIC_TOKEN", Value: "placeholder"}}
 	g.bindExports = []ecosystem.EnvExport{{Name: "SYNTHETIC_REGISTRY", Value: "http://127.0.0.1:1"}}
 	if rc := f.run(); rc != 0 {
@@ -335,8 +336,8 @@ func TestRegistry_InterceptAppliesNothingAndExportsPlaceholdersAndTrustVars(t *t
 		t.Fatalf("events = %v, want a prefix %v", g.events, want)
 	}
 	for _, v := range []string{"SSL_CERT_FILE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS", "CARGO_HTTP_CAINFO"} {
-		if g.env[v] != runtimetrust.BundlePath {
-			t.Errorf("%s = %q, want %q", v, g.env[v], runtimetrust.BundlePath)
+		if g.env[v] != f.in.TrustBundlePath {
+			t.Errorf("%s = %q, want %q", v, g.env[v], f.in.TrustBundlePath)
 		}
 	}
 	if g.env["SYNTHETIC_TOKEN"] != "placeholder" || g.env["SYNTHETIC_REGISTRY"] != "" {
@@ -351,6 +352,7 @@ func TestRegistry_InterceptSelfContainedSkipsTheTreeButStillExportsTrust(t *test
 	f, g := registryFixture(t)
 	g.gate = interceptGate()
 	f.env.SelfContained = true
+	f.in.TrustBundlePath = runtimetrust.BundlePath
 	f.run()
 	for _, ev := range g.events {
 		if ev == "revert" || ev == "placeholders" {
