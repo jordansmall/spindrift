@@ -35,6 +35,21 @@ rationale is in [`docs/reference.md`](docs/reference.md#threat-model).
   likes, but only inside the box, and holding no forge credential. Prompt
   injection is therefore inherent to the design, not a bug to patch — reading the
   issue *is* the job.
+- **Under Intercept Binding the Box CA is narrow and short-lived.** A routes
+  file whose `binding` is `intercept` makes the launcher create one certificate
+  authority per Box, so the toolchain can keep each registry route host's real
+  name while the Registry proxy terminates TLS for it. Config Binding Boxes get
+  no CA. The CA's private key lives only in launcher memory: it is never
+  written to disk, passed in env or argv, or handed to the Box, which receives
+  the public root certificate alone. The CA is name-constrained to the route
+  hosts and their subdomains, so a certificate it issues is rejected for any
+  other site: the unconstrained root's key is dropped as soon as it signs the
+  name-constrained intermediate, and only that intermediate signs leaf
+  certificates. It is valid for at most 24 hours and is discarded at Box exit,
+  when the Box's Registry proxy closes, after which it can issue nothing. Only
+  the route hosts are intercepted; all other traffic leaves the Box directly,
+  unseen by the launcher. See
+  [`docs/reference.md`](docs/reference.md#routes-file-binding).
 - **The label is the launch button.** Applying the dispatch label (`agent-trigger`
   / `ready-for-agent`) is the authorization step, and GitHub gates it behind the
   triage role. The trust boundary is the label, not the issue or comment author —
