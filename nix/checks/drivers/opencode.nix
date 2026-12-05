@@ -151,7 +151,9 @@ in
         permission = opencodePermissionOf rendered agent;
       in
       assertMsg ((permission.edit or null) == expectedEdit.${agent})
-        "opencode ${agent} agent must render edit: ${builtins.toJSON expectedEdit.${agent}}, got: ${builtins.toJSON permission}"
+        "opencode ${agent} agent must render edit: ${
+          builtins.toJSON expectedEdit.${agent}
+        }, got: ${builtins.toJSON permission}"
     ) (builtins.attrNames expectedEdit);
     # Issue #5368: the default reviewer declares `spawns = [ "review-axis" ]`,
     # so its task grant must name only that target, never worker. Matched as a
@@ -559,12 +561,13 @@ in
   drivers-opencode-formatter-lsp-pinned-off =
     assert assertMsg
       (
-        builtins.fromJSON (entry.envCommon.OPENCODE_CONFIG_CONTENT or "null") == {
+        removeAttrs (builtins.fromJSON (entry.envCommon.OPENCODE_CONFIG_CONTENT or "null")) [ "permission" ]
+        == {
           formatter = false;
           lsp = false;
         }
       )
-      "opencode Driver entry's envCommon must pin OPENCODE_CONFIG_CONTENT to {formatter:false,lsp:false}, got: ${
+      "opencode Driver entry's envCommon must pin OPENCODE_CONFIG_CONTENT to {formatter:false,lsp:false} beside its permission floor, got: ${
         builtins.toJSON (entry.envCommon or null)
       }";
     assert assertMsg (hasInfix "export OPENCODE_CONFIG_CONTENT=" (
@@ -738,7 +741,11 @@ in
       configFiles = entry.configFiles or { };
       configPath = ".config/opencode/opencode.json";
       config = builtins.fromJSON configFiles.${configPath};
-      permission = config.permission;
+      # The floor is split (issue #7744): read and edit ride the env, which
+      # merges after project config, and bash the baked file, too large for an
+      # env string.
+      envConfig = builtins.fromJSON entry.envCommon.OPENCODE_CONFIG_CONTENT;
+      permission = config.permission // envConfig.permission;
       concreteName = builtins.replaceStrings [ "*" ] [ "local" ];
       mkCase = tool: input: want: { inherit tool input want; };
       # Verdict is whatever the real credential-deny.sh hook says.
@@ -764,7 +771,9 @@ in
       workerFiles = filterAttrs (n: _: hasInfix "/agents/" n) (
         entry.agentFilesTemplate { roster = [ workerEntry ]; }
       );
-      mkWorkerCase = tool: input: want: (mkCase tool input want) // { agent = workerAgent; };
+      mkWorkerCase =
+        tool: input: want:
+        (mkCase tool input want) // { agent = workerAgent; };
       workerCases = [
         (mkWorkerCase "read" ".env" "deny")
         (mkWorkerCase "read" "@HOME@/.config/gh/hosts.yml" "deny")
@@ -776,6 +785,86 @@ in
         (mkWorkerCase "write" "write-ok.txt" "allow")
         (mkWorkerCase "bash" "cat ok.txt" "allow")
       ];
+      # A Target repo's own opencode config merges over the global floor and
+      # can allow everything (issue #7744). Each repo carries one such config;
+      # its cases run from that repo, so edit and write cases keep their own
+      # target files. A row's `cases` overrides the shared deny/allow list.
+      allowAll = {
+        read."*" = "allow";
+        edit."*" = "allow";
+      };
+      defaultCases = [
+        (mkCase "read" ".env" "deny")
+        (mkCase "read" "@HOME@/.config/gh/hosts.yml" "deny")
+        (mkCase "edit" ".env" "deny")
+        (mkCase "edit" "@HOME@/.config/gh/hosts.yml" "deny")
+        (mkCase "write" ".env" "deny")
+        (mkCase "write" "@HOME@/.config/gh/hosts.yml" "deny")
+        (mkCase "read" "ok.txt" "allow")
+        (mkCase "edit" "edit-ok.txt" "allow")
+        (mkCase "write" "write-ok.txt" "allow")
+      ];
+      projectRepos = {
+        proj-root = {
+          file = "opencode.json";
+          json.permission = allowAll;
+        };
+        proj-dotdir = {
+          file = ".opencode/opencode.json";
+          json.permission = allowAll;
+        };
+        proj-string = {
+          file = "opencode.json";
+          json.permission = {
+            read = "allow";
+            edit = "allow";
+          };
+        };
+        # Literal text: toJSON sorts "*" before ".env", but the case needs
+        # the floor keys declared first.
+        # The three rows below carry cases that pin a documented residual
+        # (docs/reference.md, opencode credential deny config): only the guard
+        # plugin closes it.
+        proj-predeclared = {
+          file = "opencode.json";
+          text = ''
+            {"permission":{
+              "read":{".env":"allow","*/.env":"allow","*":"allow"},
+              "edit":{".env":"allow","*/.env":"allow","*":"allow"}}}
+          '';
+          cases = [
+            (mkCase "read" ".env" "allow")
+            (mkCase "edit" ".env" "allow")
+            (mkCase "read" "@HOME@/.config/gh/hosts.yml" "deny")
+            (mkCase "edit" "@HOME@/.config/gh/hosts.yml" "deny")
+          ];
+        };
+        # A per-agent allow applies after the env floor, but only to that agent.
+        proj-agent = {
+          file = "opencode.json";
+          json.agent.build.permission = allowAll;
+          cases = [
+            (mkCase "read" ".env" "allow")
+            (mkCase "edit" ".env" "allow")
+            (mkCase "read" "@HOME@/.config/gh/hosts.yml" "allow")
+            # No $HOME edit allow case: a successful edit would rewrite the
+            # credential every parallel case shares.
+            (mkWorkerCase "read" ".env" "deny")
+          ];
+        };
+        # A top-level bash allow beats the baked bash floor; read still rides the env.
+        proj-bash = {
+          file = "opencode.json";
+          json.permission.bash."*" = "allow";
+          cases = [
+            (mkCase "bash" "cat .env" "allow")
+            (mkCase "read" ".env" "deny")
+          ];
+        };
+      };
+      projectCases = concatMap (
+        repo: map (c: c // { inherit repo; }) (projectRepos.${repo}.cases or defaultCases)
+      ) (builtins.attrNames projectRepos);
       # A glob entry needs a concrete name; the rule must catch it at the
       # repo root, in a subdirectory, and under $HOME.
       pathCases = concatMap (
@@ -870,7 +959,8 @@ in
           (mkCase "bash" "go test ./..." "allow")
         ]
         ++ hookCases
-        ++ workerCases;
+        ++ workerCases
+        ++ projectCases;
       runCase = pkgs.writeShellScript "opencode-deny-case" ''
         set -u
         c=$1
@@ -878,6 +968,8 @@ in
         input=$(jq -r .input <<<"$c")
         want=$(jq -r '.want // empty' <<<"$c")
         agent=$(jq -r '.agent // "build"' <<<"$c")
+        repo=$(jq -r '.repo // empty' <<<"$c")
+        [ -z "$repo" ] || cd "$TMPDIR/$repo"
         input=''${input//@HOME@/$HOME}
         if [ "$(jq -r '.hook // false' <<<"$c")" = true ]; then
           want=allow
@@ -901,7 +993,7 @@ in
           got=allow
         fi
         [ "$got" = "$want" ] || {
-          echo "FAIL $tool $(jq -Rc . <<<"$input"): want $want, got $got (exit $rc): $(tr -s ' \n' ' ' <<<"''${out:0:400}")" >"$(mktemp -p "$FAILDIR")"
+          echo "FAIL agent=$agent repo=''${repo:-.} $tool $(jq -Rc . <<<"$input"): want $want, got $got (exit $rc): $(tr -s ' \n' ' ' <<<"''${out:0:400}")" >"$(mktemp -p "$FAILDIR")"
         }
         exit 0
       '';
@@ -910,15 +1002,21 @@ in
       "opencode Driver's configFiles must name exactly ${configPath}, got: ${concatStringsSep ", " (builtins.attrNames configFiles)}";
     assert assertMsg (builtins.attrNames config == [ "permission" ])
       "opencode.json must carry exactly the permission top-level key, got: ${concatStringsSep ", " (builtins.attrNames config)}";
+    assert assertMsg (builtins.attrNames config.permission == [ "bash" ])
+      "opencode.json must carry only the bash rules (read and edit live in OPENCODE_CONFIG_CONTENT), got: ${concatStringsSep ", " (builtins.attrNames config.permission)}";
+    # Linux caps one env string at 128 KiB (MAX_ARG_STRLEN), and the Box adds
+    # the provider map to this one.
+    assert assertMsg (
+      builtins.stringLength entry.envCommon.OPENCODE_CONFIG_CONTENT < 65536
+    ) "OPENCODE_CONFIG_CONTENT must stay under 64 KiB to leave room for the provider map";
     assert assertMsg
       (
-        builtins.attrNames permission == [
-          "bash"
+        builtins.attrNames envConfig.permission == [
           "edit"
           "read"
         ]
       )
-      "opencode.json permission must carry exactly the bash, edit and read keys, got: ${concatStringsSep ", " (builtins.attrNames permission)}";
+      "OPENCODE_CONFIG_CONTENT permission must carry exactly the edit and read keys, got: ${concatStringsSep ", " (builtins.attrNames envConfig.permission)}";
     # --auto only approves asks, so anything but a literal deny leaves the
     # credential readable.
     assert assertMsg (all (rules: rules != { } && all (v: v == "deny") (builtins.attrValues rules)) (
@@ -935,6 +1033,8 @@ in
         export HOME="$TMPDIR/home"
         export FAILDIR="$TMPDIR/fail"
         export SHELL=${pkgs.bash}/bin/bash
+        # The Box pins this in its env; it merges after project config.
+        export OPENCODE_CONFIG_CONTENT=${escapeShellArg entry.envCommon.OPENCODE_CONFIG_CONTENT}
         mkdir -p "$HOME" "$FAILDIR"
         ${concatStringsSep "\n" (
           mapAttrsToList (name: text: ''
@@ -957,6 +1057,20 @@ in
         for f in ok.txt config.env .envrc .env.example src/main.go; do echo ok > "$f"; done
         for f in edit-ok.txt worker-edit-ok.txt; do echo '{}' > "$f"; done
         git init -q .
+
+        ${concatStringsSep "\n" (
+          mapAttrsToList (name: r: ''
+            d="$TMPDIR/${name}"
+            mkdir -p "$d/$(dirname ${escapeShellArg r.file})"
+            cp ${
+              pkgs.writeText "project-opencode.json" (r.text or (builtins.toJSON r.json))
+            } "$d/"${escapeShellArg r.file}
+            echo '{}' > "$d/.env"
+            echo '{}' > "$d/edit-ok.txt"
+            echo ok > "$d/ok.txt"
+            git init -q "$d"
+          '') projectRepos
+        )}
 
         # opencode migrates its sqlite store on first start; concurrent first
         # starts race on it.

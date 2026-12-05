@@ -79,6 +79,20 @@ let
       ""
     else
       "permission: ${builtins.toJSON (lib.genAttrs keys valueFor)}\n";
+
+  paths = import ../credential-paths.nix;
+  # No lib.unique: it is quadratic over thousands of patterns, and
+  # listToAttrs already keeps the first of any duplicate key, all valued
+  # "deny".
+  deny = patterns: lib.genAttrs patterns (_: "deny");
+  # Read and edit match the path relative to the worktree, so a credential
+  # under $HOME arrives as ../../home/agent/...
+  fileDeny = deny (
+    lib.concatMap (p: [
+      p
+      "*/${p}"
+    ]) paths
+  );
 in
 {
   name = "opencode";
@@ -129,11 +143,26 @@ in
   # opencode spawns both with its full env, credentials included, and a Target
   # repo's own opencode.json can enable them; this source merges after project
   # config, so the Target repo cannot turn them back on.
+  #
+  # It also carries the read and edit credential-deny floors (issue #7744).
+  # opencode merges permission objects with each key keeping its first
+  # insertion position and matches last-wins, so in the baked global file the
+  # deny keys sit before a project's `"*": "allow"`, which then wins. Merged
+  # here, after project config, the deny keys land after that `"*"` and hold,
+  # unless the project itself declares a floor key before its `"*"`: that key
+  # keeps its early position, only its value changes, and the `"*"` still wins.
+  # edit gates edit, write and apply_patch; the runtime check covers only edit
+  # and write, as the pinned opencode enables apply_patch for gpt-* models
+  # alone, which `opencode debug agent build` cannot reach.
   envCommon = {
     OPENCODE_DB = "/home/agent/${sessionCacheDirRelative}/opencode.db";
     OPENCODE_CONFIG_CONTENT = builtins.toJSON {
       formatter = false;
       lsp = false;
+      permission = {
+        read = fileDeny;
+        edit = fileDeny;
+      };
     };
   };
 
@@ -193,15 +222,16 @@ in
 
   # Files baked under /home/agent (issue #5345). These deny rules are a floor
   # beneath the guard plugin's credential-deny.sh, holding the plain forms if
-  # the plugin cannot load; the plugin does not cover edits, so the edit rules
-  # are their only guard. They must be a literal "deny": --auto
-  # (flagsCommon) approves every ask. opencode globs have no character classes,
+  # the plugin cannot load. They must be a literal "deny": --auto
+  # (flagsCommon) approves every ask. Only bash lives here: the read and edit
+  # floors sit in envCommon's OPENCODE_CONFIG_CONTENT, and bash cannot join
+  # them since its rule set (~231 KB) exceeds Linux's 128 KiB per-env-string
+  # limit (MAX_ARG_STRLEN). opencode globs have no character classes,
   # so the bash boundaries enumerate credential-deny.sh's lead and trail
   # classes char by char, minus `*` and `?` (wildcards here) and `\` (opencode
   # rewrites it to `/`).
   configFiles =
     let
-      paths = import ../credential-paths.nix;
       # The hook's classes negate [:alnum:] plus the excluded chars. Keep the
       # always-excluded `* ? \` in step with sweepChars in
       # nix/checks/drivers/opencode.nix.
@@ -232,27 +262,10 @@ in
         "-"
         "/"
       ]);
-      # No lib.unique: it is quadratic over thousands of patterns, and
-      # listToAttrs already keeps the first of any duplicate key, all valued
-      # "deny".
-      deny = patterns: lib.genAttrs patterns (_: "deny");
-      # Read and edit match the path relative to the worktree, so a credential
-      # under $HOME arrives as ../../home/agent/...
-      fileDeny = deny (
-        lib.concatMap (p: [
-          p
-          "*/${p}"
-        ]) paths
-      );
     in
     {
       ".config/opencode/opencode.json" = builtins.toJSON {
         permission = {
-          read = fileDeny;
-          # Gates edit, write and apply_patch. The runtime check covers only
-          # edit and write: the pinned opencode enables apply_patch for gpt-*
-          # models alone, which `opencode debug agent build` cannot reach.
-          edit = fileDeny;
           bash = deny (
             lib.concatMap (
               p:
