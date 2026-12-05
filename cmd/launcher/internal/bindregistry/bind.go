@@ -398,10 +398,11 @@ func InTreeRoutes(routes []registrymanifest.Route, port int) (rewrites []HostRew
 // ApplyInTree is in-tree apply mode (issue #2932) followed by the repo-aware home
 // configs (issue #3201): it rewrites every tracked in-tree registry config the
 // manifest names, then, if that succeeded, re-renders each repo-aware home
-// config, adds the inert placeholders for unset env vars a tracked config
-// references (issue #7964), and hands all their env exports to publish in one
-// call once every write succeeded (publish is not called when the gate is
-// closed or there are no exports). It returns false on any failure.
+// config, adds the inert placeholders for the unset env vars a tracked config
+// makes its client need (issue #7964), and hands all their env exports to
+// publish in one call once every write succeeded (publish is not called when
+// the gate is closed or there are no exports). It returns false on any
+// failure.
 // RevertInTreeBindings reverts it without the manifest or a Forwarder.
 func ApplyInTree(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate, publish PublishFunc) bool {
 	if !applyInTree(stdout, workDir, rows, gate) {
@@ -425,11 +426,11 @@ func publishExports(exports []ecosystem.EnvExport, publish PublishFunc) bool {
 	return len(exports) == 0 || publish == nil || publish(exports)
 }
 
-// PlaceholderExports is the inert placeholders for unset env vars a tracked
-// config references (issue #7964), without any in-tree rewrite: Intercept
-// Binding leaves config alone but still needs them. The placeholder is inert
-// only while the proxy strips the client's Authorization header, so it
-// exports under a ready gate only.
+// PlaceholderExports is the inert placeholders for the unset env vars a
+// tracked config makes its client need (issue #7964), without any in-tree
+// rewrite: Intercept Binding leaves config alone but still needs them. The
+// placeholder is inert only while the proxy strips the client's Authorization
+// header, so it exports under a ready gate only.
 func PlaceholderExports(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate) ([]ecosystem.EnvExport, bool) {
 	if gate.outcome != gateReady {
 		return nil, true

@@ -44,8 +44,9 @@ func identityLockfilesAmong(repoDir string, tracked []string, row ecosystem.Stra
 
 // EnvRefPlaceholderExports returns an InertPlaceholder export for every env
 // var the row's tracked EnvRefPlaceholders config references that lookupEnv
-// reports unset. It is nil unless the row declares EnvRefPlaceholders and a
-// tracked IdentityLockfile exists. A name set to the empty string counts as
+// reports unset. It is nil unless the row declares EnvRefPlaceholders and the
+// config is tracked; a row that also declares IdentityLockfile additionally
+// needs a tracked identity lockfile. A name set to the empty string counts as
 // set, since box's Setenv would overwrite it.
 func EnvRefPlaceholderExports(repoDir string, row ecosystem.Strategy, lookupEnv func(string) (string, bool)) ([]ecosystem.EnvExport, error) {
 	if row.EnvRefPlaceholders == nil {
@@ -60,16 +61,21 @@ func EnvRefPlaceholderExports(repoDir string, row ecosystem.Strategy, lookupEnv 
 }
 
 // envRefPlaceholders is EnvRefPlaceholderExports that also returns the
-// identity lockfiles that triggered it, for the bind summary. tracked is the
-// repo's git-tracked paths, listed once by the caller.
+// identity lockfiles that triggered it, for the bind summary (none for a row
+// without IdentityLockfile). tracked is the repo's git-tracked paths, listed
+// once by the caller.
 func envRefPlaceholders(repoDir string, tracked []string, row ecosystem.Strategy, lookupEnv func(string) (string, bool)) ([]ecosystem.EnvExport, []string, error) {
 	spec := row.EnvRefPlaceholders
-	if spec == nil || row.IdentityLockfile == nil {
+	if spec == nil {
 		return nil, nil, nil
 	}
-	lockfiles, err := identityLockfilesAmong(repoDir, tracked, row)
-	if err != nil || len(lockfiles) == 0 {
-		return nil, nil, err
+	var lockfiles []string
+	if row.IdentityLockfile != nil {
+		var err error
+		lockfiles, err = identityLockfilesAmong(repoDir, tracked, row)
+		if err != nil || len(lockfiles) == 0 {
+			return nil, nil, err
+		}
 	}
 	if !slices.Contains(tracked, filepath.ToSlash(spec.ConfigPath)) {
 		return nil, nil, nil
@@ -118,7 +124,11 @@ func envRefPlaceholderExportsForRows(stdout io.Writer, workDir string, rows []ec
 		if len(rowExports) == 0 {
 			continue
 		}
-		fmt.Fprintln(stdout, "==> exporting inert placeholders for unset "+row.EnvRefPlaceholders.ConfigPath+" variables "+exportNames(rowExports)+" ("+row.Name+" lockfile "+strings.Join(lockfiles, ", ")+"); the registry proxy supplies the real credential")
+		trigger := row.Name
+		if len(lockfiles) > 0 {
+			trigger += " lockfile " + strings.Join(lockfiles, ", ")
+		}
+		fmt.Fprintln(stdout, "==> exporting inert placeholders for unset "+row.EnvRefPlaceholders.ConfigPath+" variables "+exportNames(rowExports)+" ("+trigger+"); the registry proxy supplies the real credential")
 		exports = append(exports, rowExports...)
 	}
 	return exports, ok

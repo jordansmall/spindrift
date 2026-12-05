@@ -293,3 +293,44 @@ func TestApplyInTree_PlaceholdersPublishOnceWithRepoAwareExports(t *testing.T) {
 		t.Errorf("exports = %v, want the inert placeholder", res.exports)
 	}
 }
+
+// A row with no IdentityLockfile (cargo) is not lockfile-gated: its tracked
+// config alone triggers the exports.
+func TestEnvRefPlaceholderExports_RowWithoutIdentityLockfile(t *testing.T) {
+	unset := func(string) (string, bool) { return "", false }
+	row := placeholderRow
+	row.IdentityLockfile = nil
+
+	dir := placeholderRepo(t, "", "", placeholderConfig)
+	exports, err := EnvRefPlaceholderExports(dir, row, unset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := placeholderNames(exports), []string{"STUB_PH_TOKEN", "STUB_PH_OTHER"}; !slices.Equal(got, want) {
+		t.Errorf("tracked config: exports = %v, want %v", got, want)
+	}
+
+	untracked := placeholderRepo(t, "", "", "")
+	writeConfig(t, untracked, ".cfg", placeholderConfig, false)
+	exports, err = EnvRefPlaceholderExports(untracked, row, unset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exports) != 0 {
+		t.Errorf("untracked config: exports = %v, want none", exports)
+	}
+}
+
+func TestApplyInTree_PlaceholderSummaryWithoutLockfile(t *testing.T) {
+	row := placeholderRow
+	row.IdentityLockfile = nil
+	dir := placeholderRepo(t, "", "", placeholderConfig)
+
+	res := applyPlaceholders(t, dir, row)
+	if got, want := placeholderNames(res.exports), []string{"STUB_PH_TOKEN", "STUB_PH_OTHER"}; !slices.Equal(got, want) {
+		t.Fatalf("exports = %v, want %v", got, want)
+	}
+	if strings.Contains(res.out, "lockfile") || strings.Contains(res.out, "()") {
+		t.Errorf("out = %q, want no lockfile parenthetical", res.out)
+	}
+}
