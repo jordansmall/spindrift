@@ -117,11 +117,12 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 	// before newGatedContext's validate peek re-reads the same vars (issue
 	// #2944). validate(seedConfig) above still fails a bad credential ahead of
 	// the git push and network gates, since peek and resolve share logic (#3139).
-	routes, err := buildRegistryProxyRoutes(c, ecosystem.Registered())
+	routes, binding, err := buildRegistryProxyRoutes(c, ecosystem.Registered())
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errConfigInvalid, err)
 	}
 	c.registryProxyRoutes = routes
+	c.registryProxyBinding = binding
 
 	// Before the runner is built (it reads MountParams from rc), so the
 	// refresher is already writing when the first Box starts.
