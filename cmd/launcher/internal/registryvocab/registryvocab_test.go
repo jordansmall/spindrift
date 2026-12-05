@@ -158,3 +158,12 @@ func TestCheckPathPattern(t *testing.T) {
 		}
 	}
 }
+
+func TestUpstreamOrDefault(t *testing.T) {
+	if got := UpstreamOrDefault("", "host.example.com"); got != "https://host.example.com" {
+		t.Errorf("no origin = %q", got)
+	}
+	if got := UpstreamOrDefault("https://up.example.com", "host.example.com"); got != "https://up.example.com" {
+		t.Errorf("origin = %q", got)
+	}
+}

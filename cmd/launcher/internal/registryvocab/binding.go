@@ -42,3 +42,15 @@ func (b Binding) OrDefault() Binding {
 	}
 	return b
 }
+
+// RoutePathSet is a routes file's path-set key (ADR 0079): whether an
+// Ecosystem Strategy derives a route's enforced path-set from the Target repo's
+// committed config, or the route's allow declares it whole.
+type RoutePathSet string
+
+const (
+	// RoutePathSetDerived is the default: a Strategy derives the path-set.
+	RoutePathSetDerived RoutePathSet = "derived"
+	// RoutePathSetDeclared makes the route's allow prefixes the whole path-set.
+	RoutePathSetDeclared RoutePathSet = "declared"
+)

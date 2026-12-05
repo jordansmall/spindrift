@@ -131,3 +131,12 @@ func isTokenChar(c byte) bool {
 		return false
 	}
 }
+
+// UpstreamOrDefault is a route's declared upstream-origin, else the default
+// "https://" + matchHost: the host a route selected by SNI or Host reaches.
+func UpstreamOrDefault(upstreamOrigin, matchHost string) string {
+	if upstreamOrigin != "" {
+		return upstreamOrigin
+	}
+	return "https://" + matchHost
+}
