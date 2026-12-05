@@ -1,6 +1,7 @@
 // Package registryproxy is a GET/HEAD-only reverse proxy over a unix domain
 // socket, forwarding to one of a table of upstream routes selected by the
-// first path segment and optionally attaching a launcher-resolved credential
+// first path segment (New) or by the TLS server name (NewIntercept), and
+// optionally attaching a launcher-resolved credential
 // (ADR 0044, ADR 0045, issue #3142). httputil.ReverseProxy is single-hop, so
 // a 3xx is relayed rather than followed: no credential crosses a redirect.
 package registryproxy
@@ -9,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -40,7 +42,8 @@ import (
 // 0045), and this package never resolves a credential or parses that file.
 type Route struct {
 	// MatchHost is the host[:port] this route was declared against (ADR
-	// 0045). Routing never reads it; AssignPrefixes derives Prefix from it.
+	// 0045). New never reads it for routing; NewIntercept selects by its host
+	// part, and AssignPrefixes derives Prefix from it.
 	MatchHost string
 	// Upstream is the absolute origin (scheme://host[:port]) requests are
 	// forwarded to. A route serves a whole host, so New rejects an Upstream
@@ -53,13 +56,15 @@ type Route struct {
 	// an unauthenticated pass-through regardless of AuthScheme.
 	Credential string
 	// Prefix is the first URL path segment a Forwarder-facing request names
-	// to select this route. AssignPrefixes derives it at route-synthesis
-	// time, and it is never re-derived mid-run (ADR 0045).
+	// to select this route under New. NewIntercept selects by MatchHost but
+	// still requires a Prefix: it keys the route's failure logging and
+	// learned paths. AssignPrefixes derives it at route-synthesis time, and
+	// it is never re-derived mid-run (ADR 0045).
 	Prefix string
 	// Ecosystems is the route's [routes.ecosystems.<name>] declaration block
 	// (issue #3403), carried metadata for the manifest and for
 	// registrypathset.ApplyToRoute. This package never reads it: routing is
-	// by Prefix.
+	// by Prefix or MatchHost.
 	Ecosystems registryvocab.RouteEcosystems
 	// UpstreamOrigin is the operator-declared origin from the routes file
 	// (ADR 0047, issue #3261). Carried metadata here: forwarding reads
@@ -106,7 +111,7 @@ func authorizationHeaderValue(credential string) string {
 	return "Bearer " + credential
 }
 
-// routeState is a Route after New has parsed and pre-rendered it: the
+// routeState is a Route after newHandler has parsed and pre-rendered it: the
 // per-request Rewrite hook only ever reads this, never Route itself.
 type routeState struct {
 	prefix        string // selects this route by the request's first path segment
@@ -123,16 +128,17 @@ type routeState struct {
 	basesByEcosystem map[string][]string
 }
 
-// selectedRoute is the route and stripped remainder selectRoute computes once
-// per request, which the Rewrite hook then joins onto the upstream URL.
+// selectedRoute is the route and upstream-relative path a routeSelector
+// computes once per request, which the Rewrite hook then joins onto the
+// upstream URL.
 type selectedRoute struct {
 	rs      routeState
 	path    string // "", together with rawPath == "", means "no remainder: forward the upstream URL verbatim"
 	rawPath string
 	// forwarder is the scheme+host the inbound request was addressed to, the
 	// address a rewritten dl must name so a later crate download routes back
-	// through this proxy. ServeHTTP sets it, since selectRoute never sees the
-	// inbound *http.Request. nil when r.Host was empty (an HTTP/1.0 client
+	// through this proxy. ServeHTTP sets it once a route is selected. nil
+	// when r.Host was empty (an HTTP/1.0 client
 	// sent no Host header), and modifyResponse then skips rewriting.
 	forwarder *url.URL
 }
@@ -165,15 +171,47 @@ func selectRoute(states []routeState, escapedPath string) (selectedRoute, bool) 
 		if remainder == "" {
 			return selectedRoute{rs: s}, true
 		}
-		// ParseRequestURI, not Parse: Parse reads a leading "//" as an
-		// authority, so the remainder of "/<prefix>//evil.example/x" would
-		// be misread as naming that host rather than the literal path it is.
-		// A remainder it cannot parse is treated as no route matching.
-		u, err := url.ParseRequestURI(remainder)
-		if err != nil {
-			return selectedRoute{}, false
+		return routeAt(s, remainder)
+	}
+	return selectedRoute{}, false
+}
+
+// routeAt selects s for a request path remainder that starts with "/".
+// ParseRequestURI, not Parse: Parse reads a leading "//" as an authority, so
+// "//evil.example/x" (a remainder after "/<prefix>", or a whole intercepted
+// path) would be misread as naming that host rather than the literal path it
+// is. A remainder it cannot parse is
+// treated as no route matching.
+func routeAt(s routeState, remainder string) (selectedRoute, bool) {
+	u, err := url.ParseRequestURI(remainder)
+	if err != nil {
+		return selectedRoute{}, false
+	}
+	return selectedRoute{rs: s, path: u.Path, rawPath: u.RawPath}, true
+}
+
+// routeSelector picks the route for an inbound request, or reports ok false
+// when none matches (the caller then refuses before dialing any upstream).
+type routeSelector func(states []routeState, r *http.Request) (selectedRoute, bool)
+
+// selectByPrefix is New's selector: the route named by the first path segment.
+func selectByPrefix(states []routeState, r *http.Request) (selectedRoute, bool) {
+	return selectRoute(states, r.URL.EscapedPath())
+}
+
+// selectByServerName is NewIntercept's selector: the route whose MatchHost
+// names the TLS server name the client asked for, with the whole escaped path
+// forwarded.
+func selectByServerName(states []routeState, r *http.Request) (selectedRoute, bool) {
+	escapedPath := r.URL.EscapedPath()
+	if r.TLS == nil || r.TLS.ServerName == "" || !strings.HasPrefix(escapedPath, "/") {
+		return selectedRoute{}, false
+	}
+	name := strings.ToLower(r.TLS.ServerName)
+	for _, s := range states {
+		if registryvocab.HostKey(s.matchHost) == name {
+			return routeAt(s, escapedPath)
 		}
-		return selectedRoute{rs: s, path: u.Path, rawPath: u.RawPath}, true
 	}
 	return selectedRoute{}, false
 }
@@ -275,6 +313,32 @@ func isValidPrefix(prefix string) bool {
 // Close() the returned handler, directly or via Proxy.Close, or its final
 // suppressed-failure summaries are dropped (issue #3125).
 func New(routes []Route, rewriteRows []registryvocab.RewriteRow) (http.Handler, error) {
+	return newHandler(routes, rewriteRows, selectByPrefix, "registry proxy: no route for this path")
+}
+
+// NewIntercept builds the handler for the TLS entry point (Intercept Binding,
+// ADR 0079): it selects the route by the TLS server name, matched
+// case-insensitively against the host part of each route's MatchHost (any port
+// ignored), and forwards the request's whole path. Everything else is New's
+// policy, including its Prefix requirement (see AssignPrefixes), except that no
+// response is rewritten: the client already addressed the real host, so there
+// is no Forwarder address to repoint it at. Two routes sharing a host are
+// ambiguous and rejected.
+func NewIntercept(routes []Route) (http.Handler, error) {
+	seen := make(map[string]bool, len(routes))
+	for _, route := range routes {
+		host := registryvocab.HostKey(route.MatchHost)
+		if seen[host] {
+			return nil, fmt.Errorf("registryproxy: route %q: duplicate host %q", route.MatchHost, host)
+		}
+		seen[host] = true
+	}
+	return newHandler(routes, nil, selectByServerName, "registry proxy: no route for this server name")
+}
+
+// newHandler builds the policy both entry points share; noRoute is the 404
+// body for a request selector matches to no route.
+func newHandler(routes []Route, rewriteRows []registryvocab.RewriteRow, selector routeSelector, noRoute string) (http.Handler, error) {
 	if len(routes) == 0 {
 		return nil, errors.New("registryproxy: no routes configured")
 	}
@@ -408,6 +472,8 @@ func New(routes []Route, rewriteRows []registryvocab.RewriteRow) (http.Handler, 
 	h := &routeLogHandler{
 		states:        states,
 		rewriteRows:   rewriteRows,
+		selector:      selector,
+		noRoute:       noRoute,
 		failureStates: make(map[string]*routeFailureState, len(states)),
 		learnedPaths:  make(map[string][]string, len(states)),
 	}
@@ -662,6 +728,8 @@ type routeLogHandler struct {
 	rp          *httputil.ReverseProxy
 	states      []routeState
 	rewriteRows []registryvocab.RewriteRow
+	selector    routeSelector
+	noRoute     string
 
 	mu            sync.Mutex
 	failureStates map[string]*routeFailureState // route Prefix to that route's upstream-failure state
@@ -730,26 +798,26 @@ func (h *routeLogHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Selected before h.rp runs, so a path naming no configured route is
 	// refused without dialing any upstream; ReverseProxy's own Rewrite hook
 	// only runs once it has committed to forwarding.
-	sel, ok := selectRoute(h.states, r.URL.EscapedPath())
+	sel, ok := h.selector(h.states, r)
 	if !ok {
-		http.Error(w, "registry proxy: no route for this path", http.StatusNotFound)
+		http.Error(w, h.noRoute, http.StatusNotFound)
 		return
 	}
 
-	// A request naming exactly "/<prefix>" maps to the route's own root:
+	// A New request naming exactly "/<prefix>" maps to the route's own root:
 	// registryvocab.PathSet.Admits cannot judge the empty string as a path.
-	strippedPath := sel.path
-	if strippedPath == "" {
-		strippedPath = "/"
+	upstreamPath := sel.path
+	if upstreamPath == "" {
+		upstreamPath = "/"
 	}
 
-	// Checked against strippedPath: the enforced set is relative to the
+	// Checked against upstreamPath: the enforced set is relative to the
 	// upstream host's root (issue #3142). The static set goes first, unlocked;
 	// h.mu is taken for the learned set (ADR 0047) only on a miss.
-	if !registryvocab.PathSet(sel.rs.enforcedPaths).Admits(strippedPath) && !h.learnedAdmits(sel.rs.prefix, strippedPath) {
+	if !registryvocab.PathSet(sel.rs.enforcedPaths).Admits(upstreamPath) && !h.learnedAdmits(sel.rs.prefix, upstreamPath) {
 		http.Error(w, fmt.Sprintf(
 			"registry proxy: enforcement refused %s %s: not in the derived path-set (%s)",
-			r.Method, strippedPath, strings.Join(sel.rs.enforcedPaths, ", "),
+			r.Method, upstreamPath, strings.Join(sel.rs.enforcedPaths, ", "),
 		), http.StatusForbidden)
 		return
 	}
@@ -822,7 +890,7 @@ func failureLogFields(r *http.Request) (prefix, method, path string, ok bool) {
 		return "", "", "", false
 	}
 	path = sel.path
-	// Matches ServeHTTP's strippedPath.
+	// Matches ServeHTTP's upstreamPath.
 	if path == "" {
 		path = "/"
 	}
@@ -908,10 +976,12 @@ const (
 	maxConns = 64
 )
 
-// Proxy serves an http.Handler over a unix domain socket or, via
-// ListenAndServeTCP, a secret-gated TCP port bound on every interface.
+// Proxy serves an http.Handler over a unix domain socket, over a
+// TLS-terminating one via ListenAndServeTLS, or, via ListenAndServeTCP, a
+// secret-gated TCP port bound on every interface.
 type Proxy struct {
-	// Handler is the http.Handler to serve, typically built with New.
+	// Handler is the http.Handler to serve, typically built with New, or with
+	// NewIntercept for ListenAndServeTLS.
 	Handler http.Handler
 
 	listener net.Listener
@@ -922,24 +992,45 @@ type Proxy struct {
 // domain socket there, and serves Handler in the background. It returns once
 // the listener is established.
 func (p *Proxy) ListenAndServe(socketPath string) error {
+	return p.listenAndServeUnix(socketPath, nil)
+}
+
+// ListenAndServeTLS is ListenAndServe with TLS terminated on the socket, each
+// handshake's certificate coming from getCertificate (the Box CA's
+// GetCertificate). Only HTTP/1.1 is offered: HTTP/2 on this leg is out of
+// scope.
+func (p *Proxy) ListenAndServeTLS(socketPath string, getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)) error {
+	return p.listenAndServeUnix(socketPath, &tls.Config{GetCertificate: getCertificate, MinVersion: tls.VersionTLS12})
+}
+
+func (p *Proxy) listenAndServeUnix(socketPath string, tlsConfig *tls.Config) error {
+	l, err := listenUnix(socketPath)
+	if err != nil {
+		return err
+	}
+	p.serve(l, p.Handler, tlsConfig)
+
+	return nil
+}
+
+// listenUnix removes any stale file at socketPath and listens on it.
+func listenUnix(socketPath string) (net.Listener, error) {
 	// Checked before touching the filesystem: net.Listen would fail on a
 	// too-long path anyway, but with a bare EINVAL naming neither the
 	// platform cap nor the path length (issue #3077).
 	if unixsocket.TooLong(socketPath) {
-		return fmt.Errorf("registryproxy: socket path is %d bytes, at or over the %d-byte AF_UNIX sun_path limit on %s: %s", len(socketPath), unixsocket.Cap(), runtime.GOOS, socketPath)
+		return nil, fmt.Errorf("registryproxy: socket path is %d bytes, at or over the %d-byte AF_UNIX sun_path limit on %s: %s", len(socketPath), unixsocket.Cap(), runtime.GOOS, socketPath)
 	}
 
 	if err := os.Remove(socketPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("registryproxy: remove stale socket %q: %w", socketPath, err)
+		return nil, fmt.Errorf("registryproxy: remove stale socket %q: %w", socketPath, err)
 	}
 
 	l, err := net.Listen("unix", socketPath)
 	if err != nil {
-		return fmt.Errorf("registryproxy: listen on %q: %w", socketPath, err)
+		return nil, fmt.Errorf("registryproxy: listen on %q: %w", socketPath, err)
 	}
-	p.serve(l, p.Handler)
-
-	return nil
+	return l, nil
 }
 
 // ListenAndServeTCP serves Handler on addr in the background; Addr reports an
@@ -972,15 +1063,17 @@ func (p *Proxy) ListenAndServeTCP(addr, secret string) error {
 		p.Handler.ServeHTTP(w, r)
 	})
 
-	p.serve(l, gated)
+	p.serve(l, gated, nil)
 
 	return nil
 }
 
 // serve runs h on sock in the background, behind the connection cap and the
-// server timeouts both transports share. Addr keeps reading the raw sock so
-// an ephemeral port is still discoverable.
-func (p *Proxy) serve(sock net.Listener, h http.Handler) {
+// server timeouts every transport shares. A non-nil tlsConfig terminates TLS
+// on the capped listener, so a handshake holds a slot and the http.Server sees
+// *tls.Conn (r.TLS, handshake deadline). Addr keeps reading the raw sock so an
+// ephemeral port is still discoverable.
+func (p *Proxy) serve(sock net.Listener, h http.Handler, tlsConfig *tls.Config) {
 	p.listener = sock
 	p.server = &http.Server{
 		Handler:           h,
@@ -992,13 +1085,17 @@ func (p *Proxy) serve(sock net.Listener, h http.Handler) {
 		// package download mid-response.
 	}
 	capped := connlimit.Listener(sock, maxConns)
+	if tlsConfig != nil {
+		capped = tls.NewListener(capped, tlsConfig)
+	}
 	panicguard.Go(func() {
 		_ = p.server.Serve(capped)
 	})
 }
 
 // Addr returns the address the proxy's listener is bound to, or nil when
-// neither ListenAndServe nor ListenAndServeTCP has been called.
+// none of ListenAndServe, ListenAndServeTLS or ListenAndServeTCP has been
+// called.
 func (p *Proxy) Addr() net.Addr {
 	if p.listener == nil {
 		return nil
