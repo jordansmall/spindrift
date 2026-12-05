@@ -33,6 +33,7 @@ func doctorCheckSets(c config) (classify, report []doctor.Check) {
 			advisory = append(advisory, registryRouteRuntimeChecks(file.Binding, routes, func() []registryproxy.Route {
 				return resolvePreSeedUpstreams(c, file.ProxyRoutes(), ecosystem.Registered())
 			}, ecosystem.Registered())...)
+			advisory = append(advisory, registryRouteDeclaredChecks(routes)...)
 		}
 	}
 	extra = memoizeCheckProbes(extra)
