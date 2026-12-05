@@ -11248,6 +11248,19 @@ checkout's base branch (under a host-mediated forge, the snapshot the seed
 pushes), else its declared `upstream-origin` when derivation fails. A route
 with neither gets only its match-host port checked.
 
+Once selected, each Runner renders an Intercept Box the same way. Each route
+host resolves to `127.0.0.1` inside the Box (OCI `--add-host`; bwrap a
+synthesised `/etc/hosts`); no other name is redirected and no proxy variable
+is set. The Box reads a per-Box trust bundle, the image's public roots
+followed by the Box CA certificate, read-only at `/trust-bundle.crt`; OCI
+first proves the runtime accepts that mount with a throwaway container, so a
+rejected mount fails the launch. The Box's own unprivileged-port floor is
+lowered to 443 (`net.ipv4.ip_unprivileged_port_start`: OCI `--sysctl`, bwrap's
+pasta wrapper writes it) so its Forwarder can listen there, with no
+capability added and the host's floor untouched. bwrap with `networkMode`
+`host` or `none` refuses Intercept Binding: only the pasta wrapper of the
+isolated modes lowers the floor.
+
 ## Registry placeholders for unset `.npmrc` variables
 
 Yarn classic substitutes `${NAME}` in the top-level string values of the
