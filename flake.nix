@@ -402,7 +402,8 @@
                 ]
                 # Linux-only. The runner integration tests need bubblewrap
                 # (issue #576) and passt's `pasta` (issue #2666), the egress test
-                # iproute2's `ip`, and the in-box nix tests sqlite3. Without
+                # iproute2's `ip`, the in-box nix tests sqlite3, and the
+                # Intercept test socat for its port-443 listener. Without
                 # them those tests skip, unless SPINDRIFT_REQUIRE_BWRAP is set,
                 # as CI sets it.
                 ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
@@ -410,6 +411,7 @@
                   passt
                   pkgs.iproute2
                   pkgs.sqlite
+                  pkgs.socat
                 ];
               };
             }

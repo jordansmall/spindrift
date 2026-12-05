@@ -6,13 +6,16 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/runner/runnertest"
 )
 
 // integrationTestImage is a throwaway probe image. It never runs the real
@@ -25,8 +28,8 @@ const integrationTestImage = "docker.io/library/busybox:stable"
 // runProbeAttemptTimeout bounds a single runProbe attempt, including the
 // implicit image pull, so the deadline kills a registry hang well inside the
 // 10m default go test timeout instead of reaching the panic (issue #2015).
-// Three tests call runProbe, each retrying up to runProbeMaxAttempts times, so
-// keep 3 * runProbeMaxAttempts * runProbeAttemptTimeout plus backoff under 10m.
+// Four tests call runProbe, each retrying up to runProbeMaxAttempts times, so
+// keep 4 * runProbeMaxAttempts * runProbeAttemptTimeout plus backoff under 10m.
 const runProbeAttemptTimeout = 45 * time.Second
 
 // runProbeMaxAttempts bounds how many times runProbe retries a transient
@@ -175,5 +178,44 @@ func TestOCIIntegration_SecretNotOnContainerProcessArgv(t *testing.T) {
 	out := runProbe(t, cli, args)
 	if bytes.Contains(out, []byte(marker)) {
 		t.Errorf("secret %q found in the container process's own argv: %q", marker, out)
+	}
+}
+
+// TestOCIIntegration_InterceptRendersHostsFloorAndBundle asserts from inside a
+// real container what Intercept Binding renders: the route host mapped to
+// loopback by --add-host, the unprivileged-port floor lowered by --sysctl with
+// no capability added back, and the bundle mounted read-only at
+// runner.TrustBundleTarget.
+func TestOCIIntegration_InterceptRendersHostsFloorAndBundle(t *testing.T) {
+	cli := requireRealOCI(t)
+	const routeHost = "registry.intercept.test"
+	a := newIntegrationOCIAdapter(cli)
+	box := runner.Box{Name: integrationContainerName(t), Env: map[string]string{}, Intercept: runner.Intercept{
+		RouteHosts: []string{routeHost},
+		BoxCACert:  runnertest.CertPEM(t),
+	}}
+	t.Cleanup(func() { _ = exec.Command(cli, "rm", "-f", box.Name).Run() })
+	bundle := filepath.Join(t.TempDir(), "bundle.crt")
+	if err := os.WriteFile(bundle, []byte("bundle-marker\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	args := a.runArgs(box, bundle)
+	args = args[:len(args)-2] // drop image + "/agent/entrypoint.sh"
+	script := "grep " + routeHost + " /etc/hosts; echo floor=$(cat " + runner.PortFloorProcPath() + "); grep ^CapEff /proc/self/status; echo bundle=$(cat " + runner.TrustBundleTarget + ")"
+	out := string(runProbe(t, cli, append(args, a.boxImg.tag, "sh", "-c", script)))
+
+	for _, want := range []string{
+		routeHost,
+		fmt.Sprintf("floor=%d\n", runner.InterceptPortFloor),
+		"CapEff:\t0000000000000000",
+		"bundle=bundle-marker\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("probe output missing %q: %q", want, out)
+		}
+	}
+	if line, _, _ := strings.Cut(out, "\n"); !strings.HasPrefix(line, "127.0.0.1") {
+		t.Errorf("route host line = %q, want it mapped to 127.0.0.1", line)
 	}
 }
