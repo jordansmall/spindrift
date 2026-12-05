@@ -201,16 +201,18 @@ jobs:
             ${{ runner.temp }}/eval-probe.json
           if-no-files-found: warn
 
+      # Ubuntu 24.04's AppArmor policy denies capabilities inside an
+      # unprivileged user namespace, so bwrap and pasta both die writing
+      # uid_map and every bwrap integration test below skipped. It runs before
+      # the main set: launcher-go-seam-test's Intercept cells bring up
+      # loopback and bind 443 in a namespace of their own.
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       # shellcheck, the bats suite, and the eval-only equivalence checks:
       # every check outside the image set, built here.
       - name: Build the main set of checks
         run: nix build --stdin --no-link --print-build-logs <"$RUNNER_TEMP/main-set"
-
-      # Ubuntu 24.04's AppArmor policy denies capabilities inside an
-      # unprivileged user namespace, so bwrap and pasta both die writing
-      # uid_map and every bwrap integration test below skipped.
-      - name: Allow unprivileged user namespaces
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       # Enforcement tests (issue #576): launch a real bwrap/OCI sandbox and
       # assert isolation holds from inside it, not just that the flags land on

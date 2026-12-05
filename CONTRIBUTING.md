@@ -202,6 +202,10 @@ connector-host from `SPINDRIFT_CONNECTOR_HOST_ESCAPEPROBE`, falling back to
 `nix build` of its flake attr. Unlike the tests above they skip when nix is
 absent, except on bwrap under `SPINDRIFT_REQUIRE_BWRAP`, where they fail.
 
+The Intercept Box seam cells (issue #8042) skip when the kernel refuses a user
+and network namespace clone, unless `SPINDRIFT_REQUIRE_NETNS` is set, which
+`launcher-go-seam-test` does.
+
 The `piseam` package (issue #5478) runs the locked `pi` binary against a stub
 OpenAI-compatible Provider. It takes `pi` from `SPINDRIFT_PI_BIN`, else builds
 `nixpkgs#pi-coding-agent` from the flake's locked inputs, and skips when
