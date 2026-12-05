@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -1514,6 +1515,12 @@ func TestCheckInterceptPorts(t *testing.T) {
 		{"match-host 443 http default 80", registryproxy.Route{MatchHost: "a.example.com:443", Upstream: "http://a.example.com"}, "80", "upstream"},
 		{"match-host 443 https upstream", registryproxy.Route{MatchHost: "a.example.com:443", Upstream: "https://a.example.com"}, "", ""},
 		{"bracketed IPv6 is portless", registryproxy.Route{MatchHost: "[::1]", Upstream: "https://a.example.com"}, "", ""},
+		{"declared origin 8443 when upstream not derived", registryproxy.Route{MatchHost: "a.example.com", UpstreamOrigin: "https://a.example.com:8443"}, "8443", "upstream"},
+		{"declared http origin when upstream not derived", registryproxy.Route{MatchHost: "a.example.com", UpstreamOrigin: "http://a.example.com"}, "80", "upstream"},
+		{"declared origin 443 when upstream not derived", registryproxy.Route{MatchHost: "a.example.com", UpstreamOrigin: "https://a.example.com"}, "", ""},
+		// Derivation failed and no origin was declared: only the match-host
+		// port is left to check.
+		{"no upstream and no declared origin", registryproxy.Route{MatchHost: "a.example.com"}, "", ""},
 		{"empty match-host port falls through to upstream", registryproxy.Route{MatchHost: "a.example.com:", Upstream: "https://a.example.com"}, "", ""},
 	}
 	for _, tt := range tests {
@@ -1603,5 +1610,109 @@ func TestCheckInterceptPorts_MalformedMatchHost(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want it to contain %q", err.Error(), want)
 		}
+	}
+}
+
+// validate() runs before buildRegistryProxyRoutes, so the doctor row, not the
+// build, is what a user hits first under Intercept Binding.
+func TestValidate_InterceptNonDefaultPortNamesRoute(t *testing.T) {
+	const host = "match-host = \"registry.example.com\"\n"
+	tests := []struct {
+		name        string
+		route       string
+		deriveFails bool
+		want        []string
+	}{
+		{"match-host port", "match-host = \"registry.example.com:8443\"\n", false, []string{`"registry.example.com:8443"`, "port 8443"}},
+		{"upstream port", host + "upstream-origin = \"https://registry.example.com:8443\"\n", false, []string{`"registry.example.com"`, "port 8443"}},
+		// Without a checkout the upstream cannot be derived, so only the
+		// declared upstream-origin is left to name the route.
+		{"upstream port, derivation fails", host + "upstream-origin = \"https://registry.example.com:8443\"\n", true, []string{`"registry.example.com"`, "port 8443"}},
+		{"http upstream, derivation fails", host + "upstream-origin = \"http://registry.example.com\"\n", true, []string{`"registry.example.com"`, "port 80"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stubRouteDriftCheckout(t)
+			if tt.deriveFails {
+				registryRouteDriftRepoDirFn = func() (string, error) { return "", errors.New("no checkout") }
+			}
+			c := minimalValidConfig()
+			c.RegistryProxyRoutesFile = writeRoutesFile(t, "binding = \"intercept\"\n[[routes]]\n"+tt.route)
+			err := validate(c)
+			if err == nil {
+				t.Fatal("validate() = nil, want Intercept Binding refused")
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("validate() error = %q, want it to contain %q", err.Error(), want)
+				}
+			}
+		})
+	}
+}
+
+// The pre-seed derivation is refusal-only, so one sibling route that cannot
+// derive (no registry in the checkout, no upstream-origin) must not hide the
+// 8443 port another route's derivation found.
+func TestValidate_InterceptPortNamesRoute_PreSeedSiblingRouteUnderivable(t *testing.T) {
+	checkout := mustSeedableCheckout(t)
+	testutil.WriteFixture(t, checkout, ".npmrc", "registry=https://registry.example.com:8443/\n")
+	testutil.GitRun(t, checkout, "add", ".npmrc")
+	testutil.GitRun(t, checkout, "commit", "-m", "add registry config")
+	t.Chdir(checkout)
+
+	c := minimalValidLocalConfigForRoutes(filepath.Join(t.TempDir(), "missing.git"))
+	c.MergeMode = "immediate"
+	c.RegistryProxyRoutesFile = writeRoutesFile(t, "binding = \"intercept\"\n"+
+		"[[routes]]\nmatch-host = \"registry.example.com\"\n"+
+		"[[routes]]\nmatch-host = \"other.example.com\"\n")
+	err := validate(c)
+	if err == nil {
+		t.Fatal("validate() = nil, want Intercept Binding refused")
+	}
+	for _, want := range []string{`"registry.example.com"`, "port 8443"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("validate() error = %q, want it to contain %q", err.Error(), want)
+		}
+	}
+}
+
+// Under a host-mediated forge validate() runs before the seed creates (or
+// refreshes) the Accumulation repo, so the doctor row derives from the
+// checkout's base branch, the snapshot the seed is about to push. The route
+// declares no upstream-origin, so only the derivation can name its 8443 port.
+func TestValidate_InterceptPortNamesRoute_HostMediatedPreSeed(t *testing.T) {
+	tests := []struct {
+		name  string
+		accum func(t *testing.T) string
+	}{
+		{"no Accumulation repo yet", func(t *testing.T) string {
+			return filepath.Join(t.TempDir(), "missing.git")
+		}},
+		{"stale Accumulation repo", func(t *testing.T) string {
+			return mustLocalAccumulationRepo(t, ".gitkeep", "")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkout := mustSeedableCheckout(t)
+			testutil.WriteFixture(t, checkout, ".npmrc", "registry=https://registry.example.com:8443/\n")
+			testutil.GitRun(t, checkout, "add", ".npmrc")
+			testutil.GitRun(t, checkout, "commit", "-m", "add registry config")
+			t.Chdir(checkout)
+
+			c := minimalValidLocalConfigForRoutes(tt.accum(t))
+			c.MergeMode = "immediate"
+			c.RegistryProxyRoutesFile = writeRoutesFile(t, "binding = \"intercept\"\n[[routes]]\nmatch-host = \"registry.example.com\"\n")
+			err := validate(c)
+			if err == nil {
+				t.Fatal("validate() = nil, want Intercept Binding refused")
+			}
+			for _, want := range []string{`"registry.example.com"`, "port 8443"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("validate() error = %q, want it to contain %q", err.Error(), want)
+				}
+			}
+		})
 	}
 }

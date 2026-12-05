@@ -37,23 +37,34 @@ func buildRegistryProxyRoutes(c config, rows []ecosystem.Strategy) ([]registrypr
 	if err != nil {
 		return nil, "", err
 	}
-	if binding == registryvocab.BindingIntercept {
-		// Port check first so the more specific error wins; it needs the
-		// derived Upstream, which exists only after resolveHostRootedUpstreams.
-		if err := checkInterceptPorts(routes); err != nil {
-			return nil, "", err
-		}
-	}
-	if !binding.Available() {
-		return nil, "", fmt.Errorf("binding = %q is selected but Intercept Binding is not yet available; remove it or set binding = \"config\" to launch under Config Binding", binding)
+	if err := refuseUnavailableBinding(binding, routes); err != nil {
+		return nil, "", err
 	}
 	return registryproxy.AssignPrefixes(routes), binding, nil
+}
+
+// refuseUnavailableBinding errors for a Binding with no end-to-end path yet.
+// Under Intercept the port check runs first so a non-443 route is named rather
+// than hidden behind the generic refusal.
+func refuseUnavailableBinding(binding registryvocab.Binding, routes []registryproxy.Route) error {
+	if binding == registryvocab.BindingIntercept {
+		if err := checkInterceptPorts(routes); err != nil {
+			return err
+		}
+	}
+	if binding.Available() {
+		return nil
+	}
+	return fmt.Errorf("binding = %q is selected but Intercept Binding is not yet available; remove it or set binding = \"config\" to launch under Config Binding", binding)
 }
 
 // checkInterceptPorts rejects any route not on port 443: Intercept Binding
 // serves only 443 (ADR 0079). Both the match-host's explicit port and the
 // upstream's effective port must be 443; the upstream defaults by scheme, so
-// http://host is port 80. The match-host is checked first.
+// http://host is port 80. The match-host is checked first. The upstream is the
+// derived Upstream, else the declared UpstreamOrigin, which is known even when
+// derivation failed. A route with neither has no upstream to check, so only
+// its match-host port is.
 func checkInterceptPorts(routes []registryproxy.Route) error {
 	for _, r := range routes {
 		port, err := matchHostPort(r.MatchHost)
@@ -63,16 +74,20 @@ func checkInterceptPorts(routes []registryproxy.Route) error {
 		if port != "" && port != "443" {
 			return fmt.Errorf("route %q: match-host is on port %s: Intercept Binding serves only registries on port 443", r.MatchHost, port)
 		}
-		u, err := url.Parse(r.Upstream)
+		upstream := r.Upstream
+		if upstream == "" {
+			upstream = r.UpstreamOrigin
+		}
+		u, err := url.Parse(upstream)
 		if err != nil {
-			return fmt.Errorf("route %q: parsing upstream %q: %w", r.MatchHost, r.Upstream, err)
+			return fmt.Errorf("route %q: parsing upstream %q: %w", r.MatchHost, upstream, err)
 		}
 		upstreamPort := u.Port()
 		if upstreamPort == "" && u.Scheme == "http" {
 			upstreamPort = "80"
 		}
 		if upstreamPort != "" && upstreamPort != "443" {
-			return fmt.Errorf("route %q: upstream %q is on port %s: Intercept Binding serves only registries on port 443", r.MatchHost, r.Upstream, upstreamPort)
+			return fmt.Errorf("route %q: upstream %q is on port %s: Intercept Binding serves only registries on port 443", r.MatchHost, upstream, upstreamPort)
 		}
 	}
 	return nil
@@ -109,6 +124,12 @@ func resolveHostRootedUpstreams(c config, routes []registryproxy.Route, rows []e
 	if err != nil {
 		return nil, err
 	}
+	return applyPathSets(routes, sets, rows)
+}
+
+// applyPathSets fills each route's Upstream and enforced paths from the
+// derived sets.
+func applyPathSets(routes []registryproxy.Route, sets []registrypathset.HostPathSet, rows []ecosystem.Strategy) ([]registryproxy.Route, error) {
 	byHost := make(map[string]registrypathset.HostPathSet, len(sets))
 	for _, s := range sets {
 		byHost[s.Host] = s
@@ -123,6 +144,44 @@ func resolveHostRootedUpstreams(c config, routes []registryproxy.Route, rows []e
 		resolved[i] = route
 	}
 	return resolved, nil
+}
+
+// resolvePreSeedUpstreams is resolveHostRootedUpstreams for validate(), which
+// runs before the seed pushes pwd's baseBranch into the Accumulation repo. A
+// host-mediated forge derives from that same pwd snapshot, since the
+// Accumulation repo may not exist yet or may hold the previous launch's copy.
+//
+// It serves only the Intercept refusal, so it is best-effort: a derivation
+// failure, or a route registrypathset.ApplyToRoute rejects, leaves that route
+// un-derived rather than discarding its siblings' upstreams.
+func resolvePreSeedUpstreams(c config, routes []registryproxy.Route, rows []ecosystem.Strategy) []registryproxy.Route {
+	var sets []registrypathset.HostPathSet
+	var err error
+	if row, _ := backendkit.ByName(c.CodeForge); row.HostMediatedRemote {
+		var repoDir string
+		if repoDir, err = registryRouteDriftRepoDirFn(); err != nil || repoDir == "" {
+			return routes
+		}
+		// The seed pushes refs/heads/<base>, so a same-named tag must not win.
+		sets, err = registrypathset.DeriveFromGitRef(repoDir, "refs/heads/"+c.BaseBranch, rows)
+	} else {
+		hosts := make([]string, len(routes))
+		for i, r := range routes {
+			hosts[i] = r.MatchHost
+		}
+		sets, err = deriveHostRootedPathSets(c, hosts, rows)
+	}
+	if err != nil {
+		return routes
+	}
+	resolved := make([]registryproxy.Route, len(routes))
+	for i, r := range routes {
+		resolved[i] = r
+		if one, err := applyPathSets([]registryproxy.Route{r}, sets, rows); err == nil {
+			resolved[i] = one[0]
+		}
+	}
+	return resolved
 }
 
 // deriveHostRootedPathSets keys on c.CodeForge's HostMediatedRemote row rather
@@ -174,10 +233,7 @@ func resolveRegistryRoutesFromFile(routesFile string, rows []ecosystem.Strategy)
 	}
 
 	parsed := file.Routes
-	routes := make([]registryproxy.Route, len(parsed))
-	for i, r := range parsed {
-		routes[i] = r.ProxyRoute()
-	}
+	routes := file.ProxyRoutes()
 
 	// resolvePass resolves every route whose credresolver.ResolveUnsetsEnv
 	// matches unsetsEnv, skipping the rest.

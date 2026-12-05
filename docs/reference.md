@@ -11200,8 +11200,11 @@ plain `http` upstream counts as port 80; Intercept Binding serves only 443),
 and never falls back to Config Binding. `spindrift doctor` reports the
 selected variant on its `registry-proxy-routes` row as
 `configured, binding: config`, and fails that row under
-`binding = "intercept"` since every launch refuses it. The port check runs
-only at launch, where the upstreams are derived.
+`binding = "intercept"` since every launch refuses it. Both that row and the
+launch run the port check, on each route's upstream derived from the Target-repo
+checkout's base branch (under a host-mediated forge, the snapshot the seed
+pushes), else its declared `upstream-origin` when derivation fails. A route
+with neither gets only its match-host port checked.
 
 ## Registry placeholders for unset `.npmrc` variables
 

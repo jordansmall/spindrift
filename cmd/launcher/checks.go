@@ -75,7 +75,11 @@ func registryProxyRoutesCheck(c config, peekCredentials bool) doctor.Check {
 				return nil, err
 			}
 			if !file.Binding.Available() {
-				return nil, fmt.Errorf("binding = %q is selected but Intercept Binding is not yet available", file.Binding)
+				// Derive upstreams only on this refusal path: validate() stops
+				// here, before buildRegistryProxyRoutes could name a non-443
+				// route. See resolvePreSeedUpstreams for where they derive from.
+				routes := resolvePreSeedUpstreams(c, file.ProxyRoutes(), ecosystem.Registered())
+				return nil, refuseUnavailableBinding(file.Binding, routes)
 			}
 			if peekCredentials {
 				for _, route := range file.Routes {
