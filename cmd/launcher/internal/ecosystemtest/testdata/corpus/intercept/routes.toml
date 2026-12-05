@@ -1,0 +1,6 @@
+binding = "intercept"
+
+[[routes]]
+match-host = "reg.example.test"
+auth-scheme = "bearer"
+credential = { netrc = "stores/netrc" }

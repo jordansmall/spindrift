@@ -1,6 +1,7 @@
 package ecosystemtest
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,7 +69,13 @@ func (c *replay) rewrites() ([]byte, error) {
 		hostDirs[key] = h.Name()
 	}
 
-	proxy, err := registryproxy.New(routes, c.row.RewriteRows)
+	intercept := c.intercept()
+	var proxy http.Handler
+	if intercept {
+		proxy, err = registryproxy.NewIntercept(routes)
+	} else {
+		proxy, err = registryproxy.New(routes, c.row.RewriteRows)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -91,10 +98,19 @@ func (c *replay) rewrites() ([]byte, error) {
 			if err != nil {
 				return err
 			}
-			// The Forwarder address is whatever Host the client used; pinning it
-			// keeps the rewritten URLs stable.
-			req := httptest.NewRequest(http.MethodGet, "/"+r.Prefix+"/"+filepath.ToSlash(rel), nil)
-			req.Host = localURL.Host
+			var req *http.Request
+			if intercept {
+				// The client addressed the real host over TLS: the route is chosen
+				// by server name and the whole path is forwarded, prefix-free.
+				req = httptest.NewRequest(http.MethodGet, "/"+filepath.ToSlash(rel), nil)
+				req.Host = r.MatchHost
+				req.TLS = &tls.ConnectionState{ServerName: registryvocab.HostKey(r.MatchHost)}
+			} else {
+				// The Forwarder address is whatever Host the client used; pinning it
+				// keeps the rewritten URLs stable.
+				req = httptest.NewRequest(http.MethodGet, "/"+r.Prefix+"/"+filepath.ToSlash(rel), nil)
+				req.Host = localURL.Host
+			}
 			rec := httptest.NewRecorder()
 			proxy.ServeHTTP(rec, req)
 			exchanges = append(exchanges, exchange{

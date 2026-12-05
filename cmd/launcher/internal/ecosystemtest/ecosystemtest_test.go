@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -632,5 +633,94 @@ func TestLockfileFilterStageSkipsRowWithoutIdentityLockfile(t *testing.T) {
 		if s.golden == "lockfile-filter.golden.txt" && s.takesPart(row) {
 			t.Errorf("%s takes part in a row declaring no IdentityLockfile", s.name)
 		}
+	}
+}
+
+// placeholderSynthetic is the synthetic Strategy plus an EnvRefPlaceholders
+// spec naming the env vars its in-tree config references as ${NAME}.
+func placeholderSynthetic() ecosystem.Strategy {
+	row := synthetic.Strategy
+	row.EnvRefPlaceholders = &ecosystem.EnvRefPlaceholders{
+		ConfigPath: ".synthetic/registries",
+		Refs: func(content string) []string {
+			var refs []string
+			for _, f := range strings.Split(content, "${")[1:] {
+				if name, _, ok := strings.Cut(f, "}"); ok {
+					refs = append(refs, name)
+				}
+			}
+			return refs
+		},
+	}
+	return row
+}
+
+func TestInterceptBindingGoldenHoldsNoConfigBinding(t *testing.T) {
+	var got map[string]any
+	if err := json.Unmarshal([]byte(readGolden(t, "intercept", "binding.golden.json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if want := (map[string]any{"binding": "intercept"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("binding golden = %v, want %v", got, want)
+	}
+}
+
+func TestInterceptBindingExportsOnlyPlaceholders(t *testing.T) {
+	dir := copyCase(t, "intercept", false)
+	cfg := filepath.Join(dir, "repo", ".synthetic", "registries")
+	if err := os.WriteFile(cfg, []byte("main = https://reg.example.test/api/synth\ntoken = ${SYNTH_TOKEN}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	row := placeholderSynthetic()
+	if errs := replayCase(row, dir, true, nil); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	got := readFile(t, filepath.Join(dir, "binding.golden.json"))
+	if !strings.Contains(got, "SYNTH_TOKEN") || !strings.Contains(got, ecosystem.InertPlaceholder) {
+		t.Errorf("binding golden lacks the inert placeholder:\n%s", got)
+	}
+	for _, banned := range []string{"SYNTHETIC_REGISTRY", "SYNTHETIC_HOME", "homeConfig", "inTree", "127.0.0.1"} {
+		if strings.Contains(got, banned) {
+			t.Errorf("Intercept binding golden holds Config Binding output %q:\n%s", banned, got)
+		}
+	}
+	if errs := replayCase(row, dir, false, nil); len(errs) != 0 {
+		t.Fatalf("golden does not replay: %v", errs)
+	}
+}
+
+func TestInterceptCaseHasNoSummaryOrLockfileFilterGolden(t *testing.T) {
+	for _, g := range []string{"summary.golden.txt", "lockfile-filter.golden.txt"} {
+		if _, err := os.Stat(filepath.Join("testdata", "corpus", "intercept", g)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s exists in an Intercept case: %v", g, err)
+		}
+		dir := copyCase(t, "intercept", true)
+		stale := filepath.Join(dir, g)
+		if err := os.WriteFile(stale, []byte("stale\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if errs := replayCase(synthetic.Strategy, dir, false, nil); len(errs) != 1 {
+			t.Errorf("%s: errs = %v, want one stale-golden failure", g, errs)
+		}
+		if errs := replayCase(synthetic.Strategy, dir, true, nil); len(errs) != 0 {
+			t.Fatal(errs)
+		}
+		if _, err := os.Stat(stale); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: update mode left the stale golden: %v", g, err)
+		}
+	}
+}
+
+func TestInterceptRewritesPassBodiesThroughOnTheWholePath(t *testing.T) {
+	got := readGolden(t, "intercept", "rewrites.golden.json")
+	if !strings.Contains(got, "GET /api/synth/index.json") {
+		t.Errorf("Intercept rewrites golden does not request the whole upstream path:\n%s", got)
+	}
+	if !strings.Contains(got, "https://reg.example.test/api/synth/pkgs/") || strings.Contains(got, "127.0.0.1") {
+		t.Errorf("Intercept rewrites golden rewrote the body:\n%s", got)
+	}
+	// The same upstream tree under Config Binding is rewritten.
+	if got := readGolden(t, "matched", "rewrites.golden.json"); !strings.Contains(got, "127.0.0.1:27182") {
+		t.Errorf("Config rewrites golden is not rewritten:\n%s", got)
 	}
 }
