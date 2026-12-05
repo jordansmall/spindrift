@@ -1258,7 +1258,7 @@ backendGoTests
         ];
         SPINDRIFT_SEAM_FIXTURES_DIR = fixtures.seamFixtures;
         SPINDRIFT_PI_BIN = "${pkgs.pi-coding-agent}/bin/pi";
-        # A yarn berry for the npmfamily test that drives a real install at a loopback stub.
+        # A yarn berry for the npmfamily test that drives a real install at a loopback stub, and the Intercept Box seam berry install cell.
         SPINDRIFT_YARN_BIN = "${pkgs.yarn-berry}/bin/yarn";
         # A yarn 1.x for the tests that run a script past an unset .npmrc ${VAR} reference, drive the Forwarder install, add and upgrade, and the Intercept Box seam install cell.
         SPINDRIFT_YARN_CLASSIC_BIN = "${pkgs.yarn}/bin/yarn";
