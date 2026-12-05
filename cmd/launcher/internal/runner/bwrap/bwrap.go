@@ -440,6 +440,9 @@ func (a *bwrapAdapter) buildArgs(etcDir string, box runner.Box, nixVarLower stri
 		// resolv.conf; Run writes this file pointed at pastaDNSForwardAddr.
 		args = append(args, "--ro-bind", filepath.Join(etcDir, "resolv.conf"), "/etc/resolv.conf")
 	}
+	if box.Intercept.On() {
+		args = append(args, "--ro-bind", filepath.Join(etcDir, "hosts"), "/etc/hosts")
+	}
 	agentEnv := a.agentEnvFor(box)
 	// Shebangs (#!/bin/sh), libc system(), and passwd's login shell resolve
 	// absolute /bin paths; the OCI image has /bin via buildEnv, bwrap's root
@@ -886,15 +889,37 @@ func (a *bwrapAdapter) startInCgroup(name, cgroupDir string, newCmd func() *exec
 	return cmd, nil
 }
 
+// interceptHosts is the guest's /etc/hosts under Intercept Binding: loopback
+// plus each route host on 127.0.0.1, where the Forwarder listens. glibc
+// resolves it with no nsswitch.conf present.
+func interceptHosts(i runner.Intercept) string {
+	var b strings.Builder
+	b.WriteString("127.0.0.1 localhost\n::1 localhost\n")
+	for _, h := range i.RouteHosts {
+		b.WriteString("127.0.0.1 " + h + "\n")
+	}
+	return b.String()
+}
+
 // Run launches a single issue into a bubblewrap sandbox. It returns
 // runner.ErrAlreadyRunning, before touching anything, when a Box of that name is
 // already live: tracked in this adapter (a sibling Run) or resident in a
 // spindrift-<name> cgroup (another launcher's).
 func (a *bwrapAdapter) Run(box runner.Box) error {
+	if err := box.Intercept.Validate(); err != nil {
+		return err
+	}
+	if box.Intercept.On() && !a.network.Pasta {
+		mode := "host"
+		if a.network.Isolate {
+			mode = "none"
+		}
+		return fmt.Errorf("intercept: the bwrap runner renders route hosts only under pasta networking, not network mode %q", mode)
+	}
 	if a.alreadyRunning(box.Name) {
 		return runner.ErrAlreadyRunning
 	}
-	// Only the synthesised /etc/resolv.conf lives here; passwd/group are baked
+	// Per-launch /etc files the Box binds over the image's; passwd/group are baked
 	// store paths (issue #2663).
 	etcDir, err := os.MkdirTemp("", "spindrift-etc-*")
 	if err != nil {
@@ -906,6 +931,12 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 		resolvConf := "nameserver " + pastaDNSForwardAddr + "\n"
 		if err := os.WriteFile(filepath.Join(etcDir, "resolv.conf"), []byte(resolvConf), 0o644); err != nil {
 			return err
+		}
+	}
+
+	if box.Intercept.On() {
+		if err := os.WriteFile(filepath.Join(etcDir, "hosts"), []byte(interceptHosts(box.Intercept)), 0o644); err != nil {
+			return fmt.Errorf("intercept: cannot write the Box /etc/hosts: %w", err)
 		}
 	}
 

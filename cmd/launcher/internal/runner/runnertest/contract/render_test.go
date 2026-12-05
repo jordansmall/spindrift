@@ -124,6 +124,9 @@ func (s *stubHarness) Decode(t *testing.T, _ []string) Decoded {
 			addHost(b.SignalSocket.Endpoint.Host())
 		}
 	}
+	if keep("Intercept") {
+		d.LoopbackHosts = b.Intercept.RouteHosts
+	}
 	if s.wrongHosts != nil {
 		d.AddHosts = s.wrongHosts
 	}
@@ -192,6 +195,8 @@ func TestDroppedFieldFailsItsRows(t *testing.T) {
 		{"RegistryProxy/tcp-add-host", "RegistryProxy", runner.KindOCI},
 		{"SignalSocket/tcp-add-host", "SignalSocket", runner.KindOCI},
 		{"ClosureGeneration/set", "ClosureGeneration", runner.KindBwrap},
+		{"Intercept/two-route-hosts", "Intercept", runner.KindOCI},
+		{"Intercept/one-route-host", "Intercept", runner.KindBwrap},
 		{"Network/none", networkField, runner.KindOCI},
 	} {
 		h := &stubHarness{family: tc.family, drop: tc.drop}

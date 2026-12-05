@@ -108,11 +108,14 @@ func (ociRenderingHarness) Decode(t *testing.T, argv []string) contract.Decoded 
 			d.Mounts = append(d.Mounts, m)
 		case arg == "--add-host":
 			mapping := flagValue(i)
-			host, ok := strings.CutSuffix(mapping, ":host-gateway")
-			if !ok {
-				t.Fatalf("--add-host %q does not map to host-gateway: %v", mapping, argv)
+			switch {
+			case strings.HasSuffix(mapping, ":host-gateway"):
+				d.AddHosts = append(d.AddHosts, strings.TrimSuffix(mapping, ":host-gateway"))
+			case strings.HasSuffix(mapping, ":127.0.0.1"):
+				d.LoopbackHosts = append(d.LoopbackHosts, strings.TrimSuffix(mapping, ":127.0.0.1"))
+			default:
+				t.Fatalf("--add-host %q maps to neither host-gateway nor loopback: %v", mapping, argv)
 			}
-			d.AddHosts = append(d.AddHosts, host)
 			i++
 		case arg == "--network":
 			switch v := flagValue(i); v {

@@ -541,6 +541,9 @@ func (a *ociAdapter) buildRunArgs(box runner.Box) []string {
 	for _, host := range addHostTargets(box) {
 		args = append(args, "--add-host", host+":host-gateway")
 	}
+	for _, host := range box.Intercept.RouteHosts {
+		args = append(args, "--add-host", host+":127.0.0.1")
+	}
 	args = append(args, hardeningArgs...)
 	if a.pidsLimit != "" {
 		args = append(args, "--pids-limit="+a.pidsLimit)
@@ -1000,6 +1003,9 @@ func ociRunEnv(boxEnv map[string]string) []string {
 
 // Run launches a single issue into a podman/docker container.
 func (a *ociAdapter) Run(box runner.Box) error {
+	if err := box.Intercept.Validate(); err != nil {
+		return err
+	}
 	reapOrphanedRebaseDirs(rebaseTempRoot())
 	// Never touch a live container: a concurrent launcher may own one still
 	// within midCreationGrace, and a force-remove would silently destroy its
