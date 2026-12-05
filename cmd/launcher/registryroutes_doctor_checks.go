@@ -3,11 +3,15 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
+	"sync"
 
 	"spindrift.dev/launcher/internal/credresolver"
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/ecosystem"
+	"spindrift.dev/launcher/internal/registryproxy"
 	"spindrift.dev/launcher/internal/registryroutes"
+	"spindrift.dev/launcher/internal/registryvocab"
 )
 
 // loadRegistryRoutesFile reads and parses file so doctorCheckSets and
@@ -75,4 +79,65 @@ func routeUpstreamCheck(route registryroutes.Route) doctor.Check {
 			return route.UpstreamOrigin, nil
 		},
 	}
+}
+
+// registryRouteRuntimeChecks builds one report-only row per route listing each
+// derived ecosystem's runtime and whether Runtime trust has a row for it. The
+// rows are Advisory: the registry-proxy-routes row already blocks an
+// unsupported runtime under Intercept through checkBinding. A route's
+// ecosystems exist only after derivation, which may touch a checkout, so derive
+// runs lazily and once across these rows; the registry-proxy-routes row
+// derives separately. Under Config Binding an unsupported runtime is only
+// reported.
+func registryRouteRuntimeChecks(binding registryvocab.Binding, routes []registryroutes.Route, derive func() []registryproxy.Route, rows []ecosystem.Strategy) []doctor.Check {
+	var once sync.Once
+	var derived []registryproxy.Route
+	derivedRoute := func(host string) registryproxy.Route {
+		once.Do(func() { derived = derive() })
+		for _, r := range derived {
+			if r.MatchHost == host {
+				return r
+			}
+		}
+		return registryproxy.Route{MatchHost: host}
+	}
+	checks := make([]doctor.Check, 0, len(routes))
+	for _, route := range routes {
+		host := route.MatchHost
+		checks = append(checks, doctor.Check{
+			Name:   registryRouteRuntimeCheckName(host),
+			Tier:   doctor.Advisory,
+			Remedy: fmt.Sprintf("route %q has an ecosystem whose runtime has no Runtime trust table row, so Intercept Binding cannot serve it; use binding = \"config\" or drop that ecosystem from the route", host),
+			Probe: func() (any, error) {
+				ers := routeEcosystemRuntimes(derivedRoute(host), rows)
+				if len(ers) == 0 {
+					return "no derived ecosystem, exempt from Runtime trust", nil
+				}
+				parts := make([]string, len(ers))
+				refused := false
+				for i, er := range ers {
+					state := "supported"
+					if !er.Supported {
+						state = "unsupported"
+						refused = true
+					}
+					runtime := er.Runtime
+					if runtime == "" {
+						runtime = "no Strategy"
+					}
+					parts[i] = fmt.Sprintf("%s: %s (%s)", er.Ecosystem, runtime, state)
+				}
+				out := strings.Join(parts, ", ")
+				if refused && binding == registryvocab.BindingIntercept {
+					return nil, fmt.Errorf("route %q: %s", host, out)
+				}
+				return out, nil
+			},
+		})
+	}
+	return checks
+}
+
+func registryRouteRuntimeCheckName(host string) string {
+	return fmt.Sprintf("registry-route-runtime[%s]", host)
 }
