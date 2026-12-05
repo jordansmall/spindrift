@@ -64,14 +64,14 @@ rationale is in [`docs/reference.md`](docs/reference.md#threat-model).
   `CLAUDE_CODE_OAUTH_TOKEN`, and the rest of `agent/credential-vars`)
   before it runs, so a spawned subprocess never inherits a credential
   in the first place, and the other denies any
-  `Read`/`Bash` call targeting a known credential path
+  `Read`/`Bash`/`Edit`/`Write` call targeting a known credential path
   (`~/.claude/.credentials.json`, `**/.env`, `~/.config/gh/hosts.yml`) —
   both enforced independently of `--dangerously-skip-permissions`. The
   opencode Driver never reads Claude Code's hooks; a baked plugin runs the
-  path deny on its `bash` and `read` calls and the scrub on `bash`, with a
-  baked opencode permission config denying the same paths as a floor. A
-  Target repo's own opencode config can widen that floor but not the
-  plugin's refusal; a Target repo's own opencode plugin runs in the Driver
+  path deny on its `bash`, `read`, `edit` and `write` calls and the scrub on
+  `bash`, with an opencode permission config denying the same paths as a
+  floor. A Target repo's own opencode config can widen parts of that floor
+  but not the plugin's refusal; a Target repo's own opencode plugin runs in the Driver
   process and could still rewrite a call after the guards ran, and if
   opencode cannot import the baked plugin it runs without it. The Driver
   also pins opencode's formatters and LSP servers off, so a Target repo
