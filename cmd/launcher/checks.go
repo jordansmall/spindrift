@@ -78,7 +78,8 @@ func registryProxyRoutesCheck(c config, peekCredentials bool) doctor.Check {
 			if err := checkBinding(file.Binding, func() []registryproxy.Route {
 				// Upstreams are derived only for the Intercept checks. See
 				// resolvePreSeedUpstreams for where they derive from.
-				return resolvePreSeedUpstreams(c, file.ProxyRoutes(), ecosystem.Registered())
+				resolved, _ := resolvePreSeedUpstreams(c, file.ProxyRoutes(), ecosystem.Registered())
+				return resolved
 			}, ecosystem.Registered()); err != nil {
 				return nil, err
 			}

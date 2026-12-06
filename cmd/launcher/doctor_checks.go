@@ -31,7 +31,8 @@ func doctorCheckSets(c config) (classify, report []doctor.Check) {
 			advisory = registryRouteDriftCheckForRoutes(c, routes, ecosystem.Registered())
 			advisory = append(advisory, registryRouteProfileCheckForRoutes(c, routes, ecosystem.Registered())...)
 			advisory = append(advisory, registryRouteRuntimeChecks(file.Binding, routes, func() []registryproxy.Route {
-				return resolvePreSeedUpstreams(c, file.ProxyRoutes(), ecosystem.Registered())
+				resolved, _ := resolvePreSeedUpstreams(c, file.ProxyRoutes(), ecosystem.Registered())
+				return resolved
 			}, ecosystem.Registered())...)
 			advisory = append(advisory, registryRouteDeclaredChecks(routes)...)
 		}

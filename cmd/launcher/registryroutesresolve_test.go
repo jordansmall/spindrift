@@ -1776,3 +1776,61 @@ func TestCheckBinding_InterceptExemptsDeclaredPathRoute(t *testing.T) {
 		t.Errorf("checkBinding() error = %q, want it not to name the Declared-path route", err)
 	}
 }
+
+// The pre-seed derivation stays best-effort for the Intercept refusal, but it
+// hands the doctor row the reason a route stayed un-derived.
+func TestResolvePreSeedUpstreams_NoCheckoutReportsEveryHost(t *testing.T) {
+	withDriftRepoDir(t, "")
+	c := minimalValidLocalConfigForRoutes(filepath.Join(t.TempDir(), "missing.git"))
+	routes := []registryproxy.Route{{MatchHost: "a.example.com"}, {MatchHost: "b.example.com"}}
+
+	got, errs := resolvePreSeedUpstreams(c, routes, resolveRows)
+
+	if !reflect.DeepEqual(got, routes) {
+		t.Errorf("routes = %#v, want the input routes unchanged", got)
+	}
+	for _, r := range routes {
+		if errs[r.MatchHost] == nil {
+			t.Errorf("errs[%q] = nil, want a no-checkout error", r.MatchHost)
+		} else if !strings.Contains(errs[r.MatchHost].Error(), fmt.Sprintf("%q", r.MatchHost)) {
+			t.Errorf("errs[%q] = %q, want it to name the route", r.MatchHost, errs[r.MatchHost])
+		}
+	}
+}
+
+func TestResolvePreSeedUpstreams_RejectedRouteReportsOnlyItsHost(t *testing.T) {
+	checkout := mustSeedableCheckout(t)
+	testutil.WriteFixture(t, checkout, synthetic.Strategy.InTreeConfigPath, "main = https://registry.example.com/index\n")
+	testutil.GitRun(t, checkout, "add", synthetic.Strategy.InTreeConfigPath)
+	testutil.GitRun(t, checkout, "commit", "-m", "add registry config")
+	withDriftRepoDir(t, checkout)
+	c := minimalValidLocalConfigForRoutes(filepath.Join(t.TempDir(), "missing.git"))
+	routes := []registryproxy.Route{{MatchHost: "registry.example.com"}, {MatchHost: "other.example.com"}}
+
+	got, errs := resolvePreSeedUpstreams(c, routes, resolveRows)
+
+	if len(errs) != 1 || errs["other.example.com"] == nil {
+		t.Fatalf("errs = %v, want only other.example.com rejected", errs)
+	}
+	if n := strings.Count(errs["other.example.com"].Error(), `"other.example.com"`); n != 1 {
+		t.Errorf("errs[other.example.com] = %q names the host %d times, want once", errs["other.example.com"], n)
+	}
+	if got[0].Upstream == routes[0].Upstream {
+		t.Errorf("sibling route not derived: %#v", got[0])
+	}
+	if !reflect.DeepEqual(got[1], routes[1]) {
+		t.Errorf("rejected route = %#v, want it left un-derived", got[1])
+	}
+}
+
+// With no checkout the pre-seed derivation leaves a port-443 route un-derived,
+// and an un-derived route has no port to refuse, so Intercept Binding passes.
+func TestRegistryProxyRoutesCheck_InterceptNoCheckoutPasses(t *testing.T) {
+	withDriftRepoDir(t, "")
+	c := minimalValidLocalConfigForRoutes(filepath.Join(t.TempDir(), "missing.git"))
+	c.RegistryProxyRoutesFile = writeRoutesFile(t, "binding = \"intercept\"\n[[routes]]\nmatch-host = \"registry.example.com\"\n")
+
+	if _, err := registryProxyRoutesCheck(c, false).Probe(); err != nil {
+		t.Errorf("Probe() error = %v, want nil", err)
+	}
+}
