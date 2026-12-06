@@ -110,6 +110,9 @@ type passOutcome struct {
 	// and non-empty.
 	emitVerdictOp bool
 	hasOutcome    bool
+	// rejectedLine and rejectedReason are the pass's rejected outcome line (see
+	// scanPassRejection), empty on a pass with an accepted outcome.
+	rejectedLine, rejectedReason string
 	// checkHasOutcome is false for a review pass, which never emits
 	// pass_no_outcome.
 	checkHasOutcome bool
@@ -165,12 +168,14 @@ func applyDecision(stateFile string, state *runstate.RunState, stdout io.Writer,
 	// Box-authored advisory evidence only (issue #2983), appended after d is
 	// computed so nothing here can feed back into the decision above.
 	*manifest = append(*manifest, passmanifest.Entry{
-		Pass:         len(*manifest) + 1,
-		Kind:         in.PassJustExecuted.ManifestKind(),
-		Verdict:      string(out.verdict),
-		OutcomeFound: out.hasOutcome,
-		Usage:        out.usage,
-		LandDelta:    out.landDelta,
+		Pass:                  len(*manifest) + 1,
+		Kind:                  in.PassJustExecuted.ManifestKind(),
+		Verdict:               string(out.verdict),
+		OutcomeFound:          out.hasOutcome,
+		RejectedOutcomeLine:   out.rejectedLine,
+		RejectedOutcomeReason: out.rejectedReason,
+		Usage:                 out.usage,
+		LandDelta:             out.landDelta,
 	})
 	passmanifest.Write(manifestPath, *manifest)
 	fmt.Fprint(stdout, hostop.EncodeSpindriftOp(hostop.SpindriftOp{Op: hostop.OpDecision, Decision: decisionStr, Reason: d.Reason}))
@@ -284,7 +289,10 @@ func run(cfg config, stdout io.Writer) (int, error) {
 		// A pass that never printed a terminal SPINDRIFT_OUTCOME line gets
 		// its own marker whatever the decision below is (issue #2036), so a
 		// mid-turn cutoff is visible for the exact pass it happened on.
+		rejectedLine, rejectedReason := scanPassRejection(passLog, hasOutcome)
 		d := applyDecision(cfg.stateFile, &state, stdout, passOutcome{
+			rejectedLine:    rejectedLine,
+			rejectedReason:  rejectedReason,
 			verdict:         passmachine.Verdict(verdict),
 			emitVerdictOp:   verdict != "",
 			hasOutcome:      hasOutcome,
@@ -439,7 +447,10 @@ func runWithReviewPass(cfg config, stdout io.Writer) (int, error) {
 			passLandDelta = &d
 		}
 		// Per-pass pass_no_outcome marker (issue #2036), as in run.
+		rejectedLine, rejectedReason := scanPassRejection(passLog, hasOutcome)
 		d := applyDecision(cfg.stateFile, &state, stdout, passOutcome{
+			rejectedLine:    rejectedLine,
+			rejectedReason:  rejectedReason,
 			checkHasOutcome: true,
 			hasOutcome:      hasOutcome,
 			exitCode:        rc,
@@ -1040,6 +1051,27 @@ func scanPassOutcome(p decodedPass) (outcome.Outcome, bool) {
 		return outcome.Outcome{}, false
 	}
 	return o, true
+}
+
+// maxRejectedLineBytes caps a recorded rejected outcome line: it is model
+// output that settle quotes in a tracker comment.
+const maxRejectedLineBytes = 500
+
+// scanPassRejection returns the pass's last rejected outcome line and why,
+// from the same stripped result text scanPassOutcome reads. It is empty when
+// the pass had an accepted outcome or printed no outcome-token line.
+func scanPassRejection(p decodedPass, hasOutcome bool) (line, reason string) {
+	if !p.ok || hasOutcome {
+		return "", ""
+	}
+	line, reason, found := outcome.RejectedOutcomeLine(outcome.StripResultText(p.log.ResultText()), outcome.WorkStatuses)
+	if !found {
+		return "", ""
+	}
+	if len(line) > maxRejectedLineBytes {
+		line = strings.ToValidUTF8(line[:maxRejectedLineBytes], "") + "..."
+	}
+	return line, reason
 }
 
 // scanReviewLog scans a code-owned review pass's rendered log (issue #2037)

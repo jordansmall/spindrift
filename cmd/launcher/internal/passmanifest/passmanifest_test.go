@@ -408,3 +408,38 @@ func TestUnreviewedReady(t *testing.T) {
 		})
 	}
 }
+
+// RejectedLastAttempt names the rejected outcome line of a run whose land
+// pass, and every pass after it, printed no accepted one.
+func TestRejectedLastAttempt(t *testing.T) {
+	e := func(kind string, found bool) Entry { return Entry{Kind: kind, OutcomeFound: found} }
+	rej := func(kind, line string) Entry {
+		return Entry{Kind: kind, RejectedOutcomeLine: line, RejectedOutcomeReason: "why " + line}
+	}
+	tests := []struct {
+		name     string
+		entries  []Entry
+		wantLine string
+	}{
+		{"land rejected", []Entry{e("implement", true), e("review", false), rej("land", "L1")}, "L1"},
+		{"land and resume rejected: last attempt", []Entry{e("review", false), rej("land", "L1"), rej("legacy", "L2")}, "L2"},
+		{"land rejected, resume accepted", []Entry{e("review", false), rej("land", "L1"), e("legacy", true)}, ""},
+		{"land rejected, resume printed nothing", []Entry{e("review", false), rej("land", "L1"), e("legacy", false)}, "L1"},
+		{"land and resume rejected, last resume printed nothing", []Entry{e("review", false), rej("land", "L1"), rej("legacy", "L2"), e("legacy", false)}, "L2"},
+		{"land accepted", []Entry{e("review", false), e("land", true)}, ""},
+		{"stopped before land", []Entry{e("implement", true), rej("legacy", "L1")}, ""},
+		{"legacy loop", []Entry{rej("legacy", "L1")}, ""},
+		{"nil", nil, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			line, reason, ok := RejectedLastAttempt(tc.entries)
+			if ok != (tc.wantLine != "") || line != tc.wantLine {
+				t.Fatalf("RejectedLastAttempt = (%q, %q, %v), want line %q", line, reason, ok, tc.wantLine)
+			}
+			if ok && reason != "why "+tc.wantLine {
+				t.Errorf("reason = %q", reason)
+			}
+		})
+	}
+}

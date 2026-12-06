@@ -16,6 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/passmanifest"
+	"spindrift.dev/launcher/internal/promptfence"
 	"spindrift.dev/launcher/internal/report"
 )
 
@@ -96,7 +97,7 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 		// A ready the land pass did not report is not trusted (issue #5973):
 		// land nothing, and never reach selfHeal.
 		if passmanifest.UnreviewedReady(result.Passes) {
-			s.failUnreviewed(d, num, o.Landing)
+			s.failUnreviewed(d, num, result)
 			return
 		}
 		pr, ok := s.lander.landingRef(d, num, gen, result)
@@ -505,17 +506,28 @@ func (s *Settle) unreviewedLanding(num string, result dispatch.Result) string {
 // failUnreviewed settles num as agent-failed for a run the review loop never
 // carried through its land pass: a ready from another pass (issue #5973) or a
 // signal-killed run stopped before land (issue #5984). Nothing is landed and
-// selfHeal never runs.
-func (s *Settle) failUnreviewed(d dispatch.Dispatcher, num, landing string) {
-	s.cfg.Progress.Step(Step{Key: num, Landing: landing, Status: StatusFailed, Detail: "!! " + dispatchrecord.UnreviewedNote})
-	s.transitionState(num, ForReason(dispatchrecord.ReasonUnreviewed), dispatchrecord.UnreviewedNote)
+// selfHeal never runs. When the land pass and its format retries printed only
+// rejected outcome lines, the reason names that format and quotes the last
+// attempt instead.
+func (s *Settle) failUnreviewed(d dispatch.Dispatcher, num string, result dispatch.Result) {
+	landing := s.unreviewedLanding(num, result)
+	reason, note := dispatchrecord.ReasonUnreviewed, dispatchrecord.UnreviewedNote
+	body := "The run's review loop stopped before its land pass finished, so the work was never reviewed and landed; nothing was landed."
+	commentKind := "unreviewed"
+	if line, why, ok := passmanifest.RejectedLastAttempt(result.Passes); ok {
+		reason = dispatchrecord.ReasonMarkerRejected
+		commentKind = "marker-rejected"
+		note = fmt.Sprintf("the Driver's final %s line was rejected (%s): %q", outcome.Token, why, line)
+		body = fmt.Sprintf("The Driver's final %s line was rejected (%s), so the run could not settle; nothing was landed. Its last rejected line:\n\n%s\n\n`MARKER_FORMAT_RETRIES` caps how many times the Driver is asked to reprint it.", outcome.Token, why, promptfence.Block(line))
+	}
+	s.cfg.Progress.Step(Step{Key: num, Landing: landing, Status: StatusFailed, Detail: "!! " + note})
+	s.transitionState(num, ForReason(reason), note)
 	retry := "re-apply the dispatch label"
 	if s.cfg.DispatchLabel != "" {
 		retry = fmt.Sprintf("re-apply `%s`", s.cfg.DispatchLabel)
 	}
-	body := "The run's review loop stopped before its land pass finished, so the work was never reviewed and landed; nothing was landed. To re-run it, " + retry + "."
-	if err := s.it.Comment(num, body); err != nil {
-		fmt.Fprintf(os.Stderr, "    ?? #%s: could not post unreviewed comment: %v\n", num, err)
+	if err := s.it.Comment(num, body+" To re-run it, "+retry+"."); err != nil {
+		fmt.Fprintf(os.Stderr, "    ?? #%s: could not post %s comment: %v\n", num, commentKind, err)
 	}
 	s.postUsageComment(num, d)
 }

@@ -175,7 +175,7 @@ func (s pushOnlyLander) salvage(d dispatch.Dispatcher, num string, _ uint64, res
 		return false
 	}
 	if s.situationFor(num, false, result).Unreviewed {
-		s.failUnreviewed(d, num, s.unreviewedLanding(num, result))
+		s.failUnreviewed(d, num, result)
 		return true
 	}
 	reason := "genuine success self-report"

@@ -226,3 +226,15 @@ func TestReasonState(t *testing.T) {
 		t.Errorf("ReasonState(unknown) = %q, want empty", got)
 	}
 }
+
+// A marker-rejected run may carry an APPROVE verdict (work:917), so its gloss
+// must not claim the work went unreviewed.
+func TestMarkerRejectedGlossMakesNoReviewClaim(t *testing.T) {
+	r, ok := reasonRow(ReasonMarkerRejected)
+	if !ok {
+		t.Fatalf("no row for %q", ReasonMarkerRejected)
+	}
+	if strings.Contains(r.Gloss, "review") {
+		t.Errorf("gloss %q claims something about review", r.Gloss)
+	}
+}

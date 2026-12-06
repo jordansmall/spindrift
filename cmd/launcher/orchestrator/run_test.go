@@ -6572,3 +6572,112 @@ func TestPassReportSurvivesCorruptBaselineFile(t *testing.T) {
 func testPassReport(t testing.TB, logPath, driverName, baselineFile string) usage.Report {
 	return config{logPath: logPath, driver: driverName, usageBaselineFile: baselineFile}.passReport(decodePassLog(testDrivers(t), logPath, driverName))
 }
+
+// runManifest runs cfg and returns the pass manifest it wrote.
+func runManifest(t *testing.T, cfg config) []passmanifest.Entry {
+	t.Helper()
+	if _, err := run(cfg, &bytes.Buffer{}); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	b, err := os.ReadFile(cfg.manifestPath)
+	if err != nil {
+		t.Fatalf("read manifest: %v", err)
+	}
+	var manifest []passmanifest.Entry
+	if err := json.Unmarshal(b, &manifest); err != nil {
+		t.Fatalf("unmarshal manifest: %v", err)
+	}
+	return manifest
+}
+
+const gluedOutcome = "SPINDRIFT_OUTCOME issue=7 landing=agent/issue-7 status=ready note=done"
+
+// A pass whose final text has an outcome line the Box rejects records that
+// line and why in its manifest entry, so settle can quote the last attempt;
+// a pass with an accepted outcome records none.
+func TestRunRecordsRejectedOutcomeLineInManifest(t *testing.T) {
+	for _, tc := range []struct {
+		name, final, wantLine string
+	}{
+		{"glued", "nothing before or after it." + gluedOutcome, "nothing before or after it." + gluedOutcome},
+		{"accepted", gluedOutcome + " nonce=abc", ""},
+		{"capped", strings.Repeat("x", 3*maxRejectedLineBytes) + ". " + gluedOutcome, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			callLog := filepath.Join(dir, "calls.log")
+			writeFakeDriverExec(t, dir, callLog, `printf '%s' '`+streamJSONFinalResult(tc.final)+`' >> "$DRIVER_LOG_PATH"
+exit 0
+`)
+			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			promptFile := filepath.Join(dir, "prompt.txt")
+			if err := os.WriteFile(promptFile, []byte("P"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			manifest := runManifest(t, config{
+				drivers:      testDrivers(t),
+				promptFile:   promptFile,
+				logPath:      filepath.Join(dir, "stream.log"),
+				stateFile:    filepath.Join(dir, "run-state.json"),
+				manifestPath: filepath.Join(dir, "pass-manifest.json"),
+			})
+			got := manifest[len(manifest)-1]
+			if tc.name == "capped" {
+				if len(got.RejectedOutcomeLine) == 0 || len(got.RejectedOutcomeLine) > maxRejectedLineBytes+len("...") {
+					t.Fatalf("RejectedOutcomeLine length = %d, want 1..%d", len(got.RejectedOutcomeLine), maxRejectedLineBytes+len("..."))
+				}
+				return
+			}
+			if got.RejectedOutcomeLine != tc.wantLine {
+				t.Fatalf("RejectedOutcomeLine = %q, want %q", got.RejectedOutcomeLine, tc.wantLine)
+			}
+			if (tc.wantLine != "") != strings.Contains(got.RejectedOutcomeReason, "must start its own line") {
+				t.Errorf("RejectedOutcomeReason = %q", got.RejectedOutcomeReason)
+			}
+			if got.OutcomeFound == (tc.wantLine != "") {
+				t.Errorf("OutcomeFound = %v with rejected line %q", got.OutcomeFound, got.RejectedOutcomeLine)
+			}
+		})
+	}
+}
+
+// The review-pass loop records a rejected land outcome on the land entry.
+func TestRunWithReviewPassRecordsRejectedLandOutcome(t *testing.T) {
+	chdirToFreshGitRepo(t)
+	dir := t.TempDir()
+	callLog := filepath.Join(dir, "calls.log")
+	glued := func(string) string { return streamJSONFinalResult("done." + gluedOutcome) }
+	writeFakeDriverExec(t, dir, callLog, reviewLoopDriverBody(callLog, streamJSONOutcomeLine, glued, "run.go:1 -- bug", "none", "none", ""))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	promptFile := filepath.Join(dir, "prompt.txt")
+	reviewPromptFile := filepath.Join(dir, "review-prompt.txt")
+	sessionFile := filepath.Join(dir, "session.json")
+	for p, c := range map[string]string{promptFile: "P", reviewPromptFile: "R", sessionFile: `["--session-id","fake-id"]`} {
+		if err := os.WriteFile(p, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := runManifest(t, config{
+		drivers:          testDrivers(t),
+		promptFile:       promptFile,
+		reviewPromptFile: reviewPromptFile,
+		sessionFile:      sessionFile,
+		logPath:          filepath.Join(dir, "stream.log"),
+		stateFile:        filepath.Join(dir, "run-state.json"),
+		manifestPath:     filepath.Join(dir, "pass-manifest.json"),
+		maxReviewRounds:  3,
+		maxSlices:        10,
+	})
+	var land passmanifest.Entry
+	for _, en := range manifest {
+		if en.Kind == "land" {
+			land = en
+		}
+	}
+	if land.OutcomeFound || land.RejectedOutcomeLine != "done."+gluedOutcome {
+		t.Fatalf("land entry = %+v, want no outcome and the glued line recorded", land)
+	}
+	if manifest[0].RejectedOutcomeLine != "" {
+		t.Errorf("implement entry recorded %q, want none", manifest[0].RejectedOutcomeLine)
+	}
+}

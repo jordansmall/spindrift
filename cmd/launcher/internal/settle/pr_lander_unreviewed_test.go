@@ -113,6 +113,34 @@ func unreviewedCases() []prCase {
 			wantSteps: []Step{stepAt(testPR, StatusFailed, "!! "+dispatchrecord.UnreviewedNote)},
 			check:     unreviewedComment("my-ready"),
 		},
+		// The land pass and its format retry both glued the marker onto prose:
+		// settle names the rejected format and quotes the last attempt, with a
+		// fence the line's own backticks cannot close.
+		{
+			name:         "a rejected land marker fails marker-rejected and quotes the last attempt",
+			wantStatuses: []Status{detailOnly, StatusFailed},
+			result:       withPasses(settleReadyResult("1", testPR), rejectedLandPasses()),
+			setup:        func(_ *testing.T, _ *forge.Fake, c *Config) { c.DispatchLabel = "my-ready" },
+			want:         Settlement{Verdict: ForReason(dispatchrecord.ReasonMarkerRejected), Note: gluedNote},
+			wantPRClosed: true, wantLabels: failed, wantNoLabels: complete,
+			wantComments: []string{"could not settle; nothing was landed"},
+			wantSteps:    []Step{stepAt(testPR, StatusFailed, "!! "+gluedNote)},
+			check: func(t *testing.T, fc *forge.Fake, _ *dispatch.Fake) {
+				t.Helper()
+				body := fc.CommentCalls[0].Body
+				for _, w := range []string{"````\n" + gluedLine2 + "\n````", "`MARKER_FORMAT_RETRIES`", "re-apply `my-ready`", gluedReason} {
+					if !strings.Contains(body, w) {
+						t.Errorf("comment %q lacks %q", body, w)
+					}
+				}
+				if strings.Contains(body, "never reviewed") {
+					t.Errorf("an APPROVEd run reads as unreviewed: %q", body)
+				}
+				if strings.Contains(body, gluedLine1) {
+					t.Errorf("comment quotes an earlier attempt: %q", body)
+				}
+			},
+		},
 		{
 			name:         "a ready from a land pass still lands",
 			wantStatuses: []Status{detailOnly, StatusVerifiedMerged},
@@ -150,4 +178,25 @@ func unreviewedCases() []prCase {
 		cases = append(cases, declines(prCase{name: "recover declines an unreviewed run: " + rc.name, result: &res}))
 	}
 	return cases
+}
+
+const (
+	gluedReason = "the SPINDRIFT_OUTCOME token must start its own line, with no text or formatting before it"
+	gluedLine1  = "done.SPINDRIFT_OUTCOME issue=1 landing=agent/issue-1 status=ready note=a"
+	gluedLine2  = "all done ```.SPINDRIFT_OUTCOME issue=1 landing=agent/issue-1 status=ready note=b"
+	gluedNote   = `the Driver's final SPINDRIFT_OUTCOME line was rejected (` + gluedReason + `): "` + gluedLine2 + `"`
+)
+
+// rejectedLandPasses is the work:917 shape: APPROVE, then a land pass and a
+// format-retry resume that both printed a glued outcome line.
+func rejectedLandPasses() []passmanifest.Entry {
+	rej := func(pass int, kind, line string) passmanifest.Entry {
+		return passmanifest.Entry{Pass: pass, Kind: kind, RejectedOutcomeLine: line, RejectedOutcomeReason: gluedReason}
+	}
+	return []passmanifest.Entry{
+		{Pass: 1, Kind: "implement", OutcomeFound: true},
+		{Pass: 2, Kind: "review", Verdict: "APPROVE"},
+		rej(3, "land", gluedLine1),
+		rej(4, "legacy", gluedLine2),
+	}
 }
