@@ -195,14 +195,19 @@ func fixtureModule(t *testing.T, file string) string {
 	return filepath.Join(dir, file)
 }
 
-// useThirdPartyForgeRow applies a document-style forge row named "fixture"
-// over module and returns the config selecting it as CODE_FORGE.
-func useThirdPartyForgeRow(t *testing.T, module string) config {
-	t.Helper()
-	return useForgeRow(t, backendrows.Row{
+// thirdPartyForgeRow is a document-style forge row named "fixture" over module.
+func thirdPartyForgeRow(module string) backendrows.Row {
+	return backendrows.Row{
 		Name: "fixture", DisplayName: "Fixture", Module: module, Axes: []string{"forge"},
 		CredentialEnv: "FIXTURE_TOKEN", GitRemote: "https://git.example",
-	})
+	}
+}
+
+// useThirdPartyForgeRow applies thirdPartyForgeRow over module and returns the
+// config selecting it as CODE_FORGE.
+func useThirdPartyForgeRow(t *testing.T, module string) config {
+	t.Helper()
+	return useForgeRow(t, thirdPartyForgeRow(module))
 }
 
 // useForgeRow installs row as the only backend row, with a Connector runtime
