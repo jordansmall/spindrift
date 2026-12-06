@@ -499,6 +499,23 @@ func waitTracked(t *testing.T, a *bwrapAdapter, name string, want bool, within t
 	return false
 }
 
+// waitLaunched blocks until Run tracks name's process. A Run that returns first
+// fails with its own error; the deadline is only a hang guard, so a loaded CI
+// runner slow to reach handOff does not read as a refused launch.
+func waitLaunched(t *testing.T, a *bwrapAdapter, name string, done <-chan error) {
+	t.Helper()
+	deadline := time.After(30 * time.Second)
+	for !a.tracked(name) {
+		select {
+		case err := <-done:
+			t.Fatalf("Run(%s) returned %v before launching", name, err)
+		case <-deadline:
+			t.Fatalf("Run never launched %s", name)
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}
+
 // waitProvisioning blocks until a Run has entered beginProvisioning for name.
 func waitProvisioning(t *testing.T, a *bwrapAdapter, name string, within time.Duration) {
 	t.Helper()
@@ -517,9 +534,7 @@ func TestBwrapRun_HoldsSharedHostPrebuildLockForTheBoxLife(t *testing.T) {
 	a, pwd := runLockAdapter(t, "/fake/nix.conf")
 	done := make(chan error, 1)
 	go func() { done <- a.Run(runner.Box{Name: "agent-issue-1", Env: map[string]string{}}) }()
-	if !waitTracked(t, a, "agent-issue-1", true, 2*time.Second) {
-		t.Fatal("Run never tracked its process")
-	}
+	waitLaunched(t, a, "agent-issue-1", done)
 
 	lf, err := os.OpenFile(HostPrebuildLockPath(pwd), os.O_RDWR, 0o644)
 	if err != nil {
@@ -560,9 +575,7 @@ func TestBwrapRun_WaitsForARunningHostPrebuildBeforeLaunching(t *testing.T) {
 	if err := syscall.Flock(int(pre.Fd()), syscall.LOCK_UN); err != nil {
 		t.Fatal(err)
 	}
-	if !waitTracked(t, a, "agent-issue-2", true, 2*time.Second) {
-		t.Fatal("Run did not launch after the pre-build released the lock")
-	}
+	waitLaunched(t, a, "agent-issue-2", done)
 	if probes.Load() == 0 {
 		t.Error("host DB version never resolved after the pre-build released the lock")
 	}
@@ -650,9 +663,7 @@ func TestBwrapRun_RunAfterACancelledRunLaunches(t *testing.T) {
 	}
 
 	go func() { done <- a.Run(runner.Box{Name: name, Env: map[string]string{}}) }()
-	if !waitTracked(t, a, name, true, 2*time.Second) {
-		t.Fatal("a Run after a cancelled one never launched")
-	}
+	waitLaunched(t, a, name, done)
 	if err := a.Kill(name); err != nil {
 		t.Fatalf("Kill: %v", err)
 	}
@@ -663,9 +674,7 @@ func TestBwrapRun_NixConfigEmptyTakesNoHostPrebuildLock(t *testing.T) {
 	a, pwd := runLockAdapter(t, "")
 	done := make(chan error, 1)
 	go func() { done <- a.Run(runner.Box{Name: "agent-issue-3", Env: map[string]string{}}) }()
-	if !waitTracked(t, a, "agent-issue-3", true, 2*time.Second) {
-		t.Fatal("Run never tracked its process")
-	}
+	waitLaunched(t, a, "agent-issue-3", done)
 	if _, err := os.Stat(HostPrebuildLockPath(pwd)); !os.IsNotExist(err) {
 		t.Errorf("lock file stat err = %v, want not-exist with nix out of the Box", err)
 	}
