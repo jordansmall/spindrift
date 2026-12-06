@@ -171,8 +171,11 @@ socket](#signal-socket-box_signal_carriersocket)). These are the same gates
 - An advisory `registry-route-runtime[<match-host>]` row per route, reporting
   the runtime the route's Ecosystem Strategy runs on and whether the Runtime
   trust table covers it (`npm: Node (supported)`), or `no derived ecosystem,
-  exempt from Runtime trust` for a Declared-path route. It is advisory, and
-  fails only under Intercept Binding when the runtime has no row (ADR 0079).
+  exempt from Runtime trust` for a Declared-path route, or a host-rooted route
+  with its own `upstream-origin` and no derived ecosystem. It reports degraded
+  when the route's upstream derivation failed, as when no Target-repo checkout
+  is available. It is advisory, and fails only under Intercept Binding when
+  the runtime has no row (ADR 0079).
 - An advisory `registry-route-drift` row reporting any host the repo names
   that no route covers (ADR 0045) — under `CODE_FORGE=local` sourced from
   the Accumulation repo's own `BASE_BRANCH` ref (ADR 0033), the same
