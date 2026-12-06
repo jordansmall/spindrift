@@ -234,3 +234,41 @@ func TestForgeNames(t *testing.T) {
 		t.Errorf("ForgeNames = %v, want %v: registered forges, then unregistered forge rows", got, want)
 	}
 }
+
+func TestConnectorRemoteMatch(t *testing.T) {
+	row := func(gitRemote string) backendrows.Row {
+		return backendrows.Row{Name: "fixture", Axes: []string{"forge"}, GitRemote: gitRemote}
+	}
+	for _, tc := range []struct {
+		name, gitRemote, slug, remote string
+		want                          bool
+	}{
+		{"https", "https://git.example", "o/r", "https://git.example/o/r", true},
+		{"https .git", "https://git.example", "o/r", "https://git.example/o/r.git", true},
+		{"scp", "https://git.example", "o/r", "git@git.example:o/r.git", true},
+		{"ssh with port", "https://git.example:3000", "o/r", "ssh://git@git.example:2222/o/r.git", true},
+		{"case-insensitive", "https://Git.Example", "O/R", "git@git.example:o/r.git", true},
+		{"other slug", "https://git.example", "o/r", "https://git.example/o/x.git", false},
+		{"other host", "https://git.example", "o/r", "https://other.example/o/r.git", false},
+		{"empty slug", "https://git.example", "", "https://git.example/o/r.git", false},
+		{"garbage remote", "https://git.example", "o/r", "not a remote", false},
+		{"no host in GitRemote", "", "o/r", "https://git.example/o/r.git", false},
+		{"subpath https", "https://git.example/gitea/", "o/r", "https://git.example/gitea/o/r.git", true},
+		{"subpath https with port", "https://git.example/gitea", "o/r", "https://git.example:8443/gitea/o/r.git", true},
+		{"subpath differing case", "https://git.example/gitea", "o/r", "https://git.example/Gitea/o/r.git", false},
+		{"subpath GitRemote, https remote without subpath", "https://git.example/gitea", "o/r", "https://git.example/o/r.git", false},
+		{"subpath scp", "https://git.example/gitea", "o/r", "git@git.example:o/r.git", true},
+		{"subpath ssh", "https://git.example/gitea", "o/r", "ssh://git@git.example:2222/o/r.git", true},
+		{"other subpath", "https://git.example/gitea", "o/r", "https://git.example/other/o/r.git", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := Connector(row(tc.gitRemote))
+			if got := s.RemoteMatch(Shared{RepoSlug: tc.slug}, nil, tc.remote); got != tc.want {
+				t.Errorf("RemoteMatch(%q) = %v, want %v", tc.remote, got, tc.want)
+			}
+		})
+	}
+	if Connector(backendrows.Row{Name: "fixture", Axes: []string{"tracker"}}).RemoteMatch != nil {
+		t.Error("a tracker-only row has a RemoteMatch")
+	}
+}
