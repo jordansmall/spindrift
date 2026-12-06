@@ -235,8 +235,12 @@ func checks(t forge.Target, number string) (forge.Rollup, error) {
 	if err != nil {
 		return forge.Rollup{}, err
 	}
+	sha, err := connector.PathSegment(p.Head.SHA)
+	if err != nil {
+		return forge.Rollup{}, err
+	}
 	var s statuses
-	if err := get(repoURL(t)+"/commits/"+url.PathEscape(p.Head.SHA)+"/status", &s); err != nil {
+	if err = get(repoURL(t)+"/commits/"+sha+"/status", &s); err != nil {
 		return forge.Rollup{}, err
 	}
 	out := forge.Rollup{State: strings.ToUpper(s.State)}
@@ -276,15 +280,16 @@ func getRepo(t forge.Target) (restRepo, error) {
 	return r, err
 }
 
-// branchPath escapes each segment of a branch name for a URL path; the host
-// refuses `.`/`..` segments, so they are rejected here with a clear error.
+// branchPath escapes each "/"-separated segment of a branch name with
+// connector.PathSegment, naming the branch in any refusal.
 func branchPath(branch string) (string, error) {
 	segs := strings.Split(branch, "/")
 	for i, s := range segs {
-		if s == "" || s == "." || s == ".." {
-			return "", fmt.Errorf("branch %q has an empty, \".\" or \"..\" path segment", branch)
+		seg, err := connector.PathSegment(s)
+		if err != nil {
+			return "", fmt.Errorf("branch %q: %w", branch, err)
 		}
-		segs[i] = url.PathEscape(s)
+		segs[i] = seg
 	}
 	return strings.Join(segs, "/"), nil
 }
