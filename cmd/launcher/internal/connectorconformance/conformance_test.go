@@ -98,6 +98,22 @@ func TestRun_PRConnectorWithBrokenBranchesFailsBranchContract(t *testing.T) {
 	}
 }
 
+func TestRun_PushOnlyPRConnectorFailsNamingBothCapabilities(t *testing.T) {
+	out, err := conformanceChild(t, nil, "forge-pr-push-only.wasm", "forge.example",
+		http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete)
+	if err == nil {
+		t.Fatalf("a Connector both push-only and PR-capable passed conformance:\n%s", out)
+	}
+	for _, want := range []string{"forge.pushOnly", "forge.prs"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not name %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "PRForgeContract") {
+		t.Errorf("PRForgeContract ran for a shape production composes push-only:\n%s", out)
+	}
+}
+
 func TestRun_NoCapabilityFails(t *testing.T) {
 	out, err := conformanceChild(t, nil, "current.wasm", "tracker.example", http.MethodGet)
 	if err == nil {

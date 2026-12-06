@@ -88,7 +88,8 @@ func capabilities(t *testing.T, c connectortest.Connector) []string {
 
 // Run runs one subtest per contract c's capabilities register. The subtest
 // names are the contract names a failure reports. A Connector registering none
-// fails: a pass would attest nothing.
+// fails: a pass would attest nothing. A Connector both push-only and
+// PR-capable fails before any forge subtest, as Compose refuses it.
 func Run(t *testing.T, c connectortest.Connector) {
 	t.Helper()
 	caps := capabilities(t, c)
@@ -107,6 +108,9 @@ func Run(t *testing.T, c connectortest.Connector) {
 				forgetest.RunTrackerReadContract(t, connectortrackertest.New(t, c))
 			})
 		}
+	}
+	if err := connectorforge.ShapeConflict(caps); err != nil {
+		t.Fatal(err)
 	}
 	if has(connectorforge.CapPRs) {
 		ran = true
