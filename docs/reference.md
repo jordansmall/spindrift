@@ -4436,22 +4436,23 @@ description and a regen.
   below, with core's credential, which the Connector never sees.
   [`connectorforge.Compose`](../cmd/launcher/internal/connectorforge/pushonly.go)
   builds the Code Forge and refuses a Connector without `"forge.branches"` or
-  `"forge.probe"`, or declaring neither `"forge.pushOnly"` nor `"forge.prs"`.
-  Core derives the clone URL `<web base>/<owner>/<name>.git` from the forge's
-  Git remote declaration (its backend row's `gitRemote`) and the Target
-  repository, and the web host PR URLs are pinned to from the same declaration,
-  subpath included; core never asks the Connector for either, so the git
-  credential goes only to the derived repository URL. A Probe calls
+  `"forge.probe"`, declaring neither `"forge.pushOnly"` nor `"forge.prs"`, or
+  declaring both. Core derives the clone URL `<web base>/<owner>/<name>.git`
+  from the forge's Git remote declaration (its backend row's `gitRemote`) and
+  the Target repository, and the web host PR URLs are pinned to from the same
+  declaration, subpath included; core never asks the Connector for either, so
+  the git credential goes only to the derived repository URL. A Probe calls
   `forge.probe`, which reaches the backend. The SDK's
   `forge.RegisterBranches(forge.Branches{...})` serves the methods, and its
   `Probe` is required.
 
   **PR primitives.** A forge Connector that advertises `"forge"`,
-  `"forge.branches"` and `"forge.prs"`, and not `"forge.pushOnly"`, is
-  PR-capable: `Compose` builds a PR forge from it, under the PR Lander. Each
-  primitive needs the forge's API; whatever core can derive, it derives, so
-  the PR's state, mergeability, head commit and merge commit come from
-  `forge.pr`, and failure detail from `forge.checks` and `forge.jobLog`.
+  `"forge.branches"` and `"forge.prs"` is PR-capable: `Compose` builds a PR
+  forge from it, under the PR Lander. `Compose` and conformance both refuse a
+  Connector that also advertises `"forge.pushOnly"`. Each primitive needs the
+  forge's API; whatever core can derive, it derives, so the PR's state,
+  mergeability, head commit and merge commit come from `forge.pr`, and
+  failure detail from `forge.checks` and `forge.jobLog`.
 
   | Method | Params | Result |
   |---|---|---|
