@@ -39,6 +39,20 @@ const (
 // declares "forge.prs", so no Code Forge can be composed from it.
 var ErrPRForgeUnsupported = errors.New("connector forge is neither push-only nor PR-capable")
 
+// ErrForgeShapeConflict marks a forge Connector advertising both "forge.pushOnly"
+// and "forge.prs". A push-only forge drops the PR surface and the bundle relay,
+// so the combination would strand a read-only Box's bundle.
+var ErrForgeShapeConflict = errors.New("connector forge is both push-only and PR-capable")
+
+// ShapeConflict returns an ErrForgeShapeConflict error when caps carry both
+// "forge.pushOnly" and "forge.prs", else nil.
+func ShapeConflict(caps []string) error {
+	if slices.Contains(caps, CapPushOnly) && slices.Contains(caps, CapPRs) {
+		return fmt.Errorf("%w: capabilities %v carry both %q and %q", ErrForgeShapeConflict, caps, CapPushOnly, CapPRs)
+	}
+	return nil
+}
+
 // ErrGitRemote marks a Git remote declaration or Target repository core cannot
 // derive a clone URL from.
 var ErrGitRemote = errors.New("cannot derive a clone URL")
@@ -117,8 +131,9 @@ type pushOnly struct {
 // and "forge.probe", and either "forge.pushOnly" (a BranchDeleter, no PRForge) or
 // "forge" with "forge.prs" (the PR surface, with each optional capability only
 // when declared; "forge.draftPRs" adds draft PRs, branch pushes and the bundle
-// relay). The returned Capabilities are the composed forge resolved by type,
-// so any later type probe agrees with them. The clone URL and the web host PR
+// relay), refusing one that advertises both with ErrForgeShapeConflict. The
+// returned Capabilities are the composed forge resolved by type, so any later
+// type probe agrees with them. The clone URL and the web host PR
 // URLs are pinned to are derived from Git.WebBase and the Target repository
 // (CloneURL), so the git credential never reaches a host the Connector merely
 // named.
@@ -131,6 +146,9 @@ func Compose(c *connectorhost.Connector, target Target, g Git) (forge.CodeForge,
 // lifetime and reloads it behind both; c supplies the handshake.
 func ComposeCalling(c *connectorhost.Connector, call connectorcall.Call, policy HostPolicy, target Target, g Git) (forge.CodeForge, forge.Capabilities, error) {
 	has := func(capName string) bool { return slices.Contains(c.Capabilities, capName) }
+	if err := ShapeConflict(c.Capabilities); err != nil {
+		return nil, forge.Capabilities{}, err
+	}
 	isPushOnly := has(CapPushOnly)
 	switch {
 	case !has(CapBranches):

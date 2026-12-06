@@ -372,3 +372,35 @@ func TestComposeWithoutANoteStillFailsCalls(t *testing.T) {
 		t.Error("BranchExists succeeded, want the failure")
 	}
 }
+
+func TestComposeRefusesPushOnlyWithPRs(t *testing.T) {
+	t.Parallel()
+	h := connectorforgetest.New(t)
+	saved := h.Conn.Capabilities
+	h.Conn.Capabilities = []string{"forge", "forge.branches", "forge.probe", "forge.pushOnly", "forge.prs"}
+	defer func() { h.Conn.Capabilities = saved }()
+	_, _, err := h.Compose()
+	if !errors.Is(err, connectorforge.ErrForgeShapeConflict) {
+		t.Fatalf("Compose = %v, want ErrForgeShapeConflict", err)
+	}
+	for _, name := range []string{"forge.pushOnly", "forge.prs"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not name %s", err, name)
+		}
+	}
+}
+
+func TestComposeResolvesPushOnlyWithDraftPRsButNoPRs(t *testing.T) {
+	t.Parallel()
+	h := connectorforgetest.New(t)
+	saved := h.Conn.Capabilities
+	h.Conn.Capabilities = []string{"forge", "forge.branches", "forge.probe", "forge.pushOnly", "forge.draftPRs"}
+	defer func() { h.Conn.Capabilities = saved }()
+	_, caps, err := h.Compose()
+	if err != nil {
+		t.Fatalf("Compose = %v, want a push-only forge", err)
+	}
+	if caps.PRForge != nil {
+		t.Errorf("PRForge = %v, want nil for a push-only forge", caps.PRForge)
+	}
+}
