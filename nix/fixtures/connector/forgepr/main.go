@@ -7,7 +7,8 @@
 // creation, auto-merge, CI run, branch protection);
 // "undeclared-merge" merges through a path outside the repo subtree the Route
 // table declares, which the host refuses unsent; "broken-branches" always errors
-// from branchExists.
+// from branchExists; "push-only" also declares forge.pushOnly, a combination
+// with forge.prs that Compose and conformance refuse.
 package main
 
 import (
@@ -33,6 +34,7 @@ func init() {
 		BranchExists: branchExists,
 		DeleteBranch: deleteBranch,
 		Probe:        probe,
+		PushOnly:     mode == "push-only",
 	})
 	p := forge.PRs{
 		Behind:   behind,
