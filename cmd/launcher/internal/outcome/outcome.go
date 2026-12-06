@@ -262,7 +262,7 @@ func LastRejectedOutcomeLine(path string, statuses []string) (line, reason strin
 	}
 	rest, ok := stripToken(other, Token)
 	if !ok {
-		return other, "the " + Token + " token must start its own line, with no text or formatting before it", true, nil
+		return other, TokenNotFirstReason(Token), true, nil
 	}
 	fields := fieldsPart(rest)
 	switch missingLanding, missingStatus := !hasField(fields, "landing"), !hasField(fields, "status"); {
@@ -897,4 +897,11 @@ func noteField(line string) string {
 		}
 	}
 	return v
+}
+
+// TokenNotFirstReason is the rejection reason for a marker line with text or
+// formatting ahead of its token. The review verdict scan shares it so both
+// markers' nudges and settle notes word the failure alike.
+func TokenNotFirstReason(token string) string {
+	return "the " + token + " token must start its own line, with no text or formatting before it"
 }

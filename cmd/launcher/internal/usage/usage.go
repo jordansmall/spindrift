@@ -112,6 +112,16 @@ type AgentUsage struct {
 	CacheCreationInputTokens int
 }
 
+// Add returns the field-wise sum of a and o's counters, keeping a's Agent.
+func (a AgentUsage) Add(o AgentUsage) AgentUsage {
+	a.APICalls += o.APICalls
+	a.UncachedInputTokens += o.UncachedInputTokens
+	a.OutputTokens += o.OutputTokens
+	a.CacheReadInputTokens += o.CacheReadInputTokens
+	a.CacheCreationInputTokens += o.CacheCreationInputTokens
+	return a
+}
+
 // TotalTokens sums AgentUsage's four billable token fields, excluding
 // APICalls, which counts calls rather than tokens.
 func (a AgentUsage) TotalTokens() int {

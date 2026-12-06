@@ -54,9 +54,9 @@ type SpindriftOp struct {
 	Reason   string `json:"reason,omitempty"`
 	Phase    string `json:"phase,omitempty"` // "read", "write", "findings_log", "dispositions_log", "dispositions_budget", "decisions_log", or "decisions_budget", for run_state_error
 	Error    string `json:"error,omitempty"`
-	// Marker names the required marker ("outcome") and Attempt the 1-based
-	// retry number on a "marker_retry" op, whose Reason says why the last line
-	// was rejected. Zero on every other op kind.
+	// Marker names the required marker ("outcome" or "review-verdict") and
+	// Attempt the 1-based retry number on a "marker_retry" op, whose Reason says
+	// why the last line was rejected. Zero on every other op kind.
 	Marker  string `json:"marker,omitempty"`
 	Attempt int    `json:"attempt,omitempty"`
 	// Usage carries a pass's own end-of-pass token accounting on a

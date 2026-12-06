@@ -19,6 +19,7 @@ import (
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/landdelta"
+	"spindrift.dev/launcher/internal/markergate"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/passmachine"
 	"spindrift.dev/launcher/internal/passmanifest"
@@ -521,6 +522,13 @@ func runWithReviewPass(cfg config, stdout io.Writer) (int, error) {
 		// Folded in before the next invocation truncates cfg.logPath (issue
 		// #2694), same as the block above. One scan feeds both values below.
 		reviewReport := cfg.passReport(reviewLog)
+		if rc == 0 && reviewVerdict == "" {
+			var restateErr error
+			reviewVerdict, findings, reviewReport, restateErr = restateReviewVerdict(reviewCfg, reviewLog, reviewReport, stdout)
+			if restateErr != nil {
+				return 0, restateErr
+			}
+		}
 		reviewUsageTotals := reviewReport.Totals
 		cumulativeTokens += reviewUsageTotals.TotalTokens()
 		cumulativeUSD += reviewUsageTotals.TotalCostUSD
@@ -564,6 +572,109 @@ func runWithReviewPass(cfg config, stdout io.Writer) (int, error) {
 	}
 
 	return rc, nil
+}
+
+// restateReviewVerdict re-asks a review pass whose final message carried a
+// rejected verdict line, up to cfg.markerFormatRetries times, for the same
+// message with the verdict on its own first line (issue #8111). It restates
+// only when the reviewer's own final text holds a verdict-shaped line that was
+// rejected, checked again on each attempt's output: a message with no such
+// line (empty, cut off, findings without a verdict) means the reviewer made no
+// decision, and a fresh restate session has no review context to make one, so
+// the pass falls through to the no-verdict path instead. A restate is not a
+// pass: it advances neither the pass counter nor the slice or review-round
+// caps, but its usage folds into the returned report so budgets stay honest.
+// The driver's own final text is the only source of a split-flow verdict,
+// which is why the legacy loop, whose verdict comes from a subagent
+// tool_result, has no counterpart. A reviewer has no pinned session to resume,
+// so each restate is a fresh invocation whose prompt carries the original
+// review's final message, while the diagnosis quotes the latest attempt's
+// rejected line.
+func restateReviewVerdict(reviewCfg config, log decodedPass, report usage.Report, stdout io.Writer) (verdict, findings string, merged usage.Report, err error) {
+	merged = report
+	// pin is the original review's own verdict, kept across attempts so a
+	// later restate cannot shed it: a fresh session has no review context and
+	// must not flip a decision the reviewer already made.
+	var pin passmachine.Verdict
+	original := ""
+	if log.ok {
+		original = log.log.ResultText()
+	}
+	for attempt := 1; attempt <= reviewCfg.markerFormatRetries; attempt++ {
+		latest := ""
+		if log.ok {
+			latest = log.log.ResultText()
+		}
+		prompt, reason, restatePin, ok := markergate.RenderVerdictRestate(latest, original)
+		if !ok {
+			break
+		}
+		if attempt == 1 {
+			pin = restatePin
+		}
+		fmt.Fprint(stdout, hostop.EncodeSpindriftOp(hostop.SpindriftOp{Op: hostop.OpMarkerRetry, Marker: string(markergate.MarkerVerdict), Attempt: attempt, Reason: reason}))
+
+		var promptFile *os.File
+		promptFile, err = os.CreateTemp(filepath.Dir(reviewCfg.logPath), "verdict-restate-*.txt")
+		if err != nil {
+			return "", "", merged, err
+		}
+		_, err = promptFile.WriteString(prompt)
+		if cerr := promptFile.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			os.Remove(promptFile.Name())
+			return "", "", merged, err
+		}
+		restateCfg := reviewCfg
+		restateCfg.promptFile = promptFile.Name()
+		var rc int
+		rc, err = invokeDriverExec(restateCfg, stdout)
+		os.Remove(promptFile.Name())
+		if err != nil {
+			return "", "", merged, err
+		}
+
+		log = reviewCfg.decodeAndPublishPass()
+		merged = mergeReports(merged, reviewCfg.passReport(log))
+		if rc != 0 {
+			fmt.Fprintf(os.Stderr, "orchestrator: verdict restate attempt %d exited %d; keeping no verdict\n", attempt, rc)
+			return "", "", merged, nil
+		}
+		if verdict, findings = scanReviewLog(log); verdict != "" {
+			if pin != passmachine.VerdictNone && passmachine.Verdict(verdict) != pin {
+				fmt.Fprintf(os.Stderr, "orchestrator: verdict restate attempt %d changed the verdict from %s to %s; keeping no verdict\n", attempt, pin, verdict)
+				return "", "", merged, nil
+			}
+			return verdict, findings, merged, nil
+		}
+	}
+	return "", "", merged, nil
+}
+
+// mergeReports sums two passes' usage into one report for a single pass_usage
+// op, folding their per-agent rows by agent name.
+func mergeReports(a, b usage.Report) usage.Report {
+	out := a
+	out.Totals = a.Totals.Add(b.Totals)
+	out.Found = a.Found || b.Found
+	out.SummedByAgent = append([]usage.AgentUsage(nil), a.SummedByAgent...)
+	for _, row := range b.SummedByAgent {
+		matched := false
+		for i := range out.SummedByAgent {
+			if out.SummedByAgent[i].Agent != row.Agent {
+				continue
+			}
+			out.SummedByAgent[i] = out.SummedByAgent[i].Add(row)
+			matched = true
+			break
+		}
+		if !matched {
+			out.SummedByAgent = append(out.SummedByAgent, row)
+		}
+	}
+	return out
 }
 
 // runDeltaReviewGate implements the bounded delta-review gate (issue #3246):
