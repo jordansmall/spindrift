@@ -103,9 +103,9 @@
     attrs = 25;
   };
   connector-checks-any-name = {
-    guards = "Connector conformance checks run for a Driver Connector of any name, and the Driver Connector scaffold starts green.";
+    guards = "Connector conformance checks run for a Driver Connector of any name, the Driver Connector scaffold starts green, and the forge scaffold's starter test passes.";
     dependsOn = "Consumer";
-    attrs = 8;
+    attrs = 9;
   };
   connector-checks-generic = {
     guards = "Tracker and forge conformance runs for a Connector of any name, not only those named after a core backend row.";

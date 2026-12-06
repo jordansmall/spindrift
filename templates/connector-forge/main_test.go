@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -12,13 +13,17 @@ func TestBranchPath(t *testing.T) {
 		t.Fatalf("branchPath = %q, %v; want the comma literal", got, err)
 	}
 	// The host requires a canonical path: a %2C would set RawPath.
-	if u, err := url.Parse("https://h/r/branches/" + got); err != nil || u.RawPath != "" {
-		t.Errorf("url.Parse RawPath = %q, %v; want empty", u.RawPath, err)
+	u, err := url.Parse("https://h/r/branches/" + got)
+	if err != nil {
+		t.Fatalf("url.Parse: %v", err)
+	}
+	if u.RawPath != "" {
+		t.Errorf("url.Parse RawPath = %q; want empty", u.RawPath)
 	}
 
 	for _, branch := range []string{"", ".", "..", "a//b", "a;b"} {
 		_, err := branchPath(branch)
-		if err == nil || !strings.HasPrefix(err.Error(), "branch "+`"`+branch+`":`) {
+		if err == nil || !strings.HasPrefix(err.Error(), fmt.Sprintf("branch %q:", branch)) {
 			t.Errorf("branchPath(%q) error = %v; want one naming the branch", branch, err)
 		}
 	}

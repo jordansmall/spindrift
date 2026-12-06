@@ -401,6 +401,8 @@ let
   forgeScaffold = scaffold {
     tmplDir = ../../templates/connector-forge;
     ref = "forgejo";
+    # The template's starter test; skeletonOf drops the reference's own tests.
+    tmplFiles = filter (r: !(hasSuffix "_test.go" r));
     # forgejo's filer-dedup.md is tracker-axis; the forge scaffold contributes
     # to the forge axis only.
     omitsFragments = [ "filer-dedup.md" ];
