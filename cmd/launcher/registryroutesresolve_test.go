@@ -339,6 +339,59 @@ match-host = "host.example.com"
 	}
 }
 
+// A third-party forge row inside a matching checkout derives from that
+// checkout like a first-party one, rather than failing closed for want of a
+// Target-repo checkout.
+func TestBuildRegistryProxyRoutes_HostRooted_DerivesUpstream_ThirdPartyForgeRow(t *testing.T) {
+	repoDir := t.TempDir()
+	testutil.WriteFixture(t, repoDir, synthetic.Strategy.InTreeConfigPath, "main = https://host.example.com/index\n")
+	withDriftRepoDir(t, repoDir)
+	withDriftOriginRemote(t, "https://git.example/o/r.git")
+
+	path := writeRoutesFile(t, `
+[[routes]]
+match-host = "host.example.com"
+`)
+
+	c := useThirdPartyForgeRow(t, fixtureModule(t, "forge-pr.wasm"))
+	c.RegistryProxyRoutesFile = path
+	routes, _, err := buildRegistryProxyRoutes(c, resolveRows)
+	if err != nil {
+		t.Fatalf("buildRegistryProxyRoutes() error = %v, want nil", err)
+	}
+	if len(routes) != 1 || !reflect.DeepEqual(routes[0].EnforcedPaths, []string{"/index"}) {
+		t.Errorf("buildRegistryProxyRoutes() = %+v, want one route enforcing /index", routes)
+	}
+}
+
+// A checkout whose origin names a different repo on the third-party forge's
+// host is not the Target repo, so the route still fails closed.
+func TestBuildRegistryProxyRoutes_HostRooted_ThirdPartyForgeRow_MismatchedOrigin_FailsClosed(t *testing.T) {
+	repoDir := t.TempDir()
+	testutil.WriteFixture(t, repoDir, synthetic.Strategy.InTreeConfigPath, "main = https://host.example.com/index\n")
+	withDriftRepoDir(t, repoDir)
+	withDriftOriginRemote(t, "https://git.example/o/other.git")
+
+	path := writeRoutesFile(t, `
+[[routes]]
+match-host = "host.example.com"
+`)
+
+	c := useThirdPartyForgeRow(t, fixtureModule(t, "forge-pr.wasm"))
+	c.RegistryProxyRoutesFile = path
+	_, _, err := buildRegistryProxyRoutes(c, resolveRows)
+	if err == nil || !strings.Contains(err.Error(), "need a Target-repo checkout") || !strings.Contains(err.Error(), "none is available here") {
+		t.Errorf("buildRegistryProxyRoutes() error = %v, want the no-Target-repo-checkout error", err)
+	}
+}
+
+func withDriftOriginRemote(t *testing.T, remote string) {
+	t.Helper()
+	orig := registryRouteDriftOriginRemoteFn
+	registryRouteDriftOriginRemoteFn = func(string) string { return remote }
+	t.Cleanup(func() { registryRouteDriftOriginRemoteFn = orig })
+}
+
 // checkoutIsTargetRepo follows GH_HOST (issue #3912), so a GitHub Enterprise
 // origin must derive routes the same way a github.com one does, not fail
 // closed as if the checkout weren't the Target repo.

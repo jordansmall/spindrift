@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/registrydiscover"
@@ -48,7 +47,7 @@ func checkoutIsTargetRepo(root string, c config) bool {
 	if remote == "" {
 		return false
 	}
-	row, ok := backendkit.ByName(c.CodeForge)
+	row, ok := forgeStrategy(c.CodeForge)
 	return ok && row.RemoteMatch != nil && row.RemoteMatch(backendShared(c), c.knobLookup, remote)
 }
 
@@ -77,15 +76,15 @@ type targetRepoSource struct {
 	dir, ref string
 }
 
-// resolveTargetRepoSource keys on backendkit.ByName(c.CodeForge).HostMediatedRemote,
-// not a codeForge == "local" compare a future host-mediated backend would
-// break. A host-mediated forge reads the bare Accumulation repo at
-// c.BaseBranch, the snapshot the launch derives host-rooted routes from. Only
-// ResolveRef runs eagerly and it materializes nothing, so a fail-fast run that
-// never reaches a Probe leaks no snapshot dir. ok is false when no Target repo
-// resolves.
+// resolveTargetRepoSource keys on forgeStrategy(c.CodeForge).HostMediatedRemote,
+// the lookup checkoutIsTargetRepo also uses, not a codeForge == "local" compare
+// a future host-mediated backend would break. A host-mediated forge reads the
+// bare Accumulation repo at c.BaseBranch, the snapshot the launch derives
+// host-rooted routes from. Only ResolveRef runs eagerly and it materializes
+// nothing, so a fail-fast run that never reaches a Probe leaks no snapshot
+// dir. ok is false when no Target repo resolves.
 func resolveTargetRepoSource(c config) (src targetRepoSource, ok bool) {
-	row, _ := backendkit.ByName(c.CodeForge)
+	row, _ := forgeStrategy(c.CodeForge)
 	if row.HostMediatedRemote {
 		if err := registrydiscover.ResolveRef(c.hostRepoDir(), c.BaseBranch); err != nil {
 			return targetRepoSource{}, false

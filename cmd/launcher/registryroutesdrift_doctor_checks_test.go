@@ -666,6 +666,53 @@ func TestCheckoutIsTargetRepo_ForgejoHostMismatch(t *testing.T) {
 	}
 }
 
+// A third-party forge row has no first-party backend, so the match resolves
+// through its Connector's GitRemote and the config's RepoSlug.
+func TestCheckoutIsTargetRepo_ThirdPartyForgeRow(t *testing.T) {
+	for _, tc := range []struct {
+		name, gitRemote, remoteURL string
+		want                       bool
+	}{
+		{"https", "https://git.example", "https://git.example/o/r.git", true},
+		{"scp", "https://git.example", "git@git.example:o/r.git", true},
+		{"slug case", "https://git.example", "https://git.example/O/R.git", true},
+		{"different slug", "https://git.example", "https://git.example/o/other.git", false},
+		{"different host", "https://git.example", "https://other.example/o/r.git", false},
+		{"subpath", "https://git.example/gitea", "https://git.example/gitea/o/r.git", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := thirdPartyForgeRow(fixtureModule(t, "forge-pr.wasm"))
+			row.GitRemote = tc.gitRemote
+			c := useForgeRow(t, row)
+			dir := newGitCheckoutWithRemote(t, tc.remoteURL)
+			if got := checkoutIsTargetRepo(dir, c); got != tc.want {
+				t.Errorf("checkoutIsTargetRepo = %v, want %v for GitRemote %q, origin %q", got, tc.want, tc.gitRemote, tc.remoteURL)
+			}
+		})
+	}
+}
+
+// A third-party forge row inside a matching checkout keeps its drift row
+// rather than dropping it for want of a Target-repo checkout.
+func TestRegistryRouteDriftCheckForRoutes_ThirdPartyForgeRowKeepsRow(t *testing.T) {
+	repoDir := t.TempDir()
+	writeSyntheticRegistries(t, repoDir, "reg = https://uncovered.example.com/\n")
+	withDriftRepoDir(t, repoDir)
+	withDriftOriginRemote(t, "https://git.example/o/r.git")
+
+	c := useThirdPartyForgeRow(t, fixtureModule(t, "forge-pr.wasm"))
+	c.RegistryProxyRoutesFile = writeRoutesFile(t, `
+[[routes]]
+match-host = "registry.example.com"
+credential = { env = "SPINDRIFT_TEST_REGISTRY_ROUTE_DRIFT_UNCOVERED" }
+`)
+
+	routes := mustLoadRoutes(t, c.RegistryProxyRoutesFile, driftRows)
+	if checks := registryRouteDriftCheckForRoutes(c, routes, driftRows); len(checks) != 1 {
+		t.Errorf("registryRouteDriftCheckForRoutes() returned %d rows, want 1", len(checks))
+	}
+}
+
 func TestCheckoutIsTargetRepo_NoOriginRemote(t *testing.T) {
 	c := minimalValidConfig()
 	dir := newGitCheckoutWithRemote(t, "")
