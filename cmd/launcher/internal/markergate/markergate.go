@@ -67,7 +67,8 @@ func RenderNudgePrompt(cfg NudgeConfig) (string, error) {
 	case MarkerPRIntent:
 		return renderPRIntentNudge(cfg), nil
 	default:
-		return renderOutcomeNudge(cfg)
+		prompt, _, err := RenderOutcomeNudge(cfg)
+		return prompt, err
 	}
 }
 
@@ -76,11 +77,13 @@ func RenderNudgePrompt(cfg NudgeConfig) (string, error) {
 // (issue #4407).
 const recheckRule = "Do not re-run checks or gates by default: re-run them only if the working tree changed since your last green check run in this session."
 
-// renderOutcomeNudge quotes the rejected SPINDRIFT_OUTCOME line and why it was
+// RenderOutcomeNudge quotes the rejected SPINDRIFT_OUTCOME line and why it was
 // rejected when the final message printed one, and uses the generic wording
-// otherwise, including on a scan error.
-func renderOutcomeNudge(cfg NudgeConfig) (string, error) {
-	rejected, reason, found, err := outcome.LastRejectedOutcomeLine(cfg.LogPath, outcome.WorkStatuses)
+// otherwise, including on a scan error. reason is the marker_retry op's: the
+// rejection reason, or that no line was printed. Both come from one scan of the
+// log, so a scan error reads as nothing printed.
+func RenderOutcomeNudge(cfg NudgeConfig) (prompt, reason string, err error) {
+	rejected, why, found, err := outcome.LastRejectedOutcomeLine(cfg.LogPath, outcome.WorkStatuses)
 	if err != nil {
 		err = nearMissScanErr(cfg.LogPath, err)
 	}
@@ -88,14 +91,14 @@ func renderOutcomeNudge(cfg NudgeConfig) (string, error) {
 		return fmt.Sprintf(
 			"The run ended without printing a %s line. "+recheckRule+" Either way, print the required %s line as your final message.",
 			outcome.Token, outcome.Token,
-		), err
+		), "no " + outcome.Token + " line printed", err
 	}
 	fieldShape := outcome.MarkerChannelFieldShapes[outcome.Token]
 	return fmt.Sprintf(
 		"Your last message printed a %s line that was not accepted, so the run has no usable outcome: %s\n"+
 			"Why it was rejected: %s. This is a formatting-only fix: do no new work. Print the required line exactly once as your final message, using this grammar -- one line, space-delimited fields: %s %s. For this run, that is: %s %s -- fill in only the fields still shown as placeholders. The only valid status values are %s. "+recheckRule+" Either way, print that line.",
-		outcome.Token, rejected, reason, outcome.Token, fieldShape, outcome.Token, substituteFieldShape(fieldShape, cfg.Issue, cfg.Landing), statusProse(outcome.WorkStatuses),
-	), err
+		outcome.Token, rejected, why, outcome.Token, fieldShape, outcome.Token, substituteFieldShape(fieldShape, cfg.Issue, cfg.Landing), statusProse(outcome.WorkStatuses),
+	), why, err
 }
 
 // substituteFieldShape fills in the issue= and landing= fields and passes
@@ -185,7 +188,7 @@ func prIntentPresent(path, nonce, carrier string, statusFn func() (signalwire.St
 	return found, nil
 }
 
-// nearMissScanErr wraps a near-miss scan failure so renderOutcomeNudge and
+// nearMissScanErr wraps a near-miss scan failure so RenderOutcomeNudge and
 // Resolve, which run the same scanner over different logs, report it
 // identically.
 func nearMissScanErr(path string, err error) error {

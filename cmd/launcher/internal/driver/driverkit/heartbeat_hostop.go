@@ -29,6 +29,8 @@ func FormatSpindriftOp(issue string, op hostop.SpindriftOp) string {
 		} else {
 			fmt.Fprintf(&sb, "pass %d ended with no outcome (%s)", op.Pass, SanitizeLine(op.Reason))
 		}
+	case hostop.OpMarkerRetry:
+		fmt.Fprintf(&sb, "marker retry %d (%s): %s", op.Attempt, SanitizeLine(op.Marker), SanitizeLine(op.Reason))
 	case hostop.OpDecision:
 		if op.Reason != "" {
 			fmt.Fprintf(&sb, "%s: %s", SanitizeLine(op.Decision), SanitizeLine(op.Reason))

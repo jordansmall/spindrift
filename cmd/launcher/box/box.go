@@ -23,6 +23,7 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/homelayout"
+	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/markergate"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/outcomebackstop"
@@ -33,12 +34,11 @@ import (
 )
 
 // Each corrective resume is a single pass: the launcher's retry path owns
-// anything beyond one, and a nudge that loops would re-enter the
-// implement/review/fix cycle (issues #2065, #2975).
-const (
-	outcomeNudgeCap  = 1
-	prIntentNudgeCap = 1
-)
+// anything beyond the cap, and a nudge that re-entered the implement/review/fix
+// cycle would loop (issues #2065, #2975). The outcome nudge allows up to
+// MARKER_FORMAT_RETRIES such resumes; a missing PR intent is a missing action,
+// not a rejected format, so it keeps a fixed single one.
+const prIntentNudgeCap = 1
 
 // inputs are the facts entrypoint.sh holds when it hands over.
 type inputs struct {
@@ -262,11 +262,11 @@ func run(in inputs, env promptassembly.Env, d deps) (int, error) {
 		return 0, err
 	}
 
-	recovered, err := r.outcomeNudge()
+	recoveries, err := r.outcomeNudge()
 	if err != nil {
 		return 0, err
 	}
-	if err := r.backstop(recovered); err != nil {
+	if err := r.backstop(recoveries); err != nil {
 		return 0, err
 	}
 	if err := r.prIntentNudge(); err != nil {
@@ -301,13 +301,14 @@ func (r *boxRun) warn(phase string, err error) {
 	}
 }
 
-// outcomeNudge resumes the pinned session when a clean exit left no
-// SPINDRIFT_OUTCOME marker (issues #1607, #2044, #2511, #2978). Research pins
-// no session and a non-zero exit is the launcher's retry path. It reports
-// whether a resume ran.
-func (r *boxRun) outcomeNudge() (bool, error) {
-	resumed := false
-	for attempts := 0; attempts < outcomeNudgeCap; attempts++ {
+// outcomeNudge resumes the pinned session when a clean exit left no accepted
+// SPINDRIFT_OUTCOME marker (issues #1607, #2044, #2511, #2978), up to the
+// configured marker format-retry cap. Research pins no session and a non-zero
+// exit is the launcher's retry path. It returns how many resumes ran.
+func (r *boxRun) outcomeNudge() (int, error) {
+	retries := r.in.Assembly.Passthrough.Caps.MarkerFormatRetries
+	resumed := 0
+	for resumed < retries {
 		if r.st.rc != 0 || r.adviseOnly {
 			break
 		}
@@ -319,15 +320,21 @@ func (r *boxRun) outcomeNudge() (bool, error) {
 			SignalCarrier: r.carrier,
 			SignalStatus:  r.d.SignalStatus,
 		}
-		prompt, perr := markergate.RenderNudgePrompt(cfg)
-		r.warn("marker-gate", perr)
 		should, serr := markergate.ShouldNudgeOutcome(cfg)
 		r.warn("marker-gate", serr)
 		if !should {
 			break
 		}
-		r.say("==> required marker missing — resuming the session once with a nudge")
-		resumed = true
+		prompt, reason, perr := markergate.RenderOutcomeNudge(cfg)
+		r.warn("marker-gate", perr)
+		resumed++
+		r.say("==> required marker missing or rejected — resuming the session with a nudge (attempt %d of %d)", resumed, retries)
+		fmt.Fprint(r.d.Stdout, hostop.EncodeSpindriftOp(hostop.SpindriftOp{
+			Op:      hostop.OpMarkerRetry,
+			Marker:  string(markergate.MarkerOutcome),
+			Attempt: resumed,
+			Reason:  reason,
+		}))
 		if err := r.resume(prompt); err != nil {
 			return resumed, err
 		}
@@ -338,12 +345,12 @@ func (r *boxRun) outcomeNudge() (bool, error) {
 // backstop keeps a clean exit from going unreported. A non-zero exit
 // propagates untouched: forcing zero would turn a retryable transient failure
 // into a terminal blocked run (issue #593).
-func (r *boxRun) backstop(recoveryAttempted bool) error {
+func (r *boxRun) backstop(recoveryAttempts int) error {
 	if r.st.rc != 0 || r.st.outcomeLine != "" {
 		return nil
 	}
 	r.say("==> driver produced no SPINDRIFT_OUTCOME line — emitting synthetic backstop")
-	cfg, err := r.backstopConfig(recoveryAttempted)
+	cfg, err := r.backstopConfig(recoveryAttempts)
 	if err != nil {
 		return phaseErr("outcome-backstop", err)
 	}
@@ -435,7 +442,7 @@ func (r *boxRun) demoteAlreadyResolved() error {
 	if r.adviseOnly || r.st.outcomeLine == "" {
 		return nil
 	}
-	cfg, err := r.backstopConfig(false)
+	cfg, err := r.backstopConfig(0)
 	if err != nil {
 		return phaseErr("outcome-demotion", err)
 	}
@@ -473,7 +480,7 @@ func (r *boxRun) bundleOut() error {
 	return nil
 }
 
-func (r *boxRun) backstopConfig(recoveryAttempted bool) (outcomebackstop.Config, error) {
+func (r *boxRun) backstopConfig(recoveryAttempts int) (outcomebackstop.Config, error) {
 	if r.in.WorkDir == "" || r.env.Branch == "" {
 		return outcomebackstop.Config{}, fmt.Errorf("work dir and BRANCH are required")
 	}
@@ -485,7 +492,7 @@ func (r *boxRun) backstopConfig(recoveryAttempted bool) (outcomebackstop.Config,
 		Kind:               r.kind,
 		HostMediatedRemote: r.env.HostMediatedRemote,
 		RelayCapable:       r.forgeDescriptor().RelayCapable,
-		RecoveryAttempted:  recoveryAttempted,
+		RecoveryAttempts:   recoveryAttempts,
 		RunStateFilePath:   r.in.RunStateFile,
 	}, nil
 }

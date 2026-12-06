@@ -150,6 +150,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.in.Assembly.SkillsDir = filepath.Join(dir, "driver-skills")
 	f.in.Assembly.Drivers = testDrivers(t)
+	f.in.Assembly.Passthrough.Caps.MarkerFormatRetries = 1
 	if err := os.MkdirAll(f.knobs["HOME"], 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +417,8 @@ func TestOutcomeNudge_ResumeSuppliesOutcome_NoBackstop(t *testing.T) {
 	}
 	want := []string{
 		announceLine,
-		"==> required marker missing — resuming the session once with a nudge",
+		"==> required marker missing or rejected — resuming the session with a nudge (attempt 1 of 1)",
+		strings.TrimSuffix(hostop.EncodeSpindriftOp(hostop.SpindriftOp{Op: hostop.OpMarkerRetry, Marker: "outcome", Attempt: 1, Reason: "no SPINDRIFT_OUTCOME line printed"}), "\n"),
 		readyLine,
 		completeLine,
 	}
@@ -438,8 +440,8 @@ func TestOutcomeNudge_ResumeAlsoMissing_BackstopNotesRecovery(t *testing.T) {
 	if len(f.backstopCfgs) != 1 {
 		t.Fatalf("backstop ran %d times, want exactly 1", len(f.backstopCfgs))
 	}
-	if !f.backstopCfgs[0].RecoveryAttempted {
-		t.Error("backstop RecoveryAttempted = false, want true after a resume")
+	if f.backstopCfgs[0].RecoveryAttempts == 0 {
+		t.Error("backstop RecoveryAttempts = 0, want true after a resume")
 	}
 	if !strings.Contains(f.stdout(), "==> driver produced no SPINDRIFT_OUTCOME line — emitting synthetic backstop\n"+syntheticLine+"\n") {
 		t.Errorf("stdout lacks the backstop banner + line:\n%s", f.stdout())
@@ -521,8 +523,8 @@ func TestOutcomeNudge_NearMissOnEveryCall_OneResumeThenBackstop(t *testing.T) {
 	if len(f.calls) != 1 {
 		t.Fatalf("orchestrator calls = %d, want 1", len(f.calls))
 	}
-	if len(f.backstopCfgs) != 1 || !f.backstopCfgs[0].RecoveryAttempted {
-		t.Fatalf("backstop cfgs = %+v, want one with RecoveryAttempted", f.backstopCfgs)
+	if len(f.backstopCfgs) != 1 || f.backstopCfgs[0].RecoveryAttempts == 0 {
+		t.Fatalf("backstop cfgs = %+v, want one with RecoveryAttempts", f.backstopCfgs)
 	}
 }
 
@@ -604,7 +606,7 @@ func TestBackstop_ConfigMapping(t *testing.T) {
 		Kind:               "work",
 		HostMediatedRemote: true,
 		RelayCapable:       true,
-		RecoveryAttempted:  true,
+		RecoveryAttempts:   1,
 		RunStateFilePath:   f.in.RunStateFile,
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -653,8 +655,8 @@ func TestDemotion_ReplacesOutcomeLineWithVerbOutput(t *testing.T) {
 	if len(f.demotePriors) != 1 || f.demotePriors[0] != resolvedLine {
 		t.Fatalf("demote priors = %q, want [%q]", f.demotePriors, resolvedLine)
 	}
-	if f.demoteCfgs[0].RecoveryAttempted {
-		t.Error("demotion config carried RecoveryAttempted")
+	if f.demoteCfgs[0].RecoveryAttempts != 0 {
+		t.Error("demotion config carried RecoveryAttempts")
 	}
 	if !strings.Contains(f.stdout(), blockedLine+"\n"+completeLine) {
 		t.Errorf("demoted line not printed before completion:\n%s", f.stdout())
@@ -803,7 +805,7 @@ func TestPRIntent_FiresOnReadyReachedOnlyViaBackstop(t *testing.T) {
 	if !strings.Contains(f.calls[1].prompt, syntheticLine) {
 		t.Errorf("PR-intent nudge did not carry the backstop line:\n%s", f.calls[1].prompt)
 	}
-	if strings.Contains(f.stdout(), "spindrift_op") {
+	if strings.Contains(f.stdout(), `"op":"decision"`) {
 		t.Errorf("give-up op emitted although the resumed pass supplied PR-intent:\n%s", f.stdout())
 	}
 }
@@ -2187,8 +2189,8 @@ func TestRecoveryGates_CleanExitNoOutcome_NudgeThenBackstop(t *testing.T) {
 			if len(f.calls) != 1 {
 				t.Fatalf("orchestrator calls = %d, want 1 (the nudge)", len(f.calls))
 			}
-			if len(f.backstopCfgs) != 1 || !f.backstopCfgs[0].RecoveryAttempted {
-				t.Fatalf("backstop cfgs = %+v, want exactly one with RecoveryAttempted", f.backstopCfgs)
+			if len(f.backstopCfgs) != 1 || f.backstopCfgs[0].RecoveryAttempts == 0 {
+				t.Fatalf("backstop cfgs = %+v, want exactly one with RecoveryAttempts", f.backstopCfgs)
 			}
 			if !strings.Contains(f.stdout(), "==> driver produced no SPINDRIFT_OUTCOME line — emitting synthetic backstop\n"+blockedLine+"\n") {
 				t.Errorf("stdout lacks the backstop banner + blocked line:\n%s", f.stdout())
@@ -2487,5 +2489,98 @@ func TestRun_RefusedSessionAnswerIsDriverPhaseErrorAndNeverOrchestrates(t *testi
 				t.Errorf("orchestrator ran %d times after a refused session answer", orchestrated)
 			}
 		})
+	}
+}
+
+func (f *fixture) setMarkerFormatRetries(n int) {
+	f.in.Assembly.Passthrough.Caps.MarkerFormatRetries = n
+}
+
+func (f *fixture) markerRetryOps() []hostop.SpindriftOp {
+	var ops []hostop.SpindriftOp
+	for _, l := range f.lines() {
+		var ev hostop.Event
+		if json.Unmarshal([]byte(l), &ev) == nil && ev.SpindriftOp != nil && ev.SpindriftOp.Op == hostop.OpMarkerRetry {
+			ops = append(ops, *ev.SpindriftOp)
+		}
+	}
+	return ops
+}
+
+func TestMarkerFormatRetries_SecondAttemptFixesRejectedLine(t *testing.T) {
+	f := newFixture(t)
+	f.setMarkerFormatRetries(2)
+	f.firstRun(nearMissLine+"\n", 0)
+	f.resumes = []resumeScript{{result: nearMissLine + "\n"}, {result: readyLine + "\n"}}
+
+	f.run()
+
+	if len(f.calls) != 2 {
+		t.Fatalf("resumes = %d, want 2", len(f.calls))
+	}
+	if len(f.backstopCfgs) != 0 {
+		t.Fatalf("backstop ran %d times, want 0 once the second resume printed a valid line", len(f.backstopCfgs))
+	}
+	ops := f.markerRetryOps()
+	if len(ops) != 2 {
+		t.Fatalf("marker_retry ops = %+v, want 2", ops)
+	}
+	for i, op := range ops {
+		if op.Marker != "outcome" || op.Attempt != i+1 || op.Reason == "" {
+			t.Errorf("op %d = %+v, want marker=outcome attempt=%d and a reason", i, op, i+1)
+		}
+	}
+	if !strings.Contains(f.stdout(), "resuming the session with a nudge (attempt 2 of 2)") {
+		t.Errorf("stdout lacks the attempt-2-of-2 line:\n%s", f.stdout())
+	}
+}
+
+func TestMarkerFormatRetries_EveryResumeRejected_ThenBackstop(t *testing.T) {
+	f := newFixture(t)
+	f.setMarkerFormatRetries(3)
+	f.firstRun(nearMissLine+"\n", 0)
+	f.resumes = []resumeScript{{result: nearMissLine + "\n"}, {result: nearMissLine + "\n"}, {result: nearMissLine + "\n"}}
+
+	f.run()
+
+	if len(f.calls) != 3 {
+		t.Fatalf("resumes = %d, want 3", len(f.calls))
+	}
+	if ops := f.markerRetryOps(); len(ops) != 3 || ops[2].Attempt != 3 {
+		t.Fatalf("marker_retry ops = %+v, want attempts 1..3", ops)
+	}
+	if len(f.backstopCfgs) != 1 || f.backstopCfgs[0].RecoveryAttempts != 3 {
+		t.Fatalf("backstop cfgs = %+v, want one with RecoveryAttempts 3", f.backstopCfgs)
+	}
+}
+
+func TestMarkerFormatRetries_NothingPrintedReasonNamesTheAbsence(t *testing.T) {
+	f := newFixture(t)
+	f.firstRun("all done, no marker\n", 0)
+	f.resumes = []resumeScript{{result: readyLine + "\n"}}
+
+	f.run()
+
+	ops := f.markerRetryOps()
+	if len(ops) != 1 || !strings.Contains(ops[0].Reason, "no SPINDRIFT_OUTCOME line printed") {
+		t.Fatalf("marker_retry ops = %+v, want one saying nothing was printed", ops)
+	}
+}
+
+func TestMarkerFormatRetries_ZeroDisablesTheNudge(t *testing.T) {
+	f := newFixture(t)
+	f.setMarkerFormatRetries(0)
+	f.firstRun(nearMissLine+"\n", 0)
+
+	f.run()
+
+	if len(f.calls) != 0 {
+		t.Fatalf("resumes = %d, want none with the cap at 0", len(f.calls))
+	}
+	if ops := f.markerRetryOps(); len(ops) != 0 {
+		t.Fatalf("marker_retry ops = %+v, want none", ops)
+	}
+	if len(f.backstopCfgs) != 1 || f.backstopCfgs[0].RecoveryAttempts != 0 {
+		t.Fatalf("backstop cfgs = %+v, want one with no recovery attempts", f.backstopCfgs)
 	}
 }

@@ -26,6 +26,8 @@ func TestEncodeSpindriftOpWireFormat(t *testing.T) {
 			"{\"type\":\"spindrift_op\",\"spindrift_op\":{\"op\":\"pass_usage\",\"pass\":2,\"usage\":{\"api_calls\":3,\"uncached_input_tokens\":4,\"output_tokens\":5,\"cache_read_input_tokens\":6,\"cache_creation_input_tokens\":7,\"agents\":[{\"Agent\":\"\",\"APICalls\":0,\"UncachedInputTokens\":0,\"OutputTokens\":0,\"CacheReadInputTokens\":0,\"CacheCreationInputTokens\":0}]}}}\n"},
 		{"prompt_hashes", hostop.SpindriftOp{Op: "prompt_hashes", PromptHashes: &hostop.PromptHashes{RecordID: "r1", Roles: map[string]string{"implement": "h"}}},
 			"{\"type\":\"spindrift_op\",\"spindrift_op\":{\"op\":\"prompt_hashes\",\"prompt_hashes\":{\"record_id\":\"r1\",\"roles\":{\"implement\":\"h\"}}}}\n"},
+		{"marker_retry", hostop.SpindriftOp{Op: hostop.OpMarkerRetry, Marker: "outcome", Attempt: 2, Reason: "glued"},
+			"{\"type\":\"spindrift_op\",\"spindrift_op\":{\"op\":\"marker_retry\",\"reason\":\"glued\",\"marker\":\"outcome\",\"attempt\":2}}\n"},
 		{"land_delta", hostop.SpindriftOp{Op: "land_delta", Delta: &landdelta.Delta{}},
 			"{\"type\":\"spindrift_op\",\"spindrift_op\":{\"op\":\"land_delta\",\"delta\":{\"known\":false}}}\n"},
 	}
@@ -45,6 +47,7 @@ func TestWireConstants(t *testing.T) {
 		{"OpPassModel", hostop.OpPassModel, "pass_model"},
 		{"OpVerdict", hostop.OpVerdict, "verdict"},
 		{"OpPassNoOutcome", hostop.OpPassNoOutcome, "pass_no_outcome"},
+		{"OpMarkerRetry", hostop.OpMarkerRetry, "marker_retry"},
 		{"OpDecision", hostop.OpDecision, "decision"},
 		{"OpRunStateError", hostop.OpRunStateError, "run_state_error"},
 		{"OpPassUsage", hostop.OpPassUsage, "pass_usage"},

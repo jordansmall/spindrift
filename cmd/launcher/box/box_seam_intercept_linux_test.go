@@ -392,7 +392,7 @@ func TestBoxSeamInterceptBindingServesTheAgentThroughTheForwarder(t *testing.T) 
 		repo:       repo,
 		env:        routeEnv,
 		cmd:        seamNetnsCmd(t, true),
-		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("done", "intercept"))}},
+		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("blocked", "intercept"))}},
 	})
 	r.res.WantExit(t, 0)
 
@@ -462,7 +462,7 @@ func TestBoxSeamInterceptForwarderNeverReadyFailsTheDispatch(t *testing.T) {
 		repo:       repo,
 		env:        routeEnv,
 		cmd:        seamNetnsCmd(t, false),
-		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "never"))}},
+		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "never"))}},
 	})
 	if r.res.ExitCode == 0 {
 		t.Fatalf("box exited 0 with no Forwarder on 443\nstdout:\n%s\nstderr:\n%s", r.res.Stdout, r.res.Stderr)
@@ -673,7 +673,7 @@ func TestBoxSeamInterceptRealYarnClassicInstallsThroughTheForwarder(t *testing.T
 		repo:       repo,
 		env:        routeEnv,
 		cmd:        seamInterceptPMCmd(t),
-		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("done", "yarn-classic-install"))}},
+		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("blocked", "yarn-classic-install"))}},
 	})
 	_, seen := assertSeamPMInstall(t, r, repo, at, up, ".npmrc", "yarn.lock", "package.json")
 
@@ -744,7 +744,7 @@ func TestBoxSeamInterceptRealYarnBerryInstallsThroughTheForwarder(t *testing.T) 
 		repo:       repo,
 		env:        routeEnv,
 		cmd:        seamInterceptPMCmd(t),
-		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("done", "yarn-berry-install"))}},
+		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("blocked", "yarn-berry-install"))}},
 	})
 	out, seen := assertSeamPMInstall(t, r, repo, at, up, ".yarnrc.yml", "package.json")
 
@@ -827,7 +827,7 @@ func TestBoxSeamInterceptRealNpmCiInstallsThroughTheForwarder(t *testing.T) {
 		repo:       repo,
 		env:        routeEnv,
 		cmd:        seamInterceptPMCmd(t),
-		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("done", "npm-ci"))}},
+		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("blocked", "npm-ci"))}},
 	})
 	out, seen := assertSeamPMInstall(t, r, repo, at, up, ".npmrc", "package-lock.json", "package.json")
 
@@ -880,7 +880,7 @@ func TestBoxSeamInterceptBindingServesTheAgentOverTCP(t *testing.T) {
 		repo:       repo,
 		env:        routeEnv,
 		cmd:        seamInterceptPMCmd(t),
-		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("done", "intercept-tcp"))}},
+		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("blocked", "intercept-tcp"))}},
 	})
 	r.res.WantExit(t, 0)
 
@@ -916,7 +916,7 @@ func TestBoxSeamInterceptBindingTCPWrongSecretReachesNothing(t *testing.T) {
 		repo:       repo,
 		env:        routeEnv,
 		cmd:        seamInterceptPMCmd(t),
-		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("done", "intercept-tcp-bad"))}},
+		driverRuns: []seamtest.DriverRun{{Sh: agent, Stdout: seamResult(seamOutcomeLine("blocked", "intercept-tcp-bad"))}},
 	})
 	r.res.WantExit(t, 0)
 	if got := strings.TrimSpace(string(readSeamFile(t, at("exit")))); got == "0" {
