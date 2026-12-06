@@ -9,6 +9,68 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
+## 0.38.0 — 2026-12-06
+
+Intercept Binding arrives, letting package tools keep their real registry
+hosts behind a per-Box CA, agents get a few tries to fix a misformatted
+outcome line, and rate limits, credential floors and bwrap hangs get fixes.
+
+No breaking changes.
+
+- **Intercept Binding, a second way to wire the registry proxy.** Set
+  `binding = "intercept"` in the routes file and the toolchain keeps each
+  route host's real name and the repo's own config instead of being pointed
+  at a local proxy URL. The launcher answers those hosts' TLS with a
+  short-lived CA made for that Box alone (its key never leaves launcher
+  memory), and the Box trusts it through the usual settings for OpenSSL, Go,
+  .NET, git, Node, cargo and the JVM. It works on OCI and on bwrap's isolated
+  network modes, over the unix socket or the TCP fallback, and serves port
+  443 only. `spindrift doctor` shows which binding is selected. Every request
+  to a route host now goes through the proxy, so paths outside a route's
+  path-set get a 403 until you add them to `allow`. For a registry with no
+  built-in ecosystem support, a route can set `path-set = "declared"` and
+  list its `allow` prefixes by hand; doctor flags those as not drift-checked.
+- **More tries to fix a misformatted outcome line.** An agent that glues its
+  `SPINDRIFT_OUTCOME` line onto a sentence, or gets a field wrong, is now
+  shown the rejected line and why, and resumed up to `MARKER_FORMAT_RETRIES`
+  times instead of once (set `dispatch.markers.formatRetries`; default 2, 0
+  turns it off). A reviewer's malformed verdict line gets the same retries,
+  and a retry can't flip the verdict it first gave. When the retries run
+  out, the run settles with a note quoting the rejected line instead of
+  claiming the work was never reviewed.
+- **Rate limits wait for the real reset.** When GitHub rate-limits a
+  Connector call, the daemon now holds until the reset GitHub names (capped
+  at an hour) instead of a fixed fallback, and a rate-limited 403 is no
+  longer mistaken for an auth failure. Re-run `spindrift connectors accept`
+  and commit the routes diff so the github Connector can read the header it
+  needs; until then doctor shows an advisory. [`MIGRATING.md`](MIGRATING.md)
+  has the details.
+- **Tighter credential floors.** The credential deny hook now covers file
+  edits and writes, not just reads, and opencode's read and edit deny rules
+  now apply after a Target repo's own opencode config, so a repo-level
+  `"*": "allow"` can't reopen credential paths. Credential dirs and scratch
+  repo mirrors left behind by a killed or crashed launcher are cleaned up on
+  the next start.
+- **bwrap no longer hangs on an unpatched pasta.** A host pasta hit by the
+  passt exit race could hang the launcher at start-up or hold a finished Box
+  forever; both now give up with a warning naming the race. A Box killed
+  while waiting on the host pre-build lock, or just before it launched, now
+  actually stops.
+- **Fewer stuck or wasted runs.** On GitHub or Jira, a read-only run that
+  can't land now parks at `agent-failed` with a `spindrift recover N`
+  pointer, instead of wearing a recoverable label that nothing ever cleared.
+  The butler no longer promotes findings that touch `.github/workflows/`,
+  which its push credential can't write. If you override `scout-prompt.md`,
+  drop its `${SKILL_PREAMBLE}` line: the scout has no skills to offer.
+- **Forge and Connector fixes.** A `FORGEJO_BASE_URL` with a port now
+  matches your checkout's remote, and so does a third-party forge
+  Connector's. A Connector advertising both push-only and PR support is now
+  refused instead of quietly stranding a read-only run's work. Shell
+  completion of issue numbers reads one page instead of timing out on a big
+  queue.
+
+---
+
 ## 0.37.0 — 2026-12-04
 
 pi and opencode now run only as Connectors, yarn classic repos install
