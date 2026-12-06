@@ -187,6 +187,10 @@
             #   daemonProbeInterval = "";
             #   # flake app attribute of the daemon itself, which the daemon evaluates at each fetched tip to notice its own build changed and halt -- distinct from DAEMON_APP, the child Dispatch app; a Consumer that re-exports the daemon under another attribute name (e.g. .#dogfood-bwrap-daemon) must set this to match; read by the daemon only, the launcher itself ignores it
             #   daemonSelfApp = ".#daemon";
+            #   markers = {
+            #     # caps formatting-only retries per marker: the Driver's session is resumed with a nudge when the SPINDRIFT_OUTCOME line was rejected or missing, and the review pass's VERDICT line is restated (a fresh reviewer invocation whose prompt carries the review's final message, not a resumed session) only when that final text carried a rejected verdict line (a missing verdict is never restated); 0 disables the retries, so a rejected or missing outcome line goes straight to the backstop and a rejected verdict line to the no-verdict terminal land
+            #     formatRetries = 2;
+            #   };
             #   # caps the wave size; 0 means uncapped
             #   maxJobs = 0;
             #   # maximum concurrent agent containers

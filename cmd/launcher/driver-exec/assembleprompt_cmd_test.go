@@ -565,7 +565,7 @@ func TestRunAssemblePrompt_PopulatesPassthroughHandoffFields(t *testing.T) {
 		"--argv-model-omit-empty",
 		"--max-review-rounds", "3",
 		"--max-slices", "10",
-		"--max-budget-tokens", "50000",
+		"--max-budget-tokens", "50000", "--marker-format-retries", "4",
 		"--max-budget-usd", "12.5",
 		"--heartbeat-log", "/tmp/hb.log",
 	)
@@ -633,10 +633,11 @@ func TestRunAssemblePrompt_PopulatesPassthroughHandoffFields(t *testing.T) {
 	}
 
 	wantCaps := promptassembly.Caps{
-		MaxSlices:       10,
-		MaxReviewRounds: 3,
-		MaxBudgetTokens: 50000,
-		MaxBudgetUSD:    12.5,
+		MaxSlices:           10,
+		MaxReviewRounds:     3,
+		MaxBudgetTokens:     50000,
+		MarkerFormatRetries: 4,
+		MaxBudgetUSD:        12.5,
 	}
 	if handoff.Caps != wantCaps {
 		t.Errorf("Handoff.Caps = %+v, want %+v", handoff.Caps, wantCaps)

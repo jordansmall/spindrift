@@ -56,6 +56,7 @@ type Knobs struct {
 	IssueRoute                string
 	IssueTracker              string
 	Label                     string
+	MarkerFormatRetries       int
 	MaxBudgetTokens           int
 	MaxBudgetUSD              float64
 	MaxFixAttempts            int

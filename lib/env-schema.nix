@@ -749,6 +749,20 @@ withRowKnobs {
     # loop caps its cumulative token spend against this same bound.
     boxEnv = true;
   };
+  markerFormatRetries = {
+    env = "MARKER_FORMAT_RETRIES";
+    group = "dispatch";
+    default = 2;
+    doc = "caps formatting-only retries per marker: the Driver's session is resumed with a nudge when the SPINDRIFT_OUTCOME line was rejected or missing, and the review pass's VERDICT line is restated (a fresh reviewer invocation whose prompt carries the review's final message, not a resumed session) only when that final text carried a rejected verdict line (a missing verdict is never restated); 0 disables the retries, so a rejected or missing outcome line goes straight to the backstop and a rejected verdict line to the no-verdict terminal land";
+    flakeOption = true;
+    intKind = "nonneg";
+    nixSubPath = "markers.formatRetries";
+    # Forwarded into the Box: box's outcome nudge loop and the in-Box
+    # orchestrator's reviewer-verdict restate loop both read this cap.
+    boxEnv = true;
+    # New after the legacy settings.<section> snapshot froze (lib/legacy-settings-section.nix).
+    legacySettingsExempt = true;
+  };
   maxBudgetUSD = {
     # The default is a float, not the bare int 0: lib/flakeModule.nix takes the
     # Consumer-facing option type from flagKind, which infers int from an int

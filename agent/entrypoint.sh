@@ -45,4 +45,5 @@ exec box \
   --heartbeat-log "${HEARTBEAT_LOG:-}" \
   --max-budget-tokens "${MAX_BUDGET_TOKENS:-0}" \
   --max-budget-usd "${MAX_BUDGET_USD:-0}" \
+  --marker-format-retries "${MARKER_FORMAT_RETRIES:-2}" \
   --run-state-file /tmp/run-state.json

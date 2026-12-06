@@ -1446,7 +1446,7 @@ func allFlags() []string {
 		"--argv-model-omit-empty=0", "--argv-agents-flag=--agents", "--argv-effort-flag=--effort",
 		"--argv-order=prompt model agents", "--model=opus", "--effort=high",
 		"--driver=claude", "--driver-bin=claude", "--driver-flags=--verbose", "--driver-rows-file=", "--heartbeat-log=/hb",
-		"--max-budget-tokens=1000", "--max-budget-usd=2.5",
+		"--max-budget-tokens=1000", "--max-budget-usd=2.5", "--marker-format-retries=3",
 		"--driver-session-cache-dir=/session-cache", "--driver-env-files=A=.a/x B=y", "--branch-prefix=agent/issue-",
 		"--driver-bash-timeout-ms=600000", "--driver-bash-timeout-env=A B",
 		"--dev-shell-name=ci", "--dev-shell-probe-timeout=300",
@@ -1491,7 +1491,7 @@ func TestParseFlags_AllSupplied(t *testing.T) {
 					},
 					Caps: promptassembly.Caps{
 						MaxSlices: promptassembly.DefaultMaxSlices, MaxReviewRounds: promptassembly.DefaultMaxReviewRounds,
-						MaxBudgetTokens: 1000, MaxBudgetUSD: 2.5,
+						MaxBudgetTokens: 1000, MaxBudgetUSD: 2.5, MarkerFormatRetries: 3,
 					},
 				},
 			},

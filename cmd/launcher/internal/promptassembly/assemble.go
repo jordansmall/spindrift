@@ -80,6 +80,9 @@ type Caps struct {
 	MaxReviewRounds int
 	MaxBudgetTokens int
 	MaxBudgetUSD    float64
+	// MarkerFormatRetries caps how many formatting-only resumes a rejected or
+	// missing final marker line earns, per marker; 0 disables them.
+	MarkerFormatRetries int
 }
 
 // Handoff is the static per-run configuration assemble-prompt hands to a

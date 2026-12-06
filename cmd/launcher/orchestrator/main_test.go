@@ -195,7 +195,7 @@ exit 0
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	var stdout, stderr bytes.Buffer
-	rc := mainRun(singlePassFakeDriverArgv(t, dir, promptassembly.Caps{MaxBudgetTokens: -1, MaxBudgetUSD: -1}), &stdout, &stderr)
+	rc := mainRun(singlePassFakeDriverArgv(t, dir, promptassembly.Caps{MaxBudgetTokens: -1, MaxBudgetUSD: -1, MarkerFormatRetries: -1}), &stdout, &stderr)
 
 	if rc != 0 {
 		t.Fatalf("mainRun exit code = %d, want 0 (stderr: %q) -- a negative budget cap value must degrade to disabled, not abort the run", rc, stderr.String())
@@ -208,6 +208,9 @@ exit 0
 	}
 	if !strings.Contains(stderr.String(), "max-budget-usd=-1 is negative") {
 		t.Errorf("stderr = %q, want it to name the degraded max-budget-usd value", stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "marker-format-retries=-1 is negative") {
+		t.Errorf("stderr = %q, want it to name the degraded marker-format-retries value", stderr.String())
 	}
 }
 
