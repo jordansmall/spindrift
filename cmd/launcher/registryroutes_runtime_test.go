@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -99,8 +101,8 @@ func TestCheckBinding_ConfigBindingNeverDerivesRoutes(t *testing.T) {
 
 func TestRegistryRouteRuntimeChecks_ReportEachRoutesRuntimes(t *testing.T) {
 	file := []registryroutes.Route{{MatchHost: "a.example.com"}, {MatchHost: "declared.example.com"}}
-	derive := func() []registryproxy.Route {
-		return []registryproxy.Route{routeOn("a.example.com", "nodeish", "erlangish"), {MatchHost: "declared.example.com"}}
+	derive := func() ([]registryproxy.Route, map[string]error) {
+		return []registryproxy.Route{routeOn("a.example.com", "nodeish", "erlangish"), {MatchHost: "declared.example.com"}}, nil
 	}
 	checks := registryRouteRuntimeChecks(registryvocab.BindingConfig, file, derive, runtimeRows)
 	out, err := checkByName(t, checks, registryRouteRuntimeCheckName("a.example.com")).Probe()
@@ -120,7 +122,9 @@ func TestRegistryRouteRuntimeChecks_ReportEachRoutesRuntimes(t *testing.T) {
 
 func TestRegistryRouteRuntimeChecks_InterceptFailsOnUnsupportedRuntime(t *testing.T) {
 	file := []registryroutes.Route{{MatchHost: "hex.example.com"}}
-	derive := func() []registryproxy.Route { return []registryproxy.Route{routeOn("hex.example.com", "erlangish")} }
+	derive := func() ([]registryproxy.Route, map[string]error) {
+		return []registryproxy.Route{routeOn("hex.example.com", "erlangish")}, nil
+	}
 	checks := registryRouteRuntimeChecks(registryvocab.BindingIntercept, file, derive, runtimeRows)
 	_, err := checkByName(t, checks, registryRouteRuntimeCheckName("hex.example.com")).Probe()
 	if err == nil || !strings.Contains(err.Error(), "Erlang") {
@@ -130,7 +134,9 @@ func TestRegistryRouteRuntimeChecks_InterceptFailsOnUnsupportedRuntime(t *testin
 
 func TestRegistryRouteRuntimeChecks_EcosystemWithNoStrategyIsUnsupported(t *testing.T) {
 	file := []registryroutes.Route{{MatchHost: "a.example.com"}}
-	derive := func() []registryproxy.Route { return []registryproxy.Route{routeOn("a.example.com", "ghost")} }
+	derive := func() ([]registryproxy.Route, map[string]error) {
+		return []registryproxy.Route{routeOn("a.example.com", "ghost")}, nil
+	}
 	const want = "ghost: no Strategy (unsupported)"
 
 	config := registryRouteRuntimeChecks(registryvocab.BindingConfig, file, derive, runtimeRows)
@@ -173,9 +179,9 @@ func TestBuildRegistryProxyRoutes_InterceptRefusesUnsupportedRuntimeNamingRouteA
 func TestRegistryRouteRuntimeChecks_DerivesOncePerReportNotAtConstruction(t *testing.T) {
 	file := []registryroutes.Route{{MatchHost: "a.example.com"}, {MatchHost: "b.example.com"}}
 	calls := 0
-	derive := func() []registryproxy.Route {
+	derive := func() ([]registryproxy.Route, map[string]error) {
 		calls++
-		return []registryproxy.Route{routeOn("a.example.com", "nodeish"), routeOn("b.example.com", "nodeish")}
+		return []registryproxy.Route{routeOn("a.example.com", "nodeish"), routeOn("b.example.com", "nodeish")}, nil
 	}
 	checks := registryRouteRuntimeChecks(registryvocab.BindingConfig, file, derive, runtimeRows)
 	if calls != 0 {
@@ -216,5 +222,86 @@ credential = { env = "SPINDRIFT_TEST_RUNTIME_WIRING" }
 		if cc.Name == name {
 			t.Errorf("classify contains %q, want it report-only", cc.Name)
 		}
+	}
+}
+
+func TestRegistryRouteRuntimeChecks_DeriveFailureDegradesOnlyThatRoute(t *testing.T) {
+	file := []registryroutes.Route{{MatchHost: "bad.example.com"}, {MatchHost: "ok.example.com"}}
+	derive := func() ([]registryproxy.Route, map[string]error) {
+		return []registryproxy.Route{{MatchHost: "bad.example.com"}, routeOn("ok.example.com", "nodeish")},
+			map[string]error{"bad.example.com": errors.New("boom")}
+	}
+	checks := registryRouteRuntimeChecks(registryvocab.BindingConfig, file, derive, runtimeRows)
+
+	_, err := checkByName(t, checks, registryRouteRuntimeCheckName("bad.example.com")).Probe()
+	if !errors.Is(err, doctor.ErrDegraded) {
+		t.Fatalf("bad Probe() error = %v, want ErrDegraded", err)
+	}
+	for _, want := range []string{"boom"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want it to contain %q", err, want)
+		}
+	}
+	out, err := checkByName(t, checks, registryRouteRuntimeCheckName("ok.example.com")).Probe()
+	if err != nil || !strings.Contains(out.(string), "nodeish: Node (supported)") {
+		t.Errorf("sibling Probe() = %v, %v, want its runtime report and no error", out, err)
+	}
+}
+
+// A Declared-path route never carries a derived ecosystem, so a failed
+// derivation loses nothing for it.
+func TestRegistryRouteRuntimeChecks_DeclaredPathRouteStaysExemptOnDeriveFailure(t *testing.T) {
+	file := []registryroutes.Route{{MatchHost: "declared.example.com", DeclaredPathSet: true}}
+	derive := func() ([]registryproxy.Route, map[string]error) {
+		return []registryproxy.Route{{MatchHost: "declared.example.com"}},
+			map[string]error{"declared.example.com": errors.New("boom")}
+	}
+	checks := registryRouteRuntimeChecks(registryvocab.BindingIntercept, file, derive, runtimeRows)
+	out, err := checkByName(t, checks, registryRouteRuntimeCheckName("declared.example.com")).Probe()
+	if err != nil || out != "no derived ecosystem, exempt from Runtime trust" {
+		t.Errorf("Probe() = %v, %v, want the exempt note and no error", out, err)
+	}
+}
+
+func TestDoctorCheckSets_RuntimeRowIsDegradedWhenDeriveFails(t *testing.T) {
+	withDriftRepoDir(t, "")
+	c := minimalValidConfig()
+	c.RegistryProxyRoutesFile = writeRoutesFile(t, `
+[[routes]]
+match-host = "registry.example.com"
+credential = { env = "SPINDRIFT_TEST_RUNTIME_DEGRADED" }
+`)
+	_, report := doctorCheckSets(c)
+	_, err := checkByName(t, report, registryRouteRuntimeCheckName("registry.example.com")).Probe()
+	if !errors.Is(err, doctor.ErrDegraded) {
+		t.Fatalf("Probe() error = %v, want ErrDegraded", err)
+	}
+	if n := strings.Count(err.Error(), `"registry.example.com"`); n != 1 {
+		t.Errorf("error = %q names the host %d times, want once", err, n)
+	}
+}
+
+// A Declared-path route whose host the Target repo names is rejected per route
+// (registrypathset.ApplyToRoute), yet it never derives ecosystems, so its
+// Runtime-trust row stays exempt rather than degraded.
+func TestRegistryRouteRuntimeChecks_DeclaredPathRouteStaysExemptOnPerRouteRejection(t *testing.T) {
+	checkout := mustSeedableCheckout(t)
+	testutil.WriteFixture(t, checkout, synthetic.Strategy.InTreeConfigPath, "main = https://registry.example.com/index\n")
+	testutil.GitRun(t, checkout, "add", synthetic.Strategy.InTreeConfigPath)
+	testutil.GitRun(t, checkout, "commit", "-m", "add registry config")
+	withDriftRepoDir(t, checkout)
+	c := minimalValidLocalConfigForRoutes(filepath.Join(t.TempDir(), "missing.git"))
+	file := []registryroutes.Route{{MatchHost: "registry.example.com", DeclaredPathSet: true}}
+	derive := func() ([]registryproxy.Route, map[string]error) {
+		return resolvePreSeedUpstreams(c, []registryproxy.Route{{MatchHost: "registry.example.com", DeclaredPathSet: true}}, resolveRows)
+	}
+	if _, errs := derive(); errs["registry.example.com"] == nil {
+		t.Fatal("setup: want ApplyToRoute to reject the Declared-path route")
+	}
+
+	checks := registryRouteRuntimeChecks(registryvocab.BindingIntercept, file, derive, runtimeRows)
+	out, err := checkByName(t, checks, registryRouteRuntimeCheckName("registry.example.com")).Probe()
+	if err != nil || out != "no derived ecosystem, exempt from Runtime trust" {
+		t.Errorf("Probe() = %v, %v, want the exempt note and no error", out, err)
 	}
 }

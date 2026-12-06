@@ -88,18 +88,20 @@ func routeUpstreamCheck(route registryroutes.Route) doctor.Check {
 // ecosystems exist only after derivation, which may touch a checkout, so derive
 // runs lazily and once across these rows; the registry-proxy-routes row
 // derives separately. Under Config Binding an unsupported runtime is only
-// reported.
-func registryRouteRuntimeChecks(binding registryvocab.Binding, routes []registryroutes.Route, derive func() []registryproxy.Route, rows []ecosystem.Strategy) []doctor.Check {
+// reported. A row reports degraded (doctor.ErrDegraded) when that route's
+// derivation failed.
+func registryRouteRuntimeChecks(binding registryvocab.Binding, routes []registryroutes.Route, derive func() ([]registryproxy.Route, map[string]error), rows []ecosystem.Strategy) []doctor.Check {
 	var once sync.Once
 	var derived []registryproxy.Route
-	derivedRoute := func(host string) registryproxy.Route {
-		once.Do(func() { derived = derive() })
+	var deriveErrs map[string]error
+	derivedRoute := func(host string) (registryproxy.Route, error) {
+		once.Do(func() { derived, deriveErrs = derive() })
 		for _, r := range derived {
 			if r.MatchHost == host {
-				return r
+				return r, deriveErrs[host]
 			}
 		}
-		return registryproxy.Route{MatchHost: host}
+		return registryproxy.Route{MatchHost: host}, deriveErrs[host]
 	}
 	checks := make([]doctor.Check, 0, len(routes))
 	for _, route := range routes {
@@ -109,7 +111,15 @@ func registryRouteRuntimeChecks(binding registryvocab.Binding, routes []registry
 			Tier:   doctor.Advisory,
 			Remedy: fmt.Sprintf("route %q has an ecosystem whose runtime has no Runtime trust table row, so Intercept Binding cannot serve it; use binding = \"config\" or drop that ecosystem from the route", host),
 			Probe: func() (any, error) {
-				ers := routeEcosystemRuntimes(derivedRoute(host), rows)
+				dr, deriveErr := derivedRoute(host)
+				ers := routeEcosystemRuntimes(dr, rows)
+				// A failed derivation leaves ers empty, which must not read as
+				// the exemption a Declared-path route legitimately gets. That
+				// route never derives ecosystems, so even a per-route rejection
+				// stays exempt here (launch reports the rejection itself).
+				if deriveErr != nil && !route.DeclaredPathSet {
+					return nil, fmt.Errorf("%w: %w", deriveErr, doctor.ErrDegraded)
+				}
 				if len(ers) == 0 {
 					return "no derived ecosystem, exempt from Runtime trust", nil
 				}
