@@ -208,7 +208,7 @@ func seamBoxArgs(t *testing.T, workDir, outboxDir, skillsDir string) []string {
 		"--argv-model-omit-empty=0", "--argv-agents-flag=--agents", "--argv-effort-flag=--effort",
 		"--argv-order=prompt model agents session driverFlags effort",
 		"--model=", "--effort=", "--driver=claude", "--driver-bin=claude", "--driver-flags=", "--driver-rows-file=" + drivertest.HostedRowsFile(t),
-		"--heartbeat-log=", "--max-budget-tokens=0", "--max-budget-usd=0",
+		"--heartbeat-log=", "--max-budget-tokens=0", "--max-budget-usd=0", "--marker-format-retries=2",
 		"--driver-session-cache-dir=", "--driver-env-files=", "--branch-prefix=agent/issue-",
 		"--driver-bash-timeout-ms=", "--driver-bash-timeout-env=",
 		"--dev-shell-name=", "--dev-shell-probe-timeout=",

@@ -57,6 +57,8 @@ func (a *AssemblyFlags) BindFlags(fs *flag.FlagSet) {
 	fs.StringVar(&p.HeartbeatLog, "heartbeat-log", "", "Handoff.HeartbeatLog")
 	fs.Var((*budgetTokensValue)(&p.Caps.MaxBudgetTokens), "max-budget-tokens", "Handoff.Caps.MaxBudgetTokens")
 	fs.Var((*budgetUSDValue)(&p.Caps.MaxBudgetUSD), "max-budget-usd", "Handoff.Caps.MaxBudgetUSD")
+	p.Caps.MarkerFormatRetries = DefaultMarkerFormatRetries
+	fs.Var((*markerRetriesValue)(&p.Caps.MarkerFormatRetries), "marker-format-retries", "Handoff.Caps.MarkerFormatRetries")
 }
 
 // ApplyTo copies the contract and prompt-file paths onto env.
@@ -142,5 +144,26 @@ func (v *budgetUSDValue) String() string {
 func (v *budgetUSDValue) Set(s string) error {
 	n, _ := ParseNonnegBudgetUSD(s)
 	*v = budgetUSDValue(n)
+	return nil
+}
+
+// markerRetriesValue parses MARKER_FORMAT_RETRIES. Like the budget values it
+// never errors from Set; a malformed or negative value falls back to the
+// default, because 0 would silently disable every outcome nudge.
+type markerRetriesValue int
+
+func (v *markerRetriesValue) String() string {
+	if v == nil {
+		return strconv.Itoa(DefaultMarkerFormatRetries)
+	}
+	return strconv.Itoa(int(*v))
+}
+
+func (v *markerRetriesValue) Set(s string) error {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
+		n = DefaultMarkerFormatRetries
+	}
+	*v = markerRetriesValue(n)
 	return nil
 }

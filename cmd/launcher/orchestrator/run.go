@@ -79,6 +79,9 @@ type config struct {
 	// maxBudgetUSD is maxBudgetTokens's USD counterpart (issue #2694), fired
 	// independently of it. Zero means no cap.
 	maxBudgetUSD float64
+	// markerFormatRetries caps how many formatting-only restates a rejected
+	// reviewer VERDICT line earns; zero disables them.
+	markerFormatRetries int
 	// reviewPromptFile is the code-owned review pass's prompt file (issue
 	// #2037), scanned by scanReviewLog rather than scanPassLog. Empty selects
 	// the single-loop path, which advise-only (research, butler) dispatches and

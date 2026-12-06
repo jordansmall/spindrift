@@ -90,6 +90,7 @@ var coreKnobs = map[string]coreKnob{
 	"label":                        {Env: "LABEL", Path: "issues.labels.dispatch", Default: "\"ready-for-agent\""},
 	"localIssueReference":          {Env: "LOCAL_ISSUE_REFERENCE", Path: "issues.localReference", Default: "false"},
 	"localIssuesDir":               {Env: "LOCAL_ISSUES_DIR", Path: "issues.localDir", Default: "\".spindrift/issues\""},
+	"markerFormatRetries":          {Env: "MARKER_FORMAT_RETRIES", Path: "dispatch.markers.formatRetries", Default: "2"},
 	"maxBudgetTokens":              {Env: "MAX_BUDGET_TOKENS", Path: "dispatch.budget.tokens", Default: "0"},
 	"maxBudgetUSD":                 {Env: "MAX_BUDGET_USD", Path: "dispatch.budget.usd", Default: "\"0.000000\""},
 	"maxFixAttempts":               {Env: "MAX_FIX_ATTEMPTS", Path: "dispatch.retry.maxFix", Default: "3"},

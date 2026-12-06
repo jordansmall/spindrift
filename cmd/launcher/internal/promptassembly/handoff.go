@@ -16,6 +16,9 @@ import (
 const (
 	DefaultMaxReviewRounds = 3
 	DefaultMaxSlices       = 9
+	// DefaultMarkerFormatRetries is the marker format-retry cap N (box and
+	// orchestrator); the flag defaults to it so an unset flag keeps retries on.
+	DefaultMarkerFormatRetries = 2
 )
 
 // LoadHandoffFile reads path and JSON-decodes it into a Handoff (issue #2975).

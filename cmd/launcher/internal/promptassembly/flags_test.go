@@ -26,6 +26,7 @@ func TestBindFlagsDefaults(t *testing.T) {
 	want := AssemblyFlags{
 		Passthrough: Passthrough{
 			Driver: "claude",
+			Caps:   Caps{MarkerFormatRetries: DefaultMarkerFormatRetries},
 			ArgvShape: ArgvShape{
 				PromptStyle: "flag",
 				ModelFlag:   "--model",
@@ -50,12 +51,12 @@ func TestBindFlagsRegistersExactlyTheSharedSet(t *testing.T) {
 		"agents-prompt-files", "argv-agents-flag", "argv-effort-flag", "argv-model-flag",
 		"argv-model-omit-empty", "argv-order", "argv-prompt-flag", "argv-prompt-style",
 		"check-contract-file", "comms-contract-file", "driver", "driver-agent-files-dir",
-		"driver-bin", "driver-flags", "driver-rows-file", "effort", "heartbeat-log", "max-budget-tokens",
+		"driver-bin", "driver-flags", "driver-rows-file", "effort", "heartbeat-log", "marker-format-retries", "max-budget-tokens",
 		"max-budget-usd", "model", "outcome-contract-file", "prompts-dir", "registry",
 		"research-outcome-contract-file", "validate-markers-registry",
 	}
-	if len(want) != 25 {
-		t.Fatalf("test table has %d names, want 25", len(want))
+	if len(want) != 26 {
+		t.Fatalf("test table has %d names, want 26", len(want))
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("registered flags = %v, want %v", got, want)
@@ -71,7 +72,7 @@ func TestBindFlagsParsesValues(t *testing.T) {
 		"--argv-prompt-style=positional", "--argv-prompt-flag=-p",
 		"--argv-model-flag=-m", "--argv-agents-flag=--agents", "--argv-effort-flag=-e",
 		"--model=opus", "--effort=high", "--driver=opencode", "--driver-bin=/bin/oc",
-		"--driver-flags=--x", "--driver-rows-file=/rows.json", "--heartbeat-log=/hb",
+		"--driver-flags=--x", "--driver-rows-file=/rows.json", "--heartbeat-log=/hb", "--marker-format-retries=4",
 	)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
@@ -94,6 +95,7 @@ func TestBindFlagsParsesValues(t *testing.T) {
 			DriverFlags:    "--x",
 			DriverRowsFile: "/rows.json",
 			HeartbeatLog:   "/hb",
+			Caps:           Caps{MarkerFormatRetries: 4},
 			ArgvShape: ArgvShape{
 				PromptStyle: "positional",
 				PromptFlag:  "-p",
@@ -206,5 +208,31 @@ func TestApplyToCopiesContractFields(t *testing.T) {
 	want := []string{"pd", "apf", "dafd", "comms", "check", "outcome", "research"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ApplyTo env fields = %v, want %v", got, want)
+	}
+}
+
+func TestBindFlagsMarkerFormatRetries(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want int
+	}{
+		{"unset keeps the default", nil, DefaultMarkerFormatRetries},
+		{"valid", []string{"--marker-format-retries=5"}, 5},
+		{"zero disables", []string{"--marker-format-retries=0"}, 0},
+		{"negative keeps the default", []string{"--marker-format-retries=-1"}, DefaultMarkerFormatRetries},
+		{"malformed keeps the default", []string{"--marker-format-retries=lots"}, DefaultMarkerFormatRetries},
+		{"empty keeps the default", []string{"--marker-format-retries="}, DefaultMarkerFormatRetries},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			a, err := parseAssemblyFlags(t, tc.args...)
+			if err != nil {
+				t.Fatalf("Parse must not fail on a retry cap value: %v", err)
+			}
+			if got := a.Passthrough.Caps.MarkerFormatRetries; got != tc.want {
+				t.Errorf("MarkerFormatRetries = %d, want %d", got, tc.want)
+			}
+		})
 	}
 }

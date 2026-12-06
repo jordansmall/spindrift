@@ -58,6 +58,7 @@ func LoadKnobs(src KnobSource) Knobs {
 		IssueRoute:                src.String("ISSUE_ROUTE"),
 		IssueTracker:              src.String("ISSUE_TRACKER"),
 		Label:                     src.String("LABEL"),
+		MarkerFormatRetries:       src.NonnegInt("MARKER_FORMAT_RETRIES"),
 		MaxBudgetTokens:           src.NonnegInt("MAX_BUDGET_TOKENS"),
 		MaxBudgetUSD:              src.NonnegFloat("MAX_BUDGET_USD"),
 		MaxFixAttempts:            src.NonnegInt("MAX_FIX_ATTEMPTS"),

@@ -104,28 +104,34 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orchestrator: max-budget-usd=%g is negative, treating as 0 (disabled)\n", maxBudgetUSD)
 		maxBudgetUSD = 0
 	}
+	markerFormatRetries := handoff.Caps.MarkerFormatRetries
+	if markerFormatRetries < 0 {
+		fmt.Fprintf(stderr, "orchestrator: marker-format-retries=%d is negative, treating as 0 (disabled)\n", markerFormatRetries)
+		markerFormatRetries = 0
+	}
 
 	rc, err := run(config{
-		driver:            handoff.Driver,
-		drivers:           drivers,
-		handoffFile:       *handoffFile,
-		promptFile:        *promptFile,
-		sessionFile:       *sessionFile,
-		logPath:           *logPath,
-		stateFile:         *stateFile,
-		usageBaselineFile: *usageBaselineFile,
-		resultTextFile:    resultTextPathFor(*logPath),
-		scoutBriefPath:    *scoutBriefPath,
-		passSummaryPath:   *passSummaryPath,
-		dispositionsPath:  *dispositionsPath,
-		decisionsPath:     *decisionsPath,
-		manifestPath:      *manifestPath,
-		advisoryReviewer:  handoff.AdvisoryReviewer,
-		maxReviewRounds:   handoff.Caps.MaxReviewRounds,
-		maxSlices:         handoff.Caps.MaxSlices,
-		maxBudgetTokens:   maxBudgetTokens,
-		maxBudgetUSD:      maxBudgetUSD,
-		reviewPromptFile:  handoff.ReviewPromptFile,
+		driver:              handoff.Driver,
+		drivers:             drivers,
+		handoffFile:         *handoffFile,
+		promptFile:          *promptFile,
+		sessionFile:         *sessionFile,
+		logPath:             *logPath,
+		stateFile:           *stateFile,
+		usageBaselineFile:   *usageBaselineFile,
+		resultTextFile:      resultTextPathFor(*logPath),
+		scoutBriefPath:      *scoutBriefPath,
+		passSummaryPath:     *passSummaryPath,
+		dispositionsPath:    *dispositionsPath,
+		decisionsPath:       *decisionsPath,
+		manifestPath:        *manifestPath,
+		advisoryReviewer:    handoff.AdvisoryReviewer,
+		maxReviewRounds:     handoff.Caps.MaxReviewRounds,
+		maxSlices:           handoff.Caps.MaxSlices,
+		maxBudgetTokens:     maxBudgetTokens,
+		maxBudgetUSD:        maxBudgetUSD,
+		markerFormatRetries: markerFormatRetries,
+		reviewPromptFile:    handoff.ReviewPromptFile,
 	}, stdout)
 	if err != nil {
 		fmt.Fprintln(stderr, "orchestrator:", err)
