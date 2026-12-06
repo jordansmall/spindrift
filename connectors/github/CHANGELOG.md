@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.3](https://github.com/jordansmall/spindrift/compare/github-v0.6.2...github-v0.6.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **connectors/github:** class a rate-limited 403 as rate-limited ([c8bda4b](https://github.com/jordansmall/spindrift/commit/c8bda4b16066ca685eaaa3070ff4ac358ffeb360)), closes [#7997](https://github.com/jordansmall/spindrift/issues/7997)
+* **github:** name the REPO_SLUG remedy when a renamed repo answers 301 ([4148091](https://github.com/jordansmall/spindrift/commit/4148091a41018a4580b92ab85cf7e4e313811a87)), closes [#8030](https://github.com/jordansmall/spindrift/issues/8030)
+
 ## [0.6.2](https://github.com/jordansmall/spindrift/compare/github-v0.6.1...github-v0.6.2) (2026-12-04)
 
 
