@@ -2,7 +2,7 @@
 
 Cases named `real-*` are scrubbed real dogfood Pass logs; the rest are
 synthetic seed fixtures. The scrubbing policy and goldens rules are in
-[Driver Pass-log corpus](../../../../../../../docs/reference.md#driver-pass-log-corpus).
+[Driver Pass-log corpus](../../../../docs/reference.md#driver-pass-log-corpus).
 
 ## claude
 
