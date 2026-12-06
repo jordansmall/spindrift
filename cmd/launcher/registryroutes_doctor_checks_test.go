@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -275,7 +276,8 @@ credential = { env = "SPINDRIFT_TEST_REGISTRY_ROUTE_DOCTOR_CHECKS_DEDUP_UNSET" }
 	_, checks := doctorCheckSets(c)
 	failing := []string{}
 	for _, ch := range checks {
-		if _, err := ch.Probe(); err != nil {
+		// A degraded row (no checkout to derive from here) is not a failure.
+		if _, err := ch.Probe(); err != nil && !errors.Is(err, doctor.ErrDegraded) {
 			failing = append(failing, ch.Name)
 		}
 	}
