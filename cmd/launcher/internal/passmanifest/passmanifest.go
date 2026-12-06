@@ -42,6 +42,12 @@ type Entry struct {
 	// non-land entry, always non-nil on a land entry: an unknown delta
 	// (Known: false) still counts as a value and is never dropped.
 	LandDelta *landdelta.Delta `json:"land_delta,omitempty"`
+	// RejectedOutcomeLine and RejectedOutcomeReason are the pass's last
+	// token-bearing outcome line the Box did not accept and why, set only on a
+	// pass with no accepted outcome. The line is model output, capped by its
+	// writer.
+	RejectedOutcomeLine   string `json:"rejected_outcome_line,omitempty"`
+	RejectedOutcomeReason string `json:"rejected_outcome_reason,omitempty"`
 }
 
 // Write encodes manifest as a JSON array and overwrites path, best-effort: it
@@ -151,6 +157,23 @@ func UnreviewedReady(entries []Entry) bool {
 		}
 	}
 	return true
+}
+
+// RejectedLastAttempt returns the rejected outcome line, and why it was
+// rejected, that left a run's ready unreviewed because its land pass and every
+// later pass printed no accepted outcome (the format retries ran out). It
+// reports the last rejected attempt at or after the land pass: a final resume
+// that answered in prose with no marker must not hide the earlier rejection.
+func RejectedLastAttempt(entries []Entry) (line, reason string, ok bool) {
+	if !UnreviewedReady(entries) || !isLand(entries[lastWork(entries)]) {
+		return "", "", false
+	}
+	for _, en := range entries[lastWork(entries):] {
+		if en.RejectedOutcomeLine != "" {
+			line, reason, ok = en.RejectedOutcomeLine, en.RejectedOutcomeReason, true
+		}
+	}
+	return line, reason, ok
 }
 
 // StoppedBeforeLand reports whether the last implement, fix or land entry is

@@ -6946,7 +6946,10 @@ ready-for-agent ──dispatch──▶ agent-in-progress ───landing settl
   Settle swaps `agent-in-progress` → `agent-failed` with reason
   `unreviewed`, lands nothing (no PR is marked ready or merged), and
   comments that a human can re-apply `ready-for-agent` to re-run it; any
-  relayed bundle stays in the outbox. The relayed-branch adopt paths
+  relayed bundle stays in the outbox. When the land pass or a pass after it
+  printed an outcome line the Box rejected (and `MARKER_FORMAT_RETRIES` ran
+  out), the reason is `marker-rejected` instead, and the comment quotes the
+  last rejected line and why it failed. The relayed-branch adopt paths
   decline it too, and recover skips it. Legacy-loop and advise-only runs
   write no such entries and are unaffected, and a land pass reached by a
   cap counts as reviewed. The manifest is Box-written, so this guards
@@ -10632,11 +10635,14 @@ so a tokened log it settles (an older `spindrift recover`, say) reads
   produces it), `no-pr`
   (`status=merged` named a branch with no PR to verify), `box-failed` (the Box
   failed before settle), `research-failed`, `chore-failed`,
-  `ledger-finish-failed`, `stopped`, and `unreviewed` (the review loop
+  `ledger-finish-failed`, `stopped`, `unreviewed` (the review loop
   stopped before its land pass finished, so nothing landed: a `status=ready`
   from another pass, or a signal-killed `CODE_FORGE=local` run with no
   success self-report and a bundle in the outbox whose loop stopped in
-  implement or fix);
+  implement or fix), and `marker-rejected` (no pass from the land pass on
+  printed an accepted outcome line, and at least one printed a line the Box
+  rejected, and `MARKER_FORMAT_RETRIES` ran out; the note quotes the last
+  rejected line and why it failed);
 - `ambiguous` and `recoverable` each name their own state;
 - `in-progress`: `off-script` (the Box printed a status outside the outcome
   grammar) and `handoff-blocked` (relaying the blocked hand-off or opening its

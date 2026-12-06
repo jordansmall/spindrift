@@ -42,6 +42,7 @@ const (
 	ReasonLedgerFinishFailed = "ledger-finish-failed"
 	ReasonStopped            = "stopped"
 	ReasonUnreviewed         = "unreviewed" // see UnreviewedNote
+	ReasonMarkerRejected     = "marker-rejected"
 
 	// States that name themselves.
 	ReasonAmbiguous   = "ambiguous"
@@ -144,6 +145,7 @@ var reasons = []ReasonRow{
 	{Name: ReasonLedgerFinishFailed, State: StateFailed, Gloss: "the butler ledger's finish write failed"},
 	{Name: ReasonStopped, State: StateFailed, Gloss: "the run was stopped"},
 	{Name: ReasonUnreviewed, State: StateFailed, Gloss: UnreviewedNote},
+	{Name: ReasonMarkerRejected, State: StateFailed, Gloss: "the Driver's final outcome line was rejected, so the run could not settle and nothing was landed"},
 
 	{Name: ReasonAmbiguous, State: StateAmbiguous, Gloss: "the Box stopped on an ambiguous or contradictory spec"},
 	{Name: ReasonRecoverable, State: StateRecoverable, Gloss: "a stranded read-only bundle that spindrift recover can retry"},

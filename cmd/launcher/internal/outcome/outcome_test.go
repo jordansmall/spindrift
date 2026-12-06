@@ -2045,3 +2045,20 @@ func TestRejections_Detail(t *testing.T) {
 		})
 	}
 }
+
+// RejectedOutcomeLine classifies a Driver's final result text, the source the
+// orchestrator scans, with the same rule as the log-file variant.
+func TestRejectedOutcomeLine_Text(t *testing.T) {
+	const glued = "nothing before or after it." + outcome.Token + " issue=917 landing=agent/issue-917 status=ready note=done"
+	const valid = outcome.Token + " issue=7 landing=x status=ready note=done"
+	line, reason, found := outcome.RejectedOutcomeLine("Done.\n"+glued+"\n", outcome.WorkStatuses)
+	if !found || line != glued || !strings.Contains(reason, "must start its own line") {
+		t.Fatalf("RejectedOutcomeLine = (%q, %q, %v), want the glued line", line, reason, found)
+	}
+	if line, _, found := outcome.RejectedOutcomeLine(glued+"\n"+valid, outcome.WorkStatuses); found {
+		t.Fatalf("accepted line present, got rejected %q", line)
+	}
+	if _, _, found := outcome.RejectedOutcomeLine("", outcome.WorkStatuses); found {
+		t.Fatal("empty text reported a rejection")
+	}
+}

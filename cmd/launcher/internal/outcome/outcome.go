@@ -232,37 +232,57 @@ func LastNearMissOutcomeLine(path string) (line string, found bool, err error) {
 // found.
 func LastRejectedOutcomeLine(path string, statuses []string) (line, reason string, found bool, err error) {
 	var fielded, other string
-	scanErr := logscan.ForEachLine(path, logscan.SkipOversized, func(l string) {
-		trimmed := strings.TrimSpace(l)
-		if rest, ok := stripToken(trimmed, Token); ok && hasOutcomeFields(rest) {
-			fielded = trimmed
-		} else if containsToken(trimmed, Token) {
-			other = trimmed
-		}
-	})
+	scanErr := logscan.ForEachLine(path, logscan.SkipOversized, func(l string) { fielded, other = classifyOutcomeLine(l, fielded, other) })
 	if scanErr != nil {
 		if errors.Is(scanErr, os.ErrNotExist) {
 			return "", "", false, nil
 		}
 		return "", "", false, scanErr
 	}
+	line, reason, found = rejectionOf(fielded, other, statuses)
+	return line, reason, found, nil
+}
+
+// RejectedOutcomeLine is LastRejectedOutcomeLine over text in memory: a
+// Driver's final result text, as StripResultText returns it.
+func RejectedOutcomeLine(text string, statuses []string) (line, reason string, found bool) {
+	var fielded, other string
+	for _, l := range strings.Split(text, "\n") {
+		fielded, other = classifyOutcomeLine(l, fielded, other)
+	}
+	return rejectionOf(fielded, other, statuses)
+}
+
+// classifyOutcomeLine folds one line into the last fielded and last other
+// token-bearing lines seen so far.
+func classifyOutcomeLine(l, fielded, other string) (string, string) {
+	trimmed := strings.TrimSpace(l)
+	if rest, ok := stripToken(trimmed, Token); ok && hasOutcomeFields(rest) {
+		return trimmed, other
+	} else if containsToken(trimmed, Token) {
+		return fielded, trimmed
+	}
+	return fielded, other
+}
+
+func rejectionOf(fielded, other string, statuses []string) (line, reason string, found bool) {
 	if fielded != "" {
 		rest, _ := stripToken(fielded, Token)
 		status := tokenField(fieldsPart(rest), "status")
 		switch {
 		case status == "":
-			return fielded, "status is empty: the status= field has no value", true, nil
+			return fielded, "status is empty: the status= field has no value", true
 		case !slices.Contains(statuses, status):
-			return fielded, fmt.Sprintf("status %q is not one of the valid values (%s)", status, strings.Join(statuses, ", ")), true, nil
+			return fielded, fmt.Sprintf("status %q is not one of the valid values (%s)", status, strings.Join(statuses, ", ")), true
 		}
-		return "", "", false, nil
+		return "", "", false
 	}
 	if other == "" {
-		return "", "", false, nil
+		return "", "", false
 	}
 	rest, ok := stripToken(other, Token)
 	if !ok {
-		return other, TokenNotFirstReason(Token), true, nil
+		return other, TokenNotFirstReason(Token), true
 	}
 	fields := fieldsPart(rest)
 	switch missingLanding, missingStatus := !hasField(fields, "landing"), !hasField(fields, "status"); {
@@ -273,7 +293,7 @@ func LastRejectedOutcomeLine(path string, statuses []string) (line, reason strin
 	default:
 		reason = "the line has no status= field"
 	}
-	return other, reason, true, nil
+	return other, reason, true
 }
 
 // Line returns the canonical SPINDRIFT_OUTCOME representation of o.

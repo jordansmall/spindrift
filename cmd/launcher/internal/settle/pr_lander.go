@@ -1131,7 +1131,7 @@ func (s prLander) salvage(d dispatch.Dispatcher, num string, gen uint64, result 
 		return false
 	}
 	if sit.Unreviewed {
-		s.failUnreviewed(d, num, s.unreviewedLanding(num, result))
+		s.failUnreviewed(d, num, result)
 		return true
 	}
 
