@@ -3,7 +3,9 @@ package backendkit
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
+	"strings"
 
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backend/backendrows"
@@ -11,6 +13,7 @@ import (
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectortracker"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/gitremote"
 )
 
 // ErrTrackerAxisUncovered is a Connector whose handshake does not cover the
@@ -80,8 +83,38 @@ func Connector(row backendrows.Row) Strategy {
 		s.NewCodeForge = func(sh Shared, _ Lookup, _ forge.SanitizedParent, _ forge.IssueTracker) (forge.CodeForge, error) {
 			return newConnectorCodeForge(row, sh)
 		}
+		s.RemoteMatch = func(sh Shared, _ Lookup, remote string) bool {
+			return connectorRemoteMatch(row.GitRemote, sh.RepoSlug, remote)
+		}
 	}
 	return s
+}
+
+// connectorRemoteMatch reports whether remote names repoSlug on gitRemote's
+// host. Hostname only: the web port and the git transport port are independent
+// (#8019). A gitRemote subpath (https://host/gitea) must prefix the path of an
+// http(s) remote, case-sensitively, and is stripped so ParseHostSlug sees
+// owner/repo; ssh and scp remotes never carry it, so they pass through
+// unchanged.
+func connectorRemoteMatch(gitRemote, repoSlug, remote string) bool {
+	base, err := url.Parse(gitRemote)
+	if repoSlug == "" || err != nil || base.Hostname() == "" {
+		return false
+	}
+	if prefix := strings.TrimSuffix(base.Path, "/"); prefix != "" && strings.Contains(remote, "://") {
+		r, err := url.Parse(remote)
+		if err != nil {
+			return false
+		}
+		if r.Scheme == "http" || r.Scheme == "https" {
+			if !strings.HasPrefix(r.Path, prefix+"/") {
+				return false
+			}
+			remote = r.Scheme + "://" + r.Host + r.Path[len(prefix):]
+		}
+	}
+	host, slug := gitremote.ParseHostSlug(remote)
+	return strings.EqualFold(host, base.Hostname()) && strings.EqualFold(slug, repoSlug)
 }
 
 // connectorOptions is the transport and address check the generic backend's

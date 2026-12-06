@@ -357,6 +357,7 @@ let
       "forge/gitplumbing"
       "freshness"
       "gitexec"
+      "gitremote"
       "hostop"
       "hostpaths"
       "inputdoc"
