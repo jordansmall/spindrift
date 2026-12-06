@@ -827,3 +827,23 @@ func TestShouldNudgeOutcome_EveryWorkStatusAccepted(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderOutcomeNudgeReason(t *testing.T) {
+	_, wantReason, found, err := outcome.LastRejectedOutcomeLine(writeLog(t, outcome.Token+": done\n"), outcome.WorkStatuses)
+	if err != nil || !found || wantReason == "" {
+		t.Fatalf("setup: near-miss line must be rejected with a reason, got (%q, %v, %v)", wantReason, found, err)
+	}
+	tests := []struct {
+		name, log, want string
+	}{
+		{"rejected line", outcome.Token + ": done\n", wantReason},
+		{"nothing printed", "all done, no marker\n", "no " + outcome.Token + " line printed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, got, _ := RenderOutcomeNudge(NudgeConfig{LogPath: writeLog(t, tc.log)}); got != tc.want {
+				t.Errorf("RenderOutcomeNudge() reason = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

@@ -431,12 +431,12 @@ func TestRun_RevListFailureBlocksRelayArms(t *testing.T) {
 	}
 }
 
-func TestRun_RecoveryAttempted(t *testing.T) {
+func TestRun_RecoveryAttempts(t *testing.T) {
 	git := &fakeGit{responses: map[string]fakeResult{
 		"rev-list": {stdout: "0\n"},
 	}}
 	cfg := baseConfig(git)
-	cfg.RecoveryAttempted = true
+	cfg.RecoveryAttempts = 1
 
 	var buf bytes.Buffer
 	if err := Run(cfg, &buf); err != nil {
@@ -830,5 +830,21 @@ func TestRun_NoRelayForgeBlocks(t *testing.T) {
 	}
 	if git.countCalls("push") != 0 {
 		t.Fatalf("expected no push, got %v", git.calls)
+	}
+}
+
+func TestRun_RecoveryAttemptsNamesTheCount(t *testing.T) {
+	git := &fakeGit{responses: map[string]fakeResult{
+		"rev-list": {stdout: "0\n"},
+	}}
+	cfg := baseConfig(git)
+	cfg.RecoveryAttempts = 3
+
+	var buf bytes.Buffer
+	if err := Run(cfg, &buf); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.Contains(buf.String(), "3 resume attempts also produced no outcome") {
+		t.Fatalf("expected the attempt count in the note, got %q", buf.String())
 	}
 }

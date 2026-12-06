@@ -87,6 +87,20 @@ func TestFormatSpindriftOpDecisionsBudget(t *testing.T) {
 	}
 }
 
+// A marker_retry op names the marker, the attempt, and why the last line was
+// rejected, so an operator watching the heartbeat sees the format retry live.
+func TestFormatSpindriftOpMarkerRetry(t *testing.T) {
+	got := FormatSpindriftOp("42", hostop.SpindriftOp{Op: hostop.OpMarkerRetry, Marker: "outcome", Attempt: 2, Reason: "bad\x1b[2Jfield"})
+	for _, want := range []string{"marker retry 2 (outcome)", "bad"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("FormatSpindriftOp = %q, want it to contain %q", got, want)
+		}
+	}
+	if strings.Contains(got, "\x1b") {
+		t.Errorf("FormatSpindriftOp = %q, must sanitize the reason", got)
+	}
+}
+
 // A pass_no_outcome op names the last verdict seen inline, so an operator can
 // tell a mid-turn cutoff after a BLOCK apart from one with no verdict at all
 // (issue #2036).
@@ -366,5 +380,14 @@ func TestFormatSpindriftOpSignal(t *testing.T) {
 	}
 	if strings.Contains(gotRead, "bytes") || strings.Contains(gotRead, "sha256:") {
 		t.Errorf("FormatSpindriftOp = %q, want no byte count or hash on a read", gotRead)
+	}
+}
+
+// CONTEXT.md's "Review verdict marker" entry says to avoid the bare phrase
+// "verdict marker", which reads as the Surface Verdict.
+func TestFormatSpindriftOpMarkerRetryAvoidsVerdictMarkerPhrase(t *testing.T) {
+	got := FormatSpindriftOp("42", hostop.SpindriftOp{Op: hostop.OpMarkerRetry, Marker: "review-verdict", Attempt: 1, Reason: "r"})
+	if !strings.Contains(got, "marker retry 1 (review-verdict)") || strings.Contains(got, "verdict marker") {
+		t.Errorf("FormatSpindriftOp = %q", got)
 	}
 }

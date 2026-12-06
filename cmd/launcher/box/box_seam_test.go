@@ -208,7 +208,7 @@ func seamBoxArgs(t *testing.T, workDir, outboxDir, skillsDir string) []string {
 		"--argv-model-omit-empty=0", "--argv-agents-flag=--agents", "--argv-effort-flag=--effort",
 		"--argv-order=prompt model agents session driverFlags effort",
 		"--model=", "--effort=", "--driver=claude", "--driver-bin=claude", "--driver-flags=", "--driver-rows-file=" + drivertest.HostedRowsFile(t),
-		"--heartbeat-log=", "--max-budget-tokens=0", "--max-budget-usd=0", "--marker-format-retries=2",
+		"--heartbeat-log=", "--max-budget-tokens=0", "--max-budget-usd=0", "--marker-format-retries=1",
 		"--driver-session-cache-dir=", "--driver-env-files=", "--branch-prefix=agent/issue-",
 		"--driver-bash-timeout-ms=", "--driver-bash-timeout-env=",
 		"--dev-shell-name=", "--dev-shell-probe-timeout=",
@@ -488,7 +488,7 @@ func (r seamRun) wantFirstRun(t *testing.T) {
 
 func TestBoxSeamOutcomePresentRunsNoResume(t *testing.T) {
 	t.Parallel()
-	line := seamOutcomeLine("done", "first")
+	line := seamOutcomeLine("blocked", "first")
 	r := runBoxSeam(t, seamCase{
 		repo:       seamRepo(t),
 		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(line)}},
@@ -505,7 +505,7 @@ func TestBoxSeamOutcomePresentRunsNoResume(t *testing.T) {
 
 func TestBoxSeamMissingOutcomeIsNudgedOnce(t *testing.T) {
 	t.Parallel()
-	resumed := seamOutcomeLine("done", "after nudge")
+	resumed := seamOutcomeLine("blocked", "after nudge")
 	r := runBoxSeam(t, seamCase{
 		repo:       seamRepo(t),
 		driverRuns: []seamtest.DriverRun{{Stdout: seamResult("all finished")}, {Stdout: seamResult(resumed)}},
@@ -550,6 +550,28 @@ func TestBoxSeamUnrecoveredOutcomeIsBackstopped(t *testing.T) {
 		t.Errorf("resumes = %q; want exactly one `-p <nudge>` (no --resume: the Connector cannot see the transcript)", res)
 	}
 	want := unrecoveredOutcome("")
+	if got := outcomeLines(r.res.Stdout); !reflect.DeepEqual(got, []string{want}) {
+		t.Errorf("outcome lines = %q; want one synthetic %q", got, want)
+	}
+}
+
+// A cap above 1 resumes the session once per attempt until the marker lands or
+// the cap runs out; the backstop then names the attempt count.
+func TestBoxSeamMarkerFormatRetriesCapsTheNudgeLoop(t *testing.T) {
+	t.Parallel()
+	r := runBoxSeam(t, seamCase{
+		repo:       seamRepo(t),
+		driverRuns: append(unrecoveredRuns(), seamtest.DriverRun{Stdout: seamResult("still no marker")}),
+		// Overrides the seam default of 1: the flag package keeps the last value.
+		extraArgs: []string{"--marker-format-retries=2"},
+	})
+	r.res.WantExit(t, 0)
+	r.wantFirstRun(t)
+
+	if got := len(r.resumes()); got != 2 {
+		t.Errorf("resumes = %d; want 2 (the cap)", got)
+	}
+	want := "SPINDRIFT_OUTCOME issue=" + seamIssue + " landing=" + seamBranch + " status=blocked synthetic=true note=driver exited without emitting an outcome; 2 resume attempts also produced no outcome; no work to preserve"
 	if got := outcomeLines(r.res.Stdout); !reflect.DeepEqual(got, []string{want}) {
 		t.Errorf("outcome lines = %q; want one synthetic %q", got, want)
 	}
@@ -920,7 +942,7 @@ func TestBoxSeamDriverInvocationGolden(t *testing.T) {
 				"PATH":      strings.Join(append(pathDirs, fakes, os.Getenv("PATH")), string(os.PathListSeparator)),
 			}, c.env, registryEnv, seamtest.WriteFakeConfig(t, "claude", seamtest.DriverConfig{
 				Record: filepath.Join(root, "driver.rec"),
-				Runs:   []seamtest.DriverRun{{Sh: agentSh, Stdout: seamResult(seamOutcomeLine("done", "golden")), Exit: c.agentExit}},
+				Runs:   []seamtest.DriverRun{{Sh: agentSh, Stdout: seamResult(seamOutcomeLine("blocked", "golden")), Exit: c.agentExit}},
 			}), seamtest.WriteFakeConfig(t, "orchestrator", seamtest.OrchestratorConfig{
 				Record:   filepath.Join(root, "orch.rec"),
 				Snapshot: snapshots,
@@ -1180,7 +1202,7 @@ func TestBoxSeamAssemblesTheGoldenPrompt(t *testing.T) {
 		},
 		skills:            []string{"caveman", "tdd", "commit", "code-review", "check-hygiene", "code-comments"},
 		agentsPromptFiles: `{"scout":"scout-prompt.md","reviewer":"review-prompt.md","filer":"filer-prompt.md","worker":"worker-prompt.md"}`,
-		driverRuns:        []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "golden"))}},
+		driverRuns:        []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "golden"))}},
 	})
 	r.res.WantExit(t, 0)
 	want, err := os.ReadFile(filepath.Join(repopath.PromptAssemblyGoldenDir(), "no-roster.prompt.txt"))
@@ -1258,7 +1280,7 @@ func TestBoxSeamValidatorPassesAMarkedResearchPrompt(t *testing.T) {
 		promptsDir: seamStubPrompts(t, map[string]string{
 			"research-prompt.md": "# WRAP UP\n\nWhen you are all done, drop a comment carrying SPINDRIFT_COMMENT so the launcher hears your call.\n",
 		}),
-		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "researched"))}},
+		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "researched"))}},
 	})
 	r.res.WantExit(t, 0)
 	if len(r.driverRec) != 1 {
@@ -1277,7 +1299,7 @@ func TestBoxSeamValidatorWarnsAndProceeds(t *testing.T) {
 		repo:       seamRepo(t),
 		relay:      true,
 		promptsDir: seamStubPrompts(t, map[string]string{"issue-prompt.md": "issue stub, no PR-intent marker here\n"}),
-		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "warned"))}},
+		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "warned"))}},
 	})
 	r.res.WantExit(t, 0)
 	if !strings.Contains(r.res.Stdout, "SPINDRIFT_PR_INTENT") {
@@ -1297,7 +1319,7 @@ func TestBoxSeamHandoffCarriesTheFlagSettings(t *testing.T) {
 		r := runBoxSeam(t, seamCase{
 			repo:       seamRepo(t),
 			extraArgs:  extra,
-			driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "handoff"))}},
+			driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "handoff"))}},
 		})
 		r.res.WantExit(t, 0)
 		h, err := promptassembly.LoadHandoffFile(r.handoff)
@@ -1476,7 +1498,7 @@ func TestBoxSeamConflictResolvedContinuesIntoTheMainRun(t *testing.T) {
 		env:      seamConflictOpenPR(),
 		driverRuns: []seamtest.DriverRun{
 			{Sh: seamResolveRebase(repo), Stdout: seamResult("resolved")},
-			{Stdout: seamResult(seamOutcomeLine("done", "after the conflict pass"))},
+			{Stdout: seamResult(seamOutcomeLine("blocked", "after the conflict pass"))},
 		},
 	})
 	r.res.WantExit(t, 0)
@@ -1657,7 +1679,7 @@ func seamHomeCase(t *testing.T, f homeAgentFixture, operatorDir, sessionCacheRel
 	t.Helper()
 	return seamCase{
 		repo:       seamRepo(t),
-		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "home"))}},
+		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "home"))}},
 		env:        f.layoutEnv(operatorDir),
 		homeArgs:   f.layoutArgs(sessionCacheRel, agentFilesRel, extraArgs...),
 	}
@@ -1778,7 +1800,7 @@ func TestBoxSeamDevshellPair(t *testing.T) {
 				snapshot:   true,
 				nix:        &seamtest.NixConfig{DevShells: c.devShells},
 				env:        map[string]string{"DEV_SHELL_NAME": "ci", "DEV_SHELL_PROBE_TIMEOUT": "60"},
-				driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "devshell"))}},
+				driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "devshell"))}},
 			})
 			r.res.WantExit(t, 0)
 			if want := [][]string{probe}; !reflect.DeepEqual(r.nixRec, want) {
@@ -1828,7 +1850,7 @@ func TestBoxSeamLockfileScanWarnsAtSettle(t *testing.T) {
 				env: map[string]string{
 					"REGISTRY_PROXY_MANIFEST": `{"endpoint":"unix://` + filepath.Join(t.TempDir(), "proxy.sock") + `","binding":"config","routes":[]}`,
 				},
-				driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "scan")), Exit: c.exit}},
+				driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "scan")), Exit: c.exit}},
 			})
 			r.res.WantExit(t, c.exit)
 			if got := strings.Contains(r.res.Stdout, warning); got != c.want {
@@ -1899,7 +1921,7 @@ func TestBoxSeamReadonlyGuards(t *testing.T) {
 			mergeEnv(env, map[string]string{"GIT_USER_NAME": "spindrift-agent", "FORGEJO_TOKEN": "", "FORGEJO_BASE_URL": ""}, c.env)
 			r := runBoxSeam(t, seamCase{
 				repo: work, relay: c.relay, env: env, snapshot: true,
-				driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "guards"))}},
+				driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "guards"))}},
 			})
 			r.res.WantExit(t, 0)
 
@@ -1989,7 +2011,7 @@ func TestBoxSeamEnvGuardExemptsForgelessDispatches(t *testing.T) {
 				repo:       seamRepo(t),
 				relay:      true,
 				env:        c.env,
-				driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "ran"))}},
+				driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "ran"))}},
 			})
 			r.res.WantExit(t, 0)
 			if strings.Contains(r.res.Stderr, "env-guards") {
@@ -2013,7 +2035,7 @@ func TestBoxSeamPrintsTheWritableStoreNotice(t *testing.T) {
 	r := runBoxSeam(t, seamCase{
 		repo:       seamRepo(t),
 		env:        map[string]string{"NIX_STORE_WRITABLE": "true"},
-		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "store"))}},
+		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "store"))}},
 	})
 	r.res.WantExit(t, 0)
 	const notice = "==> WARNING: /nix/store is writable (self-test mode) — this Box is not hermetic; do not use for untrusted issues\n"
@@ -2157,7 +2179,7 @@ func TestBoxSeamBranchRecovery(t *testing.T) {
 			env := mergedEnv(c.env, map[string]string{branchrecovery.HostOpenPREnv: answer})
 			r := runBoxSeam(t, seamCase{
 				repo: repo, relay: c.relay, env: env,
-				driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "recovered"))}},
+				driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "recovered"))}},
 			})
 			r.res.WantExit(t, 0)
 
@@ -2215,7 +2237,7 @@ func TestBoxSeamBranchRecoveryUnsetHostAnswerAborts(t *testing.T) {
 		repo: repo,
 		// Set empty, not absent: the ambient env of a dispatched Box carries its own answer.
 		env:        map[string]string{branchrecovery.HostOpenPREnv: ""},
-		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "never"))}},
+		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "never"))}},
 	})
 	r.res.WantExit(t, 1)
 	for _, want := range []string{"box: branch-recovery:", "aborting to protect any open PR"} {
@@ -2292,7 +2314,7 @@ func TestBoxSeamBranchRecoveryTokenlessAnswersFromTheHost(t *testing.T) {
 			prior := seamOriginRef(t, repo)
 			envDump := filepath.Join(t.TempDir(), "box.env")
 			sc := seamTokenlessCase(t, repo, c.hostOpenPR, []seamtest.DriverRun{{
-				Sh: seamDumpEnvNames(envDump), Stdout: seamResult(seamOutcomeLine("done", "recovered")),
+				Sh: seamDumpEnvNames(envDump), Stdout: seamResult(seamOutcomeLine("blocked", "recovered")),
 			}})
 			r := runBoxSeam(t, sc)
 			r.res.WantExit(t, c.wantExit)
@@ -2352,7 +2374,7 @@ func TestBoxSeamConflictResolveRunsForATokenlessBox(t *testing.T) {
 	envDump := filepath.Join(t.TempDir(), "box.env")
 	sc := seamTokenlessCase(t, repo, branchrecovery.HostOpenPROpen, []seamtest.DriverRun{
 		{Sh: seamResolveRebase(repo), Stdout: seamResult("resolved")},
-		{Sh: seamDumpEnvNames(envDump), Stdout: seamResult(seamOutcomeLine("done", "after the conflict pass"))},
+		{Sh: seamDumpEnvNames(envDump), Stdout: seamResult(seamOutcomeLine("blocked", "after the conflict pass"))},
 	})
 	r := runBoxSeam(t, sc)
 	r.res.WantExit(t, 0)
@@ -2405,7 +2427,7 @@ func TestBoxSeamSettleBundleOut(t *testing.T) {
 	}{
 		{
 			name: "local with commits", env: local, wantBundle: true,
-			runs: func(repo string) []seamtest.DriverRun { return commits(repo, seamOutcomeLine("done", "x"), 0) },
+			runs: func(repo string) []seamtest.DriverRun { return commits(repo, seamOutcomeLine("blocked", "x"), 0) },
 		},
 		{
 			name: "local with commits and a driver crash keeps the exit code", env: local, wantBundle: true, wantExit: 17,
@@ -2520,7 +2542,7 @@ func TestBoxSeamUnrecognizedDispatchKindFails(t *testing.T) {
 	r := runBoxSeam(t, seamCase{
 		repo:       repo,
 		env:        map[string]string{"DISPATCH_KIND": "bogus-kind"},
-		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "never"))}},
+		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "never"))}},
 	})
 	r.res.WantExit(t, 1)
 	if !strings.Contains(r.res.Stderr, "bogus-kind") {
@@ -2542,7 +2564,7 @@ func TestBoxSeamClonesTheTargetOntoTheAgentBranch(t *testing.T) {
 	repo := seamRepo(t)
 	r := runBoxSeam(t, seamCase{
 		repo:       repo,
-		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "clone"))}},
+		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "clone"))}},
 	})
 	r.res.WantExit(t, 0)
 	if got := strings.TrimSpace(seamGitOut(t, repo, "symbolic-ref", "--short", "HEAD")); got != seamBranch {
@@ -2561,7 +2583,7 @@ func TestBoxSeamLocalForgeClonesTheMount(t *testing.T) {
 	env := map[string]string{"CODE_FORGE": "local", "BOX_HOST_MEDIATED_REMOTE": "1"}
 	r := runBoxSeam(t, seamCase{
 		repo: repo, env: env,
-		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "local"))}},
+		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "local"))}},
 	})
 	r.res.WantExit(t, 0)
 	if got := strings.TrimSpace(seamGitOut(t, repo, "log", "-1", "--format=%s", "origin/main")); got != "base" {
@@ -2643,7 +2665,7 @@ func TestBoxSeamSelfContainedClonesNothing(t *testing.T) {
 			"SELF_CONTAINED": "1", "ISSUE_TRACKER": "local", "BOX_TRACKER_AXIS_READ": "LOCAL",
 			"BOX_TRACKER_AXIS_WRITE": "", "BOX_IN_BOX_UNREACHABLE_TRACKER": "1", "GH_TOKEN": "", "REPO_SLUG": "",
 		}),
-		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "self-contained"))}},
+		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "self-contained"))}},
 	})
 	r.res.WantExit(t, 0)
 	if _, err := os.Stat(repo); err != nil {
@@ -2661,7 +2683,7 @@ func TestBoxSeamPromptCarriesPushDiscipline(t *testing.T) {
 	t.Parallel()
 	r := runBoxSeam(t, seamCase{
 		repo:       seamRepo(t),
-		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("done", "prompt"))}},
+		driverRuns: []seamtest.DriverRun{{Stdout: seamResult(seamOutcomeLine("blocked", "prompt"))}},
 	})
 	r.res.WantExit(t, 0)
 	prompt := r.assembledPrompt(t)

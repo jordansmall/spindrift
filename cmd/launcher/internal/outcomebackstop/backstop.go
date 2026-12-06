@@ -1,10 +1,10 @@
 // Package outcomebackstop decides what a Box emits when the Driver's run, plus
-// one resume pass if attempted, produced no parseable SPINDRIFT_OUTCOME line
-// (issue #2157). The status comes from the git-observed evidence Run gathers
-// while salvaging, never from the driver's own possibly malformed
-// text, so a run that landed clean still resolves to ready (issue #2380). It
-// also demotes a status=already-resolved line the same evidence contradicts
-// (issue #4016).
+// any resume passes the marker format-retry cap allowed, produced no parseable
+// SPINDRIFT_OUTCOME line (issue #2157). The status comes from the git-observed
+// evidence Run gathers while salvaging, never from the driver's own possibly
+// malformed text, so a run that landed clean still resolves to ready (issue
+// #2380). It also demotes a status=already-resolved line the same evidence
+// contradicts (issue #4016).
 package outcomebackstop
 
 import (
@@ -35,9 +35,9 @@ type Config struct {
 	// RelayCapable reports whether the active CODE_FORGE backend relays a
 	// Box's outbox bundle (#1918, #6898: every registered backend).
 	RelayCapable bool
-	// RecoveryAttempted reports whether a resume pass already ran and also
+	// RecoveryAttempts counts the resume passes that already ran and also
 	// produced no outcome.
-	RecoveryAttempted bool
+	RecoveryAttempts int
 	// Git runs `git -C Repo <args>` returning (stdout, stderr, err); nil
 	// defaults to a real exec.Command runner.
 	Git func(args ...string) (string, string, error)
@@ -71,8 +71,11 @@ func Run(cfg Config, w io.Writer) error {
 	}
 
 	note := "driver exited without emitting an outcome"
-	if cfg.RecoveryAttempted {
+	switch {
+	case cfg.RecoveryAttempts == 1:
 		note += "; a resume attempt also produced no outcome"
+	case cfg.RecoveryAttempts > 1:
+		note += fmt.Sprintf("; %d resume attempts also produced no outcome", cfg.RecoveryAttempts)
 	}
 
 	if d, ok := dispatchkind.ByName(cfg.Kind); ok && d.AdviseOnly {

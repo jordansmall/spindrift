@@ -54,6 +54,11 @@ type SpindriftOp struct {
 	Reason   string `json:"reason,omitempty"`
 	Phase    string `json:"phase,omitempty"` // "read", "write", "findings_log", "dispositions_log", "dispositions_budget", "decisions_log", or "decisions_budget", for run_state_error
 	Error    string `json:"error,omitempty"`
+	// Marker names the required marker ("outcome") and Attempt the 1-based
+	// retry number on a "marker_retry" op, whose Reason says why the last line
+	// was rejected. Zero on every other op kind.
+	Marker  string `json:"marker,omitempty"`
+	Attempt int    `json:"attempt,omitempty"`
 	// Usage carries a pass's own end-of-pass token accounting on a
 	// "pass_usage" op; nil on every other op kind.
 	Usage *PassUsage `json:"usage,omitempty"`
@@ -99,6 +104,9 @@ const (
 	OpVerdict = "verdict"
 	// OpPassNoOutcome records a pass that ended without a usable outcome.
 	OpPassNoOutcome = "pass_no_outcome"
+	// OpMarkerRetry records a format-only resume after a final marker line was
+	// rejected or missing; Marker, Attempt and Reason describe it.
+	OpMarkerRetry = "marker_retry"
 	// OpDecision records a continue/stop decision; Decision names it.
 	OpDecision = "decision"
 	// OpRunStateError records a run-state read or write failure; Phase names it.
