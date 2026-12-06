@@ -76,11 +76,11 @@ func RenderNudgePrompt(cfg NudgeConfig) (string, error) {
 // (issue #4407).
 const recheckRule = "Do not re-run checks or gates by default: re-run them only if the working tree changed since your last green check run in this session."
 
-// renderOutcomeNudge picks the near-miss wording when a token-leading line
-// was present but missing a field marker, and the generic wording otherwise,
-// including on a scan error.
+// renderOutcomeNudge quotes the rejected SPINDRIFT_OUTCOME line and why it was
+// rejected when the final message printed one, and uses the generic wording
+// otherwise, including on a scan error.
 func renderOutcomeNudge(cfg NudgeConfig) (string, error) {
-	nearMiss, found, err := outcome.LastNearMissOutcomeLine(cfg.LogPath)
+	rejected, reason, found, err := outcome.LastRejectedOutcomeLine(cfg.LogPath, outcome.WorkStatuses)
 	if err != nil {
 		err = nearMissScanErr(cfg.LogPath, err)
 	}
@@ -92,9 +92,9 @@ func renderOutcomeNudge(cfg NudgeConfig) (string, error) {
 	}
 	fieldShape := outcome.MarkerChannelFieldShapes[outcome.Token]
 	return fmt.Sprintf(
-		"Your last message printed a line that looks like a %s marker but does not parse, so the run has no usable outcome: %s\n"+
-			"Print the required line exactly once as your final message, using this grammar -- one line, space-delimited fields: %s %s. For this run, that is: %s %s -- fill in only the fields still shown as placeholders. The only valid status values are %s. "+recheckRule+" Either way, print that line.",
-		outcome.Token, nearMiss, outcome.Token, fieldShape, outcome.Token, substituteFieldShape(fieldShape, cfg.Issue, cfg.Landing), statusProse(outcome.WorkStatuses),
+		"Your last message printed a %s line that was not accepted, so the run has no usable outcome: %s\n"+
+			"Why it was rejected: %s. This is a formatting-only fix: do no new work. Print the required line exactly once as your final message, using this grammar -- one line, space-delimited fields: %s %s. For this run, that is: %s %s -- fill in only the fields still shown as placeholders. The only valid status values are %s. "+recheckRule+" Either way, print that line.",
+		outcome.Token, rejected, reason, outcome.Token, fieldShape, outcome.Token, substituteFieldShape(fieldShape, cfg.Issue, cfg.Landing), statusProse(outcome.WorkStatuses),
 	), err
 }
 
@@ -128,10 +128,20 @@ func renderPRIntentNudge(cfg NudgeConfig) string {
 
 // ShouldNudgeOutcome reports whether the SPINDRIFT_OUTCOME gate should fire
 // its corrective resume: false only when cfg.LogPath carries a token-leading
-// line with both a landing= and a status= field marker. Field presence, not
-// outcome.Parse validity: Parse nudges spuriously on an empty landing, and it
-// takes the last token-leading line, so a later paraphrase masks a real one.
+// line with both a landing= and a status= field marker, and the last such
+// line's status is a work status. Field presence, not outcome.Parse validity:
+// Parse nudges spuriously on an empty landing, and it takes the last
+// token-leading line, so a later paraphrase masks a real one. Only work Boxes
+// reach this gate (advise-only kinds skip it), so outcome.WorkStatuses is the
+// whole valid set.
 func ShouldNudgeOutcome(cfg NudgeConfig) (bool, error) {
+	_, _, rejected, err := outcome.LastRejectedOutcomeLine(cfg.LogPath, outcome.WorkStatuses)
+	if err != nil {
+		return true, fmt.Errorf("scan %s for a rejected %s line: %w", cfg.LogPath, outcome.Token, err)
+	}
+	if rejected {
+		return true, nil
+	}
 	_, found, err := outcome.LastFieldedOutcomeLine(cfg.LogPath)
 	if err != nil {
 		return !found, fmt.Errorf("scan %s for a fielded %s line: %w", cfg.LogPath, outcome.Token, err)

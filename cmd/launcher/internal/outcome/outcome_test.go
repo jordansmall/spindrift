@@ -948,6 +948,62 @@ func TestLastNearMissOutcomeLine_IgnoresWrappedAndColonValidLines(t *testing.T) 
 	}
 }
 
+// LastRejectedOutcomeLine quotes the line a corrective nudge should name: the
+// last token-bearing line, reported only when no accepted fielded line exists.
+func TestLastRejectedOutcomeLine(t *testing.T) {
+	const glued = "nothing before or after it." + outcome.Token + " issue=917 landing=agent/issue-917 status=ready note=done"
+	const wrapped = "**" + outcome.Token + " issue=7 landing=x status=ready**"
+	const noStatus = outcome.Token + " issue=7 landing=x note=done"
+	const noLanding = outcome.Token + " issue=7 status=ready note=done"
+	const statusInNote = outcome.Token + " issue=7 landing=x note=status=ready"
+	const unknownStatus = outcome.Token + " issue=7 landing=x status=SUCCESS note=done"
+	const emptyStatus = outcome.Token + " issue=7 landing=x status= note=done"
+	const valid = outcome.Token + " issue=7 landing=x status=ready note=done"
+	tests := []struct {
+		name       string
+		lines      []string
+		wantLine   string // "" means nothing rejected
+		wantReason string
+	}{
+		{"glued mid-line", []string{glued}, glued, "must start its own line"},
+		{"markdown-wrapped", []string{wrapped}, wrapped, "must start its own line"},
+		{"missing status", []string{noStatus}, noStatus, "no status= field"},
+		{"missing landing", []string{noLanding}, noLanding, "no landing= field"},
+		{"missing both", []string{outcome.Token + ": done"}, outcome.Token + ": done", "no landing= or status= field"},
+		{"status only in note", []string{statusInNote}, statusInNote, "no status= field"},
+		{"unknown status", []string{unknownStatus}, unknownStatus, `status "SUCCESS" is not one of`},
+		{"empty status", []string{emptyStatus}, emptyStatus, "status is empty"},
+		{"last rejected wins", []string{noStatus, glued}, glued, "must start its own line"},
+		{"valid line accepted", []string{valid}, "", ""},
+		{"valid line shadows earlier rejection", []string{glued, valid}, "", ""},
+		{"valid line shadows later rejection", []string{valid, glued}, "", ""},
+		{"last fielded line's status judged", []string{valid, unknownStatus}, unknownStatus, "is not one of"},
+		{"no token", []string{"all done, nothing to report"}, "", ""},
+		{"token inside a word", []string{"X" + outcome.Token + "Y issue=7"}, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			line, reason, found, err := outcome.LastRejectedOutcomeLine(writeLog(t, tt.lines...), outcome.WorkStatuses)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if found != (tt.wantLine != "") || line != tt.wantLine {
+				t.Fatalf("LastRejectedOutcomeLine = (%q, %v), want (%q, %v)", line, found, tt.wantLine, tt.wantLine != "")
+			}
+			if !strings.Contains(reason, tt.wantReason) {
+				t.Fatalf("reason = %q, want it to contain %q", reason, tt.wantReason)
+			}
+		})
+	}
+}
+
+func TestLastRejectedOutcomeLine_NoFile(t *testing.T) {
+	line, _, found, err := outcome.LastRejectedOutcomeLine("/nonexistent/path/test.log", outcome.WorkStatuses)
+	if err != nil || found {
+		t.Fatalf("LastRejectedOutcomeLine = (%q, %v, %v), want not found and no error", line, found, err)
+	}
+}
+
 func TestLineHasNonce_Match(t *testing.T) {
 	line := "SPINDRIFT_OUTCOME issue=1 landing=https://github.com/o/r/pull/1 status=ready note=ok nonce=abc123"
 	if !outcome.LineHasNonce(line, "abc123") {

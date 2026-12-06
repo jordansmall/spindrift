@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -217,6 +218,62 @@ func LastNearMissOutcomeLine(path string) (line string, found bool, err error) {
 		return "", false, nil
 	}
 	return last, true, nil
+}
+
+// LastRejectedOutcomeLine returns the line a corrective nudge should quote,
+// and why it was not accepted, when the file at path holds no accepted
+// outcome: a token-leading line carrying landing= and status= fields with a
+// status in statuses. It mirrors markergate.ShouldNudgeOutcome's acceptance
+// rule, not Parse's: only the last fielded line counts, so an accepted line
+// followed by a fielded line with a bad status is rejected for that later
+// status. With no fielded line, the last token-bearing line is rejected (a
+// leading one missing a field, or one with text before the token, which the
+// parsers never read). A missing file, or one with no token at all, is not
+// found.
+func LastRejectedOutcomeLine(path string, statuses []string) (line, reason string, found bool, err error) {
+	var fielded, other string
+	scanErr := logscan.ForEachLine(path, logscan.SkipOversized, func(l string) {
+		trimmed := strings.TrimSpace(l)
+		if rest, ok := stripToken(trimmed, Token); ok && hasOutcomeFields(rest) {
+			fielded = trimmed
+		} else if containsToken(trimmed, Token) {
+			other = trimmed
+		}
+	})
+	if scanErr != nil {
+		if errors.Is(scanErr, os.ErrNotExist) {
+			return "", "", false, nil
+		}
+		return "", "", false, scanErr
+	}
+	if fielded != "" {
+		rest, _ := stripToken(fielded, Token)
+		status := tokenField(fieldsPart(rest), "status")
+		switch {
+		case status == "":
+			return fielded, "status is empty: the status= field has no value", true, nil
+		case !slices.Contains(statuses, status):
+			return fielded, fmt.Sprintf("status %q is not one of the valid values (%s)", status, strings.Join(statuses, ", ")), true, nil
+		}
+		return "", "", false, nil
+	}
+	if other == "" {
+		return "", "", false, nil
+	}
+	rest, ok := stripToken(other, Token)
+	if !ok {
+		return other, "the " + Token + " token must start its own line, with no text or formatting before it", true, nil
+	}
+	fields := fieldsPart(rest)
+	switch missingLanding, missingStatus := !hasField(fields, "landing"), !hasField(fields, "status"); {
+	case missingLanding && missingStatus:
+		reason = "the line has no landing= or status= field"
+	case missingLanding:
+		reason = "the line has no landing= field"
+	default:
+		reason = "the line has no status= field"
+	}
+	return other, reason, true, nil
 }
 
 // Line returns the canonical SPINDRIFT_OUTCOME representation of o.

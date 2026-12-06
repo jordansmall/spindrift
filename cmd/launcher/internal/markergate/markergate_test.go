@@ -765,3 +765,65 @@ func TestStatusProse(t *testing.T) {
 		}
 	}
 }
+
+// A marker glued to preceding text is never read by the parsers, so the nudge
+// must quote it and say why, not claim nothing was printed.
+func TestRenderNudgePrompt_OutcomeGluedTokenQuotesLineAndReason(t *testing.T) {
+	glued := "nothing before or after it." + outcome.Token + " issue=917 landing=agent/issue-917 status=ready note=done"
+	got, err := RenderNudgePrompt(NudgeConfig{
+		Marker:  MarkerOutcome,
+		LogPath: writeLog(t, glued+"\n"),
+		Issue:   "917",
+		Landing: "agent/issue-917",
+	})
+	if err != nil {
+		t.Fatalf("RenderNudgePrompt() error = %v, want nil", err)
+	}
+	for _, want := range []string{
+		glued,
+		"the " + outcome.Token + " token must start its own line",
+		outcome.Token + " issue=917 landing=agent/issue-917 status=<status> note=<text>",
+		"ready, blocked, ambiguous, or already-resolved",
+		"formatting-only fix: do no new work",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("prompt missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "ended without printing") {
+		t.Fatalf("prompt claims nothing was printed although a marker line was:\n%s", got)
+	}
+	assertOnlyConditionalRecheck(t, got)
+}
+
+func TestRenderNudgePrompt_OutcomeUnknownStatusNamesReason(t *testing.T) {
+	line := outcome.Token + " issue=7 landing=agent/issue-7 status=SUCCESS note=done"
+	got, err := RenderNudgePrompt(NudgeConfig{Marker: MarkerOutcome, LogPath: writeLog(t, line+"\n"), Issue: "7", Landing: "agent/issue-7"})
+	if err != nil {
+		t.Fatalf("RenderNudgePrompt() error = %v, want nil", err)
+	}
+	if !strings.Contains(got, line) || !strings.Contains(got, `status "SUCCESS" is not one of`) {
+		t.Fatalf("prompt must quote the line and name the unknown status:\n%s", got)
+	}
+}
+
+func TestShouldNudgeOutcome_UnknownStatus(t *testing.T) {
+	logPath := writeLog(t, outcome.Token+" issue=7 landing=agent/issue-7 status=SUCCESS note=done\n")
+	got, err := ShouldNudgeOutcome(NudgeConfig{LogPath: logPath})
+	if err != nil {
+		t.Fatalf("ShouldNudgeOutcome() error = %v, want nil", err)
+	}
+	if !got {
+		t.Fatalf("ShouldNudgeOutcome() = false, want true (status SUCCESS is not a work status)")
+	}
+}
+
+func TestShouldNudgeOutcome_EveryWorkStatusAccepted(t *testing.T) {
+	for _, status := range outcome.WorkStatuses {
+		logPath := writeLog(t, outcome.Token+" issue=7 landing=agent/issue-7 status="+status+" note=done\n")
+		got, err := ShouldNudgeOutcome(NudgeConfig{LogPath: logPath})
+		if err != nil || got {
+			t.Fatalf("ShouldNudgeOutcome(status=%s) = (%v, %v), want (false, nil)", status, got, err)
+		}
+	}
+}
