@@ -629,6 +629,12 @@ func TestSettleRun_Promotion_AnyGateFailingFilesUnlabelled(t *testing.T) {
 			`{"title":"f5","body":"b","dedupTerms":["a.go:X"],"class":"error-handling","concurrence":""}`,
 		},
 		{
+			"touches a workflow file the push credential cannot write",
+			base,
+			baseRoom,
+			`{"title":"f6","body":"b","dedupTerms":[".github/workflows/ci.yml:X"],"class":"error-handling","concurrence":"agreed"}`,
+		},
+		{
 			"maxPromotionsPerDay defaults to zero room",
 			base,
 			chore.Room{},
@@ -841,6 +847,7 @@ func TestPromotion_Decide(t *testing.T) {
 		finding settle.Finding
 		room    chore.Room
 		want    decisionKind
+		reason  string
 	}{
 		{
 			"promotion off",
@@ -848,6 +855,7 @@ func TestPromotion_Decide(t *testing.T) {
 			baseFinding,
 			chore.Room{Promotions: 1},
 			skip,
+			"promotion off",
 		},
 		{
 			"class not allow-listed",
@@ -855,6 +863,7 @@ func TestPromotion_Decide(t *testing.T) {
 			func() settle.Finding { f := baseFinding; f.Class = "dead-code"; return f }(),
 			chore.Room{Promotions: 1},
 			skip,
+			"class not allow-listed",
 		},
 		{
 			"empty class",
@@ -862,6 +871,7 @@ func TestPromotion_Decide(t *testing.T) {
 			func() settle.Finding { f := baseFinding; f.Class = ""; return f }(),
 			chore.Room{Promotions: 1},
 			skip,
+			"class not allow-listed",
 		},
 		{
 			"file limit exceeded",
@@ -873,6 +883,7 @@ func TestPromotion_Decide(t *testing.T) {
 			}(),
 			chore.Room{Promotions: 1},
 			skip,
+			"file count outside host limit",
 		},
 		{
 			"zero files",
@@ -880,6 +891,7 @@ func TestPromotion_Decide(t *testing.T) {
 			func() settle.Finding { f := baseFinding; f.DedupTerms = nil; return f }(),
 			chore.Room{Promotions: 1},
 			skip,
+			"file count outside host limit",
 		},
 		{
 			"only junk dedup terms",
@@ -887,6 +899,7 @@ func TestPromotion_Decide(t *testing.T) {
 			func() settle.Finding { f := baseFinding; f.DedupTerms = []string{"-", "!!"}; return f }(),
 			chore.Room{Promotions: 1},
 			skip,
+			"file count outside host limit",
 		},
 		{
 			"junk term alongside a real one still leaves room",
@@ -894,6 +907,31 @@ func TestPromotion_Decide(t *testing.T) {
 			func() settle.Finding { f := baseFinding; f.DedupTerms = []string{"a.go:X", "-"}; return f }(),
 			chore.Room{Promotions: 1},
 			promote,
+			"promoted",
+		},
+		{
+			"workflow file the push credential cannot write",
+			base,
+			func() settle.Finding {
+				f := baseFinding
+				f.DedupTerms = []string{".github/workflows/ci.yml:X"}
+				return f
+			}(),
+			chore.Room{Promotions: 1},
+			skip,
+			"touches a path the push credential cannot write",
+		},
+		{
+			"other .github path still promotes",
+			base,
+			func() settle.Finding {
+				f := baseFinding
+				f.DedupTerms = []string{".github/scripts/ci-ok.sh:X"}
+				return f
+			}(),
+			chore.Room{Promotions: 1},
+			promote,
+			"promoted",
 		},
 		{
 			"missing concurrence",
@@ -901,6 +939,7 @@ func TestPromotion_Decide(t *testing.T) {
 			func() settle.Finding { f := baseFinding; f.Concurrence = ""; return f }(),
 			chore.Room{Promotions: 1},
 			skip,
+			"no reviewer concurrence",
 		},
 		{
 			"whitespace-only concurrence",
@@ -908,6 +947,7 @@ func TestPromotion_Decide(t *testing.T) {
 			func() settle.Finding { f := baseFinding; f.Concurrence = "   \n\t "; return f }(),
 			chore.Room{Promotions: 1},
 			skip,
+			"no reviewer concurrence",
 		},
 		{
 			"no room",
@@ -915,6 +955,7 @@ func TestPromotion_Decide(t *testing.T) {
 			baseFinding,
 			chore.Room{Promotions: 0},
 			skip,
+			"no room",
 		},
 		{
 			"promote",
@@ -922,6 +963,7 @@ func TestPromotion_Decide(t *testing.T) {
 			baseFinding,
 			chore.Room{Promotions: 1},
 			promote,
+			"promoted",
 		},
 	}
 
@@ -930,6 +972,9 @@ func TestPromotion_Decide(t *testing.T) {
 			got := tc.policy.decide(tc.finding, tc.room)
 			if got.kind != tc.want {
 				t.Fatalf("decide().kind = %v, want %v (reason %q)", got.kind, tc.want, got.reason)
+			}
+			if got.reason != tc.reason {
+				t.Errorf("decide().reason = %q, want %q", got.reason, tc.reason)
 			}
 			if tc.want == promote {
 				if !slices.Equal(got.labels, []string{tc.policy.label}) {

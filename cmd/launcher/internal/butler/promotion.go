@@ -206,8 +206,17 @@ func (p promotion) patchPathAdmitted(path string) bool {
 	return true
 }
 
-// decidePromote is the promote/skip gate: on/off, the trust gate, the quality
-// filters, then the remaining promotion room.
+// workflowPathGlob is the path the push credential cannot write: GitHub
+// refuses a push touching it without the Workflows permission (see
+// forge.ErrWorkflowPermissionDenied). Fixed, unlike the operator-tunable
+// patchPathDeny. A finding naming a workflow file is never promoted, but the
+// gate is best-effort: it sees only the Box-supplied dedup-term paths, so a
+// worker editing an unnamed workflow file still hits the refusal.
+const workflowPathGlob = ".github/workflows/**"
+
+// decidePromote is the promote/skip gate: on/off, the trust gate, the
+// file-count filter, the push-writability gate, reviewer concurrence, then the
+// remaining promotion room.
 func (p promotion) decidePromote(f settle.Finding, room int) decision {
 	if !p.enabled {
 		return decision{kind: skip, reason: "promotion off"}
@@ -218,6 +227,9 @@ func (p promotion) decidePromote(f settle.Finding, room int) decision {
 	files := settle.DedupFiles(f.DedupTerms)
 	if !p.withinFileLimit(files) {
 		return decision{kind: skip, reason: "file count outside host limit"}
+	}
+	if !p.pushWritable(files) {
+		return decision{kind: skip, reason: "touches a path the push credential cannot write"}
 	}
 	if !p.concurred(f) {
 		return decision{kind: skip, reason: "no reviewer concurrence"}
@@ -244,6 +256,17 @@ func (p promotion) patchClassListed(f settle.Finding) bool {
 // promotes.
 func (p promotion) withinFileLimit(files []string) bool {
 	return len(files) >= 1 && len(files) <= p.maxFiles
+}
+
+// pushWritable reports whether no path in files is one the push credential
+// cannot write.
+func (p promotion) pushWritable(files []string) bool {
+	for _, path := range files {
+		if glob.Match(workflowPathGlob, path) {
+			return false
+		}
+	}
+	return true
 }
 
 // concurred: f.Concurrence is already sanitized by settle's intent parsing.

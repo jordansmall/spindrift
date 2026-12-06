@@ -76,6 +76,11 @@ func TestSettleRun_LogsWhyAFindingWasNotPromoted(t *testing.T) {
 			want:    "file count outside host limit",
 		},
 		{
+			name:    "touches a path the push credential cannot write",
+			intents: []string{skipLogIntent("f", "docs-drift", "agreed", ".github/workflows/ci.yml")},
+			want:    "touches a path the push credential cannot write",
+		},
+		{
 			name:    "no reviewer concurrence",
 			intents: []string{skipLogIntent("f", "docs-drift", "", "a.go")},
 			want:    "no reviewer concurrence",
