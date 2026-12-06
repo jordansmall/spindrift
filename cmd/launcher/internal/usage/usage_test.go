@@ -171,3 +171,12 @@ func TestBudgetExceeded(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentUsage_Add(t *testing.T) {
+	a := usage.AgentUsage{Agent: "main", APICalls: 1, UncachedInputTokens: 2, OutputTokens: 3, CacheReadInputTokens: 4, CacheCreationInputTokens: 5}
+	b := usage.AgentUsage{Agent: "other", APICalls: 10, UncachedInputTokens: 20, OutputTokens: 30, CacheReadInputTokens: 40, CacheCreationInputTokens: 50}
+	want := usage.AgentUsage{Agent: "main", APICalls: 11, UncachedInputTokens: 22, OutputTokens: 33, CacheReadInputTokens: 44, CacheCreationInputTokens: 55}
+	if got := a.Add(b); got != want {
+		t.Errorf("Add() = %+v, want %+v", got, want)
+	}
+}
