@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -208,16 +209,29 @@ func applyPathSets(routes []registryproxy.Route, sets []registrypathset.HostPath
 // host-mediated forge derives from that same pwd snapshot, since the
 // Accumulation repo may not exist yet or may hold the previous launch's copy.
 //
-// It serves only the Intercept refusal, so it is best-effort: a derivation
-// failure, or a route registrypathset.ApplyToRoute rejects, leaves that route
-// un-derived rather than discarding its siblings' upstreams.
-func resolvePreSeedUpstreams(c config, routes []registryproxy.Route, rows []ecosystem.Strategy) []registryproxy.Route {
+// It feeds the Intercept refusal and the doctor registry-route-runtime rows, so
+// it is best-effort: a derivation failure, or a route
+// registrypathset.ApplyToRoute rejects, leaves that route un-derived rather
+// than discarding its siblings' upstreams. The map carries each un-derived
+// route's reason by MatchHost, naming the route (every route's, for a failure
+// that spans the derivation); it is nil when every route derived.
+func resolvePreSeedUpstreams(c config, routes []registryproxy.Route, rows []ecosystem.Strategy) ([]registryproxy.Route, map[string]error) {
+	failAll := func(err error) ([]registryproxy.Route, map[string]error) {
+		errs := make(map[string]error, len(routes))
+		for _, r := range routes {
+			errs[r.MatchHost] = fmt.Errorf("route %q: %w", r.MatchHost, err)
+		}
+		return routes, errs
+	}
 	var sets []registrypathset.HostPathSet
 	var err error
 	if row, _ := backendkit.ByName(c.CodeForge); row.HostMediatedRemote {
-		var repoDir string
-		if repoDir, err = registryRouteDriftRepoDirFn(); err != nil || repoDir == "" {
-			return routes
+		repoDir, dirErr := registryRouteDriftRepoDirFn()
+		if dirErr != nil {
+			return failAll(dirErr)
+		}
+		if repoDir == "" {
+			return failAll(errors.New("no Target-repo checkout is available here"))
 		}
 		// The seed pushes refs/heads/<base>, so a same-named tag must not win.
 		sets, err = registrypathset.DeriveFromGitRef(repoDir, "refs/heads/"+c.BaseBranch, rows)
@@ -229,16 +243,23 @@ func resolvePreSeedUpstreams(c config, routes []registryproxy.Route, rows []ecos
 		sets, err = deriveHostRootedPathSets(c, hosts, rows)
 	}
 	if err != nil {
-		return routes
+		return failAll(err)
 	}
+	var errs map[string]error
 	resolved := make([]registryproxy.Route, len(routes))
 	for i, r := range routes {
 		resolved[i] = r
-		if one, err := applyPathSets([]registryproxy.Route{r}, sets, rows); err == nil {
-			resolved[i] = one[0]
+		one, applyErr := applyPathSets([]registryproxy.Route{r}, sets, rows)
+		if applyErr != nil {
+			if errs == nil {
+				errs = map[string]error{}
+			}
+			errs[r.MatchHost] = applyErr
+			continue
 		}
+		resolved[i] = one[0]
 	}
-	return resolved
+	return resolved, errs
 }
 
 // deriveHostRootedPathSets keys on c.CodeForge's HostMediatedRemote row rather
