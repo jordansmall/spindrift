@@ -4,7 +4,8 @@
 # scaffold (templates/connector-driver) is the second: it must start green and
 # fail on a drifted golden, so a generated Connector does too. It also holds
 # `connector-scaffold-builds`, the placeholder-name wasm build of the tracker
-# and forge templates, kept out of the docs-lane connector-scaffold checks.
+# and forge templates, kept out of the docs-lane connector-scaffold checks, and
+# `connector-forge-template-go-test`, the forge template's starter Go test.
 {
   nixpkgs,
   system,
@@ -24,9 +25,13 @@ let
     name = "echo";
     src = ../fixtures/connector-echo;
   };
-  template = checksOf {
+  driverTemplate = checksOf {
     name = "connectorname";
     src = ../../templates/connector-driver;
+  };
+  forgeTemplate = checksOf {
+    name = "connectorname";
+    src = ../../templates/connector-forge;
   };
 
   # A corpus case whose golden disagrees must fail the conformance check and
@@ -67,9 +72,13 @@ echo
   connector-echo-conformance-golden-drift = goldenDrift echo.connector-echo-conformance;
 
   # Only the conformance checks: the template's go fmt/vet/test are the
-  # Connector lane's, as for every Connector.
-  connector-driver-template-conformance = template.connector-connectorname-conformance;
-  connector-driver-template-golden-drift = goldenDrift template.connector-connectorname-conformance;
+  # Connector lane's, as for every Connector. The forge template's go test is
+  # the exception: the lane runs it too, but this copy fails a broken starter
+  # test in the gate, before push.
+  connector-driver-template-conformance = driverTemplate.connector-connectorname-conformance;
+  connector-driver-template-golden-drift = goldenDrift driverTemplate.connector-connectorname-conformance;
+
+  connector-forge-template-go-test = forgeTemplate.connector-connectorname-go-test;
 
   # The tracker and forge scaffolds (templates/connector-tracker, -forge) are
   # data Connectors; a generated one must compile to its wasm. connector-scaffold

@@ -510,7 +510,7 @@ let
     "connector-checks-any-name:templates/connector-driver" =
       "builds and golden-diffs the scaffold; its text is matched by ci-comment-readers";
     "connector-checks-any-name:templates/connector-forge" =
-      "builds the scaffold's wasm; its text is matched by ci-comment-readers";
+      "builds the scaffold's wasm and runs its go test; its text is matched by ci-comment-readers";
     "connector-checks-any-name:templates/connector-tracker" =
       "builds the scaffold's wasm; its text is matched by ci-comment-readers";
     "connector-checks-parity:connectors" = "imports each Connector's flake.nix, never reads its text";
