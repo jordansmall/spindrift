@@ -1,0 +1,2 @@
+All work is finished.
+Now output ONLY the exact `SPINDRIFT_OUTCOME` line as raw plain text starting at column one, nothing before or after it.SPINDRIFT_OUTCOME issue=917 landing=agent/issue-917 status=ready note=done

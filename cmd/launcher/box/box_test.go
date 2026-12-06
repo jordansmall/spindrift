@@ -2584,3 +2584,32 @@ func TestMarkerFormatRetries_ZeroDisablesTheNudge(t *testing.T) {
 		t.Fatalf("backstop cfgs = %+v, want one with no recovery attempts", f.backstopCfgs)
 	}
 }
+
+// A token glued to the end of a sentence (the pi outcome-glued corpus shape) is
+// a rejected line, not a missing one, so it spends a format retry and the
+// second attempt can fix it.
+func TestMarkerFormatRetries_GluedTokenFixedBySecondAttempt(t *testing.T) {
+	const gluedLine = "nothing before or after it." + readyLine
+	f := newFixture(t)
+	f.setMarkerFormatRetries(2)
+	f.firstRun(gluedLine+"\n", 0)
+	f.resumes = []resumeScript{{result: gluedLine + "\n"}, {result: readyLine + "\n"}}
+
+	f.run()
+
+	if len(f.calls) != 2 {
+		t.Fatalf("resumes = %d, want 2", len(f.calls))
+	}
+	if len(f.backstopCfgs) != 0 {
+		t.Fatalf("backstop ran %d times, want 0 once the second resume printed a valid line", len(f.backstopCfgs))
+	}
+	ops := f.markerRetryOps()
+	if len(ops) != 2 {
+		t.Fatalf("marker_retry ops = %+v, want 2", ops)
+	}
+	for i, op := range ops {
+		if !strings.Contains(op.Reason, "must start its own line") {
+			t.Errorf("op %d reason = %q, want the glued-token reason", i, op.Reason)
+		}
+	}
+}
