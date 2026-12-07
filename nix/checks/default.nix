@@ -532,6 +532,7 @@ let
       "imports the wizard's embedded projection and reads the fixture projection JSON as data; the projection is matched by ci-comment-readers";
     "quickstart-golden:cmd/launcher/quickstart/testdata/golden" =
       "imports each pairing's flake.nix, matched by ci-comment-readers";
+    "release-body:.github/scripts/release-body" = "a fileset root over the helper dir only";
     "removed-surfaces:." = "a consumer flake fixture's outPath";
     "skills:." = "a harness flake fixture's outPath";
     "skills:nix/checks" = "a path value the skills validator must accept";

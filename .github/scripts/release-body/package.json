@@ -1,0 +1,9 @@
+{
+  "name": "release-body",
+  "private": true,
+  "description": "Checks the release PR body with the release-please parser googleapis/release-please-action bundles.",
+  "dependencies": {
+    "node-html-parser": "6.1.11",
+    "release-please": "17.3.0"
+  }
+}
