@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/jordansmall/spindrift/compare/claude-v0.4.1...claude-v0.4.2) (2026-12-07)
+
+
+### Documentation
+
+* **corpus:** fix the reference link in the Connector corpus notes ([6755d8c](https://github.com/jordansmall/spindrift/commit/6755d8c6ec8279fbd46e16fa882e3d40caace282)), closes [#8081](https://github.com/jordansmall/spindrift/issues/8081)
+
 ## [0.4.1](https://github.com/jordansmall/spindrift/compare/claude-v0.4.0...claude-v0.4.1) (2026-12-04)
 
 

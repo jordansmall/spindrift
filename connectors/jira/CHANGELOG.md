@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/jordansmall/spindrift/compare/jira-v0.5.0...jira-v0.5.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **jira:** keep descriptions off the Dispatchable list read ([bd44542](https://github.com/jordansmall/spindrift/commit/bd44542e5dc2c82833c94949ba77732bc390f693)), closes [#7860](https://github.com/jordansmall/spindrift/issues/7860)
+
 ## [0.5.0](https://github.com/jordansmall/spindrift/compare/jira-v0.4.0...jira-v0.5.0) (2026-12-01)
 
 
