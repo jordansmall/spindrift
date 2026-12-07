@@ -382,6 +382,11 @@ jobs:
           restore-prefixes-first-match: nix-aarch64-linux-
           save: false
 
+      # Same reason as the check job's step of this name: checks-docs
+      # includes launcher-go-seam-test, whose Intercept cells fail here.
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Build the docs checks
         run: nix build .#packages.aarch64-linux.checks-docs --print-build-logs
 
