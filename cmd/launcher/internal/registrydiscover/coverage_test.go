@@ -140,3 +140,17 @@ func TestUncoveredHosts_ConsistentWithDiscover_SameTree(t *testing.T) {
 		t.Errorf("UncoveredHosts(discoveredHosts) = %v, want none once every discovered host is covered", uncoveredAll)
 	}
 }
+
+// An unreadable URL has no host to cover, so drift never names it.
+func TestUncoveredHosts_UnreadableDeclarationIsNeverAHost(t *testing.T) {
+	dir := t.TempDir()
+	testutil.WriteFixture(t, dir, cfgPath, "main = $mirror\n"+hostDecl)
+
+	got, err := UncoveredHosts(dir, nil, syntheticRows)
+	if err != nil {
+		t.Fatalf("UncoveredHosts: unexpected error: %v", err)
+	}
+	if len(got) != 1 || got[0] != "host.example.com" {
+		t.Errorf("UncoveredHosts() = %v, want only [host.example.com]", got)
+	}
+}

@@ -68,6 +68,11 @@ func parseSynthetic(content string) (decls []ecosystem.Declaration, namedAny boo
 			continue
 		}
 		namedAny = true
+		// A "$"-led value stands in for a variable or interpolated URL.
+		if expr := strings.TrimSpace(raw); strings.HasPrefix(expr, "$") {
+			decls = append(decls, ecosystem.Declaration{Unreadable: expr})
+			continue
+		}
 		u, perr := url.Parse(strings.TrimSpace(raw))
 		if perr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
 			continue
