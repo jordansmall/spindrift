@@ -373,8 +373,9 @@ The Binding in which the toolchain keeps its real registry URLs (ADR 0079).
 Inside the Box each Registry route's hostname resolves to the Forwarder, and
 the Registry proxy terminates TLS with a certificate issued by the Box CA. Only
 route hosts are intercepted: all other traffic leaves the Box directly and is
-never seen. It needs no per-ecosystem re-pointing, response rewriting or
-lockfile filtering.
+never seen. It needs no per-ecosystem re-pointing, response repointing or
+lockfile filtering; rewrite rows still run in observe mode to learn same-host
+subtrees, leaving the body unchanged.
 _Avoid_: MITM, TLS inspection, transparent proxy, egress proxy.
 
 **Box CA**:
