@@ -9,7 +9,7 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
-## 0.38.0 — 2026-12-06
+## 0.38.0 — 2026-12-07
 
 Intercept Binding arrives, letting package tools keep their real registry
 hosts behind a per-Box CA, agents get a few tries to fix a misformatted
