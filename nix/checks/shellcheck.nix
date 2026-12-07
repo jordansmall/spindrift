@@ -26,6 +26,7 @@ in
           ${../../.github/scripts/ci-ok.sh} \
           ${../../.github/scripts/ci-partition-checks.sh} \
           ${../../.github/scripts/ci-image-set.sh} \
+          ${../../.github/scripts/release-body/release-pr.sh} \
           ${../../.github/scripts/eval-stats-render.sh} \
           ${../../.github/scripts/eval-probe.sh} \
           ${../../nix/gate.sh} \

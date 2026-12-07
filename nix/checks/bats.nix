@@ -85,6 +85,8 @@ let
     CI_PARTITION_SH = ../../.github/scripts/ci-partition-checks.sh;
     # Issue #7724: the named image check group.
     CI_IMAGE_SET_SH = ../../.github/scripts/ci-image-set.sh;
+    # Issue #8130: the release PR body rewrite and manifest check driver.
+    RELEASE_PR_SH = ../../.github/scripts/release-body/release-pr.sh;
     # Eval-cost table renderer and marginal-cost probe runner (issue #5860),
     # and the eval-profile top-N renderer (issue #5861).
     EVAL_STATS_RENDER_SH = ../../.github/scripts/eval-stats-render.sh;

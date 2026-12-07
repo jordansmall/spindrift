@@ -79,6 +79,14 @@ That PR updates `CHANGELOG.md` and `.release-please-manifest.json`. Merging it
 is the human gate — on merge, release-please tags `vX.Y.Z` and creates the
 GitHub Release automatically. No manual tag or `gh release create` is needed.
 
+The Release Please job also rewrites any `<word>` placeholder in the release PR
+body to `{word}`, because release-please reads the body as HTML at release time
+and drops every section after an unclosed tag. If the body no longer lists every
+component the PR bumps, the job fails and comments on the PR; fix the body
+before merging. When the notes outgrow the PR body, release-please moves them to
+`release-notes.md` on the PR's `--release-notes` branch, and the job rewrites
+and checks that file instead.
+
 Consumers upgrade by moving their flake input to the new tag:
 
 ```
