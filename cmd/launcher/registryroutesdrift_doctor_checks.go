@@ -10,6 +10,7 @@ import (
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/registrydiscover"
+	"spindrift.dev/launcher/internal/registrypathset"
 	"spindrift.dev/launcher/internal/registryroutes"
 )
 
@@ -70,10 +71,21 @@ func gitCheckoutRoot(dir string) string {
 
 // targetRepoSource names where the Target repo's committed config is read
 // from: a cwd checkout (ref == "") or a host-mediated forge's Accumulation repo
-// at ref. Both route-advisory rows resolve it through resolveTargetRepoSource,
+// at ref. Every route-advisory row resolves it through resolveTargetRepoSource,
 // so they cannot disagree on which snapshot they read.
 type targetRepoSource struct {
 	dir, ref string
+}
+
+// derive reads the source's derived path sets: the committed config at ref for
+// a host-mediated forge, else the cwd checkout.
+func (src targetRepoSource) derive(rows []ecosystem.Strategy) func() ([]registrypathset.HostPathSet, error) {
+	return func() ([]registrypathset.HostPathSet, error) {
+		if src.ref != "" {
+			return registrypathset.DeriveFromGitRef(src.dir, src.ref, rows)
+		}
+		return registrypathset.Derive(src.dir, rows)
+	}
 }
 
 // resolveTargetRepoSource keys on forgeStrategy(c.CodeForge).HostMediatedRemote,
