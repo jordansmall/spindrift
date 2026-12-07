@@ -316,18 +316,20 @@ func isValidPrefix(prefix string) bool {
 // Close() the returned handler, directly or via Proxy.Close, or its final
 // suppressed-failure summaries are dropped (issue #3125).
 func New(routes []Route, rewriteRows []registryvocab.RewriteRow) (http.Handler, error) {
-	return newHandler(routes, rewriteRows, selectByPrefix, "registry proxy: no route for this path")
+	return newHandler(routes, rewriteRows, false, selectByPrefix, "registry proxy: no route for this path")
 }
 
 // NewIntercept builds the handler for the TLS entry point (Intercept Binding,
 // ADR 0079): it selects the route by the TLS server name, matched
 // case-insensitively against the host part of each route's MatchHost (any port
 // ignored), and forwards the request's whole path. Everything else is New's
-// policy, including its Prefix requirement (see AssignPrefixes), except that no
-// response is rewritten: the client already addressed the real host, so there
-// is no Forwarder address to repoint it at. Two routes sharing a host are
-// ambiguous and rejected.
-func NewIntercept(routes []Route) (http.Handler, error) {
+// policy, including its Prefix requirement (see AssignPrefixes), except that a
+// response a rewriteRows row matches is observed, not rewritten: the row runs
+// so the same-host subtrees it names are learned (ADR 0047), but the body is
+// relayed unchanged, because the client already addressed the real host and
+// there is no Forwarder address to repoint it at. Two routes sharing a host
+// are ambiguous and rejected.
+func NewIntercept(routes []Route, rewriteRows []registryvocab.RewriteRow) (http.Handler, error) {
 	seen := make(map[string]bool, len(routes))
 	for _, route := range routes {
 		host := registryvocab.HostKey(route.MatchHost)
@@ -336,12 +338,13 @@ func NewIntercept(routes []Route) (http.Handler, error) {
 		}
 		seen[host] = true
 	}
-	return newHandler(routes, nil, selectByServerName, "registry proxy: no route for this server name")
+	return newHandler(routes, rewriteRows, true, selectByServerName, "registry proxy: no route for this server name")
 }
 
-// newHandler builds the policy both entry points share; noRoute is the 404
-// body for a request selector matches to no route.
-func newHandler(routes []Route, rewriteRows []registryvocab.RewriteRow, selector routeSelector, noRoute string) (http.Handler, error) {
+// newHandler builds the policy both entry points share; observe makes rewrite
+// rows learn without altering the response, and noRoute is the 404 body for a
+// request selector matches to no route.
+func newHandler(routes []Route, rewriteRows []registryvocab.RewriteRow, observe bool, selector routeSelector, noRoute string) (http.Handler, error) {
 	if len(routes) == 0 {
 		return nil, errors.New("registryproxy: no routes configured")
 	}
@@ -475,6 +478,7 @@ func newHandler(routes []Route, rewriteRows []registryvocab.RewriteRow, selector
 	h := &routeLogHandler{
 		states:        states,
 		rewriteRows:   rewriteRows,
+		observe:       observe,
 		selector:      selector,
 		noRoute:       noRoute,
 		failureStates: make(map[string]*routeFailureState, len(states)),
@@ -524,9 +528,13 @@ func (t *rewriteTally) declinedValue(from string) {
 	}
 }
 
-func (t *rewriteTally) logSummary(row *registryvocab.RewriteRow, sel selectedRoute) {
+func (t *rewriteTally) logSummary(row *registryvocab.RewriteRow, sel selectedRoute, observe bool) {
 	if t.rewrote > 0 {
-		log.Printf("registryproxy: %s: rewrote %d URL(s) on %s", row.Name, t.rewrote, sel.requestPath())
+		verb := "rewrote"
+		if observe {
+			verb = "learned from"
+		}
+		log.Printf("registryproxy: %s: %s %d URL(s) on %s", row.Name, verb, t.rewrote, sel.requestPath())
 	}
 	if t.declined > 0 {
 		log.Printf(foreignHostSkipLogFormat, row.Name, t.declined, sel.requestPath(), t.firstDeclined)
@@ -543,7 +551,9 @@ func (sel selectedRoute) requestPath() string {
 }
 
 // modifyResponse rewrites a response body when a caller-supplied row matches
-// the response's method and route-relative path. A matching row's Rewrite (or
+// the response's method and route-relative path. Under Intercept Binding the
+// row only observes: it teaches the proxy from the body and relays it
+// unchanged. A matching row's Rewrite (or
 // RewriteStream) runs unconditionally, so every row must name a body-bearing
 // method: a row naming HEAD would have its return spliced onto an empty HEAD
 // body. None does, so a HEAD response relays by the unrewritable-GET path
@@ -567,6 +577,7 @@ func (h *routeLogHandler) modifyResponse(resp *http.Response) error {
 		MatchHost: sel.rs.matchHost,
 		Forwarder: sel.forwarder,
 		Prefix:    sel.rs.prefix,
+		Observe:   h.observe,
 	}
 	if row.RewriteStream != nil {
 		h.streamRewrite(resp, row, sel, rc)
@@ -608,7 +619,7 @@ func (h *routeLogHandler) modifyResponse(resp *http.Response) error {
 				for _, edit := range result.Edits {
 					tally.declinedValue(edit.From)
 				}
-				tally.logSummary(row, sel)
+				tally.logSummary(row, sel, h.observe)
 			}
 		default:
 			// The shape matched a row but the body held nothing rewritable:
@@ -626,7 +637,12 @@ func (h *routeLogHandler) modifyResponse(resp *http.Response) error {
 	for _, edit := range result.Edits {
 		h.noteEdit(&tally, sel, edit)
 	}
-	tally.logSummary(row, sel)
+	tally.logSummary(row, sel, h.observe)
+	if h.observe {
+		// Learned from, not rewritten: the client addressed the real host.
+		resp.Body = io.NopCloser(bytes.NewReader(body))
+		return nil
+	}
 	resp.Body = io.NopCloser(bytes.NewReader(result.Body))
 	resp.ContentLength = int64(len(result.Body))
 	if resp.Header.Get("Content-Length") != "" {
@@ -652,7 +668,8 @@ func (h *routeLogHandler) noteEdit(tally *rewriteTally, sel selectedRoute, edit 
 
 // streamRewrite replaces resp.Body with the row's RewriteStream output, piped
 // as the upstream body is read, so a document too large to buffer is still
-// rewritten (issue #5003). The length changes, so the response goes chunked.
+// rewritten (issue #5003). A rewrite changes the length, so the response goes
+// chunked; an observing stream edits nothing and keeps the upstream's length.
 // ReverseProxy sends headers before the body is consumed, so a malformed body
 // cannot fall back to passthrough once bytes are out: the rewriter relays the
 // rest verbatim and the abandonment is logged as the stream ends.
@@ -666,7 +683,7 @@ func (h *routeLogHandler) streamRewrite(resp *http.Response, row *registryvocab.
 			h.noteEdit(&tally, sel, edit)
 		})
 		upstream.Close()
-		tally.logSummary(row, sel)
+		tally.logSummary(row, sel, h.observe)
 		// Every log line precedes the pipe close, so a reader that has seen
 		// EOF (or the error) can rely on the line already being written.
 		switch {
@@ -699,7 +716,11 @@ func (h *routeLogHandler) streamRewrite(resp *http.Response, row *registryvocab.
 	})}
 	// Content-Length goes even when nothing is edited: the edit count is not
 	// known until the stream ends, after headers are sent. The body of a no-op
-	// is still byte-identical, just chunked.
+	// is still byte-identical, just chunked. An observing stream never changes
+	// the length, so it keeps the upstream's.
+	if h.observe {
+		return
+	}
 	resp.ContentLength = -1
 	resp.Header.Del("Content-Length")
 }
@@ -731,6 +752,7 @@ type routeLogHandler struct {
 	rp          *httputil.ReverseProxy
 	states      []routeState
 	rewriteRows []registryvocab.RewriteRow
+	observe     bool // rows learn from a response but leave it unchanged (Intercept Binding)
 	selector    routeSelector
 	noRoute     string
 

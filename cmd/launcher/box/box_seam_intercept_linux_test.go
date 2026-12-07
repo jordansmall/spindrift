@@ -277,7 +277,7 @@ func seamInterceptRouteOver(t *testing.T, workDir string, files map[string]strin
 		Upstream:      srv.URL,
 		Credential:    seamCredential,
 		EnforcedPaths: []string{"/allowed"},
-	}}))
+	}}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -631,9 +631,9 @@ func assertSeamPMInstall(t *testing.T, r seamRun, repo string, at func(string) s
 // TestBoxSeamInterceptRealYarnClassicInstallsThroughTheForwarder runs a real
 // yarn 1.x as the Agent: `yarn install --frozen-lockfile` from a committed
 // yarn.lock whose resolved URLs are the registry's real absolute URLs. Nothing
-// is re-pointed and no lockfile filter or response rewrite exists, so the
-// install must succeed on the Forwarder alone. (No response rewrite is by
-// construction: seamInterceptRouteWith's registryproxy.NewIntercept takes none.)
+// is re-pointed and no lockfile filter exists, and no response body is ever
+// repointed (Intercept rows only observe), so the install must succeed on the Forwarder alone.
+// (seamInterceptRouteWith gives registryproxy.NewIntercept no rows, so nothing observes either.)
 func TestBoxSeamInterceptRealYarnClassicInstallsThroughTheForwarder(t *testing.T) {
 	t.Parallel()
 	yarn := os.Getenv(yarnClassicBinEnv)
@@ -772,8 +772,8 @@ func TestBoxSeamInterceptRealYarnBerryInstallsThroughTheForwarder(t *testing.T) 
 // are the registry's real absolute URLs. One dependency is pinned by a resolved
 // URL; the other has no resolved, so npm fetches its packument and follows the
 // absolute dist.tarball the upstream serves. Nothing is re-pointed and no
-// lockfile filter or response rewrite exists. (No response rewrite is by
-// construction: seamInterceptRouteWith's registryproxy.NewIntercept takes none.)
+// lockfile filter exists, and no response body is ever repointed (Intercept rows
+// only observe; seamInterceptRouteWith gives registryproxy.NewIntercept none).
 func TestBoxSeamInterceptRealNpmCiInstallsThroughTheForwarder(t *testing.T) {
 	t.Parallel()
 	npm := os.Getenv(npmBinEnv)

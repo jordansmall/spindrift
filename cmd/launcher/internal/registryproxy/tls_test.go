@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/boxca"
+	"spindrift.dev/launcher/internal/registryvocab"
 )
 
 // tlsHarness serves NewIntercept over a unix-socket TLS listener behind a Box
@@ -25,11 +26,18 @@ import (
 // will.
 func tlsHarness(t *testing.T, routes []Route, hosts ...string) *http.Client {
 	t.Helper()
+	return tlsHarnessRows(t, nil, routes, hosts...)
+}
+
+// tlsHarnessRows is tlsHarness with rewrite rows, which Intercept Binding runs
+// in observe mode.
+func tlsHarnessRows(t *testing.T, rows []registryvocab.RewriteRow, routes []Route, hosts ...string) *http.Client {
+	t.Helper()
 	ca, err := boxca.New(hosts, time.Hour)
 	if err != nil {
 		t.Fatalf("boxca.New: %v", err)
 	}
-	h, err := NewIntercept(AssignPrefixes(routes))
+	h, err := NewIntercept(AssignPrefixes(routes), rows)
 	if err != nil {
 		t.Fatalf("NewIntercept: %v", err)
 	}
@@ -209,7 +217,7 @@ func TestNewIntercept_RejectsDuplicateRouteHosts(t *testing.T) {
 		{MatchHost: "Registry.Example:443", EnforcedPaths: []string{"/"}, Upstream: "http://a.invalid"},
 		{MatchHost: "registry.example", EnforcedPaths: []string{"/"}, Upstream: "http://b.invalid"},
 	})
-	if _, err := NewIntercept(routes); err == nil {
+	if _, err := NewIntercept(routes, nil); err == nil {
 		t.Fatal("NewIntercept accepted two routes with the same host")
 	}
 }
@@ -298,7 +306,7 @@ func TestNewIntercept_UnauthenticatedRouteForwardsNoAuthorization(t *testing.T) 
 	}
 }
 
-func TestNewIntercept_ResponseBodyIsReturnedUnmodified(t *testing.T) {
+func TestNewIntercept_WithNoRowsResponseBodyIsReturnedUnmodified(t *testing.T) {
 	bodies := map[string]string{}
 	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, bodies[r.URL.Path])
