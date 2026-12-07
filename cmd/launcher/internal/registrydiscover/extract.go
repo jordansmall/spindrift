@@ -17,7 +17,7 @@ import (
 // Extract owns every bit of I/O and stamping that a Strategy's ConfigParser hook
 // must not do itself. rows is a parameter so a caller can pass a fake Strategy
 // rather than mutate a global. Order is deterministic: Strategy order, then
-// root file before nested ones (sorted by path), then declaration order within
+// root file(s) before nested ones (sorted by path), then declaration order within
 // a file (cargo's TOML map has no source order, so its parser sorts by name).
 //
 // Nested configs come from the git index, never a filesystem walk, so an
@@ -61,7 +61,9 @@ func extract(repoDir string, rows []ecosystem.Strategy, nestedCandidates []strin
 				return nil, nil, fmt.Errorf("registrydiscover: reading %s: %w", path, err)
 			}
 			files = append(files, path)
-			break
+			if !row.EveryConfigPath {
+				break
+			}
 		}
 		for _, path := range row.NestedConfigPaths(nestedCandidates) {
 			// Tracked but deleted, or swapped for a symlink or directory, in the

@@ -23,7 +23,8 @@ const intreebindingTempFilePattern = ".intreebinding-*"
 // npm's .npmrc, yarn berry's .yarnrc.yml (issue #2856), pnpm's
 // pnpm-workspace.yaml (issue #2855), and nuget's nuget.config spellings.
 // A row naming only DiscoveryConfigPaths is admitted too; BoundInTreeRows picks
-// the spellings it binds.
+// the spellings it binds. An EveryConfigPath row is left out: discovery reads
+// every spelling, so binding one would leave the rest on the upstream.
 func InTreeBindings(all []ecosystem.Strategy) []ecosystem.Strategy {
 	var rows []ecosystem.Strategy
 	for _, row := range all {
@@ -31,7 +32,7 @@ func InTreeBindings(all []ecosystem.Strategy) []ecosystem.Strategy {
 		// with an in-tree one: once one swaps the index host away, the other
 		// has nothing to key off. Cargo keeps InTreeConfigPath only for
 		// host-side discovery.
-		if len(row.ConfigPaths()) > 0 && row.RepoAwareHomeConfig == nil {
+		if len(row.ConfigPaths()) > 0 && row.RepoAwareHomeConfig == nil && !row.EveryConfigPath {
 			rows = append(rows, row)
 		}
 	}

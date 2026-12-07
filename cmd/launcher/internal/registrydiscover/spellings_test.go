@@ -95,3 +95,55 @@ func TestMaterializeRef_DiscoveryConfigPathsMaterializesFirstPresentOnly(t *test
 		})
 	}
 }
+
+var everyRows = []ecosystem.Strategy{synthetic.Every("every", spellingFirst, spellingSecond)}
+
+func TestExtract_EveryConfigPathReadsEveryPresentSpelling(t *testing.T) {
+	dir := t.TempDir()
+	testutil.WriteFixture(t, dir, spellingFirst, firstDecl)
+	testutil.WriteFixture(t, dir, spellingSecond, secondDecl)
+
+	decls, notes, err := Extract(dir, everyRows)
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if len(notes) != 0 || len(decls) != 2 {
+		t.Fatalf("Extract = %+v, %+v, want two declarations and no notes", decls, notes)
+	}
+	if decls[0].ConfigPath != spellingFirst || decls[1].ConfigPath != spellingSecond {
+		t.Errorf("config paths = %s, %s, want %s then %s", decls[0].ConfigPath, decls[1].ConfigPath, spellingFirst, spellingSecond)
+	}
+}
+
+func TestExtract_EveryConfigPathReadsNestedSpellingsToo(t *testing.T) {
+	row := synthetic.Every("every", spellingFirst, spellingSecond)
+	row.NestedConfigs = true
+	dir := gitRepo(t, map[string]string{
+		"src/" + spellingFirst:  declFor("b.example.test"),
+		"src/" + spellingSecond: declFor("a.example.test"),
+	})
+
+	decls, _, err := Extract(dir, []ecosystem.Strategy{row})
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if len(decls) != 2 || decls[0].Host != "a.example.test" || decls[1].Host != "b.example.test" {
+		t.Errorf("Extract = %+v, want both nested spellings, sorted by path (Second.cfg sorts first)", decls)
+	}
+}
+
+func TestMaterializeRef_EveryConfigPathMaterializesEveryPresentSpelling(t *testing.T) {
+	bare, _ := testutil.BareRepoWithConfigs(t, "main", map[string]string{spellingFirst: firstDecl, spellingSecond: secondDecl}, nil)
+	dir, cleanup, err := MaterializeRef(bare, "main", everyRows)
+	t.Cleanup(cleanup)
+	if err != nil {
+		t.Fatalf("MaterializeRef: %v", err)
+	}
+	decls, _, err := Extract(dir, everyRows)
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if len(decls) != 2 {
+		t.Errorf("Extract of snapshot = %+v, want both spellings", decls)
+	}
+}

@@ -19,7 +19,7 @@ func TestApplyToRoute_NoMatchingHost_NamesWhereConfigsAreRead(t *testing.T) {
 		synthetic.Spellings("rooted", "a.cfg"),
 		synthetic.Nested("nested", "N.cfg", "n.cfg"),
 	}
-	want := "registries are read from `a.cfg` at the repo root and `N.cfg` or `n.cfg` in any directory"
+	want := "registries are read from `a.cfg` at the repo root; `N.cfg` or `n.cfg` in any directory"
 	route := registryproxy.Route{MatchHost: "host.example.com"}
 
 	_, err := ApplyToRoute(route, nil, rows)

@@ -58,7 +58,8 @@ func (s Strategy) ConfigPaths() []string {
 
 // NestedConfigPaths picks, from repo-relative slash-separated candidates, the
 // subdirectory configs a NestedConfigs Strategy binds: per directory the first
-// DiscoveryConfigPaths spelling by exact basename, sorted by path. Root files
+// DiscoveryConfigPaths spelling by exact basename (every spelling under
+// EveryConfigPath), sorted by path. Root files
 // are left out because the root keeps its own probe (symlink-following, with
 // a directory spelling an error). Every lister (the git index for a working
 // tree, git ls-tree for a ref) feeds this one picker, so they pick alike.
@@ -66,7 +67,7 @@ func (s Strategy) NestedConfigPaths(candidates []string) []string {
 	if !s.NestedConfigs {
 		return nil
 	}
-	best := map[string]int{} // directory -> index of the winning spelling
+	best := map[string][]int{} // directory -> indexes of the winning spellings
 	for _, c := range candidates {
 		dir, base := path.Split(c)
 		if dir == "" {
@@ -76,13 +77,21 @@ func (s Strategy) NestedConfigPaths(candidates []string) []string {
 		if i < 0 {
 			continue
 		}
-		if cur, ok := best[dir]; !ok || i < cur {
-			best[dir] = i
+		switch cur := best[dir]; {
+		case s.EveryConfigPath:
+			if slices.Contains(cur, i) {
+				continue
+			}
+			best[dir] = append(cur, i)
+		case len(cur) == 0 || i < cur[0]:
+			best[dir] = []int{i}
 		}
 	}
 	var out []string
-	for dir, i := range best {
-		out = append(out, dir+s.DiscoveryConfigPaths[i])
+	for dir, idx := range best {
+		for _, i := range idx {
+			out = append(out, dir+s.DiscoveryConfigPaths[i])
+		}
 	}
 	slices.Sort(out)
 	return out
@@ -167,7 +176,8 @@ type Strategy struct {
 	// in-tree binding both take the first that exists (per directory under
 	// NestedConfigs; bindregistry.BoundInTreeRows); revert covers every
 	// spelling, since an agent may create another mid-run. A Strategy sets
-	// this or InTreeConfigPath, never both.
+	// this or InTreeConfigPath, never both. EveryConfigPath overrides the
+	// first-wins rule and the in-tree binding.
 	DiscoveryConfigPaths []string
 
 	// NestedConfigs makes the DiscoveryConfigPaths spellings count in every
@@ -175,6 +185,14 @@ type Strategy struct {
 	// beside a solution or project and each folder above it (issue #7682).
 	// Only valid alongside DiscoveryConfigPaths.
 	NestedConfigs bool
+
+	// EveryConfigPath makes every present DiscoveryConfigPaths spelling count,
+	// not just the first (per directory under NestedConfigs), for a tool that
+	// reads all of them (gradle: a settings script and every build script).
+	// Such configs are read by discovery alone, never bound or reverted
+	// in-tree (bindregistry.InTreeBindings). Only valid alongside
+	// DiscoveryConfigPaths.
+	EveryConfigPath bool
 
 	// InTreeRewrite is nil for every Strategy whose in-tree binding is host
 	// substitution alone. When set, bindregistry.ApplyInTreeBinding calls it

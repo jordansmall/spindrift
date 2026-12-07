@@ -93,10 +93,13 @@ func materialize(repoDir, ref string, rows []ecosystem.Strategy) (dir string, ne
 
 	// Only a row's first present root spelling is written: on a case-insensitive
 	// filesystem a second spelling would clobber the one Extract must read.
-	// Nested candidates are already one per directory.
+	// NestedConfigPaths already picks per directory what the row reads (one
+	// spelling, or every spelling for an EveryConfigPath row), so nested
+	// candidates are all written; an EveryConfigPath row's root spellings are
+	// all read too.
 	done := make(map[int]bool)
 	for i, c := range cands {
-		if blobs[i] == nil || (!c.nested && done[c.row]) {
+		if blobs[i] == nil || (!c.nested && done[c.row] && !rows[c.row].EveryConfigPath) {
 			continue
 		}
 		if c.nested {

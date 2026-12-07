@@ -84,6 +84,35 @@ func TestNestedConfigPaths(t *testing.T) {
 	}
 }
 
+func TestNestedConfigPaths_EveryConfigPathKeepsEverySpelling(t *testing.T) {
+	t.Parallel()
+	every := Strategy{
+		DiscoveryConfigPaths: []string{"settings.gradle", "build.gradle"},
+		NestedConfigs:        true,
+		EveryConfigPath:      true,
+	}
+	candidates := []string{
+		"build.gradle", // root: the root probe owns it
+		"app/build.gradle",
+		"app/settings.gradle",
+		"app/build.gradle.kts", // not a listed spelling
+		"lib/build.gradle",
+	}
+	want := []string{"app/build.gradle", "app/settings.gradle", "lib/build.gradle"}
+	if got := every.NestedConfigPaths(candidates); !slices.Equal(got, want) {
+		t.Errorf("NestedConfigPaths = %q, want %q", got, want)
+	}
+}
+
+func TestConfigLocations_EveryConfigPathJoinsWithAnd(t *testing.T) {
+	t.Parallel()
+	parser := func(string) ([]Declaration, bool, error) { return nil, false, nil }
+	row := Strategy{Name: "e", DiscoveryConfigPaths: []string{"a.cfg", "b.cfg"}, EveryConfigPath: true, ConfigParser: parser}
+	if got, want := ConfigLocations([]Strategy{row}), "(all of `a.cfg` and `b.cfg`) at the repo root"; got != want {
+		t.Errorf("ConfigLocations = %q, want %q", got, want)
+	}
+}
+
 func TestConfigLocations(t *testing.T) {
 	t.Parallel()
 	parser := func(string) ([]Declaration, bool, error) { return nil, false, nil }
@@ -95,12 +124,24 @@ func TestConfigLocations(t *testing.T) {
 	}{
 		"root only":   {[]Strategy{rooted}, "`a.cfg` or `b.cfg` at the repo root"},
 		"nested only": {[]Strategy{nested}, "`N.cfg` in any directory"},
-		"both":        {[]Strategy{rooted, nested}, "`a.cfg` or `b.cfg` at the repo root and `N.cfg` in any directory"},
+		"both":        {[]Strategy{rooted, nested}, "`a.cfg` or `b.cfg` at the repo root; `N.cfg` in any directory"},
 		"no parser":   {[]Strategy{{Name: "p", DiscoveryConfigPaths: []string{"a.cfg"}}}, ""},
 		"none":        {nil, ""},
 	} {
 		if got := ConfigLocations(tc.rows); got != tc.want {
 			t.Errorf("%s: ConfigLocations = %q, want %q", name, got, tc.want)
 		}
+	}
+}
+
+// An all-of group beside an any-of group in one reach must not read as one
+// list, or the neighbour's spellings look like members of the all-of set.
+func TestConfigLocations_EveryConfigPathGroupIsSetApartFromNeighbours(t *testing.T) {
+	t.Parallel()
+	parser := func(string) ([]Declaration, bool, error) { return nil, false, nil }
+	every := Strategy{Name: "e", DiscoveryConfigPaths: []string{"a.cfg", "b.cfg"}, EveryConfigPath: true, NestedConfigs: true, ConfigParser: parser}
+	other := Strategy{Name: "n", DiscoveryConfigPaths: []string{"c.cfg", "C.cfg"}, NestedConfigs: true, ConfigParser: parser}
+	if got, want := ConfigLocations([]Strategy{every, other}), "(all of `a.cfg` and `b.cfg`), `c.cfg` or `C.cfg` in any directory"; got != want {
+		t.Errorf("ConfigLocations = %q, want %q", got, want)
 	}
 }

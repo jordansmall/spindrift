@@ -15,6 +15,12 @@ func ConfigLocations(rows []Strategy) string {
 			continue
 		}
 		spellings := "`" + strings.Join(paths, "` or `") + "`"
+		if row.EveryConfigPath && len(paths) > 1 {
+			// The parentheses keep a neighbouring group's spellings from
+			// reading as more members of this all-of set.
+			last := len(paths) - 1
+			spellings = "(all of `" + strings.Join(paths[:last], "`, `") + "` and `" + paths[last] + "`)"
+		}
 		if row.NestedConfigs {
 			nested = append(nested, spellings)
 		} else {
@@ -28,5 +34,5 @@ func ConfigLocations(rows []Strategy) string {
 	if len(nested) > 0 {
 		parts = append(parts, strings.Join(nested, ", ")+" in any directory")
 	}
-	return strings.Join(parts, " and ")
+	return strings.Join(parts, "; ")
 }

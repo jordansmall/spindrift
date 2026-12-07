@@ -131,6 +131,14 @@ func Spellings(name string, paths ...string) ecosystem.Strategy {
 	return r
 }
 
+// Every is Spellings with EveryConfigPath on: every present spelling is read,
+// and the row is never bound in-tree.
+func Every(name string, paths ...string) ecosystem.Strategy {
+	r := Spellings(name, paths...)
+	r.EveryConfigPath = true
+	return r
+}
+
 // Nested is Spellings with NestedConfigs on: the spellings are read in the
 // repo root and in every subdirectory below it.
 func Nested(name string, paths ...string) ecosystem.Strategy {

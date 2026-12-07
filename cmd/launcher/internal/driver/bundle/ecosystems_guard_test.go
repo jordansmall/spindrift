@@ -387,6 +387,17 @@ func TestOnlyNuGetSetsNestedConfigs(t *testing.T) {
 	}
 }
 
+// EveryConfigPath reads the DiscoveryConfigPaths spellings; with none it
+// reads nothing.
+func TestEveryConfigPathRequiresDiscoveryConfigPaths(t *testing.T) {
+	t.Parallel()
+	for _, s := range ecosystem.Registered() {
+		if s.EveryConfigPath && len(s.DiscoveryConfigPaths) == 0 {
+			t.Errorf("Strategy %q sets EveryConfigPath without DiscoveryConfigPaths", s.Name)
+		}
+	}
+}
+
 func TestUnregisteredStrategiesClassifiesPlantedInput(t *testing.T) {
 	t.Parallel()
 	eco := t.TempDir()
