@@ -38,6 +38,15 @@ func TestInTreeBindings_FiltersByRepoAwareHomeConfigAndConfigPath(t *testing.T) 
 	}
 }
 
+// A row reading every spelling is read by discovery alone: binding one
+// spelling in place would leave the others pointing upstream.
+func TestInTreeBindings_ExcludesEveryConfigPathRow(t *testing.T) {
+	got := InTreeBindings([]ecosystem.Strategy{synthetic.Every("every", "a.cfg", "b.cfg"), synthetic.Strategy})
+	if len(got) != 1 || got[0].Name != synthetic.Strategy.Name {
+		t.Errorf("InTreeBindings = %+v, want only %s", got, synthetic.Strategy.Name)
+	}
+}
+
 // gitQuietArgs is the leading `git` argument list every helper here builds on.
 // A detached `git gc --auto` / `git maintenance run --auto` can still be
 // repacking when t.TempDir()'s RemoveAll runs ("directory not empty"), the
