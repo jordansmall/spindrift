@@ -37,12 +37,7 @@ func registryRouteProfileCheckForRoutes(c config, routes []registryroutes.Route,
 // registryRouteProfileCheckFor builds the row for an already-resolved source,
 // so a test can hand it a fixture dir directly.
 func registryRouteProfileCheckFor(src targetRepoSource, routes []registryroutes.Route, rows []ecosystem.Strategy, match profileMatcher) doctor.Check {
-	return registryRouteProfileRow(routes, rows, match, func() ([]registrypathset.HostPathSet, error) {
-		if src.ref != "" {
-			return registrypathset.DeriveFromGitRef(src.dir, src.ref, rows)
-		}
-		return registrypathset.Derive(src.dir, rows)
-	})
+	return registryRouteProfileRow(routes, rows, match, src.derive(rows))
 }
 
 // registryRouteProfileRow builds the profile row shared by both sources, which

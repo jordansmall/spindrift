@@ -8,6 +8,11 @@ import (
 	"spindrift.dev/launcher/internal/registryproxy"
 )
 
+// doctorStrategyRows is the Strategy table the route rows read. A test swaps in
+// the synthetic Strategy so a real derivation needs no real ecosystem's config
+// format.
+var doctorStrategyRows = ecosystem.Registered
+
 // doctorCheckSets builds the classify and report halves (issue #3144).
 // memoizeCheckProbes shares one *sync.Once per row, so a credential Peeks at
 // most once per set; readContext.validation() is the one caller running both
@@ -17,6 +22,7 @@ import (
 // #3114, #3728, ADR 0045); per-route rows stay, so a bad credential still exits
 // 2, and the runner's doctor-only prerequisites join classify (issue #3544).
 func doctorCheckSets(c config) (classify, report []doctor.Check) {
+	rows := doctorStrategyRows()
 	extra := doctorExtraChecks(c)
 	var perRoute, advisory []doctor.Check
 	// A config that declares no routes gets no route rows at all, not an
@@ -25,15 +31,15 @@ func doctorCheckSets(c config) (classify, report []doctor.Check) {
 		extra = replaceCheckByName(extra, registryProxyRoutesCheckName, registryProxyRoutesCheck(c, false))
 		// One parse feeds both row families. A read or parse failure
 		// yields nil for both, leaving the failure to registryProxyRoutesCheck.
-		if file, err := loadRegistryRoutesFile(c.RegistryProxyRoutesFile, ecosystem.Registered()); err == nil {
+		if file, err := loadRegistryRoutesFile(c.RegistryProxyRoutesFile, rows); err == nil {
 			routes := file.Routes
 			perRoute = routeChecksFor(routes)
-			advisory = registryRouteDriftCheckForRoutes(c, routes, ecosystem.Registered())
-			advisory = append(advisory, registryRouteProfileCheckForRoutes(c, routes, ecosystem.Registered())...)
+			advisory = registryRouteDriftCheckForRoutes(c, routes, rows)
+			advisory = append(advisory, registryRouteProfileCheckForRoutes(c, routes, rows)...)
 			advisory = append(advisory, registryRouteRuntimeChecks(file.Binding, routes, func() ([]registryproxy.Route, map[string]error) {
-				return resolvePreSeedUpstreams(c, file.ProxyRoutes(), ecosystem.Registered())
-			}, ecosystem.Registered())...)
-			advisory = append(advisory, registryRouteDeclaredChecks(routes)...)
+				return resolvePreSeedUpstreams(c, file.ProxyRoutes(), rows)
+			}, rows)...)
+			advisory = append(advisory, registryRouteDeclaredChecksForRoutes(c, routes, rows)...)
 		}
 	}
 	extra = memoizeCheckProbes(extra)
