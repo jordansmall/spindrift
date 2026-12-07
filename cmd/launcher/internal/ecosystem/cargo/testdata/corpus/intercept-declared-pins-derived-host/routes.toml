@@ -1,0 +1,8 @@
+binding = "intercept"
+
+[[routes]]
+match-host = "crates.acme.test"
+auth-scheme = "bearer"
+path-set = "declared"
+allow = ["/index/pinned"]
+credential = { cargo-credentials = "stores/cargo-credentials", registry-name = "acme" }

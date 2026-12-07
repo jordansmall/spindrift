@@ -1,0 +1,24 @@
+{
+  "derived": [
+    {
+      "Host": "crates.acme.test",
+      "Origin": "https://crates.acme.test",
+      "Subtrees": [
+        {
+          "ecosystem": "cargo",
+          "path": "/index"
+        }
+      ]
+    }
+  ],
+  "enforced": [
+    {
+      "enforcedPaths": [
+        "/index/pinned"
+      ],
+      "enforcedSubtrees": null,
+      "matchHost": "crates.acme.test",
+      "upstream": "https://crates.acme.test"
+    }
+  ]
+}
