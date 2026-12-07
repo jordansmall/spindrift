@@ -15,7 +15,10 @@ const name = "gradle"
 
 // Strategy binds entirely through HomeConfig.Render: Gradle auto-loads the
 // rendered init-script rather than reading an env var, so it needs neither
-// EnvExports nor BindingEnvVar.
+// EnvExports nor BindingEnvVar. Discovery reads the literal maven { url }
+// repositories of every settings and build script (root and subprojects);
+// those scripts are never rewritten in-tree, so the init script still
+// redirects only to a path declared in the routes file.
 var Strategy = ecosystem.Strategy{
 	Name:             name,
 	Runtime:          runtimetrust.JVM,
@@ -28,6 +31,12 @@ var Strategy = ecosystem.Strategy{
 		"gradle.lockfile",
 	},
 	Classification: "gradle",
+	// Gradle reads the settings script and every project's build script, so
+	// discovery reads each spelling that exists, not the first.
+	DiscoveryConfigPaths: []string{"settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts"},
+	NestedConfigs:        true,
+	EveryConfigPath:      true,
+	ConfigParser:         parseBuildScript,
 	HomeConfig: &ecosystem.HomeConfig{
 		HomeEnvVar:          "GRADLE_USER_HOME",
 		HomeRelativeDefault: ".gradle",
@@ -41,7 +50,10 @@ var Strategy = ecosystem.Strategy{
 // Gradle resolves against whatever repositories{} its own scripts declare.
 // The path comes from the path key of routes[0]'s [routes.ecosystems.gradle]
 // block (ADR 0045, ADR 0048, #3259, #3404); with none declared, this renders
-// an inert script.
+// an inert script, even when discovery derived a path from the build scripts:
+// derivation scopes the proxy's enforced paths, it does not redirect the
+// build. Config Binding takes bug fixes only (ADR 0079), so the script never
+// reads derived paths.
 func initScript(port int, prefix string, routes []registrymanifest.Route) (string, bool) {
 	if path := ecosystemkit.DeclaredPath(routes, name); path != "" {
 		return gradleRedirectScript(fmt.Sprintf("http://127.0.0.1:%d/%s%s/", port, prefix, path)), true

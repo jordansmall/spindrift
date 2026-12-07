@@ -154,3 +154,23 @@ func TestUncoveredHosts_UnreadableDeclarationIsNeverAHost(t *testing.T) {
 		t.Errorf("UncoveredHosts() = %v, want only [host.example.com]", got)
 	}
 }
+
+// A row reading every spelling in every directory (gradle's shape) names a
+// host from a subproject's file that no route covers: the drift row names it,
+// and a route for the host clears it.
+func TestUncoveredHosts_EveryNestedRowReadsSubprojectFiles(t *testing.T) {
+	dir := gitRepo(t, map[string]string{
+		"a.cfg":     declFor("plugins.acme.test"),
+		"sub/b.cfg": declFor("repo.acme.test"),
+	})
+	row := synthetic.Every("every-nested", "a.cfg", "b.cfg")
+	row.NestedConfigs = true
+
+	got, err := UncoveredHosts(dir, []string{"plugins.acme.test"}, []ecosystem.Strategy{row})
+	if err != nil {
+		t.Fatalf("UncoveredHosts: %v", err)
+	}
+	if len(got) != 1 || got[0] != "repo.acme.test" {
+		t.Errorf("UncoveredHosts() = %v, want [repo.acme.test]", got)
+	}
+}

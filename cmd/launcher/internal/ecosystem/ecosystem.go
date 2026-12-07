@@ -102,7 +102,7 @@ func (s Strategy) NestedConfigPaths(candidates []string) []string {
 // walker reads the file and stamps Declaration.Ecosystem and ConfigPath after
 // the call returns.
 // namedAny separates "named nothing" from "named only unusable things". Nil
-// for a Strategy with no committed config (go, gradle); a walk skips it.
+// for a Strategy with no committed config (go); a walk skips it.
 type ConfigParser func(content string) (decls []Declaration, namedAny bool, err error)
 
 // RouteDeclarationValidator validates one key of a route's
@@ -166,7 +166,7 @@ type Strategy struct {
 	Classification string
 
 	// InTreeConfigPath is empty for an ecosystem with no in-tree config to
-	// rewrite (go, gradle) or whose config has several spellings
+	// rewrite (go) or whose config has several spellings
 	// (DiscoveryConfigPaths); bind-side consumers exclude a Strategy with
 	// neither by ConfigPaths being empty, not a hand-maintained list.
 	InTreeConfigPath string

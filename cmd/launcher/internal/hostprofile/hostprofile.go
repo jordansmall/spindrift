@@ -65,6 +65,9 @@ var table = []Row{
 	{Name: "registry.npmjs.org", Hosts: []string{"registry.npmjs.org"}, Note: publicNote},
 	{Name: "proxy.golang.org", Hosts: []string{"proxy.golang.org"}, Note: publicNote},
 	{Name: "nuget.org", Hosts: []string{"api.nuget.org"}, Note: publicNote},
+	{Name: "Maven Central", Hosts: []string{"repo.maven.apache.org", "repo1.maven.org"}, Note: publicNote},
+	{Name: "Gradle Plugin Portal", Hosts: []string{"plugins.gradle.org"}, Note: publicNote},
+	{Name: "Google Maven", Hosts: []string{"maven.google.com", "dl.google.com"}, Note: publicNote},
 }
 
 // Rows returns a deep copy of the table's rows in match order, for the test

@@ -1,0 +1,34 @@
+{
+  "derived": [
+    {
+      "Host": "repo.acme.test",
+      "Origin": "https://repo.acme.test",
+      "Subtrees": [
+        {
+          "ecosystem": "gradle",
+          "path": "/maven2"
+        }
+      ]
+    }
+  ],
+  "enforced": [
+    {
+      "enforcedPaths": [
+        "/maven2",
+        "/libs-release"
+      ],
+      "enforcedSubtrees": [
+        {
+          "ecosystem": "gradle",
+          "path": "/maven2"
+        },
+        {
+          "ecosystem": "gradle",
+          "path": "/libs-release"
+        }
+      ],
+      "matchHost": "repo.acme.test",
+      "upstream": "https://repo.acme.test"
+    }
+  ]
+}

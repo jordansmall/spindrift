@@ -1,0 +1,19 @@
+[
+  {
+    "Allow": null,
+    "AuthScheme": "bearer",
+    "Credential": {
+      "ExecArgv": null,
+      "FileFormat": "",
+      "FromEnv": "ARTIFACTORY_TOKEN",
+      "FromFile": "",
+      "MatchHost": "artifactory.acme.test",
+      "PropertyKey": "",
+      "RegistryName": "",
+      "UpstreamURL": "https://artifactory.acme.test"
+    },
+    "Ecosystems": null,
+    "MatchHost": "artifactory.acme.test",
+    "UpstreamOrigin": ""
+  }
+]

@@ -1,0 +1,19 @@
+[
+  {
+    "Allow": null,
+    "AuthScheme": "bearer",
+    "Credential": {
+      "ExecArgv": null,
+      "FileFormat": "",
+      "FromEnv": "",
+      "FromFile": "",
+      "MatchHost": "",
+      "PropertyKey": "",
+      "RegistryName": "",
+      "UpstreamURL": ""
+    },
+    "Ecosystems": null,
+    "MatchHost": "repo.maven.apache.org",
+    "UpstreamOrigin": "https://repo.maven.apache.org"
+  }
+]

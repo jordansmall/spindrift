@@ -1,0 +1,11 @@
+{
+  "derived": null,
+  "enforced": [
+    {
+      "enforcedPaths": [],
+      "enforcedSubtrees": [],
+      "matchHost": "maven.google.com",
+      "upstream": "https://maven.google.com"
+    }
+  ]
+}

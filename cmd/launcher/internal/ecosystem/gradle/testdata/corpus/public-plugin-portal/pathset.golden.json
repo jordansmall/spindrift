@@ -1,0 +1,11 @@
+{
+  "derived": null,
+  "enforced": [
+    {
+      "enforcedPaths": [],
+      "enforcedSubtrees": [],
+      "matchHost": "plugins.gradle.org",
+      "upstream": "https://plugins.gradle.org"
+    }
+  ]
+}
