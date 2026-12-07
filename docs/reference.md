@@ -11362,6 +11362,18 @@ path-set (...)`. A Consumer that relies on unauthenticated access to other
 paths on a route host must add them to the route's `allow`; a request that
 matches `allow` forwards with the route's credential.
 
+The [response rewrites](#registry-response-rewrites) run in observe mode under
+Intercept Binding: a response a row matches reaches the client byte-for-byte
+unchanged, since the real host name already resolves to the proxy. Each
+same-host URL the row would have repointed still adds its subtree to the
+route's learned set, as under Config Binding, so an Artifactory cargo route
+downloads crates from `<repo>/v1/crates` with no `allow` entry. An off-host URL
+is never learned, and the set widens only after the response is observed: a
+download before `config.json` is still refused. So a row can read the body, a
+request shaped like a rewrite row is sent upstream with `Accept-Encoding:
+identity`, under Intercept as under Config Binding, so npm packuments and NuGet
+documents arrive uncompressed.
+
 ### Declared-path routes (`path-set`)
 
 A route may carry an optional `path-set` key: `"derived"` (the default, the

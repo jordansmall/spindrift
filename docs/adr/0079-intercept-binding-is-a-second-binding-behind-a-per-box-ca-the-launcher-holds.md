@@ -99,7 +99,7 @@ the real one. Under interception it keeps the real one.
    - The first ticket was the spike, reported under "Spike findings".
    - The first real target is the npm family with lockfiles holding absolute
      URLs, yarn classic and npm `package-lock.json`, served with no lockfile
-     filter and no response rewrites.
+     filter and no response repointing.
    - The npm `package-lock.json` lockfile filter is not built. Config Binding
      gets bug fixes only.
 
@@ -140,11 +140,15 @@ the real one. Under interception it keeps the real one.
 ## Consequences
 
 - **What Intercept Binding removes, per ecosystem:** config rewrites and env
-  overrides that re-point URLs, response-body rewrites, and the lockfile
+  overrides that re-point URLs, response-body repointing, and the lockfile
   filter.
 - **What stays:**
   - Path-set derivation and Route discovery still read each ecosystem's
     committed config. They are policy, not Binding.
+  - Same-host learned subtrees still apply. The response rewrites run in
+    observe mode, so a matched response is relayed unchanged while each
+    same-host URL it would have repointed adds its subtree to the route's
+    learned set, as under ADR 0047. An off-host URL is never learned.
   - Inert placeholders stay for toolchains that refuse to start without a
     credential, such as yarn classic on an unset `.npmrc` variable.
   - The upstream auth scheme is still one per host.
