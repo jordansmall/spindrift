@@ -200,9 +200,10 @@ socket](#signal-socket-box_signal_carriersocket)). These are the same gates
   launch.
 - An advisory `registry-route-declared[<match-host>]` row per Declared-path route
   (ADR 0079), always warning that its `allow` prefixes are not checked for
-  drift, since no Ecosystem Strategy reads its ecosystem's config. It does not
-  depend on the Target-repo snapshot, so it appears when the drift row is
-  skipped.
+  drift, since no Ecosystem Strategy reads its ecosystem's config. On a host a
+  Strategy derives, it instead names the Strategies and the derived subtrees
+  the pin leaves out. It appears even when the drift row is skipped for want of
+  a Target-repo snapshot, just without that list.
 - A `registry-proxy-transport` row naming which transport (`unix socket` or
   `tcp`) a dispatch would use to reach the launcher-side registry proxy,
   probed through the identical seam a dispatch itself calls (issue #3111)
@@ -11382,11 +11383,10 @@ Declared-path route, for an ecosystem that has no Ecosystem Strategy to read
 its config ([ADR
 0079](adr/0079-intercept-binding-is-a-second-binding-behind-a-per-box-ca-the-launcher-holds.md)).
 Its path-set is exactly its own `allow` prefixes; the Target repo's committed
-config never widens it. Launch refuses a Declared-path route on a host the Target
-repo's committed config names a registry on, since a Strategy derives that
-host's path-set. Launch still derives for that host to detect the conflict, so a
-Declared-path route needs a derivable Target-repo checkout like any other route.
-A request inside a prefix forwards with the route's credential and one outside every prefix gets a 403 whose body reads
+config never widens it. Launch still derives for every route, a Declared-path
+one included, so a Declared-path route needs a derivable Target-repo checkout
+like any other route. A request inside a prefix forwards with the route's
+credential and one outside every prefix gets a 403 whose body reads
 `not in the route's path-set (...)`, the same enforcement as any other route.
 
 ```toml
@@ -11397,6 +11397,32 @@ match-host = "pkg.example.com"
 allow = ["/simple", "/packages"]
 credential = { env = "EXAMPLE_PKG_TOKEN" }
 path-set = "declared"
+```
+
+A Declared-path route may also pin a host the Target repo's committed config
+names a registry on, a host a Strategy would otherwise derive. Its `allow`
+prefixes then replace the derived set rather than adding to it: nothing the
+repo's config names is added, and nothing learned from upstream responses
+widens it (the same-host `dl` learning of [ADR
+0047](adr/0047-registry-routes-host-rooted-enforced-by-construction.md)
+rewrites only a derived subtree, and a pinned route has none). A derived
+path-set widens whenever someone merges a new registry into the repo's config;
+a pinned one changes only when the operator edits the routes file. `allow` keeps
+one meaning, "these paths", and `path-set` chooses whether they add to the
+derived set (the default) or replace it. A request for a path the pinned set
+omits fails closed with the 403 above.
+
+```toml
+binding = "intercept"
+
+[[routes]]
+match-host = "artifactory.example.com"
+credential = { env = "ARTIFACTORY_TOKEN" }
+path-set = "declared"
+allow = [
+  "/artifactory/api/cargo/cargo-local/index",
+  "/artifactory/api/cargo/cargo-local/v1/crates",
+]
 ```
 
 The route's upstream is its `upstream-origin` when set, else
@@ -11415,9 +11441,13 @@ A hand-declared path-set is likely broader than a derived one, and
 [Route discovery](#registry-route-discovery) and `spindrift doctor`'s drift
 checks cannot help with an ecosystem they cannot read. Doctor therefore prints
 an advisory `registry-route-declared[<match-host>]` row for each Declared-path
-route, warning that its prefixes are not checked for drift. It is also exempt
-from any per-Strategy runtime check at launch, since no Strategy exists to name
-a runtime.
+route, warning that its prefixes are not checked for drift. For a route
+pinning a Strategy-derived host the row also names the Strategies and lists
+the derived subtrees the pin leaves out, so an operator can add one to `allow`
+or drop `path-set` and let derivation track the repo's config. It is also exempt
+from any per-Strategy runtime check at launch: its `allow` replaces the derived
+set, so it carries no derived ecosystems and no Strategy's subtrees, hence no
+Strategy runtime, are enforced on it.
 
 ## Registry placeholders for unset `.npmrc` variables
 

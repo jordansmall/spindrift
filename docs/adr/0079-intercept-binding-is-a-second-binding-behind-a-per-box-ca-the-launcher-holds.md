@@ -94,6 +94,9 @@ the real one. Under interception it keeps the real one.
    existing `allow` list. Where a Strategy exists the path-set is derived as
    today. Enforcement is unchanged, and only the source of the set differs.
 
+   A Declared-path route may also pin a Strategy-derived host; see the
+   [issue #8126 amendment](#amendment-issue-8126-a-declared-path-route-may-pin-a-derived-host).
+
 8. **Sequence: spike, then the lockfile cases, with new Config Binding glue
    paused.**
    - The first ticket was the spike, reported under "Spike findings".
@@ -209,3 +212,22 @@ The spike did not observe rootful Docker Engine, nerdctl, yarn berry, Gradle
 itself (only a plain JVM HTTP client), `dotnet restore` (only an HTTP client
 on the same runtime) or macOS container desktops. Claims about them are
 expectations, not evidence.
+
+## Amendment (issue #8126): a Declared-path route may pin a derived host
+
+A Declared-path route may also pin a host the Target repo's committed config
+names a registry on, which a Strategy would otherwise derive. Launch used to
+refuse that. Its `allow` prefixes now replace the derived set: nothing the
+repo's config names is added, and nothing is learned from upstream responses,
+because a pinned route carries no derived subtrees for [ADR
+0047](0047-registry-routes-host-rooted-enforced-by-construction.md)'s same-host
+learning to rewrite.
+
+A derived path-set widens whenever someone merges a new registry into the
+repo's config, and an operator who wants it to change only when they edit the
+routes file had no way to say so. `allow` keeps one meaning everywhere, "these
+paths", and `path-set` chooses whether they add to the derived set (the
+default) or replace it, so ADR 0047's "`allow` is additive only" still holds
+for a derived route. `spindrift doctor`'s `registry-route-declared` row lists
+the derived subtrees a pin leaves out. Config Binding still refuses a
+Declared-path route.
