@@ -27,6 +27,11 @@ type RewriteContext struct {
 	// Prefix is the route prefix a rewriter re-inserts ahead of the value's
 	// path; a rewritten value that omits it does not route back.
 	Prefix string
+	// Observe is set under Intercept Binding (ADR 0079, #8124): the caller
+	// relays the body unchanged. A RewriteStream still reports each edit
+	// through onEdit but writes every value to dst as read; a buffered Rewrite
+	// may ignore it, since its caller discards Body.
+	Observe bool
 }
 
 // RewriteEdit is one edited value. An empty To means the row declined this
