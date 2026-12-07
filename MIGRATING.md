@@ -1933,9 +1933,10 @@ off it. Declare it for the two cases that config can't express:
 - **A non-default scheme or an explicit port.** A route reached over plain
   `http`, or on `:8081`, needs to say so; `match-host` alone implies
   `https` on the default port.
-- **A host serving only ecosystems with no committed config.** Gradle and Go
-  name no registry host in-tree, so a host that serves only those has
-  nothing for the launcher to derive an origin from. `upstream-origin` is
+- **A host serving only ecosystems with no committed config.** Go names no
+  registry host in-tree, and Gradle names one only through a literal
+  `maven { url ... }` in a build script, so a host that serves only those
+  has nothing for the launcher to derive an origin from. `upstream-origin` is
   what makes such a route resolvable at all. It resolves on the strength of
   that key alone, and enforces exactly what it declares itself — its `allow`
   plus its declared paths — which is the empty set, and therefore
@@ -2016,8 +2017,9 @@ path = "/maven"
 regenerate a routes file that used to carry one of these three keys, but it
 will not put a `[routes.ecosystems.<name>]` block back: discovery scans the
 Target repo's own committed registry config for hosts, base URLs, and
-credentials, and Gradle and Go name no registry host in-tree for it to scan
-a path out of, so it has no basis to guess one — it never wrote a
+credentials, Go names no registry host in-tree for it to scan a path out
+of, and Gradle's literal repository URLs are derived rather than written
+back, so for a URL it cannot read it has no basis to guess one — it never wrote a
 per-ecosystem declaration before this retirement either, and still
 doesn't. An operator regenerating a file that had a hand-declared
 `[routes.ecosystems.<name>]` block loses it the same way `--force` already

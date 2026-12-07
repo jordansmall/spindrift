@@ -11120,7 +11120,7 @@ registry names, then matches each host to a credential across the operator's
 own credential stores:
 
 <!-- BEGIN GENERATED REGISTRY DISCOVERY SOURCES -- nix run .#regen-goldens -- DO NOT EDIT -->
-- Config files read from the Target repo: `.cargo/config.toml`, `.npmrc`, `.yarnrc.yml`, `pnpm-workspace.yaml` at the repo root and `settings.gradle` and `settings.gradle.kts` and `build.gradle` and `build.gradle.kts`, `nuget.config` or `NuGet.config` or `NuGet.Config` in any directory
+- Config files read from the Target repo: `.cargo/config.toml`, `.npmrc`, `.yarnrc.yml`, `pnpm-workspace.yaml` at the repo root; (all of `settings.gradle`, `settings.gradle.kts`, `build.gradle` and `build.gradle.kts`), `nuget.config` or `NuGet.config` or `NuGet.Config` in any directory
 - Credential stores, searched **in this order**: `netrc` (`~/.netrc`), `npmrc` (`~/.npmrc`), `cargo-credentials` (`~/.cargo/credentials.toml`), `gradle-properties` (`~/.gradle/gradle.properties`)
 <!-- END GENERATED REGISTRY DISCOVERY SOURCES -->
 
@@ -11153,8 +11153,11 @@ cargo's `../v1/crates`, because Artifactory's cargo `config.json`
 points `dl` at `<repo>/v1/crates`, beside the declared `<repo>/index`.
 Only the scheme fill is gated on the probe being silent.
 A public-default host (crates.io, registry.npmjs.org, proxy.golang.org,
-nuget.org (`api.nuget.org`)) instead gets one comment saying it is a
-known public host that needs no credential and has nothing to configure.
+nuget.org (`api.nuget.org`), and for Gradle Maven Central
+(`repo.maven.apache.org`, `repo1.maven.org`), the Gradle Plugin Portal
+(`plugins.gradle.org`) and Google's Maven (`maven.google.com`, `dl.google.com`)) instead
+gets one comment saying it is a known public host that needs no
+credential and has nothing to configure.
 For cargo and npm the route itself is unchanged. Go has no discovery, so
 proxy.golang.org never gets the comment. NuGet never routes its public
 feed, so a `nuget.config` naming only nuget.org gets a comment-only entry
@@ -11170,6 +11173,20 @@ credential at a host of its choosing. Once a route is configured,
 how a proxied dispatch actually reaches the Box over it — socket or
 every-interface TCP — is a separate, cached decision; see [Registry transport
 probe cache](#registry-transport-probe-cache).
+
+For Gradle, discovery reads each `maven { url ... }` block's literal
+`http(s)` URL (Groovy `url "..."`, `url = "..."`, `url = uri("...")`;
+Kotlin `url = uri("...")`, `setUrl("...")`, and the `maven("...")`,
+`maven(url = "...")` and `maven(uri("..."))` shorthands) from every committed
+`settings.gradle`, `settings.gradle.kts`, `build.gradle` and
+`build.gradle.kts`, at the root and in any subdirectory. A URL it cannot
+read literally (a variable, a `gradle.properties` or `providers` property,
+string interpolation, concatenation) is never guessed: discovery lists it
+under `registry URLs discovery cannot read literally`, and the operator
+declares the route's `[routes.ecosystems.gradle] path` by hand. Repositories
+inside a `publishing { ... }` block are not read: they are upload targets,
+which resolution never fetches and the read-only proxy cannot serve.
+`gradle.properties`, version catalogs and init scripts are not read at all.
 
 The routes file it writes is references-only, matching every other
 Registry route input (see
@@ -11189,10 +11206,10 @@ a `[routes.ecosystems.<name>]` sub-table carrying gradle's, go's or nuget's
 typed `path` key, or cargo's `registries` list (ADR 0048, issue #3405) — is
 a surface discovery never writes at all, even where it already scanned the
 value: the cargo registry names it read to drive the credential match
-above go no further than that match, nuget's feed path reaches the
-path-set straight from the repo's config instead, and Gradle and Go name
-no registry host in-tree for it to scan a path out of in the first place.
-An operator declares such a block by hand when a route needs one.
+above go no further than that match, nuget's feed path and gradle's
+repository URL paths reach the path-set straight from the repo's config
+instead, and Go names no registry host in-tree for it to scan a path out of
+in the first place. An operator declares such a block by hand when a route needs one.
 `<repo-dir>` is the Target repo to scan; `<routes-file>` is the path to
 write. It refuses to overwrite an existing `<routes-file>`; pass `--force` to
 overwrite anyway.
@@ -11270,6 +11287,31 @@ A [Declared-path route](#declared-path-routes-path-set) (`path-set =
 "declared"`, for an ecosystem with no Ecosystem Strategy) has a path-set of
 exactly its own `allow` prefixes: a request to its host outside them gets the
 403 described below unless added to `allow`.
+
+A gradle route needs no `[routes.ecosystems.gradle] path`, `upstream-origin` or
+`allow` when the repo's build scripts name its host literally. The Strategy
+reads the literal `maven { url ... }` URLs from every committed
+`settings.gradle`, `settings.gradle.kts`, `build.gradle` and `build.gradle.kts`
+(see [Registry route discovery](#registry-route-discovery) for the spellings),
+and each becomes a derived subtree on its host's path-set, tagged `gradle`;
+the route's upstream origin comes from it too. A route for
+`match-host = "artifactory.example.com"` with a `credential` therefore
+enforces `/artifactory/api/gradle/gradle-remote` when `settings.gradle.kts`
+declares `maven { url =
+uri("https://artifactory.example.com/artifactory/api/gradle/gradle-remote") }`
+in its `repositories`. The build fetches exactly the URLs the parser reads. A
+declared `[routes.ecosystems.gradle] path` stays as the fallback for a URL the
+parser cannot read, and adds its own subtree beside the derived ones.
+`spindrift doctor`'s `registry-route-drift` row names a gradle host no route
+covers. Config Binding is unchanged: its init script redirects every
+repository onto the one declared `path` and, with none declared, renders
+inert even when derivation found URLs. Neither binding rewrites the build
+scripts in-tree.
+Upgrading: an existing Intercept route with `path-set = "declared"` on a host
+a committed build script now names keeps its pinned `allow`; its advisory
+`registry-route-declared` doctor row now also lists the gradle subtrees the
+pin leaves out, so drop `path-set` to let derivation track the build scripts
+instead.
 
 Intercept Binding is served over both transports, the unix socket and the
 secret-gated TCP fallback. It serves only 443, so the launch and `spindrift
