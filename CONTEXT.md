@@ -298,8 +298,10 @@ so the Box can select a route but can never pair one route's credential with
 another's host (ADR 0045). Every route is host-rooted (ADR 0047): it serves the
 whole matched host, and every request is checked against a path-set derived
 from the Target repo's own committed config, which an optional `allow` list is
-the only way to widen. A route may also carry per-ecosystem declarations for
-what the repo's committed config cannot say (ADR 0048), but its credential and
+the only way to widen, unless a Declared-path route pins the host: its `allow`
+list then replaces the derived set instead of widening it. A route may also
+carry per-ecosystem declarations for what the repo's committed config cannot
+say (ADR 0048), but its credential and
 auth scheme are per host, shared by every ecosystem on it. The routes file is a
 runtime input (hostnames stay out of the nix store) carrying references, never
 values.
@@ -402,7 +404,9 @@ _Avoid_: trust store (that is one runtime's artifact), CA config.
 A Registry route served for an ecosystem that has no Ecosystem Strategy: its
 path-set is the path prefixes the operator declares, not one derived from the
 Target repo's committed config (ADR 0079). Valid only under Intercept
-Binding. Enforcement is the same as for any route.
+Binding. It may also pin a host a Strategy would derive, in which case its
+prefixes replace the derived set and nothing is learned from upstream responses.
+Enforcement is the same as for any route.
 _Avoid_: Strategy-less route, generic route, pass-through route.
 
 **Forwarder**:
