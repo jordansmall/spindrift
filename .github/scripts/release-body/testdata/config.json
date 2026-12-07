@@ -1,0 +1,11 @@
+{
+  "packages": {
+    ".": {},
+    "connectors/claude": { "component": "claude" },
+    "connectors/forgejo": { "component": "forgejo" },
+    "connectors/github": { "component": "github" },
+    "connectors/jira": { "component": "jira" },
+    "connectors/opencode": { "component": "opencode" },
+    "connectors/pi": { "component": "pi" }
+  }
+}

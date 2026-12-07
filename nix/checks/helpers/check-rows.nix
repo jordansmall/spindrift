@@ -462,6 +462,11 @@
     attrs = 1;
     docsLane = "Reads every row's target through the regen artifact table, docs/reference.md, docs/flake-options.md and MIGRATING.md among them, to compare their generated blocks.";
   };
+  release-body = {
+    guards = "The release-PR body helper drops no bumped component when run through release-please's own parser.";
+    dependsOn = "CI";
+    attrs = 1;
+  };
   removed-surfaces = {
     guards = "Every row of each removed-surface table is its own case, so a Consumer setting a removed knob, choice or fragment variable fails evaluation with the row's message.";
     dependsOn = "Consumer";
