@@ -1,0 +1,29 @@
+{
+  "derived": [
+    {
+      "Host": "crates.acme.test",
+      "Origin": "https://crates.acme.test",
+      "Subtrees": [
+        {
+          "ecosystem": "cargo",
+          "path": "/artifactory/api/cargo/cargo-local/index"
+        }
+      ]
+    }
+  ],
+  "enforced": [
+    {
+      "enforcedPaths": [
+        "/artifactory/api/cargo/cargo-local/index"
+      ],
+      "enforcedSubtrees": [
+        {
+          "ecosystem": "cargo",
+          "path": "/artifactory/api/cargo/cargo-local/index"
+        }
+      ],
+      "matchHost": "crates.acme.test",
+      "upstream": "https://crates.acme.test"
+    }
+  ]
+}
