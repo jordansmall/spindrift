@@ -1,0 +1,12 @@
+[
+  {
+    "body": "registry proxy: enforcement refused GET /index/other/config.json: not in the route's path-set (/index/pinned)\n",
+    "request": "GET /index/other/config.json",
+    "status": 403
+  },
+  {
+    "body": "{\"dl\": \"https://crates.acme.test/index/dl\", \"api\": \"https://crates.acme.test\"}\n",
+    "request": "GET /index/pinned/config.json",
+    "status": 200
+  }
+]
