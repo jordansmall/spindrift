@@ -281,22 +281,22 @@ credential = { env = "SPINDRIFT_TEST_RUNTIME_DEGRADED" }
 	}
 }
 
-// A Declared-path route whose host the Target repo names is rejected per route
-// (registrypathset.ApplyToRoute), yet it never derives ecosystems, so its
+// A Declared-path route pinning a host the Target repo names is accepted, and
+// its allow replaces the derived set, so it derives no ecosystems and its
 // Runtime-trust row stays exempt rather than degraded.
-func TestRegistryRouteRuntimeChecks_DeclaredPathRouteStaysExemptOnPerRouteRejection(t *testing.T) {
+func TestRegistryRouteRuntimeChecks_DeclaredPathRouteOnDerivedHostStaysExempt(t *testing.T) {
 	checkout := mustSeedableCheckout(t)
 	testutil.WriteFixture(t, checkout, synthetic.Strategy.InTreeConfigPath, "main = https://registry.example.com/index\n")
 	testutil.GitRun(t, checkout, "add", synthetic.Strategy.InTreeConfigPath)
 	testutil.GitRun(t, checkout, "commit", "-m", "add registry config")
 	withDriftRepoDir(t, checkout)
 	c := minimalValidLocalConfigForRoutes(filepath.Join(t.TempDir(), "missing.git"))
-	file := []registryroutes.Route{{MatchHost: "registry.example.com", DeclaredPathSet: true}}
+	file := []registryroutes.Route{{MatchHost: "registry.example.com", DeclaredPathSet: true, Allow: []string{"/index"}}}
 	derive := func() ([]registryproxy.Route, map[string]error) {
-		return resolvePreSeedUpstreams(c, []registryproxy.Route{{MatchHost: "registry.example.com", DeclaredPathSet: true}}, resolveRows)
+		return resolvePreSeedUpstreams(c, []registryproxy.Route{{MatchHost: "registry.example.com", DeclaredPathSet: true, Allow: []string{"/index"}}}, resolveRows)
 	}
-	if _, errs := derive(); errs["registry.example.com"] == nil {
-		t.Fatal("setup: want ApplyToRoute to reject the Declared-path route")
+	if _, errs := derive(); errs["registry.example.com"] != nil {
+		t.Fatal("setup: want ApplyToRoute to accept the pinned Declared-path route")
 	}
 
 	checks := registryRouteRuntimeChecks(registryvocab.BindingIntercept, file, derive, runtimeRows)
