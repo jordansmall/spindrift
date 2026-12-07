@@ -72,7 +72,7 @@ func (c *replay) rewrites() ([]byte, error) {
 	intercept := c.intercept()
 	var proxy http.Handler
 	if intercept {
-		proxy, err = registryproxy.NewIntercept(routes)
+		proxy, err = registryproxy.NewIntercept(routes, c.row.RewriteRows)
 	} else {
 		proxy, err = registryproxy.New(routes, c.row.RewriteRows)
 	}

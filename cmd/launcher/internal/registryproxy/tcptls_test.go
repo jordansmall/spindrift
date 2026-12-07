@@ -38,7 +38,7 @@ func startTCPTLS(t *testing.T, routes []Route, hosts ...string) tcpTLSFixture {
 	if err != nil {
 		t.Fatalf("boxca.New: %v", err)
 	}
-	h, err := NewIntercept(AssignPrefixes(routes))
+	h, err := NewIntercept(AssignPrefixes(routes), nil)
 	if err != nil {
 		t.Fatalf("NewIntercept: %v", err)
 	}

@@ -499,7 +499,7 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 		var handler http.Handler
 		var err error
 		if intercept {
-			handler, err = registryproxy.NewIntercept(d.cfg.RegistryProxyRoutes)
+			handler, err = registryproxy.NewIntercept(d.cfg.RegistryProxyRoutes, d.cfg.RegistryProxyRewriteRows)
 		} else {
 			handler, err = registryproxy.New(d.cfg.RegistryProxyRoutes, d.cfg.RegistryProxyRewriteRows)
 		}
