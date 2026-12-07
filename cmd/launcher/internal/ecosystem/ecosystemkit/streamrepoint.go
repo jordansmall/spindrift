@@ -161,7 +161,7 @@ func writeRepointed(out *bufio.Writer, rec *streamRecorder, off int64, value str
 	if onEdit != nil {
 		onEdit(edit)
 	}
-	if edit.To == "" {
+	if edit.To == "" || rc.Observe {
 		return flushTo(out, rec, off)
 	}
 	encoded, err := json.Marshal(edit.To)

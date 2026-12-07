@@ -47,6 +47,39 @@ func TestStreamRepointJSON_SelectEveryStringValue(t *testing.T) {
 	}
 }
 
+// Under Intercept Binding (Observe) the stream still reports each edit, so the
+// caller learns the path, but dst carries the source bytes unchanged.
+func TestStreamRepointJSON_ObserveWritesSourceUnchanged(t *testing.T) {
+	rc := registryvocab.RewriteContext{
+		MatchHost: "registry.example.com",
+		Forwarder: &url.URL{Scheme: "http", Host: "127.0.0.1:9999"},
+		Prefix:    "r0",
+		Observe:   true,
+	}
+	in := `{"a":"https://registry.example.com/a/b","b": "https://other.example.org/x","n":1}`
+
+	var dst bytes.Buffer
+	var edits []registryvocab.RewriteEdit
+	err := StreamRepointJSON(&dst, strings.NewReader(in), rc,
+		func(e registryvocab.RewriteEdit) { edits = append(edits, e) },
+		func([]JSONPathStep) bool { return true })
+	if err != nil {
+		t.Fatalf("StreamRepointJSON: %v", err)
+	}
+	if got := dst.String(); got != in {
+		t.Errorf("output =\n%s\nwant source unchanged\n%s", got, in)
+	}
+	if len(edits) != 2 {
+		t.Fatalf("edits = %+v, want 2", edits)
+	}
+	if edits[0].To == "" || edits[0].LearnedPath == "" {
+		t.Errorf("edits[0] = %+v, want an applied edit with a LearnedPath", edits[0])
+	}
+	if edits[1].To != "" {
+		t.Errorf("edits[1] = %+v, want the declined foreign host", edits[1])
+	}
+}
+
 // The selector sees the container path from the root, with each step's kind
 // and, inside an object, the key the value sits under.
 func TestStreamRepointJSON_PathSteps(t *testing.T) {
