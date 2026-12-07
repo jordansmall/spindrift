@@ -677,3 +677,80 @@ func TestRunRegistryDiscover_RouteLineNamesNestedConfig(t *testing.T) {
 		t.Errorf("stdout = %q, want it to contain %q", stdout, want)
 	}
 }
+
+// A file routing one URL and naming another it cannot read still writes the
+// route, and the report names the expression instead of leaving the operator
+// to find it missing.
+func TestRunRegistryDiscover_UnreadableBesideRoute_ReportsExpression(t *testing.T) {
+	repoDir := t.TempDir()
+	writeDiscoverDeclarations(t, repoDir, synthetic.Strategy, "main = https://registry.example.com/", "other = $mirrorUrl")
+	outPath := filepath.Join(t.TempDir(), "routes.toml")
+
+	code, stdout, stderr := discoverSynthetic(repoDir, outPath, false, discoverNetrcStore(), discoverNoMatch)
+	if code != 0 {
+		t.Fatalf("code = %d, want 0; stdout=%s stderr=%s", code, stdout, stderr)
+	}
+	if !strings.Contains(stdout, "registry URLs discovery cannot read literally") || !strings.Contains(stdout, `(synthetic): "$mirrorUrl"`) {
+		t.Errorf("stdout = %q, want the unreadable section naming $mirrorUrl", stdout)
+	}
+	if strings.Contains(stdout, "no registry declared") {
+		t.Errorf("stdout = %q, want the file kept out of the no-registry section", stdout)
+	}
+}
+
+// A repo whose only registry URLs are unreadable has not "nothing to
+// configure": it fails like any other skipped config.
+func TestRunRegistryDiscover_OnlyUnreadable_RefusesAndReports(t *testing.T) {
+	repoDir := t.TempDir()
+	writeDiscoverDeclarations(t, repoDir, synthetic.Strategy, "main = $mirrorUrl")
+	outPath := filepath.Join(t.TempDir(), "routes.toml")
+
+	code, stdout, stderr := discoverSynthetic(repoDir, outPath, false, discoverNetrcStore(), discoverNoMatch)
+	if code == 0 {
+		t.Fatalf("code = 0, want non-zero; stdout=%s stderr=%s", stdout, stderr)
+	}
+	if !strings.Contains(stdout, "registry URLs discovery cannot read literally") || !strings.Contains(stdout, "$mirrorUrl") {
+		t.Errorf("stdout = %q, want the unreadable section", stdout)
+	}
+	if strings.Contains(stderr, "no registry declarations found") {
+		t.Errorf("stderr = %q, must not claim no declarations were found", stderr)
+	}
+	if strings.Contains(stdout, "nothing to configure") {
+		t.Errorf("stdout = %q, must not claim nothing to configure", stdout)
+	}
+}
+
+// The unreadable expression is untrusted repo text: a multi-line one must
+// print on one quoted line, not as fake report lines or terminal escapes.
+func TestPrintRegistryDiscoverReport_UnreadableExpressionIsQuoted(t *testing.T) {
+	var out strings.Builder
+	printRegistryDiscoverReport(&out, registrydiscover.Report{NoRegistry: []ecosystem.Note{{
+		ConfigPath: "a.cfg",
+		Ecosystem:  "synthetic",
+		Unreadable: []string{"a +\nconfig present, no registry declared:\x1b[31m"},
+	}}})
+
+	want := "  a.cfg (synthetic): \"a +\\nconfig present, no registry declared:\\x1b[31m\"\n"
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("report = %q, want it to contain %q", out.String(), want)
+	}
+	if strings.Contains(out.String(), "\x1b") || strings.Count(out.String(), "\n") != 2 {
+		t.Errorf("report = %q, want the expression on one escaped line", out.String())
+	}
+}
+
+// A note both skipped and unreadable names its config once, in the unreadable
+// section that carries the expression, not again as a skipped one.
+func TestPrintRegistryDiscoverReport_SkippedAndUnreadablePrintsOnce(t *testing.T) {
+	var out strings.Builder
+	printRegistryDiscoverReport(&out, registrydiscover.Report{NoRegistry: []ecosystem.Note{{
+		ConfigPath: "a.cfg",
+		Ecosystem:  "synthetic",
+		Skipped:    true,
+		Unreadable: []string{"$mirrorUrl"},
+	}}})
+
+	if got := strings.Count(out.String(), "a.cfg"); got != 1 {
+		t.Errorf("report = %q, want a.cfg once, got %d", out.String(), got)
+	}
+}

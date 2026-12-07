@@ -948,3 +948,32 @@ func TestDiscover_NoRegistryDropsOnlyNotesWhollyCoveredByAMatchedPublicHost(t *t
 		t.Errorf("NoRegistry ecosystems = %v, want %v", got, want)
 	}
 }
+
+// A routed file's unreadable URL must reach the report even though nothing
+// else about the file is unusual, and a note naming one is never dropped as
+// "covered" by its public defaults.
+func TestDiscover_UnreadableBesideRoutedReachesReport(t *testing.T) {
+	dir := t.TempDir()
+	testutil.WriteFixture(t, dir, cfgPath, "main = https://registry.example.com/index/\nother = $mirror\n")
+
+	routes, report := discoverSynthetic(t, dir, nil, noMatch, probeAs("bearer"))
+	if len(routes) != 1 {
+		t.Fatalf("routes = %+v, want only the literal one", routes)
+	}
+	want := []ecosystem.Note{{ConfigPath: cfgPath, Ecosystem: synthetic.Strategy.Name, Unreadable: []string{"$mirror"}}}
+	if !reflect.DeepEqual(report.NoRegistry, want) {
+		t.Errorf("report.NoRegistry = %+v, want %+v", report.NoRegistry, want)
+	}
+}
+
+func TestUncoveredNotes_KeepsNoteWithUnreadableEvenWhenPublicCovered(t *testing.T) {
+	pub := ecosystem.Declaration{Host: "pub.example.com", Public: true}
+	covered := map[string]bool{"pub.example.com": true}
+	withUnreadable := ecosystem.Note{ConfigPath: "a", Public: []ecosystem.Declaration{pub}, Unreadable: []string{"$x"}}
+	plain := ecosystem.Note{ConfigPath: "b", Public: []ecosystem.Declaration{pub}}
+
+	got := uncoveredNotes([]ecosystem.Note{withUnreadable, plain}, covered)
+	if !reflect.DeepEqual(got, []ecosystem.Note{withUnreadable}) {
+		t.Errorf("uncoveredNotes = %+v, want only the note with Unreadable", got)
+	}
+}

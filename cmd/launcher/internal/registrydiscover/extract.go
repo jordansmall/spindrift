@@ -78,11 +78,10 @@ func extract(repoDir string, rows []ecosystem.Strategy, nestedCandidates []strin
 			if err != nil {
 				return nil, nil, err
 			}
+			declared = append(declared, routed...)
 			if note != nil {
 				notes = append(notes, *note)
-				continue
 			}
-			declared = append(declared, routed...)
 		}
 	}
 
@@ -90,8 +89,10 @@ func extract(repoDir string, rows []ecosystem.Strategy, nestedCandidates []strin
 }
 
 // extractFile reads, parses, and stamps one config file. A file that routes
-// nothing returns a Note instead; Skipped separates "named nothing" from "named
-// registries, none usable".
+// nothing returns a Note; Skipped separates "named nothing" from "named
+// registries, none usable". A file that routes some declarations but names
+// unreadable ones returns both, so a literal URL is never held back by a
+// neighbouring one the parser could not read.
 func extractFile(repoDir, path string, row ecosystem.Strategy) ([]ecosystem.Declaration, *ecosystem.Note, error) {
 	data, err := os.ReadFile(filepath.Join(repoDir, path))
 	if err != nil {
@@ -103,7 +104,12 @@ func extractFile(repoDir, path string, row ecosystem.Strategy) ([]ecosystem.Decl
 	}
 
 	var routed, public []ecosystem.Declaration
+	var unreadable []string
 	for i := range decls {
+		if decls[i].Unreadable != "" {
+			unreadable = append(unreadable, decls[i].Unreadable)
+			continue
+		}
 		decls[i].Ecosystem = row.Name
 		decls[i].ConfigPath = path
 		if decls[i].Public {
@@ -113,7 +119,11 @@ func extractFile(repoDir, path string, row ecosystem.Strategy) ([]ecosystem.Decl
 		}
 	}
 	if len(routed) == 0 {
-		return nil, &ecosystem.Note{ConfigPath: path, Ecosystem: row.Name, Skipped: namedAny, Public: public}, nil
+		// An unreadable URL is a registry the file named, whatever namedAny says.
+		return nil, &ecosystem.Note{ConfigPath: path, Ecosystem: row.Name, Skipped: namedAny || len(unreadable) > 0, Public: public, Unreadable: unreadable}, nil
+	}
+	if len(unreadable) > 0 {
+		return routed, &ecosystem.Note{ConfigPath: path, Ecosystem: row.Name, Unreadable: unreadable}, nil
 	}
 	return routed, nil, nil
 }

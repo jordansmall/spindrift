@@ -231,11 +231,12 @@ func Discover(repoDir string, rows []ecosystem.Strategy, stores []Store, lookup 
 
 // uncoveredNotes drops the notes whose every public default got a Public route:
 // the public line already tells the operator about them. A Skipped note stays,
-// since it also carries registry URLs that were unusable.
+// since it also carries registry URLs that were unusable, and so does a note
+// with Unreadable entries, which no public route speaks for.
 func uncoveredNotes(notes []ecosystem.Note, covered map[string]bool) []ecosystem.Note {
 	var kept []ecosystem.Note
 	for _, n := range notes {
-		wholly := !n.Skipped && len(n.Public) > 0
+		wholly := !n.Skipped && len(n.Unreadable) == 0 && len(n.Public) > 0
 		for _, d := range n.Public {
 			wholly = wholly && covered[registryvocab.HostKey(d.Host)]
 		}

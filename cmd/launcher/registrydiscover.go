@@ -44,9 +44,15 @@ func runRegistryDiscover(stdout, stderr io.Writer, rows []ecosystem.Strategy, re
 	if len(proposed) == 0 {
 		printRegistryDiscoverReport(stdout, report)
 		printRegistryDiscoverPublic(stdout, public)
-		// A skipped note is a registry the operator declared but discovery
-		// could not use, so "nothing to configure" would be untrue.
-		if len(public) == 0 || slices.ContainsFunc(report.NoRegistry, func(n ecosystem.Note) bool { return n.Skipped }) {
+		// A skipped or unreadable note is a registry the operator declared but
+		// discovery could not use, so "nothing to configure" would be untrue.
+		if slices.ContainsFunc(report.NoRegistry, func(n ecosystem.Note) bool {
+			return n.Skipped || len(n.Unreadable) > 0
+		}) {
+			fmt.Fprintf(stderr, "registry discover: found registry declarations under %s that discovery cannot use (see the report above); nothing to write\n", repoDir)
+			return 1
+		}
+		if len(public) == 0 {
 			fmt.Fprintf(stderr, "registry discover: no registry declarations found under %s; nothing to write\n", repoDir)
 			return 1
 		}
@@ -95,9 +101,9 @@ func printRegistryDiscoverReport(w io.Writer, report registrydiscover.Report) {
 
 	var empty, skipped []ecosystem.Note
 	for _, n := range report.NoRegistry {
-		if n.Skipped {
+		if n.Skipped && len(n.Unreadable) == 0 {
 			skipped = append(skipped, n)
-		} else {
+		} else if len(n.Unreadable) == 0 {
 			empty = append(empty, n)
 		}
 	}
@@ -113,6 +119,19 @@ func printRegistryDiscoverReport(w io.Writer, report registrydiscover.Report) {
 		fmt.Fprintln(w, "config declares only non-http/unusable registry URLs:")
 		for _, n := range skipped {
 			fmt.Fprintf(w, "  %s (%s)\n", n.ConfigPath, n.Ecosystem)
+		}
+	}
+
+	// Listed apart from the sections above: the expression is what the operator
+	// needs to see to write the matching route by hand. It is untrusted repo
+	// text, so it prints quoted: a multi-line expression must not forge report
+	// lines nor carry control characters to the terminal.
+	if slices.ContainsFunc(report.NoRegistry, func(n ecosystem.Note) bool { return len(n.Unreadable) > 0 }) {
+		fmt.Fprintln(w, "registry URLs discovery cannot read literally (declare a [routes.ecosystems.<eco>] path for them):")
+		for _, n := range report.NoRegistry {
+			for _, expr := range n.Unreadable {
+				fmt.Fprintf(w, "  %s (%s): %q\n", n.ConfigPath, n.Ecosystem, expr)
+			}
 		}
 	}
 }
