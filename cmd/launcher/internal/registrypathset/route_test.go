@@ -65,21 +65,26 @@ func TestApplyToRoute_DeclaredPaths_EnforcesTheDeclarationAlone(t *testing.T) {
 	}
 }
 
-// A Strategy derives a path-set for a host the Target repo's config names a
-// registry on, so a Declared-path route there would silently drop it.
-func TestApplyToRoute_DeclaredPaths_RefusesAHostAStrategyDerives(t *testing.T) {
-	route := registryproxy.Route{MatchHost: "host.example.com", Allow: []string{"/v2"}, DeclaredPathSet: true}
+// A pinned route on a host the Target repo's config names a registry on
+// enforces its allow list alone: the Strategy's derived subtrees are not added.
+func TestApplyToRoute_DeclaredPaths_PinsAHostAStrategyDerives(t *testing.T) {
+	allow := []string{"/v2"}
+	route := registryproxy.Route{MatchHost: "host.example.com", Allow: allow, DeclaredPathSet: true}
 	sets := map[string]HostPathSet{
-		"host.example.com": {Origin: "https://host.example.com/", Subtrees: []registryvocab.Subtree{{Ecosystem: synthetic.Strategy.Name, Path: "/derived"}}},
+		"host.example.com": {Origin: "https://derived.example.com/", Subtrees: []registryvocab.Subtree{{Ecosystem: synthetic.Strategy.Name, Path: "/derived"}}},
 	}
 
-	_, err := ApplyToRoute(route, sets, nil)
-	if err == nil {
-		t.Fatal("ApplyToRoute error = nil, want a refusal")
+	got, err := ApplyToRoute(route, sets, nil)
+	if err != nil {
+		t.Fatalf("ApplyToRoute: %v", err)
 	}
-	for _, want := range []string{"host.example.com", synthetic.Strategy.Name, `path-set = "declared"`} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("ApplyToRoute error = %v, want it to contain %q", err, want)
-		}
+	if !reflect.DeepEqual(got.EnforcedPaths, allow) {
+		t.Errorf("EnforcedPaths = %v, want %v", got.EnforcedPaths, allow)
+	}
+	if len(got.EnforcedSubtrees) != 0 {
+		t.Errorf("EnforcedSubtrees = %v, want none", got.EnforcedSubtrees)
+	}
+	if want := "https://host.example.com"; got.Upstream != want {
+		t.Errorf("Upstream = %q, want %q", got.Upstream, want)
 	}
 }

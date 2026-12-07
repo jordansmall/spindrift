@@ -59,7 +59,8 @@ type Route struct {
 	// (DeclaredPathSet) it is the whole path-set.
 	Allow []string
 	// DeclaredPathSet marks a Declared-path route (ADR 0079): its Allow prefixes
-	// are the whole path-set, for an ecosystem with no Strategy. Parse accepts
+	// are the whole path-set: for an ecosystem with no Strategy, or pinning a
+	// Strategy-derived host, whose derived set it then replaces. Parse accepts
 	// it only under Intercept Binding. The marker rides on registryproxy.Route
 	// for registrypathset.ApplyToRoute; routing never reads it. json:"-" keeps
 	// it out of corpus goldens.

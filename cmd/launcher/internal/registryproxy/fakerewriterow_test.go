@@ -205,6 +205,63 @@ func TestFakeRewriteRow_MatchesAndLearns(t *testing.T) {
 	}
 }
 
+// A pinned (Declared-path) route carries no EnforcedSubtrees, so no rewrite row
+// has a base to match: the manifest is relayed byte-identical and nothing is
+// learned, leaving the path outside the pin refused (ADR 0079).
+func TestFakeRewriteRow_PinnedRouteLearnsNothing(t *testing.T) {
+	const assetBody = `{"asset":"https://widget.example.com/downloads/pkg-1.0.tar.gz"}`
+
+	var downloadHits int
+	var gotAuth string
+	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/index/manifest.json":
+			gotAuth = r.Header.Get("Authorization")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(assetBody))
+		case "/downloads/pkg-1.0.tar.gz":
+			downloadHits++
+			_, _ = w.Write([]byte("package bytes"))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+
+	p, routes := newProxy(t, []registryvocab.RewriteRow{fakeManifestRow(rewriteFakeSingleAsset)}, []Route{{
+		MatchHost:       "widget.example.com",
+		DeclaredPathSet: true,
+		Allow:           []string{"/index"},
+		EnforcedPaths:   []string{"/index"},
+		Upstream:        upstream.URL,
+		Credential:      "tok",
+	}})
+	prefix := routes[0].Prefix
+
+	manifestReq := httptest.NewRequest(http.MethodGet, "/"+prefix+"/index/manifest.json", nil)
+	manifestReq.Host = "forwarder.example:9999"
+	manifestRR := serve(p, manifestReq)
+	if manifestRR.Code != http.StatusOK {
+		t.Fatalf("manifest fetch: status = %d, want %d", manifestRR.Code, http.StatusOK)
+	}
+	if got := manifestRR.Body.String(); got != assetBody {
+		t.Errorf("manifest body = %s, want byte-identical to upstream's %s", got, assetBody)
+	}
+	if gotAuth != "Bearer tok" {
+		t.Errorf("manifest upstream Authorization = %q, want the route credential", gotAuth)
+	}
+
+	postRR := serve(p, httptest.NewRequest(http.MethodGet, "/"+prefix+"/downloads/pkg-1.0.tar.gz", nil))
+	if postRR.Code != http.StatusForbidden {
+		t.Fatalf("after manifest: status = %d, want %d (nothing learned)", postRR.Code, http.StatusForbidden)
+	}
+	if !strings.Contains(postRR.Body.String(), "not in the route's path-set") {
+		t.Errorf("refusal body = %q, want it to name the path-set", postRR.Body.String())
+	}
+	if downloadHits != 0 {
+		t.Errorf("upstream saw %d download requests, want 0", downloadHits)
+	}
+}
+
 // A row declared for one ecosystem tag must never match a route base tagged
 // for a different ecosystem, even when the row's method and path shape fit
 // exactly. A bug here would let a rewrite row declared for one ecosystem
