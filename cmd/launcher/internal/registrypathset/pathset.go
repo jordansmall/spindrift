@@ -37,7 +37,7 @@ type dedupeKey struct {
 // declared host, keeping one subtree per declaration: an Artifactory-shaped repo
 // declaring an internal and a remote cargo registry on one host serves both
 // index subtrees. Hosts come out in first-declaration order, subtrees in
-// declaration order. go and gradle declare no in-tree path, so derive nothing.
+// declaration order. go declares no in-tree path, so derives nothing.
 func Derive(repoDir string, rows []ecosystem.Strategy) ([]HostPathSet, error) {
 	declared, _, err := registrydiscover.Extract(repoDir, rows)
 	if err != nil {

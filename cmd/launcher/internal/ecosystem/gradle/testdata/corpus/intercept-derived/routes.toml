@@ -1,0 +1,5 @@
+binding = "intercept"
+
+[[routes]]
+match-host = "artifactory.acme.test"
+credential = { env = "ARTIFACTORY_TOKEN" }

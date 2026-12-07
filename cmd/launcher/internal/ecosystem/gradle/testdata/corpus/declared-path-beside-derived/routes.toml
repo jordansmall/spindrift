@@ -1,0 +1,6 @@
+[[routes]]
+match-host = "repo.acme.test"
+credential = { env = "GRADLE_TOKEN" }
+
+[routes.ecosystems.gradle]
+path = "/libs-release"

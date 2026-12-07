@@ -1,0 +1,7 @@
+[[routes]]
+match-host = "repo.acme.test"
+credential = { env = "GRADLE_TOKEN" }
+
+[[routes]]
+match-host = "plugins.acme.test"
+credential = { env = "PLUGINS_TOKEN" }

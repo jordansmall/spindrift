@@ -11120,7 +11120,7 @@ registry names, then matches each host to a credential across the operator's
 own credential stores:
 
 <!-- BEGIN GENERATED REGISTRY DISCOVERY SOURCES -- nix run .#regen-goldens -- DO NOT EDIT -->
-- Config files read from the Target repo: `.cargo/config.toml`, `.npmrc`, `.yarnrc.yml`, `pnpm-workspace.yaml` at the repo root and `nuget.config` or `NuGet.config` or `NuGet.Config` in any directory
+- Config files read from the Target repo: `.cargo/config.toml`, `.npmrc`, `.yarnrc.yml`, `pnpm-workspace.yaml` at the repo root and `settings.gradle` and `settings.gradle.kts` and `build.gradle` and `build.gradle.kts`, `nuget.config` or `NuGet.config` or `NuGet.Config` in any directory
 - Credential stores, searched **in this order**: `netrc` (`~/.netrc`), `npmrc` (`~/.npmrc`), `cargo-credentials` (`~/.cargo/credentials.toml`), `gradle-properties` (`~/.gradle/gradle.properties`)
 <!-- END GENERATED REGISTRY DISCOVERY SOURCES -->
 

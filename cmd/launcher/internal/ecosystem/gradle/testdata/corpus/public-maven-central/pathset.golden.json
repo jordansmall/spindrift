@@ -1,0 +1,11 @@
+{
+  "derived": null,
+  "enforced": [
+    {
+      "enforcedPaths": [],
+      "enforcedSubtrees": [],
+      "matchHost": "repo.maven.apache.org",
+      "upstream": "https://repo.maven.apache.org"
+    }
+  ]
+}

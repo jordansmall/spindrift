@@ -1,0 +1,5 @@
+repositories {
+    maven { url = uri("https://repo.acme.test/maven2") }
+    maven { url = uri(repoUrl) }
+    maven { url "$base/maven" }
+}

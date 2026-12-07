@@ -1,0 +1,29 @@
+{
+  "derived": [
+    {
+      "Host": "artifactory.acme.test",
+      "Origin": "https://artifactory.acme.test",
+      "Subtrees": [
+        {
+          "ecosystem": "gradle",
+          "path": "/artifactory/api/gradle/gradle-remote"
+        }
+      ]
+    }
+  ],
+  "enforced": [
+    {
+      "enforcedPaths": [
+        "/artifactory/api/gradle/gradle-remote"
+      ],
+      "enforcedSubtrees": [
+        {
+          "ecosystem": "gradle",
+          "path": "/artifactory/api/gradle/gradle-remote"
+        }
+      ],
+      "matchHost": "artifactory.acme.test",
+      "upstream": "https://artifactory.acme.test"
+    }
+  ]
+}

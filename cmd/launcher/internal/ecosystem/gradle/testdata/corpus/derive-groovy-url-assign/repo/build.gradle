@@ -1,0 +1,5 @@
+repositories {
+    maven {
+        url = "https://repo.acme.test/maven2"
+    }
+}

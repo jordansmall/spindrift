@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"spindrift.dev/launcher/internal/bindregistry"
 	"spindrift.dev/launcher/internal/ecosystem"
 	"spindrift.dev/launcher/internal/ecosystem/cargo"
 	"spindrift.dev/launcher/internal/ecosystem/gomod"
@@ -369,14 +370,15 @@ func TestOnlyNuGetSetsInTreeRewrite(t *testing.T) {
 	}
 }
 
-// NestedConfigs is generic, but only nuget reads its config beside a solution
-// or project in a subdirectory (issue #7682); every other ecosystem stays
-// root-only, and the axis has no meaning without DiscoveryConfigPaths.
-func TestOnlyNuGetSetsNestedConfigs(t *testing.T) {
+// NestedConfigs is generic, but only nuget (issue #7682) and gradle (a build
+// script per subproject) read their config in a subdirectory; every other
+// ecosystem stays root-only, and the axis has no meaning without
+// DiscoveryConfigPaths.
+func TestOnlyNuGetAndGradleSetNestedConfigs(t *testing.T) {
 	t.Parallel()
 	for _, s := range ecosystem.Registered() {
-		if s.Name != nuget.Strategy.Name && s.NestedConfigs {
-			t.Errorf("Strategy %q sets NestedConfigs; only nuget may", s.Name)
+		if s.Name != nuget.Strategy.Name && s.Name != gradle.Strategy.Name && s.NestedConfigs {
+			t.Errorf("Strategy %q sets NestedConfigs; only nuget and gradle may", s.Name)
 		}
 		if s.NestedConfigs && len(s.DiscoveryConfigPaths) == 0 {
 			t.Errorf("Strategy %q sets NestedConfigs without DiscoveryConfigPaths", s.Name)
@@ -384,6 +386,9 @@ func TestOnlyNuGetSetsNestedConfigs(t *testing.T) {
 	}
 	if !nuget.Strategy.NestedConfigs {
 		t.Error("nuget must set NestedConfigs")
+	}
+	if !gradle.Strategy.NestedConfigs {
+		t.Error("gradle must set NestedConfigs")
 	}
 }
 
@@ -506,5 +511,16 @@ func init() { core.Register(core.A, sub.S) }
 	want := []strategyRef{{"example.com/ecosystem", "A"}, {"example.com/ecosystem/sub", "S"}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("readRegisterArgs = %v, %v; want %v", got, err, want)
+	}
+}
+
+// An EveryConfigPath row (gradle) reads code the build runs: discovery reads
+// it, but no in-tree binding may rewrite or revert it.
+func TestEveryConfigPathRowsAreNeverBoundInTree(t *testing.T) {
+	t.Parallel()
+	for _, s := range bindregistry.InTreeBindings(ecosystem.Registered()) {
+		if s.EveryConfigPath {
+			t.Errorf("InTreeBindings includes %q; its config files must stay unbound", s.Name)
+		}
 	}
 }

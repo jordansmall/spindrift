@@ -1,0 +1,3 @@
+[[routes]]
+match-host = "repo.maven.apache.org"
+upstream-origin = "https://repo.maven.apache.org"

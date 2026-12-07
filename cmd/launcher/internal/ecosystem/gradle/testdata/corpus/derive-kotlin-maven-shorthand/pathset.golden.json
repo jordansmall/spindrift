@@ -1,0 +1,38 @@
+{
+  "derived": [
+    {
+      "Host": "repo.acme.test",
+      "Origin": "https://repo.acme.test",
+      "Subtrees": [
+        {
+          "ecosystem": "gradle",
+          "path": "/releases"
+        },
+        {
+          "ecosystem": "gradle",
+          "path": "/plugins"
+        }
+      ]
+    }
+  ],
+  "enforced": [
+    {
+      "enforcedPaths": [
+        "/releases",
+        "/plugins"
+      ],
+      "enforcedSubtrees": [
+        {
+          "ecosystem": "gradle",
+          "path": "/releases"
+        },
+        {
+          "ecosystem": "gradle",
+          "path": "/plugins"
+        }
+      ],
+      "matchHost": "repo.acme.test",
+      "upstream": "https://repo.acme.test"
+    }
+  ]
+}

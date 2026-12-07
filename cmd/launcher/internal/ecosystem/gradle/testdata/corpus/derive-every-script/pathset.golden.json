@@ -1,0 +1,52 @@
+{
+  "derived": [
+    {
+      "Host": "plugins.acme.test",
+      "Origin": "https://plugins.acme.test",
+      "Subtrees": [
+        {
+          "ecosystem": "gradle",
+          "path": "/gradle-plugins"
+        }
+      ]
+    },
+    {
+      "Host": "repo.acme.test",
+      "Origin": "https://repo.acme.test",
+      "Subtrees": [
+        {
+          "ecosystem": "gradle",
+          "path": "/maven2"
+        }
+      ]
+    }
+  ],
+  "enforced": [
+    {
+      "enforcedPaths": [
+        "/maven2"
+      ],
+      "enforcedSubtrees": [
+        {
+          "ecosystem": "gradle",
+          "path": "/maven2"
+        }
+      ],
+      "matchHost": "repo.acme.test",
+      "upstream": "https://repo.acme.test"
+    },
+    {
+      "enforcedPaths": [
+        "/gradle-plugins"
+      ],
+      "enforcedSubtrees": [
+        {
+          "ecosystem": "gradle",
+          "path": "/gradle-plugins"
+        }
+      ],
+      "matchHost": "plugins.acme.test",
+      "upstream": "https://plugins.acme.test"
+    }
+  ]
+}
