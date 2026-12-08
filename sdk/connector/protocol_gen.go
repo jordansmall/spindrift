@@ -66,6 +66,7 @@ var capabilityMethods = map[string][]string{
 	"forge.autoMerge":        {"forge.autoMergeAllowed", "forge.enqueueAutoMerge"},
 	"forge.ciRun":            {"forge.ciRun"},
 	"forge.ciRerun":          {"forge.rerunFailedCI"},
+	"forge.reviewThreads":    {"forge.reviewThreads"},
 	"forge.branchProtection": {"forge.branchProtected"},
 	"forge.probe":            {"forge.probe"},
 	"forge.draftPRs":         {"forge.openPR"},

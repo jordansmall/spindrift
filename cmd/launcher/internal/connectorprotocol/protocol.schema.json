@@ -409,6 +409,43 @@
       ],
       "type": "object"
     },
+    "reviewThread": {
+      "properties": {
+        "comments": {
+          "items": {
+            "$ref": "#/$defs/comment"
+          },
+          "type": "array"
+        },
+        "diffHunk": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "originalLine": {
+          "type": "integer"
+        },
+        "outdated": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "resolved": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "comments",
+        "id",
+        "path"
+      ],
+      "type": "object"
+    },
     "rollup": {
       "properties": {
         "checks": {
@@ -1513,6 +1550,39 @@
         "type": "object"
       },
       "result": {
+        "type": "object"
+      }
+    },
+    "forge.reviewThreads": {
+      "capability": "forge.reviewThreads",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/$defs/target"
+          }
+        },
+        "required": [
+          "number",
+          "target"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "threads": {
+            "items": {
+              "$ref": "#/$defs/reviewThread"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "threads"
+        ],
         "type": "object"
       }
     },

@@ -18,6 +18,8 @@ const (
 	CapCIRun = "forge.ciRun"
 	// CapCIRerun: Serves forge.rerunFailedCI (0.4.0, additive): re-runs the failed CI jobs of a PR's head commit.
 	CapCIRerun = "forge.ciRerun"
+	// CapReviewThreads: Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments.
+	CapReviewThreads = "forge.reviewThreads"
 	// CapBranchProtection: Serves forge.branchProtected: whether the base branch is protected.
 	CapBranchProtection = "forge.branchProtection"
 	// CapProbe: Serves forge.probe: one cheap authenticated read of the repository.
@@ -60,6 +62,8 @@ const (
 	methodCiRun = "forge.ciRun"
 	// methodRerunFailedCI: Re-runs the failed CI jobs of the PR's head commit.
 	methodRerunFailedCI = "forge.rerunFailedCI"
+	// methodReviewThreads: The PR's review threads, each with its comments, oldest first.
+	methodReviewThreads = "forge.reviewThreads"
 	// methodBranchProtected: Whether `branch` carries protection, a classic rule or a ruleset.
 	methodBranchProtected = "forge.branchProtected"
 	// methodProbe: The repository's canonical owner/name, proving the forge answers with the Connector's credential.
@@ -120,6 +124,33 @@ type Check struct {
 	// a step, so re-running CI (not a code fix) is the remedy; absent means the
 	// check started.
 	NeverStarted bool `json:"neverStarted,omitempty"`
+}
+
+// ReviewComment is one comment of a review thread, the wire record an issue
+// comment also uses. CreatedAt is RFC3339 as the forge reports it.
+type ReviewComment struct {
+	Author          string `json:"author"`
+	CreatedAt       string `json:"createdAt"`
+	Body            string `json:"body"`
+	Minimized       bool   `json:"minimized"`
+	MinimizedReason string `json:"minimizedReason"`
+	Association     string `json:"association"`
+	ResearchMarker  bool   `json:"researchMarker"`
+}
+
+// ReviewThread is one PR review thread. Line is 0 when the forge has none
+// (an outdated thread keeps OriginalLine). Outdated reports that the diff
+// the thread was left on has since changed; Resolved that a reviewer marked
+// it resolved.
+type ReviewThread struct {
+	ID           string          `json:"id"`
+	Path         string          `json:"path"`
+	Line         int             `json:"line"`
+	OriginalLine int             `json:"originalLine"`
+	DiffHunk     string          `json:"diffHunk"`
+	Outdated     bool            `json:"outdated"`
+	Resolved     bool            `json:"resolved"`
+	Comments     []ReviewComment `json:"comments"`
 }
 
 // Rollup is a PR head commit's status-check rollup. State is the aggregate
