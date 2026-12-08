@@ -39,6 +39,9 @@ func (g *fakeGithub) serveReviewPR(t *testing.T, branch string, threads []map[st
 	defer g.mu.Unlock()
 	g.override = func(r *http.Request, body []byte) (any, bool) {
 		switch {
+		// The head read at dispatch: forge.pr GETs the single PR.
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+smokeRepo+"/pulls/9":
+			return pr, true
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+smokeRepo+"/pulls":
 			return []any{pr}, true
 		case r.Method == http.MethodPost && r.URL.Path == "/graphql":

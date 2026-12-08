@@ -3,7 +3,9 @@ package forge
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
+	"time"
 )
 
 // maxPRReviewTextBytes bounds the string PRReviewText returns: like
@@ -12,20 +14,27 @@ import (
 // from ISSUE_TEXT's 64 KiB, and sits under the 128 KiB execve bound (ADR 0080).
 const maxPRReviewTextBytes = 96 * 1024
 
-// PRReviewText reads the PR's review threads and renders the ones still worth
-// acting on: resolved threads are dropped, outdated ones are kept, marked, and
-// carry their original diff hunk. Each thread's comments pass dropMinimized,
-// the trust step IssueThread applies to issue comments, so #382 has one place
-// to filter both; a thread left with no live comment is dropped. It returns ""
-// when nothing remains, and a read error as is: the caller decides whether a
-// missing review fails the dispatch. Over the cap the oldest threads go first
-// and a line states how many.
-func PRReviewText(r ReviewThreadReader, url string, warn io.Writer) (string, error) {
+// ThreadReplyMarker ends every reply spindrift posts to a review thread. A
+// thread whose last live comment ends in it is waiting on the reviewer, not on
+// the agent.
+const ThreadReplyMarker = "<!-- spindrift-thread-reply -->"
+
+// PRReviewText reads the PR's review feedback and renders what is still worth
+// acting on, oldest first; head is the PR's head commit at dispatch, and an
+// empty head matches no summary. The rendering rules are in docs/reference.md
+// "PR review feedback". It returns "" when nothing remains, and a read error
+// as is: the caller decides whether a missing review fails the dispatch. Over
+// the cap the oldest items go first.
+func PRReviewText(r ReviewThreadReader, url, head string, warn io.Writer) (string, error) {
 	pr, err := r.PRReview(url)
 	if err != nil {
 		return "", err
 	}
-	var blocks []string
+	type item struct {
+		at    time.Time
+		block string
+	}
+	var items []item
 	for _, th := range pr.Threads {
 		if th.Resolved {
 			continue
@@ -34,16 +43,51 @@ func PRReviewText(r ReviewThreadReader, url string, warn io.Writer) (string, err
 		if len(th.Comments) == 0 {
 			continue
 		}
-		blocks = append(blocks, renderReviewThread(th))
+		last := th.Comments[len(th.Comments)-1]
+		awaiting := strings.HasSuffix(strings.TrimSpace(last.Body), ThreadReplyMarker)
+		items = append(items, item{reviewTime(th.Comments[0].CreatedAt), renderReviewThread(th, awaiting)})
+	}
+	for _, rv := range pr.Reviews {
+		if rv.Minimized {
+			warnMinimized(warn, url, "review", rv.Author, rv.MinimizedReason)
+			continue
+		}
+		if rv.Dismissed || strings.TrimSpace(rv.Body) == "" {
+			continue
+		}
+		items = append(items, item{reviewTime(rv.SubmittedAt), renderReviewSummary(rv, head != "" && rv.CommitID == head)})
+	}
+	slices.SortStableFunc(items, func(a, b item) int { return a.at.Compare(b.at) })
+	blocks := make([]string, len(items))
+	for i, it := range items {
+		blocks[i] = it.block
 	}
 	return capPRReviewText(blocks), nil
+}
+
+// reviewTime parses a forge timestamp; an unparseable one is the zero time, so
+// it sorts oldest and is the first dropped over the cap.
+func reviewTime(s string) time.Time {
+	t, _ := time.Parse(time.RFC3339, s)
+	return t
+}
+
+// renderReviewSummary renders one review summary in IssueText's comment format
+// with the review's state added. Only a fresh summary, left on the head the
+// agent sees, is feedback it must answer.
+func renderReviewSummary(rv Review, fresh bool) string {
+	tag := "stale: left on an earlier head"
+	if fresh {
+		tag = "fresh: left on the PR's current head"
+	}
+	return fmt.Sprintf("### Review summary (%s)\n%s (%s, %s): %s\n", tag, rv.Author, rv.State, rv.SubmittedAt, rv.Body)
 }
 
 // renderReviewThread renders one thread as a heading, the original hunk when
 // the thread is outdated (the live file no longer shows what it was left on),
 // and its comments oldest first in IssueText's per-comment format. The block
 // ends in a newline.
-func renderReviewThread(th ReviewThread) string {
+func renderReviewThread(th ReviewThread, awaiting bool) string {
 	var b strings.Builder
 	line := th.Line
 	if th.Outdated {
@@ -54,15 +98,24 @@ func renderReviewThread(th ReviewThread) string {
 		fmt.Fprintf(&b, ":%d", line)
 	}
 	b.WriteString("`")
+	var labels []string
 	if th.Outdated {
-		b.WriteString(" (outdated, original diff hunk below)\n")
+		labels = append(labels, "outdated, original diff hunk below")
+	}
+	if awaiting {
+		labels = append(labels, "awaiting reviewer: spindrift replied last; context only, no action needed")
+	}
+	if len(labels) > 0 {
+		b.WriteString(" (" + strings.Join(labels, "; ") + ")")
+	}
+	b.WriteString("\n")
+	if th.Outdated {
 		hunk := strings.TrimRight(th.DiffHunk, "\n")
 		// A fence longer than any backtick run in the hunk keeps hunk text from
 		// closing it early.
 		fence := strings.Repeat("`", max(3, longestBacktickRun(hunk)+1))
-		b.WriteString(fence + "diff\n" + hunk + "\n" + fence)
+		b.WriteString(fence + "diff\n" + hunk + "\n" + fence + "\n")
 	}
-	b.WriteString("\n")
 	for _, c := range th.Comments {
 		fmt.Fprintf(&b, "%s (%s): %s\n", c.Author, c.CreatedAt, c.Body)
 	}
@@ -83,9 +136,9 @@ func longestBacktickRun(s string) int {
 }
 
 func prReviewDroppedLine(n int) string {
-	noun := "threads"
+	noun := "items"
 	if n == 1 {
-		noun = "thread"
+		noun = "item"
 	}
 	return fmt.Sprintf("[%d older review %s dropped: PR review text exceeded %dKB]\n\n", n, noun, maxPRReviewTextBytes/1024)
 }
@@ -127,7 +180,7 @@ func capPRReviewText(blocks []string) string {
 	}
 
 	newest := blocks[len(blocks)-1]
-	const cut = "\n[thread truncated]\n"
+	const cut = "\n[item truncated]\n"
 	out := cutOnRune(newest, budget-len(cut)) + cut
 	if dropped := len(blocks) - 1; dropped > 0 {
 		out = prReviewDroppedLine(dropped) + out

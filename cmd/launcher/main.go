@@ -784,7 +784,14 @@ func dispatchConfig(c config, pwd string, it forge.IssueTracker, lw *localloop.W
 			if err != nil || !res.Found {
 				return "", err
 			}
-			text, err := forge.PRReviewText(trr, res.URL, os.Stderr)
+			// No PRForge means no head to compare, so every summary is tagged stale.
+			var head string
+			if pf := caps.PRForge; pf != nil {
+				if head, err = pf.HeadCommitSHA(res.URL); err != nil {
+					return "", err
+				}
+			}
+			text, err := forge.PRReviewText(trr, res.URL, head, os.Stderr)
 			// A routed Connector row without forge.reviewThreads still satisfies the reader statically.
 			if errors.Is(err, backendkit.ErrUnsupported) {
 				fmt.Fprintln(os.Stderr, "warning: PR_REVIEW_FEEDBACK is on but the forge Connector does not declare forge.reviewThreads; no PR review text is read")
