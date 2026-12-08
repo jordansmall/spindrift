@@ -570,6 +570,46 @@ func TestValidateResearchIssueIntentSignalCarrier(t *testing.T) {
 	})
 }
 
+// thread-reply's gate is the presence of PR review text: a dispatch with none
+// has no Review thread to disposition, so the row stays quiet there.
+func TestValidateThreadReplyGatedOnPRReviewText(t *testing.T) {
+	rows := testValidateMarkerRows()
+	const reviewText = "### `a.go:3`\nThread id: `T1`"
+	// pr-intent is gated on every dispatch, so each prompt carries its marker and verb.
+	const prIntentQuiet = "stub SPINDRIFT_PR_INTENT driver-exec signal pr-intent"
+
+	cases := []struct {
+		name       string
+		env        Env
+		prompt     string
+		wantMarker string
+	}{
+		{name: "no review text is quiet", env: Env{}, prompt: prIntentQuiet},
+		{name: "log carrier warns on the missing marker", env: Env{PRReviewText: reviewText}, prompt: prIntentQuiet, wantMarker: "SPINDRIFT_THREAD_REPLY"},
+		{name: "log carrier passes on the marker", env: Env{PRReviewText: reviewText}, prompt: prIntentQuiet + " SPINDRIFT_THREAD_REPLY"},
+		{name: "socket carrier warns on the missing verb", env: Env{PRReviewText: reviewText, SignalCarrier: "socket"}, prompt: prIntentQuiet + " SPINDRIFT_THREAD_REPLY", wantMarker: "driver-exec signal thread-reply"},
+		{name: "socket carrier passes on the verb", env: Env{PRReviewText: reviewText, SignalCarrier: "socket"}, prompt: prIntentQuiet + " driver-exec signal thread-reply"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			warnings, err := Validate(tc.env, Result{Prompt: tc.prompt}, rows)
+			if err != nil {
+				t.Fatalf("Validate() error = %v, want nil", err)
+			}
+			if tc.wantMarker == "" {
+				if len(warnings) != 0 {
+					t.Fatalf("Validate() warnings = %v, want none", warnings)
+				}
+				return
+			}
+			if len(warnings) != 1 {
+				t.Fatalf("Validate() warnings = %v, want exactly one entry", warnings)
+			}
+			mustContain(t, warnings[0], tc.wantMarker)
+		})
+	}
+}
+
 // Issue #3726: reviewer-verdict carries no SocketMarker -- VERDICT: is not a
 // signal channel and never crosses the Signal socket -- so
 // SIGNAL_CARRIER_SOCKET must never change its gate: it scans for VERDICT: in
@@ -641,6 +681,16 @@ func testValidateMarkerRows() []ValidateMarkerRow {
 			Message:       "_validate_prompt_contract: warning -- research dispatch's rendered prompt is missing the 'SPINDRIFT_ISSUE_INTENT' marker under an active Filer-relay gate (belongs in research-prompt.md's, or research-self-contained-prompt.md's, POST THE VERDICT section, research-file-issues-relay.md-substituted). Proceeding: any finding the filer can't relay still surfaces inline via its own best-effort fallback (describe it directly in the verdict body), and the researcher's posted verdict comment is unaffected either way.",
 			SocketMarker:  "driver-exec signal issue-intent",
 			SocketMessage: "_validate_prompt_contract: warning -- research dispatch's rendered prompt is missing the 'driver-exec signal issue-intent' call under an active Filer-relay gate (belongs in research-prompt.md's, or research-self-contained-prompt.md's, POST THE VERDICT section, research-file-issues-relay.md-substituted). Proceeding: any finding the filer can't relay still surfaces inline via its own best-effort fallback (describe it directly in the verdict body), and the researcher's posted verdict comment is unaffected either way.",
+		},
+		{
+			ID:            "thread-reply",
+			Marker:        "SPINDRIFT_THREAD_REPLY",
+			Carrier:       "fragment-body",
+			Severity:      "warn",
+			When:          "prReviewText",
+			Message:       "_validate_prompt_contract: warning -- a dispatch carrying PR review text has a rendered prompt missing the 'SPINDRIFT_THREAD_REPLY' marker (belongs in the thread-dispositions.md fragment that issue-prompt.md and fix-prompt.md splice in). Proceeding: the run can still change the code, but no Thread disposition reaches the host, so the reviewer sees no reply on the thread.",
+			SocketMarker:  "driver-exec signal thread-reply",
+			SocketMessage: "_validate_prompt_contract: warning -- a dispatch carrying PR review text has a rendered prompt missing the 'driver-exec signal thread-reply' call (belongs in the thread-dispositions-socket.md fragment that issue-prompt.md and fix-prompt.md splice in). Proceeding: the run can still change the code, but no Thread disposition reaches the host, so the reviewer sees no reply on the thread.",
 		},
 	}
 }

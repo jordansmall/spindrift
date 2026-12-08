@@ -85,7 +85,7 @@ comment that just restates what the code already says. Keep comment volume
 proportional to the size of the change — a one-line fix does not earn a
 paragraph of commentary.
 
-${PRINCIPLE_REDESIGN_FROM_FIRST_PRINCIPLES_STEP}${PRINCIPLE_LAZINESS_PROTOCOL_STEP}# CHECK
+${PRINCIPLE_REDESIGN_FROM_FIRST_PRINCIPLES_STEP}${PRINCIPLE_LAZINESS_PROTOCOL_STEP}${THREAD_DISPOSITIONS_STEP}${THREAD_DISPOSITIONS_SOCKET_STEP}# CHECK
 
 Run checks in two tiers. While iterating, run only the narrowest check that
 covers what you changed — one package's tests, one test file, or one named

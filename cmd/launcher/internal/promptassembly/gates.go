@@ -72,6 +72,11 @@ func Gates(e Env) map[string]bool {
 	socket := e.SignalCarrier == "socket"
 	g["SIGNAL_CARRIER_SOCKET"] = socket
 
+	// Presence is the gate, like CI_FAILURE_SUMMARY below: the host forwards
+	// review text only when the open PR has threads to answer. Set ahead of the
+	// loop so its _LOG/_SOCKET pair picks the carrier-correct disposition step.
+	g["PR_REVIEW_TEXT"] = e.PRReviewText != ""
+
 	// Each signal-carrying gate splits into a log/socket pair so one registry
 	// row per fragment can pick the carrier variant. Both are false when the
 	// base gate is off: a plain conjunction, not lib/fragment-pairs.nix's
@@ -80,6 +85,7 @@ func Gates(e Env) map[string]bool {
 		"PR_FORGE_READ_ONLY",
 		"FILER_FILE_RELAY",
 		"RESEARCH_VERDICT_RELAYED",
+		"PR_REVIEW_TEXT",
 	} {
 		g[base+"_LOG"] = g[base] && !socket
 		g[base+"_SOCKET"] = g[base] && socket
