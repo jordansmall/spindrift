@@ -35,6 +35,8 @@ func githubAnswer(v string) func(connector.Request) (connector.Response, error) 
 				`{"__typename":"StatusContext","context":` + q(v) + `,"state":"SUCCESS","description":` + q(v) + `}]}}}}]}}}}`
 		case documents["comments"]:
 			return `{"repository":{"issue":{"comments":{"pageInfo":{"hasNextPage":false,"endCursor":""},"nodes":[{"author":{"login":` + q(v) + `},"createdAt":"t","body":` + q(v) + `,"isMinimized":false,"authorAssociation":` + q(v) + `}]}}}}`
+		case documents["reviewThreads"]:
+			return `{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false,"endCursor":""},"nodes":[{"id":` + q(v) + `,"path":` + q(v) + `,"line":1,"originalLine":1,"isResolved":false,"isOutdated":false,"comments":{"nodes":[{"author":{"login":` + q(v) + `},"createdAt":"t","body":` + q(v) + `,"isMinimized":false,"authorAssociation":` + q(v) + `,"diffHunk":` + q(v) + `}]}}]}}}}`
 		case documents["repository"]:
 			return `{"repository":{"nameWithOwner":` + q(v) + `,"autoMergeAllowed":true}}`
 		case documents["viewer"]:
@@ -118,6 +120,7 @@ func TestHostileInputs(t *testing.T) {
 		{"forge.checks", func(in string) error { _, err := checks(ftgt, in); return err }},
 		{"forge.ciRun", func(in string) error { _, err := ciRun(ftgt, in); return err }},
 		{"forge.rerunFailedCI", func(in string) error { return rerunFailedCI(ftgt, in) }},
+		{"forge.reviewThreads", func(in string) error { _, err := reviewThreads(ftgt, in); return err }},
 		{"forge.jobLog", func(in string) error { _, err := jobLog(ftgt, in); return err }},
 		{"forge.branchExists", func(in string) error { _, err := branchExists(ftgt, in); return err }},
 		{"forge.deleteBranch", func(in string) error { return deleteBranch(ftgt, in) }},
@@ -245,6 +248,7 @@ func TestDeclaredCapabilitiesAnswer(t *testing.T) {
 		"forge.branchProtected":  {Params: obj{"target": ft, "branch": "feat"}, Answer: answer},
 		"forge.ciRun":            {Params: obj{"target": ft, "number": "1"}, Answer: answer},
 		"forge.rerunFailedCI":    {Params: obj{"target": ft, "number": "1"}, Answer: answer},
+		"forge.reviewThreads":    {Params: obj{"target": ft, "number": "1"}, Answer: answer},
 		"forge.tokenGrant":       {Params: obj{"target": ft, "tokenPrefix": "ghp_"}, Answer: answer},
 
 		"tracker.issue":         {Params: obj{"target": tt, "number": "1"}, Answer: answer},
