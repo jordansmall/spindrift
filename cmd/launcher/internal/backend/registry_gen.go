@@ -63,6 +63,9 @@ type Descriptor struct {
 	// and issue filing can be host-mediated under
 	// BOX_FORGE_AND_ISSUE_ACCESS=read-only.
 	HostPostingCapable bool
+	// PRReviewCapable is true for a CODE_FORGE backend that can read a PR's review
+	// threads, which PR_REVIEW_FEEDBACK requires (ADR 0080, proposed in #8149).
+	PRReviewCapable bool
 	// LabelRegistry is true for an ISSUE_TRACKER backend whose labels are
 	// registered objects that ListLabels and CreateLabel manage, so a doctor
 	// preflight can require one and create it when missing. local and jira
@@ -115,6 +118,7 @@ var GitHub = Descriptor{
 	OutboxRelayCapable: true,
 	RelayCapable:       true,
 	HostPostingCapable: true,
+	PRReviewCapable:    true,
 	LabelRegistry:      true,
 	IssuesWearLabels:   true,
 	Quickstart:         &QuickstartBlock{Hosts: []string{"github.com"}, Axes: []string{"tracker", "forge"}},
