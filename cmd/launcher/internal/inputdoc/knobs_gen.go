@@ -83,6 +83,7 @@ type Knobs struct {
 	PiModelsToken             string
 	PiSettingsContent         string
 	PidsLimit                 string
+	PrReviewFeedback          bool
 	PreflightStaleBase        bool
 	RegistryProxyRoutesFile   string
 	RepoSlug                  string

@@ -789,6 +789,18 @@ withRowKnobs {
     nixSubPath = "merge.preflightStaleBase";
     boxEnv = false;
   };
+  prReviewFeedback = {
+    env = "PR_REVIEW_FEEDBACK";
+    group = "forge";
+    default = false;
+    kind = "bool";
+    doc = "reserved: will make the launcher read PR review threads as feedback (ADR 0080, proposed in #8149); has no effect on a Dispatch yet. Off by default. Requires a CODE_FORGE whose row is prReviewCapable (github only today); mkHarness rejects any other forge";
+    flakeOption = true;
+    # New after the legacy settings.<section> snapshot froze (lib/legacy-settings-section.nix).
+    legacySettingsExempt = true;
+    nixSubPath = "prReviewFeedback";
+    boxEnv = false;
+  };
   maxJobs = {
     env = "MAX_JOBS";
     group = "dispatch";

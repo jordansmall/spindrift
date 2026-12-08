@@ -223,6 +223,8 @@
             #   boxAccess = "read-only";
             #   # path to a file the github row's credential source re-reads at each use (the last good token is kept when a read fails or finds it empty) — lets an external minter (e.g. a workflow step re-minting a GitHub App installation token, keeping the App private key in the workflow rather than the launcher) keep the credential fresh across a run that outlives the token's ~1h lifetime (#1027); empty (default) leaves the credential static for the whole run
             #   ghTokenRefreshFile = "";
+            #   # reserved: will make the launcher read PR review threads as feedback (ADR 0080, proposed in #8149); has no effect on a Dispatch yet. Off by default. Requires a CODE_FORGE whose row is prReviewCapable (github only today); mkHarness rejects any other forge
+            #   prReviewFeedback = false;
             #   # plain git remote URL to clone from and push to (self-hosted git, gitea, GitLab-without-MRs, a bare server repo); required when CODE_FORGE=git, unused otherwise; under read-only the Box never uses it to reach the remote, the host does (issue #6898)
             #   remoteURL = "";
             #   # target repository the agents work on; required unless CODE_FORGE and ISSUE_TRACKER are both local and no ISSUE_ROUTE is set

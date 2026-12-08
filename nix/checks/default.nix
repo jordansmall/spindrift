@@ -526,6 +526,7 @@ let
     "equivalence:cmd/launcher" = "source-identity filesets";
     "equivalence:cmd/launcher/internal/driver/bundle" = "lists its *.go names, never their text";
     "issue-route:." = "a flake fixture's outPath";
+    "pr-review-feedback:." = "a flake fixture's outPath";
     "promptassembly:cmd/launcher/internal/promptassembly" = "greps its *.go";
     "quickstart-golden:." = "a flake fixture's outPath";
     "quickstart-golden:cmd/launcher/quickstart" =
