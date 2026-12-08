@@ -2,6 +2,7 @@ package seamtest
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -37,6 +38,12 @@ type PodmanConfig struct {
 	// Running names the containers `ps` lists and `inspect` finds, running,
 	// with the id "id-<name>": what a hard-killed launcher left behind.
 	Running []string `json:"running"`
+	// EnvKeys names process-environment keys each Box `run` records into
+	// EnvRecord, as one JSON object per run. The runner passes an off-argv key
+	// as a bare `-e KEY` and puts its value in the CLI's own environment, which
+	// argv recording cannot see.
+	EnvKeys   []string `json:"env_keys"`
+	EnvRecord string   `json:"env_record"`
 }
 
 // PodmanRun is one scripted `podman run`.
@@ -122,6 +129,10 @@ func podmanFake(tool string, args []string, stdout, stderr io.Writer) int {
 		if isSandboxRun(args) {
 			return sandboxRun(tool, cfg, args, stderr)
 		}
+		if err := recordEnv(cfg); err != nil {
+			fmt.Fprintf(stderr, "%s fake: env record: %v\n", tool, err)
+			return fakeConfigExit
+		}
 		n := 0
 		for _, p := range prior {
 			if len(p) > 0 && p[0] == "run" && !isSandboxRun(p) {
@@ -141,6 +152,31 @@ func podmanFake(tool string, args []string, stdout, stderr io.Writer) int {
 		return run.Exit
 	}
 	return 0
+}
+
+// recordEnv appends the configured keys that are set in this process's
+// environment to cfg.EnvRecord, one JSON object per Box run.
+func recordEnv(cfg PodmanConfig) error {
+	if cfg.EnvRecord == "" {
+		return nil
+	}
+	got := map[string]string{}
+	for _, k := range cfg.EnvKeys {
+		if v, ok := os.LookupEnv(k); ok {
+			got[k] = v
+		}
+	}
+	b, err := json.Marshal(got)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(cfg.EnvRecord, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = f.Write(append(b, '\n'))
+	return err
 }
 
 // boxOutput is what a scripted Box run prints: its intents, its comment, then its outcome.
