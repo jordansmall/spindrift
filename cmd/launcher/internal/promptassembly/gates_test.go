@@ -607,3 +607,36 @@ func TestGatesFilerAbsent(t *testing.T) {
 		}
 	}
 }
+
+// PR_REVIEW_TEXT is a presence-is-the-gate fact like CI_FAILURE_SUMMARY: the
+// host forwards it only when the open PR has review threads or fresh summaries
+// to answer. Its _LOG/_SOCKET pair selects the carrier-correct disposition
+// step, and both are false with the base gate off.
+func TestGatesPRReviewText(t *testing.T) {
+	cases := []struct {
+		name       string
+		env        Env
+		wantBase   bool
+		wantLog    bool
+		wantSocket bool
+	}{
+		{name: "unset", env: Env{}},
+		{name: "unset on socket", env: Env{SignalCarrier: "socket"}},
+		{name: "set on log", env: Env{PRReviewText: "### `a.go:3`"}, wantBase: true, wantLog: true},
+		{name: "set on socket", env: Env{PRReviewText: "### `a.go:3`", SignalCarrier: "socket"}, wantBase: true, wantSocket: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Gates(tc.env)
+			for gate, want := range map[string]bool{
+				"PR_REVIEW_TEXT":        tc.wantBase,
+				"PR_REVIEW_TEXT_LOG":    tc.wantLog,
+				"PR_REVIEW_TEXT_SOCKET": tc.wantSocket,
+			} {
+				if got[gate] != want {
+					t.Errorf("Gates(%+v)[%q] = %v, want %v", tc.env, gate, got[gate], want)
+				}
+			}
+		})
+	}
+}

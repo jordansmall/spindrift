@@ -58,7 +58,7 @@ func TestPromptMarkersMatchScanner(t *testing.T) {
 			outcome.CommentToken:       false,
 			outcome.PRIntentToken:      true,
 			outcome.IssueIntentToken:   true,
-			outcome.ThreadReplyToken:   false,
+			outcome.ThreadReplyToken:   true,
 			outcome.ReviewVerdictToken: true,
 		},
 		"caveman-default-research.md": {

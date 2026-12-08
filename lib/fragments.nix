@@ -366,6 +366,22 @@ let
       var = "FILE_ISSUES_RELAY_SOCKET_STEP";
       signalChannel = "issue-intent";
     }
+    # The address-or-decline rule for PR review text, forked by carrier like
+    # the issue-filing relay above: a Thread disposition goes out as a
+    # SPINDRIFT_THREAD_REPLY stdout log line or a `driver-exec signal
+    # thread-reply` socket call. PR_REVIEW_TEXT_LOG/_SOCKET come from gates.go.
+    {
+      gate = "PR_REVIEW_TEXT_LOG";
+      fragment = "thread-dispositions.md";
+      var = "THREAD_DISPOSITIONS_STEP";
+      signalChannel = "thread-reply";
+    }
+    {
+      gate = "PR_REVIEW_TEXT_SOCKET";
+      fragment = "thread-dispositions-socket.md";
+      var = "THREAD_DISPOSITIONS_SOCKET_STEP";
+      signalChannel = "thread-reply";
+    }
     # filer-label-relay.md splits by dispatch kind (issue #2593): the relay
     # mechanism is identical for work and research, but the label the launcher
     # applies host-side differs (agent-review-finding for work,

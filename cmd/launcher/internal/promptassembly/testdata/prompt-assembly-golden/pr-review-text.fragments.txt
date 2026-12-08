@@ -32,4 +32,5 @@ scout-delegate.md
 scout-issue-read-unreadable.md
 skill-preamble.md
 tdd-baked.md
+thread-dispositions.md
 worker-scout-brief.md

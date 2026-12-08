@@ -119,6 +119,13 @@ func parityCell(t *testing.T, f parityFixture) promptassembly.Env {
 		if f.Gate {
 			env.DispatchKind, env.FilerEnabled = "research", true
 		}
+	case "thread-reply":
+		override["issue-prompt.md"] = withMarker(f.MarkerPresent, "SPINDRIFT_THREAD_REPLY",
+			"issue stub with ", "issue stub, no thread-reply marker here")
+		// PR review text is the gate's whole input.
+		if f.Gate {
+			env.PRReviewText = "### `a.go:3`\nThread id: `T1`\n"
+		}
 	default:
 		t.Fatalf("fixture id %q has no cell: extend parityCell to cover it", f.ID)
 	}

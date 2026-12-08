@@ -69,6 +69,12 @@ func (r Role) IsReview() bool {
 // orchestrator's --dispositions-path override records none.
 const DispositionsPath = "/tmp/dispositions.md"
 
+// ThreadDispositionsPath is where the thread-dispositions prompt fragments tell
+// the implementing Agent to record each Thread disposition, one line per
+// target. It sits outside the repo so it is never committed; the in-box
+// orchestrator hands it to the reviewer pass.
+const ThreadDispositionsPath = "/tmp/thread-dispositions.md"
+
 // String returns the pass_start op's Role field value for k, and "" for
 // KindLegacy, which never sets Role at all.
 func (k PassKind) String() string {

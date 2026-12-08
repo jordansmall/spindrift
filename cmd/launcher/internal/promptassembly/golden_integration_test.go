@@ -368,6 +368,24 @@ func goldenCells() []goldenCell {
 				t.Error("prompt lacks the # PR REVIEW section")
 			}
 		}},
+		{name: "pr-review-text-signal-socket", mode: modeInitial, review: true, setup: func(c *cellInputs) {
+			c.provisionAgents(roster)
+			c.export("ISSUE_TEXT", issueText)
+			c.export("PR_REVIEW_TEXT", prReviewText)
+			c.export("BOX_SIGNAL_CARRIER", "socket")
+		}, check: func(t *testing.T, prompt string) {
+			if !strings.Contains(prompt, "driver-exec signal thread-reply") || strings.Contains(prompt, "SPINDRIFT_THREAD_REPLY test-run-nonce-0001") {
+				t.Error("socket carrier must name the thread-reply verb and carry no marker line")
+			}
+		}},
+		{name: "fix-pass-pr-review-text", fullText: "the work fix-pass base template and PR_REVIEW_TEXT: the disposition step on a warm fix pass", mode: modeResume, setup: func(c *cellInputs) {
+			c.export("FIX_PASS", "1")
+			c.export("PR_REVIEW_TEXT", prReviewText)
+		}, check: func(t *testing.T, prompt string) {
+			if !strings.Contains(prompt, "SPINDRIFT_THREAD_REPLY") {
+				t.Error("a fix pass with PR review text must carry the thread-disposition step")
+			}
+		}},
 		{name: "orchestrator-filer-on", fullText: "the work Filer relay under the log carrier on github, the most common production path", mode: modeInitial, review: true, setup: func(c *cellInputs) {
 			c.filerOn()
 		}},

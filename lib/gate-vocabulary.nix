@@ -15,6 +15,7 @@ let
     PR_FORGE_READ_ONLY = "the Box is on a forge with pull requests";
     FILER_FILE_RELAY = "the Filer files issues through the host relay";
     RESEARCH_VERDICT_RELAYED = "a research verdict is posted through the host relay";
+    PR_REVIEW_TEXT = "PR review text was forwarded (open PR with review threads to answer)";
   };
 
   # Derived from lib/baked-skills.nix rows, so no skill gate is hand-listed.

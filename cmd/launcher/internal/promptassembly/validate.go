@@ -17,6 +17,7 @@ const (
 	whenNotAdviseOnly     = "boxAccessReadOnly" // value kept: lib/prompt-contract.nix rows key on it
 	whenFilerFileRelay    = "filerFileRelay"
 	whenResearchFileRelay = "researchFileRelay"
+	whenPRReviewText      = "prReviewText"
 )
 
 const (
@@ -121,6 +122,11 @@ func Validate(e Env, result Result, rows []ValidateMarkerRow) (warnings []string
 			haystack = filerPromptFrom(result.AgentsJSON)
 		case whenResearchFileRelay:
 			gateActive = d.AdviseOnly && gates["FILER_FILE_RELAY"]
+			haystack = result.Prompt
+		case whenPRReviewText:
+			// The disposition step rides the implementing prompt, never the
+			// filer's or reviewer's.
+			gateActive = gates["PR_REVIEW_TEXT"]
 			haystack = result.Prompt
 		default:
 			return warnings, fmt.Errorf("promptassembly: validate: no known gate for when %q (row %q)", row.When, row.ID)

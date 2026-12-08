@@ -65,7 +65,7 @@ in
       "every forbiddenMarkers row's severity must be 'reject', offending ids: [${concatStringsSep ", " badIds}]";
     pkgs.runCommand "prompt-contract-forbidden-markers-every-row-severity-reject" { } "touch $out";
 
-  # issue #2996 decided pr-intent/issue-intent/research-issue-intent stay
+  # issue #2996 decided pr-intent/issue-intent/research-issue-intent (and the later thread-reply) stay
   # "warn" rather than promote to "reject". A future severity edit must touch
   # this list by hand instead of silently flipping which rows block the build.
   prompt-contract-validate-markers-warn-row-ids =
@@ -75,6 +75,7 @@ in
         "pr-intent"
         "issue-intent"
         "research-issue-intent"
+        "thread-reply"
       ];
       gotWarnIds = sortIds (
         map (r: r.id) (builtins.filter (r: r.severity == "warn") promptContract.validateMarkers)
@@ -84,7 +85,7 @@ in
       "prompt-contract: the set of severity==\"warn\" validateMarkers row ids changed from [${concatStringsSep ", " wantWarnIds}] to [${concatStringsSep ", " gotWarnIds}] -- promoting a warn row to \"reject\" (or adding/removing a warn row) is a deliberate design decision (issue #2996), not a silent flip: update this check's wantWarnIds; prompt-contract-parity-rejects-when-gate-true-and-marker-absent in nix/checks/prompt-contract-parity.nix then covers the promoted row with no edit, since parityFixtures routes it through buildTimeRejectVerdicts";
     pkgs.runCommand "prompt-contract-validate-markers-warn-row-ids" { } "touch $out";
 
-  # issue #3726: exactly the four signal-channel rows carry socketMarker (what
+  # issue #3726: exactly the five signal-channel rows carry socketMarker (what
   # Validate scans for instead of marker under SIGNAL_CARRIER_SOCKET);
   # reviewer-verdict never crosses the Signal socket. socketMarker and
   # socketMessage come as a pair: one alone would scan for an empty string or
@@ -96,6 +97,7 @@ in
         "pr-intent"
         "issue-intent"
         "research-issue-intent"
+        "thread-reply"
       ];
       hasSocketMarker = r: r ? socketMarker && r.socketMarker != "";
       hasSocketMessage = r: r ? socketMessage && r.socketMessage != "";
