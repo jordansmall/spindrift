@@ -1221,6 +1221,61 @@ var clauseContracts = []clauseContract{
 		reason:   "a piped signal call masks the exit code that says whether the disposition was taken (issue #8154).",
 	},
 	{
+		fragment: "thread-dispositions-socket.md",
+		clause:   "Append the record line below only after the call exits zero",
+		reason:   "the reviewer's dispositions block comes from the Agent's hand-written record, not the set the Launcher accepted, so a rejected or unsent signal must never be recorded as handled; only the socket carrier has an acceptance to wait for (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-answer.md",
+		clause:   "For each open Review thread and each fresh review summary in `# PR REVIEW`, either change the code or decline with a reason, and record one Thread disposition",
+		reason:   "every open Review thread and fresh review summary gets exactly one Thread disposition, so the reviewer sees an answer on each whichever carrier signals it (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-answer.md",
+		clause:   "`addressed`, `declined`, or `no-response-needed`",
+		reason:   "the three disposition values are the closed set the host accepts, so the prompt must name exactly them (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-answer.md",
+		clause:   "`declined` needs a reason, which goes in the reply body",
+		reason:   "a decline without a reason tells the reviewer nothing, so the reason is required and rides in the reply body (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-answer.md",
+		clause:   "Signal target kind `thread` for a thread (its Thread id), `summary` for a review summary",
+		reason:   "a thread is targeted by its Thread id and a review summary as `summary`, the two kinds the host routes by (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-answer.md",
+		clause:   "A thread that `# PR REVIEW` labels as awaiting the reviewer needs no disposition",
+		reason:   "a thread already awaiting the reviewer has nothing left for the implementing Agent to answer, so demanding a disposition would loop (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-answer.md",
+		clause:   "Signalling the same target again replaces the earlier disposition (the latest wins)",
+		reason:   "a later review round must be able to revise a disposition, so the latest signal for a target wins (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-record.md",
+		clause:   "append one line per disposition to `/tmp/thread-dispositions.md`",
+		reason:   "each disposition is also appended to the box-local record the review pass reads to check each answer (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-record.md",
+		clause:   "`<target id> (<kind>) -> <disposition>: <reason or reply summary>`",
+		reason:   "the record line shape is fixed so the review pass can parse each answer (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-record.md",
+		clause:   "outside the repo — never commit it",
+		reason:   "the disposition record is box-local scratch, so committing it would leak it into the PR (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-record.md",
+		clause:   "Add nothing about dispositions to `SPINDRIFT_OUTCOME`",
+		reason:   "dispositions travel on their own channel, so the outcome line stays free of them (issue #8154).",
+	},
+	{
 		fragment: "thread-dispositions-review.md",
 		clause:   "When a `# PR REVIEW` section is present",
 		reason:   "the reviewer's disposition check applies only when the PR review section is present (issue #8154).",
@@ -3128,75 +3183,21 @@ var sharedClauses = []sharedClause{
 			reason: "the triage recap lives once in file-issues-triage-recap.md and every filer variant splices it ahead of the provisioning sentence, so a variant that drops the splice files without triaging (issues #2701, #6184).",
 		},
 	},
-	// thread-dispositions.md, thread-dispositions-socket.md
+	// thread-dispositions.md, thread-dispositions-socket.md: the answer rule
+	// and the record paragraph live once, in thread-dispositions-answer.md and
+	// thread-dispositions-record.md, and each carrier splices both.
 	{
 		fragments: []string{"thread-dispositions.md", "thread-dispositions-socket.md"},
 		clauseContract: clauseContract{
-			clause: "For each open Review thread and each fresh review summary in `# PR REVIEW`, either change the code or decline with a reason, and record one Thread disposition",
-			reason: "every open Review thread and fresh review summary gets exactly one Thread disposition, so the reviewer sees an answer on each whichever carrier signals it (issue #8154).",
+			clause: splicedFragment("thread-dispositions-answer"),
+			reason: "the address-or-decline rule lives once in thread-dispositions-answer.md and each carrier splices it ahead of its own mechanism, so a carrier that drops the splice sends the Agent a signal call with no rule for what to answer (issue #8154).",
 		},
 	},
 	{
 		fragments: []string{"thread-dispositions.md", "thread-dispositions-socket.md"},
 		clauseContract: clauseContract{
-			clause: "`addressed`, `declined`, or `no-response-needed`",
-			reason: "the three disposition values are the closed set the host accepts, so the prompt must name exactly them (issue #8154).",
-		},
-	},
-	{
-		fragments: []string{"thread-dispositions.md", "thread-dispositions-socket.md"},
-		clauseContract: clauseContract{
-			clause: "`declined` needs a reason, which goes in the reply body",
-			reason: "a decline without a reason tells the reviewer nothing, so the reason is required and rides in the reply body (issue #8154).",
-		},
-	},
-	{
-		fragments: []string{"thread-dispositions.md", "thread-dispositions-socket.md"},
-		clauseContract: clauseContract{
-			clause: "Signal target kind `thread` for a thread (its Thread id), `summary` for a review summary",
-			reason: "a thread is targeted by its Thread id and a review summary as `summary`, the two kinds the host routes by (issue #8154).",
-		},
-	},
-	{
-		fragments: []string{"thread-dispositions.md", "thread-dispositions-socket.md"},
-		clauseContract: clauseContract{
-			clause: "A thread that `# PR REVIEW` labels as awaiting the reviewer needs no disposition",
-			reason: "a thread already awaiting the reviewer has nothing left for the implementing Agent to answer, so demanding a disposition would loop (issue #8154).",
-		},
-	},
-	{
-		fragments: []string{"thread-dispositions.md", "thread-dispositions-socket.md"},
-		clauseContract: clauseContract{
-			clause: "Signalling the same target again replaces the earlier disposition (the latest wins)",
-			reason: "a later review round must be able to revise a disposition, so the latest signal for a target wins (issue #8154).",
-		},
-	},
-	{
-		fragments: []string{"thread-dispositions.md", "thread-dispositions-socket.md"},
-		clauseContract: clauseContract{
-			clause: "append one line per disposition to `/tmp/thread-dispositions.md`",
-			reason: "each disposition is also appended to the box-local record the review pass reads to check each answer (issue #8154).",
-		},
-	},
-	{
-		fragments: []string{"thread-dispositions.md", "thread-dispositions-socket.md"},
-		clauseContract: clauseContract{
-			clause: "`<target id> (<kind>) -> <disposition>: <reason or reply summary>`",
-			reason: "the record line shape is fixed so the review pass can parse each answer (issue #8154).",
-		},
-	},
-	{
-		fragments: []string{"thread-dispositions.md", "thread-dispositions-socket.md"},
-		clauseContract: clauseContract{
-			clause: "outside the repo — never commit it",
-			reason: "the disposition record is box-local scratch, so committing it would leak it into the PR (issue #8154).",
-		},
-	},
-	{
-		fragments: []string{"thread-dispositions.md", "thread-dispositions-socket.md"},
-		clauseContract: clauseContract{
-			clause: "Add nothing about dispositions to `SPINDRIFT_OUTCOME`",
-			reason: "dispositions travel on their own channel, so the outcome line stays free of them (issue #8154).",
+			clause: splicedFragment("thread-dispositions-record"),
+			reason: "the box-local record paragraph lives once in thread-dispositions-record.md and each carrier splices it after its own mechanism, so a carrier that drops the splice leaves the review pass nothing to read (issue #8154).",
 		},
 	},
 	{
@@ -3976,18 +3977,6 @@ const (
 // compared after whitespace normalization, so a one-sided re-wrap (harmless to
 // the model) passes while any one-sided wording change fails.
 var twinContracts = []twinContract{
-	{
-		a:       "thread-dispositions.md",
-		b:       "thread-dispositions-socket.md",
-		through: "needs no disposition.",
-		reason:  "the log and socket fragments intentionally duplicate the address-or-decline opening paragraph, so a wording fix applied to one drifts silently (issue #8154).",
-	},
-	{
-		a:      "thread-dispositions.md",
-		b:      "thread-dispositions-socket.md",
-		from:   "Also append one line per disposition",
-		reason: "the log and socket fragments intentionally duplicate the box-local record paragraph through the outcome-line rule, so a wording fix applied to one drifts silently (issue #8154).",
-	},
 	{
 		a:       "file-issues-relay-socket.md",
 		b:       "research-file-issues-relay-socket.md",

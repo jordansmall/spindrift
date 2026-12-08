@@ -20,4 +20,6 @@ outcome-landing-outbox.md
 outcome-ready-means-outbox.md
 pr-body-closes.md
 skill-preamble.md
+thread-dispositions-answer.md
+thread-dispositions-record.md
 thread-dispositions.md
