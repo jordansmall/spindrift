@@ -410,4 +410,14 @@ var _ forge.BranchDeleter = (*execClient)(nil)
 var _ forge.DraftPRCreator = (*execClient)(nil)
 var _ forge.CIRunReporter = (*execClient)(nil)
 var _ forge.CIRerunner = (*execClient)(nil)
+var _ forge.ReviewThreadReader = (*execClient)(nil)
 var _ forge.MergeCommitReader = (*execClient)(nil)
+
+// ReviewThreads implements forge.ReviewThreadReader.
+func (e *execClient) ReviewThreads(url string) ([]forge.ReviewThread, error) {
+	row, err := routeRow(e.connectors)
+	if err != nil {
+		return nil, err
+	}
+	return e.reviewThreads(row, url)
+}
