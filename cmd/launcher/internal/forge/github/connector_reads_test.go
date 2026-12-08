@@ -156,6 +156,10 @@ func TestExecClient_ConfiguredRowWithoutTheCapabilityIsUnsupported(t *testing.T)
 			return err
 		}},
 		{connectortracker.CapLabels, func(c *execClient) error { _, err := c.ListLabels(); return err }},
+		{"forge.reviewThreads", func(c *execClient) error {
+			_, err := c.ReviewThreads("https://github.com/owner/repo/pull/1")
+			return err
+		}},
 	} {
 		t.Run(tc.capName, func(t *testing.T) {
 			_, c := routedHarness(t)

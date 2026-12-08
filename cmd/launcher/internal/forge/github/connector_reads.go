@@ -568,3 +568,14 @@ func (e *execClient) foreignIssue(row backendrows.Row, repo, num string) (forge.
 	// Only the state decides a blocker; the foreign text stays out of core.
 	return forge.Issue{Number: iss.Number, State: iss.State, ClosedAt: iss.ClosedAt, ClosedNotPlanned: iss.ClosedNotPlanned}, nil
 }
+
+// reviewThreads reads the PR's review threads; the forge view lacks the
+// optional reader when the Connector does not declare forge.reviewThreads.
+func (e *execClient) reviewThreads(row backendrows.Row, prURL string) ([]forge.ReviewThread, error) {
+	return viaForge(e, row, "read review threads", func(_ forge.CodeForge, caps forge.Capabilities) ([]forge.ReviewThread, error) {
+		if caps.ReviewThreadReader == nil {
+			return nil, fmt.Errorf("%w: forge.reviewThreads", errNoCapability)
+		}
+		return caps.ReviewThreadReader.ReviewThreads(prURL)
+	})
+}
