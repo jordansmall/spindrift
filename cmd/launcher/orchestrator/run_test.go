@@ -18,6 +18,7 @@ import (
 	"spindrift.dev/launcher/internal/passmanifest"
 	"spindrift.dev/launcher/internal/promptassembly"
 	"spindrift.dev/launcher/internal/runstate"
+	"spindrift.dev/launcher/internal/seedblock"
 	"spindrift.dev/launcher/internal/usage"
 )
 
@@ -2791,7 +2792,7 @@ func TestRunWithReviewPassSeedsRoundTwoWithDeltaFocusFromRecordedAnchor(t *testi
 // TestRunWithReviewPassRoundOneNeverSeededEvenWithPriorState verifies the
 // reviewRounds > 0 guard itself keeps round 1's review prompt unseeded (issue
 // #2550). Every other loop test starts from a cold run-state, so
-// seedReviewPromptFromState no-ops regardless of the guard; pre-seeding a
+// seedReviewPrompt no-ops regardless of the guard; pre-seeding a
 // non-empty ReviewFindings makes the guard the only thing that can hold.
 func TestRunWithReviewPassRoundOneNeverSeededEvenWithPriorState(t *testing.T) {
 	dir := t.TempDir()
@@ -4954,7 +4955,7 @@ func TestSeedPromptFromStateIncludesReviewFindings(t *testing.T) {
 }
 
 // TestSeedReviewPromptFromStateNoOpWhenStateEmpty verifies
-// seedReviewPromptFromState (issue #2550) returns promptFile unchanged and
+// seedReviewPrompt (issue #2550) returns promptFile unchanged and
 // creates no temp file when state carries neither a prior verdict nor any
 // dispositions content, the same no-op shape as seedPromptFromState's
 // cold-start case.
@@ -4965,12 +4966,12 @@ func TestSeedReviewPromptFromStateNoOpWhenStateEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	seeded, err := seedReviewPromptFromState(promptFile, runstate.RunState{})
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(runstate.RunState{}))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	if seeded != promptFile {
-		t.Fatalf("seedReviewPromptFromState = %q, want the original %q unchanged", seeded, promptFile)
+		t.Fatalf("seedReviewPrompt = %q, want the original %q unchanged", seeded, promptFile)
 	}
 
 	entries, err := os.ReadDir(dir)
@@ -4983,7 +4984,7 @@ func TestSeedReviewPromptFromStateNoOpWhenStateEmpty(t *testing.T) {
 }
 
 // TestSeedReviewPromptFromStateIncludesReviewFindingsVerbatim verifies
-// seedReviewPromptFromState (issue #2550) carries state.ReviewFindings, the
+// seedReviewPrompt (issue #2550) carries state.ReviewFindings, the
 // prior round's verdict message, into the seeded review prompt verbatim, framed
 // as a claim to verify against the diff rather than fact, and that the original
 // prompt content survives.
@@ -4997,12 +4998,12 @@ func TestSeedReviewPromptFromStateIncludesReviewFindingsVerbatim(t *testing.T) {
 	reviewFindings := "VERDICT: BLOCK\n\n## Blocking\n- run.go:42 -- missing nil check\n\n## Non-blocking\n- none"
 	state := runstate.RunState{ReviewFindings: reviewFindings}
 
-	seeded, err := seedReviewPromptFromState(promptFile, state)
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	if seeded == promptFile {
-		t.Fatalf("seedReviewPromptFromState returned the original file unchanged, want a fresh seeded file")
+		t.Fatalf("seedReviewPrompt returned the original file unchanged, want a fresh seeded file")
 	}
 	got, err := os.ReadFile(seeded)
 	if err != nil {
@@ -5028,7 +5029,7 @@ func TestSeedReviewPromptFromStateIncludesReviewFindingsVerbatim(t *testing.T) {
 }
 
 // TestSeedReviewPromptFromStateIncludesDispositionsVerbatim verifies
-// seedReviewPromptFromState (issue #2550) reads state.DispositionsLogPath
+// seedReviewPrompt (issue #2550) reads state.DispositionsLogPath
 // fresh and carries both the prior verdict and the append-only dispositions
 // log's own content verbatim into the seeded review prompt.
 func TestSeedReviewPromptFromStateIncludesDispositionsVerbatim(t *testing.T) {
@@ -5049,9 +5050,9 @@ func TestSeedReviewPromptFromStateIncludesDispositionsVerbatim(t *testing.T) {
 		DispositionsLogPath: dispositionsLogPath,
 	}
 
-	seeded, err := seedReviewPromptFromState(promptFile, state)
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	got, err := os.ReadFile(seeded)
 	if err != nil {
@@ -5071,7 +5072,7 @@ func TestSeedReviewPromptFromStateIncludesDispositionsVerbatim(t *testing.T) {
 }
 
 // TestSeedReviewPromptFromStateFencesContentContainingBackticks verifies
-// seedReviewPromptFromState's promptfence.Block survives dispositions content
+// seedReviewPrompt's promptfence.Block survives dispositions content
 // carrying its own three-backtick run, the payload a fix pass downstream of
 // untrusted issue text could use to close a fixed-length fence early.
 // promptfence.Block picks a fence that appears nowhere inside the payload.
@@ -5094,9 +5095,9 @@ func TestSeedReviewPromptFromStateFencesContentContainingBackticks(t *testing.T)
 		DispositionsLogPath: dispositionsLogPath,
 	}
 
-	seeded, err := seedReviewPromptFromState(promptFile, state)
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	got, err := os.ReadFile(seeded)
 	if err != nil {
@@ -5119,7 +5120,7 @@ func TestSeedReviewPromptFromStateFencesContentContainingBackticks(t *testing.T)
 }
 
 // TestSeedReviewPromptFromStateMissingDispositionsFileDegradesGracefully
-// verifies seedReviewPromptFromState (issue #2550 AC5) treats a
+// verifies seedReviewPrompt (issue #2550 AC5) treats a
 // DispositionsLogPath that no longer exists on disk as "no dispositions
 // content" rather than an error, and still seeds the prior verdict alone.
 func TestSeedReviewPromptFromStateMissingDispositionsFileDegradesGracefully(t *testing.T) {
@@ -5135,9 +5136,9 @@ func TestSeedReviewPromptFromStateMissingDispositionsFileDegradesGracefully(t *t
 		DispositionsLogPath: filepath.Join(dir, "does-not-exist.txt"),
 	}
 
-	seeded, err := seedReviewPromptFromState(promptFile, state)
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v, want no error on missing dispositions log", err)
+		t.Fatalf("seedReviewPrompt: %v, want no error on missing dispositions log", err)
 	}
 	got, err := os.ReadFile(seeded)
 	if err != nil {
@@ -5149,7 +5150,7 @@ func TestSeedReviewPromptFromStateMissingDispositionsFileDegradesGracefully(t *t
 }
 
 // TestSeedReviewPromptFromStateNeverIncludesPassSummary verifies
-// seedReviewPromptFromState (issue #2550 AC4) is materially narrower than
+// seedReviewPrompt (issue #2550 AC4) is materially narrower than
 // seedPromptFromState: even with every field set, the seeded review prompt
 // carries only the prior verdict and dispositions, never PassSummaryPath,
 // ScoutBriefPath, or the TerminalLand directive.
@@ -5173,9 +5174,9 @@ func TestSeedReviewPromptFromStateNeverIncludesPassSummary(t *testing.T) {
 		FindingsLogPath: findingsLogPath,
 	}
 
-	seeded, err := seedReviewPromptFromState(promptFile, state)
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	got, err := os.ReadFile(seeded)
 	if err != nil {
@@ -5198,7 +5199,7 @@ func TestSeedReviewPromptFromStateNeverIncludesPassSummary(t *testing.T) {
 }
 
 // TestSeedReviewPromptFromStateIncludesDeltaFocusForValidAnchor verifies
-// seedReviewPromptFromState (issue #2551) renders a delta-focus section
+// seedReviewPrompt (issue #2551) renders a delta-focus section
 // naming state.ReviewedCommitAnchor's own value and an unconditional
 // requirement to re-skim the full diff's shape before issuing APPROVE
 // (AC4), whenever the anchor looks like a real git commit SHA.
@@ -5215,12 +5216,12 @@ func TestSeedReviewPromptFromStateIncludesDeltaFocusForValidAnchor(t *testing.T)
 		ReviewedCommitAnchor: anchor,
 	}
 
-	seeded, err := seedReviewPromptFromState(promptFile, state)
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	if seeded == promptFile {
-		t.Fatalf("seedReviewPromptFromState returned the original file unchanged, want a fresh seeded file")
+		t.Fatalf("seedReviewPrompt returned the original file unchanged, want a fresh seeded file")
 	}
 	got, err := os.ReadFile(seeded)
 	if err != nil {
@@ -5265,9 +5266,9 @@ func TestSeedReviewPromptFromStateIncludesDeltaFocusForSixtyFourCharAnchor(t *te
 	anchor := strings.Repeat("a", 64)
 	state := runstate.RunState{ReviewedCommitAnchor: anchor}
 
-	seeded, err := seedReviewPromptFromState(promptFile, state)
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	got, err := os.ReadFile(seeded)
 	if err != nil {
@@ -5279,7 +5280,7 @@ func TestSeedReviewPromptFromStateIncludesDeltaFocusForSixtyFourCharAnchor(t *te
 }
 
 // TestSeedReviewPromptFromStateSeedsOnAnchorAlone verifies
-// seedReviewPromptFromState (issue #2551) still seeds, rather than returning
+// seedReviewPrompt (issue #2551) still seeds, rather than returning
 // promptFile unchanged, when ReviewFindings and the dispositions log are both
 // empty but a valid ReviewedCommitAnchor is present.
 func TestSeedReviewPromptFromStateSeedsOnAnchorAlone(t *testing.T) {
@@ -5291,12 +5292,12 @@ func TestSeedReviewPromptFromStateSeedsOnAnchorAlone(t *testing.T) {
 
 	state := runstate.RunState{ReviewedCommitAnchor: "abc1234"}
 
-	seeded, err := seedReviewPromptFromState(promptFile, state)
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	if seeded == promptFile {
-		t.Fatalf("seedReviewPromptFromState returned the original file unchanged, want a fresh seeded file since a valid anchor alone is worth seeding")
+		t.Fatalf("seedReviewPrompt returned the original file unchanged, want a fresh seeded file since a valid anchor alone is worth seeding")
 	}
 	got, err := os.ReadFile(seeded)
 	if err != nil {
@@ -5308,7 +5309,7 @@ func TestSeedReviewPromptFromStateSeedsOnAnchorAlone(t *testing.T) {
 }
 
 // TestSeedReviewPromptFromStateOmitsDeltaFocusForEmptyAnchor verifies
-// seedReviewPromptFromState (issue #2551) produces no delta-focus section when
+// seedReviewPrompt (issue #2551) produces no delta-focus section when
 // state.ReviewedCommitAnchor is empty.
 func TestSeedReviewPromptFromStateOmitsDeltaFocusForEmptyAnchor(t *testing.T) {
 	dir := t.TempDir()
@@ -5321,9 +5322,9 @@ func TestSeedReviewPromptFromStateOmitsDeltaFocusForEmptyAnchor(t *testing.T) {
 		ReviewFindings: "VERDICT: BLOCK\n\n## Blocking\n- run.go:42 -- missing nil check",
 	}
 
-	seeded, err := seedReviewPromptFromState(promptFile, state)
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	got, err := os.ReadFile(seeded)
 	if err != nil {
@@ -5335,7 +5336,7 @@ func TestSeedReviewPromptFromStateOmitsDeltaFocusForEmptyAnchor(t *testing.T) {
 }
 
 // TestSeedReviewPromptFromStateOmitsDeltaFocusForInvalidAnchor verifies
-// seedReviewPromptFromState (issue #2551) degrades an implausible-looking
+// seedReviewPrompt (issue #2551) degrades an implausible-looking
 // ReviewedCommitAnchor the same way as an empty one, with no delta-focus
 // section and no error, rather than failing the seed.
 func TestSeedReviewPromptFromStateOmitsDeltaFocusForInvalidAnchor(t *testing.T) {
@@ -5352,9 +5353,9 @@ func TestSeedReviewPromptFromStateOmitsDeltaFocusForInvalidAnchor(t *testing.T) 
 				ReviewedCommitAnchor: anchor,
 			}
 
-			seeded, err := seedReviewPromptFromState(promptFile, state)
+			seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 			if err != nil {
-				t.Fatalf("seedReviewPromptFromState: %v, want no error for an invalid anchor", err)
+				t.Fatalf("seedReviewPrompt: %v, want no error for an invalid anchor", err)
 			}
 			got, err := os.ReadFile(seeded)
 			if err != nil {
@@ -5368,7 +5369,7 @@ func TestSeedReviewPromptFromStateOmitsDeltaFocusForInvalidAnchor(t *testing.T) 
 }
 
 // TestSeedReviewPromptFromStateDeltaFocusRedirectsDiffToFile verifies
-// seedReviewPromptFromState (issue #3215) gives the delta-focus git diff
+// seedReviewPrompt (issue #3215) gives the delta-focus git diff
 // command the same file-redirect discipline as the Inputs block: a --stat
 // for shape plus the delta itself written to its own file on disk, never a
 // bare streamed `git diff <anchor>..HEAD` with no --stat and no redirect.
@@ -5382,9 +5383,9 @@ func TestSeedReviewPromptFromStateDeltaFocusRedirectsDiffToFile(t *testing.T) {
 	const anchor = "abc1234def5678901234567890123456789abcd"
 	state := runstate.RunState{ReviewedCommitAnchor: anchor}
 
-	seeded, err := seedReviewPromptFromState(promptFile, state)
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	got, err := os.ReadFile(seeded)
 	if err != nil {
@@ -5461,7 +5462,7 @@ func TestSeedPromptFromStateIncludesFindingsLog(t *testing.T) {
 
 // TestSeedPromptFromStateIncludesDispositionsLog verifies seedPromptFromState
 // (issue #4108) carries state.DispositionsLogPath into the fix/land seeded
-// prompt, not only into seedReviewPromptFromState's block, so a later land
+// prompt, not only into seedReviewPrompt's block, so a later land
 // pass can see a finding an earlier fix pass already recorded as
 // "won't-fix: escalated ..." and skip re-escalating it.
 func TestSeedPromptFromStateIncludesDispositionsLog(t *testing.T) {
@@ -6679,5 +6680,126 @@ func TestRunWithReviewPassRecordsRejectedLandOutcome(t *testing.T) {
 	}
 	if manifest[0].RejectedOutcomeLine != "" {
 		t.Errorf("implement entry recorded %q, want none", manifest[0].RejectedOutcomeLine)
+	}
+}
+
+// TestRunRecordsThreadDispositionsPathIntoRunState mirrors the dispositions
+// test: the path lands in the run-state artifact once a pass has written it,
+// so seedblock.Review can hand it to the reviewer.
+func TestRunRecordsThreadDispositionsPathIntoRunState(t *testing.T) {
+	dir := t.TempDir()
+	callLog := filepath.Join(dir, "calls.log")
+	threadPath := filepath.Join(dir, "thread-dispositions.md")
+	writeFakeDriverExec(t, dir, callLog, fmt.Sprintf("printf 'T1 (thread) -> addressed: ok' > %q\nexit 0\n", threadPath))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	promptFile := filepath.Join(dir, "prompt.txt")
+	if err := os.WriteFile(promptFile, []byte("prompt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config{
+		drivers:                testDrivers(t),
+		promptFile:             promptFile,
+		logPath:                filepath.Join(dir, "stream.log"),
+		stateFile:              filepath.Join(dir, "run-state.json"),
+		threadDispositionsPath: threadPath,
+	}
+
+	if _, err := run(cfg, &bytes.Buffer{}); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	got, err := runstate.ReadRunState(cfg.stateFile)
+	if err != nil {
+		t.Fatalf("ReadRunState: %v", err)
+	}
+	if got.ThreadDispositionsPath != threadPath {
+		t.Errorf("ThreadDispositionsPath = %q, want %q", got.ThreadDispositionsPath, threadPath)
+	}
+}
+
+// The thread record is cumulative across passes, so a pass that leaves it
+// byte-identical must not drop it from the state the way a per-pass artifact
+// would be dropped.
+func TestRecordThreadDispositionsKeepsAnUnchangedRecord(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "thread-dispositions.md")
+	if err := os.WriteFile(path, []byte("T1 (thread) -> addressed: ok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	state := runstate.RunState{ThreadDispositionsPath: path}
+	recordThreadDispositions(path, &state)
+	if state.ThreadDispositionsPath != path {
+		t.Errorf("ThreadDispositionsPath = %q, want %q kept", state.ThreadDispositionsPath, path)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	recordThreadDispositions(path, &state)
+	if state.ThreadDispositionsPath != "" {
+		t.Errorf("ThreadDispositionsPath = %q, want cleared once the file is gone", state.ThreadDispositionsPath)
+	}
+}
+
+// TestRunWithReviewPassSeedsEveryReviewRoundWithThreadDispositions pins that
+// the THREAD DISPOSITIONS review fragment's "block absent means nothing was
+// recorded" rule never misfires: round 1 carries the block without a
+// prior-round claims section, and round 2 carries it exactly once.
+func TestRunWithReviewPassSeedsEveryReviewRoundWithThreadDispositions(t *testing.T) {
+	dir := t.TempDir()
+	callLog := filepath.Join(dir, "calls.log")
+	record := filepath.Join(dir, "thread-dispositions.md")
+	snippet := fmt.Sprintf(`pf=""
+prev=""
+for arg in "$@"; do
+  if [ "$prev" = "--prompt-file" ]; then pf="$arg"; fi
+  prev="$arg"
+done
+c=$(wc -l < "%s")
+cp "$pf" "%s/seen-$c.txt"
+if [ "$c" = 1 ]; then printf 'T1 (thread) -> addressed: fixed\n' > "%s"; fi
+`, callLog, dir, record)
+	writeFakeDriverExec(t, dir, callLog, snippet+reviewPassFakeDriverBody(callLog))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	promptFile := filepath.Join(dir, "prompt.txt")
+	reviewPromptFile := filepath.Join(dir, "review-prompt.txt")
+	sessionFile := filepath.Join(dir, "session.json")
+	for path, content := range map[string]string{promptFile: "ORIGINAL PROMPT TEXT", reviewPromptFile: "REVIEW PROMPT TEXT", sessionFile: `["--session-id","fake-id"]`} {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := config{
+		drivers:                testDrivers(t),
+		promptFile:             promptFile,
+		reviewPromptFile:       reviewPromptFile,
+		sessionFile:            sessionFile,
+		logPath:                filepath.Join(dir, "stream.log"),
+		stateFile:              filepath.Join(dir, "run-state.json"),
+		threadDispositionsPath: record,
+		maxReviewRounds:        3,
+		maxSlices:              10,
+	}
+	if _, err := run(cfg, &bytes.Buffer{}); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	const heading = "### Thread dispositions so far"
+	for call, wantClaims := range map[int]bool{2: false, 4: true} {
+		b, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf("seen-%d.txt", call)))
+		if err != nil {
+			t.Fatalf("read review prompt of call %d: %v", call, err)
+		}
+		got := string(b)
+		if !strings.HasPrefix(got, "REVIEW PROMPT TEXT") {
+			t.Errorf("call %d prompt = %q, want the review prompt first", call, got)
+		}
+		if n := strings.Count(got, heading); n != 1 {
+			t.Errorf("call %d prompt has %d thread dispositions blocks, want exactly 1:\n%s", call, n, got)
+		}
+		if has := strings.Contains(got, "## Prior-round claims to verify"); has != wantClaims {
+			t.Errorf("call %d prompt has prior-round claims section = %v, want %v", call, has, wantClaims)
+		}
 	}
 }

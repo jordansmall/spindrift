@@ -180,7 +180,7 @@ func TestSeedDeltaReviewPromptFencesFindingsAndStatesTerminal(t *testing.T) {
 
 // seedDeltaReviewPrompt omits the delta-focus section when
 // ReviewedCommitAnchor is missing or invalid rather than erroring.
-// seedReviewPromptFromState follows the same fail-open convention.
+// seedReviewPrompt follows the same fail-open convention.
 func TestSeedDeltaReviewPromptOmitsDeltaFocusForInvalidAnchor(t *testing.T) {
 	dir := t.TempDir()
 	promptFile := filepath.Join(dir, "prompt.txt")
@@ -251,5 +251,34 @@ func TestScanPassDetectsMarkdownWrappedFinalResultOutcome(t *testing.T) {
 	o, found := scanPassOutcome(decodePassLog(testDrivers(t), logPath, "claude"))
 	if !found || o.Note != "final" {
 		t.Errorf("scanPassOutcome = %+v, found = %v, want the wrapped final line (note=final)", o, found)
+	}
+}
+
+func TestSeedDeltaReviewPromptCarriesThreadDispositions(t *testing.T) {
+	dir := t.TempDir()
+	promptFile := filepath.Join(dir, "prompt.txt")
+	record := filepath.Join(dir, "thread-dispositions.md")
+	for path, content := range map[string]string{promptFile: "ORIGINAL REVIEW PROMPT", record: "T1 (thread) -> addressed: fixed\n"} {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := runstate.RunState{ThreadDispositionsPath: record}
+	delta := landdelta.Delta{Known: true, Files: 1, Paths: []string{"run.go"}}
+	trigger := deltareview.BeyondTrigger([]string{"run.go:42"})
+
+	seeded, err := seedDeltaReviewPrompt(promptFile, state, delta, trigger)
+	if err != nil {
+		t.Fatalf("seedDeltaReviewPrompt: %v", err)
+	}
+	got, err := os.ReadFile(seeded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(got), "### Thread dispositions so far"); n != 1 {
+		t.Errorf("seeded delta review prompt has %d thread dispositions blocks, want 1:\n%s", n, got)
+	}
+	if !strings.Contains(string(got), "T1 (thread) -> addressed: fixed") {
+		t.Errorf("seeded delta review prompt = %q, want the record content", got)
 	}
 }

@@ -62,6 +62,9 @@ type config struct {
 	// dispositionsPath is the fix pass's per-finding dispositions file (issue
 	// #2550), recorded into state.DispositionsPath.
 	dispositionsPath string
+	// threadDispositionsPath is the box-local Thread disposition record (issue
+	// #8154), recorded into state.ThreadDispositionsPath.
+	threadDispositionsPath string
 	// decisionsPath is the implement/fix pass's per-decision file (issue
 	// #2695), recorded into state.DecisionsPath.
 	decisionsPath string
@@ -263,6 +266,7 @@ func run(cfg config, stdout io.Writer) (int, error) {
 		// DecisionsPath; both are recorded anyway for a caller inspecting the
 		// run-state artifact.
 		recordDispositions(cfg.dispositionsPath, &state, dispositionsPreSnapshot)
+		recordThreadDispositions(cfg.threadDispositionsPath, &state)
 		recordDecisions(cfg.decisionsPath, &state, decisionsPreSnapshot)
 		// driver-exec truncates cfg.logPath for each pass (issue #626), so on
 		// return the file holds exactly this pass's raw stream.
@@ -423,6 +427,7 @@ func runWithReviewPass(cfg config, stdout io.Writer) (int, error) {
 		}
 		recordPassSummary(cfg.passSummaryPath, &state, preStat)
 		recordDispositions(cfg.dispositionsPath, &state, dispositionsPreSnapshot)
+		recordThreadDispositions(cfg.threadDispositionsPath, &state)
 		dispositionsRoundLog.readAndAppendFresh(cfg.dispositionsPath, &state.DispositionsPath, &state.DispositionsLogPath, &dispositionsLogRounds, stdout)
 		recordDecisions(cfg.decisionsPath, &state, decisionsPreSnapshot)
 		decisionsRoundLog.readAndAppendFresh(cfg.decisionsPath, &state.DecisionsPath, &state.DecisionsLogPath, &decisionsLogRounds, stdout)
@@ -500,22 +505,25 @@ func runWithReviewPass(cfg config, stdout io.Writer) (int, error) {
 
 		reviewCfg := cfg
 		reviewCfg.promptFile = cfg.reviewPromptFile
-		// Round 1 runs unseeded; later rounds carry the prior verdict and the
-		// fix pass's dispositions (issue #2550). The previous round's seeded
+		// Round 1 has no prior claims to verify, so it carries only the Thread
+		// dispositions; later rounds carry the prior verdict and the fix
+		// pass's dispositions too (issue #2550). The previous round's seeded
 		// file is removed only after this round's seeding succeeds, and only
 		// when this round actually created one (the no-op case returns
 		// cfg.reviewPromptFile unchanged).
-		if reviewRounds > 0 {
-			seededReviewPromptFile, seedErr := seedReviewPromptFromState(reviewCfg.promptFile, state)
-			if seedErr != nil {
-				return 0, seedErr
-			}
-			if prevSeededReviewPromptFile != "" && prevSeededReviewPromptFile != cfg.reviewPromptFile {
-				os.Remove(prevSeededReviewPromptFile)
-			}
-			prevSeededReviewPromptFile = seededReviewPromptFile
-			reviewCfg.promptFile = seededReviewPromptFile
+		reviewBlock := seedblock.Review(state)
+		if reviewRounds == 0 {
+			reviewBlock = seedblock.FirstReview(state)
 		}
+		seededReviewPromptFile, seedErr := seedReviewPrompt(reviewCfg.promptFile, reviewBlock)
+		if seedErr != nil {
+			return 0, seedErr
+		}
+		if prevSeededReviewPromptFile != "" && prevSeededReviewPromptFile != cfg.reviewPromptFile {
+			os.Remove(prevSeededReviewPromptFile)
+		}
+		prevSeededReviewPromptFile = seededReviewPromptFile
+		reviewCfg.promptFile = seededReviewPromptFile
 		reviewCfg.sessionFile = ""
 		reviewCfg.topLevelRole = driverkit.ReviewerRole
 		// The reviewer model/effort override (issues #2277, #2387) happens
@@ -819,10 +827,10 @@ func seedPromptFromState(promptFile string, state runstate.RunState) (string, er
 	return appendSeedBlock(promptFile, seedblock.Handoff(state), "seed prompt from run state", "orchestrator-seeded-prompt-*.txt")
 }
 
-// seedReviewPromptFromState composes a review-pass prompt from
-// seedblock.Review, original first per seedPromptFromState.
-func seedReviewPromptFromState(promptFile string, state runstate.RunState) (string, error) {
-	return appendSeedBlock(promptFile, seedblock.Review(state), "seed review prompt from run state", "orchestrator-seeded-review-prompt-*.txt")
+// seedReviewPrompt appends a review round's block, which differs between
+// round 1 (seedblock.FirstReview) and later rounds (seedblock.Review).
+func seedReviewPrompt(promptFile, block string) (string, error) {
+	return appendSeedBlock(promptFile, block, "seed review prompt from run state", "orchestrator-seeded-review-prompt-*.txt")
 }
 
 // appendSeedBlock writes promptFile's content plus block to a fresh temp file
@@ -892,6 +900,7 @@ func seedDeltaReviewPrompt(promptFile string, state runstate.RunState, delta lan
 		// issue and comment text (CLAUDE.md's comment-injection boundary).
 		fmt.Fprintf(&b, "%s\n\n", promptfence.Block(state.ReviewFindings))
 	}
+	b.WriteString(seedblock.ThreadDispositions(state))
 	b.WriteString("### This verdict is terminal\n\n")
 	b.WriteString("BLOCK stops the run here for human triage; APPROVE settles it. Either way\n")
 	b.WriteString("there is no further fix lap -- do not write findings addressed to a future\n")
@@ -1340,6 +1349,14 @@ func recordPassSummary(passSummaryPath string, state *runstate.RunState, preStat
 // recordDispositions records the fix pass's dispositions file (issue #2550).
 func recordDispositions(dispositionsPath string, state *runstate.RunState, preStat *artifactSnapshot) {
 	recordArtifactPath(dispositionsPath, &state.DispositionsPath, preStat)
+}
+
+// recordThreadDispositions records the box-local Thread disposition record
+// (issue #8154). The file is appended to across passes, so a pass that leaves
+// it unchanged still keeps it recorded, unlike recordDispositions' per-pass
+// artifact; only a missing file clears the path.
+func recordThreadDispositions(path string, state *runstate.RunState) {
+	recordArtifactPath(path, &state.ThreadDispositionsPath, nil)
 }
 
 // recordDecisions records the pass's decisions file (issue #2695).

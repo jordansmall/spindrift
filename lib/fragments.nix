@@ -382,6 +382,14 @@ let
       var = "THREAD_DISPOSITIONS_SOCKET_STEP";
       signalChannel = "thread-reply";
     }
+    # The reviewer's half of the rule above: block on a target with no
+    # disposition, never on a reasoned decline. Keyed on PR review text
+    # alone, with no carrier split, since the reviewer signals nothing.
+    {
+      gate = "PR_REVIEW_TEXT";
+      fragment = "thread-dispositions-review.md";
+      var = "THREAD_DISPOSITIONS_REVIEW_STEP";
+    }
     # filer-label-relay.md splits by dispatch kind (issue #2593): the relay
     # mechanism is identical for work and research, but the label the launcher
     # applies host-side differs (agent-review-finding for work,

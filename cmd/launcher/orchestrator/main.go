@@ -39,6 +39,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	scoutBriefPath := fs.String("scout-brief-path", defaultScoutBriefPath, "path to the scout brief, recorded into the run-state artifact")
 	passSummaryPath := fs.String("pass-summary-path", "/tmp/pass-summary.md", "path to the most recent pass's own summary, recorded into the run-state artifact")
 	dispositionsPath := fs.String("dispositions-path", passmachine.DispositionsPath, "path to the most recent fix pass's own per-finding dispositions file, recorded into the run-state artifact")
+	threadDispositionsPath := fs.String("thread-dispositions-path", passmachine.ThreadDispositionsPath, "path to the box-local Thread disposition record, recorded into the run-state artifact")
 	decisionsPath := fs.String("decisions-path", "/tmp/decisions.md", "path to the most recent implement/fix pass's own per-decision file, recorded into the run-state artifact")
 	manifestPath := fs.String("manifest-path", "", "path to the per-pass advisory manifest artifact (issue #2983); empty disables it entirely")
 	if err := fs.Parse(argv); err != nil {
@@ -111,27 +112,28 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	}
 
 	rc, err := run(config{
-		driver:              handoff.Driver,
-		drivers:             drivers,
-		handoffFile:         *handoffFile,
-		promptFile:          *promptFile,
-		sessionFile:         *sessionFile,
-		logPath:             *logPath,
-		stateFile:           *stateFile,
-		usageBaselineFile:   *usageBaselineFile,
-		resultTextFile:      resultTextPathFor(*logPath),
-		scoutBriefPath:      *scoutBriefPath,
-		passSummaryPath:     *passSummaryPath,
-		dispositionsPath:    *dispositionsPath,
-		decisionsPath:       *decisionsPath,
-		manifestPath:        *manifestPath,
-		advisoryReviewer:    handoff.AdvisoryReviewer,
-		maxReviewRounds:     handoff.Caps.MaxReviewRounds,
-		maxSlices:           handoff.Caps.MaxSlices,
-		maxBudgetTokens:     maxBudgetTokens,
-		maxBudgetUSD:        maxBudgetUSD,
-		markerFormatRetries: markerFormatRetries,
-		reviewPromptFile:    handoff.ReviewPromptFile,
+		driver:                 handoff.Driver,
+		drivers:                drivers,
+		handoffFile:            *handoffFile,
+		promptFile:             *promptFile,
+		sessionFile:            *sessionFile,
+		logPath:                *logPath,
+		stateFile:              *stateFile,
+		usageBaselineFile:      *usageBaselineFile,
+		resultTextFile:         resultTextPathFor(*logPath),
+		scoutBriefPath:         *scoutBriefPath,
+		passSummaryPath:        *passSummaryPath,
+		dispositionsPath:       *dispositionsPath,
+		threadDispositionsPath: *threadDispositionsPath,
+		decisionsPath:          *decisionsPath,
+		manifestPath:           *manifestPath,
+		advisoryReviewer:       handoff.AdvisoryReviewer,
+		maxReviewRounds:        handoff.Caps.MaxReviewRounds,
+		maxSlices:              handoff.Caps.MaxSlices,
+		maxBudgetTokens:        maxBudgetTokens,
+		maxBudgetUSD:           maxBudgetUSD,
+		markerFormatRetries:    markerFormatRetries,
+		reviewPromptFile:       handoff.ReviewPromptFile,
 	}, stdout)
 	if err != nil {
 		fmt.Fprintln(stderr, "orchestrator:", err)

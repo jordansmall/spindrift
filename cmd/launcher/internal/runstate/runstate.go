@@ -38,15 +38,21 @@ type RunState struct {
 	// from PassSummaryPath so review-prompt seeding never has to parse
 	// narrative out of a summary file to find dispositions.
 	DispositionsPath string `json:"dispositions_path"`
+	// ThreadDispositionsPath is the path to the box-local record of Thread
+	// dispositions (issue #8154), appended to across implement/fix passes. The
+	// Box cannot read dispositions back from Status, so the in-Box
+	// orchestrator records the path here for seedblock.Review to hand the
+	// reviewer. Excluded from IsEmpty: only seedblock.Review reads it.
+	ThreadDispositionsPath string `json:"thread_dispositions_path,omitempty"`
 	// DispositionsLogPath is the path to the per-run, append-only
 	// dispositions log (issue #2550): each fix pass's DispositionsPath
 	// content appended as one "## Round N" section, so
-	// seedReviewPromptFromState sees every round. Entries must stay terse,
+	// seedReviewPrompt sees every round. Entries must stay terse,
 	// since the log grows for the life of the run.
 	DispositionsLogPath string `json:"dispositions_log_path,omitempty"`
 	// ReviewedCommitAnchor is the commit SHA the repo workdir was at when the
 	// most recent review pass finished (issue #2551);
-	// seedReviewPromptFromState focuses a later round on the range since that
+	// seedReviewPrompt focuses a later round on the range since that
 	// commit. A missing or invalid value degrades to a full review, never an
 	// error.
 	ReviewedCommitAnchor string `json:"reviewed_commit_anchor,omitempty"`
@@ -89,7 +95,7 @@ func (s RunState) IsEmpty() bool {
 	// DoneSlices/RemainingSlices are dispatch-internal bookkeeping (issue
 	// #2059) that seedPromptFromState never renders (issue #2549).
 	// DispositionsPath and ReviewedCommitAnchor are read only by
-	// seedReviewPromptFromState's narrower check (issue #2550), and
+	// seedReviewPrompt's narrower check (issue #2550), and
 	// seedPromptFromState freshly reads the decisions files (issue #2695).
 	// DispositionsLogPath is only appended after a pass has written its
 	// summary, by which point PassSummaryPath is already set (issue #4108).

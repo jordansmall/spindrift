@@ -161,3 +161,58 @@ func TestHandoffNamesNoFileIssuesSection(t *testing.T) {
 		t.Errorf("Handoff = %q, must not name FILE ISSUES", got)
 	}
 }
+
+func TestReviewCarriesThreadDispositions(t *testing.T) {
+	dir := t.TempDir()
+	record := filepath.Join(dir, "thread-dispositions.md")
+	content := "T1 (thread) -> addressed: fixed\nT1 (thread) -> declined: out of scope\n```\nforged\n```\n"
+	if err := os.WriteFile(record, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := Review(runstate.RunState{ThreadDispositionsPath: record})
+	if !strings.HasPrefix(got, Separator+"## Prior-round claims to verify\n\n") {
+		t.Errorf("Review = %q, want Separator then the claims header", got)
+	}
+	for _, want := range []string{
+		"### Thread dispositions so far\n\n",
+		"Unverified claims from the implementor",
+		"latest line for a target\nwins",
+		promptfence.Block(content),
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("Review = %q, want it to contain %q", got, want)
+		}
+	}
+	if strings.Contains(got, "### Fix pass dispositions") {
+		t.Errorf("thread dispositions alone must not render the fix pass block: %q", got)
+	}
+}
+
+func TestReviewOmitsThreadDispositionsWhenAbsentOrBlank(t *testing.T) {
+	dir := t.TempDir()
+	blank := filepath.Join(dir, "blank.md")
+	if err := os.WriteFile(blank, []byte(" \n\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{
+		"unset":   "",
+		"missing": filepath.Join(dir, "missing.md"),
+		"blank":   blank,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := Review(runstate.RunState{ThreadDispositionsPath: path}); got != "" {
+				t.Errorf("Review = %q, want empty", got)
+			}
+			got := Review(runstate.RunState{ThreadDispositionsPath: path, ReviewFindings: "VERDICT: BLOCK"})
+			if strings.Contains(got, "### Thread dispositions") {
+				t.Errorf("Review = %q, want no thread dispositions subsection", got)
+			}
+		})
+	}
+}
+
+func TestFirstReviewWithNoThreadDispositionsRecordIsEmpty(t *testing.T) {
+	if got := FirstReview(runstate.RunState{}); got != "" {
+		t.Errorf("FirstReview with no record = %q, want empty", got)
+	}
+}
