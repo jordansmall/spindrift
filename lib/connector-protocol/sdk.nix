@@ -344,6 +344,28 @@ in
       ];
     }
     {
+      name = "Review";
+      type = "review";
+      doc = ''
+        Review is one PR review summary. State is as the forge reports it, for
+        example APPROVED, CHANGES_REQUESTED, COMMENTED or DISMISSED. Dismissed
+        is true for a dismissed review. CommitID is the head commit the review
+        was left on. Minimized is true for a review the forge has minimized (hid),
+        with MinimizedReason the forge's reason.
+      '';
+      fields = [
+        "id"
+        "author"
+        "state"
+        "body"
+        "dismissed"
+        "minimized"
+        "minimizedReason"
+        "commitId"
+        "submittedAt"
+      ];
+    }
+    {
       name = "Rollup";
       type = "rollup";
       doc = ''

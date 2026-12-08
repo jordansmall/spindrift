@@ -413,11 +413,11 @@ var _ forge.CIRerunner = (*execClient)(nil)
 var _ forge.ReviewThreadReader = (*execClient)(nil)
 var _ forge.MergeCommitReader = (*execClient)(nil)
 
-// ReviewThreads implements forge.ReviewThreadReader.
-func (e *execClient) ReviewThreads(url string) ([]forge.ReviewThread, error) {
+// PRReview implements forge.ReviewThreadReader.
+func (e *execClient) PRReview(url string) (forge.PRReview, error) {
 	row, err := routeRow(e.connectors)
 	if err != nil {
-		return nil, err
+		return forge.PRReview{}, err
 	}
-	return e.reviewThreads(row, url)
+	return e.prReview(row, url)
 }

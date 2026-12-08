@@ -17,8 +17,8 @@ type stubThreadReader struct {
 	err     error
 }
 
-func (s stubThreadReader) ReviewThreads(string) ([]forge.ReviewThread, error) {
-	return s.threads, s.err
+func (s stubThreadReader) PRReview(string) (forge.PRReview, error) {
+	return forge.PRReview{Threads: s.threads}, s.err
 }
 
 func cmt(author, body string) forge.Comment {

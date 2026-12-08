@@ -3182,9 +3182,9 @@ type stubThreadReader struct {
 	threads []forge.ReviewThread
 }
 
-func (s stubThreadReader) ReviewThreads(url string) ([]forge.ReviewThread, error) {
+func (s stubThreadReader) PRReview(url string) (forge.PRReview, error) {
 	*s.urls = append(*s.urls, url)
-	return s.threads, nil
+	return forge.PRReview{Threads: s.threads}, nil
 }
 
 // PR_REVIEW_TEXT is opt-in (ADR 0080): knob off or a forge with no thread read
@@ -3252,7 +3252,7 @@ func TestDispatchConfig_PRReviewTextTreatsOnlyUnsupportedAsEmpty(t *testing.T) {
 
 type errThreadReader struct{ err error }
 
-func (r errThreadReader) ReviewThreads(string) ([]forge.ReviewThread, error) { return nil, r.err }
+func (r errThreadReader) PRReview(string) (forge.PRReview, error) { return forge.PRReview{}, r.err }
 
 // dispatchConfig fills ReviewModelOverride/ReviewEffortOverride from the
 // ambient environment alone (issue #3171): a document's settings and the

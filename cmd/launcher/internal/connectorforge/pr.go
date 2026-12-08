@@ -483,10 +483,10 @@ func (f *prForge) SeedMirror(dir string) error { return f.push.SeedMirror(dir) }
 
 var _ forge.MirrorSeeder = (*prForge)(nil)
 
-func (l reviewThreadsLayer) ReviewThreads(prURL string) ([]forge.ReviewThread, error) {
+func (l reviewThreadsLayer) PRReview(prURL string) (forge.PRReview, error) {
 	var res wireReviewThreads
 	if err := l.f.numbered("forge.reviewThreads", prURL, &res); err != nil {
-		return nil, err
+		return forge.PRReview{}, err
 	}
 	threads := make([]forge.ReviewThread, len(res.Threads))
 	for i, w := range res.Threads {
@@ -504,5 +504,9 @@ func (l reviewThreadsLayer) ReviewThreads(prURL string) ([]forge.ReviewThread, e
 			DiffHunk: w.DiffHunk, Outdated: w.Outdated, Resolved: w.Resolved, Comments: comments,
 		}
 	}
-	return threads, nil
+	reviews := make([]forge.Review, len(res.Reviews))
+	for i, w := range res.Reviews {
+		reviews[i] = forge.Review(w)
+	}
+	return forge.PRReview{Threads: threads, Reviews: reviews}, nil
 }

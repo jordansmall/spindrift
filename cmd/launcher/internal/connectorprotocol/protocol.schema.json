@@ -409,6 +409,43 @@
       ],
       "type": "object"
     },
+    "review": {
+      "properties": {
+        "author": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "commitId": {
+          "type": "string"
+        },
+        "dismissed": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "minimized": {
+          "type": "boolean"
+        },
+        "minimizedReason": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "submittedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "author",
+        "id",
+        "state"
+      ],
+      "type": "object"
+    },
     "reviewThread": {
       "properties": {
         "comments": {
@@ -1573,6 +1610,12 @@
       },
       "result": {
         "properties": {
+          "reviews": {
+            "items": {
+              "$ref": "#/$defs/review"
+            },
+            "type": "array"
+          },
           "threads": {
             "items": {
               "$ref": "#/$defs/reviewThread"

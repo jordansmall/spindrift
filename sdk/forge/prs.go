@@ -60,6 +60,11 @@ type PRs struct {
 	// core may retry it.
 	ReviewThreads func(t Target, number string) ([]ReviewThread, error)
 
+	// Reviews is optional and only valid alongside ReviewThreads: it adds the
+	// PR's review summaries, oldest first, to the forge.reviewThreads result.
+	// Left nil, that result carries an empty reviews list.
+	Reviews func(t Target, number string) ([]Review, error)
+
 	// BranchProtected is optional and declares CapBranchProtection. It
 	// reports whether branch has protection rules.
 	BranchProtected func(t Target, branch string) (bool, error)
@@ -74,7 +79,7 @@ type PRs struct {
 
 // RegisterPRs exports p as the Connector's PR primitives. Call it from
 // init(). It panics if a required func is unset or only one of the
-// auto-merge pair is.
+// auto-merge pair is, or if Reviews is set without ReviewThreads.
 func RegisterPRs(p PRs) {
 	caps, methods := prHandlers(p)
 	connector.Register(caps...)
@@ -98,6 +103,8 @@ func prHandlers(p PRs) ([]string, map[string]method) {
 		panic("forge: PRs.Merge is required")
 	case (p.AutoMergeAllowed == nil) != (p.EnqueueAutoMerge == nil):
 		panic("forge: PRs.AutoMergeAllowed and PRs.EnqueueAutoMerge are set together or not at all")
+	case p.Reviews != nil && p.ReviewThreads == nil:
+		panic("forge: PRs.Reviews requires PRs.ReviewThreads")
 	}
 
 	// done runs a call with no result, answering an empty object, not null.
@@ -242,9 +249,18 @@ func prHandlers(p PRs) ([]string, map[string]method) {
 				return nil, err
 			}
 			// An empty list encodes as [], never null.
+			reviews := []Review{}
+			if p.Reviews != nil {
+				rs, err := p.Reviews(t, n)
+				if err != nil {
+					return nil, err
+				}
+				reviews = append(reviews, rs...)
+			}
 			return struct {
 				Threads []ReviewThread `json:"threads"`
-			}{append([]ReviewThread{}, threads...)}, nil
+				Reviews []Review       `json:"reviews"`
+			}{append([]ReviewThread{}, threads...), reviews}, nil
 		}
 		caps = append(caps, CapReviewThreads)
 	}

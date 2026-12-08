@@ -286,11 +286,34 @@ type ReviewThread struct {
 	Comments []Comment
 }
 
+// Review is one PR review summary. State is as the forge reports it (for
+// example APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED); Dismissed is true
+// for a dismissed review; CommitID is the head the review was left on.
+type Review struct {
+	ID              string
+	Author          string
+	State           string
+	Body            string
+	Dismissed       bool
+	Minimized       bool
+	MinimizedReason string
+	CommitID        string
+	SubmittedAt     string
+}
+
+// PRReview is what a PR's reviewers have said: its review threads and its
+// review summaries.
+type PRReview struct {
+	Threads []ReviewThread
+	Reviews []Review
+}
+
 // ReviewThreadReader is the optional interface for a PRForge that can read a
-// PR's review threads (the optional `forge.reviewThreads` capability).
+// PR's review feedback (the optional `forge.reviewThreads` capability).
 type ReviewThreadReader interface {
-	// ReviewThreads returns every review thread of the PR oldest first (the
-	// order PRReviewText's newest-wins cap relies on), resolved and outdated
-	// ones included: filtering is the caller's job.
-	ReviewThreads(url string) ([]ReviewThread, error)
+	// PRReview returns every review thread and every review summary of the PR,
+	// each oldest first (PRReviewText sorts by time itself, so this order only
+	// breaks ties), resolved, outdated and dismissed ones included: filtering
+	// is the caller's job.
+	PRReview(url string) (PRReview, error)
 }

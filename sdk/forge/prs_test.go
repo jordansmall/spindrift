@@ -66,6 +66,12 @@ func withOptionals(p PRs) PRs {
 			Comments: []ReviewComment{{Author: "alice", CreatedAt: "2026-01-02T03:04:05Z", Body: "nit", Association: "MEMBER"}},
 		}}, nil
 	}
+	p.Reviews = func(tg Target, n string) ([]Review, error) {
+		if tg != wantTarget || n != "9" {
+			return nil, errors.New("wrong target or number")
+		}
+		return []Review{{ID: "R1", Author: "bob", State: "DISMISSED", Body: "stale", Dismissed: true, Minimized: true, MinimizedReason: "SPAM", CommitID: "abc123", SubmittedAt: "2026-01-02T03:04:05Z"}}, nil
+	}
 	p.RerunFailedCI = func(tg Target, n string) error {
 		if tg != wantTarget || n != "9" {
 			return errors.New("wrong target or number")
@@ -136,7 +142,8 @@ func TestPRWireShapes(t *testing.T) {
 		{"forge.reviewThreads", `{` + target + `,"number":"9"}`,
 			`{"threads":[{"id":"T1","path":"a.go","line":12,"originalLine":10,"diffHunk":"@@ -1 +1 @@","outdated":true,"resolved":false,` +
 				`"comments":[{"author":"alice","createdAt":"2026-01-02T03:04:05Z","body":"nit","minimized":false,"minimizedReason":"",` +
-				`"association":"MEMBER","researchMarker":false}]}]}`},
+				`"association":"MEMBER","researchMarker":false}]}],` +
+				`"reviews":[{"id":"R1","author":"bob","state":"DISMISSED","body":"stale","dismissed":true,"minimized":true,"minimizedReason":"SPAM","commitId":"abc123","submittedAt":"2026-01-02T03:04:05Z"}]}`},
 		{"forge.branchProtected", `{` + target + `,"branch":"main"}`, `{"protected":true}`},
 		{"forge.tokenGrant", `{` + target + `,"tokenPrefix":"ghp_"}`,
 			`{"introspectable":true,"writeCapable":true,"reason":"why:ghp_","scopes":["repo","ghp_"]}`},
@@ -170,9 +177,15 @@ func TestPRFilesEncodesEmptyList(t *testing.T) {
 func TestPRReviewThreadsEncodeEmptyList(t *testing.T) {
 	p := withOptionals(fakePRs(t))
 	p.ReviewThreads = func(Target, string) ([]ReviewThread, error) { return nil, nil }
+	p.Reviews = func(Target, string) ([]Review, error) { return nil, nil }
 	_, m := prHandlers(p)
-	if got := call(t, m, "forge.reviewThreads", `{`+target+`,"number":"9"}`); got != `{"threads":[]}` {
+	if got := call(t, m, "forge.reviewThreads", `{`+target+`,"number":"9"}`); got != `{"threads":[],"reviews":[]}` {
 		t.Errorf("got %s", got)
+	}
+	p.Reviews = nil
+	_, m = prHandlers(p)
+	if got := call(t, m, "forge.reviewThreads", `{`+target+`,"number":"9"}`); got != `{"threads":[],"reviews":[]}` {
+		t.Errorf("nil Reviews: got %s", got)
 	}
 }
 
@@ -199,6 +212,7 @@ func TestPRErrorPassesThrough(t *testing.T) {
 	p.CIRun = func(Target, string) (string, error) { return "", boom }
 	p.RerunFailedCI = func(Target, string) error { return boom }
 	p.ReviewThreads = func(Target, string) ([]ReviewThread, error) { return nil, boom }
+	p.Reviews = func(Target, string) ([]Review, error) { return nil, boom }
 	p.BranchProtected = func(Target, string) (bool, error) { return false, boom }
 	p.TokenGrant = func(Target, string) (Grant, error) { return Grant{}, boom }
 	_, m := prHandlers(p)
@@ -235,6 +249,9 @@ func TestMissingPRFuncPanics(t *testing.T) {
 			p.AutoMergeAllowed = func(Target) (bool, error) { return true, nil }
 		},
 		"EnqueueAutoMerge only": func(p *PRs) { p.EnqueueAutoMerge = func(Target, string) error { return nil } },
+		"Reviews without ReviewThreads": func(p *PRs) {
+			p.Reviews = func(Target, string) ([]Review, error) { return nil, nil }
+		},
 	} {
 		p := full
 		mut(&p)
@@ -255,7 +272,7 @@ func TestPROptionalsAreIndependent(t *testing.T) {
 		"forge.draftPRs":         func(p *PRs) { p.Open = nil },
 		"forge.ciRun":            func(p *PRs) { p.CIRun = nil },
 		"forge.ciRerun":          func(p *PRs) { p.RerunFailedCI = nil },
-		"forge.reviewThreads":    func(p *PRs) { p.ReviewThreads = nil },
+		"forge.reviewThreads":    func(p *PRs) { p.ReviewThreads, p.Reviews = nil, nil },
 		"forge.branchProtection": func(p *PRs) { p.BranchProtected = nil },
 		"forge.tokenGrant":       func(p *PRs) { p.TokenGrant = nil },
 		"forge.autoMerge": func(p *PRs) {
@@ -268,5 +285,15 @@ func TestPROptionalsAreIndependent(t *testing.T) {
 		if slices.Contains(caps, cap) || len(caps) != 7 {
 			t.Errorf("without %s: caps = %v", cap, caps)
 		}
+	}
+}
+
+func TestPRReviewsErrorPassesThrough(t *testing.T) {
+	boom := connector.Errorf(connector.NotFound, "gone")
+	p := withOptionals(fakePRs(t))
+	p.Reviews = func(Target, string) ([]Review, error) { return nil, boom }
+	_, m := prHandlers(p)
+	if _, err := m["forge.reviewThreads"](json.RawMessage(`{` + target + `,"number":"9"}`)); !errors.Is(err, boom) {
+		t.Errorf("err = %v, want the Connector's own error", err)
 	}
 }

@@ -52,7 +52,7 @@ let
         (entry "forge.autoMerge" "Serves forge.autoMergeAllowed and forge.enqueueAutoMerge.")
         (entry "forge.ciRun" "Serves forge.ciRun: a PR's CI run link.")
         (entry "forge.ciRerun" "Serves forge.rerunFailedCI (0.4.0, additive): re-runs the failed CI jobs of a PR's head commit.")
-        (entry "forge.reviewThreads" "Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments.")
+        (entry "forge.reviewThreads" "Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments, and its review summaries.")
         (entry "forge.branchProtection" "Serves forge.branchProtected: whether the base branch is protected.")
         (entry "forge.probe" "Serves forge.probe: one cheap authenticated read of the repository.")
         (entry "forge.draftPRs" "Serves forge.openPR, which lets core host-mediate a read-only Box's hand-off.")
@@ -445,6 +445,20 @@ let
         outdated = t.optional t.boolean;
         resolved = t.optional t.boolean;
         comments = t.list (t.ref "comment");
+      };
+      # One PR review summary (the review itself, not its inline threads).
+      # submittedAt orders summaries against threads; dismissed marks a review
+      # the forge has dismissed; minimized marks one a maintainer hid.
+      review = t.open {
+        id = t.string;
+        author = t.string;
+        state = t.string;
+        body = t.optional t.string;
+        dismissed = t.optional t.boolean;
+        minimized = t.optional t.boolean;
+        minimizedReason = t.optional t.string;
+        commitId = t.optional t.string;
+        submittedAt = t.optional t.string;
       };
       # connectorforge.wirePR: the fields after merged are a PR-capable forge's,
       # each omitted when empty.
