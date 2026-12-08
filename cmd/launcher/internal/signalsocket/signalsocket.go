@@ -52,6 +52,8 @@ type Buffer struct {
 	comment  *storedComment
 	prIntent *storedPRIntent
 	intents  []storedIssueIntent
+	// threadReplies is keyed by content.TargetID, one entry per target.
+	threadReplies []storedThreadReply
 }
 
 type storedComment struct {
@@ -61,6 +63,11 @@ type storedComment struct {
 
 type storedPRIntent struct {
 	content signalwire.PRIntent
+	receipt signalwire.Receipt
+}
+
+type storedThreadReply struct {
+	content signalwire.ThreadReply
 	receipt signalwire.Receipt
 }
 
@@ -184,6 +191,34 @@ func (b *Buffer) AcceptIssueIntent(i signalwire.IssueIntent) (signalwire.Receipt
 	return r, nil
 }
 
+// AcceptThreadReply validates r and stores it under its target id, replacing
+// any earlier disposition for that target in place so the read-back keeps each
+// target's first-arrival position.
+func (b *Buffer) AcceptThreadReply(r signalwire.ThreadReply) (signalwire.Receipt, *signalwire.Reject) {
+	partial := signalwire.Receipt{
+		Kind:  signalwire.KindThreadReply,
+		Bytes: len(r.TargetID) + len(r.TargetKind) + len(r.Disposition) + len(r.Body),
+		Hash:  contentHash(signalwire.KindThreadReply, r.TargetID, string(r.TargetKind), string(r.Disposition), r.Body),
+	}
+	if rej := b.checkKind(signalwire.KindThreadReply); rej != nil {
+		return partial, rej
+	}
+	if rej := r.Validate(); rej != nil {
+		return partial, rej
+	}
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	rc := b.receipt(partial.Kind, partial.Bytes, partial.Hash)
+	s := storedThreadReply{content: r, receipt: rc}
+	if idx := slices.IndexFunc(b.threadReplies, func(o storedThreadReply) bool { return o.content.TargetID == r.TargetID }); idx >= 0 {
+		b.threadReplies[idx] = s
+	} else {
+		b.threadReplies = append(b.threadReplies, s)
+	}
+	return rc, nil
+}
+
 // Comment returns the buffered comment, if any.
 func (b *Buffer) Comment() (signalwire.Comment, bool) {
 	b.mu.Lock()
@@ -215,6 +250,18 @@ func (b *Buffer) IssueIntents() []signalwire.IssueIntent {
 	return out
 }
 
+// ThreadReplies returns the latest buffered disposition per target id, in the
+// order each target first arrived.
+func (b *Buffer) ThreadReplies() []signalwire.ThreadReply {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]signalwire.ThreadReply, 0, len(b.threadReplies))
+	for _, s := range b.threadReplies {
+		out = append(out, s.content)
+	}
+	return out
+}
+
 // Status reports the kinds and hashes accepted so far.
 func (b *Buffer) Status() signalwire.Status {
 	b.mu.Lock()
@@ -230,6 +277,9 @@ func (b *Buffer) Status() signalwire.Status {
 	}
 	for _, s := range b.intents {
 		st.IssueIntents = append(st.IssueIntents, s.receipt)
+	}
+	for _, s := range b.threadReplies {
+		st.ThreadReplies = append(st.ThreadReplies, s.receipt)
 	}
 	return st
 }

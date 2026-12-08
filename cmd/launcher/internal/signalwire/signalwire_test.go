@@ -206,3 +206,55 @@ func TestCapIssueSnapshotBoundsEveryField(t *testing.T) {
 		t.Error("Truncated = false, want true")
 	}
 }
+
+func TestThreadReplyValidate(t *testing.T) {
+	ok := func(mut func(*ThreadReply)) ThreadReply {
+		r := ThreadReply{TargetID: "PRRT_1", TargetKind: TargetThread, Disposition: DispositionAddressed, Body: "done"}
+		if mut != nil {
+			mut(&r)
+		}
+		return r
+	}
+	cases := []struct {
+		name       string
+		reply      ThreadReply
+		wantStatus string // "" means Validate must return nil
+		wantCode   int
+	}{
+		{"addressed", ok(nil), "", 0},
+		{"addressed without body", ok(func(r *ThreadReply) { r.Body = "" }), "", 0},
+		{"summary target", ok(func(r *ThreadReply) { r.TargetKind = TargetSummary }), "", 0},
+		{"no-response-needed", ok(func(r *ThreadReply) { r.Disposition = DispositionNoResponseNeeded; r.Body = "" }), "", 0},
+		{"declined with reason", ok(func(r *ThreadReply) { r.Disposition = DispositionDeclined; r.Body = "out of scope" }), "", 0},
+		{"declined without body", ok(func(r *ThreadReply) { r.Disposition = DispositionDeclined; r.Body = "" }), "empty", 400},
+		{"declined blank body", ok(func(r *ThreadReply) { r.Disposition = DispositionDeclined; r.Body = " \n" }), "empty", 400},
+		{"empty target id", ok(func(r *ThreadReply) { r.TargetID = "" }), "empty", 400},
+		{"blank target id", ok(func(r *ThreadReply) { r.TargetID = "  " }), "empty", 400},
+		{"bad target kind", ok(func(r *ThreadReply) { r.TargetKind = "comment" }), "invalid_target_kind", 400},
+		{"empty target kind", ok(func(r *ThreadReply) { r.TargetKind = "" }), "invalid_target_kind", 400},
+		{"case-variant target kind", ok(func(r *ThreadReply) { r.TargetKind = "Thread" }), "invalid_target_kind", 400},
+		{"bad disposition", ok(func(r *ThreadReply) { r.Disposition = "ignored" }), "invalid_disposition", 400},
+		{"empty disposition", ok(func(r *ThreadReply) { r.Disposition = "" }), "invalid_disposition", 400},
+		{"oversize body", ok(func(r *ThreadReply) { r.Body = strings.Repeat("a", MaxBodyBytes+1) }), "oversize", 413},
+		{"oversize target id", ok(func(r *ThreadReply) { r.TargetID = strings.Repeat("a", MaxBodyBytes+1) }), "oversize", 413},
+		{"invalid utf-8 body", ok(func(r *ThreadReply) { r.Body = "a\xff" }), "invalid_utf8", 400},
+		{"invalid utf-8 target id", ok(func(r *ThreadReply) { r.TargetID = "a\xff" }), "invalid_utf8", 400},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rej := tc.reply.Validate()
+			if tc.wantStatus == "" {
+				if rej != nil {
+					t.Fatalf("Validate() = %+v, want nil", *rej)
+				}
+				return
+			}
+			if rej == nil {
+				t.Fatalf("Validate() = nil, want (%q, %d)", tc.wantStatus, tc.wantCode)
+			}
+			if rej.Status != tc.wantStatus || rej.Code != tc.wantCode {
+				t.Fatalf("Validate() = (%q, %d), want (%q, %d): %q", rej.Status, rej.Code, tc.wantStatus, tc.wantCode, rej.Reason)
+			}
+		})
+	}
+}

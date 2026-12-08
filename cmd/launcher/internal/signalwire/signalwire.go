@@ -24,6 +24,7 @@ const (
 	KindComment     Kind = "comment"
 	KindPRIntent    Kind = "pr-intent"
 	KindIssueIntent Kind = "issue-intent"
+	KindThreadReply Kind = "thread-reply"
 )
 
 // UsageRoute is the diagnostics-only path segment a client-side usage
@@ -90,6 +91,56 @@ func (p PRIntent) Validate() *Reject {
 		return &Reject{Status: "multiline_title", Reason: "title must be a single line", Code: http.StatusBadRequest}
 	}
 	return nil
+}
+
+// TargetKind and Disposition are a ThreadReply's two closed vocabularies, so a
+// typo is a reject rather than a silently unmatched reply.
+type (
+	TargetKind  string
+	Disposition string
+)
+
+const (
+	TargetThread  TargetKind = "thread"
+	TargetSummary TargetKind = "summary"
+
+	DispositionAddressed        Disposition = "addressed"
+	DispositionDeclined         Disposition = "declined"
+	DispositionNoResponseNeeded Disposition = "no-response-needed"
+)
+
+// ThreadReply is the Box's disposition on one PR review target: a review
+// thread or one review summary (a PR can carry several fresh ones, each its
+// own target named by its review id). Latest per TargetID wins in the buffer.
+// Body is the reply text, and for DispositionDeclined it is the decline reason,
+// so it is required there and optional otherwise.
+type ThreadReply struct {
+	TargetID    string      `json:"target_id"`
+	TargetKind  TargetKind  `json:"target_kind"`
+	Disposition Disposition `json:"disposition"`
+	Body        string      `json:"body"`
+}
+
+// Validate reports why r cannot be accepted, or nil. The enum rejects name no
+// submitted value, like every Reject reason.
+func (r ThreadReply) Validate() *Reject {
+	fs := []Field{{"target_id", r.TargetID}}
+	// An empty body is legitimate for a non-declined disposition, but a body
+	// that is present still gets the UTF-8 and size checks.
+	if r.Disposition == DispositionDeclined || strings.TrimSpace(r.Body) != "" {
+		fs = append(fs, Field{"body", r.Body})
+	}
+	if rej := CheckFields(fs...); rej != nil {
+		return rej
+	}
+	if r.TargetKind != TargetThread && r.TargetKind != TargetSummary {
+		return &Reject{Status: "invalid_target_kind", Reason: "target_kind must be thread or summary", Code: http.StatusBadRequest}
+	}
+	switch r.Disposition {
+	case DispositionAddressed, DispositionDeclined, DispositionNoResponseNeeded:
+		return nil
+	}
+	return &Reject{Status: "invalid_disposition", Reason: "disposition must be addressed, declined or no-response-needed", Code: http.StatusBadRequest}
 }
 
 // IssueIntent is an issue-intent finding's one wire shape, end to end:
@@ -244,7 +295,8 @@ func InvalidUTF8Reject(what string) *Reject {
 // Status reports what the buffer has accepted so far: kinds and hashes, never
 // content.
 type Status struct {
-	Comment      *Receipt  `json:"comment,omitempty"`
-	PRIntent     *Receipt  `json:"prIntent,omitempty"`
-	IssueIntents []Receipt `json:"issueIntents,omitempty"`
+	Comment       *Receipt  `json:"comment,omitempty"`
+	PRIntent      *Receipt  `json:"prIntent,omitempty"`
+	IssueIntents  []Receipt `json:"issueIntents,omitempty"`
+	ThreadReplies []Receipt `json:"threadReplies,omitempty"`
 }

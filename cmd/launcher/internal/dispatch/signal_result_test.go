@@ -17,7 +17,7 @@ import (
 	"spindrift.dev/launcher/internal/signalwire"
 )
 
-var allKinds = []signalwire.Kind{signalwire.KindComment, signalwire.KindPRIntent, signalwire.KindIssueIntent}
+var allKinds = []signalwire.Kind{signalwire.KindComment, signalwire.KindPRIntent, signalwire.KindIssueIntent, signalwire.KindThreadReply}
 
 // newSocketDispatch builds a Dispatch configured for BOX_SIGNAL_CARRIER=socket,
 // mirroring newTestDispatch but with the knob set and no listener actually

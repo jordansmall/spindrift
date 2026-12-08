@@ -108,13 +108,13 @@ func (d *Dispatch) startSignalSocket(transport registrymanifest.Endpoint, tcpAdd
 }
 
 // signalSocketConfig derives this Dispatch's signalsocket.Config. Consumes
-// always lists all three kinds, never a narrower capability-derived set: both
+// always lists every kind, never a narrower capability-derived set: both
 // carriers must produce the same Result, so a narrower set would make them
 // differ on which signals a run accepts. Only a Chore run overrides the
 // default issue-intent cap.
 func (d *Dispatch) signalSocketConfig() signalsocket.Config {
 	cfg := signalsocket.Config{
-		Consumes: []signalwire.Kind{signalwire.KindComment, signalwire.KindPRIntent, signalwire.KindIssueIntent},
+		Consumes: []signalwire.Kind{signalwire.KindComment, signalwire.KindPRIntent, signalwire.KindIssueIntent, signalwire.KindThreadReply},
 	}
 	if d.subject.key.IsChore() {
 		cfg.MaxIssueIntents = d.subject.chore.maxIssueIntents()

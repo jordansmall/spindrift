@@ -89,6 +89,8 @@ func (h *handler) routes(w http.ResponseWriter, r *http.Request) {
 		serve(w, r, h.buf.AcceptPRIntent)
 	case string(signalwire.KindIssueIntent):
 		serve(w, r, h.buf.AcceptIssueIntent)
+	case string(signalwire.KindThreadReply):
+		serve(w, r, h.buf.AcceptThreadReply)
 	case signalwire.IssueRoute:
 		h.issue(w, r)
 	case signalwire.IssueSearchRoute:
@@ -160,6 +162,8 @@ func kindForPath(path string) (kind string, isUsage bool) {
 		return string(signalwire.KindPRIntent), isUsage
 	case "/issue-intent":
 		return string(signalwire.KindIssueIntent), isUsage
+	case "/thread-reply":
+		return string(signalwire.KindThreadReply), isUsage
 	case "/" + signalwire.IssueRoute:
 		return signalwire.IssueRoute, isUsage
 	case "/" + signalwire.IssueSearchRoute:
