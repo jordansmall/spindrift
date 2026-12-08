@@ -14,11 +14,12 @@ import (
 
 type stubThreadReader struct {
 	threads []forge.ReviewThread
+	reviews []forge.Review
 	err     error
 }
 
 func (s stubThreadReader) PRReview(string) (forge.PRReview, error) {
-	return forge.PRReview{Threads: s.threads}, s.err
+	return forge.PRReview{Threads: s.threads, Reviews: s.reviews}, s.err
 }
 
 func cmt(author, body string) forge.Comment {
@@ -27,6 +28,7 @@ func cmt(author, body string) forge.Comment {
 
 func TestPRReviewText(t *testing.T) {
 	const url = "https://example.test/o/r/pull/7"
+	const head = "headsha"
 
 	t.Run("renders open and outdated threads, drops resolved", func(t *testing.T) {
 		r := stubThreadReader{threads: []forge.ReviewThread{
@@ -37,7 +39,7 @@ func TestPRReviewText(t *testing.T) {
 			{Path: "c.go", Line: 7, DiffHunk: "@@ ignored @@",
 				Comments: []forge.Comment{cmt("dave", "rename this")}},
 		}}
-		got, err := forge.PRReviewText(r, url, io.Discard)
+		got, err := forge.PRReviewText(r, url, head, io.Discard)
 		if err != nil {
 			t.Fatalf("PRReviewText: %v", err)
 		}
@@ -58,7 +60,7 @@ func TestPRReviewText(t *testing.T) {
 			{Path: "a.md", OriginalLine: 3, Outdated: true, DiffHunk: "+```go\n+x\n+```",
 				Comments: []forge.Comment{cmt("a", "b")}},
 		}}
-		got, _ := forge.PRReviewText(r, url, io.Discard)
+		got, _ := forge.PRReviewText(r, url, head, io.Discard)
 		if !strings.Contains(got, "````diff\n+```go\n+x\n+```\n````\n") {
 			t.Errorf("fence not widened: %q", got)
 		}
@@ -72,7 +74,7 @@ func TestPRReviewText(t *testing.T) {
 			{Path: "b.go", Line: 2, Comments: []forge.Comment{min, cmt("erin", "ok")}},
 		}}
 		var warn bytes.Buffer
-		got, err := forge.PRReviewText(r, url, &warn)
+		got, err := forge.PRReviewText(r, url, head, &warn)
 		if err != nil {
 			t.Fatalf("PRReviewText: %v", err)
 		}
@@ -84,11 +86,30 @@ func TestPRReviewText(t *testing.T) {
 		}
 	})
 
+	t.Run("minimized review summary dropped with a warn line", func(t *testing.T) {
+		r := stubThreadReader{reviews: []forge.Review{
+			{Author: "spammer", State: "COMMENTED", Body: "buy now", CommitID: head,
+				SubmittedAt: "2024-01-01T00:00:00Z", Minimized: true, MinimizedReason: "SPAM"},
+			{Author: "erin", State: "COMMENTED", Body: "ok", CommitID: head, SubmittedAt: "2024-01-02T00:00:00Z"},
+		}}
+		var warn bytes.Buffer
+		got, err := forge.PRReviewText(r, url, head, &warn)
+		if err != nil {
+			t.Fatalf("PRReviewText: %v", err)
+		}
+		if strings.Contains(got, "buy now") || !strings.Contains(got, "erin") {
+			t.Errorf("PRReviewText = %q; want only erin's summary", got)
+		}
+		if !strings.Contains(warn.String(), "dropped minimized review by spammer (SPAM)") {
+			t.Errorf("warn = %q; want a minimized-review line", warn.String())
+		}
+	})
+
 	t.Run("empty when nothing remains", func(t *testing.T) {
 		r := stubThreadReader{threads: []forge.ReviewThread{
 			{Path: "a.go", Line: 1, Resolved: true, Comments: []forge.Comment{cmt("a", "b")}},
 		}}
-		got, err := forge.PRReviewText(r, url, io.Discard)
+		got, err := forge.PRReviewText(r, url, head, io.Discard)
 		if err != nil || got != "" {
 			t.Errorf("PRReviewText = %q, %v; want empty, nil", got, err)
 		}
@@ -96,13 +117,13 @@ func TestPRReviewText(t *testing.T) {
 
 	t.Run("read error is returned", func(t *testing.T) {
 		boom := errors.New("boom")
-		got, err := forge.PRReviewText(stubThreadReader{err: boom}, url, io.Discard)
+		got, err := forge.PRReviewText(stubThreadReader{err: boom}, url, head, io.Discard)
 		if !errors.Is(err, boom) || got != "" {
 			t.Errorf("PRReviewText = %q, %v; want empty, boom", got, err)
 		}
 	})
 
-	t.Run("over the cap keeps the newest threads and counts the dropped", func(t *testing.T) {
+	t.Run("over the cap keeps the newest items and counts the dropped", func(t *testing.T) {
 		const cap = 96 * 1024
 		var threads []forge.ReviewThread
 		for i := 0; i < 40; i++ {
@@ -111,7 +132,7 @@ func TestPRReviewText(t *testing.T) {
 				Comments: []forge.Comment{cmt("a", strings.Repeat("x", 4000))},
 			})
 		}
-		got, err := forge.PRReviewText(stubThreadReader{threads: threads}, url, io.Discard)
+		got, err := forge.PRReviewText(stubThreadReader{threads: threads}, url, head, io.Discard)
 		if err != nil {
 			t.Fatalf("PRReviewText: %v", err)
 		}
@@ -125,7 +146,7 @@ func TestPRReviewText(t *testing.T) {
 			t.Error("oldest thread kept")
 		}
 		kept := strings.Count(got, "### `")
-		wantLine := fmt.Sprintf("[%d older review threads dropped: PR review text exceeded 96KB]", 40-kept)
+		wantLine := fmt.Sprintf("[%d older review items dropped: PR review text exceeded 96KB]", 40-kept)
 		if !strings.Contains(got, wantLine) {
 			t.Errorf("missing %q in head %q", wantLine, got[:120])
 		}
@@ -141,7 +162,7 @@ func TestPRReviewText(t *testing.T) {
 		r := stubThreadReader{threads: []forge.ReviewThread{
 			{Path: "a.go", Line: 1, Comments: []forge.Comment{cmt("a", big)}},
 		}}
-		got, err := forge.PRReviewText(r, url, io.Discard)
+		got, err := forge.PRReviewText(r, url, head, io.Discard)
 		if err != nil {
 			t.Fatalf("PRReviewText: %v", err)
 		}
@@ -153,6 +174,153 @@ func TestPRReviewText(t *testing.T) {
 		}
 		if !strings.HasPrefix(got, "### `a.go:1`\n") {
 			t.Errorf("thread head lost: %q", got[:40])
+		}
+	})
+
+	t.Run("a thread whose last comment carries the reply marker awaits the reviewer", func(t *testing.T) {
+		replied := cmt("spindrift", "done, renamed\n\n"+forge.ThreadReplyMarker+"  \n")
+		r := stubThreadReader{threads: []forge.ReviewThread{
+			{Path: "a.go", Line: 3, Comments: []forge.Comment{cmt("alice", "rename"), replied}},
+			{Path: "b.go", Line: 4, Outdated: true, OriginalLine: 9, DiffHunk: "@@ h",
+				Comments: []forge.Comment{cmt("alice", "x"), replied}},
+		}}
+		got, err := forge.PRReviewText(r, url, head, io.Discard)
+		if err != nil {
+			t.Fatalf("PRReviewText: %v", err)
+		}
+		const label = "awaiting reviewer: spindrift replied last; context only, no action needed"
+		for _, want := range []string{
+			"### `a.go:3` (" + label + ")\n",
+			"### `b.go:9` (outdated, original diff hunk below; " + label + ")\n",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("missing %q in %q", want, got)
+			}
+		}
+	})
+
+	t.Run("a human comment after a spindrift reply reopens the thread", func(t *testing.T) {
+		r := stubThreadReader{threads: []forge.ReviewThread{
+			{Path: "a.go", Line: 3, Comments: []forge.Comment{
+				cmt("spindrift", "done\n"+forge.ThreadReplyMarker), cmt("alice", "still wrong")}},
+		}}
+		got, _ := forge.PRReviewText(r, url, head, io.Discard)
+		if want := "### `a.go:3`\n"; !strings.HasPrefix(got, want) || strings.Contains(got, "awaiting") {
+			t.Errorf("PRReviewText = %q, want an open thread", got)
+		}
+	})
+
+	t.Run("a marker in the middle of the last comment does not await", func(t *testing.T) {
+		r := stubThreadReader{threads: []forge.ReviewThread{
+			{Path: "a.go", Line: 3, Comments: []forge.Comment{cmt("alice", forge.ThreadReplyMarker+" quoted")}},
+		}}
+		got, _ := forge.PRReviewText(r, url, head, io.Discard)
+		if strings.Contains(got, "awaiting") {
+			t.Errorf("PRReviewText = %q, want an open thread", got)
+		}
+	})
+
+	t.Run("a minimized human comment after the marker leaves the thread awaiting", func(t *testing.T) {
+		min := cmt("spammer", "buy now")
+		min.Minimized = true
+		r := stubThreadReader{threads: []forge.ReviewThread{
+			{Path: "a.go", Line: 3, Comments: []forge.Comment{cmt("spindrift", "ok "+forge.ThreadReplyMarker), min}},
+		}}
+		got, _ := forge.PRReviewText(r, url, head, io.Discard)
+		if !strings.Contains(got, "awaiting reviewer") {
+			t.Errorf("PRReviewText = %q, want an awaiting thread", got)
+		}
+	})
+
+	t.Run("a resolved thread is dropped even with the marker last", func(t *testing.T) {
+		r := stubThreadReader{threads: []forge.ReviewThread{
+			{Path: "a.go", Line: 3, Resolved: true, Comments: []forge.Comment{cmt("spindrift", "ok "+forge.ThreadReplyMarker)}},
+		}}
+		if got, _ := forge.PRReviewText(r, url, head, io.Discard); got != "" {
+			t.Errorf("PRReviewText = %q, want empty", got)
+		}
+	})
+
+	t.Run("summaries are tagged fresh on the head and stale otherwise", func(t *testing.T) {
+		rev := func(commit string) forge.Review {
+			return forge.Review{Author: "octocat", State: "CHANGES_REQUESTED", Body: "fix it",
+				CommitID: commit, SubmittedAt: "2026-12-08T10:00:00Z"}
+		}
+		const fresh = "### Review summary (fresh: left on the PR's current head)\n" +
+			"octocat (CHANGES_REQUESTED, 2026-12-08T10:00:00Z): fix it\n"
+		const stale = "### Review summary (stale: left on an earlier head)\n" +
+			"octocat (CHANGES_REQUESTED, 2026-12-08T10:00:00Z): fix it\n"
+		for _, tc := range []struct {
+			name, head, commit, want string
+		}{
+			{"matching commit", head, head, fresh},
+			{"different commit", head, "older", stale},
+			{"empty head", "", "", stale},
+			{"empty head, commit set", "", "older", stale},
+		} {
+			got, err := forge.PRReviewText(stubThreadReader{reviews: []forge.Review{rev(tc.commit)}}, url, tc.head, io.Discard)
+			if err != nil || got != tc.want {
+				t.Errorf("%s: PRReviewText = %q, %v; want %q", tc.name, got, err, tc.want)
+			}
+		}
+	})
+
+	t.Run("dismissed and empty-bodied reviews are skipped", func(t *testing.T) {
+		r := stubThreadReader{reviews: []forge.Review{
+			{Author: "a", State: "DISMISSED", Body: "stale", Dismissed: true, CommitID: head},
+			{Author: "b", State: "APPROVED", Body: "", CommitID: head},
+			{Author: "c", State: "COMMENTED", Body: " \n\t", CommitID: head},
+		}}
+		got, err := forge.PRReviewText(r, url, head, io.Discard)
+		if err != nil || got != "" {
+			t.Errorf("PRReviewText = %q, %v; want empty, nil", got, err)
+		}
+	})
+
+	t.Run("summaries and threads interleave oldest first by time", func(t *testing.T) {
+		at := func(ts, body string) forge.Comment {
+			return forge.Comment{Author: "alice", CreatedAt: ts, Body: body}
+		}
+		r := stubThreadReader{
+			threads: []forge.ReviewThread{
+				{Path: "late.go", Line: 1, Comments: []forge.Comment{at("2026-12-08T12:00:00Z", "t")}},
+				{Path: "early.go", Line: 1, Comments: []forge.Comment{at("2026-12-08T08:00:00Z", "t")}},
+				{Path: "bad.go", Line: 1, Comments: []forge.Comment{at("not a time", "t")}},
+			},
+			reviews: []forge.Review{{Author: "o", State: "COMMENTED", Body: "mid", SubmittedAt: "2026-12-08T10:00:00Z"}},
+		}
+		got, _ := forge.PRReviewText(r, url, head, io.Discard)
+		prev := -1
+		for _, m := range []string{"bad.go", "early.go", "Review summary", "late.go"} {
+			idx := strings.Index(got, m)
+			if idx <= prev {
+				t.Fatalf("%s out of order in %q", m, got)
+			}
+			prev = idx
+		}
+	})
+
+	t.Run("summaries count toward the cap and drop before newer threads", func(t *testing.T) {
+		big := strings.Repeat("x", 60*1024)
+		r := stubThreadReader{
+			reviews: []forge.Review{{Author: "o", State: "COMMENTED", Body: big, SubmittedAt: "2026-12-08T08:00:00Z"}},
+			threads: []forge.ReviewThread{
+				{Path: "new.go", Line: 1, Comments: []forge.Comment{
+					{Author: "a", CreatedAt: "2026-12-08T09:00:00Z", Body: big}}},
+			},
+		}
+		got, err := forge.PRReviewText(r, url, head, io.Discard)
+		if err != nil {
+			t.Fatalf("PRReviewText: %v", err)
+		}
+		if len(got) > 96*1024 {
+			t.Errorf("len = %d, over cap", len(got))
+		}
+		if strings.Contains(got, "Review summary") || !strings.Contains(got, "### `new.go:1`") {
+			t.Errorf("want the old summary dropped and the newer thread kept; head %q", got[:80])
+		}
+		if want := "[1 older review item dropped: PR review text exceeded 96KB]"; !strings.Contains(got, want) {
+			t.Errorf("missing %q in head %q", want, got[:80])
 		}
 	})
 }

@@ -360,14 +360,17 @@ func dropMinimized(comments []Comment, num string, warn io.Writer) []Comment {
 	live := make([]Comment, 0, len(comments))
 	for _, c := range comments {
 		if c.Minimized {
-			reason := c.MinimizedReason
-			if reason == "" {
-				reason = "no reason"
-			}
-			fmt.Fprintf(warn, "    ?? %s: dropped minimized comment by %s (%s)\n", logRef(num), c.Author, reason)
+			warnMinimized(warn, num, "comment", c.Author, c.MinimizedReason)
 			continue
 		}
 		live = append(live, c)
 	}
 	return live
+}
+
+func warnMinimized(warn io.Writer, num, kind, author, reason string) {
+	if reason == "" {
+		reason = "no reason"
+	}
+	fmt.Fprintf(warn, "    ?? %s: dropped minimized %s by %s (%s)\n", logRef(num), kind, author, reason)
 }

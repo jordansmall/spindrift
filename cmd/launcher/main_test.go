@@ -6811,3 +6811,39 @@ func TestMainRun_RuntimeBuiltWithInteractiveTTY(t *testing.T) {
 		})
 	}
 }
+
+type reviewsReader struct{ reviews []forge.Review }
+
+func (r reviewsReader) PRReview(string) (forge.PRReview, error) {
+	return forge.PRReview{Reviews: r.reviews}, nil
+}
+
+// A review summary is fresh only against the PR head read at dispatch time; a
+// forge with no PRForge has no head to read, and a failed head read fails the
+// hook like any other review read.
+func TestDispatchConfig_PRReviewTextTagsSummariesAgainstHead(t *testing.T) {
+	it := forge.NewFake()
+	cf := forge.NewFake()
+	c := minimalValidConfig()
+	c.BranchPrefix = "agent/issue-"
+	c.PrReviewFeedback = true
+	const prURL = "https://example.test/o/r/pull/1"
+	cf.SetPR(forge.AgentBranchName(c.BranchPrefix, "42"), forge.PR{URL: prURL})
+	cf.SetHeadCommitSHAs(prURL, []string{"sha-1"})
+	reader := reviewsReader{reviews: []forge.Review{{Author: "o", State: "COMMENTED", Body: "fix", CommitID: "sha-1"}}}
+
+	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: reader, PRForge: cf})
+	if got, err := cfg.PRReviewTextFor("42"); err != nil || !strings.Contains(got, "(fresh:") {
+		t.Errorf("head match: got %q, %v; want a fresh summary", got, err)
+	}
+	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: reader})
+	if got, err := cfg.PRReviewTextFor("42"); err != nil || !strings.Contains(got, "(stale:") {
+		t.Errorf("no PRForge: got %q, %v; want a stale summary", got, err)
+	}
+	boom := errors.New("boom")
+	cf.HeadCommitSHAErr = boom
+	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: reader, PRForge: cf})
+	if _, err := cfg.PRReviewTextFor("42"); !errors.Is(err, boom) {
+		t.Errorf("head read error: got %v, want it propagated", err)
+	}
+}
