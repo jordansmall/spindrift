@@ -778,7 +778,7 @@ func dispatchConfig(c config, pwd string, it forge.IssueTracker, lw *localloop.W
 	// Nil unless the knob is on and the forge can read threads, so a default
 	// run makes no review read (ADR 0080).
 	var prReviewText func(string) (string, error)
-	if trr := caps.ReviewThreadReader; c.PrReviewFeedback && trr != nil {
+	if trr := caps.PRReviewReader; c.PrReviewFeedback && trr != nil {
 		prReviewText = func(number string) (string, error) {
 			res, err := forge.ResolveOpenPR(cf, forge.AgentBranchName(c.BranchPrefix, number))
 			if err != nil || !res.Found {

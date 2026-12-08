@@ -3201,7 +3201,7 @@ func TestDispatchConfig_PRReviewTextFor(t *testing.T) {
 	c.BranchPrefix = "agent/issue-"
 	cf.SetPR(forge.AgentBranchName(c.BranchPrefix, "42"), forge.PR{URL: "https://example.test/o/r/pull/1"})
 
-	off := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: reader})
+	off := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader})
 	if off.PRReviewTextFor != nil {
 		t.Error("PRReviewTextFor set with the knob off")
 	}
@@ -3210,7 +3210,7 @@ func TestDispatchConfig_PRReviewTextFor(t *testing.T) {
 		t.Error("PRReviewTextFor set on a forge with no review thread read")
 	}
 
-	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: reader})
+	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader})
 	if cfg.PRReviewTextFor == nil {
 		t.Fatal("PRReviewTextFor nil with the knob on and a capable forge")
 	}
@@ -3227,7 +3227,7 @@ func TestDispatchConfig_PRReviewTextFor(t *testing.T) {
 }
 
 // A routed Connector row that omits forge.reviewThreads still satisfies
-// ReviewThreadReader statically and refuses at call time; that must read as
+// PRReviewReader statically and refuses at call time; that must read as
 // "no review text", not fail the Dispatch.
 func TestDispatchConfig_PRReviewTextTreatsOnlyUnsupportedAsEmpty(t *testing.T) {
 	it := forge.NewFake()
@@ -3238,13 +3238,13 @@ func TestDispatchConfig_PRReviewTextTreatsOnlyUnsupportedAsEmpty(t *testing.T) {
 	cf.SetPR(forge.AgentBranchName(c.BranchPrefix, "42"), forge.PR{URL: "https://example.test/o/r/pull/1"})
 
 	refuse := errThreadReader{err: fmt.Errorf("forge.reviewThreads: %w", backendkit.ErrUnsupported)}
-	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: refuse})
+	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: refuse})
 	if got, err := cfg.PRReviewTextFor("42"); err != nil || got != "" {
 		t.Errorf("unsupported read: got %q, %v; want empty, nil", got, err)
 	}
 
 	boom := errors.New("boom")
-	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: errThreadReader{err: boom}})
+	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: errThreadReader{err: boom}})
 	if _, err := cfg.PRReviewTextFor("42"); !errors.Is(err, boom) {
 		t.Errorf("other read error: got %v, want it propagated", err)
 	}
@@ -6832,17 +6832,17 @@ func TestDispatchConfig_PRReviewTextTagsSummariesAgainstHead(t *testing.T) {
 	cf.SetHeadCommitSHAs(prURL, []string{"sha-1"})
 	reader := reviewsReader{reviews: []forge.Review{{Author: "o", State: "COMMENTED", Body: "fix", CommitID: "sha-1"}}}
 
-	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: reader, PRForge: cf})
+	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader, PRForge: cf})
 	if got, err := cfg.PRReviewTextFor("42"); err != nil || !strings.Contains(got, "(fresh:") {
 		t.Errorf("head match: got %q, %v; want a fresh summary", got, err)
 	}
-	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: reader})
+	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader})
 	if got, err := cfg.PRReviewTextFor("42"); err != nil || !strings.Contains(got, "(stale:") {
 		t.Errorf("no PRForge: got %q, %v; want a stale summary", got, err)
 	}
 	boom := errors.New("boom")
 	cf.HeadCommitSHAErr = boom
-	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: reader, PRForge: cf})
+	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader, PRForge: cf})
 	if _, err := cfg.PRReviewTextFor("42"); !errors.Is(err, boom) {
 		t.Errorf("head read error: got %v, want it propagated", err)
 	}

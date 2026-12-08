@@ -410,10 +410,10 @@ var _ forge.BranchDeleter = (*execClient)(nil)
 var _ forge.DraftPRCreator = (*execClient)(nil)
 var _ forge.CIRunReporter = (*execClient)(nil)
 var _ forge.CIRerunner = (*execClient)(nil)
-var _ forge.ReviewThreadReader = (*execClient)(nil)
+var _ forge.PRReviewReader = (*execClient)(nil)
 var _ forge.MergeCommitReader = (*execClient)(nil)
 
-// PRReview implements forge.ReviewThreadReader.
+// PRReview implements forge.PRReviewReader.
 func (e *execClient) PRReview(url string) (forge.PRReview, error) {
 	row, err := routeRow(e.connectors)
 	if err != nil {
