@@ -300,3 +300,28 @@ type Status struct {
 	IssueIntents  []Receipt `json:"issueIntents,omitempty"`
 	ThreadReplies []Receipt `json:"threadReplies,omitempty"`
 }
+
+// MaxThreadReplyTargets caps distinct thread-reply target ids per run. The
+// Box is untrusted, so an uncapped buffer is a host memory and O(n)-scan
+// exhaustion path; the bound sits well above a real PR's thread and review
+// summary count.
+const MaxThreadReplyTargets = 128
+
+// SupersedeByTarget returns list with item stored under its target id, and
+// the index it landed at: a replace in place when an earlier entry names the
+// same target, else an append. ok is false, and list unchanged, when item
+// names a new target and list already holds max entries. Both thread-reply
+// carriers (the socket buffer and the log scan) share it, passing
+// MaxThreadReplyTargets, so latest-per-target wins, ids keep first-arrival
+// order, and the cap applies identically.
+func SupersedeByTarget[T any](list []T, item T, targetID func(T) string, max int) (out []T, idx int, ok bool) {
+	id := targetID(item)
+	if i := slices.IndexFunc(list, func(o T) bool { return targetID(o) == id }); i >= 0 {
+		list[i] = item
+		return list, i, true
+	}
+	if len(list) >= max {
+		return list, -1, false
+	}
+	return append(list, item), len(list), true
+}

@@ -3,6 +3,7 @@ package signalsocket_test
 import (
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -855,4 +856,24 @@ func TestThreadReplyRejects(t *testing.T) {
 	narrow := signalsocket.New(signalsocket.Config{Consumes: []signalwire.Kind{signalwire.KindComment}})
 	_, rej = narrow.AcceptThreadReply(signalwire.ThreadReply{TargetID: "A", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed})
 	mustReject(t, rej, "kind_not_consumed", 409)
+}
+
+func TestThreadReplyCapsDistinctTargets(t *testing.T) {
+	b := newAll(t)
+	reply := func(id, body string) signalwire.ThreadReply {
+		return signalwire.ThreadReply{TargetID: id, TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed, Body: body}
+	}
+	for n := range signalwire.MaxThreadReplyTargets {
+		mustAcceptThreadReply(t, b, reply(strconv.Itoa(n), "first"))
+	}
+	_, rej := b.AcceptThreadReply(reply("new", "x"))
+	mustReject(t, rej, "thread_reply_cap", 429)
+
+	if rc := mustAcceptThreadReply(t, b, reply("0", "second")); rc.Sequence != signalwire.MaxThreadReplyTargets+1 {
+		t.Errorf("sequence after a capped reject = %d, want %d: a reject must not burn one", rc.Sequence, signalwire.MaxThreadReplyTargets+1)
+	}
+	got := b.ThreadReplies()
+	if len(got) != signalwire.MaxThreadReplyTargets || got[0].Body != "second" {
+		t.Fatalf("after cap: len=%d first=%+v, want %d targets with target 0 superseded", len(got), got[0], signalwire.MaxThreadReplyTargets)
+	}
 }

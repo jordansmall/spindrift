@@ -258,3 +258,28 @@ func TestThreadReplyValidate(t *testing.T) {
 		})
 	}
 }
+
+// TestSupersedeByTarget pins the carrier-shared buffer rule: replace in
+// place keeps first-arrival position, a new target past max is refused, and
+// the returned index names the stored item.
+func TestSupersedeByTarget(t *testing.T) {
+	type e struct{ id, v string }
+	id := func(o e) string { return o.id }
+
+	list, i, ok := SupersedeByTarget(nil, e{"a", "1"}, id, 2)
+	if !ok || i != 0 {
+		t.Fatalf("first append: i=%d ok=%v", i, ok)
+	}
+	list, i, ok = SupersedeByTarget(list, e{"b", "1"}, id, 2)
+	if !ok || i != 1 {
+		t.Fatalf("second append: i=%d ok=%v", i, ok)
+	}
+	list, i, ok = SupersedeByTarget(list, e{"a", "2"}, id, 2)
+	if !ok || i != 0 || len(list) != 2 || list[0].v != "2" {
+		t.Fatalf("supersede at cap: i=%d ok=%v list=%v", i, ok, list)
+	}
+	list, _, ok = SupersedeByTarget(list, e{"c", "1"}, id, 2)
+	if ok || len(list) != 2 {
+		t.Fatalf("new target past cap: ok=%v list=%v", ok, list)
+	}
+}

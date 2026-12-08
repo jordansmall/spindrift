@@ -601,15 +601,16 @@ in
       "every markerChannels row's carrier must be one of \"final-message\"/\"mid-run-log\"/\"subagent-first-line\", offending ids: [${concatStringsSep ", " badIds}]";
     pkgs.runCommand "prompt-contract-marker-channels-every-row-carrier-known-value" { } "touch $out";
 
-  # issue #3726: only the three signal rows cross the Signal socket, so only
-  # they may carry socketCarrier/socketDefense -- outcome and review-verdict
-  # never cross it.
+  # issue #3726: only the signal rows cross the Signal socket, so only they
+  # may carry socketCarrier/socketDefense -- outcome and review-verdict never
+  # cross it.
   prompt-contract-marker-channels-only-signal-rows-carry-socket-fields =
     let
       signalIds = [
         "comment"
         "pr-intent"
         "issue-intent"
+        "thread-reply"
       ];
       bad = builtins.filter (
         r: (r ? socketCarrier || r ? socketDefense) != builtins.elem r.id signalIds

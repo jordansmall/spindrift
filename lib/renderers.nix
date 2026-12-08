@@ -2336,6 +2336,7 @@ rec {
         comment = "Comment";
         "pr-intent" = "PRIntent";
         "issue-intent" = "IssueIntent";
+        "thread-reply" = "ThreadReply";
         "review-verdict" = "ReviewVerdict";
       };
       constName =
@@ -2364,13 +2365,13 @@ rec {
     + "// markerChannels.\n"
     + "//\n"
     + "// One row per marker channel (issue #2974, parent #2972): outcome, comment,\n"
-    + "// pr-intent, issue-intent, review-verdict. Each channel's token and\n"
-    + "// fieldShape are rendered into Go (issue #2996); its defense (structural /\n"
-    + "// nonce / fold) and carrier stay Nix-only, recorded in that registry, the\n"
-    + "// citable home for the trust model. The three signal channels (comment,\n"
-    + "// pr-intent, issue-intent) additionally record a socketCarrier/\n"
-    + "// socketDefense pair for BOX_SIGNAL_CARRIER=socket (ADR 0052, issue #3726),\n"
-    + "// also Nix-only.\n"
+    + "// pr-intent, issue-intent, review-verdict, thread-reply. Each channel's\n"
+    + "// token and fieldShape are rendered into Go (issue #2996); its defense\n"
+    + "// (structural / nonce / fold) and carrier stay Nix-only, recorded in that\n"
+    + "// registry, the citable home for the trust model. The signal channels\n"
+    + "// (comment, pr-intent, issue-intent, thread-reply) additionally record a\n"
+    + "// socketCarrier/socketDefense pair for BOX_SIGNAL_CARRIER=socket (ADR 0052,\n"
+    + "// issue #3726), also Nix-only.\n"
     + "const (\n"
     + constLines
     + ")\n"

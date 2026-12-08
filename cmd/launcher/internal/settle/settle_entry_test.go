@@ -795,3 +795,31 @@ func TestSettle_NamesAgentBranchFromConfigPrefix(t *testing.T) {
 		t.Errorf("PR on the Config-prefixed branch must be found, not demoted; got labels=%v", iss.Labels)
 	}
 }
+
+// A rejected SPINDRIFT_THREAD_REPLY line leaves no trace other than
+// Result.ThreadDispositionsRejected, so settle must warn on it like an
+// issue-intent rejection (issue #8154).
+func TestSettle_RejectedThreadReply_LogsWarning(t *testing.T) {
+	const issNum = "8154"
+
+	fc := forge.NewFake(testDispatchLabels)
+	fc.SetIssue(forge.Issue{Number: issNum, Labels: []string{"agent-in-progress"}})
+
+	result := dispatch.Result{
+		Resolved: outcome.Resolved{
+			Found:   true,
+			Outcome: outcome.Outcome{Issue: issNum, Landing: "https://github.com/owner/repo/pull/8154", Status: "blocked", Note: "tests failing"},
+		},
+		ThreadDispositionsRejected: outcome.Rejections{Malformed: 2},
+	}
+
+	s := newTestSettle(baseConfig(), fc, fc)
+	stderr := testutil.CaptureStderr(t, func() {
+		s.Settle(dispatch.NewFake(), issNum, 0, result)
+	})
+
+	want := fmt.Sprintf("#%s: 2 malformed thread-reply line(s) rejected", issNum)
+	if !strings.Contains(stderr, want) {
+		t.Errorf("stderr must warn about the rejected thread-reply lines; want substring %q, got: %q", want, stderr)
+	}
+}
