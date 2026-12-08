@@ -55,6 +55,12 @@ const (
 // close its own fence.
 const issueText = "Widgets double-count on retry when the frobnicator restarts mid-batch.\n\nRepro:\n```\nfrobnicate --retry --batch=widgets\n```\n\nExpected: each widget counted once. Actual: counted twice on retry."
 
+// prReviewText is a host-rendered forge.PRReviewText: an outdated thread with
+// its original diff hunk, then a comment carrying a literal triple-backtick run
+// (a reviewer's suggestion block), the untrusted shape promptfence.Block's
+// dynamic fence widening exists for.
+const prReviewText = "### `internal/widgets/count.go:42` (outdated, original diff hunk below)\n```diff\n@@ -40,7 +40,7 @@ func count(ids []string) int {\n \tn := 0\n \tfor range ids {\n-\t\tn++\n+\t\tn += 2\n \t}\n```\nreviewer (2026-03-02T10:15:00Z): this double-counts on retry; use a set instead.\n\n```suggestion\nseen[id] = true\n```\n"
+
 // issueTextLocalTracker is a host-rendered forge.IssueText covering both block
 // kinds issuetext.go's renderLinkedIssues emits.
 const issueTextLocalTracker = "Retry math drifts when two frobnicators race the same batch.\n\n## Linked issues\n\n### widget-lock — Add per-batch locking (blocked-by of retry-math)\n\nstatus: open\n\nGuard the batch counter with a mutex before the retry path lands.\n\n### Unresolved references\n\n- https://github.com/o/r/issues/9 (parent of retry-math): issue not found"
@@ -350,6 +356,15 @@ func goldenCells() []goldenCell {
 		}, check: func(t *testing.T, prompt string) {
 			if !strings.Contains(prompt, "# TARGET REPO") || !strings.Contains(prompt, "routed to `acme/widgets`") {
 				t.Error("routed prompt does not name the Target repo in its TARGET REPO section")
+			}
+		}},
+		{name: "pr-review-text", fullText: "PR_REVIEW_TEXT: the fenced # PR REVIEW section behind ISSUE_TEXT in both the base and review bodies", mode: modeInitial, review: true, setup: func(c *cellInputs) {
+			c.provisionAgents(roster)
+			c.export("ISSUE_TEXT", issueText)
+			c.export("PR_REVIEW_TEXT", prReviewText)
+		}, check: func(t *testing.T, prompt string) {
+			if !strings.Contains(prompt, "# PR REVIEW") {
+				t.Error("prompt lacks the # PR REVIEW section")
 			}
 		}},
 		{name: "orchestrator-filer-on", fullText: "the work Filer relay under the log carrier on github, the most common production path", mode: modeInitial, review: true, setup: func(c *cellInputs) {

@@ -46,6 +46,7 @@ var boxEnvRows = []boxEnvRow{
 	{"IssueNumber", "ISSUE_NUMBER", "string"},
 	{"IssueTitle", "ISSUE_TITLE", "string"},
 	{"IssueText", "ISSUE_TEXT", "string"},
+	{"PRReviewText", "PR_REVIEW_TEXT", "string"},
 	{"Branch", "BRANCH", "string"},
 	{"BaseBranch", "BASE_BRANCH", "string"},
 	{"InProgressLabel", "IN_PROGRESS_LABEL", "string"},

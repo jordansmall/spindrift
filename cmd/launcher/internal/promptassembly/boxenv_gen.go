@@ -6,7 +6,7 @@ import (
 	"strconv"
 )
 
-// EnvFromEnviron reads Env's 51 Box-env-sourced fields directly from the
+// EnvFromEnviron reads Env's 52 Box-env-sourced fields directly from the
 // process environment (lib/promptassembly-boxenv.nix, issue #2979): fields
 // driver-exec/assembleprompt_cmd.go previously populated from a
 // hand-declared CLI flag that agent/entrypoint.sh forwarded 1:1 from the
@@ -51,6 +51,7 @@ func EnvFromEnviron() Env {
 		IssueNumber:          os.Getenv("ISSUE_NUMBER"),
 		IssueTitle:           os.Getenv("ISSUE_TITLE"),
 		IssueText:            os.Getenv("ISSUE_TEXT"),
+		PRReviewText:         os.Getenv("PR_REVIEW_TEXT"),
 		Branch:               os.Getenv("BRANCH"),
 		BaseBranch:           os.Getenv("BASE_BRANCH"),
 		InProgressLabel:      os.Getenv("IN_PROGRESS_LABEL"),
@@ -109,6 +110,7 @@ var BoxEnvVarNames = []string{
 	"ISSUE_NUMBER",
 	"ISSUE_TITLE",
 	"ISSUE_TEXT",
+	"PR_REVIEW_TEXT",
 	"BRANCH",
 	"BASE_BRANCH",
 	"IN_PROGRESS_LABEL",
