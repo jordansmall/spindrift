@@ -27,4 +27,5 @@ ok: all triage, research, priority, ambiguous-spec, butler, and flake labels pre
 ok: recover kind: on — CODE_FORGE=github relays the Box's outbox bundle
 ok: read-only-capability
 ok: network-mode-runtime
+ok: pr-review-feedback
 ok: signal-carrier-network-mode

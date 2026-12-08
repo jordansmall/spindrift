@@ -1030,6 +1030,25 @@ func checkReadOnlyCapabilityGate(c config) error {
 	return nil
 }
 
+// checkPRReviewFeedbackGate rejects PR_REVIEW_FEEDBACK on a CODE_FORGE whose
+// row is not PRReviewCapable (ADR 0080, proposed in #8149). mkHarness's
+// prReviewFeedbackOk assert proves this at build time; this gate backstops a
+// runtime override of the knob or the forge. Knob off is a no-op on every
+// forge.
+func checkPRReviewFeedbackGate(c config) error {
+	if !c.PrReviewFeedback {
+		return nil
+	}
+	forgeRow, ok := forgeStrategy(c.CodeForge)
+	if !ok {
+		return newLaunchGateConfigError("PR_REVIEW_FEEDBACK=true: CODE_FORGE=%q is not a registered backend", c.CodeForge)
+	}
+	if !forgeRow.PRReviewCapable {
+		return newLaunchGateConfigError("PR_REVIEW_FEEDBACK=true: the selected CODE_FORGE=%q cannot read PR review threads (prReviewCapable)", c.CodeForge)
+	}
+	return nil
+}
+
 // checkNetworkModeRuntimeGate backstops two runtime-overridable NETWORK_MODE
 // combinations mkHarness's asserts cannot see: a mode the runner family's row
 // does not list (issue #2562), and a non-open mode beside a raw network knob
