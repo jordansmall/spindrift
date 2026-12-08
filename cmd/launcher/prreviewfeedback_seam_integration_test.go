@@ -49,6 +49,16 @@ func (g *fakeGithub) serveReviewPR(t *testing.T, branch string, threads []map[st
 				t.Errorf("fake github: graphql body %q: %v", body, err)
 				return nil, false
 			}
+			// The reviews read rides the same graphql POST; no
+			// review summaries here yet, so it answers one empty page.
+			if strings.Contains(in.Query, "reviews(") {
+				return map[string]any{"data": map[string]any{"repository": map[string]any{"pullRequest": map[string]any{
+					"reviews": map[string]any{
+						"pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""},
+						"nodes":    []map[string]any{},
+					},
+				}}}}, true
+			}
 			if !strings.Contains(in.Query, "reviewThreads(") {
 				return nil, false
 			}
