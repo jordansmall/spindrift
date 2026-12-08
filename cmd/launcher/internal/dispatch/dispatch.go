@@ -208,6 +208,13 @@ type Config struct {
 	// ISSUE_TEXT absent; an error fails the dispatch.
 	IssueTextFor func(number string) (string, error)
 
+	// PRReviewTextFor resolves the issue's open agent PR's unresolved review
+	// threads into the Box's PR_REVIEW_TEXT (ADR 0080). The Factory memoizes
+	// it per Dispatch, so Run and every Fix pass share one snapshot. Nil
+	// (knob off, or a forge without the read) leaves PR_REVIEW_TEXT absent
+	// and makes no read; an error fails the dispatch, as IssueTextFor's does.
+	PRReviewTextFor func(number string) (string, error)
+
 	// IssueReader answers the Signal socket's issue read verb from this
 	// Dispatch's tracker (issue #6894). Nil, as for a tracker with no
 	// resolvable scope, makes the route answer unsupported.
@@ -327,6 +334,15 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 	// lookup must reach the Box as "unknown", never "none".
 	if !cfg.SelfContained && !d.AdviseOnly {
 		env[branchrecovery.HostOpenPREnv] = hostOpenPR(cfg, key)
+		if cfg.PRReviewTextFor != nil && !isChore {
+			text, err := cfg.PRReviewTextFor(key)
+			if err != nil {
+				return nil, fmt.Errorf("PR review text for #%s: %w", key, err)
+			}
+			if text != "" {
+				env["PR_REVIEW_TEXT"] = text
+			}
+		}
 	}
 	if fixPass > 0 {
 		env["FIX_PASS"] = strconv.Itoa(fixPass)

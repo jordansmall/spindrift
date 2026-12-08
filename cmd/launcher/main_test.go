@@ -3177,6 +3177,83 @@ func TestDispatchConfig_IssueTextForResolvesFresh(t *testing.T) {
 	}
 }
 
+type stubThreadReader struct {
+	urls    *[]string
+	threads []forge.ReviewThread
+}
+
+func (s stubThreadReader) ReviewThreads(url string) ([]forge.ReviewThread, error) {
+	*s.urls = append(*s.urls, url)
+	return s.threads, nil
+}
+
+// PR_REVIEW_TEXT is opt-in (ADR 0080): knob off or a forge with no thread read
+// leaves the hook nil, so no review read can happen.
+func TestDispatchConfig_PRReviewTextFor(t *testing.T) {
+	var urls []string
+	reader := stubThreadReader{urls: &urls, threads: []forge.ReviewThread{{
+		Path: "a.go", Line: 3,
+		Comments: []forge.Comment{{Author: "alice", Body: "rename this"}},
+	}}}
+	it := forge.NewFake()
+	cf := forge.NewFake()
+	c := minimalValidConfig()
+	c.BranchPrefix = "agent/issue-"
+	cf.SetPR(forge.AgentBranchName(c.BranchPrefix, "42"), forge.PR{URL: "https://example.test/o/r/pull/1"})
+
+	off := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: reader})
+	if off.PRReviewTextFor != nil {
+		t.Error("PRReviewTextFor set with the knob off")
+	}
+	c.PrReviewFeedback = true
+	if got := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{}); got.PRReviewTextFor != nil {
+		t.Error("PRReviewTextFor set on a forge with no review thread read")
+	}
+
+	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: reader})
+	if cfg.PRReviewTextFor == nil {
+		t.Fatal("PRReviewTextFor nil with the knob on and a capable forge")
+	}
+	if got, err := cfg.PRReviewTextFor("7"); err != nil || got != "" || len(urls) != 0 {
+		t.Errorf("no open PR: got %q, %v, reads %v; want empty, nil, none", got, err, urls)
+	}
+	got, err := cfg.PRReviewTextFor("42")
+	if err != nil || !strings.Contains(got, "rename this") {
+		t.Fatalf("PRReviewTextFor(42) = %q, %v; want text containing %q", got, err, "rename this")
+	}
+	if len(urls) != 1 || urls[0] != "https://example.test/o/r/pull/1" {
+		t.Errorf("review reads = %v, want one for the open PR's URL", urls)
+	}
+}
+
+// A routed Connector row that omits forge.reviewThreads still satisfies
+// ReviewThreadReader statically and refuses at call time; that must read as
+// "no review text", not fail the Dispatch.
+func TestDispatchConfig_PRReviewTextTreatsOnlyUnsupportedAsEmpty(t *testing.T) {
+	it := forge.NewFake()
+	cf := forge.NewFake()
+	c := minimalValidConfig()
+	c.BranchPrefix = "agent/issue-"
+	c.PrReviewFeedback = true
+	cf.SetPR(forge.AgentBranchName(c.BranchPrefix, "42"), forge.PR{URL: "https://example.test/o/r/pull/1"})
+
+	refuse := errThreadReader{err: fmt.Errorf("forge.reviewThreads: %w", backendkit.ErrUnsupported)}
+	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: refuse})
+	if got, err := cfg.PRReviewTextFor("42"); err != nil || got != "" {
+		t.Errorf("unsupported read: got %q, %v; want empty, nil", got, err)
+	}
+
+	boom := errors.New("boom")
+	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{ReviewThreadReader: errThreadReader{err: boom}})
+	if _, err := cfg.PRReviewTextFor("42"); !errors.Is(err, boom) {
+		t.Errorf("other read error: got %v, want it propagated", err)
+	}
+}
+
+type errThreadReader struct{ err error }
+
+func (r errThreadReader) ReviewThreads(string) ([]forge.ReviewThread, error) { return nil, r.err }
+
 // dispatchConfig fills ReviewModelOverride/ReviewEffortOverride from the
 // ambient environment alone (issue #3171): a document's settings and the
 // schema defaults must never leak in, because those values already reached

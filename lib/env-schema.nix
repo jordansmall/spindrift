@@ -794,7 +794,7 @@ withRowKnobs {
     group = "forge";
     default = false;
     kind = "bool";
-    doc = "reserved: will make the launcher read PR review threads as feedback (ADR 0080, proposed in #8149); has no effect on a Dispatch yet. Off by default. Requires a CODE_FORGE whose row is prReviewCapable (github only today); mkHarness rejects any other forge";
+    doc = "when enabled, a Dispatch whose issue has an open agent PR reads that PR's unresolved review threads once and hands them to the Box as PR_REVIEW_TEXT (ADR 0080). Off by default: no review reads. Requires a CODE_FORGE whose row is prReviewCapable (github only today); mkHarness rejects any other forge";
     flakeOption = true;
     # New after the legacy settings.<section> snapshot froze (lib/legacy-settings-section.nix).
     legacySettingsExempt = true;
