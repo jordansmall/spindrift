@@ -209,13 +209,20 @@ func (b *Buffer) AcceptThreadReply(r signalwire.ThreadReply) (signalwire.Receipt
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	rc := b.receipt(partial.Kind, partial.Bytes, partial.Hash)
-	s := storedThreadReply{content: r, receipt: rc}
-	if idx := slices.IndexFunc(b.threadReplies, func(o storedThreadReply) bool { return o.content.TargetID == r.TargetID }); idx >= 0 {
-		b.threadReplies[idx] = s
-	} else {
-		b.threadReplies = append(b.threadReplies, s)
+	targetID := func(o storedThreadReply) string { return o.content.TargetID }
+	replies, i, ok := signalwire.SupersedeByTarget(b.threadReplies, storedThreadReply{content: r}, targetID, signalwire.MaxThreadReplyTargets)
+	if !ok {
+		return partial, &signalwire.Reject{
+			Status: "thread_reply_cap",
+			Reason: fmt.Sprintf("this dispatch accepts dispositions for at most %d distinct review items", signalwire.MaxThreadReplyTargets),
+			Code:   http.StatusTooManyRequests,
+		}
 	}
+	// The receipt is minted only once the cap passes, so a rejected reply
+	// burns no sequence number.
+	rc := b.receipt(partial.Kind, partial.Bytes, partial.Hash)
+	replies[i].receipt = rc
+	b.threadReplies = replies
 	return rc, nil
 }
 
@@ -251,11 +258,15 @@ func (b *Buffer) IssueIntents() []signalwire.IssueIntent {
 }
 
 // ThreadReplies returns the latest buffered disposition per target id, in the
-// order each target first arrived.
+// order each target first arrived. It is nil when none are buffered, and on a
+// nil Buffer (a Dispatch with no socket).
 func (b *Buffer) ThreadReplies() []signalwire.ThreadReply {
+	if b == nil {
+		return nil
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	out := make([]signalwire.ThreadReply, 0, len(b.threadReplies))
+	var out []signalwire.ThreadReply
 	for _, s := range b.threadReplies {
 		out = append(out, s.content)
 	}

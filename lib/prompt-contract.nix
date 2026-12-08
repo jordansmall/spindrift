@@ -497,8 +497,8 @@ rec {
   # scoped extractor (ADR 0055, issue #2980) or RUN_NONCE. `fieldShape` reads
   # as prose, but markergate.substituteFieldShape parses its key=value layout.
   # `carrier`/`defense` describe the `log` Signal carrier (a marker line in
-  # the mid-run log or final message); the three signal rows (comment,
-  # pr-intent, issue-intent) also carry `socketCarrier`/`socketDefense` for the
+  # the mid-run log or final message); the signal rows (comment,
+  # pr-intent, issue-intent, thread-reply) also carry `socketCarrier`/`socketDefense` for the
   # `socket` carrier (BOX_SIGNAL_CARRIER, ADR 0052, issue #3726), whose defense
   # is the launcher-owned listener rather than RUN_NONCE: the Box reaches only a
   # socket the launcher opened, so no corpus token can be echoed into a signal.
@@ -532,6 +532,15 @@ rec {
     {
       id = "issue-intent";
       token = "SPINDRIFT_ISSUE_INTENT";
+      fieldShape = "<nonce> <base64-payload>";
+      defense = "nonce";
+      carrier = "mid-run-log";
+      socketCarrier = "signal-socket";
+      socketDefense = "launcher-owned-listener";
+    }
+    {
+      id = "thread-reply";
+      token = "SPINDRIFT_THREAD_REPLY";
       fieldShape = "<nonce> <base64-payload>";
       defense = "nonce";
       carrier = "mid-run-log";

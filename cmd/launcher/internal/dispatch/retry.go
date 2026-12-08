@@ -217,6 +217,10 @@ func (d *Dispatch) outcomeResult(logPath string, resolved outcome.Resolved) Resu
 	if issueIntentsErr != nil {
 		warn("issue-intent scan: %v", issueIntentsErr)
 	}
+	threadReplies, threadRepliesRejected, threadRepliesErr := outcome.ThreadRepliesInLog(logPath, d.nonce)
+	if threadRepliesErr != nil {
+		warn("thread-reply scan: %v", threadRepliesErr)
+	}
 	// Under the socket carrier the log scan only warns: a marker line in the
 	// log (a Box or an untrusted echo wrote one anyway) is stale and must
 	// contribute no data, rejected lines included. A line that failed to
@@ -232,8 +236,10 @@ func (d *Dispatch) outcomeResult(logPath string, resolved outcome.Resolved) Resu
 		warnStaleMarker("comment", commentFound, commentRejected)
 		warnStaleMarker("pr-intent", prIntentFound, prIntentRejected)
 		warnStaleMarker("issue-intent", len(issueIntents) > 0, issueIntentsRejected)
+		warnStaleMarker("thread-reply", len(threadReplies) > 0, threadRepliesRejected)
 		comment, commentFound, prIntent, prIntentFound, issueIntents = signalResultFromBuffer(d.signalBuffer)
-		commentRejected, prIntentRejected, issueIntentsRejected = outcome.Rejections{}, outcome.Rejections{}, outcome.Rejections{}
+		threadReplies = d.signalBuffer.ThreadReplies()
+		commentRejected, prIntentRejected, issueIntentsRejected, threadRepliesRejected = outcome.Rejections{}, outcome.Rejections{}, outcome.Rejections{}, outcome.Rejections{}
 	}
 	if resolved.SelfReportError != nil {
 		warn("self-report scan: %v", resolved.SelfReportError)
@@ -247,6 +253,7 @@ func (d *Dispatch) outcomeResult(logPath string, resolved outcome.Resolved) Resu
 		Comment:  comment, CommentFound: commentFound, CommentRejected: commentRejected,
 		PRIntent: prIntent, PRIntentFound: prIntentFound, PRIntentRejected: prIntentRejected,
 		IssueIntents: issueIntents, IssueIntentsFound: len(issueIntents) > 0, IssueIntentsRejected: issueIntentsRejected,
+		ThreadDispositions: threadReplies, ThreadDispositionsRejected: threadRepliesRejected,
 		Passes: passes, Warnings: warnings,
 	}
 }

@@ -5,18 +5,19 @@ package outcome
 // markerChannels.
 //
 // One row per marker channel (issue #2974, parent #2972): outcome, comment,
-// pr-intent, issue-intent, review-verdict. Each channel's token and
-// fieldShape are rendered into Go (issue #2996); its defense (structural /
-// nonce / fold) and carrier stay Nix-only, recorded in that registry, the
-// citable home for the trust model. The three signal channels (comment,
-// pr-intent, issue-intent) additionally record a socketCarrier/
-// socketDefense pair for BOX_SIGNAL_CARRIER=socket (ADR 0052, issue #3726),
-// also Nix-only.
+// pr-intent, issue-intent, review-verdict, thread-reply. Each channel's
+// token and fieldShape are rendered into Go (issue #2996); its defense
+// (structural / nonce / fold) and carrier stay Nix-only, recorded in that
+// registry, the citable home for the trust model. The signal channels
+// (comment, pr-intent, issue-intent, thread-reply) additionally record a
+// socketCarrier/socketDefense pair for BOX_SIGNAL_CARRIER=socket (ADR 0052,
+// issue #3726), also Nix-only.
 const (
 	markerChannelOutcomeToken       = "SPINDRIFT_OUTCOME"
 	markerChannelCommentToken       = "SPINDRIFT_COMMENT"
 	markerChannelPRIntentToken      = "SPINDRIFT_PR_INTENT"
 	markerChannelIssueIntentToken   = "SPINDRIFT_ISSUE_INTENT"
+	markerChannelThreadReplyToken   = "SPINDRIFT_THREAD_REPLY"
 	markerChannelReviewVerdictToken = "VERDICT:"
 )
 
@@ -28,6 +29,7 @@ var MarkerChannelTokens = []string{
 	markerChannelCommentToken,
 	markerChannelPRIntentToken,
 	markerChannelIssueIntentToken,
+	markerChannelThreadReplyToken,
 	markerChannelReviewVerdictToken,
 }
 
@@ -40,5 +42,6 @@ var MarkerChannelFieldShapes = map[string]string{
 	markerChannelCommentToken:       "<nonce> <base64-payload>",
 	markerChannelPRIntentToken:      "<nonce> <base64-payload>",
 	markerChannelIssueIntentToken:   "<nonce> <base64-payload>",
+	markerChannelThreadReplyToken:   "<nonce> <base64-payload>",
 	markerChannelReviewVerdictToken: "APPROVE | BLOCK",
 }

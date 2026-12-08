@@ -7,6 +7,7 @@ import (
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/passmanifest"
+	"spindrift.dev/launcher/internal/signalwire"
 	"spindrift.dev/launcher/internal/usage"
 )
 
@@ -56,6 +57,18 @@ type Result struct {
 	// that attempted the signal grammar but failed to verify, on
 	// CommentRejected's terms (issues #2089, #2976, split #3670).
 	IssueIntentsRejected outcome.Rejections
+
+	// ThreadDispositions is the Box's disposition on each PR review thread or
+	// review summary, from whichever carrier BOX_SIGNAL_CARRIER selects: the
+	// latest per target id, in first-arrival order. Under the log carrier only
+	// nonce-verified, valid SPINDRIFT_THREAD_REPLY lines count.
+	ThreadDispositions []signalwire.ThreadReply
+
+	// ThreadDispositionsRejected splits, by cause, the SPINDRIFT_THREAD_REPLY
+	// lines that attempted the signal grammar but failed to verify, on
+	// CommentRejected's terms (issue #8154). Always zero under the socket
+	// carrier.
+	ThreadDispositionsRejected outcome.Rejections
 
 	// ParseErr is non-nil when the box's log held an unparseable
 	// SPINDRIFT_OUTCOME line, as opposed to no line at all; Classification is

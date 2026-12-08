@@ -161,10 +161,10 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 // warnings to stderr and records result.Warnings plus those rejections to d's
 // sidecar (issue #3744). tag prefixes every entry ("fix pass N: " for a fix
 // pass); an empty fix-pass batch records nothing, so a clean pass cannot
-// delete an earlier run's file. An issue-intent rejection leaves no other
-// trace, so it always warns; dispatch's scan already warns when every comment
-// or pr-intent line was rejected, so for those two this adds only the mixed
-// case.
+// delete an earlier run's file. An issue-intent or thread-reply rejection
+// leaves no other trace, so it always warns; dispatch's scan already warns
+// when every comment or pr-intent line was rejected, so for those two this
+// adds only the mixed case.
 func RecordSettleWarnings(d dispatch.Dispatcher, num, tag string, result dispatch.Result) {
 	var rejections []string
 	if result.CommentFound {
@@ -174,6 +174,7 @@ func RecordSettleWarnings(d dispatch.Dispatcher, num, tag string, result dispatc
 		rejections = appendRejection(rejections, "pr-intent", result.PRIntentRejected)
 	}
 	rejections = appendRejection(rejections, "issue-intent", result.IssueIntentsRejected)
+	rejections = appendRejection(rejections, "thread-reply", result.ThreadDispositionsRejected)
 
 	batch := slices.Concat(result.Warnings, rejections)
 	if tag != "" {

@@ -272,6 +272,7 @@ let
       "runtimetrust"
       "seambundle"
       "secretcmd"
+      "signalwire"
       "fixturebuild"
       "seamtest"
       "testutil"

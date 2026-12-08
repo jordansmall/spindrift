@@ -58,6 +58,7 @@ func TestPromptMarkersMatchScanner(t *testing.T) {
 			outcome.CommentToken:       false,
 			outcome.PRIntentToken:      true,
 			outcome.IssueIntentToken:   true,
+			outcome.ThreadReplyToken:   false,
 			outcome.ReviewVerdictToken: true,
 		},
 		"caveman-default-research.md": {
@@ -65,6 +66,7 @@ func TestPromptMarkersMatchScanner(t *testing.T) {
 			outcome.CommentToken:       true,
 			outcome.PRIntentToken:      false,
 			outcome.IssueIntentToken:   false,
+			outcome.ThreadReplyToken:   false,
 			outcome.ReviewVerdictToken: false,
 		},
 		"caveman-default-review.md": {
@@ -72,6 +74,7 @@ func TestPromptMarkersMatchScanner(t *testing.T) {
 			outcome.CommentToken:       false,
 			outcome.PRIntentToken:      true,
 			outcome.IssueIntentToken:   false,
+			outcome.ThreadReplyToken:   false,
 			outcome.ReviewVerdictToken: true,
 		},
 	}
