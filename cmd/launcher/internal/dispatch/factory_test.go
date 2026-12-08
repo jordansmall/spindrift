@@ -343,6 +343,45 @@ func TestFactory_New_IssueTextStableAcrossRunAndFix(t *testing.T) {
 	}
 }
 
+// Within one Dispatch every Box shares one PR_REVIEW_TEXT snapshot: the Fix
+// pass rebuilds its env from the same Config, so only a per-Dispatch memo
+// keeps a review comment landing mid-run out of the later Box (ADR 0080).
+func TestFactory_New_PRReviewTextStableAcrossRunAndFix(t *testing.T) {
+	fr := runner.NewFake()
+	text := "first review"
+	resolved := 0
+	cfg := Config{OpenPRForIssue: noOpenPR, PRReviewTextFor: func(string) (string, error) {
+		resolved++
+		return text, nil
+	}}
+	f, err := NewFactory(cfg, tempLogDir(t), fr, fakeDriver{}, RealClock())
+	if err != nil {
+		t.Fatalf("NewFactory: %v", err)
+	}
+	t.Cleanup(f.Cleanup)
+
+	d := f.New("7", "t")
+	if r := d.Run(); !r.ok() {
+		t.Fatalf("Run: %+v", r)
+	}
+	text = "edited review"
+	if r := d.Fix(1, ""); !r.ok() {
+		t.Fatalf("Fix: %+v", r)
+	}
+
+	if resolved != 1 {
+		t.Errorf("resolver calls = %d, want 1 per Dispatch", resolved)
+	}
+	if len(fr.RunCalls) != 2 {
+		t.Fatalf("RunCalls = %d, want 2", len(fr.RunCalls))
+	}
+	for i, c := range fr.RunCalls {
+		if got := c.Env["PR_REVIEW_TEXT"]; got != "first review" {
+			t.Errorf("RunCalls[%d] PR_REVIEW_TEXT = %q, want %q", i, got, "first review")
+		}
+	}
+}
+
 // Issue #4952: a Chore's pinned ClaimTime mints its Record ID at construction,
 // so the butler can key a tuning snapshot before launch, and Run keeps it.
 func TestFactory_NewChore_ClaimTimePinsRecordIDBeforeRun(t *testing.T) {

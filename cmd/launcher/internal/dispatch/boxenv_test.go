@@ -775,3 +775,56 @@ func TestBuildBoxEnvThirdPartyForge(t *testing.T) {
 		t.Error("needsOutbox = false, want true: a third-party forge's Box hands its bundle to the host")
 	}
 }
+
+// ADR 0080: PR_REVIEW_TEXT is read only where BOX_HOST_OPEN_PR is, and only an
+// issue-keyed Dispatch can have a PR to read.
+func TestBuildBoxEnvPRReviewText(t *testing.T) {
+	errRead := errors.New("forge down")
+	for _, c := range []struct {
+		name          string
+		cfg           Config
+		hook          func(string) (string, error)
+		chore         bool
+		want          string
+		wantErr       bool
+		wantCalled    bool
+		wantKeyAbsent bool
+	}{
+		{name: "text", hook: func(string) (string, error) { return "### `a.go:1`\n", nil }, want: "### `a.go:1`\n", wantCalled: true},
+		{name: "empty", hook: func(string) (string, error) { return "", nil }, wantCalled: true, wantKeyAbsent: true},
+		{name: "error", hook: func(string) (string, error) { return "", errRead }, wantErr: true, wantCalled: true},
+		{name: "nil hook", wantKeyAbsent: true},
+		{name: "advise-only kind", cfg: Config{Kind: "research"}, hook: func(string) (string, error) { return "x", nil }, wantKeyAbsent: true},
+		{name: "self-contained", cfg: Config{SelfContained: true}, hook: func(string) (string, error) { return "x", nil }, wantKeyAbsent: true},
+		{name: "chore", chore: true, hook: func(string) (string, error) { return "x", nil }, wantKeyAbsent: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var calls []string
+			cfg := c.cfg
+			if c.hook != nil {
+				cfg.PRReviewTextFor = func(k string) (string, error) {
+					calls = append(calls, k)
+					return c.hook(k)
+				}
+			}
+			subj := issueSubject("3", "T")
+			if c.chore {
+				subj = choreSubject(Chore{Name: "lint-sweep"})
+			}
+			env, err := buildBoxEnv(cfg, subj, 0, "", "")
+			if (err != nil) != c.wantErr {
+				t.Fatalf("buildBoxEnv err = %v, wantErr %v", err, c.wantErr)
+			}
+			if c.wantErr {
+				if !strings.Contains(err.Error(), "3") {
+					t.Errorf("error = %v, want it to mention the issue number", err)
+				}
+			} else if got, ok := env["PR_REVIEW_TEXT"]; c.wantKeyAbsent == ok || got != c.want {
+				t.Errorf("PR_REVIEW_TEXT = %q (present %v), want %q (absent %v)", got, ok, c.want, c.wantKeyAbsent)
+			}
+			if (len(calls) > 0) != c.wantCalled {
+				t.Errorf("hook calls = %v, wantCalled %v", calls, c.wantCalled)
+			}
+		})
+	}
+}

@@ -775,6 +775,24 @@ func dispatchConfig(c config, pwd string, it forge.IssueTracker, lw *localloop.W
 	reviewModel, _ := launcherInput.Flag("REVIEW_MODEL")
 	reviewEffort, _ := launcherInput.Flag("REVIEW_EFFORT")
 	reader := issueReader(c, it, os.Stderr)
+	// Nil unless the knob is on and the forge can read threads, so a default
+	// run makes no review read (ADR 0080).
+	var prReviewText func(string) (string, error)
+	if trr := caps.ReviewThreadReader; c.PrReviewFeedback && trr != nil {
+		prReviewText = func(number string) (string, error) {
+			res, err := forge.ResolveOpenPR(cf, forge.AgentBranchName(c.BranchPrefix, number))
+			if err != nil || !res.Found {
+				return "", err
+			}
+			text, err := forge.PRReviewText(trr, res.URL, os.Stderr)
+			// A routed Connector row without forge.reviewThreads still satisfies the reader statically.
+			if errors.Is(err, backendkit.ErrUnsupported) {
+				fmt.Fprintln(os.Stderr, "warning: PR_REVIEW_FEEDBACK is on but the forge Connector does not declare forge.reviewThreads; no PR review text is read")
+				return "", nil
+			}
+			return text, err
+		}
+	}
 	return dispatch.Config{
 		BoxEnvVars: c.boxEnvVars,
 		Drivers:    c.connectors.Drivers(),
@@ -814,8 +832,9 @@ func dispatchConfig(c config, pwd string, it forge.IssueTracker, lw *localloop.W
 		IssueTextFor: func(number string) (string, error) {
 			return forge.IssueText(it, number, os.Stderr)
 		},
-		IssueReader:   reader,
-		IssueSearcher: issueSearcher(reader, caps, os.Stderr),
+		PRReviewTextFor: prReviewText,
+		IssueReader:     reader,
+		IssueSearcher:   issueSearcher(reader, caps, os.Stderr),
 	}
 }
 
