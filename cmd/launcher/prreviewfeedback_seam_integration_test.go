@@ -26,8 +26,9 @@ type reviewPRFake struct {
 }
 
 // serveReviewPR makes g answer the agent PR lookup for issue #7's branch with
-// an open PR and every GraphQL review-thread read with threads.
-func (g *fakeGithub) serveReviewPR(t *testing.T, branch string, threads []map[string]any) *reviewPRFake {
+// an open PR, every GraphQL review-thread read with threads and every review
+// read with reviews.
+func (g *fakeGithub) serveReviewPR(t *testing.T, branch string, threads, reviews []map[string]any) *reviewPRFake {
 	t.Helper()
 	fake := &reviewPRFake{}
 	pr := map[string]any{
@@ -52,13 +53,12 @@ func (g *fakeGithub) serveReviewPR(t *testing.T, branch string, threads []map[st
 				t.Errorf("fake github: graphql body %q: %v", body, err)
 				return nil, false
 			}
-			// The reviews read rides the same graphql POST; no
-			// review summaries here yet, so it answers one empty page.
+			// The reviews read rides the same graphql POST as the thread read.
 			if strings.Contains(in.Query, "reviews(") {
 				return map[string]any{"data": map[string]any{"repository": map[string]any{"pullRequest": map[string]any{
 					"reviews": map[string]any{
 						"pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""},
-						"nodes":    []map[string]any{},
+						"nodes":    reviews,
 					},
 				}}}}, true
 			}
@@ -90,10 +90,20 @@ func reviewThread(id, path string, line, originalLine any, resolved, outdated bo
 	}
 }
 
+func review(id, state, body, submittedAt, commit string) map[string]any {
+	return map[string]any{
+		"id": id, "author": map[string]string{"login": "reviewer"}, "state": state,
+		"body": body, "submittedAt": submittedAt, "commit": map[string]string{"oid": commit},
+	}
+}
+
 // TestSeamPRReviewFeedback dispatches issue #7 with an open agent PR holding an
-// open, a resolved and an outdated review thread. With PR_REVIEW_FEEDBACK on,
-// the Box's environment carries exactly the open and outdated threads, the
-// outdated one with its original hunk; off, the backend sees no review read.
+// open, a resolved, an outdated and an awaiting-reviewer review thread, plus a
+// fresh, a stale, a dismissed and an empty-bodied review. With
+// PR_REVIEW_FEEDBACK on, the Box's environment carries the unresolved threads
+// (the outdated one with its original hunk, the awaiting one labelled) and the
+// fresh and stale summaries, tagged by the PR head; off, the backend sees no
+// review read.
 func TestSeamPRReviewFeedback(t *testing.T) {
 	t.Parallel()
 	const hunk = "@@ -1,2 +1,2 @@\n-old line\n+new line"
@@ -116,6 +126,12 @@ func TestSeamPRReviewFeedback(t *testing.T) {
 				reviewThread("T1", "open.go", 12, 12, false, false, "open-thread-body", "@@ open hunk"),
 				reviewThread("T2", "resolved.go", 5, 5, true, false, "resolved-thread-body", "@@ resolved hunk"),
 				reviewThread("T3", "outdated.go", nil, 30, false, true, "outdated-thread-body", hunk),
+				reviewThread("T4", "awaiting.go", 8, 8, false, false, "we replied last\n\n"+forge.ThreadReplyMarker, "@@ awaiting hunk"),
+			}, []map[string]any{
+				review("R1", "CHANGES_REQUESTED", "fresh-summary-body", "2026-01-03T00:00:00Z", "abc"),
+				review("R2", "COMMENTED", "stale-summary-body", "2026-01-01T00:00:00Z", "oldsha"),
+				review("R3", "DISMISSED", "dismissed-summary-body", "2026-01-01T12:00:00Z", "abc"),
+				review("R4", "APPROVED", "", "2026-01-04T00:00:00Z", "abc"),
 			})
 			p := seamtest.Start(t, rig.cmd)
 			res := p.Wait(t)
@@ -137,20 +153,28 @@ func TestSeamPRReviewFeedback(t *testing.T) {
 			if n := reads.reads.Load(); n == 0 {
 				t.Errorf("knob on: no review-thread read\nbackend requests:\n%s\noutput:\n%s", rig.backend.requests(), out)
 			}
-			if n := strings.Count(got, "### `"); n != 2 {
-				t.Errorf("PR_REVIEW_TEXT has %d threads, want the open and outdated ones:\n%s", n, got)
+			if n := strings.Count(got, "### `"); n != 3 {
+				t.Errorf("PR_REVIEW_TEXT has %d threads, want the open, outdated and awaiting ones:\n%s", n, got)
+			}
+			if n := strings.Count(got, "### Review summary"); n != 2 {
+				t.Errorf("PR_REVIEW_TEXT has %d review summaries, want the fresh and stale ones:\n%s", n, got)
 			}
 			for _, want := range []string{
 				"### `open.go:12`", "open-thread-body",
 				"### `outdated.go:30` (outdated, original diff hunk below)", "```diff\n" + hunk + "\n```", "outdated-thread-body",
+				"### `awaiting.go:8` (awaiting reviewer: spindrift replied last; context only, no action needed)", "we replied last",
+				"### Review summary (fresh: left on the PR's current head)\nreviewer (CHANGES_REQUESTED, 2026-01-03T00:00:00Z): fresh-summary-body",
+				"### Review summary (stale: left on an earlier head)\nreviewer (COMMENTED, 2026-01-01T00:00:00Z): stale-summary-body",
 			} {
 				if !strings.Contains(got, want) {
 					t.Errorf("PR_REVIEW_TEXT lacks %q:\n%s", want, got)
 				}
 			}
-			for _, banned := range []string{"resolved.go", "resolved-thread-body"} {
+			for _, banned := range []string{
+				"resolved.go", "resolved-thread-body", "dismissed-summary-body", "DISMISSED", "APPROVED",
+			} {
 				if strings.Contains(got, banned) {
-					t.Errorf("PR_REVIEW_TEXT carries the resolved thread (%q):\n%s", banned, got)
+					t.Errorf("PR_REVIEW_TEXT carries a resolved thread, dismissed or empty review (%q):\n%s", banned, got)
 				}
 			}
 		})
