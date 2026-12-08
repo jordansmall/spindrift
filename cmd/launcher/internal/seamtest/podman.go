@@ -16,6 +16,7 @@ import (
 
 	"spindrift.dev/launcher/internal/fixturebuild"
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/signalwire"
 )
 
 // PodmanConfig is the podman fake's JSON config.
@@ -64,6 +65,12 @@ type PodmanRun struct {
 	// no in-box tracker client relays its verdict that way. Omitted without
 	// RUN_NONCE, like Intents.
 	Comment string `json:"comment"`
+	// ThreadDispositions are the Box's replies to PR review threads, each
+	// written ahead of Intents as a "SPINDRIFT_THREAD_REPLY <RUN_NONCE> <base64
+	// JSON>" line. Only the log carrier reads them, so a rig under the socket
+	// carrier must set BOX_SIGNAL_CARRIER=log. Omitted without RUN_NONCE, like
+	// Intents.
+	ThreadDispositions []signalwire.ThreadReply `json:"thread_dispositions"`
 	// Files maps a destination path to a source file the run copies there,
 	// standing in for what a Box writes into its outbox (a read-only Box's
 	// bundle). The launcher empties the outbox first, so a test cannot
@@ -179,7 +186,7 @@ func recordEnv(cfg PodmanConfig) error {
 	return err
 }
 
-// boxOutput is what a scripted Box run prints: its intents, its comment, then its outcome.
+// boxOutput is what a scripted Box run prints: its thread dispositions, intents, comment, then outcome.
 // It also materializes run.Files, the run's other observable effect.
 func boxOutput(run PodmanRun, args []string) (string, error) {
 	if err := holdUntil(run.HoldUntil); err != nil {
@@ -192,6 +199,13 @@ func boxOutput(run PodmanRun, args []string) (string, error) {
 	}
 	var b strings.Builder
 	if nonce, ok := runNonce(args); ok {
+		for _, r := range run.ThreadDispositions {
+			raw, err := json.Marshal(r)
+			if err != nil {
+				return "", fmt.Errorf("box fake: thread disposition: %w", err)
+			}
+			fmt.Fprintf(&b, "SPINDRIFT_THREAD_REPLY %s %s\n", nonce, base64.StdEncoding.EncodeToString(raw))
+		}
 		for _, raw := range run.Intents {
 			fmt.Fprintf(&b, "SPINDRIFT_ISSUE_INTENT %s %s\n", nonce, base64.StdEncoding.EncodeToString([]byte(raw)))
 		}
@@ -363,3 +377,7 @@ func UsePodman(t testing.TB, cfg PodmanConfig) (record string) {
 	t.Setenv("PATH", InstallFakes(t, "podman")+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return cfg.Record
 }
+
+// BoxOutput is the log a scripted Box run prints, for in-process tests that
+// feed it to a fake runner. args carries the run's `-e RUN_NONCE=<v>`.
+func BoxOutput(run PodmanRun, args []string) (string, error) { return boxOutput(run, args) }

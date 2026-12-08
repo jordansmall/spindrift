@@ -3,10 +3,10 @@ package dispatch
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +14,7 @@ import (
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/seamtest"
 	"spindrift.dev/launcher/internal/signalsocket"
 	"spindrift.dev/launcher/internal/signalwire"
 )
@@ -80,11 +81,13 @@ func markerLines(d *Dispatch, comment *signalwire.Comment, prIntent *signalwire.
 	return b.String()
 }
 
-// bufferWith builds a Buffer pre-loaded with comment/prIntent/issueIntents,
-// nil-skipping whichever channel a case leaves absent.
-func bufferWith(t *testing.T, comment *signalwire.Comment, prIntent *signalwire.PRIntent, issueIntents []signalwire.IssueIntent) *signalsocket.Buffer {
+// bufferWith builds a Buffer pre-loaded with comment/prIntent/issueIntents/
+// threadReplies, nil-skipping whichever channel a case leaves absent. It
+// returns how many thread replies the Buffer refused (the distinct-target
+// cap); any other refusal is a fixture bug.
+func bufferWith(t *testing.T, comment *signalwire.Comment, prIntent *signalwire.PRIntent, issueIntents []signalwire.IssueIntent, threadReplies []signalwire.ThreadReply) (buf *signalsocket.Buffer, threadRejected int) {
 	t.Helper()
-	buf := signalsocket.New(signalsocket.Config{Consumes: allKinds})
+	buf = signalsocket.New(signalsocket.Config{Consumes: allKinds})
 	if comment != nil {
 		if _, rej := buf.AcceptComment(*comment); rej != nil {
 			t.Fatalf("AcceptComment rejected: %+v", rej)
@@ -100,13 +103,20 @@ func bufferWith(t *testing.T, comment *signalwire.Comment, prIntent *signalwire.
 			t.Fatalf("AcceptIssueIntent rejected: %+v", rej)
 		}
 	}
-	return buf
+	for _, r := range threadReplies {
+		if _, rej := buf.AcceptThreadReply(r); rej != nil {
+			threadRejected++
+		}
+	}
+	return buf, threadRejected
 }
 
 // TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines pins the carrier
 // contract (issue #3725): a socket-carrier Result must equal the log-carrier
 // Result built from equivalent marker lines, field for field, whichever of
-// the three channels are present.
+// the four channels are present. The socket carrier reports no rejections (the
+// Buffer refuses at accept time), so the thread-reply cap case asserts the log
+// scan rejected exactly what the Buffer refused.
 func TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines(t *testing.T) {
 	comment := &signalwire.Comment{Body: "verdict body"}
 	prIntent := &signalwire.PRIntent{Title: "feat: widget", Body: "Adds a widget."}
@@ -114,24 +124,41 @@ func TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines(t *testing.T) {
 		{Title: "first", Body: "first body", Type: "bug"},
 		{Title: "second", Body: "second body", Type: "chore"},
 	}
+	a1 := signalwire.ThreadReply{TargetID: "A", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed, Body: "fixed"}
+	b := signalwire.ThreadReply{TargetID: "B", TargetKind: signalwire.TargetSummary, Disposition: signalwire.DispositionNoResponseNeeded}
+	a2 := signalwire.ThreadReply{TargetID: "A", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionDeclined, Body: "out of scope"}
+	var overCap []signalwire.ThreadReply
+	for n := range signalwire.MaxThreadReplyTargets + 1 {
+		overCap = append(overCap, signalwire.ThreadReply{TargetID: fmt.Sprintf("T%d", n), TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed})
+	}
 
 	cases := []struct {
-		name         string
-		comment      *signalwire.Comment
-		prIntent     *signalwire.PRIntent
-		issueIntents []signalwire.IssueIntent
+		name           string
+		comment        *signalwire.Comment
+		prIntent       *signalwire.PRIntent
+		issueIntents   []signalwire.IssueIntent
+		threadReplies  []signalwire.ThreadReply
+		wantThreads    []signalwire.ThreadReply
+		wantThreadsRej int
 	}{
-		{"all present", comment, prIntent, issueIntents},
-		{"comment absent", nil, prIntent, issueIntents},
-		{"pr intent absent", comment, nil, issueIntents},
-		{"issue intents absent", comment, prIntent, nil},
-		{"all absent", nil, nil, nil},
+		{"all present", comment, prIntent, issueIntents, []signalwire.ThreadReply{a1, b}, []signalwire.ThreadReply{a1, b}, 0},
+		{"comment absent", nil, prIntent, issueIntents, []signalwire.ThreadReply{a1}, []signalwire.ThreadReply{a1}, 0},
+		{"pr intent absent", comment, nil, issueIntents, []signalwire.ThreadReply{a1}, []signalwire.ThreadReply{a1}, 0},
+		{"issue intents absent", comment, prIntent, nil, []signalwire.ThreadReply{a1}, []signalwire.ThreadReply{a1}, 0},
+		{"thread replies absent", comment, prIntent, issueIntents, nil, nil, 0},
+		{"thread replies alone, latest wins in first-arrival order", nil, nil, nil, []signalwire.ThreadReply{a1, b, a2}, []signalwire.ThreadReply{a2, b}, 0},
+		{"thread replies past the target cap", nil, nil, nil, overCap, overCap[:signalwire.MaxThreadReplyTargets], 1},
+		{"all absent", nil, nil, nil, nil, nil, 0},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dSocket := newSocketDispatch(t)
-			dSocket.signalBuffer = bufferWith(t, tc.comment, tc.prIntent, tc.issueIntents)
+			buf, threadRejected := bufferWith(t, tc.comment, tc.prIntent, tc.issueIntents, tc.threadReplies)
+			if threadRejected != tc.wantThreadsRej {
+				t.Fatalf("Buffer refused %d thread replies, want %d", threadRejected, tc.wantThreadsRej)
+			}
+			dSocket.signalBuffer = buf
 			socketLog := writeEmptyLog(t, dSocket)
 			gotSocket := dSocket.outcomeResult(socketLog, resolvedReady)
 
@@ -140,7 +167,7 @@ func TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines(t *testing.T) {
 				fakeDriver{ClassifyFn: func(string) (driver.Classification, error) { return driver.Classification{}, nil }},
 				fakeClock(time.Time{}, &sleeps))
 			logPath := dLog.logPath()
-			if err := os.WriteFile(logPath, []byte(markerLines(dLog, tc.comment, tc.prIntent, tc.issueIntents)), 0o644); err != nil {
+			if err := os.WriteFile(logPath, []byte(markerLines(dLog, tc.comment, tc.prIntent, tc.issueIntents, tc.threadReplies...)), 0o644); err != nil {
 				t.Fatalf("write marker log: %v", err)
 			}
 			gotLog := dLog.outcomeResult(logPath, resolvedReady)
@@ -158,6 +185,18 @@ func TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines(t *testing.T) {
 				if gotSocket.IssueIntents[i] != gotLog.IssueIntents[i] {
 					t.Errorf("IssueIntents[%d]: socket=%q log=%q", i, gotSocket.IssueIntents[i], gotLog.IssueIntents[i])
 				}
+			}
+			if !reflect.DeepEqual(gotSocket.ThreadDispositions, tc.wantThreads) {
+				t.Errorf("socket ThreadDispositions = %+v, want %+v", gotSocket.ThreadDispositions, tc.wantThreads)
+			}
+			if !reflect.DeepEqual(gotLog.ThreadDispositions, tc.wantThreads) {
+				t.Errorf("log ThreadDispositions = %+v, want %+v", gotLog.ThreadDispositions, tc.wantThreads)
+			}
+			if got := gotLog.ThreadDispositionsRejected.Total(); got != tc.wantThreadsRej {
+				t.Errorf("log ThreadDispositionsRejected = %d, want %d", got, tc.wantThreadsRej)
+			}
+			if gotSocket.ThreadDispositionsRejected.Total() != 0 {
+				t.Errorf("socket ThreadDispositionsRejected = %+v, want none", gotSocket.ThreadDispositionsRejected)
 			}
 		})
 	}
@@ -378,61 +417,11 @@ func TestOutcomeResult_SocketModeWarnsOnRejectedLogMarkerLines(t *testing.T) {
 	}
 }
 
-// TestOutcomeResult_SocketCarrierThreadDispositionsEquivalentToLogMarkerLines
-// pins the carrier contract for thread-reply: the buffer's latest-per-target,
-// first-arrival projection equals what the log scan builds from the same
-// sequence of marker lines.
-func TestOutcomeResult_SocketCarrierThreadDispositionsEquivalentToLogMarkerLines(t *testing.T) {
-	a1 := signalwire.ThreadReply{TargetID: "A", TargetKind: "thread", Disposition: "addressed", Body: "fixed"}
-	b := signalwire.ThreadReply{TargetID: "B", TargetKind: "summary", Disposition: "no-response-needed"}
-	a2 := signalwire.ThreadReply{TargetID: "A", TargetKind: "thread", Disposition: "declined", Body: "out of scope"}
-
-	cases := []struct {
-		name     string
-		sequence []signalwire.ThreadReply
-		want     []signalwire.ThreadReply
-	}{
-		{"none", nil, nil},
-		{"two targets", []signalwire.ThreadReply{a1, b}, []signalwire.ThreadReply{a1, b}},
-		{"latest wins, first-arrival order", []signalwire.ThreadReply{a1, b, a2}, []signalwire.ThreadReply{a2, b}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			dSocket := newSocketDispatch(t)
-			buf := signalsocket.New(signalsocket.Config{Consumes: allKinds})
-			for _, r := range tc.sequence {
-				if _, rej := buf.AcceptThreadReply(r); rej != nil {
-					t.Fatalf("AcceptThreadReply rejected: %+v", rej)
-				}
-			}
-			dSocket.signalBuffer = buf
-			gotSocket := dSocket.outcomeResult(writeEmptyLog(t, dSocket), resolvedReady)
-
-			var sleeps []time.Duration
-			dLog := newTestDispatch(t, retryConfig(3, 0, 0), runner.NewFake(),
-				fakeDriver{ClassifyFn: func(string) (driver.Classification, error) { return driver.Classification{}, nil }},
-				fakeClock(time.Time{}, &sleeps))
-			logPath := dLog.logPath()
-			if err := os.WriteFile(logPath, []byte(markerLines(dLog, nil, nil, nil, tc.sequence...)), 0o644); err != nil {
-				t.Fatalf("write marker log: %v", err)
-			}
-			gotLog := dLog.outcomeResult(logPath, resolvedReady)
-
-			if !reflect.DeepEqual(gotSocket.ThreadDispositions, tc.want) {
-				t.Errorf("socket ThreadDispositions = %+v, want %+v", gotSocket.ThreadDispositions, tc.want)
-			}
-			if !reflect.DeepEqual(gotLog.ThreadDispositions, tc.want) {
-				t.Errorf("log ThreadDispositions = %+v, want %+v", gotLog.ThreadDispositions, tc.want)
-			}
-		})
-	}
-}
-
 // TestOutcomeResult_SocketModeIgnoresLogThreadReplyLines: under the socket
 // carrier a thread-reply marker line in the log contributes nothing.
 func TestOutcomeResult_SocketModeIgnoresLogThreadReplyLines(t *testing.T) {
 	d := newSocketDispatch(t)
-	r := signalwire.ThreadReply{TargetID: "A", TargetKind: "thread", Disposition: "addressed"}
+	r := signalwire.ThreadReply{TargetID: "A", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed}
 	logPath := d.logPath()
 	if err := os.WriteFile(logPath, []byte(markerLines(d, nil, nil, nil, r)), 0o644); err != nil {
 		t.Fatalf("write marker log: %v", err)
@@ -442,12 +431,12 @@ func TestOutcomeResult_SocketModeIgnoresLogThreadReplyLines(t *testing.T) {
 	}
 }
 
-// TestOutcomeResult_LogModeWarnsOnRejectedThreadReplyLine: Result carries no
-// thread-reply rejections, so a malformed line under the log carrier must
-// surface as a warning rather than vanish.
-func TestOutcomeResult_LogModeWarnsOnRejectedThreadReplyLine(t *testing.T) {
+// TestOutcomeResult_LogModeReportsRejectedThreadReplyLine: a malformed line
+// under the log carrier lands in Result.ThreadDispositionsRejected, which
+// settle reports on its siblings' terms.
+func TestOutcomeResult_LogModeReportsRejectedThreadReplyLine(t *testing.T) {
 	d := newTestDispatch(t, retryConfig(3, 0, 0), runner.NewFake(), fakeDriver{}, fakeClock(time.Time{}, new([]time.Duration)))
-	declinedNoReason := signalwire.ThreadReply{TargetID: "A", TargetKind: "thread", Disposition: "declined"}
+	declinedNoReason := signalwire.ThreadReply{TargetID: "A", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionDeclined}
 	logPath := d.logPath()
 	if err := os.WriteFile(logPath, []byte(markerLines(d, nil, nil, nil, declinedNoReason)), 0o644); err != nil {
 		t.Fatalf("write marker log: %v", err)
@@ -456,8 +445,40 @@ func TestOutcomeResult_LogModeWarnsOnRejectedThreadReplyLine(t *testing.T) {
 	if len(got.ThreadDispositions) != 0 {
 		t.Errorf("ThreadDispositions = %+v, want none from a rejected line", got.ThreadDispositions)
 	}
-	want := "1 malformed thread-reply line(s) rejected"
-	if !slices.Contains(got.Warnings, want) {
-		t.Errorf("Warnings = %q, want it to contain %q", got.Warnings, want)
+	if want := (outcome.Rejections{Malformed: 1}); got.ThreadDispositionsRejected != want {
+		t.Errorf("ThreadDispositionsRejected = %+v, want %+v", got.ThreadDispositionsRejected, want)
+	}
+}
+
+// TestRun_LogCarrierThreadDispositionsReachTheDispatchResult drives Run end to
+// end over the log carrier: the Box's thread-reply lines come back as the
+// Result's ThreadDispositions, latest per target winning in first-arrival order.
+func TestRun_LogCarrierThreadDispositionsReachTheDispatchResult(t *testing.T) {
+	a1 := signalwire.ThreadReply{TargetID: "T1", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed, Body: "fixed"}
+	b := signalwire.ThreadReply{TargetID: "S", TargetKind: signalwire.TargetSummary, Disposition: signalwire.DispositionNoResponseNeeded}
+	a2 := signalwire.ThreadReply{TargetID: "T1", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionDeclined, Body: "out of scope"}
+
+	fr := runner.NewFake()
+	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) { return driver.Classification{}, nil }}
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(3, 0, 0), fr, drv, fakeClock(time.Time{}, &sleeps))
+	run := seamtest.PodmanRun{
+		Outcome:            "SPINDRIFT_OUTCOME issue=1 landing=https://github.com/o/r/pull/1 status=ready note=ok\n",
+		ThreadDispositions: []signalwire.ThreadReply{a1, b, a2},
+	}
+	out, err := seamtest.BoxOutput(run, []string{"-e", "RUN_NONCE=" + d.nonce})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fr.WriteToOutput = []byte(out)
+
+	disp := d.Run()
+	t.Cleanup(d.Close)
+
+	if !disp.ok() {
+		t.Fatalf("Run did not succeed: %+v", disp)
+	}
+	if want := []signalwire.ThreadReply{a2, b}; !reflect.DeepEqual(disp.result.ThreadDispositions, want) {
+		t.Errorf("Result.ThreadDispositions = %+v, want %+v", disp.result.ThreadDispositions, want)
 	}
 }
