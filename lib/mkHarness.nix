@@ -1954,6 +1954,16 @@ let
   };
   issueRouteKindsOk = if issueRouteKindsError == null then true else throw issueRouteKindsError;
 
+  # PR_REVIEW_FEEDBACK=true needs a Code Forge row with prReviewCapable
+  # (lib/backends/default.nix, ADR 0080, proposed in #8149). Mirrors
+  # cmd/launcher/main.go's checkPRReviewFeedbackGate.
+  prReviewFeedbackError = (import ./pr-review-feedback.nix).capabilityError {
+    enabled = mergedDefaults.prReviewFeedback;
+    codeForge = mergedDefaults.codeForge;
+    row = codeForgeRow;
+  };
+  prReviewFeedbackOk = if prReviewFeedbackError == null then true else throw prReviewFeedbackError;
+
   trackerScopeOk = trackerScope.sameRepoOk {
     row = issueTrackerRow;
     scope = trackerScope.of {
@@ -2048,6 +2058,7 @@ else
   assert networkModeCoherenceOk;
   assert nixStoreWritableCoherenceOk;
   assert readOnlyCapabilityOk;
+  assert prReviewFeedbackOk;
   assert backendKnobsOk;
   assert daemonAwakeWindowOk;
   assert butlerChoresPromptOk;

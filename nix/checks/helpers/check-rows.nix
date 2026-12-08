@@ -409,6 +409,11 @@
     dependsOn = "Box";
     attrs = 2;
   };
+  pr-review-feedback = {
+    guards = "PR_REVIEW_FEEDBACK fails evaluation on a Code Forge row that is not prReviewCapable and evaluates on github or when off.";
+    dependsOn = "Consumer";
+    attrs = 1;
+  };
   preambles = {
     guards = "The generated preambles render the expected content, beyond the byte-identity equivalence checks.";
     dependsOn = "Box";
