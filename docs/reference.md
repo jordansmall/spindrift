@@ -152,9 +152,11 @@ row.
 
 Doctor renders the ordered launch-gate registry (issue #2942) as
 `ok: <name>` / `MISSING: <name>: <error>` pass/fail rows; like every
-`ok:` row, a passing gate prints only under `--verbose`. Three always
-apply — `read-only-capability`, `network-mode-runtime`, and
-`signal-carrier-network-mode` (the gate that refuses
+`ok:` row, a passing gate prints only under `--verbose`. Four always
+apply — `read-only-capability`, `network-mode-runtime`,
+`pr-review-feedback` (the gate that refuses `PR_REVIEW_FEEDBACK` on a
+`CODE_FORGE` whose row is not `prReviewCapable`; see [PR review
+feedback](#pr-review-feedback)), and `signal-carrier-network-mode` (the gate that refuses
 `--box-signal-carrier socket` — or the flag left unset, which now means
 `socket` — under `NETWORK_MODE=none`, the one pairing the socket carrier
 can never work under; see [Signal
@@ -7846,6 +7848,20 @@ the merge guard does — see [ADR
 writeup and the trade-off against gating GitHub branch protection or
 downgrading every stale PR to manual, and [ADR
 0028](adr/0028-stale-base-preflight-is-opt-in.md) for why it is now opt-in.
+
+#### PR review feedback
+
+`PR_REVIEW_FEEDBACK` (flake option `forge.prReviewFeedback`) opts the
+launcher into reading a PR's review threads as feedback. It is **off by
+default** and **GitHub only**: it needs a `CODE_FORGE` whose backend row
+sets `prReviewCapable`, and only the `github` row does today. Turning it
+on with `forgejo`, `git`, `local`, or any other forge fails the
+Consumer's `nix build` in a `mkHarness` assert, and the
+`pr-review-feedback` launch gate rejects a runtime override (the env var
+or `--pr-review-feedback`) the same way at launcher startup.
+
+The knob has no effect on a Dispatch yet; the design is ADR 0080
+(proposed, issue #8149).
 
 #### Filer
 
