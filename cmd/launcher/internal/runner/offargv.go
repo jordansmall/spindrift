@@ -39,6 +39,9 @@ var nonDriverOffArgvKeys = map[string]bool{
 	// The subject issue's injected body and comments (issue #3445). ADR 0032
 	// keeps local issues private, and a private-repo GitHub body is sensitive.
 	"ISSUE_TEXT": true,
+	// The open PR's unresolved review threads: reviewer prose from a possibly
+	// private repo, sensitive on the same footing as ISSUE_TEXT.
+	"PR_REVIEW_TEXT": true,
 }
 
 func withDriverCredentialEnv(nonDriver map[string]bool) map[string]bool {

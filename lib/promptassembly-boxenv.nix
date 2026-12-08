@@ -173,6 +173,11 @@
     kind = "string";
   }
   {
+    field = "PRReviewText";
+    env = "PR_REVIEW_TEXT";
+    kind = "string";
+  }
+  {
     field = "Branch";
     env = "BRANCH";
     kind = "string";

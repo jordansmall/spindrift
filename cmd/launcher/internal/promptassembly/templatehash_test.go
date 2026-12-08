@@ -13,6 +13,9 @@ func varyDispatchFacts(e Env) Env {
 	e.IssueNumber = "9001"
 	e.IssueTitle = "A wholly different issue"
 	e.IssueText = "different body text"
+	if e.PRReviewText != "" {
+		e.PRReviewText = "different review text"
+	}
 	e.Branch = "agent/issue-9001"
 	e.DispatchKey = "work-9001"
 	e.RunNonce = "other-nonce"
@@ -79,6 +82,7 @@ func TestTemplateHashesIgnorePerDispatchFacts(t *testing.T) {
 
 	fresh := base
 	fresh.IssueText = "original body text"
+	fresh.PRReviewText = "original review text"
 
 	fixPass := base
 	fixPass.FixPass = 1

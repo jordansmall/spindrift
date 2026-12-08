@@ -173,6 +173,11 @@ type Env struct {
 	// ISSUE_TEXT substitutes a fenced section, not this raw value.
 	IssueText string // $ISSUE_TEXT
 
+	// PRReviewText is the host-rendered unresolved review threads on the
+	// issue's open PR. Like IssueText, PR_REVIEW_TEXT substitutes a fenced
+	// section, not this raw value.
+	PRReviewText string // $PR_REVIEW_TEXT
+
 	// ResearchVerdicts is the raw RESEARCH_VERDICTS JSON (empty = the default
 	// set). assemblePromptBodies renders the research prompt's status
 	// alternation, verdict enum, and verdict bullets from it, so a custom verdict

@@ -286,7 +286,7 @@ func assemblePromptBodies(e Env, reg Registry) (promptBodies, error) {
 // differs per Dispatch, not per harness setup. TemplateHashes masks exactly
 // these, so a hash moves only when the template or its setup does.
 var perDispatchVars = []string{
-	"ISSUE_NUMBER", "ISSUE_TITLE", "ISSUE_TEXT", "BRANCH", "DISPATCH_KEY", "RUN_NONCE",
+	"ISSUE_NUMBER", "ISSUE_TITLE", "ISSUE_TEXT", prReviewVar, "BRANCH", "DISPATCH_KEY", "RUN_NONCE",
 	"CI_FAILURE_SUMMARY",
 	"CHORE_HEAD", "CHORE_DIFF_RANGE", "CHORE_SLICE", "CHORE_CLASSES", "CHORE_PATCH_CLASSES", "CHORE_MAX_FINDINGS",
 	choreInputVar,
@@ -418,6 +418,17 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 	}
 	vars["ISSUE_TEXT"] = varBody("ISSUE_TEXT", issueSection)
 
+	// PR_REVIEW_TEXT follows ISSUE_TEXT's shape, masked only when present so a
+	// Dispatch without review text keeps the section's fixed prose out of its
+	// hash; the prose stays and only the threads are masked.
+	prReviewSection := prReviewTextSection(e)
+	if mask && e.PRReviewText != "" {
+		me := e
+		me.PRReviewText = maskPlaceholder(prReviewVar)
+		prReviewSection = prReviewTextSection(me)
+	}
+	vars[prReviewVar] = varBody(prReviewVar, prReviewSection)
+
 	// CHORE_INPUT is the host-rendered Chore input (the tuning digest), the
 	// fenced section butler-prompt.md splices in right after ${CHORE_PROMPT}.
 	// choreInputSection carries its own leading separator, so a code Chore
@@ -460,8 +471,9 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 
 	if mask {
 		for _, k := range perDispatchVars {
-			// ISSUE_TEXT and CHORE_INPUT already hold their masked sections.
-			if _, ok := vars[k]; !ok || k == "ISSUE_TEXT" || k == choreInputVar {
+			// ISSUE_TEXT, PR_REVIEW_TEXT and CHORE_INPUT already hold their
+			// masked sections.
+			if _, ok := vars[k]; !ok || k == "ISSUE_TEXT" || k == prReviewVar || k == choreInputVar {
 				continue
 			}
 			vars[k] = varBody(k, maskPlaceholder(k))
@@ -617,6 +629,11 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 	if issueSection != "" {
 		base = append(base, segment{src: Source{Kind: SourceVar, Name: "ISSUE_TEXT"}, text: "\n\n" + issueSection})
 	}
+	// PR review section: behind the issue text in the base and review bodies
+	// alike, so it reaches every issue-keyed template, overrides included.
+	if prReviewSection != "" {
+		base = append(base, segment{src: Source{Kind: SourceVar, Name: prReviewVar}, text: "\n\n" + prReviewSection})
+	}
 
 	// The review prompt is populated only on the fresh-work path: an
 	// advise-only dispatch never reviews (ADR 0022), and a warm FixPass box
@@ -636,6 +653,9 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 		// rather than drifting between the two.
 		if issueSection != "" {
 			reviewBody = append(reviewBody, segment{src: Source{Kind: SourceVar, Name: "ISSUE_TEXT"}, text: "\n\n" + issueSection})
+		}
+		if prReviewSection != "" {
+			reviewBody = append(reviewBody, segment{src: Source{Kind: SourceVar, Name: prReviewVar}, text: "\n\n" + prReviewSection})
 		}
 		review = reviewBody
 	}
