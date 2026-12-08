@@ -83,10 +83,10 @@ func renderReviewSummary(rv Review, fresh bool) string {
 	return fmt.Sprintf("### Review summary (%s)\n%s (%s, %s): %s\n", tag, rv.Author, rv.State, rv.SubmittedAt, rv.Body)
 }
 
-// renderReviewThread renders one thread as a heading, the original hunk when
-// the thread is outdated (the live file no longer shows what it was left on),
-// and its comments oldest first in IssueText's per-comment format. The block
-// ends in a newline.
+// renderReviewThread renders one thread as a heading, its id line, the
+// original hunk when the thread is outdated (the live file no longer shows
+// what it was left on), and its comments oldest first in IssueText's
+// per-comment format. The block ends in a newline.
 func renderReviewThread(th ReviewThread, awaiting bool) string {
 	var b strings.Builder
 	line := th.Line
@@ -108,7 +108,8 @@ func renderReviewThread(th ReviewThread, awaiting bool) string {
 	if len(labels) > 0 {
 		b.WriteString(" (" + strings.Join(labels, "; ") + ")")
 	}
-	b.WriteString("\n")
+	// The id is what a Box passes to `signal thread-reply -target` to name the thread.
+	b.WriteString("\nThread id: `" + th.ID + "`\n")
 	if th.Outdated {
 		hunk := strings.TrimRight(th.DiffHunk, "\n")
 		// A fence longer than any backtick run in the hunk keeps hunk text from
