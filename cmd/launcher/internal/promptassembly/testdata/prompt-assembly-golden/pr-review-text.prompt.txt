@@ -711,6 +711,7 @@ prompt structure.
 reviewer (COMMENTED, 2026-03-01T09:00:00Z): the retry path needs a test.
 
 ### `internal/widgets/count.go:42` (outdated, original diff hunk below)
+Thread id: `PRRT_kwDOabc123`
 ```diff
 @@ -40,7 +40,7 @@ func count(ids []string) int {
  	n := 0
@@ -729,6 +730,7 @@ seen[id] = true
 reviewer (CHANGES_REQUESTED, 2026-03-03T08:30:00Z): still counts twice; see the thread on count.go.
 
 ### `internal/widgets/retry.go:7` (awaiting reviewer: spindrift replied last; context only, no action needed)
+Thread id: `PRRT_kwDOdef456`
 reviewer (2026-03-03T08:31:00Z): why a mutex here?
 spindrift (2026-03-03T09:00:00Z): the batch counter is shared across retries.
 

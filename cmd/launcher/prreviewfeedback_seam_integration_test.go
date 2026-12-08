@@ -160,9 +160,9 @@ func TestSeamPRReviewFeedback(t *testing.T) {
 				t.Errorf("PR_REVIEW_TEXT has %d review summaries, want the fresh and stale ones:\n%s", n, got)
 			}
 			for _, want := range []string{
-				"### `open.go:12`", "open-thread-body",
-				"### `outdated.go:30` (outdated, original diff hunk below)", "```diff\n" + hunk + "\n```", "outdated-thread-body",
-				"### `awaiting.go:8` (awaiting reviewer: spindrift replied last; context only, no action needed)", "we replied last",
+				"### `open.go:12`\nThread id: `T1`\n", "open-thread-body",
+				"### `outdated.go:30` (outdated, original diff hunk below)\nThread id: `T3`\n```diff\n" + hunk + "\n```", "outdated-thread-body",
+				"### `awaiting.go:8` (awaiting reviewer: spindrift replied last; context only, no action needed)\nThread id: `T4`\n", "we replied last",
 				"### Review summary (fresh: left on the PR's current head)\nreviewer (CHANGES_REQUESTED, 2026-01-03T00:00:00Z): fresh-summary-body",
 				"### Review summary (stale: left on an earlier head)\nreviewer (COMMENTED, 2026-01-01T00:00:00Z): stale-summary-body",
 			} {

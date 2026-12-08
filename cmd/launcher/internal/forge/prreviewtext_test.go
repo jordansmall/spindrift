@@ -32,11 +32,11 @@ func TestPRReviewText(t *testing.T) {
 
 	t.Run("renders open and outdated threads, drops resolved", func(t *testing.T) {
 		r := stubThreadReader{threads: []forge.ReviewThread{
-			{Path: "a.go", Line: 0, OriginalLine: 10, Outdated: true,
+			{ID: "PRRT_a", Path: "a.go", Line: 0, OriginalLine: 10, Outdated: true,
 				DiffHunk: "@@ -1,2 +1,2 @@\n-old\n+new",
 				Comments: []forge.Comment{cmt("alice", "why?"), cmt("bob", "fixed")}},
 			{Path: "b.go", Line: 5, Resolved: true, Comments: []forge.Comment{cmt("carol", "done")}},
-			{Path: "c.go", Line: 7, DiffHunk: "@@ ignored @@",
+			{ID: "PRRT_c", Path: "c.go", Line: 7, DiffHunk: "@@ ignored @@",
 				Comments: []forge.Comment{cmt("dave", "rename this")}},
 		}}
 		got, err := forge.PRReviewText(r, url, head, io.Discard)
@@ -44,11 +44,13 @@ func TestPRReviewText(t *testing.T) {
 			t.Fatalf("PRReviewText: %v", err)
 		}
 		want := "### `a.go:10` (outdated, original diff hunk below)\n" +
+			"Thread id: `PRRT_a`\n" +
 			"```diff\n@@ -1,2 +1,2 @@\n-old\n+new\n```\n" +
 			"alice (2024-01-01T00:00:00Z): why?\n" +
 			"bob (2024-01-01T00:00:00Z): fixed\n" +
 			"\n" +
 			"### `c.go:7`\n" +
+			"Thread id: `PRRT_c`\n" +
 			"dave (2024-01-01T00:00:00Z): rename this\n"
 		if got != want {
 			t.Errorf("PRReviewText =\n%q\nwant\n%q", got, want)
@@ -71,14 +73,14 @@ func TestPRReviewText(t *testing.T) {
 		min.Minimized, min.MinimizedReason = true, "SPAM"
 		r := stubThreadReader{threads: []forge.ReviewThread{
 			{Path: "a.go", Line: 1, Comments: []forge.Comment{min}},
-			{Path: "b.go", Line: 2, Comments: []forge.Comment{min, cmt("erin", "ok")}},
+			{ID: "PRRT_b", Path: "b.go", Line: 2, Comments: []forge.Comment{min, cmt("erin", "ok")}},
 		}}
 		var warn bytes.Buffer
 		got, err := forge.PRReviewText(r, url, head, &warn)
 		if err != nil {
 			t.Fatalf("PRReviewText: %v", err)
 		}
-		if want := "### `b.go:2`\nerin (2024-01-01T00:00:00Z): ok\n"; got != want {
+		if want := "### `b.go:2`\nThread id: `PRRT_b`\nerin (2024-01-01T00:00:00Z): ok\n"; got != want {
 			t.Errorf("PRReviewText = %q, want %q", got, want)
 		}
 		if n := strings.Count(warn.String(), "dropped minimized comment by spammer (SPAM)"); n != 2 {
@@ -128,7 +130,7 @@ func TestPRReviewText(t *testing.T) {
 		var threads []forge.ReviewThread
 		for i := 0; i < 40; i++ {
 			threads = append(threads, forge.ReviewThread{
-				Path: fmt.Sprintf("f%02d.go", i), Line: i + 1,
+				ID: fmt.Sprintf("PRRT_%02d", i), Path: fmt.Sprintf("f%02d.go", i), Line: i + 1,
 				Comments: []forge.Comment{cmt("a", strings.Repeat("x", 4000))},
 			})
 		}
@@ -160,7 +162,7 @@ func TestPRReviewText(t *testing.T) {
 		const cap = 96 * 1024
 		big := strings.Repeat("é", cap) // 2 bytes per rune
 		r := stubThreadReader{threads: []forge.ReviewThread{
-			{Path: "a.go", Line: 1, Comments: []forge.Comment{cmt("a", big)}},
+			{ID: "PRRT_a", Path: "a.go", Line: 1, Comments: []forge.Comment{cmt("a", big)}},
 		}}
 		got, err := forge.PRReviewText(r, url, head, io.Discard)
 		if err != nil {
@@ -172,7 +174,7 @@ func TestPRReviewText(t *testing.T) {
 		if !utf8.ValidString(got) {
 			t.Error("output is not valid UTF-8")
 		}
-		if !strings.HasPrefix(got, "### `a.go:1`\n") {
+		if !strings.HasPrefix(got, "### `a.go:1`\nThread id: `PRRT_a`\n") {
 			t.Errorf("thread head lost: %q", got[:40])
 		}
 	})
