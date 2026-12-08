@@ -289,7 +289,8 @@ type ReviewThread struct {
 // ReviewThreadReader is the optional interface for a PRForge that can read a
 // PR's review threads (the optional `forge.reviewThreads` capability).
 type ReviewThreadReader interface {
-	// ReviewThreads returns every review thread of the PR in forge order,
-	// resolved and outdated ones included: filtering is the caller's job.
+	// ReviewThreads returns every review thread of the PR oldest first (the
+	// order PRReviewText's newest-wins cap relies on), resolved and outdated
+	// ones included: filtering is the caller's job.
 	ReviewThreads(url string) ([]ReviewThread, error)
 }

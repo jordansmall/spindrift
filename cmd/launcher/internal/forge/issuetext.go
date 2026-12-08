@@ -336,7 +336,13 @@ func truncateIssueText(s string) string {
 	if len(s) <= maxIssueTextBytes {
 		return s
 	}
-	s = s[:maxIssueTextBytes]
+	return cutOnRune(s, maxIssueTextBytes) + fmt.Sprintf("\n\n[truncated: issue text exceeded %dKB]\n", maxIssueTextBytes/1024)
+}
+
+// cutOnRune cuts s to at most n bytes, backing off any partial rune the cut
+// leaves at the tail.
+func cutOnRune(s string, n int) string {
+	s = s[:n]
 	for len(s) > 0 {
 		r, size := utf8.DecodeLastRuneInString(s)
 		if r != utf8.RuneError || size > 1 {
@@ -344,7 +350,7 @@ func truncateIssueText(s string) string {
 		}
 		s = s[:len(s)-1]
 	}
-	return s + fmt.Sprintf("\n\n[truncated: issue text exceeded %dKB]\n", maxIssueTextBytes/1024)
+	return s
 }
 
 // dropMinimized returns comments without the minimized ones, in order, writing
