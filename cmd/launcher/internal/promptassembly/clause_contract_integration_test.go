@@ -1194,7 +1194,7 @@ var clauseContracts = []clauseContract{
 		reason:   "the socket-carrier relay names the driver-exec verb as its mechanism, which is what tells the coordinator the filer cannot file (issue #3726).",
 	},
 
-	// thread-dispositions.md, thread-dispositions-socket.md
+	// thread-dispositions.md, thread-dispositions-socket.md, thread-dispositions-review.md
 	{
 		fragment: "thread-dispositions.md",
 		pattern:  regexp.MustCompile(`SPINDRIFT_THREAD_REPLY [^\s$]+ <base64-payload>`),
@@ -1219,6 +1219,52 @@ var clauseContracts = []clauseContract{
 		fragment: "thread-dispositions-socket.md",
 		clause:   "Run it bare — never through `tail`, `head`, or `2>&1 |` — because the exit code is the acceptance",
 		reason:   "a piped signal call masks the exit code that says whether the disposition was taken (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-review.md",
+		clause:   "When a `# PR REVIEW` section is present",
+		reason:   "the reviewer's disposition check applies only when the PR review section is present (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-review.md",
+		clause:   "check every open Review thread and every fresh review summary against the `### Thread dispositions so far` block",
+		reason:   "the reviewer checks each target against the seeded dispositions block (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-review.md",
+		clause:   "Return `VERDICT: BLOCK` for each open Review thread or fresh review summary that has no disposition, naming it",
+		reason:   "a target with no disposition is the one thing that blocks the review pass, and the reviewer names it (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-review.md",
+		clause:   "Never block on a reasoned decline",
+		reason:   "a reasoned decline never blocks the review pass (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-review.md",
+		clause:   "you judge whether each target was answered, not who was right",
+		reason:   "this adds what the reasoned-decline row does not: the reviewer's question is whether each target was answered, never whether the decline was correct, so a reviewer who disagrees with a reasoned decline still approves on that target (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-review.md",
+		pattern:  regexp.MustCompile(`(?i)prior[- ]round|claims to verify`),
+		absent:   true,
+		reason:   "round 1 and delta reviews seed the dispositions block with no prior-round claims header, so naming that section, however it is worded, would send a round-1 reviewer to a section it was told does not exist yet (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-review.md",
+		clause:   "A thread that `# PR REVIEW` labels as awaiting the reviewer needs no disposition",
+		reason:   "a thread awaiting the reviewer needs no disposition, so its absence never blocks (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-review.md",
+		clause:   "An `addressed` disposition is a claim to verify against the diff",
+		reason:   "an addressed claim is checked against the diff, not taken on trust (issue #8154).",
+	},
+	{
+		fragment: "thread-dispositions-review.md",
+		clause:   "If that block is absent, no disposition was recorded",
+		reason:   "a missing dispositions block means none was recorded, not that none was needed (issue #8154).",
 	},
 
 	// filer-label-relay.md, filer-label-relay-research.md

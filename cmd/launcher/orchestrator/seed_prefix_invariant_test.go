@@ -76,12 +76,12 @@ func TestSeedReviewPromptFromStatePreservesOriginalAsCacheablePrefix(t *testing.
 		ReviewedCommitAnchor: strings.Repeat("a", 40),
 	}
 
-	seeded, err := seedReviewPromptFromState(promptFile, state)
+	seeded, err := seedReviewPrompt(promptFile, seedblock.Review(state))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	if seeded == promptFile {
-		t.Fatal("seedReviewPromptFromState returned the original file unchanged, want a fresh seeded file")
+		t.Fatal("seedReviewPrompt returned the original file unchanged, want a fresh seeded file")
 	}
 	got, err := os.ReadFile(seeded)
 	if err != nil {
@@ -144,7 +144,7 @@ func TestSeededPromptEqualsOriginalPlusSeedblock(t *testing.T) {
 		block string
 	}{
 		{"handoff", seedPromptFromState, seedblock.Handoff(state)},
-		{"review", seedReviewPromptFromState, seedblock.Review(state)},
+		{"review", func(p string, s runstate.RunState) (string, error) { return seedReviewPrompt(p, seedblock.Review(s)) }, seedblock.Review(state)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

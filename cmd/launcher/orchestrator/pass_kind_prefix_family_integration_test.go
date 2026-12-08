@@ -14,6 +14,7 @@ import (
 	"spindrift.dev/launcher/internal/promptassembly"
 	"spindrift.dev/launcher/internal/runstate"
 	"spindrift.dev/launcher/internal/seamtest"
+	"spindrift.dev/launcher/internal/seedblock"
 	"spindrift.dev/launcher/internal/testutil/repopath"
 )
 
@@ -211,9 +212,9 @@ func TestPassKindsLeadWithFamilyPrefix(t *testing.T) {
 		DispositionsLogPath:  writeTemp(t, "dispositions-log.txt", "## Round 1\n- run.go:42 -- fixed, added the nil check\n"),
 		ReviewedCommitAnchor: strings.Repeat("a", 40),
 	}
-	reviewRound2File, err := seedReviewPromptFromState(reviewPromptFile, reviewRound2State)
+	reviewRound2File, err := seedReviewPrompt(reviewPromptFile, seedblock.Review(reviewRound2State))
 	if err != nil {
-		t.Fatalf("seedReviewPromptFromState: %v", err)
+		t.Fatalf("seedReviewPrompt: %v", err)
 	}
 	reviewRound2Bytes, err := os.ReadFile(reviewRound2File)
 	if err != nil {

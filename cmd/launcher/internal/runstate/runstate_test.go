@@ -97,7 +97,7 @@ func TestRunStateRoundTripIncludesDispositionsPath(t *testing.T) {
 }
 
 // DispositionsLogPath (issue #2550) points at the per-run, append-only
-// dispositions log seedReviewPromptFromState reads.
+// dispositions log seedReviewPrompt reads.
 func TestRunStateRoundTripIncludesDispositionsLogPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-state.json")
 	want := RunState{
@@ -337,7 +337,7 @@ func TestRunStateIsEmpty(t *testing.T) {
 	}
 	// DispositionsPath joins DoneSlices/RemainingSlices in the "set but still
 	// IsEmpty" case (issue #2550): seedPromptFromState, the
-	// only caller, never renders it. seedReviewPromptFromState's own narrower
+	// only caller, never renders it. seedReviewPrompt's own narrower
 	// check governs the round-N review prompt DispositionsPath seeds.
 	if !(RunState{DispositionsPath: "/tmp/dispositions.md"}).IsEmpty() {
 		t.Error("IsEmpty() of a state with only DispositionsPath set = false, want true")
@@ -349,7 +349,7 @@ func TestRunStateIsEmpty(t *testing.T) {
 	if !(RunState{DispositionsLogPath: "/tmp/dispositions-log.md"}).IsEmpty() {
 		t.Error("IsEmpty() of a state with only DispositionsLogPath set = false, want true")
 	}
-	// ReviewedCommitAnchor is the same case: only seedReviewPromptFromState
+	// ReviewedCommitAnchor is the same case: only seedReviewPrompt
 	// (issue #2551) reads it.
 	if !(RunState{ReviewedCommitAnchor: "0123456789abcdef0123456789abcdef01234567"}).IsEmpty() {
 		t.Error("IsEmpty() of a state with only ReviewedCommitAnchor set = false, want true")
@@ -402,5 +402,28 @@ func TestReadRunStateFoundReportsExistence(t *testing.T) {
 				t.Errorf("got (verdict=%q, found=%v), want (%q, %v)", got.LastVerdict, found, tc.verdict, tc.found)
 			}
 		})
+	}
+}
+
+func TestRunStateRoundTripIncludesThreadDispositionsPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "run-state.json")
+	want := RunState{ThreadDispositionsPath: "/tmp/thread-dispositions.md"}
+
+	if err := WriteRunState(path, want); err != nil {
+		t.Fatalf("WriteRunState: %v", err)
+	}
+	got, err := ReadRunState(path)
+	if err != nil {
+		t.Fatalf("ReadRunState: %v", err)
+	}
+	if got.ThreadDispositionsPath != want.ThreadDispositionsPath {
+		t.Errorf("ThreadDispositionsPath = %q, want %q", got.ThreadDispositionsPath, want.ThreadDispositionsPath)
+	}
+}
+
+// Like DispositionsPath, only seedblock.Review reads it.
+func TestRunStateIsEmptyIgnoresThreadDispositionsPath(t *testing.T) {
+	if !(RunState{ThreadDispositionsPath: "/tmp/thread-dispositions.md"}).IsEmpty() {
+		t.Error("IsEmpty() of a state with only ThreadDispositionsPath set = false, want true")
 	}
 }

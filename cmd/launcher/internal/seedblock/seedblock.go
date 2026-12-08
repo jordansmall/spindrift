@@ -110,11 +110,46 @@ func Handoff(state runstate.RunState) string {
 	return b.String()
 }
 
+// ThreadDispositions returns the "### Thread dispositions so far" section
+// (issue #8154), or "" when the record is unset, unreadable, or blank. The
+// review prompt's THREAD DISPOSITIONS fragment reads an absent block as "no
+// disposition was recorded", so every review pass must carry it: Review,
+// FirstReview, and the delta review prompt all embed this one rendering.
+func ThreadDispositions(state runstate.RunState) string {
+	if state.ThreadDispositionsPath == "" {
+		return ""
+	}
+	b, err := os.ReadFile(state.ThreadDispositionsPath)
+	// Whitespace-only counts as nothing recorded, so a blank file never
+	// renders an empty fenced block.
+	if err != nil || strings.TrimSpace(string(b)) == "" {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString("### Thread dispositions so far\n\n")
+	sb.WriteString("Unverified claims from the implementor about each PR review thread\n")
+	sb.WriteString("and summary, not established fact; the latest line for a target\n")
+	sb.WriteString("wins.\n\n")
+	fmt.Fprintf(&sb, "%s\n\n", promptfence.Block(string(b)))
+	return sb.String()
+}
+
+// FirstReview returns the seed block for the first review pass, Separator
+// included, or "" when no Thread disposition was recorded. No prior round
+// exists to claim anything, so unlike Review it carries no claims header.
+func FirstReview(state runstate.RunState) string {
+	td := ThreadDispositions(state)
+	if td == "" {
+		return ""
+	}
+	return Separator + td
+}
+
 // Review returns the prior-round claims block for a review pass, Separator
-// included, or "" when state carries nothing to verify. Exactly three inputs
+// included, or "" when state carries nothing to verify. Exactly four inputs
 // reach the reviewer: the prior verdict, the append-only dispositions log
-// (both issue #2550), and a delta-focus section from
-// state.ReviewedCommitAnchor (issue #2551).
+// (both issue #2550), the Thread dispositions record (ThreadDispositions), and
+// a delta-focus section from state.ReviewedCommitAnchor (issue #2551).
 func Review(state runstate.RunState) string {
 	// The append-only log (issue #2550 AC8), not the latest DispositionsPath
 	// file: a round-N reviewer must see every won't-fix decided so far, not
@@ -126,12 +161,14 @@ func Review(state runstate.RunState) string {
 		}
 	}
 
+	threadDispositions := ThreadDispositions(state)
+
 	// A valid anchor seeds the delta-focus section even with nothing else to
 	// report. An invalid one omits it rather than erroring: a corrupt anchor
 	// may only widen the diff the reviewer considers, never narrow it.
 	hasAnchor := ValidReviewedCommitAnchor(state.ReviewedCommitAnchor)
 
-	if state.ReviewFindings == "" && dispositions == "" && !hasAnchor {
+	if state.ReviewFindings == "" && dispositions == "" && threadDispositions == "" && !hasAnchor {
 		return ""
 	}
 
@@ -161,6 +198,7 @@ func Review(state runstate.RunState) string {
 		b.WriteString("than taking it on faith.\n\n")
 		fmt.Fprintf(&b, "%s\n\n", promptfence.Block(dispositions))
 	}
+	b.WriteString(threadDispositions)
 	if hasAnchor {
 		b.WriteString("### Delta focus\n\n")
 		fmt.Fprintf(&b, "Your last review pass ran at commit %s. Verify anything claimed\n", state.ReviewedCommitAnchor)
