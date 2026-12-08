@@ -55,11 +55,12 @@ const (
 // close its own fence.
 const issueText = "Widgets double-count on retry when the frobnicator restarts mid-batch.\n\nRepro:\n```\nfrobnicate --retry --batch=widgets\n```\n\nExpected: each widget counted once. Actual: counted twice on retry."
 
-// prReviewText is a host-rendered forge.PRReviewText: an outdated thread with
-// its original diff hunk, then a comment carrying a literal triple-backtick run
-// (a reviewer's suggestion block), the untrusted shape promptfence.Block's
-// dynamic fence widening exists for.
-const prReviewText = "### `internal/widgets/count.go:42` (outdated, original diff hunk below)\n```diff\n@@ -40,7 +40,7 @@ func count(ids []string) int {\n \tn := 0\n \tfor range ids {\n-\t\tn++\n+\t\tn += 2\n \t}\n```\nreviewer (2026-03-02T10:15:00Z): this double-counts on retry; use a set instead.\n\n```suggestion\nseen[id] = true\n```\n"
+// prReviewText is a host-rendered forge.PRReviewText, oldest item first: a
+// stale review summary, an outdated thread with its original diff hunk and a
+// comment carrying a literal triple-backtick run (a reviewer's suggestion
+// block, the untrusted shape promptfence.Block's dynamic fence widening exists
+// for), a fresh review summary, and a thread spindrift replied to last.
+const prReviewText = "### Review summary (stale: left on an earlier head)\nreviewer (COMMENTED, 2026-03-01T09:00:00Z): the retry path needs a test.\n\n### `internal/widgets/count.go:42` (outdated, original diff hunk below)\n```diff\n@@ -40,7 +40,7 @@ func count(ids []string) int {\n \tn := 0\n \tfor range ids {\n-\t\tn++\n+\t\tn += 2\n \t}\n```\nreviewer (2026-03-02T10:15:00Z): this double-counts on retry; use a set instead.\n\n```suggestion\nseen[id] = true\n```\n\n### Review summary (fresh: left on the PR's current head)\nreviewer (CHANGES_REQUESTED, 2026-03-03T08:30:00Z): still counts twice; see the thread on count.go.\n\n### `internal/widgets/retry.go:7` (awaiting reviewer: spindrift replied last; context only, no action needed)\nreviewer (2026-03-03T08:31:00Z): why a mutex here?\nspindrift (2026-03-03T09:00:00Z): the batch counter is shared across retries.\n\n<!-- spindrift-thread-reply -->\n"
 
 // issueTextLocalTracker is a host-rendered forge.IssueText covering both block
 // kinds issuetext.go's renderLinkedIssues emits.
