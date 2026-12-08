@@ -28,4 +28,5 @@ var documents = map[string]string{
 	"labelID":            labelIDQuery,
 	"removeLabels":       removeLabelsMutation,
 	"closeIssue":         closeIssueMutation,
+	"reviewThreads":      reviewThreadsQuery,
 }

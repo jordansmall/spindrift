@@ -522,7 +522,7 @@ func (h *connectorHarness) comments(url string) []string { return h.prView(url).
 // declaredForgeCaps is exactly the forge capabilities the github Connector's
 // handshake declares: no push-only mode.
 var declaredForgeCaps = []string{
-	"forge", "forge.branches", "forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.branchProtection", "forge.ciRun", "forge.ciRerun", "forge.probe", "forge.tokenGrant",
+	"forge", "forge.branches", "forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.branchProtection", "forge.ciRun", "forge.ciRerun", "forge.probe", "forge.tokenGrant", "forge.reviewThreads",
 }
 
 func testComposedCapabilities(t *testing.T, h *connectorHarness) {

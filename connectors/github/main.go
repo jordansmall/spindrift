@@ -67,6 +67,7 @@ func init() {
 		CIRun:            ciRun,
 		RerunFailedCI:    rerunFailedCI,
 		TokenGrant:       tokenGrant,
+		ReviewThreads:    reviewThreads,
 	})
 }
 
