@@ -460,6 +460,34 @@ host-injected as well for `local`, whose whole link chain rides that same
 var (ADR 0050).
 _Avoid_: issue data, payload.
 
+**Review thread**:
+An inline review comment on a PR's code line, plus its replies, anchored to
+a path, a line and a diff hunk. It is **resolved** when a human marks it
+done and **outdated** when the code under its anchor has changed. Only a
+human resolves one; spindrift reads an unresolved thread and replies in it,
+and never resolves it. Distinct from a review summary, the body of a whole
+review, which has no thread to reply in, and from a PR conversation
+comment, which spindrift does not read (ADR 0080).
+_Avoid_: PR comment (that is the conversation thread), review comment
+(ambiguous between the two).
+
+**Thread disposition**:
+The worker's answer to one open [[Review thread]] or review summary:
+`addressed`, `declined` with a reason, or `no-response-needed`. The Box
+signals it to the Launcher, which posts it as a reply only alongside a
+successful push. The in-box reviewer pass blocks on an open thread that has
+none, never on a reasoned decline (ADR 0080).
+_Avoid_: resolution (resolving is the reviewer's act), verdict, response.
+
+**PR review text**:
+The open PR's unresolved [[Review thread]]s and review summaries, which the
+Launcher reads when it re-dispatches an issue with an open agent PR and
+hands to the Box beside `ISSUE_TEXT`, as untrusted content behind its own
+fence and cap. A thread whose last reply is spindrift's is marked as
+awaiting the reviewer. It is Consumer opt-in and the label still authorises
+it: the [[Content plane]] gains no new trigger (ADR 0080).
+_Avoid_: PR feedback (informal), review context, PR comments.
+
 **Remote / local (in-box reachability)**:
 The organizing split on *both* backend axes: whether a backend is reachable from
 inside the Box. **Remote** backends (`github`, `forgejo`, `jira`;

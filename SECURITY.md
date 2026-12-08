@@ -65,8 +65,15 @@ rationale is in [`docs/reference.md`](docs/reference.md#threat-model).
   minimized comments included. A vetted-transcript filter
   (#382, not yet active) will keep only comments from a GitHub `OWNER`,
   `MEMBER`, or `COLLABORATOR`; Forgejo and Jira cannot attest a commenter's
-  standing, so their comments will count as untrusted (fail closed). See the
-  [Threat model](docs/reference.md#threat-model).
+  standing, so their comments will count as untrusted (fail closed). Planned
+  under [ADR 0080](docs/adr/0080-a-re-dispatch-reads-the-open-prs-review-threads-and-answers-them-in-thread.md)
+  (proposed, not yet built): when a Consumer opts in, a re-dispatch of an
+  issue with an open agent PR also feeds that PR's unresolved review threads
+  and review summaries to the agent, from **any reviewer**, as quoted,
+  untrusted input. The label vouches for them as it does for issue comments,
+  and #382's filter will cover both. An inline thread arrives pinned to a
+  code line and phrased as a change request, a sharper injection vector than
+  an issue comment. See the [Threat model](docs/reference.md#threat-model).
 - **Secrets can be sourced from a vault instead of left in plaintext, and
   the Box is hardened against self-inflicted reads.** `<SECRET>_CMD` (e.g.
   `GH_TOKEN_CMD="rbw get spindrift-pat"`) is the preferred way to supply
