@@ -4479,7 +4479,7 @@ description and a regen.
   | `forge.branchProtection` | `forge.branchProtected` (`{target, branch}` → `{protected}`) | doctor's `branch-protection` row is not applicable |
   | `forge.ciRerun` | `forge.rerunFailedCI` (`{target, number}` → `{}`; runs once, a write) | a fix pass that pushes no commit ends `fix-no-op` without re-running CI, and a never-started check gets a fix pass like any red |
   | `forge.draftPRs` | `forge.openPR` (`{target, pr: {title, body, base, head, draft}}` → a PR) | no draft-PR creation, host-side branch push, bundle relay or commit subjects: the forge cannot host-mediate a read-only Box (see Host mediation) |
-  | `forge.reviewThreads` | `forge.reviewThreads` (`{target, number}` → `{threads}`, each with its id, path, line, original line, diff hunk, outdated and resolved flags, and comments) | no PR review text: [`PR_REVIEW_FEEDBACK`](#pr-review-feedback) reads nothing |
+  | `forge.reviewThreads` | `forge.reviewThreads` (`{target, number}` → `{threads, reviews}`; each thread with its id, path, line, original line, diff hunk, outdated and resolved flags, and comments; each review summary with its id, author, state, body, dismissed and minimized flags, the commit it was left on and its submission time) | no PR review text: [`PR_REVIEW_FEEDBACK`](#pr-review-feedback) reads nothing |
 
   Core pins every PR URL to the remote's web host, fails closed on an unknown
   `mergeable` value, and rebases a PR by reading its `head` and running the
@@ -7853,9 +7853,10 @@ downgrading every stale PR to manual, and [ADR
 #### PR review feedback
 
 `PR_REVIEW_FEEDBACK` (flake option `forge.prReviewFeedback`) opts the
-launcher into reading a PR's review threads as feedback. It is **off by
-default** and **GitHub only**: it needs a `CODE_FORGE` whose backend row
-sets `prReviewCapable`, and only the `github` row does today. Turning it
+launcher into reading a PR's review threads and review summaries as
+feedback. It is **off by default** and **GitHub only**: it needs a
+`CODE_FORGE` whose backend row sets `prReviewCapable`, and only the
+`github` row does today. Turning it
 on with `forgejo`, `git`, `local`, or any other forge fails the
 Consumer's `nix build` in a `mkHarness` assert, and the
 `pr-review-feedback` launch gate rejects a runtime override (the env var
@@ -7863,14 +7864,26 @@ or `--pr-review-feedback`) the same way at launcher startup.
 
 With the knob on, an issue-keyed Dispatch whose issue has an open agent
 PR, the one the launcher names to the Box for branch recovery, reads
-that PR's review threads once through `forge.reviewThreads` and hands
-them to the Box as `PR_REVIEW_TEXT`. Fix passes reuse that snapshot.
+that PR's review threads and summaries once through `forge.reviewThreads`
+and hands them to the Box as `PR_REVIEW_TEXT`. Fix passes reuse that snapshot.
 Resolved threads are dropped; an outdated thread is kept, marked
-outdated, with the diff hunk it was left on. Each thread's comments go
-through the same trust step as issue comments: minimized comments are
-dropped, and there is no author filter yet (#382 will cover both). The
-text is capped at 96 KiB: over the cap the newest threads are kept and a
-leading line says how many were dropped. It stays off argv like
+outdated, with the diff hunk it was left on. An unresolved thread whose
+last comment ends with the `<!-- spindrift-thread-reply -->` marker is
+one spindrift already replied to; it is kept as context and labelled
+awaiting reviewer, and a human comment after the marker keeps the thread
+open. The awaiting-reviewer check reads the last comment that survives
+the minimized-comment drop, so a human reply after the marker that a
+maintainer then minimized leaves the thread awaiting reviewer: the agent
+never sees the hidden comment. Posting such replies is later work. A
+review summary is rendered unless it is dismissed, minimized or its body
+is blank, and is tagged
+fresh when it was left on the PR's head commit at dispatch, stale when
+it was left on an earlier one. Each thread's comments go through the
+same trust step as issue comments: minimized comments are dropped,
+and there is no author filter yet (#382 will cover both). Summaries
+and threads form one list, oldest first. The text is capped at 96 KiB:
+over the cap the newest items are kept, the oldest dropped first, and a
+leading line says how many items were dropped. It stays off argv like
 `ISSUE_TEXT`, and the main and reviewer prompts render it in its own
 fenced `# PR REVIEW` section, marked untrusted. With the knob off no
 review read happens.
@@ -7878,8 +7891,8 @@ review read happens.
 An inline review thread is a sharper injection vector than an issue
 comment, since it is pinned to a line and phrased as a change request.
 Until #382 lands, whoever applies the dispatch label vouches for every
-reviewer on the PR. Review summaries and in-thread replies are later
-work; the design is ADR 0080 (proposed, issue #8149).
+reviewer on the PR. In-thread replies and answers to a review summary
+are later work; the design is ADR 0080 (proposed, issue #8149).
 
 #### Filer
 
