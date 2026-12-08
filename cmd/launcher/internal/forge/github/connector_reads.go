@@ -572,10 +572,10 @@ func (e *execClient) foreignIssue(row backendrows.Row, repo, num string) (forge.
 // prReview reads the PR's review threads and summaries; the forge view lacks
 // the optional reader when the Connector does not declare forge.reviewThreads.
 func (e *execClient) prReview(row backendrows.Row, prURL string) (forge.PRReview, error) {
-	return viaForge(e, row, "read review threads", func(_ forge.CodeForge, caps forge.Capabilities) (forge.PRReview, error) {
-		if caps.ReviewThreadReader == nil {
+	return viaForge(e, row, "read PR review", func(_ forge.CodeForge, caps forge.Capabilities) (forge.PRReview, error) {
+		if caps.PRReviewReader == nil {
 			return forge.PRReview{}, fmt.Errorf("%w: forge.reviewThreads", errNoCapability)
 		}
-		return caps.ReviewThreadReader.PRReview(prURL)
+		return caps.PRReviewReader.PRReview(prURL)
 	})
 }

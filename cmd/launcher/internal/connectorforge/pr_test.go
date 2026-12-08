@@ -111,7 +111,7 @@ func TestUnregisteredPrimitiveFailsWithTheGuestsError(t *testing.T) {
 		{"forge.pr", nil, func(h *prHarness) error { _, err := h.pr().HeadCommitSHA(prURL7); return err }},
 		{"forge.pr", nil, func(h *prHarness) error { _, err := h.pr().PRState(prURL7); return err }},
 		{"forge.reviewThreads", []string{capReviewThreads}, func(h *prHarness) error {
-			_, err := h.caps.ReviewThreadReader.PRReview(prURL7)
+			_, err := h.caps.PRReviewReader.PRReview(prURL7)
 			return err
 		}},
 	}
@@ -420,7 +420,7 @@ func TestOptionalSurfacesFollowTheCapabilities(t *testing.T) {
 	if h.caps.PRForge == nil || h.caps.BranchDeleter == nil || h.caps.MergeCommitReader == nil {
 		t.Errorf("base capabilities missing: %+v", h.caps)
 	}
-	if h.caps.CIRunReporter != nil || h.caps.CIRerunner != nil || h.caps.BranchProtectionForge != nil || h.caps.DraftPRCreator != nil || h.caps.BranchPusher != nil || h.caps.ReviewThreadReader != nil {
+	if h.caps.CIRunReporter != nil || h.caps.CIRerunner != nil || h.caps.BranchProtectionForge != nil || h.caps.DraftPRCreator != nil || h.caps.BranchPusher != nil || h.caps.PRReviewReader != nil {
 		t.Errorf("undeclared surfaces present: %+v", h.caps)
 	}
 
@@ -430,7 +430,7 @@ func TestOptionalSurfacesFollowTheCapabilities(t *testing.T) {
 	if h := newPRHarness(t, []string{capCIRerun}, nil); h.caps.CIRerunner == nil || h.caps.CIRunReporter != nil {
 		t.Errorf("forge.ciRerun alone resolved %+v", h.caps)
 	}
-	if h := newPRHarness(t, []string{capReviewThreads}, nil); h.caps.ReviewThreadReader == nil || h.caps.CIRerunner != nil || h.caps.CIRunReporter != nil {
+	if h := newPRHarness(t, []string{capReviewThreads}, nil); h.caps.PRReviewReader == nil || h.caps.CIRerunner != nil || h.caps.CIRunReporter != nil {
 		t.Errorf("forge.reviewThreads alone resolved %+v", h.caps)
 	}
 	if h := newPRHarness(t, []string{capBranchProtection}, nil); h.caps.CIRunReporter != nil || h.caps.BranchProtectionForge == nil {
@@ -855,7 +855,7 @@ func TestReviewThreadsMapsTheWireThreadsInForgeOrder(t *testing.T) {
 	    {"id":"R1","author":"alice","state":"CHANGES_REQUESTED","body":"fix it","dismissed":false,"minimized":true,"minimizedReason":"SPAM","commitId":"abc123","submittedAt":"2026-01-02T03:00:00Z"},
 	    {"id":"R2","author":"bob","state":"DISMISSED","dismissed":true,"commitId":"def456","submittedAt":"2026-01-03T03:00:00Z"}]}`
 	h := newPRHarness(t, []string{capReviewThreads}, map[string]any{"forge.reviewThreads": reply})
-	got, err := h.caps.ReviewThreadReader.PRReview(prURL7)
+	got, err := h.caps.PRReviewReader.PRReview(prURL7)
 	if err != nil {
 		t.Fatalf("PRReview: %v", err)
 	}
@@ -881,7 +881,7 @@ func TestReviewThreadsMapsTheWireThreadsInForgeOrder(t *testing.T) {
 func TestPRReviewWithoutReviewsDecodesAnEmptyList(t *testing.T) {
 	t.Parallel()
 	h := newPRHarness(t, []string{capReviewThreads}, map[string]any{"forge.reviewThreads": `{"threads":[]}`})
-	got, err := h.caps.ReviewThreadReader.PRReview(prURL7)
+	got, err := h.caps.PRReviewReader.PRReview(prURL7)
 	if err != nil {
 		t.Fatalf("PRReview: %v", err)
 	}
@@ -890,10 +890,10 @@ func TestPRReviewWithoutReviewsDecodesAnEmptyList(t *testing.T) {
 	}
 }
 
-func TestReviewThreadsPassesTheReadErrorThrough(t *testing.T) {
+func TestPRReviewPassesTheReadErrorThrough(t *testing.T) {
 	t.Parallel()
 	h := newPRHarness(t, []string{capReviewThreads}, map[string]any{"forge.reviewThreads": classed(connectorhost.Transient)})
-	_, err := h.caps.ReviewThreadReader.PRReview(prURL7)
+	_, err := h.caps.PRReviewReader.PRReview(prURL7)
 	if connectorhost.ErrorClass(err) != connectorhost.Transient {
 		t.Errorf("PRReview = %v, want the transient error unchanged", err)
 	}

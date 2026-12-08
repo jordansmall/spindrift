@@ -25,7 +25,7 @@ const ThreadReplyMarker = "<!-- spindrift-thread-reply -->"
 // "PR review feedback". It returns "" when nothing remains, and a read error
 // as is: the caller decides whether a missing review fails the dispatch. Over
 // the cap the oldest items go first.
-func PRReviewText(r ReviewThreadReader, url, head string, warn io.Writer) (string, error) {
+func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (string, error) {
 	pr, err := r.PRReview(url)
 	if err != nil {
 		return "", err
