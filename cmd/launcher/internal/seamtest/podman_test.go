@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/signalwire"
 )
 
 // runPodman points the fake at cfg, runs it once with args and returns its
@@ -157,6 +159,36 @@ func TestPodmanIntentsRelayAsNoncedIssueIntentLines(t *testing.T) {
 		"\nSPINDRIFT_OUTCOME issue=1 status=ready nonce=abc\n"
 	if out != want {
 		t.Errorf("out = %q; want %q", out, want)
+	}
+}
+
+// TestPodmanThreadDispositionsReachTheOutcomeScan pins that the scripted
+// dispositions are the log-carrier lines the launcher's scan turns into
+// Result.ThreadDispositions (latest per target wins, first-arrival order).
+func TestPodmanThreadDispositionsReachTheOutcomeScan(t *testing.T) {
+	a1 := signalwire.ThreadReply{TargetID: "T1", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed, Body: "fixed"}
+	b := signalwire.ThreadReply{TargetID: "S", TargetKind: signalwire.TargetSummary, Disposition: signalwire.DispositionNoResponseNeeded}
+	a2 := signalwire.ThreadReply{TargetID: "T1", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionDeclined, Body: "out of scope"}
+	run := PodmanRun{
+		ThreadDispositions: []signalwire.ThreadReply{a1, b, a2},
+		Outcome:            "SPINDRIFT_OUTCOME issue=1 status=ready\n",
+	}
+	cfg := PodmanConfig{Record: filepath.Join(t.TempDir(), "rec"), Runs: []PodmanRun{run, run}}
+	_, out, _ := runPodman(t, cfg, "run", "-e", "RUN_NONCE=abc", "img")
+	log := filepath.Join(t.TempDir(), "box.log")
+	if err := os.WriteFile(log, []byte(out), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, rej, err := outcome.ThreadRepliesInLog(log, "abc")
+	if err != nil || rej.Total() != 0 {
+		t.Fatalf("scan: err %v, rejections %+v", err, rej)
+	}
+	if want := []signalwire.ThreadReply{a2, b}; !reflect.DeepEqual(got, want) {
+		t.Errorf("dispositions = %+v; want %+v", got, want)
+	}
+	// Without RUN_NONCE the launcher would reject the lines as unverified.
+	if _, out, _ = runPodman(t, cfg, "run", "img"); strings.Contains(out, "SPINDRIFT_THREAD_REPLY") {
+		t.Errorf("no RUN_NONCE: out = %q; want no thread-reply lines", out)
 	}
 }
 
