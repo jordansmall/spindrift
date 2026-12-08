@@ -268,3 +268,28 @@ func RebasePinned(cf CodeForge, ref, head string) error {
 func AgentBranchName(prefix, num string) string {
 	return prefix + num
 }
+
+// ReviewThread is one PR review thread: a conversation a reviewer started on a
+// line of the diff. Line is 0 when the forge has none (an outdated thread keeps
+// OriginalLine). Outdated reports that the diff the thread was left on has
+// since changed; Resolved that a reviewer marked it done.
+type ReviewThread struct {
+	ID           string
+	Path         string
+	Line         int
+	OriginalLine int
+	DiffHunk     string
+	Outdated     bool
+	Resolved     bool
+	// Comments are the thread's comments, oldest first, in the issue-comment
+	// shape so they pass the same trust filtering.
+	Comments []Comment
+}
+
+// ReviewThreadReader is the optional interface for a PRForge that can read a
+// PR's review threads (the optional `forge.reviewThreads` capability).
+type ReviewThreadReader interface {
+	// ReviewThreads returns every review thread of the PR in forge order,
+	// resolved and outdated ones included: filtering is the caller's job.
+	ReviewThreads(url string) ([]ReviewThread, error)
+}
