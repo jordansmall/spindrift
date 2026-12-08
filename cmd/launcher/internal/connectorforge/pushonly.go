@@ -29,6 +29,7 @@ const (
 	capAutoMerge        = "forge.autoMerge"
 	capCIRun            = "forge.ciRun"
 	capCIRerun          = "forge.ciRerun"
+	capReviewThreads    = "forge.reviewThreads"
 	capBranchProtection = "forge.branchProtection"
 	capProbe            = "forge.probe"
 	capDraftPRs         = "forge.draftPRs"

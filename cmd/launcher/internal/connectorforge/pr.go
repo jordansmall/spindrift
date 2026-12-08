@@ -42,6 +42,9 @@ func composePR(p *pushOnly, caps []string, webHost, webPath string) forge.CodeFo
 	if slices.Contains(caps, capCIRerun) {
 		cf = ciRerunLayer{cf, f}
 	}
+	if slices.Contains(caps, capReviewThreads) {
+		cf = reviewThreadsLayer{cf, f}
+	}
 	if slices.Contains(caps, capCIRun) {
 		cf = ciRunLayer{cf, f}
 	}
@@ -61,6 +64,10 @@ func composePR(p *pushOnly, caps []string, webHost, webPath string) forge.CodeFo
 // type assertion.
 type (
 	ciRunLayer struct {
+		forge.CodeForge
+		f *prForge
+	}
+	reviewThreadsLayer struct {
 		forge.CodeForge
 		f *prForge
 	}
@@ -88,11 +95,12 @@ type (
 	}
 )
 
-func (l ciRunLayer) UnwrapCodeForge() forge.CodeForge      { return l.CodeForge }
-func (l ciRerunLayer) UnwrapCodeForge() forge.CodeForge    { return l.CodeForge }
-func (l protectionLayer) UnwrapCodeForge() forge.CodeForge { return l.CodeForge }
-func (l draftPRLayer) UnwrapCodeForge() forge.CodeForge    { return l.CodeForge }
-func (l relayLayer) UnwrapCodeForge() forge.CodeForge      { return l.CodeForge }
+func (l ciRunLayer) UnwrapCodeForge() forge.CodeForge         { return l.CodeForge }
+func (l ciRerunLayer) UnwrapCodeForge() forge.CodeForge       { return l.CodeForge }
+func (l reviewThreadsLayer) UnwrapCodeForge() forge.CodeForge { return l.CodeForge }
+func (l protectionLayer) UnwrapCodeForge() forge.CodeForge    { return l.CodeForge }
+func (l draftPRLayer) UnwrapCodeForge() forge.CodeForge       { return l.CodeForge }
+func (l relayLayer) UnwrapCodeForge() forge.CodeForge         { return l.CodeForge }
 
 func (l relayLayer) RelayBundle(outboxDir, ref string) error {
 	return bundlerelay.Relay("connector forge", outboxDir, ref, l.p.cred, l.p.cloneURL, l.p.relayClone("relay bundle"))
@@ -474,3 +482,27 @@ func HeadOf(cf forge.CodeForge, prURL string) (head string, crossRepo bool, err 
 func (f *prForge) SeedMirror(dir string) error { return f.push.SeedMirror(dir) }
 
 var _ forge.MirrorSeeder = (*prForge)(nil)
+
+func (l reviewThreadsLayer) ReviewThreads(prURL string) ([]forge.ReviewThread, error) {
+	var res wireReviewThreads
+	if err := l.f.numbered("forge.reviewThreads", prURL, &res); err != nil {
+		return nil, err
+	}
+	threads := make([]forge.ReviewThread, len(res.Threads))
+	for i, w := range res.Threads {
+		comments := make([]forge.Comment, len(w.Comments))
+		for j, c := range w.Comments {
+			comments[j] = forge.Comment{
+				Author: c.Author, CreatedAt: c.CreatedAt, Body: c.Body,
+				Minimized: c.Minimized, MinimizedReason: c.MinimizedReason,
+				// A Connector cannot mint trust with an invented value.
+				Association: forge.KnownAssociation(c.Association),
+			}
+		}
+		threads[i] = forge.ReviewThread{
+			ID: w.ID, Path: w.Path, Line: w.Line, OriginalLine: w.OriginalLine,
+			DiffHunk: w.DiffHunk, Outdated: w.Outdated, Resolved: w.Resolved, Comments: comments,
+		}
+	}
+	return threads, nil
+}

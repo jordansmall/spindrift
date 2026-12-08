@@ -14,6 +14,26 @@ type (
 	wirePRList struct {
 		PRs []wirePR `json:"prs"`
 	}
+	wireReviewThreads struct {
+		Threads []wireReviewThread `json:"threads"`
+	}
+	wireReviewThread struct {
+		ID           string `json:"id"`
+		Path         string `json:"path"`
+		Line         int    `json:"line"`
+		OriginalLine int    `json:"originalLine"`
+		DiffHunk     string `json:"diffHunk"`
+		Outdated     bool   `json:"outdated"`
+		Resolved     bool   `json:"resolved"`
+		Comments     []struct {
+			Author          string `json:"author"`
+			CreatedAt       string `json:"createdAt"`
+			Body            string `json:"body"`
+			Minimized       bool   `json:"minimized"`
+			MinimizedReason string `json:"minimizedReason"`
+			Association     string `json:"association"`
+		} `json:"comments"`
+	}
 	wireBehind struct {
 		BehindBy int `json:"behindBy"`
 	}
