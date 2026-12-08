@@ -51,7 +51,7 @@ type signalServer struct {
 }
 
 func allKinds() []signalwire.Kind {
-	return []signalwire.Kind{signalwire.KindComment, signalwire.KindPRIntent, signalwire.KindIssueIntent}
+	return []signalwire.Kind{signalwire.KindComment, signalwire.KindPRIntent, signalwire.KindIssueIntent, signalwire.KindThreadReply}
 }
 
 // startSignalServer stands up a real Buffer behind a real NewHandler behind a
@@ -871,7 +871,7 @@ func TestRunSignal_UsageErrors(t *testing.T) {
 		if rc != 1 {
 			t.Fatalf("exit = %d, want 1 (out=%q)", rc, out)
 		}
-		for _, kind := range []string{"comment", "pr-intent", "issue-intent", "issue", "status"} {
+		for _, kind := range []string{"comment", "pr-intent", "issue-intent", "thread-reply", "issue", "status"} {
 			if !strings.Contains(out, kind) {
 				t.Fatalf("output = %q, want the usage line to name %q", out, kind)
 			}
@@ -1014,12 +1014,12 @@ func TestRunSignal_UsageFailureRejectedLine(t *testing.T) {
 		{
 			name: "no args",
 			args: nil,
-			want: "signal rejected (usage): want one of comment, pr-intent, issue-intent, issue, issue-search, status",
+			want: "signal rejected (usage): want one of comment, pr-intent, issue-intent, thread-reply, issue, issue-search, status",
 		},
 		{
 			name: "unrecognised kind",
 			args: []string{"nope"},
-			want: "signal rejected (usage): unknown signal kind; want one of comment, pr-intent, issue-intent, issue, issue-search, status",
+			want: "signal rejected (usage): unknown signal kind; want one of comment, pr-intent, issue-intent, thread-reply, issue, issue-search, status",
 		},
 	}
 	for _, tc := range cases {
@@ -1567,5 +1567,77 @@ func TestRunSignal_IssueSearchUsageFailures(t *testing.T) {
 				t.Fatalf("mirror = %q, want a usage report under kind issue-search", log)
 			}
 		})
+	}
+}
+
+func TestRunSignal_ThreadReply(t *testing.T) {
+	forEachTransport(t, func(t *testing.T, transport string) {
+		srv := startSignalServer(t, transport, signalsocket.Config{Consumes: allKinds()})
+
+		rc, out := runVerb(t, "pushed a fix", "thread-reply", "-target", "PRRT_1", "-kind", "thread", "-disposition", "addressed")
+		if rc != 0 {
+			t.Fatalf("thread-reply exit = %d, want 0 (out=%q)", rc, out)
+		}
+		if !strings.Contains(out, "thread-reply") || !strings.Contains(out, "sequence 1") {
+			t.Fatalf("thread-reply output = %q, want the kind and sequence 1", out)
+		}
+
+		// No body is fine unless the disposition is declined.
+		if rc, out := runVerb(t, "", "thread-reply", "-target", "SUMMARY_1", "-kind", "summary", "-disposition", "no-response-needed"); rc != 0 {
+			t.Fatalf("empty-body thread-reply exit = %d, want 0 (out=%q)", rc, out)
+		}
+
+		// A later disposition for the same target replaces the first.
+		path := filepath.Join(t.TempDir(), "why.md")
+		if err := os.WriteFile(path, []byte("out of scope"), 0o600); err != nil {
+			t.Fatalf("write body file: %v", err)
+		}
+		if rc, out := runVerb(t, "ignored stdin", "thread-reply", "-target", "PRRT_1", "-kind", "thread", "-disposition", "declined", "-body-file", path); rc != 0 {
+			t.Fatalf("declined thread-reply exit = %d, want 0 (out=%q)", rc, out)
+		}
+
+		want := []signalwire.ThreadReply{
+			{TargetID: "PRRT_1", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionDeclined, Body: "out of scope"},
+			{TargetID: "SUMMARY_1", TargetKind: signalwire.TargetSummary, Disposition: signalwire.DispositionNoResponseNeeded},
+		}
+		if got := srv.buf.ThreadReplies(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("buffered thread replies = %+v, want %+v", got, want)
+		}
+
+		rc, out = runVerb(t, "", "status")
+		if rc != 0 {
+			t.Fatalf("status exit = %d, want 0 (out=%q)", rc, out)
+		}
+		for _, r := range srv.buf.Status().ThreadReplies {
+			if !strings.Contains(out, r.Hash) {
+				t.Fatalf("status output = %q, want it to contain hash %q", out, r.Hash)
+			}
+		}
+	})
+}
+
+func TestRunSignal_ThreadReplyRejectsAndUsage(t *testing.T) {
+	startSignalServer(t, "unix", signalsocket.Config{Consumes: allKinds()})
+
+	rc, out := runVerb(t, "", "thread-reply", "-target", "A", "-kind", "thread", "-disposition", "declined")
+	if rc != 1 || !strings.Contains(out, "empty") {
+		t.Fatalf("declined without a body: exit = %d, out = %q; want 1 and an empty reject", rc, out)
+	}
+	rc, out = runVerb(t, strings.Repeat("a", signalwire.MaxBodyBytes+1), "thread-reply", "-target", "A", "-kind", "thread", "-disposition", "declined")
+	if rc != 1 || !strings.Contains(out, "oversize") {
+		t.Fatalf("oversized body: exit = %d, out = %q; want 1 and an oversize reject", rc, out)
+	}
+	rc, out = runVerb(t, "", "thread-reply", "-target", "A", "-kind", "bogus", "-disposition", "addressed")
+	if rc != 1 || !strings.Contains(out, "invalid_target_kind") {
+		t.Fatalf("bad kind: exit = %d, out = %q; want 1 and invalid_target_kind", rc, out)
+	}
+	for _, args := range [][]string{
+		{"thread-reply", "-kind", "thread", "-disposition", "addressed"},
+		{"thread-reply", "-target", "A", "-disposition", "addressed"},
+		{"thread-reply", "-target", "A", "-kind", "thread"},
+	} {
+		if rc, out := runVerb(t, "", args...); rc != 1 {
+			t.Fatalf("%v exit = %d, want 1 usage failure (out=%q)", args, rc, out)
+		}
 	}
 }

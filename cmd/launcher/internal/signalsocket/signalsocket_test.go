@@ -15,6 +15,7 @@ func allKinds() []signalwire.Kind {
 		signalwire.KindComment,
 		signalwire.KindPRIntent,
 		signalwire.KindIssueIntent,
+		signalwire.KindThreadReply,
 	}
 }
 
@@ -797,4 +798,61 @@ func TestBytesCountsCitesAndMetric(t *testing.T) {
 	if want := len("ti") + len("body") + len("bug") + len("abc") + len("de") + len("m-one"); r.Bytes != want {
 		t.Fatalf("bytes = %d, want %d", r.Bytes, want)
 	}
+}
+
+func mustAcceptThreadReply(t *testing.T, b *signalsocket.Buffer, r signalwire.ThreadReply) signalwire.Receipt {
+	t.Helper()
+	got, rej := b.AcceptThreadReply(r)
+	if rej != nil {
+		t.Fatalf("AcceptThreadReply(%+v): unexpected reject %+v", r, *rej)
+	}
+	return got
+}
+
+func TestThreadRepliesLatestPerTargetWinsInArrivalOrder(t *testing.T) {
+	b := newAll(t)
+	a1 := signalwire.ThreadReply{TargetID: "A", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed, Body: "first"}
+	bb := signalwire.ThreadReply{TargetID: "B", TargetKind: signalwire.TargetSummary, Disposition: signalwire.DispositionNoResponseNeeded}
+	a2 := signalwire.ThreadReply{TargetID: "A", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionDeclined, Body: "no"}
+	c := signalwire.ThreadReply{TargetID: "C", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed}
+
+	r1 := mustAcceptThreadReply(t, b, a1)
+	mustAcceptThreadReply(t, b, bb)
+	r3 := mustAcceptThreadReply(t, b, a2)
+	mustAcceptThreadReply(t, b, c)
+
+	if r1.Kind != signalwire.KindThreadReply || r1.Hash == r3.Hash {
+		t.Fatalf("receipts = %+v, %+v; want thread-reply kind and distinct hashes", r1, r3)
+	}
+	got := b.ThreadReplies()
+	want := []signalwire.ThreadReply{a2, bb, c}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ThreadReplies() = %+v, want %+v (A replaced in place, arrival order kept)", got, want)
+	}
+	st := b.Status()
+	if len(st.ThreadReplies) != 3 || st.ThreadReplies[0].Hash != r3.Hash {
+		t.Fatalf("Status().ThreadReplies = %+v, want the replaced receipt first of three", st.ThreadReplies)
+	}
+}
+
+func TestThreadRepliesReturnsACopy(t *testing.T) {
+	b := newAll(t)
+	mustAcceptThreadReply(t, b, signalwire.ThreadReply{TargetID: "A", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed})
+	b.ThreadReplies()[0].TargetID = "mutated"
+	if got := b.ThreadReplies(); got[0].TargetID != "A" {
+		t.Fatalf("ThreadReplies() = %+v, want the buffer unaffected by caller mutation", got)
+	}
+}
+
+func TestThreadReplyRejects(t *testing.T) {
+	b := newAll(t)
+	_, rej := b.AcceptThreadReply(signalwire.ThreadReply{TargetID: "A", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionDeclined})
+	mustReject(t, rej, "empty", 400)
+	if got := b.ThreadReplies(); len(got) != 0 {
+		t.Fatalf("ThreadReplies() = %+v after a reject, want none", got)
+	}
+
+	narrow := signalsocket.New(signalsocket.Config{Consumes: []signalwire.Kind{signalwire.KindComment}})
+	_, rej = narrow.AcceptThreadReply(signalwire.ThreadReply{TargetID: "A", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed})
+	mustReject(t, rej, "kind_not_consumed", 409)
 }

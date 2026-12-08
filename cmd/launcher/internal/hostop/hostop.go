@@ -37,7 +37,7 @@ type SpindriftOp struct {
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
 	// Kind names the signal kind on a "signal" op (issue #3724): a buffered kind
-	// ("comment", "pr-intent", "issue-intent"), a read route ("status", "issue"),
+	// ("comment", "pr-intent", "issue-intent", "thread-reply"), a read route ("status", "issue"),
 	// or "unknown" (the sentinel for a path outside the known routes). Empty on
 	// every other op kind.
 	Kind string `json:"kind,omitempty"`

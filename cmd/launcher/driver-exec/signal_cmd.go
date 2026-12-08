@@ -23,6 +23,9 @@ import (
 // signalclient.Timeout before the caller sees its rejected line.
 const signalUsageReportTimeout = 5 * time.Second
 
+// signalKinds is the verb list both usage failures name.
+const signalKinds = "comment, pr-intent, issue-intent, thread-reply, issue, issue-search, status"
+
 // runSignal posts one signal to the Box's Signal socket (ADR 0052, issue
 // #3724), or reads with `signal issue <ref>` / `signal issue-search <text...>`.
 // The kind is the route, and no flag names a destination: an issue number,
@@ -35,7 +38,7 @@ const signalUsageReportTimeout = 5 * time.Second
 // -type are short closed-vocabulary fields, so they stay flags.
 func runSignal(args []string, stdin io.Reader, stdout io.Writer) int {
 	if len(args) == 0 {
-		return signalUsageFailure(stdout, "", "want one of comment, pr-intent, issue-intent, issue, issue-search, status")
+		return signalUsageFailure(stdout, "", "want one of "+signalKinds)
 	}
 	kind, rest := args[0], args[1:]
 
@@ -146,6 +149,35 @@ func runSignal(args []string, stdin io.Reader, stdout io.Writer) int {
 			Patch:       patch,
 		}))
 
+	case string(signalwire.KindThreadReply):
+		fs := signalFlagSet(kind, stdout)
+		target := fs.String("target", "", "id of the review thread or summary being answered (required)")
+		targetKind := fs.String("kind", "", "target kind: thread or summary (required)")
+		disposition := fs.String("disposition", "", "addressed, declined or no-response-needed (required)")
+		bodyFile := fs.String("body-file", "", "file holding the reply; empty or - reads stdin; required for declined, where it is the reason")
+		if !parseSignalFlags(fs, rest, kind, stdout) {
+			return 1
+		}
+		for _, f := range []struct{ flag, value string }{{"-target", *target}, {"-kind", *targetKind}, {"-disposition", *disposition}} {
+			if f.value == "" {
+				return signalUsageFailure(stdout, kind, f.flag+" is required")
+			}
+		}
+		client, base, secret, err := signalclient.Target()
+		if err != nil {
+			return signalFail(stdout, err)
+		}
+		body, err := readSignalBody(*bodyFile, stdin)
+		if err != nil {
+			return signalFail(stdout, err)
+		}
+		return postSignal(stdout, client, base, secret, kind, rawFields(signalwire.ThreadReply{
+			TargetID:    *target,
+			TargetKind:  signalwire.TargetKind(*targetKind),
+			Disposition: signalwire.Disposition(*disposition),
+			Body:        body,
+		}))
+
 	case signalwire.IssueRoute:
 		fs := signalFlagSet(kind, stdout)
 		if !parseSignalFlagValues(fs, rest, kind, stdout) {
@@ -189,7 +221,7 @@ func runSignal(args []string, stdin io.Reader, stdout io.Writer) int {
 		return getSignalStatus(stdout, client, base, secret)
 	}
 
-	return signalUsageFailure(stdout, "", "unknown signal kind; want one of comment, pr-intent, issue-intent, issue, issue-search, status")
+	return signalUsageFailure(stdout, "", "unknown signal kind; want one of "+signalKinds)
 }
 
 // classListViolation returns why class is not acceptable against the Chore's
@@ -343,7 +375,8 @@ type signalBody map[string]json.Marshaler
 // rawFields builds a signalBody from a signalwire wire struct, keyed by its
 // json tags with encoding/json's omitempty rule, so the verb posts the same
 // shape the socket and settle decode rather than a hand-built copy of it.
-// Wire structs carry only string and []string fields; anything else panics.
+// Wire structs carry only string-kinded (named string types included) and
+// []string fields; anything else panics.
 func rawFields(v any) signalBody {
 	rv := reflect.ValueOf(v)
 	rt := rv.Type()
@@ -353,7 +386,11 @@ func rawFields(v any) signalBody {
 		fv := rv.Field(i)
 		// Length checks live inside the cases so an unsupported kind reaches
 		// the panic below, not reflect's own Len() panic.
-		switch x := fv.Interface().(type) {
+		iv := fv.Interface()
+		if fv.Kind() == reflect.String {
+			iv = fv.String() // named string types (TargetKind) marshal as their text
+		}
+		switch x := iv.(type) {
 		case string:
 			if opts == "omitempty" && len(x) == 0 {
 				continue
@@ -465,7 +502,7 @@ func getSignalStatus(stdout io.Writer, client *http.Client, base, secret string)
 	}
 	// Declaration order, not accept order: a stable listing lets an agent
 	// diff two status calls.
-	receipts := make([]signalwire.Receipt, 0, 2+len(st.IssueIntents))
+	receipts := make([]signalwire.Receipt, 0, 2+len(st.IssueIntents)+len(st.ThreadReplies))
 	if st.Comment != nil {
 		receipts = append(receipts, *st.Comment)
 	}
@@ -473,6 +510,7 @@ func getSignalStatus(stdout io.Writer, client *http.Client, base, secret string)
 		receipts = append(receipts, *st.PRIntent)
 	}
 	receipts = append(receipts, st.IssueIntents...)
+	receipts = append(receipts, st.ThreadReplies...)
 	if len(receipts) == 0 {
 		fmt.Fprintln(stdout, "no signals accepted")
 		return 0

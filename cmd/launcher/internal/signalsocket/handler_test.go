@@ -60,6 +60,7 @@ func TestHandlerAcceptsEveryKind(t *testing.T) {
 		{"/comment", `{"body":"looks good"}`, signalwire.KindComment},
 		{"/pr-intent", `{"title":"fix the thing","body":"details"}`, signalwire.KindPRIntent},
 		{"/issue-intent", `{"title":"flaky test","body":"details","type":"bug"}`, signalwire.KindIssueIntent},
+		{"/thread-reply", `{"target_id":"PRRT_1","target_kind":"thread","disposition":"addressed","body":"fixed"}`, signalwire.KindThreadReply},
 	} {
 		w := do(t, h, http.MethodPost, tc.path, tc.body)
 		if w.Code != http.StatusOK {
@@ -84,6 +85,10 @@ func TestHandlerAcceptsEveryKind(t *testing.T) {
 		t.Errorf("buffered issue intents = %+v, want one bug intent", got)
 	}
 
+	if got := b.ThreadReplies(); len(got) != 1 || got[0].TargetID != "PRRT_1" {
+		t.Errorf("buffered thread replies = %+v, want one for PRRT_1", got)
+	}
+
 	w := do(t, h, http.MethodGet, "/status", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET /status = %d (%s), want 200", w.Code, w.Body.String())
@@ -92,8 +97,8 @@ func TestHandlerAcceptsEveryKind(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil {
 		t.Fatalf("GET /status body %q: %v", w.Body.String(), err)
 	}
-	if st.Comment == nil || st.PRIntent == nil || len(st.IssueIntents) != 1 {
-		t.Errorf("GET /status = %+v, want all three kinds reported", st)
+	if st.Comment == nil || st.PRIntent == nil || len(st.IssueIntents) != 1 || len(st.ThreadReplies) != 1 {
+		t.Errorf("GET /status = %+v, want all four kinds reported", st)
 	}
 }
 
@@ -137,6 +142,7 @@ func TestHandlerRejectsWrongMethod(t *testing.T) {
 		{http.MethodGet, "/comment", "comment"},
 		{http.MethodGet, "/pr-intent", "pr-intent"},
 		{http.MethodPut, "/issue-intent", "issue-intent"},
+		{http.MethodGet, "/thread-reply", "thread-reply"},
 		{http.MethodPost, "/status", "status"},
 	}
 	for _, tc := range cases {
@@ -746,5 +752,39 @@ func TestGatedHandlerIssueReadRequiresTheSecret(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status with the secret = %d (%s), want 200", w.Code, w.Body)
+	}
+}
+
+func TestHandlerRejectsBadThreadReplies(t *testing.T) {
+	big := strings.Repeat("a", signalwire.MaxBodyBytes+1)
+	for _, tc := range []struct {
+		name, body, status string
+		code               int
+	}{
+		{"bad target_kind", `{"target_id":"A","target_kind":"comment","disposition":"addressed"}`, "invalid_target_kind", 400},
+		{"bad disposition", `{"target_id":"A","target_kind":"thread","disposition":"ignored"}`, "invalid_disposition", 400},
+		{"oversized body", `{"target_id":"A","target_kind":"thread","disposition":"addressed","body":"` + big + `"}`, "oversize", 413},
+		{"declined without body", `{"target_id":"A","target_kind":"thread","disposition":"declined"}`, "empty", 400},
+		{"declined blank body", `{"target_id":"A","target_kind":"thread","disposition":"declined","body":"  "}`, "empty", 400},
+		{"empty target_id", `{"target_id":"","target_kind":"thread","disposition":"addressed"}`, "empty", 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newAll(t)
+			h := signalsocket.NewHandler(b, nil, nil, nil)
+			wantReject(t, do(t, h, http.MethodPost, "/thread-reply", tc.body), tc.status, tc.code)
+			if got := b.ThreadReplies(); len(got) != 0 {
+				t.Errorf("buffered %+v after a reject, want nothing", got)
+			}
+		})
+	}
+}
+
+func TestHandlerMirrorsThreadReplyUsage(t *testing.T) {
+	var log strings.Builder
+	h := signalsocket.NewHandler(newAll(t), &log, nil, nil)
+	do(t, h, http.MethodPost, "/thread-reply/usage", `{"reason":"-target is required"}`)
+	ops := mirroredOps(t, log.String())
+	if len(ops) != 1 || ops[0].Kind != "thread-reply" {
+		t.Fatalf("mirrored %+v, want one op of kind thread-reply", ops)
 	}
 }
