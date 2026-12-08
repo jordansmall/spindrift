@@ -366,6 +366,19 @@ let
       var = "FILE_ISSUES_RELAY_SOCKET_STEP";
       signalChannel = "issue-intent";
     }
+    # The two disposition carriers below share the address-or-decline rule and
+    # the box-local record paragraph, spliced in from here rather than copied
+    # into each. Neither is a carrier fragment, so neither names a channel.
+    {
+      gate = "PR_REVIEW_TEXT";
+      fragment = "thread-dispositions-answer.md";
+      var = "THREAD_DISPOSITIONS_ANSWER_STEP";
+    }
+    {
+      gate = "PR_REVIEW_TEXT";
+      fragment = "thread-dispositions-record.md";
+      var = "THREAD_DISPOSITIONS_RECORD_STEP";
+    }
     # The address-or-decline rule for PR review text, forked by carrier like
     # the issue-filing relay above: a Thread disposition goes out as a
     # SPINDRIFT_THREAD_REPLY stdout log line or a `driver-exec signal
