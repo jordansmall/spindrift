@@ -1,5 +1,32 @@
 # Migration Guide
 
+## Prompts require a Thread disposition per open PR review item (issue #8154)
+
+With `PR_REVIEW_FEEDBACK` on, a Dispatch that carries PR review text now asks
+the Box to answer each open review item with a Thread disposition (addressed,
+declined with a reason, or no-response-needed), sent as `driver-exec signal
+thread-reply` under the socket carrier or as `SPINDRIFT_THREAD_REPLY` marker
+lines under the log carrier, and the reviewer blocks the review pass on an
+item left unanswered. The prompts render this
+through three new variables, each empty when the Dispatch has no PR review
+text: `${THREAD_DISPOSITIONS_STEP}` (log carrier) and `${THREAD_DISPOSITIONS_SOCKET_STEP}`
+(socket carrier) in `issue-prompt.md` (right before `# CHECK`) and `fix-prompt.md` (right
+before the shared-contract paragraph that opens at COMMS), and
+`${THREAD_DISPOSITIONS_REVIEW_STEP}` at the start of `review-prompt.md`'s
+Severity paragraph. Both carrier fragments splice the shared
+`thread-dispositions-answer.md` and `thread-dispositions-record.md`. The
+dispositions land on the Dispatch result; nothing posts them to the forge yet.
+
+No action is needed unless you override the prompt directory. A
+`SPINDRIFT_PROMPT_DIR` (or `perSystem.spindrift.agents.promptDir`) override
+that ships its own `issue-prompt.md`, `fix-prompt.md` or `review-prompt.md`
+keeps working, but a Dispatch with PR review text trips the prompt-contract
+warn and the Box is never told to send dispositions. Restore them by adding
+`${THREAD_DISPOSITIONS_STEP}${THREAD_DISPOSITIONS_SOCKET_STEP}` to your issue
+and fix prompts and `${THREAD_DISPOSITIONS_REVIEW_STEP}` to your review
+prompt; diff `templates/default/prompts/` against your copies for the exact
+placement.
+
 ## The scout prompt drops the skill preamble (issue #8006)
 
 `scout-prompt.md` no longer opens with `${SKILL_PREAMBLE}`. A custom
