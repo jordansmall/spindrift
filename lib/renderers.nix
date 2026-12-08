@@ -1507,6 +1507,10 @@ rec {
           "BOX_FORGE_AND_ISSUE_ACCESS=read-only."
         ] (optional "hostPostingCapable" "HostPostingCapable" false))
         (typed "bool" [
+          "PRReviewCapable is true for a CODE_FORGE backend that can read a PR's review"
+          "threads, which PR_REVIEW_FEEDBACK requires (ADR 0080, proposed in #8149)."
+        ] (optional "prReviewCapable" "PRReviewCapable" false))
+        (typed "bool" [
           "LabelRegistry is true for an ISSUE_TRACKER backend whose labels are"
           "registered objects that ListLabels and CreateLabel manage, so a doctor"
           "preflight can require one and create it when missing. local and jira"

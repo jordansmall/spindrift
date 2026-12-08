@@ -20,6 +20,7 @@
   outboxRelayCapable = true;
   relayCapable = true;
   hostPostingCapable = true;
+  prReviewCapable = true;
   labelRegistry = true;
   issuesWearLabels = true;
   goTestRepoFiles = [ ".github/workflows/agent-dispatch.yml" ];
