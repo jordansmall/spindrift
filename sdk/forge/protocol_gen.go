@@ -18,7 +18,7 @@ const (
 	CapCIRun = "forge.ciRun"
 	// CapCIRerun: Serves forge.rerunFailedCI (0.4.0, additive): re-runs the failed CI jobs of a PR's head commit.
 	CapCIRerun = "forge.ciRerun"
-	// CapReviewThreads: Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments.
+	// CapReviewThreads: Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments, and its review summaries.
 	CapReviewThreads = "forge.reviewThreads"
 	// CapBranchProtection: Serves forge.branchProtected: whether the base branch is protected.
 	CapBranchProtection = "forge.branchProtection"
@@ -62,7 +62,7 @@ const (
 	methodCiRun = "forge.ciRun"
 	// methodRerunFailedCI: Re-runs the failed CI jobs of the PR's head commit.
 	methodRerunFailedCI = "forge.rerunFailedCI"
-	// methodReviewThreads: The PR's review threads, each with its comments, oldest first.
+	// methodReviewThreads: The PR's review threads, each with its comments, and its review summaries, oldest first.
 	methodReviewThreads = "forge.reviewThreads"
 	// methodBranchProtected: Whether `branch` carries protection, a classic rule or a ruleset.
 	methodBranchProtected = "forge.branchProtected"
@@ -151,6 +151,23 @@ type ReviewThread struct {
 	Outdated     bool            `json:"outdated"`
 	Resolved     bool            `json:"resolved"`
 	Comments     []ReviewComment `json:"comments"`
+}
+
+// Review is one PR review summary. State is as the forge reports it, for
+// example APPROVED, CHANGES_REQUESTED, COMMENTED or DISMISSED. Dismissed
+// is true for a dismissed review. CommitID is the head commit the review
+// was left on. Minimized is true for a review the forge has minimized (hid),
+// with MinimizedReason the forge's reason.
+type Review struct {
+	ID              string `json:"id"`
+	Author          string `json:"author"`
+	State           string `json:"state"`
+	Body            string `json:"body"`
+	Dismissed       bool   `json:"dismissed"`
+	Minimized       bool   `json:"minimized"`
+	MinimizedReason string `json:"minimizedReason"`
+	CommitID        string `json:"commitId"`
+	SubmittedAt     string `json:"submittedAt"`
 }
 
 // Rollup is a PR head commit's status-check rollup. State is the aggregate

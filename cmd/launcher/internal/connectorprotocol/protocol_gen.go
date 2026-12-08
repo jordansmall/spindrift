@@ -72,7 +72,7 @@ const (
 	CapForgeCiRun = "forge.ciRun"
 	// CapForgeCiRerun: Serves forge.rerunFailedCI (0.4.0, additive): re-runs the failed CI jobs of a PR's head commit.
 	CapForgeCiRerun = "forge.ciRerun"
-	// CapForgeReviewThreads: Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments.
+	// CapForgeReviewThreads: Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments, and its review summaries.
 	CapForgeReviewThreads = "forge.reviewThreads"
 	// CapForgeBranchProtection: Serves forge.branchProtected: whether the base branch is protected.
 	CapForgeBranchProtection = "forge.branchProtection"
@@ -433,7 +433,7 @@ const (
 	MethodForgeCiRun = "forge.ciRun"
 	// MethodForgeRerunFailedCI: Re-runs the failed CI jobs of the PR's head commit.
 	MethodForgeRerunFailedCI = "forge.rerunFailedCI"
-	// MethodForgeReviewThreads: The PR's review threads, each with its comments, oldest first.
+	// MethodForgeReviewThreads: The PR's review threads, each with its comments, and its review summaries, oldest first.
 	MethodForgeReviewThreads = "forge.reviewThreads"
 	// MethodForgeBranchProtected: Whether `branch` carries protection, a classic rule or a ruleset.
 	MethodForgeBranchProtected = "forge.branchProtected"
@@ -619,6 +619,7 @@ var WireFields = map[string][]string{
 	"issueRequest":                   []string{"body", "dedupMarker", "issueType", "labels", "route", "title"},
 	"pattern":                        []string{"reason", "substr"},
 	"pr":                             []string{"crossRepo", "draft", "head", "headSha", "mergeCommit", "mergeable", "merged", "number", "state", "url"},
+	"review":                         []string{"author", "body", "commitId", "dismissed", "id", "minimized", "minimizedReason", "state", "submittedAt"},
 	"reviewThread":                   []string{"comments", "diffHunk", "id", "line", "originalLine", "outdated", "path", "resolved"},
 	"rollup":                         []string{"checks", "state"},
 	"route":                          []string{"kind", "value"},

@@ -16,6 +16,18 @@ type (
 	}
 	wireReviewThreads struct {
 		Threads []wireReviewThread `json:"threads"`
+		Reviews []wireReview       `json:"reviews"`
+	}
+	wireReview struct {
+		ID              string `json:"id"`
+		Author          string `json:"author"`
+		State           string `json:"state"`
+		Body            string `json:"body"`
+		Dismissed       bool   `json:"dismissed"`
+		Minimized       bool   `json:"minimized"`
+		MinimizedReason string `json:"minimizedReason"`
+		CommitID        string `json:"commitId"`
+		SubmittedAt     string `json:"submittedAt"`
 	}
 	wireReviewThread struct {
 		ID           string `json:"id"`

@@ -111,7 +111,7 @@ func TestUnregisteredPrimitiveFailsWithTheGuestsError(t *testing.T) {
 		{"forge.pr", nil, func(h *prHarness) error { _, err := h.pr().HeadCommitSHA(prURL7); return err }},
 		{"forge.pr", nil, func(h *prHarness) error { _, err := h.pr().PRState(prURL7); return err }},
 		{"forge.reviewThreads", []string{capReviewThreads}, func(h *prHarness) error {
-			_, err := h.caps.ReviewThreadReader.ReviewThreads(prURL7)
+			_, err := h.caps.ReviewThreadReader.PRReview(prURL7)
 			return err
 		}},
 	}
@@ -850,33 +850,51 @@ func TestReviewThreadsMapsTheWireThreadsInForgeOrder(t *testing.T) {
 	  {"id":"T1","path":"a.go","line":0,"originalLine":12,"diffHunk":"@@ -1 +1 @@","outdated":true,"resolved":true,"comments":[
 	    {"author":"rev","createdAt":"2026-01-02T03:04:05Z","body":"nit","minimized":true,"minimizedReason":"OFF_TOPIC","association":"OWNER","researchMarker":false},
 	    {"author":"bot","createdAt":"2026-01-02T03:05:05Z","body":"note","minimized":false,"minimizedReason":"","association":"MADE_UP","researchMarker":false}]},
-	  {"id":"T2","path":"b.go","line":7,"originalLine":7,"diffHunk":"","outdated":false,"resolved":false,"comments":[]}]}`
+	  {"id":"T2","path":"b.go","line":7,"originalLine":7,"diffHunk":"","outdated":false,"resolved":false,"comments":[]}],
+	  "reviews":[
+	    {"id":"R1","author":"alice","state":"CHANGES_REQUESTED","body":"fix it","dismissed":false,"minimized":true,"minimizedReason":"SPAM","commitId":"abc123","submittedAt":"2026-01-02T03:00:00Z"},
+	    {"id":"R2","author":"bob","state":"DISMISSED","dismissed":true,"commitId":"def456","submittedAt":"2026-01-03T03:00:00Z"}]}`
 	h := newPRHarness(t, []string{capReviewThreads}, map[string]any{"forge.reviewThreads": reply})
-	got, err := h.caps.ReviewThreadReader.ReviewThreads(prURL7)
+	got, err := h.caps.ReviewThreadReader.PRReview(prURL7)
 	if err != nil {
-		t.Fatalf("ReviewThreads: %v", err)
+		t.Fatalf("PRReview: %v", err)
 	}
-	want := []forge.ReviewThread{
+	want := forge.PRReview{Threads: []forge.ReviewThread{
 		{ID: "T1", Path: "a.go", OriginalLine: 12, DiffHunk: "@@ -1 +1 @@", Outdated: true, Resolved: true, Comments: []forge.Comment{
 			{Author: "rev", CreatedAt: "2026-01-02T03:04:05Z", Body: "nit", Minimized: true, MinimizedReason: "OFF_TOPIC", Association: "OWNER"},
 			// An association outside core's vocabulary is blanked, never trusted.
 			{Author: "bot", CreatedAt: "2026-01-02T03:05:05Z", Body: "note"},
 		}},
 		{ID: "T2", Path: "b.go", Line: 7, OriginalLine: 7, Comments: []forge.Comment{}},
-	}
+	}, Reviews: []forge.Review{
+		{ID: "R1", Author: "alice", State: "CHANGES_REQUESTED", Body: "fix it", Minimized: true, MinimizedReason: "SPAM", CommitID: "abc123", SubmittedAt: "2026-01-02T03:00:00Z"},
+		{ID: "R2", Author: "bob", State: "DISMISSED", Dismissed: true, CommitID: "def456", SubmittedAt: "2026-01-03T03:00:00Z"},
+	}}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ReviewThreads = %+v, want %+v", got, want)
+		t.Errorf("PRReview = %+v, want %+v", got, want)
 	}
 	if !slices.Equal(h.calls, []string{"forge.reviewThreads"}) {
 		t.Errorf("calls = %v, want one forge.reviewThreads", h.calls)
 	}
 }
 
+func TestPRReviewWithoutReviewsDecodesAnEmptyList(t *testing.T) {
+	t.Parallel()
+	h := newPRHarness(t, []string{capReviewThreads}, map[string]any{"forge.reviewThreads": `{"threads":[]}`})
+	got, err := h.caps.ReviewThreadReader.PRReview(prURL7)
+	if err != nil {
+		t.Fatalf("PRReview: %v", err)
+	}
+	if got.Reviews == nil || len(got.Reviews) != 0 || len(got.Threads) != 0 {
+		t.Errorf("PRReview = %+v, want empty non-nil lists", got)
+	}
+}
+
 func TestReviewThreadsPassesTheReadErrorThrough(t *testing.T) {
 	t.Parallel()
 	h := newPRHarness(t, []string{capReviewThreads}, map[string]any{"forge.reviewThreads": classed(connectorhost.Transient)})
-	_, err := h.caps.ReviewThreadReader.ReviewThreads(prURL7)
+	_, err := h.caps.ReviewThreadReader.PRReview(prURL7)
 	if connectorhost.ErrorClass(err) != connectorhost.Transient {
-		t.Errorf("ReviewThreads = %v, want the transient error unchanged", err)
+		t.Errorf("PRReview = %v, want the transient error unchanged", err)
 	}
 }

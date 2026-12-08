@@ -21,12 +21,12 @@ const maxPRReviewTextBytes = 96 * 1024
 // missing review fails the dispatch. Over the cap the oldest threads go first
 // and a line states how many.
 func PRReviewText(r ReviewThreadReader, url string, warn io.Writer) (string, error) {
-	threads, err := r.ReviewThreads(url)
+	pr, err := r.PRReview(url)
 	if err != nil {
 		return "", err
 	}
 	var blocks []string
-	for _, th := range threads {
+	for _, th := range pr.Threads {
 		if th.Resolved {
 			continue
 		}
