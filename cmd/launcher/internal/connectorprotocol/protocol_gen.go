@@ -72,6 +72,8 @@ const (
 	CapForgeCiRun = "forge.ciRun"
 	// CapForgeCiRerun: Serves forge.rerunFailedCI (0.4.0, additive): re-runs the failed CI jobs of a PR's head commit.
 	CapForgeCiRerun = "forge.ciRerun"
+	// CapForgeReviewThreads: Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments.
+	CapForgeReviewThreads = "forge.reviewThreads"
 	// CapForgeBranchProtection: Serves forge.branchProtected: whether the base branch is protected.
 	CapForgeBranchProtection = "forge.branchProtection"
 	// CapForgeProbe: Serves forge.probe: one cheap authenticated read of the repository.
@@ -126,6 +128,7 @@ var Capabilities = map[string]Axis{
 	CapForgeAutoMerge:        AxisForge,
 	CapForgeCiRun:            AxisForge,
 	CapForgeCiRerun:          AxisForge,
+	CapForgeReviewThreads:    AxisForge,
 	CapForgeBranchProtection: AxisForge,
 	CapForgeProbe:            AxisForge,
 	CapForgeDraftPRs:         AxisForge,
@@ -430,6 +433,8 @@ const (
 	MethodForgeCiRun = "forge.ciRun"
 	// MethodForgeRerunFailedCI: Re-runs the failed CI jobs of the PR's head commit.
 	MethodForgeRerunFailedCI = "forge.rerunFailedCI"
+	// MethodForgeReviewThreads: The PR's review threads, each with its comments, oldest first.
+	MethodForgeReviewThreads = "forge.reviewThreads"
 	// MethodForgeBranchProtected: Whether `branch` carries protection, a classic rule or a ruleset.
 	MethodForgeBranchProtected = "forge.branchProtected"
 	// MethodForgeProbe: The repository's canonical owner/name, proving the forge answers with the Connector's credential.
@@ -536,6 +541,7 @@ var Methods = map[string]Method{
 	MethodForgeEnqueueAutoMerge:  {Name: MethodForgeEnqueueAutoMerge, Axis: AxisForge, Capability: CapForgeAutoMerge, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodForgeCiRun:             {Name: MethodForgeCiRun, Axis: AxisForge, Capability: CapForgeCiRun, Retry: Retry{Safe: true}, ResultCheck: CheckRunLink},
 	MethodForgeRerunFailedCI:     {Name: MethodForgeRerunFailedCI, Axis: AxisForge, Capability: CapForgeCiRerun, ResultCheck: CheckDecode},
+	MethodForgeReviewThreads:     {Name: MethodForgeReviewThreads, Axis: AxisForge, Capability: CapForgeReviewThreads, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodForgeBranchProtected:   {Name: MethodForgeBranchProtected, Axis: AxisForge, Capability: CapForgeBranchProtection, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodForgeProbe:             {Name: MethodForgeProbe, Axis: AxisForge, Capability: CapForgeProbe, Retry: Retry{Safe: true}, ResultCheck: CheckProbeRepo},
 	MethodForgeOpenPR:            {Name: MethodForgeOpenPR, Axis: AxisForge, Capability: CapForgeDraftPRs, ResultCheck: CheckPrShape},
@@ -604,6 +610,7 @@ var WireFields = map[string][]string{
 	"forge.probe.params":             []string{"target"},
 	"forge.prsForBranch.params":      []string{"branch", "target"},
 	"forge.rerunFailedCI.params":     []string{"number", "target"},
+	"forge.reviewThreads.params":     []string{"number", "target"},
 	"forge.setDraft.params":          []string{"draft", "number", "target"},
 	"forge.tokenGrant.params":        []string{"target", "tokenPrefix"},
 	"grant":                          []string{"introspectable", "reason", "scopes", "writeCapable"},
@@ -612,6 +619,7 @@ var WireFields = map[string][]string{
 	"issueRequest":                   []string{"body", "dedupMarker", "issueType", "labels", "route", "title"},
 	"pattern":                        []string{"reason", "substr"},
 	"pr":                             []string{"crossRepo", "draft", "head", "headSha", "mergeCommit", "mergeable", "merged", "number", "state", "url"},
+	"reviewThread":                   []string{"comments", "diffHunk", "id", "line", "originalLine", "outdated", "path", "resolved"},
 	"rollup":                         []string{"checks", "state"},
 	"route":                          []string{"kind", "value"},
 	"statusTarget":                   []string{"resolution", "status"},

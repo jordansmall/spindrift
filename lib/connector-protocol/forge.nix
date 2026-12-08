@@ -108,6 +108,9 @@ in
   (method "forge.rerunFailedCI" "forge.ciRerun" numbered done once "decode"
     "Re-runs the failed CI jobs of the PR's head commit."
   )
+  (method "forge.reviewThreads" "forge.reviewThreads" numbered (t.open {
+    threads = t.list (t.ref "reviewThread");
+  }) retryable "decode" "The PR's review threads, each with its comments, oldest first.")
   (method "forge.branchProtected" "forge.branchProtection" branched (t.open {
     protected = t.boolean;
   }) retryable "decode" "Whether `branch` carries protection, a classic rule or a ruleset.")

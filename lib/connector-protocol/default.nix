@@ -52,6 +52,7 @@ let
         (entry "forge.autoMerge" "Serves forge.autoMergeAllowed and forge.enqueueAutoMerge.")
         (entry "forge.ciRun" "Serves forge.ciRun: a PR's CI run link.")
         (entry "forge.ciRerun" "Serves forge.rerunFailedCI (0.4.0, additive): re-runs the failed CI jobs of a PR's head commit.")
+        (entry "forge.reviewThreads" "Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments.")
         (entry "forge.branchProtection" "Serves forge.branchProtected: whether the base branch is protected.")
         (entry "forge.probe" "Serves forge.probe: one cheap authenticated read of the repository.")
         (entry "forge.draftPRs" "Serves forge.openPR, which lets core host-mediate a read-only Box's hand-off.")
@@ -431,6 +432,19 @@ let
         minimizedReason = t.optional t.string;
         association = t.optional t.string;
         researchMarker = t.optional t.boolean;
+      };
+      # One PR review thread. Its comments reuse the issue comment record, so a
+      # review comment can cross the same trust step. line is 0 when the forge
+      # has none (an outdated thread).
+      reviewThread = t.open {
+        id = t.string;
+        path = t.string;
+        line = t.optional t.integer;
+        originalLine = t.optional t.integer;
+        diffHunk = t.optional t.string;
+        outdated = t.optional t.boolean;
+        resolved = t.optional t.boolean;
+        comments = t.list (t.ref "comment");
       };
       # connectorforge.wirePR: the fields after merged are a PR-capable forge's,
       # each omitted when empty.

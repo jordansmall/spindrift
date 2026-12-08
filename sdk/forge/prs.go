@@ -55,6 +55,11 @@ type PRs struct {
 	// CI jobs of the PR's head commit; a write, so core never retries it.
 	RerunFailedCI func(t Target, number string) error
 
+	// ReviewThreads is optional and declares CapReviewThreads. It returns the
+	// PR's review threads, each with its comments oldest first; a read, so
+	// core may retry it.
+	ReviewThreads func(t Target, number string) ([]ReviewThread, error)
+
 	// BranchProtected is optional and declares CapBranchProtection. It
 	// reports whether branch has protection rules.
 	BranchProtected func(t Target, branch string) (bool, error)
@@ -225,6 +230,23 @@ func prHandlers(p PRs) ([]string, map[string]method) {
 			return done(p.RerunFailedCI(t, n))
 		}
 		caps = append(caps, CapCIRerun)
+	}
+	if p.ReviewThreads != nil {
+		m[methodReviewThreads] = func(params json.RawMessage) (any, error) {
+			t, n, err := numbered(params)
+			if err != nil {
+				return nil, err
+			}
+			threads, err := p.ReviewThreads(t, n)
+			if err != nil {
+				return nil, err
+			}
+			// An empty list encodes as [], never null.
+			return struct {
+				Threads []ReviewThread `json:"threads"`
+			}{append([]ReviewThread{}, threads...)}, nil
+		}
+		caps = append(caps, CapReviewThreads)
 	}
 	if p.BranchProtected != nil {
 		m[methodBranchProtected] = func(params json.RawMessage) (any, error) {

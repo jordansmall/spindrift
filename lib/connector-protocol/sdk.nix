@@ -222,6 +222,7 @@ in
     "forge.autoMerge" = "CapAutoMerge";
     "forge.ciRun" = "CapCIRun";
     "forge.ciRerun" = "CapCIRerun";
+    "forge.reviewThreads" = "CapReviewThreads";
     "forge.branchProtection" = "CapBranchProtection";
     "forge.probe" = "CapProbe";
     "forge.draftPRs" = "CapDraftPRs";
@@ -303,6 +304,43 @@ in
             check started.
           '';
         })
+      ];
+    }
+    {
+      name = "ReviewComment";
+      type = "comment";
+      doc = ''
+        ReviewComment is one comment of a review thread, the wire record an issue
+        comment also uses. CreatedAt is RFC3339 as the forge reports it.
+      '';
+      fields = [
+        "author"
+        "createdAt"
+        "body"
+        "minimized"
+        "minimizedReason"
+        "association"
+        "researchMarker"
+      ];
+    }
+    {
+      name = "ReviewThread";
+      type = "reviewThread";
+      doc = ''
+        ReviewThread is one PR review thread. Line is 0 when the forge has none
+        (an outdated thread keeps OriginalLine). Outdated reports that the diff
+        the thread was left on has since changed; Resolved that a reviewer marked
+        it resolved.
+      '';
+      fields = [
+        "id"
+        "path"
+        "line"
+        "originalLine"
+        "diffHunk"
+        "outdated"
+        "resolved"
+        "comments"
       ];
     }
     {
