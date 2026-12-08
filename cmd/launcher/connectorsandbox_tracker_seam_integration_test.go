@@ -31,6 +31,10 @@ type fakeGithub struct {
 	mu     sync.Mutex
 	labels []string
 	reqs   []string
+	// override, when set, answers a request before the issue-only routes do; ok
+	// false falls through to them. A test sets it before the launcher starts to
+	// opt a route in, so every other test keeps the fixed answers below.
+	override func(r *http.Request, body []byte) (reply any, ok bool)
 }
 
 // labelPosts is every label the Connector added to #7, in arrival order.
@@ -70,9 +74,15 @@ func startFakeGithub(t *testing.T) *fakeGithub {
 		}
 		g.mu.Lock()
 		g.reqs = append(g.reqs, r.Method+" "+r.URL.RequestURI())
+		override := g.override
 		g.mu.Unlock()
 		var reply any
+		var overridden bool
+		if override != nil {
+			reply, overridden = override(r, body)
+		}
 		switch p := r.URL.Path; {
+		case overridden:
 		case r.Method == http.MethodGet && p == "/repos/"+smokeRepo+"/issues":
 			reply = []any{issue}
 		case r.Method == http.MethodGet && p == "/repos/"+smokeRepo+"/issues/7":

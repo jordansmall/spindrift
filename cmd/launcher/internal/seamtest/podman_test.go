@@ -285,3 +285,24 @@ func TestPodmanRunHoldsUntilReleased(t *testing.T) {
 		t.Errorf("released run printed %q; want its outcome", out)
 	}
 }
+
+func TestPodmanRecordsNamedBoxEnv(t *testing.T) {
+	envRec := filepath.Join(t.TempDir(), "env")
+	cfg := PodmanConfig{Record: filepath.Join(t.TempDir(), "rec"), EnvKeys: []string{"SEEN", "ABSENT"}, EnvRecord: envRec}
+	t.Setenv("SEEN", "line1\nline2")
+	t.Setenv("OTHER", "x")
+	runPodman(t, cfg, "ps")
+	if _, err := os.Stat(envRec); err == nil {
+		t.Errorf("a non-run invocation recorded env")
+	}
+	if code, _, _ := runPodman(t, cfg, "run", "img"); code != 0 {
+		t.Fatalf("run: exit %d", code)
+	}
+	b, err := os.ReadFile(envRec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"SEEN":"line1\nline2"}` + "\n"; string(b) != want {
+		t.Errorf("env record = %q; want %q", b, want)
+	}
+}

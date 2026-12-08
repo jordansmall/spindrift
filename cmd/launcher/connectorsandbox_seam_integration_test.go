@@ -151,6 +151,15 @@ type sandboxRigOpts struct {
 	imageAbsent bool
 	// extra are launcher flags appended to the rig's.
 	extra []string
+	// githubForge, in tracker mode, makes the compiled github Connector the
+	// Code Forge too, its clone URL rewritten onto the rig's bare remote.
+	githubForge bool
+	// settings override the input document's settings, after the mode's own.
+	settings map[string]string
+	// boxEnvKeys are process-environment keys the podman fake records for each
+	// Box run into boxEnvFile under the rig's record directory: the off-argv
+	// keys the runner hands the Box by name only.
+	boxEnvKeys []string
 }
 
 // newSandboxRig builds a work dispatch of o.issues on runtime's fakes. The rig
@@ -178,6 +187,11 @@ func newSandboxRig(t *testing.T, runtime string, o sandboxRigOpts) sandboxRig {
 	if o.mode == sandboxTracker {
 		backend = startFakeGithub(t)
 		row = compiledGithubRow(t)
+		if o.githubForge {
+			row["gitRemote"] = "https://github.com"
+			o.settings = maps.Clone(o.settings)
+			o.settings["CODE_FORGE"] = "github"
+		}
 	}
 	docPath := sandboxDoc(t, seamtest.Path(t, fixture), row, o.mode, artifacts)
 
@@ -197,6 +211,9 @@ func newSandboxRig(t *testing.T, runtime string, o sandboxRigOpts) sandboxRig {
 	case sandboxTracker:
 		setDocSettings(t, docPath, map[string]string{"CODE_FORGE": "git", "CODE_FORGE_REMOTE_URL": bare})
 	}
+	if len(o.settings) > 0 {
+		setDocSettings(t, docPath, o.settings)
+	}
 	release := filepath.Join(recDir, "release")
 	runs := slices.Clone(o.runs)
 	for i := range runs {
@@ -214,6 +231,9 @@ func newSandboxRig(t *testing.T, runtime string, o sandboxRigOpts) sandboxRig {
 	}
 	for _, tool := range []string{"podman", "docker"} {
 		cfg := seamtest.PodmanConfig{Record: recDir + "/" + tool + ".jsonl", ImagePresent: !imageAbsent, ConnectorHost: host}
+		if len(o.boxEnvKeys) > 0 {
+			cfg.EnvKeys, cfg.EnvRecord = o.boxEnvKeys, filepath.Join(recDir, tool+"-"+boxEnvFile)
+		}
 		if tool == runtime {
 			cfg.Runs, cfg.Running = runs, running
 		}
