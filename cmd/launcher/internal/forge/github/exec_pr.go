@@ -115,6 +115,15 @@ func (e *execClient) RerunFailedCI(url string) error {
 	return e.rerunFailedCI(row, url)
 }
 
+// ReplyToThread implements forge.ThreadReplier.
+func (e *execClient) ReplyToThread(url, thread, body string) error {
+	row, err := routeRow(e.connectors)
+	if err != nil {
+		return err
+	}
+	return e.replyToThread(row, url, thread, body)
+}
+
 // NeverStartedChecks implements forge.CIRerunner.
 func (e *execClient) NeverStartedChecks(url string) ([]string, error) {
 	row, err := routeRow(e.connectors)
@@ -410,6 +419,7 @@ var _ forge.BranchDeleter = (*execClient)(nil)
 var _ forge.DraftPRCreator = (*execClient)(nil)
 var _ forge.CIRunReporter = (*execClient)(nil)
 var _ forge.CIRerunner = (*execClient)(nil)
+var _ forge.ThreadReplier = (*execClient)(nil)
 var _ forge.PRReviewReader = (*execClient)(nil)
 var _ forge.MergeCommitReader = (*execClient)(nil)
 

@@ -253,6 +253,18 @@ func (e *execClient) rerunFailedCI(row backendrows.Row, prURL string) error {
 	})
 }
 
+// replyToThread posts body into one of the PR's review threads through the
+// Connector; the forge view lacks the optional replier when the Connector does
+// not declare forge.threadReply.
+func (e *execClient) replyToThread(row backendrows.Row, prURL, thread, body string) error {
+	return e.forgeWrite(row, "reply in a PR review thread", func(_ forge.CodeForge, caps forge.Capabilities) error {
+		if caps.ThreadReplier == nil {
+			return fmt.Errorf("%w: forge.threadReply", errNoCapability)
+		}
+		return caps.ThreadReplier.ReplyToThread(prURL, thread, body)
+	})
+}
+
 // neverStartedChecks names the failing checks the Connector flagged as
 // cancelled before any step ran; the read is only actionable where a re-run is
 // served, so it needs the same forge.ciRerun capability.
