@@ -22,6 +22,7 @@
   outboxRelayCapable = true;
   relayCapable = true;
   hostPostingCapable = true;
+  prReviewCapable = true;
   labelRegistry = true;
   issuesWearLabels = true;
   goTestBuildsOn = "git";

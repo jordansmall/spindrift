@@ -63,7 +63,7 @@ func TestCapabilityBits(t *testing.T) {
 		want bool
 	}{
 		{"github", GitHub, true},
-		{"forgejo", Forgejo, false},
+		{"forgejo", Forgejo, true},
 		{"local", Local, false},
 		{"git", Git, false},
 	}
