@@ -12,6 +12,7 @@ const (
 	labelIDQuery               = `query($owner:String!,$repo:String!,$number:Int!,$name:String!){repository(owner:$owner,name:$repo){issue(number:$number){id} label(name:$name){id}}}`
 	removeLabelsMutation       = `mutation($id:ID!,$ids:[ID!]!){removeLabelsFromLabelable(input:{labelableId:$id,labelIds:$ids}){clientMutationId}}`
 	closeIssueMutation         = `mutation($id:ID!){closeIssue(input:{issueId:$id,stateReason:COMPLETED}){clientMutationId}}`
+	threadReplyMutation        = `mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{id}}}`
 )
 
 // documents names each document for the Route that declares it and the host's
@@ -30,4 +31,5 @@ var documents = map[string]string{
 	"closeIssue":         closeIssueMutation,
 	"reviewThreads":      reviewThreadsQuery,
 	"reviews":            reviewsQuery,
+	"threadReply":        threadReplyMutation,
 }

@@ -69,6 +69,7 @@ func init() {
 		TokenGrant:       tokenGrant,
 		ReviewThreads:    reviewThreads,
 		Reviews:          reviews,
+		ThreadReply:      threadReply,
 	})
 }
 

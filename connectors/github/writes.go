@@ -191,6 +191,16 @@ func comment(t forge.Target, number, body string) error {
 	return err
 }
 
+// threadReply posts body as a reply in the review thread whose GraphQL node id
+// is thread, the id reviewThreads reads. A REST reply takes a review-comment id
+// instead, so this goes over GraphQL. It never resolves the thread.
+func threadReply(t forge.Target, number, thread, body string) error {
+	if _, err := parseNumber(number); err != nil {
+		return err
+	}
+	return graphql(t.API, threadReplyMutation, map[string]any{"thread": thread, "body": body}, nil)
+}
+
 // merge always rebases: the protocol carries no method (core refuses any other
 // MERGE_METHOD for a routed row). GitHub answers 405 both for a genuine refusal
 // (failing checks, missing review, merge conflicts) and for a disallowed
