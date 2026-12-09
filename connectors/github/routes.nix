@@ -17,8 +17,9 @@
 # body whose `query` is not byte-identical to one of them. Variables stay free,
 # so e.g. the close mutation still reaches any issue the token can, and the
 # Route cannot be pinned to the repository. The Connector sends its rollup,
-# comment, identity, token-grant, draft-flip, auto-merge, label-removal and
-# close documents there (issues #6808, #6881, #6882, #6887, #7566);
+# comment, identity, token-grant, draft-flip, auto-merge, label-removal,
+# thread-reply and close documents there (issues #6808, #6881, #6882, #6887,
+# #7566, #8155);
 # routes_test.go pins the texts to the Go `documents` map. Label removal cannot
 # be a REST `DELETE`: the host refuses the escaped `/` in a name such as
 # `agent/ready`.
@@ -78,6 +79,7 @@ in
       closeIssue = "mutation($id:ID!){closeIssue(input:{issueId:$id,stateReason:COMPLETED}){clientMutationId}}";
       reviewThreads = "query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id path line originalLine isResolved isOutdated comments(first:100){pageInfo{hasNextPage} nodes{author{login} createdAt body isMinimized minimizedReason authorAssociation diffHunk}}}}}}}";
       reviews = "query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviews(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id author{login} state body isMinimized minimizedReason submittedAt commit{oid}}}}}}";
+      threadReply = "mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{id}}}";
     };
   }
   {

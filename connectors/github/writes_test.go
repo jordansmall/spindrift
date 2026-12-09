@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -311,6 +312,36 @@ func TestEnqueueAutoMerge(t *testing.T) {
 	if r.Method != "POST" || !strings.Contains(r.Body, "enablePullRequestAutoMerge") ||
 		!strings.Contains(r.Body, "REBASE") || !strings.Contains(r.Body, "PR_node") {
 		t.Fatalf("mutation = %#v", r)
+	}
+}
+
+func TestThreadReply(t *testing.T) {
+	got := stub(t, map[string]connector.Response{
+		graphqlURL: ok(`{"data":{"addPullRequestReviewThreadReply":{"comment":{"id":"C_1"}}}}`),
+	})
+	if err := threadReply(ftgt, "5", "PRRT_x", "fixed"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 1 {
+		t.Fatalf("requests = %#v", *got)
+	}
+	r := (*got)[0]
+	g := gqlOf(t, r)
+	wantVars := map[string]any{"thread": "PRRT_x", "body": "fixed"}
+	if r.Method != "POST" || r.URL != graphqlURL || g.Query != threadReplyMutation || !reflect.DeepEqual(g.Variables, wantVars) {
+		t.Fatalf("mutation = %#v", r)
+	}
+}
+
+func TestThreadReplyFailures(t *testing.T) {
+	stub(t, map[string]connector.Response{
+		graphqlURL: ok(`{"errors":[{"message":"Could not resolve to a node"}]}`),
+	})
+	if err := threadReply(ftgt, "5", "PRRT_x", "fixed"); err == nil {
+		t.Error("GraphQL errors: want error")
+	}
+	if err := threadReply(ftgt, "x", "PRRT_x", "fixed"); err == nil {
+		t.Error("bad number: want error")
 	}
 }
 
