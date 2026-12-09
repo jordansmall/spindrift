@@ -1077,6 +1077,25 @@ func checkPRReviewFeedbackGate(c config) error {
 	return nil
 }
 
+// checkPRReviewBotFeedbackGate rejects PR_REVIEW_BOT_FEEDBACK without
+// PR_REVIEW_FEEDBACK, or on a CODE_FORGE whose row is not PRReviewBotCapable
+// (ADR 0082). mkHarness's prReviewBotFeedbackOk assert proves this at build
+// time; this gate backstops a runtime override of either knob or the forge.
+// Knob off is a no-op on every forge.
+func checkPRReviewBotFeedbackGate(c config) error {
+	if !c.PrReviewBotFeedback {
+		return nil
+	}
+	if !c.PrReviewFeedback {
+		return newLaunchGateConfigError("PR_REVIEW_BOT_FEEDBACK=true requires PR_REVIEW_FEEDBACK=true: bot-only threads are read through PR review feedback")
+	}
+	// An unregistered forge is reported by checkPRReviewFeedbackGate.
+	if forgeRow, ok := forgeStrategy(c.CodeForge); ok && !forgeRow.PRReviewBotCapable {
+		return newLaunchGateConfigError("PR_REVIEW_BOT_FEEDBACK=true: the selected CODE_FORGE=%q cannot tell automated reviewers apart (prReviewBotCapable)", c.CodeForge)
+	}
+	return nil
+}
+
 // checkNetworkModeRuntimeGate backstops two runtime-overridable NETWORK_MODE
 // combinations mkHarness's asserts cannot see: a mode the runner family's row
 // does not list (issue #2562), and a non-open mode beside a raw network knob

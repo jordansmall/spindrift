@@ -49,6 +49,9 @@ var gateRegistry = append([]launchGate{
 	{Name: "pr-review-feedback", Check: func(c config, _ io.Writer) error {
 		return checkPRReviewFeedbackGate(c)
 	}},
+	{Name: "pr-review-bot-feedback", Check: func(c config, _ io.Writer) error {
+		return checkPRReviewBotFeedbackGate(c)
+	}},
 	{Name: "signal-carrier-network-mode", Check: func(c config, _ io.Writer) error {
 		return checkSignalCarrierNetworkModeGate(c)
 	}},
