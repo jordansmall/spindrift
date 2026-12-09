@@ -8,6 +8,7 @@ import (
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/backendkit"
+	"spindrift.dev/launcher/internal/connectorforge"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectortracker"
 	"spindrift.dev/launcher/internal/forge"
@@ -42,6 +43,14 @@ func connectorRow(rt *connectorruntime.Runtime) (backendrows.Row, error) {
 	return backendrows.Row{}, ErrNoConnectorRow
 }
 
+// connectorSession is the row, routed to the repo, and the session spec that the
+// forge and the version read both open their Connector with. Sharing it keeps
+// them in one session, so the version read loads no second Connector.
+func connectorSession(row backendrows.Row, s backendkit.Shared, k Knobs) (backendrows.Row, connectorruntime.SessionSpec) {
+	row.Routes = connectortracker.Routes(row.Routes, s.RepoSlug)
+	return row, sessionSpec(s, k)
+}
+
 // newConnectorCodeForge composes the Code Forge from row's Connector and the
 // capabilities its handshake advertises, with core's own git doing every git
 // operation. Every failure is returned as is: the forge never falls back to a
@@ -55,12 +64,36 @@ func newConnectorCodeForge(row backendrows.Row, s backendkit.Shared, k Knobs) (f
 	if MergeStyle(s.MergeMethod) != "rebase" {
 		return nil, fmt.Errorf("%w (got %q)", ErrMergeMethod, s.MergeMethod)
 	}
-	row.Routes = connectortracker.Routes(row.Routes, s.RepoSlug)
+	row, spec := connectorSession(row, s, k)
 	return s.Connectors.CodeForge(row, connectorruntime.ForgeSpec{
-		SessionSpec: sessionSpec(s, k),
+		SessionSpec: spec,
 		WebBase:     row.GitRemote,
 		Plumbing: func(cloneURL string, cred gitexec.Credential) forge.CodeForge {
 			return git.NewGitClient(cloneURL, s.BaseBranch, s.GitUserName, s.GitUserEmail, git.WithCredential(cred))
 		},
 	})
+}
+
+// serverVersion is the Strategy's ServerVersion: the instance's version read
+// through the row's Connector, in the session the forge and the version read
+// share so it loads no second Connector. A Connector that does not declare
+// forge.serverVersion returns connectorforge.ErrNoServerVersion.
+func serverVersion(s backendkit.Shared, l backendkit.Lookup) (forge.ServerVersion, error) {
+	k, err := ReadKnobs(l)
+	if err != nil {
+		return forge.ServerVersion{}, err
+	}
+	if s.Connectors == nil {
+		return forge.ServerVersion{}, fmt.Errorf("forgejo: %w", connectorruntime.ErrNoRuntime)
+	}
+	row, err := connectorRow(s.Connectors)
+	if err != nil {
+		return forge.ServerVersion{}, err
+	}
+	row, spec := connectorSession(row, s, k)
+	conn, err := s.Connectors.Connector(row, spec)
+	if err != nil {
+		return forge.ServerVersion{}, err
+	}
+	return connectorforge.ServerVersion(conn, connectorforge.Target{API: spec.Target.API, Repo: spec.Target.Repo})
 }

@@ -55,9 +55,9 @@ var gateRegistry = append([]launchGate{
 	{Name: "signal-carrier-network-mode", Check: func(c config, _ io.Writer) error {
 		return checkSignalCarrierNetworkModeGate(c)
 	}},
-}, connectorWriteGate)
+}, connectorWriteGate, forgejoVersionGate)
 
-// connectorWriteGate closes gateRegistry (checkConnectorWriteGate).
+// connectorWriteGate is the first Network gate (checkConnectorWriteGate).
 var connectorWriteGate = launchGate{
 	Name:       connectorWriteGateName,
 	Applicable: githubApplies,

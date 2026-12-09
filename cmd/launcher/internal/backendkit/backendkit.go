@@ -148,6 +148,10 @@ type Strategy struct {
 	// backend cannot introspect it, and the Connector write gate warns
 	// instead of refusing.
 	IntrospectToken TokenIntrospector
+
+	// ServerVersion reads the forge server's version through the backend's
+	// Connector. Nil means the backend reports none.
+	ServerVersion ServerVersionReader
 }
 
 // TokenPrompt is the wizard's side of AcquireToken: plain seams quickstart
@@ -171,6 +175,10 @@ type TokenPrompt struct {
 // the probe itself is repo-scoped.
 // rt is the runtime whose sandbox the probe's short-lived Connector loads into.
 type TokenIntrospector func(rt *connectorruntime.Runtime, token, repoSlug string) (forge.TokenIntrospection, error)
+
+// ServerVersionReader reads the forge server's version through a backend's
+// Connector.
+type ServerVersionReader func(Shared, Lookup) (forge.ServerVersion, error)
 
 // AutoMergeForges names, in slice order, every Strategy that offers an
 // auto-merge remedy, joined with " or ".

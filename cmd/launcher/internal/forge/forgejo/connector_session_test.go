@@ -1,12 +1,15 @@
 package forgejo_test
 
 import (
+	"errors"
 	"net/http/httptest"
 	"testing"
 
 	"spindrift.dev/launcher/internal/backend/backendrows"
+	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/forge/forgejo"
 )
 
@@ -79,5 +82,39 @@ func TestConnectorForgeAndTracker_ShareOneConnector(t *testing.T) {
 	}
 	if n := len(sb.loaded); n != 2 {
 		t.Errorf("loads = %d, want one reload for both axes", n)
+	}
+}
+
+// The Strategy reads the server's version through the row's Connector, so the
+// launcher can hold a floor on it before any Dispatch.
+func TestStrategyServerVersion_ReadsThroughTheConnector(t *testing.T) {
+	for _, tc := range []struct {
+		served string
+		want   forge.ServerVersion
+	}{
+		{"", forge.ServerVersion{Version: "18.0.0", Major: 18}},
+		{"14.0.3", forge.ServerVersion{Version: "14.0.3", Major: 14}},
+	} {
+		t.Run(tc.want.Version, func(t *testing.T) {
+			f := startFakeForgejo(t, httptest.NewTLSServer)
+			f.token = connectorToken
+			f.version = tc.served
+			t.Setenv(connectorCredentialEnv, connectorToken)
+			t.Cleanup(forgejo.SetConnectorClient(f.srv.Client()))
+			t.Chdir(t.TempDir())
+			rt := runtimeOver(t, forgejoRows(t, f.srv.URL, func(*backendrows.Row) {}), connectorsandboxtest.InProcess())
+			l := mapLookup(map[string]string{forgejo.ForgejoBaseURLEnv: f.srv.URL, forgejo.ForgejoTokenEnv: connectorToken})
+			got, err := forgejo.Strategy.ServerVersion(backendkit.Shared{RepoSlug: connectorRepo, Connectors: rt}, l)
+			if err != nil || got != tc.want {
+				t.Fatalf("ServerVersion = %+v, %v; want %+v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestStrategyServerVersion_NoRuntime(t *testing.T) {
+	_, err := forgejo.Strategy.ServerVersion(backendkit.Shared{RepoSlug: connectorRepo}, mapLookup(nil))
+	if !errors.Is(err, connectorruntime.ErrNoRuntime) {
+		t.Fatalf("err = %v, want ErrNoRuntime", err)
 	}
 }

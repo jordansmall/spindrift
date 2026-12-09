@@ -102,7 +102,8 @@ var Strategy = backendkit.Strategy{
 		}
 		return map[string]string{ForgejoBaseURLEnv: "https://" + host}
 	},
-	AcquireToken: acquireToken,
+	AcquireToken:  acquireToken,
+	ServerVersion: serverVersion,
 }
 
 // identityBase is FORGEJO_BASE_URL for the web and remote-match facets. An
