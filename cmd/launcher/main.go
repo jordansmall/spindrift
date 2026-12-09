@@ -793,7 +793,7 @@ func dispatchConfig(c config, pwd string, it forge.IssueTracker, lw *localloop.W
 					return forge.PRReviewSnapshot{}, err
 				}
 			}
-			snap, err := forge.PRReviewText(trr, pr.URL, head, os.Stderr)
+			snap, err := forge.PRReviewText(trr, pr.URL, head, c.PrReviewBotFeedback, os.Stderr)
 			// A routed Connector row without forge.reviewThreads still satisfies the reader statically.
 			if errors.Is(err, backendkit.ErrUnsupported) {
 				fmt.Fprintln(os.Stderr, "warning: PR_REVIEW_FEEDBACK is on but the forge Connector does not declare forge.reviewThreads; no PR review text is read")
