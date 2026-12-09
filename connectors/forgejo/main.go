@@ -36,6 +36,8 @@ func init() {
 		AutoMergeAllowed: autoMergeAllowed,
 		EnqueueAutoMerge: enqueueAutoMerge,
 		BranchProtected:  branchProtected,
+		ReviewThreads:    reviewThreads,
+		Reviews:          reviews,
 	})
 	tracker.Register(tracker.Reader{
 		ListIssues:    listIssues,
