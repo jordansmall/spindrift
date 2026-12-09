@@ -3226,6 +3226,35 @@ func TestDispatchConfig_PRReviewTextFor(t *testing.T) {
 	}
 }
 
+// PR_REVIEW_BOT_FEEDBACK reaches the renderer: only with it on is a bot-only
+// thread recorded in the snapshot.
+func TestDispatchConfig_PRReviewTextBotFeedback(t *testing.T) {
+	var urls []string
+	notOutdated := false
+	reader := stubThreadReader{urls: &urls, threads: []forge.ReviewThread{{
+		ID: "PRRT_bot", Path: "a.go", Line: 3, Outdated: &notOutdated,
+		Comments: []forge.Comment{{Author: "copilot", Body: "nit", Bot: true}},
+	}}}
+	it := forge.NewFake()
+	cf := forge.NewFake()
+	c := minimalValidConfig()
+	c.BranchPrefix = "agent/issue-"
+	c.PrReviewFeedback = true
+	open := forge.OpenPR{Found: true, URL: "https://example.test/o/r/pull/1"}
+
+	for _, on := range []bool{false, true} {
+		c.PrReviewBotFeedback = on
+		cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader})
+		got, err := cfg.PRReviewTextFor(open)
+		if err != nil {
+			t.Fatalf("PRReviewBotFeedback=%v: PRReviewTextFor: %v", on, err)
+		}
+		if has := got.BotOnly["PRRT_bot"]; has != on {
+			t.Errorf("PRReviewBotFeedback=%v: BotOnly = %v, want PRRT_bot recorded = %v", on, got.BotOnly, on)
+		}
+	}
+}
+
 // A routed Connector row that omits forge.reviewThreads still satisfies
 // PRReviewReader statically and refuses at call time; that must read as
 // "no review text", not fail the Dispatch.

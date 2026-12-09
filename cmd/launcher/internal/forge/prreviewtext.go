@@ -56,6 +56,11 @@ type PRReviewSnapshot struct {
 	// Automated is true when a block kept in Text, possibly truncated, renders
 	// a comment tagged as an automated reviewer's.
 	Automated bool
+	// BotOnly holds the id of each bot-only thread kept in Text, possibly
+	// truncated; it is empty unless the reader opted into automated reviewers.
+	// Fix passes reuse the snapshot, and the evidence rule for an `addressed`
+	// bot-only thread will read it (ADR 0082).
+	BotOnly map[string]bool
 }
 
 // PRReviewText reads the PR's review feedback and renders what is still worth
@@ -64,12 +69,13 @@ type PRReviewSnapshot struct {
 // dispatch, and an empty head matches no summary. The rendering rules are in
 // docs/reference.md "PR review feedback". Its Text is "" when nothing remains,
 // and a read error as is: the caller decides whether a missing review fails
-// the dispatch. Automated reviewers' feedback is dropped (their summaries, and
-// threads no human joined; a kept thread tags their comments), and so is
+// the dispatch. Automated reviewers' summaries are dropped, and so are threads
+// no human joined unless readBots, which renders them labeled bot-only (a kept
+// thread tags their comments either way). Also dropped is
 // whatever github-actions posts other than spindrift's own marker replies
 // under that identity, which are kept. Over the cap the least recently active
 // items go first, after that filtering.
-func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewSnapshot, error) {
+func PRReviewText(r PRReviewReader, url, head string, readBots bool, warn io.Writer) (PRReviewSnapshot, error) {
 	pr, err := r.PRReview(url)
 	if err != nil {
 		return PRReviewSnapshot{}, err
@@ -78,6 +84,7 @@ func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewS
 		at        time.Time
 		block     string
 		automated bool
+		botOnlyID string // the thread id when the block is a rendered bot-only thread
 	}
 	var items []item
 	var fresh []Review
@@ -109,12 +116,14 @@ func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewS
 				hasHuman = true
 			}
 		}
-		// A thread the github-actions drop left with no human comment holds
-		// nothing to act on, only spindrift's own replies at best.
-		if !hasHuman && (hasBot || threadDrops > 0) {
-			if hasBot {
-				botThreads++
-			}
+		botOnly := hasBot && !hasHuman
+		if botOnly && !readBots {
+			botThreads++
+			continue
+		}
+		// A thread the github-actions drop left with no human or bot comment
+		// holds nothing to act on, only spindrift's own replies at best.
+		if !hasHuman && !hasBot && threadDrops > 0 {
 			continue
 		}
 		last := th.Comments[len(th.Comments)-1]
@@ -130,7 +139,11 @@ func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewS
 				break
 			}
 		}
-		items = append(items, item{reviewTime(activity), renderReviewThread(th, awaiting), hasBot})
+		it := item{at: reviewTime(activity), block: renderReviewThread(th, awaiting, botOnly), automated: hasBot}
+		if botOnly {
+			it.botOnlyID = th.ID
+		}
+		items = append(items, it)
 	}
 	for _, rv := range pr.Reviews {
 		if rv.Minimized {
@@ -153,7 +166,7 @@ func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewS
 		if isFresh {
 			fresh = append(fresh, rv)
 		}
-		items = append(items, item{reviewTime(rv.SubmittedAt), renderReviewSummary(rv, isFresh), false})
+		items = append(items, item{at: reviewTime(rv.SubmittedAt), block: renderReviewSummary(rv, isFresh)})
 	}
 	fmt.Fprintf(warn, "    ?? %s: dropped %d bot-only threads, %d bot summaries, %d github-actions posts\n",
 		logRef(url), botThreads, botSummaries, actionsDrops)
@@ -165,10 +178,17 @@ func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewS
 	text, kept := capPRReviewText(blocks)
 	// Not a search of text: comment bodies are untrusted and could hold the tag.
 	automated := false
+	var botOnly map[string]bool
 	for _, it := range items[len(items)-kept:] {
 		automated = automated || it.automated
+		if it.botOnlyID != "" {
+			if botOnly == nil {
+				botOnly = map[string]bool{}
+			}
+			botOnly[it.botOnlyID] = true
+		}
 	}
-	return PRReviewSnapshot{Text: text, Fresh: fresh, Automated: automated}, nil
+	return PRReviewSnapshot{Text: text, Fresh: fresh, Automated: automated, BotOnly: botOnly}, nil
 }
 
 // reviewTime parses a forge timestamp; an unparseable one is the zero time, so
@@ -197,7 +217,7 @@ func renderReviewSummary(rv Review, fresh bool) string {
 // state the forge does not report always carries its hunk, and its line is
 // anchored to its commit (`path:N @ <short commit>`) because N may not count
 // lines in the PR head.
-func renderReviewThread(th ReviewThread, awaiting bool) string {
+func renderReviewThread(th ReviewThread, awaiting, botOnly bool) string {
 	var b strings.Builder
 	unknown := th.Outdated == nil
 	outdated := !unknown && *th.Outdated
@@ -217,6 +237,9 @@ func renderReviewThread(th ReviewThread, awaiting bool) string {
 	}
 	b.WriteString("`")
 	var labels []string
+	if botOnly {
+		labels = append(labels, "bot-only: automated reviewers only, no human has joined")
+	}
 	if baseSide {
 		labels = append(labels, "base side: the line is in the old file")
 	}

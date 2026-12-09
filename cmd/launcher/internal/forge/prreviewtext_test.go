@@ -386,7 +386,7 @@ func TestPRReviewText(t *testing.T) {
 }
 
 func reviewText(r forge.PRReviewReader, url, head string, warn io.Writer) (string, error) {
-	snap, err := forge.PRReviewText(r, url, head, warn)
+	snap, err := forge.PRReviewText(r, url, head, false, warn)
 	return snap.Text, err
 }
 
@@ -404,14 +404,14 @@ func TestPRReviewText_SnapshotFreshHoldsOnlyFreshSummaries(t *testing.T) {
 	r := stubThreadReader{reviews: []forge.Review{
 		freshA, rev("S", "older", "stale"), dismissed, minimized, rev("E", head, "  "), freshB,
 	}}
-	snap, err := forge.PRReviewText(r, url, head, io.Discard)
+	snap, err := forge.PRReviewText(r, url, head, false, io.Discard)
 	if err != nil {
 		t.Fatalf("PRReviewText: %v", err)
 	}
 	if want := []forge.Review{freshA, freshB}; !slices.Equal(snap.Fresh, want) {
 		t.Errorf("Fresh = %+v, want %+v", snap.Fresh, want)
 	}
-	if snap, _ := forge.PRReviewText(r, url, "", io.Discard); len(snap.Fresh) != 0 {
+	if snap, _ := forge.PRReviewText(r, url, "", false, io.Discard); len(snap.Fresh) != 0 {
 		t.Errorf("Fresh with an empty head = %+v, want none", snap.Fresh)
 	}
 }
@@ -522,7 +522,7 @@ func TestPRReviewText_AutomatedReviewers(t *testing.T) {
 	}
 	run := func(r stubThreadReader) (forge.PRReviewSnapshot, string) {
 		var warn bytes.Buffer
-		snap, err := forge.PRReviewText(r, url, head, &warn)
+		snap, err := forge.PRReviewText(r, url, head, false, &warn)
 		if err != nil {
 			t.Fatalf("PRReviewText: %v", err)
 		}
@@ -733,6 +733,94 @@ func TestPRReviewText_AutomatedReviewers(t *testing.T) {
 		want = "    ?? " + url + ": dropped 0 bot-only threads, 0 bot summaries, 0 github-actions posts\n"
 		if warn != want {
 			t.Errorf("warn = %q, want the zero-count line %q", warn, want)
+		}
+	})
+}
+
+func TestPRReviewText_BotOnlyThreads(t *testing.T) {
+	const url = "https://example.test/o/r/pull/7"
+	const head = "headsha"
+	bot := func(author, body string) forge.Comment {
+		c := cmt(author, body)
+		c.Bot = true
+		return c
+	}
+	th := func(id string, cs ...forge.Comment) forge.ReviewThread {
+		return forge.ReviewThread{ID: id, Path: id + ".go", Line: 1, Outdated: ptr(false), Comments: cs}
+	}
+	run := func(readBots bool, threads ...forge.ReviewThread) forge.PRReviewSnapshot {
+		snap, err := forge.PRReviewText(stubThreadReader{threads: threads}, url, head, readBots, io.Discard)
+		if err != nil {
+			t.Fatalf("PRReviewText: %v", err)
+		}
+		return snap
+	}
+
+	t.Run("on: a bot-only thread is rendered with its label and recorded", func(t *testing.T) {
+		snap := run(true,
+			th("PRRT_bot", bot("copilot", "nit"), bot("copilot", "another")),
+			th("PRRT_mix", cmt("alice", "why?"), bot("copilot", "suggestion")),
+		)
+		want := "### `PRRT_bot.go:1` (bot-only: automated reviewers only, no human has joined)\nThread id: `PRRT_bot`\n" +
+			"copilot (2024-01-01T00:00:00Z, automated reviewer): nit\n" +
+			"copilot (2024-01-01T00:00:00Z, automated reviewer): another\n" +
+			"\n" +
+			"### `PRRT_mix.go:1`\nThread id: `PRRT_mix`\n" +
+			"alice (2024-01-01T00:00:00Z): why?\n" +
+			"copilot (2024-01-01T00:00:00Z, automated reviewer): suggestion\n"
+		if snap.Text != want {
+			t.Errorf("Text =\n%q\nwant\n%q", snap.Text, want)
+		}
+		if !snap.Automated {
+			t.Error("Automated = false; want true")
+		}
+		if len(snap.BotOnly) != 1 || !snap.BotOnly["PRRT_bot"] {
+			t.Errorf("BotOnly = %v; want exactly PRRT_bot", snap.BotOnly)
+		}
+	})
+
+	t.Run("on: github-actions is still dropped", func(t *testing.T) {
+		snap := run(true,
+			th("PRRT_ci", bot("github-actions", "ci says no")),
+			th("PRRT_bot", bot("copilot", "nit"), bot("github-actions", "lint output")),
+		)
+		if strings.Contains(snap.Text, "PRRT_ci") || strings.Contains(snap.Text, "ci says no") || strings.Contains(snap.Text, "lint output") {
+			t.Errorf("Text = %q; want github-actions posts and its thread absent", snap.Text)
+		}
+		if !strings.Contains(snap.Text, "copilot (2024-01-01T00:00:00Z, automated reviewer): nit") {
+			t.Errorf("Text = %q; want the bot-only thread kept", snap.Text)
+		}
+		if len(snap.BotOnly) != 1 || !snap.BotOnly["PRRT_bot"] {
+			t.Errorf("BotOnly = %v; want exactly PRRT_bot", snap.BotOnly)
+		}
+	})
+
+	t.Run("on: a bot summary is still dropped", func(t *testing.T) {
+		snap, err := forge.PRReviewText(stubThreadReader{reviews: []forge.Review{
+			{ID: "R1", Author: "copilot", Bot: true, State: "COMMENTED", Body: "overview", CommitID: head, SubmittedAt: "2024-01-02T00:00:00Z"},
+		}}, url, head, true, io.Discard)
+		if err != nil || snap.Text != "" || len(snap.Fresh) != 0 {
+			t.Errorf("snapshot = %+v, err = %v; want empty", snap, err)
+		}
+	})
+
+	t.Run("off: a bot-only thread is dropped and the set is empty", func(t *testing.T) {
+		snap := run(false, th("PRRT_bot", bot("copilot", "nit")))
+		if snap.Text != "" || snap.Automated || len(snap.BotOnly) != 0 {
+			t.Errorf("snapshot = %+v; want empty", snap)
+		}
+	})
+
+	t.Run("on: the set follows the cap", func(t *testing.T) {
+		pad := forge.Comment{Author: "alice", CreatedAt: "2024-01-02T00:00:00Z", Body: strings.Repeat("y", 97*1024)}
+		old := bot("copilot", "nit")
+		// The bot-only thread is oldest, so the cap drops it for the newer pad.
+		snap := run(true, th("PRRT_bot", old), th("PRRT_pad", pad))
+		if !strings.Contains(snap.Text, "1 older review item dropped") {
+			t.Fatalf("setup: bot-only thread not dropped by the cap: %.200q", snap.Text)
+		}
+		if len(snap.BotOnly) != 0 || snap.Automated {
+			t.Errorf("BotOnly = %v, Automated = %v; want none for a capped thread", snap.BotOnly, snap.Automated)
 		}
 	})
 }
