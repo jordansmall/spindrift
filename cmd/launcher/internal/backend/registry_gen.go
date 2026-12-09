@@ -184,6 +184,7 @@ var Forgejo = Descriptor{
 	OutboxRelayCapable: true,
 	RelayCapable:       true,
 	HostPostingCapable: true,
+	PRReviewCapable:    true,
 	LabelRegistry:      true,
 	IssuesWearLabels:   true,
 	TrackerAxisRead:    "FORGEJO",

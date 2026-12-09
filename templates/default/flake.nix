@@ -225,7 +225,7 @@
             #   ghTokenRefreshFile = "";
             #   # when enabled, bot-only review threads (every live comment from an automated reviewer) are read into PR_REVIEW_TEXT under a bot-only heading label instead of dropped (ADR 0082). Off by default: automated reviewers' threads stay dropped. Requires PR_REVIEW_FEEDBACK and a CODE_FORGE whose row is prReviewBotCapable (github only today); mkHarness rejects any other forge
             #   prReviewBotFeedback = false;
-            #   # when enabled, a Dispatch whose issue has an open agent PR reads that PR's unresolved review threads and review summaries once and hands them to the Box as PR_REVIEW_TEXT (ADR 0080). Off by default: no review reads. Requires a CODE_FORGE whose row is prReviewCapable (github only today); mkHarness rejects any other forge
+            #   # when enabled, a Dispatch whose issue has an open agent PR reads that PR's unresolved review threads and review summaries once and hands them to the Box as PR_REVIEW_TEXT (ADR 0080). Off by default: no review reads. Requires a CODE_FORGE whose row is prReviewCapable (github and forgejo today); mkHarness rejects any other forge
             #   prReviewFeedback = false;
             #   # plain git remote URL to clone from and push to (self-hosted git, gitea, GitLab-without-MRs, a bare server repo); required when CODE_FORGE=git, unused otherwise; under read-only the Box never uses it to reach the remote, the host does (issue #6898)
             #   remoteURL = "";

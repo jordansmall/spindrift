@@ -1,9 +1,9 @@
 # PR_REVIEW_FEEDBACK (ADR 0080, proposed in #8149) and PR_REVIEW_BOT_FEEDBACK
 # (ADR 0082) pinned at eval time through the real lib/mkHarness.nix entry
-# point: PR_REVIEW_FEEDBACK requires a CODE_FORGE row that is prReviewCapable,
-# PR_REVIEW_BOT_FEEDBACK additionally requires PR_REVIEW_FEEDBACK and a row
-# that is prReviewBotCapable (github only today for both), and both are inert
-# when off.
+# point: PR_REVIEW_FEEDBACK requires a CODE_FORGE row that is prReviewCapable
+# (github and forgejo today), PR_REVIEW_BOT_FEEDBACK additionally requires
+# PR_REVIEW_FEEDBACK and a row that is prReviewBotCapable (github only today),
+# and both are inert when off.
 {
   pkgs,
   nixpkgs,
@@ -70,9 +70,12 @@ in
     assert assertMsg (evaluates (
       withForge "github" true
     )) "github is prReviewCapable, so the knob must evaluate";
-    assert assertMsg (!evaluates (withForge "forgejo" true)) "forgejo is not prReviewCapable";
+    assert assertMsg (evaluates (
+      withForge "forgejo" true
+    )) "forgejo is prReviewCapable, so the knob must evaluate";
     assert assertMsg (evaluatesViaFlake "github" { }) "the flake option must evaluate on github";
-    assert assertMsg (!evaluatesViaFlake "forgejo" { }) "the flake option must fail on forgejo";
+    assert assertMsg (evaluatesViaFlake "forgejo" { }) "the flake option must evaluate on forgejo";
+    assert assertMsg (!evaluatesViaFlake "git" { }) "the flake option must fail on a non-capable forge";
     assert assertMsg (!evaluates (withForge "git" true)) "git is not prReviewCapable";
     assert assertMsg (!evaluates (withForge "local" true)) "local is not prReviewCapable";
     assert assertMsg (builtins.all (f: evaluates (withForge f false)) [
@@ -86,14 +89,14 @@ in
     let
       msg = prReviewFeedback.capabilityError {
         enabled = true;
-        codeForge = "forgejo";
+        codeForge = "git";
         row = { };
       };
     in
     assert assertMsg (
       msg != null
       && hasInfix "PR_REVIEW_FEEDBACK" msg
-      && hasInfix "CODE_FORGE=forgejo" msg
+      && hasInfix "CODE_FORGE=git" msg
       && hasInfix "prReviewCapable" msg
     ) "the message must name the knob, the forge and the missing capability";
     pkgs.runCommand "pr-review-feedback-requires-capable-forge" { } "touch $out";

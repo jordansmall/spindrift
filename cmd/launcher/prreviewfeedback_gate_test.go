@@ -16,7 +16,7 @@ func TestPRReviewFeedbackGate_Table(t *testing.T) {
 		wantErr   bool
 	}{
 		{"knob on github passes", true, "github", false},
-		{"knob on forgejo rejects", true, "forgejo", true},
+		{"knob on forgejo passes", true, "forgejo", false},
 		{"knob on git rejects", true, "git", true},
 		{"knob on local rejects", true, "local", true},
 		{"knob on unregistered forge rejects", true, "bogus-forge", true},
