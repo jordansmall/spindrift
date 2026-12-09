@@ -1,5 +1,89 @@
 # Changelog
 
+## [0.38.1](https://github.com/jordansmall/spindrift/compare/v0.38.0...v0.38.1) (2026-12-09)
+
+
+### Features
+
+* **backend:** add the prReviewCapable Code Forge capability bit ([34aca8f](https://github.com/jordansmall/spindrift/commit/34aca8ffe0dea9d22eb351e968f0ed049688bf75)), closes [#8151](https://github.com/jordansmall/spindrift/issues/8151)
+* **config:** add the PR_REVIEW_FEEDBACK knob and its forge assert ([e503fe2](https://github.com/jordansmall/spindrift/commit/e503fe2129b3213bf11ad13f3cedd9cc487c02a2)), closes [#8151](https://github.com/jordansmall/spindrift/issues/8151)
+* **connectorforge:** read review threads from a capable Connector ([780c28a](https://github.com/jordansmall/spindrift/commit/780c28ab13b0a4dcf49c8c14b30f052a4513a51a)), closes [#8152](https://github.com/jordansmall/spindrift/issues/8152)
+* **dispatch:** carry the snapshot's fresh review summaries to Settle ([908934f](https://github.com/jordansmall/spindrift/commit/908934fb861532e70ea7be9db0508bbf73c69880)), closes [#8156](https://github.com/jordansmall/spindrift/issues/8156)
+* **dispatch:** carry Thread dispositions to the Dispatch result ([df7c0c9](https://github.com/jordansmall/spindrift/commit/df7c0c959ec28262a18e52f8bcae3745e0d9208d)), closes [#8154](https://github.com/jordansmall/spindrift/issues/8154)
+* **dispatch:** hand the open PR's review threads to the Box ([37ace42](https://github.com/jordansmall/spindrift/commit/37ace42dcf5374d665afb2d716edfb822e64c21a)), closes [#8152](https://github.com/jordansmall/spindrift/issues/8152)
+* **doctor:** list derived subtrees a Declared-path pin leaves out ([f8e43ac](https://github.com/jordansmall/spindrift/commit/f8e43ac720d90ac053b2f58c144ce2043578a12e)), closes [#8126](https://github.com/jordansmall/spindrift/issues/8126)
+* **ecosystem:** let a Strategy read every config spelling ([c65f4a9](https://github.com/jordansmall/spindrift/commit/c65f4a9bda5973b75192e130cf33d97aba14e5d5)), closes [#8125](https://github.com/jordansmall/spindrift/issues/8125)
+* **forge/github:** expose the Connector's review-thread read ([ec78a6d](https://github.com/jordansmall/spindrift/commit/ec78a6d8f3a8d96208c07faaa2088d3a34476b31)), closes [#8152](https://github.com/jordansmall/spindrift/issues/8152)
+* **forge:** adapt forge.threadReply as an optional ThreadReplier ([d6fe38f](https://github.com/jordansmall/spindrift/commit/d6fe38faf8a0251e548e552d5f156fa5baeec276)), closes [#8155](https://github.com/jordansmall/spindrift/issues/8155)
+* **forge:** print each review summary's id in PR review text ([f96368b](https://github.com/jordansmall/spindrift/commit/f96368b464ddf8fdd2c06355811c57897670495f)), closes [#8154](https://github.com/jordansmall/spindrift/issues/8154)
+* **forge:** print each Review thread's id in PR review text ([7864986](https://github.com/jordansmall/spindrift/commit/7864986eb18c54b1121ceb8d36c99cbc371fe9ad)), closes [#8154](https://github.com/jordansmall/spindrift/issues/8154)
+* **forge:** render a PR's open review threads as PR review text ([4decf18](https://github.com/jordansmall/spindrift/commit/4decf18c57eabcf60fbcfc9659dca2b3e26538f1)), closes [#8152](https://github.com/jordansmall/spindrift/issues/8152)
+* **forge:** render review summaries and awaiting-reviewer threads ([cdf4a34](https://github.com/jordansmall/spindrift/commit/cdf4a347d1333abbbe107691f3fe135be7ecc7ce)), closes [#8153](https://github.com/jordansmall/spindrift/issues/8153)
+* **forge:** route ReplyToThread through the GitHub Connector ([1907ff1](https://github.com/jordansmall/spindrift/commit/1907ff1827de2f4ca83b012bd3f65cc16f074e28)), closes [#8155](https://github.com/jordansmall/spindrift/issues/8155)
+* **github:** reply in a Review thread over GraphQL ([7854bb5](https://github.com/jordansmall/spindrift/commit/7854bb5438125913b0c1076aa330e89af5faaf85)), closes [#8155](https://github.com/jordansmall/spindrift/issues/8155)
+* **github:** serve forge.reviewThreads over GraphQL ([9385868](https://github.com/jordansmall/spindrift/commit/93858684fccfca88006e8b66f00e0bae8846f6e2)), closes [#8152](https://github.com/jordansmall/spindrift/issues/8152)
+* **github:** serve the PR's review summaries ([350541d](https://github.com/jordansmall/spindrift/commit/350541d5eaf793f79eb46c33e50103d2e2ddcd33)), closes [#8153](https://github.com/jordansmall/spindrift/issues/8153)
+* **gradle:** derive path-sets from build-script repository URLs ([49efb3d](https://github.com/jordansmall/spindrift/commit/49efb3d65ff53b09bf1a3ba4fba12f90c3c32a9a)), closes [#8125](https://github.com/jordansmall/spindrift/issues/8125)
+* **gradle:** parse literal repository URLs from build scripts ([6927254](https://github.com/jordansmall/spindrift/commit/692725455c1e4162e313f132ab4633b0edcee549)), closes [#8125](https://github.com/jordansmall/spindrift/issues/8125)
+* **launcher:** reject PR_REVIEW_FEEDBACK on a forge without the bit ([107f850](https://github.com/jordansmall/spindrift/commit/107f85010df763d03fe2a7a5591a58b10a9745d1)), closes [#8151](https://github.com/jordansmall/spindrift/issues/8151)
+* **promptassembly:** fence PR_REVIEW_TEXT as a # PR REVIEW section ([b3a64d8](https://github.com/jordansmall/spindrift/commit/b3a64d89686800e0784c9f1f7868b384cbfb8464)), closes [#8152](https://github.com/jordansmall/spindrift/issues/8152)
+* **prompt:** require a Thread disposition per open review item ([3dff6d7](https://github.com/jordansmall/spindrift/commit/3dff6d752e0819c975c34b64d33de81239fc2d0e)), closes [#8154](https://github.com/jordansmall/spindrift/issues/8154)
+* **protocol:** add the forge.threadReply method to the protocol and SDK ([5024739](https://github.com/jordansmall/spindrift/commit/5024739ac039705af19a7fc9493b4e78206e7d47)), closes [#8155](https://github.com/jordansmall/spindrift/issues/8155)
+* **protocol:** add the optional forge.reviewThreads read ([b77bd54](https://github.com/jordansmall/spindrift/commit/b77bd54caa86e4277b6f93ec92a4de9d4bed9a84)), closes [#8152](https://github.com/jordansmall/spindrift/issues/8152)
+* **protocol:** carry review summaries on forge.reviewThreads ([b670240](https://github.com/jordansmall/spindrift/commit/b670240c60b7469ac3ca6e0bdfd2921d04853b41)), closes [#8153](https://github.com/jordansmall/spindrift/issues/8153)
+* **registrydiscover:** report registry URLs a parser cannot read ([67f5fa4](https://github.com/jordansmall/spindrift/commit/67f5fa4fa5de638b03f5bf102477541b2a033d99)), closes [#8125](https://github.com/jordansmall/spindrift/issues/8125)
+* **registrypathset:** let a Declared-path route pin a derived host ([510945e](https://github.com/jordansmall/spindrift/commit/510945ed864a00670f3211a438b7f22b948d25b6)), closes [#8126](https://github.com/jordansmall/spindrift/issues/8126)
+* **registryvocab:** let a stream rewriter observe without repointing ([b5ec0b0](https://github.com/jordansmall/spindrift/commit/b5ec0b099fc134b747968727b268a33fdd725c19)), closes [#8124](https://github.com/jordansmall/spindrift/issues/8124)
+* **review:** block the review pass on an unanswered review item ([231ead4](https://github.com/jordansmall/spindrift/commit/231ead4b31c4acaa43a57d2631f77f1400f65b03)), closes [#8154](https://github.com/jordansmall/spindrift/issues/8154)
+* **settle:** answer fresh review summaries in one PR comment ([ae38bd0](https://github.com/jordansmall/spindrift/commit/ae38bd062814d30a8468931e1e41a653db9fbb31)), closes [#8156](https://github.com/jordansmall/spindrift/issues/8156)
+* **settle:** reply in each review thread after a successful push ([712a490](https://github.com/jordansmall/spindrift/commit/712a490607d1f76c5bf9bdb6a9dbdc0b0af9fc26)), closes [#8155](https://github.com/jordansmall/spindrift/issues/8155)
+* **signal:** add the thread-reply Signal socket channel ([0caa8b1](https://github.com/jordansmall/spindrift/commit/0caa8b17203b57727c30706be763623a936ecdcf)), closes [#8154](https://github.com/jordansmall/spindrift/issues/8154)
+
+
+### Bug Fixes
+
+* **registryproxy:** learn same-host subtrees under Intercept Binding ([bfbf3c5](https://github.com/jordansmall/spindrift/commit/bfbf3c56494de0b9d24315e22f1369e5f972647a)), closes [#8124](https://github.com/jordansmall/spindrift/issues/8124)
+* **settle:** neutralise control characters in Agent-supplied thread ids ([9f0f18d](https://github.com/jordansmall/spindrift/commit/9f0f18db66c5a3fa75cac41786c9a229506e9f73)), closes [#8155](https://github.com/jordansmall/spindrift/issues/8155)
+
+
+### Documentation
+
+* add 0.38.1 release notes ([c4dd032](https://github.com/jordansmall/spindrift/commit/c4dd032f3d52aa9d8f64c23303437f573460c51a))
+* **adr:** propose reading PR review threads on re-dispatch ([a715427](https://github.com/jordansmall/spindrift/commit/a71542792b1d6833118a17bb94b6b06d1bc48803)), closes [#8149](https://github.com/jordansmall/spindrift/issues/8149)
+* describe gradle path-set derivation and the path fallback ([09fe7f5](https://github.com/jordansmall/spindrift/commit/09fe7f57e54f77c16387df87a1a268ae6066fd21)), closes [#8125](https://github.com/jordansmall/spindrift/issues/8125)
+* let a Declared-path route pin a Strategy-derived host ([d2c987c](https://github.com/jordansmall/spindrift/commit/d2c987cbd3bac10c3753fc31245ac143d3028ed4)), closes [#8126](https://github.com/jordansmall/spindrift/issues/8126)
+* mark PR review feedback live and accept ADR 0080 ([b790995](https://github.com/jordansmall/spindrift/commit/b79099500fa9243d7b64baaaeb11e44e58c2680d)), closes [#8156](https://github.com/jordansmall/spindrift/issues/8156)
+* **reference:** describe forge.threadReply and Settle's thread replies ([b6f4401](https://github.com/jordansmall/spindrift/commit/b6f4401a7471cdb2ece07f99eb415cc86eb6299b)), closes [#8155](https://github.com/jordansmall/spindrift/issues/8155)
+* **reference:** describe PR review text and forge.reviewThreads ([7cc9e8b](https://github.com/jordansmall/spindrift/commit/7cc9e8be104ade3d3de2a71688822ab35d28bb78)), closes [#8152](https://github.com/jordansmall/spindrift/issues/8152)
+* **reference:** describe review summaries in PR review text ([d34954f](https://github.com/jordansmall/spindrift/commit/d34954fbe2aafb82b5ee1a87b6865f114113f7e1)), closes [#8153](https://github.com/jordansmall/spindrift/issues/8153)
+* **reference:** describe the thread-reply signal channel ([7671b5c](https://github.com/jordansmall/spindrift/commit/7671b5cf79574e3c6d0e2eeb361b717fdecfad72)), closes [#8154](https://github.com/jordansmall/spindrift/issues/8154)
+* say same-host learned subtrees still apply under Intercept ([9a66b70](https://github.com/jordansmall/spindrift/commit/9a66b70700c5b15b3ec23a3e99174335f9030818)), closes [#8124](https://github.com/jordansmall/spindrift/issues/8124)
+
+
+### Code Refactoring
+
+* **forge:** name the PR review reader after its method ([75e0f20](https://github.com/jordansmall/spindrift/commit/75e0f20ada2501e585497be4d145a84f86a94a99))
+* **prompt:** splice the shared Thread disposition paragraphs ([29db047](https://github.com/jordansmall/spindrift/commit/29db04711864263a9ca66593bf97afd4062c4e63)), closes [#8154](https://github.com/jordansmall/spindrift/issues/8154)
+
+
+### Tests
+
+* **cargo:** pin a Declared-path route on a derived cargo host ([dac4ddc](https://github.com/jordansmall/spindrift/commit/dac4ddcfb241721ba537fcf03e007b19229a8129)), closes [#8126](https://github.com/jordansmall/spindrift/issues/8126)
+* **cargo:** pin an Intercept route whose dl sits beside the index ([04b733a](https://github.com/jordansmall/spindrift/commit/04b733ac68addbb0b07045b940c1fa0a0c0df29c)), closes [#8124](https://github.com/jordansmall/spindrift/issues/8124)
+* **launcher:** pin PR review text end to end through the sandbox seam ([dd369bb](https://github.com/jordansmall/spindrift/commit/dd369bbc818bcce5ba6141d978b446759f7a7291)), closes [#8152](https://github.com/jordansmall/spindrift/issues/8152)
+* **launcher:** pin review summaries and awaiting threads end to end ([bbb13ba](https://github.com/jordansmall/spindrift/commit/bbb13ba0f17f4f9d0997cd26cdd0d59061b59e12)), closes [#8153](https://github.com/jordansmall/spindrift/issues/8153)
+* **seam:** check the review-summary comment lands once after a push ([056ed61](https://github.com/jordansmall/spindrift/commit/056ed6141ef129be1329e6731afec79354127511)), closes [#8156](https://github.com/jordansmall/spindrift/issues/8156)
+* **seam:** check thread replies land only after a successful push ([01aaa85](https://github.com/jordansmall/spindrift/commit/01aaa856da6b228c2d8666b1a18cb34c2725ebc3)), closes [#8155](https://github.com/jordansmall/spindrift/issues/8155)
+* **seamtest:** let the scripted Box emit Thread dispositions ([703aedf](https://github.com/jordansmall/spindrift/commit/703aedfcc8686e9dd6e4aa85614617bfae5f8400)), closes [#8154](https://github.com/jordansmall/spindrift/issues/8154)
+* **settle:** pin the thread-reply note's silent and quoted paths ([8ebd065](https://github.com/jordansmall/spindrift/commit/8ebd0656b63f8ae79496b7b50bdebb98ddbd9d91)), closes [#8155](https://github.com/jordansmall/spindrift/issues/8155)
+
+
+### Continuous Integration
+
+* allow unprivileged user namespaces in the docs lane ([37e5f40](https://github.com/jordansmall/spindrift/commit/37e5f40540981a3e2f045f413628ac8b059ace4c)), closes [#8134](https://github.com/jordansmall/spindrift/issues/8134)
+* **release-please:** check release PR bodies with release-please's parser ([c170884](https://github.com/jordansmall/spindrift/commit/c1708842776e892b6b10d7fa4b89a382c49db2f7)), closes [#8130](https://github.com/jordansmall/spindrift/issues/8130)
+* **release-please:** rewrite and check the release PR body ([5c2bd34](https://github.com/jordansmall/spindrift/commit/5c2bd34f9caf4619f2becb900f7f7694d75c704d)), closes [#8130](https://github.com/jordansmall/spindrift/issues/8130)
+
 ## [0.38.0](https://github.com/jordansmall/spindrift/compare/v0.37.0...v0.38.0) (2026-12-07)
 
 
