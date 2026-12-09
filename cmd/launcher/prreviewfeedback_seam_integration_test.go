@@ -7,12 +7,16 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/forge/forgetest"
 	"spindrift.dev/launcher/internal/seamtest"
+	"spindrift.dev/launcher/internal/signalwire"
 )
 
 // boxEnvFile is the suffix of the file the podman fake records a Box run's
@@ -23,7 +27,15 @@ const boxEnvFile = "box-env.jsonl"
 // threads, so a knob-off run can prove it made none.
 type reviewPRFake struct {
 	reads atomic.Int32
+
+	mu sync.Mutex
+	// replies are the thread-reply mutations' variables, in arrival order;
+	// graphql holds every GraphQL document posted, for the no-resolve proof.
+	replies []threadReplyPost
+	graphql []string
 }
+
+type threadReplyPost struct{ Thread, Body string }
 
 // serveReviewPR makes g answer the agent PR lookup for issue #7's branch with
 // an open PR, every GraphQL review-thread read with threads and every review
@@ -47,11 +59,27 @@ func (g *fakeGithub) serveReviewPR(t *testing.T, branch string, threads, reviews
 			return []any{pr}, true
 		case r.Method == http.MethodPost && r.URL.Path == "/graphql":
 			var in struct {
-				Query string `json:"query"`
+				Query     string `json:"query"`
+				Variables struct {
+					Thread string `json:"thread"`
+					Body   string `json:"body"`
+				} `json:"variables"`
 			}
 			if err := json.Unmarshal(body, &in); err != nil {
 				t.Errorf("fake github: graphql body %q: %v", body, err)
 				return nil, false
+			}
+			fake.mu.Lock()
+			fake.graphql = append(fake.graphql, in.Query)
+			isReply := strings.Contains(in.Query, "addPullRequestReviewThreadReply")
+			if isReply {
+				fake.replies = append(fake.replies, threadReplyPost{in.Variables.Thread, in.Variables.Body})
+			}
+			fake.mu.Unlock()
+			if isReply {
+				return map[string]any{"data": map[string]any{"addPullRequestReviewThreadReply": map[string]any{
+					"comment": map[string]string{"id": "C"},
+				}}}, true
 			}
 			// The reviews read rides the same graphql POST as the thread read.
 			if strings.Contains(in.Query, "reviews(") {
@@ -198,4 +226,91 @@ func boxEnvText(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return env["PR_REVIEW_TEXT"]
+}
+
+// TestSeamThreadReplies dispatches issue #7 with PR_REVIEW_FEEDBACK on and a
+// scripted Box that dispositions an open, an outdated and a no-action thread
+// plus a review summary. Once the branch lands the fake github holds exactly
+// one marked reply for the addressed thread (citing the pushed branch tip) and
+// one for the declined one, none for the no-action thread or the summary; when
+// the bundle relay fails it holds none. No run resolves a thread.
+func TestSeamThreadReplies(t *testing.T) {
+	t.Parallel()
+	const marker = "<!-- spindrift-thread-reply -->"
+	for _, tc := range []struct {
+		name     string
+		noBundle bool
+		// want builds the replies from the pushed branch tip, "" when none was pushed.
+		want func(tip string) []threadReplyPost
+	}{
+		{"pushed", false, func(tip string) []threadReplyPost {
+			return []threadReplyPost{
+				{"T1", "renamed the helper\n\nAddressed in " + tip + ".\n\n" + marker},
+				{"T3", "out of scope here\n\n" + marker},
+			}
+		}},
+		// A remote-rejected push is covered by the Settle unit test using
+		// RelayBundleErr: a real rejection retries for ~35s here.
+		{"failed-push", true, func(string) []threadReplyPost { return nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			run := seamtest.PodmanRun{
+				Outcome: seamOutcome("ready"),
+				ThreadDispositions: []signalwire.ThreadReply{
+					{TargetID: "T1", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed, Body: "renamed the helper"},
+					{TargetID: "T3", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionDeclined, Body: "out of scope here"},
+					{TargetID: "T5", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionNoResponseNeeded},
+					{TargetID: "R1", TargetKind: signalwire.TargetSummary, Disposition: signalwire.DispositionAddressed, Body: "covered"},
+				},
+			}
+			rig := newSandboxRig(t, "podman", sandboxRigOpts{
+				mode: sandboxTracker, githubForge: true, issues: []int{7},
+				settings: map[string]string{"PR_REVIEW_FEEDBACK": "true"},
+				runs:     []seamtest.PodmanRun{run}, noBundle: tc.noBundle,
+			})
+			fake := rig.backend.serveReviewPR(t, forge.AgentBranchName("agent", "7"), []map[string]any{
+				reviewThread("T1", "open.go", 12, 12, false, false, "open-thread-body", "@@ open hunk"),
+				reviewThread("T3", "outdated.go", nil, 30, false, true, "outdated-thread-body", "@@ outdated hunk"),
+				reviewThread("T5", "fyi.go", 3, 3, false, false, "fyi-thread-body", "@@ fyi hunk"),
+			}, []map[string]any{
+				review("R1", "CHANGES_REQUESTED", "fresh-summary-body", "2026-01-03T00:00:00Z", "abc"),
+			})
+			p := seamtest.Start(t, rig.cmd)
+			res := p.Wait(t)
+			t.Cleanup(func() {
+				if t.Failed() {
+					t.Logf("launcher output:\n%s\nbackend requests:\n%s", res.Stdout+res.Stderr, rig.backend.requests())
+				}
+			})
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			// Only an addressed reply cites a head, so the declined reply is checked
+			// for the marker alone. The head must be the tip the relay pushed, which
+			// differs from the PR head the forge fixture reports ("abc").
+			tip := ""
+			if !tc.noBundle {
+				tip = forgetest.RevParse(t, rig.bare, "refs/heads/agent/issue-7")
+				if tip == "abc" {
+					t.Fatalf("pushed tip %q is the fixture PR head, so the check proves nothing", tip)
+				}
+			}
+			if want := tc.want(tip); !slices.Equal(fake.replies, want) {
+				t.Errorf("thread replies = %q, want %q", fake.replies, want)
+			}
+			// Core never resolves a Thread: not by mutation, not by any route.
+			// Only mutations count, as the thread read itself selects isResolved.
+			calls := strings.Split(rig.backend.requests(), "\n")
+			for _, doc := range fake.graphql {
+				if strings.HasPrefix(doc, "mutation") {
+					calls = append(calls, doc)
+				}
+			}
+			for _, call := range calls {
+				if strings.Contains(strings.ToLower(call), "resolve") {
+					t.Errorf("fake github saw a resolve call: %s", call)
+				}
+			}
+		})
+	}
 }
