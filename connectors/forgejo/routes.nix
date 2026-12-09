@@ -1,4 +1,5 @@
-# Route paths are subtree roots (ADR 0047). `{base}` stands for the Forgejo
+# Route paths are subtree roots (ADR 0047) unless a Route is `exact`.
+# `{base}` stands for the Forgejo
 # instance's base URL, which the backend row names via its `base` knob: core
 # resolves the host from it, and prepends any path prefix (a sub-path install)
 # to each route path, before the table reaches `connectorhost.LoadNetwork`
@@ -18,23 +19,21 @@
 # under `/issues`, an issue's label replace and close under `/issues`, a
 # label's create under `/labels`, and a branch's delete under `/branches`.
 #
-# It is the narrowest table the subtree-only Route model can express, not an
-# exact one. The repository read cannot be pinned to the repository document
-# itself: its root also admits every GET under the repository, which is why the
-# other reads but the log need no root of their own, and the Connector sends
-# only the ones above. The log read rides its own `/actions/jobs/*/logs` Route,
-# listed first because the first match wins, so a log over the response cap
-# arrives as its tail, not as a failed read; any other GET under `/actions/jobs`
-# falls to the repository root, without tail mode. Forgejo serves the log
-# directly, with no redirect; `followRedirect` is what selects tail mode. The
-# write roots over-admit too: `POST /pulls` also admits review creation
-# (approval included), a merge and a thread's resolve (the Connector never
-# calls resolve; that is code policy, not a Route), `PATCH /pulls` any PR edit,
-# `POST /issues` any issue's comment or label add, `PUT /issues` any issue's
-# label replace, `PATCH /issues` any issue edit, and `POST /labels` any label
-# create. The org-label read cannot be pinned to the owner, since core
-# substitutes only `{repo}`: `GET /orgs` admits every org read, as the GitHub
-# table's unpinned `GET /search/issues` does; the route admits no write.
+#
+# The repository read cannot be pinned to the repository document itself: its
+# root also admits every GET under the repository, which is why the other reads
+# but the log need no root of their own, and the Connector sends only the ones
+# above. The log read rides its own `/actions/jobs/*/logs` Route, listed first
+# because the first match wins, so a log over the response cap arrives as its
+# tail, not as a failed read; any other GET under `/actions/jobs` falls to the
+# repository root, without tail mode. Forgejo serves the log directly, with no
+# redirect; `followRedirect` is what selects tail mode. The writes under
+# `/pulls` and `/issues` and the version read are `exact`: each admits the one
+# path the Connector sends, so a review, an approval or a thread's resolve is
+# refused. `POST /labels` is still a subtree root and admits any label create.
+# The org-label read cannot be pinned to the owner, since core substitutes only
+# `{repo}`: `GET /orgs` admits every org read, as the GitHub table's unpinned
+# `GET /search/issues` does; the route admits no write.
 #
 # The issue count and the review list read `X-Total-Count` off a `GET /issues`
 # or `GET /pulls/*/reviews` answer, which the repository root admits, so that
@@ -45,6 +44,7 @@
     method = "GET";
     host = "{base}";
     path = "/api/v1/version";
+    exact = true;
   }
   {
     method = "GET";
@@ -62,31 +62,60 @@
     method = "POST";
     host = "{base}";
     path = "/api/v1/repos/{repo}/pulls";
+    exact = true;
   }
   {
     method = "PATCH";
     host = "{base}";
-    path = "/api/v1/repos/{repo}/pulls";
+    path = "/api/v1/repos/{repo}/pulls/*";
+    exact = true;
+  }
+  {
+    method = "POST";
+    host = "{base}";
+    path = "/api/v1/repos/{repo}/pulls/*/merge";
+    exact = true;
+  }
+  {
+    method = "POST";
+    host = "{base}";
+    path = "/api/v1/repos/{repo}/pulls/*/comments/*/replies";
+    exact = true;
+  }
+  {
+    method = "POST";
+    host = "{base}";
+    path = "/api/v1/repos/{repo}/pulls/*/reviews/*/comments";
+    exact = true;
   }
   {
     method = "POST";
     host = "{base}";
     path = "/api/v1/repos/{repo}/issues";
+    exact = true;
+  }
+  {
+    method = "POST";
+    host = "{base}";
+    path = "/api/v1/repos/{repo}/issues/*/comments";
+    exact = true;
+  }
+  {
+    method = "PATCH";
+    host = "{base}";
+    path = "/api/v1/repos/{repo}/issues/*";
+    exact = true;
+  }
+  {
+    method = "PUT";
+    host = "{base}";
+    path = "/api/v1/repos/{repo}/issues/*/labels";
+    exact = true;
   }
   {
     method = "DELETE";
     host = "{base}";
     path = "/api/v1/repos/{repo}/branches";
-  }
-  {
-    method = "PUT";
-    host = "{base}";
-    path = "/api/v1/repos/{repo}/issues";
-  }
-  {
-    method = "PATCH";
-    host = "{base}";
-    path = "/api/v1/repos/{repo}/issues";
   }
   {
     method = "POST";

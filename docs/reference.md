@@ -2980,9 +2980,10 @@ permissions.
 `GET /search/issues` serves the issue search; a Route restricts no query string,
 so its path cannot name `{repo}`, which is acceptable because the route is
 read-only and the Connector always adds a `repo:` qualifier, quoting the
-caller's text so it cannot add one. The Route model (ADR 0047: subtree roots,
-with a `*` segment for exactly one) makes the table the narrowest, not an exact
-one: `/issues` also admits `GET /issues/comments/*` and `/issues/events`, none
+caller's text so it cannot add one. The github table uses only subtree roots
+(ADR 0047, with a `*` segment for exactly one), so until #8181 adopts exact
+Routes it is the narrowest those can express, not an exact one: `/issues` also
+admits `GET /issues/comments/*` and `/issues/events`, none
 of which a read uses; a Route restricts no body to a repository, so no Route
 can pin `POST /graphql` to it. It does
 declare documents, so the host refuses any query text but the eleven the
@@ -3136,11 +3137,12 @@ Its Route table is the `{base}` host with
 job's log, with `followRedirect` set: Forgejo serves the log directly, and the
 opt-in is what hands a log over the response cap back as its tail rather than
 failing the read), `GET /api/v1/repos/{repo}` (the subtree root, which admits
-every other read under the repository), `POST` and `PATCH` on `.../pulls`,
-`POST`, `PUT` and `PATCH` on `.../issues`, `POST .../labels` and
+every other read under the repository), exact `POST` and `PATCH` Routes under
+`.../pulls` and exact `POST`, `PUT` and `PATCH` Routes under `.../issues`, each
+admitting only the paths the Connector sends, `POST .../labels` and
 `DELETE .../branches`, plus an unpinned read-only `GET /api/v1/orgs` for org
-labels, since core substitutes only `{repo}`; the write roots admit more than
-the Connector sends, as `connectors/forgejo/routes.nix` explains. Its row
+labels, since core substitutes only `{repo}`, and an exact
+`GET /api/v1/version`, as `connectors/forgejo/routes.nix` explains. Its row
 authorizes with the host-only `FORGEJO_TOKEN` (the core `forgejoToken` knob),
 with `FORGEJO_BASE_URL` as the base.
 `connector-forgejo-conformance` holds the forge half to the CodeForge, PRForge

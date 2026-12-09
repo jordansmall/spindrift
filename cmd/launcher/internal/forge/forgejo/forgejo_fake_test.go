@@ -1,6 +1,7 @@
 package forgejo_test
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -80,6 +81,11 @@ type fakeForgejo struct {
 	protected map[string]bool // branch to the protected flag its route serves
 	// threadReplies is each reply posted to a review thread, as "pull/root: body".
 	threadReplies []string
+	// version is what /api/v1/version reports ("18.0.0" when empty). reviewReplies
+	// is each comment posted into a review, as "pull/review: body"; a review holds
+	// one root comment, id 42 on a.go line 5.
+	version       string
+	reviewReplies []string
 	// comments is each pull's posted comment bodies; mergeStatuses scripts the
 	// statuses the next merge requests answer, in order, before the real answer
 	// resumes; merges counts merge requests; nextNum numbers created pulls.
@@ -113,6 +119,7 @@ var (
 	fakeForgejoCommentRe   = regexp.MustCompile(`^/api/v1/repos/owner/repo/issues/([0-9]+)/comments$`)
 	fakeForgejoVersionRe   = regexp.MustCompile(`^/api/v1/version$`)
 	fakeForgejoReplyRe     = regexp.MustCompile(`^/api/v1/repos/owner/repo/pulls/([0-9]+)/comments/([0-9]+)/replies$`)
+	fakeForgejoReviewCmtRe = regexp.MustCompile(`^/api/v1/repos/owner/repo/pulls/([0-9]+)/reviews/([0-9]+)/comments$`)
 	fakeForgejoIssueNumRe  = regexp.MustCompile(`issue-(\d+)`)
 )
 
@@ -384,7 +391,14 @@ func (f *fakeForgejo) handle(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodDelete && fakeForgejoBranchRe.MatchString(r.URL.Path):
 		f.handleDeleteBranch(w, r, fakeForgejoBranchRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodGet && fakeForgejoVersionRe.MatchString(r.URL.Path):
-		json.NewEncoder(w).Encode(map[string]string{"version": "18.0.0"})
+		f.mu.Lock()
+		v := cmp.Or(f.version, "18.0.0")
+		f.mu.Unlock()
+		json.NewEncoder(w).Encode(map[string]string{"version": v})
+	case r.Method == http.MethodGet && fakeForgejoReviewCmtRe.MatchString(r.URL.Path):
+		json.NewEncoder(w).Encode(windowPage(r, []map[string]any{{"id": 42, "path": "a.go", "position": 5}}))
+	case r.Method == http.MethodPost && fakeForgejoReviewCmtRe.MatchString(r.URL.Path):
+		f.handleReviewReply(w, r, fakeForgejoReviewCmtRe.FindStringSubmatch(r.URL.Path))
 	case r.Method == http.MethodPost && fakeForgejoReplyRe.MatchString(r.URL.Path):
 		f.handleThreadReply(w, r, fakeForgejoReplyRe.FindStringSubmatch(r.URL.Path))
 	case r.Method == http.MethodPost && fakeForgejoCommentRe.MatchString(r.URL.Path):
@@ -727,5 +741,17 @@ func (f *fakeForgejo) handleThreadReply(w http.ResponseWriter, r *http.Request, 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.threadReplies = append(f.threadReplies, m[1]+"/"+m[2]+": "+body.Body)
+	w.WriteHeader(http.StatusCreated)
+}
+
+func (f *fakeForgejo) handleReviewReply(w http.ResponseWriter, r *http.Request, m []string) {
+	var body struct {
+		Body string `json:"body"`
+		Path string `json:"path"`
+	}
+	json.NewDecoder(r.Body).Decode(&body)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reviewReplies = append(f.reviewReplies, m[1]+"/"+m[2]+" "+body.Path+": "+body.Body)
 	w.WriteHeader(http.StatusCreated)
 }

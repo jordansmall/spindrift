@@ -451,6 +451,9 @@ func TestConnector_Contracts(t *testing.T) {
 				h := newConnectorHarness(t, mode.production)
 				t.Run("CommentPR", func(t *testing.T) { testCommentPR(t, h) })
 				t.Run("ReplyToThread", func(t *testing.T) { testReplyToThread(t, h) })
+				t.Run("ReplyToThreadBeforeRepliesEndpoint", func(t *testing.T) {
+					testReplyToThreadBeforeRepliesEndpoint(t, newConnectorHarness(t, mode.production), &cov)
+				})
 				t.Run("BranchLifecycle", func(t *testing.T) { testBranchLifecycle(t, h) })
 				t.Run("BranchProtection", func(t *testing.T) { testBranchProtection(t, h) })
 				t.Run("MergeTransientAndPermanent", func(t *testing.T) { testMergeTransientAndPermanent(t, h) })
@@ -691,4 +694,23 @@ func mergeIntoMain(t *testing.T, bare, head string) error {
 		return fmt.Errorf("git push: %w: %s", err, out)
 	}
 	return nil
+}
+
+// Before v18 the reply goes into the root's review at the root's path and line,
+// which is the only write under a review's comments the Routes admit.
+func testReplyToThreadBeforeRepliesEndpoint(t *testing.T, h *connectorHarness, cov *routeCoverage) {
+	h.fakeForgejo.mu.Lock()
+	h.version = "16.0.0"
+	h.fakeForgejo.mu.Unlock()
+	url := h.SeedOpenPR("411")
+	if err := h.caps.ThreadReplier.ReplyToThread(url, "7/42", "done"); err != nil {
+		t.Fatal(err)
+	}
+	h.fakeForgejo.mu.Lock()
+	got := slices.Clone(h.reviewReplies)
+	h.fakeForgejo.mu.Unlock()
+	if want := []string{"411/7 a.go: done"}; !slices.Equal(got, want) {
+		t.Errorf("review replies = %q, want %q", got, want)
+	}
+	cov.record(t, h)
 }
