@@ -152,11 +152,13 @@ row.
 
 Doctor renders the ordered launch-gate registry (issue #2942) as
 `ok: <name>` / `MISSING: <name>: <error>` pass/fail rows; like every
-`ok:` row, a passing gate prints only under `--verbose`. Four always
+`ok:` row, a passing gate prints only under `--verbose`. Five always
 apply — `read-only-capability`, `network-mode-runtime`,
 `pr-review-feedback` (the gate that refuses `PR_REVIEW_FEEDBACK` on a
 `CODE_FORGE` whose row is not `prReviewCapable`; see [PR review
-feedback](#pr-review-feedback)), and `signal-carrier-network-mode` (the gate that refuses
+feedback](#pr-review-feedback)), `pr-review-bot-feedback` (the gate that refuses
+`PR_REVIEW_BOT_FEEDBACK` without `PR_REVIEW_FEEDBACK`, or on a `CODE_FORGE` whose
+row is not `prReviewBotCapable`), and `signal-carrier-network-mode` (the gate that refuses
 `--box-signal-carrier socket` — or the flag left unset, which now means
 `socket` — under `NETWORK_MODE=none`, the one pairing the socket carrier
 can never work under; see [Signal
