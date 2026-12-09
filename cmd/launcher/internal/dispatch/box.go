@@ -298,8 +298,8 @@ func (d *Dispatch) boxEnv(fixPass int, ciFailureSummary string) (map[string]stri
 	if read := cfg.PRReviewTextFor; read != nil {
 		// Capture the fresh summaries off the memoized snapshot the env is
 		// built from, for outcomeResult to carry to Settle.
-		cfg.PRReviewTextFor = func(number string) (forge.PRReviewSnapshot, error) {
-			snap, err := read(number)
+		cfg.PRReviewTextFor = func(pr forge.OpenPR) (forge.PRReviewSnapshot, error) {
+			snap, err := read(pr)
 			if err == nil {
 				d.freshReviews = snap.Fresh
 			}

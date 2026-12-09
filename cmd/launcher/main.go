@@ -777,21 +777,23 @@ func dispatchConfig(c config, pwd string, it forge.IssueTracker, lw *localloop.W
 	reader := issueReader(c, it, os.Stderr)
 	// Nil unless the knob is on and the forge can read threads, so a default
 	// run makes no review read (ADR 0080).
-	var prReviewText func(string) (forge.PRReviewSnapshot, error)
+	var prReviewText func(forge.OpenPR) (forge.PRReviewSnapshot, error)
 	if trr := caps.PRReviewReader; c.PrReviewFeedback && trr != nil {
-		prReviewText = func(number string) (forge.PRReviewSnapshot, error) {
-			res, err := forge.ResolveOpenPR(cf, forge.AgentBranchName(c.BranchPrefix, number))
-			if err != nil || !res.Found {
-				return forge.PRReviewSnapshot{}, err
+		// The PR arrives already resolved by the Box's single open-PR lookup;
+		// resolving it again here would be a second forge read per Box.
+		prReviewText = func(pr forge.OpenPR) (forge.PRReviewSnapshot, error) {
+			if !pr.Found {
+				return forge.PRReviewSnapshot{}, nil
 			}
 			// No PRForge means no head to compare, so every summary is tagged stale.
 			var head string
 			if pf := caps.PRForge; pf != nil {
-				if head, err = pf.HeadCommitSHA(res.URL); err != nil {
+				var err error
+				if head, err = pf.HeadCommitSHA(pr.URL); err != nil {
 					return forge.PRReviewSnapshot{}, err
 				}
 			}
-			snap, err := forge.PRReviewText(trr, res.URL, head, os.Stderr)
+			snap, err := forge.PRReviewText(trr, pr.URL, head, os.Stderr)
 			// A routed Connector row without forge.reviewThreads still satisfies the reader statically.
 			if errors.Is(err, backendkit.ErrUnsupported) {
 				fmt.Fprintln(os.Stderr, "warning: PR_REVIEW_FEEDBACK is on but the forge Connector does not declare forge.reviewThreads; no PR review text is read")
@@ -831,10 +833,10 @@ func dispatchConfig(c config, pwd string, it forge.IssueTracker, lw *localloop.W
 		SeedMirror:               seedMirrorHook(c, pwd, caps.MirrorSeeder),
 		NetworkMode:              c.runnerNetworkMode(),
 		// forge.ResolveOpenPR (issue #565) keeps a zero-exit rate-limited retry
-		// from re-running a box whose work already landed a PR.
-		OpenPRForIssue: func(number string) (bool, error) {
-			res, err := forge.ResolveOpenPR(cf, forge.AgentBranchName(c.BranchPrefix, number))
-			return res.Found, err
+		// from re-running a box whose work already landed a PR. It is also the
+		// one lookup behind BOX_HOST_OPEN_PR and the PR review hook.
+		OpenPRForIssue: func(number string) (forge.OpenPR, error) {
+			return forge.ResolveOpenPR(cf, forge.AgentBranchName(c.BranchPrefix, number))
 		},
 		IssueTextFor: func(number string) (string, error) {
 			return forge.IssueText(it, number, os.Stderr)

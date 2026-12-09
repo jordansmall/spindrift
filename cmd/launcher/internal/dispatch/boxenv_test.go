@@ -665,24 +665,24 @@ func TestBuildBoxEnvHostOpenPR(t *testing.T) {
 		name          string
 		kind          string
 		selfContained bool
-		lookup        func(string) (bool, error)
+		lookup        func(string) (forge.OpenPR, error)
 		want          string
 		wantAbsent    bool
 		wantCalled    bool
 	}{
-		{name: "open", lookup: func(string) (bool, error) { return true, nil }, want: branchrecovery.HostOpenPROpen, wantCalled: true},
-		{name: "not open", lookup: func(string) (bool, error) { return false, nil }, want: branchrecovery.HostOpenPRNone, wantCalled: true},
-		{name: "error", lookup: func(string) (bool, error) { return false, errLookup }, want: branchrecovery.HostOpenPRUnknown, wantCalled: true},
-		{name: "error with found", lookup: func(string) (bool, error) { return true, errLookup }, want: branchrecovery.HostOpenPRUnknown, wantCalled: true},
+		{name: "open", lookup: func(string) (forge.OpenPR, error) { return forge.OpenPR{Found: true}, nil }, want: branchrecovery.HostOpenPROpen, wantCalled: true},
+		{name: "not open", lookup: func(string) (forge.OpenPR, error) { return forge.OpenPR{}, nil }, want: branchrecovery.HostOpenPRNone, wantCalled: true},
+		{name: "error", lookup: func(string) (forge.OpenPR, error) { return forge.OpenPR{}, errLookup }, want: branchrecovery.HostOpenPRUnknown, wantCalled: true},
+		{name: "error with found", lookup: func(string) (forge.OpenPR, error) { return forge.OpenPR{Found: true}, errLookup }, want: branchrecovery.HostOpenPRUnknown, wantCalled: true},
 		{name: "nil lookup", want: branchrecovery.HostOpenPRUnknown},
-		{name: "advise-only kind", kind: "research", lookup: func(string) (bool, error) { return true, nil }, wantAbsent: true},
-		{name: "self-contained", selfContained: true, lookup: func(string) (bool, error) { return true, nil }, wantAbsent: true},
+		{name: "advise-only kind", kind: "research", lookup: func(string) (forge.OpenPR, error) { return forge.OpenPR{Found: true}, nil }, wantAbsent: true},
+		{name: "self-contained", selfContained: true, lookup: func(string) (forge.OpenPR, error) { return forge.OpenPR{Found: true}, nil }, wantAbsent: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var calls []string
 			cfg := Config{Kind: c.kind, SelfContained: c.selfContained}
 			if c.lookup != nil {
-				cfg.OpenPRForIssue = func(k string) (bool, error) {
+				cfg.OpenPRForIssue = func(k string) (forge.OpenPR, error) {
 					calls = append(calls, k)
 					return c.lookup(k)
 				}
@@ -784,30 +784,41 @@ func TestBuildBoxEnvPRReviewText(t *testing.T) {
 	for _, c := range []struct {
 		name          string
 		cfg           Config
-		hook          func(string) (forge.PRReviewSnapshot, error)
+		lookupErr     bool
+		wantPR        forge.OpenPR
+		hook          func(forge.OpenPR) (forge.PRReviewSnapshot, error)
 		chore         bool
 		want          string
 		wantErr       bool
 		wantCalled    bool
 		wantKeyAbsent bool
 	}{
-		{name: "text", hook: func(string) (forge.PRReviewSnapshot, error) {
+		{name: "text", hook: func(forge.OpenPR) (forge.PRReviewSnapshot, error) {
 			return forge.PRReviewSnapshot{Text: "### `a.go:1`\n"}, nil
-		}, want: "### `a.go:1`\n", wantCalled: true},
-		{name: "empty", hook: func(string) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: ""}, nil }, wantCalled: true, wantKeyAbsent: true},
-		{name: "error", hook: func(string) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{}, errRead }, wantErr: true, wantCalled: true},
+		}, want: "### `a.go:1`\n", wantCalled: true, wantPR: forge.OpenPR{Found: true, URL: "https://forge.example/pr/9"}},
+		{name: "empty", hook: func(forge.OpenPR) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: ""}, nil }, wantCalled: true, wantKeyAbsent: true, wantPR: forge.OpenPR{Found: true, URL: "https://forge.example/pr/9"}},
+		{name: "error", hook: func(forge.OpenPR) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{}, errRead }, wantErr: true, wantCalled: true, wantPR: forge.OpenPR{Found: true, URL: "https://forge.example/pr/9"}},
+		{name: "lookup error", lookupErr: true, hook: func(forge.OpenPR) (forge.PRReviewSnapshot, error) {
+			return forge.PRReviewSnapshot{}, nil
+		}, wantCalled: true, wantKeyAbsent: true},
 		{name: "nil hook", wantKeyAbsent: true},
-		{name: "advise-only kind", cfg: Config{Kind: "research"}, hook: func(string) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: "x"}, nil }, wantKeyAbsent: true},
-		{name: "self-contained", cfg: Config{SelfContained: true}, hook: func(string) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: "x"}, nil }, wantKeyAbsent: true},
-		{name: "chore", chore: true, hook: func(string) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: "x"}, nil }, wantKeyAbsent: true},
+		{name: "advise-only kind", cfg: Config{Kind: "research"}, hook: func(forge.OpenPR) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: "x"}, nil }, wantKeyAbsent: true},
+		{name: "self-contained", cfg: Config{SelfContained: true}, hook: func(forge.OpenPR) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: "x"}, nil }, wantKeyAbsent: true},
+		{name: "chore", chore: true, hook: func(forge.OpenPR) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: "x"}, nil }, wantKeyAbsent: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			var calls []string
+			var calls []forge.OpenPR
 			cfg := c.cfg
+			cfg.OpenPRForIssue = func(string) (forge.OpenPR, error) {
+				if c.lookupErr {
+					return forge.OpenPR{}, errors.New("lookup down")
+				}
+				return forge.OpenPR{Found: true, URL: "https://forge.example/pr/9"}, nil
+			}
 			if c.hook != nil {
-				cfg.PRReviewTextFor = func(k string) (forge.PRReviewSnapshot, error) {
-					calls = append(calls, k)
-					return c.hook(k)
+				cfg.PRReviewTextFor = func(pr forge.OpenPR) (forge.PRReviewSnapshot, error) {
+					calls = append(calls, pr)
+					return c.hook(pr)
 				}
 			}
 			subj := issueSubject("3", "T")
@@ -828,6 +839,38 @@ func TestBuildBoxEnvPRReviewText(t *testing.T) {
 			if (len(calls) > 0) != c.wantCalled {
 				t.Errorf("hook calls = %v, wantCalled %v", calls, c.wantCalled)
 			}
+			if c.wantCalled && calls[0] != c.wantPR {
+				t.Errorf("hook got %+v, want %+v", calls[0], c.wantPR)
+			}
+			if c.lookupErr {
+				if got := env[branchrecovery.HostOpenPREnv]; got != branchrecovery.HostOpenPRUnknown {
+					t.Errorf("BOX_HOST_OPEN_PR = %q, want unknown", got)
+				}
+			}
 		})
+	}
+}
+
+// One env build is one forge lookup: the review hook reuses the open-PR
+// resolution BOX_HOST_OPEN_PR was rendered from.
+func TestBuildBoxEnv_OneOpenPRLookupWithReviewHook(t *testing.T) {
+	lookups := 0
+	var seen []forge.OpenPR
+	cfg := Config{
+		OpenPRForIssue: func(string) (forge.OpenPR, error) {
+			lookups++
+			return forge.OpenPR{Found: true, URL: "u"}, nil
+		},
+		PRReviewTextFor: func(pr forge.OpenPR) (forge.PRReviewSnapshot, error) {
+			seen = append(seen, pr)
+			return forge.PRReviewSnapshot{Text: "x"}, nil
+		},
+	}
+	mustBuildBoxEnv(t, cfg, "3", "T", 0, "", "")
+	if lookups != 1 {
+		t.Errorf("open-PR lookups = %d, want 1", lookups)
+	}
+	if len(seen) != 1 || seen[0] != (forge.OpenPR{Found: true, URL: "u"}) {
+		t.Errorf("review hook calls = %+v, want one with the looked-up PR", seen)
 	}
 }

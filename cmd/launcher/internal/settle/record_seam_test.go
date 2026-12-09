@@ -161,7 +161,7 @@ func seamDispatch(t *testing.T, root, num string, fr *runner.Fake) *dispatch.Dis
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := dispatch.NewFactory(dispatch.Config{Kind: "work", Drivers: testDrivers, OpenPRForIssue: func(string) (bool, error) { return false, nil }}, root, fr, drv, dispatch.RealClock())
+	f, err := dispatch.NewFactory(dispatch.Config{Kind: "work", Drivers: testDrivers, OpenPRForIssue: func(string) (forge.OpenPR, error) { return forge.OpenPR{}, nil }}, root, fr, drv, dispatch.RealClock())
 	if err != nil {
 		t.Fatal(err)
 	}
