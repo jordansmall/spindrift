@@ -119,6 +119,8 @@ type sandboxRig struct {
 	// backend is the fake github the tracker mode's row routes to, nil in any
 	// other mode.
 	backend *fakeGithub
+	// bare is the rig's bare git remote, where a relayed branch lands.
+	bare string
 }
 
 // sandboxMode is how the rig's github backend row, if any, is wired; the modes exclude
@@ -160,6 +162,9 @@ type sandboxRigOpts struct {
 	// Box run into boxEnvFile under the rig's record directory: the off-argv
 	// keys the runner hands the Box by name only.
 	boxEnvKeys []string
+	// noBundle leaves a lone Box's outbox empty, so the launcher's bundle relay
+	// fails with no bundle found, a failure it does not retry.
+	noBundle bool
 }
 
 // newSandboxRig builds a work dispatch of o.issues on runtime's fakes. The rig
@@ -223,7 +228,7 @@ func newSandboxRig(t *testing.T, runtime string, o sandboxRigOpts) sandboxRig {
 		// The bundle is #7's work, written into #7's outbox. A second Box
 		// scripted beside the first would rewrite it there while #7's settle
 		// relays it, and a torn read costs that relay a 35s retry.
-		if len(runs) == 1 {
+		if len(runs) == 1 && !o.noBundle {
 			runs[i].Files = map[string]string{
 				filepath.Join(hostpaths.OutboxDir(workDir, "7"), seambundle.FileName): seamBundle(t, bare),
 			}
@@ -265,7 +270,7 @@ func newSandboxRig(t *testing.T, runtime string, o sandboxRigOpts) sandboxRig {
 		cmd:    seamtest.Cmd{Bin: bin, Args: append(slices.Clone(flags), "dispatch"), Env: env, CleanEnv: true, PathDirs: []string{fakeDir}, Dir: workDir},
 		recDir: recDir, release: release,
 		bin: bin, docPath: docPath, workDir: workDir, fakeDir: fakeDir, flags: flags, env: env,
-		backend: backend,
+		backend: backend, bare: bare,
 	}
 }
 
