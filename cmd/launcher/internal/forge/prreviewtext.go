@@ -19,6 +19,10 @@ const maxPRReviewTextBytes = 96 * 1024
 // the agent.
 const ThreadReplyMarker = "<!-- spindrift-thread-reply -->"
 
+func isSpindriftReply(c Comment) bool {
+	return strings.HasSuffix(strings.TrimSpace(c.Body), ThreadReplyMarker)
+}
+
 // PRReviewSnapshot is one Dispatch's read of its open agent PR's review feedback.
 type PRReviewSnapshot struct {
 	Text string // the rendered PR_REVIEW_TEXT
@@ -29,11 +33,12 @@ type PRReviewSnapshot struct {
 }
 
 // PRReviewText reads the PR's review feedback and renders what is still worth
-// acting on, oldest first; head is the PR's head commit at dispatch, and an
-// empty head matches no summary. The rendering rules are in docs/reference.md
-// "PR review feedback". Its Text is "" when nothing remains, and a read error
-// as is: the caller decides whether a missing review fails the dispatch. Over
-// the cap the oldest items go first.
+// acting on, oldest activity first (a thread by its latest non-spindrift
+// comment, a summary by its submitted-at); head is the PR's head commit at
+// dispatch, and an empty head matches no summary. The rendering rules are in
+// docs/reference.md "PR review feedback". Its Text is "" when nothing remains,
+// and a read error as is: the caller decides whether a missing review fails
+// the dispatch. Over the cap the least recently active items go first.
 func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewSnapshot, error) {
 	pr, err := r.PRReview(url)
 	if err != nil {
@@ -54,8 +59,19 @@ func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewS
 			continue
 		}
 		last := th.Comments[len(th.Comments)-1]
-		awaiting := strings.HasSuffix(strings.TrimSpace(last.Body), ThreadReplyMarker)
-		items = append(items, item{reviewTime(th.Comments[0].CreatedAt), renderReviewThread(th, awaiting)})
+		awaiting := isSpindriftReply(last)
+		// Spindrift's own replies are not activity: a thread waiting on the
+		// reviewer ranks by the reviewer's latest comment. The walk relies on
+		// comments arriving oldest first; a thread of only spindrift replies
+		// falls back to its opening comment.
+		activity := th.Comments[0].CreatedAt
+		for i := len(th.Comments) - 1; i >= 0; i-- {
+			if !isSpindriftReply(th.Comments[i]) {
+				activity = th.Comments[i].CreatedAt
+				break
+			}
+		}
+		items = append(items, item{reviewTime(activity), renderReviewThread(th, awaiting)})
 	}
 	for _, rv := range pr.Reviews {
 		if rv.Minimized {
@@ -159,11 +175,11 @@ func prReviewDroppedLine(n int) string {
 	return fmt.Sprintf("[%d older review %s dropped: PR review text exceeded %dKB]\n\n", n, noun, maxPRReviewTextBytes/1024)
 }
 
-// capPRReviewText joins blocks (oldest first) with a blank line, keeping the
-// newest ones whole when the total passes maxPRReviewTextBytes and leading with
-// a line that counts the dropped. Room for that line is reserved up front, so
-// the result never exceeds the cap. A newest block that alone overshoots is cut
-// on a rune boundary.
+// capPRReviewText joins blocks (oldest activity first) with a blank line,
+// keeping the newest ones whole when the total passes maxPRReviewTextBytes and
+// leading with a line that counts the dropped. Room for that line is reserved
+// up front, so the result never exceeds the cap. A newest block that alone
+// overshoots is cut on a rune boundary.
 func capPRReviewText(blocks []string) string {
 	if len(blocks) == 0 {
 		return ""
