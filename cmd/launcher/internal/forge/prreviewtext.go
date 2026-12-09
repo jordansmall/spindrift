@@ -19,8 +19,31 @@ const maxPRReviewTextBytes = 96 * 1024
 // the agent.
 const ThreadReplyMarker = "<!-- spindrift-thread-reply -->"
 
+// actionsLogin is the login GitHub reports for the Actions App; it relays
+// whatever a workflow posts, which is rarely review feedback.
+const actionsLogin = "github-actions"
+
 func isSpindriftReply(c Comment) bool {
 	return strings.HasSuffix(strings.TrimSpace(c.Body), ThreadReplyMarker)
+}
+
+// isActionsComment reports a comment the Actions App posted, other than a
+// spindrift reply: spindrift may post under that identity, and dropping its
+// replies would lose the thread's "awaiting reviewer" state. The exemption
+// matches only the body's suffix, so a github-actions (or other bot) comment
+// whose relayed text ends in ThreadReplyMarker is kept untagged and does not
+// set Automated; that gives a poster nothing a human commenter lacks.
+func isActionsComment(c Comment) bool {
+	return isActionsAuthor(c.Bot, c.Author) && !isSpindriftReply(c)
+}
+
+func isActionsAuthor(bot bool, login string) bool {
+	return bot && login == actionsLogin
+}
+
+// isAutomatedComment reports a comment rendered with the automated-reviewer tag.
+func isAutomatedComment(c Comment) bool {
+	return c.Bot && !isSpindriftReply(c)
 }
 
 // PRReviewSnapshot is one Dispatch's read of its open agent PR's review feedback.
@@ -30,6 +53,9 @@ type PRReviewSnapshot struct {
 	// cap dropped from Text, so Settle may answer one the Agent never saw. They
 	// are the only ones Settle answers: it has no head of its own to judge by.
 	Fresh []Review
+	// Automated is true when a block kept in Text, possibly truncated, renders
+	// a comment tagged as an automated reviewer's.
+	Automated bool
 }
 
 // PRReviewText reads the PR's review feedback and renders what is still worth
@@ -38,24 +64,57 @@ type PRReviewSnapshot struct {
 // dispatch, and an empty head matches no summary. The rendering rules are in
 // docs/reference.md "PR review feedback". Its Text is "" when nothing remains,
 // and a read error as is: the caller decides whether a missing review fails
-// the dispatch. Over the cap the least recently active items go first.
+// the dispatch. Automated reviewers' feedback is dropped (their summaries, and
+// threads no human joined; a kept thread tags their comments), and so is
+// whatever github-actions posts other than spindrift's own marker replies
+// under that identity, which are kept. Over the cap the least recently active
+// items go first, after that filtering.
 func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewSnapshot, error) {
 	pr, err := r.PRReview(url)
 	if err != nil {
 		return PRReviewSnapshot{}, err
 	}
 	type item struct {
-		at    time.Time
-		block string
+		at        time.Time
+		block     string
+		automated bool
 	}
 	var items []item
 	var fresh []Review
+	var botThreads, botSummaries, actionsDrops int
 	for _, th := range pr.Threads {
 		if th.Resolved {
 			continue
 		}
 		th.Comments = dropMinimized(th.Comments, url, warn)
+		kept := th.Comments[:0:0]
+		var threadDrops int
+		for _, c := range th.Comments {
+			if isActionsComment(c) {
+				threadDrops++
+				continue
+			}
+			kept = append(kept, c)
+		}
+		actionsDrops += threadDrops
+		th.Comments = kept
 		if len(th.Comments) == 0 {
+			continue
+		}
+		var hasBot, hasHuman bool
+		for _, c := range th.Comments {
+			if isAutomatedComment(c) {
+				hasBot = true
+			} else if !isSpindriftReply(c) {
+				hasHuman = true
+			}
+		}
+		// A thread the github-actions drop left with no human comment holds
+		// nothing to act on, only spindrift's own replies at best.
+		if !hasHuman && (hasBot || threadDrops > 0) {
+			if hasBot {
+				botThreads++
+			}
 			continue
 		}
 		last := th.Comments[len(th.Comments)-1]
@@ -71,7 +130,7 @@ func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewS
 				break
 			}
 		}
-		items = append(items, item{reviewTime(activity), renderReviewThread(th, awaiting)})
+		items = append(items, item{reviewTime(activity), renderReviewThread(th, awaiting), hasBot})
 	}
 	for _, rv := range pr.Reviews {
 		if rv.Minimized {
@@ -81,18 +140,35 @@ func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewS
 		if rv.Dismissed || strings.TrimSpace(rv.Body) == "" {
 			continue
 		}
+		// Before freshness: a bot summary must not enter Fresh, which Settle answers.
+		if rv.Bot {
+			if rv.Author == actionsLogin {
+				actionsDrops++
+			} else {
+				botSummaries++
+			}
+			continue
+		}
 		isFresh := head != "" && rv.CommitID == head
 		if isFresh {
 			fresh = append(fresh, rv)
 		}
-		items = append(items, item{reviewTime(rv.SubmittedAt), renderReviewSummary(rv, isFresh)})
+		items = append(items, item{reviewTime(rv.SubmittedAt), renderReviewSummary(rv, isFresh), false})
 	}
+	fmt.Fprintf(warn, "    ?? %s: dropped %d bot-only threads, %d bot summaries, %d github-actions posts\n",
+		logRef(url), botThreads, botSummaries, actionsDrops)
 	slices.SortStableFunc(items, func(a, b item) int { return a.at.Compare(b.at) })
 	blocks := make([]string, len(items))
 	for i, it := range items {
 		blocks[i] = it.block
 	}
-	return PRReviewSnapshot{Text: capPRReviewText(blocks), Fresh: fresh}, nil
+	text, kept := capPRReviewText(blocks)
+	// Not a search of text: comment bodies are untrusted and could hold the tag.
+	automated := false
+	for _, it := range items[len(items)-kept:] {
+		automated = automated || it.automated
+	}
+	return PRReviewSnapshot{Text: text, Fresh: fresh, Automated: automated}, nil
 }
 
 // reviewTime parses a forge timestamp; an unparseable one is the zero time, so
@@ -166,7 +242,11 @@ func renderReviewThread(th ReviewThread, awaiting bool) string {
 		b.WriteString(fence + "diff\n" + hunk + "\n" + fence + "\n")
 	}
 	for _, c := range th.Comments {
-		fmt.Fprintf(&b, "%s (%s): %s\n", c.Author, c.CreatedAt, c.Body)
+		stamp := c.CreatedAt
+		if isAutomatedComment(c) {
+			stamp += ", automated reviewer"
+		}
+		fmt.Fprintf(&b, "%s (%s): %s\n", c.Author, stamp, c.Body)
 	}
 	return b.String()
 }
@@ -209,10 +289,11 @@ func prReviewDroppedLine(n int) string {
 // keeping the newest ones whole when the total passes maxPRReviewTextBytes and
 // leading with a line that counts the dropped. Room for that line is reserved
 // up front, so the result never exceeds the cap. A newest block that alone
-// overshoots is cut on a rune boundary.
-func capPRReviewText(blocks []string) string {
+// overshoots is cut on a rune boundary. It also returns how many of the newest
+// blocks survive (a cut one counts).
+func capPRReviewText(blocks []string) (string, int) {
 	if len(blocks) == 0 {
-		return ""
+		return "", 0
 	}
 	const sep = "\n"
 	total := len(blocks) - 1
@@ -220,7 +301,7 @@ func capPRReviewText(blocks []string) string {
 		total += len(b)
 	}
 	if total <= maxPRReviewTextBytes {
-		return strings.Join(blocks, sep)
+		return strings.Join(blocks, sep), len(blocks)
 	}
 
 	// len grows with the count's digits, so the worst case (nothing kept) bounds it.
@@ -238,7 +319,7 @@ func capPRReviewText(blocks []string) string {
 		keep++
 	}
 	if keep > 0 {
-		return prReviewDroppedLine(len(blocks)-keep) + strings.Join(blocks[len(blocks)-keep:], sep)
+		return prReviewDroppedLine(len(blocks)-keep) + strings.Join(blocks[len(blocks)-keep:], sep), keep
 	}
 
 	newest := blocks[len(blocks)-1]
@@ -247,5 +328,5 @@ func capPRReviewText(blocks []string) string {
 	if dropped := len(blocks) - 1; dropped > 0 {
 		out = prReviewDroppedLine(dropped) + out
 	}
-	return out
+	return out, 1
 }
