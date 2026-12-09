@@ -4468,7 +4468,7 @@ description and a regen.
   | `forge.comment` | `{target, number, body}` | `{}` |
   | `forge.merge` | `{target, number}` | `{}` |
 
-  Six more are optional, each declared by its own capability. Without one,
+  Seven more are optional, each declared by its own capability. Without one,
   the composed forge lacks that surface, exactly as a native forge without the
   API does: no capability lookup or type probe finds it.
 
@@ -4480,6 +4480,7 @@ description and a regen.
   | `forge.ciRerun` | `forge.rerunFailedCI` (`{target, number}` → `{}`; runs once, a write) | a fix pass that pushes no commit ends `fix-no-op` without re-running CI, and a never-started check gets a fix pass like any red |
   | `forge.draftPRs` | `forge.openPR` (`{target, pr: {title, body, base, head, draft}}` → a PR) | no draft-PR creation, host-side branch push, bundle relay or commit subjects: the forge cannot host-mediate a read-only Box (see Host mediation) |
   | `forge.reviewThreads` | `forge.reviewThreads` (`{target, number}` → `{threads, reviews}`; each thread with its id, path, line, original line, diff hunk, outdated and resolved flags, and comments; each review summary with its id, author, state, body, dismissed and minimized flags, the commit it was left on and its submission time) | no PR review text: [`PR_REVIEW_FEEDBACK`](#pr-review-feedback) reads nothing |
+  | `forge.threadReply` | `forge.threadReply` (`{target, number, thread, body}` → `{}`; `thread` is the review thread's node id; runs once, a write; posts a reply and never resolves the thread) | no in-thread replies: Settle posts nothing for the Box's thread dispositions |
 
   Core pins every PR URL to the remote's web host, fails closed on an unknown
   `mergeable` value, and rebases a PR by reading its `head` and running the
@@ -4530,14 +4531,15 @@ description and a regen.
   (`probe`, `branchExists`, `deleteBranch`), `forge.pushOnly` or `forge.prs`
   (`behind`, `prFiles`, `setDraft`, `comment`, `merge`), and the optional
   `forge.autoMerge`, `forge.ciRun`, `forge.ciRerun`, `forge.branchProtection`,
-  `forge.draftPRs` and `forge.reviewThreads`. A new forge surface would be a
-  new optional capability, additive within its protocol version and so no
-  bump, as `forge.ciRerun` and `forge.reviewThreads` were within 0.4.0.
+  `forge.draftPRs`, `forge.reviewThreads` and `forge.threadReply`. A new forge
+  surface would be a new optional capability, additive within its protocol
+  version and so no bump, as `forge.ciRerun`, `forge.reviewThreads` and
+  `forge.threadReply` were within 0.4.0.
 
   Every forge Connector call core makes, the reads above included, retries a
   `transient` failure, three attempts with a 2-second linear backoff (see Error
-  class), except `forge.merge`, `forge.openPR`, `forge.comment` and
-  `forge.rerunFailedCI`, which are
+  class), except `forge.merge`, `forge.openPR`, `forge.comment`,
+  `forge.rerunFailedCI` and `forge.threadReply`, which are
   not idempotent and run once. A `forge.deleteBranch` retry that answers
   `not-found` counts as done: the earlier attempt deleted the branch and only
   its answer was lost. A `rate-limited` failure maps onto core's
@@ -7874,7 +7876,7 @@ awaiting reviewer, and a human comment after the marker keeps the thread
 open. The awaiting-reviewer check reads the last comment that survives
 the minimized-comment drop, so a human reply after the marker that a
 maintainer then minimized leaves the thread awaiting reviewer: the agent
-never sees the hidden comment. Posting such replies is later work. A
+never sees the hidden comment. Settle posts these replies (see below). A
 review summary is rendered unless it is dismissed, minimized or its body
 is blank, and is tagged
 fresh when it was left on the PR's head commit at dispatch, stale when
@@ -7893,14 +7895,27 @@ summary a `Review id:` line, naming the id to answer. The prompts require a
 disposition per open review item through `driver-exec signal thread-reply`
 (see [the signal socket
 carrier](#signal-socket-box_signal_carriersocket)), and the reviewer blocks
-the review pass on an item left unanswered. Dispositions are recorded on the
-Dispatch result only; nothing posts them to the forge yet.
+the review pass on an item left unanswered. At Settle, once the branch push or
+relay has succeeded (on the ready path and the adopt path alike), the Launcher
+posts one reply per thread disposition other than `no-response-needed` through
+`forge.threadReply`, each ending with the `<!-- spindrift-thread-reply -->`
+marker. An `addressed` reply ends with "Addressed in <head sha>.": the Launcher
+stamps the relayed bundle's tip, the commit it pushed, and the Agent does not
+supply it. Settle replies only to threads it reads on that PR through
+`forge.reviewThreads`; a thread id from any other PR gets no reply and is named
+in the issue note. A failed push posts nothing and drops the buffered
+dispositions, and so does blocked work, even when its branch is relayed. A reply
+that fails to post is logged and named in one note on the issue; the Settle does
+not fail. A Connector without the `forge.threadReply` capability posts nothing
+and writes no note, and neither does one that declares it without
+`forge.reviewThreads`. Spindrift never resolves a thread: the reviewer does.
+Review summaries are not answered yet (#8156).
 
 An inline review thread is a sharper injection vector than an issue
 comment, since it is pinned to a line and phrased as a change request.
 Until #382 lands, whoever applies the dispatch label vouches for every
-reviewer on the PR. Posting in-thread replies and answers to a review
-summary are later work; the design is ADR 0080 (proposed, issue #8149).
+reviewer on the PR. Answers to a review summary are later work (#8156); the
+design is ADR 0080 (proposed, issue #8149).
 
 #### Filer
 
@@ -9242,7 +9257,9 @@ payload rides a
 `SPINDRIFT_THREAD_REPLY <nonce> <base64 JSON {"target_id", "target_kind",
 "disposition", "body"}>` marker line, validated and de-duplicated identically.
 Both carriers fill `Result.ThreadDispositions` on the Dispatch result for
-Settle; posting a reply to the forge is not built yet (#8155, #8156).
+Settle, which posts the thread replies through `forge.threadReply` (issue
+#8155; see [PR review feedback](#pr-review-feedback)). Posting an answer to a
+review summary is not built yet (#8156).
 
 `driver-exec signal issue <ref>` is the socket's one read of another
 issue (issue #6894): it prints the issue's title, state, labels, body and
