@@ -20,13 +20,27 @@ const threadReplyNoteLead = "Could not post thread replies on "
 // idSpanSanitizer keeps an Agent-supplied id inside one inline code span.
 var idSpanSanitizer = strings.NewReplacer("`", "'", "\r", " ", "\n", " ")
 
-// postThreadReplies answers the Agent's Thread dispositions on pr, once the
-// branch push or relay has succeeded and the PR is known. Replies are
+// postReviewAnswers answers the Agent's review dispositions on pr, once the
+// branch push or relay has succeeded and the PR is known: a reply per thread
+// and one comment for the review summaries.
+func (s *Settle) postReviewAnswers(num, pr string, result dispatch.Result) {
+	// The relay force-pushes exactly the bundle's tip for the agent branch, so
+	// that is the head to cite; a forge read after the push could still name an
+	// older head, or one a human pushed meanwhile.
+	head := sync.OnceValues(func() (string, error) {
+		return bundlerelay.Tip(s.cfg.OutboxDir(num), s.agentBranch(num))
+	})
+	s.postThreadReplies(num, pr, result, head)
+	s.postSummaryReply(num, pr, result, head)
+}
+
+// postThreadReplies answers the Agent's Thread dispositions on pr. Replies are
 // best-effort: failures are logged and noted once on the issue, and never
-// change the settle outcome. Review summaries are not replied to here, and a
-// thread is never resolved. A forge declaring forge.threadReply without
-// forge.reviewThreads posts no replies and writes no note.
-func (s *Settle) postThreadReplies(num, pr string, result dispatch.Result) {
+// change the settle outcome. Review summaries are answered by
+// postSummaryReply, and a thread is never resolved. A forge declaring
+// forge.threadReply without forge.reviewThreads posts no replies and writes no
+// note.
+func (s *Settle) postThreadReplies(num, pr string, result dispatch.Result, head func() (string, error)) {
 	var replying []signalwire.ThreadReply
 	for _, r := range result.ThreadDispositions {
 		if r.TargetKind == signalwire.TargetThread && r.Disposition != signalwire.DispositionNoResponseNeeded {
@@ -53,12 +67,6 @@ func (s *Settle) postThreadReplies(num, pr string, result dispatch.Result) {
 		}
 		replying = nil
 	}
-	// The relay force-pushes exactly the bundle's tip for the agent branch, so
-	// that is the head to cite; a forge read after the push could still name an
-	// older head, or one a human pushed meanwhile.
-	head := sync.OnceValues(func() (string, error) {
-		return bundlerelay.Tip(s.cfg.OutboxDir(num), s.agentBranch(num))
-	})
 	for _, r := range replying {
 		// The thread id is Agent-supplied, so untrusted: replying to a thread of
 		// another PR would plant the marker there and silence that reviewer's thread.
@@ -102,13 +110,17 @@ func (s *Settle) postThreadReplies(num, pr string, result dispatch.Result) {
 
 // threadReplyNote is the issue comment naming the threads left unanswered on pr.
 func threadReplyNote(pr string, failed []string) string {
-	spans := make([]string, len(failed))
-	for i, id := range failed {
-		// Agent-supplied ids go in a code span so an injected mention or link does
-		// not render; a backtick or line break would end the span or paragraph.
+	return threadReplyNoteLead + pr + " for: " + idSpans(failed) + ". The review threads were left unanswered."
+}
+
+// idSpans lists ids as code spans so an injected mention or link does not
+// render; a backtick or line break would end the span or paragraph.
+func idSpans(ids []string) string {
+	spans := make([]string, len(ids))
+	for i, id := range ids {
 		spans[i] = "`" + idSpanSanitizer.Replace(id) + "`"
 	}
-	return threadReplyNoteLead + pr + " for: " + strings.Join(spans, ", ") + ". The review threads were left unanswered."
+	return strings.Join(spans, ", ")
 }
 
 // threadsOn returns the ids of the review threads on pr.
