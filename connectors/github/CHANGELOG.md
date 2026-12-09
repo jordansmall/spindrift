@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.4](https://github.com/jordansmall/spindrift/compare/github-v0.6.3...github-v0.6.4) (2026-12-09)
+
+
+### Features
+
+* **github:** reply in a Review thread over GraphQL ([7854bb5](https://github.com/jordansmall/spindrift/commit/7854bb5438125913b0c1076aa330e89af5faaf85)), closes [#8155](https://github.com/jordansmall/spindrift/issues/8155)
+* **github:** serve forge.reviewThreads over GraphQL ([9385868](https://github.com/jordansmall/spindrift/commit/93858684fccfca88006e8b66f00e0bae8846f6e2)), closes [#8152](https://github.com/jordansmall/spindrift/issues/8152)
+* **github:** serve the PR's review summaries ([350541d](https://github.com/jordansmall/spindrift/commit/350541d5eaf793f79eb46c33e50103d2e2ddcd33)), closes [#8153](https://github.com/jordansmall/spindrift/issues/8153)
+
+
+### Documentation
+
+* **reference:** describe PR review text and forge.reviewThreads ([7cc9e8b](https://github.com/jordansmall/spindrift/commit/7cc9e8be104ade3d3de2a71688822ab35d28bb78)), closes [#8152](https://github.com/jordansmall/spindrift/issues/8152)
+
 ## [0.6.3](https://github.com/jordansmall/spindrift/compare/github-v0.6.2...github-v0.6.3) (2026-12-07)
 
 
