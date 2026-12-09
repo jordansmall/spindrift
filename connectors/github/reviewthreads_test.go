@@ -101,11 +101,94 @@ func TestReviewThreads_RefusesAnUnboundedList(t *testing.T) {
 	}
 }
 
-func TestReviewThreads_RefusesATruncatedCommentList(t *testing.T) {
-	stubPages(t, gqlThreads(false, "",
-		`{"id":"T1","path":"a.go","line":1,"originalLine":1,"isResolved":false,"isOutdated":false,"comments":{"pageInfo":{"hasNextPage":true},"nodes":[]}}`))
-	if _, err := reviewThreads(ftgt, "7"); err == nil {
-		t.Fatal("want an error: a thread with more comments than one page holds must not lose its newest replies")
+func gqlThreadComments(hasNext bool, cursor string, nodes ...string) connector.Response {
+	return ok(fmt.Sprintf(`{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":%t,"endCursor":%q},"nodes":[%s]}}}}`,
+		hasNext, cursor, strings.Join(nodes, ",")))
+}
+
+func commentNode(body, hunk string) string {
+	return `{"author":{"login":"rev"},"createdAt":"2026-01-01T00:00:00Z","body":"` + body + `","isMinimized":false,"minimizedReason":null,"authorAssociation":"MEMBER","diffHunk":"` + hunk + `"}`
+}
+
+// longThread is a thread whose first page of comments leaves a next page.
+func longThread(first string) string {
+	return `{"id":"T1","path":"a.go","line":1,"originalLine":1,"isResolved":false,"isOutdated":false,"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"CC1"},"nodes":[` + first + `]}}`
+}
+
+func TestReviewThreads_PagesAThreadsComments(t *testing.T) {
+	got := stubPages(t,
+		gqlThreads(false, "", longThread(commentNode("one", "H1"))),
+		gqlThreadComments(true, "CC2", commentNode("two", "H2")),
+		gqlThreadComments(false, "", commentNode("three", "H3")))
+	threads, err := reviewThreads(ftgt, "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(threads) != 1 || threads[0].DiffHunk != "H1" {
+		t.Fatalf("threads = %#v: the hunk is the first comment's", threads)
+	}
+	var bodies []string
+	for _, c := range threads[0].Comments {
+		bodies = append(bodies, c.Body)
+	}
+	if !reflect.DeepEqual(bodies, []string{"one", "two", "three"}) {
+		t.Fatalf("bodies = %q, want oldest first across pages", bodies)
+	}
+	if len(*got) != 3 ||
+		!strings.Contains((*got)[1].Body, `"id":"T1"`) || !strings.Contains((*got)[1].Body, `"after":"CC1"`) ||
+		!strings.Contains((*got)[2].Body, `"after":"CC2"`) {
+		t.Fatalf("requests = %#v", *got)
+	}
+}
+
+func TestReviewThreads_CommentPageBudgetCountsTheInlinePage(t *testing.T) {
+	first := gqlThreads(false, "", longThread(commentNode("one", "H1")))
+	t.Run("refuses past the budget without fetching beyond it", func(t *testing.T) {
+		resp := []connector.Response{first}
+		for range maxPages + 1 {
+			resp = append(resp, gqlThreadComments(true, "C", commentNode("x", "H")))
+		}
+		got := stubPages(t, resp...)
+		if _, err := reviewThreads(ftgt, "7"); err == nil {
+			t.Fatal("want an error past maxPages, not a truncated comment list")
+		}
+		if len(*got) != maxPages {
+			t.Fatalf("requests = %d, want %d: one thread page and maxPages-1 comment pages", len(*got), maxPages)
+		}
+	})
+	t.Run("accepts a thread of exactly maxPages pages, the inline one included", func(t *testing.T) {
+		resp := []connector.Response{first}
+		for range maxPages - 2 {
+			resp = append(resp, gqlThreadComments(true, "C", commentNode("x", "H")))
+		}
+		resp = append(resp, gqlThreadComments(false, "", commentNode("last", "H")))
+		got := stubPages(t, resp...)
+		threads, err := reviewThreads(ftgt, "7")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := len(threads[0].Comments); n != maxPages {
+			t.Fatalf("comments = %d, want %d", n, maxPages)
+		}
+		if len(*got) != maxPages {
+			t.Fatalf("requests = %d, want %d", len(*got), maxPages)
+		}
+	})
+}
+
+func TestReviewThreads_FailsOnAVanishedCommentThread(t *testing.T) {
+	for name, body := range map[string]string{
+		"null node":     `{"data":{"node":null}}`,
+		"non-thread id": `{"data":{"node":{}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			stubPages(t,
+				gqlThreads(false, "", longThread(commentNode("one", "H1"))),
+				ok(body))
+			if _, err := reviewThreads(ftgt, "7"); err == nil {
+				t.Fatal("want an error: a thread that vanished mid-read must not look like a short one")
+			}
+		})
 	}
 }
 
