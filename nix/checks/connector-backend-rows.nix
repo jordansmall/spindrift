@@ -13,6 +13,8 @@
 let
   inherit (pkgs.lib) assertMsg;
   routes = import ../../lib/connector-routes.nix;
+  # The corpus connectorhost.ValidateRoutes is held to by a generated Go test.
+  shapes = (import ../../lib/connector-protocol).admitCases.shapes;
   names = import ../../lib/connector-names.nix;
   # Each row declaring axes ships the fragments serving them (issue #7647); a
   # row without a fixture folder is left to its own check.
@@ -247,6 +249,12 @@ let
         followRedirect = "yes";
       };
       why = "optional boolean";
+    }
+    {
+      route = goodRoute // {
+        exact = "yes";
+      };
+      why = "optional booleans";
     }
     {
       route = goodRoute // {
@@ -500,6 +508,12 @@ in
     assert assertMsg (builtins.all (
       r: routes.problems "fixture" [ r ] == [ ]
     ) goodRoutes) "control: well-formed routes must yield no problem";
+    assert assertMsg (builtins.all (
+      r: routes.problems "fixture" [ r ] == [ ]
+    ) shapes.accepted) "every shared accepted route shape must yield no problem";
+    assert assertMsg (builtins.all (
+      r: routes.problems "fixture" [ r ] != [ ]
+    ) shapes.refused) "every shared refused route shape must yield a problem";
     assert assertMsg (routes.problems "fixture" [ ] != [ ]) "an empty Route table must be a problem";
     assert assertMsg (builtins.all (
       b:

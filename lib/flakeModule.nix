@@ -615,7 +615,7 @@ in
                           routes = mkOption {
                             # Items stay raw: lib/connector-routes.nix words the errors.
                             type = types.listOf types.raw;
-                            description = "The Connector's Route table, a list of `{ method; host; path; }`, each with an optional GET-only boolean `followRedirect` and optional POST-only attrset `documents` of GraphQL query texts and optional string lists `requestHeaders` and `responseHeaders`.";
+                            description = "The Connector's Route table, a list of `{ method; host; path; }`, each with an optional boolean `exact`, an optional GET-only boolean `followRedirect` and optional POST-only attrset `documents` of GraphQL query texts and optional string lists `requestHeaders` and `responseHeaders`.";
                           };
                           axes = mkOption {
                             type = types.nullOr (types.listOf types.str);
@@ -735,7 +735,12 @@ in
                           };
                           path = mkOption {
                             type = types.str;
-                            description = "Path, a subtree root (a `*` segment matches exactly one segment); `{repo}` stands for the tracker's owner/name slug.";
+                            description = "Path, a subtree root unless `exact` (a `*` segment matches exactly one segment); `{repo}` stands for the tracker's owner/name slug.";
+                          };
+                          exact = mkOption {
+                            type = types.nullOr types.bool;
+                            default = null;
+                            description = "Admit this path only, nothing beneath it; a `*` segment still matches one segment.";
                           };
                           followRedirect = mkOption {
                             type = types.nullOr types.bool;
@@ -761,14 +766,15 @@ in
                       }
                     );
                     # Unset (null) fields are dropped so a Route that never sets
-                    # `followRedirect` or a header list renders exactly as before the field existed.
+                    # `exact`, `followRedirect` or a header list renders exactly as before the field existed.
                     apply = map (lib.filterAttrs (_: v: v != null));
                     default = [ ];
                     description = ''
                       A network Connector's Route table: the only HTTP traffic
                       its http_request Host call may send. Method is exact
                       uppercase, host an exact host[:port], and path a subtree
-                      root; `{repo}` in a path is the tracker's owner/name slug.
+                      root unless `exact`; `{repo}` in a path is the tracker's owner/name slug.
+                      An `exact` Route admits its path alone.
                       A GET Route may set `followRedirect = true` to follow one
                       redirect hop, and any Route may declare `requestHeaders` and
                       `responseHeaders` beyond the fixed sets.

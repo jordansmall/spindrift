@@ -17,6 +17,8 @@ var admitCaseRoutes = []Route{
 	{Method: "GET", Host: "jira.example.com", Path: "/rest/api/3/issue/*/comment"},
 	{Method: "GET", Host: "other.example.com:8443", Path: "/"},
 	{Method: "POST", Host: "api.example.com", Path: "/graphql", RequestHeaders: []string{"X-Api-Version"}, ResponseHeaders: []string{"X-OAuth-Scopes"}, Documents: map[string]string{"viewer": "query { viewer { login } }"}},
+	{Method: "POST", Host: "git.example.com", Path: "/api/v1/repos/o/r/pulls", Exact: true},
+	{Method: "POST", Host: "git.example.com", Path: "/api/v1/repos/o/r/pulls/*/merge", Exact: true},
 }
 
 // An admit case is admitted, or refused for the exact reason in refuse. An
@@ -57,6 +59,11 @@ var admitCases = []admitCase{
 	{rule: "wildcardSegment", name: "segment missing", method: "GET", url: "https://jira.example.com/rest/api/3/issue/comment", refuse: "no route admits GET jira.example.com/rest/api/3/issue/comment"},
 	{rule: "wildcardSegment", name: "the wildcard alone", method: "GET", url: "https://jira.example.com/rest/api/3/issue/X-1", refuse: "no route admits GET jira.example.com/rest/api/3/issue/X-1"},
 	{rule: "wildcardSegment", name: "another leaf", method: "GET", url: "https://jira.example.com/rest/api/3/issue/X-1/other", refuse: "no route admits GET jira.example.com/rest/api/3/issue/X-1/other"},
+	{rule: "exactPath", name: "exact path", method: "POST", url: "https://git.example.com/api/v1/repos/o/r/pulls", admit: true},
+	{rule: "exactPath", name: "beneath an exact path", method: "POST", url: "https://git.example.com/api/v1/repos/o/r/pulls/7", refuse: "no route admits POST git.example.com/api/v1/repos/o/r/pulls/7"},
+	{rule: "exactPath", name: "one wildcard segment", method: "POST", url: "https://git.example.com/api/v1/repos/o/r/pulls/7/merge", admit: true},
+	{rule: "exactPath", name: "two wildcard segments", method: "POST", url: "https://git.example.com/api/v1/repos/o/r/pulls/7/8/merge", refuse: "no route admits POST git.example.com/api/v1/repos/o/r/pulls/7/8/merge"},
+	{rule: "exactPath", name: "beneath an exact wildcard path", method: "POST", url: "https://git.example.com/api/v1/repos/o/r/pulls/7/merge/x", refuse: "no route admits POST git.example.com/api/v1/repos/o/r/pulls/7/merge/x"},
 	{rule: "semicolon", name: "dot-dot semicolon", method: "GET", url: "https://jira.example.com/rest/api/2/..;/x", refuse: "no route admits GET jira.example.com/rest/api/2/..;/x"},
 	{rule: "semicolon", name: "path parameter", method: "GET", url: "https://jira.example.com/rest/api/2/issue;x=1", refuse: "no route admits GET jira.example.com/rest/api/2/issue;x=1"},
 	{rule: "requestHeaders", name: "fixed header needs no declaration", method: "GET", url: "https://jira.example.com/rest/api/2", headers: map[string]string{"Accept": "application/json"}, admit: true},

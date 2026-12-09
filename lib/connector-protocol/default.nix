@@ -645,7 +645,71 @@ let
             responseHeaders = [ "X-OAuth-Scopes" ];
             documents.viewer = viewerQuery;
           }
+          {
+            method = "POST";
+            host = "git.example.com";
+            path = "/api/v1/repos/o/r/pulls";
+            exact = true;
+          }
+          {
+            method = "POST";
+            host = "git.example.com";
+            path = "/api/v1/repos/o/r/pulls/*/merge";
+            exact = true;
+          }
         ];
+        # Shapes both lib/connector-routes.nix's `problems` and
+        # connectorhost.ValidateRoutes must accept or refuse alike.
+        shapes =
+          let
+            route = method: path: {
+              inherit method path;
+              host = "git.example.com";
+            };
+          in
+          {
+            accepted = [
+              (route "GET" "/api/v1/repos")
+              (route "GET" "/api/v1/repos" // { exact = true; })
+              (route "GET" "/api/v1/repos" // { exact = false; })
+              (route "GET" "/a/*/c" // { exact = true; })
+              (
+                route "GET" "/api/v1/repos"
+                // {
+                  exact = true;
+                  followRedirect = true;
+                }
+              )
+              (
+                route "POST" "/graphql"
+                // {
+                  exact = true;
+                  documents.viewer = viewerQuery;
+                }
+              )
+            ];
+            refused = [
+              (route "GET" "/" // { exact = true; })
+              (route "GET" "/*" // { exact = true; })
+              (route "GET" "/*/x" // { exact = true; })
+              (route "GET" "/a/" // { exact = true; })
+              (
+                route "POST" "/api/v1/repos"
+                // {
+                  exact = true;
+                  followRedirect = true;
+                }
+              )
+              (route "TRACE" "/api/v1/repos" // { exact = true; })
+              (
+                route "GET" "/graphql"
+                // {
+                  exact = true;
+                  documents.viewer = viewerQuery;
+                }
+              )
+            ];
+          };
         rules = [
           (rule "methodSet" "A request's method must be one of ${methodList}, compared case-sensitively." [
             (refused "method outside the set" "TRACE" "https://jira.example.com/rest/api/2" methodReason)
@@ -733,6 +797,23 @@ let
               (refused "another leaf" "GET" "https://jira.example.com/rest/api/3/issue/X-1/other" (
                 noRoute "GET jira.example.com/rest/api/3/issue/X-1/other"
               ))
+            ]
+          )
+          (rule "exactPath"
+            "An exact route admits its path only, nothing beneath it; a `*` segment inside it still matches exactly one segment."
+            [
+              (admitted "exact path" "POST" "https://git.example.com/api/v1/repos/o/r/pulls")
+              (refused "beneath an exact path" "POST" "https://git.example.com/api/v1/repos/o/r/pulls/7" (
+                noRoute "POST git.example.com/api/v1/repos/o/r/pulls/7"
+              ))
+              (admitted "one wildcard segment" "POST" "https://git.example.com/api/v1/repos/o/r/pulls/7/merge")
+              (refused "two wildcard segments" "POST" "https://git.example.com/api/v1/repos/o/r/pulls/7/8/merge" (
+                noRoute "POST git.example.com/api/v1/repos/o/r/pulls/7/8/merge"
+              ))
+              (refused "beneath an exact wildcard path" "POST"
+                "https://git.example.com/api/v1/repos/o/r/pulls/7/merge/x"
+                (noRoute "POST git.example.com/api/v1/repos/o/r/pulls/7/merge/x")
+              )
             ]
           )
           (rule "semicolon"

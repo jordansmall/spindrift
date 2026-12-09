@@ -53,11 +53,12 @@ let
     else
       null;
 
-  # `followRedirect`, `documents`, `requestHeaders` and `responseHeaders` are
-  # optional; the Go host allows `followRedirect` on GET only and `documents`
-  # on POST only.
+  # `exact`, `followRedirect`, `documents`, `requestHeaders` and
+  # `responseHeaders` are optional; the Go host allows `followRedirect` on GET
+  # only and `documents` on POST only.
   knownKeys = [
     "documents"
+    "exact"
     "followRedirect"
     "host"
     "method"
@@ -177,12 +178,13 @@ let
         && builtins.all (k: r ? ${k} && builtins.isString r.${k}) required
         && builtins.all (k: builtins.elem k knownKeys) (builtins.attrNames r)
         && (r ? followRedirect -> builtins.isBool r.followRedirect)
+        && (r ? exact -> builtins.isBool r.exact)
         && (r ? documents -> documentsShapeOk r.documents)
         && (r ? requestHeaders -> headerListOk r.requestHeaders)
         && (r ? responseHeaders -> headerListOk r.responseHeaders)
       )
     then
-      "is not an attrset of exactly the strings `method`, `host` and `path`, an optional boolean `followRedirect`, an optional attrset of strings `documents` and optional string lists `requestHeaders` and `responseHeaders`"
+      "is not an attrset of exactly the strings `method`, `host` and `path`, optional booleans `exact` and `followRedirect`, an optional attrset of strings `documents` and optional string lists `requestHeaders` and `responseHeaders`"
     else if !(methodOk r.method) then
       "method is not one of ${builtins.concatStringsSep ", " httpMethods}"
     else if !(hostOk r.host) then
