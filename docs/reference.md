@@ -4479,7 +4479,7 @@ description and a regen.
   | `forge.branchProtection` | `forge.branchProtected` (`{target, branch}` → `{protected}`) | doctor's `branch-protection` row is not applicable |
   | `forge.ciRerun` | `forge.rerunFailedCI` (`{target, number}` → `{}`; runs once, a write) | a fix pass that pushes no commit ends `fix-no-op` without re-running CI, and a never-started check gets a fix pass like any red |
   | `forge.draftPRs` | `forge.openPR` (`{target, pr: {title, body, base, head, draft}}` → a PR) | no draft-PR creation, host-side branch push, bundle relay or commit subjects: the forge cannot host-mediate a read-only Box (see Host mediation) |
-  | `forge.reviewThreads` | `forge.reviewThreads` (`{target, number}` → `{threads, reviews}`; each thread with its id, path, line, original line, diff hunk, outdated and resolved flags, and comments; each review summary with its id, author, state, body, dismissed and minimized flags, the commit it was left on and its submission time) | no PR review text: [`PR_REVIEW_FEEDBACK`](#pr-review-feedback) reads nothing |
+  | `forge.reviewThreads` | `forge.reviewThreads` (`{target, number}` → `{threads, reviews}`; each thread with its id, path, line, original line, diff hunk, an outdated flag the forge may omit when it does not report one, a `commitId` (the commit its line counts lines in, the old side of its diff for a base-side thread, when not the PR head), a resolved flag, and comments; each review summary with its id, author, state, body, dismissed and minimized flags, the commit it was left on and its submission time) | no PR review text: [`PR_REVIEW_FEEDBACK`](#pr-review-feedback) reads nothing |
   | `forge.threadReply` | `forge.threadReply` (`{target, number, thread, body}` → `{}`; `thread` is the review thread's node id; runs once, a write; posts a reply and never resolves the thread) | no in-thread replies: Settle posts nothing for the Box's thread dispositions |
 
   Core pins every PR URL to the remote's web host, fails closed on an unknown
@@ -7888,7 +7888,11 @@ Each item is in one of three states:
 A thread block is a heading with the thread's `path:line` (the original line
 when the thread is outdated) and its labels, a `Thread id:` line, the
 original diff hunk in a fence when outdated, then the comments oldest first as
-`author (created-at): body`. A summary block is a
+`author (created-at): body`. A thread whose outdated state the forge does not
+report renders `path:N @ <short commit>` (N counts lines in that commit, not
+the PR head), an "outdated state unknown on this forge" label, and always its
+hunk; one left on the old side of the diff also gets a "base side" label. A
+summary block is a
 `### Review summary (fresh|stale ...)` heading, a `Review id:` line, and
 `author (state, submitted-at): body`. Summaries and threads form one list,
 oldest first. Each thread's comments go through the same trust step as issue
