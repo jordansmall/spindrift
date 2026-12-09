@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -114,6 +115,17 @@ func TestChecks(t *testing.T) {
 	}
 	if strings.Contains(body.Query, "mutation") || !strings.Contains(body.Query, "statusCheckRollup") {
 		t.Fatalf("query = %q", body.Query)
+	}
+}
+
+// An empty 200 is a GitHub GraphQL blip, not a verdict: the Launcher maps the
+// Transient class to forge.ErrCheckStateTransient and retries the read.
+func TestChecksEmpty2xxIsTransient(t *testing.T) {
+	stub(t, map[string]connector.Response{graphqlURL: ok("")})
+	_, err := checks(ftgt, "7")
+	var ce *connector.Error
+	if !errors.As(err, &ce) || ce.Class != connector.Transient {
+		t.Fatalf("err = %v; want a Transient *connector.Error", err)
 	}
 }
 
