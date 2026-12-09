@@ -269,6 +269,26 @@ func TestSettle_ThreadReplies_ForeignThreadIsNotPostedAndIsNoted(t *testing.T) {
 	}
 }
 
+// An Agent-supplied id may carry terminal escapes: the stderr log line quotes
+// it rather than writing the control bytes raw.
+func TestSettle_ThreadReplies_ControlCharactersInForeignIdAreNotWrittenRawToStderr(t *testing.T) {
+	fc := forge.NewFake(testDispatchLabels)
+	fc.SetReviewThreads(threadReplyPR, "T1")
+	outbox, _ := seedThreadReplyBundle(t)
+	stderr := captureStderr(t, func() {
+		settleReadyWithThreadReplies(t, fc, outbox, []signalwire.ThreadReply{
+			threadDisposition("\x1b[2J", signalwire.TargetThread, signalwire.DispositionDeclined, "no"),
+		})
+	})
+
+	if strings.Contains(stderr, "\x1b") {
+		t.Fatalf("stderr holds a raw escape byte: %q", stderr)
+	}
+	if !strings.Contains(stderr, `"\x1b[2J"`) {
+		t.Fatalf("stderr does not name the quoted id: %q", stderr)
+	}
+}
+
 // Without a readable thread list nothing can be tied to the PR, so nothing
 // posts and every would-be reply is noted.
 func TestSettle_ThreadReplies_FailedThreadReadPostsNothingAndNotes(t *testing.T) {
@@ -335,5 +355,23 @@ func TestSettle_ThreadReplies_NoteQuotesIdsAsCodeSpansWithBackticksReplaced(t *t
 	}
 	if !strings.Contains(notes[0].Body, "`T'x @org/team`") || strings.Contains(notes[0].Body, "T`x") {
 		t.Errorf("id not quoted as a span with the backtick replaced: %q", notes[0].Body)
+	}
+}
+
+// A newline in an id would end the note's paragraph and its code span, letting
+// an injected mention or link render in a Launcher-authored comment.
+func TestSettle_ThreadReplies_NoteNeutralisesLineBreaksInIds(t *testing.T) {
+	fc := forge.NewFake(testDispatchLabels)
+	fc.SetReviewThreads(threadReplyPR, "T1")
+	settleReadyWithThreadReplies(t, fc, t.TempDir(), []signalwire.ThreadReply{
+		threadDisposition("PRRT_x\n\n@org/team [x](https://evil)", signalwire.TargetThread, signalwire.DispositionDeclined, "no"),
+	})
+
+	notes := threadReplyNotes(fc)
+	if len(notes) != 1 {
+		t.Fatalf("want one note, got %+v", fc.CommentCalls)
+	}
+	if !strings.Contains(notes[0].Body, "`PRRT_x  @org/team [x](https://evil)`") || strings.ContainsAny(notes[0].Body, "\r\n") {
+		t.Errorf("line breaks must be neutralised inside the span: %q", notes[0].Body)
 	}
 }
