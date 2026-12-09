@@ -9,9 +9,9 @@ import (
 // a dispatch: it sits inside the assembled prompt's stable prefix (issue
 // #3445), so text that shifted between two Boxes of the same run would move
 // every byte after it and forfeit the prefix-cache hit the injection buys.
-func TestMemoizeText_ResolvesOnce(t *testing.T) {
+func TestMemoize_ResolvesOnce(t *testing.T) {
 	calls := 0
-	resolve := memoizeText(func(number string) (string, error) {
+	resolve := memoize(func(number string) (string, error) {
 		calls++
 		return "body " + number, nil
 	})
@@ -29,9 +29,9 @@ func TestMemoizeText_ResolvesOnce(t *testing.T) {
 
 // An error must not be cached: a later call for the same number gets a fresh
 // attempt rather than inheriting the earlier failure.
-func TestMemoizeText_DoesNotCacheFailures(t *testing.T) {
+func TestMemoize_DoesNotCacheFailures(t *testing.T) {
 	failure := errors.New("tracker unavailable")
-	resolve := memoizeText(func(string) (string, error) {
+	resolve := memoize(func(string) (string, error) {
 		if failure != nil {
 			return "", failure
 		}

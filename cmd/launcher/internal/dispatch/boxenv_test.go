@@ -11,6 +11,7 @@ import (
 	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/dispatchkey"
 	"spindrift.dev/launcher/internal/dispatchkind"
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/signalsocket"
 )
 
@@ -783,26 +784,28 @@ func TestBuildBoxEnvPRReviewText(t *testing.T) {
 	for _, c := range []struct {
 		name          string
 		cfg           Config
-		hook          func(string) (string, error)
+		hook          func(string) (forge.PRReviewSnapshot, error)
 		chore         bool
 		want          string
 		wantErr       bool
 		wantCalled    bool
 		wantKeyAbsent bool
 	}{
-		{name: "text", hook: func(string) (string, error) { return "### `a.go:1`\n", nil }, want: "### `a.go:1`\n", wantCalled: true},
-		{name: "empty", hook: func(string) (string, error) { return "", nil }, wantCalled: true, wantKeyAbsent: true},
-		{name: "error", hook: func(string) (string, error) { return "", errRead }, wantErr: true, wantCalled: true},
+		{name: "text", hook: func(string) (forge.PRReviewSnapshot, error) {
+			return forge.PRReviewSnapshot{Text: "### `a.go:1`\n"}, nil
+		}, want: "### `a.go:1`\n", wantCalled: true},
+		{name: "empty", hook: func(string) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: ""}, nil }, wantCalled: true, wantKeyAbsent: true},
+		{name: "error", hook: func(string) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{}, errRead }, wantErr: true, wantCalled: true},
 		{name: "nil hook", wantKeyAbsent: true},
-		{name: "advise-only kind", cfg: Config{Kind: "research"}, hook: func(string) (string, error) { return "x", nil }, wantKeyAbsent: true},
-		{name: "self-contained", cfg: Config{SelfContained: true}, hook: func(string) (string, error) { return "x", nil }, wantKeyAbsent: true},
-		{name: "chore", chore: true, hook: func(string) (string, error) { return "x", nil }, wantKeyAbsent: true},
+		{name: "advise-only kind", cfg: Config{Kind: "research"}, hook: func(string) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: "x"}, nil }, wantKeyAbsent: true},
+		{name: "self-contained", cfg: Config{SelfContained: true}, hook: func(string) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: "x"}, nil }, wantKeyAbsent: true},
+		{name: "chore", chore: true, hook: func(string) (forge.PRReviewSnapshot, error) { return forge.PRReviewSnapshot{Text: "x"}, nil }, wantKeyAbsent: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var calls []string
 			cfg := c.cfg
 			if c.hook != nil {
-				cfg.PRReviewTextFor = func(k string) (string, error) {
+				cfg.PRReviewTextFor = func(k string) (forge.PRReviewSnapshot, error) {
 					calls = append(calls, k)
 					return c.hook(k)
 				}

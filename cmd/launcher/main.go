@@ -777,27 +777,27 @@ func dispatchConfig(c config, pwd string, it forge.IssueTracker, lw *localloop.W
 	reader := issueReader(c, it, os.Stderr)
 	// Nil unless the knob is on and the forge can read threads, so a default
 	// run makes no review read (ADR 0080).
-	var prReviewText func(string) (string, error)
+	var prReviewText func(string) (forge.PRReviewSnapshot, error)
 	if trr := caps.PRReviewReader; c.PrReviewFeedback && trr != nil {
-		prReviewText = func(number string) (string, error) {
+		prReviewText = func(number string) (forge.PRReviewSnapshot, error) {
 			res, err := forge.ResolveOpenPR(cf, forge.AgentBranchName(c.BranchPrefix, number))
 			if err != nil || !res.Found {
-				return "", err
+				return forge.PRReviewSnapshot{}, err
 			}
 			// No PRForge means no head to compare, so every summary is tagged stale.
 			var head string
 			if pf := caps.PRForge; pf != nil {
 				if head, err = pf.HeadCommitSHA(res.URL); err != nil {
-					return "", err
+					return forge.PRReviewSnapshot{}, err
 				}
 			}
-			text, err := forge.PRReviewText(trr, res.URL, head, os.Stderr)
+			snap, err := forge.PRReviewText(trr, res.URL, head, os.Stderr)
 			// A routed Connector row without forge.reviewThreads still satisfies the reader statically.
 			if errors.Is(err, backendkit.ErrUnsupported) {
 				fmt.Fprintln(os.Stderr, "warning: PR_REVIEW_FEEDBACK is on but the forge Connector does not declare forge.reviewThreads; no PR review text is read")
-				return "", nil
+				return forge.PRReviewSnapshot{}, nil
 			}
-			return text, err
+			return snap, err
 		}
 	}
 	return dispatch.Config{

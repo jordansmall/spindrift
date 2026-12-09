@@ -10,6 +10,7 @@ import (
 	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/dispatchkey"
 	"spindrift.dev/launcher/internal/dispatchrecord"
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/runner"
 )
 
@@ -350,9 +351,9 @@ func TestFactory_New_PRReviewTextStableAcrossRunAndFix(t *testing.T) {
 	fr := runner.NewFake()
 	text := "first review"
 	resolved := 0
-	cfg := Config{OpenPRForIssue: noOpenPR, PRReviewTextFor: func(string) (string, error) {
+	cfg := Config{OpenPRForIssue: noOpenPR, PRReviewTextFor: func(string) (forge.PRReviewSnapshot, error) {
 		resolved++
-		return text, nil
+		return forge.PRReviewSnapshot{Text: text}, nil
 	}}
 	f, err := NewFactory(cfg, tempLogDir(t), fr, fakeDriver{}, RealClock())
 	if err != nil {
@@ -445,5 +446,28 @@ func TestFactory_CacheRemovesThroughRunner(t *testing.T) {
 	}
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Errorf("cache root still present: %v", err)
+	}
+}
+
+// Settle has no dispatch-time head, so the Result carries the fresh summaries
+// the Box's env was built from (ADR 0080).
+func TestDispatch_OutcomeResultCarriesFreshReviews(t *testing.T) {
+	fresh := []forge.Review{{ID: "PRR_1", Author: "octocat", Body: "fix it", CommitID: "head"}}
+	cfg := Config{OpenPRForIssue: noOpenPR, PRReviewTextFor: func(string) (forge.PRReviewSnapshot, error) {
+		return forge.PRReviewSnapshot{Text: "### Review summary", Fresh: fresh}, nil
+	}}
+	f, err := NewFactory(cfg, tempLogDir(t), runner.NewFake(), fakeDriver{}, RealClock())
+	if err != nil {
+		t.Fatalf("NewFactory: %v", err)
+	}
+	t.Cleanup(f.Cleanup)
+
+	d := f.New("7", "t")
+	if _, err := d.boxEnv(0, ""); err != nil {
+		t.Fatalf("boxEnv: %v", err)
+	}
+	got := d.outcomeResult(writeEmptyLog(t, d), resolvedReady)
+	if !reflect.DeepEqual(got.FreshReviews, fresh) {
+		t.Errorf("FreshReviews = %+v, want %+v", got.FreshReviews, fresh)
 	}
 }

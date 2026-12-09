@@ -17,6 +17,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkey"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/driver"
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/registryproxy"
@@ -213,7 +214,7 @@ type Config struct {
 	// it per Dispatch, so Run and every Fix pass share one snapshot. Nil
 	// (knob off, or a forge without the read) leaves PR_REVIEW_TEXT absent
 	// and makes no read; an error fails the dispatch, as IssueTextFor's does.
-	PRReviewTextFor func(number string) (string, error)
+	PRReviewTextFor func(number string) (forge.PRReviewSnapshot, error)
 
 	// IssueReader answers the Signal socket's issue read verb from this
 	// Dispatch's tracker (issue #6894). Nil, as for a tracker with no
@@ -335,12 +336,12 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 	if !cfg.SelfContained && !d.AdviseOnly {
 		env[branchrecovery.HostOpenPREnv] = hostOpenPR(cfg, key)
 		if cfg.PRReviewTextFor != nil && !isChore {
-			text, err := cfg.PRReviewTextFor(key)
+			snap, err := cfg.PRReviewTextFor(key)
 			if err != nil {
 				return nil, fmt.Errorf("PR review text for #%s: %w", key, err)
 			}
-			if text != "" {
-				env["PR_REVIEW_TEXT"] = text
+			if snap.Text != "" {
+				env["PR_REVIEW_TEXT"] = snap.Text
 			}
 		}
 	}

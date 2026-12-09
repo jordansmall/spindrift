@@ -19,22 +19,32 @@ const maxPRReviewTextBytes = 96 * 1024
 // the agent.
 const ThreadReplyMarker = "<!-- spindrift-thread-reply -->"
 
+// PRReviewSnapshot is one Dispatch's read of its open agent PR's review feedback.
+type PRReviewSnapshot struct {
+	Text string // the rendered PR_REVIEW_TEXT
+	// Fresh holds every summary fresh at head, in read order, including any the
+	// cap dropped from Text, so Settle may answer one the Agent never saw. They
+	// are the only ones Settle answers: it has no head of its own to judge by.
+	Fresh []Review
+}
+
 // PRReviewText reads the PR's review feedback and renders what is still worth
 // acting on, oldest first; head is the PR's head commit at dispatch, and an
 // empty head matches no summary. The rendering rules are in docs/reference.md
-// "PR review feedback". It returns "" when nothing remains, and a read error
+// "PR review feedback". Its Text is "" when nothing remains, and a read error
 // as is: the caller decides whether a missing review fails the dispatch. Over
 // the cap the oldest items go first.
-func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (string, error) {
+func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (PRReviewSnapshot, error) {
 	pr, err := r.PRReview(url)
 	if err != nil {
-		return "", err
+		return PRReviewSnapshot{}, err
 	}
 	type item struct {
 		at    time.Time
 		block string
 	}
 	var items []item
+	var fresh []Review
 	for _, th := range pr.Threads {
 		if th.Resolved {
 			continue
@@ -55,14 +65,18 @@ func PRReviewText(r PRReviewReader, url, head string, warn io.Writer) (string, e
 		if rv.Dismissed || strings.TrimSpace(rv.Body) == "" {
 			continue
 		}
-		items = append(items, item{reviewTime(rv.SubmittedAt), renderReviewSummary(rv, head != "" && rv.CommitID == head)})
+		isFresh := head != "" && rv.CommitID == head
+		if isFresh {
+			fresh = append(fresh, rv)
+		}
+		items = append(items, item{reviewTime(rv.SubmittedAt), renderReviewSummary(rv, isFresh)})
 	}
 	slices.SortStableFunc(items, func(a, b item) int { return a.at.Compare(b.at) })
 	blocks := make([]string, len(items))
 	for i, it := range items {
 		blocks[i] = it.block
 	}
-	return capPRReviewText(blocks), nil
+	return PRReviewSnapshot{Text: capPRReviewText(blocks), Fresh: fresh}, nil
 }
 
 // reviewTime parses a forge timestamp; an unparseable one is the zero time, so

@@ -3214,12 +3214,12 @@ func TestDispatchConfig_PRReviewTextFor(t *testing.T) {
 	if cfg.PRReviewTextFor == nil {
 		t.Fatal("PRReviewTextFor nil with the knob on and a capable forge")
 	}
-	if got, err := cfg.PRReviewTextFor("7"); err != nil || got != "" || len(urls) != 0 {
-		t.Errorf("no open PR: got %q, %v, reads %v; want empty, nil, none", got, err, urls)
+	if got, err := cfg.PRReviewTextFor("7"); err != nil || got.Text != "" || len(urls) != 0 {
+		t.Errorf("no open PR: got %q, %v, reads %v; want empty, nil, none", got.Text, err, urls)
 	}
 	got, err := cfg.PRReviewTextFor("42")
-	if err != nil || !strings.Contains(got, "rename this") {
-		t.Fatalf("PRReviewTextFor(42) = %q, %v; want text containing %q", got, err, "rename this")
+	if err != nil || !strings.Contains(got.Text, "rename this") {
+		t.Fatalf("PRReviewTextFor(42) = %q, %v; want text containing %q", got.Text, err, "rename this")
 	}
 	if len(urls) != 1 || urls[0] != "https://example.test/o/r/pull/1" {
 		t.Errorf("review reads = %v, want one for the open PR's URL", urls)
@@ -3239,8 +3239,8 @@ func TestDispatchConfig_PRReviewTextTreatsOnlyUnsupportedAsEmpty(t *testing.T) {
 
 	refuse := errThreadReader{err: fmt.Errorf("forge.reviewThreads: %w", backendkit.ErrUnsupported)}
 	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: refuse})
-	if got, err := cfg.PRReviewTextFor("42"); err != nil || got != "" {
-		t.Errorf("unsupported read: got %q, %v; want empty, nil", got, err)
+	if got, err := cfg.PRReviewTextFor("42"); err != nil || got.Text != "" {
+		t.Errorf("unsupported read: got %q, %v; want empty, nil", got.Text, err)
 	}
 
 	boom := errors.New("boom")
@@ -6833,12 +6833,16 @@ func TestDispatchConfig_PRReviewTextTagsSummariesAgainstHead(t *testing.T) {
 	reader := reviewsReader{reviews: []forge.Review{{Author: "o", State: "COMMENTED", Body: "fix", CommitID: "sha-1"}}}
 
 	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader, PRForge: cf})
-	if got, err := cfg.PRReviewTextFor("42"); err != nil || !strings.Contains(got, "(fresh:") {
-		t.Errorf("head match: got %q, %v; want a fresh summary", got, err)
+	got, err := cfg.PRReviewTextFor("42")
+	if err != nil || !strings.Contains(got.Text, "(fresh:") {
+		t.Errorf("head match: got %q, %v; want a fresh summary", got.Text, err)
+	}
+	if len(got.Fresh) != 1 || got.Fresh[0].CommitID != "sha-1" {
+		t.Errorf("head match: Fresh = %+v, want the one sha-1 summary", got.Fresh)
 	}
 	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader})
-	if got, err := cfg.PRReviewTextFor("42"); err != nil || !strings.Contains(got, "(stale:") {
-		t.Errorf("no PRForge: got %q, %v; want a stale summary", got, err)
+	if got, err := cfg.PRReviewTextFor("42"); err != nil || !strings.Contains(got.Text, "(stale:") {
+		t.Errorf("no PRForge: got %q, %v; want a stale summary", got.Text, err)
 	}
 	boom := errors.New("boom")
 	cf.HeadCommitSHAErr = boom

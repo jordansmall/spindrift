@@ -74,10 +74,10 @@ func (f *Factory) newDispatch(subj subject) *Dispatch {
 	key := subj.key.String()
 	cfg := f.cfg
 	if cfg.IssueTextFor != nil {
-		cfg.IssueTextFor = memoizeText(cfg.IssueTextFor)
+		cfg.IssueTextFor = memoize(cfg.IssueTextFor)
 	}
 	if cfg.PRReviewTextFor != nil {
-		cfg.PRReviewTextFor = memoizeText(cfg.PRReviewTextFor)
+		cfg.PRReviewTextFor = memoize(cfg.PRReviewTextFor)
 	}
 	return &Dispatch{
 		number:          key,

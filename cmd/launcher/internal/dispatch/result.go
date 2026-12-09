@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"spindrift.dev/launcher/internal/driver"
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/passmanifest"
 	"spindrift.dev/launcher/internal/signalwire"
@@ -69,6 +70,12 @@ type Result struct {
 	// CommentRejected's terms (issue #8154). Always zero under the socket
 	// carrier.
 	ThreadDispositionsRejected outcome.Rejections
+
+	// FreshReviews is the dispatch-time PR review snapshot's fresh summaries
+	// (ADR 0080). Settle answers a summary disposition only for one of these
+	// and quotes it from here, so a stale or foreign review id is never
+	// answered. Empty when the Dispatch read no review or none was fresh.
+	FreshReviews []forge.Review
 
 	// ParseErr is non-nil when the box's log held an unparseable
 	// SPINDRIFT_OUTCOME line, as opposed to no line at all; Classification is

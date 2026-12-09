@@ -254,7 +254,8 @@ func (d *Dispatch) outcomeResult(logPath string, resolved outcome.Resolved) Resu
 		PRIntent: prIntent, PRIntentFound: prIntentFound, PRIntentRejected: prIntentRejected,
 		IssueIntents: issueIntents, IssueIntentsFound: len(issueIntents) > 0, IssueIntentsRejected: issueIntentsRejected,
 		ThreadDispositions: threadReplies, ThreadDispositionsRejected: threadRepliesRejected,
-		Passes: passes, Warnings: warnings,
+		FreshReviews: d.freshReviews,
+		Passes:       passes, Warnings: warnings,
 	}
 }
 
