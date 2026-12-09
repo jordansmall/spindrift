@@ -5,6 +5,7 @@
     "baseEnv": "FORGEJO_BASE_URL",
     "gitRemoteEnv": "FORGEJO_BASE_URL",
     "routes": [
+      {"method":"GET","host":"{base}","path":"/api/v1/version"},
       {"method":"GET","host":"{base}","path":"/api/v1/repos/{repo}/actions/jobs/*/logs","followRedirect":true},
       {"method":"GET","host":"{base}","path":"/api/v1/repos/{repo}","responseHeaders":["X-Total-Count"]},
       {"method":"POST","host":"{base}","path":"/api/v1/repos/{repo}/pulls"},
