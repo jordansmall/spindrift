@@ -30,6 +30,8 @@ func cmt(author, body string) forge.Comment {
 func TestPRReviewText(t *testing.T) {
 	const url = "https://example.test/o/r/pull/7"
 	const head = "headsha"
+	big := strings.Repeat("x", 60*1024)
+	cm := func(ts, body string) forge.Comment { return forge.Comment{Author: "a", CreatedAt: ts, Body: body} }
 
 	t.Run("renders open and outdated threads, drops resolved", func(t *testing.T) {
 		r := stubThreadReader{threads: []forge.ReviewThread{
@@ -282,21 +284,20 @@ func TestPRReviewText(t *testing.T) {
 		}
 	})
 
-	t.Run("summaries and threads interleave oldest first by time", func(t *testing.T) {
-		at := func(ts, body string) forge.Comment {
-			return forge.Comment{Author: "alice", CreatedAt: ts, Body: body}
-		}
+	t.Run("summaries and threads interleave oldest first by latest activity", func(t *testing.T) {
 		r := stubThreadReader{
 			threads: []forge.ReviewThread{
-				{Path: "late.go", Line: 1, Comments: []forge.Comment{at("2026-12-08T12:00:00Z", "t")}},
-				{Path: "early.go", Line: 1, Comments: []forge.Comment{at("2026-12-08T08:00:00Z", "t")}},
-				{Path: "bad.go", Line: 1, Comments: []forge.Comment{at("not a time", "t")}},
+				{Path: "late.go", Line: 1, Comments: []forge.Comment{cm("2026-12-08T12:00:00Z", "t")}},
+				{Path: "early.go", Line: 1, Comments: []forge.Comment{cm("2026-12-08T08:00:00Z", "t")}},
+				{Path: "bad.go", Line: 1, Comments: []forge.Comment{cm("not a time", "t")}},
+				{Path: "busy.go", Line: 1, Comments: []forge.Comment{
+					cm("2026-12-08T07:00:00Z", "t"), cm("2026-12-08T13:00:00Z", "t")}},
 			},
 			reviews: []forge.Review{{Author: "o", State: "COMMENTED", Body: "mid", SubmittedAt: "2026-12-08T10:00:00Z"}},
 		}
 		got, _ := reviewText(r, url, head, io.Discard)
 		prev := -1
-		for _, m := range []string{"bad.go", "early.go", "Review summary", "late.go"} {
+		for _, m := range []string{"bad.go", "early.go", "Review summary", "late.go", "busy.go"} {
 			idx := strings.Index(got, m)
 			if idx <= prev {
 				t.Fatalf("%s out of order in %q", m, got)
@@ -306,7 +307,6 @@ func TestPRReviewText(t *testing.T) {
 	})
 
 	t.Run("summaries count toward the cap and drop before newer threads", func(t *testing.T) {
-		big := strings.Repeat("x", 60*1024)
 		r := stubThreadReader{
 			reviews: []forge.Review{{Author: "o", State: "COMMENTED", Body: big, SubmittedAt: "2026-12-08T08:00:00Z"}},
 			threads: []forge.ReviewThread{
@@ -326,6 +326,61 @@ func TestPRReviewText(t *testing.T) {
 		}
 		if want := "[1 older review item dropped: PR review text exceeded 96KB]"; !strings.Contains(got, want) {
 			t.Errorf("missing %q in head %q", want, got[:80])
+		}
+	})
+
+	t.Run("a thread's latest comment, not its opening, decides what the cap drops", func(t *testing.T) {
+		r := stubThreadReader{threads: []forge.ReviewThread{
+			{Path: "old.go", Line: 1, Comments: []forge.Comment{
+				cm("2026-12-01T00:00:00Z", big), cm("2026-12-08T12:00:00Z", "fresh reply")}},
+			{Path: "mid.go", Line: 1, Comments: []forge.Comment{cm("2026-12-05T00:00:00Z", big)}},
+		}}
+		got, err := reviewText(r, url, head, io.Discard)
+		if err != nil {
+			t.Fatalf("PRReviewText: %v", err)
+		}
+		if len(got) > 96*1024 {
+			t.Errorf("len = %d, over cap", len(got))
+		}
+		if !strings.Contains(got, "fresh reply") || strings.Contains(got, "### `mid.go:1`") {
+			t.Errorf("want the recently active thread kept and mid.go dropped; head %q", got[:80])
+		}
+		if want := "[1 older review item dropped: PR review text exceeded 96KB]"; !strings.HasPrefix(got, want) {
+			t.Errorf("missing %q at start of %q", want, got[:80])
+		}
+	})
+
+	t.Run("spindrift's own reply does not make a thread fresh", func(t *testing.T) {
+		r := stubThreadReader{threads: []forge.ReviewThread{
+			{Path: "waiting.go", Line: 1, Comments: []forge.Comment{
+				cm("2026-12-01T00:00:00Z", big), cm("2026-12-08T00:00:00Z", "done\n\n"+forge.ThreadReplyMarker)}},
+			{Path: "open.go", Line: 1, Comments: []forge.Comment{cm("2026-12-05T00:00:00Z", big)}},
+		}}
+		got, err := reviewText(r, url, head, io.Discard)
+		if err != nil {
+			t.Fatalf("PRReviewText: %v", err)
+		}
+		if !strings.Contains(got, "### `open.go:1`") || strings.Contains(got, "### `waiting.go:1`") {
+			t.Errorf("want the open thread kept and the awaiting one dropped; head %q", got[:80])
+		}
+		if len(got) > 96*1024 {
+			t.Errorf("len = %d, over cap", len(got))
+		}
+		if want := "[1 older review item dropped: PR review text exceeded 96KB]"; !strings.HasPrefix(got, want) {
+			t.Errorf("missing %q at start of %q", want, got[:80])
+		}
+	})
+
+	t.Run("a thread of only spindrift replies ranks by its opening comment", func(t *testing.T) {
+		reply := func(ts string) forge.Comment { return cm(ts, "done\n\n"+forge.ThreadReplyMarker) }
+		r := stubThreadReader{threads: []forge.ReviewThread{
+			{Path: "other.go", Line: 1, Comments: []forge.Comment{cm("2026-12-05T00:00:00Z", "t")}},
+			{Path: "solo.go", Line: 1, Comments: []forge.Comment{reply("2026-12-01T00:00:00Z"), reply("2026-12-09T00:00:00Z")}},
+		}}
+		got, _ := reviewText(r, url, head, io.Discard)
+		solo, other := strings.Index(got, "solo.go"), strings.Index(got, "other.go")
+		if solo < 0 || other < 0 || solo > other {
+			t.Errorf("want solo.go before other.go; got %q", got)
 		}
 	})
 }
