@@ -178,6 +178,10 @@ type Env struct {
 	// substitutes a fenced section, not this raw value.
 	PRReviewText string // $PR_REVIEW_TEXT
 
+	// PRReviewAutomated is set when that text holds a comment from an
+	// automated reviewer (forge.PRReviewSnapshot.Automated).
+	PRReviewAutomated bool // $PR_REVIEW_AUTOMATED presence
+
 	// ResearchVerdicts is the raw RESEARCH_VERDICTS JSON (empty = the default
 	// set). assemblePromptBodies renders the research prompt's status
 	// alternation, verdict enum, and verdict bullets from it, so a custom verdict

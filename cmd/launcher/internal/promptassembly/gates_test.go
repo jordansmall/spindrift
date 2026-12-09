@@ -640,3 +640,12 @@ func TestGatesPRReviewText(t *testing.T) {
 		})
 	}
 }
+
+func TestGatesPRReviewAutomated(t *testing.T) {
+	if Gates(Env{})["PR_REVIEW_AUTOMATED"] {
+		t.Error("PR_REVIEW_AUTOMATED set with PRReviewAutomated false")
+	}
+	if !Gates(Env{PRReviewText: "x", PRReviewAutomated: true})["PR_REVIEW_AUTOMATED"] {
+		t.Error("PR_REVIEW_AUTOMATED unset with PRReviewAutomated true")
+	}
+}

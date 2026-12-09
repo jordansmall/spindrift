@@ -874,3 +874,29 @@ func TestBuildBoxEnv_OneOpenPRLookupWithReviewHook(t *testing.T) {
 		t.Errorf("review hook calls = %+v, want one with the looked-up PR", seen)
 	}
 }
+
+// PR_REVIEW_AUTOMATED rides with PR_REVIEW_TEXT: set to "1" only when the
+// snapshot reports an automated reviewer's comment, absent otherwise.
+func TestBuildBoxEnvPRReviewAutomated(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		snap forge.PRReviewSnapshot
+		want bool
+	}{
+		{name: "automated", snap: forge.PRReviewSnapshot{Text: "x", Automated: true}, want: true},
+		{name: "human only", snap: forge.PRReviewSnapshot{Text: "x"}},
+		{name: "no text", snap: forge.PRReviewSnapshot{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := Config{
+				OpenPRForIssue:  func(string) (forge.OpenPR, error) { return forge.OpenPR{Found: true, URL: "u"}, nil },
+				PRReviewTextFor: func(forge.OpenPR) (forge.PRReviewSnapshot, error) { return c.snap, nil },
+			}
+			env := mustBuildBoxEnv(t, cfg, "3", "T", 0, "", "")
+			got, ok := env["PR_REVIEW_AUTOMATED"]
+			if ok != c.want || (ok && got != "1") {
+				t.Errorf("PR_REVIEW_AUTOMATED = %q (present %v), want present %v with value 1", got, ok, c.want)
+			}
+		})
+	}
+}

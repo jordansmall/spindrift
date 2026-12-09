@@ -351,6 +351,9 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 			}
 			if snap.Text != "" {
 				env["PR_REVIEW_TEXT"] = snap.Text
+				if snap.Automated {
+					env["PR_REVIEW_AUTOMATED"] = "1"
+				}
 			}
 		}
 	}

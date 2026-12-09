@@ -178,6 +178,11 @@
     kind = "string";
   }
   {
+    field = "PRReviewAutomated";
+    env = "PR_REVIEW_AUTOMATED";
+    kind = "presence";
+  }
+  {
     field = "Branch";
     env = "BRANCH";
     kind = "string";
