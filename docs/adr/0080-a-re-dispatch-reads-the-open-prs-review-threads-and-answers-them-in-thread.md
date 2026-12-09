@@ -4,6 +4,12 @@
 > Forgejo joins the feature from v15. It reports a thread's outdated state as
 > unknown and picks its reply endpoint by server version.
 
+> **Amended by [ADR 0082](0082-automated-reviewers-are-read-only-on-opt-in-as-claims-to-verify.md)
+> (proposed):** an automated reviewer's feedback is read only on a second
+> opt-in. A bot-only thread carries an asymmetric burden of proof, and a
+> bot's review summary is never read. Points 2, 3 and 6 below hold for
+> human reviewers unchanged.
+
 Status: accepted
 
 ## Context
