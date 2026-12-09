@@ -223,6 +223,7 @@ in
     "forge.ciRun" = "CapCIRun";
     "forge.ciRerun" = "CapCIRerun";
     "forge.reviewThreads" = "CapReviewThreads";
+    "forge.threadReply" = "CapThreadReply";
     "forge.branchProtection" = "CapBranchProtection";
     "forge.probe" = "CapProbe";
     "forge.draftPRs" = "CapDraftPRs";

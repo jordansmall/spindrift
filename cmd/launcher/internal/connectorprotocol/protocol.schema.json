@@ -1655,6 +1655,36 @@
         "type": "object"
       }
     },
+    "forge.threadReply": {
+      "capability": "forge.threadReply",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/$defs/target"
+          },
+          "thread": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "body",
+          "number",
+          "target",
+          "thread"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "type": "object"
+      }
+    },
     "forge.tokenGrant": {
       "capability": "forge.tokenGrant",
       "params": {

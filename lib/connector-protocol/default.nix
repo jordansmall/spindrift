@@ -53,6 +53,7 @@ let
         (entry "forge.ciRun" "Serves forge.ciRun: a PR's CI run link.")
         (entry "forge.ciRerun" "Serves forge.rerunFailedCI (0.4.0, additive): re-runs the failed CI jobs of a PR's head commit.")
         (entry "forge.reviewThreads" "Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments, and its review summaries.")
+        (entry "forge.threadReply" "Serves forge.threadReply (0.4.0, additive): replies in a review thread of a PR, by thread id.")
         (entry "forge.branchProtection" "Serves forge.branchProtected: whether the base branch is protected.")
         (entry "forge.probe" "Serves forge.probe: one cheap authenticated read of the repository.")
         (entry "forge.draftPRs" "Serves forge.openPR, which lets core host-mediate a read-only Box's hand-off.")

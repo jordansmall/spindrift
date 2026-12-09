@@ -67,6 +67,7 @@ var capabilityMethods = map[string][]string{
 	"forge.ciRun":            {"forge.ciRun"},
 	"forge.ciRerun":          {"forge.rerunFailedCI"},
 	"forge.reviewThreads":    {"forge.reviewThreads"},
+	"forge.threadReply":      {"forge.threadReply"},
 	"forge.branchProtection": {"forge.branchProtected"},
 	"forge.probe":            {"forge.probe"},
 	"forge.draftPRs":         {"forge.openPR"},

@@ -74,6 +74,8 @@ const (
 	CapForgeCiRerun = "forge.ciRerun"
 	// CapForgeReviewThreads: Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments, and its review summaries.
 	CapForgeReviewThreads = "forge.reviewThreads"
+	// CapForgeThreadReply: Serves forge.threadReply (0.4.0, additive): replies in a review thread of a PR, by thread id.
+	CapForgeThreadReply = "forge.threadReply"
 	// CapForgeBranchProtection: Serves forge.branchProtected: whether the base branch is protected.
 	CapForgeBranchProtection = "forge.branchProtection"
 	// CapForgeProbe: Serves forge.probe: one cheap authenticated read of the repository.
@@ -129,6 +131,7 @@ var Capabilities = map[string]Axis{
 	CapForgeCiRun:            AxisForge,
 	CapForgeCiRerun:          AxisForge,
 	CapForgeReviewThreads:    AxisForge,
+	CapForgeThreadReply:      AxisForge,
 	CapForgeBranchProtection: AxisForge,
 	CapForgeProbe:            AxisForge,
 	CapForgeDraftPRs:         AxisForge,
@@ -435,6 +438,8 @@ const (
 	MethodForgeRerunFailedCI = "forge.rerunFailedCI"
 	// MethodForgeReviewThreads: The PR's review threads, each with its comments, and its review summaries, oldest first.
 	MethodForgeReviewThreads = "forge.reviewThreads"
+	// MethodForgeThreadReply: Posts `body` as a reply in the review thread `thread` of the PR; never resolves the thread.
+	MethodForgeThreadReply = "forge.threadReply"
 	// MethodForgeBranchProtected: Whether `branch` carries protection, a classic rule or a ruleset.
 	MethodForgeBranchProtected = "forge.branchProtected"
 	// MethodForgeProbe: The repository's canonical owner/name, proving the forge answers with the Connector's credential.
@@ -542,6 +547,7 @@ var Methods = map[string]Method{
 	MethodForgeCiRun:             {Name: MethodForgeCiRun, Axis: AxisForge, Capability: CapForgeCiRun, Retry: Retry{Safe: true}, ResultCheck: CheckRunLink},
 	MethodForgeRerunFailedCI:     {Name: MethodForgeRerunFailedCI, Axis: AxisForge, Capability: CapForgeCiRerun, ResultCheck: CheckDecode},
 	MethodForgeReviewThreads:     {Name: MethodForgeReviewThreads, Axis: AxisForge, Capability: CapForgeReviewThreads, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
+	MethodForgeThreadReply:       {Name: MethodForgeThreadReply, Axis: AxisForge, Capability: CapForgeThreadReply, ResultCheck: CheckDecode},
 	MethodForgeBranchProtected:   {Name: MethodForgeBranchProtected, Axis: AxisForge, Capability: CapForgeBranchProtection, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodForgeProbe:             {Name: MethodForgeProbe, Axis: AxisForge, Capability: CapForgeProbe, Retry: Retry{Safe: true}, ResultCheck: CheckProbeRepo},
 	MethodForgeOpenPR:            {Name: MethodForgeOpenPR, Axis: AxisForge, Capability: CapForgeDraftPRs, ResultCheck: CheckPrShape},
@@ -612,6 +618,7 @@ var WireFields = map[string][]string{
 	"forge.rerunFailedCI.params":     []string{"number", "target"},
 	"forge.reviewThreads.params":     []string{"number", "target"},
 	"forge.setDraft.params":          []string{"draft", "number", "target"},
+	"forge.threadReply.params":       []string{"body", "number", "target", "thread"},
 	"forge.tokenGrant.params":        []string{"target", "tokenPrefix"},
 	"grant":                          []string{"introspectable", "reason", "scopes", "writeCapable"},
 	"httpRequest":                    []string{"body", "headers", "method", "url"},

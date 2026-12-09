@@ -117,6 +117,18 @@ in
     "decode"
     "The PR's review threads, each with its comments, and its review summaries, oldest first."
   )
+  (method "forge.threadReply" "forge.threadReply"
+    (t.object {
+      inherit target;
+      number = t.string;
+      thread = t.string;
+      body = t.string;
+    })
+    done
+    once
+    "decode"
+    "Posts `body` as a reply in the review thread `thread` of the PR; never resolves the thread."
+  )
   (method "forge.branchProtected" "forge.branchProtection" branched (t.open {
     protected = t.boolean;
   }) retryable "decode" "Whether `branch` carries protection, a classic rule or a ruleset.")

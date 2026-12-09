@@ -65,6 +65,11 @@ type PRs struct {
 	// Left nil, that result carries an empty reviews list.
 	Reviews func(t Target, number string) ([]Review, error)
 
+	// ThreadReply is optional and declares CapThreadReply. It posts body as a
+	// reply in the review thread with the given id; a write, so core never
+	// retries it. It never resolves the thread.
+	ThreadReply func(t Target, number, thread, body string) error
+
 	// BranchProtected is optional and declares CapBranchProtection. It
 	// reports whether branch has protection rules.
 	BranchProtected func(t Target, branch string) (bool, error)
@@ -263,6 +268,21 @@ func prHandlers(p PRs) ([]string, map[string]method) {
 			}{append([]ReviewThread{}, threads...), reviews}, nil
 		}
 		caps = append(caps, CapReviewThreads)
+	}
+	if p.ThreadReply != nil {
+		m[methodThreadReply] = func(params json.RawMessage) (any, error) {
+			var q struct {
+				Target Target `json:"target"`
+				Number string `json:"number"`
+				Thread string `json:"thread"`
+				Body   string `json:"body"`
+			}
+			if err := unmarshal(params, &q); err != nil {
+				return nil, err
+			}
+			return done(p.ThreadReply(q.Target, q.Number, q.Thread, q.Body))
+		}
+		caps = append(caps, CapThreadReply)
 	}
 	if p.BranchProtected != nil {
 		m[methodBranchProtected] = func(params json.RawMessage) (any, error) {

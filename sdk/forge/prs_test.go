@@ -78,6 +78,12 @@ func withOptionals(p PRs) PRs {
 		}
 		return nil
 	}
+	p.ThreadReply = func(tg Target, n, thread, body string) error {
+		if tg != wantTarget || n != "9" || thread != "T1" || body != "done" {
+			return errors.New("wrong target, number, thread or body")
+		}
+		return nil
+	}
 	p.BranchProtected = func(_ Target, branch string) (bool, error) { return branch == "main", nil }
 	p.TokenGrant = func(tg Target, prefix string) (Grant, error) {
 		if tg != wantTarget {
@@ -109,18 +115,18 @@ func TestPRCapabilities(t *testing.T) {
 	}
 
 	caps, m = prHandlers(withOptionals(fakePRs(t)))
-	want := []string{"forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.ciRun", "forge.ciRerun", "forge.reviewThreads", "forge.branchProtection", "forge.tokenGrant"}
+	want := []string{"forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.ciRun", "forge.ciRerun", "forge.reviewThreads", "forge.threadReply", "forge.branchProtection", "forge.tokenGrant"}
 	if !reflect.DeepEqual(caps, want) {
 		t.Fatalf("caps = %v, want %v", caps, want)
 	}
 	for _, name := range []string{"forge.openPR", "forge.autoMergeAllowed", "forge.enqueueAutoMerge", "forge.ciRun", "forge.rerunFailedCI",
-		"forge.reviewThreads", "forge.branchProtected", "forge.tokenGrant"} {
+		"forge.reviewThreads", "forge.threadReply", "forge.branchProtected", "forge.tokenGrant"} {
 		if _, ok := m[name]; !ok {
 			t.Errorf("%s handler missing", name)
 		}
 	}
-	if len(m) != len(requiredPRMethods)+8 {
-		t.Errorf("%d handlers, want %d", len(m), len(requiredPRMethods)+8)
+	if len(m) != len(requiredPRMethods)+9 {
+		t.Errorf("%d handlers, want %d", len(m), len(requiredPRMethods)+9)
 	}
 }
 
@@ -144,6 +150,7 @@ func TestPRWireShapes(t *testing.T) {
 				`"comments":[{"author":"alice","createdAt":"2026-01-02T03:04:05Z","body":"nit","minimized":false,"minimizedReason":"",` +
 				`"association":"MEMBER","researchMarker":false}]}],` +
 				`"reviews":[{"id":"R1","author":"bob","state":"DISMISSED","body":"stale","dismissed":true,"minimized":true,"minimizedReason":"SPAM","commitId":"abc123","submittedAt":"2026-01-02T03:04:05Z"}]}`},
+		{"forge.threadReply", `{` + target + `,"number":"9","thread":"T1","body":"done"}`, `{}`},
 		{"forge.branchProtected", `{` + target + `,"branch":"main"}`, `{"protected":true}`},
 		{"forge.tokenGrant", `{` + target + `,"tokenPrefix":"ghp_"}`,
 			`{"introspectable":true,"writeCapable":true,"reason":"why:ghp_","scopes":["repo","ghp_"]}`},
@@ -212,6 +219,7 @@ func TestPRErrorPassesThrough(t *testing.T) {
 	p.CIRun = func(Target, string) (string, error) { return "", boom }
 	p.RerunFailedCI = func(Target, string) error { return boom }
 	p.ReviewThreads = func(Target, string) ([]ReviewThread, error) { return nil, boom }
+	p.ThreadReply = func(Target, string, string, string) error { return boom }
 	p.Reviews = func(Target, string) ([]Review, error) { return nil, boom }
 	p.BranchProtected = func(Target, string) (bool, error) { return false, boom }
 	p.TokenGrant = func(Target, string) (Grant, error) { return Grant{}, boom }
@@ -228,6 +236,7 @@ func TestPRErrorPassesThrough(t *testing.T) {
 		"forge.ciRun":            `{` + target + `,"number":"9"}`,
 		"forge.rerunFailedCI":    `{` + target + `,"number":"9"}`,
 		"forge.reviewThreads":    `{` + target + `,"number":"9"}`,
+		"forge.threadReply":      `{` + target + `,"number":"9","thread":"T1","body":"done"}`,
 		"forge.branchProtected":  `{` + target + `,"branch":"b"}`,
 		"forge.tokenGrant":       `{` + target + `,"tokenPrefix":"ghp_"}`,
 	} {
@@ -273,6 +282,7 @@ func TestPROptionalsAreIndependent(t *testing.T) {
 		"forge.ciRun":            func(p *PRs) { p.CIRun = nil },
 		"forge.ciRerun":          func(p *PRs) { p.RerunFailedCI = nil },
 		"forge.reviewThreads":    func(p *PRs) { p.ReviewThreads, p.Reviews = nil, nil },
+		"forge.threadReply":      func(p *PRs) { p.ThreadReply = nil },
 		"forge.branchProtection": func(p *PRs) { p.BranchProtected = nil },
 		"forge.tokenGrant":       func(p *PRs) { p.TokenGrant = nil },
 		"forge.autoMerge": func(p *PRs) {
@@ -282,7 +292,7 @@ func TestPROptionalsAreIndependent(t *testing.T) {
 		p := full
 		mut(&p)
 		caps, _ := prHandlers(p)
-		if slices.Contains(caps, cap) || len(caps) != 7 {
+		if slices.Contains(caps, cap) || len(caps) != 8 {
 			t.Errorf("without %s: caps = %v", cap, caps)
 		}
 	}

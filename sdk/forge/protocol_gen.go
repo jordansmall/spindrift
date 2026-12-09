@@ -20,6 +20,8 @@ const (
 	CapCIRerun = "forge.ciRerun"
 	// CapReviewThreads: Serves forge.reviewThreads (0.4.0, additive): a PR's review threads with their comments, and its review summaries.
 	CapReviewThreads = "forge.reviewThreads"
+	// CapThreadReply: Serves forge.threadReply (0.4.0, additive): replies in a review thread of a PR, by thread id.
+	CapThreadReply = "forge.threadReply"
 	// CapBranchProtection: Serves forge.branchProtected: whether the base branch is protected.
 	CapBranchProtection = "forge.branchProtection"
 	// CapProbe: Serves forge.probe: one cheap authenticated read of the repository.
@@ -64,6 +66,8 @@ const (
 	methodRerunFailedCI = "forge.rerunFailedCI"
 	// methodReviewThreads: The PR's review threads, each with its comments, and its review summaries, oldest first.
 	methodReviewThreads = "forge.reviewThreads"
+	// methodThreadReply: Posts `body` as a reply in the review thread `thread` of the PR; never resolves the thread.
+	methodThreadReply = "forge.threadReply"
 	// methodBranchProtected: Whether `branch` carries protection, a classic rule or a ruleset.
 	methodBranchProtected = "forge.branchProtected"
 	// methodProbe: The repository's canonical owner/name, proving the forge answers with the Connector's credential.
