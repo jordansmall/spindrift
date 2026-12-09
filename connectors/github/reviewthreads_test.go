@@ -208,3 +208,25 @@ func TestReviewThreads_RefusesABadNumberOrRepo(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestReviewThreads_FlagsBotAuthors(t *testing.T) {
+	calls := stubPages(t, gqlThreads(false, "",
+		`{"id":"T1","path":"a.go","line":1,"originalLine":1,"isResolved":false,"isOutdated":false,"comments":{"nodes":[`+
+			`{"author":{"__typename":"Bot","login":"copilot-pull-request-reviewer"},"createdAt":"t","body":"b","isMinimized":false,"minimizedReason":null,"authorAssociation":"NONE","diffHunk":"h"},`+
+			`{"author":{"__typename":"User","login":"alice"},"createdAt":"t","body":"b","isMinimized":false,"minimizedReason":null,"authorAssociation":"MEMBER","diffHunk":"h"},`+
+			`{"author":null,"createdAt":"t","body":"b","isMinimized":false,"minimizedReason":null,"authorAssociation":"NONE","diffHunk":"h"}]}}`))
+	threads, err := reviewThreads(ftgt, "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bots []bool
+	for _, c := range threads[0].Comments {
+		bots = append(bots, c.Bot)
+	}
+	if !reflect.DeepEqual(bots, []bool{true, false, false}) {
+		t.Fatalf("bot flags = %v, want [true false false]", bots)
+	}
+	if len(*calls) == 0 || !strings.Contains((*calls)[0].Body, "__typename") {
+		t.Fatalf("the query did not ask for the author type: %#v", *calls)
+	}
+}

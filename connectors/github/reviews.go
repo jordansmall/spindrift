@@ -8,7 +8,7 @@ import (
 
 // reviewsQuery reads one page of a pull request's reviews: the summary text,
 // verdict and the commit each was left on.
-const reviewsQuery = `query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviews(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id author{login} state body isMinimized minimizedReason submittedAt commit{oid}}}}}}`
+const reviewsQuery = `query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviews(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id author{__typename login} state body isMinimized minimizedReason submittedAt commit{oid}}}}}}`
 
 // reviews returns every submitted review of pull request number, oldest first,
 // dismissed ones included with Dismissed set. A review list longer than
@@ -36,7 +36,8 @@ func reviews(t forge.Target, number string) ([]forge.Review, error) {
 						Nodes []struct {
 							ID     string `json:"id"`
 							Author *struct {
-								Login string `json:"login"`
+								Typename string `json:"__typename"`
+								Login    string `json:"login"`
 							} `json:"author"`
 							State           string  `json:"state"`
 							Body            string  `json:"body"`
@@ -79,6 +80,7 @@ func reviews(t forge.Target, number string) ([]forge.Review, error) {
 			}
 			if r.Author != nil {
 				rv.Author = r.Author.Login
+				rv.Bot = r.Author.Typename == botTypename
 			}
 			if r.Commit != nil {
 				rv.CommitID = r.Commit.Oid
