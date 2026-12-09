@@ -251,6 +251,12 @@ func (g githubForge) CreateDraftPR(title, body, base, head string) (string, bool
 	return g.Fake.createDraftPR(title, body, base, head)
 }
 
+func (g githubForge) ReplyToThread(prURL, thread, body string) error {
+	return g.Fake.replyToThread(prURL, thread, body)
+}
+
+func (g githubForge) PRReview(url string) (PRReview, error) { return g.Fake.prReview(url) }
+
 func (g githubForge) CommitSubjects(outboxDir, base, ref string) ([]string, error) {
 	return g.Fake.commitSubjects(outboxDir, base, ref)
 }
@@ -259,6 +265,8 @@ var _ CodeForge = githubForge{}
 var _ PRForge = githubForge{}
 var _ BundleRelay = githubForge{}
 var _ DraftPRCreator = githubForge{}
+var _ ThreadReplier = githubForge{}
+var _ PRReviewReader = githubForge{}
 var _ BundleCommitSubjects = githubForge{}
 var _ BranchProtectionForge = githubForge{}
 var _ LandingRef = localForge{}

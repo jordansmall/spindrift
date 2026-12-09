@@ -17,6 +17,7 @@ type Capabilities struct {
 	PRForge                 PRForge
 	CIRunReporter           CIRunReporter
 	CIRerunner              CIRerunner
+	ThreadReplier           ThreadReplier
 	PRReviewReader          PRReviewReader
 	DraftPRCreator          DraftPRCreator
 	BranchPusher            BranchPusher
@@ -78,6 +79,7 @@ func ResolveCodeForge(cf CodeForge) Capabilities {
 	c.PRForge, _ = AsCodeForge[PRForge](cf)
 	c.CIRunReporter, _ = AsCodeForge[CIRunReporter](cf)
 	c.CIRerunner, _ = AsCodeForge[CIRerunner](cf)
+	c.ThreadReplier, _ = AsCodeForge[ThreadReplier](cf)
 	c.PRReviewReader, _ = AsCodeForge[PRReviewReader](cf)
 	c.DraftPRCreator, _ = AsCodeForge[DraftPRCreator](cf)
 	c.BranchPusher, _ = AsCodeForge[BranchPusher](cf)

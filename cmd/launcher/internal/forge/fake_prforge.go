@@ -24,6 +24,7 @@ type PRForgeFake struct {
 	neverStarted    map[string][]string
 	prFiles         map[string][]string
 	headSHAQ        map[string][]string
+	reviewThreads   map[string][]string // PR URL -> thread ids, served by AsGithub PRReview
 	mergeCommits    map[string]string
 	headSHACounter  int // HeadCommitSHA counts it up to synthesize a SHA once headSHAQ[url] is exhausted
 
@@ -91,6 +92,12 @@ type PRForgeFake struct {
 	CommentPRErr error
 	// CommentPRCalls records every CommentPR call, in order.
 	CommentPRCalls []CommentPRCall
+	// ThreadReplyErr, if non-nil, is returned by every AsGithub ReplyToThread call.
+	ThreadReplyErr error
+	// ThreadReplyCalls records every AsGithub ReplyToThread call, in order.
+	ThreadReplyCalls []ThreadReplyCall
+	// PRReviewErr, if non-nil, is returned by every AsGithub PRReview call.
+	PRReviewErr error
 
 	// MergeableErr, if non-nil, is returned by every Mergeable call once
 	// MergeableCalls exceeds MergeableErrAfter.
@@ -521,4 +528,54 @@ func (pf *PRForgeFake) scriptedNeverStarted(url string) []string {
 	pf.mu.Lock()
 	defer pf.mu.Unlock()
 	return append([]string(nil), pf.neverStarted[url]...)
+}
+
+// SetReviewThreads scripts the review thread ids AsGithub's PRReview returns
+// for url.
+func (pf *PRForgeFake) SetReviewThreads(url string, ids ...string) {
+	pf.mu.Lock()
+	defer pf.mu.Unlock()
+	if pf.reviewThreads == nil {
+		pf.reviewThreads = map[string][]string{}
+	}
+	pf.reviewThreads[url] = append([]string(nil), ids...)
+}
+
+// prReview backs the optional PRReviewReader interface. Only AsGithub exposes
+// it, so the plain Fake stays a forge without the capability.
+func (pf *PRForgeFake) prReview(url string) (PRReview, error) {
+	var pr PRReview
+	err := pf.read(pathReviewThreads, &pr, func() (any, error) {
+		pf.mu.Lock()
+		defer pf.mu.Unlock()
+		if pf.PRReviewErr != nil {
+			return nil, pf.PRReviewErr
+		}
+		var out PRReview
+		for _, id := range pf.reviewThreads[url] {
+			out.Threads = append(out.Threads, ReviewThread{ID: id})
+		}
+		return out, nil
+	})
+	return pr, err
+}
+
+// ThreadReplyCall is one recorded ReplyToThread call.
+type ThreadReplyCall struct {
+	PR     string
+	Thread string
+	Body   string
+}
+
+// replyToThread backs the optional ThreadReplier interface: it records the
+// call to ThreadReplyCalls and returns ThreadReplyErr. Like prReview, only
+// AsGithub exposes it.
+func (pf *PRForgeFake) replyToThread(prURL, thread, body string) error {
+	pf.Fire("ReplyToThread")
+	return pf.call(http.MethodPost, pathThreadReply, nil, func() (any, error) {
+		pf.mu.Lock()
+		defer pf.mu.Unlock()
+		pf.ThreadReplyCalls = append(pf.ThreadReplyCalls, ThreadReplyCall{PR: prURL, Thread: thread, Body: body})
+		return nil, pf.ThreadReplyErr
+	})
 }

@@ -320,7 +320,7 @@ func TestClassifyDoesNotRetryNonIdempotentWrites(t *testing.T) {
 		}
 	}
 	for method, wantCalls := range map[string]int{
-		"forge.merge": 1, "forge.rerunFailedCI": 1, "forge.openPR": 1, "forge.comment": 1, "forge.pr": connectorcall.Attempts, "forge.setDraft": connectorcall.Attempts,
+		"forge.merge": 1, "forge.rerunFailedCI": 1, "forge.threadReply": 1, "forge.openPR": 1, "forge.comment": 1, "forge.pr": connectorcall.Attempts, "forge.setDraft": connectorcall.Attempts,
 	} {
 		calls := 0
 		call := connectorcall.Classify(func(context.Context, string, any, any) error {
@@ -377,6 +377,23 @@ func TestRerunFailedCIIssuesTheNumberedCallAndPassesTheErrorThrough(t *testing.T
 	}
 }
 
+func TestThreadReplyIssuesTheThreadCallAndPassesTheErrorThrough(t *testing.T) {
+	t.Parallel()
+	h := newPRHarness(t, []string{capThreadReply}, map[string]any{"forge.threadReply": `{}`})
+	if err := h.caps.ThreadReplier.ReplyToThread(prURL7, "PRRT_1", "fixed in abc"); err != nil {
+		t.Fatalf("ReplyToThread: %v", err)
+	}
+	if !slices.Equal(h.calls, []string{"forge.threadReply"}) {
+		t.Errorf("calls = %v, want one forge.threadReply", h.calls)
+	}
+
+	h = newPRHarness(t, []string{capThreadReply}, map[string]any{"forge.threadReply": classed(connectorhost.Transient)})
+	err := h.caps.ThreadReplier.ReplyToThread(prURL7, "PRRT_1", "fixed in abc")
+	if connectorhost.ErrorClass(err) != connectorhost.Transient {
+		t.Errorf("ReplyToThread = %v, want the transient error unchanged", err)
+	}
+}
+
 func TestNeverStartedChecksNamesTheFlaggedChecksInRollupOrder(t *testing.T) {
 	t.Parallel()
 	rollup := rollupJSON(t, []wireCheck{
@@ -429,6 +446,9 @@ func TestOptionalSurfacesFollowTheCapabilities(t *testing.T) {
 	}
 	if h := newPRHarness(t, []string{capCIRerun}, nil); h.caps.CIRerunner == nil || h.caps.CIRunReporter != nil {
 		t.Errorf("forge.ciRerun alone resolved %+v", h.caps)
+	}
+	if h := newPRHarness(t, []string{capThreadReply}, nil); h.caps.ThreadReplier == nil || h.caps.PRReviewReader != nil || h.caps.CIRerunner != nil {
+		t.Errorf("forge.threadReply alone resolved %+v", h.caps)
 	}
 	if h := newPRHarness(t, []string{capReviewThreads}, nil); h.caps.PRReviewReader == nil || h.caps.CIRerunner != nil || h.caps.CIRunReporter != nil {
 		t.Errorf("forge.reviewThreads alone resolved %+v", h.caps)

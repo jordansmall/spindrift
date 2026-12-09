@@ -33,7 +33,7 @@ func TestClassifyAcrossAxes(t *testing.T) {
 		idem   string
 		single []string // the axis's never-retried methods, listed here rather than read from the table
 	}{
-		{"forge", connectorprotocol.AxisForge, "forge.pr", []string{"forge.merge", "forge.openPR", "forge.comment"}},
+		{"forge", connectorprotocol.AxisForge, "forge.pr", []string{"forge.merge", "forge.openPR", "forge.comment", "forge.threadReply"}},
 		{"tracker", connectorprotocol.AxisTracker, connectortracker.CapEditLabels, []string{
 			connectortracker.CapComment, connectortracker.CapFileIssue, connectortracker.CapCreateLabel, connectortracker.CapTransition,
 		}},
