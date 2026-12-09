@@ -155,3 +155,5 @@ Facts that shape the decision:
   reports one.
 - If #382 lands first, it must carry the bot exemption from point 7, or
   the knob does nothing.
+
+Spec #8188.
