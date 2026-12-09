@@ -195,13 +195,13 @@ type Config struct {
 	ReviewModelOverride  string
 	ReviewEffortOverride string
 
-	// OpenPRForIssue reports whether an open PR already exists for the agent
+	// OpenPRForIssue resolves the open PR, if any, for the agent
 	// branch of a dispatch key, so a box whose work already landed a PR is
 	// never held and retried on a transient classification (issue #565), and
 	// answers BOX_HOST_OPEN_PR (issues #7146, #6900). Callers may rely on it
 	// being non-nil: dispatchConfig's closure resolves a push-only Code Forge
-	// to false rather than leaving it nil.
-	OpenPRForIssue func(number string) (bool, error)
+	// to a not-found PR rather than leaving it nil.
+	OpenPRForIssue func(number string) (forge.OpenPR, error)
 
 	// IssueTextFor resolves the subject issue's body, plus its recent
 	// comments when the tracker supports them, into the Box's ISSUE_TEXT
@@ -209,12 +209,17 @@ type Config struct {
 	// ISSUE_TEXT absent; an error fails the dispatch.
 	IssueTextFor func(number string) (string, error)
 
-	// PRReviewTextFor resolves the issue's open agent PR's unresolved review
-	// threads into the Box's PR_REVIEW_TEXT (ADR 0080). The Factory memoizes
-	// it per Dispatch, so Run and every Fix pass share one snapshot. Nil
-	// (knob off, or a forge without the read) leaves PR_REVIEW_TEXT absent
-	// and makes no read; an error fails the dispatch, as IssueTextFor's does.
-	PRReviewTextFor func(number string) (forge.PRReviewSnapshot, error)
+	// PRReviewTextFor reads the unresolved review threads of the open agent PR
+	// the open-PR lookup just resolved into the Box's PR_REVIEW_TEXT (ADR 0080).
+	// It is handed that PR even when none was found or the lookup failed (a
+	// zero OpenPR); skipping it on a lookup error would let a Fix pass read a
+	// PR opened after Run. The Factory memoizes it per Dispatch, so Run and
+	// every Fix pass share one snapshot: the first success wins, ignoring later
+	// PRs, so a Run lookup error pins "no review text" for the Dispatch even if
+	// a later lookup succeeds. Nil (knob off, or a forge without the read)
+	// leaves PR_REVIEW_TEXT absent and makes no read; an error fails the
+	// dispatch, as IssueTextFor's does.
+	PRReviewTextFor func(pr forge.OpenPR) (forge.PRReviewSnapshot, error)
 
 	// IssueReader answers the Signal socket's issue read verb from this
 	// Dispatch's tracker (issue #6894). Nil, as for a tracker with no
@@ -334,9 +339,13 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 	// self-contained and advise-only Boxes never recover a branch. A failed
 	// lookup must reach the Box as "unknown", never "none".
 	if !cfg.SelfContained && !d.AdviseOnly {
-		env[branchrecovery.HostOpenPREnv] = hostOpenPR(cfg, key)
+		hostPR, pr := hostOpenPR(cfg, key)
+		env[branchrecovery.HostOpenPREnv] = hostPR
+		// Handed the result even when nothing was found or the lookup failed, so
+		// the memoized hook caches "no PR, no text" and a Fix pass never reads
+		// threads on a PR opened after Run (ADR 0080).
 		if cfg.PRReviewTextFor != nil && !isChore {
-			snap, err := cfg.PRReviewTextFor(key)
+			snap, err := cfg.PRReviewTextFor(pr)
 			if err != nil {
 				return nil, fmt.Errorf("PR review text for #%s: %w", key, err)
 			}
@@ -430,18 +439,20 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 	return env, nil
 }
 
-// hostOpenPR renders the open-PR lookup as the Box's BOX_HOST_OPEN_PR value.
-func hostOpenPR(cfg Config, key string) string {
+// hostOpenPR renders the open-PR lookup as the Box's BOX_HOST_OPEN_PR value and
+// hands back the resolved PR, which is the zero (not found) OpenPR when there
+// was no lookup or it failed.
+func hostOpenPR(cfg Config, key string) (value string, pr forge.OpenPR) {
 	if cfg.OpenPRForIssue == nil {
-		return branchrecovery.HostOpenPRUnknown
+		return branchrecovery.HostOpenPRUnknown, forge.OpenPR{}
 	}
-	open, err := cfg.OpenPRForIssue(key)
+	pr, err := cfg.OpenPRForIssue(key)
 	switch {
 	case err != nil:
 		fmt.Fprintf(os.Stderr, "    ?? %s: open-PR lookup failed: %v; the Box will abort branch recovery\n", key, err)
-		return branchrecovery.HostOpenPRUnknown
-	case open:
-		return branchrecovery.HostOpenPROpen
+		return branchrecovery.HostOpenPRUnknown, forge.OpenPR{}
+	case pr.Found:
+		return branchrecovery.HostOpenPROpen, pr
 	}
-	return branchrecovery.HostOpenPRNone
+	return branchrecovery.HostOpenPRNone, pr
 }

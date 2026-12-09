@@ -52,7 +52,7 @@ func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold b
 			if result.Classification.Class != driver.Transient {
 				return Succeeded(result)
 			}
-			if exists, prErr := d.cfg.OpenPRForIssue(d.number); prErr == nil && exists {
+			if pr, prErr := d.cfg.OpenPRForIssue(d.number); prErr == nil && pr.Found {
 				// The box's work already landed a PR; re-dispatching would
 				// duplicate it. Let settle's own PR lookup route it (issue #565).
 				return Succeeded(result)

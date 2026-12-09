@@ -1,12 +1,14 @@
 package dispatch
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
 
+	"spindrift.dev/launcher/internal/branchrecovery"
 	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/dispatchkey"
 	"spindrift.dev/launcher/internal/dispatchrecord"
@@ -351,7 +353,7 @@ func TestFactory_New_PRReviewTextStableAcrossRunAndFix(t *testing.T) {
 	fr := runner.NewFake()
 	text := "first review"
 	resolved := 0
-	cfg := Config{OpenPRForIssue: noOpenPR, PRReviewTextFor: func(string) (forge.PRReviewSnapshot, error) {
+	cfg := Config{OpenPRForIssue: noOpenPR, PRReviewTextFor: func(forge.OpenPR) (forge.PRReviewSnapshot, error) {
 		resolved++
 		return forge.PRReviewSnapshot{Text: text}, nil
 	}}
@@ -380,6 +382,73 @@ func TestFactory_New_PRReviewTextStableAcrossRunAndFix(t *testing.T) {
 		if got := c.Env["PR_REVIEW_TEXT"]; got != "first review" {
 			t.Errorf("RunCalls[%d] PR_REVIEW_TEXT = %q, want %q", i, got, "first review")
 		}
+	}
+}
+
+// A PR that Run's own pass opened, or one Run's flaked lookup missed, must not
+// be read by a later Fix pass: "no PR, no text" is the memoized decision (ADR
+// 0080), while BOX_HOST_OPEN_PR stays a fresh lookup per Box.
+func TestFactory_New_NoReviewTextAtRunStaysAtFix(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		firstErr    bool
+		wantRunHost string
+	}{
+		{name: "no PR at Run", wantRunHost: branchrecovery.HostOpenPRNone},
+		{name: "lookup error at Run", firstErr: true, wantRunHost: branchrecovery.HostOpenPRUnknown},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fr := runner.NewFake()
+			lookups := 0
+			var seen []forge.OpenPR
+			cfg := Config{
+				OpenPRForIssue: func(string) (forge.OpenPR, error) {
+					lookups++
+					if lookups == 1 {
+						if c.firstErr {
+							return forge.OpenPR{}, errors.New("forge down")
+						}
+						return forge.OpenPR{}, nil
+					}
+					return forge.OpenPR{Found: true, URL: "u"}, nil
+				},
+				PRReviewTextFor: func(pr forge.OpenPR) (forge.PRReviewSnapshot, error) {
+					seen = append(seen, pr)
+					if !pr.Found {
+						return forge.PRReviewSnapshot{}, nil
+					}
+					return forge.PRReviewSnapshot{Text: "threads"}, nil
+				},
+			}
+			f, err := NewFactory(cfg, tempLogDir(t), fr, fakeDriver{}, RealClock())
+			if err != nil {
+				t.Fatalf("NewFactory: %v", err)
+			}
+			t.Cleanup(f.Cleanup)
+
+			d := f.New("7", "t")
+			if r := d.Run(); !r.ok() {
+				t.Fatalf("Run: %+v", r)
+			}
+			if r := d.Fix(1, ""); !r.ok() {
+				t.Fatalf("Fix: %+v", r)
+			}
+
+			if len(seen) != 1 || seen[0].Found {
+				t.Errorf("review resolver calls = %+v, want one with Found=false", seen)
+			}
+			if len(fr.RunCalls) != 2 {
+				t.Fatalf("RunCalls = %d, want 2", len(fr.RunCalls))
+			}
+			for i, want := range []string{c.wantRunHost, branchrecovery.HostOpenPROpen} {
+				if got := fr.RunCalls[i].Env[branchrecovery.HostOpenPREnv]; got != want {
+					t.Errorf("RunCalls[%d] BOX_HOST_OPEN_PR = %q, want %q", i, got, want)
+				}
+				if got, ok := fr.RunCalls[i].Env["PR_REVIEW_TEXT"]; ok {
+					t.Errorf("RunCalls[%d] PR_REVIEW_TEXT = %q, want absent", i, got)
+				}
+			}
+		})
 	}
 }
 
@@ -453,7 +522,7 @@ func TestFactory_CacheRemovesThroughRunner(t *testing.T) {
 // the Box's env was built from (ADR 0080).
 func TestDispatch_OutcomeResultCarriesFreshReviews(t *testing.T) {
 	fresh := []forge.Review{{ID: "PRR_1", Author: "octocat", Body: "fix it", CommitID: "head"}}
-	cfg := Config{OpenPRForIssue: noOpenPR, PRReviewTextFor: func(string) (forge.PRReviewSnapshot, error) {
+	cfg := Config{OpenPRForIssue: noOpenPR, PRReviewTextFor: func(forge.OpenPR) (forge.PRReviewSnapshot, error) {
 		return forge.PRReviewSnapshot{Text: "### Review summary", Fresh: fresh}, nil
 	}}
 	f, err := NewFactory(cfg, tempLogDir(t), runner.NewFake(), fakeDriver{}, RealClock())

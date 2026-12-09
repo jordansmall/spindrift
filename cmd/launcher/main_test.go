@@ -3199,7 +3199,7 @@ func TestDispatchConfig_PRReviewTextFor(t *testing.T) {
 	cf := forge.NewFake()
 	c := minimalValidConfig()
 	c.BranchPrefix = "agent/issue-"
-	cf.SetPR(forge.AgentBranchName(c.BranchPrefix, "42"), forge.PR{URL: "https://example.test/o/r/pull/1"})
+	open := forge.OpenPR{Found: true, URL: "https://example.test/o/r/pull/1"}
 
 	off := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader})
 	if off.PRReviewTextFor != nil {
@@ -3214,12 +3214,12 @@ func TestDispatchConfig_PRReviewTextFor(t *testing.T) {
 	if cfg.PRReviewTextFor == nil {
 		t.Fatal("PRReviewTextFor nil with the knob on and a capable forge")
 	}
-	if got, err := cfg.PRReviewTextFor("7"); err != nil || got.Text != "" || len(urls) != 0 {
+	if got, err := cfg.PRReviewTextFor(forge.OpenPR{}); err != nil || got.Text != "" || len(urls) != 0 {
 		t.Errorf("no open PR: got %q, %v, reads %v; want empty, nil, none", got.Text, err, urls)
 	}
-	got, err := cfg.PRReviewTextFor("42")
+	got, err := cfg.PRReviewTextFor(open)
 	if err != nil || !strings.Contains(got.Text, "rename this") {
-		t.Fatalf("PRReviewTextFor(42) = %q, %v; want text containing %q", got.Text, err, "rename this")
+		t.Fatalf("PRReviewTextFor(open) = %q, %v; want text containing %q", got.Text, err, "rename this")
 	}
 	if len(urls) != 1 || urls[0] != "https://example.test/o/r/pull/1" {
 		t.Errorf("review reads = %v, want one for the open PR's URL", urls)
@@ -3235,18 +3235,48 @@ func TestDispatchConfig_PRReviewTextTreatsOnlyUnsupportedAsEmpty(t *testing.T) {
 	c := minimalValidConfig()
 	c.BranchPrefix = "agent/issue-"
 	c.PrReviewFeedback = true
-	cf.SetPR(forge.AgentBranchName(c.BranchPrefix, "42"), forge.PR{URL: "https://example.test/o/r/pull/1"})
+	open := forge.OpenPR{Found: true, URL: "https://example.test/o/r/pull/1"}
 
 	refuse := errThreadReader{err: fmt.Errorf("forge.reviewThreads: %w", backendkit.ErrUnsupported)}
 	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: refuse})
-	if got, err := cfg.PRReviewTextFor("42"); err != nil || got.Text != "" {
+	if got, err := cfg.PRReviewTextFor(open); err != nil || got.Text != "" {
 		t.Errorf("unsupported read: got %q, %v; want empty, nil", got.Text, err)
 	}
 
 	boom := errors.New("boom")
 	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: errThreadReader{err: boom}})
-	if _, err := cfg.PRReviewTextFor("42"); !errors.Is(err, boom) {
+	if _, err := cfg.PRReviewTextFor(open); !errors.Is(err, boom) {
 		t.Errorf("other read error: got %v, want it propagated", err)
+	}
+}
+
+// The Box's one open-PR lookup (OpenPRForIssue) already resolved the PR, so
+// the review hook must take it from its argument, never from the forge.
+func TestDispatchConfig_PRReviewTextMakesNoOpenPRLookup(t *testing.T) {
+	it := forge.NewFake()
+	cf := forge.NewFake()
+	c := minimalValidConfig()
+	c.BranchPrefix = "agent/issue-"
+	c.PrReviewFeedback = true
+	const prURL = "https://example.test/o/r/pull/1"
+	cf.SetPR(forge.AgentBranchName(c.BranchPrefix, "42"), forge.PR{URL: prURL})
+	var lookups int
+	cf.On("OpenPRForBranch", func(int) { lookups++ })
+	var urls []string
+	reader := stubThreadReader{urls: &urls}
+
+	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader, PRForge: cf})
+	if _, err := cfg.PRReviewTextFor(forge.OpenPR{Found: true, URL: prURL}); err != nil {
+		t.Fatalf("PRReviewTextFor(found): %v", err)
+	}
+	if _, err := cfg.PRReviewTextFor(forge.OpenPR{}); err != nil {
+		t.Fatalf("PRReviewTextFor(not found): %v", err)
+	}
+	if lookups != 0 {
+		t.Errorf("OpenPRForBranch calls = %d, want 0", lookups)
+	}
+	if len(urls) != 1 || urls[0] != prURL {
+		t.Errorf("review reads = %v, want one for %s (none for the not-found PR)", urls, prURL)
 	}
 }
 
@@ -3431,18 +3461,18 @@ func TestDispatchConfig_PRForge_WiresOpenPRForIssue(t *testing.T) {
 	if cfg.OpenPRForIssue == nil {
 		t.Fatal("want OpenPRForIssue set for a PRForge-implementing Code Forge")
 	}
-	found, err := cfg.OpenPRForIssue("42")
+	pr, err := cfg.OpenPRForIssue("42")
 	if err != nil {
 		t.Fatalf("OpenPRForIssue: unexpected error: %v", err)
 	}
-	if !found {
-		t.Error("want found=true for an issue with an open PR")
+	if want := (forge.OpenPR{Found: true, URL: "https://github.com/o/r/pull/1"}); pr != want {
+		t.Errorf("OpenPRForIssue(42) = %+v, want %+v", pr, want)
 	}
-	found, err = cfg.OpenPRForIssue("99")
+	pr, err = cfg.OpenPRForIssue("99")
 	if err != nil {
 		t.Fatalf("OpenPRForIssue: unexpected error: %v", err)
 	}
-	if found {
+	if pr.Found {
 		t.Error("want found=false for an issue with no PR")
 	}
 }
@@ -3465,11 +3495,11 @@ func TestDispatchConfig_NonPRForge_OpenPRForIssueAlwaysReportsNotFound(t *testin
 	if cfg.OpenPRForIssue == nil {
 		t.Fatal("want OpenPRForIssue set for a non-PRForge Code Forge")
 	}
-	found, err := cfg.OpenPRForIssue("42")
+	pr, err := cfg.OpenPRForIssue("42")
 	if err != nil {
 		t.Fatalf("OpenPRForIssue: unexpected error: %v", err)
 	}
-	if found {
+	if pr.Found {
 		t.Error("want found=false for a non-PRForge Code Forge")
 	}
 }
@@ -6828,12 +6858,12 @@ func TestDispatchConfig_PRReviewTextTagsSummariesAgainstHead(t *testing.T) {
 	c.BranchPrefix = "agent/issue-"
 	c.PrReviewFeedback = true
 	const prURL = "https://example.test/o/r/pull/1"
-	cf.SetPR(forge.AgentBranchName(c.BranchPrefix, "42"), forge.PR{URL: prURL})
+	open := forge.OpenPR{Found: true, URL: prURL}
 	cf.SetHeadCommitSHAs(prURL, []string{"sha-1"})
 	reader := reviewsReader{reviews: []forge.Review{{Author: "o", State: "COMMENTED", Body: "fix", CommitID: "sha-1"}}}
 
 	cfg := dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader, PRForge: cf})
-	got, err := cfg.PRReviewTextFor("42")
+	got, err := cfg.PRReviewTextFor(open)
 	if err != nil || !strings.Contains(got.Text, "(fresh:") {
 		t.Errorf("head match: got %q, %v; want a fresh summary", got.Text, err)
 	}
@@ -6841,13 +6871,13 @@ func TestDispatchConfig_PRReviewTextTagsSummariesAgainstHead(t *testing.T) {
 		t.Errorf("head match: Fresh = %+v, want the one sha-1 summary", got.Fresh)
 	}
 	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader})
-	if got, err := cfg.PRReviewTextFor("42"); err != nil || !strings.Contains(got.Text, "(stale:") {
+	if got, err := cfg.PRReviewTextFor(open); err != nil || !strings.Contains(got.Text, "(stale:") {
 		t.Errorf("no PRForge: got %q, %v; want a stale summary", got.Text, err)
 	}
 	boom := errors.New("boom")
 	cf.HeadCommitSHAErr = boom
 	cfg = dispatchConfig(c, "", it, testWired(it), cf, forge.Capabilities{PRReviewReader: reader, PRForge: cf})
-	if _, err := cfg.PRReviewTextFor("42"); !errors.Is(err, boom) {
+	if _, err := cfg.PRReviewTextFor(open); !errors.Is(err, boom) {
 		t.Errorf("head read error: got %v, want it propagated", err)
 	}
 }

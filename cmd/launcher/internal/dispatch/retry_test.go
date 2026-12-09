@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/driver"
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/passmanifest"
 	"spindrift.dev/launcher/internal/retry"
@@ -24,7 +25,7 @@ import (
 
 // noOpenPR is the default OpenPRForIssue: no PR exists yet, so a zero-exit
 // transient classification proceeds to retry rather than short-circuiting.
-func noOpenPR(string) (bool, error) { return false, nil }
+func noOpenPR(string) (forge.OpenPR, error) { return forge.OpenPR{}, nil }
 
 func retryConfig(max, backoffSecs, holdJitter int) Config {
 	return Config{
@@ -1106,7 +1107,7 @@ func TestDispatchWithRetry_ZeroExitTransientSkipsRetryWhenPRExists(t *testing.T)
 	}}
 	var sleeps []time.Duration
 	cfg := retryConfig(3, 0, 0)
-	cfg.OpenPRForIssue = func(string) (bool, error) { return true, nil }
+	cfg.OpenPRForIssue = func(string) (forge.OpenPR, error) { return forge.OpenPR{Found: true}, nil }
 	d := newTestDispatch(t, cfg, fr, drv, fakeClock(fixedNow, &sleeps))
 
 	result := d.Run()
