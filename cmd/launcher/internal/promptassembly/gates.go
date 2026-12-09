@@ -76,6 +76,7 @@ func Gates(e Env) map[string]bool {
 	// review text only when the open PR has threads to answer. Set ahead of the
 	// loop so its _LOG/_SOCKET pair picks the carrier-correct disposition step.
 	g["PR_REVIEW_TEXT"] = e.PRReviewText != ""
+	g["PR_REVIEW_AUTOMATED"] = e.PRReviewAutomated
 
 	// Each signal-carrying gate splits into a log/socket pair so one registry
 	// row per fragment can pick the carrier variant. Both are false when the

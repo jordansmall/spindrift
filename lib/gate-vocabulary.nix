@@ -66,6 +66,7 @@ let
     AUTO_FORMAT = "the Consumer enabled the auto-format knob";
     AUTO_LINT = "the Consumer enabled the auto-lint knob";
     CI_FAILURE_SUMMARY = "a CI failure summary was forwarded (fix pass)";
+    PR_REVIEW_AUTOMATED = "the PR review text holds an automated reviewer's comment";
     CHORE_PATCH_CLASSES = "the Chore has a patch-eligible class allow-list";
     CHORE_INPUT = "a records-scoped Chore has host-rendered input";
     SKILLS_FOUND = "the assembler found skills on disk (set by the assembler, not Gates())";
