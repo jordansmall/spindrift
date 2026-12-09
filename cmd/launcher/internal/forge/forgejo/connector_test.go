@@ -450,6 +450,7 @@ func TestConnector_Contracts(t *testing.T) {
 			t.Run("Writes", func(t *testing.T) {
 				h := newConnectorHarness(t, mode.production)
 				t.Run("CommentPR", func(t *testing.T) { testCommentPR(t, h) })
+				t.Run("ReplyToThread", func(t *testing.T) { testReplyToThread(t, h) })
 				t.Run("BranchLifecycle", func(t *testing.T) { testBranchLifecycle(t, h) })
 				t.Run("BranchProtection", func(t *testing.T) { testBranchProtection(t, h) })
 				t.Run("MergeTransientAndPermanent", func(t *testing.T) { testMergeTransientAndPermanent(t, h) })
@@ -491,10 +492,9 @@ func TestConnector_Contracts(t *testing.T) {
 }
 
 // declaredForgeCaps is exactly the forge capabilities the forgejo Connector's
-// handshake declares: no CI run reader, token grant or push-only mode, and no
-// thread reply.
+// handshake declares: no CI run reader, token grant or push-only mode.
 var declaredForgeCaps = []string{
-	"forge", "forge.branches", "forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.branchProtection", "forge.probe", "forge.reviewThreads",
+	"forge", "forge.branches", "forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.branchProtection", "forge.probe", "forge.reviewThreads", "forge.threadReply",
 }
 
 func testComposedCapabilities(t *testing.T, h *connectorHarness) {
@@ -514,6 +514,20 @@ func testComposedCapabilities(t *testing.T, h *connectorHarness) {
 	}
 	if c.CIRunReporter != nil || c.CIRerunner != nil {
 		t.Errorf("composed forge offers a CI run reader or re-runner the Connector does not declare")
+	}
+}
+
+// A reply into a review thread posts to the root comment's replies endpoint
+// once the instance's version reports it (v18 and later).
+func testReplyToThread(t *testing.T, h *connectorHarness) {
+	url := h.SeedOpenPR("410")
+	if err := h.caps.ThreadReplier.ReplyToThread(url, "7/42", "done"); err != nil {
+		t.Fatal(err)
+	}
+	h.fakeForgejo.mu.Lock()
+	defer h.fakeForgejo.mu.Unlock()
+	if want := []string{"410/42: done"}; !slices.Equal(h.threadReplies, want) {
+		t.Errorf("thread replies = %q, want %q", h.threadReplies, want)
 	}
 }
 

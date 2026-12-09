@@ -50,6 +50,8 @@ func forgejoAnswer(v string) func(connector.Request) (connector.Response, error)
 			body = `[{"filename":"a.go"}]`
 		case get && prPath.MatchString(p):
 			body = `{"number":1,"state":"open","head":{"ref":` + q(v) + `,"sha":` + q(v) + `},"base":{"ref":` + q(v) + `}}`
+		case get && p == "/api/v1/version":
+			body = `{"version":"18.0.0+gitea-1.22.0"}`
 		case get && strings.Contains(p, "/compare/"):
 			body = `{"total_commits":2}`
 		case get && strings.Contains(p, "/branches/"):
@@ -109,6 +111,8 @@ func TestHostileInputs(t *testing.T) {
 		{"forge.merge", func(in string) error { return merge(ftgt, in) }},
 		{"forge.enqueueAutoMerge", func(in string) error { return enqueueAutoMerge(ftgt, in) }},
 		{"forge.reviewThreads", func(in string) error { _, err := reviewThreads(ftgt, in); return err }},
+		{"forge.threadReply number", func(in string) error { return threadReply(ftgt, in, "1/1", "b") }},
+		{"forge.threadReply thread", func(in string) error { return threadReply(ftgt, "1", in, "b") }},
 		{"reviews (forge.reviewThreads)", func(in string) error { _, err := reviews(ftgt, in); return err }},
 
 		{"tracker.issue", func(in string) error { _, err := issue(ttgt, in); return err }},
@@ -208,6 +212,7 @@ func TestDeclaredCapabilitiesAnswer(t *testing.T) {
 		"forge.enqueueAutoMerge": {Params: obj{"target": ft, "number": "1"}, Answer: answer},
 		"forge.branchProtected":  {Params: obj{"target": ft, "branch": "feat"}, Answer: answer},
 		"forge.reviewThreads":    {Params: obj{"target": ft, "number": "1"}, Answer: answer},
+		"forge.threadReply":      {Params: obj{"target": ft, "number": "1", "thread": "1/1", "body": "b"}, Answer: answer},
 
 		"tracker.issue":         {Params: obj{"target": tt, "number": "1"}, Answer: answer},
 		"tracker.listIssues":    {Params: obj{"target": tt, "label": "feat", "limit": 10}, Answer: answer},

@@ -78,6 +78,8 @@ type fakeForgejo struct {
 	repo      *forgetest.GitRepoFixture
 	token     string
 	protected map[string]bool // branch to the protected flag its route serves
+	// threadReplies is each reply posted to a review thread, as "pull/root: body".
+	threadReplies []string
 	// comments is each pull's posted comment bodies; mergeStatuses scripts the
 	// statuses the next merge requests answer, in order, before the real answer
 	// resumes; merges counts merge requests; nextNum numbers created pulls.
@@ -109,6 +111,8 @@ var (
 	fakeForgejoCompareRe   = regexp.MustCompile(`^/api/v1/repos/owner/repo/compare/`)
 	fakeForgejoBranchRe    = regexp.MustCompile(`^/api/v1/repos/owner/repo/branches/(.+)$`)
 	fakeForgejoCommentRe   = regexp.MustCompile(`^/api/v1/repos/owner/repo/issues/([0-9]+)/comments$`)
+	fakeForgejoVersionRe   = regexp.MustCompile(`^/api/v1/version$`)
+	fakeForgejoReplyRe     = regexp.MustCompile(`^/api/v1/repos/owner/repo/pulls/([0-9]+)/comments/([0-9]+)/replies$`)
 	fakeForgejoIssueNumRe  = regexp.MustCompile(`issue-(\d+)`)
 )
 
@@ -379,6 +383,10 @@ func (f *fakeForgejo) handle(w http.ResponseWriter, r *http.Request) {
 		f.handleGetBranch(w, fakeForgejoBranchRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodDelete && fakeForgejoBranchRe.MatchString(r.URL.Path):
 		f.handleDeleteBranch(w, r, fakeForgejoBranchRe.FindStringSubmatch(r.URL.Path)[1])
+	case r.Method == http.MethodGet && fakeForgejoVersionRe.MatchString(r.URL.Path):
+		json.NewEncoder(w).Encode(map[string]string{"version": "18.0.0"})
+	case r.Method == http.MethodPost && fakeForgejoReplyRe.MatchString(r.URL.Path):
+		f.handleThreadReply(w, r, fakeForgejoReplyRe.FindStringSubmatch(r.URL.Path))
 	case r.Method == http.MethodPost && fakeForgejoCommentRe.MatchString(r.URL.Path):
 		f.handleComment(w, r, fakeForgejoCommentRe.FindStringSubmatch(r.URL.Path)[1])
 	default:
@@ -709,4 +717,15 @@ func (f *fakeForgejo) handlePullFiles(w http.ResponseWriter, r *http.Request, nu
 		return
 	}
 	json.NewEncoder(w).Encode(windowPage(r, out))
+}
+
+func (f *fakeForgejo) handleThreadReply(w http.ResponseWriter, r *http.Request, m []string) {
+	var body struct {
+		Body string `json:"body"`
+	}
+	json.NewDecoder(r.Body).Decode(&body)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.threadReplies = append(f.threadReplies, m[1]+"/"+m[2]+": "+body.Body)
+	w.WriteHeader(http.StatusCreated)
 }

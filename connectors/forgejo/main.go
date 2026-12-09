@@ -38,6 +38,7 @@ func init() {
 		BranchProtected:  branchProtected,
 		ReviewThreads:    reviewThreads,
 		Reviews:          reviews,
+		ThreadReply:      threadReply,
 	})
 	tracker.Register(tracker.Reader{
 		ListIssues:    listIssues,
