@@ -7895,13 +7895,18 @@ hunk; one left on the old side of the diff also gets a "base side" label. A
 summary block is a
 `### Review summary (fresh|stale ...)` heading, a `Review id:` line, and
 `author (state, submitted-at): body`. Summaries and threads form one list,
-oldest first. Each thread's comments go through the same trust step as issue
-comments: minimized comments are dropped, and there is no author filter yet
-(#382 will cover both). Comments past a thread's first hundred are paged
-in, not dropped. A thread longer than 5,000 comments still fails the read,
-and so the Dispatch. The text is capped at 96 KiB: over the cap the newest
-items are kept, the oldest dropped first, and a leading line says how many
-items were dropped. It stays off argv like `ISSUE_TEXT`, and the main and
+ordered by latest activity, oldest first: a summary by its submitted-at, a
+thread by its latest surviving comment that is not a spindrift reply (a
+thread holding only spindrift replies ranks by its opening comment). An old
+thread with a fresh human reply therefore ranks as new, while spindrift's own
+reply never freshens an awaiting-reviewer thread past an older open one. Each
+thread's comments go through the same trust step as issue comments: minimized
+comments are dropped, and there is no author filter yet (#382 will cover
+both). Comments past a thread's first hundred are paged in, not dropped. A
+thread longer than 5,000 comments still fails the read, and so the Dispatch.
+The text is capped at 96 KiB: over the cap the most recently active items are
+kept, the least recently active dropped first, and a leading line says how
+many items were dropped. It stays off argv like `ISSUE_TEXT`, and the main and
 reviewer prompts render it in its own fenced `# PR REVIEW` section, marked
 untrusted. With the knob off no review read happens.
 
