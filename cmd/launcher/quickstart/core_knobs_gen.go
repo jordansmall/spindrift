@@ -118,6 +118,7 @@ var coreKnobs = map[string]coreKnob{
 	"piSettingsContent":            {Env: "PI_SETTINGS_CONTENT", Secret: true},
 	"pidsLimit":                    {Env: "PIDS_LIMIT", Path: "infra.limits.pids", Default: "\"2048\""},
 	"podmanNetwork":                {Env: "PODMAN_NETWORK", Path: "infra.network.podman", Default: "\"\""},
+	"prReviewBotFeedback":          {Env: "PR_REVIEW_BOT_FEEDBACK", Path: "forge.prReviewBotFeedback", Default: "false"},
 	"prReviewFeedback":             {Env: "PR_REVIEW_FEEDBACK", Path: "forge.prReviewFeedback", Default: "false"},
 	"preflightStaleBase":           {Env: "PREFLIGHT_STALE_BASE", Path: "git.merge.preflightStaleBase", Default: "false"},
 	"registryProxyRoutesFile":      {Env: "REGISTRY_PROXY_ROUTES_FILE", Path: "infra.registryProxyRoutesFile", Default: "\"\""},

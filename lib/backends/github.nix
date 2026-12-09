@@ -21,6 +21,7 @@
   relayCapable = true;
   hostPostingCapable = true;
   prReviewCapable = true;
+  prReviewBotCapable = true;
   labelRegistry = true;
   issuesWearLabels = true;
   goTestRepoFiles = [ ".github/workflows/agent-dispatch.yml" ];

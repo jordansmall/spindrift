@@ -85,6 +85,7 @@ func LoadKnobs(src KnobSource) Knobs {
 		PiModelsToken:             src.Secret("PI_MODELS_TOKEN"),
 		PiSettingsContent:         src.Secret("PI_SETTINGS_CONTENT"),
 		PidsLimit:                 src.String("PIDS_LIMIT"),
+		PrReviewBotFeedback:       src.String("PR_REVIEW_BOT_FEEDBACK") != "",
 		PrReviewFeedback:          src.String("PR_REVIEW_FEEDBACK") != "",
 		PreflightStaleBase:        src.String("PREFLIGHT_STALE_BASE") != "",
 		RegistryProxyRoutesFile:   src.String("REGISTRY_PROXY_ROUTES_FILE"),
