@@ -114,7 +114,7 @@ in
       reviews = t.optional (t.list (t.ref "review"));
     })
     retryable
-    "decode"
+    "reviewShape"
     "The PR's review threads, each with its comments, and its review summaries, oldest first."
   )
   (method "forge.threadReply" "forge.threadReply"

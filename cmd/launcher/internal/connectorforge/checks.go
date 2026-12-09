@@ -2,6 +2,9 @@ package connectorforge
 
 import (
 	"fmt"
+	"strings"
+	"time"
+	"unicode"
 
 	"spindrift.dev/launcher/internal/connectorcall"
 	"spindrift.dev/launcher/internal/connectorprotocol"
@@ -74,6 +77,7 @@ func forgeChecks(p *pushOnly) connectorcall.Checks {
 		connectorprotocol.CheckDecode:      connectorcall.Decode,
 		connectorprotocol.CheckPrShape:     t.prShapeBody,
 		connectorprotocol.CheckPrAnswer:    connectorcall.Typed(t.prAnswerBody),
+		connectorprotocol.CheckReviewShape: connectorcall.Typed(func(_ any, r *wireReviewThreads) error { return checkReviewShape(*r) }),
 		connectorprotocol.CheckRollupState: connectorcall.Typed(func(_ any, ro *wireRollup) error { return checkRollupState(*ro) }),
 		connectorprotocol.CheckRunLink: connectorcall.Typed(func(_ any, r *wireRunLink) error {
 			r.URL = t.ownRunLink(r.URL)
@@ -152,4 +156,50 @@ func checkPRFiles(p numberedParams, res *wireFiles) error {
 		}
 	}
 	return nil
+}
+
+// checkReviewShape refuses the whole answer on a field the review text puts in
+// a code span, a heading or a Thread id line, where a control character could
+// forge structure, or on a timestamp the renderer cannot order.
+func checkReviewShape(r wireReviewThreads) error {
+	for i, th := range r.Threads {
+		if !cleanText(th.ID) {
+			return fmt.Errorf("%w: thread %d has an empty or control-character id", ErrAnswer, i)
+		}
+		if !cleanText(th.Path) {
+			return fmt.Errorf("%w: thread %d has an empty or control-character path", ErrAnswer, i)
+		}
+		for j, c := range th.Comments {
+			if !cleanText(c.Author) {
+				return fmt.Errorf("%w: thread %d comment %d has an empty or control-character author", ErrAnswer, i, j)
+			}
+			if _, err := time.Parse(time.RFC3339, c.CreatedAt); err != nil {
+				return fmt.Errorf("%w: thread %d comment %d has an unparseable createdAt %q", ErrAnswer, i, j, c.CreatedAt)
+			}
+		}
+	}
+	for i, rv := range r.Reviews {
+		if !cleanText(rv.ID) {
+			return fmt.Errorf("%w: review %d has an empty or control-character id", ErrAnswer, i)
+		}
+		if !cleanText(rv.Author) {
+			return fmt.Errorf("%w: review %d has an empty or control-character author", ErrAnswer, i)
+		}
+		if !cleanText(rv.State) {
+			return fmt.Errorf("%w: review %d has an empty or control-character state", ErrAnswer, i)
+		}
+		// The protocol marks submittedAt optional, and the renderer tolerates empty.
+		if rv.SubmittedAt != "" {
+			if _, err := time.Parse(time.RFC3339, rv.SubmittedAt); err != nil {
+				return fmt.Errorf("%w: review %d has an unparseable submittedAt %q", ErrAnswer, i, rv.SubmittedAt)
+			}
+		}
+	}
+	return nil
+}
+
+// cleanText is connectortracker's commentShape rule, copied: a newline in a
+// Connector-supplied field is what would forge review-text structure.
+func cleanText(s string) bool {
+	return s != "" && strings.IndexFunc(s, unicode.IsControl) < 0
 }

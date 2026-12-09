@@ -362,6 +362,8 @@ const (
 	CheckProbeStatus = "probeStatus"
 	// CheckResolveExitGuard: connectorhost.DriverStrategy refuses an answer that resolves a non-zero exit to 0.
 	CheckResolveExitGuard = "resolveExitGuard"
+	// CheckReviewShape: connectorforge's body refuses the whole forge.reviewThreads answer when a thread comment's author is empty or holds a control character or its createdAt is not RFC3339, when a review's author or state is empty or holds a control character or its submittedAt is non-empty and not RFC3339 (an empty one is allowed), or when a thread's id or path or a review's id is empty or holds a control character; the rendered review text puts these in code spans, a heading and Thread id lines, where a newline could forge structure.
+	CheckReviewShape = "reviewShape"
 	// CheckRollupState: connectorforge's body, which runs on every forge.checks answer (CheckState and FailureDetail both read it), fails closed on a rollup state outside SUCCESS, PENDING, EXPECTED, FAILURE and ERROR; an empty state reads as no checks.
 	CheckRollupState = "rollupState"
 	// CheckRunLink: connectorforge's body drops, rather than fails on, a URL that is not a plain https URL on the web host under the web base's path and the target repository's; a backslash is refused.
@@ -546,7 +548,7 @@ var Methods = map[string]Method{
 	MethodForgeEnqueueAutoMerge:  {Name: MethodForgeEnqueueAutoMerge, Axis: AxisForge, Capability: CapForgeAutoMerge, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodForgeCiRun:             {Name: MethodForgeCiRun, Axis: AxisForge, Capability: CapForgeCiRun, Retry: Retry{Safe: true}, ResultCheck: CheckRunLink},
 	MethodForgeRerunFailedCI:     {Name: MethodForgeRerunFailedCI, Axis: AxisForge, Capability: CapForgeCiRerun, ResultCheck: CheckDecode},
-	MethodForgeReviewThreads:     {Name: MethodForgeReviewThreads, Axis: AxisForge, Capability: CapForgeReviewThreads, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
+	MethodForgeReviewThreads:     {Name: MethodForgeReviewThreads, Axis: AxisForge, Capability: CapForgeReviewThreads, Retry: Retry{Safe: true}, ResultCheck: CheckReviewShape},
 	MethodForgeThreadReply:       {Name: MethodForgeThreadReply, Axis: AxisForge, Capability: CapForgeThreadReply, ResultCheck: CheckDecode},
 	MethodForgeBranchProtected:   {Name: MethodForgeBranchProtected, Axis: AxisForge, Capability: CapForgeBranchProtection, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodForgeProbe:             {Name: MethodForgeProbe, Axis: AxisForge, Capability: CapForgeProbe, Retry: Retry{Safe: true}, ResultCheck: CheckProbeRepo},
