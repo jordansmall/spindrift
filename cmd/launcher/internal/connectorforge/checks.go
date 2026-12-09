@@ -35,7 +35,8 @@ type (
 		Line         int    `json:"line"`
 		OriginalLine int    `json:"originalLine"`
 		DiffHunk     string `json:"diffHunk"`
-		Outdated     bool   `json:"outdated"`
+		Outdated     *bool  `json:"outdated"`
+		CommitID     string `json:"commitId"`
 		Resolved     bool   `json:"resolved"`
 		Comments     []struct {
 			Author          string `json:"author"`

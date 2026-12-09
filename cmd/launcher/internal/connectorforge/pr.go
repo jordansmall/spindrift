@@ -517,7 +517,7 @@ func (l reviewThreadsLayer) PRReview(prURL string) (forge.PRReview, error) {
 		}
 		threads[i] = forge.ReviewThread{
 			ID: w.ID, Path: w.Path, Line: w.Line, OriginalLine: w.OriginalLine,
-			DiffHunk: w.DiffHunk, Outdated: w.Outdated, Resolved: w.Resolved, Comments: comments,
+			DiffHunk: w.DiffHunk, Outdated: w.Outdated, CommitID: w.CommitID, Resolved: w.Resolved, Comments: comments,
 		}
 	}
 	reviews := make([]forge.Review, len(res.Reviews))

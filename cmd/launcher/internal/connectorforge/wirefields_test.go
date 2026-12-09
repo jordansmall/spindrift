@@ -11,11 +11,12 @@ import (
 func TestWireShapesAgree(t *testing.T) {
 	t.Parallel()
 	for key, v := range map[string]any{
-		"target": Target{},
-		"pr":     wirePR{},
-		"check":  wireCheck{},
-		"rollup": wireRollup{},
-		"grant":  wireGrant{},
+		"target":       Target{},
+		"pr":           wirePR{},
+		"check":        wireCheck{},
+		"rollup":       wireRollup{},
+		"grant":        wireGrant{},
+		"reviewThread": wireReviewThread{},
 	} {
 		wiretest.Agree(t, key, v)
 	}

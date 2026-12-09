@@ -28,12 +28,12 @@ func TestReviewThreads_MapsResolvedOutdatedAndOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []forge.ReviewThread{
-		{ID: "T1", Path: "a.go", Line: 10, OriginalLine: 10, DiffHunk: "@@ -1 +1 @@\n-a\n+b", Resolved: true, Comments: []forge.ReviewComment{
+		{ID: "T1", Path: "a.go", Line: 10, OriginalLine: 10, DiffHunk: "@@ -1 +1 @@\n-a\n+b", Outdated: ptr(false), Resolved: true, Comments: []forge.ReviewComment{
 			{Author: "rev", CreatedAt: "2026-01-01T00:00:00Z", Body: "nit", Association: "MEMBER"}}},
-		{ID: "T2", Path: "b.go", Line: 0, OriginalLine: 4, DiffHunk: "@@ -4 +4 @@\n-x\n+y", Outdated: true, Comments: []forge.ReviewComment{
+		{ID: "T2", Path: "b.go", Line: 0, OriginalLine: 4, DiffHunk: "@@ -4 +4 @@\n-x\n+y", Outdated: ptr(true), Comments: []forge.ReviewComment{
 			{Author: "rev", CreatedAt: "2026-01-02T00:00:00Z", Body: "old", Minimized: true, MinimizedReason: "OUTDATED", Association: "NONE"},
 			{Author: "ghost", CreatedAt: "2026-01-03T00:00:00Z", Body: "reply", Association: "OWNER"}}},
-		{ID: "T3", Path: "c.go", Line: 7, OriginalLine: 7, Comments: []forge.ReviewComment{}},
+		{ID: "T3", Path: "c.go", Line: 7, OriginalLine: 7, Outdated: ptr(false), Comments: []forge.ReviewComment{}},
 	}
 	if !reflect.DeepEqual(threads, want) {
 		t.Fatalf("threads = %#v\nwant %#v", threads, want)
@@ -206,3 +206,5 @@ func TestReviewThreads_RefusesABadNumberOrRepo(t *testing.T) {
 		t.Fatalf("a bad input reached the network: %#v", *got)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }

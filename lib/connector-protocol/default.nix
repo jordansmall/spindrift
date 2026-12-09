@@ -436,7 +436,10 @@ let
       };
       # One PR review thread. Its comments reuse the issue comment record, so a
       # review comment can cross the same trust step. line is 0 when the forge
-      # has none (an outdated thread).
+      # has none (an outdated thread). outdated absent means the forge does not
+      # report it, which is not false. commitId is the commit the thread's line
+      # counts lines in (the old side of its diff when only originalLine is
+      # set), when that is not the PR head.
       reviewThread = t.open {
         id = t.string;
         path = t.string;
@@ -444,6 +447,7 @@ let
         originalLine = t.optional t.integer;
         diffHunk = t.optional t.string;
         outdated = t.optional t.boolean;
+        commitId = t.optional t.string;
         resolved = t.optional t.boolean;
         comments = t.list (t.ref "comment");
       };

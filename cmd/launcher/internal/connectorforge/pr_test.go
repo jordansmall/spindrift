@@ -867,10 +867,11 @@ func classed(c connectorhost.Class) error {
 func TestReviewThreadsMapsTheWireThreadsInForgeOrder(t *testing.T) {
 	t.Parallel()
 	reply := `{"threads":[
-	  {"id":"T1","path":"a.go","line":0,"originalLine":12,"diffHunk":"@@ -1 +1 @@","outdated":true,"resolved":true,"comments":[
+	  {"id":"T1","path":"a.go","line":0,"originalLine":12,"diffHunk":"@@ -1 +1 @@","outdated":true,"commitId":"abc123","resolved":true,"comments":[
 	    {"author":"rev","createdAt":"2026-01-02T03:04:05Z","body":"nit","minimized":true,"minimizedReason":"OFF_TOPIC","association":"OWNER","researchMarker":false},
 	    {"author":"bot","createdAt":"2026-01-02T03:05:05Z","body":"note","minimized":false,"minimizedReason":"","association":"MADE_UP","researchMarker":false}]},
-	  {"id":"T2","path":"b.go","line":7,"originalLine":7,"diffHunk":"","outdated":false,"resolved":false,"comments":[]}],
+	  {"id":"T2","path":"b.go","line":7,"originalLine":7,"diffHunk":"","outdated":false,"resolved":false,"comments":[]},
+	  {"id":"T3","path":"c.go","line":1,"originalLine":1,"diffHunk":"","resolved":false,"comments":[]}],
 	  "reviews":[
 	    {"id":"R1","author":"alice","state":"CHANGES_REQUESTED","body":"fix it","dismissed":false,"minimized":true,"minimizedReason":"SPAM","commitId":"abc123","submittedAt":"2026-01-02T03:00:00Z"},
 	    {"id":"R2","author":"bob","state":"DISMISSED","dismissed":true,"commitId":"def456","submittedAt":"2026-01-03T03:00:00Z"}]}`
@@ -880,12 +881,13 @@ func TestReviewThreadsMapsTheWireThreadsInForgeOrder(t *testing.T) {
 		t.Fatalf("PRReview: %v", err)
 	}
 	want := forge.PRReview{Threads: []forge.ReviewThread{
-		{ID: "T1", Path: "a.go", OriginalLine: 12, DiffHunk: "@@ -1 +1 @@", Outdated: true, Resolved: true, Comments: []forge.Comment{
+		{ID: "T1", Path: "a.go", OriginalLine: 12, DiffHunk: "@@ -1 +1 @@", Outdated: ptr(true), CommitID: "abc123", Resolved: true, Comments: []forge.Comment{
 			{Author: "rev", CreatedAt: "2026-01-02T03:04:05Z", Body: "nit", Minimized: true, MinimizedReason: "OFF_TOPIC", Association: "OWNER"},
 			// An association outside core's vocabulary is blanked, never trusted.
 			{Author: "bot", CreatedAt: "2026-01-02T03:05:05Z", Body: "note"},
 		}},
-		{ID: "T2", Path: "b.go", Line: 7, OriginalLine: 7, Comments: []forge.Comment{}},
+		{ID: "T2", Path: "b.go", Line: 7, OriginalLine: 7, Outdated: ptr(false), Comments: []forge.Comment{}},
+		{ID: "T3", Path: "c.go", Line: 1, OriginalLine: 1, Comments: []forge.Comment{}},
 	}, Reviews: []forge.Review{
 		{ID: "R1", Author: "alice", State: "CHANGES_REQUESTED", Body: "fix it", Minimized: true, MinimizedReason: "SPAM", CommitID: "abc123", SubmittedAt: "2026-01-02T03:00:00Z"},
 		{ID: "R2", Author: "bob", State: "DISMISSED", Dismissed: true, CommitID: "def456", SubmittedAt: "2026-01-03T03:00:00Z"},
@@ -918,3 +920,5 @@ func TestPRReviewPassesTheReadErrorThrough(t *testing.T) {
 		t.Errorf("PRReview = %v, want the transient error unchanged", err)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }

@@ -66,10 +66,12 @@ func reviewThreads(t forge.Target, number string) ([]forge.ReviewThread, error) 
 			if err != nil {
 				return nil, err
 			}
+			// GitHub always reports the outdated state, so it never sends it as unknown.
+			outdated := th.IsOutdated
 			out := forge.ReviewThread{
 				ID:       th.ID,
 				Path:     th.Path,
-				Outdated: th.IsOutdated,
+				Outdated: &outdated,
 				Resolved: th.IsResolved,
 				Comments: []forge.ReviewComment{},
 			}

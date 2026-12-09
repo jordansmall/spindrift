@@ -62,8 +62,13 @@ func withOptionals(p PRs) PRs {
 			return nil, errors.New("wrong target or number")
 		}
 		return []ReviewThread{{
-			ID: "T1", Path: "a.go", Line: 12, OriginalLine: 10, DiffHunk: "@@ -1 +1 @@", Outdated: true, Resolved: false,
+			ID: "T1", Path: "a.go", Line: 12, OriginalLine: 10, DiffHunk: "@@ -1 +1 @@", Outdated: ptr(true), CommitID: "c0ffee", Resolved: false,
 			Comments: []ReviewComment{{Author: "alice", CreatedAt: "2026-01-02T03:04:05Z", Body: "nit", Association: "MEMBER"}},
+		}, {
+			ID: "T2", Path: "b.go", Line: 3, OriginalLine: 3, Outdated: ptr(false), Comments: []ReviewComment{},
+		}, {
+			// A nil Outdated and an empty CommitID leave both keys off the wire.
+			ID: "T3", Path: "c.go", Line: 4, OriginalLine: 4, Comments: []ReviewComment{},
 		}}, nil
 	}
 	p.Reviews = func(tg Target, n string) ([]Review, error) {
@@ -146,9 +151,11 @@ func TestPRWireShapes(t *testing.T) {
 		{"forge.ciRun", `{` + target + `,"number":"9"}`, `{"url":"https://ci.example/run/1"}`},
 		{"forge.rerunFailedCI", `{` + target + `,"number":"9"}`, `{}`},
 		{"forge.reviewThreads", `{` + target + `,"number":"9"}`,
-			`{"threads":[{"id":"T1","path":"a.go","line":12,"originalLine":10,"diffHunk":"@@ -1 +1 @@","outdated":true,"resolved":false,` +
+			`{"threads":[{"id":"T1","path":"a.go","line":12,"originalLine":10,"diffHunk":"@@ -1 +1 @@","outdated":true,"commitId":"c0ffee","resolved":false,` +
 				`"comments":[{"author":"alice","createdAt":"2026-01-02T03:04:05Z","body":"nit","minimized":false,"minimizedReason":"",` +
-				`"association":"MEMBER","researchMarker":false}]}],` +
+				`"association":"MEMBER","researchMarker":false}]},` +
+				`{"id":"T2","path":"b.go","line":3,"originalLine":3,"diffHunk":"","outdated":false,"resolved":false,"comments":[]},` +
+				`{"id":"T3","path":"c.go","line":4,"originalLine":4,"diffHunk":"","resolved":false,"comments":[]}],` +
 				`"reviews":[{"id":"R1","author":"bob","state":"DISMISSED","body":"stale","dismissed":true,"minimized":true,"minimizedReason":"SPAM","commitId":"abc123","submittedAt":"2026-01-02T03:04:05Z"}]}`},
 		{"forge.threadReply", `{` + target + `,"number":"9","thread":"T1","body":"done"}`, `{}`},
 		{"forge.branchProtected", `{` + target + `,"branch":"main"}`, `{"protected":true}`},
@@ -307,3 +314,5 @@ func TestPRReviewsErrorPassesThrough(t *testing.T) {
 		t.Errorf("err = %v, want the Connector's own error", err)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }
