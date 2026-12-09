@@ -39,6 +39,7 @@ func init() {
 		ReviewThreads:    reviewThreads,
 		Reviews:          reviews,
 		ThreadReply:      threadReply,
+		ServerVersion:    serverVersion,
 	})
 	tracker.Register(tracker.Reader{
 		ListIssues:    listIssues,

@@ -226,6 +226,7 @@ in
     "forge.threadReply" = "CapThreadReply";
     "forge.branchProtection" = "CapBranchProtection";
     "forge.probe" = "CapProbe";
+    "forge.serverVersion" = "CapServerVersion";
     "forge.draftPRs" = "CapDraftPRs";
     "forge.tokenGrant" = "CapTokenGrant";
   };
@@ -409,6 +410,18 @@ in
             reports none.
           '';
         })
+      ];
+    }
+    {
+      name = "ServerVersion";
+      type = "serverVersion";
+      doc = ''
+        ServerVersion is a forge server's version: Version is the raw string it
+        reports, Major the major number parsed from it.
+      '';
+      fields = [
+        "version"
+        "major"
       ];
     }
   ];

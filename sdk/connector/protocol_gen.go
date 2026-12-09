@@ -70,6 +70,7 @@ var capabilityMethods = map[string][]string{
 	"forge.threadReply":      {"forge.threadReply"},
 	"forge.branchProtection": {"forge.branchProtected"},
 	"forge.probe":            {"forge.probe"},
+	"forge.serverVersion":    {"forge.serverVersion"},
 	"forge.draftPRs":         {"forge.openPR"},
 	"forge.tokenGrant":       {"forge.tokenGrant"},
 }

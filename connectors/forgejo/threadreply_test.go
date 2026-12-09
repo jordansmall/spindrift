@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"spindrift.dev/sdk/connector"
+	"spindrift.dev/sdk/forge"
 )
 
 const versionURL = "https://forge.test/api/v1/version"
@@ -29,8 +30,8 @@ type replyForge struct {
 func serveForgejo(t *testing.T, version string, review int, comments ...string) *replyForge {
 	t.Helper()
 	f := &replyForge{t: t, version: version, review: review, comments: comments}
-	serverMajor = map[string]int{}
-	t.Cleanup(func() { serverMajor = map[string]int{} })
+	serverVersions = map[string]forge.ServerVersion{}
+	t.Cleanup(func() { serverVersions = map[string]forge.ServerVersion{} })
 	f.requests = host.Serve(t, f.answer)
 	return f
 }
@@ -197,16 +198,16 @@ func TestThreadReplyRefusesBelowTheFloorOrAnUnreadableVersion(t *testing.T) {
 }
 
 func TestThreadReplyFailedVersionReadPostsNothing(t *testing.T) {
-	serverMajor = map[string]int{}
-	t.Cleanup(func() { serverMajor = map[string]int{} })
+	serverVersions = map[string]forge.ServerVersion{}
+	t.Cleanup(func() { serverVersions = map[string]forge.ServerVersion{} })
 	got := stub(t, map[string]connector.Response{versionURL: status(500)})
 	err := threadReply(ftgt, "7", "3/10", "done")
 	wantClass(t, err, connector.Transient)
 	if len(*got) != 1 {
 		t.Fatalf("requests = %#v, want the version read only", *got)
 	}
-	if len(serverMajor) != 0 {
-		t.Fatalf("serverMajor = %v, want nothing cached", serverMajor)
+	if len(serverVersions) != 0 {
+		t.Fatalf("serverVersions = %v, want nothing cached", serverVersions)
 	}
 }
 

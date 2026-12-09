@@ -213,6 +213,7 @@ func TestDeclaredCapabilitiesAnswer(t *testing.T) {
 		"forge.branchProtected":  {Params: obj{"target": ft, "branch": "feat"}, Answer: answer},
 		"forge.reviewThreads":    {Params: obj{"target": ft, "number": "1"}, Answer: answer},
 		"forge.threadReply":      {Params: obj{"target": ft, "number": "1", "thread": "1/1", "body": "b"}, Answer: answer},
+		"forge.serverVersion":    {Params: obj{"target": ft}, Answer: answer},
 
 		"tracker.issue":         {Params: obj{"target": tt, "number": "1"}, Answer: answer},
 		"tracker.listIssues":    {Params: obj{"target": tt, "label": "feat", "limit": 10}, Answer: answer},

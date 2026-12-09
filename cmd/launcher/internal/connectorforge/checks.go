@@ -64,6 +64,10 @@ type (
 	wireProbe struct {
 		Repo string `json:"repo"`
 	}
+	wireServerVersion struct {
+		Version string `json:"version"`
+		Major   int    `json:"major"`
+	}
 	tokenGrantParams struct {
 		Target      Target `json:"target"`
 		TokenPrefix string `json:"tokenPrefix"`
@@ -98,6 +102,7 @@ func forgeChecks(p *pushOnly) connectorcall.Checks {
 			}
 			return nil
 		}),
+		connectorprotocol.CheckServerVersion: connectorcall.Typed(func(_ any, v *wireServerVersion) error { return checkServerVersion(*v) }),
 		connectorprotocol.CheckTokenGrant: connectorcall.Typed(func(_ tokenGrantParams, g *wireGrant) error {
 			if err := checkGrant(*g); err != nil {
 				return err

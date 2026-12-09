@@ -135,6 +135,10 @@ in
   (method "forge.probe" "forge.probe" targeted (t.open { repo = t.string; }) retryable "probeRepo"
     "The repository's canonical owner/name, proving the forge answers with the Connector's credential."
   )
+  (method "forge.serverVersion" "forge.serverVersion" targeted (t.ref "serverVersion") retryable
+    "serverVersion"
+    "The forge server's version string and its parsed major number."
+  )
   (method "forge.openPR" "forge.draftPRs"
     (t.object {
       inherit target;

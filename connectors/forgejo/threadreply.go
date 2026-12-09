@@ -10,35 +10,37 @@ import (
 )
 
 // minReplyMajor is the oldest Forgejo that joins a base-side reply to its
-// thread (ADR 0081); replyEndpointMajor is the first with the replies endpoint.
+// thread (ADR 0081; keep it in step with the launcher's forgejoReviewFloor);
+// replyEndpointMajor is the first with the replies endpoint.
 const (
 	minReplyMajor      = 15
 	replyEndpointMajor = 18
 )
 
-// serverMajor caches each instance's major version, so a run reads
+// serverVersions caches each instance's version, so a run reads
 // `/api/v1/version` once per instance.
-var serverMajor = map[string]int{}
+var serverVersions = map[string]forge.ServerVersion{}
 
-// majorVersion reads the instance's major version. Forgejo reports
-// "11.0.1+gitea-1.22.0"; the number before the first dot decides.
-func majorVersion(api string) (int, error) {
-	if m, ok := serverMajor[api]; ok {
-		return m, nil
+// serverVersion reads the instance's version. Forgejo reports
+// "11.0.1+gitea-1.22.0"; the number before the first dot is the major.
+func serverVersion(t forge.Target) (forge.ServerVersion, error) {
+	if v, ok := serverVersions[t.API]; ok {
+		return v, nil
 	}
 	var v struct {
 		Version string `json:"version"`
 	}
-	if err := send("GET", api, "/api/v1/version", nil, &v); err != nil {
-		return 0, err
+	if err := send("GET", t.API, "/api/v1/version", nil, &v); err != nil {
+		return forge.ServerVersion{}, err
 	}
 	major, _, _ := strings.Cut(strings.TrimPrefix(v.Version, "v"), ".")
 	m, err := strconv.Atoi(major)
 	if err != nil || major[0] < '0' || major[0] > '9' {
-		return 0, connector.Errorf(connector.Permanent, "forge version %q is unreadable (replies need v%d or later)", v.Version, minReplyMajor)
+		return forge.ServerVersion{}, connector.Errorf(connector.Permanent, "forge version %q is unreadable (replies need v%d or later)", v.Version, minReplyMajor)
 	}
-	serverMajor[api] = m
-	return m, nil
+	sv := forge.ServerVersion{Version: v.Version, Major: m}
+	serverVersions[t.API] = sv
+	return sv, nil
 }
 
 // parseThread splits a thread id "<review id>/<root comment id>".
@@ -67,17 +69,17 @@ func threadReply(t forge.Target, number, thread, body string) error {
 	if err != nil {
 		return err
 	}
-	major, err := majorVersion(t.API)
+	v, err := serverVersion(t)
 	if err != nil {
 		return err
 	}
 	switch {
-	case major >= replyEndpointMajor:
+	case v.Major >= replyEndpointMajor:
 		return send("POST", t.API, forgePath(t, fmt.Sprintf("/pulls/%d/comments/%d/replies", n, root)), map[string]string{"body": body}, nil)
-	case major >= minReplyMajor:
+	case v.Major >= minReplyMajor:
 		return replyInReview(t, n, review, root, body)
 	}
-	return connector.Errorf(connector.Permanent, "forge is v%d: replying in a review thread needs v%d or later", major, minReplyMajor)
+	return connector.Errorf(connector.Permanent, "forge is v%d: replying in a review thread needs v%d or later", v.Major, minReplyMajor)
 }
 
 // replyInReview posts a new comment into the root's review at the root's path

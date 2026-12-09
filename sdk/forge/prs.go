@@ -80,6 +80,11 @@ type PRs struct {
 	// it. tokenPrefix is the token's non-secret leading part, through its first
 	// "_" ("" when it has none), which is all the Connector may dispatch on.
 	TokenGrant func(t Target, tokenPrefix string) (Grant, error)
+
+	// ServerVersion is optional and declares CapServerVersion. It reports the
+	// forge server's raw version string and the major number parsed from it;
+	// a read, so core may retry it.
+	ServerVersion func(t Target) (ServerVersion, error)
 }
 
 // RegisterPRs exports p as the Connector's PR primitives. Call it from
@@ -315,6 +320,18 @@ func prHandlers(p PRs) ([]string, map[string]method) {
 			return p.TokenGrant(q.Target, q.TokenPrefix)
 		}
 		caps = append(caps, CapTokenGrant)
+	}
+	if p.ServerVersion != nil {
+		m[methodServerVersion] = func(params json.RawMessage) (any, error) {
+			var q struct {
+				Target Target `json:"target"`
+			}
+			if err := unmarshal(params, &q); err != nil {
+				return nil, err
+			}
+			return p.ServerVersion(q.Target)
+		}
+		caps = append(caps, CapServerVersion)
 	}
 	return caps, m
 }
