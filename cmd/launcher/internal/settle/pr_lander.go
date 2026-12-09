@@ -47,6 +47,7 @@ func (s prLander) landingRef(d dispatch.Dispatcher, num string, gen uint64, resu
 	// Record the host-opened PR URL. A no-op for every tracker but local's,
 	// which may pair ISSUE_TRACKER=local with a PR forge.
 	s.recordLanding(num, pr, result.Passes)
+	s.postThreadReplies(num, pr, result)
 	return pr, true
 }
 
@@ -1171,6 +1172,7 @@ func (s prLander) adoptAndGate(d dispatch.Dispatcher, num string, gen uint64, re
 		return false, err
 	}
 
+	s.postThreadReplies(num, pr, result)
 	s.gateAdopted(d, num, gen, pr, note, result.Passes)
 	return true, nil
 }
