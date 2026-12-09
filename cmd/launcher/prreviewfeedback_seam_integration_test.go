@@ -31,8 +31,10 @@ type reviewPRFake struct {
 	mu sync.Mutex
 	// replies are the thread-reply mutations' variables, in arrival order;
 	// graphql holds every GraphQL document posted, for the no-resolve proof.
-	replies []threadReplyPost
-	graphql []string
+	// prComments are the bodies posted to the PR's conversation.
+	replies    []threadReplyPost
+	graphql    []string
+	prComments []string
 }
 
 type threadReplyPost struct{ Thread, Body string }
@@ -57,6 +59,19 @@ func (g *fakeGithub) serveReviewPR(t *testing.T, branch string, threads, reviews
 			return pr, true
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+smokeRepo+"/pulls":
 			return []any{pr}, true
+		// Only PR #9's conversation: issue #7's comments keep the default handler.
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/"+smokeRepo+"/issues/9/comments":
+			var in struct {
+				Body string `json:"body"`
+			}
+			if err := json.Unmarshal(body, &in); err != nil {
+				t.Errorf("fake github: PR comment body %q: %v", body, err)
+				return nil, false
+			}
+			fake.mu.Lock()
+			fake.prComments = append(fake.prComments, in.Body)
+			fake.mu.Unlock()
+			return map[string]any{"id": 1, "body": in.Body}, true
 		case r.Method == http.MethodPost && r.URL.Path == "/graphql":
 			var in struct {
 				Query     string `json:"query"`
@@ -230,28 +245,53 @@ func boxEnvText(t *testing.T, path string) string {
 
 // TestSeamThreadReplies dispatches issue #7 with PR_REVIEW_FEEDBACK on and a
 // scripted Box that dispositions an open, an outdated and a no-action thread
-// plus a review summary. Once the branch lands the fake github holds exactly
-// one marked reply for the addressed thread (citing the pushed branch tip) and
-// one for the declined one, none for the no-action thread or the summary; when
-// the bundle relay fails it holds none. No run resolves a thread.
+// plus a fresh and a stale review summary. Once the branch lands the fake
+// github holds exactly one marked reply for the addressed thread (citing the
+// pushed branch tip) and one for the declined one, none for the no-action
+// thread, and one PR conversation comment answering the fresh summary alone
+// (none when its disposition is no-response-needed). When the bundle relay
+// fails it holds no reply and no comment. No run resolves a thread.
 func TestSeamThreadReplies(t *testing.T) {
 	t.Parallel()
 	const marker = "<!-- spindrift-thread-reply -->"
 	for _, tc := range []struct {
 		name     string
 		noBundle bool
+		// fresh is the Agent's disposition for the fresh summary R1.
+		fresh signalwire.ThreadReply
 		// want builds the replies from the pushed branch tip, "" when none was pushed.
 		want func(tip string) []threadReplyPost
+		// wantComment is the PR comment the fresh summary earns from the pushed
+		// tip, "" when none.
+		wantComment func(tip string) string
 	}{
-		{"pushed", false, func(tip string) []threadReplyPost {
-			return []threadReplyPost{
-				{"T1", "renamed the helper\n\nAddressed in " + tip + ".\n\n" + marker},
-				{"T3", "out of scope here\n\n" + marker},
-			}
-		}},
+		{"pushed", false,
+			signalwire.ThreadReply{Disposition: signalwire.DispositionAddressed, Body: "covered"},
+			func(tip string) []threadReplyPost {
+				return []threadReplyPost{
+					{"T1", "renamed the helper\n\nAddressed in " + tip + ".\n\n" + marker},
+					{"T3", "out of scope here\n\n" + marker},
+				}
+			},
+			func(tip string) string {
+				return "@reviewer's review summary:\n\n> fresh-summary-body\n\ncovered\n\nAddressed in " + tip + ".\n\n" +
+					"---\nspindrift does not read replies to this comment: answer inline on the code, or on issue #7.\n\n" + marker
+			}},
+		{"summary-no-response", false,
+			signalwire.ThreadReply{Disposition: signalwire.DispositionNoResponseNeeded},
+			func(tip string) []threadReplyPost {
+				return []threadReplyPost{
+					{"T1", "renamed the helper\n\nAddressed in " + tip + ".\n\n" + marker},
+					{"T3", "out of scope here\n\n" + marker},
+				}
+			},
+			func(string) string { return "" }},
 		// A remote-rejected push is covered by the Settle unit test using
 		// RelayBundleErr: a real rejection retries for ~35s here.
-		{"failed-push", true, func(string) []threadReplyPost { return nil }},
+		{"failed-push", true,
+			signalwire.ThreadReply{Disposition: signalwire.DispositionAddressed, Body: "covered"},
+			func(string) []threadReplyPost { return nil },
+			func(string) string { return "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -261,7 +301,9 @@ func TestSeamThreadReplies(t *testing.T) {
 					{TargetID: "T1", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed, Body: "renamed the helper"},
 					{TargetID: "T3", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionDeclined, Body: "out of scope here"},
 					{TargetID: "T5", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionNoResponseNeeded},
-					{TargetID: "R1", TargetKind: signalwire.TargetSummary, Disposition: signalwire.DispositionAddressed, Body: "covered"},
+					{TargetID: "R1", TargetKind: signalwire.TargetSummary, Disposition: tc.fresh.Disposition, Body: tc.fresh.Body},
+					// R2 is stale, so Settle never answers it on the PR.
+					{TargetID: "R2", TargetKind: signalwire.TargetSummary, Disposition: signalwire.DispositionAddressed, Body: "stale-answer"},
 				},
 			}
 			rig := newSandboxRig(t, "podman", sandboxRigOpts{
@@ -275,6 +317,7 @@ func TestSeamThreadReplies(t *testing.T) {
 				reviewThread("T5", "fyi.go", 3, 3, false, false, "fyi-thread-body", "@@ fyi hunk"),
 			}, []map[string]any{
 				review("R1", "CHANGES_REQUESTED", "fresh-summary-body", "2026-01-03T00:00:00Z", "abc"),
+				review("R2", "COMMENTED", "stale-summary-body", "2026-01-02T00:00:00Z", "old"),
 			})
 			p := seamtest.Start(t, rig.cmd)
 			res := p.Wait(t)
@@ -297,6 +340,18 @@ func TestSeamThreadReplies(t *testing.T) {
 			}
 			if want := tc.want(tip); !slices.Equal(fake.replies, want) {
 				t.Errorf("thread replies = %q, want %q", fake.replies, want)
+			}
+			var wantComments []string
+			if c := tc.wantComment(tip); c != "" {
+				wantComments = []string{c}
+			}
+			if !slices.Equal(fake.prComments, wantComments) {
+				t.Errorf("PR comments = %q, want %q", fake.prComments, wantComments)
+			}
+			for _, c := range fake.prComments {
+				if strings.Contains(c, "stale-summary-body") || strings.Contains(c, "stale-answer") {
+					t.Errorf("PR comment answers the stale summary: %q", c)
+				}
 			}
 			// Core never resolves a Thread: not by mutation, not by any route.
 			// Only mutations count, as the thread read itself selects isResolved.
