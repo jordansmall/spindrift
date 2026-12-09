@@ -9,6 +9,47 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
+## 0.38.1 — 2026-12-09
+
+Agents can read and answer PR review comments on GitHub, and the registry
+proxy reads Gradle build scripts and lets you pin a route's paths by hand.
+
+No breaking changes.
+
+- **Agents answer PR review feedback.** Turn on `PR_REVIEW_FEEDBACK` (flake
+  option `forge.prReviewFeedback`; off by default, GitHub only) and a
+  re-dispatch on an issue with an open agent PR hands the Box that PR's
+  unresolved review threads, plus any review summaries left on its latest
+  commit. The agent answers each one as addressed, declined with a reason,
+  or needing no response, and the reviewer pass won't sign off while one is
+  unanswered. Once the push succeeds, spindrift replies in each thread (an
+  addressed reply names the commit) and answers the review summaries in one
+  PR comment. It never resolves a thread; that's the reviewer's call.
+  Turning the knob on with any other forge fails the build, and a runtime
+  override is refused at launcher startup.
+- **Custom prompts and review feedback.** If you override the prompt
+  directory and turn the knob on, add the new thread-disposition variables
+  to your issue, fix and review prompts, or the agent is never asked to
+  answer. [`MIGRATING.md`](MIGRATING.md) shows where they go.
+- **Gradle routes derive their own path-set.** The registry proxy now reads
+  the literal `maven { url ... }` repository URLs in committed
+  `settings.gradle(.kts)` and `build.gradle(.kts)` files, root and
+  subprojects, so a gradle route on such a host needs no hand-written path,
+  `upstream-origin` or `allow`. A URL it can't read literally (a variable,
+  a property, interpolation) isn't guessed: discovery lists it, and you
+  declare the path by hand as before.
+- **Pin a route's paths by hand on any host.** Under Intercept Binding, a
+  `path-set = "declared"` route can now sit on a host the repo's config names
+  a registry on, which launch used to refuse. Its `allow` prefixes replace
+  the derived set, so the route only changes when you edit the routes file.
+  `spindrift doctor` lists the derived subtrees the pin leaves out.
+- **Intercept routes learn same-host download paths.** Under Intercept
+  Binding, a registry whose index points downloads at another path on the
+  same host (an Artifactory cargo registry, say) now works without an
+  `allow` entry, as it already did under Config Binding.
+
+---
+
 ## 0.38.0 — 2026-12-07
 
 Intercept Binding arrives, letting package tools keep their real registry
