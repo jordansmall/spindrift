@@ -59,6 +59,11 @@ func forgejoAnswer(v string) func(connector.Request) (connector.Response, error)
 			header = map[string]string{"X-Total-Count": "1"}
 		case get && issuePathRE.MatchString(p):
 			body = `{"number":1,"title":"t","state":"open","labels":[{"name":` + q(v) + `}]}`
+		case get && strings.HasSuffix(p, "/reviews"):
+			body = `[{"id":1,"user":{"login":` + q(v) + `},"state":"COMMENT","body":` + q(v) + `,"commit_id":` + q(v) + `}]`
+			header = map[string]string{"X-Total-Count": "1"}
+		case get && strings.Contains(p, "/reviews/") && strings.HasSuffix(p, "/comments"):
+			body = `[{"id":1,"user":{"login":` + q(v) + `},"body":` + q(v) + `,"created_at":"2026-01-01T00:00:00Z","path":` + q(v) + `,"position":1,"commit_id":` + q(v) + `,"diff_hunk":` + q(v) + `}]`
 		case get && (strings.HasSuffix(p, "/comments") || strings.HasSuffix(p, "/dependencies") || strings.HasSuffix(p, "/blocks")):
 			body = `[{"number":1,"user":{"login":"u"},"body":"b"}]`
 		case req.Method == "POST" && strings.HasSuffix(p, "/pulls"):
@@ -103,6 +108,8 @@ func TestHostileInputs(t *testing.T) {
 		{"forge.comment", func(in string) error { return comment(ftgt, in, "b") }},
 		{"forge.merge", func(in string) error { return merge(ftgt, in) }},
 		{"forge.enqueueAutoMerge", func(in string) error { return enqueueAutoMerge(ftgt, in) }},
+		{"forge.reviewThreads", func(in string) error { _, err := reviewThreads(ftgt, in); return err }},
+		{"reviews (forge.reviewThreads)", func(in string) error { _, err := reviews(ftgt, in); return err }},
 
 		{"tracker.issue", func(in string) error { _, err := issue(ttgt, in); return err }},
 		{"tracker.comments", func(in string) error { _, err := comments(ttgt, in); return err }},
@@ -200,6 +207,7 @@ func TestDeclaredCapabilitiesAnswer(t *testing.T) {
 		"forge.autoMergeAllowed": {Params: obj{"target": ft}, Answer: answer},
 		"forge.enqueueAutoMerge": {Params: obj{"target": ft, "number": "1"}, Answer: answer},
 		"forge.branchProtected":  {Params: obj{"target": ft, "branch": "feat"}, Answer: answer},
+		"forge.reviewThreads":    {Params: obj{"target": ft, "number": "1"}, Answer: answer},
 
 		"tracker.issue":         {Params: obj{"target": tt, "number": "1"}, Answer: answer},
 		"tracker.listIssues":    {Params: obj{"target": tt, "label": "feat", "limit": 10}, Answer: answer},
