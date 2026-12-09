@@ -1964,6 +1964,18 @@ let
   };
   prReviewFeedbackOk = if prReviewFeedbackError == null then true else throw prReviewFeedbackError;
 
+  # PR_REVIEW_BOT_FEEDBACK=true needs PR_REVIEW_FEEDBACK=true and a Code Forge
+  # row with prReviewBotCapable (ADR 0082). Mirrors cmd/launcher/main.go's
+  # checkPRReviewBotFeedbackGate.
+  prReviewBotFeedbackError = (import ./pr-review-feedback.nix).botFeedbackError {
+    enabled = mergedDefaults.prReviewBotFeedback;
+    feedback = mergedDefaults.prReviewFeedback;
+    codeForge = mergedDefaults.codeForge;
+    row = codeForgeRow;
+  };
+  prReviewBotFeedbackOk =
+    if prReviewBotFeedbackError == null then true else throw prReviewBotFeedbackError;
+
   trackerScopeOk = trackerScope.sameRepoOk {
     row = issueTrackerRow;
     scope = trackerScope.of {
@@ -2059,6 +2071,7 @@ else
   assert nixStoreWritableCoherenceOk;
   assert readOnlyCapabilityOk;
   assert prReviewFeedbackOk;
+  assert prReviewBotFeedbackOk;
   assert backendKnobsOk;
   assert daemonAwakeWindowOk;
   assert butlerChoresPromptOk;
