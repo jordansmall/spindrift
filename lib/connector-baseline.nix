@@ -67,12 +67,16 @@ rec {
         && a.host == l.host
         && ((a.followRedirect or false) || !(l.followRedirect or false))
         && (
-          a.path == l.path || (builtins.substring 0 (builtins.stringLength a.path + 1) l.path == "${a.path}/")
+          if a.exact or false then
+            (l.exact or false) && a.path == l.path
+          else
+            a.path == l.path || (builtins.substring 0 (builtins.stringLength a.path + 1) l.path == "${a.path}/")
         );
       uncovered = builtins.filter (l: !(builtins.any (a: covers l a) accepted)) row.routes;
       routeLine =
         r:
         "\n  added Route ${r.method} ${r.host} ${r.path}"
+        + (if r.exact or false then " (exact)" else "")
         + (if r.followRedirect or false then " (followRedirect)" else "");
       scheme = s: if s == "" then "bearer" else s;
       remote = g: if (g.gitRemoteEnv or "") != "" then "env ${g.gitRemoteEnv}" else g.gitRemote or "";

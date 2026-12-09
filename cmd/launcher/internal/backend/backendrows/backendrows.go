@@ -118,6 +118,8 @@ const (
 // accepted one lacks (names compared case-insensitively), no GraphQL document
 // the accepted one lacks or words differently (an accepted Route declaring none
 // admits any body), and a path equal to or inside the accepted path's subtree.
+// An exact accepted Route covers only a live exact Route on the identical path:
+// exact-to-subtree and exact-to-deeper are both widenings.
 // The subtree test is PathSet.Admits' request-path match, sound here because
 // Decode validates both tables as canonical patterns (no blanket "/").
 func (r Row) Widening() []connectorhost.Route {
@@ -127,7 +129,7 @@ func (r Row) Widening() []connectorhost.Route {
 			return a.Method == live.Method && a.Host == live.Host && (a.FollowRedirect || !live.FollowRedirect) &&
 				headersCovered(a.RequestHeaders, live.RequestHeaders) && headersCovered(a.ResponseHeaders, live.ResponseHeaders) &&
 				documentsCovered(a.Documents, live.Documents) &&
-				registryvocab.PathSet{a.Path}.Admits(live.Path)
+				(!a.Exact || (live.Exact && a.Path == live.Path)) && registryvocab.PathSet{a.Path}.Admits(live.Path)
 		})
 		if !covered {
 			added = append(added, live)

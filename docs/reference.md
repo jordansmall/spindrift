@@ -2876,7 +2876,7 @@ an object recording the whole grant:
 | `gitRemote` | the fixed Git remote URL; omit when the row has none |
 | `gitRemoteEnv` | the variable the Git remote URL is read from; omit when the row has none |
 | `axes` | a third-party row's axes, a list drawn from `tracker` and `forge`; omit for a first-party row |
-| `routes` | the Route table, one `{method, host, path}` per route, `followRedirect`, `documents`, `requestHeaders` and `responseHeaders` where set |
+| `routes` | the Route table, one `{method, host, path}` per route, `exact`, `followRedirect`, `documents`, `requestHeaders` and `responseHeaders` where set |
 
 Every key is a string except `axes`, a list of strings, and `routes`. A part
 the entry omits is accepted as absent, so a row that declares it shows the part
@@ -2893,12 +2893,14 @@ existing one whose table grew in a `flake.lock` bump, reaches the operator. With
 no entry, doctor lists its added routes but names no other part until the first
 `connectors accept`. A live route is covered when an accepted one has the same
 method and host (compared literally) and its path is equal or an ancestor of
-the live path, and it sets `followRedirect` whenever
+the live path (an `exact` accepted route covers only an `exact` live one on the
+same path), and it sets `followRedirect` whenever
 the live one does, and it names every `requestHeaders` and `responseHeaders`
 entry the live one does (names compared case-insensitively), and, if it declares
 `documents`, each of the live one's under the same name with the same text. A new
 host, method or path, a new `followRedirect`, a newly declared request or
-response header, or a broader path (accepted `/repos/x`, live `/repos`), is a
+response header, a broader path (accepted `/repos/x`, live `/repos`), or a
+dropped `exact` is a
 widening; so is a new document, a document whose text changed, and a live route
 that drops the `documents` its accepted one declared, since a route with none
 admits any body. An accepted route that declares none already admits any body,
