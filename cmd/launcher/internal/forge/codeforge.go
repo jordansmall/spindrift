@@ -288,7 +288,8 @@ type ReviewThread struct {
 	Line         int
 	OriginalLine int
 	DiffHunk     string
-	Outdated     bool
+	Outdated     *bool  // nil: the forge does not report it, which is not false
+	CommitID     string // the commit the line counts lines in (old side when base-side), when not the PR head
 	Resolved     bool
 	// Comments are the thread's comments, oldest first, in the issue-comment
 	// shape so they pass the same trust filtering.

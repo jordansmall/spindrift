@@ -330,8 +330,11 @@ in
       doc = ''
         ReviewThread is one PR review thread. Line is 0 when the forge has none
         (an outdated thread keeps OriginalLine). Outdated reports that the diff
-        the thread was left on has since changed; Resolved that a reviewer marked
-        it resolved.
+        the thread was left on has since changed; nil means the forge does not
+        report it, which is not false. CommitID is the commit the thread's
+        line counts lines in (the old side of its diff when only OriginalLine
+        is set), when that is not the PR head. Resolved says a reviewer marked the
+        thread resolved.
       '';
       fields = [
         "id"
@@ -339,7 +342,11 @@ in
         "line"
         "originalLine"
         "diffHunk"
-        "outdated"
+        (field "outdated" {
+          type = "*bool";
+          omitempty = true;
+        })
+        (omit "commitId")
         "resolved"
         "comments"
       ];

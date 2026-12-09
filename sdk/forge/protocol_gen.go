@@ -144,15 +144,19 @@ type ReviewComment struct {
 
 // ReviewThread is one PR review thread. Line is 0 when the forge has none
 // (an outdated thread keeps OriginalLine). Outdated reports that the diff
-// the thread was left on has since changed; Resolved that a reviewer marked
-// it resolved.
+// the thread was left on has since changed; nil means the forge does not
+// report it, which is not false. CommitID is the commit the thread's
+// line counts lines in (the old side of its diff when only OriginalLine
+// is set), when that is not the PR head. Resolved says a reviewer marked the
+// thread resolved.
 type ReviewThread struct {
 	ID           string          `json:"id"`
 	Path         string          `json:"path"`
 	Line         int             `json:"line"`
 	OriginalLine int             `json:"originalLine"`
 	DiffHunk     string          `json:"diffHunk"`
-	Outdated     bool            `json:"outdated"`
+	Outdated     *bool           `json:"outdated,omitempty"`
+	CommitID     string          `json:"commitId,omitempty"`
 	Resolved     bool            `json:"resolved"`
 	Comments     []ReviewComment `json:"comments"`
 }

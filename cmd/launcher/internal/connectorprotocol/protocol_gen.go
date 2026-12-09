@@ -627,7 +627,7 @@ var WireFields = map[string][]string{
 	"pattern":                        []string{"reason", "substr"},
 	"pr":                             []string{"crossRepo", "draft", "head", "headSha", "mergeCommit", "mergeable", "merged", "number", "state", "url"},
 	"review":                         []string{"author", "body", "commitId", "dismissed", "id", "minimized", "minimizedReason", "state", "submittedAt"},
-	"reviewThread":                   []string{"comments", "diffHunk", "id", "line", "originalLine", "outdated", "path", "resolved"},
+	"reviewThread":                   []string{"comments", "commitId", "diffHunk", "id", "line", "originalLine", "outdated", "path", "resolved"},
 	"rollup":                         []string{"checks", "state"},
 	"route":                          []string{"kind", "value"},
 	"statusTarget":                   []string{"resolution", "status"},

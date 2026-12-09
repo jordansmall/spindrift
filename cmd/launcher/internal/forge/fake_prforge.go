@@ -553,7 +553,9 @@ func (pf *PRForgeFake) prReview(url string) (PRReview, error) {
 		}
 		var out PRReview
 		for _, id := range pf.reviewThreads[url] {
-			out.Threads = append(out.Threads, ReviewThread{ID: id})
+			// Known current, not nil: nil would render the thread as unknown.
+			outdated := false
+			out.Threads = append(out.Threads, ReviewThread{ID: id, Outdated: &outdated})
 		}
 		return out, nil
 	})

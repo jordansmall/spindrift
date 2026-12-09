@@ -454,6 +454,9 @@
           },
           "type": "array"
         },
+        "commitId": {
+          "type": "string"
+        },
         "diffHunk": {
           "type": "string"
         },

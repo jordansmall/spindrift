@@ -104,8 +104,10 @@ func renderReviewSummary(rv Review, fresh bool) string {
 // per-comment format. The block ends in a newline.
 func renderReviewThread(th ReviewThread, awaiting bool) string {
 	var b strings.Builder
+	// nil (unknown) renders like false until the unknown state gets its own render.
+	outdated := th.Outdated != nil && *th.Outdated
 	line := th.Line
-	if th.Outdated {
+	if outdated {
 		line = th.OriginalLine
 	}
 	b.WriteString("### `" + th.Path)
@@ -114,7 +116,7 @@ func renderReviewThread(th ReviewThread, awaiting bool) string {
 	}
 	b.WriteString("`")
 	var labels []string
-	if th.Outdated {
+	if outdated {
 		labels = append(labels, "outdated, original diff hunk below")
 	}
 	if awaiting {
@@ -125,7 +127,7 @@ func renderReviewThread(th ReviewThread, awaiting bool) string {
 	}
 	// The id is what a Box passes to `signal thread-reply -target` to name the thread.
 	b.WriteString("\nThread id: `" + th.ID + "`\n")
-	if th.Outdated {
+	if outdated {
 		hunk := strings.TrimRight(th.DiffHunk, "\n")
 		// A fence longer than any backtick run in the hunk keeps hunk text from
 		// closing it early.

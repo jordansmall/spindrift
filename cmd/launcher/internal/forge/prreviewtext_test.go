@@ -33,7 +33,7 @@ func TestPRReviewText(t *testing.T) {
 
 	t.Run("renders open and outdated threads, drops resolved", func(t *testing.T) {
 		r := stubThreadReader{threads: []forge.ReviewThread{
-			{ID: "PRRT_a", Path: "a.go", Line: 0, OriginalLine: 10, Outdated: true,
+			{ID: "PRRT_a", Path: "a.go", Line: 0, OriginalLine: 10, Outdated: ptr(true),
 				DiffHunk: "@@ -1,2 +1,2 @@\n-old\n+new",
 				Comments: []forge.Comment{cmt("alice", "why?"), cmt("bob", "fixed")}},
 			{Path: "b.go", Line: 5, Resolved: true, Comments: []forge.Comment{cmt("carol", "done")}},
@@ -60,7 +60,7 @@ func TestPRReviewText(t *testing.T) {
 
 	t.Run("hunk fence outgrows backticks inside the hunk", func(t *testing.T) {
 		r := stubThreadReader{threads: []forge.ReviewThread{
-			{Path: "a.md", OriginalLine: 3, Outdated: true, DiffHunk: "+```go\n+x\n+```",
+			{Path: "a.md", OriginalLine: 3, Outdated: ptr(true), DiffHunk: "+```go\n+x\n+```",
 				Comments: []forge.Comment{cmt("a", "b")}},
 		}}
 		got, _ := reviewText(r, url, head, io.Discard)
@@ -184,7 +184,7 @@ func TestPRReviewText(t *testing.T) {
 		replied := cmt("spindrift", "done, renamed\n\n"+forge.ThreadReplyMarker+"  \n")
 		r := stubThreadReader{threads: []forge.ReviewThread{
 			{Path: "a.go", Line: 3, Comments: []forge.Comment{cmt("alice", "rename"), replied}},
-			{Path: "b.go", Line: 4, Outdated: true, OriginalLine: 9, DiffHunk: "@@ h",
+			{Path: "b.go", Line: 4, Outdated: ptr(true), OriginalLine: 9, DiffHunk: "@@ h",
 				Comments: []forge.Comment{cmt("alice", "x"), replied}},
 		}}
 		got, err := reviewText(r, url, head, io.Discard)
@@ -360,3 +360,5 @@ func TestPRReviewText_SnapshotFreshHoldsOnlyFreshSummaries(t *testing.T) {
 		t.Errorf("Fresh with an empty head = %+v, want none", snap.Fresh)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }
