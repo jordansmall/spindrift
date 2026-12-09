@@ -15,7 +15,8 @@ import (
 )
 
 // Route mirrors the host's Route JSON shape: a Connector's declared grant to
-// send Method requests to Host under the subtree rooted at Path.
+// send Method requests to Host under the subtree rooted at Path, or to Path
+// alone when Exact.
 //
 // RequestHeaders and ResponseHeaders declare the headers beyond the fixed sets
 // the Connector may send and read on this Route.
@@ -27,6 +28,7 @@ type Route struct {
 	Method          string            `json:"method"`
 	Host            string            `json:"host"`
 	Path            string            `json:"path"`
+	Exact           bool              `json:"exact,omitempty"`
 	FollowRedirect  bool              `json:"followRedirect,omitempty"`
 	RequestHeaders  []string          `json:"requestHeaders,omitempty"`
 	ResponseHeaders []string          `json:"responseHeaders,omitempty"`
@@ -186,7 +188,7 @@ func (h *FakeHost) match(in Request) (int, error) {
 	// form is refused first: the server would resolve it differently.
 	if strings.HasPrefix(u.Path, "/") && path.Clean(u.Path) == u.Path && u.RawPath == "" {
 		for i, r := range h.routes {
-			if r.Method == in.Method && strings.EqualFold(r.Host, u.Host) && admitsPath(r.Path, u.Path) {
+			if r.Method == in.Method && strings.EqualFold(r.Host, u.Host) && admitsPath(r.Path, u.Path, r.Exact) {
 				if r.Documents != nil {
 					if u.RawQuery != "" {
 						return refuse("%s %s%s: a route that declares documents admits no query string", in.Method, u.Host, u.Path)
@@ -228,16 +230,16 @@ func (h *FakeHost) match(in Request) (int, error) {
 // into both admitcases_gen_test.go files and held in sync by the
 // "regen is clean" check). The fake host does not validate a
 // Route table, so a refused leading "*" is not a shared case.
-func admitsPath(root, p string) bool {
+func admitsPath(root, p string, exact bool) bool {
 	if strings.Contains(p, ";") {
 		return false
 	}
 	pat := strings.Split(strings.TrimPrefix(root, "/"), "/")
 	if !slices.Contains(pat, "*") {
-		return root == "/" || p == root || strings.HasPrefix(p, root+"/")
+		return p == root || (!exact && (root == "/" || strings.HasPrefix(p, root+"/")))
 	}
 	segs := strings.Split(strings.TrimPrefix(p, "/"), "/")
-	if len(segs) < len(pat) {
+	if len(segs) < len(pat) || (exact && len(segs) != len(pat)) {
 		return false
 	}
 	for i, s := range pat {

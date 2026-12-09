@@ -2538,12 +2538,14 @@ issue #6751. The worked example is the fixture Connector in
   ```
 
 - **Route table.** A tracker or forge Connector's row may carry `routes`, a
-  list of `{method, host, path}` submodules (default `[ ]`): the only HTTP
+  list of `{method, host, path}` submodules, each optionally `exact` (default `[ ]`): the only HTTP
   traffic its `http_request` Host call may send (see Network Connectors under
   [Connector protocol](#connector-protocol)). `method` is one of `GET`, `HEAD`,
   `POST`, `PUT`, `PATCH` or `DELETE`, `host` an exact `host[:port]`, and `path`
-  a subtree root, where a `*` segment matches exactly one request segment (as
-  in `/jobs/*/logs`) but never leads the path (that would blanket the host).
+  a subtree root unless `exact` (a route with `exact = true` admits its path
+  alone, nothing beneath it), where a `*` segment matches exactly one request
+  segment (as in `/jobs/*/logs`, and still in an exact route) but never leads
+  the path (that would blanket the host).
   `{repo}` in a `path` stands for the repository's `owner/name` slug, which
   `connectortracker.Routes` fills at run time because the slug is config,
   not something the Connector's package can know. The option is a declaration
@@ -3574,6 +3576,8 @@ The routes the cases run against:
 - `GET jira.example.com/rest/api/3/issue/*/comment`
 - `GET other.example.com:8443/`
 - `POST api.example.com/graphql`; sends `X-Api-Version`; reads `X-OAuth-Scopes`; documents `viewer`
+- `POST git.example.com/api/v1/repos/o/r/pulls`; exact
+- `POST git.example.com/api/v1/repos/o/r/pulls/*/merge`; exact
 
 | Rule | Request | Verdict |
 |---|---|---|
@@ -3604,6 +3608,11 @@ The routes the cases run against:
 |  | `GET https://jira.example.com/rest/api/3/issue/comment` | refused: `no route admits GET jira.example.com/rest/api/3/issue/comment` |
 |  | `GET https://jira.example.com/rest/api/3/issue/X-1` | refused: `no route admits GET jira.example.com/rest/api/3/issue/X-1` |
 |  | `GET https://jira.example.com/rest/api/3/issue/X-1/other` | refused: `no route admits GET jira.example.com/rest/api/3/issue/X-1/other` |
+| **`exactPath`**: An exact route admits its path only, nothing beneath it; a `*` segment inside it still matches exactly one segment. | `POST https://git.example.com/api/v1/repos/o/r/pulls` | admitted |
+|  | `POST https://git.example.com/api/v1/repos/o/r/pulls/7` | refused: `no route admits POST git.example.com/api/v1/repos/o/r/pulls/7` |
+|  | `POST https://git.example.com/api/v1/repos/o/r/pulls/7/merge` | admitted |
+|  | `POST https://git.example.com/api/v1/repos/o/r/pulls/7/8/merge` | refused: `no route admits POST git.example.com/api/v1/repos/o/r/pulls/7/8/merge` |
+|  | `POST https://git.example.com/api/v1/repos/o/r/pulls/7/merge/x` | refused: `no route admits POST git.example.com/api/v1/repos/o/r/pulls/7/merge/x` |
 | **`semicolon`**: A path containing a semicolon is not matched, so a path parameter or a `..;` segment cannot slip past a route. | `GET https://jira.example.com/rest/api/2/..;/x` | refused: `no route admits GET jira.example.com/rest/api/2/..;/x` |
 |  | `GET https://jira.example.com/rest/api/2/issue;x=1` | refused: `no route admits GET jira.example.com/rest/api/2/issue;x=1` |
 | **`requestHeaders`**: A request header is sent only if it is in the fixed set or the route declares it, so a credential header such as Authorization, which no route may declare, is refused. | `GET https://jira.example.com/rest/api/2` + header Accept | admitted |

@@ -838,3 +838,43 @@ func TestNetworkFollowRedirectHopFailureNamesOnlyTheHopHost(t *testing.T) {
 		})
 	}
 }
+
+func TestRouteExactIsShownInTheString(t *testing.T) {
+	r := connectorhost.Route{Method: "POST", Host: "h.io", Path: "/a/*/merge", Exact: true}
+	if err := connectorhost.ValidateRoutes([]connectorhost.Route{r}); err != nil {
+		t.Fatalf("exact route refused: %v", err)
+	}
+	if got, want := r.String(), "POST h.io /a/*/merge (exact)"; got != want {
+		t.Errorf("String() = %q, want %q", got, want)
+	}
+}
+
+func TestNetworkExactRouteAdmitsItsPathOnly(t *testing.T) {
+	b := newBackend(t, func(w http.ResponseWriter, r *http.Request) {})
+	routes := []connectorhost.Route{
+		{Method: "POST", Host: b.host(), Path: "/pulls", Exact: true},
+		{Method: "POST", Host: b.host(), Path: "/pulls/*/merge", Exact: true},
+		{Method: "POST", Host: b.host(), Path: "/pulls/*/reviews/*/comments", Exact: true},
+		{Method: "POST", Host: b.host(), Path: "/issues/*/comments", Exact: true},
+	}
+	// Subpaths and siblings of the exact paths, which each route must refuse.
+	refused := []string{"/pulls/7", "/pulls/7/merge/x", "/pulls/7/8/merge", "/pulls//merge", "/pulls/x",
+		"/pulls/comments/42/resolve", "/pulls/7/reviews", "/issues/7/labels"}
+	sent := b.hits.Load()
+	for _, p := range refused {
+		var audit bytes.Buffer
+		n := netFor(b, &audit, routes...)
+		raw := fmt.Sprintf(`{"method":"POST","url":"%s%s"}`, b.URL, p)
+		if _, _, err := n.Do(context.Background(), []byte(raw), 1<<10); !errors.Is(err, connectorhost.ErrRouteRefused) {
+			t.Errorf("%s: err = %v, want ErrRouteRefused", p, err)
+			continue
+		}
+		lines := auditLines(t, &audit)
+		if len(lines) != 1 || lines[0].Decision != connectorhost.DecisionRefused || lines[0].Reason == "" {
+			t.Errorf("%s: audit = %+v", p, lines)
+		}
+	}
+	if got := b.hits.Load(); got != sent {
+		t.Errorf("backend saw %d requests after the refusals, want %d", got, sent)
+	}
+}

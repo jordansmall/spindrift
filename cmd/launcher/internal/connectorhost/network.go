@@ -166,10 +166,14 @@ func checkDeclaredDocuments(method string, docs map[string]string) error {
 
 // Route admits one slice of a network Connector's traffic: an exact uppercase
 // Method, an exact host[:port] (case-insensitive, the port significant), and a
-// Path subtree root in registryvocab.PathSet form, where a `*` segment matches
-// exactly one request segment (`/jobs/*/logs`). A route does not restrict the
-// query string: any query is forwarded to an admitted path, and the audit log
-// records it.
+// Path (a subtree root unless Exact) in registryvocab.PathSet form, where a
+// `*` segment matches exactly one request segment (`/jobs/*/logs`). A route
+// does not restrict the query string: any query is forwarded to an admitted
+// path, and the audit log records it.
+//
+// Exact narrows a route to its path alone, nothing beneath it; `*` still
+// matches one segment inside it. String shows it, so a Route-table diff does
+// too.
 //
 // FollowRedirect lets a GET route follow one redirect hop to a host the table
 // cannot name (a pre-signed blob URL). The hop is sent uncredentialed, audited
@@ -196,6 +200,7 @@ type Route struct {
 	Method          string            `json:"method"`
 	Host            string            `json:"host"`
 	Path            string            `json:"path"`
+	Exact           bool              `json:"exact,omitempty"`
 	FollowRedirect  bool              `json:"followRedirect,omitempty"`
 	RequestHeaders  []string          `json:"requestHeaders,omitempty"`
 	ResponseHeaders []string          `json:"responseHeaders,omitempty"`
@@ -211,6 +216,9 @@ type Route struct {
 
 func (r Route) String() string {
 	s := r.Method + " " + r.Host + " " + r.Path
+	if r.Exact {
+		s += " (exact)"
+	}
 	if r.FollowRedirect {
 		s += " (follows redirect)"
 	}
@@ -654,7 +662,7 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (res httpResu
 	var matched *Route
 	if canonical {
 		for i, r := range n.Routes {
-			if r.Method == in.Method && strings.EqualFold(r.Host, u.Host) && routeAdmits(r.Path, u.Path) {
+			if r.Method == in.Method && strings.EqualFold(r.Host, u.Host) && routeAdmits(r.Path, u.Path, r.Exact) {
 				matched = &n.Routes[i]
 				break
 			}
@@ -861,11 +869,12 @@ func (r Route) readable(h http.Header) http.Header {
 // routeAdmits is registryvocab.PathSet's subtree test for one Route path, plus
 // the `*` segment: it matches exactly one non-empty request segment, and
 // whatever follows the pattern stays a subtree, so `/jobs/*/logs` admits
-// `/jobs/7/logs` and below but not `/jobs/7`. Twin: sdk/connector/fakehost.go.
-func routeAdmits(pattern, requestPath string) bool {
+// `/jobs/7/logs` and below but not `/jobs/7`. An exact route admits the
+// pattern's own path and nothing beneath it. Twin: sdk/connector/fakehost.go.
+func routeAdmits(pattern, requestPath string, exact bool) bool {
 	pat := strings.Split(strings.TrimPrefix(pattern, "/"), "/")
 	if !slices.Contains(pat, "*") {
-		return registryvocab.PathSet{pattern}.Admits(requestPath)
+		return (!exact || requestPath == pattern) && registryvocab.PathSet{pattern}.Admits(requestPath)
 	}
 	if strings.Contains(requestPath, ";") {
 		return false
@@ -875,7 +884,7 @@ func routeAdmits(pattern, requestPath string) bool {
 		return false
 	}
 	segs := strings.Split(cleaned[1:], "/")
-	if len(segs) < len(pat) {
+	if len(segs) < len(pat) || (exact && len(segs) != len(pat)) {
 		return false
 	}
 	for i, p := range pat {
