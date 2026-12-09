@@ -79,6 +79,10 @@ type fakeForgejo struct {
 	repo      *forgetest.GitRepoFixture
 	token     string
 	protected map[string]bool // branch to the protected flag its route serves
+	// reviews is each pull's reviews (forgejo_fake_review_test.go); requests is
+	// every request received, in order.
+	reviews  map[string][]fakeReview
+	requests []string
 	// threadReplies is each reply posted to a review thread, as "pull/root: body".
 	threadReplies []string
 	// version is what /api/v1/version reports ("18.0.0" when empty). reviewReplies
@@ -354,12 +358,16 @@ func pullPayload(p *fakePull) map[string]any {
 }
 
 func (f *fakeForgejo) handle(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.requests = append(f.requests, r.Method+" "+r.URL.Path)
+	f.mu.Unlock()
 	if f.token != "" && r.Header.Get("Authorization") != "Bearer "+f.token {
 		f.reject(w, r)
 		return
 	}
 	switch {
 	case f.serveTracker(w, r):
+	case f.serveReviews(w, r):
 	case r.Method == http.MethodGet && fakeForgejoRepoRootRe.MatchString(r.URL.Path):
 		f.handleRepoRoot(w, r)
 	case r.Method == http.MethodPost && fakeForgejoPullsListRe.MatchString(r.URL.Path):
