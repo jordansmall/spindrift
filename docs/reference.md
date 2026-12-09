@@ -7893,7 +7893,9 @@ original diff hunk in a fence when outdated, then the comments oldest first as
 `author (state, submitted-at): body`. Summaries and threads form one list,
 oldest first. Each thread's comments go through the same trust step as issue
 comments: minimized comments are dropped, and there is no author filter yet
-(#382 will cover both). The text is capped at 96 KiB: over the cap the newest
+(#382 will cover both). Comments past a thread's first hundred are paged
+in, not dropped. A thread longer than 5,000 comments still fails the read,
+and so the Dispatch. The text is capped at 96 KiB: over the cap the newest
 items are kept, the oldest dropped first, and a leading line says how many
 items were dropped. It stays off argv like `ISSUE_TEXT`, and the main and
 reviewer prompts render it in its own fenced `# PR REVIEW` section, marked
