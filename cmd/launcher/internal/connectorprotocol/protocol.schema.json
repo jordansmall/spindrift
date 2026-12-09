@@ -417,6 +417,9 @@
         "body": {
           "type": "string"
         },
+        "bot": {
+          "type": "boolean"
+        },
         "commitId": {
           "type": "string"
         },
@@ -446,11 +449,44 @@
       ],
       "type": "object"
     },
+    "reviewComment": {
+      "properties": {
+        "association": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "minimized": {
+          "type": "boolean"
+        },
+        "minimizedReason": {
+          "type": "string"
+        },
+        "researchMarker": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "author",
+        "createdAt"
+      ],
+      "type": "object"
+    },
     "reviewThread": {
       "properties": {
         "comments": {
           "items": {
-            "$ref": "#/$defs/comment"
+            "$ref": "#/$defs/reviewComment"
           },
           "type": "array"
         },
@@ -650,7 +686,7 @@
       "type": "object"
     }
   },
-  "$id": "https://spindrift.dev/connector-protocol/0.4.0/schema.json",
+  "$id": "https://spindrift.dev/connector-protocol/0.4.1/schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "methods": {
     "driver.decode": {
@@ -2457,5 +2493,5 @@
       }
     }
   },
-  "title": "spindrift Connector protocol 0.4.0"
+  "title": "spindrift Connector protocol 0.4.1"
 }

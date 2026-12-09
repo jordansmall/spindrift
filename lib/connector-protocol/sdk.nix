@@ -309,10 +309,11 @@ in
     }
     {
       name = "ReviewComment";
-      type = "comment";
+      type = "reviewComment";
       doc = ''
-        ReviewComment is one comment of a review thread, the wire record an issue
-        comment also uses. CreatedAt is RFC3339 as the forge reports it.
+        ReviewComment is one comment of a review thread: an issue comment record plus
+        Bot, true when the forge reports the author as an automated account. CreatedAt
+        is RFC3339 as the forge reports it.
       '';
       fields = [
         "author"
@@ -322,6 +323,7 @@ in
         "minimizedReason"
         "association"
         "researchMarker"
+        (omit "bot")
       ];
     }
     {
@@ -371,6 +373,7 @@ in
         "minimizedReason"
         "commitId"
         "submittedAt"
+        (omit "bot")
       ];
     }
     {

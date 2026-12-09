@@ -22,5 +22,5 @@ pkgs.runCommand "connector-github-wasm" { nativeBuildInputs = [ pkgs.go ]; } ''
   mkdir $out
   # Speaks the 0.4 forge branch/PR primitives (forge.probe required) on top of
   # the tracker reads, so it declares 0.4.x (issue #7510).
-  go build -buildmode=c-shared -ldflags=-X=spindrift.dev/sdk/connector.protocolVersion=0.4.0 -o $out/github.wasm .
+  go build -buildmode=c-shared -ldflags=-X=spindrift.dev/sdk/connector.protocolVersion=0.4.1 -o $out/github.wasm .
 ''

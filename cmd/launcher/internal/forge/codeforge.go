@@ -309,6 +309,9 @@ type Review struct {
 	MinimizedReason string
 	CommitID        string
 	SubmittedAt     string
+	// Bot is true when the forge reports the author as an automated account.
+	// Adapters that cannot tell leave it false.
+	Bot bool
 }
 
 // PRReview is what a PR's reviewers have said: its review threads and its

@@ -7,7 +7,7 @@
 package connectorprotocol
 
 // Version is the protocol version.
-const Version = "0.4.0"
+const Version = "0.4.1"
 
 // Axis is a family of Connector: its name is the prefix of its methods.
 type Axis string
@@ -628,7 +628,8 @@ var WireFields = map[string][]string{
 	"issueRequest":                   []string{"body", "dedupMarker", "issueType", "labels", "route", "title"},
 	"pattern":                        []string{"reason", "substr"},
 	"pr":                             []string{"crossRepo", "draft", "head", "headSha", "mergeCommit", "mergeable", "merged", "number", "state", "url"},
-	"review":                         []string{"author", "body", "commitId", "dismissed", "id", "minimized", "minimizedReason", "state", "submittedAt"},
+	"review":                         []string{"author", "body", "bot", "commitId", "dismissed", "id", "minimized", "minimizedReason", "state", "submittedAt"},
+	"reviewComment":                  []string{"association", "author", "body", "bot", "createdAt", "minimized", "minimizedReason", "researchMarker"},
 	"reviewThread":                   []string{"comments", "commitId", "diffHunk", "id", "line", "originalLine", "outdated", "path", "resolved"},
 	"rollup":                         []string{"checks", "state"},
 	"route":                          []string{"kind", "value"},

@@ -5,7 +5,7 @@
 # admitCases table also renders two generated tests and the admit-rule table in
 # docs/reference.md.
 #
-# It describes protocol 0.4.0. Core's own hand-written constants stay as they
+# It describes protocol 0.4.1. Core's own hand-written constants stay as they
 # are, and agreement tests (the protocol_test.go and wirefields_test.go files
 # under cmd/launcher/internal) fail when one drifts from this file: if a value
 # differs, this description is wrong.
@@ -18,7 +18,7 @@ let
   entry = name: doc: { inherit name doc; };
   # The description refers to its own events (self), so it is a lazy fixpoint.
   self = {
-    version = "0.4.0";
+    version = "0.4.1";
 
     # Capability names a Connector advertises in its handshake, per axis. A
     # capability name is its axis, or the axis and a dot-separated suffix.
@@ -435,12 +435,15 @@ let
         association = t.optional t.string;
         researchMarker = t.optional t.boolean;
       };
-      # One PR review thread. Its comments reuse the issue comment record, so a
-      # review comment can cross the same trust step. line is 0 when the forge
-      # has none (an outdated thread). outdated absent means the forge does not
-      # report it, which is not false. commitId is the commit the thread's line
-      # counts lines in (the old side of its diff when only originalLine is
-      # set), when that is not the PR head.
+      # A review thread comment: the issue comment record plus bot, true when the
+      # forge reports the author as an automated account, absent meaning non-bot.
+      # It crosses the same trust step as an issue comment.
+      reviewComment = t.open (self.types.comment.fields // { bot = t.optional t.boolean; });
+      # One PR review thread. line is 0 when the forge has none (an outdated
+      # thread). outdated absent means the forge does not report it, which is
+      # not false. commitId is the commit the thread's line counts lines in (the
+      # old side of its diff when only originalLine is set), when that is not
+      # the PR head.
       reviewThread = t.open {
         id = t.string;
         path = t.string;
@@ -450,11 +453,13 @@ let
         outdated = t.optional t.boolean;
         commitId = t.optional t.string;
         resolved = t.optional t.boolean;
-        comments = t.list (t.ref "comment");
+        comments = t.list (t.ref "reviewComment");
       };
       # One PR review summary (the review itself, not its inline threads).
       # submittedAt orders summaries against threads; dismissed marks a review
-      # the forge has dismissed; minimized marks one a maintainer hid.
+      # the forge has dismissed; minimized marks one a maintainer hid; bot is
+      # true when the forge reports the author as an automated account, absent
+      # meaning non-bot.
       review = t.open {
         id = t.string;
         author = t.string;
@@ -465,6 +470,7 @@ let
         minimizedReason = t.optional t.string;
         commitId = t.optional t.string;
         submittedAt = t.optional t.string;
+        bot = t.optional t.boolean;
       };
       # connectorforge.wirePR: the fields after merged are a PR-capable forge's,
       # each omitted when empty.

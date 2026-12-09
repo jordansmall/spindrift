@@ -130,8 +130,9 @@ type Check struct {
 	NeverStarted bool `json:"neverStarted,omitempty"`
 }
 
-// ReviewComment is one comment of a review thread, the wire record an issue
-// comment also uses. CreatedAt is RFC3339 as the forge reports it.
+// ReviewComment is one comment of a review thread: an issue comment record plus
+// Bot, true when the forge reports the author as an automated account. CreatedAt
+// is RFC3339 as the forge reports it.
 type ReviewComment struct {
 	Author          string `json:"author"`
 	CreatedAt       string `json:"createdAt"`
@@ -140,6 +141,7 @@ type ReviewComment struct {
 	MinimizedReason string `json:"minimizedReason"`
 	Association     string `json:"association"`
 	ResearchMarker  bool   `json:"researchMarker"`
+	Bot             bool   `json:"bot,omitempty"`
 }
 
 // ReviewThread is one PR review thread. Line is 0 when the forge has none
@@ -176,6 +178,7 @@ type Review struct {
 	MinimizedReason string `json:"minimizedReason"`
 	CommitID        string `json:"commitId"`
 	SubmittedAt     string `json:"submittedAt"`
+	Bot             bool   `json:"bot,omitempty"`
 }
 
 // Rollup is a PR head commit's status-check rollup. State is the aggregate
