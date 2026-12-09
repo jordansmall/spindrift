@@ -463,8 +463,8 @@ func TestReadWithEmptyBodyErrors(t *testing.T) {
 	serve(t, "/jira/rest/api/2/issue/ENG-1", "")
 	_, err := issue(cloud, "ENG-1")
 	var ce *connector.Error
-	if err == nil || !strings.Contains(err.Error(), "decode") || !errors.As(err, &ce) || ce.Class != connector.Permanent {
-		t.Fatalf("err = %v, want a Permanent decode error", err)
+	if err == nil || !strings.Contains(err.Error(), "decode") || !errors.As(err, &ce) || ce.Class != connector.Transient {
+		t.Fatalf("err = %v, want a Transient decode error", err)
 	}
 }
 
