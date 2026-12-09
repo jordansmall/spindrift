@@ -79,6 +79,17 @@ func parseNumber(number string) (int, error) {
 	return n, nil
 }
 
+// totalCount reads X-Total-Count from the latest response, so call it before
+// anything else sends. what prefixes the error.
+func totalCount(what string) (int, error) {
+	hdr, _ := responseHeader("X-Total-Count")
+	total, err := strconv.Atoi(hdr)
+	if err != nil || total < 0 {
+		return 0, fmt.Errorf("%s: missing or invalid X-Total-Count header %q", what, hdr)
+	}
+	return total, nil
+}
+
 // pageUntilEmpty reads path's pages until one is empty: Forgejo caps `limit`
 // below pageSize on some instances, so a short page does not mark the end. A
 // page whose first item repeats the previous page's ends the walk too, for a

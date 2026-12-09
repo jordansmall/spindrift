@@ -88,12 +88,9 @@ func count(t tracker.Target, q tracker.Query, limit int, _ bool) (int, error) {
 	if _, err := connector.SendJSON(connector.Request{Method: "GET", URL: t.API + path}, nil, out); err != nil {
 		return 0, err
 	}
-	// Read the header before anything else sends: it belongs to the latest
-	// response.
-	raw, _ := responseHeader("X-Total-Count")
-	total, err := strconv.Atoi(raw)
-	if err != nil || total < 0 {
-		return 0, fmt.Errorf("count issues: missing or invalid X-Total-Count header %q", raw)
+	total, err := totalCount("count issues")
+	if err != nil {
+		return 0, err
 	}
 	if len(required) > 0 {
 		// Forgejo dropped a label from the filter, so total counts unrelated
