@@ -17,9 +17,11 @@ import (
 // threadReplyNoteLead opens the issue note naming threads left unanswered.
 const threadReplyNoteLead = "Could not post thread replies on "
 
+// idSpanSanitizer keeps an Agent-supplied id inside one inline code span.
+var idSpanSanitizer = strings.NewReplacer("`", "'", "\r", " ", "\n", " ")
+
 // postThreadReplies answers the Agent's Thread dispositions on pr, once the
-// branch push or relay has succeeded and the PR is known. A failed push never
-// reaches it, so its buffered dispositions are dropped unposted. Replies are
+// branch push or relay has succeeded and the PR is known. Replies are
 // best-effort: failures are logged and noted once on the issue, and never
 // change the settle outcome. Review summaries are not replied to here, and a
 // thread is never resolved. A forge declaring forge.threadReply without
@@ -62,7 +64,7 @@ func (s *Settle) postThreadReplies(num, pr string, result dispatch.Result) {
 		// another PR would plant the marker there and silence that reviewer's thread.
 		// Only this PR's own threads are answered, and an unreadable list answers none.
 		if !onPR[r.TargetID] {
-			fmt.Fprintf(os.Stderr, "    ?? #%s: thread %s is not on %s; not replying\n", num, r.TargetID, pr)
+			fmt.Fprintf(os.Stderr, "    ?? #%s: thread %q is not on %s; not replying\n", num, r.TargetID, pr)
 			failed = append(failed, r.TargetID)
 			continue
 		}
@@ -72,7 +74,7 @@ func (s *Settle) postThreadReplies(num, pr string, result dispatch.Result) {
 			// relay produced, and a reply naming no commit is not worth posting.
 			sha, err := head()
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "    ?? #%s: no head to cite for thread %s reply: %v\n", num, r.TargetID, err)
+				fmt.Fprintf(os.Stderr, "    ?? #%s: no head to cite for thread %q reply: %v\n", num, r.TargetID, err)
 				failed = append(failed, r.TargetID)
 				continue
 			}
@@ -86,23 +88,27 @@ func (s *Settle) postThreadReplies(num, pr string, result dispatch.Result) {
 			if errors.Is(err, backendkit.ErrUnsupported) {
 				return
 			}
-			fmt.Fprintf(os.Stderr, "    ?? #%s: could not reply to thread %s: %v\n", num, r.TargetID, err)
+			fmt.Fprintf(os.Stderr, "    ?? #%s: could not reply to thread %q: %v\n", num, r.TargetID, err)
 			failed = append(failed, r.TargetID)
 		}
 	}
 	if len(failed) == 0 {
 		return
 	}
+	if err := s.it.Comment(num, threadReplyNote(pr, failed)); err != nil {
+		fmt.Fprintf(os.Stderr, "    ?? #%s: could not post thread-reply failure note: %v\n", num, err)
+	}
+}
+
+// threadReplyNote is the issue comment naming the threads left unanswered on pr.
+func threadReplyNote(pr string, failed []string) string {
 	spans := make([]string, len(failed))
 	for i, id := range failed {
 		// Agent-supplied ids go in a code span so an injected mention or link does
-		// not render; a backtick in one could end the span early.
-		spans[i] = "`" + strings.ReplaceAll(id, "`", "'") + "`"
+		// not render; a backtick or line break would end the span or paragraph.
+		spans[i] = "`" + idSpanSanitizer.Replace(id) + "`"
 	}
-	note := threadReplyNoteLead + pr + " for: " + strings.Join(spans, ", ") + ". The review threads were left unanswered."
-	if err := s.it.Comment(num, note); err != nil {
-		fmt.Fprintf(os.Stderr, "    ?? #%s: could not post thread-reply failure note: %v\n", num, err)
-	}
+	return threadReplyNoteLead + pr + " for: " + strings.Join(spans, ", ") + ". The review threads were left unanswered."
 }
 
 // threadsOn returns the ids of the review threads on pr.
