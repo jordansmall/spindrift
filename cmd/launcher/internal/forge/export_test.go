@@ -23,3 +23,6 @@ func UseRemoteSeam(t *testing.T, newCmd func() *exec.Cmd) {
 	}
 	t.Cleanup(restore)
 }
+
+// ShortCommit exposes shortCommit to the external tests.
+var ShortCommit = shortCommit

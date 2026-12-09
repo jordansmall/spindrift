@@ -37,7 +37,7 @@ func TestPRReviewText(t *testing.T) {
 				DiffHunk: "@@ -1,2 +1,2 @@\n-old\n+new",
 				Comments: []forge.Comment{cmt("alice", "why?"), cmt("bob", "fixed")}},
 			{Path: "b.go", Line: 5, Resolved: true, Comments: []forge.Comment{cmt("carol", "done")}},
-			{ID: "PRRT_c", Path: "c.go", Line: 7, DiffHunk: "@@ ignored @@",
+			{ID: "PRRT_c", Path: "c.go", Line: 7, Outdated: ptr(false), DiffHunk: "@@ ignored @@",
 				Comments: []forge.Comment{cmt("dave", "rename this")}},
 		}}
 		got, err := reviewText(r, url, head, io.Discard)
@@ -73,8 +73,8 @@ func TestPRReviewText(t *testing.T) {
 		min := cmt("spammer", "buy now")
 		min.Minimized, min.MinimizedReason = true, "SPAM"
 		r := stubThreadReader{threads: []forge.ReviewThread{
-			{Path: "a.go", Line: 1, Comments: []forge.Comment{min}},
-			{ID: "PRRT_b", Path: "b.go", Line: 2, Comments: []forge.Comment{min, cmt("erin", "ok")}},
+			{Path: "a.go", Line: 1, Outdated: ptr(false), Comments: []forge.Comment{min}},
+			{ID: "PRRT_b", Path: "b.go", Line: 2, Outdated: ptr(false), Comments: []forge.Comment{min, cmt("erin", "ok")}},
 		}}
 		var warn bytes.Buffer
 		got, err := reviewText(r, url, head, &warn)
@@ -163,7 +163,7 @@ func TestPRReviewText(t *testing.T) {
 		const cap = 96 * 1024
 		big := strings.Repeat("é", cap) // 2 bytes per rune
 		r := stubThreadReader{threads: []forge.ReviewThread{
-			{ID: "PRRT_a", Path: "a.go", Line: 1, Comments: []forge.Comment{cmt("a", big)}},
+			{ID: "PRRT_a", Path: "a.go", Line: 1, Outdated: ptr(false), Comments: []forge.Comment{cmt("a", big)}},
 		}}
 		got, err := reviewText(r, url, head, io.Discard)
 		if err != nil {
@@ -183,7 +183,7 @@ func TestPRReviewText(t *testing.T) {
 	t.Run("a thread whose last comment carries the reply marker awaits the reviewer", func(t *testing.T) {
 		replied := cmt("spindrift", "done, renamed\n\n"+forge.ThreadReplyMarker+"  \n")
 		r := stubThreadReader{threads: []forge.ReviewThread{
-			{Path: "a.go", Line: 3, Comments: []forge.Comment{cmt("alice", "rename"), replied}},
+			{Path: "a.go", Line: 3, Outdated: ptr(false), Comments: []forge.Comment{cmt("alice", "rename"), replied}},
 			{Path: "b.go", Line: 4, Outdated: ptr(true), OriginalLine: 9, DiffHunk: "@@ h",
 				Comments: []forge.Comment{cmt("alice", "x"), replied}},
 		}}
@@ -204,7 +204,7 @@ func TestPRReviewText(t *testing.T) {
 
 	t.Run("a human comment after a spindrift reply reopens the thread", func(t *testing.T) {
 		r := stubThreadReader{threads: []forge.ReviewThread{
-			{Path: "a.go", Line: 3, Comments: []forge.Comment{
+			{Path: "a.go", Line: 3, Outdated: ptr(false), Comments: []forge.Comment{
 				cmt("spindrift", "done\n"+forge.ThreadReplyMarker), cmt("alice", "still wrong")}},
 		}}
 		got, _ := reviewText(r, url, head, io.Discard)
@@ -215,7 +215,7 @@ func TestPRReviewText(t *testing.T) {
 
 	t.Run("a marker in the middle of the last comment does not await", func(t *testing.T) {
 		r := stubThreadReader{threads: []forge.ReviewThread{
-			{Path: "a.go", Line: 3, Comments: []forge.Comment{cmt("alice", forge.ThreadReplyMarker+" quoted")}},
+			{Path: "a.go", Line: 3, Outdated: ptr(false), Comments: []forge.Comment{cmt("alice", forge.ThreadReplyMarker+" quoted")}},
 		}}
 		got, _ := reviewText(r, url, head, io.Discard)
 		if strings.Contains(got, "awaiting") {
@@ -362,3 +362,90 @@ func TestPRReviewText_SnapshotFreshHoldsOnlyFreshSummaries(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestPRReviewTextUnknownOutdated(t *testing.T) {
+	const url = "https://example.test/o/r/pull/7"
+	render := func(th forge.ReviewThread) string {
+		t.Helper()
+		if th.Comments == nil {
+			th.Comments = []forge.Comment{cmt("alice", "hm")}
+		}
+		got, err := reviewText(stubThreadReader{threads: []forge.ReviewThread{th}}, url, "headsha", io.Discard)
+		if err != nil {
+			t.Fatalf("PRReviewText: %v", err)
+		}
+		return got
+	}
+	const hunk = "@@ -1,2 +1,2 @@\n-old\n+new"
+	const body = "```diff\n" + hunk + "\n```\n" + "alice (2024-01-01T00:00:00Z): hm\n"
+
+	t.Run("new-side thread shows its hunk and short commit", func(t *testing.T) {
+		got := render(forge.ReviewThread{ID: "T1", Path: "a.go", Line: 12, OriginalLine: 9,
+			CommitID: "abc1234def5678", DiffHunk: hunk})
+		want := "### `a.go:12 @ abc1234` (outdated state unknown on this forge, diff hunk below)\n" +
+			"Thread id: `T1`\n" + body
+		if got != want {
+			t.Errorf("got\n%q\nwant\n%q", got, want)
+		}
+	})
+
+	t.Run("base-side thread marks the old file", func(t *testing.T) {
+		got := render(forge.ReviewThread{ID: "T2", Path: "a.go", OriginalLine: 7,
+			CommitID: "abc1234def5678", DiffHunk: hunk})
+		want := "### `a.go:7 @ abc1234` (base side: the line is in the old file; " +
+			"outdated state unknown on this forge, diff hunk below)\n" +
+			"Thread id: `T2`\n" + body
+		if got != want {
+			t.Errorf("got\n%q\nwant\n%q", got, want)
+		}
+	})
+
+	t.Run("short commit id kept whole and base-side label precedes awaiting", func(t *testing.T) {
+		got := render(forge.ReviewThread{ID: "T3", Path: "a.go", OriginalLine: 7,
+			CommitID: "abc", DiffHunk: hunk,
+			Comments: []forge.Comment{cmt("spindrift", "done "+forge.ThreadReplyMarker)}})
+		if !strings.HasPrefix(got, "### `a.go:7 @ abc` (base side: the line is in the old file; "+
+			"outdated state unknown on this forge, diff hunk below; awaiting reviewer:") {
+			t.Errorf("heading = %q", got)
+		}
+	})
+
+	t.Run("no commit id and no line", func(t *testing.T) {
+		got := render(forge.ReviewThread{ID: "T4", Path: "a.go", DiffHunk: hunk})
+		want := "### `a.go` (outdated state unknown on this forge, diff hunk below)\n" +
+			"Thread id: `T4`\n" + body
+		if got != want {
+			t.Errorf("got\n%q\nwant\n%q", got, want)
+		}
+	})
+
+	t.Run("known false with a commit id renders as today", func(t *testing.T) {
+		got := render(forge.ReviewThread{ID: "T5", Path: "a.go", Line: 12, OriginalLine: 9,
+			Outdated: ptr(false), CommitID: "abc1234def5678", DiffHunk: hunk})
+		if want := "### `a.go:12`\nThread id: `T5`\nalice (2024-01-01T00:00:00Z): hm\n"; got != want {
+			t.Errorf("got\n%q\nwant\n%q", got, want)
+		}
+	})
+
+	t.Run("known true with a commit id renders as today", func(t *testing.T) {
+		got := render(forge.ReviewThread{ID: "T6", Path: "a.go", Line: 0, OriginalLine: 9,
+			Outdated: ptr(true), CommitID: "abc1234def5678", DiffHunk: hunk})
+		want := "### `a.go:9` (outdated, original diff hunk below)\nThread id: `T6`\n" + body
+		if got != want {
+			t.Errorf("got\n%q\nwant\n%q", got, want)
+		}
+	})
+}
+
+func TestShortCommitCutsByRune(t *testing.T) {
+	for in, want := range map[string]string{
+		"":           "",
+		"c0ffee":     "c0ffee",
+		"c0ffee1234": "c0ffee1",
+		"ééééééééé":  "ééééééé",
+	} {
+		if got := forge.ShortCommit(in); got != want {
+			t.Errorf("shortCommit(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -101,21 +101,36 @@ func renderReviewSummary(rv Review, fresh bool) string {
 // renderReviewThread renders one thread as a heading, its id line, the
 // original hunk when the thread is outdated (the live file no longer shows
 // what it was left on), and its comments oldest first in IssueText's
-// per-comment format. The block ends in a newline.
+// per-comment format. The block ends in a newline. A thread whose outdated
+// state the forge does not report always carries its hunk, and its line is
+// anchored to its commit (`path:N @ <short commit>`) because N may not count
+// lines in the PR head.
 func renderReviewThread(th ReviewThread, awaiting bool) string {
 	var b strings.Builder
-	// nil (unknown) renders like false until the unknown state gets its own render.
-	outdated := th.Outdated != nil && *th.Outdated
+	unknown := th.Outdated == nil
+	outdated := !unknown && *th.Outdated
 	line := th.Line
-	if outdated {
+	// Base side is only detected on unknown threads: on GitHub a zero Line
+	// means the thread is outdated, not that it sits on the base side.
+	baseSide := unknown && th.Line == 0 && th.OriginalLine > 0
+	if outdated || baseSide {
 		line = th.OriginalLine
 	}
 	b.WriteString("### `" + th.Path)
 	if line > 0 {
 		fmt.Fprintf(&b, ":%d", line)
 	}
+	if unknown && th.CommitID != "" {
+		b.WriteString(" @ " + shortCommit(th.CommitID))
+	}
 	b.WriteString("`")
 	var labels []string
+	if baseSide {
+		labels = append(labels, "base side: the line is in the old file")
+	}
+	if unknown {
+		labels = append(labels, "outdated state unknown on this forge, diff hunk below")
+	}
 	if outdated {
 		labels = append(labels, "outdated, original diff hunk below")
 	}
@@ -127,7 +142,7 @@ func renderReviewThread(th ReviewThread, awaiting bool) string {
 	}
 	// The id is what a Box passes to `signal thread-reply -target` to name the thread.
 	b.WriteString("\nThread id: `" + th.ID + "`\n")
-	if outdated {
+	if outdated || unknown {
 		hunk := strings.TrimRight(th.DiffHunk, "\n")
 		// A fence longer than any backtick run in the hunk keeps hunk text from
 		// closing it early.
@@ -138,6 +153,19 @@ func renderReviewThread(th ReviewThread, awaiting bool) string {
 		fmt.Fprintf(&b, "%s (%s): %s\n", c.Author, c.CreatedAt, c.Body)
 	}
 	return b.String()
+}
+
+// shortCommitLen is git's default abbreviated commit length.
+const shortCommitLen = 7
+
+// shortCommit abbreviates a commit id, cutting by rune so a Connector's
+// non-hex id cannot be split mid-character.
+func shortCommit(id string) string {
+	r := []rune(id)
+	if len(r) <= shortCommitLen {
+		return id
+	}
+	return string(r[:shortCommitLen])
 }
 
 func longestBacktickRun(s string) int {
