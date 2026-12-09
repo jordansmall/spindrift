@@ -65,6 +65,7 @@ const (
 	pathMergeCommit      = "/forge/mergeCommit"
 	pathAutoMerge        = "/forge/autoMerge"
 	pathRunURL           = "/forge/runURL"
+	pathReviewThreads    = "/forge/reviewThreads"
 )
 
 // The write paths. A write has its own Route, so a read and a write on one path
@@ -73,6 +74,7 @@ const (
 	pathMerge        = "/forge/merge"
 	pathRebase       = "/forge/rebase"
 	pathPRComment    = "/forge/prComment"
+	pathThreadReply  = "/forge/threadReply"
 	pathOpenPR       = "/forge/openPR"
 	pathDeleteBranch = "/forge/deleteBranch"
 	pathComment      = "/tracker/comment"
@@ -94,6 +96,7 @@ var fakeWriteRoutes = []struct{ method, path string }{
 	{http.MethodPost, pathAutoMerge},
 	{http.MethodPatch, pathDraft},
 	{http.MethodPost, pathPRComment},
+	{http.MethodPost, pathThreadReply},
 	{http.MethodPost, pathOpenPR},
 	{http.MethodDelete, pathDeleteBranch},
 	{http.MethodPost, pathComment},
@@ -114,7 +117,7 @@ var fakeRoutes = func() []connectorhost.Route {
 		pathPRsForBranch, pathPR, pathChecks, pathBranch, pathBranchProtected,
 		pathForgeProbe, pathLandingRef, pathIntegrationTip, pathLandingContained,
 		pathCommitSubjects, pathMergeable, pathNeedsUpdate, pathDraft, pathFiles,
-		pathHeadSHA, pathMergeCommit, pathAutoMerge, pathRunURL,
+		pathHeadSHA, pathMergeCommit, pathAutoMerge, pathRunURL, pathReviewThreads,
 	} {
 		rs = append(rs, connectorhost.Route{Method: http.MethodGet, Host: fakeHost, Path: p})
 	}

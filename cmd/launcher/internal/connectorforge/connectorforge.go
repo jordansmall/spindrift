@@ -91,6 +91,12 @@ type (
 		Target Target `json:"target"`
 		Number string `json:"number"`
 	}
+	threadReplyParams struct {
+		Target Target `json:"target"`
+		Number string `json:"number"`
+		Thread string `json:"thread"`
+		Body   string `json:"body"`
+	}
 	jobLogParams struct {
 		Target Target `json:"target"`
 		JobID  string `json:"jobId"`

@@ -42,6 +42,9 @@ func composePR(p *pushOnly, caps []string, webHost, webPath string) forge.CodeFo
 	if slices.Contains(caps, capCIRerun) {
 		cf = ciRerunLayer{cf, f}
 	}
+	if slices.Contains(caps, capThreadReply) {
+		cf = threadReplyLayer{cf, f}
+	}
 	if slices.Contains(caps, capReviewThreads) {
 		cf = reviewThreadsLayer{cf, f}
 	}
@@ -75,6 +78,10 @@ type (
 		forge.CodeForge
 		f *prForge
 	}
+	threadReplyLayer struct {
+		forge.CodeForge
+		f *prForge
+	}
 	protectionLayer struct {
 		forge.CodeForge
 		f *prForge
@@ -97,6 +104,7 @@ type (
 
 func (l ciRunLayer) UnwrapCodeForge() forge.CodeForge         { return l.CodeForge }
 func (l ciRerunLayer) UnwrapCodeForge() forge.CodeForge       { return l.CodeForge }
+func (l threadReplyLayer) UnwrapCodeForge() forge.CodeForge   { return l.CodeForge }
 func (l reviewThreadsLayer) UnwrapCodeForge() forge.CodeForge { return l.CodeForge }
 func (l protectionLayer) UnwrapCodeForge() forge.CodeForge    { return l.CodeForge }
 func (l draftPRLayer) UnwrapCodeForge() forge.CodeForge       { return l.CodeForge }
@@ -116,6 +124,14 @@ func (l ciRunLayer) CheckRun(prURL string) (forge.RollupState, string, error) {
 
 func (l ciRerunLayer) RerunFailedCI(prURL string) error {
 	return l.f.numbered("forge.rerunFailedCI", prURL, nil)
+}
+
+func (l threadReplyLayer) ReplyToThread(prURL, thread, body string) error {
+	n, err := l.f.prNumber(prURL)
+	if err != nil {
+		return err
+	}
+	return l.f.call(context.Background(), "forge.threadReply", threadReplyParams{l.f.target, n, thread, body}, nil)
 }
 
 func (l ciRerunLayer) NeverStartedChecks(prURL string) ([]string, error) {

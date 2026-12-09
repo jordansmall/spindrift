@@ -102,6 +102,15 @@ type CIRerunner interface {
 	NeverStartedChecks(url string) ([]string, error)
 }
 
+// ThreadReplier is the optional interface for a PRForge that can reply in one
+// of a PR's review threads (the optional `forge.threadReply` capability). It
+// never resolves the thread.
+type ThreadReplier interface {
+	// ReplyToThread posts body as a reply in the review thread whose id is
+	// thread, on the PR at url.
+	ReplyToThread(url, thread, body string) error
+}
+
 // PRForge is the optional PR, CI-rollup, and auto-merge interface. Only adapters
 // that open pull requests and watch CI implement it (github, forgejo); the
 // push-only git adapter does not. Callers discover it with a type assertion.
