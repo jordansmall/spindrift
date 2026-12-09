@@ -488,6 +488,18 @@ awaiting the reviewer. It is Consumer opt-in and the label still authorises
 it: the [[Content plane]] gains no new trigger (ADR 0080).
 _Avoid_: PR feedback (informal), review context, PR comments.
 
+**Automated reviewer**:
+A PR reviewer the forge reports as a bot account, such as GitHub Copilot
+code review or another installed App. Its feedback lacks the issue's and the
+codebase's context, so [[PR review text]] drops it unless the Consumer opts
+in. A **bot-only** [[Review thread]], one with no human comment, then reads
+as a claim to verify: the worker declines it when unsure, an `addressed`
+[[Thread disposition]] needs evidence, and the reviewer pass judges whether
+an accepted change was warranted. A thread a human has joined is human
+feedback. The `github-actions` App is never read (ADR 0082).
+_Avoid_: AI review, Copilot comment (Copilot is one instance), bot comment
+(ambiguous with spindrift's own replies).
+
 **Remote / local (in-box reachability)**:
 The organizing split on *both* backend axes: whether a backend is reachable from
 inside the Box. **Remote** backends (`github`, `forgejo`, `jira`;
