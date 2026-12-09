@@ -158,7 +158,8 @@ apply — `read-only-capability`, `network-mode-runtime`,
 `CODE_FORGE` whose row is not `prReviewCapable`; see [PR review
 feedback](#pr-review-feedback)), `pr-review-bot-feedback` (the gate that refuses
 `PR_REVIEW_BOT_FEEDBACK` without `PR_REVIEW_FEEDBACK`, or on a `CODE_FORGE` whose
-row is not `prReviewBotCapable`), and `signal-carrier-network-mode` (the gate that refuses
+row is not `prReviewBotCapable`; see [PR review
+feedback](#pr-review-feedback)), and `signal-carrier-network-mode` (the gate that refuses
 `--box-signal-carrier socket` — or the flag left unset, which now means
 `socket` — under `NETWORK_MODE=none`, the one pairing the socket carrier
 can never work under; see [Signal
@@ -7914,7 +7915,8 @@ A thread block is a heading with the thread's `path:line` (the original line
 when the thread is outdated) and its labels, a `Thread id:` line, the
 original diff hunk in a fence when outdated, then the comments oldest first as
 `author (created-at): body`, or `author (created-at, automated reviewer): body`
-for a bot's comment. A thread whose outdated state the forge does not
+for a bot's comment. A bot-only thread (see `PR_REVIEW_BOT_FEEDBACK` below)
+carries a `bot-only` label. A thread whose outdated state the forge does not
 report renders `path:N @ <short commit>` (N counts lines in that commit, not
 the PR head), an "outdated state unknown on this forge" label, and always its
 hunk; one left on the old side of the diff also gets a "base side" label. A
@@ -7940,10 +7942,26 @@ split. A bot is whatever the forge reports as one (the `bot` flag on a
 comment or review), so only `github-actions` is matched by login; a thread a
 human has joined stays, with each bot line tagged. Forgejo sets no flag and
 reads every author as human. The read writes one warn line with the counts of
-dropped comments, threads and summaries, once per read. There is
-no opt-in to read automated reviewers yet. The 96 KiB cap below applies after
-this filtering. When a tagged comment survives the cap, the Launcher sets
-`PR_REVIEW_AUTOMATED=1` on the Box, a prompt gate no fragment reads yet.
+dropped comments, threads and summaries, once per read.
+
+`PR_REVIEW_BOT_FEEDBACK` (flake option `forge.prReviewBotFeedback`, CLI
+`--pr-review-bot-feedback`) is the opt-in to read bot-only threads. It is off
+by default and needs `PR_REVIEW_FEEDBACK` plus a `CODE_FORGE` whose row sets
+`prReviewBotCapable`, which only `github` does: Forgejo reads review threads
+but sets no bot flag. `mkHarness` asserts both at eval, and the
+`pr-review-bot-feedback` launch gate rejects a runtime override the same way.
+With it on, a bot-only thread is rendered instead of dropped, with the label
+`bot-only: automated reviewers only, no human has joined` first among its
+labels, and its comment lines keep the `automated reviewer` tag. The
+`github-actions` comment drop and the bot review-summary drop stay in force
+either way, and the warn line counts only the bot-only threads it dropped. The
+Dispatch's review snapshot records the ids of the bot-only threads still in
+the text after the cap, host-side only; fix passes reuse it, and ADR 0082's
+planned evidence rule for an `addressed` bot-only thread will read it.
+
+The 96 KiB cap below applies after this filtering. When a tagged comment
+survives the cap, the Launcher sets `PR_REVIEW_AUTOMATED=1` on the Box, a
+prompt gate no fragment reads yet; a rendered bot-only thread sets it too.
 Core's `reviewShape` check refuses the whole `forge.reviewThreads` answer on
 an empty or control-character author, id, state or path, or a `createdAt` or
 non-empty `submittedAt` that is not RFC3339. The author and `createdAt` rules
