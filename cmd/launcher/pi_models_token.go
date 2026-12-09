@@ -12,15 +12,18 @@ import (
 )
 
 // piModelsTokenRefresh is how often a `_CMD`-sourced PI_MODELS_TOKEN is
-// re-resolved: the token lives 60 minutes, same reasoning as
-// connectorCredentialRefresh.
-const piModelsTokenRefresh = 30 * time.Minute
+// re-resolved. Minters like `gcloud auth print-access-token` return a cached
+// token that may have only minutes left, so refresh often; the command is
+// cheap because it usually returns its cache.
+const piModelsTokenRefresh = 5 * time.Minute
 
 // piModelsTokenRetry is the wait after a failed refresh and the floor between
-// successive failed attempts (fixed, no backoff): a failure at minute 30
-// retries at about 35, 40, ... 55 (each wait runs from the end of the previous
-// attempt), so the last attempt still lands before a 60-minute token expires.
-const piModelsTokenRetry = 5 * time.Minute
+// successive failed attempts (fixed, no backoff): a failure at minute 5
+// retries at about 6, 7, ... (each wait runs from the end of the previous
+// attempt) until one succeeds, then back to the refresh cadence. A fixed wait
+// fits because a caching minter's token may have only minutes left, so a quick
+// retry lands before it expires, and the command is cheap.
+const piModelsTokenRetry = time.Minute
 
 // credentialRunPrefix names the per-process dirs (and their run-*.lock files)
 // under the credential root.
