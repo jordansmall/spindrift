@@ -138,7 +138,12 @@ func TestReviews_FlagsBotAuthors(t *testing.T) {
 	if len(got) != 3 || !got[0].Bot || got[1].Bot || got[2].Bot {
 		t.Fatalf("reviews = %#v, want only the first a bot", got)
 	}
-	if len(*calls) == 0 || !strings.Contains((*calls)[0].Body, "__typename") {
-		t.Fatalf("the query did not ask for the author type: %#v", *calls)
+	if len(*calls) == 0 {
+		t.Fatal("no request made")
+	}
+	for i, c := range *calls {
+		if !strings.Contains(c.Body, "author{__typename login}") {
+			t.Fatalf("request %d did not ask for the author type: %s", i, c.Body)
+		}
 	}
 }
