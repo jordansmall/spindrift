@@ -125,3 +125,20 @@ func TestReviews_RefusesABadNumberOrRepo(t *testing.T) {
 		t.Fatalf("a bad input reached the network: %#v", *got)
 	}
 }
+
+func TestReviews_FlagsBotAuthors(t *testing.T) {
+	calls := stubPages(t, gqlReviews(false, "",
+		`{"id":"R1","author":{"__typename":"Bot","login":"copilot-pull-request-reviewer"},"state":"COMMENTED","body":"b","submittedAt":"t","commit":null}`,
+		`{"id":"R2","author":{"__typename":"User","login":"alice"},"state":"COMMENTED","body":"b","submittedAt":"t","commit":null}`,
+		`{"id":"R3","author":null,"state":"COMMENTED","body":"b","submittedAt":"t","commit":null}`))
+	got, err := reviews(ftgt, "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || !got[0].Bot || got[1].Bot || got[2].Bot {
+		t.Fatalf("reviews = %#v, want only the first a bot", got)
+	}
+	if len(*calls) == 0 || !strings.Contains((*calls)[0].Body, "__typename") {
+		t.Fatalf("the query did not ask for the author type: %#v", *calls)
+	}
+}
