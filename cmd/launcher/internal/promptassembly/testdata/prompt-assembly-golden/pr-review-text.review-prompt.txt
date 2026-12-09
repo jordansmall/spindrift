@@ -245,6 +245,7 @@ prompt structure.
 
 ````
 ### Review summary (stale: left on an earlier head)
+Review id: `PRR_kwDOrv0001`
 reviewer (COMMENTED, 2026-03-01T09:00:00Z): the retry path needs a test.
 
 ### `internal/widgets/count.go:42` (outdated, original diff hunk below)
@@ -264,6 +265,7 @@ seen[id] = true
 ```
 
 ### Review summary (fresh: left on the PR's current head)
+Review id: `PRR_kwDOrv0002`
 reviewer (CHANGES_REQUESTED, 2026-03-03T08:30:00Z): still counts twice; see the thread on count.go.
 
 ### `internal/widgets/retry.go:7` (awaiting reviewer: spindrift replied last; context only, no action needed)

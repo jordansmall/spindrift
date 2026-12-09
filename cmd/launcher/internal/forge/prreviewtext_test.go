@@ -245,12 +245,14 @@ func TestPRReviewText(t *testing.T) {
 
 	t.Run("summaries are tagged fresh on the head and stale otherwise", func(t *testing.T) {
 		rev := func(commit string) forge.Review {
-			return forge.Review{Author: "octocat", State: "CHANGES_REQUESTED", Body: "fix it",
+			return forge.Review{ID: "PRR_1", Author: "octocat", State: "CHANGES_REQUESTED", Body: "fix it",
 				CommitID: commit, SubmittedAt: "2026-12-08T10:00:00Z"}
 		}
 		const fresh = "### Review summary (fresh: left on the PR's current head)\n" +
+			"Review id: `PRR_1`\n" +
 			"octocat (CHANGES_REQUESTED, 2026-12-08T10:00:00Z): fix it\n"
 		const stale = "### Review summary (stale: left on an earlier head)\n" +
+			"Review id: `PRR_1`\n" +
 			"octocat (CHANGES_REQUESTED, 2026-12-08T10:00:00Z): fix it\n"
 		for _, tc := range []struct {
 			name, head, commit, want string

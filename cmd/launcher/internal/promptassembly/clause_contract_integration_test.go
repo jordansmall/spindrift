@@ -1242,8 +1242,8 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "thread-dispositions-answer.md",
-		clause:   "Signal target kind `thread` for a thread (its Thread id), `summary` for a review summary",
-		reason:   "a thread is targeted by its Thread id and a review summary as `summary`, the two kinds the host routes by (issue #8154).",
+		clause:   "Signal target kind `thread` for a thread (its Thread id), `summary` for a review summary (its Review id)",
+		reason:   "a thread is targeted by its Thread id and a review summary (its Review id) as `summary`, the two kinds the host routes by (issue #8154).",
 	},
 	{
 		fragment: "thread-dispositions-answer.md",

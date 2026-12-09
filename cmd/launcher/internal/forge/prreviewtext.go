@@ -73,14 +73,15 @@ func reviewTime(s string) time.Time {
 }
 
 // renderReviewSummary renders one review summary in IssueText's comment format
-// with the review's state added. Only a fresh summary, left on the head the
-// agent sees, is feedback it must answer.
+// with the review's state and id added; the id is what a Box passes to
+// `signal thread-reply -target` to name the summary. Only a fresh summary,
+// left on the head the agent sees, is feedback it must answer.
 func renderReviewSummary(rv Review, fresh bool) string {
 	tag := "stale: left on an earlier head"
 	if fresh {
 		tag = "fresh: left on the PR's current head"
 	}
-	return fmt.Sprintf("### Review summary (%s)\n%s (%s, %s): %s\n", tag, rv.Author, rv.State, rv.SubmittedAt, rv.Body)
+	return fmt.Sprintf("### Review summary (%s)\nReview id: `%s`\n%s (%s, %s): %s\n", tag, rv.ID, rv.Author, rv.State, rv.SubmittedAt, rv.Body)
 }
 
 // renderReviewThread renders one thread as a heading, its id line, the
