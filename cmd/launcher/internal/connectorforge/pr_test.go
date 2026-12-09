@@ -900,6 +900,28 @@ func TestReviewThreadsMapsTheWireThreadsInForgeOrder(t *testing.T) {
 	}
 }
 
+func TestReviewThreadsCarriesTheBotFlag(t *testing.T) {
+	t.Parallel()
+	reply := `{"threads":[{"id":"T1","path":"a.go","comments":[
+	    {"author":"ci-bot","createdAt":"2026-01-02T03:04:05Z","body":"x","bot":true},
+	    {"author":"rev","createdAt":"2026-01-02T03:04:05Z","body":"y"}]}],
+	  "reviews":[
+	    {"id":"R1","author":"ci-bot","state":"COMMENTED","bot":true},
+	    {"id":"R2","author":"bob","state":"COMMENTED"}]}`
+	h := newPRHarness(t, []string{capReviewThreads}, map[string]any{"forge.reviewThreads": reply})
+	got, err := h.caps.PRReviewReader.PRReview(prURL7)
+	if err != nil {
+		t.Fatalf("PRReview: %v", err)
+	}
+	cs := got.Threads[0].Comments
+	if !cs[0].Bot || cs[1].Bot {
+		t.Errorf("comment Bot = %v, %v, want true, false", cs[0].Bot, cs[1].Bot)
+	}
+	if !got.Reviews[0].Bot || got.Reviews[1].Bot {
+		t.Errorf("review Bot = %v, %v, want true, false", got.Reviews[0].Bot, got.Reviews[1].Bot)
+	}
+}
+
 func TestPRReviewWithoutReviewsDecodesAnEmptyList(t *testing.T) {
 	t.Parallel()
 	h := newPRHarness(t, []string{capReviewThreads}, map[string]any{"forge.reviewThreads": `{"threads":[]}`})

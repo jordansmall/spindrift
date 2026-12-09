@@ -513,6 +513,7 @@ func (l reviewThreadsLayer) PRReview(prURL string) (forge.PRReview, error) {
 				Minimized: c.Minimized, MinimizedReason: c.MinimizedReason,
 				// A Connector cannot mint trust with an invented value.
 				Association: forge.KnownAssociation(c.Association),
+				Bot:         c.Bot,
 			}
 		}
 		threads[i] = forge.ReviewThread{

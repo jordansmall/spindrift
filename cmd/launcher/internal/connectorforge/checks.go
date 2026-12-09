@@ -31,6 +31,7 @@ type (
 		MinimizedReason string `json:"minimizedReason"`
 		CommitID        string `json:"commitId"`
 		SubmittedAt     string `json:"submittedAt"`
+		Bot             bool   `json:"bot"`
 	}
 	wireReviewThread struct {
 		ID           string `json:"id"`
@@ -48,6 +49,7 @@ type (
 			Minimized       bool   `json:"minimized"`
 			MinimizedReason string `json:"minimizedReason"`
 			Association     string `json:"association"`
+			Bot             bool   `json:"bot"`
 		} `json:"comments"`
 	}
 	wireBehind struct {

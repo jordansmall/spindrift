@@ -33,6 +33,9 @@ type Comment struct {
 	// attest the author's standing. A value outside KnownAssociation's
 	// vocabulary arrives as "".
 	Association string
+	// Bot is true when the forge reports the author as an automated account.
+	// Adapters that cannot tell leave it false.
+	Bot bool
 }
 
 // CommentTrusted reports whether c's author is OWNER, MEMBER or COLLABORATOR,

@@ -3887,7 +3887,7 @@ generates the scaffold under two names and checks each.
 
 The protocol, not the SDK, is the contract between core and a Connector
 ([ADR 0073](adr/0073-backends-and-drivers-are-trust-no-one-wasm-connectors.md)).
-This is protocol version **0.4.0**. The host is
+This is protocol version **0.4.1**. The host is
 [`connectorhost`](../cmd/launcher/internal/connectorhost/connectorhost.go).
 
 The protocol is described once as data, in
@@ -3926,7 +3926,7 @@ description and a regen.
   bytes in the module's memory export named `memory`. The result is:
 
   ```json
-  {"protocolVersion": "0.4.0", "capabilities": []}
+  {"protocolVersion": "0.4.1", "capabilities": []}
   ```
 
   `capabilities` is an array of strings, `[]` when empty; both fields are
@@ -4479,7 +4479,7 @@ description and a regen.
   | `forge.branchProtection` | `forge.branchProtected` (`{target, branch}` → `{protected}`) | doctor's `branch-protection` row is not applicable |
   | `forge.ciRerun` | `forge.rerunFailedCI` (`{target, number}` → `{}`; runs once, a write) | a fix pass that pushes no commit ends `fix-no-op` without re-running CI, and a never-started check gets a fix pass like any red |
   | `forge.draftPRs` | `forge.openPR` (`{target, pr: {title, body, base, head, draft}}` → a PR) | no draft-PR creation, host-side branch push, bundle relay or commit subjects: the forge cannot host-mediate a read-only Box (see Host mediation) |
-  | `forge.reviewThreads` | `forge.reviewThreads` (`{target, number}` → `{threads, reviews}`; each thread with its id, path, line, original line, diff hunk, an outdated flag the forge may omit when it does not report one, a `commitId` (the commit its line counts lines in, the old side of its diff for a base-side thread, when not the PR head), a resolved flag, and comments; each review summary with its id, author, state, body, dismissed and minimized flags, the commit it was left on and its submission time) | no PR review text: [`PR_REVIEW_FEEDBACK`](#pr-review-feedback) reads nothing |
+  | `forge.reviewThreads` | `forge.reviewThreads` (`{target, number}` → `{threads, reviews}`; each thread with its id, path, line, original line, diff hunk, an outdated flag the forge may omit when it does not report one, a `commitId` (the commit its line counts lines in, the old side of its diff for a base-side thread, when not the PR head), a resolved flag, and comments; each review summary with its id, author, state, body, dismissed and minimized flags, the commit it was left on and its submission time; a thread comment and a review summary may carry a `bot` flag, true when the forge reports the author as an automated account) | no PR review text: [`PR_REVIEW_FEEDBACK`](#pr-review-feedback) reads nothing |
   | `forge.threadReply` | `forge.threadReply` (`{target, number, thread, body}` → `{}`; `thread` is a thread id from `forge.reviewThreads`: the review thread's node id on GitHub, `<review id>/<root comment id>` on Forgejo; runs once, a write; posts a reply and never resolves the thread) | no in-thread replies: Settle posts nothing for the Box's thread dispositions |
 
   Core pins every PR URL to the remote's web host, fails closed on an unknown
@@ -4569,7 +4569,10 @@ description and a regen.
   Done-category warning stays silent. Within 0.4.0, giving a `forge.checks`
   check an optional `neverStarted` takes no bump either: an older Connector
   sends none, so core reads every check as started and a cancelled check gets
-  a fix pass as before. Core
+  a fix pass as before. Protocol 0.4.1 gave a `forge.reviewThreads` thread
+  comment and review summary an optional `bot` flag, true when the forge
+  reports the author as an automated account; an older Connector sends none,
+  so core reads every author as non-bot. Core
   accepts its current `0.y` and the one before it, so today 0.4.z and 0.3.z,
   except that a 0.3 Connector declaring a forge-axis or Driver-axis
   capability is refused at the handshake: the 0.4.0 forge axis dropped
@@ -4580,7 +4583,7 @@ description and a regen.
   runs only first-party Connectors' conformance: a third-party Connector has
   one `0.y` bump to move before core refuses it.
   Any other version is refused at load with
-  `connector protocol "<version>" is outside core's supported range 0.3.x to 0.4.x (core speaks 0.4.0); rebuild it against the current SDK or upgrade core to match`,
+  `connector protocol "<version>" is outside core's supported range 0.3.x to 0.4.x (core speaks 0.4.1); rebuild it against the current SDK or upgrade core to match`,
   naming the Connector's version, core's range and core's own version; a
   Connector loaded from a row is named `connector "<name>"`. The
   refused 0.3 forge or Driver Connector gets `connector "<name>" declares protocol "<version>" on the <axis> axis, which changed in 0.4.0: core needs 0.4.x; rebuild it against the current SDK`. A
