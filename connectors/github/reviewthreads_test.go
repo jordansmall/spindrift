@@ -210,11 +210,14 @@ func TestReviewThreads_RefusesABadNumberOrRepo(t *testing.T) {
 func ptr[T any](v T) *T { return &v }
 
 func TestReviewThreads_FlagsBotAuthors(t *testing.T) {
-	calls := stubPages(t, gqlThreads(false, "",
-		`{"id":"T1","path":"a.go","line":1,"originalLine":1,"isResolved":false,"isOutdated":false,"comments":{"nodes":[`+
-			`{"author":{"__typename":"Bot","login":"copilot-pull-request-reviewer"},"createdAt":"t","body":"b","isMinimized":false,"minimizedReason":null,"authorAssociation":"NONE","diffHunk":"h"},`+
-			`{"author":{"__typename":"User","login":"alice"},"createdAt":"t","body":"b","isMinimized":false,"minimizedReason":null,"authorAssociation":"MEMBER","diffHunk":"h"},`+
-			`{"author":null,"createdAt":"t","body":"b","isMinimized":false,"minimizedReason":null,"authorAssociation":"NONE","diffHunk":"h"}]}}`))
+	botNode := `{"author":{"__typename":"Bot","login":"copilot-pull-request-reviewer"},"createdAt":"t","body":"b","isMinimized":false,"minimizedReason":null,"authorAssociation":"NONE","diffHunk":"h"}`
+	userNode := `{"author":{"__typename":"User","login":"alice"},"createdAt":"t","body":"b","isMinimized":false,"minimizedReason":null,"authorAssociation":"MEMBER","diffHunk":"h"}`
+	nullNode := `{"author":null,"createdAt":"t","body":"b","isMinimized":false,"minimizedReason":null,"authorAssociation":"NONE","diffHunk":"h"}`
+	thread := `{"id":"T1","path":"a.go","line":1,"originalLine":1,"isResolved":false,"isOutdated":false,"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"CC1"},"nodes":[` +
+		botNode + `,` + userNode + `,` + nullNode + `]}}`
+	calls := stubPages(t,
+		gqlThreads(false, "", thread),
+		gqlThreadComments(false, "", botNode))
 	threads, err := reviewThreads(ftgt, "7")
 	if err != nil {
 		t.Fatal(err)
@@ -223,10 +226,15 @@ func TestReviewThreads_FlagsBotAuthors(t *testing.T) {
 	for _, c := range threads[0].Comments {
 		bots = append(bots, c.Bot)
 	}
-	if !reflect.DeepEqual(bots, []bool{true, false, false}) {
-		t.Fatalf("bot flags = %v, want [true false false]", bots)
+	if !reflect.DeepEqual(bots, []bool{true, false, false, true}) {
+		t.Fatalf("bot flags = %v, want [true false false true]", bots)
 	}
-	if len(*calls) == 0 || !strings.Contains((*calls)[0].Body, "__typename") {
-		t.Fatalf("the query did not ask for the author type: %#v", *calls)
+	if len(*calls) != 2 {
+		t.Fatalf("requests = %d, want 2: the threads page and one comments page", len(*calls))
+	}
+	for i, c := range *calls {
+		if !strings.Contains(c.Body, "author{__typename login}") {
+			t.Fatalf("request %d did not ask for the author type: %s", i, c.Body)
+		}
 	}
 }
