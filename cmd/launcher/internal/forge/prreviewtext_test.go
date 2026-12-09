@@ -504,3 +504,235 @@ func TestShortCommitCutsByRune(t *testing.T) {
 		}
 	}
 }
+
+func TestPRReviewText_AutomatedReviewers(t *testing.T) {
+	const url = "https://example.test/o/r/pull/7"
+	const head = "headsha"
+	bot := func(author, body string) forge.Comment {
+		c := cmt(author, body)
+		c.Bot = true
+		return c
+	}
+	marker := func(c forge.Comment) forge.Comment {
+		c.Body += "\n" + forge.ThreadReplyMarker
+		return c
+	}
+	th := func(id string, cs ...forge.Comment) forge.ReviewThread {
+		return forge.ReviewThread{ID: id, Path: id + ".go", Line: 1, Outdated: ptr(false), Comments: cs}
+	}
+	run := func(r stubThreadReader) (forge.PRReviewSnapshot, string) {
+		var warn bytes.Buffer
+		snap, err := forge.PRReviewText(r, url, head, &warn)
+		if err != nil {
+			t.Fatalf("PRReviewText: %v", err)
+		}
+		return snap, warn.String()
+	}
+
+	t.Run("a bot-only thread is dropped", func(t *testing.T) {
+		snap, _ := run(stubThreadReader{threads: []forge.ReviewThread{
+			th("PRRT_bot", bot("copilot", "nit"), bot("copilot", "another")),
+		}})
+		if snap.Text != "" || snap.Automated {
+			t.Errorf("snapshot = %+v; want empty and not Automated", snap)
+		}
+	})
+
+	t.Run("a mixed thread is kept with only its bot lines tagged", func(t *testing.T) {
+		snap, _ := run(stubThreadReader{threads: []forge.ReviewThread{
+			th("PRRT_mix", cmt("alice", "why?"), bot("copilot", "suggestion")),
+		}})
+		want := "### `PRRT_mix.go:1`\nThread id: `PRRT_mix`\n" +
+			"alice (2024-01-01T00:00:00Z): why?\n" +
+			"copilot (2024-01-01T00:00:00Z, automated reviewer): suggestion\n"
+		if snap.Text != want {
+			t.Errorf("Text =\n%q\nwant\n%q", snap.Text, want)
+		}
+		if !snap.Automated {
+			t.Error("Automated = false; want true with a tagged line rendered")
+		}
+	})
+
+	t.Run("a bot summary is dropped even when fresh at head", func(t *testing.T) {
+		snap, _ := run(stubThreadReader{reviews: []forge.Review{
+			{ID: "R1", Author: "copilot", Bot: true, State: "COMMENTED", Body: "overview", CommitID: head, SubmittedAt: "2024-01-02T00:00:00Z"},
+			{ID: "R2", Author: "erin", State: "COMMENTED", Body: "human", CommitID: head, SubmittedAt: "2024-01-03T00:00:00Z"},
+		}})
+		if strings.Contains(snap.Text, "overview") || strings.Contains(snap.Text, "R1") {
+			t.Errorf("Text = %q; want the bot summary absent", snap.Text)
+		}
+		if len(snap.Fresh) != 1 || snap.Fresh[0].ID != "R2" {
+			t.Errorf("Fresh = %+v; want only R2", snap.Fresh)
+		}
+		if snap.Automated {
+			t.Error("Automated = true; want false when the only bot text was dropped")
+		}
+	})
+
+	t.Run("github-actions comments and reviews are dropped, even in a mixed thread", func(t *testing.T) {
+		snap, warn := run(stubThreadReader{
+			threads: []forge.ReviewThread{
+				th("PRRT_mix", cmt("alice", "why?"), bot("github-actions", "lint output")),
+				th("PRRT_ci", bot("github-actions", "ci says no")),
+			},
+			reviews: []forge.Review{
+				{ID: "R1", Author: "github-actions", Bot: true, State: "COMMENTED", Body: "workflow summary", CommitID: head, SubmittedAt: "2024-01-02T00:00:00Z"},
+			},
+		})
+		want := "### `PRRT_mix.go:1`\nThread id: `PRRT_mix`\nalice (2024-01-01T00:00:00Z): why?\n"
+		if snap.Text != want {
+			t.Errorf("Text =\n%q\nwant\n%q", snap.Text, want)
+		}
+		if len(snap.Fresh) != 0 || snap.Automated {
+			t.Errorf("Fresh = %+v, Automated = %v; want none", snap.Fresh, snap.Automated)
+		}
+		if want := "    ?? " + url + ": dropped 0 bot-only threads, 0 bot summaries, 3 github-actions posts\n"; warn != want {
+			t.Errorf("warn = %q, want %q", warn, want)
+		}
+	})
+
+	t.Run("a minimized human comment does not make a bot thread mixed", func(t *testing.T) {
+		human := cmt("alice", "spam")
+		human.Minimized, human.MinimizedReason = true, "SPAM"
+		snap, warn := run(stubThreadReader{threads: []forge.ReviewThread{
+			th("PRRT_min", bot("copilot", "nit"), human),
+		}})
+		if snap.Text != "" || snap.Automated {
+			t.Errorf("snapshot = %+v; want empty and not Automated", snap)
+		}
+		if !strings.Contains(warn, "dropped 1 bot-only threads") {
+			t.Errorf("warn = %q; want the thread counted as bot-only", warn)
+		}
+	})
+
+	t.Run("a non-bot author named github-actions is kept", func(t *testing.T) {
+		snap, _ := run(stubThreadReader{threads: []forge.ReviewThread{th("PRRT_a", cmt("github-actions", "human"))}})
+		if !strings.Contains(snap.Text, "github-actions (2024-01-01T00:00:00Z): human") {
+			t.Errorf("Text = %q; want the comment kept", snap.Text)
+		}
+	})
+
+	t.Run("a bot-flagged marker reply is neither bot nor dropped as github-actions", func(t *testing.T) {
+		reply := marker(bot("github-actions", "on it"))
+		snap, _ := run(stubThreadReader{threads: []forge.ReviewThread{
+			th("PRRT_h", cmt("alice", "fix"), reply),
+		}})
+		if !strings.Contains(snap.Text, "awaiting reviewer") || !strings.Contains(snap.Text, "on it") {
+			t.Errorf("Text = %q; want the thread kept, awaiting, with the reply", snap.Text)
+		}
+		if strings.Contains(snap.Text, "automated reviewer):") {
+			t.Errorf("Text = %q; a marker reply is not tagged", snap.Text)
+		}
+		if snap.Automated {
+			t.Error("Automated = true; want false: only a marker reply is bot-flagged")
+		}
+	})
+
+	t.Run("a bot comment answered by a human marker reply is bot-only and dropped", func(t *testing.T) {
+		snap, _ := run(stubThreadReader{threads: []forge.ReviewThread{
+			th("PRRT_b", bot("copilot", "nit"), marker(cmt("spindrift", "done"))),
+		}})
+		if snap.Text != "" {
+			t.Errorf("Text = %q; want the bot-only thread dropped", snap.Text)
+		}
+	})
+
+	t.Run("a thread of only marker replies is not bot-only", func(t *testing.T) {
+		snap, _ := run(stubThreadReader{threads: []forge.ReviewThread{
+			th("PRRT_m", marker(bot("github-actions", "ack"))),
+		}})
+		if !strings.Contains(snap.Text, "ack") {
+			t.Errorf("Text = %q; want the marker-only thread kept", snap.Text)
+		}
+	})
+
+	t.Run("a thread left with only marker replies after the github-actions drop is dropped", func(t *testing.T) {
+		snap, _ := run(stubThreadReader{threads: []forge.ReviewThread{
+			th("PRRT_r", bot("github-actions", "ci says no"), marker(bot("github-actions", "on it"))),
+		}})
+		if snap.Text != "" || snap.Automated {
+			t.Errorf("snapshot = %+v; want empty and not Automated", snap)
+		}
+	})
+
+	t.Run("the cap applies after filtering", func(t *testing.T) {
+		big := strings.Repeat("x", 100*1024)
+		snap, _ := run(stubThreadReader{threads: []forge.ReviewThread{
+			th("PRRT_big", bot("copilot", big)),
+			th("PRRT_ok", cmt("alice", "small")),
+		}})
+		if strings.Contains(snap.Text, "dropped: PR review text exceeded") {
+			t.Errorf("Text carries a cap line: %.200q", snap.Text)
+		}
+		if !strings.Contains(snap.Text, "alice (2024-01-01T00:00:00Z): small") {
+			t.Errorf("Text = %.200q; want the human thread intact", snap.Text)
+		}
+	})
+
+	t.Run("Automated tracks whether a tagged block survives the cap", func(t *testing.T) {
+		pad := func(id, at string) forge.ReviewThread {
+			c := forge.Comment{Author: "alice", CreatedAt: at, Body: strings.Repeat("y", 97*1024)}
+			return th(id, c)
+		}
+		mixedAt := func(at string) forge.ReviewThread {
+			b := bot("copilot", "tagged")
+			b.CreatedAt = at
+			a := cmt("alice", "human")
+			a.CreatedAt = at
+			return th("PRRT_mix", a, b)
+		}
+		// The tagged thread is oldest, so the cap drops it for the newer pad.
+		snap, _ := run(stubThreadReader{threads: []forge.ReviewThread{
+			mixedAt("2024-01-01T00:00:00Z"), pad("PRRT_p1", "2024-01-02T00:00:00Z"),
+		}})
+		if !strings.Contains(snap.Text, "1 older review item dropped") {
+			t.Fatalf("setup: tagged thread not dropped by the cap: %.200q", snap.Text)
+		}
+		if snap.Automated {
+			t.Error("Automated = true; want false when the cap dropped the only tagged block")
+		}
+		// Swapped ages: the tagged thread is newest and survives.
+		snap, _ = run(stubThreadReader{threads: []forge.ReviewThread{
+			pad("PRRT_p1", "2024-01-01T00:00:00Z"), mixedAt("2024-01-02T00:00:00Z"),
+		}})
+		if !snap.Automated || !strings.Contains(snap.Text, "automated reviewer): tagged") {
+			t.Errorf("Automated = %v, Text = %.200q; want a surviving tagged block", snap.Automated, snap.Text)
+		}
+		// A newest block the cap truncates still counts as surviving.
+		snap, _ = run(stubThreadReader{threads: []forge.ReviewThread{
+			th("PRRT_cut", cmt("alice", "human"), bot("copilot", "tagged"), cmt("alice", strings.Repeat("y", 97*1024))),
+		}})
+		if !snap.Automated || !strings.Contains(snap.Text, "[item truncated]") {
+			t.Errorf("Automated = %v, Text = %.200q; want a truncated block counted as surviving", snap.Automated, snap.Text)
+		}
+	})
+
+	t.Run("Automated stays false for human-only feedback", func(t *testing.T) {
+		snap, _ := run(stubThreadReader{threads: []forge.ReviewThread{th("PRRT_h", cmt("alice", "hi"))}})
+		if snap.Automated {
+			t.Error("Automated = true; want false")
+		}
+	})
+
+	t.Run("the drop counts log one warn line per read", func(t *testing.T) {
+		_, warn := run(stubThreadReader{
+			threads: []forge.ReviewThread{
+				th("PRRT_1", bot("copilot", "a")),
+				th("PRRT_2", bot("copilot", "b")),
+				th("PRRT_3", cmt("alice", "k"), bot("github-actions", "ci")),
+			},
+			reviews: []forge.Review{
+				{ID: "R1", Author: "copilot", Bot: true, State: "COMMENTED", Body: "o", CommitID: head, SubmittedAt: "2024-01-02T00:00:00Z"},
+			},
+		})
+		want := "    ?? " + url + ": dropped 2 bot-only threads, 1 bot summaries, 1 github-actions posts\n"
+		if warn != want {
+			t.Errorf("warn = %q, want %q", warn, want)
+		}
+		_, warn = run(stubThreadReader{threads: []forge.ReviewThread{th("PRRT_h", cmt("alice", "hi"))}})
+		want = "    ?? " + url + ": dropped 0 bot-only threads, 0 bot summaries, 0 github-actions posts\n"
+		if warn != want {
+			t.Errorf("warn = %q, want the zero-count line %q", warn, want)
+		}
+	})
+}
