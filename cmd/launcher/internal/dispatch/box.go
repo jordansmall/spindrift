@@ -20,6 +20,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/driver/driverkit"
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/hostpaths"
 	"spindrift.dev/launcher/internal/panicguard"
@@ -76,6 +77,10 @@ type Dispatch struct {
 	// #3725), set by runOnce only under BOX_SIGNAL_CARRIER=socket, for
 	// outcomeResult to read once the Box exits; nil under the log carrier.
 	signalBuffer *signalsocket.Buffer
+
+	// freshReviews is the dispatch-time PR review snapshot's fresh summaries,
+	// set by boxEnv for outcomeResult to put on Result.
+	freshReviews []forge.Review
 
 	// attemptLog is the identity of the log the current attempt created, so
 	// reclaimAttemptLog can find it after a mid-run rename (issue #3886).
@@ -289,7 +294,19 @@ func (d *Dispatch) ResolveConflict(pr string) error {
 // ID (issue #4786) so the Box can key the prompt_hashes op it emits to this
 // Dispatch's Record; callers run it after the Record ID is set.
 func (d *Dispatch) boxEnv(fixPass int, ciFailureSummary string) (map[string]string, error) {
-	env, err := buildBoxEnv(d.cfg, d.subject, fixPass, ciFailureSummary, d.nonce)
+	cfg := d.cfg
+	if read := cfg.PRReviewTextFor; read != nil {
+		// Capture the fresh summaries off the memoized snapshot the env is
+		// built from, for outcomeResult to carry to Settle.
+		cfg.PRReviewTextFor = func(number string) (forge.PRReviewSnapshot, error) {
+			snap, err := read(number)
+			if err == nil {
+				d.freshReviews = snap.Fresh
+			}
+			return snap, err
+		}
+	}
+	env, err := buildBoxEnv(cfg, d.subject, fixPass, ciFailureSummary, d.nonce)
 	if err != nil {
 		return nil, err
 	}
