@@ -467,7 +467,11 @@ done and **outdated** when the code under its anchor has changed. Only a
 human resolves one; spindrift reads an unresolved thread and replies in it,
 and never resolves it. Distinct from a review summary, the body of a whole
 review, which has no thread to reply in, and from a PR conversation
-comment, which spindrift does not read (ADR 0080).
+comment, which spindrift does not read (ADR 0080). On Forgejo (v15 or
+later) outdated is unknown, so a thread is shown as outdated-state-unknown
+with its diff hunk always rendered; a reply sends the reviewer no
+notification before v18; and a review summary is answered by one PR
+conversation comment, as on GitHub (ADR 0081).
 _Avoid_: PR comment (that is the conversation thread), review comment
 (ambiguous between the two).
 

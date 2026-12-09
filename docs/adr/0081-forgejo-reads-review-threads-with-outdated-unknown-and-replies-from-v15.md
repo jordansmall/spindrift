@@ -48,6 +48,11 @@ ADR 0080 deferred on:
    - on v15–v17 it posts into the root comment's review, at its path and line;
    - below v15 it refuses. With the knob on, the Launcher refuses to start
      against a server below v15.
+
+   Core learns the version through a new optional `forge.serverVersion`
+   Connector read, `{version, major}`, rather than by growing `forge.probe`'s
+   result. A network launch gate, `forgejo-version`, calls it before any
+   Dispatch. A Connector that does not declare it is refused too.
 4. **Never resolving a thread is Connector code policy on both forges.** No
    Route enforces it today. The Route model gains an exact-match form to close
    that gap (ADR 0073's issue #8180 amendment).
@@ -80,5 +85,7 @@ ADR 0080 deferred on:
   learns whether the code has since moved.
 - The forgejo Route table gains `GET /api/v1/version`, which doctor's
   Route-table diff shows as a widening.
+- The Connector protocol gains one optional capability, `forge.serverVersion`,
+  additive within 0.4.0 and so no bump.
 - Tickets: #8176 (outdated unknown), #8177 (reads), #8178 (replies), #8179
   (capability bit and the v15 floor).

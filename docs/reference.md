@@ -3114,7 +3114,8 @@ network Connector on protocol 0.4. Its forge half serves `forge.prsForBranch`,
 `http_request`, plus the branch and PR primitives (branch lookup and delete,
 open, merge, compare, files, draft flip, comment, auto-merge, branch
 protection, and the repository probe). It advertises `forge.prs`,
-`forge.draftPRs`, `forge.autoMerge`, `forge.branchProtection` and
+`forge.draftPRs`, `forge.autoMerge`, `forge.branchProtection`,
+`forge.reviewThreads`, `forge.threadReply`, `forge.serverVersion` and
 `forge.probe`, and none of `forge.ciRun`, `forge.ciRerun` or
 `forge.tokenGrant`. A failing
 job's log comes from the Actions API Forgejo 16 added, since web routes ignore
@@ -4501,6 +4502,7 @@ description and a regen.
   | `forge.ciRerun` | `forge.rerunFailedCI` (`{target, number}` → `{}`; runs once, a write) | a fix pass that pushes no commit ends `fix-no-op` without re-running CI, and a never-started check gets a fix pass like any red |
   | `forge.draftPRs` | `forge.openPR` (`{target, pr: {title, body, base, head, draft}}` → a PR) | no draft-PR creation, host-side branch push, bundle relay or commit subjects: the forge cannot host-mediate a read-only Box (see Host mediation) |
   | `forge.reviewThreads` | `forge.reviewThreads` (`{target, number}` → `{threads, reviews}`; each thread with its id, path, line, original line, diff hunk, an outdated flag the forge may omit when it does not report one, a `commitId` (the commit its line counts lines in, the old side of its diff for a base-side thread, when not the PR head), a resolved flag, and comments; each review summary with its id, author, state, body, dismissed and minimized flags, the commit it was left on and its submission time; a thread comment and a review summary may carry a `bot` flag, true when the forge reports the author as an automated account) | no PR review text: [`PR_REVIEW_FEEDBACK`](#pr-review-feedback) reads nothing |
+  | `forge.serverVersion` | `forge.serverVersion` (`{target}` → `{version, major}`: the forge server's version string, which core bounds at 64 bytes, and its parsed major number; a read) | no server version: the `forgejo-version` launch gate refuses [`PR_REVIEW_FEEDBACK`](#pr-review-feedback) on a Forgejo Connector without it |
   | `forge.threadReply` | `forge.threadReply` (`{target, number, thread, body}` → `{}`; `thread` is a thread id from `forge.reviewThreads`: the review thread's node id on GitHub, `<review id>/<root comment id>` on Forgejo; runs once, a write; posts a reply and never resolves the thread) | no in-thread replies: Settle posts nothing for the Box's thread dispositions |
 
   Core pins every PR URL to the remote's web host, fails closed on an unknown
@@ -4552,10 +4554,11 @@ description and a regen.
   (`probe`, `branchExists`, `deleteBranch`), `forge.pushOnly` or `forge.prs`
   (`behind`, `prFiles`, `setDraft`, `comment`, `merge`), and the optional
   `forge.autoMerge`, `forge.ciRun`, `forge.ciRerun`, `forge.branchProtection`,
-  `forge.draftPRs`, `forge.reviewThreads` and `forge.threadReply`. A new forge
+  `forge.draftPRs`, `forge.reviewThreads`, `forge.threadReply` and
+  `forge.serverVersion`. A new forge
   surface would be a new optional capability, additive within its protocol
-  version and so no bump, as `forge.ciRerun`, `forge.reviewThreads` and
-  `forge.threadReply` were within 0.4.0.
+  version and so no bump, as `forge.ciRerun`, `forge.reviewThreads`,
+  `forge.threadReply` and `forge.serverVersion` were within 0.4.0.
 
   Every forge Connector call core makes, the reads above included, retries a
   `transient` failure, three attempts with a 2-second linear backoff (see Error
@@ -7886,13 +7889,35 @@ downgrading every stale PR to manual, and [ADR
 
 `PR_REVIEW_FEEDBACK` (flake option `forge.prReviewFeedback`) opts the
 launcher into reading a PR's review threads and review summaries as
-feedback. It is **off by default** and **GitHub only**: it needs a
+feedback. It is **off by default** and **github and forgejo only**: it needs a
 `CODE_FORGE` whose backend row sets `prReviewCapable`, and only the
-`github` row does today. Turning it
-on with `forgejo`, `git`, `local`, or any other forge fails the
+`github` and `forgejo` rows do today. Turning it
+on with `git`, `local`, or any other forge fails the
 Consumer's `nix build` in a `mkHarness` assert, and the
 `pr-review-feedback` launch gate rejects a runtime override (the env var
 or `--pr-review-feedback`) the same way at launcher startup.
+
+Forgejo has caveats ([ADR
+0081](adr/0081-forgejo-reads-review-threads-with-outdated-unknown-and-replies-from-v15.md)):
+
+- **Version floor.** It needs Forgejo v15 or later. With the knob on and
+  `CODE_FORGE=forgejo`, the `forgejo-version` launch gate reads the server's
+  version through `forge.serverVersion` before any Dispatch and refuses below
+  v15, naming the floor and the version it read. A Connector that does not
+  declare `forge.serverVersion` is refused too, as is a version the server
+  answers unreadably; only a Connector call that fails in transit is a
+  connectivity error. The gate makes no call with the knob off, and doctor
+  reports it like `connector-write-github`.
+- **No reviewer notification before v18.** On v15 to v17 a thread reply is a
+  comment in the root comment's review, which joins the thread but sends the
+  reviewer no notification. Only v18 and later post to the replies endpoint,
+  which notifies. The push that carried the fix still notifies them.
+- **Outdated is unknown.** No Forgejo API version exposes it, so a thread is
+  never marked outdated. It is shown as outdated-state-unknown, with its diff
+  hunk always rendered and its line counted in the commit it was left on, not
+  the PR head.
+- **Review summaries.** A summary has no thread, so it is answered by the one
+  PR conversation comment described below, as on GitHub.
 
 With the knob on, an issue-keyed Dispatch whose issue has an open agent
 PR, the one the launcher names to the Box for branch recovery, reads
