@@ -1,5 +1,21 @@
 # Migration Guide
 
+## PR review text drops automated reviewers' feedback (issue #8196)
+
+With `PR_REVIEW_FEEDBACK` on, the PR review text no longer carries an
+automated reviewer's feedback. Comments by the `github-actions` bot are always
+dropped (except spindrift's own replies), as are threads with a bot comment
+and no human comment, and review summaries a bot left. A thread a human has
+joined stays, with each bot comment line tagged `author (created-at, automated
+reviewer): body`. When a tagged comment survives, the Launcher sets
+`PR_REVIEW_AUTOMATED=1` on the Box, the prompt gate for the automated-reviewer
+text. No action is needed; a later release adds an opt-in to read automated
+reviewers' comments.
+
+Connector authors: protocol 0.4.1 adds an optional `bot` boolean on
+`forge.reviewThreads` review comments and reviews. A Connector that does not
+set it reports every author as human, so none of its feedback is dropped.
+
 ## Prompts require a Thread disposition per open PR review item (issue #8154)
 
 With `PR_REVIEW_FEEDBACK` on, a Dispatch that carries PR review text now asks

@@ -7889,12 +7889,14 @@ Each item is in one of three states:
 - **Fresh summary**: a review summary left on the PR's head commit at
   dispatch. It needs a disposition, and it is the only kind of summary Settle
   answers. A summary left on an earlier head is tagged stale and is context
-  only. Dismissed, minimized and blank-bodied summaries are not rendered.
+  only. Dismissed, minimized, blank-bodied and bot-authored summaries are not
+  rendered, so Settle never answers a bot summary.
 
 A thread block is a heading with the thread's `path:line` (the original line
 when the thread is outdated) and its labels, a `Thread id:` line, the
 original diff hunk in a fence when outdated, then the comments oldest first as
-`author (created-at): body`. A thread whose outdated state the forge does not
+`author (created-at): body`, or `author (created-at, automated reviewer): body`
+for a bot's comment. A thread whose outdated state the forge does not
 report renders `path:N @ <short commit>` (N counts lines in that commit, not
 the PR head), an "outdated state unknown on this forge" label, and always its
 hunk; one left on the old side of the diff also gets a "base side" label. A
@@ -7905,11 +7907,25 @@ ordered by latest activity, oldest first: a summary by its submitted-at, a
 thread by its latest surviving comment that is not a spindrift reply (a
 thread holding only spindrift replies ranks by its opening comment). An old
 thread with a fresh human reply therefore ranks as new, while spindrift's own
-reply never freshens an awaiting-reviewer thread past an older open one. Each
+reply never freshens an awaiting-reviewer thread past an older open one.
+Comments past a thread's first hundred are paged in, not dropped. A thread
+longer than 5,000 comments still fails the read, and so the Dispatch. Each
 thread's comments go through the same trust step as issue comments: minimized
 comments are dropped, and there is no author filter yet (#382 will cover
-both). Comments past a thread's first hundred are paged in, not dropped. A
-thread longer than 5,000 comments still fails the read, and so the Dispatch.
+both). Then [automated reviewers](../CONTEXT.md) are dropped
+([ADR 0082](adr/0082-automated-reviewers-are-read-only-on-opt-in-as-claims-to-verify.md)),
+in this order: every comment from a bot-flagged `github-actions` author,
+except spindrift's own marker replies (a thread left with only those is dropped too); every **bot-only** thread, meaning one with a
+bot comment and no human comment (marker replies count for neither side); and
+every bot review summary, `github-actions` included, before the freshness
+split. A bot is whatever the forge reports as one (the `bot` flag on a
+comment or review), so only `github-actions` is matched by login; a thread a
+human has joined stays, with each bot line tagged. Forgejo sets no flag and
+reads every author as human. The read writes one warn line with the counts of
+dropped comments, threads and summaries, once per read. There is
+no opt-in to read automated reviewers yet. The 96 KiB cap below applies after
+this filtering. When a tagged comment survives the cap, the Launcher sets
+`PR_REVIEW_AUTOMATED=1` on the Box, a prompt gate no fragment reads yet.
 Core's `reviewShape` check refuses the whole `forge.reviewThreads` answer on
 an empty or control-character author, id, state or path, or a `createdAt` or
 non-empty `submittedAt` that is not RFC3339. The author and `createdAt` rules
