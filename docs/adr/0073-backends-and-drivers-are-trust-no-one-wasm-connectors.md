@@ -1874,3 +1874,20 @@ Connector to its prompts: its own fragment folder is accepted on each declared
 axis and on no other, and it must ship every fragment of that axis that has no
 shared root fallback, even when it registers no fragments. `mkHarness` fails
 evaluation naming the Connector and the fragment.
+
+## Amendment (issue #8180): a Route may match its path exactly
+
+A Route path is a subtree root, so a write Route admits every path beneath it.
+The forgejo Connector needs `POST /pulls` to open a PR, and that root also
+admits approving a review, resolving a review thread and other writes the
+Connector does not send ([ADR
+0081](0081-forgejo-reads-review-threads-with-outdated-unknown-and-replies-from-v15.md)).
+A Connector Route may therefore set `exact`: it then admits its path and nothing
+beneath it. The single-segment `*` still works inside an exact path, so
+`/pulls/*/merge` admits one PR's merge. The flag is Connector-only: the registry
+`PathSet` and its Box manifest keep their subtree form. The Nix route rules and
+`connectorhost` validation accept the same shapes. `Route.String` shows the
+flag, so the Route-table diff `spindrift doctor` prints and a baseline both
+count dropping it as a widening. Forgejo's write Routes adopt it first (#8180),
+then github's (#8181). Jira's are #6977, whose remaining questions (field-level
+`PUT` edits and per-project keys) no path form answers.

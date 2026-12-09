@@ -122,6 +122,14 @@ admits those writes as subtree Routes (`PUT` and `POST /rest/api/2/issue`),
 which also admit editing any issue field, creating issues, and posting
 comments.
 
+Spindrift never resolves a PR review thread ([ADR
+0080](docs/adr/0080-a-re-dispatch-reads-the-open-prs-review-threads-and-answers-them-in-thread.md)
+point 7), but that is Connector code policy, not a Route bound. The forgejo
+Connector's `POST /pulls` write Route is a subtree root, so it also admits
+resolving a thread and submitting an approving review. The github Connector's
+REST write Routes are subtree roots too. Exact Routes (ADR 0073's issue #8180
+amendment) narrow the forgejo table in #8180 and the github table in #8181.
+
 Deploying safely rests on a few operator-side prerequisites the harness cannot
 enforce for you — `spindrift doctor` preflights connectivity, token validity, and
 labels, but these are on you:

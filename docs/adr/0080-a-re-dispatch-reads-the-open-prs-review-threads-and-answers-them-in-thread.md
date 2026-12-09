@@ -1,5 +1,9 @@
 # A re-dispatch reads the open PR's review threads and answers them in-thread
 
+> **Amended by [ADR 0081](0081-forgejo-reads-review-threads-with-outdated-unknown-and-replies-from-v15.md):**
+> Forgejo joins the feature from v15. It reports a thread's outdated state as
+> unknown and picks its reply endpoint by server version.
+
 Status: accepted
 
 ## Context
