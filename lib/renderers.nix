@@ -1511,6 +1511,11 @@ rec {
           "threads, which PR_REVIEW_FEEDBACK requires (ADR 0080, proposed in #8149)."
         ] (optional "prReviewCapable" "PRReviewCapable" false))
         (typed "bool" [
+          "PRReviewBotCapable is true for a CODE_FORGE backend whose review reads can"
+          "tell automated reviewers apart, which PR_REVIEW_BOT_FEEDBACK requires"
+          "(ADR 0082, issue #8197)."
+        ] (optional "prReviewBotCapable" "PRReviewBotCapable" false))
+        (typed "bool" [
           "LabelRegistry is true for an ISSUE_TRACKER backend whose labels are"
           "registered objects that ListLabels and CreateLabel manage, so a doctor"
           "preflight can require one and create it when missing. local and jira"

@@ -36,7 +36,8 @@ func TestByName(t *testing.T) {
 // TestCapabilityBits pins the capability bits mkHarness's eval asserts read
 // straight off the registry rows: the read-only pair (issue #2526),
 // RelayCapable on the forge axis and HostPostingCapable on the tracker axis,
-// and PRReviewCapable (issue #8151, ADR 0080 proposed in #8149).
+// PRReviewCapable (issue #8151, ADR 0080 proposed in #8149), and
+// PRReviewBotCapable (issue #8197, ADR 0082).
 func TestCapabilityBits(t *testing.T) {
 	relayCases := []struct {
 		name string
@@ -70,6 +71,24 @@ func TestCapabilityBits(t *testing.T) {
 		t.Run("PRReviewCapable/"+tc.name, func(t *testing.T) {
 			if got := tc.desc.PRReviewCapable; got != tc.want {
 				t.Fatalf("%s.PRReviewCapable = %v, want %v", tc.name, got, tc.want)
+			}
+		})
+	}
+
+	prReviewBotCases := []struct {
+		name string
+		desc Descriptor
+		want bool
+	}{
+		{"github", GitHub, true},
+		{"forgejo", Forgejo, false},
+		{"local", Local, false},
+		{"git", Git, false},
+	}
+	for _, tc := range prReviewBotCases {
+		t.Run("PRReviewBotCapable/"+tc.name, func(t *testing.T) {
+			if got := tc.desc.PRReviewBotCapable; got != tc.want {
+				t.Fatalf("%s.PRReviewBotCapable = %v, want %v", tc.name, got, tc.want)
 			}
 		})
 	}

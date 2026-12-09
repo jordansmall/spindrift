@@ -801,6 +801,18 @@ withRowKnobs {
     nixSubPath = "prReviewFeedback";
     boxEnv = false;
   };
+  prReviewBotFeedback = {
+    env = "PR_REVIEW_BOT_FEEDBACK";
+    group = "forge";
+    default = false;
+    kind = "bool";
+    doc = "when enabled, bot-only review threads (every live comment from an automated reviewer) are read into PR_REVIEW_TEXT under a bot-only heading label instead of dropped (ADR 0082). Off by default: automated reviewers' threads stay dropped. Requires PR_REVIEW_FEEDBACK and a CODE_FORGE whose row is prReviewBotCapable (github only today); mkHarness rejects any other forge";
+    flakeOption = true;
+    # New after the legacy settings.<section> snapshot froze (lib/legacy-settings-section.nix).
+    legacySettingsExempt = true;
+    nixSubPath = "prReviewBotFeedback";
+    boxEnv = false;
+  };
   maxJobs = {
     env = "MAX_JOBS";
     group = "dispatch";
