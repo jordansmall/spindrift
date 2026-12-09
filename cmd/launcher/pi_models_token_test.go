@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -136,8 +137,11 @@ func TestPiModelsTokenDocPinsCadences(t *testing.T) {
 		t.Fatal("PI_MODELS_TOKEN not found in inputdoc.SecretKnobs")
 	}
 	for _, d := range []time.Duration{piModelsTokenRefresh, piModelsTokenRetry} {
-		want := fmt.Sprintf("every %d minutes", int(d.Minutes()))
-		if !strings.Contains(doc, want) {
+		want := "every minute"
+		if n := int(d.Minutes()); n != 1 {
+			want = fmt.Sprintf("every %d minutes", n)
+		}
+		if !regexp.MustCompile(`\b` + regexp.QuoteMeta(want) + `\b`).MatchString(doc) {
 			t.Errorf("PI_MODELS_TOKEN doc lacks %q; update lib/env-schema.nix's PI_MODELS_TOKEN doc and docs/reference.md, then run `nix run .#regen`", want)
 		}
 	}
