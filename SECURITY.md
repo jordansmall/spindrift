@@ -76,7 +76,14 @@ rationale is in [`docs/reference.md`](docs/reference.md#threat-model).
   an issue comment. The hidden `<!-- spindrift-thread-reply -->` marker that
   tells spindrift it already answered a thread is spoofable: a human comment
   that copies it makes its thread read as awaiting reviewer until someone
-  comments again. See the [Threat model](docs/reference.md#threat-model).
+  comments again. By default, threads only automated reviewers have
+  commented on are dropped. Turning on `PR_REVIEW_BOT_FEEDBACK`
+  ([ADR 0082](docs/adr/0082-automated-reviewers-are-read-only-on-opt-in-as-claims-to-verify.md))
+  is the Consumer's trust grant for the reviewer Apps installed on the repo:
+  those bot-only threads reach the agent as untrusted input, vouched for by
+  that grant. `github-actions` stays excluded even then, because it relays
+  whatever a workflow posts. See the [Threat
+  model](docs/reference.md#threat-model).
 - **Secrets can be sourced from a vault instead of left in plaintext, and
   the Box is hardened against self-inflicted reads.** `<SECRET>_CMD` (e.g.
   `GH_TOKEN_CMD="rbw get spindrift-pat"`) is the preferred way to supply
