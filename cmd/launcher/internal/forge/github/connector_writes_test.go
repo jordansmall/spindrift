@@ -832,3 +832,16 @@ func testRerunFailedCI(t *testing.T, h *connectorHarness) {
 		t.Errorf("re-run runs = %q, want %q", h.backend.reruns, want)
 	}
 }
+
+// A reply into a review thread is one GraphQL mutation naming the thread.
+func testReplyToThread(t *testing.T, h *connectorHarness) {
+	url := h.SeedOpenPR("410")
+	if err := h.caps.ThreadReplier.ReplyToThread(url, "PRRT_a", "done"); err != nil {
+		t.Fatal(err)
+	}
+	h.backend.mu.Lock()
+	defer h.backend.mu.Unlock()
+	if want := []string{"PRRT_a: done"}; !slices.Equal(h.backend.threadReplies, want) {
+		t.Errorf("thread replies = %q, want %q", h.backend.threadReplies, want)
+	}
+}

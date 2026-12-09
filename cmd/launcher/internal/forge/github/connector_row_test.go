@@ -541,6 +541,37 @@ func TestConnectorRow_RerunFailedCIComesFromTheConnector(t *testing.T) {
 	}
 }
 
+// A Connector without forge.threadReply is an unsupported write, so settle can
+// skip replying rather than fail every thread.
+func TestConnectorRow_ReplyToThreadWithoutTheCapabilityFails(t *testing.T) {
+	withoutCapability(t, "forge.threadReply")
+	h, c, _ := routedLogHarness(t, withGithubRowAt)
+	prURL := h.SeedOpenPR("1")
+
+	err := c.ReplyToThread(prURL, "PRRT_a", "done")
+
+	if !errors.Is(err, backendkit.ErrUnsupported) {
+		t.Errorf("ReplyToThread = %v, want ErrUnsupported", err)
+	}
+}
+
+// Under a routed row a thread reply is the Connector's reply write.
+func TestConnectorRow_ReplyToThreadComesFromTheConnector(t *testing.T) {
+	h, c, _ := routedLogHarness(t, withGithubRowAt)
+	prURL := h.SeedOpenPR("1")
+
+	if err := c.ReplyToThread(prURL, "PRRT_a", "done"); err != nil {
+		t.Fatalf("ReplyToThread: %v", err)
+	}
+
+	h.backend.mu.Lock()
+	replies := slices.Clone(h.backend.threadReplies)
+	h.backend.mu.Unlock()
+	if want := []string{"PRRT_a: done"}; !slices.Equal(replies, want) {
+		t.Errorf("thread replies = %q, want %q", replies, want)
+	}
+}
+
 // The never-started read is only actionable where a re-run is served, so a
 // Connector without forge.ciRerun reports no capability rather than names.
 func TestConnectorRow_NeverStartedChecksWithoutTheCapabilityFails(t *testing.T) {

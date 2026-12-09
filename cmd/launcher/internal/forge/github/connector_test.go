@@ -148,6 +148,8 @@ type restBackend struct {
 	deletedRefs []string
 	// reruns is the id of every Actions run a rerun-failed-jobs request named.
 	reruns []string
+	// threadReplies is each review-thread reply request, as "thread: body".
+	threadReplies []string
 	// labels is the repository's label registry; hits counts every request the
 	// server received, accepted or not; tokens are extra Authorization values
 	// it accepts beside connectorToken's, and auths the Authorization of each
@@ -436,6 +438,8 @@ func (b *restBackend) graphql(w http.ResponseWriter, r *http.Request, reject fun
 			Number int    `json:"number"`
 			ID     string `json:"id"`
 			After  string `json:"after"`
+			Thread string `json:"thread"`
+			Body   string `json:"body"`
 		} `json:"variables"`
 	}
 	if err := json.Unmarshal(raw, &req); err != nil {
@@ -465,6 +469,10 @@ func (b *restBackend) graphql(w http.ResponseWriter, r *http.Request, reject fun
 		return
 	case strings.Contains(req.Query, "closeIssue(input"):
 		b.closeIssue(w, req.Query, req.Variables.ID, reject)
+		return
+	case strings.Contains(req.Query, "addPullRequestReviewThreadReply"):
+		b.threadReplies = append(b.threadReplies, req.Variables.Thread+": "+req.Variables.Body)
+		writeJSON(w, map[string]any{"data": map[string]any{"addPullRequestReviewThreadReply": map[string]any{"comment": map[string]any{"id": "C_1"}}}})
 		return
 	case strings.HasPrefix(req.Query, "mutation"):
 		b.mutation(w, req.Query, req.Variables.ID, reject)
@@ -942,6 +950,7 @@ func TestConnector_Contracts(t *testing.T) {
 			{"BaseMovedOn", testBaseMovedOn},
 			{"MergeTransientAndPermanent", testMergeTransientAndPermanent},
 			{"RerunFailedCI", testRerunFailedCI},
+			{"ReplyToThread", testReplyToThread},
 		} {
 			t.Run(c.name, func(t *testing.T) { c.run(t, h) })
 		}
