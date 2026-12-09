@@ -163,8 +163,8 @@ func TestSeamPRReviewFeedback(t *testing.T) {
 				"### `open.go:12`\nThread id: `T1`\n", "open-thread-body",
 				"### `outdated.go:30` (outdated, original diff hunk below)\nThread id: `T3`\n```diff\n" + hunk + "\n```", "outdated-thread-body",
 				"### `awaiting.go:8` (awaiting reviewer: spindrift replied last; context only, no action needed)\nThread id: `T4`\n", "we replied last",
-				"### Review summary (fresh: left on the PR's current head)\nreviewer (CHANGES_REQUESTED, 2026-01-03T00:00:00Z): fresh-summary-body",
-				"### Review summary (stale: left on an earlier head)\nreviewer (COMMENTED, 2026-01-01T00:00:00Z): stale-summary-body",
+				"### Review summary (fresh: left on the PR's current head)\nReview id: `R1`\nreviewer (CHANGES_REQUESTED, 2026-01-03T00:00:00Z): fresh-summary-body",
+				"### Review summary (stale: left on an earlier head)\nReview id: `R2`\nreviewer (COMMENTED, 2026-01-01T00:00:00Z): stale-summary-body",
 			} {
 				if !strings.Contains(got, want) {
 					t.Errorf("PR_REVIEW_TEXT lacks %q:\n%s", want, got)

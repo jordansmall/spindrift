@@ -7888,12 +7888,13 @@ leading line says how many items were dropped. It stays off argv like
 fenced `# PR REVIEW` section, marked untrusted. With the knob off no
 review read happens.
 
-Each thread in `PR_REVIEW_TEXT` carries a `Thread id:` line (the id to answer) under its
-heading. The prompts require a disposition per open review item through
-`driver-exec signal thread-reply` (see [the signal socket
-carrier](#signal-socket-box_signal_carriersocket)), and the reviewer blocks the review pass on
-an item left unanswered. Dispositions are recorded on the Dispatch result
-only; nothing posts them to the forge yet.
+Each thread in `PR_REVIEW_TEXT` carries a `Thread id:` line, and each review
+summary a `Review id:` line, naming the id to answer. The prompts require a
+disposition per open review item through `driver-exec signal thread-reply`
+(see [the signal socket
+carrier](#signal-socket-box_signal_carriersocket)), and the reviewer blocks
+the review pass on an item left unanswered. Dispositions are recorded on the
+Dispatch result only; nothing posts them to the forge yet.
 
 An inline review thread is a sharper injection vector than an issue
 comment, since it is pinned to a line and phrased as a change request.
@@ -9230,10 +9231,14 @@ truncated verdict.
 -disposition addressed|declined|no-response-needed [-body-file <file>]`
 posts to the `/thread-reply` route the Box's disposition on one PR review
 item (issue #8154; see [PR review feedback](#pr-review-feedback)). `-target`
-is the id the review text prints (`Thread id`); the body, from stdin or
-`-body-file`, is the reply text and is required, as the reason, for
-`declined`. A repeat for the same target replaces the earlier one: the latest
-per target wins, in first-arrival order. Under `log` the same payload rides a
+is the id the review text prints (`Thread id` for a thread, `Review id` for a
+summary); the body, from stdin or `-body-file`, is the reply text and is
+required, as the reason, for `declined`. A repeat for the same target
+replaces the earlier one: the latest per target wins, in first-arrival
+order. A reply naming a new target once `signalwire.MaxThreadReplyTargets`
+(128) distinct targets are buffered is rejected (`thread_reply_cap`, 429; the
+log carrier drops the line and counts it malformed). Under `log` the same
+payload rides a
 `SPINDRIFT_THREAD_REPLY <nonce> <base64 JSON {"target_id", "target_kind",
 "disposition", "body"}>` marker line, validated and de-duplicated identically.
 Both carriers fill `Result.ThreadDispositions` on the Dispatch result for
