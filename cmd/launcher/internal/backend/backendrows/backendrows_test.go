@@ -341,6 +341,11 @@ func withDocs(r connectorhost.Route, docs map[string]string) connectorhost.Route
 	return r
 }
 
+func exact(r connectorhost.Route) connectorhost.Route {
+	r.Exact = true
+	return r
+}
+
 func TestWidening(t *testing.T) {
 	t.Parallel()
 	r := func(method, host, path string) connectorhost.Route {
@@ -393,6 +398,13 @@ func TestWidening(t *testing.T) {
 		{"fewer documents are covered", []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a", "B": "q b"})}, nil},
 		{"the same documents are covered", []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, nil},
 		{"an unconstrained accepted route covers documents", []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, []connectorhost.Route{gql}, nil},
+		{"an exact accepted route no longer covers its subtree form", []connectorhost.Route{getRepos}, []connectorhost.Route{exact(getRepos)},
+			[]connectorhost.Route{getRepos}},
+		{"a subtree accepted route covers the same path exact", []connectorhost.Route{exact(getRepos)}, []connectorhost.Route{getRepos}, nil},
+		{"a subtree accepted route covers an exact route beneath it", []connectorhost.Route{exact(r("GET", "api.fixture.test", "/repos/x"))}, []connectorhost.Route{getRepos}, nil},
+		{"an exact accepted route covers the same path exact", []connectorhost.Route{exact(getRepos)}, []connectorhost.Route{exact(getRepos)}, nil},
+		{"an exact accepted route covers nothing beneath it", []connectorhost.Route{exact(r("GET", "api.fixture.test", "/repos/x"))}, []connectorhost.Route{exact(getRepos)},
+			[]connectorhost.Route{exact(r("GET", "api.fixture.test", "/repos/x"))}},
 		{"fewer headers are covered", []connectorhost.Route{getRepos}, []connectorhost.Route{withHeaders(getRepos, []string{"X-Extra"}, []string{"X-Resp"})}, nil},
 	}
 	for _, tc := range cases {

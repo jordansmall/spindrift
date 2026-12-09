@@ -173,6 +173,29 @@ func TestConnectorRoutesChecks_WideningFailsNamingAddedRoutes(t *testing.T) {
 	}
 }
 
+func TestConnectorRoutesChecks_ExactToSubtreeShowsAsWidening(t *testing.T) {
+	accepted := fixturePostRepos
+	accepted.Exact = true
+	rt := rowsRuntime(t, noKnobs, connectorRow([]connectorhost.Route{accepted}, []connectorhost.Route{fixturePostRepos}))
+	out := runConnectorRows(t, connectorRoutesChecks(fixtureConfig(rt)))
+	if !strings.Contains(out, "\n+ POST api.fixture.test /repos\n") && !strings.HasSuffix(out, "\n+ POST api.fixture.test /repos") {
+		t.Errorf("output lacks the subtree route as added:\n%s", out)
+	}
+	if strings.Contains(out, "(exact)") {
+		t.Errorf("the added subtree route shows the exact flag:\n%s", out)
+	}
+}
+
+func TestConnectorRoutesChecks_ExactRouteLineShowsTheFlag(t *testing.T) {
+	live := fixturePostRepos
+	live.Exact = true
+	rt := rowsRuntime(t, noKnobs, connectorRow(nil, []connectorhost.Route{live}))
+	out := runConnectorRows(t, connectorRoutesChecks(fixtureConfig(rt)))
+	if !strings.Contains(out, "+ POST api.fixture.test /repos (exact)") {
+		t.Errorf("output lacks the exact flag:\n%s", out)
+	}
+}
+
 func TestConnectorRoutesChecks_HeaderWideningNamesTheHeader(t *testing.T) {
 	live := fixtureGetRepos
 	live.RequestHeaders, live.ResponseHeaders = []string{"X-Extra"}, []string{"X-Seen"}

@@ -23,7 +23,7 @@
     "gitRemote": "https://git.zeta.example",
     "axes": ["tracker","forge"],
     "routes": [
-      {"method":"GET","host":"api.zeta.example","path":"/v1/repos"},
+      {"method":"GET","host":"api.zeta.example","path":"/v1/repos","exact":true},
       {"method":"POST","host":"api.zeta.example","path":"/v1/repos/{repo}/pulls","followRedirect":true}
     ]
   }

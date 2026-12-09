@@ -2254,6 +2254,44 @@ in
     assert assertMsg (mentions (live // { routes = [ (goodRoute // { followRedirect = true; }) ]; }) [
       "added Route GET api.fixture.test /repos (followRedirect)"
     ]) "a new followRedirect opt-in must be listed";
+    assert assertMsg (mentions (live // { acceptedRoutes = [ (goodRoute // { exact = true; }) ]; }) [
+      "added Route GET api.fixture.test /repos"
+    ]) "exact widened to a subtree must be listed";
+    assert assertMsg (
+      refusal (
+        live
+        // {
+          routes = [ (goodRoute // { exact = true; }) ];
+        }
+      ) == null
+    ) "a subtree Route must cover the same path exact";
+    assert assertMsg (
+      refusal (
+        live
+        // {
+          routes = [ (goodRoute // { exact = true; }) ];
+          acceptedRoutes = [ (goodRoute // { exact = true; }) ];
+        }
+      ) == null
+    ) "an exact Route must cover the same path exact";
+    assert assertMsg (mentions
+      (
+        live
+        // {
+          routes = [
+            (
+              goodRoute
+              // {
+                path = "/repos/y";
+                exact = true;
+              }
+            )
+          ];
+          acceptedRoutes = [ (goodRoute // { exact = true; }) ];
+        }
+      )
+      [ "added Route GET api.fixture.test /repos/y (exact)" ]
+    ) "an exact Route must cover nothing beneath it";
     assert assertMsg (
       refusal (
         live
