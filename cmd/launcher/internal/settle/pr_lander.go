@@ -49,7 +49,7 @@ func (s prLander) landingRef(d dispatch.Dispatcher, num string, gen uint64, resu
 	s.recordLanding(num, pr, result.Passes)
 	// Reached only after a successful push or relay; a failed one returns above,
 	// dropping the buffered dispositions unposted.
-	s.postThreadReplies(num, pr, result)
+	s.postReviewAnswers(num, pr, result)
 	return pr, true
 }
 
@@ -1176,7 +1176,7 @@ func (s prLander) adoptAndGate(d dispatch.Dispatcher, num string, gen uint64, re
 
 	// Reached only after a successful push or relay; a failed one returns above,
 	// dropping the buffered dispositions unposted.
-	s.postThreadReplies(num, pr, result)
+	s.postReviewAnswers(num, pr, result)
 	s.gateAdopted(d, num, gen, pr, note, result.Passes)
 	return true, nil
 }
