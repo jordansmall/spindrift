@@ -7868,32 +7868,40 @@ With the knob on, an issue-keyed Dispatch whose issue has an open agent
 PR, the one the launcher names to the Box for branch recovery, reads
 that PR's review threads and summaries once through `forge.reviewThreads`
 and hands them to the Box as `PR_REVIEW_TEXT`. Fix passes reuse that snapshot.
-Resolved threads are dropped; an outdated thread is kept, marked
-outdated, with the diff hunk it was left on. An unresolved thread whose
-last comment ends with the `<!-- spindrift-thread-reply -->` marker is
-one spindrift already replied to; it is kept as context and labelled
-awaiting reviewer, and a human comment after the marker keeps the thread
-open. The awaiting-reviewer check reads the last comment that survives
-the minimized-comment drop, so a human reply after the marker that a
-maintainer then minimized leaves the thread awaiting reviewer: the agent
-never sees the hidden comment. Settle posts these replies (see below). A
-review summary is rendered unless it is dismissed, minimized or its body
-is blank, and is tagged
-fresh when it was left on the PR's head commit at dispatch, stale when
-it was left on an earlier one. Each thread's comments go through the
-same trust step as issue comments: minimized comments are dropped,
-and there is no author filter yet (#382 will cover both). Summaries
-and threads form one list, oldest first. The text is capped at 96 KiB:
-over the cap the newest items are kept, the oldest dropped first, and a
-leading line says how many items were dropped. It stays off argv like
-`ISSUE_TEXT`, and the main and reviewer prompts render it in its own
-fenced `# PR REVIEW` section, marked untrusted. With the knob off no
-review read happens.
+Each item is in one of three states:
 
-Each thread in `PR_REVIEW_TEXT` carries a `Thread id:` line, and each review
-summary a `Review id:` line, naming the id to answer. The prompts require a
-disposition per open review item through `driver-exec signal thread-reply`
-(see [the signal socket
+- **Open**: an unresolved thread whose last surviving comment does not end
+  with the `<!-- spindrift-thread-reply -->` marker. It needs a disposition.
+  An outdated thread is kept, marked outdated, with the diff hunk it was left
+  on. Resolved threads are dropped.
+- **Awaiting reviewer**: an unresolved thread whose last surviving comment
+  ends with the marker, so spindrift already replied. It is kept as context,
+  labelled, and needs no disposition. A human comment after the marker makes
+  it open again. "Surviving" means after the minimized-comment drop: a human
+  reply after the marker that a maintainer then minimized leaves the thread
+  awaiting reviewer, because the agent never sees the hidden comment.
+- **Fresh summary**: a review summary left on the PR's head commit at
+  dispatch. It needs a disposition, and it is the only kind of summary Settle
+  answers. A summary left on an earlier head is tagged stale and is context
+  only. Dismissed, minimized and blank-bodied summaries are not rendered.
+
+A thread block is a heading with the thread's `path:line` (the original line
+when the thread is outdated) and its labels, a `Thread id:` line, the
+original diff hunk in a fence when outdated, then the comments oldest first as
+`author (created-at): body`. A summary block is a
+`### Review summary (fresh|stale ...)` heading, a `Review id:` line, and
+`author (state, submitted-at): body`. Summaries and threads form one list,
+oldest first. Each thread's comments go through the same trust step as issue
+comments: minimized comments are dropped, and there is no author filter yet
+(#382 will cover both). The text is capped at 96 KiB: over the cap the newest
+items are kept, the oldest dropped first, and a leading line says how many
+items were dropped. It stays off argv like `ISSUE_TEXT`, and the main and
+reviewer prompts render it in its own fenced `# PR REVIEW` section, marked
+untrusted. With the knob off no review read happens.
+
+The `Thread id:` and `Review id:` lines name the id to answer. The prompts
+require a disposition per open thread and fresh summary through
+`driver-exec signal thread-reply` (see [the signal socket
 carrier](#signal-socket-box_signal_carriersocket)), and the reviewer blocks
 the review pass on an item left unanswered. At Settle, once the branch push or
 relay has succeeded (on the ready path and the adopt path alike), the Launcher
@@ -7909,13 +7917,40 @@ that fails to post is logged and named in one note on the issue; the Settle does
 not fail. A Connector without the `forge.threadReply` capability posts nothing
 and writes no note, and neither does one that declares it without
 `forge.reviewThreads`. Spindrift never resolves a thread: the reviewer does.
-Review summaries are not answered yet (#8156).
+
+A review summary has no thread to reply in, so after the thread replies Settle
+posts one PR conversation comment, through the forge's ordinary PR comment
+write (`CommentPR`), answering every summary disposition other than
+`no-response-needed` whose review id belongs to a fresh summary of the
+dispatch-time snapshot. For each answered review, in disposition order, the
+comment carries `@<author>'s review summary:`, the review body quoted line by
+line, the Agent's body, and for `addressed` `Addressed in <head sha>.` stamped
+as for thread replies. A horizontal rule, a footer saying that spindrift does not read
+replies to the comment and to answer inline on the code or on the issue, and
+the `<!-- spindrift-thread-reply -->` marker come last. The quote is taken from
+the snapshot, never from the Agent. A summary id that is not a fresh summary of
+the snapshot (stale, dismissed or from another PR) is never answered and is
+named in the issue note. Nothing is posted when every summary is
+`no-response-needed` or there are none, when the push failed, or when the work
+was blocked. A comment that fails to post is logged and named in one note on
+the issue; the Settle does not fail. A Connector that returns unsupported for
+the comment posts none, and the note names only the summary ids Settle refused
+to answer. Settle never reads conversation comments: the push that carries the
+answer moves the PR head, so the review stops being fresh and is answered at
+most once.
 
 An inline review thread is a sharper injection vector than an issue
 comment, since it is pinned to a line and phrased as a change request.
 Until #382 lands, whoever applies the dispatch label vouches for every
-reviewer on the PR. Answers to a review summary are later work (#8156); the
-design is ADR 0080 (proposed, issue #8149).
+reviewer on the PR. The summary comment re-quotes reviewer text on the PR.
+The reply quotes each answered review body verbatim, so any `@user` or `@team`
+mention in it notifies again from spindrift's account; a reviewer can use that
+to re-ping people, but only on a PR they can already review.
+The `<!-- spindrift-thread-reply -->` marker is a hidden comment anyone can
+copy: a human comment ending with it makes its thread read as awaiting
+reviewer until someone comments again, a first-pass trade-off [ADR
+0080](adr/0080-a-re-dispatch-reads-the-open-prs-review-threads-and-answers-them-in-thread.md)
+accepts.
 
 #### Filer
 
@@ -9258,8 +9293,9 @@ payload rides a
 "disposition", "body"}>` marker line, validated and de-duplicated identically.
 Both carriers fill `Result.ThreadDispositions` on the Dispatch result for
 Settle, which posts the thread replies through `forge.threadReply` (issue
-#8155; see [PR review feedback](#pr-review-feedback)). Posting an answer to a
-review summary is not built yet (#8156).
+#8155; see [PR review feedback](#pr-review-feedback)). Settle answers the
+fresh review-summary dispositions in one PR comment (issue #8156; see [PR
+review feedback](#pr-review-feedback)).
 
 `driver-exec signal issue <ref>` is the socket's one read of another
 issue (issue #6894): it prints the issue's title, state, labels, body and
@@ -9576,7 +9612,11 @@ deliberate, not oversights — write them down so you can honour them:
    GitHub from the transcript it renders, but that is a mitigation for that
    transcript only: the agent still fetches parent and linked issues itself
    through the host-answered `driver-exec signal issue` verb, minimized
-   comments included. What bounds the blast radius is the host-mediated
+   comments included. With `PR_REVIEW_FEEDBACK` on, the open agent PR's
+   unresolved review threads and review summaries from **any reviewer** feed
+   the agent the same way, so the label-applier vouches for every reviewer on
+   the PR until #382's filter covers both (see [PR review
+   feedback](#pr-review-feedback)). What bounds the blast radius is the host-mediated
    relays and nothing more, because the Box holds no forge token and has no
    host access.
    Decided comment-trust policy, not yet enforced (the vetted-transcript filter

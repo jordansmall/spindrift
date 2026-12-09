@@ -1,6 +1,6 @@
 # A re-dispatch reads the open PR's review threads and answers them in-thread
 
-Status: proposed
+Status: accepted
 
 ## Context
 
