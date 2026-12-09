@@ -564,6 +564,21 @@
       ],
       "type": "object"
     },
+    "serverVersion": {
+      "properties": {
+        "major": {
+          "type": "integer"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "major",
+        "version"
+      ],
+      "type": "object"
+    },
     "statusTarget": {
       "additionalProperties": false,
       "properties": {
@@ -1666,6 +1681,24 @@
           "threads"
         ],
         "type": "object"
+      }
+    },
+    "forge.serverVersion": {
+      "capability": "forge.serverVersion",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "$ref": "#/$defs/target"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$ref": "#/$defs/serverVersion"
       }
     },
     "forge.setDraft": {

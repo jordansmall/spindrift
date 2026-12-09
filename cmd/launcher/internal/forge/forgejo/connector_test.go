@@ -497,7 +497,7 @@ func TestConnector_Contracts(t *testing.T) {
 // declaredForgeCaps is exactly the forge capabilities the forgejo Connector's
 // handshake declares: no CI run reader, token grant or push-only mode.
 var declaredForgeCaps = []string{
-	"forge", "forge.branches", "forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.branchProtection", "forge.probe", "forge.reviewThreads", "forge.threadReply",
+	"forge", "forge.branches", "forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.branchProtection", "forge.probe", "forge.reviewThreads", "forge.threadReply", "forge.serverVersion",
 }
 
 func testComposedCapabilities(t *testing.T, h *connectorHarness) {

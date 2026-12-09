@@ -96,6 +96,12 @@ func withOptionals(p PRs) PRs {
 		}
 		return Grant{Introspectable: prefix == "ghp_", WriteCapable: true, Reason: "why:" + prefix, Scopes: []string{"repo", prefix}}, nil
 	}
+	p.ServerVersion = func(tg Target) (ServerVersion, error) {
+		if tg != wantTarget {
+			return ServerVersion{}, errors.New("wrong target")
+		}
+		return ServerVersion{Version: "15.0.1+gitea-1.22.0", Major: 15}, nil
+	}
 	return p
 }
 
@@ -120,18 +126,18 @@ func TestPRCapabilities(t *testing.T) {
 	}
 
 	caps, m = prHandlers(withOptionals(fakePRs(t)))
-	want := []string{"forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.ciRun", "forge.ciRerun", "forge.reviewThreads", "forge.threadReply", "forge.branchProtection", "forge.tokenGrant"}
+	want := []string{"forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.ciRun", "forge.ciRerun", "forge.reviewThreads", "forge.threadReply", "forge.branchProtection", "forge.tokenGrant", "forge.serverVersion"}
 	if !reflect.DeepEqual(caps, want) {
 		t.Fatalf("caps = %v, want %v", caps, want)
 	}
 	for _, name := range []string{"forge.openPR", "forge.autoMergeAllowed", "forge.enqueueAutoMerge", "forge.ciRun", "forge.rerunFailedCI",
-		"forge.reviewThreads", "forge.threadReply", "forge.branchProtected", "forge.tokenGrant"} {
+		"forge.reviewThreads", "forge.threadReply", "forge.branchProtected", "forge.tokenGrant", "forge.serverVersion"} {
 		if _, ok := m[name]; !ok {
 			t.Errorf("%s handler missing", name)
 		}
 	}
-	if len(m) != len(requiredPRMethods)+9 {
-		t.Errorf("%d handlers, want %d", len(m), len(requiredPRMethods)+9)
+	if len(m) != len(requiredPRMethods)+10 {
+		t.Errorf("%d handlers, want %d", len(m), len(requiredPRMethods)+10)
 	}
 }
 
@@ -161,6 +167,7 @@ func TestPRWireShapes(t *testing.T) {
 		{"forge.branchProtected", `{` + target + `,"branch":"main"}`, `{"protected":true}`},
 		{"forge.tokenGrant", `{` + target + `,"tokenPrefix":"ghp_"}`,
 			`{"introspectable":true,"writeCapable":true,"reason":"why:ghp_","scopes":["repo","ghp_"]}`},
+		{"forge.serverVersion", `{` + target + `}`, `{"version":"15.0.1+gitea-1.22.0","major":15}`},
 	}
 	for _, c := range cases {
 		if got := call(t, m, c.method, c.params); got != c.want {
@@ -230,6 +237,7 @@ func TestPRErrorPassesThrough(t *testing.T) {
 	p.Reviews = func(Target, string) ([]Review, error) { return nil, boom }
 	p.BranchProtected = func(Target, string) (bool, error) { return false, boom }
 	p.TokenGrant = func(Target, string) (Grant, error) { return Grant{}, boom }
+	p.ServerVersion = func(Target) (ServerVersion, error) { return ServerVersion{}, boom }
 	_, m := prHandlers(p)
 	for method, params := range map[string]string{
 		"forge.openPR":           `{` + target + `}`,
@@ -246,6 +254,7 @@ func TestPRErrorPassesThrough(t *testing.T) {
 		"forge.threadReply":      `{` + target + `,"number":"9","thread":"T1","body":"done"}`,
 		"forge.branchProtected":  `{` + target + `,"branch":"b"}`,
 		"forge.tokenGrant":       `{` + target + `,"tokenPrefix":"ghp_"}`,
+		"forge.serverVersion":    `{` + target + `}`,
 	} {
 		if _, err := m[method](json.RawMessage(params)); !errors.Is(err, boom) {
 			t.Errorf("%s: err = %v, want the Connector's own error", method, err)
@@ -292,6 +301,7 @@ func TestPROptionalsAreIndependent(t *testing.T) {
 		"forge.threadReply":      func(p *PRs) { p.ThreadReply = nil },
 		"forge.branchProtection": func(p *PRs) { p.BranchProtected = nil },
 		"forge.tokenGrant":       func(p *PRs) { p.TokenGrant = nil },
+		"forge.serverVersion":    func(p *PRs) { p.ServerVersion = nil },
 		"forge.autoMerge": func(p *PRs) {
 			p.AutoMergeAllowed, p.EnqueueAutoMerge = nil, nil
 		},
@@ -299,7 +309,7 @@ func TestPROptionalsAreIndependent(t *testing.T) {
 		p := full
 		mut(&p)
 		caps, _ := prHandlers(p)
-		if slices.Contains(caps, cap) || len(caps) != 8 {
+		if slices.Contains(caps, cap) || len(caps) != 9 {
 			t.Errorf("without %s: caps = %v", cap, caps)
 		}
 	}

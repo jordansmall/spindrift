@@ -56,6 +56,7 @@ let
         (entry "forge.threadReply" "Serves forge.threadReply (0.4.0, additive): replies in a review thread of a PR, by thread id.")
         (entry "forge.branchProtection" "Serves forge.branchProtected: whether the base branch is protected.")
         (entry "forge.probe" "Serves forge.probe: one cheap authenticated read of the repository.")
+        (entry "forge.serverVersion" "Serves forge.serverVersion (0.4.0, additive): the forge server's version string and its parsed major number.")
         (entry "forge.draftPRs" "Serves forge.openPR, which lets core host-mediate a read-only Box's hand-off.")
         (entry "forge.tokenGrant" "Serves forge.tokenGrant: what the credential may do on the repository.")
       ];
@@ -185,6 +186,10 @@ let
       maxScopeLen = {
         value = 64;
         doc = "Bytes of one scope in a forge.tokenGrant answer.";
+      };
+      maxVersionLen = {
+        value = 64;
+        doc = "Bytes of the version in a forge.serverVersion answer.";
       };
       maxReasonLen = {
         value = 200;
@@ -327,6 +332,7 @@ let
       prFiles = "connectorforge's body refuses a missing or empty list, and an entry that is not a clean repository-relative path (cleanRepoPath), because the merge guard reads it.";
       runLink = "connectorforge's body drops, rather than fails on, a URL that is not a plain https URL on the web host under the web base's path and the target repository's; a backslash is refused.";
       probeRepo = "connectorforge's body refuses an empty repo.";
+      serverVersion = "connectorforge's body refuses an empty version, a version longer than maxVersionLen or holding a control character, and a negative major.";
       tokenGrant = "connectorforge's body refuses writeCapable or scopes without introspectable and a scope that is not a well-formed token (wellFormedScope); cleanReason then sanitises the reason and caps it at maxReasonLen; a scope is capped at maxScopeLen.";
       reviewShape = "connectorforge's body refuses the whole forge.reviewThreads answer when a thread comment's author is empty or holds a control character or its createdAt is not RFC3339, when a review's author or state is empty or holds a control character or its submittedAt is non-empty and not RFC3339 (an empty one is allowed), or when a thread's id or path or a review's id is empty or holds a control character; the rendered review text puts these in code spans, a heading and Thread id lines, where a newline could forge structure.";
       issueShape = "connectortracker's body refuses an issue whose number is outside the Connector's id grammar (a positive integer, or a project key and number under tracker.ids.projectKey), whose state is not open or closed (a listIssues answer may leave it empty), or that has an empty or control-character label name (checkLabels); a hit tracker.searchIssues returns outside the state or label asked for is dropped, not refused.";
@@ -517,6 +523,10 @@ let
           "ERROR"
         ];
         checks = t.list (t.ref "check");
+      };
+      serverVersion = t.open {
+        version = t.string;
+        major = t.integer;
       };
       grant = t.open {
         introspectable = t.optional t.boolean;

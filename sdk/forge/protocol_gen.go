@@ -26,6 +26,8 @@ const (
 	CapBranchProtection = "forge.branchProtection"
 	// CapProbe: Serves forge.probe: one cheap authenticated read of the repository.
 	CapProbe = "forge.probe"
+	// CapServerVersion: Serves forge.serverVersion (0.4.0, additive): the forge server's version string and its parsed major number.
+	CapServerVersion = "forge.serverVersion"
 	// CapDraftPRs: Serves forge.openPR, which lets core host-mediate a read-only Box's hand-off.
 	CapDraftPRs = "forge.draftPRs"
 	// CapTokenGrant: Serves forge.tokenGrant: what the credential may do on the repository.
@@ -72,6 +74,8 @@ const (
 	methodBranchProtected = "forge.branchProtected"
 	// methodProbe: The repository's canonical owner/name, proving the forge answers with the Connector's credential.
 	methodProbe = "forge.probe"
+	// methodServerVersion: The forge server's version string and its parsed major number.
+	methodServerVersion = "forge.serverVersion"
 	// methodOpenPR: Opens a PR; core only ever opens drafts, and adopts the branch's open PR when the create fails.
 	methodOpenPR = "forge.openPR"
 	// methodTokenGrant: What the credential the host attached may do on the repository; the request carries only the token's non-secret prefix.
@@ -201,4 +205,11 @@ type Grant struct {
 	// Scopes are the OAuth scopes the forge reports for the token, nil when it
 	// reports none.
 	Scopes []string `json:"scopes,omitempty"`
+}
+
+// ServerVersion is a forge server's version: Version is the raw string it
+// reports, Major the major number parsed from it.
+type ServerVersion struct {
+	Version string `json:"version"`
+	Major   int    `json:"major"`
 }

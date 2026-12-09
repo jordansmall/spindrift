@@ -80,6 +80,8 @@ const (
 	CapForgeBranchProtection = "forge.branchProtection"
 	// CapForgeProbe: Serves forge.probe: one cheap authenticated read of the repository.
 	CapForgeProbe = "forge.probe"
+	// CapForgeServerVersion: Serves forge.serverVersion (0.4.0, additive): the forge server's version string and its parsed major number.
+	CapForgeServerVersion = "forge.serverVersion"
 	// CapForgeDraftPRs: Serves forge.openPR, which lets core host-mediate a read-only Box's hand-off.
 	CapForgeDraftPRs = "forge.draftPRs"
 	// CapForgeTokenGrant: Serves forge.tokenGrant: what the credential may do on the repository.
@@ -134,6 +136,7 @@ var Capabilities = map[string]Axis{
 	CapForgeThreadReply:      AxisForge,
 	CapForgeBranchProtection: AxisForge,
 	CapForgeProbe:            AxisForge,
+	CapForgeServerVersion:    AxisForge,
 	CapForgeDraftPRs:         AxisForge,
 	CapForgeTokenGrant:       AxisForge,
 	CapDriver:                AxisDriver,
@@ -212,6 +215,8 @@ const (
 	MaxScopeLen = 64
 	// MaxTableEntries: Table entries a module may declare in total, checked at load.
 	MaxTableEntries = 65536
+	// MaxVersionLen: Bytes of the version in a forge.serverVersion answer.
+	MaxVersionLen = 64
 	// MemoryCapBytes: Base bytes of module memory; also the largest minimum a module may declare.
 	MemoryCapBytes = 67108864
 	// MemoryPerRequestByte: Bytes of module memory a call adds per request byte.
@@ -368,6 +373,8 @@ const (
 	CheckRollupState = "rollupState"
 	// CheckRunLink: connectorforge's body drops, rather than fails on, a URL that is not a plain https URL on the web host under the web base's path and the target repository's; a backslash is refused.
 	CheckRunLink = "runLink"
+	// CheckServerVersion: connectorforge's body refuses an empty version, a version longer than maxVersionLen or holding a control character, and a negative major.
+	CheckServerVersion = "serverVersion"
 	// CheckTokenGrant: connectorforge's body refuses writeCapable or scopes without introspectable and a scope that is not a well-formed token (wellFormedScope); cleanReason then sanitises the reason and caps it at maxReasonLen; a scope is capped at maxScopeLen.
 	CheckTokenGrant = "tokenGrant"
 	// CheckTransitionOutcome: connectortracker's body refuses an outcome other than moved, unavailable and unmapped.
@@ -446,6 +453,8 @@ const (
 	MethodForgeBranchProtected = "forge.branchProtected"
 	// MethodForgeProbe: The repository's canonical owner/name, proving the forge answers with the Connector's credential.
 	MethodForgeProbe = "forge.probe"
+	// MethodForgeServerVersion: The forge server's version string and its parsed major number.
+	MethodForgeServerVersion = "forge.serverVersion"
 	// MethodForgeOpenPR: Opens a PR; core only ever opens drafts, and adopts the branch's open PR when the create fails.
 	MethodForgeOpenPR = "forge.openPR"
 	// MethodForgeTokenGrant: What the credential the host attached may do on the repository; the request carries only the token's non-secret prefix.
@@ -552,6 +561,7 @@ var Methods = map[string]Method{
 	MethodForgeThreadReply:       {Name: MethodForgeThreadReply, Axis: AxisForge, Capability: CapForgeThreadReply, ResultCheck: CheckDecode},
 	MethodForgeBranchProtected:   {Name: MethodForgeBranchProtected, Axis: AxisForge, Capability: CapForgeBranchProtection, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodForgeProbe:             {Name: MethodForgeProbe, Axis: AxisForge, Capability: CapForgeProbe, Retry: Retry{Safe: true}, ResultCheck: CheckProbeRepo},
+	MethodForgeServerVersion:     {Name: MethodForgeServerVersion, Axis: AxisForge, Capability: CapForgeServerVersion, Retry: Retry{Safe: true}, ResultCheck: CheckServerVersion},
 	MethodForgeOpenPR:            {Name: MethodForgeOpenPR, Axis: AxisForge, Capability: CapForgeDraftPRs, ResultCheck: CheckPrShape},
 	MethodForgeTokenGrant:        {Name: MethodForgeTokenGrant, Axis: AxisForge, Capability: CapForgeTokenGrant, Retry: Retry{Safe: true}, ResultCheck: CheckTokenGrant},
 	MethodTrackerListIssues:      {Name: MethodTrackerListIssues, Axis: AxisTracker, Capability: CapTracker, Retry: Retry{Safe: true}, ResultCheck: CheckIssueShape},
@@ -619,6 +629,7 @@ var WireFields = map[string][]string{
 	"forge.prsForBranch.params":      []string{"branch", "target"},
 	"forge.rerunFailedCI.params":     []string{"number", "target"},
 	"forge.reviewThreads.params":     []string{"number", "target"},
+	"forge.serverVersion.params":     []string{"target"},
 	"forge.setDraft.params":          []string{"draft", "number", "target"},
 	"forge.threadReply.params":       []string{"body", "number", "target", "thread"},
 	"forge.tokenGrant.params":        []string{"target", "tokenPrefix"},
@@ -633,6 +644,7 @@ var WireFields = map[string][]string{
 	"reviewThread":                   []string{"comments", "commitId", "diffHunk", "id", "line", "originalLine", "outdated", "path", "resolved"},
 	"rollup":                         []string{"checks", "state"},
 	"route":                          []string{"kind", "value"},
+	"serverVersion":                  []string{"major", "version"},
 	"statusTarget":                   []string{"resolution", "status"},
 	"target":                         []string{"api", "repo"},
 	"tokens":                         []string{"CacheRead", "CacheWrite1h", "CacheWrite5m", "CostUSD", "Input", "Output"},

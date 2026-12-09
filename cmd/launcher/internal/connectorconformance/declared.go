@@ -50,7 +50,8 @@ func sampleParams(method, api, number string) (any, bool) {
 		return with(forgeTarget, map[string]any{"number": number, "body": "conformance"}), true
 	case connectorprotocol.MethodForgeThreadReply:
 		return with(forgeTarget, map[string]any{"number": number, "thread": "T1", "body": "conformance"}), true
-	case connectorprotocol.MethodForgeAutoMergeAllowed, connectorprotocol.MethodForgeProbe:
+	case connectorprotocol.MethodForgeAutoMergeAllowed, connectorprotocol.MethodForgeProbe,
+		connectorprotocol.MethodForgeServerVersion:
 		return with(forgeTarget, nil), true
 	case connectorprotocol.MethodForgeOpenPR:
 		return with(forgeTarget, map[string]any{"pr": map[string]any{

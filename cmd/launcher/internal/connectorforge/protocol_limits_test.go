@@ -16,6 +16,7 @@ func TestProtocolLimitsAgree(t *testing.T) {
 	}{
 		{"MaxScopeLen", connectorprotocol.MaxScopeLen, maxScopeLen},
 		{"MaxReasonLen", connectorprotocol.MaxReasonLen, maxReasonLen},
+		{"MaxVersionLen", connectorprotocol.MaxVersionLen, maxVersionLen},
 	} {
 		if c.got != c.want {
 			t.Errorf("connectorprotocol.%s = %d, core's constant is %d", c.name, c.got, c.want)
