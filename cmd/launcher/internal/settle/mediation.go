@@ -77,14 +77,17 @@ type Mediation struct {
 	bcs forge.BundleCommitSubjects
 }
 
+// capsFor resolves num's capabilities from num's own cf (ADR 0033), not
+// s.cfg.Capabilities, which was resolved once against New's cf and is wrong
+// for every other num; only its descriptors are config-time and safe to reuse.
+func (s *Settle) capsFor(num string) forge.Capabilities {
+	return forge.ResolveCapabilities(s.cfForNum(num), s.it, s.cfg.Capabilities.ForgeDescriptor, s.cfg.Capabilities.TrackerDescriptor)
+}
+
 // mediationFor resolves num's own Code Forge and builds the branch and
 // Mediation every host-mediated hand-off call site shares.
 func (s *Settle) mediationFor(num string, gen uint64) (branch string, m *Mediation) {
-	cf := s.cfForNum(num)
-	// Resolved from num's own cf (ADR 0033), not s.cfg.Capabilities, which
-	// was resolved once against New's cf and is wrong for every other num;
-	// only its descriptors are config-time and safe to reuse.
-	caps := forge.ResolveCapabilities(cf, s.it, s.cfg.Capabilities.ForgeDescriptor, s.cfg.Capabilities.TrackerDescriptor)
+	caps := s.capsFor(num)
 	m = NewMediation(caps, s.it, s.cfg.OutboxDir, s.cfg.BaseBranch)
 	// Wrapped here, not in NewMediation, so Open and relayBlockedWork's direct
 	// relay share one retry policy (issue #4649), as does the draft-PR create

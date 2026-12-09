@@ -62,7 +62,8 @@ func (s *Settle) hostMediateDraftPR(num string, gen uint64, result dispatch.Resu
 // lacks the DraftPRCreator Open requires, so its branch is relayed directly.
 // It returns errAbandoned when a stop landed during the relay's backoff, so the
 // caller posts nothing (issue #3523); any other failure only logs, since the
-// caller's blocked transition already recorded the outcome.
+// caller's blocked transition already recorded the outcome. It posts no thread
+// replies: blocked work has not done what its dispositions describe.
 func (s *Settle) relayBlockedWork(num string, gen uint64, result dispatch.Result) error {
 	branch, m := s.mediationFor(num, gen)
 	if m.br == nil || s.cfg.OutboxDir == nil {

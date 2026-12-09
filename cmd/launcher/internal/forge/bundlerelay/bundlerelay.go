@@ -55,6 +55,34 @@ func Relay(backend, outboxDir, ref string, cred gitexec.Credential, remoteURL st
 	return gitplumbing.GitForcePush(ctx, dir, cred, remoteURL, "-u", "origin", ref)
 }
 
+// Tip returns the commit outboxDir/seambundle.FileName records for
+// refs/heads/ref, the exact commit Relay force-pushes. It reads the bundle
+// header only, so it needs no clone. An absent bundle returns
+// forge.ErrBundleNotFound, as Relay does.
+func Tip(outboxDir, ref string) (string, error) {
+	if invalidArg(ref) {
+		return "", fmt.Errorf("bundle tip: invalid ref %q", ref)
+	}
+	bundlePath := filepath.Join(outboxDir, seambundle.FileName)
+	if _, err := os.Stat(bundlePath); err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("bundle tip: %w: %s", forge.ErrBundleNotFound, bundlePath)
+		}
+		return "", fmt.Errorf("bundle tip: %w", err)
+	}
+	out, err := exec.Command("git", "bundle", "list-heads", bundlePath).Output()
+	if err != nil {
+		return "", fmt.Errorf("bundle tip: git bundle list-heads %s: %w", bundlePath, err)
+	}
+	want := "refs/heads/" + ref
+	for _, line := range strings.Split(string(out), "\n") {
+		if oid, name, ok := strings.Cut(strings.TrimSpace(line), " "); ok && name == want {
+			return oid, nil
+		}
+	}
+	return "", fmt.Errorf("bundle tip: %s has no %s", bundlePath, want)
+}
+
 // PushBranch fetches localRef from the live git repo at srcDir into a fresh
 // clone of the target repo and pushes it to origin as branch, create-only
 // (issues #4071, #4104, ADR 0057). It refuses branch == base up front, and

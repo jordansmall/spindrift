@@ -531,3 +531,49 @@ func TestCloneScratch_GitInDisablesAutoMaintenance(t *testing.T) {
 		}
 	}
 }
+
+func TestTip_ReturnsTheBundlesTipForRef(t *testing.T) {
+	repo := newBundleRelayHarness(t)
+	outbox := t.TempDir()
+	branch := "agent/issue-8155"
+	want := forgetest.SeedRelayBundle(t, repo.Bare, "main", outbox, branch)
+
+	got, err := Tip(outbox, branch)
+	if err != nil {
+		t.Fatalf("Tip: %v", err)
+	}
+	if got != want {
+		t.Errorf("Tip = %q, want %q", got, want)
+	}
+}
+
+func TestTip_Errors(t *testing.T) {
+	repo := newBundleRelayHarness(t)
+	seeded := t.TempDir()
+	forgetest.SeedRelayBundle(t, repo.Bare, "main", seeded, "agent/issue-8155")
+	malformed := t.TempDir()
+	forgetest.WriteFile(t, filepath.Join(malformed, seambundle.FileName), "not a bundle")
+
+	for _, tc := range []struct {
+		name         string
+		outbox, ref  string
+		wantNotFound bool
+	}{
+		{"missing bundle", t.TempDir(), "agent/issue-8155", true},
+		{"missing outbox dir", filepath.Join(t.TempDir(), "nope"), "agent/issue-8155", true},
+		{"malformed bundle", malformed, "agent/issue-8155", false},
+		{"ref not in bundle", seeded, "agent/issue-1", false},
+		{"option-like ref", seeded, "-x", false},
+		{"empty ref", seeded, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Tip(tc.outbox, tc.ref)
+			if err == nil {
+				t.Fatalf("Tip = %q, want an error", got)
+			}
+			if errors.Is(err, forge.ErrBundleNotFound) != tc.wantNotFound {
+				t.Errorf("errors.Is(err, ErrBundleNotFound) = %v, want %v: %v", !tc.wantNotFound, tc.wantNotFound, err)
+			}
+		})
+	}
+}
