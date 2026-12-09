@@ -6,16 +6,17 @@
 # repository's owner/name slug, which core substitutes. The table covers every
 # request the Connector makes. The reads are the repository itself (the probe
 # and the allowed merge styles), the PR list, one PR and its files, the compare
-# for how far a PR is behind, the head commit's statuses, a failing job's log
-# (its run and jobs lists, then the log), a branch's lookup and protection
-# flag, the issue list (also read for the open-issue count, the labeled scan
-# and the text search), one issue, its comments and native dependencies, a PR's
-# reviews (read for `X-Total-Count` too) and each review's comments, the
-# repository's labels, and the owner's org labels under `/orgs`. The writes
-# are open and merge a PR and the draft flip under `/pulls`, a PR's and an
-# issue's comment and the filing of an issue under `/issues`, an issue's label
-# replace and close under `/issues`, a label's create under `/labels`, and a
-# branch's delete under `/branches`.
+# for how far a PR is behind, the server version (`/api/v1/version`, read once to
+# choose the thread-reply endpoint), the head commit's statuses, a failing
+# job's log (its run and jobs lists, then the log), a branch's lookup and
+# protection flag, the issue list (also read for the open-issue count, the
+# labeled scan and the text search), one issue, its comments and native
+# dependencies, a PR's reviews (read for `X-Total-Count` too) and each review's
+# comments, the repository's labels, and the owner's org labels under `/orgs`.
+# The writes are open and merge a PR, a reply in a review thread and the draft
+# flip under `/pulls`, a PR's and an issue's comment and the filing of an issue
+# under `/issues`, an issue's label replace and close under `/issues`, a
+# label's create under `/labels`, and a branch's delete under `/branches`.
 #
 # It is the narrowest table the subtree-only Route model can express, not an
 # exact one. The repository read cannot be pinned to the repository document
@@ -26,19 +27,25 @@
 # arrives as its tail, not as a failed read; any other GET under `/actions/jobs`
 # falls to the repository root, without tail mode. Forgejo serves the log
 # directly, with no redirect; `followRedirect` is what selects tail mode. The
-# write roots over-admit too: `POST /pulls` also admits review creation, `PATCH
-# /pulls` any PR edit, `POST /issues` any issue's comment or label add, `PUT
-# /issues` any issue's label replace, `PATCH /issues` any issue edit, and `POST
-# /labels` any label create. The org-label read cannot be pinned to the owner,
-# since core substitutes only `{repo}`: `GET /orgs` admits every org read, as
-# the GitHub table's unpinned `GET /search/issues` does; the route admits no
-# write.
+# write roots over-admit too: `POST /pulls` also admits review creation
+# (approval included), a merge and a thread's resolve (the Connector never
+# calls resolve; that is code policy, not a Route), `PATCH /pulls` any PR edit,
+# `POST /issues` any issue's comment or label add, `PUT /issues` any issue's
+# label replace, `PATCH /issues` any issue edit, and `POST /labels` any label
+# create. The org-label read cannot be pinned to the owner, since core
+# substitutes only `{repo}`: `GET /orgs` admits every org read, as the GitHub
+# table's unpinned `GET /search/issues` does; the route admits no write.
 #
 # The issue count and the review list read `X-Total-Count` off a `GET /issues`
 # or `GET /pulls/*/reviews` answer, which the repository root admits, so that
 # Route declares `responseHeaders`; the host hands the guest no response header
 # outside its fixed set unless the Route names it.
 [
+  {
+    method = "GET";
+    host = "{base}";
+    path = "/api/v1/version";
+  }
   {
     method = "GET";
     host = "{base}";
