@@ -84,18 +84,33 @@ func TestSendJSON2xxWithoutOut(t *testing.T) {
 }
 
 func TestSendJSONUndecodable(t *testing.T) {
-	for _, body := range []string{"", "not json", `{"name":1}`} {
-		NewFakeHost(jsonRoutes).Serve(t, func(Request) (Response, error) {
-			return Response{Status: 200, Body: []byte(body)}, nil
+	cases := []struct {
+		name string
+		body string
+		want Class
+	}{
+		{"empty", "", Transient},
+		{"whitespace", "  \n", Transient},
+		{"cut-off object", `{"name":`, Transient},
+		{"cut-off string", `{"name":"a`, Transient},
+		{"malformed", "not json", Permanent},
+		{"mistyped", `{"name":1}`, Permanent},
+		{"trailing data", `{"name":"a"} x`, Permanent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			NewFakeHost(jsonRoutes).Serve(t, func(Request) (Response, error) {
+				return Response{Status: 200, Body: []byte(tc.body)}, nil
+			})
+			var out thing
+			resp, err := SendJSON(Request{Method: "GET", URL: "https://api.example.com/x"}, nil, &out)
+			if got := classOf(t, err); got != tc.want {
+				t.Errorf("class = %q, want %q", got, tc.want)
+			}
+			if resp.Status != 200 {
+				t.Errorf("resp.Status = %d, want 200", resp.Status)
+			}
 		})
-		var out thing
-		resp, err := SendJSON(Request{Method: "GET", URL: "https://api.example.com/x"}, nil, &out)
-		if got := classOf(t, err); got != Permanent {
-			t.Errorf("body %q: class = %q, want permanent", body, got)
-		}
-		if resp.Status != 200 {
-			t.Errorf("body %q: resp.Status = %d, want 200", body, resp.Status)
-		}
 	}
 }
 

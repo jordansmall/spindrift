@@ -1,7 +1,10 @@
 package connector
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"strings"
 )
 
@@ -13,9 +16,11 @@ import (
 // A failed send is Transient, which HTTPRequest's own error does not say, even
 // when retrying cannot help (the host could not resolve the request's
 // credential); a non-2xx status is an error of ClassForStatus's class, and an
-// answer that does not decode is Permanent. Whenever an answer arrived the
-// Response is returned too, so a caller that reads a status itself (a 404
-// meaning "no", a 409 meaning "not mergeable") can inspect it beside the error.
+// empty or cut-off 2xx answer is Transient (the remote may answer whole on
+// retry) while one that is malformed or does not fit out is Permanent. Whenever
+// an answer arrived the Response is returned too, so a caller that reads a
+// status itself (a 404 meaning "no", a 409 meaning "not mergeable") can inspect
+// it beside the error.
 //
 // SendJSON, PathSegment and Pages are conveniences, not controls: they run in
 // the guest, and the host enforces the Route table and every other guarantee
@@ -53,7 +58,14 @@ func SendJSON(req Request, in, out any) (Response, error) {
 	}
 	if out != nil {
 		if err := json.Unmarshal(resp.Body, out); err != nil {
-			return resp, Errorf(Permanent, "%s %s: decode: %w", req.Method, req.URL, err)
+			class := Permanent
+			// Unmarshal reports an empty or cut-off body as the same SyntaxError as a
+			// malformed one; only a Decoder tells the two apart.
+			probeErr := json.NewDecoder(bytes.NewReader(resp.Body)).Decode(new(json.RawMessage))
+			if errors.Is(probeErr, io.EOF) || errors.Is(probeErr, io.ErrUnexpectedEOF) {
+				class = Transient
+			}
+			return resp, Errorf(class, "%s %s: decode: %w", req.Method, req.URL, err)
 		}
 	}
 	return resp, nil

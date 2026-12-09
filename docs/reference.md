@@ -4626,7 +4626,10 @@ description and a regen.
   JSON-encoded and decodes a 2xx answer into `out`; it classes a failed send
   `transient` (even an unresolvable credential) and a non-2xx status by
   `ClassForStatus`, and still returns the `Response` so a caller can read the
-  status itself. `connector.PathSegment(s)`
+  status itself. A 2xx answer that is empty or ends before its JSON value
+  completes is `transient`, on a write as on a read, so retrying a mutation on
+  it risks applying it twice exactly as a 5xx does; one that is malformed or
+  does not fit `out` is `permanent`. `connector.PathSegment(s)`
   escapes one URL path segment in the canonical form the host requires, and
   refuses `""`, `.`, `..`, and any `/` or `;`. `connector.Pages(limit, first,
   fetch)` walks a paged listing by the Connector's own next-page rule and fails
