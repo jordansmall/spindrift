@@ -7907,9 +7907,14 @@ thread's comments go through the same trust step as issue comments: minimized
 comments are dropped, and there is no author filter yet (#382 will cover
 both). Comments past a thread's first hundred are paged in, not dropped. A
 thread longer than 5,000 comments still fails the read, and so the Dispatch.
-The text is capped at 96 KiB: over the cap the most recently active items are
-kept, the least recently active dropped first, and a leading line says how
-many items were dropped. It stays off argv like `ISSUE_TEXT`, and the main and
+Core's `reviewShape` check refuses the whole `forge.reviewThreads` answer on
+an empty or control-character author, id, state or path, or a `createdAt` or
+non-empty `submittedAt` that is not RFC3339. The author and `createdAt` rules
+match `commentShape` for issue comments; the id, state and path rules are
+`reviewShape`'s own. The text is capped at 96 KiB: over the cap the most
+recently active items are kept, the least recently active dropped first, and
+a leading line says how many items were dropped. It stays off argv like
+`ISSUE_TEXT`, and the main and
 reviewer prompts render it in its own fenced `# PR REVIEW` section, marked
 untrusted. With the knob off no review read happens.
 
