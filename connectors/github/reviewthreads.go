@@ -10,12 +10,16 @@ import (
 // resolved and outdated state exists only in GraphQL. diffHunk lives on a
 // comment, not the thread, so the thread's hunk is its first comment's, the
 // anchor the thread was opened on.
-const reviewThreadsQuery = `query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id path line originalLine isResolved isOutdated comments(first:100){pageInfo{hasNextPage} nodes{author{login} createdAt body isMinimized minimizedReason authorAssociation diffHunk}}}}}}}`
+const reviewThreadsQuery = `query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id path line originalLine isResolved isOutdated comments(first:100){pageInfo{hasNextPage endCursor} nodes{author{login} createdAt body isMinimized minimizedReason authorAssociation diffHunk}}}}}}}`
+
+// reviewThreadCommentsQuery reads a further page of one thread's comments, for
+// a thread whose first page reviewThreadsQuery left a next page.
+const reviewThreadCommentsQuery = `query($id:ID!,$after:String){node(id:$id){... on PullRequestReviewThread{comments(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{author{login} createdAt body isMinimized minimizedReason authorAssociation diffHunk}}}}}`
 
 // reviewThreads returns every review thread of pull request number, resolved
 // and outdated ones included with their flags set, comments oldest first. A
-// thread list longer than maxPages pages, or a thread with more comments than
-// the query's one page holds, fails rather than truncates.
+// thread list, or one thread's comment list, longer than maxPages pages fails
+// rather than truncates.
 func reviewThreads(t forge.Target, number string) ([]forge.ReviewThread, error) {
 	n, err := parseNumber(number)
 	if err != nil {
@@ -37,28 +41,13 @@ func reviewThreads(t forge.Target, number string) ([]forge.ReviewThread, error) 
 							EndCursor   string `json:"endCursor"`
 						} `json:"pageInfo"`
 						Nodes []struct {
-							ID           string `json:"id"`
-							Path         string `json:"path"`
-							Line         *int   `json:"line"`
-							OriginalLine *int   `json:"originalLine"`
-							IsResolved   bool   `json:"isResolved"`
-							IsOutdated   bool   `json:"isOutdated"`
-							Comments     struct {
-								PageInfo struct {
-									HasNextPage bool `json:"hasNextPage"`
-								} `json:"pageInfo"`
-								Nodes []struct {
-									Author *struct {
-										Login string `json:"login"`
-									} `json:"author"`
-									CreatedAt         string  `json:"createdAt"`
-									Body              string  `json:"body"`
-									IsMinimized       bool    `json:"isMinimized"`
-									MinimizedReason   *string `json:"minimizedReason"`
-									AuthorAssociation string  `json:"authorAssociation"`
-									DiffHunk          string  `json:"diffHunk"`
-								} `json:"nodes"`
-							} `json:"comments"`
+							ID           string         `json:"id"`
+							Path         string         `json:"path"`
+							Line         *int           `json:"line"`
+							OriginalLine *int           `json:"originalLine"`
+							IsResolved   bool           `json:"isResolved"`
+							IsOutdated   bool           `json:"isOutdated"`
+							Comments     threadComments `json:"comments"`
 						} `json:"nodes"`
 					} `json:"reviewThreads"`
 				} `json:"pullRequest"`
@@ -73,8 +62,9 @@ func reviewThreads(t forge.Target, number string) ([]forge.ReviewThread, error) 
 		}
 		page := data.Repository.PullRequest.ReviewThreads
 		for _, th := range page.Nodes {
-			if th.Comments.PageInfo.HasNextPage {
-				return nil, fmt.Errorf("POST /graphql: review thread %s on %s#%s has more comments than one page holds", th.ID, t.Repo, number)
+			comments, err := allThreadComments(t, number, th.ID, th.Comments)
+			if err != nil {
+				return nil, err
 			}
 			out := forge.ReviewThread{
 				ID:       th.ID,
@@ -90,7 +80,7 @@ func reviewThreads(t forge.Target, number string) ([]forge.ReviewThread, error) 
 			if th.OriginalLine != nil {
 				out.OriginalLine = *th.OriginalLine
 			}
-			for i, c := range th.Comments.Nodes {
+			for i, c := range comments {
 				if i == 0 {
 					out.DiffHunk = c.DiffHunk
 				}
@@ -118,4 +108,53 @@ func reviewThreads(t forge.Target, number string) ([]forge.ReviewThread, error) 
 		after = &cursor
 	}
 	return nil, fmt.Errorf("POST /graphql: more than %d pages of review threads on %s#%s", maxPages, t.Repo, number)
+}
+
+// threadComments is one page of a thread's comments.
+type threadComments struct {
+	PageInfo struct {
+		HasNextPage bool   `json:"hasNextPage"`
+		EndCursor   string `json:"endCursor"`
+	} `json:"pageInfo"`
+	Nodes []threadComment `json:"nodes"`
+}
+
+// threadComment is one comment of a review thread, as both documents select it.
+type threadComment struct {
+	Author *struct {
+		Login string `json:"login"`
+	} `json:"author"`
+	CreatedAt         string  `json:"createdAt"`
+	Body              string  `json:"body"`
+	IsMinimized       bool    `json:"isMinimized"`
+	MinimizedReason   *string `json:"minimizedReason"`
+	AuthorAssociation string  `json:"authorAssociation"`
+	DiffHunk          string  `json:"diffHunk"`
+}
+
+// allThreadComments returns every comment of thread id, paging on past
+// firstPage, the page the thread query carried, which counts toward maxPages.
+func allThreadComments(t forge.Target, number, id string, firstPage threadComments) ([]threadComment, error) {
+	comments, page := firstPage.Nodes, firstPage
+	for pages := 1; page.PageInfo.HasNextPage; pages++ {
+		if pages == maxPages {
+			return nil, fmt.Errorf("POST /graphql: more than %d pages of comments on review thread %s of %s#%s", maxPages, id, t.Repo, number)
+		}
+		var data struct {
+			Node *struct {
+				Comments *threadComments `json:"comments"`
+			} `json:"node"`
+		}
+		vars := map[string]any{"id": id, "after": page.PageInfo.EndCursor}
+		if err := graphql(t.API, reviewThreadCommentsQuery, vars, &data); err != nil {
+			return nil, err
+		}
+		// A non-thread id answers {"node":{}}, which must not read as a short thread.
+		if data.Node == nil || data.Node.Comments == nil {
+			return nil, fmt.Errorf("POST /graphql: no review thread %s on %s#%s", id, t.Repo, number)
+		}
+		page = *data.Node.Comments
+		comments = append(comments, page.Nodes...)
+	}
+	return comments, nil
 }
