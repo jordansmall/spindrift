@@ -794,7 +794,7 @@ withRowKnobs {
     group = "forge";
     default = false;
     kind = "bool";
-    doc = "when enabled, a Dispatch whose issue has an open agent PR reads that PR's unresolved review threads and review summaries once and hands them to the Box as PR_REVIEW_TEXT (ADR 0080). Off by default: no review reads. Requires a CODE_FORGE whose row is prReviewCapable (github and forgejo today); mkHarness rejects any other forge";
+    doc = "when enabled, a Dispatch whose issue has an open agent PR reads that PR's unresolved review threads and review summaries once and hands them to the Box as PR_REVIEW_TEXT (ADR 0080). Off by default: no review reads. Requires a CODE_FORGE whose row is prReviewCapable (github and forgejo today; Forgejo needs v15 or later, see the PR review feedback section of the reference for its caveats); mkHarness rejects any other forge";
     flakeOption = true;
     # New after the legacy settings.<section> snapshot froze (lib/legacy-settings-section.nix).
     legacySettingsExempt = true;
