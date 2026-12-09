@@ -125,24 +125,44 @@ func TestStartPiModelsToken_UnsetCreatesNothing(t *testing.T) {
 	}
 }
 
-// The PI_MODELS_TOKEN schema doc hand-copies the refresh and retry cadences.
+// The PI_MODELS_TOKEN schema doc and the docs/reference.md paragraph
+// hand-copy the refresh and retry cadences.
 func TestPiModelsTokenDocPinsCadences(t *testing.T) {
-	var doc string
+	var schemaDoc string
 	for _, k := range inputdoc.SecretKnobs {
 		if k.Env == "PI_MODELS_TOKEN" {
-			doc = k.Doc
+			schemaDoc = k.Doc
 		}
 	}
-	if doc == "" {
+	if schemaDoc == "" {
 		t.Fatal("PI_MODELS_TOKEN not found in inputdoc.SecretKnobs")
 	}
-	for _, d := range []time.Duration{piModelsTokenRefresh, piModelsTokenRetry} {
-		want := "every minute"
-		if n := int(d.Minutes()); n != 1 {
-			want = fmt.Sprintf("every %d minutes", n)
+	ref, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refDoc string
+	for _, para := range strings.Split(string(ref), "\n\n") {
+		if strings.Contains(para, "`--pi-models-token-cmd`, the launcher") && strings.Contains(para, "re-runs the command") {
+			refDoc = strings.Join(strings.Fields(para), " ")
 		}
-		if !regexp.MustCompile(`\b` + regexp.QuoteMeta(want) + `\b`).MatchString(doc) {
-			t.Errorf("PI_MODELS_TOKEN doc lacks %q; update lib/env-schema.nix's PI_MODELS_TOKEN doc and docs/reference.md, then run `nix run .#regen`", want)
+	}
+	if refDoc == "" {
+		t.Fatal("docs/reference.md lacks the PI_MODELS_TOKEN_CMD refresh paragraph")
+	}
+	docs := map[string]string{
+		"lib/env-schema.nix PI_MODELS_TOKEN doc": schemaDoc,
+		"docs/reference.md refresh paragraph":    refDoc,
+	}
+	for name, doc := range docs {
+		for _, d := range []time.Duration{piModelsTokenRefresh, piModelsTokenRetry} {
+			want := "every minute"
+			if n := int(d.Minutes()); n != 1 {
+				want = fmt.Sprintf("every %d minutes", n)
+			}
+			if !regexp.MustCompile(`\b` + regexp.QuoteMeta(want) + `\b`).MatchString(doc) {
+				t.Errorf("%s lacks %q; update it, then run `nix run .#regen`", name, want)
+			}
 		}
 	}
 }
