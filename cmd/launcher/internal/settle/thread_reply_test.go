@@ -303,3 +303,37 @@ func TestSettle_ThreadReplies_UnsupportedThreadReadIsNotNoted(t *testing.T) {
 		t.Errorf("want no reply and no note, got %+v / %+v", fc.ThreadReplyCalls, fc.CommentCalls)
 	}
 }
+
+// An unsupported reply ends the run silently even when earlier ids already
+// failed: the note would otherwise name only some of the threads.
+func TestSettle_ThreadReplies_UnsupportedReplyAfterFailureIsNotNoted(t *testing.T) {
+	fc := forge.NewFake(testDispatchLabels)
+	fc.SetReviewThreads(threadReplyPR, "T1")
+	fc.ThreadReplyErr = fmt.Errorf("%w: forge.threadReply", backendkit.ErrUnsupported)
+	settleReadyWithThreadReplies(t, fc, t.TempDir(), []signalwire.ThreadReply{
+		threadDisposition("PRRT_other_pr", signalwire.TargetThread, signalwire.DispositionDeclined, "no"),
+		threadDisposition("T1", signalwire.TargetThread, signalwire.DispositionDeclined, "no"),
+	})
+
+	if notes := threadReplyNotes(fc); len(notes) != 0 {
+		t.Errorf("an undeclared capability must not be noted even after a failed id, got %+v", notes)
+	}
+}
+
+// The note quotes Agent-supplied ids as code spans, so a backtick in one is
+// replaced rather than ending its span.
+func TestSettle_ThreadReplies_NoteQuotesIdsAsCodeSpansWithBackticksReplaced(t *testing.T) {
+	fc := forge.NewFake(testDispatchLabels)
+	fc.SetReviewThreads(threadReplyPR, "T1")
+	settleReadyWithThreadReplies(t, fc, t.TempDir(), []signalwire.ThreadReply{
+		threadDisposition("T`x @org/team", signalwire.TargetThread, signalwire.DispositionDeclined, "no"),
+	})
+
+	notes := threadReplyNotes(fc)
+	if len(notes) != 1 {
+		t.Fatalf("want one note, got %+v", fc.CommentCalls)
+	}
+	if !strings.Contains(notes[0].Body, "`T'x @org/team`") || strings.Contains(notes[0].Body, "T`x") {
+		t.Errorf("id not quoted as a span with the backtick replaced: %q", notes[0].Body)
+	}
+}
