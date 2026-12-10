@@ -10337,7 +10337,7 @@ Target repo's remote: the host fetches the Ledger refs once per run into
 a throwaway scratch clone (alongside a shallow fetch of the base branch
 the run scans), reads the Ledger from that copy, builds each state commit
 there, and pushes it with `--force-with-lease` on the tip it read,
-authenticated with the launcher's own credential (the `gh` CLI's for
+authenticated with the backend row's Connector credential (`GH_TOKEN` for
 GitHub, `FORGEJO_TOKEN` for Forgejo).
 That push has its own refspec — it never goes through the bundle relay and
 never touches `refs/heads/` — and a lost lease is a lost claim, not an
@@ -13376,8 +13376,9 @@ bundle) lifting a jam, and `probe_rate_limited`, `probe_failed` and
 `next_probe`, `jam_until` and `ready_at_jam` on each status `checks[]`
 entry, and `rate_limited_until` on each `trackers` entry, show the state.
 
-The GitHub probe is usually one conditional request: `gh api` for the first
-100 open issues carrying the kind's dispatch label, sorted by last update,
+The GitHub probe is usually one conditional request, sent by the github
+Connector's `tracker.count`, for the first 100 open issues
+carrying the kind's dispatch label, sorted by last update,
 with `If-None-Match` set to the ETag of the previous answer. An unchanged
 queue answers 304, which does not count against the primary rate limit, and
 the cached count is reused; sorting by last update keeps a relabelled old
@@ -13386,8 +13387,8 @@ leave a full first page with fewer than 100 issues, the probe reads up to
 four further pages unconditionally and sums the issues, clamped to 100. Page
 1's ETag does not cover those pages, so a change there is seen once page 1
 changes (issue #4596). Past five pages the probe under-counts: a label
-with 500 or more leading PRs can read as 0. The daemon runs `gh` in its own
-environment, so it needs `GH_TOKEN` (or a `gh` login) of its own; when
+with 500 or more leading PRs can read as 0. The probe authenticates with the
+github row's `GH_TOKEN`, sourced as the next paragraph describes; when
 `GH_TOKEN_REFRESH_FILE` is set the github row reads that file at each use, as
 a child does, so an expired App token does not fail every probe into the
 breaker. A blank `REPO_SLUG` leaves every tracker-probed kind exit-driven,
@@ -13402,8 +13403,7 @@ probe reads through that Connector, so the daemon chooses the row's credential
 source at start-up and holds it in the Connector runtime, not in its
 environment: `<ENV>_CMD` ahead of the plain variable, and the `SECRET_CMD`
 template (read from the daemon's environment) when neither is set, as in the
-launcher. For github the credential is `GH_TOKEN` (`GH_TOKEN_CMD`), the one the
-`gh` probe above already uses. It does
+launcher. For github the credential is `GH_TOKEN` (`GH_TOKEN_CMD`). It does
 so only when an enabled kind probes the tracker; a row for another
 backend never runs its command. With no source set, or a command
 that fails, the daemon refuses to start, naming the variable, its `_CMD` form,
