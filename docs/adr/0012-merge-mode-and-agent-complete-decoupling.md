@@ -27,8 +27,9 @@ agent work, so the swap point is unchanged for them.) Merge becomes a
 downstream step gated by a new three-valued **`MERGE_MODE`** knob:
 
 - **`immediate`** — merge on green (`gh pr merge --rebase --delete-branch`), the
-  prior behavior. spindrift's own `harness.env` sets this to preserve live
-  dogfood auto-merge.
+  prior behavior. spindrift's own flake sets `git.merge.policy` (the flake
+  spelling of `MERGE_MODE`) to `"immediate"`, from `defaults.mergeMode` in
+  `nix/dogfood-defaults.nix`, to preserve live dogfood auto-merge.
 - **`manual`** — stop at green and hand off; a human approves *and* merges.
 - **`auto`** — enqueue GitHub-native auto-merge (`gh pr merge --auto`), so GitHub
   merges the instant the last branch-protection requirement (the approval)
@@ -60,7 +61,8 @@ The shipped default is **`manual`** — the generic-safe choice for the open-sou
 ecosystem, where most repos gate merges on some approval, so an `immediate`
 default would fail on first use. This is a behavior change from the prior
 always-merge path, but there is no external Consumer yet, and spindrift's own
-repo opts back into `immediate` via its `harness.env`; the Jordan-specific value
+flake opts back into `immediate` via `git.merge.policy` (fed from
+`defaults.mergeMode` in `nix/dogfood-defaults.nix`); the Jordan-specific value
 lives only in this repo's config, not in the shipped default. `validate()`
 rejects any `MERGE_MODE` other than `immediate`/`auto`/`manual` at startup (a
 typo'd value must not silently auto-merge or silently hand off), and `dispatch`/
@@ -143,8 +145,9 @@ correctly recognized.
   is done — a green PR exists," with merge described as a separate
   `MERGE_MODE`-gated function; `agent-failed` reads as "no green PR was
   produced." (The `fanout-blocker` entry was subsequently retired in #329.)
-- spindrift's own `harness.env` sets `MERGE_MODE=immediate` so live dogfooding
-  keeps auto-merging; the shipped env-schema default stays `manual`.
+- spindrift's own flake sets `git.merge.policy = "immediate"` (from
+  `defaults.mergeMode` in `nix/dogfood-defaults.nix`) so live dogfooding keeps
+  auto-merging; the shipped env-schema default stays `manual`.
 - Deferred: a per-issue merge-mode override (e.g. a `hold-merge` label to force
   hand-off on one issue inside an `immediate` repo) is additive on top of the
   global knob and out of scope here; and relabeling a GitHub-`auto`-merged issue
