@@ -200,8 +200,12 @@ VERDICT: APPROVE | BLOCK
 ```
 
 The first line must be exactly `VERDICT: APPROVE` or `VERDICT: BLOCK` — the
-in-box orchestrator's scanPassLog greps this literal verbatim (ADR 0035);
-reword it and the multi-pass loop silently collapses to single-pass.
+in-box orchestrator greps this literal verbatim (ADR 0035), so a reworded line
+reads as missing. scanReviewLog reads it on the code-owned review pass, where a
+verdict still missing after any formatting restates commits the run to its
+terminal land pass, and on the delta-review pass, where a missing verdict
+settles the run as if approved. scanPassLog reads it on the legacy single loop,
+where the reviewer runs as a subagent and a missing verdict stops the run.
 
 On APPROVE, add the Probed section above and name the hunt dimensions and
 any trace obligations you ran that came back clean — this is the receipt
