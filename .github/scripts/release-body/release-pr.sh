@@ -115,7 +115,11 @@ if ! rb check "$tmp/fixed.md" .release-please-config.json \
     else
       recheck="Editing the PR body re-runs this check and updates this comment."
     fi
-    advice="Merging as-is would skip each \`missing\` release or cut an \`unexpected\` one. The tag rewrite already ran, so this mismatch survives it: don't merge as-is. A hand edit to $where is overwritten the next time a push to main regenerates the notes, so make it only after the last change meant for this release, then merge. $recheck"
+    advice="Merging as-is would skip each \`missing\` release or cut an \`unexpected\` one. The tag rewrite already ran, so this mismatch survives it: don't merge as-is. Without a commit override (below), a hand edit to $where is overwritten the next time a push to main regenerates the notes, so make it only after the last change meant for this release, then merge.
+
+For a fix that survives regeneration, put a \`BEGIN_COMMIT_OVERRIDE\` ... \`END_COMMIT_OVERRIDE\` block holding the corrected conventional commit in the description of the merged PR whose commit produced the bad text, not this release PR. Editing that description re-runs neither Release Please nor this check, so still hand-edit $where to clear this mismatch. With the block in place that edit can be made now: from the next push to main on, regeneration produces the corrected text from the block. The block replaces the whole commit message, type and footers included, so it can change the version bump, but not which component the commit counts toward. Use it only on a squash-merged PR: every commit of a rebase or merge-commit merge takes the PR's description, so each would repeat the block.
+
+$recheck"
   fi
   report "$lead don't match the components the manifest bumps:
 
