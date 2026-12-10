@@ -70,6 +70,103 @@ let
       missingDefault = filter (e: !(e ? default)) withChoices;
     };
 
+  # docs/reference.md's `### Advanced tuning` table rows, sliced from that
+  # heading to the next one (any level). `found` lets a caller trip on a
+  # renamed heading instead of passing vacuously over zero rows.
+  advancedTuningTable =
+    docSrc:
+    let
+      inherit (pkgs.lib) filter hasPrefix splitString;
+      heading = "### Advanced tuning";
+      headingSplit = splitString "\n${heading}\n" docSrc;
+      found = builtins.length headingSplit > 1;
+      body = if found then builtins.head (splitString "\n#" (builtins.elemAt headingSplit 1)) else "";
+    in
+    {
+      inherit heading found;
+      rowLines = filter (l: hasPrefix "| `" l) (splitString "\n" body);
+      rowEnv = l: builtins.elemAt (splitString "`" l) 1;
+    };
+
+  # Env name -> knob name for a schema, keyed on env so two knobs sharing one
+  # would silently collapse (listToAttrs keeps the first), so it throws on one.
+  schemaEnvIndex =
+    schema:
+    let
+      inherit (pkgs.lib) filter listToAttrs attrNames;
+      names = attrNames schema;
+      envGroups = builtins.groupBy (n: schema.${n}.env) names;
+      sharedEnvs = filter (e: builtins.length envGroups.${e} > 1) (attrNames envGroups);
+    in
+    assert pkgs.lib.assertMsg (sharedEnvs == [ ])
+      "lib/env-schema.nix: env name(s) [ ${
+        pkgs.lib.concatStringsSep "; " (
+          map (e: "${e}: ${pkgs.lib.concatStringsSep " " envGroups.${e}}") sharedEnvs
+        )
+      } ] shared by more than one knob, so an Advanced tuning row would resolve against the wrong knob (issue #3855)";
+    {
+      envByName = listToAttrs (
+        map (n: {
+          name = schema.${n}.env;
+          value = n;
+        }) names
+      );
+    };
+
+  # Env names of Advanced tuning rows whose stated default (second column)
+  # disagrees with the knob's schema default, or that name no knob (issue
+  # #7953). The doc renders a default as its leading backticked value, with
+  # these conventions:
+  #   - a bool false or empty-string default is empty backticks
+  #   - a knob with no default is a bare em dash
+  #   - a float renders without trailing zeros, a whole one as an int
+  #     (MAX_BUDGET_USD's 0.0 is `0`, 1.5 is `1.5`)
+  # BWRAP_UNSHARE_NET is the one irregular row: its false default is an unset
+  # raw escape hatch, which the doc dashes like PODMAN_NETWORK rather than
+  # showing empty backticks.
+  advancedTuningDefaultMismatches =
+    docSrc: schema:
+    let
+      inherit (pkgs.lib)
+        filter
+        splitString
+        elemAt
+        ;
+      table = advancedTuningTable docSrc;
+      inherit (schemaEnvIndex schema) envByName;
+      dashed = [ "BWRAP_UNSHARE_NET" ];
+      render =
+        v:
+        if v == false then
+          ""
+        else if v == true then
+          "true"
+        else if builtins.isFloat v && v == builtins.floor v then
+          toString (builtins.floor v)
+        else if builtins.isFloat v then
+          let
+            trimmed = builtins.match "([0-9]+\\.[0-9]*[1-9])0*" (toString v);
+          in
+          if trimmed == null then toString v else builtins.head trimmed
+        else
+          toString v;
+      expected = k: if !(k ? default) || builtins.elem k.env dashed then "—" else render k.default;
+      byEnv = env: schema.${envByName.${env}};
+      # A cell with no backticks (the dash) is its own value.
+      statedDefault =
+        l:
+        let
+          cell = elemAt (splitString "|" l) 2;
+          ticks = splitString "`" cell;
+        in
+        if builtins.length ticks > 1 then elemAt ticks 1 else pkgs.lib.trim cell;
+    in
+    map table.rowEnv (
+      filter (
+        l: !(envByName ? ${table.rowEnv l}) || statedDefault l != expected (byEnv (table.rowEnv l))
+      ) table.rowLines
+    );
+
   # Throws on a bad schema, else returns it unchanged. The guards below run
   # this exact path, so dropping the badSecret or missingDefault assert here
   # turns schema-secret-choices-guard or schema-choices-default-guard red
@@ -1158,14 +1255,10 @@ in
       inherit (pkgs.lib)
         assertMsg
         hasInfix
-        hasPrefix
         filter
         attrNames
         sort
         concatStringsSep
-        splitString
-        listToAttrs
-        elemAt
         ;
       clause = "the launcher itself ignores it";
       inertFlagClause = "(its `--flag` is accepted but inert)";
@@ -1182,29 +1275,12 @@ in
       );
       secretAxis = sort builtins.lessThan (filter (n: axisSet n && (schema.${n}.secret or false)) names);
 
-      # docs/reference.md's `### Advanced tuning` table, sliced from that
-      # heading to the next one (any level) — a renamed heading trips the
-      # sectionFound assert below rather than leaving the check vacuous.
-      docSrc = builtins.readFile ../../docs/reference.md;
-      heading = "### Advanced tuning";
-      headingSplit = splitString "\n${heading}\n" docSrc;
-      sectionFound = builtins.length headingSplit > 1;
-      sectionBody =
-        if sectionFound then builtins.head (splitString "\n#" (elemAt headingSplit 1)) else "";
-      rowLines = filter (l: hasPrefix "| `" l) (splitString "\n" sectionBody);
-      rowEnv = l: elemAt (splitString "`" l) 1;
-      rowsWithClause = filter (l: hasInfix clause l) rowLines;
-      docEnvsWithClause = map rowEnv rowsWithClause;
-      # Keyed on env name, so two knobs sharing one would silently collapse
-      # (listToAttrs keeps the first); the sharedEnvs assert rules that out.
-      envByName = listToAttrs (
-        map (n: {
-          name = schema.${n}.env;
-          value = n;
-        }) names
-      );
-      envGroups = builtins.groupBy (n: schema.${n}.env) names;
-      sharedEnvs = filter (e: builtins.length envGroups.${e} > 1) (attrNames envGroups);
+      # A renamed heading trips the sectionFound assert below rather than
+      # leaving the check vacuous.
+      table = advancedTuningTable (builtins.readFile ../../docs/reference.md);
+      rowsWithClause = filter (l: hasInfix clause l) table.rowLines;
+      docEnvsWithClause = map table.rowEnv rowsWithClause;
+      inherit (schemaEnvIndex schema) envByName;
 
       # (a) axis knobs whose docs/reference.md row never states the clause.
       axisNames = filter axisSet names;
@@ -1218,7 +1294,7 @@ in
       );
       # (c) each clause-bearing row must also carry the inert-flag aside.
       rowsMissingInertFlag = sort builtins.lessThan (
-        map rowEnv (filter (l: !(hasInfix inertFlagClause l)) rowsWithClause)
+        map table.rowEnv (filter (l: !(hasInfix inertFlagClause l)) rowsWithClause)
       );
     in
     assert assertMsg (missingAxis == [ ])
@@ -1229,12 +1305,8 @@ in
       "lib/env-schema.nix: knob(s) [ ${concatStringsSep " " noFlakeOption} ] set launcherIgnores = true without flakeOption = true, leaving ambientKnobEnvError no settings path to suggest in place of the inert flag (issue #3698)";
     assert assertMsg (secretAxis == [ ])
       "lib/env-schema.nix: secret knob(s) [ ${concatStringsSep " " secretAxis} ] set launcherIgnores = true, but SchemaFlags has no row for a secret knob, so inputdoc.IsDaemonOnly would never see the axis";
-    assert assertMsg sectionFound
-      "docs/reference.md: could not find the \"${heading}\" section — has it been renamed or removed (issue #3855)?";
-    assert assertMsg (sharedEnvs == [ ])
-      "lib/env-schema.nix: env name(s) [ ${
-        concatStringsSep "; " (map (e: "${e}: ${concatStringsSep " " envGroups.${e}}") sharedEnvs)
-      } ] shared by more than one knob, so an Advanced tuning row would resolve against the wrong knob (issue #3855)";
+    assert assertMsg table.found
+      "docs/reference.md: could not find the \"${table.heading}\" section — has it been renamed or removed (issue #3855)?";
     assert assertMsg (docMissingClause == [ ])
       "docs/reference.md: Advanced tuning table has no row saying \"${clause}\" for launcherIgnores knob(s) [ ${concatStringsSep " " docMissingClause} ] (issue #3855)";
     assert assertMsg (docStaleClause == [ ])
@@ -1242,6 +1314,59 @@ in
     assert assertMsg (rowsMissingInertFlag == [ ])
       "docs/reference.md: Advanced tuning table row(s) for [ ${concatStringsSep " " rowsMissingInertFlag} ] say \"${clause}\" but omit \"${inertFlagClause}\" (issue #3855)";
     pkgs.runCommand "launcher-ignores-doc-consistency" { } "touch $out";
+
+  # Every `### Advanced tuning` row's stated default must match its knob's
+  # schema default, so a default change in lib/env-schema.nix cannot leave the
+  # table stale (issue #7953). The reject case flips PIDS_LIMIT's row to prove
+  # the predicate fires, so it cannot go vacuous.
+  advanced-tuning-defaults-doc-consistency =
+    let
+      inherit (pkgs.lib)
+        assertMsg
+        concatStringsSep
+        filter
+        imap0
+        replaceStrings
+        splitString
+        ;
+      docSrc = builtins.readFile ../../docs/reference.md;
+      table = advancedTuningTable docSrc;
+      stale = advancedTuningDefaultMismatches docSrc schema;
+      pidsRow = builtins.head (filter (l: table.rowEnv l == "PIDS_LIMIT") table.rowLines);
+      # Suffixing the current default keeps the sentinel unequal to it however
+      # the default changes.
+      staleRow = concatStringsSep "|" (
+        imap0 (i: c: if i == 2 then " `${toString schema.pidsLimit.default}-stale` " else c) (
+          splitString "|" pidsRow
+        )
+      );
+      staleDoc = replaceStrings [ pidsRow ] [ staleRow ] docSrc;
+      # The bogus env must round-trip through rowEnv (first backticked cell).
+      bogusEnv = "${schema.pidsLimit.env}_BOGUS";
+      bogusDoc =
+        replaceStrings
+          [ pidsRow ]
+          [
+            (replaceStrings [ "`${schema.pidsLimit.env}`" ] [ "`${bogusEnv}`" ] pidsRow)
+          ]
+          docSrc;
+    in
+    assert assertMsg table.found
+      "docs/reference.md: could not find the \"${table.heading}\" section — has it been renamed or removed (issue #7953)?";
+    assert assertMsg (
+      table.rowLines != [ ]
+    ) "docs/reference.md: the \"${table.heading}\" section has no table rows (issue #7953)";
+    assert assertMsg (stale == [ ])
+      "docs/reference.md: Advanced tuning row(s) [ ${concatStringsSep " " stale} ] state a default that disagrees with lib/env-schema.nix (or name no knob) (issue #7953)";
+    assert assertMsg (staleDoc != docSrc)
+      "advanced-tuning-defaults-doc-consistency: the PIDS_LIMIT reject fixture no longer matches the doc row, so the reject case is vacuous (issue #7953)";
+    assert assertMsg (advancedTuningDefaultMismatches staleDoc schema == [ "PIDS_LIMIT" ])
+      "advanced-tuning-defaults-doc-consistency: expected exactly PIDS_LIMIT to be reported for a row stating a sentinel against the schema default (issue #7953)";
+    assert assertMsg (bogusDoc != docSrc)
+      "advanced-tuning-defaults-doc-consistency: the bogus-env fixture no longer matches the PIDS_LIMIT doc row, so the unknown-env reject case is vacuous (issue #7953)";
+    assert assertMsg (advancedTuningDefaultMismatches bogusDoc schema == [ bogusEnv ])
+      "advanced-tuning-defaults-doc-consistency: expected exactly ${bogusEnv} to be reported for a row naming no schema knob (issue #7953)";
+    pkgs.runCommand "advanced-tuning-defaults-doc-consistency" { } "touch $out";
 
   # A knob's `choices` must be a non-empty list of strings and its `default` a
   # member, or tab-completion would offer values the knob can never hold

@@ -507,8 +507,8 @@
   schema-drift = {
     guards = "The schema sources, renderer output shapes and registry rows stay well-formed, with reject cases proving each guard fires.";
     dependsOn = "Consumer";
-    attrs = 58;
-    docsLane = "Reads docs/reference.md to check its Advanced tuning table against the launcherIgnores axis.";
+    attrs = 59;
+    docsLane = "Reads docs/reference.md to check its Advanced tuning table against the launcherIgnores axis and its default column against the schema defaults (issue #7953).";
   };
   scout-rationale-parity = {
     guards = "Every site that points at the canonical scoutProvisioned rationale still has that rationale to point at.";
