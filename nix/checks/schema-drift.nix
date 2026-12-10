@@ -417,6 +417,20 @@ let
     "maxParallel"
     "maxJobs"
   ];
+  settingsExampleTuningKeys = [
+    "maxFixAttempts"
+    "maxRebaseAttempts"
+    "maxRecoverAttempts"
+    "holdJitterSecs"
+    "transientBackoffSecs"
+    "transientRetryMax"
+    "devShellName"
+    "devShellProbeTimeout"
+    "memoryLimit"
+    "pidsLimit"
+    "podmanNetwork"
+    "bwrapUnshareNet"
+  ];
 
   # The names occurring more than once in `names`, for the completion
   # duplicate-flag check.
@@ -2520,7 +2534,7 @@ in
       "duplicate-names-finds-duplicate-guard: expected duplicateNames to return the offending duplicate name(s) rather than throwing or missing them, got: ${builtins.toJSON result}";
     pkgs.runCommand "duplicate-names-finds-duplicate-guard" { } "touch $out";
 
-  # The three settings-example renderers must derive each line's left-hand
+  # The settings-example renderers must derive each line's left-hand
   # path through resolveNixPath, never a hand-typed literal: otherwise a
   # `group`/`nixSubPath` rename leaves them emitting a stale path while
   # settings-example-*-doc stays green, since that check only compares a
@@ -2539,8 +2553,12 @@ in
         generated = renderers.renderSettingsExampleConfigDoc schema;
         keys = settingsExampleConfigKeys;
       };
+      defaultsOk = assertRendererPathsResolveOk {
+        generated = renderers.renderSettingsExampleTuningDoc schema;
+        keys = settingsExampleTuningKeys;
+      };
     in
-    assert modelsOk && labelsOk && configOk;
+    assert modelsOk && labelsOk && configOk && defaultsOk;
     pkgs.runCommand "settings-example-paths-resolve-nix-path" { } "touch $out";
 
   # Proves assertRendererPathsResolveOk rejects renderer output whose path has
