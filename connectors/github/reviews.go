@@ -23,22 +23,15 @@ func reviews(t forge.Target, number string) ([]forge.Review, error) {
 		return nil, err
 	}
 	out := []forge.Review{}
-	var after *string
-	for range maxPages {
+	err = graphqlPages(fmt.Sprintf("reviews on %s#%s", t.Repo, number), func(after *string) (pageInfo, error) {
 		var data struct {
 			Repository *struct {
 				PullRequest *struct {
 					Reviews struct {
-						PageInfo struct {
-							HasNextPage bool   `json:"hasNextPage"`
-							EndCursor   string `json:"endCursor"`
-						} `json:"pageInfo"`
-						Nodes []struct {
-							ID     string `json:"id"`
-							Author *struct {
-								Typename string `json:"__typename"`
-								Login    string `json:"login"`
-							} `json:"author"`
+						PageInfo pageInfo `json:"pageInfo"`
+						Nodes    []struct {
+							ID              string  `json:"id"`
+							Author          *author `json:"author"`
 							State           string  `json:"state"`
 							Body            string  `json:"body"`
 							IsMinimized     bool    `json:"isMinimized"`
@@ -54,10 +47,10 @@ func reviews(t forge.Target, number string) ([]forge.Review, error) {
 		}
 		vars := map[string]any{"owner": owner, "repo": name, "number": n, "after": after}
 		if err := graphql(t.API, reviewsQuery, vars, &data); err != nil {
-			return nil, err
+			return pageInfo{}, err
 		}
 		if data.Repository == nil || data.Repository.PullRequest == nil {
-			return nil, fmt.Errorf("POST /graphql: no pull request %s#%s", t.Repo, number)
+			return pageInfo{}, fmt.Errorf("POST /graphql: no pull request %s#%s", t.Repo, number)
 		}
 		page := data.Repository.PullRequest.Reviews
 		for _, r := range page.Nodes {
@@ -74,24 +67,18 @@ func reviews(t forge.Target, number string) ([]forge.Review, error) {
 				Minimized:       r.IsMinimized,
 				MinimizedReason: deref(r.MinimizedReason),
 				SubmittedAt:     deref(r.SubmittedAt),
-				// A deleted account has a null author; "ghost" is the login
-				// GitHub itself shows, and an empty one would render blank.
-				Author: "ghost",
-			}
-			if r.Author != nil {
-				rv.Author = r.Author.Login
-				rv.Bot = r.Author.Typename == botTypename
+				Author:          r.Author.loginOrGhost(),
+				Bot:             r.Author.bot(),
 			}
 			if r.Commit != nil {
 				rv.CommitID = r.Commit.Oid
 			}
 			out = append(out, rv)
 		}
-		if !page.PageInfo.HasNextPage {
-			return out, nil
-		}
-		cursor := page.PageInfo.EndCursor
-		after = &cursor
+		return page.PageInfo, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("POST /graphql: more than %d pages of reviews on %s#%s", maxPages, t.Repo, number)
+	return out, nil
 }

@@ -139,6 +139,48 @@ func pagesOf[B any](api, path string, size func(B) int, visit func(B) bool) erro
 	return err
 }
 
+// pageInfo is the GraphQL cursor block of a connection.
+type pageInfo struct {
+	HasNextPage bool   `json:"hasNextPage"`
+	EndCursor   string `json:"endCursor"`
+}
+
+// graphqlPages walks a GraphQL connection: fetch runs the query for cursor
+// after (nil on the first page), appends that page's items itself and returns
+// its pageInfo. The +1 lets the walk ask for one page past maxPages, so this
+// error fires instead of connector.Pages' generic one; what names the
+// connection in it. A fetch error passes through unprefixed.
+func graphqlPages(what string, fetch func(after *string) (pageInfo, error)) error {
+	n := 0
+	return connector.Pages(maxPages+1, (*string)(nil), func(after *string) (*string, bool, error) {
+		if n++; n > maxPages {
+			return nil, false, fmt.Errorf("POST /graphql: more than %d pages of %s", maxPages, what)
+		}
+		pi, err := fetch(after)
+		if err != nil {
+			return nil, false, err
+		}
+		return &pi.EndCursor, pi.HasNextPage, nil
+	})
+}
+
+// author is a GraphQL actor. A deleted account has a null author, so its
+// methods are nil-safe: "ghost" is the login GitHub itself shows, core refuses
+// an empty one, and an empty one would render blank.
+type author struct {
+	Typename string `json:"__typename"` // only the review queries select it; empty on the commentsOf path
+	Login    string `json:"login"`
+}
+
+func (a *author) loginOrGhost() string {
+	if a == nil {
+		return "ghost"
+	}
+	return a.Login
+}
+
+func (a *author) bot() bool { return a != nil && a.Typename == botTypename }
+
 // labelsFilter is the labels= query value (with its leading "&") for label
 // ANDed with every route label, or "" for neither. See tracker.RouteLabels for
 // what a route refuses.
