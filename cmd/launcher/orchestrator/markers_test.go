@@ -11,10 +11,11 @@ import (
 )
 
 // TestPromptMarkersMatchScanner is the marker-contract parity guard (issue
-// #2038, ADR 0035): scanPassLog's reader-side literals are Go constants, but
-// the prompts that must emit them verbatim are free-text markdown, so a
-// reworded prompt silently collapses the multi-pass loop. The caveman-fragment
-// table below (#2710, table-driven since #2974) pins each exemption list.
+// #2038, ADR 0035): the marker literals passmachine.Scan greps for are Go
+// constants, but the prompts that must emit them verbatim are free-text
+// markdown, so a reworded prompt silently loses the marker its pass reader acts
+// on. The caveman-fragment table below (#2710, table-driven since #2974) pins
+// each exemption list.
 func TestPromptMarkersMatchScanner(t *testing.T) {
 	repoRoot := filepath.Join("..", "..", "..")
 
