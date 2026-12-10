@@ -410,6 +410,11 @@ let
       fragment = "thread-dispositions-review.md";
       var = "THREAD_DISPOSITIONS_REVIEW_STEP";
     }
+    {
+      gate = "PR_REVIEW_AUTOMATED";
+      fragment = "thread-dispositions-automated-review.md";
+      var = "THREAD_DISPOSITIONS_AUTOMATED_REVIEW_STEP";
+    }
     # filer-label-relay.md splits by dispatch kind (issue #2593): the relay
     # mechanism is identical for work and research, but the label the launcher
     # applies host-side differs (agent-review-finding for work,

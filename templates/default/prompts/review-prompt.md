@@ -91,7 +91,7 @@ beyond the diff hunk, not a hunch to weigh from the hunk alone:
   bound from the diff or the tree. Missing evidence is this correctness
   finding, not a commit-message wording one.
 
-${THREAD_DISPOSITIONS_REVIEW_STEP}Severity, so the fix loop converges — reconcile every finding, however it
+${THREAD_DISPOSITIONS_REVIEW_STEP}${THREAD_DISPOSITIONS_AUTOMATED_REVIEW_STEP}Severity, so the fix loop converges — reconcile every finding, however it
 surfaced, into exactly one of the two buckets below:
 - **Blocking** — spec violations, correctness bugs, security issues, missing or
   inadequate tests for the new logic (untested new logic blocks on its own —

@@ -1194,7 +1194,9 @@ var clauseContracts = []clauseContract{
 		reason:   "the socket-carrier relay names the driver-exec verb as its mechanism, which is what tells the coordinator the filer cannot file (issue #3726).",
 	},
 
-	// thread-dispositions.md, thread-dispositions-socket.md, thread-dispositions-review.md
+	// thread-dispositions.md, thread-dispositions-socket.md,
+	// thread-dispositions-review.md, thread-dispositions-automated.md,
+	// thread-dispositions-automated-review.md
 	{
 		fragment: "thread-dispositions.md",
 		pattern:  regexp.MustCompile(`SPINDRIFT_THREAD_REPLY [^\s$]+ <base64-payload>`),
@@ -1275,6 +1277,32 @@ var clauseContracts = []clauseContract{
 		pattern:  regexp.MustCompile(`SPINDRIFT_OUTCOME|VERDICT:`),
 		absent:   true,
 		reason:   "dispositions travel on their own channel and the claim-check rule is the worker's, so it names neither the outcome line nor the reviewer's verdict (issue #8198).",
+	},
+	{
+		fragment: "thread-dispositions-automated-review.md",
+		clause:   "judge whether the change was warranted",
+		reason:   "an `addressed` bot-only thread has no human on it, so the reviewer is the only check that the change was warranted by the claim and within the issue's scope (issue #8198).",
+	},
+	{
+		fragment: "thread-dispositions-automated-review.md",
+		clause:   "Return `VERDICT: BLOCK` naming the thread under Blocking",
+		reason:   "an unwarranted or out-of-scope change to a bot-only thread blocks the review pass, and the reviewer names the thread (issue #8198).",
+	},
+	{
+		fragment: "thread-dispositions-automated-review.md",
+		clause:   "Never block on a reasoned decline, whether the reviewer was a bot or a human",
+		reason:   "the reasoned-decline rule holds for bot and human reviewers alike, so a decline of an automated claim never blocks (issue #8198).",
+	},
+	{
+		fragment: "thread-dispositions-automated-review.md",
+		clause:   "A `bot-only` thread with no disposition still blocks, as any thread does, unless `# PR REVIEW` also labels it as awaiting the reviewer",
+		reason:   "bot-only threads get no exemption from the no-disposition block, but one awaiting the reviewer needs none, as in thread-dispositions-review.md (issue #8198).",
+	},
+	{
+		fragment: "thread-dispositions-automated-review.md",
+		pattern:  regexp.MustCompile(`SPINDRIFT_OUTCOME`),
+		absent:   true,
+		reason:   "dispositions travel on their own channel and the reviewer signals nothing, so the fragment never names the outcome line; it says `VERDICT: BLOCK`, which is the reviewer's own verdict (issue #8198).",
 	},
 	{
 		fragment: "thread-dispositions-record.md",
