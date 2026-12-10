@@ -1,5 +1,9 @@
 # The Consumer drives one `spindrift` CLI; its interface is a versioned, release-please-managed contract
 
+> **Amended by [ADR 0064](0064-a-consumer-flake-declares-its-drivers-side-by-side.md):**
+> the per-Driver image output family now exists, one per declared Driver (see
+> the flake-output naming consequence).
+
 Until now a Consumer interacted with the Harness through two nix attributes —
 `nix run .#build` then `nix run .#run` — with a third verb (`engage <issue>`)
 hidden behind `.#run --`. The `.#` attribute-selector is nix-insider jargon, the
@@ -134,9 +138,10 @@ guarantee.
   earlier `spindrift-<driver>` illustration. The `spindrift` output name is
   reserved for the host CLI; no image output is `spindrift`-prefixed. All of
   these outputs are covered by the versioned flake-output contract.
-  **Note (issue #609):** this `agent-image-<driver>` family does not exist
-  yet — only the bare `agent-image` output is built today. The family lands
-  once a second Driver ships (ADR 0009).
+  (Amended by issue #4943: the family landed with [ADR
+  0064](0064-a-consumer-flake-declares-its-drivers-side-by-side.md); under the
+  bwrap runner it is `agent-closure-<driver>`, with bare `agent-closure`
+  aliasing the default Driver.)
 - The flake option surface `perSystem.spindrift.defaults.*` was replaced by
   `perSystem.spindrift.settings.<section>.<knob>` (ADR 0015). This is a MINOR
   bump under the pre-1.0 policy; no external consumers existed at migration time.
