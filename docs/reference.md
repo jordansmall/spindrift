@@ -175,12 +175,14 @@ socket](#signal-socket-box_signal_carriersocket)). These are the same gates
   directly.
 - An advisory `registry-route-runtime[<match-host>]` row per route, reporting
   the runtime the route's Ecosystem Strategy runs on and whether the Runtime
-  trust table covers it (`npm: Node (supported)`), or `no derived ecosystem,
-  exempt from Runtime trust` for a Declared-path route, or a host-rooted route
-  with its own `upstream-origin` and no derived ecosystem. It reports degraded
-  when the route's upstream derivation failed, as when no Target-repo checkout
-  is available. It is advisory, and fails only under Intercept Binding when
-  the runtime has no row (ADR 0079).
+  trust table covers it (`npm: Node (supported)`). A Declared-path route
+  pinning a host an Ecosystem Strategy derives lists that Ecosystem Strategy's
+  runtime the same way; `no derived ecosystem, exempt from Runtime trust`
+  stands for a Declared-path route on a host no Ecosystem Strategy derives, or
+  a host-rooted route with its own `upstream-origin` and no derived ecosystem.
+  It reports degraded when the route's upstream derivation failed, as when no
+  Target-repo checkout is available. It is advisory, and fails only under
+  Intercept Binding when the runtime has no row (ADR 0079).
 - An advisory `registry-route-drift` row reporting any host the repo names
   that no route covers (ADR 0045) — under `CODE_FORGE=local` sourced from
   the Accumulation repo's own `BASE_BRANCH` ref (ADR 0033), the same
@@ -11643,9 +11645,9 @@ in the table:
 route "<host>": ecosystem <name> runs on runtime "<R>", which has no Runtime trust table row: Intercept Binding cannot make it trust the Box CA
 ```
 
-A [Declared-path route](#declared-path-routes-path-set) has no Ecosystem Strategy
-and so no runtime to check, and is exempt. `doctor` fails its
-`registry-proxy-routes` row on the same refusal.
+A [Declared-path route](#declared-path-routes-path-set) is checked the same way
+when it pins a host an Ecosystem Strategy derives, and is exempt on a host none
+derives. `doctor` fails its `registry-proxy-routes` row on the same refusal.
 
 The toolchain uses a route host's real name, so every request from inside the
 Box to that host reaches the proxy, not just package fetches. One that falls
@@ -11735,10 +11737,13 @@ an advisory `registry-route-declared[<match-host>]` row for each Declared-path
 route, warning that its prefixes are not checked for drift. For a route
 pinning a Strategy-derived host the row also names the Strategies and lists
 the derived subtrees the pin leaves out, so an operator can add one to `allow`
-or drop `path-set` and let derivation track the repo's config. It is also exempt
-from any per-Strategy runtime check at launch: its `allow` replaces the derived
-set, so it carries no derived ecosystems and no Strategy's subtrees, hence no
-Strategy runtime, are enforced on it.
+or drop `path-set` and let derivation track the repo's config. The pin changes
+which paths the proxy admits, not which toolchain connects, so a pin on a
+host an Ecosystem Strategy derives is still gated on that Ecosystem Strategy's
+runtime: launch refuses an unsupported one under Intercept Binding and doctor's
+`registry-route-runtime` row lists it. Its `allow` alone sets the enforced
+paths. A Declared-path route on a host no Ecosystem Strategy derives is exempt
+from the runtime check.
 
 ## Registry placeholders for unset `.npmrc` variables
 
