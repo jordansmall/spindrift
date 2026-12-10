@@ -21,6 +21,8 @@ setup() {
   export CHECK_STATUS=0
   export COMMENTS_FILE="$BATS_TEST_TMPDIR/comments.json"
   export GH_TOKEN=write-scoped-token
+  export GITHUB_SERVER_URL=https://github.com GITHUB_RUN_ID=777 GITHUB_RUN_ATTEMPT=2
+  export RUN_URL=https://github.com/owner/repo/actions/runs/777/attempts/2
 
   stub gh <<'STUB'
 echo "$*" >>"$CAPTURE/gh.calls"
@@ -28,7 +30,7 @@ case "$1 $2" in
   "pr view")
     case "$*" in
       *"--json body"*) cat "$BODY_FILE" ;;
-      *"--json headRefOid,baseRefName"*) echo "headsha main" ;;
+      *"--json state,"*) echo "${PR_STATE:-OPEN} headsha main mergesha ${PR_PENDING:-false}" ;;
     esac ;;
   "pr edit")
     while [ $# -gt 0 ]; do
@@ -66,6 +68,7 @@ case "$1 $2" in
         done
         if [ -e "$COMMENTS_FILE" ]; then jq -r "$prog" "$COMMENTS_FILE"; fi ;;
       *"/compare/"*) echo basesha ;;
+      *"/commits/"*) printf '%s\n' "$*" >"$CAPTURE/commit.call"; echo parentsha ;;
       *"contents/.release-please-manifest.json?ref="*)
         all="$*"; echo "{\"ref\":\"${all##*ref=}\"}" ;;
     esac ;;
@@ -119,6 +122,17 @@ STUB
   [[ "$(cat "$CAPTURE/check.args")" == *" .release-please-config.json "* ]]
 }
 
+@test "a merged PR compares the manifest at the merge commit with its first parent" {
+  printf 'plain\n' >"$BODY_FILE"
+  PR_STATE=MERGED PR_PENDING=true run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 0 ]
+  grep -q '/commits/mergesha ' "$CAPTURE/commit.call"
+  run grep -q '/compare/' "$CAPTURE/gh.calls"
+  [ "$status" -eq 1 ]
+  [ "$(cat "$CAPTURE/check.base")" = '{"ref":"parentsha"}' ]
+  [ "$(cat "$CAPTURE/check.head")" = '{"ref":"mergesha"}' ]
+}
+
 @test "a failing check comments its error on the PR and exits non-zero" {
   printf 'plain\n' >"$BODY_FILE"
   CHECK_STATUS=1 run bash "$RELEASE_PR_SH" 42
@@ -126,6 +140,26 @@ STUB
   [[ "$output" == *"missing: cmd/launcher"* ]]
   grep -q '^pr comment 42 --body' "$CAPTURE/gh.calls"
   [[ "$(cat "$CAPTURE/comment.body")" == *"missing: cmd/launcher"* ]]
+  [[ "$(cat "$CAPTURE/comment.body")" == *"$RUN_URL"* ]]
+}
+
+@test "a failing check on a merged PR says no release is cut, not to fix before merging" {
+  printf 'plain\n' >"$BODY_FILE"
+  PR_STATE=MERGED PR_PENDING=true CHECK_STATUS=1 run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 1 ]
+  [[ "$(cat "$CAPTURE/comment.body")" == *"No release is cut"* ]]
+  [[ "$(cat "$CAPTURE/comment.body")" == *"re-run"* ]]
+  [[ "$(cat "$CAPTURE/comment.body")" != *"merging"* ]]
+}
+
+@test "a merged PR already released (no pending label) is left alone" {
+  printf '## Notes\n- uses <name>\n' >"$BODY_FILE"
+  PR_STATE=MERGED PR_PENDING=false CHECK_STATUS=1 run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 0 ]
+  run grep -q "^pr edit" "$CAPTURE/gh.calls"
+  [ "$status" -eq 1 ]
+  no_comment_calls
+  [ ! -e "$CAPTURE/check.args" ]
 }
 
 overflow_stub() {
@@ -294,4 +328,43 @@ older mismatch"
   run bash "$RELEASE_PR_SH" 42
   [ "$status" -eq 0 ]
   no_comment_calls
+}
+
+@test "--failed with no marked comment posts one naming the run" {
+  run bash "$RELEASE_PR_SH" --failed 42
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^pr comment 42 --body' "$CAPTURE/gh.calls")" -eq 1 ]
+  [ "$(head -n1 "$CAPTURE/comment.body")" = "$MARKER" ]
+  [[ "$(cat "$CAPTURE/comment.body")" == *"$RUN_URL"* ]]
+  [[ "$(cat "$CAPTURE/comment.body")" == *"unchecked"* ]]
+  run grep -q '^pr view' "$CAPTURE/gh.calls"
+  [ "$status" -eq 1 ]
+  [ ! -e "$CAPTURE/node.token" ]
+}
+
+@test "--failed leaves a marked comment that already names this run alone" {
+  existing_comment 77 "$MARKER
+detailed mismatch from $RUN_URL"
+  run bash "$RELEASE_PR_SH" --failed 42
+  [ "$status" -eq 0 ]
+  no_comment_calls
+}
+
+@test "--failed overwrites a marked comment that names a different run" {
+  existing_comment 77 "$MARKER
+mismatch from https://github.com/owner/repo/actions/runs/700/attempts/1"
+  run bash "$RELEASE_PR_SH" --failed 42
+  [ "$status" -eq 0 ]
+  [[ "$(cat "$CAPTURE/patch.call")" == *"issues/comments/77 "* ]]
+  [[ "$(cat "$CAPTURE/patch.body")" == "$MARKER"*"$RUN_URL"* ]]
+  [ ! -e "$CAPTURE/comment.body" ]
+}
+
+@test "--failed is not suppressed by a human's marked comment naming this run" {
+  add_comment 66 User "$MARKER
+planted $RUN_URL"
+  run bash "$RELEASE_PR_SH" --failed 42
+  [ "$status" -eq 0 ]
+  [ ! -e "$CAPTURE/patch.call" ]
+  [ "$(grep -c '^pr comment' "$CAPTURE/gh.calls")" -eq 1 ]
 }
