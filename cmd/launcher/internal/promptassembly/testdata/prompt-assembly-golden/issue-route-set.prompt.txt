@@ -186,11 +186,9 @@ the same seeded "## Run-state handoff" section and its `Last reviewer
 verdict:` line the REVIEW section below reads.
 
 - **No handoff section, or a handoff section with no `Last reviewer
-  verdict:` line** (e.g. a worker-dispatch manifest continuation, or any
-  other carried-forward state short of a resolved review verdict): no
-  review round has reached a verdict on this branch yet. The preference
-  above of "several small focused commits" stands unchanged — commit
-  each logical unit separately as usual.
+  verdict:` line**: no review round has reached a verdict on this branch
+  yet. The preference above of "several small focused commits" stands
+  unchanged — commit each logical unit separately as usual.
 - **A handoff section with a `Last reviewer verdict:` line** (`APPROVE`
   or `BLOCK`): a review round has already run against this branch, and
   this pass is committing fixes for its findings — blocking ones on
