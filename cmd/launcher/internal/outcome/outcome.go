@@ -26,8 +26,11 @@ import (
 // Token is the exact SPINDRIFT_OUTCOME marker literal, generated from
 // lib/prompt-contract.nix's markerChannels registry (issue #2974). ADR 0035:
 // issue-prompt.md's OUTCOME contract must keep emitting it verbatim, because
-// rewording either side without the other silently collapses the multi-pass
-// loop to single-pass.
+// rewording either side without the other hides the line from its readers
+// (scanPassOutcome and the box driver in-box, lastInLog host-side): the
+// orchestrator can never stop on a reached outcome, so it runs extra passes or
+// stops without one, and the box nudges for the line before writing a
+// synthetic backstop outcome.
 const Token = markerChannelOutcomeToken
 
 // PRIntentToken is the exact SPINDRIFT_PR_INTENT marker literal (issue #2045,
