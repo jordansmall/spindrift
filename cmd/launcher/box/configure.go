@@ -37,7 +37,6 @@ func withDirDefaults(in inputs, getenv func(string) string) inputs {
 	if in.OutboxDir == "" {
 		in.OutboxDir = "/outbox"
 	}
-	// The read-only Accumulation-repo mount CODE_FORGE=local clones from.
 	in.RepoMountDir = orDefault("REPO_MOUNT_DIR", "/repo")
 	// HARNESS_SKILLS_DIR holds the baked harness-owned and Consumer-configured
 	// skills (lib/image.nix).

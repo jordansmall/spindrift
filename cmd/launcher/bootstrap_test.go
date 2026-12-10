@@ -906,9 +906,10 @@ func TestSeedMirrorHook_Local_ReseedsBaseAdvanceBetweenPasses(t *testing.T) {
 	}
 }
 
-// No hook means no mirror dir on the Box, so no /repo mount: with no
-// MirrorSeeder, a backend that does not host-seed a mirror (github, forgejo)
-// clones from its remote, and self-contained research never clones.
+// With no MirrorSeeder handed in, a backend row that does not host-seed a
+// mirror gets no hook, and self-contained research never gets one. No
+// registered forge reaches the nil-seeder input in production; see
+// seedMirrorHook's doc.
 func TestSeedMirrorHook_NoMirror_Nil(t *testing.T) {
 	cases := map[string]func(*config){
 		"self-contained research": func(c *config) { c.CodeForge = "local"; c.selfContained = true },
