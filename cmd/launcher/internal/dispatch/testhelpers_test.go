@@ -12,6 +12,7 @@ import (
 
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/driver/driverkit"
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/seamtest"
 	"spindrift.dev/launcher/internal/usage"
@@ -24,6 +25,23 @@ func tempLogDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+// dispatchWithSnapshot returns a Dispatch whose boxEnv already ran against
+// snap, the way a live dispatch captures the review snapshot its carriers read.
+func dispatchWithSnapshot(t *testing.T, snap forge.PRReviewSnapshot) *Dispatch {
+	t.Helper()
+	cfg := Config{OpenPRForIssue: noOpenPR, PRReviewTextFor: func(forge.OpenPR) (forge.PRReviewSnapshot, error) { return snap, nil }}
+	f, err := NewFactory(cfg, tempLogDir(t), runner.NewFake(), fakeDriver{}, RealClock())
+	if err != nil {
+		t.Fatalf("NewFactory: %v", err)
+	}
+	t.Cleanup(f.Cleanup)
+	d := f.New("7", "t")
+	if _, err := d.boxEnv(0, ""); err != nil {
+		t.Fatalf("boxEnv: %v", err)
+	}
+	return d
 }
 
 var boxErr = errors.New("exit 1")

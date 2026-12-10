@@ -154,7 +154,7 @@ func runSignal(args []string, stdin io.Reader, stdout io.Writer) int {
 		target := fs.String("target", "", "id of the review thread or summary being answered (required)")
 		targetKind := fs.String("kind", "", "target kind: thread or summary (required)")
 		disposition := fs.String("disposition", "", "addressed, declined or no-response-needed (required)")
-		bodyFile := fs.String("body-file", "", "file holding the reply; empty or - reads stdin; required for declined, where it is the reason")
+		bodyFile := fs.String("body-file", "", "file holding the reply; empty or - reads stdin; required for declined, where it is the reason, and for addressed on a bot-only thread, where it is the evidence")
 		if !parseSignalFlags(fs, rest, kind, stdout) {
 			return 1
 		}

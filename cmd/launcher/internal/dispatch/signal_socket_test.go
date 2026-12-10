@@ -450,6 +450,22 @@ func TestSignalSocketConfig_ZeroCapLeavesSocketDefault(t *testing.T) {
 	}
 }
 
+// TestSignalSocketConfig_CarriesBotOnlyFromBoxEnvSnapshot: the socket carrier's
+// buffer gets the bot-only set boxEnv captured (issue #8199).
+func TestSignalSocketConfig_CarriesBotOnlyFromBoxEnvSnapshot(t *testing.T) {
+	d := dispatchWithSnapshot(t, forge.PRReviewSnapshot{Text: "### Review", BotOnly: map[string]bool{"T1": true}})
+	buf := signalsocket.New(d.signalSocketConfig())
+	addressed := func(id string) signalwire.ThreadReply {
+		return signalwire.ThreadReply{TargetID: id, TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed}
+	}
+	if _, rej := buf.AcceptThreadReply(addressed("T1")); rej == nil || rej.Status != "evidence_required" || rej.Code != http.StatusBadRequest {
+		t.Errorf("bot-only T1 reject = %+v, want Status evidence_required, Code %d", rej, http.StatusBadRequest)
+	}
+	if _, rej := buf.AcceptThreadReply(addressed("T2")); rej != nil {
+		t.Errorf("non-bot-only T2 reject = %+v, want accepted", rej)
+	}
+}
+
 type fakeIssueReader struct{ refs []string }
 
 func (f *fakeIssueReader) ReadIssue(ref string) (signalwire.IssueSnapshot, *signalwire.Reject) {

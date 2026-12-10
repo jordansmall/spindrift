@@ -115,6 +115,7 @@ func (d *Dispatch) startSignalSocket(transport registrymanifest.Endpoint, tcpAdd
 func (d *Dispatch) signalSocketConfig() signalsocket.Config {
 	cfg := signalsocket.Config{
 		Consumes: []signalwire.Kind{signalwire.KindComment, signalwire.KindPRIntent, signalwire.KindIssueIntent, signalwire.KindThreadReply},
+		BotOnly:  d.botOnly,
 	}
 	if d.subject.key.IsChore() {
 		cfg.MaxIssueIntents = d.subject.chore.maxIssueIntents()

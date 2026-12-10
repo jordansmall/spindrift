@@ -779,6 +779,25 @@ func TestHandlerRejectsBadThreadReplies(t *testing.T) {
 	}
 }
 
+func TestHandlerEvidenceFreeAddressedOnBotOnlyThreadRejectsThenCorrectionReplaces(t *testing.T) {
+	b := signalsocket.New(signalsocket.Config{Consumes: allKinds(), BotOnly: map[string]bool{"T1": true}})
+	h := signalsocket.NewHandler(b, nil, nil, nil)
+	wantReject(t, do(t, h, http.MethodPost, "/thread-reply", `{"target_id":"T1","target_kind":"thread","disposition":"addressed"}`), "evidence_required", 400)
+	if got := b.ThreadReplies(); len(got) != 0 {
+		t.Fatalf("buffered %+v after a reject, want nothing", got)
+	}
+	if w := do(t, h, http.MethodPost, "/thread-reply", `{"target_id":"T1","target_kind":"thread","disposition":"addressed","body":"fixed in abc123"}`); w.Code != http.StatusOK {
+		t.Fatalf("corrected resubmission = %d (%s), want 200", w.Code, w.Body)
+	}
+	if w := do(t, h, http.MethodPost, "/thread-reply", `{"target_id":"T1","target_kind":"thread","disposition":"declined","body":"out of scope"}`); w.Code != http.StatusOK {
+		t.Fatalf("later disposition = %d (%s), want 200", w.Code, w.Body)
+	}
+	got := b.ThreadReplies()
+	if len(got) != 1 || got[0].Disposition != signalwire.DispositionDeclined || got[0].Body != "out of scope" {
+		t.Errorf("buffered %+v, want the latest declined reply for T1 only", got)
+	}
+}
+
 func TestHandlerMirrorsThreadReplyUsage(t *testing.T) {
 	var log strings.Builder
 	h := signalsocket.NewHandler(newAll(t), &log, nil, nil)
