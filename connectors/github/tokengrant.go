@@ -9,8 +9,8 @@ import (
 	"spindrift.dev/sdk/forge"
 )
 
-// notIntrospectableReason is the read-only gate's explanation for a token whose
-// grants GitHub does not expose. Core renders it verbatim.
+// notIntrospectableReason is the Connector write gate's explanation for a
+// GitHub token whose grants cannot be determined. Core renders it verbatim.
 const notIntrospectableReason = "e.g. a fine-grained PAT, whose granted permissions GitHub exposes no endpoint to introspect"
 
 // writeScopes are the classic/OAuth scopes granting repository write access;
