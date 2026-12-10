@@ -29,8 +29,7 @@ type Remote struct {
 	// It is read per command, so a token rotated mid-run is the one presented.
 	cred gitexec.CredentialSource
 	// gitArgs are extra leading git args applied to every command that talks
-	// to url (e.g. -c credential.helper=... -c credential.helper=!gh auth
-	// git-credential), before the subcommand.
+	// to url (e.g. -c url.<base>.insteadOf=<url>), before the subcommand.
 	gitArgs []string
 	mirror  Backend
 }
