@@ -9,6 +9,7 @@ import (
 
 	"spindrift.dev/launcher/internal/connectorcall"
 	"spindrift.dev/launcher/internal/connectorprotocol"
+	"spindrift.dev/launcher/internal/connectorwire"
 	"spindrift.dev/launcher/internal/forge"
 )
 
@@ -19,7 +20,7 @@ type (
 		Issues []wireIssue `json:"issues"`
 	}
 	wireComments struct {
-		Comments []wireComment `json:"comments"`
+		Comments []connectorwire.Comment `json:"comments"`
 	}
 	// wireIDs carries the method that asked, which the idList refusal names;
 	// the decode leaves the unexported field alone.
@@ -60,13 +61,9 @@ func trackerChecks(t *reads) connectorcall.Checks {
 		connectorprotocol.CheckIssueAnswer: connectorcall.Typed(t.issueAnswerBody),
 		connectorprotocol.CheckCommentShape: connectorcall.Typed(func(_ numberedParams, r *wireComments) error {
 			for i, c := range r.Comments {
-				if !cleanText(c.Author) {
-					return fmt.Errorf("%w: comment %d has an empty or control-character author", ErrAnswer, i)
+				if err := c.Check(); err != nil {
+					return fmt.Errorf("%w: comment %d %w", ErrAnswer, i, err)
 				}
-				if _, err := time.Parse(time.RFC3339, c.CreatedAt); err != nil {
-					return fmt.Errorf("%w: comment %d has an unparseable createdAt %q", ErrAnswer, i, c.CreatedAt)
-				}
-				r.Comments[i].Association = forge.KnownAssociation(c.Association)
 			}
 			return nil
 		}),

@@ -508,13 +508,7 @@ func (l reviewThreadsLayer) PRReview(prURL string) (forge.PRReview, error) {
 	for i, w := range res.Threads {
 		comments := make([]forge.Comment, len(w.Comments))
 		for j, c := range w.Comments {
-			comments[j] = forge.Comment{
-				Author: c.Author, CreatedAt: c.CreatedAt, Body: c.Body,
-				Minimized: c.Minimized, MinimizedReason: c.MinimizedReason,
-				// A Connector cannot mint trust with an invented value.
-				Association: forge.KnownAssociation(c.Association),
-				Bot:         c.Bot,
-			}
+			comments[j] = c.Core()
 		}
 		threads[i] = forge.ReviewThread{
 			ID: w.ID, Path: w.Path, Line: w.Line, OriginalLine: w.OriginalLine,

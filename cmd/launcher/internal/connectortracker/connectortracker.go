@@ -22,10 +22,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"spindrift.dev/launcher/internal/connectorcall"
 	"spindrift.dev/launcher/internal/connectorhost"
+	"spindrift.dev/launcher/internal/connectorwire"
 	"spindrift.dev/launcher/internal/dedupmarker"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/retry"
@@ -125,17 +125,6 @@ type (
 		// Status is the tracker's workflow status name, "" for a tracker
 		// without one.
 		Status string `json:"status"`
-	}
-	wireComment struct {
-		Author          string `json:"author"`
-		CreatedAt       string `json:"createdAt"`
-		Body            string `json:"body"`
-		Minimized       bool   `json:"minimized"`
-		MinimizedReason string `json:"minimizedReason"`
-		Association     string `json:"association"`
-		// ResearchMarker reports that the comment carries the research marker in
-		// a side store; Body excludes it.
-		ResearchMarker bool `json:"researchMarker"`
 	}
 	listIssuesParams struct {
 		Target Target     `json:"target"`
@@ -434,13 +423,7 @@ func (l commentsLayer) Comments(num string) ([]forge.Comment, error) {
 	}
 	comments := make([]forge.Comment, len(res.Comments))
 	for i, c := range res.Comments {
-		comments[i] = forge.Comment{
-			Author: c.Author, CreatedAt: c.CreatedAt, Body: c.Body,
-			Minimized: c.Minimized, MinimizedReason: c.MinimizedReason, Association: c.Association,
-		}
-		if c.ResearchMarker {
-			comments[i].Body = forge.ResearchMarker + "\n" + c.Body
-		}
+		comments[i] = c.Core()
 	}
 	return comments, nil
 }
@@ -1109,16 +1092,10 @@ func (w wireIssue) issue() forge.Issue {
 	return iss
 }
 
-// cleanText reports whether s is non-empty and free of control characters, so
-// text a Connector supplies cannot forge lines in a transcript or log.
-func cleanText(s string) bool {
-	return s != "" && strings.IndexFunc(s, unicode.IsControl) < 0
-}
-
 // checkLabels refuses a label name core could not safely act on or echo.
 func checkLabels(labels []string) error {
 	for _, l := range labels {
-		if !cleanText(l) {
+		if !connectorwire.CleanText(l) {
 			return fmt.Errorf("%w: empty or control-character label name %q", ErrAnswer, l)
 		}
 	}

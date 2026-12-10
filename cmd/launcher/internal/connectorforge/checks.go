@@ -2,12 +2,11 @@ package connectorforge
 
 import (
 	"fmt"
-	"strings"
 	"time"
-	"unicode"
 
 	"spindrift.dev/launcher/internal/connectorcall"
 	"spindrift.dev/launcher/internal/connectorprotocol"
+	"spindrift.dev/launcher/internal/connectorwire"
 	"spindrift.dev/launcher/internal/forge"
 )
 
@@ -34,23 +33,15 @@ type (
 		Bot             bool   `json:"bot"`
 	}
 	wireReviewThread struct {
-		ID           string `json:"id"`
-		Path         string `json:"path"`
-		Line         int    `json:"line"`
-		OriginalLine int    `json:"originalLine"`
-		DiffHunk     string `json:"diffHunk"`
-		Outdated     *bool  `json:"outdated"`
-		CommitID     string `json:"commitId"`
-		Resolved     bool   `json:"resolved"`
-		Comments     []struct {
-			Author          string `json:"author"`
-			CreatedAt       string `json:"createdAt"`
-			Body            string `json:"body"`
-			Minimized       bool   `json:"minimized"`
-			MinimizedReason string `json:"minimizedReason"`
-			Association     string `json:"association"`
-			Bot             bool   `json:"bot"`
-		} `json:"comments"`
+		ID           string                        `json:"id"`
+		Path         string                        `json:"path"`
+		Line         int                           `json:"line"`
+		OriginalLine int                           `json:"originalLine"`
+		DiffHunk     string                        `json:"diffHunk"`
+		Outdated     *bool                         `json:"outdated"`
+		CommitID     string                        `json:"commitId"`
+		Resolved     bool                          `json:"resolved"`
+		Comments     []connectorwire.ReviewComment `json:"comments"`
 	}
 	wireBehind struct {
 		BehindBy int `json:"behindBy"`
@@ -170,29 +161,26 @@ func checkPRFiles(p numberedParams, res *wireFiles) error {
 // forge structure, or on a timestamp the renderer cannot order.
 func checkReviewShape(r wireReviewThreads) error {
 	for i, th := range r.Threads {
-		if !cleanText(th.ID) {
+		if !connectorwire.CleanText(th.ID) {
 			return fmt.Errorf("%w: thread %d has an empty or control-character id", ErrAnswer, i)
 		}
-		if !cleanText(th.Path) {
+		if !connectorwire.CleanText(th.Path) {
 			return fmt.Errorf("%w: thread %d has an empty or control-character path", ErrAnswer, i)
 		}
 		for j, c := range th.Comments {
-			if !cleanText(c.Author) {
-				return fmt.Errorf("%w: thread %d comment %d has an empty or control-character author", ErrAnswer, i, j)
-			}
-			if _, err := time.Parse(time.RFC3339, c.CreatedAt); err != nil {
-				return fmt.Errorf("%w: thread %d comment %d has an unparseable createdAt %q", ErrAnswer, i, j, c.CreatedAt)
+			if err := c.Check(); err != nil {
+				return fmt.Errorf("%w: thread %d comment %d %w", ErrAnswer, i, j, err)
 			}
 		}
 	}
 	for i, rv := range r.Reviews {
-		if !cleanText(rv.ID) {
+		if !connectorwire.CleanText(rv.ID) {
 			return fmt.Errorf("%w: review %d has an empty or control-character id", ErrAnswer, i)
 		}
-		if !cleanText(rv.Author) {
+		if !connectorwire.CleanText(rv.Author) {
 			return fmt.Errorf("%w: review %d has an empty or control-character author", ErrAnswer, i)
 		}
-		if !cleanText(rv.State) {
+		if !connectorwire.CleanText(rv.State) {
 			return fmt.Errorf("%w: review %d has an empty or control-character state", ErrAnswer, i)
 		}
 		// The protocol marks submittedAt optional, and the renderer tolerates empty.
@@ -203,10 +191,4 @@ func checkReviewShape(r wireReviewThreads) error {
 		}
 	}
 	return nil
-}
-
-// cleanText is connectortracker's commentShape rule, copied: a newline in a
-// Connector-supplied field is what would forge review-text structure.
-func cleanText(s string) bool {
-	return s != "" && strings.IndexFunc(s, unicode.IsControl) < 0
 }
