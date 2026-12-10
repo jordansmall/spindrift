@@ -11968,8 +11968,8 @@ happens next (the table lives in `cmd/launcher/internal/exitcode`):
 | exit | meaning |
 |------|---------|
 | 0    | dispatched work |
-| 2    | queue empty (no open issues with the dispatch label) |
-| 3    | open issues exist but none are dispatchable |
+| 2    | queue empty: no open issues with the dispatch label, or every one is held by another family's in-progress label |
+| 3    | open, unheld issues exist but none are dispatchable |
 | 4    | `CONTINUOUS_DISPATCH` mode: the freshness probe found the loaded host launcher is stale relative to the flake's launcher-currency attr (or that the loaded image would also be rebuilt against the current base-branch tip: always under the OCI runtime, and under bwrap only when its hot-swap is unconfigured or fails); in-flight Boxes finished, no new ones launched |
 | 5    | the loaded image is stale in a way no rebuild converges (host-tainted: a host-system derivation reached the image graph, so the same base tip stays stale after a rebuild against it) |
 | 6    | bootstrap rejected the config (`exitcode.ConfigInvalid`) — e.g. a missing required setting, or flags that cannot combine |
