@@ -970,7 +970,7 @@ withRowKnobs {
     env = "MERGE_POLL_INTERVAL";
     group = "git";
     default = 30;
-    doc = "seconds between merge-gate poll iterations; not a rate-limit lever — the gate is one strictly-serialized single-point GraphQL query at a time, only while a PR is actively landing (the cadence-sensitive poller is the continuous refill ticker), and the interval is reused as four fixed-call-count delays (SUCCESS confirm, check-registration window, merge-blocked retry, fix-pass confirm) that stretch with it for zero rate-limit benefit — see docs/reference.md before bumping (issue #3249)";
+    doc = "seconds between merge-gate poll iterations; not a rate-limit lever — the gate is one strictly-serialized single-point GraphQL query at a time, only while a PR is actively landing (the cadence-sensitive pollers are the knobless continuous refill ticker and the daemon's Demand probe, overridden by DAEMON_PROBE_INTERVAL), and the interval is reused as four fixed-call-count delays (SUCCESS confirm, check-registration window, merge-blocked retry, fix-pass confirm) that stretch with it for zero rate-limit benefit — see docs/reference.md before bumping (issue #3249)";
     flakeOption = true;
     intKind = "nonneg";
     nixSubPath = "merge.pollInterval";
