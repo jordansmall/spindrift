@@ -5,9 +5,11 @@
 > "the only way to get bytes out … is a writable host bind, a larger breach";
 > that premise expired once the seam bundle made the outbox a writable bind
 > everywhere. The comment is one of the three mid-run signal channels ADR 0052
-> moves onto a Launcher-owned socket behind `BOX_SIGNAL_CARRIER`; the log
-> carrier stays the default until the flip that ADR records. The read-only
-> mount and the launcher-posted comment model stand.
+> moves onto a Launcher-owned socket behind `BOX_SIGNAL_CARRIER`; since 0.22.0
+> the socket is the default (ADR 0052's issue #4376 Amendment), and
+> `BOX_SIGNAL_CARRIER=log` stays selectable through the 0.22 minor to restore
+> the `SPINDRIFT_COMMENT` marker line. The read-only mount and the
+> launcher-posted comment model stand.
 
 > **Superseded in part by [ADR 0050](0050-local-issue-reads-cross-the-seam-as-host-injected-text.md).**
 > The read half below — a read-only `/issues` mount the agent reads and
