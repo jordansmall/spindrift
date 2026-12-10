@@ -10,9 +10,11 @@ parties around it.
 An entry is a definition, the distinctions that keep it apart from neighbouring
 terms, and an `_Avoid_` line of names not to use. It carries no file paths,
 function names or issue numbers; those belong in doc comments, ADRs and
-`docs/reference.md`. A `_Was_` line names a former name only while it still
-circulates. Entries are grouped by area, so a reader can load only the sections
-they work in.
+`docs/reference.md`. Operator-facing vocabulary is not a code pointer and stays:
+env knobs, CLI commands, marker grammar, state and variant names, Nix row
+fields, flake app names, and the paths an entry defines. A `_Was_` line names a
+former name only while it still circulates. Entries are grouped by area, so a
+reader can load only the sections they work in.
 
 ## Parties and roles
 
@@ -135,10 +137,9 @@ backend, tool.
 A Driver's host-side half, as a declarative literal (ADR 0066): its decoder,
 its classify patterns, the facts the shared readers vary on, and its exit
 resolution, result event and session flags. The registry builds the Driver
-interface from it; a Driver author writes a Strategy, never a reader. It is a
-`driver.Strategy` in the SDK, registered by a Driver Connector (`claude`,
-`opencode` and `pi` each have one). _Avoid_:
-adapter, spec, profile, plugin.
+interface from it; a Driver author writes a Strategy, never a reader. It lives
+in the SDK, registered by a Driver Connector (`claude`, `opencode` and `pi`
+each have one). _Avoid_: adapter, spec, profile, plugin.
 
 **Driver Descriptor**:
 The Driver facts the host needs outside the Pass log — its name, whether its
@@ -150,7 +151,7 @@ _Avoid_: driver config, driver metadata.
 
 **Credential rule**:
 One way a Driver can be authenticated: one entry in a Driver row's
-`credentials` list (`lib/drivers/<name>.nix`), rendered into the launcher's
+`credentials` list, rendered into the launcher's
 Driver Descriptor. It names the env vars that satisfy it (any one will do), an
 optional `modelPrefix` that gates it to runs where some model tier starts with
 that prefix (none means always), a remedy line, and an optional setup command.
@@ -163,18 +164,17 @@ auth switch, auth config, secret spec.
 The shared test runner that proves a Driver Connector's Strategy
 against the corpus beside it: the goldens, the chunked heartbeat replay, the
 [[Stream filter]] check and the credential guard, so each Driver's tests stand
-alone (ADR 0066). `RunStreamFilter` runs only the stream-filter check and the
-credential guard, for a Driver whose corpus has no Pass-log goldens. The Driver
-seam's counterpart of the forge Conformance contract. _Avoid_: corpus test,
-driver test suite.
+alone (ADR 0066). A stream-filter-only entry point runs only the stream-filter
+check and the credential guard, for a Driver whose corpus has no Pass-log
+goldens. The Driver seam's counterpart of the forge Conformance contract.
+_Avoid_: corpus test, driver test suite.
 
 **Stream filter**:
 A Driver's rewrite of its CLI's raw stdout on the way to the Pass log, built
-per stream by a Strategy's `NewStreamFilter` and flushed when the stream ends
-(an absent one is the identity). A Connector Driver backs it with guest calls
-(`driver.newStreamFilter`, `streamWrite`, `streamFlush`) and fails closed on the
-first error. The [[Conformance kit]] replays each case's `stdout.raw` whole and
-in arbitrary chunkings against `stream.golden.txt`. _Avoid_: log filter,
+per stream by a Strategy and flushed when the stream ends (an absent one is
+the identity). A Connector Driver backs it with guest calls and fails closed on
+the first error. The [[Conformance kit]] replays each case's raw stdout whole
+and in arbitrary chunkings against its golden. _Avoid_: log filter,
 stdout rewriter.
 
 **driverkit**:
@@ -439,7 +439,7 @@ _Avoid_: issue source, ticketing, backlog.
 **Tracker scope**:
 The one place an Issue Tracker's issues come from: the issues repo on
 `github` and `forgejo` (today always the Target repo), the project on `jira`.
-Core derives it and fills the Connector's `Target.Repo` from it (ADR 0075).
+Core derives it and fills the Connector's target repo from it (ADR 0075).
 _Avoid_: board, issue repo.
 
 **Issue route**:
@@ -561,21 +561,19 @@ Tracker + Code Forge once issues and code host became independent axes.
 _Avoid_: GitHub adapter, API layer, client wrapper.
 
 **PRForge**:
-The optional PR, CI-rollup, and auto-merge surface (`OpenPRForBranch`,
-`PRForBranch`, `PRState`, `CheckState`, `FailureDetail`, `ListPRFiles`,
-`CanAutoMerge`, `EnqueueAutoMerge`) split out of Code Forge (ADR 0013).
-The `github` and `forgejo` adapters implement it; callers
-discover it with a type assertion — `pr, ok := cf.(forge.PRForge)` — the
-standard Go optional-interface pattern. `internal/settle` is the primary
-consumer: it resolves `PRForge` once at construction and, when it is absent,
-picks the push-only Lander, which skips the CI-wait/merge-gate entirely.
+The optional PR, CI-rollup, and auto-merge surface split out of Code Forge
+(ADR 0013). The `github` and `forgejo` adapters implement it; callers discover
+it with a type assertion, the standard Go optional-interface pattern. Settle is
+the primary consumer: it resolves `PRForge` once at construction and, when it
+is absent, picks the push-only Lander, which skips the CI-wait/merge-gate
+entirely.
 _Avoid_: PR client, GitHub-only interface.
 
 **Accumulation repo**:
 The Launcher-owned bare git repo that the `local` Code Forge (ADR 0033)
-accumulates code in — the code-plane sibling of the `.spindrift/issues/`
-directory. Defaults to `.spindrift/accum.git` under the launcher's working
-directory; `CODE_FORGE_ACCUMULATION_REPO_DIR` overrides it. The Launcher
+accumulates code in — the code-plane sibling of the `local` tracker's issues
+directory. Defaults to a directory under the launcher's working directory;
+`CODE_FORGE_ACCUMULATION_REPO_DIR` overrides it. The Launcher
 auto-creates and seeds it (base branch ref from the operator's local
 checkout, offline) at launch and again before every Pass; each seam clones
 it through a read-only mount and lands onto an Integration branch inside it.
@@ -586,10 +584,10 @@ _Avoid_: staging repo, local remote.
 
 **Host-seeded mirror**:
 The host-side repository the Launcher seeds before each Pass and mounts
-read-only at `/repo` for the Box to clone from, so a Pass sees the base as it
+read-only into the Box for it to clone from, so a Pass sees the base as it
 stands then. On the `local` Code Forge it is the Accumulation repo; on `git`
-under read-only it is a scratch mirror of the remote under `.spindrift/mirror-*`;
-a forge with neither has none.
+under read-only it is a scratch mirror of the remote under the launcher's
+working directory; a forge with neither has none.
 
 **Integration branch**:
 The branch in the Accumulation repo where all the seams of one broad ticket
@@ -605,24 +603,18 @@ per-issue agent branch, which merges *into* it. A broad ticket may itself be a
 tracked issue, but it is never one of its own seams.
 _Avoid_: feature branch, epic branch, accumulation branch.
 
-**localloop**:
-The `cmd/launcher/internal/localloop` package: CODE_FORGE=local's per-issue
-wiring behind one `Wire` constructor. Names the package; "local loop" is the
-composed test over it.
-_Avoid_: local-loop glue, launcher wiring (too vague).
-
 **Verdict**:
-`localloop.Verdict`: Surface's one-line-per-broad-ticket report, `surfaced` or
-`held`. Not the [[Review verdict marker]] (a review-loop marker), nor the
-`freshness.Disposition` classification `freshness.Guard.Classify` returns.
+Surface's one-line-per-broad-ticket report, `surfaced` or `held`. Not the
+[[Review verdict marker]] (a review-loop marker), nor the freshness guard's
+classification of a stale Box artifact.
 _Avoid_: surface notice, skip reason; naming a freshness outcome Verdict.
 
 **Conformance contract**:
-The executable contract for the forge seams: a shared `forgetest` suite that
+The executable contract for the forge seams: a shared contract suite that
 every adapter of a seam interface — the shared test Fake included — must pass,
 run hermetically via per-adapter scripted-backend harnesses (the github
-Connector over `httptest` GitHub, the compiled jira Connector over `httptest`
-Jira, tempdir local tracker) with seeding and fault-injection hooks. Drift
+Connector over a fake GitHub server, the compiled jira Connector over a fake
+Jira server, tempdir local tracker) with seeding and fault-injection hooks. Drift
 between the Fake and the real adapter is a test failure rather than a comment.
 Three contracts are covered: Issue Tracker, Code Forge and PRForge.
 _Avoid_: parity test, integration suite (it is hermetic), mock verification.
@@ -634,12 +626,13 @@ Issue Tracker and Code Forge are two independent, freely-combinable axes
 (`ISSUE_TRACKER` × `CODE_FORGE`). All cells are permitted — the harness does not
 reject "incoherent" pairings (e.g. github-issues + no-code-forge); an operator
 who selects one owns the consequences. `local × local` is the fully-specified
-cell — the **local loop**, both planes host-mediated and offline (ADR 0033);
-`CODE_FORGE=local`'s per-ticket Integration branch assumes a tracker that
-supplies a `parent`/epic link, which `local` does today and other trackers do
-as their sub-issue links land — an issue with no such link is simply its own
-broad ticket rather than an unspecified case.
-_Avoid_: preset, profile, mode.
+cell — the **local loop**, both planes host-mediated and offline (ADR 0033),
+and the launcher wiring that composes it is part of the local loop, not a term
+of its own; `CODE_FORGE=local`'s per-ticket Integration branch assumes a
+tracker that supplies a `parent`/epic link, which `local` does today and other
+trackers do as their sub-issue links land — an issue with no such link is
+simply its own broad ticket rather than an unspecified case.
+_Avoid_: preset, profile, mode; local-loop glue, launcher wiring (too vague).
 
 **Backend Strategy**:
 An Issue Tracker or Code Forge backend's Go half as one declarative literal
@@ -749,11 +742,11 @@ across a Dispatch's fix passes.
 _Avoid_: session (collides with the Driver's conversation session), run, job.
 
 **Dispatch Disposition**:
-The opaque value `dispatch.Run` and `dispatch.Fix` return: a Result payload
-tagged skipped, failed or succeeded, reachable only through `dispatch.Route`,
-which takes an arm per kind. Skipped means another run already holds the
-issue; it is a successful no-op, never a failure. Unrelated to
-`freshness.Disposition` (the `freshness.Guard` classification).
+The opaque value a Dispatch's run and fix return: a Result payload tagged
+skipped, failed or succeeded, reachable only through a route call that takes
+an arm per kind. Skipped means another run already holds the issue; it is a
+successful no-op, never a failure. Unrelated to the freshness guard's own
+Disposition, its classification of a stale Box artifact.
 _Avoid_: bare "Disposition" (ambiguous with the freshness one), success flag.
 
 **Dispatch kind**:
@@ -773,8 +766,8 @@ The one value naming what a Dispatch works: an issue number for the `work`,
 `research`, and `recover` kinds, or a [[Chore]] name for the `butler` —
 never both, never neither. It renders as the bare issue number or `butler-`
 plus the Chore name, and that text is the Box name, log path, claim, and the
-outcome line's `issue=` field. `internal/dispatchkey` holds it; the report record,
-[[Daemon]] event, slot flight, and Box env builder all carry it.
+outcome line's `issue=` field. The report record, [[Daemon]] event,
+slot flight, and Box env builder all carry it.
 _Avoid_: issue number (for a butler run), Dispatch ID, subject.
 
 **Dispatch Record**:
@@ -803,7 +796,7 @@ mechanism).
 
 **Abort signal**:
 The second operator signal, after a [[Stop signal]]: reap every in-flight Box
-and release its claim. The release (`terminate.Reclaim`) returns the issue to
+and release its claim. The release returns the issue to
 `Dispatchable`, never `Failed`, leaves pushed branches and open PRs in place,
 and posts a comment linking them so a later re-dispatch can adopt rather than
 collide.
@@ -843,14 +836,15 @@ the states themselves.
 _Avoid_: status, queue, state machine.
 
 **Dispatch order**:
-The order in which `ListIssues` hands work to the launcher — oldest-first, which
-is now the *tiebreaker within a [[Dispatch priority]] tier* rather than the whole
-rule: priority is the primary sort key, oldest-first the secondary. Identity is
-opaque to the launcher (`Number` is a string), so the launcher never parses or
-compares IDs numerically; each Issue Tracker adapter returns issues already in
-canonical oldest-first order using its own order key: `github` = issue number,
-`jira` = created time, `local` = a `created` frontmatter timestamp — and the
-launcher applies the priority sort over that order once, centrally.
+The order in which the Issue Tracker hands work to the launcher —
+oldest-first, which is now the *tiebreaker within a [[Dispatch priority]] tier*
+rather than the whole rule: priority is the primary sort key, oldest-first the
+secondary. Issue identity is an opaque string to the launcher, so it never
+parses or compares IDs numerically; each Issue Tracker adapter returns issues
+already in canonical oldest-first order using its own order key: `github` =
+issue number, `jira` = created time, `local` = a `created` frontmatter
+timestamp — and the launcher applies the priority sort over that order once,
+centrally.
 _Avoid_: issue number, sequence.
 
 **Dispatch priority**:
@@ -889,7 +883,7 @@ _Avoid_: fan-out, batch (as loose prose for a wave), round.
 **Readiness**:
 The query seam answering "may this issue dispatch now, and if not, why"
 before anything launches: per-issue blocker status (ready / blocked-by /
-check-failed) with the native-vs-body `Sources` tags carried through. The
+check-failed) with the native-vs-body source tags carried through. The
 pre-dispatch consumer, `preview`'s blocker annotations, uses it; the wave
 engine keeps its own internal gate, which always runs — a caller that has
 already resolved readiness through this seam simply hands back an empty
@@ -1028,7 +1022,7 @@ _Avoid_: snapshot (alone), report, stats dump.
 
 **Daemon**:
 The shipped unattended [[Driving loop]]: `apps.daemon`, generated per-Consumer
-by `mkHarness` beside `apps.default`. It holds `MAX_PARALLEL` slots and fills
+beside `apps.default`. It holds `MAX_PARALLEL` slots and fills
 each with one single-Box launcher invocation pinned to a fetched revision,
 drawing from every configured [[Dispatch kind]] — `work`, `research`,
 `butler` once `BUTLER_CHORES` enables a [[Chore]], and `recover` where a
@@ -1282,7 +1276,7 @@ _Avoid_: landing (the resulting value), landing adapter, merge gate
 (informal, and PR-only).
 
 **Mediation**:
-Settle's host-mediated PR hand-off module (`settle.Mediation`) — relay,
+Settle's host-mediated PR hand-off module — relay,
 intent, closes-ref, create/adopt behind one interface.
 _Avoid_: Handoff (the prompt-assembly descriptor), relay (the bundle act).
 
