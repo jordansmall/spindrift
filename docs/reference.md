@@ -2953,15 +2953,17 @@ network Connector: it serves `tracker.listIssues`, `tracker.issue`,
 `forge.prsForBranch`, `forge.pr`, `forge.checks` and `forge.ciRun` over REST plus
 one GraphQL rollup query, through `http_request`;
 the host attaches the credential. It also serves the forge branch and PR
-primitives (open, merge, compare, comment, branch lookup and delete, branch
-protection), declared as protocol 0.4.x, through nine further write-half
-routes, each pinned to `{repo}`: `POST` and `PUT /pulls`, `POST /issues`,
-`GET /compare`, `/git/matching-refs/heads`, `/branches` and `/rules/branches`,
-`DELETE /git/refs/heads`, and `POST /actions/runs/*/rerun-failed-jobs`, which
-serves `forge.rerunFailedCI` and is the Connector's only Actions write. The
-tracker write primitives (add and remove a
-label, post a comment, file an issue, close an issue, list and create the
-repository's labels) ride `POST /issues` (label add, comment, issue filing) and
+primitives (open, merge, compare, branch lookup and delete, branch protection),
+declared as protocol 0.4.x, through nine further write-half routes, each pinned
+to `{repo}`: `POST /pulls`, `PUT /pulls/*/merge`, `POST /issues`,
+`GET /compare`, `GET /git/matching-refs/heads`, `GET /branches`,
+`GET /rules/branches`, `DELETE /git/refs/heads`, and
+`POST /actions/runs/*/rerun-failed-jobs`, which serves `forge.rerunFailedCI`
+and is the Connector's only Actions write. The PR comment rides
+`POST /issues/*/comments`, not one of the nine. The tracker write primitives
+(add and remove a label, post a comment, file an issue, close an issue, list
+and create the repository's labels) ride `POST /issues` (issue filing),
+`POST /issues/*/comments`, `POST /issues/*/labels` and
 `POST /graphql` (label removal, as `gh issue edit --remove-label` does: REST
 removes by `DELETE /issues/{n}/labels/{name}`, whose escaped `/` in a name such
 as `agent/ready` the host refuses; and the issue close, a `closeIssue`
@@ -2983,22 +2985,25 @@ permissions.
 `GET /search/issues` serves the issue search; a Route restricts no query string,
 so its path cannot name `{repo}`, which is acceptable because the route is
 read-only and the Connector always adds a `repo:` qualifier, quoting the
-caller's text so it cannot add one. The github table uses only subtree roots
-(ADR 0047, with a `*` segment for exactly one), so until #8181 adopts exact
-Routes it is the narrowest those can express, not an exact one: `/issues` also
-admits `GET /issues/comments/*` and `/issues/events`, none
-of which a read uses; a Route restricts no body to a repository, so no Route
-can pin `POST /graphql` to it. It does
-declare documents, so the host refuses any query text but the eleven the
-Connector sends: the rollup, the issue-comments query, the repository-identity
-and token-grant queries, the ready-for-review, convert-to-draft and auto-merge
-mutations, the issue-id and label-id queries, the label removal mutation and
-the issue-close mutation (issues #6808, #6881, #6882, #6887, #7566). Label
+caller's text so it cannot add one. The github table's read Routes are subtree
+roots (ADR 0047, with a `*` segment for exactly one), so they are not exact:
+`/issues` also admits `GET /issues/comments/*` and `/issues/events`, none of
+which a read uses. The REST write Routes are exact, each admitting only the
+path the Connector sends; `DELETE /git/refs/heads` stays a subtree root because
+a branch such as `agent/issue-N` spans two segments. A Route restricts no body
+to a repository, so no Route can pin `POST /graphql` to it. It does declare
+documents, so the host refuses any query text but the ones the Connector
+sends: the rollup, the issue-comments query, the repository-identity and
+token-grant queries, the ready-for-review, convert-to-draft and auto-merge
+mutations, the issue-id and label-id queries, the label removal mutation, the
+issue-close mutation, and the review-thread, thread-comment and review reads
+and the thread reply (issues #6808, #6881, #6882, #6887, #7566, #8155). Label
 removal runs one fixed lookup per name, with the name only in variables. The
 variables are not restricted, so a declared mutation can still be aimed at any
-object the token reaches. The write roots over-admit too: `POST /pulls` also admits review and
-review-comment creation, and `PUT /pulls` update-branch. It skips pull
-requests in the REST issues list.
+object the token reaches. The thread reply (`threadReply`) is the one
+review-thread write a document admits; none resolves a thread or submits a
+review, and the exact `/pulls` Routes refuse REST review creation and
+update-branch. It skips pull requests in the REST issues list.
 
 It advertises `tracker.comments`, read over GraphQL because REST reports no
 minimized state: a Connector that advertises the capability attests that it
