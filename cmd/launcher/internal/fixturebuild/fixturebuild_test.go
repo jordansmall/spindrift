@@ -2,6 +2,7 @@ package fixturebuild
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,7 +15,7 @@ const testEnvVar = "TEST_FIXTURES_DIR"
 func TestResolveDirSkipsWithoutNix(t *testing.T) {
 	r := resolver{
 		lookPath: func(string) (string, error) { return "", errors.New("not found") },
-		build:    func(...string) (string, error) { t.Error("build called"); return "", nil },
+		build:    func(string, ...string) (string, error) { t.Error("build called"); return "", nil },
 	}
 	dir, skip, err := r.resolve(testEnvVar, "a directory", func(root string) []string { return []string{root + "#attr"} })
 	if dir != "" || err != nil || !strings.Contains(skip, testEnvVar) {
@@ -27,7 +28,13 @@ func TestResolveDirBuildsWithNix(t *testing.T) {
 	r := resolver{
 		lookPath:  func(string) (string, error) { return "/bin/nix", nil },
 		flakeRoot: func() (string, error) { return "/repo", nil },
-		build:     func(a ...string) (string, error) { ref = a; return "/nix/store/x-fx", nil },
+		build: func(nix string, a ...string) (string, error) {
+			if nix != "/bin/nix" {
+				t.Errorf("nix = %q; want the looked-up path", nix)
+			}
+			ref = a
+			return "/nix/store/x-fx", nil
+		},
 	}
 	dir, skip, err := r.resolve(testEnvVar, "a directory", func(root string) []string { return []string{root + "#attr"} })
 	if dir != "/nix/store/x-fx" || skip != "" || err != nil {
@@ -42,7 +49,7 @@ func TestResolveDirBuildError(t *testing.T) {
 	r := resolver{
 		lookPath:  func(string) (string, error) { return "/bin/nix", nil },
 		flakeRoot: func() (string, error) { return "/repo", nil },
-		build:     func(...string) (string, error) { return "", errors.New("boom") },
+		build:     func(string, ...string) (string, error) { return "", errors.New("boom") },
 	}
 	_, _, err := r.resolve(testEnvVar, "a directory", func(root string) []string { return []string{root + "#attr"} })
 	if err == nil || !strings.Contains(err.Error(), "boom") {
@@ -54,7 +61,7 @@ func TestResolveDirFlakeRootError(t *testing.T) {
 	r := resolver{
 		lookPath:  func(string) (string, error) { return "/bin/nix", nil },
 		flakeRoot: func() (string, error) { return "", errors.New("no flake") },
-		build:     func(...string) (string, error) { t.Error("build called"); return "", nil },
+		build:     func(string, ...string) (string, error) { t.Error("build called"); return "", nil },
 	}
 	if _, _, err := r.resolve(testEnvVar, "a directory", func(root string) []string { return []string{root + "#attr"} }); err == nil {
 		t.Fatal("want error")
@@ -82,10 +89,23 @@ func TestResolveUsesCallerEnvVarHintAndArgs(t *testing.T) {
 	build := resolver{
 		lookPath:  func(string) (string, error) { return "/bin/nix", nil },
 		flakeRoot: func() (string, error) { return "/repo", nil },
-		build:     func(a ...string) (string, error) { got = a; return "/nix/store/x", nil },
+		build:     func(_ string, a ...string) (string, error) { got = a; return "/nix/store/x", nil },
 	}
 	out, _, err := build.resolve("MY_BIN", "", func(root string) []string { return []string{"--inputs-from", root, "p#x"} })
 	if err != nil || out != "/nix/store/x" || !slices.Equal(got, []string{"--inputs-from", "/repo", "p#x"}) {
 		t.Fatalf("got (%q, %v), args %v", out, err, got)
+	}
+}
+
+// TestStartDirFlakeRootIgnoresLaterChdir pins that the flake root resolves from
+// where the process started, not a test's later cwd (issue #8120). It compares
+// before and after rather than requiring a flake.nix, which the nix check's
+// source tree lacks.
+func TestStartDirFlakeRootIgnoresLaterChdir(t *testing.T) {
+	wantRoot, wantErr := startDirFlakeRoot()
+	t.Chdir(t.TempDir())
+	root, err := startDirFlakeRoot()
+	if root != wantRoot || fmt.Sprint(err) != fmt.Sprint(wantErr) {
+		t.Fatalf("after chdir got (%q, %v); want (%q, %v)", root, err, wantRoot, wantErr)
 	}
 }
