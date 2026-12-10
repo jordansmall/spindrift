@@ -49,7 +49,7 @@ ${PRINCIPLE_FIX_ROOT_CAUSES_STEP}No SCOUT, no implement-from-scratch. Go straigh
    CHECK below points you to before you edit anything.
 3. Re-run the checks that were failing to confirm the fix.
 
-${THREAD_DISPOSITIONS_STEP}${THREAD_DISPOSITIONS_SOCKET_STEP}Everything from COMMS onward below is the shared contract every box runs on
+${THREAD_DISPOSITIONS_STEP}${THREAD_DISPOSITIONS_SOCKET_STEP}${THREAD_DISPOSITIONS_AUTOMATED_STEP}Everything from COMMS onward below is the shared contract every box runs on
 (issue #455) — this warm fix pass overrides two things in it:
 
 - One focused commit for the fix, not several. Unless the fix is a
