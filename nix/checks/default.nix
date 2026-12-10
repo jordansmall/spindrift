@@ -793,6 +793,7 @@ let
         "cmd/launcher/internal/connectorforge/connectorforge.go"
         "cmd/launcher/internal/connectorforge/pushonly.go"
         "cmd/launcher/internal/connectortracker/connectortracker.go"
+        "cmd/launcher/internal/connectorwire"
         "cmd/launcher/internal/forge/issuetracker.go"
         "cmd/launcher/internal/driver/driverkit"
         "cmd/launcher/internal/dispatchkind"
