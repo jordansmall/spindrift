@@ -337,7 +337,7 @@ let
       reviewShape = "connectorforge's body refuses the whole forge.reviewThreads answer when a thread comment's author is empty or holds a control character or its createdAt is not RFC3339, when a review's author or state is empty or holds a control character or its submittedAt is non-empty and not RFC3339 (an empty one is allowed), or when a thread's id or path or a review's id is empty or holds a control character; the rendered review text puts these in code spans, a heading and Thread id lines, where a newline could forge structure.";
       issueShape = "connectortracker's body refuses an issue whose number is outside the Connector's id grammar (a positive integer, or a project key and number under tracker.ids.projectKey), whose state is not open or closed (a listIssues answer may leave it empty), or that has an empty or control-character label name (checkLabels); a hit tracker.searchIssues returns outside the state or label asked for is dropped, not refused.";
       issueAnswer = "connectortracker's body applies issueShape, then refuses an issue other than the one asked for.";
-      commentShape = "connectortracker's body refuses a comment whose author is empty or holds a control character, or whose createdAt is not RFC3339; an association outside forge.KnownAssociation's vocabulary is blanked, not refused.";
+      commentShape = "connectorwire.Comment.Check, which connectortracker runs on every tracker.comments comment and reviewShape on every thread comment, refuses a comment whose author is empty or holds a control character, or whose createdAt is not RFC3339; an association outside forge.KnownAssociation's vocabulary is not refused: connectorwire.Comment.Core blanks it when it maps the comment.";
       idList = "connectortracker's body refuses an id outside the Connector's id grammar, except that an owner/repo#id id naming another repository is kept qualified for the waves to resolve. tracker.blocks is the exception: its dependents cannot be dispatched here, so such an id is warned about (forge.WarnCrossRepo) and dropped. An id qualified with the target's own repository becomes its local id, and a repeated id is dropped.";
       labeledPaging = "connectortracker's body applies issueShape to each issue of a page; the cross-page part lives in walkLabeled, which fails the label closed on a next cursor already returned or a page of only issues already read, and on a walk past labeledMaxPages or labeledMaxBytes keeps what it read and warns.";
       probeStatus = "connectortracker's body reads the status: 2xx proves the repository, 401 and 403 are an auth failure, 3xx means the repository likely moved (an error wrapping both forge.ErrRepoMoved and forge.ErrRepoNotFound), any other status means the repository is unreachable.";
@@ -431,7 +431,7 @@ let
         issueType = t.string;
         route = t.optional (t.list (t.ref "route"));
       };
-      # connectortracker.wireComment.
+      # connectorwire.Comment.
       comment = t.open {
         author = t.string;
         createdAt = t.string;

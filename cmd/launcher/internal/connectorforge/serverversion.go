@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"spindrift.dev/launcher/internal/connectorhost"
+	"spindrift.dev/launcher/internal/connectorwire"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/retry"
 )
@@ -45,7 +46,7 @@ func checkServerVersion(v wireServerVersion) error {
 		return fmt.Errorf("%w: forge.serverVersion named no version", ErrAnswer)
 	case len(v.Version) > maxVersionLen:
 		return fmt.Errorf("%w: forge.serverVersion version is %d bytes, over %d", ErrAnswer, len(v.Version), maxVersionLen)
-	case !cleanText(v.Version):
+	case !connectorwire.CleanText(v.Version):
 		return fmt.Errorf("%w: forge.serverVersion version holds a control character", ErrAnswer)
 	case v.Major < 0:
 		return fmt.Errorf("%w: forge.serverVersion major %d is negative", ErrAnswer, v.Major)

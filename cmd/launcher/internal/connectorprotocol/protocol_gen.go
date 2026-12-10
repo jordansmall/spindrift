@@ -329,7 +329,7 @@ const (
 	CheckBatchEvents = "batchEvents"
 	// CheckBehindCount: connectorforge's body refuses a negative behindBy.
 	CheckBehindCount = "behindCount"
-	// CheckCommentShape: connectortracker's body refuses a comment whose author is empty or holds a control character, or whose createdAt is not RFC3339; an association outside forge.KnownAssociation's vocabulary is blanked, not refused.
+	// CheckCommentShape: connectorwire.Comment.Check, which connectortracker runs on every tracker.comments comment and reviewShape on every thread comment, refuses a comment whose author is empty or holds a control character, or whose createdAt is not RFC3339; an association outside forge.KnownAssociation's vocabulary is not refused: connectorwire.Comment.Core blanks it when it maps the comment.
 	CheckCommentShape = "commentShape"
 	// CheckCountClamp: connectortracker's body refuses a negative count and clamps the rest to forge.ResultPageLimit.
 	CheckCountClamp = "countClamp"

@@ -13,7 +13,6 @@ func TestWireShapesAgree(t *testing.T) {
 		"trackerTarget":     Target{},
 		"route":             Selector{},
 		"issue":             wireIssue{},
-		"comment":           wireComment{},
 		"createField":       wireCreateField{},
 		"statusTarget":      StatusTarget{},
 		"transitionRequest": transitionRequest{},
