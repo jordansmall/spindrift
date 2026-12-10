@@ -123,11 +123,24 @@ removed the `read-write` Box that held one), so `GH_TOKEN` is no longer a
 residual there. See [Secret exposure
 model](docs/reference.md#secret-exposure-model) for the full story.
 
-The jira Connector performs tracker transitions and label edits, so its
-credential needs edit-issue and transition-issue permission. Its Route table
-admits those writes as subtree Routes (`PUT` and `POST /rest/api/2/issue`),
-which also admit editing any issue field, creating issues, and posting
-comments.
+The jira Connector performs four writes, each under `/rest/api/2`: a workflow
+transition (`POST /issue/{key}/transitions`), a label edit (`PUT
+/issue/{key}`), a comment (`POST /issue/{key}/comment`), and an issue create
+(`POST /issue`). Its credential needs Jira's Transition Issues, Edit Issues,
+Add Comments, and Create Issues project permissions, plus Browse Projects for
+its reads. Its Route table admits those writes as subtree Routes (`PUT` and
+`POST /rest/api/2/issue`), which also admit `POST` to other issue paths
+(`/issue/bulk`, and `notify`, `attachments`, `worklog`, `remotelink`, and
+`watchers` under `/issue/{key}`); `PUT` to `/issue/{key}/assignee`,
+`/issue/{key}/comment/{id}`, `/issue/{key}/properties/{prop}`, and, on Jira
+Cloud, `/issue/archive` and `/issue/unarchive`; edits to any field through
+`PUT /issue/{key}`, since Jira has no label-only endpoint; and writes to issues
+in any project the credential reaches. No Route can bound the project: a `*`
+matches a whole segment, so it cannot pin a key's `PROJ-` prefix; an issue path
+also accepts a numeric issue ID; and an issue create names its project in the
+request body. Exact Routes could close the `/issue/{key}/...` subresource
+surplus, but not the archive siblings, the any-field edit, or the
+cross-project reach.
 
 Spindrift never resolves a PR review thread ([ADR
 0080](docs/adr/0080-a-re-dispatch-reads-the-open-prs-review-threads-and-answers-them-in-thread.md)
