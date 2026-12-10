@@ -176,14 +176,20 @@ instead of re-deriving any of them from a kind string, and
 kind test. The Box gets the same treatment: `buildBoxEnv` exports
 `DISPATCH_KEY` (the rendered key — bare issue number or `butler-<chore>`),
 `DISPATCH_KEYING` (`issue`|`chore`), and `DISPATCH_ANNOUNCE_VERB` as the
-facts a Box needs; `DISPATCH_KIND` crosses the seam display-only, read only
-by driver-exec for descriptor lookups such as advise-only posture, and never
-branched on in `agent/entrypoint.sh` — `cmd/launcher/box/kindaxes_test.go`
-fails the day it is. A fourth kind, when one is proposed, is one descriptor
-row, not a new string switch through eight files. **The Ledger is state
-only.** It holds claim and done state — `state.json`'s `lastSwept`, cursor,
-filed and promoted findings, token usage — and nothing else; scanning the
-Target checkout a run sweeps is a separate concern the Ledger never owns.
+facts a Box needs; `DISPATCH_KIND` is read through
+`promptassembly.EnvFromEnviron` by the `box` command and by driver-exec's
+`assemble-prompt` verb: `box` uses it for descriptor lookups such as
+advise-only posture (`cmd/launcher/box/box.go`), and both use it for prompt
+selection. It is never branched on by name:
+`cmd/launcher/box/kindaxes_test.go` covers both `agent/entrypoint.sh` and the
+`cmd/launcher/box` package, where [ADR
+0058](0058-the-box-main-is-a-go-program-above-a-generated-shim.md) moved the
+Box main, and fails the day either one branches on it. A fourth kind, when
+one is proposed, is one descriptor row, not a new string switch through eight
+files. **The Ledger is state only.** It holds claim and done state — `state.json`'s
+`lastSwept`, cursor, filed and promoted findings, token usage — and nothing
+else; scanning the Target checkout a run sweeps is a separate concern the
+Ledger never owns.
 Status moves to accepted.
 
 ## Amendment (2026-10-18 architecture review): the kind descriptor is rendered from Nix rows
