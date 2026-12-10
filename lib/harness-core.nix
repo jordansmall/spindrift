@@ -79,6 +79,7 @@ let
     "connectorrecord"
     "connectorruntime"
     "connectortracker"
+    "connectorwire"
     "credsource"
     "dedupmarker"
     "flock"
