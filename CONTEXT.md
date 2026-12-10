@@ -668,7 +668,7 @@ Box's branch is relayed in), butler bundle.
 A backend's or Driver's host half, built as a WebAssembly module and shipped
 with its Nix row from its own subflake, and treated as untrusted whoever wrote
 it (ADR 0073, proposed). A network backend's Connector translates between the
-canonical types and its backend's API through the one [[Host call]] it is
+canonical types and its backend's API through the [[Host call]]s it is
 granted; a Driver's Connector decodes Pass-log lines and is granted none.
 _Avoid_: plugin, adapter, extension.
 
@@ -688,8 +688,8 @@ still enforces the Route table. Required before any third-party Connector runs
 
 **Host call**:
 A function the Connector host exposes to a Connector, and the only way a
-Connector can affect anything: `http_request` for network Connectors, and
-logging (ADR 0073). _Avoid_: syscall, import, callback.
+Connector can affect anything: `http_request` and `http_response_header` for
+network Connectors (ADR 0073). _Avoid_: syscall, import, callback.
 
 **Route table**:
 The host, method and path patterns a Connector's row declares. The Connector
