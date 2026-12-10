@@ -114,10 +114,8 @@ func registryRouteRuntimeChecks(binding registryvocab.Binding, routes []registry
 				dr, deriveErr := derivedRoute(host)
 				ers := routeEcosystemRuntimes(dr, rows)
 				// A failed derivation leaves ers empty, which must not read as
-				// the exemption a Declared-path route legitimately gets. That
-				// route never derives ecosystems, so a failed derivation costs it
-				// nothing (launch reports the failure itself).
-				if deriveErr != nil && !route.DeclaredPathSet {
+				// the exemption, for a Declared-path pin on a derived host too.
+				if deriveErr != nil {
 					return nil, fmt.Errorf("%w: %w", deriveErr, doctor.ErrDegraded)
 				}
 				if len(ers) == 0 {
