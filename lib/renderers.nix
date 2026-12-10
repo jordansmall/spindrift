@@ -809,6 +809,35 @@ rec {
       (item "maxJobs" toString)
     ];
 
+  # docs/reference.md's domain-tree example's `dispatch.retry.*` and `infra.*`
+  # lines (issue #7953): the knobs' schema defaults (podmanNetwork, which has
+  # none, as ""), as flat assignments, so a changed default fails regen-clean
+  # instead of leaving a stale doc.
+  renderSettingsExampleTuningDoc =
+    schema:
+    let
+      inherit (builtins) toJSON;
+      itemOf = key: default: render: {
+        path = resolveNixPath key schema.${key};
+        value = render default;
+      };
+      item = key: itemOf key schema.${key}.default;
+    in
+    renderAlignedLines [
+      (item "maxFixAttempts" toString)
+      (item "maxRebaseAttempts" toString)
+      (item "maxRecoverAttempts" toString)
+      (item "holdJitterSecs" toString)
+      (item "transientBackoffSecs" toString)
+      (item "transientRetryMax" toString)
+      (item "devShellName" toJSON)
+      (item "devShellProbeTimeout" toString)
+      (item "memoryLimit" toJSON)
+      (item "pidsLimit" toJSON)
+      (itemOf "podmanNetwork" (schema.podmanNetwork.default or "") toJSON)
+      (item "bwrapUnshareNet" toJSON)
+    ];
+
   # cmd/launcher/internal/driver/descriptor_gen.go content (issues #5338,
   # #5503): one Go `Descriptor` per lib/drivers/*.nix row, sorted by name.
   # driverEntries is the registry's `descriptorRows` (its `entries` with

@@ -143,6 +143,15 @@ in
     generated = renderers.renderSettingsExampleConfigDoc schema;
   }
   {
+    name = "settings-example-tuning-doc";
+    docPath = "docs/reference.md";
+    blockName = "SETTINGS EXAMPLE TUNING";
+    sourceDesc = "lib/env-schema.nix";
+    beginMarker = "# BEGIN GENERATED SETTINGS EXAMPLE TUNING -- nix run .#regen -- DO NOT EDIT\n";
+    endMarker = "# END GENERATED SETTINGS EXAMPLE TUNING";
+    generated = renderers.renderSettingsExampleTuningDoc schema;
+  }
+  {
     name = "template-settings-block";
     docPath = "templates/default/flake.nix";
     blockName = "SETTINGS EXAMPLE";

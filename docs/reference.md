@@ -501,18 +501,20 @@ agents.drivers.claude.models.filer   = "";
 # END GENERATED SETTINGS EXAMPLE MODELS
 git.user.name  = "bot";
 git.user.email = "bot@example.com";
+# BEGIN GENERATED SETTINGS EXAMPLE TUNING -- nix run .#regen -- DO NOT EDIT
 dispatch.retry.maxFix           = 3;
 dispatch.retry.maxRebase        = 3;
 dispatch.retry.maxRecover       = 3;
 dispatch.retry.holdJitter       = 5;
 dispatch.retry.transientBackoff = 30;
 dispatch.retry.transientMax     = 3;
-infra.devShell.name         = "default";
-infra.devShell.probeTimeout = 300;
-infra.limits.memory  = "5g";
-infra.limits.pids    = "2048";
-infra.network.podman = "";
-infra.network.bwrapUnshare = false;
+infra.devShell.name             = "default";
+infra.devShell.probeTimeout     = 300;
+infra.limits.memory             = "5g";
+infra.limits.pids               = "2048";
+infra.network.podman            = "";
+infra.network.bwrapUnshare      = false;
+# END GENERATED SETTINGS EXAMPLE TUNING
 forge.repoSlug = "owner/repo";
 ```
 
