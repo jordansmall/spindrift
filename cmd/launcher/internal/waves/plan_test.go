@@ -62,8 +62,7 @@ func TestNewPlan_Selective_NoEdges_SelectsDrainMode(t *testing.T) {
 	}
 }
 
-// NewPlan is the one place the cycle check happens. Run, selective dispatch,
-// and preview all rely on it instead of repeating the check themselves.
+// Pins the eager one-shot path's cycle check.
 func TestNewPlan_Cycle_ReturnsError(t *testing.T) {
 	cfg := Config{}
 	in := Input{
