@@ -1,7 +1,7 @@
 // Package fixturebuild resolves nix-built test fixtures: a flake output built
-// from the checkout above the working directory, or the directory of fixture
-// Connector .wasm files. It imports nothing from the launcher, so both seamtest
-// and core's shared test Fake can use it.
+// from the checkout above the working directory captured at process start, or
+// the directory of fixture Connector .wasm files. It imports nothing from the
+// launcher, so both seamtest and core's shared test Fake can use it.
 package fixturebuild
 
 import (
@@ -38,7 +38,7 @@ const (
 type resolver struct {
 	lookPath func(string) (string, error)
 	// build runs nix build with args and returns the resulting store path.
-	build func(args ...string) (string, error)
+	build func(nix string, args ...string) (string, error)
 	// flakeRoot locates the flake to build from.
 	flakeRoot func() (string, error)
 }
@@ -48,39 +48,48 @@ type resolver struct {
 // override named envVar is the caller's concern; hint completes the skip
 // message's "set <envVar> to ...".
 func (r resolver) resolve(envVar, hint string, args func(root string) []string) (path, skipReason string, err error) {
-	if _, lerr := r.lookPath("nix"); lerr != nil {
+	nix, lerr := r.lookPath("nix")
+	if lerr != nil {
 		return "", fmt.Sprintf("%s is unset and nix is not on PATH; set %s to %s", envVar, envVar, hint), nil
 	}
 	root, err := r.flakeRoot()
 	if err != nil {
 		return "", "", err
 	}
-	out, err := r.build(args(root)...)
+	out, err := r.build(nix, args(root)...)
 	if err != nil {
 		return "", "", fmt.Errorf("nix build: %w", err)
 	}
 	return out, "", nil
 }
 
+// startWd and startNix are captured at process start, before any test can
+// t.Chdir or replace PATH, so a lazily resolved build does not depend on them.
+// go test runs each package with its own directory as cwd.
+var (
+	startWd, startWdErr   = os.Getwd()
+	startNix, startNixErr = exec.LookPath("nix")
+)
+
 // ResolveBuild builds a flake output with nix from the checkout above the
-// working directory, for tests whose subject is a nix-built artifact other
-// than the fixtures; args maps the flake root to nix build's arguments. A
-// missing nix yields a skipReason, not an error. The caller checks its own
-// envVar override first and should cache the result: the build is slow.
+// working directory captured at process start, for tests whose subject is a
+// nix-built artifact other than the fixtures; args maps the flake root to nix
+// build's arguments. A missing nix yields a skipReason, not an error. The
+// caller checks its own envVar override first and should cache the result: the
+// build is slow.
 func ResolveBuild(envVar, hint string, args func(root string) []string) (path, skipReason string, err error) {
-	return resolver{lookPath: exec.LookPath, build: nixBuild, flakeRoot: workingDirFlakeRoot}.resolve(envVar, hint, args)
+	return resolver{lookPath: func(string) (string, error) { return startNix, startNixErr }, build: nixBuild, flakeRoot: startDirFlakeRoot}.resolve(envVar, hint, args)
 }
 
-func workingDirFlakeRoot() (string, error) {
-	wd, err := os.Getwd()
-	if err != nil {
-		return "", err
+func startDirFlakeRoot() (string, error) {
+	if startWdErr != nil {
+		return "", startWdErr
 	}
-	return findFlakeRoot(wd)
+	return findFlakeRoot(startWd)
 }
 
 // findFlakeRoot returns the nearest ancestor of start (inclusive) holding a
-// flake.nix. go test runs each package with its own directory as cwd.
+// flake.nix.
 func findFlakeRoot(start string) (string, error) {
 	for dir := start; ; {
 		if _, err := os.Stat(filepath.Join(dir, "flake.nix")); err == nil {
@@ -94,10 +103,10 @@ func findFlakeRoot(start string) (string, error) {
 	}
 }
 
-// nixBuild runs `nix build --no-link --print-out-paths` with args and returns
-// the single resulting store path.
-func nixBuild(args ...string) (string, error) {
-	cmd := exec.Command("nix", append([]string{"build", "--no-link", "--print-out-paths"}, args...)...)
+// nixBuild runs `nix build --no-link --print-out-paths` with args using the nix
+// binary at path nix, and returns the single resulting store path.
+func nixBuild(nix string, args ...string) (string, error) {
+	cmd := exec.Command(nix, append([]string{"build", "--no-link", "--print-out-paths"}, args...)...)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
