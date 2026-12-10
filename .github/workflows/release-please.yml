@@ -11,6 +11,14 @@ permissions:
   contents: write
   pull-requests: write
 
+# Push runs queue so one never reads or releases a body another push run's
+# action just rewrote raw. GitHub keeps only the newest pending run per group,
+# so edit runs (including the App's own `gh pr edit`) get a group each; sharing
+# one would replace a pending push run, and its release would never happen.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'release-please' || format('release-please-edit-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   release-please:
     name: Open / update release PR
@@ -32,6 +40,31 @@ jobs:
         with:
           app-id: ${{ vars.SPINDRIFT_RELEASE_PLEASE_APP_ID }}
           private-key: ${{ secrets.SPINDRIFT_RELEASE_PLEASE_APP_PRIVATE_KEY }}
+
+      # release-please cuts a release from the merged release PR's body as it
+      # reads it then, so these steps check that body before the action runs.
+      - name: Find merged release PRs awaiting a release
+        id: pending
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          prs=$(gh pr list --state merged --label 'autorelease: pending' --json number --jq 'map(.number | tostring) | join(" ")')
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: ${{ steps.pending.outputs.prs }}
+
+      - name: Rewrite and check the merged release PR body
+        if: ${{ steps.pending.outputs.prs }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PRS: ${{ steps.pending.outputs.prs }}
+        run: |
+          npm ci --ignore-scripts --prefix .github/scripts/release-body
+          for pr in $PRS; do .github/scripts/release-body/release-pr.sh "$pr"; done
 
       - uses: googleapis/release-please-action@v4.4.1
         id: release
@@ -55,3 +88,15 @@ jobs:
         run: |
           npm ci --ignore-scripts --prefix .github/scripts/release-body
           .github/scripts/release-body/release-pr.sh "$PR_NUMBER"
+
+      # A failure before the action skips it and leaves the merged PRs
+      # unchecked; one after it is the open PR's check, as is any failure on
+      # a PR edit.
+      - name: Report a failed check on the release PR
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PRS: ${{ github.event.pull_request.number || steps.release.outcome == 'skipped' && steps.pending.outputs.prs || fromJSON(steps.release.outputs.pr || '{}').number }}
+        run: |
+          for pr in $PRS; do .github/scripts/release-body/release-pr.sh --failed "$pr"; done
