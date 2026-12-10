@@ -33,6 +33,7 @@ scout-issue-read-unreadable.md
 skill-preamble.md
 tdd-baked.md
 thread-dispositions-answer.md
+thread-dispositions-automated-review.md
 thread-dispositions-automated.md
 thread-dispositions-record.md
 thread-dispositions-review.md
