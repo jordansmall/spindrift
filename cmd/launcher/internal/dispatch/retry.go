@@ -217,7 +217,7 @@ func (d *Dispatch) outcomeResult(logPath string, resolved outcome.Resolved) Resu
 	if issueIntentsErr != nil {
 		warn("issue-intent scan: %v", issueIntentsErr)
 	}
-	threadReplies, threadRepliesRejected, threadRepliesErr := outcome.ThreadRepliesInLog(logPath, d.nonce)
+	threadReplies, threadRepliesRejected, threadRepliesErr := outcome.ThreadRepliesInLog(logPath, d.nonce, d.botOnly)
 	if threadRepliesErr != nil {
 		warn("thread-reply scan: %v", threadRepliesErr)
 	}

@@ -29,7 +29,7 @@ func TestThreadRepliesInLog_LatestPerTargetWinsInFirstArrivalOrder(t *testing.T)
 		threadReplyLine(t, "n", a1), threadReplyLine(t, "n", b),
 		threadReplyLine(t, "n", a2), threadReplyLine(t, "n", a1),
 	)
-	got, rej, err := outcome.ThreadRepliesInLog(path, "n")
+	got, rej, err := outcome.ThreadRepliesInLog(path, "n", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestThreadRepliesInLog_DropsAndCountsUnverifiedLines(t *testing.T) {
 		threadReplyLine(t, "n", badDisposition),
 		threadReplyLine(t, "n", declinedNoReason),
 	)
-	got, rej, err := outcome.ThreadRepliesInLog(path, "n")
+	got, rej, err := outcome.ThreadRepliesInLog(path, "n", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestThreadRepliesInLog_DropsAndCountsUnverifiedLines(t *testing.T) {
 }
 
 func TestThreadRepliesInLog_MissingLog(t *testing.T) {
-	got, rej, err := outcome.ThreadRepliesInLog(t.TempDir()+"/absent.log", "n")
+	got, rej, err := outcome.ThreadRepliesInLog(t.TempDir()+"/absent.log", "n", nil)
 	if err != nil || len(got) != 0 || rej.Total() != 0 {
 		t.Errorf("got (%v, %+v, %v), want empty", got, rej, err)
 	}
@@ -86,7 +86,7 @@ func TestThreadRepliesInLog_CapsDistinctTargets(t *testing.T) {
 		threadReplyLine(t, "n", signalwire.ThreadReply{TargetID: "new", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed}),
 		threadReplyLine(t, "n", signalwire.ThreadReply{TargetID: "0", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed, Body: "second"}),
 	)
-	got, rej, err := outcome.ThreadRepliesInLog(writeLog(t, lines...), "n")
+	got, rej, err := outcome.ThreadRepliesInLog(writeLog(t, lines...), "n", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,5 +95,30 @@ func TestThreadRepliesInLog_CapsDistinctTargets(t *testing.T) {
 	}
 	if len(got) != signalwire.MaxThreadReplyTargets || got[0].Body != "second" {
 		t.Errorf("len=%d first=%+v, want %d targets with target 0 superseded", len(got), got[0], signalwire.MaxThreadReplyTargets)
+	}
+}
+
+func TestThreadRepliesInLog_RejectsEvidenceFreeAddressedOnBotOnlyThread(t *testing.T) {
+	bare := signalwire.ThreadReply{TargetID: "T1", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed}
+	other := signalwire.ThreadReply{TargetID: "T2", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed}
+	path := writeLog(t, threadReplyLine(t, "n", bare), threadReplyLine(t, "n", other))
+
+	got, rej, err := outcome.ThreadRepliesInLog(path, "n", map[string]bool{"T1": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rej.Malformed != 1 {
+		t.Errorf("Malformed = %d, want 1", rej.Malformed)
+	}
+	if want := []signalwire.ThreadReply{other}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+
+	got, rej, err = outcome.ThreadRepliesInLog(path, "n", nil)
+	if err != nil || rej.Total() != 0 {
+		t.Fatalf("nil set: err %v, rejections %+v, want none", err, rej)
+	}
+	if want := []signalwire.ThreadReply{bare, other}; !reflect.DeepEqual(got, want) {
+		t.Errorf("nil set: got %+v, want %+v", got, want)
 	}
 }

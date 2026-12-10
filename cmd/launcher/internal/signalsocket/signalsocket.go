@@ -39,6 +39,9 @@ type Config struct {
 	// MaxIssueIntents caps distinct issue intents per run. Zero means
 	// DefaultMaxIssueIntents.
 	MaxIssueIntents int
+	// BotOnly is the dispatch-time review snapshot's bot-only thread ids; an
+	// addressed reply on one must carry a body.
+	BotOnly map[string]bool
 }
 
 // Buffer holds one run's accepted signals. It is safe for concurrent use: the
@@ -46,6 +49,7 @@ type Config struct {
 type Buffer struct {
 	consumes   []signalwire.Kind
 	maxIntents int
+	botOnly    map[string]bool
 
 	mu       sync.Mutex
 	seq      int
@@ -82,7 +86,7 @@ func New(cfg Config) *Buffer {
 	if maxIntents <= 0 {
 		maxIntents = DefaultMaxIssueIntents
 	}
-	return &Buffer{consumes: slices.Clone(cfg.Consumes), maxIntents: maxIntents}
+	return &Buffer{consumes: slices.Clone(cfg.Consumes), maxIntents: maxIntents, botOnly: cfg.BotOnly}
 }
 
 // AcceptComment validates c and replaces any comment already buffered.
@@ -203,7 +207,7 @@ func (b *Buffer) AcceptThreadReply(r signalwire.ThreadReply) (signalwire.Receipt
 	if rej := b.checkKind(signalwire.KindThreadReply); rej != nil {
 		return partial, rej
 	}
-	if rej := r.Validate(nil); rej != nil {
+	if rej := r.Validate(b.botOnly); rej != nil {
 		return partial, rej
 	}
 

@@ -522,19 +522,7 @@ func TestFactory_CacheRemovesThroughRunner(t *testing.T) {
 // the Box's env was built from (ADR 0080).
 func TestDispatch_OutcomeResultCarriesFreshReviews(t *testing.T) {
 	fresh := []forge.Review{{ID: "PRR_1", Author: "octocat", Body: "fix it", CommitID: "head"}}
-	cfg := Config{OpenPRForIssue: noOpenPR, PRReviewTextFor: func(forge.OpenPR) (forge.PRReviewSnapshot, error) {
-		return forge.PRReviewSnapshot{Text: "### Review summary", Fresh: fresh}, nil
-	}}
-	f, err := NewFactory(cfg, tempLogDir(t), runner.NewFake(), fakeDriver{}, RealClock())
-	if err != nil {
-		t.Fatalf("NewFactory: %v", err)
-	}
-	t.Cleanup(f.Cleanup)
-
-	d := f.New("7", "t")
-	if _, err := d.boxEnv(0, ""); err != nil {
-		t.Fatalf("boxEnv: %v", err)
-	}
+	d := dispatchWithSnapshot(t, forge.PRReviewSnapshot{Text: "### Review summary", Fresh: fresh})
 	got := d.outcomeResult(writeEmptyLog(t, d), resolvedReady)
 	if !reflect.DeepEqual(got.FreshReviews, fresh) {
 		t.Errorf("FreshReviews = %+v, want %+v", got.FreshReviews, fresh)

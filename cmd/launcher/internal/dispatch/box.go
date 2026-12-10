@@ -82,6 +82,10 @@ type Dispatch struct {
 	// set by boxEnv for outcomeResult to put on Result.
 	freshReviews []forge.Review
 
+	// botOnly is that snapshot's bot-only thread ids, set by boxEnv for the
+	// thread-reply validators on both carriers.
+	botOnly map[string]bool
+
 	// attemptLog is the identity of the log the current attempt created, so
 	// reclaimAttemptLog can find it after a mid-run rename (issue #3886).
 	attemptLog os.FileInfo
@@ -296,12 +300,13 @@ func (d *Dispatch) ResolveConflict(pr string) error {
 func (d *Dispatch) boxEnv(fixPass int, ciFailureSummary string) (map[string]string, error) {
 	cfg := d.cfg
 	if read := cfg.PRReviewTextFor; read != nil {
-		// Capture the fresh summaries off the memoized snapshot the env is
-		// built from, for outcomeResult to carry to Settle.
+		// Capture the fresh summaries and bot-only thread ids off the memoized
+		// snapshot the env is built from, for outcomeResult to carry to Settle.
 		cfg.PRReviewTextFor = func(pr forge.OpenPR) (forge.PRReviewSnapshot, error) {
 			snap, err := read(pr)
 			if err == nil {
 				d.freshReviews = snap.Fresh
+				d.botOnly = snap.BotOnly
 			}
 			return snap, err
 		}

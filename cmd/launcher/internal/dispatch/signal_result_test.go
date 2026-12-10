@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/driver"
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/seamtest"
@@ -480,5 +481,24 @@ func TestRun_LogCarrierThreadDispositionsReachTheDispatchResult(t *testing.T) {
 	}
 	if want := []signalwire.ThreadReply{a2, b}; !reflect.DeepEqual(disp.result.ThreadDispositions, want) {
 		t.Errorf("Result.ThreadDispositions = %+v, want %+v", disp.result.ThreadDispositions, want)
+	}
+}
+
+// An evidence-free addressed on a bot-only thread, taken from the snapshot the
+// Box's env was built from, never reaches the Result on the log carrier.
+func TestOutcomeResult_DropsEvidenceFreeAddressedOnBotOnlyThread(t *testing.T) {
+	d := dispatchWithSnapshot(t, forge.PRReviewSnapshot{Text: "### Review", BotOnly: map[string]bool{"T1": true}})
+	bare := signalwire.ThreadReply{TargetID: "T1", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed}
+	other := signalwire.ThreadReply{TargetID: "T2", TargetKind: signalwire.TargetThread, Disposition: signalwire.DispositionAddressed}
+	p := d.logPath()
+	if err := os.WriteFile(p, []byte(markerLines(d, nil, nil, nil, bare, other)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := d.outcomeResult(p, resolvedReady)
+	if want := []signalwire.ThreadReply{other}; !reflect.DeepEqual(got.ThreadDispositions, want) {
+		t.Errorf("ThreadDispositions = %+v, want %+v", got.ThreadDispositions, want)
+	}
+	if got.ThreadDispositionsRejected.Malformed != 1 {
+		t.Errorf("ThreadDispositionsRejected = %+v, want Malformed 1", got.ThreadDispositionsRejected)
 	}
 }

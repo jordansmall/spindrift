@@ -59,7 +59,7 @@ type PRReviewSnapshot struct {
 	// BotOnly holds the id of each bot-only thread kept in Text, possibly
 	// truncated; it is empty unless the reader opted into automated reviewers.
 	// Fix passes reuse the snapshot, and the evidence rule for an `addressed`
-	// bot-only thread will read it (ADR 0082).
+	// bot-only thread reads it (ADR 0082).
 	BotOnly map[string]bool
 }
 

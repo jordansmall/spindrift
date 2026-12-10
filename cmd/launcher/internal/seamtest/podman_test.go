@@ -179,7 +179,7 @@ func TestPodmanThreadDispositionsReachTheOutcomeScan(t *testing.T) {
 	if err := os.WriteFile(log, []byte(out), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, rej, err := outcome.ThreadRepliesInLog(log, "abc")
+	got, rej, err := outcome.ThreadRepliesInLog(log, "abc", nil)
 	if err != nil || rej.Total() != 0 {
 		t.Fatalf("scan: err %v, rejections %+v", err, rej)
 	}
