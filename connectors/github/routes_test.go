@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"maps"
 	"net/http"
 	"slices"
@@ -111,5 +112,51 @@ func TestRerunRouteIsOnlyTheFailedJobsEndpoint(t *testing.T) {
 	}
 	if err := host.Admit(req("GET", "/repos/o/r/actions/runs/1/rerun-failed-jobs")); err == nil {
 		t.Error("GET rerun-failed-jobs admitted")
+	}
+}
+
+// The REST write Routes are exact, except DELETE git/refs/heads: each admits the
+// path the Connector sends and nothing a subtree root would.
+func TestWriteRoutesAdmitOnlyWhatTheConnectorSends(t *testing.T) {
+	repoAPI := tgt.API + "/repos/" + tgt.Repo
+	admit := func(method, path string) error {
+		return host.Admit(connector.Request{Method: method, URL: repoAPI + path, Headers: map[string]string{"X-GitHub-Api-Version": "2022-11-28"}})
+	}
+	admitted := []struct{ method, path string }{
+		{"POST", "/actions/runs/7/rerun-failed-jobs"},
+		{"POST", "/pulls"},
+		{"PUT", "/pulls/7/merge"},
+		{"POST", "/issues"},
+		{"POST", "/issues/7/comments"},
+		{"POST", "/issues/7/labels"},
+		{"DELETE", "/git/refs/heads/agent/issue-7"},
+		{"POST", "/labels"},
+	}
+	for _, c := range admitted {
+		if err := admit(c.method, c.path); err != nil {
+			t.Errorf("%s %s: %v, want admitted", c.method, c.path, err)
+		}
+	}
+	refused := []struct{ method, path string }{
+		{"POST", "/pulls/7/reviews"},
+		{"POST", "/pulls/7/reviews/3/events"},
+		{"POST", "/pulls/7/comments"},
+		{"POST", "/pulls/7/requested_reviewers"},
+		{"PUT", "/pulls/7/update-branch"},
+		{"PUT", "/pulls/7/merge/x"},
+		{"PUT", "/pulls"},
+		{"POST", "/issues/7"},
+		{"POST", "/issues/7/comments/9"},
+		{"POST", "/issues/7/labels/x"},
+		{"POST", "/issues/7/assignees"},
+		{"POST", "/issues/comments/9/reactions"},
+		{"POST", "/labels/x"},
+		{"POST", "/actions/runs/7/rerun-failed-jobs/x"},
+		{"POST", "/actions/runs/7/rerun"},
+	}
+	for _, c := range refused {
+		if err := admit(c.method, c.path); !errors.Is(err, connector.ErrRouteRefused) {
+			t.Errorf("%s %s: %v, want ErrRouteRefused", c.method, c.path, err)
+		}
 	}
 }

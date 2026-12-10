@@ -1,7 +1,8 @@
-# Route paths are subtree roots (ADR 0047). `{repo}` stands for the repository's
-# owner/name slug, which core's `connectortracker.Routes` substitutes before
-# the table reaches `connectorhost.LoadNetwork`. Every REST write is pinned to
-# `{repo}`.
+# Read Route paths are subtree roots (ADR 0047); the REST write Routes are
+# exact (ADR 0073's issue #8180 amendment), except `DELETE /git/refs/heads`.
+# `{repo}` stands for the repository's owner/name slug, which core's
+# `connectortracker.Routes` substitutes before the table reaches
+# `connectorhost.LoadNetwork`. Every REST write is pinned to `{repo}`.
 #
 # `GET /search/issues` is not pinned to the repository: a Route restricts no
 # query string, so the path cannot name `{repo}`. It is read-only, and the
@@ -9,10 +10,12 @@
 # cannot add one. The App token-grant read, `GET /installation/repositories`,
 # is unpinned too (see tokengrant.go).
 #
-# This is the narrowest table the Route model (subtree roots, with a `*`
-# segment for exactly one segment) can express, not an exact one: `GET /issues`
-# also admits `/issues/comments/*` and `/issues/events`, `POST /pulls` admits
-# review creation, and `PUT /pulls` admits update-branch.
+# An exact write Route admits only the path the Connector sends, so `POST
+# /pulls` refuses REST review creation and `PUT /pulls/*/merge` refuses
+# update-branch. `DELETE /git/refs/heads` stays a subtree root: a branch such
+# as `agent/issue-N` spans two segments and `*` matches one. A read root admits
+# more than the Connector reads: `GET /issues` also admits `/issues/comments/*`
+# and `/issues/events`.
 # `POST /graphql` admits only the `documents` it declares: the host refuses a
 # body whose `query` is not byte-identical to one of them. Variables stay free,
 # so e.g. the close mutation still reaches any issue the token can, and the
@@ -22,7 +25,9 @@
 # #7566, #8155);
 # routes_test.go pins the texts to the Go `documents` map. Label removal cannot
 # be a REST `DELETE`: the host refuses the escaped `/` in a name such as
-# `agent/ready`.
+# `agent/ready`. The thread reply is the only review-thread write a document
+# admits: resolving a thread (`resolveReviewThread`) and submitting a review
+# (`addPullRequestReview`, `submitPullRequestReview`) match none.
 #
 # The job-log Route follows one redirect hop (issue #6893): GitHub answers
 # with a 302 to a pre-signed blob URL on a varying host, so no host can be
@@ -95,6 +100,7 @@ in
     method = "POST";
     host = "api.github.com";
     path = "/repos/{repo}/actions/runs/*/rerun-failed-jobs";
+    exact = true;
     requestHeaders = apiVersion;
     responseHeaders = rateLimit;
   }
@@ -102,13 +108,15 @@ in
     method = "POST";
     host = "api.github.com";
     path = "/repos/{repo}/pulls";
+    exact = true;
     requestHeaders = apiVersion;
     responseHeaders = rateLimit;
   }
   {
     method = "PUT";
     host = "api.github.com";
-    path = "/repos/{repo}/pulls";
+    path = "/repos/{repo}/pulls/*/merge";
+    exact = true;
     requestHeaders = apiVersion;
     responseHeaders = rateLimit;
   }
@@ -116,6 +124,23 @@ in
     method = "POST";
     host = "api.github.com";
     path = "/repos/{repo}/issues";
+    exact = true;
+    requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
+  }
+  {
+    method = "POST";
+    host = "api.github.com";
+    path = "/repos/{repo}/issues/*/comments";
+    exact = true;
+    requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
+  }
+  {
+    method = "POST";
+    host = "api.github.com";
+    path = "/repos/{repo}/issues/*/labels";
+    exact = true;
     requestHeaders = apiVersion;
     responseHeaders = rateLimit;
   }
@@ -165,6 +190,7 @@ in
     method = "POST";
     host = "api.github.com";
     path = "/repos/{repo}/labels";
+    exact = true;
     requestHeaders = apiVersion;
     responseHeaders = rateLimit;
   }
