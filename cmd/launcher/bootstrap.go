@@ -288,10 +288,11 @@ func newScratchMirrorDir(pwd string) (string, error) {
 
 // seedMirrorHook is dispatch.Config.SeedMirror: it prepares the dir mounted
 // read-only at /repo before each Pass, so a Box clones the base as it stands
-// now (issue #6896). Nil for a self-contained Box or a forge that is neither
-// host-seeded nor a forge.MirrorSeeder. A host-seeded backend (local, git)
-// re-seeds one shared mirror via the forge Strategy's SeedMirror (the
-// Accumulation repo, else a per-process scratch dir) without taking the
+// now (issue #6896). In production nil only for a self-contained Box; a nil
+// seeder is defensive, since no registered forge reaches it
+// (TestDispatchConfig_SeedMirror_SetPerBackend). A host-seeded backend
+// (local, git) re-seeds one shared mirror via the forge Strategy's SeedMirror
+// (the Accumulation repo, else a per-process scratch dir) without taking the
 // Accumulation lock: bootstrap's flock holds it all run and a second open
 // would conflict. Otherwise the launcher fetches a fresh bare mirror with its
 // own credential through seeder, since the Box has none (issue #6897).

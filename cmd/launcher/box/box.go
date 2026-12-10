@@ -44,8 +44,8 @@ const prIntentNudgeCap = 1
 type inputs struct {
 	WorkDir   string
 	OutboxDir string
-	// RepoMountDir is the read-only Accumulation-repo mount CODE_FORGE=local
-	// clones from (ADR 0033, issue #1697).
+	// RepoMountDir is the host-seeded read-only mirror mount every
+	// non-self-contained Box clones from (ADR 0033, issues #1697, #6897).
 	RepoMountDir string
 	// BranchPrefix, DriverBashTimeoutMS, DriverBashTimeoutEnv, DevShellName and
 	// DevShellProbeTimeout carry preamble values entrypoint.sh cannot export
