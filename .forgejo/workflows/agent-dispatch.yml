@@ -85,10 +85,12 @@ jobs:
           git-user-name: ${{ vars.AGENT_GIT_USER_NAME }}
           git-user-email: ${{ vars.AGENT_GIT_USER_EMAIL }}
 
-      # The claim step (inside agent-setup) already swapped the issue onto
-      # agent-in-progress, so --issue-number targets it by number rather than a
-      # label query; --label still names the in-progress label so dispatchWave
-      # skips the redundant re-claim of an already-claimed issue.
+      # The "Claim the issue" step (forgejo-label-swap) already swapped the
+      # issue onto agent-in-progress, so --issue-number targets it by number
+      # rather than a label query. --label still names the in-progress label:
+      # the launcher claims the issue again, and
+      # forge.DispatchLabels.AlreadyClaimed exempts that claim from the
+      # tracker's ErrAlreadyClaimed refusal.
       - name: Dispatch the labeled issue
         run: |
           nix run . -- dispatch \
