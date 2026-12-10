@@ -2573,8 +2573,9 @@ nothing now checks that these two pairs render exactly one member.
 - **The Severity bullets, fenced output shape, and `VERDICT: APPROVE |
   BLOCK` first-line grammar are unaffected.** They stayed inline and
   unconditional in `review-prompt.md` on both arms — they are machine
-  contract (ADR 0035 `scanPassLog` parses the first line), not coaching, so
-  neither arm owns them. Same for `issue-prompt.md`'s
+  contract (ADR 0035: `scanReviewLog` parses the first line on the
+  code-owned review pass, `scanPassLog` on the legacy single loop), not
+  coaching, so neither arm owns them. Same for `issue-prompt.md`'s
   `REVIEW_LOOP_INLINE`/`REVIEW_LOOP_ORCHESTRATOR` pair, which gates on
   `$ORCHESTRATOR` rather than on skill bakedness and is untouched by this
   change — do not conflate it with the `CODE_REVIEW_BAKED`/`CODE_REVIEW_UNBAKED`
