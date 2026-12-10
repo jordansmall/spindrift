@@ -37,7 +37,10 @@ The question was grilled on 2026-11-09. Specs #6750–#6759 carry the work.
    Connector host grants. Isolation comes from the format, not the operating
    system, which a process seam cannot offer on macOS.
 2. **One Host call for network Connectors.** A backend Connector is granted
-   `http_request` (and logging). The Connector host:
+   `http_request` (and logging). (Amended: there are two Host calls and no
+   logging. Issue #6884 added `http_response_header` and issue #7384 dropped
+   logging; see the amendments below.)
+   The Connector host:
    - checks each request against the row's **Route table** (host, method and
      path pattern, validated like registry routes, ADR 0045/0047);
    - attaches the credential itself;
@@ -1891,3 +1894,17 @@ flag, so the Route-table diff `spindrift doctor` prints and a baseline both
 count dropping it as a widening. Forgejo's write Routes adopt it first (#8180),
 then github's (#8181). Jira's are #6977, whose remaining questions (field-level
 `PUT` edits and per-project keys) no path form answers.
+
+## Amendment (issue #7384): a network Connector has no logging call
+
+Decision 2 promised logging beside `http_request`, and core never built it. A
+network Connector is granted `spindrift.http_request` and
+`spindrift.http_response_header` and no other Host call. The host module exports
+exactly those two, and the module config sets no stdout or stderr writer, so
+anything a guest writes there is discarded.
+
+A free-text log call is deliberately absent. It would put untrusted guest bytes
+on the operator's terminal against decision 4 ("Outputs are untrusted"), and it
+would need a new remote-engine frame, sanitising and a byte budget. A Connector
+that has something to report returns it as typed fields in its call results,
+which the host will render as warnings (issue #7280 carries that work).
