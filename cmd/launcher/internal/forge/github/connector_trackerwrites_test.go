@@ -67,8 +67,10 @@ func (w trackerWriteHarness) SeedCommentTarget(failing bool) string {
 	return "902"
 }
 
-// PostedComments reads the thread from the scripted backend: REST reports no
-// minimized state, so the Connector serves no comment reads.
+// PostedComments reads the bodies the scripted backend recorded from each POST:
+// the contract is that they reached the forge, whatever the Connector's read
+// path serves.
+// The backend keeps POSTed bodies apart from the seeded GraphQL thread.
 func (w trackerWriteHarness) PostedComments(num string) []string {
 	w.h.backend.mu.Lock()
 	defer w.h.backend.mu.Unlock()
