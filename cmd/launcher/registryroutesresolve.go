@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"spindrift.dev/launcher/internal/backendkit"
@@ -68,22 +69,26 @@ type routeEcosystemRuntime struct {
 	Supported          bool
 }
 
-// routeEcosystemRuntimes lists r's distinct derived ecosystems with their
-// runtimes, in first-seen order. A declared-path route has no
-// EnforcedSubtrees and so none. An ecosystem with no Strategy in rows is
-// reported unsupported, so Intercept fails closed rather than serving a route
-// whose runtime it cannot name.
+// routeEcosystemRuntimes lists r's distinct ecosystems with their runtimes, in
+// first-seen order: its PinnedEcosystems' then its EnforcedSubtrees', so a
+// Declared-path pin on a host no Ecosystem Strategy derives yields nothing. An
+// ecosystem with no Strategy in rows is reported unsupported, so Intercept
+// fails closed rather than serving a route whose runtime it cannot name.
 func routeEcosystemRuntimes(r registryproxy.Route, rows []ecosystem.Strategy) []routeEcosystemRuntime {
+	names := slices.Clone(r.PinnedEcosystems)
+	for _, st := range r.EnforcedSubtrees {
+		names = append(names, st.Ecosystem)
+	}
 	var out []routeEcosystemRuntime
 	seen := map[string]bool{}
-	for _, st := range r.EnforcedSubtrees {
-		if seen[st.Ecosystem] {
+	for _, name := range names {
+		if seen[name] {
 			continue
 		}
-		seen[st.Ecosystem] = true
-		er := routeEcosystemRuntime{Ecosystem: st.Ecosystem}
+		seen[name] = true
+		er := routeEcosystemRuntime{Ecosystem: name}
 		for _, s := range rows {
-			if s.Name != st.Ecosystem {
+			if s.Name != name {
 				continue
 			}
 			_, ok := runtimetrust.Lookup(s.Runtime)
@@ -97,8 +102,8 @@ func routeEcosystemRuntimes(r registryproxy.Route, rows []ecosystem.Strategy) []
 
 // checkInterceptRuntimes rejects a route whose ecosystem runs on a runtime
 // Intercept Binding cannot make trust the Box CA, or that has no runtime to
-// trust at all. A Declared-path route carries no derived ecosystem and is
-// exempt.
+// trust at all. A Declared-path route on a host no Ecosystem Strategy derives
+// has no ecosystem and is exempt.
 func checkInterceptRuntimes(routes []registryproxy.Route, rows []ecosystem.Strategy) error {
 	for _, r := range routes {
 		for _, er := range routeEcosystemRuntimes(r, rows) {

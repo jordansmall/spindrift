@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -176,6 +177,27 @@ func TestBuildRegistryProxyRoutes_InterceptRefusesUnsupportedRuntimeNamingRouteA
 	}
 }
 
+func TestBuildRegistryProxyRoutes_InterceptRefusesUnsupportedRuntimeOnDeclaredPathPin(t *testing.T) {
+	stubRouteDriftCheckout(t)
+	repoDir := t.TempDir()
+	registryRouteDriftRepoDirFn = func() (string, error) { return repoDir, nil }
+	testutil.WriteFixture(t, repoDir, synthetic.Strategy.InTreeConfigPath, "main = https://host.example.com/index\n")
+
+	erlang := synthetic.Strategy
+	erlang.Runtime = "Erlang"
+	c := minimalValidConfig()
+	c.RegistryProxyRoutesFile = writeRoutesFile(t, "binding = \"intercept\"\n[[routes]]\nmatch-host = \"host.example.com\"\npath-set = \"declared\"\nallow = [\"/index\"]\n")
+	_, _, err := buildRegistryProxyRoutes(c, []ecosystem.Strategy{erlang})
+	if err == nil {
+		t.Fatal("buildRegistryProxyRoutes() = nil error, want the pinned host's unsupported runtime refused at launch")
+	}
+	for _, want := range []string{"host.example.com", "Erlang", "has no Runtime trust table row"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want it to contain %q", err, want)
+		}
+	}
+}
+
 func TestRegistryRouteRuntimeChecks_DerivesOncePerReportNotAtConstruction(t *testing.T) {
 	file := []registryroutes.Route{{MatchHost: "a.example.com"}, {MatchHost: "b.example.com"}}
 	calls := 0
@@ -248,18 +270,19 @@ func TestRegistryRouteRuntimeChecks_DeriveFailureDegradesOnlyThatRoute(t *testin
 	}
 }
 
-// A Declared-path route never carries a derived ecosystem, so a failed
-// derivation loses nothing for it.
-func TestRegistryRouteRuntimeChecks_DeclaredPathRouteStaysExemptOnDeriveFailure(t *testing.T) {
+// A failed derivation cannot tell a pin on a derived host from one on an
+// underived host, so the exempt note would be unfounded for a Declared-path
+// route.
+func TestRegistryRouteRuntimeChecks_DeclaredPathRouteIsDegradedOnDeriveFailure(t *testing.T) {
 	file := []registryroutes.Route{{MatchHost: "declared.example.com", DeclaredPathSet: true}}
 	derive := func() ([]registryproxy.Route, map[string]error) {
 		return []registryproxy.Route{{MatchHost: "declared.example.com"}},
 			map[string]error{"declared.example.com": errors.New("boom")}
 	}
 	checks := registryRouteRuntimeChecks(registryvocab.BindingIntercept, file, derive, runtimeRows)
-	out, err := checkByName(t, checks, registryRouteRuntimeCheckName("declared.example.com")).Probe()
-	if err != nil || out != "no derived ecosystem, exempt from Runtime trust" {
-		t.Errorf("Probe() = %v, %v, want the exempt note and no error", out, err)
+	_, err := checkByName(t, checks, registryRouteRuntimeCheckName("declared.example.com")).Probe()
+	if !errors.Is(err, doctor.ErrDegraded) || !strings.Contains(err.Error(), "boom") {
+		t.Errorf("Probe() error = %v, want ErrDegraded containing %q", err, "boom")
 	}
 }
 
@@ -282,26 +305,59 @@ credential = { env = "SPINDRIFT_TEST_RUNTIME_DEGRADED" }
 }
 
 // A Declared-path route pinning a host the Target repo names is accepted, and
-// its allow replaces the derived set, so it derives no ecosystems and its
-// Runtime-trust row stays exempt rather than degraded.
-func TestRegistryRouteRuntimeChecks_DeclaredPathRouteOnDerivedHostStaysExempt(t *testing.T) {
+// its allow replaces the derived set, but the pin's client side is still bound
+// to the Ecosystem Strategy, so its Runtime-trust row reports that runtime.
+func TestRegistryRouteRuntimeChecks_DeclaredPathRouteOnDerivedHostReportsEcosystemStrategyRuntime(t *testing.T) {
+	out, err := declaredPathRuntimeProbe(t, "registry.example.com")
+	if want := synthetic.Strategy.Name + ": Node (supported)"; err != nil || !strings.Contains(out.(string), want) {
+		t.Errorf("Probe() = %v, %v, want a supported runtime row containing %q and no error", out, err, want)
+	}
+}
+
+// A Declared-path route on a host no Ecosystem Strategy derives has nothing
+// bound to a runtime, so it stays exempt.
+func TestRegistryRouteRuntimeChecks_DeclaredPathRouteOnUnderivedHostStaysExempt(t *testing.T) {
+	out, err := declaredPathRuntimeProbe(t, "other.example.com")
+	if err != nil || out != "no derived ecosystem, exempt from Runtime trust" {
+		t.Errorf("Probe() = %v, %v, want the exempt note and no error", out, err)
+	}
+}
+
+// declaredPathRuntimeProbe probes the Runtime-trust row of a Declared-path
+// route on host, against a Target repo whose only registry is on
+// registry.example.com.
+func declaredPathRuntimeProbe(t *testing.T, host string) (any, error) {
+	t.Helper()
 	checkout := mustSeedableCheckout(t)
 	testutil.WriteFixture(t, checkout, synthetic.Strategy.InTreeConfigPath, "main = https://registry.example.com/index\n")
 	testutil.GitRun(t, checkout, "add", synthetic.Strategy.InTreeConfigPath)
 	testutil.GitRun(t, checkout, "commit", "-m", "add registry config")
 	withDriftRepoDir(t, checkout)
 	c := minimalValidLocalConfigForRoutes(filepath.Join(t.TempDir(), "missing.git"))
-	file := []registryroutes.Route{{MatchHost: "registry.example.com", DeclaredPathSet: true, Allow: []string{"/index"}}}
+	file := []registryroutes.Route{{MatchHost: host, DeclaredPathSet: true, Allow: []string{"/index"}}}
 	derive := func() ([]registryproxy.Route, map[string]error) {
-		return resolvePreSeedUpstreams(c, []registryproxy.Route{{MatchHost: "registry.example.com", DeclaredPathSet: true, Allow: []string{"/index"}}}, resolveRows)
+		return resolvePreSeedUpstreams(c, []registryproxy.Route{{MatchHost: host, DeclaredPathSet: true, Allow: []string{"/index"}}}, resolveRows)
 	}
-	if _, errs := derive(); errs["registry.example.com"] != nil {
-		t.Fatal("setup: want ApplyToRoute to accept the pinned Declared-path route")
+	if _, errs := derive(); errs[host] != nil {
+		t.Fatal("setup: want ApplyToRoute to accept the Declared-path route")
 	}
+	nodeSynthetic := synthetic.Strategy
+	nodeSynthetic.Runtime = runtimetrust.Node
+	checks := registryRouteRuntimeChecks(registryvocab.BindingIntercept, file, derive, []ecosystem.Strategy{nodeSynthetic})
+	return checkByName(t, checks, registryRouteRuntimeCheckName(host)).Probe()
+}
 
-	checks := registryRouteRuntimeChecks(registryvocab.BindingIntercept, file, derive, runtimeRows)
-	out, err := checkByName(t, checks, registryRouteRuntimeCheckName("registry.example.com")).Probe()
-	if err != nil || out != "no derived ecosystem, exempt from Runtime trust" {
-		t.Errorf("Probe() = %v, %v, want the exempt note and no error", out, err)
+// routeEcosystemRuntimes de-duplicates the repeats PinnedEcosystems carries
+// and the ecosystems EnforcedSubtrees shares with it.
+func TestRouteEcosystemRuntimes_DeduplicatesPinnedAndEnforcedEcosystems(t *testing.T) {
+	r := routeOn("host.example.com", "erlangish", "nodeish")
+	r.PinnedEcosystems = []string{"nodeish", "nodeish", "erlangish"}
+
+	var got []string
+	for _, er := range routeEcosystemRuntimes(r, runtimeRows) {
+		got = append(got, er.Ecosystem)
+	}
+	if want := []string{"nodeish", "erlangish"}; !slices.Equal(got, want) {
+		t.Errorf("ecosystems = %v, want %v", got, want)
 	}
 }

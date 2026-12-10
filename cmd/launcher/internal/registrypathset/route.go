@@ -19,7 +19,7 @@ import (
 // widen it.
 func ApplyToRoute(route registryproxy.Route, sets map[string]HostPathSet, rows []ecosystem.Strategy) (registryproxy.Route, error) {
 	if route.DeclaredPathSet {
-		return applyDeclaredPathSet(route), nil
+		return applyDeclaredPathSet(route, sets[registryvocab.HostKey(route.MatchHost)]), nil
 	}
 	hp, ok := sets[registryvocab.HostKey(route.MatchHost)]
 	if !ok && route.UpstreamOrigin == "" {
@@ -67,13 +67,19 @@ func ApplyToRoute(route registryproxy.Route, sets map[string]HostPathSet, rows [
 	return route, nil
 }
 
-// applyDeclaredPathSet is ApplyToRoute for a Declared-path route.
-func applyDeclaredPathSet(route registryproxy.Route) registryproxy.Route {
+// applyDeclaredPathSet is ApplyToRoute for a Declared-path route. It fills
+// PinnedEcosystems from the subtrees of derived, the pinned host's derived set, which
+// it otherwise leaves out of EnforcedSubtrees.
+func applyDeclaredPathSet(route registryproxy.Route, derived HostPathSet) registryproxy.Route {
 	// Under Intercept the route is selected by SNI, hence the match-host is the
 	// default upstream.
 	route.Upstream = registryvocab.UpstreamOrDefault(route.UpstreamOrigin, route.MatchHost)
 	route.EnforcedPaths = append([]string(nil), route.Allow...)
 	route.EnforcedSubtrees = nil
+	route.PinnedEcosystems = nil
+	for _, sub := range derived.Subtrees {
+		route.PinnedEcosystems = append(route.PinnedEcosystems, sub.Ecosystem)
+	}
 	return route
 }
 

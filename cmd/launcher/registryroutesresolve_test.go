@@ -1808,7 +1808,7 @@ allow = ["/api/pkgs", "/v2"]
 	}
 }
 
-func TestCheckBinding_InterceptExemptsDeclaredPathRoute(t *testing.T) {
+func TestCheckBinding_InterceptExemptsDeclaredPathRouteOnUnderivedHost(t *testing.T) {
 	declared := registryproxy.Route{
 		MatchHost:       "declared.example.com",
 		Upstream:        "https://declared.example.com",

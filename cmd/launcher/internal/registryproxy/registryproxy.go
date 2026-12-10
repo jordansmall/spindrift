@@ -91,6 +91,15 @@ type Route struct {
 	// ecosystem's paths (issue #3400). Allow-derived paths never appear here,
 	// so an operator's allow entry cannot widen what a rewrite row matches.
 	EnforcedSubtrees []registryvocab.Subtree
+	// PinnedEcosystems lists the ecosystem of each subtree an Ecosystem
+	// Strategy derives on a Declared-path route's pinned host, in subtree order
+	// and so possibly repeating one. The pin changes which paths the proxy
+	// admits, not which toolchain connects, so those toolchains stay bound to
+	// the host though EnforcedSubtrees is empty. The launcher's runtime gate
+	// and doctor's registry-route-runtime row read this, through
+	// routeEcosystemRuntimes, which de-duplicates it. New never reads it, and it
+	// must not feed basesByEcosystem or the manifest.
+	PinnedEcosystems []string `json:"-"`
 }
 
 // inlineAuthSchemes are the HTTP auth schemes a credential may name inline,

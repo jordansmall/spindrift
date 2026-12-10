@@ -84,6 +84,9 @@ func TestApplyToRoute_DeclaredPaths_PinsAHostAStrategyDerives(t *testing.T) {
 	if len(got.EnforcedSubtrees) != 0 {
 		t.Errorf("EnforcedSubtrees = %v, want none", got.EnforcedSubtrees)
 	}
+	if want := []string{synthetic.Strategy.Name}; !reflect.DeepEqual(got.PinnedEcosystems, want) {
+		t.Errorf("PinnedEcosystems = %v, want %v", got.PinnedEcosystems, want)
+	}
 	if want := "https://host.example.com"; got.Upstream != want {
 		t.Errorf("Upstream = %q, want %q", got.Upstream, want)
 	}
