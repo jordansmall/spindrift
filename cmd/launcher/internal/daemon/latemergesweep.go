@@ -70,7 +70,9 @@ func (p *pool) startLateMergeSweeper(poolCtx, callerCtx context.Context) <-chan 
 		case <-poolCtx.Done():
 			return
 		}
-		for poolCtx.Err() == nil {
+		// sweepCtx too: abort or a handoff cancels it before poolCtx, and a
+		// sweep on a dead context can only fail.
+		for poolCtx.Err() == nil && sweepCtx.Err() == nil {
 			revision := p.rev.load()
 			if err := p.r.SweepLateMerges(sweepCtx, revision); err != nil && sweepCtx.Err() == nil {
 				p.em.warnf("daemon: late-merge sweep failed: %v\n", err)
