@@ -81,11 +81,34 @@ GitHub Release automatically. No manual tag or `gh release create` is needed.
 
 The Release Please job also rewrites any `<word>` placeholder in the release PR
 body to `{word}`, because release-please reads the body as HTML at release time
-and drops every section after an unclosed tag. If the body no longer lists every
-component the PR bumps, the job fails and comments on the PR; fix the body
-before merging. When the notes outgrow the PR body, release-please moves them to
+and drops every section after an unclosed tag. It then checks that the notes
+list every component the PR bumps, twice: on the open release PR after each
+update, and on the merged release PR before release-please cuts the release.
+Merging is still the human gate. If the merged PR's notes fail the check, the
+job stops before tagging and comments on the PR; fix the notes and re-run the
+Release Please workflow to cut the release. Runs for pushes to `main` are
+queued, never overlapped (edit-triggered runs are not), so a merge between one
+run's merged-PR check and its release still releases notes an earlier run
+already rewrote and checked. A failure in `npm ci` or in a check step leaves or
+updates a single comment on the PR that links the run; any other failure (the
+merged-PR lookup, either checkout, or the action) shows only as a red run on
+`main`. When the notes outgrow the PR body, release-please moves them to
 `release-notes.md` on the PR's `--release-notes` branch, and the job rewrites
 and checks that file instead.
+
+Some windows remain:
+
+- A human can merge a release PR whose check comment already says it failed.
+- A run that fails in the release-please action, or in the checkout after it,
+  leaves the action's raw body on the open PR with no comment; a merge landing
+  between the next run's merged-PR lookup and its action releases that body.
+- A human edit to a merged release PR's body that lands between a push run's
+  merged-PR check and its action is released unchecked; the edit's own run
+  checks it, but too late.
+- Edit-triggered runs are not queued with push runs, so an edit run that reads
+  the body just before a push run's action regenerates it can save the older
+  rewritten notes over the new ones; the component check still catches a
+  changed component set.
 
 Consumers upgrade by moving their flake input to the new tag:
 
