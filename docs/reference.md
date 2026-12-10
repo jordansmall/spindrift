@@ -9652,9 +9652,9 @@ installation token every 45 minutes for the rest of the job — directly against
 the App's installation-token endpoint, signing its own short-lived JWT with the
 App private key — and writes it to a file in `$RUNNER_TEMP`, exported as
 `GH_APP_TOKEN_FILE`. The private key stays in that backgrounded loop's
-memory and a runner-temp file removed when the job ends; only the resulting
-~1h tokens ever touch disk, and neither the key nor the launcher's own
-`GH_TOKEN` reaches the Box.
+memory and a runner-temp file (`umask 077`) removed when the loop exits;
+the resulting ~1h tokens land in that token file, and neither the key nor
+the launcher's own `GH_TOKEN` reaches the Box.
 
 The launcher's `--gh-token-refresh-file` flag (`GH_TOKEN_REFRESH_FILE` knob)
 points at that file: once set, the github row's credential source in the
