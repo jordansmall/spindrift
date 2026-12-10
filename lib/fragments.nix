@@ -395,6 +395,13 @@ let
       var = "THREAD_DISPOSITIONS_SOCKET_STEP";
       signalChannel = "thread-reply";
     }
+    # Keyed on bot text being present, not on PR_REVIEW_BOT_FEEDBACK: a mixed
+    # thread renders its bot comments with the knob off too.
+    {
+      gate = "PR_REVIEW_AUTOMATED";
+      fragment = "thread-dispositions-automated.md";
+      var = "THREAD_DISPOSITIONS_AUTOMATED_STEP";
+    }
     # The reviewer's half of the rule above: block on a target with no
     # disposition, never on a reasoned decline. Keyed on PR review text
     # alone, with no carrier split, since the reviewer signals nothing.

@@ -62,6 +62,10 @@ const issueText = "Widgets double-count on retry when the frobnicator restarts m
 // for), a fresh review summary, and a thread spindrift replied to last.
 const prReviewText = "### Review summary (stale: left on an earlier head)\nReview id: `PRR_kwDOrv0001`\nreviewer (COMMENTED, 2026-03-01T09:00:00Z): the retry path needs a test.\n\n### `internal/widgets/count.go:42` (outdated, original diff hunk below)\nThread id: `PRRT_kwDOabc123`\n```diff\n@@ -40,7 +40,7 @@ func count(ids []string) int {\n \tn := 0\n \tfor range ids {\n-\t\tn++\n+\t\tn += 2\n \t}\n```\nreviewer (2026-03-02T10:15:00Z): this double-counts on retry; use a set instead.\n\n```suggestion\nseen[id] = true\n```\n\n### Review summary (fresh: left on the PR's current head)\nReview id: `PRR_kwDOrv0002`\nreviewer (CHANGES_REQUESTED, 2026-03-03T08:30:00Z): still counts twice; see the thread on count.go.\n\n### `internal/widgets/retry.go:7` (awaiting reviewer: spindrift replied last; context only, no action needed)\nThread id: `PRRT_kwDOdef456`\nreviewer (2026-03-03T08:31:00Z): why a mutex here?\nspindrift (2026-03-03T09:00:00Z): the batch counter is shared across retries.\n\n<!-- spindrift-thread-reply -->\n"
 
+// prReviewTextBot is a host-rendered forge.PRReviewText carrying a bot-only
+// thread label and an automated reviewer comment tag (forge/prreviewtext.go).
+const prReviewTextBot = "### `internal/widgets/count.go:42` (bot-only: automated reviewers only, no human has joined)\nThread id: `PRRT_kwDObot789`\nreview-bot (2026-03-02T10:15:00Z, automated reviewer): this double-counts on retry; use a set instead.\n\n<!-- spindrift-thread-reply -->\n"
+
 // issueTextLocalTracker is a host-rendered forge.IssueText covering both block
 // kinds issuetext.go's renderLinkedIssues emits.
 const issueTextLocalTracker = "Retry math drifts when two frobnicators race the same batch.\n\n## Linked issues\n\n### widget-lock — Add per-batch locking (blocked-by of retry-math)\n\nstatus: open\n\nGuard the batch counter with a mutex before the retry path lands.\n\n### Unresolved references\n\n- https://github.com/o/r/issues/9 (parent of retry-math): issue not found"
@@ -367,6 +371,12 @@ func goldenCells() []goldenCell {
 			if !strings.Contains(prompt, "# PR REVIEW") {
 				t.Error("prompt lacks the # PR REVIEW section")
 			}
+		}},
+		{name: "pr-review-text-automated", mode: modeInitial, review: true, setup: func(c *cellInputs) {
+			c.provisionAgents(roster)
+			c.export("ISSUE_TEXT", issueText)
+			c.export("PR_REVIEW_TEXT", prReviewTextBot)
+			c.export("PR_REVIEW_AUTOMATED", "1")
 		}},
 		{name: "pr-review-text-signal-socket", mode: modeInitial, review: true, setup: func(c *cellInputs) {
 			c.provisionAgents(roster)
