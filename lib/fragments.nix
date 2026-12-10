@@ -2,21 +2,23 @@
 # step. Box's prompt assembly reads the rows as JSON (lib/mkHarness.nix's
 # fragmentsRegistryJson), so a fragment row names every variable it reads.
 
-# A row's `gate` is a variable tested for non-emptiness, not a Nix boolean;
-# omitted, the row is ungated and the export normalizes it to "". `fragment`
-# is a basename under prompts/fragments/ (templates/default or a
-# SPINDRIFT_PROMPT_DIR override). A row with `axis` ("tracker" | "filer" |
-# "forge", issues #5646/#5647, ADR 0068) names its `fragment` under
-# `fragments/<folder>/` instead, <folder> coming from the axis's signal, not
-# the backend's name: "tracker" the read arm (jira reads its own), "filer" the
-# Filer arm (local rides github's), "forge" the CODE_FORGE arm (git and local
-# ride github's). A folder with no such file renders empty unless the row is
-# `shared = true`, which falls back to the root `fragments/<fragment>`; a
-# folder's own file still wins. ${FORGE_DISPLAY_NAME} binds per row to the
-# folder backend's `displayName` (a plain row takes the tracker folder's), and
-# a fragment using it lists it in `extraSubstVars`. lib/fragment-paths.nix
-# expands a row to its on-disk paths; a new axis row must be declared in its
-# `shipped` map.
+# A row's `gate` names a key in the Gate vocabulary (lib/gate-vocabulary.nix),
+# where a new gate must be declared first; promptassembly.Gates sets each key
+# to a bool (the assembler sets SKILLS_FOUND), and the row renders when its key
+# is true. Omitted, the row is ungated and the export normalizes it to "".
+# `fragment` is a basename under prompts/fragments/ (templates/default or a
+# SPINDRIFT_PROMPT_DIR override).
+# A row with `axis` ("tracker" | "filer" | "forge", issues #5646/#5647,
+# ADR 0068) names its `fragment` under `fragments/<folder>/` instead,
+# <folder> coming from the axis's signal, not the backend's name: "tracker"
+# the read arm (jira reads its own), "filer" the Filer arm (local rides
+# github's), "forge" the CODE_FORGE arm (git and local ride github's). A
+# folder with no such file renders empty unless the row is `shared = true`,
+# which falls back to the root `fragments/<fragment>`; a folder's own file
+# still wins. ${FORGE_DISPLAY_NAME} binds per row to the folder backend's
+# `displayName` (a plain row takes the tracker folder's), and a fragment
+# using it lists it in `extraSubstVars`. lib/fragment-paths.nix expands a row
+# to its on-disk paths; a new axis row must be declared in its `shipped` map.
 
 # `extraSubstVars` (default []) lists allowlist entries a fragment's own body
 # interpolates; every other fragment is static prose once its gate is on,
