@@ -45,12 +45,11 @@ func TestBackendRows_NewLedgerCoverage(t *testing.T) {
 }
 
 // TestRemoteLedger_FetchesBaseBranchAndCleansUp drives remoteLedger against a
-// local bare repo standing in for a hosted forge's remote (no network, no
-// gitArgs needed for a plain filesystem URL). It checks the three things
-// cmdButler relies on: the returned Tree resolves refs/heads/<base> to the
-// remote's head, the returned backend reads a zero Tip for an unclaimed
-// chore, and cleanup removes the scratch dir (the Tree can no longer resolve
-// anything once it's gone).
+// local bare repo standing in for a hosted forge's remote (no network). It
+// checks the three things cmdButler relies on: the returned Tree resolves
+// refs/heads/<base> to the remote's head, the returned backend reads a zero
+// Tip for an unclaimed chore, and cleanup removes the scratch dir (the Tree
+// can no longer resolve anything once it's gone).
 func TestRemoteLedger_FetchesBaseBranchAndCleansUp(t *testing.T) {
 	remoteRepo := ledgertest.NewRepo(t)
 	head := mustGitOutput(t, remoteRepo, "rev-parse", "refs/heads/main")

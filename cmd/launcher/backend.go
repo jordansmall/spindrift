@@ -17,20 +17,20 @@ import (
 // (ledger.NewRemote), then a butler.Tree fetched from the same url onto
 // c.BaseBranch (butler.FetchTree) over that same scratch repo -- one
 // checkout serving both the Ledger backend and the Chore scan. Shared by the
-// github and forgejo rows, which differ only in url, credential and gitArgs.
-func remoteLedger(c config, url string, cred gitexec.CredentialSource, gitArgs ...string) (ledger.Backend, butler.Tree, func(), error) {
+// github and forgejo rows, which differ only in url and credential.
+func remoteLedger(c config, url string, cred gitexec.CredentialSource) (ledger.Backend, butler.Tree, func(), error) {
 	dir, err := os.MkdirTemp("", "spindrift-ledger-*")
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("butler: create ledger scratch dir: %w", err)
 	}
 	cleanup := func() { os.RemoveAll(dir) }
 
-	r, err := ledger.NewRemoteFrom(dir, url, cred, gitArgs...)
+	r, err := ledger.NewRemoteFrom(dir, url, cred)
 	if err != nil {
 		cleanup()
 		return nil, nil, nil, err
 	}
-	tree, err := butler.FetchTreeFrom(dir, url, c.BaseBranch, cred, gitArgs...)
+	tree, err := butler.FetchTreeFrom(dir, url, c.BaseBranch, cred)
 	if err != nil {
 		cleanup()
 		return nil, nil, nil, err
@@ -53,7 +53,7 @@ func ledgerFor(c config, s backendkit.Strategy) (ledger.Backend, butler.Tree, fu
 		return nil, nil, nil, err
 	}
 	if site.URL != "" {
-		return remoteLedger(c, site.URL, site.Credential, site.GitArgs...)
+		return remoteLedger(c, site.URL, site.Credential)
 	}
 	return ledger.Local{Repo: site.Repo}, butler.GitTree{Repo: site.Repo}, func() {}, nil
 }
