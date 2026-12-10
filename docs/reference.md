@@ -8005,16 +8005,23 @@ what it checked. `${THREAD_DISPOSITIONS_AUTOMATED_REVIEW_STEP}`, spliced into
 the review prompt after `${THREAD_DISPOSITIONS_REVIEW_STEP}`, has the reviewer
 block an `addressed` bot-only thread whose change was not warranted or is out
 of scope, and never a reasoned decline.
-Core's `reviewShape` check refuses the whole `forge.reviewThreads` answer on
-an empty or control-character author, id, state or path, or a `createdAt` or
-non-empty `submittedAt` that is not RFC3339. The author and `createdAt` rules
-match `commentShape` for issue comments; the id, state and path rules are
-`reviewShape`'s own. The text is capped at 96 KiB: over the cap the most
-recently active items are kept, the least recently active dropped first, and
-a leading line says how many items were dropped. It stays off argv like
-`ISSUE_TEXT`, and the main and
-reviewer prompts render it in its own fenced `# PR REVIEW` section, marked
-untrusted. With the knob off no review read happens.
+Core's `reviewShape` check refuses the whole `forge.reviewThreads` answer
+on an empty or control-character author, id, state or path, or a `createdAt`
+or non-empty `submittedAt` that is not RFC3339. A thread comment is decoded,
+checked and mapped by the same code as an issue comment under `commentShape`
+(`internal/connectorwire`), so its author and `createdAt` rules, its
+association blanking and its research marker are the issue path's; the id,
+state and path rules are `reviewShape`'s own. A refused `forge.reviewThreads`
+read fails the dispatch, while a refused `tracker.comments` read warns and
+drops the comments section. The asymmetry is deliberate: the review prompts
+require a disposition per open thread, so a run without the threads would act
+blind on the PR it exists to answer, while an issue's comments are context
+beside a body that carries the task on its own. The text is capped at 96 KiB:
+over the cap the most recently active items are kept, the least recently
+active dropped first, and a leading line says how many items were dropped. It
+stays off argv like `ISSUE_TEXT`, and the main and reviewer prompts render it
+in its own fenced `# PR REVIEW` section, marked untrusted. With the knob off
+no review read happens.
 
 The `Thread id:` and `Review id:` lines name the id to answer. The prompts
 require a disposition per open thread and fresh summary through
