@@ -602,12 +602,12 @@ func issueScope(c config) string {
 	return c.RepoSlug
 }
 
-// newCodeForge returns the CodeForge adapter selected by CODE_FORGE: "github"
-// (open PR, watch CI, merge), "git" (push-only, no merge gate), or "local"
-// (host-mediated landing onto the Accumulation repo's Integration branch, ADR
-// 0033). parent is only the local seam's Integration-branch key (issue #1734).
-// An unregistered name panics (unreachable post-validate); a constructor error
-// is returned, since a Connector row can fail at runtime.
+// newCodeForge returns the CodeForge adapter for the CODE_FORGE row
+// forgeStrategy resolves (validCodeForgeNames lists every accepted name).
+// parent is only the local seam's Integration-branch key (ADR 0033, issue
+// #1734); other forges ignore it. A name resolving to no code forge panics
+// (unreachable post-validate); a constructor error is returned, since a
+// Connector row can fail at runtime.
 func newCodeForge(c config, parent local.SanitizedParent, it forge.IssueTracker) (forge.CodeForge, error) {
 	s, ok := backendkit.Resolve(c.CodeForge, launcherBackendRows)
 	if !ok || s.NewCodeForge == nil {
