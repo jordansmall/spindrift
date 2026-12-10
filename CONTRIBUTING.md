@@ -593,6 +593,14 @@ fixes with a security dimension so they surface in the notes. Cutting a release
 is a single human gate: merge the release PR release-please opens; it tags and
 publishes. Don't hand-tag or `gh release create`.
 
+On every push to main a workflow escapes tag-like text in the release notes and
+checks that they name every component the manifest bumps; on a mismatch it
+keeps one comment on the release PR, edited in place and marked resolved once
+the notes match. Don't merge while it reports a mismatch. The next push to main
+overwrites a hand edit, so edit after the last change meant for the release. A
+human edit to the PR body re-runs the check, but an edit to an overflow
+`release-notes.md` does not, so re-read that file by hand.
+
 ## Adding a Connector
 
 A Connector is a subflake under `connectors/<name>/` that adds backend or
