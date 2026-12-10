@@ -21,7 +21,8 @@ import (
 // defaultPollInterval is the background refill poll's cadence (issue #1637),
 // retrying a transient refill miss without waiting for a Box to finish. Three
 // minutes, not 30s (issue #2874): each tick spends tracker rate-limit budget.
-// Issue #1638 tracks making it an operator knob.
+// No operator knob: continuous dispatch is deprecated for the daemon
+// (issue #3547).
 const defaultPollInterval = 3 * time.Minute
 
 func resolvePollInterval(override time.Duration) time.Duration {
