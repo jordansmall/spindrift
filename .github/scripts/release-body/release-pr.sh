@@ -45,15 +45,41 @@ manifest() { raw .release-please-manifest.json "$1"; }
 manifest "$base" >"$tmp/base.json"
 manifest "$head" >"$tmp/head.json"
 
+marker='<!-- spindrift-release-body-check -->'
+# One sticky comment per PR. Bot-only: otherwise anyone could plant the marker
+# in their own comment and have the App rewrite it. Only the first marked
+# comment is kept.
+existing=$(gh api --paginate "repos/$GH_REPO/issues/$pr/comments" --jq \
+  ".[] | select(.user.type == \"Bot\" and (.body | startswith(\"$marker\"))) | {id, body} | tojson")
+existing=${existing%%$'\n'*}
+# Edit the sticky comment in place; open one only when there is a failure to report.
+report() {
+  local body=$1 outcome=$2
+  if [ -n "$existing" ]; then
+    [ "$(jq -r .body <<<"$existing")" = "$body" ] && return
+    gh api -X PATCH "repos/$GH_REPO/issues/comments/$(jq -r .id <<<"$existing")" -f body="$body"
+  elif [ "$outcome" = fail ]; then
+    gh pr comment "$pr" --body "$body"
+  fi
+}
+lead="$marker
+The release notes in $where"
+
 if ! rb check "$tmp/fixed.md" .release-please-config.json \
   "$tmp/base.json" "$tmp/head.json" 2>"$tmp/err.txt"; then
   cat "$tmp/err.txt" >&2
-  gh pr comment "$pr" --body "The release notes in $where don't match the components the manifest bumps:
+  if [ -n "$branch" ]; then
+    recheck="An edit to \`release-notes.md\` does not re-run this check, so re-read it against the list above before merging."
+  else
+    recheck="Editing the PR body re-runs this check and updates this comment."
+  fi
+  report "$lead don't match the components the manifest bumps:
 
 \`\`\`
 $(cat "$tmp/err.txt")
 \`\`\`
 
-Merging as-is would skip each \`missing\` release or cut an \`unexpected\` one. Fix the notes (look for an unclosed or unescaped \`<tag>\` in them) before merging."
+Merging as-is would skip each \`missing\` release or cut an \`unexpected\` one. The tag rewrite already ran, so this mismatch survives it: don't merge as-is. A hand edit to $where is overwritten the next time a push to main regenerates the notes, so make it only after the last change meant for this release, then merge. $recheck" fail
   exit 1
 fi
+report "$lead now match the components the manifest bumps." pass

@@ -19,6 +19,7 @@ setup() {
   export NOTES_FILE="$BATS_TEST_TMPDIR/release-notes.md"
   export NOTES_BRANCH=release-please--branches--main--release-notes
   export CHECK_STATUS=0
+  export COMMENTS_FILE="$BATS_TEST_TMPDIR/comments.json"
   export GH_TOKEN=write-scoped-token
 
   stub gh <<'STUB'
@@ -50,6 +51,20 @@ case "$1 $2" in
       *"contents/release-notes.md?ref="*"--jq"*) echo notessha ;;
       *"contents/release-notes.md?ref="*)
         echo "$*" >"$CAPTURE/notes.ref"; cat "$NOTES_FILE" ;;
+      *"-X PATCH"*"issues/comments/"*)
+        echo "$*" >"$CAPTURE/patch.call"
+        while [ $# -gt 0 ]; do
+          case "$1" in body=*) printf '%s' "${1#body=}" >"$CAPTURE/patch.body" ;; esac
+          shift
+        done ;;
+      # Run the script's real --jq program over the raw comments array.
+      *"issues/42/comments"*)
+        prog=
+        while [ $# -gt 0 ]; do
+          if [ "$1" = --jq ]; then prog=$2; fi
+          shift
+        done
+        if [ -e "$COMMENTS_FILE" ]; then jq -r "$prog" "$COMMENTS_FILE"; fi ;;
       *"/compare/"*) echo basesha ;;
       *"contents/.release-please-manifest.json?ref="*)
         all="$*"; echo "{\"ref\":\"${all##*ref=}\"}" ;;
@@ -148,7 +163,6 @@ overflow_stub() {
   [ "$status" -eq 1 ]
   [[ "$(cat "$CAPTURE/comment.body")" == *"release-notes.md"* ]]
   [[ "$(cat "$CAPTURE/comment.body")" == *"$NOTES_BRANCH"* ]]
-  [[ "$(cat "$CAPTURE/comment.body")" == *"<tag>"* ]]
 }
 
 @test "a failing check on a plain body names the PR body" {
@@ -166,4 +180,118 @@ overflow_stub() {
   [ -s "$CAPTURE/node.token" ]
   run grep -v '^unset$' "$CAPTURE/node.token"
   [ "$status" -eq 1 ]
+}
+
+MARKER=$(sed -n "s/^marker='\(.*\)'\$/\1/p" "${RELEASE_PR_SH:-$BATS_TEST_DIRNAME/../.github/scripts/release-body/release-pr.sh}")
+[ -n "$MARKER" ] || { echo 'release-pr.sh has no marker= line' >&2; exit 1; }
+
+# Append a raw issue comment (id, user type, body) to the PR's comments.
+add_comment() {
+  local all='[]'
+  if [ -e "$COMMENTS_FILE" ]; then all=$(cat "$COMMENTS_FILE"); fi
+  jq -c --argjson id "$1" --arg type "$2" --arg body "$3" \
+    '. + [{id: $id, body: $body, user: {type: $type}}]' <<<"$all" >"$COMMENTS_FILE"
+}
+# The sticky comment alone, Bot-authored; replaces any earlier comments.
+existing_comment() { rm -f "$COMMENTS_FILE"; add_comment "$1" Bot "$2"; }
+
+no_comment_calls() {
+  [ ! -e "$CAPTURE/comment.body" ]
+  [ ! -e "$CAPTURE/patch.call" ]
+}
+
+@test "a first failing check posts one marked comment" {
+  printf 'plain\n' >"$BODY_FILE"
+  CHECK_STATUS=1 run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 1 ]
+  [ ! -e "$CAPTURE/patch.call" ]
+  [ "$(grep -c '^pr comment' "$CAPTURE/gh.calls")" -eq 1 ]
+  [ "$(head -n1 "$CAPTURE/comment.body")" = "$MARKER" ]
+  [[ "$(cat "$CAPTURE/comment.body")" == *"missing: cmd/launcher"* ]]
+  [[ "$(cat "$CAPTURE/comment.body")" == *"re-runs this check"* ]]
+  [[ "$(cat "$CAPTURE/comment.body")" != *"release-notes.md"* ]]
+}
+
+@test "a failing check on overflow notes says an edit to release-notes.md does not re-run it" {
+  overflow_stub
+  printf 'plain\n' >"$NOTES_FILE"
+  CHECK_STATUS=1 run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 1 ]
+  [[ "$(cat "$CAPTURE/comment.body")" == *"does not re-run"* ]]
+  [[ "$(cat "$CAPTURE/comment.body")" != *"re-runs this check"* ]]
+}
+
+@test "a failing check with a different marked comment edits it in place" {
+  printf 'plain\n' >"$BODY_FILE"
+  existing_comment 77 "$MARKER
+older mismatch"
+  CHECK_STATUS=1 run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 1 ]
+  [[ "$(cat "$CAPTURE/patch.call")" == *"-X PATCH repos/owner/repo/issues/comments/77 "* ]]
+  [[ "$(cat "$CAPTURE/patch.body")" == "$MARKER"*"missing: cmd/launcher"* ]]
+  [ ! -e "$CAPTURE/comment.body" ]
+}
+
+@test "a marker in a human's comment is not the sticky comment" {
+  printf 'plain\n' >"$BODY_FILE"
+  add_comment 66 User "$MARKER
+planted"
+  add_comment 67 Bot "an unmarked bot comment"
+  CHECK_STATUS=1 run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 1 ]
+  [ ! -e "$CAPTURE/patch.call" ]
+  [ "$(grep -c '^pr comment' "$CAPTURE/gh.calls")" -eq 1 ]
+}
+
+@test "with several marked bot comments only the first is edited" {
+  printf 'plain\n' >"$BODY_FILE"
+  add_comment 77 Bot "$MARKER
+first"
+  add_comment 78 Bot "$MARKER
+second"
+  CHECK_STATUS=1 run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 1 ]
+  [ "$(grep -c 'issues/comments/' "$CAPTURE/gh.calls")" -eq 1 ]
+  [[ "$(cat "$CAPTURE/patch.call")" == *"issues/comments/77 "* ]]
+  [ ! -e "$CAPTURE/comment.body" ]
+}
+
+@test "a repeated identical failure writes nothing" {
+  printf 'plain\n' >"$BODY_FILE"
+  CHECK_STATUS=1 run bash "$RELEASE_PR_SH" 42
+  existing_comment 77 "$(cat "$CAPTURE/comment.body")"
+  rm "$CAPTURE/comment.body"
+  CHECK_STATUS=1 run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 1 ]
+  no_comment_calls
+}
+
+@test "a passing check resolves an existing marked comment" {
+  printf 'plain\n' >"$BODY_FILE"
+  existing_comment 77 "$MARKER
+older mismatch"
+  run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 0 ]
+  [[ "$(cat "$CAPTURE/patch.call")" == *"issues/comments/77 "* ]]
+  [[ "$(cat "$CAPTURE/patch.body")" == "$MARKER"*"the PR body now match the components the manifest bumps."* ]]
+  [ ! -e "$CAPTURE/comment.body" ]
+}
+
+@test "a passing check with an already-resolved comment writes nothing" {
+  printf 'plain\n' >"$BODY_FILE"
+  existing_comment 77 "$MARKER
+older mismatch"
+  run bash "$RELEASE_PR_SH" 42
+  existing_comment 77 "$(cat "$CAPTURE/patch.body")"
+  rm "$CAPTURE/patch.body" "$CAPTURE/patch.call"
+  run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 0 ]
+  no_comment_calls
+}
+
+@test "a passing check with no marked comment makes no comment calls" {
+  printf 'plain\n' >"$BODY_FILE"
+  run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 0 ]
+  no_comment_calls
 }
