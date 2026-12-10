@@ -405,7 +405,7 @@ const commentsQuery = `query($owner:String!,$repo:String!,$number:Int!,$after:St
 
 // commentsOf returns every comment of issue number, oldest first, as `gh issue
 // view --json comments` does: the body is untouched, the research marker stays
-// in it, and a deleted author is the empty login. A thread longer than maxPages
+// in it, and a deleted author is "ghost". A thread longer than maxPages
 // pages fails rather than truncates.
 func commentsOf(t tracker.Target, number string) ([]tracker.Comment, error) {
 	n, err := parseNumber(number)
@@ -417,20 +417,14 @@ func commentsOf(t tracker.Target, number string) ([]tracker.Comment, error) {
 		return nil, err
 	}
 	comments := []tracker.Comment{}
-	var after *string
-	for range maxPages {
+	err = graphqlPages(fmt.Sprintf("comments on %s#%s", t.Repo, number), func(after *string) (pageInfo, error) {
 		var data struct {
 			Repository *struct {
 				Issue *struct {
 					Comments struct {
-						PageInfo struct {
-							HasNextPage bool   `json:"hasNextPage"`
-							EndCursor   string `json:"endCursor"`
-						} `json:"pageInfo"`
-						Nodes []struct {
-							Author *struct {
-								Login string `json:"login"`
-							} `json:"author"`
+						PageInfo pageInfo `json:"pageInfo"`
+						Nodes    []struct {
+							Author            *author `json:"author"`
 							CreatedAt         string  `json:"createdAt"`
 							Body              string  `json:"body"`
 							IsMinimized       bool    `json:"isMinimized"`
@@ -443,10 +437,10 @@ func commentsOf(t tracker.Target, number string) ([]tracker.Comment, error) {
 		}
 		vars := map[string]any{"owner": owner, "repo": name, "number": n, "after": after}
 		if err := graphql(t.API, commentsQuery, vars, &data); err != nil {
-			return nil, err
+			return pageInfo{}, err
 		}
 		if data.Repository == nil || data.Repository.Issue == nil {
-			return nil, fmt.Errorf("POST /graphql: no issue %s#%s", t.Repo, number)
+			return pageInfo{}, fmt.Errorf("POST /graphql: no issue %s#%s", t.Repo, number)
 		}
 		page := data.Repository.Issue.Comments
 		for _, c := range page.Nodes {
@@ -456,22 +450,16 @@ func commentsOf(t tracker.Target, number string) ([]tracker.Comment, error) {
 				Minimized:       c.IsMinimized,
 				MinimizedReason: deref(c.MinimizedReason),
 				Association:     c.AuthorAssociation,
-				// A deleted account has a null author; core refuses an empty
-				// one, and "ghost" is the login GitHub itself shows.
-				Author: "ghost",
-			}
-			if c.Author != nil {
-				out.Author = c.Author.Login
+				Author:          c.Author.loginOrGhost(),
 			}
 			comments = append(comments, out)
 		}
-		if !page.PageInfo.HasNextPage {
-			return comments, nil
-		}
-		cursor := page.PageInfo.EndCursor
-		after = &cursor
+		return page.PageInfo, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("POST /graphql: more than %d pages of comments on %s#%s", maxPages, t.Repo, number)
+	return comments, nil
 }
 
 // labeledPage returns one REST page of the issues in state carrying label and
