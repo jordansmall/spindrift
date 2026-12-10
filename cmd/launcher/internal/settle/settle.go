@@ -27,7 +27,8 @@ type Config struct {
 	// empty disables the guard.
 	MergeGuardPaths string
 
-	// CompleteLabel is the label verifyMerged checks for on the tripwire path.
+	// CompleteLabel is the label verifyMerged requires, alongside a MERGED PR
+	// state, before it treats a merge as verified.
 	CompleteLabel string
 
 	// DispatchLabel is the configured work label an operator re-applies to retry
