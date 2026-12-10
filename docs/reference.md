@@ -7966,7 +7966,18 @@ evidence rule for an `addressed` bot-only thread reads it.
 
 The 96 KiB cap below applies after this filtering. When a tagged comment
 survives the cap, the Launcher sets `PR_REVIEW_AUTOMATED=1` on the Box, a
-prompt gate no fragment reads yet; a rendered bot-only thread sets it too.
+prompt gate for two fragments; a rendered bot-only thread sets it too. The
+gate follows the rendered text, not `PR_REVIEW_BOT_FEEDBACK`, so a mixed
+thread with the knob off gets them. `${THREAD_DISPOSITIONS_AUTOMATED_STEP}`,
+spliced into the issue and fix prompts after
+`${THREAD_DISPOSITIONS_SOCKET_STEP}`, tells the worker to treat an
+`automated reviewer` comment as a claim to check against the code, the issue
+and the recorded decisions, to decline when the claim fails, is out of scope
+or is doubtful, and to give an `addressed` bot-only thread a reply body saying
+what it checked. `${THREAD_DISPOSITIONS_AUTOMATED_REVIEW_STEP}`, spliced into
+the review prompt after `${THREAD_DISPOSITIONS_REVIEW_STEP}`, has the reviewer
+block an `addressed` bot-only thread whose change was not warranted or is out
+of scope, and never a reasoned decline.
 Core's `reviewShape` check refuses the whole `forge.reviewThreads` answer on
 an empty or control-character author, id, state or path, or a `createdAt` or
 non-empty `submittedAt` that is not RFC3339. The author and `createdAt` rules
