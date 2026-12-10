@@ -357,13 +357,10 @@ func TestConnectorRow_LedgerSiteIsConnectorCloneURLAndCoreCredential(t *testing.
 		t.Fatalf("NewLedger: %v", err)
 	}
 
-	if len(site.GitArgs) != 0 {
-		t.Errorf("GitArgs = %v, want none under a routed row", site.GitArgs)
-	}
 	if cred, err := site.Credential.Get(); err != nil || cred.Username != "x-access-token" || cred.Password != connectorToken {
 		t.Errorf("Credential = %+v, %v, want the row's token", cred, err)
 	}
-	r, err := ledger.NewRemoteFrom(t.TempDir(), site.URL, site.Credential, site.GitArgs...)
+	r, err := ledger.NewRemoteFrom(t.TempDir(), site.URL, site.Credential)
 	if err != nil {
 		t.Fatalf("a Ledger over the site cannot reach the repository: %v", err)
 	}
@@ -524,7 +521,7 @@ func requireLedgerPushReadsRotatedToken(t *testing.T, rt *connectorruntime.Runti
 	if err != nil {
 		t.Fatalf("NewLedger: %v", err)
 	}
-	r, err := ledger.NewRemoteFrom(t.TempDir(), site.URL, site.Credential, site.GitArgs...)
+	r, err := ledger.NewRemoteFrom(t.TempDir(), site.URL, site.Credential)
 	if err != nil {
 		t.Fatalf("NewRemoteFrom: %v", err)
 	}

@@ -53,13 +53,12 @@ type Shared struct {
 	GitPlumbing func(cloneURL string, cred gitexec.Credential) forge.CodeForge
 }
 
-// LedgerSite is where a butler Ledger lives. A hosted forge names a URL (with
-// optional git args) the Ledger fetches into a scratch clone; a host-mediated
-// forge names a Repo read in place. The caller builds the ledger.Backend and
-// butler.Tree from it, so backend packages never import butler.
+// LedgerSite is where a butler Ledger lives. A hosted forge names a URL the
+// Ledger fetches into a scratch clone; a host-mediated forge names a Repo read
+// in place. The caller builds the ledger.Backend and butler.Tree from it, so
+// backend packages never import butler.
 type LedgerSite struct {
-	URL     string
-	GitArgs []string
+	URL string
 	// Credential is read for every git call core makes against URL, which
 	// itself carries no userinfo. Each hosted forge sets it from its backend
 	// row's Connector credential; nil when URL is empty.
