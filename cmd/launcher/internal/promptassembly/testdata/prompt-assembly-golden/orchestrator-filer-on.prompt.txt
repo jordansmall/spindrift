@@ -618,9 +618,10 @@ run before ever reaching this OUTCOME section, not a third or fourth option
 here).
 
 This grammar's leading token is load-bearing (ADR 0035): the in-box
-orchestrator's scanPassLog reads it from the pass's final result text (via
-`outcome.ExtractOutcomeLine`), and rewording it silently collapses the
-multi-pass loop to single-pass.
+orchestrator's scanPassOutcome reads it from the pass's final result text (via
+`outcome.ExtractOutcomeLine`), and a reworded token reads as no outcome, so the
+run can never stop on a reached outcome: it runs extra passes or stops without
+one, depending on the path.
 
 Invalid — the smallest fragment that identifies each failure, never a
 whole line worth copying:
