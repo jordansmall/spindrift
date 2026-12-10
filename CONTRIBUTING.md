@@ -597,14 +597,26 @@ publishes once the merged PR's notes pass the check below. Don't hand-tag or
 On every push to main a workflow escapes tag-like text in the release notes and
 checks that they name every component the manifest bumps; on a mismatch it
 keeps one comment on the release PR, edited in place and marked resolved once
-the notes match. Don't merge while it reports a mismatch. The next push to main
-overwrites a hand edit, so edit after the last change meant for the release. A
-human edit to the PR body re-runs the check, but an edit to an overflow
-`release-notes.md` does not, so re-read that file by hand. The merged release PR
-is checked again before release-please tags it; on a mismatch or a failed run
-nothing is released until the notes are fixed and the Release Please workflow
-is re-run. [VERSIONING.md](VERSIONING.md#cutting-a-release) lists the windows
-that remain.
+the notes match. Don't merge while it reports a mismatch. Without a commit
+override, the next push to main overwrites a hand edit, so edit after the last
+change meant for the release. A human edit to the PR body re-runs the check,
+but an edit to an overflow `release-notes.md` does not, so re-read that file by
+hand. The merged release PR is checked again before release-please tags it; on
+a mismatch or a failed run nothing is released until the notes are fixed and
+the Release Please workflow is re-run.
+[VERSIONING.md](VERSIONING.md#cutting-a-release) lists the windows that remain.
+
+For a fix that survives regeneration, put a `BEGIN_COMMIT_OVERRIDE` ...
+`END_COMMIT_OVERRIDE` block holding the corrected conventional commit in the
+description of the merged PR whose commit produced the bad text, not the
+release PR. Editing that description re-runs neither Release Please nor the
+check, so still hand-edit the notes to clear the mismatch. With the block in
+place that edit can be made now: from the next push to main on, regeneration
+produces the corrected text from the block. The block replaces the whole commit
+message, type and footers included, so it can change the version bump, but not
+which component the commit counts toward. Use it only on a squash-merged PR:
+every commit of a rebase or merge-commit merge takes the PR's description, so
+each would repeat the block.
 
 ## Adding a Connector
 
