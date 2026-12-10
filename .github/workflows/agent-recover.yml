@@ -64,11 +64,12 @@ jobs:
           private-key: ${{ secrets.SPINDRIFT_AGENT_WORKER_APP_PRIVATE_KEY }}
 
       # Keeps the token file current for the rest of the job: the App private
-      # key stays in this backgrounded loop's memory (never reaching the
-      # launcher or the Box); only the resulting short-lived tokens land on
-      # disk, at the path exported as GH_APP_TOKEN_FILE below. It cannot
-      # update the GH_TOKEN agent-setup froze, so later shell gh steps re-read
-      # that file themselves.
+      # key stays in this backgrounded loop's memory and a runner-temp file
+      # (umask 077) removed when the loop exits, neither reaching the launcher
+      # nor the Box; the minted short-lived tokens land on disk at the path
+      # exported as GH_APP_TOKEN_FILE below. It cannot update the GH_TOKEN
+      # agent-setup froze, so later shell gh steps re-read that file
+      # themselves.
       - name: GH token refresher
         uses: ./.github/actions/gh-token-refresher
         with:
