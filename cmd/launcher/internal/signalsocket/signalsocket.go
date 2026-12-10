@@ -203,7 +203,7 @@ func (b *Buffer) AcceptThreadReply(r signalwire.ThreadReply) (signalwire.Receipt
 	if rej := b.checkKind(signalwire.KindThreadReply); rej != nil {
 		return partial, rej
 	}
-	if rej := r.Validate(); rej != nil {
+	if rej := r.Validate(nil); rej != nil {
 		return partial, rej
 	}
 

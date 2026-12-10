@@ -113,7 +113,8 @@ const (
 // thread or one review summary (a PR can carry several fresh ones, each its
 // own target named by its review id). Latest per TargetID wins in the buffer.
 // Body is the reply text, and for DispositionDeclined it is the decline reason,
-// so it is required there and optional otherwise.
+// so it is required there, and for DispositionAddressed on a bot-only thread
+// it is the evidence of what was checked (ADR 0082); optional otherwise.
 type ThreadReply struct {
 	TargetID    string      `json:"target_id"`
 	TargetKind  TargetKind  `json:"target_kind"`
@@ -121,9 +122,10 @@ type ThreadReply struct {
 	Body        string      `json:"body"`
 }
 
-// Validate reports why r cannot be accepted, or nil. The enum rejects name no
-// submitted value, like every Reject reason.
-func (r ThreadReply) Validate() *Reject {
+// Validate reports why r cannot be accepted, or nil. botOnly holds the
+// snapshot's bot-only thread ids (nil for none); summaries never consult it.
+// The enum rejects name no submitted value, like every Reject reason.
+func (r ThreadReply) Validate(botOnly map[string]bool) *Reject {
 	fs := []Field{{"target_id", r.TargetID}}
 	// An empty body is legitimate for a non-declined disposition, but a body
 	// that is present still gets the UTF-8 and size checks.
@@ -136,11 +138,13 @@ func (r ThreadReply) Validate() *Reject {
 	if r.TargetKind != TargetThread && r.TargetKind != TargetSummary {
 		return &Reject{Status: "invalid_target_kind", Reason: "target_kind must be thread or summary", Code: http.StatusBadRequest}
 	}
-	switch r.Disposition {
-	case DispositionAddressed, DispositionDeclined, DispositionNoResponseNeeded:
-		return nil
+	if !slices.Contains([]Disposition{DispositionAddressed, DispositionDeclined, DispositionNoResponseNeeded}, r.Disposition) {
+		return &Reject{Status: "invalid_disposition", Reason: "disposition must be addressed, declined or no-response-needed", Code: http.StatusBadRequest}
 	}
-	return &Reject{Status: "invalid_disposition", Reason: "disposition must be addressed, declined or no-response-needed", Code: http.StatusBadRequest}
+	if r.TargetKind == TargetThread && r.Disposition == DispositionAddressed && botOnly[r.TargetID] && strings.TrimSpace(r.Body) == "" {
+		return &Reject{Status: "evidence_required", Reason: "an addressed disposition on a bot-only thread needs a body saying what was checked", Code: http.StatusBadRequest}
+	}
+	return nil
 }
 
 // IssueIntent is an issue-intent finding's one wire shape, end to end:

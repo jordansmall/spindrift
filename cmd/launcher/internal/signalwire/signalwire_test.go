@@ -1,6 +1,7 @@
 package signalwire
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -242,7 +243,7 @@ func TestThreadReplyValidate(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rej := tc.reply.Validate()
+			rej := tc.reply.Validate(nil)
 			if tc.wantStatus == "" {
 				if rej != nil {
 					t.Fatalf("Validate() = %+v, want nil", *rej)
@@ -256,6 +257,61 @@ func TestThreadReplyValidate(t *testing.T) {
 				t.Fatalf("Validate() = (%q, %d), want (%q, %d): %q", rej.Status, rej.Code, tc.wantStatus, tc.wantCode, rej.Reason)
 			}
 		})
+	}
+}
+
+// TestThreadReplyValidateBotOnly pins ADR 0082: an addressed disposition on a
+// bot-only thread needs a body saying what was checked. Summaries and targets
+// outside the bot-only set keep the plain rules, and declined needs its reason
+// everywhere.
+func TestThreadReplyValidateBotOnly(t *testing.T) {
+	botOnly := map[string]bool{"PRRT_bot": true, "REV_1": true}
+	targets := []struct {
+		name string
+		id   string
+		kind TargetKind
+		// evidence is whether an addressed reply with no body is rejected.
+		evidence bool
+	}{
+		{"bot-only thread", "PRRT_bot", TargetThread, true},
+		{"mixed thread", "PRRT_mixed", TargetThread, false},
+		{"human thread", "PRRT_human", TargetThread, false},
+		{"thread not in snapshot", "PRRT_gone", TargetThread, false},
+		{"summary in set", "REV_1", TargetSummary, false},
+	}
+	for _, tg := range targets {
+		for _, tc := range []struct {
+			name   string
+			disp   Disposition
+			body   string
+			status string
+		}{
+			{"addressed with body", DispositionAddressed, "ran the test", ""},
+			{"addressed empty body", DispositionAddressed, "", "evidence_required"},
+			{"addressed whitespace body", DispositionAddressed, " \n\t", "evidence_required"},
+			{"declined with reason", DispositionDeclined, "out of scope", ""},
+			{"declined without reason", DispositionDeclined, "", "empty"},
+			{"no-response-needed with body", DispositionNoResponseNeeded, "n/a", ""},
+			{"no-response-needed without body", DispositionNoResponseNeeded, "", ""},
+		} {
+			t.Run(tg.name+"/"+tc.name, func(t *testing.T) {
+				want := tc.status
+				if want == "evidence_required" && !tg.evidence {
+					want = ""
+				}
+				r := ThreadReply{TargetID: tg.id, TargetKind: tg.kind, Disposition: tc.disp, Body: tc.body}
+				rej := r.Validate(botOnly)
+				if want == "" {
+					if rej != nil {
+						t.Fatalf("Validate() = %+v, want nil", *rej)
+					}
+					return
+				}
+				if rej == nil || rej.Status != want || rej.Code != http.StatusBadRequest {
+					t.Fatalf("Validate() = %+v, want status %q code %d", rej, want, http.StatusBadRequest)
+				}
+			})
+		}
 	}
 }
 
