@@ -4,7 +4,7 @@
 # never diverge (issue #2531).
 {
   # A SPINDRIFT_PROMPT_DIR mount shadows this path and only this path
-  # (agent/entrypoint.sh, lib/mkHarness.nix).
+  # (cmd/launcher/internal/runner/mount.go, lib/mkHarness.nix).
   PROMPTS_DIR = "/agent/prompts";
   # The canonical SPINDRIFT_OUTCOME contract (issue #419), a sibling of
   # PROMPTS_DIR so a SPINDRIFT_PROMPT_DIR mount never hides it (issue #420).
