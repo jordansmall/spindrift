@@ -203,7 +203,9 @@ type Config struct {
 // ModeDrain (ADR 0019 / #524): one selection pass gates each issue, the
 // selected set dispatches as a single wave, and the invocation exits.
 // MAX_JOBS=0 means an uncapped drain batch. A dependency cycle in in.Edges is
-// reported as an error (a Lazy batch is checked by drainMaxJobs instead).
+// reported as an error. drainMaxJobs checks a Lazy batch instead, and
+// RunContinuous checks each refill batch itself and skips it rather than
+// erroring.
 func NewPlan(cfg Config, in Input) (Plan, error) {
 	if err := checkCycle(in.Edges, in.Issues); err != nil {
 		return Plan{}, err
