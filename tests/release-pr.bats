@@ -150,6 +150,15 @@ STUB
   [[ "$(cat "$CAPTURE/comment.body")" == *"No release is cut"* ]]
   [[ "$(cat "$CAPTURE/comment.body")" == *"re-run"* ]]
   [[ "$(cat "$CAPTURE/comment.body")" != *"merging"* ]]
+  [[ "$(cat "$CAPTURE/comment.body")" != *"COMMIT_OVERRIDE"* ]]
+}
+
+@test "a failing check on an unmerged release PR names the commit-override route" {
+  printf 'plain\n' >"$BODY_FILE"
+  CHECK_STATUS=1 run bash "$RELEASE_PR_SH" 42
+  [ "$status" -eq 1 ]
+  [[ "$(cat "$CAPTURE/comment.body")" == *"BEGIN_COMMIT_OVERRIDE"* ]]
+  [[ "$(cat "$CAPTURE/comment.body")" == *"END_COMMIT_OVERRIDE"* ]]
 }
 
 @test "a merged PR already released (no pending label) is left alone" {
@@ -197,6 +206,7 @@ overflow_stub() {
   [ "$status" -eq 1 ]
   [[ "$(cat "$CAPTURE/comment.body")" == *"release-notes.md"* ]]
   [[ "$(cat "$CAPTURE/comment.body")" == *"$NOTES_BRANCH"* ]]
+  [[ "$(cat "$CAPTURE/comment.body")" == *"BEGIN_COMMIT_OVERRIDE"* ]]
 }
 
 @test "a failing check on a plain body names the PR body" {
