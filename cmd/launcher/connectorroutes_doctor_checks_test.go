@@ -415,12 +415,18 @@ func TestConnectorRoutesChecks_RedirectingLogRouteShowsAsWidening(t *testing.T) 
 }
 
 // The github Connector's forge write half (issue #6882) widens a Consumer
-// whose baseline holds only the four read routes: each new subtree root shows
-// as added, and the accepted reads do not. The declared set is a hand copy of
+// whose baseline holds only the four read routes: each new Route (the REST
+// writes exact, the reads and the branch delete subtree roots) shows as added,
+// and the accepted reads do not. The declared set is a hand copy of
 // connectors/github/routes.nix, which a Go test cannot import.
 func TestConnectorRoutesChecks_GithubForgeWritesShowAsWidening(t *testing.T) {
 	route := func(method, path string) connectorhost.Route {
 		return connectorhost.Route{Method: method, Host: "api.github.com", Path: path}
+	}
+	exact := func(method, path string) connectorhost.Route {
+		r := route(method, path)
+		r.Exact = true
+		return r
 	}
 	accepted := []connectorhost.Route{
 		route("GET", "/repos/o/r/issues"),
@@ -429,9 +435,9 @@ func TestConnectorRoutesChecks_GithubForgeWritesShowAsWidening(t *testing.T) {
 		{Method: "GET", Host: "api.github.com", Path: "/repos/o/r/actions/jobs", FollowRedirect: true},
 	}
 	added := []connectorhost.Route{
-		route("POST", "/repos/o/r/pulls"),
-		route("PUT", "/repos/o/r/pulls"),
-		route("POST", "/repos/o/r/issues"),
+		exact("POST", "/repos/o/r/pulls"),
+		exact("PUT", "/repos/o/r/pulls/*/merge"),
+		exact("POST", "/repos/o/r/issues"),
 		route("GET", "/repos/o/r/compare"),
 		route("GET", "/repos/o/r/git/matching-refs/heads"),
 		route("DELETE", "/repos/o/r/git/refs/heads"),
@@ -453,25 +459,33 @@ func TestConnectorRoutesChecks_GithubForgeWritesShowAsWidening(t *testing.T) {
 	}
 }
 
-// The github Connector's tracker write primitives (issue #6881) add two roots
+// The github Connector's tracker write primitives (issue #6881) add Routes
 // over a Consumer whose baseline holds the forge write half: GET and POST under
-// /labels list and create the repository's labels. Label add, comment and issue
-// filing ride the existing POST /issues root and label removal the existing
-// POST /graphql root, so they add nothing. The declared set is a hand-picked
-// subset of connectors/github/routes.nix, which a Go test cannot import.
+// /labels list and create the repository's labels. Comment and label add each
+// have their own exact Route under /issues/*, since the exact POST /issues
+// admits only issue filing; label removal rides the existing POST /graphql
+// root and adds nothing. The declared set is a hand-picked subset of
+// connectors/github/routes.nix, which a Go test cannot import.
 func TestConnectorRoutesChecks_GithubTrackerWritesShowAsWidening(t *testing.T) {
 	route := func(method, path string) connectorhost.Route {
 		return connectorhost.Route{Method: method, Host: "api.github.com", Path: path}
 	}
+	exact := func(method, path string) connectorhost.Route {
+		r := route(method, path)
+		r.Exact = true
+		return r
+	}
 	accepted := []connectorhost.Route{
 		route("GET", "/repos/o/r/issues"),
-		route("POST", "/repos/o/r/issues"),
-		route("POST", "/repos/o/r/pulls"),
+		exact("POST", "/repos/o/r/issues"),
+		exact("POST", "/repos/o/r/pulls"),
 		route("GET", "/repos/o/r/branches"),
 	}
 	added := []connectorhost.Route{
 		route("GET", "/repos/o/r/labels"),
-		route("POST", "/repos/o/r/labels"),
+		exact("POST", "/repos/o/r/labels"),
+		exact("POST", "/repos/o/r/issues/*/comments"),
+		exact("POST", "/repos/o/r/issues/*/labels"),
 	}
 	rt := rowsRuntime(t, noKnobs, connectorRow(accepted, append(append([]connectorhost.Route{}, accepted...), added...)))
 	out := runConnectorRows(t, connectorRoutesChecks(fixtureConfig(rt)))
