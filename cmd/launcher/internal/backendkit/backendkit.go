@@ -61,8 +61,8 @@ type LedgerSite struct {
 	URL     string
 	GitArgs []string
 	// Credential is read for every git call core makes against URL, which
-	// itself carries no userinfo. Nil for a forge that authenticates through
-	// GitArgs (github's gh credential helper).
+	// itself carries no userinfo. Each hosted forge sets it from its backend
+	// row's Connector credential; nil when URL is empty.
 	Credential gitexec.CredentialSource
 	Repo       string
 }
