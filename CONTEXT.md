@@ -1303,7 +1303,8 @@ says why. It bounds injection-induced *drift* (an agent following its normal
 flow), not a fully adversarial Agent. No Box holds a forge token now, so the
 Box has no merge capability to bypass the guard with. Downgrade, never block:
 the cost of a hit is one human read.
-_Avoid_: path filter, merge block, review gate, two-actor separation.
+_Avoid_: path filter, merge block, review gate, two-actor separation,
+tripwire (nothing detects a merge around the guard).
 
 **Instruction surface**:
 The repo-carried files a Driver reads as trusted instructions on every fresh
@@ -1312,9 +1313,3 @@ under `.github/` and `.forgejo/`. The cross-run persistence vector: a poisoned
 instruction file merged once feeds every future Agent as trusted input. Guarded
 by the Merge guard's default path set.
 _Avoid_: config files, dotfiles, prompt files.
-
-**Tripwire**:
-The launcher's detection that a PR was merged by an actor other than itself
-while the issue was `InProgress` — evidence the Agent (or someone else) merged
-around the gate. Detection only, no prevention; surfaces for human triage.
-_Avoid_: audit, alert, monitor.

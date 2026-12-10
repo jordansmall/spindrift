@@ -37,6 +37,9 @@ honestly:
   adversary-proof.
 - A **tripwire** (launcher detects a PR merged by an actor other than itself
   while the issue is `InProgress`) provides detection without prevention.
+  (Amended by issue #6901: the tripwire is retired and was never built. No Box
+  holds a forge token, so there is no Box actor to detect merging around the
+  gate.)
 - **Two-actor separation** is the documented opt-in hard mode: a repository
   ruleset bars the Box token's user from updating the base branch, and only a
   second, launcher-held token can merge. It is the only configuration in which

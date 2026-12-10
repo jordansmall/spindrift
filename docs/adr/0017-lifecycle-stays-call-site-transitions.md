@@ -5,7 +5,7 @@ table owning the Dispatch lifecycle's valid edges) pending a deletion-test
 re-run once self-heal (#136) and the retry work had landed. Re-run 2026-07-10:
 the full transition set is four typed edges across seven call sites —
 `Dispatchable→InProgress` (claim), `InProgress→Complete` (green CI, push-only
-landing), `InProgress→Failed` (self-heal cap, tripwire, box failure),
+landing), `InProgress→Failed` (self-heal cap, merge unverified, box failure),
 `Dispatchable→Failed` (failed blocker) — and the growth #139 anticipated never
 widened it: transient retry loops without a state change, and every call site
 names its typed `from`/`to` inline, so no site can even express an invalid
