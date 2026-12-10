@@ -126,9 +126,12 @@ Spindrift never resolves a PR review thread ([ADR
 0080](docs/adr/0080-a-re-dispatch-reads-the-open-prs-review-threads-and-answers-them-in-thread.md)
 point 7), but that is Connector code policy, not a Route bound. The forgejo
 Connector's `/pulls` and `/issues` write Routes are exact, so the host refuses
-resolving a thread and submitting an approving review. The github Connector's
-REST write Routes are subtree roots, which also admit both. Exact Routes (ADR
-0073's issue #8180 amendment) narrow the github table in #8181.
+resolving a thread and submitting an approving review. So are the github
+Connector's REST write Routes, except `DELETE /git/refs/heads`, which stays a
+subtree root: its `/pulls` Routes refuse REST review creation, and
+`POST /graphql` admits only declared documents, none of which resolves a
+thread or submits a review. Exact Routes are ADR 0073's issue #8180
+amendment.
 
 Deploying safely rests on a few operator-side prerequisites the harness cannot
 enforce for you — `spindrift doctor` preflights connectivity, token validity, and
