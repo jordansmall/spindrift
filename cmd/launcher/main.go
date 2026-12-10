@@ -93,8 +93,8 @@ type config struct {
 
 	// boxArtifact is the Box artifact the runner family boots ("oci-image" or
 	// "store-closure"), BOX_ARTIFACT from the run document (ADR 0069
-	// decision 3). Empty resolves to oci-image, like an empty RUNNER_KIND
-	// resolves to OCI.
+	// decision 3). Empty takes the runner family's artifact (see
+	// config.artifact).
 	boxArtifact string
 
 	// driver selects the Go Driver strategy (ADR 0009). Empty defaults to
