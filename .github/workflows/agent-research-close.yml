@@ -16,7 +16,7 @@ name: Agent research close
 # The trust boundary is the label, not the labeler (see CLAUDE.md, "Comment
 # injection trust boundary"): whoever can apply `agent-research-reject` — a
 # triage-role human, or the research App token writing the verdict — gets the
-# close. The other five research verdicts are untouched; only `reject` has a
+# close. The other research verdicts are untouched; only `reject` has a
 # mechanical next step.
 on:
   issues:
