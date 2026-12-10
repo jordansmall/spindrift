@@ -7957,7 +7957,7 @@ labels, and its comment lines keep the `automated reviewer` tag. The
 either way, and the warn line counts only the bot-only threads it dropped. The
 Dispatch's review snapshot records the ids of the bot-only threads still in
 the text after the cap, host-side only; fix passes reuse it, and ADR 0082's
-planned evidence rule for an `addressed` bot-only thread will read it.
+evidence rule for an `addressed` bot-only thread reads it.
 
 The 96 KiB cap below applies after this filtering. When a tagged comment
 survives the cap, the Launcher sets `PR_REVIEW_AUTOMATED=1` on the Box, a
@@ -9357,7 +9357,12 @@ posts to the `/thread-reply` route the Box's disposition on one PR review
 item (issue #8154; see [PR review feedback](#pr-review-feedback)). `-target`
 is the id the review text prints (`Thread id` for a thread, `Review id` for a
 summary); the body, from stdin or `-body-file`, is the reply text and is
-required, as the reason, for `declined`. A repeat for the same target
+required, as the reason, for `declined`. It is also required, as the
+evidence of what was checked, for `addressed` on a thread the review
+snapshot marks bot-only (ADR 0082): an empty or whitespace-only body there
+is rejected (`evidence_required`, 400), so the Box can resubmit with one,
+and the log carrier drops the line and counts it malformed. Summaries, human
+and mixed threads keep the optional body. A repeat for the same target
 replaces the earlier one: the latest per target wins, in first-arrival
 order. A reply naming a new target once `signalwire.MaxThreadReplyTargets`
 (128) distinct targets are buffered is rejected (`thread_reply_cap`, 429; the
