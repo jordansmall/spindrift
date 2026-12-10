@@ -1,5 +1,30 @@
 # Migration Guide
 
+## Prompts frame automated reviewer comments as claims to verify (issue #8198)
+
+When the PR review text holds an `automated reviewer` comment, the prompts now
+tell the Box to treat it as a claim to check, not a request. Two new
+variables render this, each empty unless `PR_REVIEW_AUTOMATED` is set (it
+follows the rendered text, not `PR_REVIEW_BOT_FEEDBACK`, so a mixed thread
+with the knob off gets them):
+`${THREAD_DISPOSITIONS_AUTOMATED_STEP}` in `issue-prompt.md` and
+`fix-prompt.md`, right after `${THREAD_DISPOSITIONS_SOCKET_STEP}`, and
+`${THREAD_DISPOSITIONS_AUTOMATED_REVIEW_STEP}` in `review-prompt.md`, right
+after `${THREAD_DISPOSITIONS_REVIEW_STEP}`. The worker declines a claim that
+fails, is out of scope or is doubtful, and says what it checked when it marks
+a bot-only thread `addressed`; the reviewer blocks an `addressed` bot-only
+thread whose change was not warranted.
+
+No action is needed unless you override the prompt directory. An override that
+ships its own `issue-prompt.md`, `fix-prompt.md` or `review-prompt.md` keeps
+working, but without the new variables the Box gets no claim framing and the
+reviewer no merit check. The prompt contract has no row for them, so nothing
+warns. Add `${THREAD_DISPOSITIONS_AUTOMATED_STEP}` after
+`${THREAD_DISPOSITIONS_SOCKET_STEP}` in your issue and fix prompts and
+`${THREAD_DISPOSITIONS_AUTOMATED_REVIEW_STEP}` after
+`${THREAD_DISPOSITIONS_REVIEW_STEP}` in your review prompt; diff
+`templates/default/prompts/` against your copies for the exact placement.
+
 ## PR review text drops automated reviewers' feedback (issue #8196)
 
 With `PR_REVIEW_FEEDBACK` on, the PR review text no longer carries an
