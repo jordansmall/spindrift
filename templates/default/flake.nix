@@ -244,7 +244,7 @@
             #     method = "rebase";
             #     # post-green merge policy: immediate (merge on green), auto (enqueue the forge's native auto-merge on github or forgejo; github needs Allow auto-merge enabled, forgejo needs rebase merges allowed), manual (leave PR open for human approval)
             #     policy = "manual";
-            #     # seconds between merge-gate poll iterations; not a rate-limit lever — the gate is one strictly-serialized single-point GraphQL query at a time, only while a PR is actively landing (the cadence-sensitive poller is the continuous refill ticker), and the interval is reused as four fixed-call-count delays (SUCCESS confirm, check-registration window, merge-blocked retry, fix-pass confirm) that stretch with it for zero rate-limit benefit — see docs/reference.md before bumping (issue #3249)
+            #     # seconds between merge-gate poll iterations; not a rate-limit lever — the gate is one strictly-serialized single-point GraphQL query at a time, only while a PR is actively landing (the cadence-sensitive pollers are the knobless continuous refill ticker and the daemon's Demand probe, overridden by DAEMON_PROBE_INTERVAL), and the interval is reused as four fixed-call-count delays (SUCCESS confirm, check-registration window, merge-blocked retry, fix-pass confirm) that stretch with it for zero rate-limit benefit — see docs/reference.md before bumping (issue #3249)
             #     pollInterval = 30;
             #     # total seconds to wait for CI green before abandoning the merge attempt
             #     pollTimeout = 3600;
