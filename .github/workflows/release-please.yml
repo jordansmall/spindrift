@@ -3,6 +3,9 @@ name: Release Please
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    types: [edited]
 
 permissions:
   contents: write
@@ -12,6 +15,15 @@ jobs:
   release-please:
     name: Open / update release PR
     runs-on: ubuntu-latest
+    # The App token's writes (the check's own `gh pr edit`, release-please's
+    # body updates) fire `edited` too; only a human edit on a same-repo
+    # PR may re-run the check.
+    if: >-
+      github.event_name == 'push' || (
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.sender.type != 'Bot' &&
+      startsWith(github.head_ref, 'release-please--') &&
+      github.event.changes.body )
     steps:
       - name: Mint release-please App token
         id: app-token
@@ -23,6 +35,7 @@ jobs:
 
       - uses: googleapis/release-please-action@v4.4.1
         id: release
+        if: ${{ github.event_name == 'push' }}
         with:
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           config-file: .release-please-config.json
@@ -31,14 +44,14 @@ jobs:
       # release-please reads the PR body as HTML at release time, so a raw
       # `<word>` in the notes drops every later component from the release.
       - uses: actions/checkout@v4
-        if: ${{ steps.release.outputs.pr }}
+        if: ${{ steps.release.outputs.pr || github.event_name == 'pull_request' }}
 
       - name: Rewrite and check the release PR body
-        if: ${{ steps.release.outputs.pr }}
+        if: ${{ steps.release.outputs.pr || github.event_name == 'pull_request' }}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ fromJSON(steps.release.outputs.pr || '{}').number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || fromJSON(steps.release.outputs.pr || '{}').number }}
         run: |
           npm ci --ignore-scripts --prefix .github/scripts/release-body
           .github/scripts/release-body/release-pr.sh "$PR_NUMBER"
