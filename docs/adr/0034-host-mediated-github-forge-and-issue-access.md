@@ -98,6 +98,19 @@ satisfies it by construction; `github` satisfies it as of #1919's
 `DraftPRCreator` implementation — the last of the three capabilities it was
 missing.
 
+(Amended by issue #2526: the gate no longer type-asserts. It checks the
+selected forge and tracker rows' `relayCapable` and `hostPostingCapable` bits
+in the backend registry (declared in `lib/backends/`, or in
+`lib/connector-names.nix` for third-party Connector rows), the "backend
+supports read-only" registry the text above set out to avoid; it still reads
+capability, never a backend name. mkHarness's `readOnlyCapabilityOk` assert
+makes the same check at build time, so the Go gate is a backstop against a
+runtime override. `TestRelayCapableMatchesForgeInterfaces` keeps
+`relayCapable` honest against `BundleRelay` and `outboxRelayCapable` against
+`DraftPRCreator`, which the read-only gate no longer checks. No test yet checks
+`hostPostingCapable` against `HostPostedCommenter`/`HostPostedIssueFiler`
+(issue #8227).)
+
 **The Box's `GH_TOKEN` collapses to Contents R + Issues R + Metadata R.**
 With every write host-mediated, the Box never needs `Pull requests` or
 `Workflows` scope at all — see [Read-only Box
@@ -238,14 +251,17 @@ permitted. `agent/entrypoint.sh`'s precompute block gates
 for any reason — renders the no-write path. `BOX_FORGE_AND_ISSUE_ACCESS`
 itself is still forwarded into the Box (the launcher's own
 `newCodeForge`/`checkReadOnlyCapabilityGate` still read it directly), but the
-Box's prompt fragments no longer branch on it.
+Box's prompt fragments no longer branch on it. (Amended by issue #6901:
+neither `newCodeForge` nor `checkReadOnlyCapabilityGate` reads it any more; the
+gate runs unconditionally and the launcher only validates it as a choice knob.)
 
 ## Amendment (issue #1950): a startup token gate, sibling to the capability gate
 
 The capability gate this ADR introduced (`checkReadOnlyCapabilityGate`)
 checks the *shape* of the selected forge/tracker — does it implement
 `BundleRelay`/`DraftPRCreator`/`HostPostedCommenter` — never the *token* the
-Box is actually handed. Nothing stopped an operator from setting
+Box is actually handed. (Amended by issue #2526: see the note after the
+Decision's gate paragraph.) Nothing stopped an operator from setting
 `BOX_FORGE_AND_ISSUE_ACCESS=read-only` while the Box still received the
 Launcher's own full-access `GH_TOKEN`: every write channel would be
 host-mediated in the happy path, but the Box's own credential could still
