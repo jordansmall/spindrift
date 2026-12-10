@@ -927,10 +927,14 @@ not a flavor of `Failed`).
 **Research dispatch**:
 A Dispatch whose Agent (the "researcher") reviews a posted issue from inside
 the Box — exploring the Target repo for real context — then posts an
-enrichment comment and a verdict. Advise-only for code and for the source
-issue: it never promotes an issue to dispatchable, never closes one; a human
-acts on the verdict, preserving the rule that a human is the launch button.
-Its one write power beyond the verdict comment is filing [[Research
+enrichment comment and a verdict. Advise-only for code: the Agent itself
+never promotes an issue to dispatchable and never closes one. Promotion stays
+human-only, preserving the rule that a human is the launch button. A `reject`
+verdict's label closes the issue tracker-side, not from the Box: on `github`
+as not planned, and on `forgejo` with the label alone recording why
+([ADR 0022](docs/adr/0022-research-is-a-dispatch-kind.md)'s amendment). On any
+other tracker, and for every other verdict, a human acts on it. The
+researcher's one write power beyond the verdict comment is filing [[Research
 finding]]s as new issues through the [[Filer]] — host-mediated, never a
 Box-side tracker write. Verdicts are a closed set carried by `Complete`:
 `recommend` (relevant, enriched, ready to promote), `reject` (false
