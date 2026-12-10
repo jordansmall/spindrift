@@ -591,7 +591,8 @@ version bump are generated from it by
 `release-please-changelog` check pins the type→section map. Use `security` for
 fixes with a security dimension so they surface in the notes. Cutting a release
 is a single human gate: merge the release PR release-please opens; it tags and
-publishes. Don't hand-tag or `gh release create`.
+publishes once the merged PR's notes pass the check below. Don't hand-tag or
+`gh release create`.
 
 On every push to main a workflow escapes tag-like text in the release notes and
 checks that they name every component the manifest bumps; on a mismatch it
@@ -599,7 +600,11 @@ keeps one comment on the release PR, edited in place and marked resolved once
 the notes match. Don't merge while it reports a mismatch. The next push to main
 overwrites a hand edit, so edit after the last change meant for the release. A
 human edit to the PR body re-runs the check, but an edit to an overflow
-`release-notes.md` does not, so re-read that file by hand.
+`release-notes.md` does not, so re-read that file by hand. The merged release PR
+is checked again before release-please tags it; on a mismatch or a failed run
+nothing is released until the notes are fixed and the Release Please workflow
+is re-run. [VERSIONING.md](VERSIONING.md#cutting-a-release) lists the windows
+that remain.
 
 ## Adding a Connector
 
