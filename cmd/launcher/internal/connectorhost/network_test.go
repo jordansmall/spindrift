@@ -878,3 +878,65 @@ func TestNetworkExactRouteAdmitsItsPathOnly(t *testing.T) {
 		t.Errorf("backend saw %d requests after the refusals, want %d", got, sent)
 	}
 }
+
+// The route set is a hand copy of connectors/github/routes.nix, which a Go test
+// cannot import; the SDK FakeHost test beside that table has no audit trail.
+func TestNetworkGithubExactWriteRoutesRefuseSurplusAudited(t *testing.T) {
+	b := newBackend(t, func(w http.ResponseWriter, r *http.Request) {})
+	const repo = "/repos/o/r"
+	var routes []connectorhost.Route
+	for _, w := range []struct{ method, path string }{
+		{"POST", "/actions/runs/*/rerun-failed-jobs"},
+		{"POST", "/pulls"},
+		{"PUT", "/pulls/*/merge"},
+		{"POST", "/issues"},
+		{"POST", "/issues/*/comments"},
+		{"POST", "/issues/*/labels"},
+		{"POST", "/labels"},
+	} {
+		routes = append(routes, connectorhost.Route{Method: w.method, Host: b.host(), Path: repo + w.path, Exact: true})
+	}
+	routes = append(routes, connectorhost.Route{Method: "DELETE", Host: b.host(), Path: repo + "/git/refs/heads"})
+
+	cases := []struct {
+		method, path string
+		admit        bool
+	}{
+		{"PUT", "/pulls/7/merge", true},
+		{"POST", "/issues/7/comments", true},
+		{"DELETE", "/git/refs/heads/agent/x", true},
+		{"POST", "/pulls/7/reviews", false},
+		{"PUT", "/pulls/7/update-branch", false},
+		{"PUT", "/pulls/7/merge/x", false},
+		{"POST", "/pulls/7/comments", false},
+		{"POST", "/issues/7", false},
+		{"POST", "/issues/7/comments/9", false},
+		{"POST", "/issues/7/labels/x", false},
+		{"POST", "/labels/x", false},
+		{"POST", "/actions/runs/7/rerun-failed-jobs/x", false},
+	}
+	for _, c := range cases {
+		var audit bytes.Buffer
+		n := netFor(b, &audit, routes...)
+		before := b.hits.Load()
+		raw := fmt.Sprintf(`{"method":%q,"url":"%s%s%s"}`, c.method, b.URL, repo, c.path)
+		_, _, err := n.Do(context.Background(), []byte(raw), 1<<10)
+		lines := auditLines(t, &audit)
+		if len(lines) != 1 || lines[0].Method != c.method || lines[0].Path != repo+c.path {
+			t.Errorf("%s %s: audit = %+v, want one entry for the request", c.method, c.path, lines)
+			continue
+		}
+		if c.admit {
+			if err != nil || lines[0].Decision != connectorhost.DecisionSent || b.hits.Load() != before+1 {
+				t.Errorf("%s %s: err = %v, audit = %+v, want it admitted and sent", c.method, c.path, err, lines)
+			}
+			continue
+		}
+		if !errors.Is(err, connectorhost.ErrRouteRefused) || lines[0].Decision != connectorhost.DecisionRefused || lines[0].Reason == "" {
+			t.Errorf("%s %s: err = %v, audit = %+v, want it refused and audited", c.method, c.path, err, lines)
+		}
+		if got := b.hits.Load(); got != before {
+			t.Errorf("%s %s: backend saw %d requests, want 0", c.method, c.path, got-before)
+		}
+	}
+}
