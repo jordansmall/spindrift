@@ -29,7 +29,7 @@ func ThreadRepliesInLog(path, expectedNonce string) ([]signalwire.ThreadReply, R
 	var replies []signalwire.ThreadReply
 	for _, p := range payloads {
 		var r signalwire.ThreadReply
-		if json.Unmarshal([]byte(p), &r) != nil || r.Validate() != nil {
+		if json.Unmarshal([]byte(p), &r) != nil || r.Validate(nil) != nil {
 			rejected.Malformed++
 			continue
 		}
