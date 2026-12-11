@@ -9,6 +9,65 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
+## 0.38.2 — 2026-12-11
+
+PR review feedback reaches Forgejo, automated reviewers' comments are
+filtered and treated as claims to verify, and the daemon can recover issues
+by label.
+
+**⚠ Breaking changes** this release: recover now fires from the
+`agent-recover-trigger` label instead of `agent-recover`.
+
+- **⚠ Breaking: recover fires from `agent-recover-trigger`.** Labeling an
+  issue `agent-recover` no longer does anything. Create the
+  `agent-recover-trigger` label (`spindrift doctor` offers to, or use
+  `gh label create`) and apply that one instead; the old label can go. The
+  label also works without the workflow now: the daemon's recover kind and
+  a bare `spindrift recover` pick up labeled issues, adopt the open PR and
+  run the merge gate. Whichever side removes the label first runs the
+  recover, so the workflow and the daemon never adopt the same issue twice.
+- **PR review feedback works on Forgejo.** `PR_REVIEW_FEEDBACK` is no longer
+  GitHub-only. It needs Forgejo v15 or later, which the launcher checks
+  before dispatching anything. Before v18 the reviewer isn't notified of
+  spindrift's thread replies. Forgejo also can't say whether a thread is
+  outdated, so the agent always sees the diff hunk it's on, and review
+  summaries get one PR comment in reply.
+- **Automated reviewers' feedback is filtered.** With PR review feedback
+  on, threads only bots have commented on and bot review summaries no
+  longer reach the agent, and `github-actions` comments are always dropped.
+  A thread a human has joined still comes through, with each bot comment
+  tagged. The prompts tell the agent to treat those comments as claims to
+  check against the code, decline anything doubtful or out of scope, and
+  say what it checked when it marks a bot-only thread addressed. If you
+  override the prompt directory, add the new variables
+  [`MIGRATING.md`](MIGRATING.md) lists, or the agent gets none of that
+  framing.
+- **Opt in to bot-only threads.** Turn on `PR_REVIEW_BOT_FEEDBACK` (flake
+  option `forge.prReviewBotFeedback`; off by default) to have bot-only
+  threads read in, labeled as such, instead of dropped. It needs
+  `PR_REVIEW_FEEDBACK` and GitHub; any other setup fails the build or is
+  refused at launcher startup. Bot review summaries and `github-actions`
+  comments stay dropped either way.
+- **Tighter Connector permissions.** Connector Routes can now match one
+  exact path instead of a whole subtree. The Forgejo and GitHub Connectors'
+  write Routes use this, so the Forgejo one can no longer submit an
+  approving review or resolve a review thread. Review thread data from a
+  Connector is also checked the way issue comments are, so an author name
+  with a newline in it can't forge headings in the agent's review text.
+- **Doctor can create just the required labels.** When both required and
+  advisory labels are missing, the create prompt now offers all, required
+  only, or none. Piping `y` still creates everything.
+- **Fixes.** A `BASE_BRANCH` missing from the remote now fails the Pass up
+  front with an error naming it and the remote's default branch. A
+  `PI_MODELS_TOKEN` from a `_CMD` refreshes every 5 minutes, so cached
+  cloud tokens no longer expire mid-run. An empty or cut-off answer from
+  GitHub costs a retry instead of failing the dispatch. PR review text
+  keeps recently active threads when it hits its size cap. Under Intercept
+  Binding, the launch check that a host's toolchain trusts the Box CA now
+  covers routes whose paths you pinned by hand.
+
+---
+
 ## 0.38.1 — 2026-12-09
 
 Agents can read and answer PR review comments on GitHub, and the registry
