@@ -413,7 +413,7 @@ func triggerOutboxT(t *testing.T, tracker forge.IssueTracker) *outboxDemand {
 	clearKnobEnvT(t)
 	t.Chdir(t.TempDir())
 	o := newOutboxDemand(demandDocT(nil))
-	o.triggerLabel = "agent-recover"
+	o.triggerLabel = "agent-recover-trigger"
 	o.withTrigger(tracker)
 	if o.triggered == nil {
 		t.Fatalf("labeled path off: %s", o.triggerOff)
@@ -430,14 +430,14 @@ func TestOutboxDemand_CountsLabeledIssuesNextToBundles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ids) != 3 || ids[1] != "9@agent-recover" || ids[2] != "4@agent-recover" || !strings.HasPrefix(ids[0], "7@") {
-		t.Errorf("ReadyIDs = %v, want the bundle then 9@agent-recover and 4@agent-recover", ids)
+	if len(ids) != 3 || ids[1] != "9@agent-recover-trigger" || ids[2] != "4@agent-recover-trigger" || !strings.HasPrefix(ids[0], "7@") {
+		t.Errorf("ReadyIDs = %v, want the bundle then 9@agent-recover-trigger and 4@agent-recover-trigger", ids)
 	}
 	if n, err := o.CountReady(false); err != nil || n != 3 {
 		t.Errorf("CountReady = %d, %v, want 3", n, err)
 	}
-	if len(tt.states) == 0 || tt.states[0] != forge.IssueOpen || len(tt.labels[0]) != 1 || tt.labels[0][0] != "agent-recover" {
-		t.Errorf("scan = %v %v, want open issues carrying agent-recover", tt.states, tt.labels)
+	if len(tt.states) == 0 || tt.states[0] != forge.IssueOpen || len(tt.labels[0]) != 1 || tt.labels[0][0] != "agent-recover-trigger" {
+		t.Errorf("scan = %v %v, want open issues carrying agent-recover-trigger", tt.states, tt.labels)
 	}
 }
 
@@ -445,8 +445,8 @@ func TestOutboxDemand_LabeledIssueHeldByAChildIsNotCountedAgain(t *testing.T) {
 	tt := &triggerTrackerT{IssueTrackerFake: forge.NewFake().IssueTrackerFake, issues: []forge.Issue{{Number: "9"}, {Number: "4"}}}
 	o := triggerOutboxT(t, tt)
 	ids, err := o.ReadyIDs(dispatchkey.Set{dispatchkey.Issue("9"): true})
-	if err != nil || len(ids) != 1 || ids[0] != "4@agent-recover" {
-		t.Errorf("ReadyIDs = %v, %v, want only 4@agent-recover", ids, err)
+	if err != nil || len(ids) != 1 || ids[0] != "4@agent-recover-trigger" {
+		t.Errorf("ReadyIDs = %v, %v, want only 4@agent-recover-trigger", ids, err)
 	}
 }
 
@@ -455,7 +455,7 @@ func TestOutboxDemand_LabeledIssueWithABundleCountsOnce(t *testing.T) {
 	o := triggerOutboxT(t, tt)
 	seedOutboxBundleT(t, "7")
 	ids, err := o.ReadyIDs(nil)
-	if err != nil || len(ids) != 1 || !strings.HasPrefix(ids[0], "7@") || strings.HasSuffix(ids[0], "@agent-recover") {
+	if err != nil || len(ids) != 1 || !strings.HasPrefix(ids[0], "7@") || strings.HasSuffix(ids[0], "@agent-recover-trigger") {
 		t.Errorf("ReadyIDs = %v, %v, want the bundle alone", ids, err)
 	}
 }
@@ -525,7 +525,7 @@ func TestBuildDemandSources_RecoverOutboxOnlyWhenTheTrackerCannotBeBuilt(t *test
 	}
 	var buf bytes.Buffer
 	warnTriggerOff(src, &buf)
-	if want := "daemon: kind recover: agent-recover pickup is off: " + o.triggerOff + "\n"; buf.String() != want {
+	if want := "daemon: kind recover: agent-recover-trigger pickup is off: " + o.triggerOff + "\n"; buf.String() != want {
 		t.Errorf("warning = %q, want %q", buf.String(), want)
 	}
 }

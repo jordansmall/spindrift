@@ -22,7 +22,7 @@ let
     ;
   labels = import ../../lib/labels.nix;
   lifecycleLabels = map (r: r.name) labels.work;
-  # agent-trigger and agent-recover are dispatch trigger vocabulary, not
+  # agent-trigger and agent-recover-trigger are dispatch trigger vocabulary, not
   # user-tunable knobs, so they have no lib/env-schema.nix entry and are
   # anchored here against the two workflows' own
   # `if: github.event.label.name == '...'` guards instead of a schema default.
@@ -92,10 +92,10 @@ let
     ) (filter (l: hasInfix "if:" l && hasInfix "github.event.label.name" l) (splitString "\n" src));
   triggerGuardExpectations = {
     "github:agent-dispatch.yml" = "agent-trigger";
-    "github:agent-recover.yml" = "agent-recover";
+    "github:agent-recover.yml" = "agent-recover-trigger";
     "github:agent-research.yml" = "agent-research-trigger";
     "forgejo:agent-dispatch.yml" = "agent-trigger";
-    "forgejo:agent-recover.yml" = "agent-recover";
+    "forgejo:agent-recover.yml" = "agent-recover-trigger";
     "forgejo:agent-research.yml" = "agent-research-trigger";
     # Not a dispatch trigger: the reject verdict is what fires the close, so
     # this guard is pinned to a *verdict* label. Renaming the verdict without
@@ -586,8 +586,8 @@ let
       # assertHarnessWritesInRegistry itself. The shared `return []string{` marker
       # also matches ButlerLabelNames()'s untouched "agent-butler-finding",
       # "agent-butler-patch" and "agent-tuning-finding" literals (ADRs 0056, 0057,
-      # 0062) and FlakeLabelNames()'s "agent-flake-finding" and RecoverLabelNames()'s
-      # "agent-recover", so the doctored source
+      # 0062) and FlakeLabelNames()'s "agent-flake-finding" and
+      # RecoverLabelNames()'s "agent-recover-trigger", so the doctored source
       # yields all six, in file order.
       {
         name = "ambiguous-label-drift";
@@ -606,7 +606,7 @@ let
             "agent-butler-patch"
             "agent-tuning-finding"
             "agent-flake-finding"
-            "agent-recover"
+            "agent-recover-trigger"
           ];
       }
 
@@ -632,7 +632,7 @@ let
               "agent-unregistered-label"
               "agent-tuning-finding"
               "agent-flake-finding"
-              "agent-recover"
+              "agent-recover-trigger"
             ];
       }
 

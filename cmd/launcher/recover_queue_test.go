@@ -1498,7 +1498,7 @@ func (x *queueRecoverFixture) addLabeled(num string, extra ...string) {
 	x.fc.SetIssue(forge.Issue{Number: num, Labels: append([]string{recoverTrigger}, extra...)})
 }
 
-const recoverTrigger = "agent-recover"
+const recoverTrigger = "agent-recover-trigger"
 
 func (x *queueRecoverFixture) openPR(num string, draft bool) {
 	x.fc.SetPR(forge.AgentBranchName(x.c.BranchPrefix, num), forge.PR{URL: testReconcilePR})

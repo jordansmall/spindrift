@@ -117,7 +117,7 @@ func FlakeLabelNames() []string {
 // the daemon's recover kind and agent-recover.yml pick an issue up by it, and
 // both clear it on claim.
 func RecoverLabelNames() []string {
-	return []string{"agent-recover"}
+	return []string{"agent-recover-trigger"}
 }
 
 // labelTier is one optional label family; each name is advisory unless

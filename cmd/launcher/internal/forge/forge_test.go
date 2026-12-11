@@ -97,9 +97,9 @@ func TestFake_AddLabels(t *testing.T) {
 func TestFake_RemoveLabels(t *testing.T) {
 	t.Run("strips only the named labels", func(t *testing.T) {
 		f := forge.NewFake()
-		f.SetIssue(forge.Issue{Number: "42", Labels: []string{"agent-recover", "keep"}})
+		f.SetIssue(forge.Issue{Number: "42", Labels: []string{"agent-recover-trigger", "keep"}})
 
-		if err := f.RemoveLabels("42", []string{"agent-recover", "absent"}); err != nil {
+		if err := f.RemoveLabels("42", []string{"agent-recover-trigger", "absent"}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -117,7 +117,7 @@ func TestFake_RemoveLabels(t *testing.T) {
 		f.SetIssue(forge.Issue{Number: "42"})
 		f.RemoveLabelsErr = errors.New("api error")
 
-		err := f.RemoveLabels("42", []string{"agent-recover"})
+		err := f.RemoveLabels("42", []string{"agent-recover-trigger"})
 		if err == nil || err.Error() != "api error" {
 			t.Fatalf("want api error, got %v", err)
 		}

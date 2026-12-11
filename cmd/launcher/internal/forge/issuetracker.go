@@ -248,7 +248,7 @@ type IssueLabeler interface {
 
 // IssueUnlabeler is the optional IssueTracker capability for removing labels
 // outside TransitionState's DispatchState mapping (issue #8273): the recover
-// kind clears the operator's agent-recover trigger label on claim, a label no
+// kind clears the operator's agent-recover-trigger label on claim, a label no
 // DispatchState carries.
 type IssueUnlabeler interface {
 	// RemoveLabels removes labels from issue num, ignoring any it does not

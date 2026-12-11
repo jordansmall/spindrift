@@ -256,16 +256,16 @@ rec {
   recoverTrigger = [
     {
       role = "RecoverTrigger";
-      name = "agent-recover";
+      name = "agent-recover-trigger";
       color = "5ebeff";
       description = "Recover this issue: adopt its open PR and run the merge gate";
     }
   ];
 
   # Fires a workflow dispatch run: the workflows write it and clear it on
-  # claim, and doctor never creates or colors it. agent-recover also fires the
-  # daemon's recover kind, but lives in recoverTrigger so doctor can create it.
-  # nix/checks/dispatch-labels.nix's requiredLabels sources this list rather
-  # than duplicating it.
+  # claim, and doctor never creates or colors it. agent-recover-trigger also
+  # fires the daemon's recover kind, but lives in recoverTrigger so doctor can
+  # create it. nix/checks/dispatch-labels.nix's requiredLabels sources this
+  # list rather than duplicating it.
   triggerOnly = [ "agent-trigger" ] ++ map (r: r.name) recoverTrigger;
 }

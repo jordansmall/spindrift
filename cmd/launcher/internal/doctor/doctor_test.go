@@ -1560,8 +1560,8 @@ func TestRun_AuthFailure_NoCredentialNamesNoVariable(t *testing.T) {
 	}
 }
 
-// agent-recover is advisory: a missing one is reported, never fails the run,
-// and is created with its registered color and description rather than the
+// agent-recover-trigger is advisory: a missing one is reported, never fails the
+// run, and is created with its registered color and description rather than the
 // gray fallback.
 func TestRun_RecoverLabel_AdvisoryAndCreatedWithMeta(t *testing.T) {
 	f := forge.NewFake()
@@ -1573,10 +1573,10 @@ func TestRun_RecoverLabel_AdvisoryAndCreatedWithMeta(t *testing.T) {
 	var buf bytes.Buffer
 	err := Run(f, f, defaultDoctorConfig(), NewReporter(&buf, true), bufio.NewScanner(strings.NewReader("")), false, nil)
 	if err != nil {
-		t.Fatalf("Run: %v, want nil (agent-recover is advisory)", err)
+		t.Fatalf("Run: %v, want nil (agent-recover-trigger is advisory)", err)
 	}
-	if !strings.Contains(buf.String(), "advisory: label \"agent-recover\" missing") {
-		t.Errorf("want advisory row for agent-recover, got:\n%s", buf.String())
+	if !strings.Contains(buf.String(), "advisory: label \"agent-recover-trigger\" missing") {
+		t.Errorf("want advisory row for agent-recover-trigger, got:\n%s", buf.String())
 	}
 
 	f = forge.NewFake()
@@ -1591,14 +1591,14 @@ func TestRun_RecoverLabel_AdvisoryAndCreatedWithMeta(t *testing.T) {
 	}
 	var found bool
 	for _, c := range f.CreateLabelCalls {
-		if c.Name == "agent-recover" {
+		if c.Name == "agent-recover-trigger" {
 			found = true
 			if c.Color != "5ebeff" || c.Description == "" {
-				t.Errorf("agent-recover created with %+v, want its registered metadata", c)
+				t.Errorf("agent-recover-trigger created with %+v, want its registered metadata", c)
 			}
 		}
 	}
 	if !found {
-		t.Errorf("agent-recover not created: %+v", f.CreateLabelCalls)
+		t.Errorf("agent-recover-trigger not created: %+v", f.CreateLabelCalls)
 	}
 }
