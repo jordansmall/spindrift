@@ -1,5 +1,160 @@
 # Changelog
 
+## [0.38.2](https://github.com/jordansmall/spindrift/compare/v0.38.1...v0.38.2) (2026-12-11)
+
+
+### Features
+
+* **backendrows:** count dropping a Route's exact flag as a widening ([94777d7](https://github.com/jordansmall/spindrift/commit/94777d7009597fe4ace4b709bd753e4f63f414b4)), closes [#8180](https://github.com/jordansmall/spindrift/issues/8180)
+* **config:** add the PR_REVIEW_BOT_FEEDBACK knob and its forge bit ([4e2de1b](https://github.com/jordansmall/spindrift/commit/4e2de1b5d1e9125327a48f44169cf613b8ed5dbf)), closes [#8197](https://github.com/jordansmall/spindrift/issues/8197)
+* **config:** make the forgejo row PR-review capable ([899f5f7](https://github.com/jordansmall/spindrift/commit/899f5f79d9ac3fd09298ae04f30abe8431751b4e)), closes [#8179](https://github.com/jordansmall/spindrift/issues/8179)
+* **config:** reject PR_REVIEW_BOT_FEEDBACK without its prerequisites ([38b15c4](https://github.com/jordansmall/spindrift/commit/38b15c4616ace15591792c6fb97727cfd1847c87)), closes [#8197](https://github.com/jordansmall/spindrift/issues/8197)
+* **connector:** add an optional forge.serverVersion read ([691dd9b](https://github.com/jordansmall/spindrift/commit/691dd9b22747a2c7a47c1068f732c97288af3076)), closes [#8179](https://github.com/jordansmall/spindrift/issues/8179)
+* **connectorhost:** let a Connector Route match its path exactly ([82991a2](https://github.com/jordansmall/spindrift/commit/82991a244af511b0fef2148e86d82dbd454a4060)), closes [#8180](https://github.com/jordansmall/spindrift/issues/8180)
+* **daemon:** count agent-recover-labeled issues as recover demand ([ef718a6](https://github.com/jordansmall/spindrift/commit/ef718a60825a6e6d0aee37abf9d589b28b9f9da9)), closes [#8273](https://github.com/jordansmall/spindrift/issues/8273)
+* **dispatch-kinds:** give the recover kind a triggerLabel axis ([0cc1b01](https://github.com/jordansmall/spindrift/commit/0cc1b0163e24e06f7d5d1db8339f74e2d15560db)), closes [#8273](https://github.com/jordansmall/spindrift/issues/8273)
+* **dispatch:** pass PR_REVIEW_AUTOMATED to the Box ([562dfc4](https://github.com/jordansmall/spindrift/commit/562dfc4b3e2ba25cb60bc126c05c245ee7e88678)), closes [#8196](https://github.com/jordansmall/spindrift/issues/8196)
+* **doctor:** offer to create only the required labels ([03e2a6f](https://github.com/jordansmall/spindrift/commit/03e2a6f4f082363ff92d376391a4c074f147f1fb)), closes [#8280](https://github.com/jordansmall/spindrift/issues/8280)
+* **doctor:** report agent-recover as an advisory label ([c762d23](https://github.com/jordansmall/spindrift/commit/c762d23da432a8b1457d7d33c5cbe73a8947bdc6)), closes [#8273](https://github.com/jordansmall/spindrift/issues/8273)
+* **forge:** add an IssueUnlabeler capability for removing labels ([81b7efa](https://github.com/jordansmall/spindrift/commit/81b7efa8f22ab7b37873652104a63b2e318a387c)), closes [#8273](https://github.com/jordansmall/spindrift/issues/8273)
+* **forge:** carry a bot flag on review comments and reviews ([4232467](https://github.com/jordansmall/spindrift/commit/4232467bac8de065cba422d3466aa06f228560e0)), closes [#8196](https://github.com/jordansmall/spindrift/issues/8196)
+* **forge:** drop automated reviewers' feedback from PR review text ([76f3313](https://github.com/jordansmall/spindrift/commit/76f3313e76a08b67957e88ec4d07e5885a70e06c)), closes [#8196](https://github.com/jordansmall/spindrift/issues/8196)
+* **forgejo:** declare forge.reviewThreads ([016d8fe](https://github.com/jordansmall/spindrift/commit/016d8fefe29c3a0a0da5ab002ba4dd875def1028)), closes [#8177](https://github.com/jordansmall/spindrift/issues/8177)
+* **forgejo:** declare forge.threadReply ([8b85245](https://github.com/jordansmall/spindrift/commit/8b8524538bf2c6d0ce9fa4f66a32def42e6af94c)), closes [#8178](https://github.com/jordansmall/spindrift/issues/8178)
+* **forgejo:** make the /pulls and /issues write Routes exact ([0d835c7](https://github.com/jordansmall/spindrift/commit/0d835c7053583d5d09bc6654b1d76f6a0cb36271)), closes [#8180](https://github.com/jordansmall/spindrift/issues/8180)
+* **forgejo:** reply in a review thread by server version ([d81ee13](https://github.com/jordansmall/spindrift/commit/d81ee13923851add426e20e776cb0679d90c95a3)), closes [#8178](https://github.com/jordansmall/spindrift/issues/8178)
+* **forge:** let a review thread's outdated state be unknown ([f4e82fb](https://github.com/jordansmall/spindrift/commit/f4e82fb5281fda912cc66e3f5052f95cd4de5187)), closes [#8176](https://github.com/jordansmall/spindrift/issues/8176)
+* **forge:** render a review thread whose outdated state is unknown ([feef636](https://github.com/jordansmall/spindrift/commit/feef636d8a6346cb2c11d8c81194102246b3414a)), closes [#8176](https://github.com/jordansmall/spindrift/issues/8176)
+* **forge:** render bot-only threads when PR_REVIEW_BOT_FEEDBACK is on ([63ef4bb](https://github.com/jordansmall/spindrift/commit/63ef4bb33a5949b10af7726818d59e4604e49383)), closes [#8197](https://github.com/jordansmall/spindrift/issues/8197)
+* **github:** accept the exact write Routes in the Route baseline ([2f49b6c](https://github.com/jordansmall/spindrift/commit/2f49b6c2a0b43f995bc02cdce504731acc7ffcaf)), closes [#8181](https://github.com/jordansmall/spindrift/issues/8181)
+* **launcher:** enforce the bot-only evidence rule on both carriers ([96cbfa2](https://github.com/jordansmall/spindrift/commit/96cbfa232f458d8c71d7f14ba95921aab2223e4a)), closes [#8199](https://github.com/jordansmall/spindrift/issues/8199)
+* **launcher:** gate PR_REVIEW_BOT_FEEDBACK at startup ([aab3015](https://github.com/jordansmall/spindrift/commit/aab3015105c1eb829e3e7feadb285ceb3449c986)), closes [#8197](https://github.com/jordansmall/spindrift/issues/8197)
+* **launcher:** refuse PR review feedback below Forgejo v15 ([34b664c](https://github.com/jordansmall/spindrift/commit/34b664c8eaa2289993881c6e9c8ab54467f98097)), closes [#8179](https://github.com/jordansmall/spindrift/issues/8179)
+* **prompts:** frame automated reviewer comments as claims to verify ([df86ecd](https://github.com/jordansmall/spindrift/commit/df86ecd2d3feeb14c045b524618b6bb4af2c7278)), closes [#8198](https://github.com/jordansmall/spindrift/issues/8198)
+* **prompts:** have the reviewer judge addressed bot-only threads ([c65fb0e](https://github.com/jordansmall/spindrift/commit/c65fb0e540aedd99d6b3fffb6f741f0af980c48b)), closes [#8198](https://github.com/jordansmall/spindrift/issues/8198)
+* **recover:** make agent-recover.yml back off when the daemon took it ([14a106e](https://github.com/jordansmall/spindrift/commit/14a106ecf81616270627c028d2db99943e3960ba)), closes [#8273](https://github.com/jordansmall/spindrift/issues/8273)
+* **recover:** pick up agent-recover-labeled issues in queue mode ([dc17958](https://github.com/jordansmall/spindrift/commit/dc17958bef3d4ddb09828b3aec8b0ec29a0b95a8)), closes [#8273](https://github.com/jordansmall/spindrift/issues/8273)
+* **signalwire:** reject an evidence-free addressed on a bot-only thread ([e972ae1](https://github.com/jordansmall/spindrift/commit/e972ae1ad3dd77652b5710741b57966de5a16bd7)), closes [#8199](https://github.com/jordansmall/spindrift/issues/8199)
+
+
+### Bug Fixes
+
+* **ci:** skip the release PR rewrite when no PR is open ([5007dd4](https://github.com/jordansmall/spindrift/commit/5007dd41b4a0b0e39aca853a0fead7582bcc50f2))
+* **connector:** decode issue and review comments through connectorwire ([d9f1535](https://github.com/jordansmall/spindrift/commit/d9f1535ccde4a7fb53629e0367aa7975029b225b)), closes [#8163](https://github.com/jordansmall/spindrift/issues/8163)
+* **daemon:** stop the late-merge sweeper once its context is cancelled ([96881fe](https://github.com/jordansmall/spindrift/commit/96881fe54adb4c0dbd82eef17adbb01b805ecd45))
+* **fixturebuild:** resolve flake root and nix from process start ([bf93cd6](https://github.com/jordansmall/spindrift/commit/bf93cd66874c6d83c2bea27f845b0eab881e3487)), closes [#8120](https://github.com/jordansmall/spindrift/issues/8120)
+* **forge:** order review threads by latest activity under the cap ([f9b8a37](https://github.com/jordansmall/spindrift/commit/f9b8a37b8b71a4dd330ff0b9505d425a431fe89a)), closes [#8162](https://github.com/jordansmall/spindrift/issues/8162)
+* **launcher:** fail the Pass on the host when the base branch is missing ([7a8d0c2](https://github.com/jordansmall/spindrift/commit/7a8d0c254616d4dd1b8f3f61a72d19ccdf326149)), closes [#8254](https://github.com/jordansmall/spindrift/issues/8254)
+* **launcher:** refresh a _CMD-sourced PI_MODELS_TOKEN every 5 minutes ([4e731c2](https://github.com/jordansmall/spindrift/commit/4e731c21bcca385cf9e5ecd3249961b2823464ca)), closes [#8203](https://github.com/jordansmall/spindrift/issues/8203)
+* **launcher:** reuse the resolved open PR for review text ([096036a](https://github.com/jordansmall/spindrift/commit/096036a8ff722ae707fc3da541f55f4743cc7ac0)), closes [#8160](https://github.com/jordansmall/spindrift/issues/8160)
+* **prompts:** drop the stale worker-dispatch manifest example ([66a4a15](https://github.com/jordansmall/spindrift/commit/66a4a154b365e781e76e84a4a9c50466b33652b6)), closes [#6231](https://github.com/jordansmall/spindrift/issues/6231)
+* **recover:** fire agent-recover.yml on agent-recover-trigger ([91fc516](https://github.com/jordansmall/spindrift/commit/91fc516ad7628f5c1412da26a82fffc75f3b5a36)), closes [#8274](https://github.com/jordansmall/spindrift/issues/8274)
+* **registryroutes:** gate a Declared-path pin on its host's runtimes ([a12594c](https://github.com/jordansmall/spindrift/commit/a12594cc850dfcc64234d1c6d2c8c187c3db0e20)), closes [#8128](https://github.com/jordansmall/spindrift/issues/8128)
+* **sdk:** class an empty or cut-off 2xx answer as transient ([aa5c341](https://github.com/jordansmall/spindrift/commit/aa5c341f875297e1d2189713289002a503fa6c22)), closes [#8192](https://github.com/jordansmall/spindrift/issues/8192)
+
+
+### Security
+
+* **connectorforge:** check review threads like issue comments ([2af2502](https://github.com/jordansmall/spindrift/commit/2af2502cd4e2d18589fdd8160e21326f9bce2169)), closes [#8161](https://github.com/jordansmall/spindrift/issues/8161)
+
+
+### Documentation
+
+* add 0.38.2 release notes ([d789bbe](https://github.com/jordansmall/spindrift/commit/d789bbea02a1a2d6914932ae9b2a30620d6ea53f))
+* **adr:** amend ADR 0073 to drop the logging Host call ([c3cc231](https://github.com/jordansmall/spindrift/commit/c3cc231531dbf58124427b86b1d190e5862785a3)), closes [#7384](https://github.com/jordansmall/spindrift/issues/7384)
+* **adr:** correct ADR 0009's account of the per-Driver image outputs ([658c264](https://github.com/jordansmall/spindrift/commit/658c264a6ad92a434187ce590c135800ecf85df7)), closes [#6692](https://github.com/jordansmall/spindrift/issues/6692)
+* **adr:** link ADR 0082 to its spec ([41c6e57](https://github.com/jordansmall/spindrift/commit/41c6e57b8f051d012fc3509133924ade2ebbed12))
+* **adr:** point ADR 0012's dogfood opt-in at the flake ([5c6218b](https://github.com/jordansmall/spindrift/commit/5c6218b943f703aaa7947f6b2c6695b750c7f211)), closes [#6694](https://github.com/jordansmall/spindrift/issues/6694)
+* **adr:** propose 0082 for automated reviewer feedback ([4bec2a1](https://github.com/jordansmall/spindrift/commit/4bec2a158ca492255bdf2c4ff7b246d2fc01db2e))
+* **adr:** propose Forgejo review threads and exact-match Routes ([abc670a](https://github.com/jordansmall/spindrift/commit/abc670acb4af6400edd4948c0f4b9132b2471410)), closes [#8157](https://github.com/jordansmall/spindrift/issues/8157) [#8176](https://github.com/jordansmall/spindrift/issues/8176) [#8180](https://github.com/jordansmall/spindrift/issues/8180)
+* **adr:** retire ADR 0010's note that agent-image-&lt;driver&gt; is missing ([a7bf2da](https://github.com/jordansmall/spindrift/commit/a7bf2dacb833a28c7132304166efbd8253cfe97b)), closes [#6692](https://github.com/jordansmall/spindrift/issues/6692)
+* **adr:** retire the Tripwire term ([4d7a4f3](https://github.com/jordansmall/spindrift/commit/4d7a4f388e160d2990045d65c67b899112079b70)), closes [#8004](https://github.com/jordansmall/spindrift/issues/8004)
+* **adr:** say ADR 0034's read-only gate reads backend-row bits ([33a0036](https://github.com/jordansmall/spindrift/commit/33a0036fafeb363d4f879c907ccb3956aec6b0af)), closes [#6701](https://github.com/jordansmall/spindrift/issues/6701)
+* **adr:** say the box command reads DISPATCH_KIND in ADR 0056 ([f3b6178](https://github.com/jordansmall/spindrift/commit/f3b6178f28b04a147254e00cb2d2e3b71036c1d4)), closes [#6702](https://github.com/jordansmall/spindrift/issues/6702)
+* **adr:** say the socket is the default signal carrier in ADR 0032 ([d95869e](https://github.com/jordansmall/spindrift/commit/d95869ee770f934847441b639481ac1004cea32b)), closes [#6700](https://github.com/jordansmall/spindrift/issues/6700)
+* **checks:** correct the stale launcherGoModules comment ([4a2d18d](https://github.com/jordansmall/spindrift/commit/4a2d18dd8340342214c5dbe9eec39c64e9a642d7)), closes [#8146](https://github.com/jordansmall/spindrift/issues/8146)
+* **ci:** drop the fixed verdict count from research-close header ([b56957e](https://github.com/jordansmall/spindrift/commit/b56957e352cf688bfa89e539e7d6e1a00a590ce0)), closes [#6301](https://github.com/jordansmall/spindrift/issues/6301)
+* **context:** list both real Host calls in the glossary ([f569eec](https://github.com/jordansmall/spindrift/commit/f569eec21500b850f0fed0687e07e6177891775c)), closes [#7384](https://github.com/jordansmall/spindrift/issues/7384)
+* **context:** move code identifiers out of the glossary entries ([446c2c1](https://github.com/jordansmall/spindrift/commit/446c2c10da30f99b28a3a6697e45ba91ee098ab7)), closes [#7752](https://github.com/jordansmall/spindrift/issues/7752)
+* **context:** say a reject verdict closes the research issue ([f714933](https://github.com/jordansmall/spindrift/commit/f71493379f95c4ad98f7e376ea2820c1b7bb1c2a)), closes [#7182](https://github.com/jordansmall/spindrift/issues/7182)
+* describe github's write Routes as exact ([9cb0de0](https://github.com/jordansmall/spindrift/commit/9cb0de06eefb5c7c4720232664d0227c6e6e5c8b)), closes [#8181](https://github.com/jordansmall/spindrift/issues/8181)
+* describe PR review feedback on Forgejo ([622692d](https://github.com/jordansmall/spindrift/commit/622692d220aa30a68c3e0de3d7ef94da440d36cb)), closes [#8179](https://github.com/jordansmall/spindrift/issues/8179)
+* describe the automated-reviewer prompt fragments ([62612c5](https://github.com/jordansmall/spindrift/commit/62612c5e5325d0e6f28b7a054b64391a5f5d4043)), closes [#8198](https://github.com/jordansmall/spindrift/issues/8198)
+* describe the PR_REVIEW_BOT_FEEDBACK opt-in ([0f4830d](https://github.com/jordansmall/spindrift/commit/0f4830dc3c2fa0610d892f31d3bbd88f392913c2)), closes [#8197](https://github.com/jordansmall/spindrift/issues/8197)
+* describe the release-time release notes check ([8a11f58](https://github.com/jordansmall/spindrift/commit/8a11f58def0071836305d8fb44da9ec2640c27a9)), closes [#8136](https://github.com/jordansmall/spindrift/issues/8136)
+* **doctor:** describe the required-only create-label answer ([dca09b5](https://github.com/jordansmall/spindrift/commit/dca09b58775bab35a67cdca80b1c6d4ed4a88f8e)), closes [#8280](https://github.com/jordansmall/spindrift/issues/8280)
+* drop the breaking flag from the 0.38.2 notes ([c1882e5](https://github.com/jordansmall/spindrift/commit/c1882e5e2134ed0a9d3de6f74fcb99a98502b0cc))
+* **exitcode:** align exit-2 and exit-3 comments with the table ([b816f44](https://github.com/jordansmall/spindrift/commit/b816f444284ab27967261f30ccaa6828758ef842)), closes [#8239](https://github.com/jordansmall/spindrift/issues/8239)
+* **issue-prompt:** name scanPassOutcome as the outcome-line reader ([1ffc8e3](https://github.com/jordansmall/spindrift/commit/1ffc8e3452470c145010d21d30b8d6cd2ed8ed32)), closes [#6302](https://github.com/jordansmall/spindrift/issues/6302)
+* **launcher:** correct the boxArtifact field comment on empty values ([0783613](https://github.com/jordansmall/spindrift/commit/0783613032f3b94d06e926925cf64002ac8d2567)), closes [#6601](https://github.com/jordansmall/spindrift/issues/6601)
+* **launcher:** correct the outcome-token rewording consequence ([c29c427](https://github.com/jordansmall/spindrift/commit/c29c42768cf3e38c817c5a10cdea11bed017b4d2)), closes [#6302](https://github.com/jordansmall/spindrift/issues/6302)
+* **launcher:** drop the gh credential helper from Ledger comments ([c57a59e](https://github.com/jordansmall/spindrift/commit/c57a59ef231d3839fa320ea00d0a14cadcf6af62)), closes [#7370](https://github.com/jordansmall/spindrift/issues/7370)
+* **launcher:** say every non-self-contained Box clones the mirror ([a0e02e2](https://github.com/jordansmall/spindrift/commit/a0e02e248d2b14699cc5787323031c6ddabfd01e)), closes [#7387](https://github.com/jordansmall/spindrift/issues/7387)
+* **launcher:** stop listing a closed set of forges on newCodeForge ([7fedc4a](https://github.com/jordansmall/spindrift/commit/7fedc4a8743627741ef31568da7a4077bc9fbe06)), closes [#6604](https://github.com/jordansmall/spindrift/issues/6604)
+* **migrating:** name scanReviewLog as the review verdict reader ([d209b0e](https://github.com/jordansmall/spindrift/commit/d209b0e4b38be7a1c300012c166340bdf17da515)), closes [#8009](https://github.com/jordansmall/spindrift/issues/8009)
+* name agent-recover-trigger as the label that fires recover ([233b83a](https://github.com/jordansmall/spindrift/commit/233b83a5d9a94446a3cd8e17b3ba3f29759347dc)), closes [#8274](https://github.com/jordansmall/spindrift/issues/8274)
+* **nix:** point PROMPTS_DIR comment at the launcher's mount code ([57647e2](https://github.com/jordansmall/spindrift/commit/57647e241a291c9b6561e4e88aad95693020e73e)), closes [#6712](https://github.com/jordansmall/spindrift/issues/6712)
+* **nix:** say a fragment row's gate is a bool key, not a variable ([d9ff6a2](https://github.com/jordansmall/spindrift/commit/d9ff6a243c42191d0ee0c8bb3eec81d989facfe3)), closes [#6725](https://github.com/jordansmall/spindrift/issues/6725)
+* **orchestrator:** correct the verdict marker comment's failure mode ([5c079ad](https://github.com/jordansmall/spindrift/commit/5c079ad8c10cf5f28c67a4c54f0b406429f12bde)), closes [#6233](https://github.com/jordansmall/spindrift/issues/6233)
+* **quickstart:** name the file that defines launcherGoModules ([bebff2b](https://github.com/jordansmall/spindrift/commit/bebff2bfd4bb88878049e49e69d5f40156772cf8)), closes [#8146](https://github.com/jordansmall/spindrift/issues/8146)
+* **recover:** describe the daemon's agent-recover pickup ([62e5246](https://github.com/jordansmall/spindrift/commit/62e5246a4c83c12ab77324d0be4cb427586b6b3e)), closes [#8273](https://github.com/jordansmall/spindrift/issues/8273)
+* **reference:** describe how PR review text treats automated reviewers ([f82fd35](https://github.com/jordansmall/spindrift/commit/f82fd357cb292255ebe42d64374eef3901f161bc)), closes [#8196](https://github.com/jordansmall/spindrift/issues/8196)
+* **reference:** describe review threads with an unknown outdated state ([9b1e87a](https://github.com/jordansmall/spindrift/commit/9b1e87ae96a9b7976fb321d3681945294480077e)), closes [#8176](https://github.com/jordansmall/spindrift/issues/8176)
+* **reference:** describe reviewShape on forge.reviewThreads ([3129179](https://github.com/jordansmall/spindrift/commit/31291795fe2cf5fa861205ea14f495146b988c6e)), closes [#8161](https://github.com/jordansmall/spindrift/issues/8161)
+* **reference:** describe the 5-minute PI_MODELS_TOKEN refresh ([adc362d](https://github.com/jordansmall/spindrift/commit/adc362d2f9b7401a7d6589614d51fa3608118db4)), closes [#8203](https://github.com/jordansmall/spindrift/issues/8203)
+* **reference:** describe the bot-only evidence rule for addressed ([029673c](https://github.com/jordansmall/spindrift/commit/029673ce0cb9429da14eb3d7e6edba176461c034)), closes [#8199](https://github.com/jordansmall/spindrift/issues/8199)
+* **reference:** gate a Declared-path pin on its host's runtimes ([9e9231f](https://github.com/jordansmall/spindrift/commit/9e9231fcda0b33c4cf5531ce994e48db8cef9cff)), closes [#8128](https://github.com/jordansmall/spindrift/issues/8128)
+* **reference:** name the Connector credential, not gh, for github ([8b9b56d](https://github.com/jordansmall/spindrift/commit/8b9b56da6896d25abe960e944438cd2177367404)), closes [#7370](https://github.com/jordansmall/spindrift/issues/7370)
+* **reference:** render the settings example's schema defaults ([b9e48ec](https://github.com/jordansmall/spindrift/commit/b9e48ecb185f00bc948b653a4827eb08eb70deb4)), closes [#7953](https://github.com/jordansmall/spindrift/issues/7953)
+* **reference:** say every review-thread comment is read ([073d5cc](https://github.com/jordansmall/spindrift/commit/073d5cc4056e4a5ef5eaf9c73474d49a05bdf1ae)), closes [#8159](https://github.com/jordansmall/spindrift/issues/8159)
+* **reference:** say review comments share the issue comment decoder ([0374992](https://github.com/jordansmall/spindrift/commit/0374992346138763eb0e65352fa9a19be058c46a)), closes [#8163](https://github.com/jordansmall/spindrift/issues/8163)
+* **reference:** say the log signal carrier remains selectable ([8435588](https://github.com/jordansmall/spindrift/commit/8435588a2b5018f0e56d154d935ccbb9f7bb7261)), closes [#8121](https://github.com/jordansmall/spindrift/issues/8121)
+* **reference:** state the PR review text ordering under the cap ([ed92068](https://github.com/jordansmall/spindrift/commit/ed92068c439452e2e6f28feb3deda88f4fa0d297)), closes [#8162](https://github.com/jordansmall/spindrift/issues/8162)
+* **reference:** stop claiming only tokens touch disk ([48ea5da](https://github.com/jordansmall/spindrift/commit/48ea5da0e208117cdda8a2ecb181fbcd6960c257)), closes [#5323](https://github.com/jordansmall/spindrift/issues/5323)
+* **reference:** stop saying a research dispatch never closes its issue ([9cf4fea](https://github.com/jordansmall/spindrift/commit/9cf4feaad76aa4b22f5a182b6986690d4bebb000)), closes [#8228](https://github.com/jordansmall/spindrift/issues/8228)
+* **reference:** widen the exit-2 row to cover held-only queues ([b116c80](https://github.com/jordansmall/spindrift/commit/b116c80f304d59459fc64bb6f72fb5a782b2fa60)), closes [#6603](https://github.com/jordansmall/spindrift/issues/6603)
+* **review-prompt:** name scanReviewLog as the review verdict reader ([f9465ee](https://github.com/jordansmall/spindrift/commit/f9465eed26c57b6cddb3c677ffde312f79a7c071)), closes [#6233](https://github.com/jordansmall/spindrift/issues/6233)
+* **schema:** say the log signal carrier remains selectable ([9136878](https://github.com/jordansmall/spindrift/commit/9136878aa9dfdf5fabc52ea9da662f2aa107fa0b)), closes [#8121](https://github.com/jordansmall/spindrift/issues/8121)
+* **security:** list the jira Connector's real writes and Route surplus ([2971fd0](https://github.com/jordansmall/spindrift/commit/2971fd04dfb030fefd878a4543565a338d2158bf)), closes [#7369](https://github.com/jordansmall/spindrift/issues/7369)
+* **settle:** describe what verifyMerged checks CompleteLabel for ([ce3c967](https://github.com/jordansmall/spindrift/commit/ce3c9678504f4a4f7b619d902e0bfb9bdc8c7e63)), closes [#8004](https://github.com/jordansmall/spindrift/issues/8004)
+* stop telling operators to slow the refill ticker ([0e8877d](https://github.com/jordansmall/spindrift/commit/0e8877d5007653e0ec20569c8a57dbac1f191a4f)), closes [#8003](https://github.com/jordansmall/spindrift/issues/8003)
+* **waves:** drop the stale [#1638](https://github.com/jordansmall/spindrift/issues/1638) knob note on the refill ticker ([08569ed](https://github.com/jordansmall/spindrift/commit/08569ed3917d7ce109f882cde6b8becf1e0f476a)), closes [#8003](https://github.com/jordansmall/spindrift/issues/8003)
+* **waves:** stop claiming NewPlan is the only cycle check ([07acadb](https://github.com/jordansmall/spindrift/commit/07acadbfb68f861002b8f735e3d2f9fc4b489ca6)), closes [#6602](https://github.com/jordansmall/spindrift/issues/6602)
+
+
+### Code Refactoring
+
+* **connectorwire:** add one wire comment decoder for both adapters ([42ed9f3](https://github.com/jordansmall/spindrift/commit/42ed9f30ee483d18b32ff5e9b5babaae355460af)), closes [#8163](https://github.com/jordansmall/spindrift/issues/8163)
+* **gitexec:** share the base-branch check as HasBranch ([07fa43f](https://github.com/jordansmall/spindrift/commit/07fa43ffd90e8bba520a2b9aeeb21465b4e1ce2d)), closes [#8254](https://github.com/jordansmall/spindrift/issues/8254)
+* **launcher:** drop the unused LedgerSite.GitArgs field ([32023a5](https://github.com/jordansmall/spindrift/commit/32023a54a1a40256a114f783cca68354052c2288)), closes [#8147](https://github.com/jordansmall/spindrift/issues/8147)
+
+
+### Tests
+
+* **connectorforge:** refuse a malformed review-thread answer whole ([16738a2](https://github.com/jordansmall/spindrift/commit/16738a2a90372c526b83711f49c10697ede2e8eb)), closes [#8161](https://github.com/jordansmall/spindrift/issues/8161)
+* **connectorhost:** audit refusals under github's exact write Routes ([de6296e](https://github.com/jordansmall/spindrift/commit/de6296ea4e0aa756d69377db01c3fca425d3c83f)), closes [#8181](https://github.com/jordansmall/spindrift/issues/8181)
+* **forge/github:** give PostedComments its real reason ([b1b3bdd](https://github.com/jordansmall/spindrift/commit/b1b3bdd66cbf592933474fe52805f03330e7100e)), closes [#7357](https://github.com/jordansmall/spindrift/issues/7357)
+* **forgejo:** cover PR review feedback over the Forgejo Connector ([69d27b2](https://github.com/jordansmall/spindrift/commit/69d27b29315436616b96649fcda00f87a4631bb3)), closes [#8179](https://github.com/jordansmall/spindrift/issues/8179)
+* **schema-drift:** check Advanced tuning defaults against the schema ([cf17195](https://github.com/jordansmall/spindrift/commit/cf17195f081be0295c2b7b74cd08e4c946439d1c)), closes [#7953](https://github.com/jordansmall/spindrift/issues/7953)
+
+
+### Build System
+
+* **nix:** list connectorwire beside the adapters that import it ([b637e57](https://github.com/jordansmall/spindrift/commit/b637e57a0e22929475a9d4c2015f95e10d3b4f02)), closes [#8163](https://github.com/jordansmall/spindrift/issues/8163)
+
+
+### Continuous Integration
+
+* pin the Nix installer to v3.24.5 ([0dfcda1](https://github.com/jordansmall/spindrift/commit/0dfcda1dded477375262c23013f6837124c143dd))
+* **release-please:** check merged release PRs and comment on failed runs ([2351201](https://github.com/jordansmall/spindrift/commit/235120167f652e660a8d006ee25dfc71ffc5ea3f)), closes [#8136](https://github.com/jordansmall/spindrift/issues/8136)
+* **release-please:** check the merged release PR before cutting a release ([0ecb9fc](https://github.com/jordansmall/spindrift/commit/0ecb9fc6b27340c5b77dbd6c61ef7fe7a62ad112)), closes [#8136](https://github.com/jordansmall/spindrift/issues/8136)
+
+
+### Miscellaneous Chores
+
+* **workflows:** correct the App private key location in comments ([65aa072](https://github.com/jordansmall/spindrift/commit/65aa07255e2c90eab390d60cefdba31889f10028)), closes [#5323](https://github.com/jordansmall/spindrift/issues/5323)
+* **workflows:** correct the claim and --label dispatch comments ([de8466c](https://github.com/jordansmall/spindrift/commit/de8466c2466adacbbf3372e4516a9df87bfd4788)), closes [#5324](https://github.com/jordansmall/spindrift/issues/5324)
+
 ## [0.38.1](https://github.com/jordansmall/spindrift/compare/v0.38.0...v0.38.1) (2026-12-09)
 
 

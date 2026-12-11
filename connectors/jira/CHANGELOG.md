@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/jordansmall/spindrift/compare/jira-v0.5.1...jira-v0.5.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **sdk:** class an empty or cut-off 2xx answer as transient ([aa5c341](https://github.com/jordansmall/spindrift/commit/aa5c341f875297e1d2189713289002a503fa6c22)), closes [#8192](https://github.com/jordansmall/spindrift/issues/8192)
+
 ## [0.5.1](https://github.com/jordansmall/spindrift/compare/jira-v0.5.0...jira-v0.5.1) (2026-12-07)
 
 
