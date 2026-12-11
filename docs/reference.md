@@ -10082,12 +10082,17 @@ rubric changes leave no window that isolates it.
 `spindrift research` (and the selective `research <nums>` form, mirroring
 `dispatch <nums>`) is a second, advise-only Dispatch kind (ADR 0022): each
 container reviews one posted issue from inside a fresh clone of the Target
-repo, then posts a single structured comment carrying a verdict — it never
-edits the issue body, never closes it, and never promotes it to
-`ready-for-agent`, with one narrow exception: filing a finding worth tracking
-through the Filer, which stays relay-only and host-mediated in every mode
-(see [Filer](#filer)), so the Box itself never writes to the tracker even for
-this. A human always acts on the verdict.
+repo, then posts a single structured comment carrying a verdict. The Box never
+edits the issue body, closes it, or promotes it to `ready-for-agent`, with one
+narrow exception: filing a finding worth tracking through the Filer, which
+stays relay-only and host-mediated in every mode (see [Filer](#filer)), so the
+Box itself never writes to the tracker even for this. A rejected issue does
+close, but tracker-side: the `agent-research-reject` label, which the launcher
+applies for a `reject` verdict, closes it on `github` as not planned and on
+`forgejo` with the label alone recording why (see [Closing a rejected research
+issue](#closing-a-rejected-research-issue)). On `local`, `jira`, or any other
+tracker a human closes a rejected issue, and a human acts on every other
+verdict.
 
 Research shares the launcher's four canonical Dispatch states with `dispatch`,
 but maps them to its own disjoint `github` label family — claiming an issue
