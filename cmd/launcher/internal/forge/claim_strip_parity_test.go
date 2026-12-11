@@ -12,9 +12,10 @@ import (
 // .github and .forgejo, agent-research.yml under both) hand-list the labels a
 // claim removes, and only a human keeps them in sync with
 // TransitionRemoveLabels (#2507). The check is a subset, not set equality:
-// agent-trigger, agent-recover and agent-research-trigger are Actions trigger
-// labels with no forge.DispatchState equivalent, so Go never emits them. The
-// launcher's claim must strip no label the CI claim would leave behind.
+// agent-trigger, agent-recover-trigger and agent-research-trigger are Actions
+// trigger labels with no forge.DispatchState equivalent, so Go never emits
+// them. The launcher's claim must strip no label the CI claim would leave
+// behind.
 func TestTransitionRemoveLabels_ClaimStripMatchesWorkflowFiles(t *testing.T) {
 	dispatchLabels := forge.DispatchLabels{
 		Dispatchable: "ready-for-agent",

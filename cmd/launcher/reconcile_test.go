@@ -27,7 +27,7 @@ func reconcileConfig() config {
 // agent-in-progress label carries no liveness signal (see
 // TestRun_DoesNotAdoptLiveRunnersInProgressIssue), so no sweep adopts one. An
 // operator reaches it only explicitly, via `spindrift recover <n>` or the
-// agent-recover label's workflow.
+// agent-recover-trigger label's workflow.
 
 func TestRecoverByNumber_GreenMergesAndCompletes(t *testing.T) {
 	c := reconcileConfig()

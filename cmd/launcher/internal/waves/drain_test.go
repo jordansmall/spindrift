@@ -92,8 +92,8 @@ func TestDrainMaxJobs_SkipsTouchOverlapDispatchesNext(t *testing.T) {
 	}
 }
 
-// agent-failed is recoverable (agent-recover retries it), so an issue whose
-// in-batch blocker failed must wait across retries rather than be
+// agent-failed is recoverable (agent-recover.yml retries it), so an issue
+// whose in-batch blocker failed must wait across retries rather than be
 // cascade-failed itself (#1984, incident #1972).
 func TestDrainMaxJobs_HoldsDependentWhenBlockerFails(t *testing.T) {
 	c := baseConfig()
@@ -508,9 +508,9 @@ func TestDrainMaxJobs_BlockedLineNamesBlockers(t *testing.T) {
 }
 
 // Reproduces the #1972 incident on the batch drain path: a blocker fails, is
-// retried via agent-recover, fails again, then recovers. The dependent must
-// stay held through every failed round and dispatch once the blocker reaches
-// a satisfied state.
+// retried via agent-recover.yml, fails again, then recovers. The dependent must
+// stay held through every failed round and dispatch once the blocker reaches a
+// satisfied state.
 func TestDrainMaxJobs_Issue1972_HeldAcrossBlockerRetries(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -530,7 +530,7 @@ func TestDrainMaxJobs_Issue1972_HeldAcrossBlockerRetries(t *testing.T) {
 	s := newSettle(fc, fc)
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
 
-	// Round 2 stands for agent-recover retrying #3 and failing again.
+	// Round 2 stands for agent-recover.yml retrying #3 and failing again.
 	// ErrOpenNoneDispatchable here means the whole batch is held, not a
 	// failure.
 	for round := 1; round <= 2; round++ {

@@ -9,9 +9,9 @@ import (
 )
 
 // nextReady holds, rather than cascade-fails, an issue whose in-batch blocker
-// carries the failed label: agent-failed is recoverable (agent-recover retries
-// it), so the dependent waits across retries instead of being mislabeled failed
-// itself (#1984, incident #1972).
+// carries the failed label: agent-failed is recoverable (agent-recover.yml
+// retries it), so the dependent waits across retries instead of being
+// mislabeled failed itself (#1984, incident #1972).
 func TestNextReady_FailedBlockerHoldsDependent(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -108,8 +108,8 @@ func TestNextReady_BlockedLineLogsOncePerState(t *testing.T) {
 	}
 }
 
-// Reproduces incident #1972: a blocker fails, agent-recover retries it, and it
-// fails again before recovering. The dependent stays held, never gaining
+// Reproduces incident #1972: a blocker fails, agent-recover.yml retries it, and
+// it fails again before recovering. The dependent stays held, never gaining
 // FailedLabel, through every failed round, then dispatches once the blocker is
 // satisfied.
 func TestNextReady_Issue1972_HeldAcrossBlockerRetries(t *testing.T) {
@@ -129,8 +129,8 @@ func TestNextReady_Issue1972_HeldAcrossBlockerRetries(t *testing.T) {
 		t.Fatalf("round 1: nextReady got (%v, true), want ok=false", iss)
 	}
 
-	// Round 2: agent-recover retried #3 and it failed again, so the fixture is
-	// unchanged and #3 still carries the failed label.
+	// Round 2: agent-recover.yml retried #3 and it failed again, so the fixture
+	// is unchanged and #3 still carries the failed label.
 	if iss, ok := nextReady(c, fc, fc, checkOverlap, []Issue{
 		{Number: "1", Title: "dependent"},
 	}, edges, nil, nil, nil); ok {
