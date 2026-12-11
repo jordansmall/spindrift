@@ -15,13 +15,12 @@ PR review feedback reaches Forgejo, automated reviewers' comments are
 filtered and treated as claims to verify, and the daemon can recover issues
 by label.
 
-**⚠ Breaking changes** this release: recover now fires from the
-`agent-recover-trigger` label instead of `agent-recover`.
+No breaking changes.
 
-- **⚠ Breaking: recover fires from `agent-recover-trigger`.** Labeling an
-  issue `agent-recover` no longer does anything. Create the
-  `agent-recover-trigger` label (`spindrift doctor` offers to, or use
-  `gh label create`) and apply that one instead; the old label can go. The
+- **Recover fires from `agent-recover-trigger`.** Labeling an issue
+  `agent-recover` no longer does anything. Create the `agent-recover-trigger`
+  label (`spindrift doctor` offers to, or use `gh label create`) and apply
+  that one instead; the old label can go. The
   label also works without the workflow now: the daemon's recover kind and
   a bare `spindrift recover` pick up labeled issues, adopt the open PR and
   run the merge gate. Whichever side removes the label first runs the
