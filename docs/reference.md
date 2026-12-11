@@ -8577,15 +8577,15 @@ gh label create agent-flake-finding --repo owner/repo --color 006b75 --descripti
 
 #### Create the recover trigger label on the Target repo
 
-The `agent-recover` label is a single fixed trigger label: applying it asks
-the recover kind (`agent-recover.yml`, the daemon, or a bare `spindrift
+The `agent-recover-trigger` label is a single fixed trigger label: applying it
+asks the recover kind (`agent-recover.yml`, the daemon, or a bare `spindrift
 recover`) to adopt the issue's open PR and run the merge gate, and the claim
-clears it. `spindrift doctor` checks
-and, in interactive mode, offers to create it, but treats it as advisory: a
-missing `agent-recover` label never fails the check. To create it manually:
+clears it. `spindrift doctor` checks and, in interactive mode, offers to create
+it, but treats it as advisory: a missing `agent-recover-trigger` label never
+fails the check. To create it manually:
 
 ```sh
-gh label create agent-recover --repo owner/repo --color 5ebeff --description "Recover this issue: adopt its open PR and run the merge gate"
+gh label create agent-recover-trigger --repo owner/repo --color 5ebeff --description "Recover this issue: adopt its open PR and run the merge gate"
 ```
 
 #### Configuring the research verdict vocabulary (`RESEARCH_VERDICTS`)

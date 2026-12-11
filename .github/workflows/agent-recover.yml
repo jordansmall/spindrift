@@ -1,19 +1,19 @@
 name: Agent recover
 
-# Adding the `agent-recover` label to an issue re-runs the merge gate on it:
-# `spindrift recover <n>` finds the issue's branch's open PR -- draft or not --
-# and drives it to green (self-healing red CI up to MAX_FIX_ATTEMPTS), then
-# applies MERGE_MODE. It is the manual unstick for an issue stranded in
+# Adding the `agent-recover-trigger` label to an issue re-runs the merge gate
+# on it: `spindrift recover <n>` finds the issue's branch's open PR -- draft or
+# not -- and drives it to green (self-healing red CI up to MAX_FIX_ATTEMPTS),
+# then applies MERGE_MODE. It is the manual unstick for an issue stranded in
 # `agent-in-progress` after a killed launcher — the case `spindrift dispatch`
 # can't reconcile on its own — and the retry path for an `agent-failed` PR.
 #
 # recover owns its terminal label swaps: green -> agent-complete, exhausted red
 # -> agent-failed. Those swaps read *from* agent-in-progress, so the claim step
 # normalises the issue onto agent-in-progress before recover runs. The take
-# step below clears agent-recover first, so the label self-clears and will not
-# re-fire; it is a compare-and-swap: the daemon's
-# recover kind may be counting the same label from another host, and whichever
-# removes it first runs the recover while the other backs off.
+# step below clears agent-recover-trigger first, so the label self-clears and
+# will not re-fire; it is a compare-and-swap: the daemon's recover kind may be
+# counting the same label from another host, and whichever removes it first
+# runs the recover while the other backs off.
 on:
   issues:
     types: [labeled]
@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   recover:
-    if: github.event.label.name == 'agent-recover'
+    if: github.event.label.name == 'agent-recover-trigger'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -46,8 +46,9 @@ jobs:
       # agent-in-progress)
       # have the state they expect: it strips every other lifecycle label so
       # the issue lands cleanly on agent-in-progress regardless of prior
-      # state. The take step already cleared agent-recover (listing it in
-      # claim-remove-labels is a no-op backstop); removing the terminal labels makes a retry-from-agent-failed /
+      # state. The take step already cleared agent-recover-trigger (listing it
+      # in claim-remove-labels is a no-op backstop); removing the terminal
+      # labels makes a retry-from-agent-failed /
       # re-run-on-agent-complete start clean; removing ready-for-agent keeps a
       # concurrent dispatch from grabbing it; removing agent-trigger drops a
       # stale dispatch trigger that never fired. Auth is the worker GitHub App
@@ -70,16 +71,16 @@ jobs:
       # the issue returns 404 (unlike `gh issue edit --remove-label`, which
       # succeeds either way), so a 404 means the daemon's recover child took it
       # first and this run skips.
-      - name: Take the agent-recover label
+      - name: Take the agent-recover-trigger label
         id: take
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           if err=$(gh api -X DELETE \
-            "repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/labels/agent-recover" 2>&1 >/dev/null); then
+            "repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/labels/agent-recover-trigger" 2>&1 >/dev/null); then
             echo "held=true" >> "$GITHUB_OUTPUT"
           elif grep -q 'HTTP 404' <<<"$err"; then
-            echo "::notice::agent-recover was already removed by another runner (the daemon's recover kind); skipping this run."
+            echo "::notice::agent-recover-trigger was already removed by another runner (the daemon's recover kind); skipping this run."
             echo "held=false" >> "$GITHUB_OUTPUT"
           else
             echo "$err" >&2
@@ -112,7 +113,7 @@ jobs:
           issue-number: ${{ github.event.issue.number }}
           repo: ${{ github.repository }}
           claim-add-label: agent-in-progress
-          claim-remove-labels: agent-recover agent-failed agent-complete ready-for-agent agent-trigger agent-ambiguous-spec
+          claim-remove-labels: agent-recover-trigger agent-failed agent-complete ready-for-agent agent-trigger agent-ambiguous-spec
           git-user-name: ${{ vars.AGENT_GIT_USER_NAME }}
           git-user-email: ${{ vars.AGENT_GIT_USER_EMAIL }}
 
@@ -148,7 +149,7 @@ jobs:
       # Only fires when recover itself couldn't adopt (guarded on the step
       # outcome so a failed build/install does NOT mislabel the issue). Park to
       # agent-failed for human triage and say why — the claim already moved it
-      # off agent-recover, so without this it would sit silently on
+      # off agent-recover-trigger, so without this it would sit silently on
       # agent-in-progress with nothing running.
       - name: Park if nothing to recover
         if: always() && steps.recover.outcome == 'failure'
@@ -160,7 +161,7 @@ jobs:
           export GH_TOKEN
           gh issue comment "${{ github.event.issue.number }}" \
             --repo "${{ github.repository }}" \
-            --body "⚠️ \`spindrift recover\` could not adopt anything for \`agent/issue-${{ github.event.issue.number }}\`: $RECOVER_REASON. Parked to \`agent-failed\`; re-label \`agent-recover\` once an open PR exists, or \`ready-for-agent\` to re-dispatch from scratch."
+            --body "⚠️ \`spindrift recover\` could not adopt anything for \`agent/issue-${{ github.event.issue.number }}\`: $RECOVER_REASON. Parked to \`agent-failed\`; re-label \`agent-recover-trigger\` once an open PR exists, or \`ready-for-agent\` to re-dispatch from scratch."
           gh issue edit "${{ github.event.issue.number }}" \
             --repo "${{ github.repository }}" \
             --add-label agent-failed \

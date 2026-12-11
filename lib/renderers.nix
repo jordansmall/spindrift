@@ -1701,7 +1701,7 @@ rec {
   # cmd/launcher/internal/doctor/labelmeta_gen.go content (issue #2528): a
   # `Meta<Role>` var per work-tier row, the `TriageLabelMeta` map every tier but
   # recoverable, findingType, reviewFinding, and triggerOnly (agent-trigger; its
-  # agent-recover row is the recoverTrigger family) feeds, and the
+  # agent-recover-trigger row is the recoverTrigger family) feeds, and the
   # separate `FindingTypeLabels` map (issue #2594, ADR 0041), so ensureTypeLabel's
   # `type` token never collides with a real label name. `ReviewFindingLabelMeta`
   # is separate because its color collides with a TriageLabelMeta row's.

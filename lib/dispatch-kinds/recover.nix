@@ -6,7 +6,8 @@
 # issues, so the host counts the eligible ones itself, leaving out those a
 # running daemon child holds. The count is an upper bound, so a child may
 # still exit 2 (nothing eligible). Demand also includes any open issue carrying
-# triggerLabel (agent-recover, issue #8273), which the claim clears.
+# triggerLabel (issue #8273; agent-recover-trigger since #8274), which the claim
+# clears.
 let
   labelRegistry = import ../labels.nix;
 in
