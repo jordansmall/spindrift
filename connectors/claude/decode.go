@@ -604,9 +604,9 @@ const (
 )
 
 // isSubagentSpawnTool reports whether a tool-use block with this name spawns a
-// subagent.
+// subagent. The heartbeat table's "subagent" rows mark the spawn tools.
 func isSubagentSpawnTool(name string) bool {
-	return name == taskTool || name == agentTool
+	return heartbeatTools[name].Kind == "subagent"
 }
 
 // toolTargetField names, per Claude tool, the input field that best identifies
@@ -626,20 +626,7 @@ var toolTargetField = map[string]string{
 	"WebSearch":    "query",
 }
 
-// subagentType reads subagent_type from a spawn tool's input, or "" when it is
-// absent or malformed. A mistyped member is skipped, not fatal, as a decode
-// whose error is ignored still fills the other fields.
-func subagentType(input driver.Value) string {
-	var t string
-	for k, v := range input.Members() {
-		if driver.KeyMatches(k, "subagent_type") {
-			v.DecodeString(&t)
-		}
-	}
-	return t
-}
-
-// recordSpawns records each Task/Agent tool-use block's subagent_type into
+// recordSpawns records each spawn tool-use block's subagent_type into
 // taskRole, keyed by the spawn block's tool-use ID and defaulting to
 // driver.DefaultRole. The key is global rather than per-parent so that a
 // nested spawn's role resolves instead of falling back to DefaultRole.
@@ -648,7 +635,7 @@ func (d *decoder) recordSpawns(blocks []block) {
 		if b.Type != "tool_use" || !isSubagentSpawnTool(b.Name) || b.ID == "" {
 			continue
 		}
-		role := subagentType(b.Input)
+		role := driver.MemberString(b.Input, "subagent_type")
 		if role == "" {
 			role = driver.DefaultRole
 		}

@@ -15,8 +15,8 @@ func init() {
 		Totals:            driver.SessionTotals,
 		WriteTool:         WriteTool,
 		Heartbeat: driver.Heartbeat{
-			Phase:       toolToPhase,
-			Kind:        toolKind,
+			Phase:       heartbeatTools.Phase,
+			Kind:        heartbeatTools.Kind,
 			KindOrder:   []string{"read", "edit", "grep", "search", "bash", "subagent"},
 			KindPlurals: map[string]string{"search": "searches", "bash": "bashes"},
 			// The live heartbeat groups by family, not exact model id: it is a
