@@ -114,6 +114,8 @@ row.
   a never-started check files none. It is deduplicated on check and test, so
   a repeat comments on the existing issue, and it never carries a dispatch
   label: a human promotes it to `ready-for-agent`.
+- `agent-recover`, advisory. Applying it asks the recover kind to adopt an
+  issue's open PR and run the merge gate; the claim clears it.
 - When run interactively (TTY attached) and labels are missing, doctor
   offers to create them, with the prompt itself stating the
   required/advisory tier counts and what declining each means; in CI (no
@@ -8565,6 +8567,18 @@ offers to create it, but treats it as advisory: a missing
 
 ```sh
 gh label create agent-flake-finding --repo owner/repo --color 006b75 --description "Filed from a CI check that failed then passed on a re-run at the same head"
+```
+
+#### Create the recover trigger label on the Target repo
+
+The `agent-recover` label is a single fixed trigger label: applying it asks
+the recover kind (`agent-recover.yml` or the daemon) to adopt the issue's open
+PR and run the merge gate, and the claim clears it. `spindrift doctor` checks
+and, in interactive mode, offers to create it, but treats it as advisory: a
+missing `agent-recover` label never fails the check. To create it manually:
+
+```sh
+gh label create agent-recover --repo owner/repo --color 5ebeff --description "Recover this issue: adopt its open PR and run the merge gate"
 ```
 
 #### Configuring the research verdict vocabulary (`RESEARCH_VERDICTS`)

@@ -4871,7 +4871,7 @@ func TestDoctor_AllLabelsPresent_PrintsSuccess(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := buf.String()
-	if !strings.Contains(out, "ok: all triage, research, priority, ambiguous-spec, butler, and flake labels present") {
+	if !strings.Contains(out, "ok: all triage, research, priority, ambiguous-spec, butler, flake, and recover labels present") {
 		t.Errorf("want success confirmation, got:\n%s", out)
 	}
 }
@@ -5084,7 +5084,7 @@ func TestDoctor_TTY_Confirm(t *testing.T) {
 		}
 	}
 	out := buf.String()
-	if !strings.Contains(out, "ok: all triage, research, priority, ambiguous-spec, butler, and flake labels present") {
+	if !strings.Contains(out, "ok: all triage, research, priority, ambiguous-spec, butler, flake, and recover labels present") {
 		t.Errorf("want success message after creation, got:\n%s", out)
 	}
 }

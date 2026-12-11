@@ -38,6 +38,8 @@ var TriageLabelMeta = map[string]LabelMeta{
 	"agent-tuning-finding": LabelMeta{Description: "Filed from a tuning Chore finding; a PR closing it merges by hand (ADR 0062)", Color: "1d76db"},
 
 	"agent-flake-finding": LabelMeta{Description: "Filed from a CI check that failed then passed on a re-run at the same head", Color: "006b75"},
+
+	"agent-recover": LabelMeta{Description: "Recover this issue: adopt its open PR and run the merge gate", Color: "5ebeff"},
 }
 
 // FindingTypeLabels is the closed bug/enhancement/chore issue-intent
