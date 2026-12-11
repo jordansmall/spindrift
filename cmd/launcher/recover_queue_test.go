@@ -1473,3 +1473,251 @@ func TestRecoverQueueOne_AbortAfterOwnFailedSettleSpared(t *testing.T) {
 	default:
 	}
 }
+
+// labeledTracker adds the LabeledBacklogLister capability the shared fake
+// deliberately lacks (its findings dedup falls back without it).
+type labeledTracker struct{ *forge.Fake }
+
+func (l labeledTracker) ListIssuesWithLabels(_ forge.IssueState, labels []string) ([]forge.Issue, error) {
+	open, err := l.ListOpenIssues()
+	if err != nil {
+		return nil, err
+	}
+	var out []forge.Issue
+	for i := len(open) - 1; i >= 0; i-- {
+		if slices.ContainsFunc(labels, func(lb string) bool { return slices.Contains(open[i].Labels, lb) }) {
+			out = append(out, open[i])
+		}
+	}
+	return out, nil
+}
+
+// addLabeled seeds an issue wearing the recover trigger plus extra labels.
+func (x *queueRecoverFixture) addLabeled(num string, extra ...string) {
+	x.tracker = labeledTracker{x.fc}
+	x.fc.SetIssue(forge.Issue{Number: num, Labels: append([]string{recoverTrigger}, extra...)})
+}
+
+const recoverTrigger = "agent-recover"
+
+func (x *queueRecoverFixture) openPR(num string, draft bool) {
+	x.fc.SetPR(forge.AgentBranchName(x.c.BranchPrefix, num), forge.PR{URL: testReconcilePR})
+	x.fc.SetDraft(testReconcilePR, draft)
+}
+
+func TestRecoverQueueOne_LabeledInProgressIssueAdoptsDraftPR(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addLabeled("42", x.c.InProgressLabel)
+	x.openPR("42", true)
+
+	code, _ := x.run(t)
+
+	if code != 0 {
+		t.Errorf("exit = %d, want 0", code)
+	}
+	if x.fc.Merged != testReconcilePR {
+		t.Errorf("Merged = %q, want the draft PR adopted and merged", x.fc.Merged)
+	}
+	got := x.labels(t, "42")
+	if slices.Contains(got, recoverTrigger) || slices.Contains(got, x.c.InProgressLabel) || !slices.Contains(got, x.c.CompleteLabel) {
+		t.Errorf("labels = %v, want trigger and in-progress gone, %q set", got, x.c.CompleteLabel)
+	}
+}
+
+func TestRecoverQueueOne_LabeledInProgressIssueAdoptsReadyPR(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addLabeled("42", x.c.InProgressLabel)
+	x.openPR("42", false)
+
+	code, _ := x.run(t)
+
+	if code != 0 {
+		t.Errorf("exit = %d, want 0", code)
+	}
+	if x.fc.Merged != testReconcilePR {
+		t.Errorf("Merged = %q, want the ready PR adopted and merged", x.fc.Merged)
+	}
+	got := x.labels(t, "42")
+	if slices.Contains(got, recoverTrigger) || slices.Contains(got, x.c.InProgressLabel) || !slices.Contains(got, x.c.CompleteLabel) {
+		t.Errorf("labels = %v, want trigger and in-progress gone, %q set", got, x.c.CompleteLabel)
+	}
+}
+
+func TestRecoverQueueOne_LabeledClaimIsSelfClearing(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addLabeled("42", x.c.FailedLabel, x.c.Label)
+	x.openPR("42", false)
+
+	x.run(t)
+
+	if calls := x.fc.TransitionStateCalls; len(calls) == 0 || calls[0].Num != "42" || calls[0].To != forge.InProgress {
+		t.Fatalf("transitions = %v, want 42 claimed onto InProgress first", calls)
+	}
+	got := x.labels(t, "42")
+	for _, gone := range []string{recoverTrigger, x.c.Label, x.c.FailedLabel} {
+		if slices.Contains(got, gone) {
+			t.Errorf("labels = %v, want %q stripped by the claim", got, gone)
+		}
+	}
+	// A second scan finds nothing to pick up.
+	if code, _ := x.run(t); code != 2 {
+		t.Errorf("second run exit = %d, want 2 (label fired once)", code)
+	}
+}
+
+func TestRecoverQueueOne_LabeledWithNothingToAdoptParksAgentFailed(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addLabeled("42", x.c.InProgressLabel)
+
+	code, _ := x.run(t)
+
+	if code != 0 {
+		t.Errorf("exit = %d, want 0 (an issue was attempted)", code)
+	}
+	got := x.labels(t, "42")
+	if !slices.Contains(got, x.c.FailedLabel) || slices.Contains(got, x.c.InProgressLabel) || slices.Contains(got, recoverTrigger) {
+		t.Errorf("labels = %v, want parked on %q with in-progress and trigger gone", got, x.c.FailedLabel)
+	}
+	bodies := x.fc.CommentBodies("42")
+	if len(bodies) != 1 {
+		t.Fatalf("comments = %v, want exactly one", bodies)
+	}
+	for _, want := range []string{"did not land", "no open PR", recoverTrigger, x.c.Label, forge.AgentBranchName(x.c.BranchPrefix, "42")} {
+		if !strings.Contains(bodies[0], want) {
+			t.Errorf("comment = %q, want it to mention %q", bodies[0], want)
+		}
+	}
+}
+
+func TestRecoverQueueOne_LabeledInProgressIssueStripsStaleSettledLabels(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addLabeled("42", x.c.InProgressLabel, x.c.CompleteLabel, x.c.FailedLabel)
+
+	x.run(t)
+
+	got := x.labels(t, "42")
+	if slices.Contains(got, x.c.CompleteLabel) {
+		t.Errorf("labels = %v, want stale %q stripped though the issue was already in progress", got, x.c.CompleteLabel)
+	}
+	if !slices.Contains(got, x.c.FailedLabel) || slices.Contains(got, x.c.InProgressLabel) {
+		t.Errorf("labels = %v, want parked on %q only", got, x.c.FailedLabel)
+	}
+}
+
+// A claim that fails for a transient reason must not strip the settled label:
+// the issue would be left with no lifecycle label and no comment, invisible to
+// every scan.
+func TestRecoverQueueOne_LabeledClaimFailureKeepsSettledLabel(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addLabeled("42", x.c.FailedLabel)
+	x.fc.TransitionStateErr = errors.New("tracker: 502")
+
+	code, _ := x.run(t)
+
+	if code != int(exitcode.Failed) {
+		t.Errorf("exit = %d, want %d", code, int(exitcode.Failed))
+	}
+	got := x.labels(t, "42")
+	if slices.Contains(got, recoverTrigger) || !slices.Contains(got, x.c.FailedLabel) {
+		t.Errorf("labels = %v, want trigger gone and %q kept", got, x.c.FailedLabel)
+	}
+}
+
+// A stranded issue's settled-label strip failing must leave it on
+// agent-in-progress and surface the error, not run recover on a mislabelled
+// issue.
+func TestRecoverQueueOne_LabeledSettledStripFailureKeepsInProgress(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addLabeled("42", x.c.InProgressLabel, x.c.CompleteLabel)
+	x.openPR("42", false)
+	// The trigger removal precedes the claim; fail every later RemoveLabels.
+	x.fc.On("TransitionState", func(int) { x.fc.RemoveLabelsErr = errors.New("tracker: 502") })
+	ws := testNewSettle(x.c, x.tracker, testWired(x.tracker), x.cf)
+
+	err := recoverQueueOne(x.c, x.tracker, x.cf, capsFor(x.tracker, x.cf), x.dir, testFactory(t, x.dir, nil), ws, ws.Registry(), io.Discard, io.Discard)
+
+	if err == nil || !strings.Contains(err.Error(), "clear settled labels") {
+		t.Fatalf("err = %v, want one wrapping \"clear settled labels\"", err)
+	}
+	got := x.labels(t, "42")
+	if !slices.Contains(got, x.c.InProgressLabel) {
+		t.Errorf("labels = %v, want %q kept", got, x.c.InProgressLabel)
+	}
+	if x.fc.Merged != "" {
+		t.Errorf("Merged = %q, want recover never run", x.fc.Merged)
+	}
+}
+
+// A stop mid-run parks the labeled issue like any other failure and tells the
+// operator, since the trigger is already gone.
+func TestRecoverQueueOne_LabeledStopParksWithComment(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addLabeled("42")
+	stop := withControlledStop(t)
+	x.stopOnClaim(stop)
+
+	code := x.runOn(t, x.tracker, x.cf, capsFor(x.tracker, x.cf))
+
+	if code != int(exitcode.SignalledStop) {
+		t.Errorf("exit = %d, want %d", code, int(exitcode.SignalledStop))
+	}
+	got := x.labels(t, "42")
+	if !slices.Contains(got, x.c.FailedLabel) || slices.Contains(got, x.c.InProgressLabel) {
+		t.Errorf("labels = %v, want parked on %q", got, x.c.FailedLabel)
+	}
+	bodies := x.fc.CommentBodies("42")
+	if len(bodies) != 1 || !strings.Contains(bodies[0], "stopped before recover finished") || !strings.Contains(bodies[0], recoverTrigger) {
+		t.Errorf("comments = %v, want one naming the stop and the trigger", bodies)
+	}
+}
+
+func TestRecoverQueueOne_InProgressWithoutTriggerIsNeverAdopted(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.tracker = labeledTracker{x.fc}
+	x.fc.SetIssue(forge.Issue{Number: "42", Labels: []string{x.c.InProgressLabel}})
+	x.openPR("42", false)
+
+	code, _ := x.run(t)
+
+	if code != 2 {
+		t.Errorf("exit = %d, want 2", code)
+	}
+	x.assertUntouched(t)
+	if x.fc.Merged != "" {
+		t.Errorf("Merged = %q, want none", x.fc.Merged)
+	}
+}
+
+func TestRecoverQueueOne_LabeledIssueWithHeldClaimKeepsItsTrigger(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addLabeled("42", x.c.InProgressLabel)
+	x.openPR("42", false)
+	release, err := dispatch.ClaimIssue(x.dir, "42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+
+	code, out := x.run(t)
+
+	if code != 2 {
+		t.Errorf("exit = %d, want 2", code)
+	}
+	if !strings.Contains(out, "status=skipped") {
+		t.Errorf("output = %q, want a skipped line", out)
+	}
+	x.assertUntouched(t)
+	if got := x.labels(t, "42"); !slices.Contains(got, recoverTrigger) {
+		t.Errorf("labels = %v, want the trigger left for the next scan", got)
+	}
+}
+
+func TestRecoverQueueOne_OutboxPathStillRunsBesideTheLabeledScan(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.tracker = labeledTracker{x.fc}
+	x.addFailed(t, "42", "ready")
+
+	if code, _ := x.run(t); code != 0 || x.fc.Merged != testReconcilePR {
+		t.Errorf("exit = %d, Merged = %q, want the outbox path unchanged", code, x.fc.Merged)
+	}
+}
