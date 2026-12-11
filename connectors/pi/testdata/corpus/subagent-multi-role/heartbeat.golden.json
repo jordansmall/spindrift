@@ -1,11 +1,16 @@
 {
   "lines": [
-    "#42 · parent done"
+    "#42 ── implementor · stub-model:off ────",
+    "#42 [explore] · 1 subagent",
+    "#42 ── scout · stub-model:high ─────",
+    "#42 scout [explore] · 1 read",
+    "#42 ── implementor · stub-model:off ────",
+    "#42 [explore] parent done"
   ],
   "onModel": [
     {
       "model": "stub/stub-model",
-      "role": ""
+      "role": "implementor"
     },
     {
       "model": "stub/stub-model",
@@ -17,7 +22,7 @@
     },
     {
       "model": "stub/stub-model",
-      "role": ""
+      "role": "implementor"
     }
   ]
 }

@@ -1,11 +1,13 @@
 {
   "lines": [
-    "#42 · Tool done."
+    "#42 ── implementor · stub-model:off ────",
+    "#42 [explore] Tool done.",
+    "#42 [explore] · 1 read"
   ],
   "onModel": [
     {
       "model": "stub/stub-model",
-      "role": ""
+      "role": "implementor"
     }
   ]
 }
