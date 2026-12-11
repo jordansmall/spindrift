@@ -1813,11 +1813,11 @@ contract:
   `n/a` in the Run usage comment when that summary names no figure for it.
 - `WriteTool` — the CLI's file-write tool name; empty tracks no writes.
 - `Heartbeat` — a `driver.Heartbeat` opting the heartbeat into
-  phase, tool-kind count and model-family labels (`claude` fills it,
-  `opencode` leaves it off). Each hook is optional: without `Kind` the
-  heartbeat counts no tool calls, so it prints no count lines and never runs
-  `Phase`, leaving the phase empty; without `Family` a switch header shows
-  the exact model id. `Family` also orders the per-model usage rows.
+  phase, tool-kind count and model-family labels (`claude` and `opencode`
+  fill it). Each hook is optional: without `Kind` the heartbeat counts no
+  tool calls, so it prints no count lines and never runs `Phase`, leaving
+  the phase empty; without `Family` a switch header shows the exact model
+  id. `Family` also orders the per-model usage rows.
 - `DefaultTopLevelRole` — the heartbeat's role for top-level messages when
   the caller gives none. Empty means the heartbeat attributes no role and
   ignores the caller's too. The transcript always takes the caller's role,
