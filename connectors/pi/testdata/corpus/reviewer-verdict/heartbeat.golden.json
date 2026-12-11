@@ -1,11 +1,12 @@
 {
   "lines": [
+    "#42 ── reviewer · stub-model:high ────",
     "#42 · VERDICT: APPROVE"
   ],
   "onModel": [
     {
       "model": "stub/stub-model",
-      "role": ""
+      "role": "reviewer"
     }
   ]
 }

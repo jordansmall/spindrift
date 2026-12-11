@@ -1,11 +1,12 @@
 {
   "lines": [
+    "#42 ── implementor · stub-model:off ────",
     "#42 · The stubbed model says hello."
   ],
   "onModel": [
     {
       "model": "stub/stub-model",
-      "role": ""
+      "role": "implementor"
     }
   ]
 }

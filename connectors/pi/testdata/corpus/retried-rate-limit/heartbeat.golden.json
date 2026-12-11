@@ -1,11 +1,12 @@
 {
   "lines": [
+    "#42 ── implementor · stub-model:off ────",
     "#42 · Recovered after retry."
   ],
   "onModel": [
     {
       "model": "stub/stub-model",
-      "role": ""
+      "role": "implementor"
     }
   ]
 }
