@@ -1849,7 +1849,7 @@ that recognises a `result` line echoing a marker the agent already quoted.
 | `start` | none; `claude` emits one per assistant or user turn as its progress marker | classifier (progress) |
 | `text` | `Text`, and `Synthetic` for a turn the CLI wrote itself | result, transcript, heartbeat; classifier (progress, unless `Synthetic`) |
 | `reasoning` | `Text` | classifier (progress) only, never narration or result |
-| `tool_call` | `ToolID`, `ToolName`, `ToolInput`, `ToolTarget` | transcript; heartbeat (first call per message, counted and phased only with a `driver.Heartbeat` `Kind` hook); classifier (progress) |
+| `tool_call` | `ToolID`, `ToolName`, `ToolInput`, `ToolTarget` | transcript; heartbeat (every call per message, counted and phased only with a `driver.Heartbeat` `Kind` hook); classifier (progress) |
 | `tool_result` | `ToolID`, `ToolName`, `ToolTarget`, `ToolOutput`, `IsError`, `Subagent` | transcript; classifier (progress) |
 | `usage` | `Tokens`, `Model`, `Effort` | usage (not progress); Pass tallies read `Effort` |
 | `model` | `Model`, and `Effort` when the Driver sets it | heartbeat (model change; the role header shows `model:effort` when `Effort` is set) |

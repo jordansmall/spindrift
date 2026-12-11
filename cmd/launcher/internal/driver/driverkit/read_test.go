@@ -538,7 +538,7 @@ func TestHeartbeatWriterSkipsPassModelOp(t *testing.T) {
 	}
 }
 
-func TestHeartbeatWriterTrackingGroupsByLineNotBlockOrder(t *testing.T) {
+func TestHeartbeatWriterTrackingGroupsByMessageNotBlockOrder(t *testing.T) {
 	call := func(name string) Event { return Event{Kind: KindToolCall, ToolName: name} }
 	table := map[string][]Event{
 		// The tool precedes the text in the stream but narrates after the model
