@@ -139,9 +139,10 @@ func (g *Gate) reclaimInFlight() {
 // Hold records that this process is responsible for num's in-progress claim,
 // so a later decline releases it rather than stranding it in-progress. Call it
 // right after taking the claim, or up front for a workflow-pre-claimed issue.
-// recover, whose claim the agent-recover workflow holds and whose PR may still
-// be open, must never call it. That governs decline only: an abort reaps every
-// in-flight issue, recover's included, since the Box is killed either way.
+// recover, whose claim the agent-recover workflow or the launcher's own
+// labeled pickup holds and whose PR may still be open, must never call it.
+// That governs decline only: an abort reaps every in-flight issue, recover's
+// included, since the Box is killed either way.
 func (g *Gate) Hold(num string) {
 	g.mu.Lock()
 	g.claimed[num] = true

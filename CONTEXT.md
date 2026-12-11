@@ -754,7 +754,8 @@ The axis naming what a Dispatch delivers: `work` (the original kind — lands
 code through the Code Forge), `research` (lands a verdict and enrichment
 comments on the Issue Tracker; never touches the Code Forge), `butler`
 (sweeps one [[Chore]] and files findings; keyed by Chore, not issue), or
-`recover` (re-lands a finished work Box's stranded outbox bundle through the
+`recover` (re-lands a finished work Box's stranded outbox bundle, or adopts an
+issue labeled `agent-recover`, through the
 work merge gate; keyed by issue; runs no Box; scheduled by the
 [[Daemon]], or run by hand as bare `spindrift recover`). Kinds share the
 canonical Dispatch lifecycle; on the `github` tracker each kind maps the
