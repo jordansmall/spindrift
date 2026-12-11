@@ -35,10 +35,11 @@ let
   # issue-route); see helpers/mk-corpus-parity.nix.
   corpusParity = import ./helpers/mk-corpus-parity.nix { inherit (pkgs) lib; };
 
-  # Every check module that reconstructs a launcher tree (go.nix,
-  # baked-skills.nix) shares this one vendor tree instead of deriving its own
-  # (issue #784); go.nix's per-Driver checks re-derive it over a source without
-  # the Driver directories, under the same vendorHash.
+  # Checks over the full launcher tree (baked-skills.nix, go.nix's
+  # goTestPrologue and launcher-cross-build) share this one vendor tree
+  # instead of deriving their own (issue #784). go.nix's vendorFor re-derives
+  # a narrowed tree, under its own launcherCoreVendorHash, for the core and
+  # the backends/runners/ecosystems adapter checks; see its comment for why.
   launcherGoModules =
     (pkgs.buildGoModule {
       pname = "spindrift-launcher-modules";
