@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -381,3 +383,149 @@ func TestHostRunnerDemand_OutboxNamesItsBundles(t *testing.T) {
 
 func (r *wiringRunner) Prebuild(context.Context, daemon.Tip) error    { return nil }
 func (r *wiringRunner) SweepLateMerges(context.Context, string) error { return nil }
+
+// triggerTrackerT is a tracker double that can list labeled issues and clear
+// a label (the embedded fake supplies RemoveLabels).
+type triggerTrackerT struct {
+	*forge.IssueTrackerFake
+	issues []forge.Issue
+	err    error
+	states []forge.IssueState
+	labels [][]string
+}
+
+func (tt *triggerTrackerT) ListIssuesWithLabels(state forge.IssueState, labels []string) ([]forge.Issue, error) {
+	tt.states = append(tt.states, state)
+	tt.labels = append(tt.labels, labels)
+	return tt.issues, tt.err
+}
+
+// listerOnlyT lists labeled issues but hides every other capability, so it
+// cannot clear the label.
+type listerOnlyT struct{ forge.IssueTracker }
+
+func (*listerOnlyT) ListIssuesWithLabels(forge.IssueState, []string) ([]forge.Issue, error) {
+	return nil, nil
+}
+
+func triggerOutboxT(t *testing.T, tracker forge.IssueTracker) *outboxDemand {
+	t.Helper()
+	clearKnobEnvT(t)
+	t.Chdir(t.TempDir())
+	o := newOutboxDemand(demandDocT(nil))
+	o.triggerLabel = "agent-recover"
+	o.withTrigger(tracker)
+	if o.triggered == nil {
+		t.Fatalf("labeled path off: %s", o.triggerOff)
+	}
+	return o
+}
+
+func TestOutboxDemand_CountsLabeledIssuesNextToBundles(t *testing.T) {
+	tt := &triggerTrackerT{IssueTrackerFake: forge.NewFake().IssueTrackerFake, issues: []forge.Issue{{Number: "9"}, {Number: "4"}}}
+	o := triggerOutboxT(t, tt)
+	seedOutboxBundleT(t, "7")
+
+	ids, err := o.ReadyIDs(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 3 || ids[1] != "9@agent-recover" || ids[2] != "4@agent-recover" || !strings.HasPrefix(ids[0], "7@") {
+		t.Errorf("ReadyIDs = %v, want the bundle then 9@agent-recover and 4@agent-recover", ids)
+	}
+	if n, err := o.CountReady(false); err != nil || n != 3 {
+		t.Errorf("CountReady = %d, %v, want 3", n, err)
+	}
+	if len(tt.states) == 0 || tt.states[0] != forge.IssueOpen || len(tt.labels[0]) != 1 || tt.labels[0][0] != "agent-recover" {
+		t.Errorf("scan = %v %v, want open issues carrying agent-recover", tt.states, tt.labels)
+	}
+}
+
+func TestOutboxDemand_LabeledIssueHeldByAChildIsNotCountedAgain(t *testing.T) {
+	tt := &triggerTrackerT{IssueTrackerFake: forge.NewFake().IssueTrackerFake, issues: []forge.Issue{{Number: "9"}, {Number: "4"}}}
+	o := triggerOutboxT(t, tt)
+	ids, err := o.ReadyIDs(dispatchkey.Set{dispatchkey.Issue("9"): true})
+	if err != nil || len(ids) != 1 || ids[0] != "4@agent-recover" {
+		t.Errorf("ReadyIDs = %v, %v, want only 4@agent-recover", ids, err)
+	}
+}
+
+func TestOutboxDemand_LabeledIssueWithABundleCountsOnce(t *testing.T) {
+	tt := &triggerTrackerT{IssueTrackerFake: forge.NewFake().IssueTrackerFake, issues: []forge.Issue{{Number: "7"}}}
+	o := triggerOutboxT(t, tt)
+	seedOutboxBundleT(t, "7")
+	ids, err := o.ReadyIDs(nil)
+	if err != nil || len(ids) != 1 || !strings.HasPrefix(ids[0], "7@") || strings.HasSuffix(ids[0], "@agent-recover") {
+		t.Errorf("ReadyIDs = %v, %v, want the bundle alone", ids, err)
+	}
+}
+
+func TestOutboxDemand_ListerErrorReachesTheCaller(t *testing.T) {
+	boom := errors.New("rate limited")
+	tt := &triggerTrackerT{IssueTrackerFake: forge.NewFake().IssueTrackerFake, err: boom}
+	o := triggerOutboxT(t, tt)
+	if _, err := o.CountReady(false); !errors.Is(err, boom) {
+		t.Errorf("CountReady err = %v, want the lister's error unchanged", err)
+	}
+}
+
+func TestOutboxDemand_WithoutATriggerBehavesAsBefore(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	c := outboxCounterT(t, nil, now)
+	if got := c.ProbeInterval(); got != outboxDemandInterval {
+		t.Errorf("ProbeInterval = %v, want %v", got, outboxDemandInterval)
+	}
+}
+
+func TestOutboxDemand_WithTriggerNeedsListerAndUnlabeler(t *testing.T) {
+	for name, tracker := range map[string]forge.IssueTracker{
+		"no lister":    forge.NewFake().IssueTrackerFake,
+		"no unlabeler": &listerOnlyT{IssueTracker: forge.NewFake().IssueTrackerFake},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := newOutboxDemand(demandDocT(nil))
+			o.withTrigger(tracker)
+			if o.triggered != nil || o.triggerOff == "" {
+				t.Errorf("triggered = %v, triggerOff = %q, want the labeled path off with a reason", o.triggered, o.triggerOff)
+			}
+		})
+	}
+}
+
+func TestOutboxDemand_ProbeIntervalNeverBeatsTheTracker(t *testing.T) {
+	tt := &trackerWithIntervalT{triggerTrackerT: triggerTrackerT{IssueTrackerFake: forge.NewFake().IssueTrackerFake}, interval: time.Minute}
+	o := triggerOutboxT(t, tt)
+	if got := o.ProbeInterval(); got != time.Minute {
+		t.Errorf("ProbeInterval = %v, want the tracker's 1m", got)
+	}
+}
+
+func TestOutboxDemand_ProbeIntervalNeverBeatsTheOutbox(t *testing.T) {
+	tt := &trackerWithIntervalT{triggerTrackerT: triggerTrackerT{IssueTrackerFake: forge.NewFake().IssueTrackerFake}, interval: time.Second}
+	o := triggerOutboxT(t, tt)
+	if got := o.ProbeInterval(); got != outboxDemandInterval {
+		t.Errorf("ProbeInterval = %v, want %v", got, outboxDemandInterval)
+	}
+}
+
+type trackerWithIntervalT struct {
+	triggerTrackerT
+	interval time.Duration
+}
+
+func (*trackerWithIntervalT) CountReady(bool) (int, error)    { return 0, nil }
+func (tt *trackerWithIntervalT) ProbeInterval() time.Duration { return tt.interval }
+
+func TestBuildDemandSources_RecoverOutboxOnlyWhenTheTrackerCannotBeBuilt(t *testing.T) {
+	clearKnobEnvT(t)
+	src, missing := buildDemandSources(nil, demandDocT(map[string]string{"ISSUE_TRACKER": "bogus"}), []daemon.Kind{recoverKind})
+	o, ok := src[recoverKind].(*outboxDemand)
+	if !ok || o.triggered != nil || o.triggerOff == "" || len(missing) != 0 {
+		t.Fatalf("source = %#v, missing = %v, want the outbox counter with the labeled path off and a reason, and nothing missing", src[recoverKind], missing)
+	}
+	var buf bytes.Buffer
+	warnTriggerOff(src, &buf)
+	if want := "daemon: kind recover: agent-recover pickup is off: " + o.triggerOff + "\n"; buf.String() != want {
+		t.Errorf("warning = %q, want %q", buf.String(), want)
+	}
+}
