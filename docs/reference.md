@@ -116,8 +116,9 @@ row.
   label: a human promotes it to `ready-for-agent`.
 - When run interactively (TTY attached) and labels are missing, doctor
   offers to create them, with the prompt itself stating the
-  required/advisory tier counts and what declining each means; in CI (no
-  TTY), missing required labels are fatal.
+  required/advisory tier counts and what declining each means (the answers
+  are under "Quiet by default" below); in CI (no TTY), missing required
+  labels are fatal.
 
 **Runner-specific rows**
 
@@ -265,9 +266,15 @@ evaluation before doctor runs); see
   `MISSING:` rows and their `remedy:` lines, the interactive create-label
   prompt (with the advisory labels it offers re-listed immediately above
   it, since their own rows were suppressed), the `created:` lines, and the
-  still-missing-after-creation lines. `ok:` rows and `advisory:` rows —
-  including a Required row demoted to advisory by an indeterminate probe
-  (issue #2962) — print only under `--verbose` or its short form `-v`.
+  still-missing-after-creation lines. When both required and advisory labels
+  are missing the prompt is three-way: `a` (or `y`) creates every missing
+  label, `r` creates only the required ones (the advisory ones stay missing,
+  print on the still-missing lines, and do not fail the run), and anything
+  else declines. With only one tier missing it shows `[y/N]` but accepts the
+  same answers (`r` declines when no required label is missing). `ok:` rows
+  and `advisory:` rows — including a Required row demoted to advisory by an
+  indeterminate probe (issue #2962) — print only under `--verbose` or its
+  short form `-v`.
   Together `--verbose`/`-v` reproduce the full pre-#3777 report; exit
   codes and the on-failure stderr summary are unchanged, so a redirected
   stdout still loses nothing.
@@ -322,7 +329,7 @@ each other, so the collision is not a conflict to resolve.
 | 1    | reserved for internal/unclassified errors |
 | 2    | configuration invalid — a non-secret knob set in `doctor`'s environment (every other verb exits 6 on it), an `--input` document that cannot be read or parsed (other verbs exit 1), or the same required-knob/driver/cross-knob validation `dispatch` gates on, minus runtime readiness (advisory here, per exit 0 above, even though `dispatch` itself still requires it before launching a Box); also fires when `podman-machine-memory` fails (the podman machine is undersized for `MEMORY_LIMIT` × `MAX_PARALLEL`, issue #3544), since that row is classified alongside the required-knob checks |
 | 3    | auth or connectivity — the issue tracker or code forge could not be reached, or a Required label's create call failed (the work tier, or a tier promoted by `--butler`/`--research`; an advisory-tier label create failure does not fail the check and still exits 0; its row prints only under `--verbose`/`-v`) |
-| 4    | required checks failed or declined — one or more required labels are missing and were not created (the four triage labels, plus any label the run requires: the `--butler`/`--research` tiers, or `agent-review-finding` on a read-only Filer deployment), whether declined at the interactive prompt, missing in non-interactive (CI) mode, or still missing after a create attempt |
+| 4    | required checks failed or declined — one or more required labels are missing and were not created (the four triage labels, plus any label the run requires: the `--butler`/`--research` tiers, or `agent-review-finding` on a read-only Filer deployment), whether declined at the interactive prompt, missing in non-interactive (CI) mode, or still missing after a create attempt (`r` creates only the required labels, so it exits 0 once they exist) |
 
 The optional `--butler` flag additionally runs the butler's own config checks
 (the same ones `spindrift butler` gates a sweep on — `BUTLER_CHORES`,
@@ -8413,7 +8420,8 @@ caller baked the image).
 
 `gh issue edit` cannot invent a label, so all four must already exist on the
 Target repo. `spindrift doctor` checks this and, in interactive mode, offers to
-create any missing labels. To create them manually:
+create any missing labels (see [`spindrift doctor`
+checks](#spindrift-doctor-checks) for the answers). To create them manually:
 
 ```sh
 gh label create ready-for-agent   --repo owner/repo --color 0075ca --description "Fully specified; ready for an AFK agent"

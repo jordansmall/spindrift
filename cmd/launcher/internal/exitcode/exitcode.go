@@ -153,7 +153,7 @@ var DoctorTable = []DoctorRow{
 		Name:    "DoctorRequiredLabelsMissing",
 		Outcome: "doctor-required-labels-missing",
 		Detail:  "required labels are missing",
-		Remedy:  "create the missing labels named in the doctor report on the target repo, or run `spindrift doctor` interactively to create every missing label — until then the kinds that need them cannot claim or file",
+		Remedy:  "create the missing labels named in the doctor report on the target repo, or run `spindrift doctor` interactively and answer `a` to create every missing label or `r` for only the required ones — until then the kinds that need them cannot claim or file",
 	},
 }
 
