@@ -893,6 +893,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	// After the lock: a refused second daemon must not announce a fallback
 	// scheduler.
 	warnUnprobedKinds(demandMissing, stderr, em)
+	warnTriggerOff(demand, stderr)
 
 	// After the lock, so a refused second instance never stomps the holder's
 	// file. Deliberately never deleted on exit: with the lock unheld,

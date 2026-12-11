@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"spindrift.dev/launcher/internal/backend"
@@ -46,6 +47,8 @@ type missingSources map[daemon.Kind]string
 // cwd, which every child inherits (StartChild sets no cmd.Dir).
 func buildDemandSources(connectors *connectorruntime.Runtime, doc *inputdoc.Document, kinds []daemon.Kind) (demandSources, missingSources) {
 	var probed []*dispatchkind.Descriptor
+	// Probed kinds and an outbox kind's trigger label share one resolution.
+	base := sync.OnceValues(func() (*trackerBase, error) { return resolveTrackerBase(connectors, doc) })
 	sources := demandSources{}
 	for _, k := range kinds {
 		d, ok := dispatchkind.ByVerb(string(k))
@@ -56,7 +59,11 @@ func buildDemandSources(connectors *connectorruntime.Runtime, doc *inputdoc.Docu
 		case dispatchkind.DemandTrackerProbe:
 			probed = append(probed, d)
 		case dispatchkind.DemandHostOutbox:
-			sources[daemon.KindOf(d)] = newOutboxDemand(doc)
+			o := newOutboxDemand(doc)
+			if d.TriggerLabel != "" {
+				o.pickUpTriggerLabel(base, d)
+			}
+			sources[daemon.KindOf(d)] = o
 		case dispatchkind.DemandChildReported:
 			// Exit-driven: only a child run knows its demand.
 		default:
@@ -66,22 +73,34 @@ func buildDemandSources(connectors *connectorruntime.Runtime, doc *inputdoc.Docu
 	if len(probed) == 0 {
 		return sources, nil
 	}
-	tracked, missing := buildTrackerSources(connectors, doc, probed)
+	tracked, missing := buildTrackerSources(base, probed)
 	maps.Copy(sources, tracked)
 	return sources, missing
 }
 
-// buildTrackerSources is the DemandTrackerProbe half of buildDemandSources.
-func buildTrackerSources(connectors *connectorruntime.Runtime, doc *inputdoc.Document, probed []*dispatchkind.Descriptor) (demandSources, missingSources) {
+// trackerBase is the ISSUE_TRACKER resolution every daemon-side tracker build
+// shares: the Strategy, the knob lookup, and the Shared settings a child would
+// resolve, short of the per-kind labels and Tracker scope.
+type trackerBase struct {
+	name       string
+	strat      backendkit.Strategy
+	lookup     backendkit.Lookup
+	shared     backendkit.Shared
+	configured forge.DispatchLabels
+}
+
+// resolveTrackerBase resolves ISSUE_TRACKER, its route, validation and
+// credential. The error is the reason no tracker can be built, never a secret.
+func resolveTrackerBase(connectors *connectorruntime.Runtime, doc *inputdoc.Document) (*trackerBase, error) {
 	name := issueTrackerName(doc)
 	rows := backendrows.NewSet(connectors.Rows()...)
 	strat, ok := backendkit.Resolve(name, rows)
 	valid := strings.Join(backendkit.TrackerNames(rows), ", ")
 	if !ok {
-		return nil, allMissing(probed, fmt.Sprintf("unknown ISSUE_TRACKER %q (valid: %s)", name, valid))
+		return nil, fmt.Errorf("unknown ISSUE_TRACKER %q (valid: %s)", name, valid)
 	}
 	if strat.NewIssueTracker == nil {
-		return nil, allMissing(probed, fmt.Sprintf("%q is not a valid ISSUE_TRACKER (valid: %s)", name, valid))
+		return nil, fmt.Errorf("%q is not a valid ISSUE_TRACKER (valid: %s)", name, valid)
 	}
 	lookup := childLookup(doc)
 	// The branch prefix is left blank: it only names agent branches, which
@@ -91,7 +110,7 @@ func buildTrackerSources(connectors *connectorruntime.Runtime, doc *inputdoc.Doc
 	// tracker's whole scope.
 	route, err := forge.ResolveRoute(issueRoute(doc), name, strat.RouteKinds)
 	if err != nil {
-		return nil, allMissing(probed, err.Error())
+		return nil, err
 	}
 	shared.Route = route
 	// Validation runs without a Tracker, so it sees the raw mapping and a
@@ -99,7 +118,7 @@ func buildTrackerSources(connectors *connectorruntime.Runtime, doc *inputdoc.Doc
 	// it) is probed.
 	if strat.ValidateTracker != nil {
 		if err := strat.ValidateTracker(shared, lookup); err != nil {
-			return nil, allMissing(probed, err.Error())
+			return nil, err
 		}
 	}
 	// The row-credential rule launcherchecks applies to a selected backend:
@@ -110,27 +129,42 @@ func buildTrackerSources(connectors *connectorruntime.Runtime, doc *inputdoc.Doc
 	// runtime source holds a token (a `_CMD` form) is set whatever the knob says.
 	if env := strat.TokenEnvVar; env != "" {
 		if v, _ := lookup(env); v == "" && !rowCredentialSet(connectors, strat.Name) {
-			return nil, allMissing(probed, fmt.Sprintf("set %s, the credential of the %s backend%s", env, strat.Name, tokenFormHint(env, lookup)))
+			return nil, fmt.Errorf("set %s, the credential of the %s backend%s", env, strat.Name, tokenFormHint(env, lookup))
 		}
 	}
-	configured := forge.DispatchLabels{
-		Dispatchable: childKnob(doc, "LABEL", os.Getenv("LABEL")),
-		InProgress:   childKnob(doc, "IN_PROGRESS_LABEL", os.Getenv("IN_PROGRESS_LABEL")),
-		Complete:     childKnob(doc, "COMPLETE_LABEL", os.Getenv("COMPLETE_LABEL")),
-		Failed:       childKnob(doc, "FAILED_LABEL", os.Getenv("FAILED_LABEL")),
-	}
+	return &trackerBase{
+		name: name, strat: strat, lookup: lookup, shared: shared,
+		configured: forge.DispatchLabels{
+			Dispatchable: childKnob(doc, "LABEL", os.Getenv("LABEL")),
+			InProgress:   childKnob(doc, "IN_PROGRESS_LABEL", os.Getenv("IN_PROGRESS_LABEL")),
+			Complete:     childKnob(doc, "COMPLETE_LABEL", os.Getenv("COMPLETE_LABEL")),
+			Failed:       childKnob(doc, "FAILED_LABEL", os.Getenv("FAILED_LABEL")),
+		},
+	}, nil
+}
 
+// newTracker builds d's tracker over the shared settings and d's label family.
+func (b *trackerBase) newTracker(d *dispatchkind.Descriptor) (forge.IssueTracker, error) {
+	shared := b.shared
+	shared.Labels = forge.FamilyLabels(d.Labels, b.configured)
+	shared.Tracker = d.Tracker
+	return b.strat.NewIssueTracker(shared, b.lookup)
+}
+
+// buildTrackerSources is the DemandTrackerProbe half of buildDemandSources.
+func buildTrackerSources(resolveBase func() (*trackerBase, error), probed []*dispatchkind.Descriptor) (demandSources, missingSources) {
+	base, err := resolveBase()
+	if err != nil {
+		return nil, allMissing(probed, err.Error())
+	}
 	missing := missingSources{}
 	sources := demandSources{}
 	for _, d := range probed {
-		labels := forge.FamilyLabels(d.Labels, configured)
-		if labels.Dispatchable == "" {
+		if forge.FamilyLabels(d.Labels, base.configured).Dispatchable == "" {
 			missing[daemon.KindOf(d)] = "pass --dispatch-label or set issues.labels.dispatch (the dispatchable label is blank)"
 			continue
 		}
-		shared.Labels = labels
-		shared.Tracker = d.Tracker
-		tracker, err := strat.NewIssueTracker(shared, lookup)
+		tracker, err := base.newTracker(d)
 		if err != nil {
 			missing[daemon.KindOf(d)] = err.Error()
 			continue
@@ -139,7 +173,7 @@ func buildTrackerSources(connectors *connectorruntime.Runtime, doc *inputdoc.Doc
 		// descriptors feed fields counting never reads.
 		counter := forge.ResolveCapabilities(nil, tracker, backend.Descriptor{}, backend.Descriptor{}).DemandCounter
 		if counter == nil {
-			missing[daemon.KindOf(d)] = fmt.Sprintf("ISSUE_TRACKER=%s has no Demand adapter", name)
+			missing[daemon.KindOf(d)] = fmt.Sprintf("ISSUE_TRACKER=%s has no Demand adapter", base.name)
 			continue
 		}
 		sources[daemon.KindOf(d)] = counter
@@ -187,6 +221,15 @@ type outboxDemand struct {
 	maxAttempts int
 	backoffUnit time.Duration
 	now         func() time.Time
+
+	// The kind's trigger label (Descriptor.TriggerLabel) adds open issues
+	// carrying it to the demand. triggered is nil when the tracker cannot be
+	// built or cannot also clear the label; triggerOff then says why, and the
+	// kind stays outbox-only.
+	triggerLabel    string
+	triggered       forge.LabeledBacklogLister
+	triggerInterval time.Duration
+	triggerOff      string
 }
 
 // newOutboxDemand resolves the attempt bound and backoff as a recover child
@@ -200,10 +243,66 @@ func newOutboxDemand(doc *inputdoc.Document) *outboxDemand {
 	}
 }
 
-// ReadyIDs names each eligible bundle by outbox key and BundleID, leaving out
-// the bundles of inFlight keys.
+// pickUpTriggerLabel gives o the trigger label's open-issue demand, or records
+// why it cannot: a missing tracker never takes the outbox counter away.
+func (o *outboxDemand) pickUpTriggerLabel(resolveBase func() (*trackerBase, error), d *dispatchkind.Descriptor) {
+	o.triggerLabel = d.TriggerLabel
+	base, err := resolveBase()
+	if err != nil {
+		o.triggerOff = err.Error()
+		return
+	}
+	tracker, err := base.newTracker(d)
+	if err != nil {
+		o.triggerOff = err.Error()
+		return
+	}
+	o.withTrigger(tracker)
+}
+
+// withTrigger counts open issues carrying o.triggerLabel through tracker. The child
+// clears the label on claim, so a tracker that cannot list or unlabel leaves
+// the labeled path off, with the reason in triggerOff.
+func (o *outboxDemand) withTrigger(tracker forge.IssueTracker) {
+	caps := forge.ResolveCapabilities(nil, tracker, backend.Descriptor{}, backend.Descriptor{})
+	switch {
+	case caps.LabeledBacklogLister == nil:
+		o.triggerOff = "ISSUE_TRACKER cannot list issues by label"
+	case caps.IssueUnlabeler == nil:
+		o.triggerOff = "ISSUE_TRACKER cannot remove labels"
+	default:
+		o.triggered = caps.LabeledBacklogLister
+		if caps.DemandCounter != nil {
+			o.triggerInterval = caps.DemandCounter.ProbeInterval()
+		}
+	}
+}
+
+// ReadyIDs names each eligible bundle by outbox key and BundleID, then each
+// open issue carrying the trigger label as num@label, leaving out the keys
+// inFlight holds. An issue with an eligible bundle counts once, as its bundle.
 func (o *outboxDemand) ReadyIDs(inFlight dispatchkey.Set) ([]string, error) {
-	return recoverrecord.Eligible("", o.maxAttempts, o.backoffUnit, o.now(), inFlight)
+	ids, err := recoverrecord.Eligible("", o.maxAttempts, o.backoffUnit, o.now(), inFlight)
+	if err != nil || o.triggered == nil {
+		return ids, err
+	}
+	issues, err := o.triggered.ListIssuesWithLabels(forge.IssueOpen, []string{o.triggerLabel})
+	if err != nil {
+		return nil, err
+	}
+	bundled := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		// Eligible names each bundle key@BundleID, key being the issue number.
+		key, _, _ := strings.Cut(id, "@")
+		bundled[key] = true
+	}
+	for _, iss := range issues {
+		if inFlight[dispatchkey.Issue(iss.Number)] || bundled[iss.Number] {
+			continue
+		}
+		ids = append(ids, iss.Number+"@"+o.triggerLabel)
+	}
+	return ids, nil
 }
 
 func (o *outboxDemand) CountReady(bool) (int, error) {
@@ -211,7 +310,10 @@ func (o *outboxDemand) CountReady(bool) (int, error) {
 	return len(ids), err
 }
 
-func (o *outboxDemand) ProbeInterval() time.Duration { return outboxDemandInterval }
+// ProbeInterval never polls the tracker faster than it polls its own demand.
+func (o *outboxDemand) ProbeInterval() time.Duration {
+	return max(outboxDemandInterval, o.triggerInterval)
+}
 
 // launcherInt resolves key as a child's knobResolver.PositiveInt
 // (internal/inputdoc/resolve.go) does; keep the two in step. A positive
@@ -267,6 +369,22 @@ func warnUnprobedKinds(missing missingSources, stderr io.Writer, em *daemon.Emit
 	for _, k := range kinds {
 		fmt.Fprintf(stderr, "daemon: kind %s has no Demand source: %s; scheduling it from child exits instead\n", k, missing[k])
 		em.Emit(daemon.Event{Event: report.EventDemandSourceMissing, Kind: k, Reason: missing[k]})
+	}
+}
+
+// warnTriggerOff says once at startup, on stderr, which outbox kind's trigger
+// label pickup is off and why. Not a missing Demand source: the kind keeps its
+// outbox counter.
+func warnTriggerOff(src demandSources, stderr io.Writer) {
+	kinds := make([]daemon.Kind, 0, len(src))
+	for k := range src {
+		kinds = append(kinds, k)
+	}
+	slices.Sort(kinds)
+	for _, k := range kinds {
+		if o, ok := src[k].(*outboxDemand); ok && o.triggerOff != "" {
+			fmt.Fprintf(stderr, "daemon: kind %s: %s pickup is off: %s\n", k, o.triggerLabel, o.triggerOff)
+		}
 	}
 }
 
