@@ -426,7 +426,7 @@ func TestHeartbeatWriterChunkSplitStable(t *testing.T) {
 		"x":  {{Kind: KindToolCall}},
 	}
 	stream := "t1\nm1\nx\nm2\nt2\nm3\nunknown\n"
-	wantOut := "#7 \xc2\xb7 first.\n"
+	wantOut := "#7 \xc2\xb7 first. second\n"
 	wantCalls := []modelCall{{"a", "top"}, {"b", "sub"}}
 
 	for _, chunk := range []int{1, 2, 3, len(stream)} {
