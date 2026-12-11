@@ -77,6 +77,9 @@ jobs:
       - name: Install Nix
         if: steps.diff.outputs.nix == 'true'
         uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          # v3.25.0 adds a ValidPaths column that cache-nix-action@v7 merge.sql cannot merge
+          source-tag: v3.24.5
 
       - name: Classify the diff against the PR base
         id: classify
@@ -114,6 +117,9 @@ jobs:
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          # v3.25.0 adds a ValidPaths column that cache-nix-action@v7 merge.sql cannot merge
+          source-tag: v3.24.5
 
       # Fork-friendly binary cache: /nix rides the GitHub Actions cache, so no
       # external service or credentials. PRs (including from forks) restore
@@ -278,6 +284,9 @@ jobs:
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          # v3.25.0 adds a ValidPaths column that cache-nix-action@v7 merge.sql cannot merge
+          source-tag: v3.24.5
 
       # Restore-only: the Actions cache sits near its 10 GB cap (issue
       # #7524), so image-only inputs missing from main's store come from the
@@ -319,6 +328,9 @@ jobs:
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          # v3.25.0 adds a ValidPaths column that cache-nix-action@v7 merge.sql cannot merge
+          source-tag: v3.24.5
 
       # Separate cache from the Linux job: primary-key already keys on
       # runner.os, so macOS and Linux never share or evict each other. Only
@@ -374,6 +386,9 @@ jobs:
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          # v3.25.0 adds a ValidPaths column that cache-nix-action@v7 merge.sql cannot merge
+          source-tag: v3.24.5
 
       - name: Restore the nix store
         uses: nix-community/cache-nix-action@v7
@@ -411,6 +426,9 @@ jobs:
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          # v3.25.0 adds a ValidPaths column that cache-nix-action@v7 merge.sql cannot merge
+          source-tag: v3.24.5
 
       - name: Restore the nix store
         uses: nix-community/cache-nix-action@v7
@@ -458,6 +476,9 @@ jobs:
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          # v3.25.0 adds a ValidPaths column that cache-nix-action@v7 merge.sql cannot merge
+          source-tag: v3.24.5
 
       - name: Restore the nix store
         uses: nix-community/cache-nix-action@v7
