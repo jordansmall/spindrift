@@ -1,7 +1,7 @@
 {
   "lines": [
     "#42 · Running the tests, then asking the reviewer to check the diff.",
-    "#42 · The reviewer blocked the change; stopping."
+    "#42 [review] The reviewer blocked the change; stopping."
   ],
   "onModel": [
     {
