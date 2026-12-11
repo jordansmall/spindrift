@@ -29,6 +29,10 @@ type Descriptor struct {
 	// PatchLabel is the provenance label joining FindingLabel on a finding the
 	// host lands as a patch PR (ADR 0057); butler-only.
 	PatchLabel string
+	// TriggerLabel is the label an operator applies to hand the kind one issue: the
+	// daemon counts open issues carrying it as demand next to DemandSource, and the
+	// kind's claim clears it (issue #8273); recover-only.
+	TriggerLabel string
 	// Contract is which shared contract block prompt assembly injects.
 	Contract PromptContract
 	// FilerRelayGate is the lib/fragments.nix gate selecting the kind's
@@ -137,6 +141,7 @@ var (
 		DaemonPriority: PriorityFirst,
 		DemandSource:   DemandHostOutbox,
 		FindingLabel:   "agent-review-finding",
+		TriggerLabel:   "agent-recover",
 		Contract:       ContractLanding,
 		FilerRelayGate: "FILER_FILE_RELAY_WORK",
 		Tracker:        TrackerWork,

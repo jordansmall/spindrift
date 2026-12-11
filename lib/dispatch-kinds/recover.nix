@@ -5,7 +5,11 @@
 # main as possible. DemandHostOutbox: its work is outbox bundles, not tracker
 # issues, so the host counts the eligible ones itself, leaving out those a
 # running daemon child holds. The count is an upper bound, so a child may
-# still exit 2 (nothing eligible).
+# still exit 2 (nothing eligible). Demand also includes any open issue carrying
+# triggerLabel (agent-recover, issue #8273), which the claim clears.
+let
+  labelRegistry = import ../labels.nix;
+in
 rec {
   name = "recover";
   verb = "recover";
@@ -16,6 +20,7 @@ rec {
   enablement = "EnabledByOutboxRelay";
   demandSource = "DemandHostOutbox";
   findingLabel = "agent-review-finding";
+  triggerLabel = (builtins.head labelRegistry.recoverTrigger).name;
   contract = "ContractLanding";
   filerRelayGate = "FILER_FILE_RELAY_WORK";
   tracker = "TrackerWork";

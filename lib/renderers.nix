@@ -1068,6 +1068,11 @@ rec {
           "PatchLabel is the provenance label joining FindingLabel on a finding the"
           "host lands as a patch PR (ADR 0057); butler-only."
         ])
+        (field "triggerLabel" "TriggerLabel" "str" "string" [
+          "TriggerLabel is the label an operator applies to hand the kind one issue: the"
+          "daemon counts open issues carrying it as demand next to DemandSource, and the"
+          "kind's claim clears it (issue #8273); recover-only."
+        ])
         (field "contract" "Contract" "enum" "PromptContract" [
           "Contract is which shared contract block prompt assembly injects."
         ])

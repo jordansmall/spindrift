@@ -445,3 +445,16 @@ func TestDefaultIsWork(t *testing.T) {
 		t.Errorf("Default = %q, want work: lib/dispatch-kinds/work.nix is the one row with default = true", Default.Name)
 	}
 }
+
+// TestTriggerLabelIsRecoverOnly guards TriggerLabel's recover-only scope
+// (issue #8273): only the recover kind takes one issue by an operator label.
+func TestTriggerLabelIsRecoverOnly(t *testing.T) {
+	if Recover.TriggerLabel != "agent-recover" {
+		t.Fatalf("Recover.TriggerLabel = %q, want agent-recover", Recover.TriggerLabel)
+	}
+	for _, d := range []*Descriptor{Work, Research, Butler} {
+		if d.TriggerLabel != "" {
+			t.Errorf("%s: TriggerLabel = %q, want unset (trigger label is recover-only)", d.Name, d.TriggerLabel)
+		}
+	}
+}
