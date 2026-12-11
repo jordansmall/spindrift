@@ -1,5 +1,18 @@
 # Migration Guide
 
+## Recover fires from `agent-recover-trigger`, not `agent-recover` (issue #8274)
+
+`agent-recover.yml` (GitHub and Forgejo), the daemon's recover kind, and a
+bare `spindrift recover` now pick up issues labeled `agent-recover-trigger`,
+not `agent-recover`. Applying plain `agent-recover` no longer fires anything.
+The claim strips `agent-recover-trigger` so it self-clears; re-apply it to
+retry.
+
+Target repos must create the `agent-recover-trigger` label before recover
+by label works again: `spindrift doctor` offers to create it (it is advisory,
+so a missing one never fails the check), or run `gh label create
+agent-recover-trigger`. The old `agent-recover` label can be deleted.
+
 ## Prompts frame automated reviewer comments as claims to verify (issue #8198)
 
 When the PR review text holds an `automated reviewer` comment, the prompts now

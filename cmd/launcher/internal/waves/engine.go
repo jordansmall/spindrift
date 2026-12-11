@@ -229,9 +229,9 @@ outer:
 			unready = unreadyBlockers(it, caps, cfg.BranchPrefix, iss.Number, resolved.Edges, cfg.SeedScopeOf)
 		}
 		switch {
-		// agent-failed is recoverable (agent-recover retries it), so a blocker
-		// wearing FailedLabel holds its dependent like any other unmet blocker
-		// instead of cascade-failing it (#1984, incident #1972).
+		// agent-failed is recoverable (the recover kind retries it), so a
+		// blocker wearing FailedLabel holds its dependent like any other unmet
+		// blocker instead of cascade-failing it (#1984, incident #1972).
 		case len(unready) > 0:
 			fmt.Printf("    ~~ #%s blocked by %s; skipping\n", iss.Number, joinBlockers(unready))
 		default:
