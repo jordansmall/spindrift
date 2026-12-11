@@ -14,11 +14,19 @@ func init() {
 		TransientPatterns: TransientPatterns,
 		Totals:            driver.PerCallTotals,
 		WriteTool:         WriteTool,
-		Result:            driver.LastMessage,
-		ResolveExit:       ResolveExit,
-		ResultEvent:       ResultEvent,
-		SessionFlags:      SessionFlags,
-		NewStreamFilter:   NewStreamFilter,
+		Heartbeat: driver.Heartbeat{
+			Phase:       heartbeatTools.Phase,
+			Kind:        heartbeatTools.Kind,
+			KindOrder:   []string{"read", "edit", "grep", "bash", "subagent"},
+			KindPlurals: map[string]string{"bash": "bashes"},
+			Family:      ModelFamily,
+		},
+		DefaultTopLevelRole: driver.ImplementorRole,
+		Result:              driver.LastMessage,
+		ResolveExit:         ResolveExit,
+		ResultEvent:         ResultEvent,
+		SessionFlags:        SessionFlags,
+		NewStreamFilter:     NewStreamFilter,
 	})
 }
 
