@@ -94,6 +94,36 @@ func TestFake_AddLabels(t *testing.T) {
 	})
 }
 
+func TestFake_RemoveLabels(t *testing.T) {
+	t.Run("strips only the named labels", func(t *testing.T) {
+		f := forge.NewFake()
+		f.SetIssue(forge.Issue{Number: "42", Labels: []string{"agent-recover", "keep"}})
+
+		if err := f.RemoveLabels("42", []string{"agent-recover", "absent"}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		iss, err := f.Issue("42")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"keep"}; !slices.Equal(iss.Labels, want) {
+			t.Fatalf("labels = %v, want %v", iss.Labels, want)
+		}
+	})
+
+	t.Run("returns scripted error", func(t *testing.T) {
+		f := forge.NewFake()
+		f.SetIssue(forge.Issue{Number: "42"})
+		f.RemoveLabelsErr = errors.New("api error")
+
+		err := f.RemoveLabels("42", []string{"agent-recover"})
+		if err == nil || err.Error() != "api error" {
+			t.Fatalf("want api error, got %v", err)
+		}
+	})
+}
+
 func TestFake_MarkReadyMarkDraftRecordCalls(t *testing.T) {
 	const url = "https://github.com/o/r/pull/99"
 	f := forge.NewFake()

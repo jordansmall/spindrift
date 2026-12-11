@@ -811,6 +811,7 @@ func TestUnadvertisedOptionalCapabilitiesAreAbsent(t *testing.T) {
 		"LabeledBacklogLister": hasCap[forge.LabeledBacklogLister](tr),
 		"IssueSearcher":        hasCap[forge.IssueSearcher](tr),
 		"IssueLabeler":         hasCap[forge.IssueLabeler](tr),
+		"IssueUnlabeler":       hasCap[forge.IssueUnlabeler](tr),
 		"HostPostedIssueFiler": hasCap[forge.HostPostedIssueFiler](tr),
 		"MergeCloser":          hasCap[forge.MergeCloser](tr),
 	}

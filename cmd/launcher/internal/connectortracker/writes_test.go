@@ -787,6 +787,31 @@ func TestAddLabelsSendsOneEditAndSkipsEmpties(t *testing.T) {
 	}
 }
 
+func TestRemoveLabelsSendsOneEditAndSkipsEmpties(t *testing.T) {
+	g := &writeGuest{}
+	tr := writeTracker(t, g, lifecycle(false), []string{CapEditLabels})
+	ul, ok := forge.As[forge.IssueUnlabeler](tr)
+	if !ok {
+		t.Fatal("no IssueUnlabeler with tracker.editLabels advertised")
+	}
+	if err := ul.RemoveLabels("7", []string{"a", "", "b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ul.RemoveLabels("7", []string{""}); err != nil {
+		t.Fatal(err)
+	}
+	edits := g.edits()
+	if len(edits) != 1 || len(g.calls) != 1 {
+		t.Fatalf("calls = %v, want one label edit", g.methods())
+	}
+	if got := strs(edits[0].Params["remove"]); !reflect.DeepEqual(got, []string{"a", "b"}) {
+		t.Errorf("remove = %v", got)
+	}
+	if got := strs(edits[0].Params["add"]); len(got) != 0 {
+		t.Errorf("add = %v, want none", got)
+	}
+}
+
 func TestAddLabelsSurfacesConnectorError(t *testing.T) {
 	g := &writeGuest{editErr: errors.New("boom")}
 	tr := writeTracker(t, g, lifecycle(false), []string{CapEditLabels})
