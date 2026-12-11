@@ -701,9 +701,9 @@ func TestRun_TTY_Decline_WrapsErrRequiredLabelsMissing(t *testing.T) {
 	if !errors.Is(err, ErrRequiredLabelsMissing) {
 		t.Errorf("want ErrRequiredLabelsMissing (issue #2569 exit-code vocabulary), got %v", err)
 	}
-	// A declined prompt writes one bare "\n" right after the prompt's "] ":
+	// A declined prompt writes one bare "\n" right after the prompt's `[N]one `:
 	// Passthrough adds no prefix and no newline of its own.
-	if got := buf.String(); !strings.HasSuffix(got, "] \n") {
+	if got := buf.String(); !strings.HasSuffix(got, "[N]one \n") {
 		t.Errorf("want the declined prompt followed by a bare newline with no prefix, got tail: %q", got[max(0, len(got)-30):])
 	}
 }
@@ -1433,7 +1433,7 @@ func TestRun_NoLabelRegistry_SkipsLabelSection(t *testing.T) {
 			if !strings.Contains(out, "label check skipped") {
 				t.Errorf("want the skip row, got:\n%s", out)
 			}
-			if strings.Contains(out, "MISSING") || strings.Contains(out, "[y/N]") {
+			if strings.Contains(out, "MISSING") || strings.Contains(out, "missing label(s) —") {
 				t.Errorf("want no missing-label row or create prompt, got:\n%s", out)
 			}
 			if len(f.CreateLabelCalls) != 0 {

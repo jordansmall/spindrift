@@ -508,9 +508,26 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 			rep.Passthrough("%s: %s\n", rowPrefix(Advisory), labelMissingMsg(label))
 		}
 	}
-	rep.Passthrough("Create %d missing label(s) — %s and %s? [y/N] ",
-		len(missing), requiredClause, advisoryClause)
-	if !stdin.Scan() || strings.ToLower(strings.TrimSpace(stdin.Text())) != "y" {
+	// Only the prompt text narrows: with one tier missing there is nothing to
+	// choose between, so it shows [y/N], but a and r are accepted either way;
+	// r with no required label missing has nothing to create, so it declines.
+	bothTiers := len(requiredMissing) > 0 && advisoryCount > 0
+	choices := "[y/N]"
+	if bothTiers {
+		choices = "[a]ll / [r]equired only / [N]one"
+	}
+	rep.Passthrough("Create %d missing label(s) — %s and %s? %s ",
+		len(missing), requiredClause, advisoryClause, choices)
+	var toCreate []string
+	if stdin.Scan() {
+		switch strings.ToLower(strings.TrimSpace(stdin.Text())) {
+		case "y", "a":
+			toCreate = missing
+		case "r":
+			toCreate = requiredMissing
+		}
+	}
+	if len(toCreate) == 0 {
 		rep.Passthrough("\n")
 		if len(requiredMissing) > 0 {
 			return errRequiredLabelsMissing(requiredMissing)
@@ -548,7 +565,7 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 	for _, name := range requiredMissing {
 		requiredSet[name] = true
 	}
-	for _, name := range missing {
+	for _, name := range toCreate {
 		meta := metaFor(name)
 		if cerr := it.CreateLabel(name, meta.Description, meta.Color); cerr != nil {
 			if requiredSet[name] {
