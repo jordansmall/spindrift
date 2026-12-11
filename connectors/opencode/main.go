@@ -21,6 +21,13 @@ func init() {
 		ResolveExit:       ResolveExit,
 		ResultEvent:       ResultEvent,
 		SessionFlags:      SessionFlags,
+		Heartbeat: driver.Heartbeat{
+			Phase:       heartbeatTools.Phase,
+			Kind:        heartbeatTools.Kind,
+			KindOrder:   []string{"read", "edit", "grep", "search", "bash", "subagent"},
+			KindPlurals: map[string]string{"search": "searches", "bash": "bashes"},
+			Family:      ModelFamily,
+		},
 	})
 }
 
