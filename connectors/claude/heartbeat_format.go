@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"strings"
 
 	"spindrift.dev/sdk/driver"
@@ -25,60 +24,18 @@ func ModelFamily(id string) (label string, rank int) {
 	return id, 3
 }
 
-func toolKind(name string) string {
-	if isSubagentSpawnTool(name) {
-		return "subagent"
-	}
-	switch name {
-	case "Read":
-		return "read"
-	case "Edit", "Write", "NotebookEdit":
-		return "edit"
-	case "Grep", "Glob":
-		return "grep"
-	case "WebSearch", "WebFetch":
-		return "search"
-	default:
-		return strings.ToLower(name)
-	}
-}
-
-// toolToPhase maps a tool name and its input to the current work phase.
-func toolToPhase(name string, input json.RawMessage) string {
-	if isSubagentSpawnTool(name) {
-		in, _ := driver.Scan(string(input)) // unscannable input reads as no subagent_type
-		switch strings.ToLower(subagentType(in)) {
-		case "reviewer", "review-axis":
-			return "review"
-		case "scout", "plan":
-			return "plan"
-		}
-		return "explore"
-	}
-	switch name {
-	case "Edit", "Write", "NotebookEdit":
-		return "edit"
-	case "Grep", "Glob", "WebSearch", "WebFetch":
-		return "search"
-	case "Bash":
-		var m map[string]interface{}
-		if len(input) > 0 {
-			if err := json.Unmarshal(input, &m); err == nil {
-				if cmd, ok := m["command"].(string); ok {
-					if strings.Contains(cmd, "go test") {
-						return "test"
-					}
-					if strings.Contains(cmd, "git commit") {
-						return "commit"
-					}
-					if strings.Contains(cmd, "git ") || strings.Contains(cmd, "gh pr") {
-						return "git"
-					}
-				}
-			}
-		}
-		return "explore"
-	default:
-		return "explore"
-	}
+// heartbeatTools classifies claude's tools for the heartbeat; any tool not
+// listed counts under its lowercased name and reads as "explore".
+var heartbeatTools = driver.HeartbeatTools{
+	"Read":         {Kind: "read"},
+	"Edit":         {Kind: "edit", Phase: driver.FixedPhase("edit")},
+	"Write":        {Kind: "edit", Phase: driver.FixedPhase("edit")},
+	"NotebookEdit": {Kind: "edit", Phase: driver.FixedPhase("edit")},
+	"Grep":         {Kind: "grep", Phase: driver.FixedPhase("search")},
+	"Glob":         {Kind: "grep", Phase: driver.FixedPhase("search")},
+	"WebSearch":    {Kind: "search", Phase: driver.FixedPhase("search")},
+	"WebFetch":     {Kind: "search", Phase: driver.FixedPhase("search")},
+	"Bash":         {Kind: "bash", Phase: driver.CommandPhase},
+	taskTool:       {Kind: "subagent", Phase: driver.SpawnPhase("subagent_type")},
+	agentTool:      {Kind: "subagent", Phase: driver.SpawnPhase("subagent_type")},
 }

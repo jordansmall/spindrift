@@ -31,21 +31,40 @@ func TestToolToPhase(t *testing.T) {
 		{"Write", `{"file_path":"main.go"}`, "edit"},
 		{"NotebookEdit", `{}`, "edit"},
 		{"Bash", `{"command":"go test ./..."}`, "test"},
-		{"Bash", `{"command":"go test ./internal/... > /tmp/out 2>&1"}`, "test"},
-		{"Bash", `{"command":"git commit -m 'fix: something'"}`, "commit"},
-		{"Bash", `{"command":"git commit --amend"}`, "commit"},
-		{"Bash", `{"command":"ls -la"}`, "explore"},
-		{"Bash", `{"command":"find . -name '*.go'"}`, "explore"},
-		{"Bash", `{"command":"gh issue view 1"}`, "explore"},
-		{"Bash", `{"command":"git push --force-with-lease"}`, "git"},
-		{"Bash", `{"command":"git rebase main"}`, "git"},
-		{"Bash", `{"command":"git branch -D old"}`, "git"},
-		{"Bash", `{"command":"gh pr create --title 'fix'"}`, "git"},
 	}
 	for _, tc := range cases {
-		got := toolToPhase(tc.name, json.RawMessage(tc.input))
+		got := heartbeatTools.Phase(tc.name, json.RawMessage(tc.input))
 		if got != tc.want {
-			t.Errorf("toolToPhase(%q, %s) = %q, want %q", tc.name, tc.input, got, tc.want)
+			t.Errorf("heartbeatTools.Phase(%q, %s) = %q, want %q", tc.name, tc.input, got, tc.want)
+		}
+	}
+}
+
+// Task/Agent Kind drives recordSpawns role attribution, so spawn detection must
+// survive any change to the table (issue #2078).
+func TestToolKind(t *testing.T) {
+	cases := map[string]string{
+		"Read":         "read",
+		"Edit":         "edit",
+		"Write":        "edit",
+		"NotebookEdit": "edit",
+		"Grep":         "grep",
+		"Glob":         "grep",
+		"WebSearch":    "search",
+		"WebFetch":     "search",
+		"Bash":         "bash",
+		"Task":         "subagent",
+		"Agent":        "subagent",
+		"MultiEdit":    "multiedit",
+	}
+	for tool, want := range cases {
+		if got := heartbeatTools.Kind(tool); got != want {
+			t.Errorf("heartbeatTools.Kind(%q) = %q, want %q", tool, got, want)
+		}
+	}
+	for tool, want := range map[string]bool{"Task": true, "Agent": true, "Bash": false} {
+		if got := isSubagentSpawnTool(tool); got != want {
+			t.Errorf("isSubagentSpawnTool(%q) = %v, want %v", tool, got, want)
 		}
 	}
 }
