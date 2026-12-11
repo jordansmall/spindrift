@@ -1941,6 +1941,19 @@ The opencode cases `rate-limit-reset`, `recovered-error`, and `unsupported-flag`
 opencode v1.18.35's source (`run.ts` `emit()` and the yargs fail handler), and
 a scrubbed real capture should replace them when one exists.
 
+The pi case `implement-scout-worker` (issue #8288) is a real implement pass
+on glm-5.3-flash (coordinator → scout → worker → worker), trimmed from 8.8 MB
+before scrubbing. The trim drops the `message_update` deltas and keeps one
+mid-run `tool_execution_update` per subagent call. It cuts every copy of a
+child's messages to its first six and last four (indexed against the final
+result, so each cumulative update stays a prefix of the end) and caps strings
+at 160 characters. After scrubbing, it empties the copies no pi reader reads
+(`agent_end`'s `messages`, `turn_end`'s `toolResults`) and drops toolResult
+`message_start` lines, because the conformance kit's 1-byte replay costs time
+in proportion to the log's size. The heartbeat keeps the real shape (role
+headers, phase tags, tool counts, the coordinator's header after each
+subagent) over fewer lines.
+
 The real opencode cases, captured on v1.18.35, pin `LastMessageText`'s
 grouping by `part.messageID`: their result goldens hold only the last
 message's text, and `TestDecode_CorpusLines` fails if any real text event
