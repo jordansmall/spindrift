@@ -116,9 +116,10 @@ row.
   a repeat comments on the existing issue, and it never carries a dispatch
   label: a human promotes it to `ready-for-agent`.
 - `agent-recover`, advisory. Applying it asks the recover kind to adopt an
-  issue's open PR and run the merge gate; the claim clears it. The workflow
-  is optional: the daemon and a bare `spindrift recover` pick the label up
-  too (see [Daemon](#daemon)).
+  issue's open PR and run the merge gate; the claim clears it. The daemon
+  and a bare `spindrift recover` pick the label up too (see
+  [Daemon](#daemon)); with the workflow also installed, whichever removes the
+  label first runs the recover.
 - When run interactively (TTY attached) and labels are missing, doctor
   offers to create them, with the prompt itself stating the
   required/advisory tier counts and what declining each means; in CI (no
@@ -8669,8 +8670,9 @@ explicit, opt-in operator action:
 - **An open PR already exists (draft or not)** — label the issue
   `agent-recover`. `agent-recover.yml` claims it and runs `spindrift recover
   <n>`, driving that PR through the same adopt-and-gate path (flipping a
-  draft to ready before re-running the merge gate). Without the workflow, a
-  running daemon or a bare `spindrift recover` does the same.
+  draft to ready before re-running the merge gate). A running daemon or a bare
+  `spindrift recover` does the same; with the workflow also installed,
+  whichever removes the label first runs it and the other skips.
 - **No PR was opened yet** — there is nothing to adopt. Move it back to
   `ready-for-agent` to re-dispatch (or to `agent-failed` to park it).
 
@@ -13266,6 +13268,15 @@ hand-run path and the merge gate. With nothing to adopt it parks the issue at
 `agent-failed` with a comment naming the reason and the next step; an issue
 another launcher process holds keeps its label and is skipped. A bare
 `agent-in-progress` is still never adopted.
+
+`agent-recover.yml` and the daemon may both be active. On GitHub the
+workflow's take step deletes the label through REST, which fails with 404
+once the label is gone, so a workflow that loses the race skips. The daemon
+cannot detect a loss: its label removal succeeds when the label is already
+gone, so a workflow that removes it between the daemon child's list and its
+remove leaves both sides recovering. On Forgejo the workflow re-reads the
+labels just before its claim, a read-then-edit window like the launcher's
+claim check.
 
 **Idle tier.** The butler sits outside the research/work preference above:
 while fewer than `RESEARCH_RESERVATION` research children are running, a

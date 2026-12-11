@@ -9,8 +9,11 @@ name: Agent recover
 #
 # recover owns its terminal label swaps: green -> agent-complete, exhausted red
 # -> agent-failed. Those swaps read *from* agent-in-progress, so the claim step
-# normalises the issue onto agent-in-progress before recover runs. The claim
-# also clears agent-recover, so the label self-clears and will not re-fire.
+# normalises the issue onto agent-in-progress before recover runs. The take
+# step below clears agent-recover first, so the label self-clears and will not
+# re-fire; it is a compare-and-swap: the daemon's
+# recover kind may be counting the same label from another host, and whichever
+# removes it first runs the recover while the other backs off.
 on:
   issues:
     types: [labeled]
@@ -43,8 +46,8 @@ jobs:
       # agent-in-progress)
       # have the state they expect: it strips every other lifecycle label so
       # the issue lands cleanly on agent-in-progress regardless of prior
-      # state. Removing agent-recover self-clears the trigger (no re-fire);
-      # removing the terminal labels makes a retry-from-agent-failed /
+      # state. The take step already cleared agent-recover (listing it in
+      # claim-remove-labels is a no-op backstop); removing the terminal labels makes a retry-from-agent-failed /
       # re-run-on-agent-complete start clean; removing ready-for-agent keeps a
       # concurrent dispatch from grabbing it; removing agent-trigger drops a
       # stale dispatch trigger that never fired. Auth is the worker GitHub App
@@ -63,6 +66,26 @@ jobs:
           app-id: ${{ vars.SPINDRIFT_AGENT_WORKER_APP_ID }}
           private-key: ${{ secrets.SPINDRIFT_AGENT_WORKER_APP_PRIVATE_KEY }}
 
+      # The label is the cross-host token. REST DELETE of a label absent from
+      # the issue returns 404 (unlike `gh issue edit --remove-label`, which
+      # succeeds either way), so a 404 means the daemon's recover child took it
+      # first and this run skips.
+      - name: Take the agent-recover label
+        id: take
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          if err=$(gh api -X DELETE \
+            "repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/labels/agent-recover" 2>&1 >/dev/null); then
+            echo "held=true" >> "$GITHUB_OUTPUT"
+          elif grep -q 'HTTP 404' <<<"$err"; then
+            echo "::notice::agent-recover was already removed by another runner (the daemon's recover kind); skipping this run."
+            echo "held=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$err" >&2
+            exit 1
+          fi
+
       # Keeps the token file current for the rest of the job: the App private
       # key stays in this backgrounded loop's memory and a runner-temp file
       # (umask 077) removed when the loop exits, neither reaching the launcher
@@ -71,6 +94,7 @@ jobs:
       # agent-setup froze, so later shell gh steps re-read that file
       # themselves.
       - name: GH token refresher
+        if: steps.take.outputs.held == 'true'
         uses: ./.github/actions/gh-token-refresher
         with:
           app-id: ${{ vars.SPINDRIFT_AGENT_WORKER_APP_ID }}
@@ -80,6 +104,7 @@ jobs:
 
       - name: Agent setup
         id: setup
+        if: steps.take.outputs.held == 'true'
         uses: ./.github/actions/agent-setup
         with:
           gh-token: ${{ steps.app-token.outputs.token }}
@@ -111,6 +136,7 @@ jobs:
       #   first), and the park step still fires unless the job was cancelled.
       - name: Recover the issue
         id: recover
+        if: steps.take.outputs.held == 'true'
         run: |
           nix run . -- recover "${{ github.event.issue.number }}" \
             --repo-slug "${{ github.repository }}" \

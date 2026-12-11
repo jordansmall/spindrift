@@ -11,6 +11,8 @@ name: Agent recover
 # -> agent-failed. Those swaps read *from* agent-in-progress, so the claim step
 # normalises the issue onto agent-in-progress before recover runs. The claim
 # also clears agent-recover, so the label self-clears and will not re-fire.
+# The check step before the claim backs off when the daemon's recover kind
+# already took the label.
 #
 # This is the Forgejo Actions mirror of .github/workflows/agent-recover.yml
 # (issue #1967): a single, non-expiring `FORGEJO_TOKEN` repository secret in
@@ -50,6 +52,22 @@ jobs:
       # ./.github/actions/* from the checked-out tree.
       - uses: actions/checkout@v4
 
+      # Forgejo's label DELETE returns 204 whether or not the label was on the
+      # issue, so unlike the GitHub workflow there is no compare-and-swap: this
+      # reads the labels, then the claim edits them. Like the launcher's own
+      # claim check (#3887) it is a read-then-edit window, narrow but not closed.
+      - name: Check the agent-recover label is still held
+        id: held
+        run: |
+          labels=$(curl -fsS -H "Authorization: token $FORGEJO_TOKEN" \
+            "${FORGEJO_URL%/}/api/v1/repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/labels")
+          if jq -e 'any(.[]; .name == "agent-recover")' <<<"$labels" >/dev/null; then
+            echo "held=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::agent-recover was already removed by another runner (the daemon's recover kind); skipping this run."
+            echo "held=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # Claim up front through the forgejo-label-swap composite (Forgejo REST) —
       # the GitHub workflow does this inside agent-setup via `gh issue edit`, but
       # `gh` cannot authenticate against a Forgejo runner. The claim normalises
@@ -62,6 +80,7 @@ jobs:
       # ready-for-agent keeps a concurrent dispatch from grabbing it; removing
       # agent-trigger drops a stale dispatch trigger that never fired.
       - name: Claim the issue
+        if: steps.held.outputs.held == 'true'
         uses: ./.github/actions/forgejo-label-swap
         with:
           base-url: ${{ env.FORGEJO_URL }}
@@ -79,6 +98,7 @@ jobs:
       # token to mint and its PATs do not expire (ADR 0038).
       - name: Agent setup
         id: setup
+        if: steps.held.outputs.held == 'true'
         uses: ./.github/actions/agent-setup
         with:
           forge: forgejo
@@ -106,6 +126,7 @@ jobs:
       #   first), and the park step still fires unless the job was cancelled.
       - name: Recover the issue
         id: recover
+        if: steps.held.outputs.held == 'true'
         run: |
           nix run . -- recover "${{ github.event.issue.number }}" \
             --tracker forgejo \
