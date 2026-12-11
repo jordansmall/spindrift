@@ -512,6 +512,18 @@ func KeyMatches(key, name string) bool {
 	return i == len(key) && j == len(name)
 }
 
+// MemberString reads the string member of v matched by KeyMatches, or "" when
+// absent or mistyped.
+func MemberString(v Value, name string) string {
+	var s string
+	for k, m := range v.Members() {
+		if KeyMatches(k, name) {
+			m.DecodeString(&s)
+		}
+	}
+	return s
+}
+
 // foldRune mirrors encoding/json's fold.go: the smallest rune of r's fold orbit
 // (ASCII letters upper-case).
 func foldRune(r rune) rune {
