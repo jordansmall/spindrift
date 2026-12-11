@@ -31,7 +31,7 @@ let
     unclear = "ResearchVerdictUnclear";
   };
 in
-{
+rec {
   # Work-tier names are operator-configurable, so the schema knobs flow through
   # and a renamed LABEL/IN_PROGRESS_LABEL/FAILED_LABEL/COMPLETE_LABEL still gets
   # correct metadata. role is the Go identifier suffix of the generated
@@ -248,12 +248,24 @@ in
     }
   ];
 
-  # Fires a workflow dispatch/recover run: the workflows write it and clear it
-  # on claim, and doctor never creates or colors it.
+  # Operator hand-off to the recover kind (issue #8273): applying it asks for
+  # one issue's open PR to be adopted and run through the merge gate. The
+  # workflows and the daemon's recover kind both clear it on claim.
+  # dispatchkind.Recover.TriggerLabel reads this row, and doctor lists it
+  # as advisory, so its color must stay distinct from the other rows'.
+  recoverTrigger = [
+    {
+      role = "RecoverTrigger";
+      name = "agent-recover";
+      color = "5ebeff";
+      description = "Recover this issue: adopt its open PR and run the merge gate";
+    }
+  ];
+
+  # Fires a workflow dispatch run: the workflows write it and clear it on
+  # claim, and doctor never creates or colors it. agent-recover also fires the
+  # daemon's recover kind, but lives in recoverTrigger so doctor can create it.
   # nix/checks/dispatch-labels.nix's requiredLabels sources this list rather
   # than duplicating it.
-  triggerOnly = [
-    "agent-trigger"
-    "agent-recover"
-  ];
+  triggerOnly = [ "agent-trigger" ] ++ map (r: r.name) recoverTrigger;
 }

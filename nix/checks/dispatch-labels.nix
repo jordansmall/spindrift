@@ -173,7 +173,7 @@ let
   # The finding and patch labels the launcher's settle filers write, read from
   # the kind rows that render the dispatchkind descriptor (issues #3989, #4897,
   # #5669) rather than scraped from the generated Go. Only the butler row sets
-  # a patchLabel; the others omit it.
+  # a patchLabel and only the recover row a triggerLabel; the others omit them.
   dispatchKinds = import ../../lib/dispatch-kinds;
   kindRowSurface = kinds: {
     src = "";
@@ -184,6 +184,7 @@ let
         filter (l: l != "") [
           (k.findingLabel or "")
           (k.patchLabel or "")
+          (k.triggerLabel or "")
         ]
       ) kinds;
   };
@@ -191,7 +192,7 @@ let
   # registry-derived TriageLabelMeta path (issues #2528, #2749). The source-file
   # extracts pull literals from known syntactic positions, span-scanned so a
   # reformat cannot hide them; the kind-row surface reads the rows'
-  # findingLabel/patchLabel directly.
+  # findingLabel/patchLabel/triggerLabel directly.
   harnessSurfaces = {
     "lib/dispatch-kinds" = kindRowSurface dispatchKinds;
     "cmd/launcher/internal/doctor/doctor.go" = {
@@ -537,6 +538,7 @@ let
               removeAttrs k [
                 "findingLabel"
                 "patchLabel"
+                "triggerLabel"
               ]
             ) dispatchKinds
           );
