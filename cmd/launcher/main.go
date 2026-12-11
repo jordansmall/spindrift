@@ -1297,10 +1297,11 @@ func logDiscoveryPoll(c config, issues []issue, first bool, seen map[string]bool
 }
 
 // recoverByNumber resolves the open PR for issueNum, draft or not, and drives
-// it through the adopt-and-gate path: the sole way an agent-in-progress issue
-// is adopted, gated on the operator's explicit agent-recover label rather than
-// any automatic sweep (#600). With no open PR it falls back to adopting a
-// relayed finished branch out of the outbox (issue #2225).
+// it through the adopt-and-gate path: the only way an agent-in-progress issue
+// is adopted, reached by a hand-run `recover <n>` or by the operator's explicit
+// agent-recover label (recoverLabeled), never an automatic sweep (#600). With
+// no open PR it falls back to adopting a relayed finished branch out of the
+// outbox (issue #2225).
 func recoverByNumber(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
 	// Installed once, ahead of it.Issue, exactly as run() places its own
 	// install ahead of discoverIssues (#3522): a signal that fired before this
@@ -1480,9 +1481,10 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, queue bool, c config, it forg
 				}
 				return nil, waves.ErrSignalledStop
 			}
-			// Recover never calls gate.Hold (the agent-recover workflow holds the
-			// claim and its PR may still be open), so Launch's decline releases
-			// nothing and the issue stays in-progress for a later recover.
+			// Recover never calls gate.Hold (the agent-recover workflow or, for a
+			// daemon/bare pickup, recoverLabeled holds the claim and its PR may
+			// still be open), so Launch's decline releases nothing; recoverLabeled
+			// parks the issue itself if recoverIssue stops before landing.
 			return nil, waves.ErrSignalledStop
 		}
 		// This Dispatch never calls Run, so EnsureRunLineage gives it Run's
@@ -1610,7 +1612,8 @@ func run(lc *launchContext, stdout, stderr io.Writer) error {
 
 	// A bare agent-in-progress issue is never adopted automatically: with no
 	// liveness signal it is indistinguishable from one a live runner is
-	// committing to (#600). `spindrift recover <n>` is the only adopt path.
+	// committing to (#600). Only an explicit `spindrift recover <n>` or the
+	// agent-recover label adopts one.
 	if resolveOrigin(c) == waves.OriginDiscovered && c.ContinuousDispatch {
 		return runContinuousDispatch(c, it, cf, pwd, f, s, terminated, runner.NixEvaluator{}, runner.NixRealizer{}, lp, stdout, stderr)
 	}
