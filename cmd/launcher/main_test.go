@@ -4954,7 +4954,7 @@ func TestDoctor_NoTTY_NoPrompt(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected non-zero exit for missing labels, got nil")
 	}
-	if strings.Contains(buf.String(), "[y/N]") {
+	if strings.Contains(buf.String(), "missing label(s) —") {
 		t.Errorf("no-TTY path must not show a prompt, got:\n%s", buf.String())
 	}
 	if len(f.CreateLabelCalls) != 0 {
@@ -4974,7 +4974,7 @@ func TestDoctor_TTY_Decline(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected non-zero exit on decline, got nil")
 	}
-	if !strings.Contains(buf.String(), "[y/N]") {
+	if !strings.Contains(buf.String(), "[N]one") {
 		t.Errorf("TTY path must show the prompt, got:\n%s", buf.String())
 	}
 	if len(f.CreateLabelCalls) != 0 {
@@ -4983,7 +4983,7 @@ func TestDoctor_TTY_Decline(t *testing.T) {
 }
 
 // Issue #2569's tiered-label prompt: when the required work tier and an
-// advisory tier both have missing labels, the single [y/N] prompt names both
+// advisory tier both have missing labels, the three-way prompt names both
 // counts and says that declining the required tier fails the check while
 // declining the advisory tier is safe, with no extra round-trip.
 func TestDoctor_TTY_Decline_PromptShowsTierBreakdown(t *testing.T) {
@@ -5003,8 +5003,8 @@ func TestDoctor_TTY_Decline_PromptShowsTierBreakdown(t *testing.T) {
 		t.Fatal("expected non-zero exit on decline, got nil")
 	}
 	out := buf.String()
-	if !strings.Contains(out, "[y/N]") {
-		t.Errorf("prompt must still end in [y/N], got:\n%s", out)
+	if !strings.Contains(out, "[N]one") {
+		t.Errorf("prompt must end in [N]one, got:\n%s", out)
 	}
 	if !strings.Contains(out, "2 required") {
 		t.Errorf("prompt must name the required-tier count (2), got:\n%s", out)
@@ -5086,6 +5086,181 @@ func TestDoctor_TTY_Confirm(t *testing.T) {
 	out := buf.String()
 	if !strings.Contains(out, "ok: all triage, research, priority, ambiguous-spec, butler, flake, and recover labels present") {
 		t.Errorf("want success message after creation, got:\n%s", out)
+	}
+}
+
+// bothTiersMissing scripts a fake with agent-failed and agent-complete (required)
+// and every research label (advisory) missing. The re-verify ListLabels sees the
+// required labels created and research still absent, which is what a run that
+// created only the required tier observes.
+func bothTiersMissing() (*forge.Fake, []string) {
+	research := doctor.ResearchLabelNames()
+	present := append([]string{"ready-for-agent", "agent-in-progress"}, advisoryLabelsExcept(research)...)
+	return scriptedFake(present, "agent-failed", "agent-complete"), research
+}
+
+// scriptedFake returns a fake whose first label fetch sees present and whose
+// re-verify fetch sees present plus created.
+func scriptedFake(present []string, created ...string) *forge.Fake {
+	f := forge.NewFake()
+	f.ProbeRepo = "owner/repo"
+	f.Labels = present
+	f.LabelsSeq = [][]string{present, append(append([]string{}, present...), created...)}
+	return f
+}
+
+// runTTY runs an interactive doctor against f with input as the operator's
+// answer and returns the combined output and error.
+func runTTY(f *forge.Fake, input string) (string, error) {
+	return runTTYVerbose(f, input, true)
+}
+
+func runTTYVerbose(f *forge.Fake, input string, verbose bool) (string, error) {
+	var buf bytes.Buffer
+	c := defaultLabelConfig()
+	_, report := doctorCheckSets(c)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, verbose), &buf, strings.NewReader(input), true, report)
+	return buf.String(), err
+}
+
+func createdNames(f *forge.Fake) []string {
+	var names []string
+	for _, call := range f.CreateLabelCalls {
+		names = append(names, call.Name)
+	}
+	return names
+}
+
+func TestDoctor_TTY_RequiredOnly_CreatesOnlyRequired(t *testing.T) {
+	f, research := bothTiersMissing()
+	out, err := runTTY(f, "r\n")
+	if err != nil {
+		t.Fatalf("required-only creation must satisfy doctor, got: %v", err)
+	}
+	names := createdNames(f)
+	if len(names) != 2 || !contains(names, "agent-failed") || !contains(names, "agent-complete") {
+		t.Errorf("want exactly agent-failed and agent-complete created, got %v", names)
+	}
+	for _, r := range research {
+		if contains(names, r) {
+			t.Errorf("advisory label %q must not be created under [r]", r)
+		}
+	}
+	want := fmt.Sprintf("advisory: %d research label(s) still missing after creation", len(research))
+	if !strings.Contains(out, want) {
+		t.Errorf("want line starting %q, got:\n%s", want, out)
+	}
+	if !strings.Contains(out, "does not fail this check: "+strings.Join(research, ", ")) {
+		t.Errorf("still-missing line must end with the research label names, got:\n%s", out)
+	}
+}
+
+func TestDoctor_TTY_RequiredOnly_CreateFailureIsConnectivity(t *testing.T) {
+	f, _ := bothTiersMissing()
+	f.CreateLabelErr = errors.New("api error")
+	if _, err := runTTY(f, "r\n"); !errors.Is(err, doctor.ErrConnectivity) {
+		t.Fatalf("required create failure must be ErrConnectivity, got: %v", err)
+	}
+}
+
+func TestDoctor_TTY_BothTiersMissing_AllAnswers(t *testing.T) {
+	for _, answer := range []string{"a\n", "A\n", "y\n"} {
+		t.Run(strings.TrimSpace(answer), func(t *testing.T) {
+			f, research := bothTiersMissing()
+			f.LabelsSeq[1] = append(f.LabelsSeq[1], research...)
+			if _, err := runTTY(f, answer); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if want := 2 + len(research); len(f.CreateLabelCalls) != want {
+				t.Errorf("want %d CreateLabel calls, got %d", want, len(f.CreateLabelCalls))
+			}
+		})
+	}
+}
+
+func TestDoctor_TTY_BothTiersMissing_DeclinesCreateNothing(t *testing.T) {
+	for name, in := range map[string]string{"empty": "\n", "n": "n\n", "eof": "", "unknown": "x\n"} {
+		t.Run(name, func(t *testing.T) {
+			f, _ := bothTiersMissing()
+			_, err := runTTY(f, in)
+			if !errors.Is(err, doctor.ErrRequiredLabelsMissing) {
+				t.Fatalf("decline with required missing must be ErrRequiredLabelsMissing, got: %v", err)
+			}
+			if len(f.CreateLabelCalls) != 0 {
+				t.Errorf("decline must not create labels, got %d calls", len(f.CreateLabelCalls))
+			}
+		})
+	}
+}
+
+// A single-tier run keeps the plain [y/N] prompt, but a and r answer it the
+// same as at the three-way prompt: only the prompt text depends on the tiers.
+// y is covered by TestDoctor_TTY_Confirm on this same fixture.
+func TestDoctor_TTY_SingleTier_KeepsYesNoPrompt(t *testing.T) {
+	for _, answer := range []string{"a\n", "r\n"} {
+		t.Run(strings.TrimSpace(answer), func(t *testing.T) {
+			present := append([]string{"ready-for-agent", "agent-in-progress"}, doctor.AdvisoryLabelNames()...)
+			f := scriptedFake(present, "agent-failed", "agent-complete")
+			out, err := runTTY(f, answer)
+			if err != nil {
+				t.Fatalf("answer %q must create the missing required labels, got: %v", answer, err)
+			}
+			if strings.Contains(out, "[r]equired") || !strings.Contains(out, "[y/N]") {
+				t.Errorf("single tier must keep [y/N] only, got:\n%s", out)
+			}
+			names := createdNames(f)
+			if len(names) != 2 || !contains(names, "agent-failed") || !contains(names, "agent-complete") {
+				t.Errorf("want agent-failed and agent-complete created, got %v", names)
+			}
+		})
+	}
+}
+
+// With only advisory labels missing the prompt stays [y/N]. n and r both
+// decline (r has nothing required to create): no create, no re-verify fetch,
+// no "still missing" claim. a creates the research labels.
+func TestDoctor_TTY_AdvisoryOnlyMissing_Answers(t *testing.T) {
+	research := doctor.ResearchLabelNames()
+	base := append([]string{"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"}, advisoryLabelsExcept(research)...)
+	for _, tc := range []struct {
+		answer      string
+		wantCreated int
+	}{{"n\n", 0}, {"r\n", 0}, {"a\n", len(research)}} {
+		t.Run(strings.TrimSpace(tc.answer), func(t *testing.T) {
+			f := scriptedFake(base, research...)
+			out, err := runTTY(f, tc.answer)
+			if err != nil {
+				t.Fatalf("want nil, got %v", err)
+			}
+			if strings.Contains(out, "[r]equired") || !strings.Contains(out, "[y/N]") {
+				t.Errorf("advisory-only must keep [y/N] only, got:\n%s", out)
+			}
+			if got := len(createdNames(f)); got != tc.wantCreated {
+				t.Errorf("want %d CreateLabel calls, got %d", tc.wantCreated, got)
+			}
+			if tc.wantCreated == 0 && len(f.LabelsSeq) != 1 {
+				t.Errorf("a declined answer must not re-fetch labels, %d fetches queued", len(f.LabelsSeq))
+			}
+			if strings.Contains(out, "still missing after creation") {
+				t.Errorf("no still-missing line expected, got:\n%s", out)
+			}
+		})
+	}
+}
+
+// Quiet mode suppresses the advisory rows, but the three-way prompt still
+// offers to create them under a, so they are recapped above it.
+func TestDoctor_TTY_Quiet_BothTiersMissing_RecapsAdvisoryAbovePrompt(t *testing.T) {
+	f, research := bothTiersMissing()
+	out, _ := runTTYVerbose(f, "n\n", false)
+	prompt := strings.Index(out, "[N]one")
+	if prompt < 0 {
+		t.Fatalf("want the three-way prompt, got:\n%s", out)
+	}
+	for _, r := range research {
+		if i := strings.Index(out, fmt.Sprintf("advisory: label %q missing", r)); i < 0 || i > prompt {
+			t.Errorf("want advisory recap of %q above the prompt, got:\n%s", r, out)
+		}
 	}
 }
 
