@@ -28,6 +28,9 @@ jobs:
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          # v3.25.0 adds a ValidPaths column that cache-nix-action@v7 merge.sql cannot merge
+          source-tag: v3.24.5
 
       # Single-threaded: CI's Determinate Nix otherwise evaluates in parallel,
       # which interleaves the sampled stacks into an unreadable profile. The
