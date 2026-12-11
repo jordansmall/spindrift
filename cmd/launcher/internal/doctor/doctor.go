@@ -113,6 +113,13 @@ func FlakeLabelNames() []string {
 	return []string{"agent-flake-finding"}
 }
 
+// RecoverLabelNames returns the single fixed recover trigger label, advisory:
+// the daemon's recover kind and agent-recover.yml pick an issue up by it, and
+// both clear it on claim.
+func RecoverLabelNames() []string {
+	return []string{"agent-recover"}
+}
+
 // labelTier is one optional label family; each name is advisory unless
 // Config.RequiredLabels names it. The work tier is always Required, and
 // its names come from Config, so it stays outside this table.
@@ -143,6 +150,7 @@ var advisoryTiers = []labelTier{
 	{noun: "ambiguous-spec", ref: "", names: func(Config) []string { return AmbiguousLabelNames() }},
 	{noun: "butler", ref: "(ADR 0056)", names: func(Config) []string { return ButlerLabelNames() }},
 	{noun: "flake", ref: "", names: func(Config) []string { return FlakeLabelNames() }},
+	{noun: "recover", ref: "", names: func(Config) []string { return RecoverLabelNames() }},
 }
 
 // AdvisoryLabelNames returns every advisory-tier label name in advisoryTiers

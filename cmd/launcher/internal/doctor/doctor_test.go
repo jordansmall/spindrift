@@ -37,6 +37,7 @@ func TestAdvisoryLabelNames_MatchesTierFuncsConcatenatedInOrder(t *testing.T) {
 	want = append(want, AmbiguousLabelNames()...)
 	want = append(want, ButlerLabelNames()...)
 	want = append(want, FlakeLabelNames()...)
+	want = append(want, RecoverLabelNames()...)
 
 	got := AdvisoryLabelNames()
 	if !reflect.DeepEqual(got, want) {
@@ -63,7 +64,7 @@ func TestRefSuffix(t *testing.T) {
 
 // Pinned to cmd/launcher/testdata/golden/doctor-healthy-report.txt's wording.
 func TestAllLabelsPresentMessage_ExactString(t *testing.T) {
-	const want = "all triage, research, priority, ambiguous-spec, butler, and flake labels present"
+	const want = "all triage, research, priority, ambiguous-spec, butler, flake, and recover labels present"
 	if got := allLabelsPresentMessage(); got != want {
 		t.Fatalf("allLabelsPresentMessage() = %q, want %q", got, want)
 	}
@@ -958,6 +959,7 @@ func mixedMissingLabelsFake() (f *forge.Fake, workMissing, advisoryMissing []str
 	present = append(present, priority[:len(priority)-1]...)
 	present = append(present, butler[:len(butler)-1]...)
 	present = append(present, FlakeLabelNames()...)
+	present = append(present, RecoverLabelNames()...)
 	f.Labels = present
 
 	workMissing = []string{"agent-failed", "agent-complete"}
@@ -1274,6 +1276,7 @@ func TestRun_RequiredLabels_MissingFailsRun(t *testing.T) {
 	}{
 		{"butler", ButlerLabelNames()},
 		{"research", ResearchLabelNames()},
+		{"recover", RecoverLabelNames()},
 		{"review-finding", []string{"agent-review-finding"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1357,7 +1360,8 @@ func TestRun_RequiredLabels_InteractivePrompt(t *testing.T) {
 		f.ProbeRepo = "owner/repo"
 		f.RequireLabelsExist = true
 		f.Labels = slices.Concat(workLabelsOnly, ResearchLabelNames(),
-			PriorityLabelNames(), AmbiguousLabelNames(), FlakeLabelNames())
+			PriorityLabelNames(), AmbiguousLabelNames(), FlakeLabelNames(),
+			RecoverLabelNames())
 		return f
 	}
 	cfg := defaultDoctorConfig()
@@ -1553,5 +1557,48 @@ func TestRun_AuthFailure_NoCredentialNamesNoVariable(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "GH_TOKEN") || strings.Contains(err.Error(), "is set and valid") {
 		t.Errorf("want no credential named for a backend without one, got: %v", err)
+	}
+}
+
+// agent-recover is advisory: a missing one is reported, never fails the run,
+// and is created with its registered color and description rather than the
+// gray fallback.
+func TestRun_RecoverLabel_AdvisoryAndCreatedWithMeta(t *testing.T) {
+	f := forge.NewFake()
+	f.ProbeRepo = "owner/repo"
+	f.Labels = slices.Concat(workLabelsOnly, ResearchLabelNames(),
+		PriorityLabelNames(), AmbiguousLabelNames(), ButlerLabelNames(),
+		FlakeLabelNames())
+
+	var buf bytes.Buffer
+	err := Run(f, f, defaultDoctorConfig(), NewReporter(&buf, true), bufio.NewScanner(strings.NewReader("")), false, nil)
+	if err != nil {
+		t.Fatalf("Run: %v, want nil (agent-recover is advisory)", err)
+	}
+	if !strings.Contains(buf.String(), "advisory: label \"agent-recover\" missing") {
+		t.Errorf("want advisory row for agent-recover, got:\n%s", buf.String())
+	}
+
+	f = forge.NewFake()
+	f.ProbeRepo = "owner/repo"
+	f.RequireLabelsExist = true
+	f.Labels = slices.Concat(workLabelsOnly, ResearchLabelNames(),
+		PriorityLabelNames(), AmbiguousLabelNames(), ButlerLabelNames(),
+		FlakeLabelNames())
+	buf.Reset()
+	if err := Run(f, f, defaultDoctorConfig(), NewReporter(&buf, true), bufio.NewScanner(strings.NewReader("y\n")), true, nil); err != nil {
+		t.Fatalf("interactive Run: %v", err)
+	}
+	var found bool
+	for _, c := range f.CreateLabelCalls {
+		if c.Name == "agent-recover" {
+			found = true
+			if c.Color != "5ebeff" || c.Description == "" {
+				t.Errorf("agent-recover created with %+v, want its registered metadata", c)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("agent-recover not created: %+v", f.CreateLabelCalls)
 	}
 }

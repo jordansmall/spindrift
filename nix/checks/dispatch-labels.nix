@@ -586,8 +586,9 @@ let
       # assertHarnessWritesInRegistry itself. The shared `return []string{` marker
       # also matches ButlerLabelNames()'s untouched "agent-butler-finding",
       # "agent-butler-patch" and "agent-tuning-finding" literals (ADRs 0056, 0057,
-      # 0062) and FlakeLabelNames()'s "agent-flake-finding", so the doctored source
-      # yields all five, in file order.
+      # 0062) and FlakeLabelNames()'s "agent-flake-finding" and RecoverLabelNames()'s
+      # "agent-recover", so the doctored source
+      # yields all six, in file order.
       {
         name = "ambiguous-label-drift";
         description = "a synthetic doctor.go with AmbiguousLabelNames()'s agent-ambiguous-spec literal renamed to agent-unregistered-label";
@@ -605,6 +606,7 @@ let
             "agent-butler-patch"
             "agent-tuning-finding"
             "agent-flake-finding"
+            "agent-recover"
           ];
       }
 
@@ -630,6 +632,7 @@ let
               "agent-unregistered-label"
               "agent-tuning-finding"
               "agent-flake-finding"
+              "agent-recover"
             ];
       }
 
