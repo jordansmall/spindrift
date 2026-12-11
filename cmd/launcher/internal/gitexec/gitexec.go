@@ -25,6 +25,22 @@ func Cmd(gitArgs []string, args ...string) *exec.Cmd {
 
 var noAutoMaintenance = [][2]string{{"gc.auto", "0"}, {"maintenance.auto", "false"}}
 
+// HasBranch reports whether dir holds refs/heads/<branch> resolving to a
+// commit. A bare clone never checks the base and `symbolic-ref` accepts a
+// missing one, so a missing base otherwise surfaces only as a failed checkout
+// inside the Box. A dir git cannot read is an error, not a missing branch.
+func HasBranch(dir, branch string) (bool, error) {
+	out, err := Cmd(nil, "-C", dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch+"^{commit}").CombinedOutput()
+	if err == nil {
+		return true, nil
+	}
+	// --quiet exits 1 with no output for a ref that does not resolve.
+	if ee := (*exec.ExitError)(nil); errors.As(err, &ee) && ee.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, fmt.Errorf("git rev-parse in %s: %w: %s", dir, err, bytes.TrimSpace(out))
+}
+
 // NoAutoMaintenanceConfig returns the key/value config pairs that keep a
 // detached auto gc or maintenance run from outliving a scratch clone and
 // racing its cleanup, for callers that persist them with `git config`. The

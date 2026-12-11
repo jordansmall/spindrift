@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 func TestCmdArgsAndEnv(t *testing.T) {
@@ -137,5 +139,21 @@ func TestGuardedArgs(t *testing.T) {
 	got[0] = "mutated"
 	if again := GuardedArgs("/d", "fetch", "origin"); !slices.Equal(again, want) {
 		t.Fatalf("second call = %v, want %v: result aliases shared state", again, want)
+	}
+}
+
+func TestHasBranch(t *testing.T) {
+	dir := t.TempDir()
+	testutil.GitRun(t, dir, "init", "-q", "-b", "main")
+	testutil.GitRun(t, dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x")
+	testutil.GitRun(t, dir, "branch", "feature")
+	for branch, want := range map[string]bool{"main": true, "feature": true, "trunk": false, "": false} {
+		got, err := HasBranch(dir, branch)
+		if err != nil || got != want {
+			t.Errorf("HasBranch(%q) = %v, %v, want %v, nil", branch, got, err, want)
+		}
+	}
+	if got, err := HasBranch(t.TempDir(), "main"); err == nil || got {
+		t.Errorf("HasBranch in a non-repo = %v, %v, want false and an error", got, err)
 	}
 }

@@ -48,11 +48,11 @@ func SeedMirror(remoteURL, baseBranch, dir string) error {
 	if err := run("fetch "+redacted, fetch...); err != nil {
 		return err
 	}
-	// symbolic-ref succeeds on a missing branch and leaves HEAD dangling, which
-	// would only surface as a failed clone inside the Box.
-	baseRef := "refs/heads/" + baseBranch
-	if err := run("verify base branch", "-C", dir, "rev-parse", "--verify", "--quiet", baseRef+"^{commit}"); err != nil {
+	if ok, err := gitexec.HasBranch(dir, baseBranch); err != nil {
+		return fmt.Errorf("verify base branch %q: %w", baseBranch, err)
+	} else if !ok {
 		return fmt.Errorf("base branch %q is not on the remote %s", baseBranch, redacted)
 	}
+	baseRef := "refs/heads/" + baseBranch
 	return run("set mirror HEAD", "-C", dir, "symbolic-ref", "HEAD", baseRef)
 }
