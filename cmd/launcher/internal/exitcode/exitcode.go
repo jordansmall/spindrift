@@ -38,10 +38,12 @@ type Dispatch int
 const (
 	Dispatched Dispatch = iota
 	Failed
+	// QueueEmpty means there are no open issues with the dispatch label, or
+	// every one is held by another family's in-progress label.
 	QueueEmpty
-	// NoneDispatchable means work exists but every issue found was claimed
-	// or overlap-deferred, distinct from QueueEmpty (no work exists at all):
-	// the loop uses it to tell a pool-wide jam from a routine idle.
+	// NoneDispatchable means open, unheld issues exist but none are
+	// dispatchable, distinct from QueueEmpty: the loop uses it to tell a
+	// pool-wide jam from a routine idle.
 	NoneDispatchable
 	ImageStale
 	HostTainted
