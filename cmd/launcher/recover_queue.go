@@ -5,12 +5,16 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"spindrift.dev/launcher/internal/dispatch"
+	"spindrift.dev/launcher/internal/dispatchkey"
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/terminate"
 	"spindrift.dev/launcher/internal/waves"
@@ -20,9 +24,10 @@ import (
 // landable and the scan should move on; it may have posted a give-up comment.
 var errRecoverIneligible = errors.New("recover: issue not eligible for queue recovery")
 
-// recoverQueueOne is `spindrift recover` with no issue number: it walks the
-// agent-failed issues and lands the first one carrying the evidence a hand-run
-// recover trusts, through recoverIssue's relayed-branch arm, doing in process
+// recoverQueueOne is `spindrift recover` with no issue number: it first recovers
+// the oldest issue labeled with the recover trigger label (recoverLabeled), then
+// walks the agent-failed issues and lands the first one carrying the evidence a
+// hand-run recover trusts, through recoverIssue's relayed-branch arm, doing in process
 // the label work agent-recover.yml does around a manual recover. At most one
 // issue is attempted. It returns errQueueEmpty when none qualified and
 // waves.ErrSignalledStop on an operator stop; a drain stop during a failing
@@ -43,6 +48,25 @@ func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps f
 	if waves.SignalledStopAlready(stopCh, abortCh) {
 		return waves.ErrSignalledStop
 	}
+	// The operator's explicit "no live runner owns this" signal: tried before
+	// the evidence-based scan below, and never inferred from agent-in-progress.
+	if label := recoverTriggerLabel(); label != "" && caps.LabeledBacklogLister != nil && caps.IssueUnlabeler != nil {
+		labeled, err := caps.LabeledBacklogLister.ListIssuesWithLabels(forge.IssueOpen, []string{label})
+		if err != nil {
+			return fmt.Errorf("recover: list %s issues: %w", label, err)
+		}
+		// Newest first, so walk backwards to take the oldest request first.
+		for _, li := range slices.Backward(labeled) {
+			if waves.SignalledStopAlready(stopCh, abortCh) {
+				return waves.ErrSignalledStop
+			}
+			err := recoverLabeled(stopCh, abortCh, label, c, it, cf, caps, pwd, f, s, terminated, li.Number, stdout, stderr)
+			if errors.Is(err, errRecoverIneligible) {
+				continue
+			}
+			return err
+		}
+	}
 	failed, err := it.ListIssues(forge.Failed)
 	if err != nil {
 		return fmt.Errorf("recover: list %s issues: %w", c.FailedLabel, err)
@@ -59,6 +83,92 @@ func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps f
 	}
 	fmt.Fprintf(stdout, "recover: no %s issue has a landable bundle and a genuine ready self-report\n", c.FailedLabel)
 	return errQueueEmpty
+}
+
+// recoverLabeled adopts one issue the operator labeled with the recover kind's
+// trigger label, doing in process what agent-recover.yml does around a manual
+// recover: recoverIssue's hand-run path adopts the open PR (draft or not) or a
+// relayed branch, and an issue it could not land is parked agent-failed with a
+// comment naming why and the next step. The trigger is removed first by its
+// own RemoveLabels call, so one label application is at most one run; the
+// claim then strips the settled labels, or, for an issue stranded on
+// agent-in-progress (ErrAlreadyClaimed), they are stripped separately.
+// RemoveLabels is idempotent, so the daemon cannot see that agent-recover.yml
+// removed the label between this child's list and its remove; in that narrow
+// window both sides recover. errRecoverIneligible means another process owns
+// the issue and the label stays for the next scan; a stop returns
+// waves.ErrSignalledStop.
+func recoverLabeled(stopCh, abortCh <-chan struct{}, label string, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, num string, stdout, stderr io.Writer) error {
+	// A probe, not the hold: recoverIssue takes this same claim itself, so it
+	// is released at once. A process claiming in the gap makes recoverIssue
+	// skip the issue after the label is already cleared; tolerated, the
+	// operator re-labels.
+	release, err := dispatch.ClaimIssue(pwd, num)
+	if errors.Is(err, dispatch.ErrIssueClaimed) {
+		fmt.Fprintf(stdout, "    #%s  status=skipped  note=another launcher process still owns this issue (Box live or run settling)\n", num)
+		return errRecoverIneligible
+	}
+	if err != nil {
+		return fmt.Errorf("recover: claim #%s: %w", num, err)
+	}
+	release()
+
+	if err := caps.IssueUnlabeler.RemoveLabels(num, []string{label}); err != nil {
+		return fmt.Errorf("recover: clear %s on #%s: %w", label, num, err)
+	}
+	// ErrAlreadyClaimed is the case this label exists for: an issue stranded on
+	// agent-in-progress, which the operator has vouched has no live runner.
+	// A successful claim strips the settled labels itself; a failed one must
+	// leave them, or the issue is orphaned with no lifecycle label.
+	if err := it.TransitionState(num, forge.Dispatchable, forge.InProgress); errors.Is(err, forge.ErrAlreadyClaimed) {
+		// The claim edited nothing, so strip the stale settled labels here.
+		settled := forge.TransitionRemoveLabels(dispatchLabels(c), researchVerdictLabels(c), forge.Dispatchable, forge.InProgress)
+		if err := caps.IssueUnlabeler.RemoveLabels(num, settled); err != nil {
+			return fmt.Errorf("recover: clear settled labels on #%s: %w", num, err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("recover: claim #%s: %w", num, err)
+	}
+	report.Box(dispatchkey.Issue(num), report.PhaseRecover, "", "")
+
+	err = recoverIssue(stopCh, abortCh, false, c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
+	if err == nil {
+		return nil
+	}
+	stopped := errors.Is(err, waves.ErrSignalledStop)
+	inProgress, listErr := it.ListIssues(forge.InProgress)
+	if listErr != nil {
+		return fmt.Errorf("recover: re-list %s issues for #%s: %w", c.InProgressLabel, num, listErr)
+	}
+	// Settled or reclaimed by recoverIssue itself: nothing left to park.
+	if !slices.ContainsFunc(inProgress, func(i forge.Issue) bool { return i.Number == num }) {
+		if stopped {
+			return err
+		}
+		return nil
+	}
+	cause := "no open PR on " + forge.AgentBranchName(c.BranchPrefix, num) + " and no relayed bundle to adopt"
+	reason := dispatchrecord.ReasonRelayFailed
+	if stopped {
+		cause, reason = "stopped before recover finished", dispatchrecord.ReasonStopped
+	} else if !errors.Is(err, errRecoverIneligible) {
+		cause = normalizeCause(err.Error())
+	}
+	v, note, parkErr := settle.Transition(it, num, forge.InProgress, settle.ForReason(reason), cause)
+	recoverSettled(c, num, v, note)
+	if parkErr != nil {
+		return fmt.Errorf("recover: park #%s on %s: %w", num, c.FailedLabel, parkErr)
+	}
+	fmt.Fprintf(stdout, "    #%s  status=failed  note=%s\n", num, cause)
+	comment := fmt.Sprintf("⚠️ `spindrift recover` did not land `%s`: %s. Parked to `%s`; re-label `%s` to try recover again, or `%s` to re-dispatch from scratch.",
+		forge.AgentBranchName(c.BranchPrefix, num), cause, c.FailedLabel, label, c.Label)
+	if commentErr := it.Comment(num, comment); commentErr != nil {
+		fmt.Fprintf(stderr, "    ?? #%s: could not post recover park comment: %v\n", num, commentErr)
+	}
+	if stopped {
+		return err
+	}
+	return nil
 }
 
 // finishQueueSettle records queue mode's settle verdict: a landed issue's
@@ -116,4 +226,15 @@ func parkQueueFailure(c config, it forge.IssueTracker, num string, rec recoverre
 	// this attempt's end.
 	recoverSettled(c, num, v, note)
 	return errors.Join(saveErr, parkErr)
+}
+
+// recoverTriggerLabel is the label the operator applies to ask the daemon for a
+// recover; no kind but recover declares one.
+func recoverTriggerLabel() string {
+	for _, d := range dispatchkind.All {
+		if d.TriggerLabel != "" {
+			return d.TriggerLabel
+		}
+	}
+	return ""
 }
