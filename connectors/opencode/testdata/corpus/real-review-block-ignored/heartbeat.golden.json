@@ -3,7 +3,7 @@
     "#42 ○ dispatch_start",
     "#42 ○ prompt_hashes",
     "#42 ○ pass 1 (implement) started",
-    "#42 · Already on the branch.",
+    "#42 · Already on the branch. Write test first.",
     "#42 · Committed; stopping for review pass.",
     "#42 ○ pass 1 (implement) usage: 0 calls, 0 in, 0 out, 0 cache read, 0 cache write",
     "#42 ○ pass 1 ended with no outcome (exit 1)",
