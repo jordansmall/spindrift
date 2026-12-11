@@ -384,6 +384,12 @@ func (e *execClient) addLabels(row backendrows.Row, num string, labels []string)
 	})
 }
 
+func (e *execClient) removeLabels(row backendrows.Row, num string, labels []string) error {
+	return trackerCapOp(e, row, connectortracker.CapEditLabels, "remove labels from an issue", func(l forge.IssueUnlabeler) error {
+		return l.RemoveLabels(num, labels)
+	})
+}
+
 func (e *execClient) comment(row backendrows.Row, num, body string) error {
 	return trackerCapOp(e, row, connectortracker.CapComment, "comment on an issue", func(c forge.HostPostedCommenter) error {
 		return c.Comment(num, body)

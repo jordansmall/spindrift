@@ -98,6 +98,17 @@ func (e *execClient) AddLabels(num string, labels []string) error {
 
 var _ forge.IssueLabeler = (*execClient)(nil)
 
+// RemoveLabels implements forge.IssueUnlabeler (issue #8273).
+func (e *execClient) RemoveLabels(num string, labels []string) error {
+	row, err := routeRow(e.connectors)
+	if err != nil {
+		return err
+	}
+	return e.removeLabels(row, num, labels)
+}
+
+var _ forge.IssueUnlabeler = (*execClient)(nil)
+
 // CompleteVerdict swaps the InProgress label on issue num for verdict's
 // terminal label, resolved from verdictLabels rather than DispatchLabels.
 // It first asserts num carries InProgress, so a double-dispatched issue errors

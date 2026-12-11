@@ -35,6 +35,9 @@ var routedWrites = []struct {
 	{"AddLabels", forge.Issue{Number: "7"},
 		func(c *execClient) error { return c.AddLabels("7", []string{"agent-butler-finding"}) },
 		func(i *restIssue) bool { return slices.Contains(i.labels, "agent-butler-finding") }},
+	{"RemoveLabels", forge.Issue{Number: "7", Labels: []string{"agent-recover"}},
+		func(c *execClient) error { return c.RemoveLabels("7", []string{"agent-recover"}) },
+		func(i *restIssue) bool { return !slices.Contains(i.labels, "agent-recover") }},
 	{"Comment", forge.Issue{Number: "7"},
 		func(c *execClient) error { return c.Comment("7", "hello from the host") },
 		func(i *restIssue) bool { return slices.Contains(i.comments, "hello from the host") }},
@@ -146,7 +149,7 @@ func TestPlainRow_LoadFailureFailsTheWrite(t *testing.T) {
 }
 
 // A write outside the row's Routes is refused by the host: it fails with that
-// refusal.
+// refusal. Label removal rides GraphQL, so its route goes too.
 func TestPlainRow_RefusedRouteFailsTheWrite(t *testing.T) {
 	for _, tc := range routedWrites {
 		t.Run(tc.name, func(t *testing.T) {
@@ -154,7 +157,7 @@ func TestPlainRow_RefusedRouteFailsTheWrite(t *testing.T) {
 				decodeGithubRow(t, host, func(r *backendrows.Row) {
 					r.Routes = r.Routes[:0:0]
 					for _, rt := range allRoutes(t, host) {
-						if !strings.Contains(rt.Path, "/issues") && !strings.Contains(rt.Path, "/labels") {
+						if !strings.Contains(rt.Path, "/issues") && !strings.Contains(rt.Path, "/labels") && !strings.Contains(rt.Path, "/graphql") {
 							r.Routes = append(r.Routes, rt)
 						}
 					}
@@ -178,6 +181,7 @@ func TestConnectorRow_MissingCapabilityFailsTheWrite(t *testing.T) {
 		{"CompleteVerdict", "tracker.editLabels"},
 		{"CompleteVerdict", "tracker.transition"},
 		{"AddLabels", "tracker.editLabels"},
+		{"RemoveLabels", "tracker.editLabels"},
 		{"Comment", "tracker.comment"},
 		{"CreateLabel", "tracker.labels"},
 		{"PostIssue", "tracker.fileIssue"},

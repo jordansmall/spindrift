@@ -96,6 +96,8 @@ type IssueTrackerFake struct {
 	// call count and arguments directly (issue #4074).
 	AddLabelsCalls []AddLabelsCall
 	AddLabelsErr   error
+	// RemoveLabelsErr is returned by RemoveLabels.
+	RemoveLabelsErr error
 
 	RecordLandingCalls []RecordLandingCall
 	RecordLandingErr   error
@@ -137,6 +139,7 @@ type IssueTrackerFake struct {
 var _ IssueTracker = (*IssueTrackerFake)(nil)
 var _ CommentLister = (*IssueTrackerFake)(nil)
 var _ IssueLabeler = (*IssueTrackerFake)(nil)
+var _ IssueUnlabeler = (*IssueTrackerFake)(nil)
 
 // TransitionStateCall records a single TransitionState invocation.
 type TransitionStateCall struct {
@@ -611,6 +614,16 @@ func (tf *IssueTrackerFake) AddLabels(num string, labels []string) error {
 		defer tf.mu.Unlock()
 		tf.AddLabelsCalls = append(tf.AddLabelsCalls, AddLabelsCall{Num: num, Labels: append([]string(nil), labels...)})
 		return tf.AddLabelsErr
+	})
+}
+
+// RemoveLabels implements the optional IssueUnlabeler interface (issue #8273).
+// It errors on an unknown num, like AddLabels.
+func (tf *IssueTrackerFake) RemoveLabels(num string, labels []string) error {
+	return tf.editLabels(num, nil, labels, func() error {
+		tf.mu.Lock()
+		defer tf.mu.Unlock()
+		return tf.RemoveLabelsErr
 	})
 }
 

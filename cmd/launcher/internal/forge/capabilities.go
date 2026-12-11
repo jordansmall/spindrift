@@ -49,6 +49,7 @@ type Capabilities struct {
 	IssueSearcher          IssueSearcher
 	RouteMatcher           RouteMatcher
 	IssueLabeler           IssueLabeler
+	IssueUnlabeler         IssueUnlabeler
 	DemandCounter          DemandCounter
 	IssueTypeChecker       IssueTypeChecker
 	StatusMappingChecker   StatusMappingChecker
@@ -117,6 +118,7 @@ func ResolveCapabilities(cf CodeForge, it IssueTracker, forgeDesc, trackerDesc b
 	c.IssueSearcher, _ = As[IssueSearcher](it)
 	c.RouteMatcher, _ = As[RouteMatcher](it)
 	c.IssueLabeler, _ = As[IssueLabeler](it)
+	c.IssueUnlabeler, _ = As[IssueUnlabeler](it)
 	c.DemandCounter, _ = As[DemandCounter](it)
 	c.IssueTypeChecker, _ = As[IssueTypeChecker](it)
 	c.StatusMappingChecker, _ = As[StatusMappingChecker](it)

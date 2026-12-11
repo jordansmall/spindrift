@@ -51,6 +51,7 @@ var callsNeedingARow = []struct {
 	{"FailureDetail", func(c *execClient) error { _, err := c.FailureDetail(readPRURL); return err }},
 	{"TransitionState", func(c *execClient) error { return c.TransitionState("1", forge.Dispatchable, forge.InProgress) }},
 	{"AddLabels", func(c *execClient) error { return c.AddLabels("1", []string{"x"}) }},
+	{"RemoveLabels", func(c *execClient) error { return c.RemoveLabels("1", []string{"x"}) }},
 	{"CompleteVerdict", func(c *execClient) error { return c.CompleteVerdict("1", forge.Recommend) }},
 	{"CloseMergedIssue", func(c *execClient) error { return c.CloseMergedIssue("1") }},
 	{"Comment", func(c *execClient) error { return c.Comment("1", "b") }},

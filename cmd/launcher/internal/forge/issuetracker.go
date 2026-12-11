@@ -246,6 +246,16 @@ type IssueLabeler interface {
 	AddLabels(num string, labels []string) error
 }
 
+// IssueUnlabeler is the optional IssueTracker capability for removing labels
+// outside TransitionState's DispatchState mapping (issue #8273): the recover
+// kind clears the operator's agent-recover trigger label on claim, a label no
+// DispatchState carries.
+type IssueUnlabeler interface {
+	// RemoveLabels removes labels from issue num, ignoring any it does not
+	// carry.
+	RemoveLabels(num string, labels []string) error
+}
+
 // IssueTypeChecker is the optional IssueTracker capability for adapters whose
 // issue creation needs a configured issue type the project may not offer
 // (Jira's JIRA_ISSUE_TYPE, issue #6352), so doctor can catch the mismatch

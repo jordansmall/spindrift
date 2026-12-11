@@ -185,6 +185,10 @@ func (l labelAddLayer) AddLabels(num string, labels []string) error {
 	return l.r.editLabels(num, labels, nil)
 }
 
+func (l labelAddLayer) RemoveLabels(num string, labels []string) error {
+	return l.r.editLabels(num, nil, labels)
+}
+
 // labelsLayer serves the label registry from the Connector. It exists only when
 // the Connector advertises CapLabels.
 type labelsLayer struct {
@@ -360,6 +364,7 @@ var (
 	_ forge.Unwrapper            = transitionLayer{}
 	_ forge.Unwrapper            = labelAddLayer{}
 	_ forge.IssueLabeler         = labelAddLayer{}
+	_ forge.IssueUnlabeler       = labelAddLayer{}
 	_ forge.Unwrapper            = labelsLayer{}
 	_ forge.Unwrapper            = commentPostLayer{}
 	_ forge.HostPostedCommenter  = commentPostLayer{}
