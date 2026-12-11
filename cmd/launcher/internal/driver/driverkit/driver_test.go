@@ -181,6 +181,38 @@ func TestStrategyDriverHeartbeatTopLevelRole(t *testing.T) {
 	}
 }
 
+// A caller-supplied top-level role heads the coordinator's lines before a
+// subagent and again on resume, not the Driver's default role.
+func TestStrategyDriverHeartbeatCallerRoleHeadsResumeAfterSubagent(t *testing.T) {
+	call := func(id string) Event { return Event{Kind: KindToolCall, MessageID: id, ToolName: "Read"} }
+	model := func(id, role string) Event { return Event{Kind: KindModel, MessageID: id, Model: "m", Role: role} }
+	table := map[string][]Event{
+		"top1": {model("a", ""), call("a")},
+		"sub":  {model("b", "scout"), call("b")},
+		"top2": {model("c", ""), call("c")},
+		"end":  {{Kind: KindResult, NumTurns: 3}},
+	}
+	s := fakeStrategy()
+	s.NewDecoder = fakeDecoder(table)
+	s.DefaultTopLevelRole = "implementor"
+	s.Heartbeat = HeartbeatTracking{Kind: func(tool string) string { return strings.ToLower(tool) }}
+	var out bytes.Buffer
+	w := New(s).NewHeartbeatWriter(&bytes.Buffer{}, "7", &out, RenderOptions{TopLevelRole: "reviewer"})
+	if _, err := w.Write([]byte("top1\nsub\ntop2\nend\n")); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	want := FormatRoleHeader("7", "reviewer", "m") + "\n" +
+		"#7 reviewer \xc2\xb7 1 read\n" +
+		FormatRoleHeader("7", "scout", "m") + "\n" +
+		"#7 scout \xc2\xb7 1 read\n" +
+		FormatRoleHeader("7", "reviewer", "m") + "\n" +
+		"#7 reviewer \xc2\xb7 1 read\n" +
+		"#7 reviewer \xc2\xb7 3 turns\n"
+	if out.String() != want {
+		t.Errorf("out = %q, want %q", out.String(), want)
+	}
+}
+
 func TestStrategyDriverHeartbeatAppliesTracking(t *testing.T) {
 	s := fakeStrategy()
 	s.DefaultTopLevelRole = "implementor"
