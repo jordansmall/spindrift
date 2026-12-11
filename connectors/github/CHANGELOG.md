@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.6.5](https://github.com/jordansmall/spindrift/compare/github-v0.6.4...github-v0.6.5) (2026-12-11)
+
+
+### Features
+
+* **forge:** carry a bot flag on review comments and reviews ([4232467](https://github.com/jordansmall/spindrift/commit/4232467bac8de065cba422d3466aa06f228560e0)), closes [#8196](https://github.com/jordansmall/spindrift/issues/8196)
+* **forge:** let a review thread's outdated state be unknown ([f4e82fb](https://github.com/jordansmall/spindrift/commit/f4e82fb5281fda912cc66e3f5052f95cd4de5187)), closes [#8176](https://github.com/jordansmall/spindrift/issues/8176)
+* **github:** flag review authors GitHub reports as bots ([31a0f7a](https://github.com/jordansmall/spindrift/commit/31a0f7a0873b9ff5c5736428aeed4080fa13a8e7)), closes [#8196](https://github.com/jordansmall/spindrift/issues/8196)
+
+
+### Bug Fixes
+
+* **github:** page review-thread comments instead of failing the read ([886d204](https://github.com/jordansmall/spindrift/commit/886d204790c7303dec9ae393a96a1157384bb45c)), closes [#8159](https://github.com/jordansmall/spindrift/issues/8159)
+
+
+### Security
+
+* **github:** make the REST write Routes exact ([521c696](https://github.com/jordansmall/spindrift/commit/521c696fd0aead8d1b2706010ba9517fff1c8e90)), closes [#8181](https://github.com/jordansmall/spindrift/issues/8181)
+
+
+### Documentation
+
+* describe github's write Routes as exact ([9cb0de0](https://github.com/jordansmall/spindrift/commit/9cb0de06eefb5c7c4720232664d0227c6e6e5c8b)), closes [#8181](https://github.com/jordansmall/spindrift/issues/8181)
+* **github:** name the Connector write gate in notIntrospectableReason ([6d99d9b](https://github.com/jordansmall/spindrift/commit/6d99d9bf4d269b04f8eb412f47364d7d5be852f0)), closes [#7190](https://github.com/jordansmall/spindrift/issues/7190)
+
+
+### Code Refactoring
+
+* **github:** add a shared GraphQL cursor walk and ghost author ([1a11568](https://github.com/jordansmall/spindrift/commit/1a11568d6216cb1209442212f1f4f36186022995)), closes [#8165](https://github.com/jordansmall/spindrift/issues/8165)
+* **github:** move review threads and comments onto the shared walk ([f987897](https://github.com/jordansmall/spindrift/commit/f987897f310cf23569ab9c5018ee50bf6ad9c17f)), closes [#8165](https://github.com/jordansmall/spindrift/issues/8165)
+
+
+### Tests
+
+* **github:** pin an empty 200 on the checks read as transient ([53a75fd](https://github.com/jordansmall/spindrift/commit/53a75fd2f460a1f9f450c99a269cebce36037581)), closes [#8192](https://github.com/jordansmall/spindrift/issues/8192)
+* **github:** pin the author type on every review-read request ([04988b4](https://github.com/jordansmall/spindrift/commit/04988b4c620ad8b6b20444f70d2f8b8640d671c0)), closes [#8196](https://github.com/jordansmall/spindrift/issues/8196)
+
 ## [0.6.4](https://github.com/jordansmall/spindrift/compare/github-v0.6.3...github-v0.6.4) (2026-12-09)
 
 

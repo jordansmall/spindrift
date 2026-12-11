@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.2](https://github.com/jordansmall/spindrift/compare/forgejo-v0.4.1...forgejo-v0.4.2) (2026-12-11)
+
+
+### Features
+
+* **connector:** add an optional forge.serverVersion read ([691dd9b](https://github.com/jordansmall/spindrift/commit/691dd9b22747a2c7a47c1068f732c97288af3076)), closes [#8179](https://github.com/jordansmall/spindrift/issues/8179)
+* **forge:** carry a bot flag on review comments and reviews ([4232467](https://github.com/jordansmall/spindrift/commit/4232467bac8de065cba422d3466aa06f228560e0)), closes [#8196](https://github.com/jordansmall/spindrift/issues/8196)
+* **forgejo:** declare forge.reviewThreads ([016d8fe](https://github.com/jordansmall/spindrift/commit/016d8fefe29c3a0a0da5ab002ba4dd875def1028)), closes [#8177](https://github.com/jordansmall/spindrift/issues/8177)
+* **forgejo:** declare forge.threadReply ([8b85245](https://github.com/jordansmall/spindrift/commit/8b8524538bf2c6d0ce9fa4f66a32def42e6af94c)), closes [#8178](https://github.com/jordansmall/spindrift/issues/8178)
+* **forgejo:** make the /pulls and /issues write Routes exact ([0d835c7](https://github.com/jordansmall/spindrift/commit/0d835c7053583d5d09bc6654b1d76f6a0cb36271)), closes [#8180](https://github.com/jordansmall/spindrift/issues/8180)
+* **forgejo:** read a PR's review threads and summaries ([22de0e4](https://github.com/jordansmall/spindrift/commit/22de0e4addcb6deabd4fb881016d5277d6f2889e)), closes [#8177](https://github.com/jordansmall/spindrift/issues/8177)
+* **forgejo:** reply in a review thread by server version ([d81ee13](https://github.com/jordansmall/spindrift/commit/d81ee13923851add426e20e776cb0679d90c95a3)), closes [#8178](https://github.com/jordansmall/spindrift/issues/8178)
+
 ## [0.4.1](https://github.com/jordansmall/spindrift/compare/forgejo-v0.4.0...forgejo-v0.4.1) (2026-12-03)
 
 
