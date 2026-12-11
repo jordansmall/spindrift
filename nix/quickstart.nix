@@ -3,7 +3,7 @@
 # resolved runtime and driver options exist (ADR 0027).
 
 # vendorHash comes from lib/build-constants.nix so this, lib/mkHarness.nix's
-# launcherBin, and nix/checks/go.nix's launcherGoModules cannot drift apart.
+# launcherBin, and nix/checks/default.nix's launcherGoModules cannot drift.
 # Vendoring covers the whole module, so subPackages does not change it.
 { pkgs }:
 let
