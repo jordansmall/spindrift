@@ -1,0 +1,52 @@
+{
+  "EarliestEventMs": 1793034968280,
+  "Found": true,
+  "HasEventSpan": true,
+  "LatestEventMs": 1793037471840,
+  "SummedByAgent": [
+    {
+      "APICalls": 14,
+      "Agent": "main",
+      "CacheCreationInputTokens": 0,
+      "CacheReadInputTokens": 216951,
+      "OutputTokens": 4587,
+      "UncachedInputTokens": 16848
+    },
+    {
+      "APICalls": 8,
+      "Agent": "worker",
+      "CacheCreationInputTokens": 0,
+      "CacheReadInputTokens": 64368,
+      "OutputTokens": 3022,
+      "UncachedInputTokens": 10906
+    },
+    {
+      "APICalls": 4,
+      "Agent": "scout",
+      "CacheCreationInputTokens": 0,
+      "CacheReadInputTokens": 33966,
+      "OutputTokens": 465,
+      "UncachedInputTokens": 4491
+    }
+  ],
+  "SummedByModel": [
+    {
+      "CacheReadInputTokens": 315285,
+      "CacheWrite1hTokens": 0,
+      "CacheWrite5mTokens": 0,
+      "Model": "wadsworth/glm-5.3-flash",
+      "OutputTokens": 8074,
+      "UncachedInputTokens": 32245
+    }
+  ],
+  "Totals": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 315285,
+    "duration_api_ms": 0,
+    "duration_ms": 2503560,
+    "input_tokens": 32245,
+    "num_turns": 26,
+    "output_tokens": 8074,
+    "total_cost_usd": 0
+  }
+}
