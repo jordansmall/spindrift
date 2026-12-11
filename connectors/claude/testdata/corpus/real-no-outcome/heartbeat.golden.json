@@ -23,7 +23,7 @@
     "#42 [git] Prior pass's 3 commits look complete; rebased clean onto origin/main (only daemon files moved).",
     "#42 [git] · 1 bash",
     "#42 [explore] · 2 skills",
-    "#42 [test] Narrow tests green.",
+    "#42 [test] Narrow tests green. Running full checks-inbox gate.",
     "#42 [test] · 1 bash"
   ],
   "onModel": [
