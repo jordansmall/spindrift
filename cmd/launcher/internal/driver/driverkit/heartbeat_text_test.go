@@ -32,15 +32,28 @@ func TestSanitizeLineDropsBidiAndSeparators(t *testing.T) {
 	})
 }
 
+// filler returns one n-rune token, so a sentence built from it has no inner split.
+func filler(n int) string { return strings.Repeat("x", n) }
+
 func TestTrimNarration(t *testing.T) {
 	for _, tc := range []struct{ name, in, want string }{
-		{"first sentence", "Reading the file. Then more.", "Reading the file."},
+		{"sentences packed", "Reading the file. Then more.", "Reading the file. Then more."},
+		{"issue example packs in full", "Output truncated. Grep narrower — exit-code docs.", "Output truncated. Grep narrower — exit-code docs."},
+		{"sentence that does not fit dropped whole", "Short one. " + filler(110) + ".", "Short one."},
+		{"stops at first sentence that does not fit", "Short one. " + filler(110) + ". Tiny.", "Short one."},
+		{"terminators inside tokens do not split", "Edit b.py. Run a.b now.", "Edit b.py. Run a.b now."},
+		{"CSI between sentences leaves no residue", "One.\x1b[31m Two.", "One. Two."},
+		{"OSC with dot-space between sentences", "One. \x1b]0;x. y\x07Two.", "One. Two."},
+		{"total of exactly the cap is kept", "A. " + filler(NarrationMaxRunes-4) + ".", "A. " + filler(NarrationMaxRunes-4) + "."},
+		{"total one over the cap drops the second", "A. " + filler(NarrationMaxRunes-3) + ".", "A."},
+		{"oversized first sentence ellipsized", filler(200) + ". Next.", filler(NarrationMaxRunes-3) + "..."},
+		{"unterminated tail kept when it fits", "Done. and then", "Done. and then"},
 		{"dot in identifier", "Counts.longest plus more.", "Counts.longest plus more."},
 		{"dot inside code span", "in `a/b.py` now.", "in `a/b.py` now."},
 		{"leading dot path", ".github/workflows now pins the action", ".github/workflows now pins the action"},
-		{"bang then space", "Done! Next", "Done!"},
-		{"dot then tab", "Done.\tNext step.", "Done."},
-		{"abbreviation still cuts", "e.g. foo", "e.g."},
+		{"bang then space", "Done! Next", "Done! Next"},
+		{"dot then tab", "Done.\tNext step.", "Done. Next step."},
+		{"abbreviation does not stop packing", "e.g. foo", "e.g. foo"},
 		{"dot before closing paren", "Done.) next", "Done.) next"},
 		{"question at end of line", "Why?\nmore", "Why?"},
 		{"skips blank lines", "\n  \nhello", "hello"},
