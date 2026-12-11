@@ -1135,8 +1135,10 @@ func checkNetworkModeRuntimeGate(c config) error {
 	return nil
 }
 
-// errQueueEmpty means discoverIssues found no open dispatchable issues, or
-// queue-mode recover found no eligible agent-failed issue. It and its sibling
+// errQueueEmpty means there is nothing to do right now: discoverIssues found
+// nothing to dispatch (see exitcode.QueueEmpty), queue-mode recover found no
+// eligible agent-failed issue, or the butler found no chore due or lost the
+// claim race. It and its sibling
 // sentinels each map to a distinct exit code so a driving loop like the daemon can
 // tell terminations apart; see exitCodeFor and bootstrapExitCode.
 var errQueueEmpty = errors.New("queue empty")
