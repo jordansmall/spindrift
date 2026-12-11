@@ -10,12 +10,12 @@ import (
 )
 
 // HeartbeatWriter forwards every byte to raw unchanged and, as a side effect,
-// decodes the stream into per-issue heartbeat lines on out. Each decoded line
+// decodes the stream into per-issue heartbeat lines on out. Each message
 // narrates at most once, from its first KindText event, and only when that
 // event is top-level and non-empty after TrimNarration; a later text event
 // never stands in for it. Each KindHostOp payload gets one FormatSpindriftOp
-// line, except pass_model. With Track set it also emits
-// per-role phase and count lines, and a turn line at each KindResult.
+// line, except pass_model. With Track set it also emits per-role phase and
+// count lines, and a turn line at each KindResult.
 type HeartbeatWriter struct {
 	raw          io.Writer
 	issue        string
@@ -119,26 +119,51 @@ func (w *HeartbeatWriter) parse(p []byte) []modelChange {
 	return pending
 }
 
-// parseLine handles one decoded line. A message's narration and first tool
-// call act on the role and model its KindModel set, whatever order its blocks
-// stream in, and narration comes before the tool call, so both wait for the
-// loop to finish.
+// parseLine handles one decoded line message by message: pi folds a subagent
+// run's child messages into one line.
 func (w *HeartbeatWriter) parseLine(line string) {
-	var text, tool *Event
-	for _, ev := range w.decode(line) {
+	evs := w.decode(line)
+	for len(evs) > 0 {
+		n := messageLen(evs)
+		w.parseMessage(evs[:n])
+		evs = evs[n:]
+	}
+}
+
+// messageLen returns how many leading events form one message: those up to the
+// first non-empty MessageID that differs from the message's own. Splitting on
+// the id rather than on KindModel holds whether a decoder puts the KindModel
+// first or last; an event with no id joins its neighbours.
+func messageLen(evs []Event) int {
+	id := ""
+	for i, ev := range evs {
+		if id == "" {
+			id = ev.MessageID
+		} else if ev.MessageID != "" && ev.MessageID != id {
+			return i
+		}
+	}
+	return len(evs)
+}
+
+// parseMessage handles one message. Its narration and tool calls act on the
+// role and model its KindModel set, whatever order its blocks stream in, and
+// narration comes before the tool calls, so both wait for the loop to finish.
+func (w *HeartbeatWriter) parseMessage(evs []Event) {
+	var text *Event
+	var tools []Event
+	for _, ev := range evs {
 		switch ev.Kind {
 		case KindModel:
 			w.onModelEvent(ev)
 		case KindText:
-			// Only a line's first text event narrates, even when it trims
+			// Only a message's first text event narrates, even when it trims
 			// to nothing.
 			if text == nil {
 				text = &ev
 			}
 		case KindToolCall:
-			if tool == nil {
-				tool = &ev
-			}
+			tools = append(tools, ev)
 		case KindResult:
 			// A result with an undecodable turn count is dropped whole.
 			if ev.NoTurns {
@@ -159,8 +184,10 @@ func (w *HeartbeatWriter) parseLine(line string) {
 	if text != nil && !text.InSubagent {
 		w.narrate(text.Text)
 	}
-	if tool != nil && w.track.Kind != nil {
-		w.countTool(*tool)
+	if w.track.Kind != nil {
+		for _, tool := range tools {
+			w.countTool(tool)
+		}
 	}
 }
 
