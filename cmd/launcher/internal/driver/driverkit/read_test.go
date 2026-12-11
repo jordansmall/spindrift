@@ -542,8 +542,8 @@ func TestHeartbeatWriterTrackingGroupsByLineNotBlockOrder(t *testing.T) {
 	call := func(name string) Event { return Event{Kind: KindToolCall, ToolName: name} }
 	table := map[string][]Event{
 		// The tool precedes the text in the stream but narrates after the model
-		// switch and before the call is counted; only the first text and first
-		// tool of a line count, and a subagent's text is dropped.
+		// switch and before the calls are counted; only a message's first text
+		// narrates, every tool call counts, and a subagent's text is dropped.
 		"a": {{Kind: KindModel, Model: "big-1", Role: "scout"}, call("Read"), call("Read"),
 			{Kind: KindText, Text: "   "}, {Kind: KindText, Text: "ignored"}},
 		"b":   {{Kind: KindModel, Model: "big-1", Role: "scout"}, {Kind: KindText, Text: "hi"}, call("Edit")},
@@ -562,10 +562,40 @@ func TestHeartbeatWriterTrackingGroupsByLineNotBlockOrder(t *testing.T) {
 	}
 	want := FormatRoleHeader("7", "scout", "big") + "\n" +
 		"#7 [read] hi\n" +
-		"#7 scout [read] · 1 kRead\n" +
+		"#7 scout [read] · 2 kReads\n" +
 		"#7 scout [edit] · 1 kEdit\n" +
 		"#7 scout [read] · 1 kRead\n" +
 		"#7 scout [read] · 2 turns\n"
+	if out.String() != want {
+		t.Errorf("out = %q, want %q", out.String(), want)
+	}
+}
+
+// One decoded line can carry several messages (pi folds a subagent run's child
+// messages into one line): each acts on its own KindModel's role and counts
+// every one of its tool calls.
+func TestHeartbeatWriterTrackingProcessesEachMessageOfALine(t *testing.T) {
+	call := func(id, name string) Event { return Event{Kind: KindToolCall, MessageID: id, ToolName: name} }
+	model := func(id, role string) Event { return Event{Kind: KindModel, MessageID: id, Model: "m", Role: role} }
+	table := map[string][]Event{
+		"line": {
+			model("s1", "scout"), call("s1", "Read"), call("s1", "Read"), call("s1", "Bash"),
+			model("w1", "worker"), call("w1", "Edit"), call("w1", "Edit"),
+		},
+		"tail": {{Kind: KindResult, NumTurns: 1}},
+	}
+	var out bytes.Buffer
+	w := NewHeartbeatWriter(io.Discard, "7", &out, fakeDecoder(table), "top").Track(HeartbeatTracking{
+		Kind: func(tool string) string { return strings.ToLower(tool) },
+	})
+	if _, err := w.Write([]byte("line\ntail\n")); err != nil {
+		t.Fatal(err)
+	}
+	want := FormatRoleHeader("7", "scout", "m") + "\n" +
+		"#7 scout \xc2\xb7 1 bash, 2 reads\n" +
+		FormatRoleHeader("7", "worker", "m") + "\n" +
+		"#7 worker \xc2\xb7 2 edits\n" +
+		"#7 worker \xc2\xb7 1 turn\n"
 	if out.String() != want {
 		t.Errorf("out = %q, want %q", out.String(), want)
 	}
