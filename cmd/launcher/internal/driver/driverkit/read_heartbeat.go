@@ -155,18 +155,15 @@ func messageLen(evs []Event) int {
 // role and model its KindModel set, whatever order its blocks stream in, and
 // narration comes before the tool calls, so both wait for the loop to finish.
 func (w *HeartbeatWriter) parseMessage(evs []Event) {
-	var text *Event
-	var tools []Event
+	var texts, thoughts, tools []Event
 	for _, ev := range evs {
 		switch ev.Kind {
 		case KindModel:
 			w.onModelEvent(ev)
 		case KindText:
-			// Only a message's first text event narrates, even when it trims
-			// to nothing.
-			if text == nil {
-				text = &ev
-			}
+			texts = append(texts, ev)
+		case KindReasoning:
+			thoughts = append(thoughts, ev)
 		case KindToolCall:
 			tools = append(tools, ev)
 		case KindResult:
@@ -186,14 +183,34 @@ func (w *HeartbeatWriter) parseMessage(evs []Event) {
 			}
 		}
 	}
-	if text != nil && !text.InSubagent {
-		w.narrate(text.Text)
-	}
+	w.narrate(w.narration(texts, thoughts))
 	if w.track.Kind != nil {
 		for _, tool := range tools {
 			w.countTool(tool)
 		}
 	}
+}
+
+// narration picks the text a message narrates, or "" for none. With
+// NarrateReasoning off only the message's first text event is a candidate, even
+// when it trims to nothing, and a subagent's never narrates. With it on, the
+// first text that trims to something wins, then the first such reasoning,
+// subagent or not.
+func (w *HeartbeatWriter) narration(texts, thoughts []Event) string {
+	if !w.track.NarrateReasoning {
+		if len(texts) > 0 && !texts[0].InSubagent {
+			return texts[0].Text
+		}
+		return ""
+	}
+	for _, evs := range [][]Event{texts, thoughts} {
+		for _, ev := range evs {
+			if TrimNarration(ev.Text) != "" {
+				return ev.Text
+			}
+		}
+	}
+	return ""
 }
 
 func (w *HeartbeatWriter) onModelEvent(ev Event) {

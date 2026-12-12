@@ -27,10 +27,11 @@ const (
 	KindText Kind = "text"
 
 	// KindReasoning is assistant reasoning or thinking. It counts as agent
-	// progress for the classifier but is never narration, transcript or
-	// result text: decode a CLI's thinking output to this kind, never to
-	// KindText, or it would surface in the verdict scan and heartbeat. Fills
-	// Text, MessageID, Timestamp, Role.
+	// progress for the classifier but is never transcript or result text:
+	// decode a CLI's thinking output to this kind, never to KindText, or it
+	// would surface in the verdict scan. The heartbeat writer narrates it
+	// only under HeartbeatTracking.NarrateReasoning, when a message has no
+	// text. Fills Text, MessageID, Timestamp, Role.
 	KindReasoning Kind = "reasoning"
 
 	// KindToolCall is the agent invoking a tool. Fills ToolID, ToolName,
