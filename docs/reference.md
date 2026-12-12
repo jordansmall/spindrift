@@ -1813,11 +1813,14 @@ contract:
   `n/a` in the Run usage comment when that summary names no figure for it.
 - `WriteTool` — the CLI's file-write tool name; empty tracks no writes.
 - `Heartbeat` — a `driver.Heartbeat` opting the heartbeat into
-  phase, tool-kind count and model-family labels (`claude` and `opencode`
-  fill it). Each hook is optional: without `Kind` the heartbeat counts no
-  tool calls, so it prints no count lines and never runs `Phase`, leaving
-  the phase empty; without `Family` a switch header shows the exact model
-  id. `Family` also orders the per-model usage rows.
+  phase, tool-kind count and model-family labels (`claude`, `opencode` and
+  `pi` fill those) and `NarrateReasoning`, which narrates each message's
+  first non-empty text, else its first reasoning, subagent messages included
+  and tagged with their role (`pi` sets it); off keeps the
+  first-top-level-text rule. Each hook is optional: without `Kind` the
+  heartbeat counts no tool calls, so it prints no count lines and never runs
+  `Phase`, leaving the phase empty; without `Family` a switch header shows
+  the exact model id. `Family` also orders the per-model usage rows.
 - `DefaultTopLevelRole` — the heartbeat's role for top-level messages when
   the caller gives none. Empty means the heartbeat attributes no role and
   ignores the caller's too. The transcript always takes the caller's role,
@@ -1848,7 +1851,7 @@ that recognises a `result` line echoing a marker the agent already quoted.
 |------|------|------|
 | `start` | none; `claude` emits one per assistant or user turn as its progress marker | classifier (progress) |
 | `text` | `Text`, and `Synthetic` for a turn the CLI wrote itself | result, transcript, heartbeat; classifier (progress, unless `Synthetic`) |
-| `reasoning` | `Text` | classifier (progress) only, never narration or result |
+| `reasoning` | `Text` | classifier (progress); heartbeat narration only under `narrateReasoning`, when a message has no text; never result or transcript |
 | `tool_call` | `ToolID`, `ToolName`, `ToolInput`, `ToolTarget` | transcript; heartbeat (every call per message, counted and phased only with a `driver.Heartbeat` `Kind` hook); classifier (progress) |
 | `tool_result` | `ToolID`, `ToolName`, `ToolTarget`, `ToolOutput`, `IsError`, `Subagent` | transcript; classifier (progress) |
 | `usage` | `Tokens`, `Model`, `Effort` | usage (not progress); Pass tallies read `Effort` |
@@ -1866,8 +1869,8 @@ the last `usage` event.
 `driverkit/event.go` holds the field-level contract, including what each
 reader does with an event. A few conventions matter to a decoder author.
 Decode a CLI's thinking output to `reasoning`, never `text`, or it surfaces in
-the verdict scan and heartbeat. Emit one `usage` event per model call, not a
-running total. `Role` is a subagent's role or, for a top-level event, the
+the verdict scan and in heartbeat narration whatever the Driver declares.
+Emit one `usage` event per model call, not a running total. `Role` is a subagent's role or, for a top-level event, the
 pass role in force; `""` means the reader's default top-level role, so a CLI
 with no subagent attribution leaves it empty throughout. `InSubagent` marks an
 event attributed to a subagent: per-role usage keys on it, so a non-subagent
@@ -4120,7 +4123,7 @@ description and a regen.
 
   | Method | Params | Result |
   |---|---|---|
-  | `driver.describe` | `{}` | `{name, transientPatterns, terminalPatterns, writeTool, classify, totals, defaultTopLevelRole, result, kindOrder, kindPlurals}`; a pattern is `{substr, reason}`, `classify` is `{chunkOversized, firstMatch}`, `totals` is `"perCall"` or `"session"`, `result` is `"events"` or `"lastMessage"`, and `kindOrder` and `kindPlurals` are the count line's kind vocabulary |
+  | `driver.describe` | `{}` | `{name, transientPatterns, terminalPatterns, writeTool, classify, totals, defaultTopLevelRole, result, kindOrder, kindPlurals, narrateReasoning}`; a pattern is `{substr, reason}`, `classify` is `{chunkOversized, firstMatch}`, `totals` is `"perCall"` or `"session"`, `result` is `"events"` or `"lastMessage"`, `kindOrder` and `kindPlurals` are the count line's kind vocabulary, and `narrateReasoning` (a bool, absent when false) has the live heartbeat narrate every message, subagent ones included, falling back to its first reasoning event |
   | `driver.newDecoder` | `{now}` (optional) | `{decoder}`, an opaque handle |
   | `driver.decode` | `{decoder, line}` | an array of canonical events |
   | `driver.freeDecoder` | `{decoder}` | `null` |

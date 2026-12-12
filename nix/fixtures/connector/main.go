@@ -70,9 +70,10 @@ func init() {
 			Phase: func(tool string, input json.RawMessage) string {
 				return tool + "@" + string(input)
 			},
-			Kind:        func(tool string) string { return strings.ToLower(tool) },
-			KindOrder:   []string{"read", "edit"},
-			KindPlurals: map[string]string{"search": "searches"},
+			Kind:             func(tool string) string { return strings.ToLower(tool) },
+			KindOrder:        []string{"read", "edit"},
+			KindPlurals:      map[string]string{"search": "searches"},
+			NarrateReasoning: true,
 			Family: func(model string) (string, int) {
 				if strings.Contains(model, "opus") {
 					return "opus", 0

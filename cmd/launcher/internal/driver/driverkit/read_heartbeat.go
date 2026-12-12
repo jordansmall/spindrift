@@ -62,6 +62,11 @@ type HeartbeatTracking struct {
 	KindOrder []string
 	// KindPlurals maps a kind to its irregular plural; others append "s".
 	KindPlurals map[string]string
+	// NarrateReasoning opts the live heartbeat into narrating every decoded
+	// message, subagent ones included, from its first non-empty text event and
+	// falling back to its first reasoning event. Off, only a top-level
+	// message's first text event narrates.
+	NarrateReasoning bool
 	// Family maps a model id to the label a switch header shows (the rank is
 	// ignored here). The live heartbeat groups by this coarse label, not the
 	// exact id OnModel reports.

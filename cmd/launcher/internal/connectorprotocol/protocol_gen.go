@@ -233,7 +233,7 @@ const (
 	EventStart = "start"
 	// EventText: Assistant prose. Fills Text (as the CLI wrote it, not trimmed), MessageID, Timestamp, Role. The result reader, transcript renderer and heartbeat writer consume it; the classifier counts it as agent progress.
 	EventText = "text"
-	// EventReasoning: Assistant reasoning or thinking; never narration, transcript or result text, so decode a CLI's thinking output to this kind, never to text, or it would surface in the verdict scan and heartbeat. It counts as agent progress for the classifier. Fills Text, MessageID, Timestamp, Role.
+	// EventReasoning: Assistant reasoning or thinking; never transcript or result text, so decode a CLI's thinking output to this kind, never to text, or it would surface in the verdict scan. It counts as agent progress for the classifier. The heartbeat narrates it only under the Driver's narrateReasoning heartbeat fact, when a message has no text. Fills Text, MessageID, Timestamp, Role.
 	EventReasoning = "reasoning"
 	// EventToolCall: The agent invoking a tool. Fills ToolID, ToolName, ToolInput, ToolTarget, MessageID, Timestamp, Role. The transcript renderer shows it; it counts as agent progress.
 	EventToolCall = "tool_call"

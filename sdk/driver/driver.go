@@ -142,6 +142,12 @@ type Heartbeat struct {
 	// KindPlurals maps a kind to its irregular plural; others append "s".
 	KindPlurals map[string]string
 
+	// NarrateReasoning opts the live heartbeat into narrating every decoded
+	// message, subagent ones included, from its first non-empty text event and
+	// falling back to its first reasoning event. Off, only a top-level
+	// message's first text event narrates.
+	NarrateReasoning bool
+
 	// Family maps a model id to the label a heartbeat switch header shows and
 	// the family's rank, which orders the final per-model table.
 	Family func(model string) (label string, rank int)
@@ -273,10 +279,11 @@ func handlers(s Strategy) ([]string, map[string]method) {
 				Result              string            `json:"result"`
 				KindOrder           []string          `json:"kindOrder,omitempty"`
 				KindPlurals         map[string]string `json:"kindPlurals,omitempty"`
+				NarrateReasoning    bool              `json:"narrateReasoning,omitempty"`
 			}{
 				s.Name, wirePatterns(s.TransientPatterns), wirePatterns(s.TerminalPatterns), s.WriteTool,
 				wireClassify(s.Classify), totalsWire[s.Totals], s.DefaultTopLevelRole, resultWire[s.Result],
-				s.Heartbeat.KindOrder, s.Heartbeat.KindPlurals,
+				s.Heartbeat.KindOrder, s.Heartbeat.KindPlurals, s.Heartbeat.NarrateReasoning,
 			}, nil
 		},
 		methodNewDecoder: func(params []byte) (any, error) {
