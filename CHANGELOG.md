@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.38.3](https://github.com/jordansmall/spindrift/compare/v0.38.2...v0.38.3) (2026-12-12)
+
+
+### Features
+
+* **driverkit:** narrate reasoning and subagents under NarrateReasoning ([0782974](https://github.com/jordansmall/spindrift/commit/07829747c0010e8cf6472db9a4df775afbeb407a)), closes [#8290](https://github.com/jordansmall/spindrift/issues/8290)
+* **driverkit:** pack whole narration sentences up to the cap ([e7419b0](https://github.com/jordansmall/spindrift/commit/e7419b07257754fc2579798ca52fe7679e927371)), closes [#8287](https://github.com/jordansmall/spindrift/issues/8287)
+* **opencode:** show tool activity in the live heartbeat ([d4246c6](https://github.com/jordansmall/spindrift/commit/d4246c6d425037572fc6ab85176e1d0e98d565e0)), closes [#8289](https://github.com/jordansmall/spindrift/issues/8289)
+* **sdk:** add a shared heartbeat tool table for Drivers ([4f5920d](https://github.com/jordansmall/spindrift/commit/4f5920d2a96bbdcd256a0163267ebc868254208e)), closes [#8286](https://github.com/jordansmall/spindrift/issues/8286)
+* **sdk:** add the opt-in NarrateReasoning heartbeat fact ([ce2f532](https://github.com/jordansmall/spindrift/commit/ce2f5328d64db6c68c2c1b5d5c35ec96da9b07e7)), closes [#8290](https://github.com/jordansmall/spindrift/issues/8290)
+
+
+### Bug Fixes
+
+* **driverkit:** count every tool call of each message in the heartbeat ([948f312](https://github.com/jordansmall/spindrift/commit/948f312cc6612241c5a1654becd9dbd508e78b42)), closes [#8288](https://github.com/jordansmall/spindrift/issues/8288)
+
+
+### Documentation
+
+* add 0.38.3 release notes ([024ee82](https://github.com/jordansmall/spindrift/commit/024ee8267fa41848d7f3569d87a3ca67f1306009))
+
+
+### Tests
+
+* **connectors:** refresh heartbeat goldens for packed narration ([9aac4a6](https://github.com/jordansmall/spindrift/commit/9aac4a664dc83d8959ef507a6b027e5e83c59b08)), closes [#8287](https://github.com/jordansmall/spindrift/issues/8287)
+* **driverkit:** expect narration to pack whole sentences ([01a5f25](https://github.com/jordansmall/spindrift/commit/01a5f25ae5ebc0a85733baa678cc51d6d3bf2dfa)), closes [#8287](https://github.com/jordansmall/spindrift/issues/8287)
+* **driverkit:** pin per-message tool counts in the heartbeat ([676a507](https://github.com/jordansmall/spindrift/commit/676a50772e03b577b67f08ca3f99eebf08db54b2)), closes [#8288](https://github.com/jordansmall/spindrift/issues/8288)
+* **driverkit:** pin reasoning and subagent narration under the axis ([ad2e94d](https://github.com/jordansmall/spindrift/commit/ad2e94dbdfa13a6d07ffd0a680829c76f5c1cfdc)), closes [#8290](https://github.com/jordansmall/spindrift/issues/8290)
+* **driverkit:** pin the caller's role header on resume after a subagent ([5f1fab5](https://github.com/jordansmall/spindrift/commit/5f1fab5dad60dec1af101c1bcd44874ef76e7769)), closes [#8288](https://github.com/jordansmall/spindrift/issues/8288)
+* **opencode:** expect count, phase and header lines in heartbeats ([8f7a8d1](https://github.com/jordansmall/spindrift/commit/8f7a8d163554a4505711c943f821ff9a98213a3d)), closes [#8289](https://github.com/jordansmall/spindrift/issues/8289)
+* **pi:** add a real implement-pass corpus case with scout and worker ([9ba25de](https://github.com/jordansmall/spindrift/commit/9ba25de435997f81f3ec637951415bfe2b3af103)), closes [#8288](https://github.com/jordansmall/spindrift/issues/8288)
+* **pi:** expect reasoning and subagent narration in heartbeats ([6187688](https://github.com/jordansmall/spindrift/commit/6187688f06900a01863d4982297b13951f43a8b8)), closes [#8290](https://github.com/jordansmall/spindrift/issues/8290)
+* **pi:** pin pi's heartbeat tool table, family and role headers ([42b2c08](https://github.com/jordansmall/spindrift/commit/42b2c08f9428f0791136d04ffadf88038b30aca0)), closes [#8288](https://github.com/jordansmall/spindrift/issues/8288)
+* **sdk:** pin a shared heartbeat tool table for Drivers ([ee17a2a](https://github.com/jordansmall/spindrift/commit/ee17a2ab5357bc31e995d4b129dc9117a18a965b)), closes [#8286](https://github.com/jordansmall/spindrift/issues/8286)
+* **sdk:** pin the narrateReasoning heartbeat fact on the wire ([00395b3](https://github.com/jordansmall/spindrift/commit/00395b39a6dd6284895adbd3c18cb052aa7b61c1)), closes [#8290](https://github.com/jordansmall/spindrift/issues/8290)
+
 ## [0.38.2](https://github.com/jordansmall/spindrift/compare/v0.38.1...v0.38.2) (2026-12-11)
 
 

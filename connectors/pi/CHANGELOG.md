@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.1](https://github.com/jordansmall/spindrift/compare/pi-v0.4.0...pi-v0.4.1) (2026-12-12)
+
+
+### Features
+
+* **pi:** narrate thinking and subagent messages in the heartbeat ([280b15d](https://github.com/jordansmall/spindrift/commit/280b15de84a3c1e403ec79445a77191f42f5ce2c)), closes [#8290](https://github.com/jordansmall/spindrift/issues/8290)
+* **pi:** show subagent and tool activity in the live heartbeat ([666a359](https://github.com/jordansmall/spindrift/commit/666a3596087e699f383d7914c92f3332e13a0389)), closes [#8288](https://github.com/jordansmall/spindrift/issues/8288)
+
+
+### Tests
+
+* **pi:** add a real implement-pass corpus case with scout and worker ([9ba25de](https://github.com/jordansmall/spindrift/commit/9ba25de435997f81f3ec637951415bfe2b3af103)), closes [#8288](https://github.com/jordansmall/spindrift/issues/8288)
+* **pi:** expect reasoning and subagent narration in heartbeats ([6187688](https://github.com/jordansmall/spindrift/commit/6187688f06900a01863d4982297b13951f43a8b8)), closes [#8290](https://github.com/jordansmall/spindrift/issues/8290)
+* **pi:** pin pi's heartbeat tool table, family and role headers ([42b2c08](https://github.com/jordansmall/spindrift/commit/42b2c08f9428f0791136d04ffadf88038b30aca0)), closes [#8288](https://github.com/jordansmall/spindrift/issues/8288)
+
 ## [0.4.0](https://github.com/jordansmall/spindrift/compare/pi-v0.3.0...pi-v0.4.0) (2026-12-07)
 
 
