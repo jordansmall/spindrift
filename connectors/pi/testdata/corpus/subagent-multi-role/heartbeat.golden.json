@@ -2,7 +2,10 @@
   "lines": [
     "#42 ── implementor · stub-model:off ────",
     "#42 [explore] · 1 subagent",
+    "#42 ── auditor · stub-model:low ────",
+    "#42 · [REDACTED:agent-text]",
     "#42 ── scout · stub-model:high ─────",
+    "#42 [explore] [REDACTED:agent-text]",
     "#42 scout [explore] · 1 read",
     "#42 ── implementor · stub-model:off ────",
     "#42 [explore] parent done"
