@@ -571,6 +571,99 @@ func TestHeartbeatWriterTrackingGroupsByMessageNotBlockOrder(t *testing.T) {
 	}
 }
 
+func TestHeartbeatWriterNarrateReasoningPicksTextThenReasoning(t *testing.T) {
+	model := Event{Kind: KindModel, Model: "m", Role: "scout"}
+	text := func(s string) Event { return Event{Kind: KindText, Text: s} }
+	think := func(s string) Event { return Event{Kind: KindReasoning, Text: s} }
+	long := strings.Repeat("x", 300)
+	table := map[string][]Event{
+		"only-thinking": {model, think("weighing options. more")},
+		"text-wins":     {model, think("loses"), text("wins")},
+		"blank-text":    {model, text("  "), text("second text"), think("loses")},
+		"blank-think":   {model, think(" \n"), think("second thought")},
+		"nothing":       {model, text(" "), think(" ")},
+		"control":       {model, think("he\x07llo\x1b[31m red")},
+		"long":          {model, think(long)},
+	}
+	var out bytes.Buffer
+	w := NewHeartbeatWriter(io.Discard, "7", &out, fakeDecoder(table), "top").Track(HeartbeatTracking{NarrateReasoning: true})
+	if _, err := w.Write([]byte("only-thinking\ntext-wins\nblank-text\nblank-think\nnothing\ncontrol\nlong\n")); err != nil {
+		t.Fatal(err)
+	}
+	want := FormatRoleHeader("7", "scout", "m") + "\n" +
+		"#7 \xc2\xb7 weighing options. more\n" +
+		"#7 \xc2\xb7 wins\n" +
+		"#7 \xc2\xb7 second text\n" +
+		"#7 \xc2\xb7 second thought\n" +
+		"#7 \xc2\xb7 " + TrimNarration("he\x07llo\x1b[31m red") + "\n" +
+		"#7 \xc2\xb7 " + TrimNarration(long) + "\n"
+	if out.String() != want {
+		t.Errorf("out = %q, want %q", out.String(), want)
+	}
+	if strings.ContainsAny(out.String(), "\x07\x1b") {
+		t.Errorf("out carries control bytes: %q", out.String())
+	}
+	if n := len([]rune(TrimNarration(long))); n > NarrationMaxRunes {
+		t.Errorf("long narration = %d runes, want <= %d", n, NarrationMaxRunes)
+	}
+}
+
+func TestHeartbeatWriterNarrateReasoningNarratesSubagentUnderItsRole(t *testing.T) {
+	table := map[string][]Event{
+		"lead": {{Kind: KindModel, Model: "m", Role: "scout"}, {Kind: KindText, Text: "starting"}},
+		"sub": {
+			{Kind: KindModel, Model: "m", Role: "worker", InSubagent: true},
+			{Kind: KindReasoning, Text: "child thought", InSubagent: true},
+			{Kind: KindToolCall, ToolName: "Edit", InSubagent: true},
+		},
+		"subtext": {
+			{Kind: KindModel, Model: "m", Role: "worker", InSubagent: true},
+			{Kind: KindText, Text: "child said", InSubagent: true},
+		},
+	}
+	track := HeartbeatTracking{
+		Phase: func(tool string, _ json.RawMessage) string { return strings.ToLower(tool) },
+		Kind:  func(tool string) string { return strings.ToLower(tool) },
+	}
+	run := func(narrate bool) string {
+		var out bytes.Buffer
+		track.NarrateReasoning = narrate
+		w := NewHeartbeatWriter(io.Discard, "7", &out, fakeDecoder(table), "top").Track(track)
+		if _, err := w.Write([]byte("lead\nsub\nsubtext\n")); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	on := FormatRoleHeader("7", "scout", "m") + "\n" +
+		"#7 \xc2\xb7 starting\n" +
+		FormatRoleHeader("7", "worker", "m") + "\n" +
+		"#7 \xc2\xb7 child thought\n" +
+		"#7 [edit] child said\n" +
+		"#7 worker [edit] \xc2\xb7 1 edit\n"
+	if got := run(true); got != on {
+		t.Errorf("axis on: out = %q, want %q", got, on)
+	}
+	off := FormatRoleHeader("7", "scout", "m") + "\n" +
+		"#7 \xc2\xb7 starting\n"
+	if got := run(false); got != off {
+		t.Errorf("axis off: out = %q, want %q", got, off)
+	}
+}
+
+func TestHeartbeatWriterAxisOffNeverNarratesReasoning(t *testing.T) {
+	table := map[string][]Event{
+		"think": {{Kind: KindModel, Model: "m", Role: "scout"}, {Kind: KindReasoning, Text: "private"}},
+	}
+	var out bytes.Buffer
+	w := NewHeartbeatWriter(io.Discard, "7", &out, fakeDecoder(table), "top").Track(HeartbeatTracking{})
+	if _, err := w.Write([]byte("think\n")); err != nil {
+		t.Fatal(err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("out = %q, want nothing", out.String())
+	}
+}
+
 // One decoded line can carry several messages (pi folds a subagent run's child
 // messages into one line): each acts on its own KindModel's role and counts
 // every one of its tool calls.
