@@ -9,6 +9,33 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
+## 0.38.3 — 2026-12-12
+
+The live heartbeat gets more useful on pi and opencode, and its narration
+reads in whole sentences.
+
+No breaking changes.
+
+- **pi's heartbeat follows its subagents.** pi runs used to go quiet in the
+  heartbeat while a subagent worked: subagents rarely write text, and most
+  tool calls in a pi log line were dropped. The heartbeat now counts every
+  tool call, shows which subagent is working, and narrates a message's
+  thinking when it has no text.
+- **opencode's heartbeat shows tool activity.** opencode runs now get the
+  same tool counts, phase and model header lines that claude runs have.
+- **Narration keeps whole sentences.** A narration line now holds as many
+  complete sentences as fit, instead of stopping at the first full stop.
+  It never ends mid-sentence; only a first sentence that's too long on its
+  own still gets cut with an ellipsis.
+- **Heartbeat helpers for Driver authors.** The SDK has a shared table for
+  describing a Driver's tools (how each one counts and which phase it
+  marks), and an opt-in `NarrateReasoning` setting that narrates every
+  message, subagents included, falling back to reasoning when a message has
+  no text. claude, opencode and pi build their heartbeats from the table,
+  and pi turns on `NarrateReasoning`.
+
+---
+
 ## 0.38.2 — 2026-12-11
 
 PR review feedback reaches Forgejo, automated reviewers' comments are
