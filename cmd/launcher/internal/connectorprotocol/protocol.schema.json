@@ -813,6 +813,9 @@
           "name": {
             "type": "string"
           },
+          "narrateReasoning": {
+            "type": "boolean"
+          },
           "result": {
             "enum": [
               "events",

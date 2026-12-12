@@ -57,6 +57,7 @@ in
       );
       kindOrder = t.optional (t.list t.string);
       kindPlurals = t.optional (t.map t.string);
+      narrateReasoning = t.optional t.boolean;
     })
     stateless
     "describe"

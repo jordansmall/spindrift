@@ -217,7 +217,7 @@ let
         name = "reasoning";
         guest = true;
         progress = true;
-        doc = "Assistant reasoning or thinking; never narration, transcript or result text, so decode a CLI's thinking output to this kind, never to text, or it would surface in the verdict scan and heartbeat. It counts as agent progress for the classifier. Fills Text, MessageID, Timestamp, Role.";
+        doc = "Assistant reasoning or thinking; never transcript or result text, so decode a CLI's thinking output to this kind, never to text, or it would surface in the verdict scan. It counts as agent progress for the classifier. The heartbeat narrates it only under the Driver's narrateReasoning heartbeat fact, when a message has no text. Fills Text, MessageID, Timestamp, Role.";
       }
       {
         name = "tool_call";

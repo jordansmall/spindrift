@@ -44,6 +44,7 @@ type (
 		Result              string            `json:"result"`
 		KindOrder           []string          `json:"kindOrder"`
 		KindPlurals         map[string]string `json:"kindPlurals"`
+		NarrateReasoning    bool              `json:"narrateReasoning"`
 	}
 	resultEventResult struct {
 		Event string `json:"event"`
@@ -148,7 +149,7 @@ func (c *Connector) DriverStrategyWithout(caps ...string) (driverkit.Strategy, e
 		Totals:              totals,
 		Result:              result,
 		DefaultTopLevelRole: d.DefaultTopLevelRole,
-		Heartbeat:           driverkit.HeartbeatTracking{KindOrder: d.KindOrder, KindPlurals: d.KindPlurals},
+		Heartbeat:           driverkit.HeartbeatTracking{KindOrder: d.KindOrder, KindPlurals: d.KindPlurals, NarrateReasoning: d.NarrateReasoning},
 		ResultEvent: func(text string) ([]byte, error) {
 			var r resultEventResult
 			err := c.Call(ctx, "driver.resultEvent", map[string]any{"text": text}, &r)
