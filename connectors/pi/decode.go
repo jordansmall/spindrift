@@ -323,12 +323,15 @@ func decodeAssistant(m message, sc scope) []event.Event {
 	if sc.role == "" {
 		return events
 	}
-	// A child's failure does not fail the run and its reasoning is noise, so only
-	// its model, text, tool activity and usage are kept.
+	// A child's failure does not fail the run, so it is dropped. Its reasoning
+	// is kept for the heartbeat: a subagent writes text about once per run and
+	// thinks in between, so thinking is the only narration it has. Transcript,
+	// result and usage readers skip reasoning; the classifier and ResolveExit
+	// count it as progress, as they do a child's text and tool calls.
 	kept := events[:0]
 	for _, ev := range events {
 		switch ev.Kind {
-		case event.KindModel, event.KindText, event.KindToolCall, event.KindUsage:
+		case event.KindModel, event.KindReasoning, event.KindText, event.KindToolCall, event.KindUsage:
 			ev.Role, ev.InSubagent = sc.role, true
 			kept = append(kept, ev)
 		}
