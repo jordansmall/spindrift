@@ -2,6 +2,9 @@
   "lines": [
     "#42 ── implementor · stub-model:off ────",
     "#42 [plan] · 1 subagent",
+    "#42 ── scout · stub-model:high ─────",
+    "#42 · [REDACTED:agent-text]",
+    "#42 ── implementor · stub-model:off ────",
     "#42 [plan] parent done"
   ],
   "onModel": [
