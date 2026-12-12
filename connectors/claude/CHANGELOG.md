@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.3](https://github.com/jordansmall/spindrift/compare/claude-v0.4.2...claude-v0.4.3) (2026-12-12)
+
+
+### Code Refactoring
+
+* **claude:** build the heartbeat from the shared tool table ([9ab0d92](https://github.com/jordansmall/spindrift/commit/9ab0d9254a8fa9bfe30faf46abb8cbbba0323131)), closes [#8286](https://github.com/jordansmall/spindrift/issues/8286)
+
+
+### Tests
+
+* **connectors:** refresh heartbeat goldens for packed narration ([9aac4a6](https://github.com/jordansmall/spindrift/commit/9aac4a664dc83d8959ef507a6b027e5e83c59b08)), closes [#8287](https://github.com/jordansmall/spindrift/issues/8287)
+
 ## [0.4.2](https://github.com/jordansmall/spindrift/compare/claude-v0.4.1...claude-v0.4.2) (2026-12-07)
 
 

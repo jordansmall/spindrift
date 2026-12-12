@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.1](https://github.com/jordansmall/spindrift/compare/opencode-v0.4.0...opencode-v0.4.1) (2026-12-12)
+
+
+### Features
+
+* **opencode:** add a heartbeat tool table and model family ([1130fa3](https://github.com/jordansmall/spindrift/commit/1130fa341e2763935a4f1ab6a01a4ab44cc32e93)), closes [#8289](https://github.com/jordansmall/spindrift/issues/8289)
+* **opencode:** show tool activity in the live heartbeat ([d4246c6](https://github.com/jordansmall/spindrift/commit/d4246c6d425037572fc6ab85176e1d0e98d565e0)), closes [#8289](https://github.com/jordansmall/spindrift/issues/8289)
+
+
+### Tests
+
+* **connectors:** refresh heartbeat goldens for packed narration ([9aac4a6](https://github.com/jordansmall/spindrift/commit/9aac4a664dc83d8959ef507a6b027e5e83c59b08)), closes [#8287](https://github.com/jordansmall/spindrift/issues/8287)
+* **opencode:** expect count, phase and header lines in heartbeats ([8f7a8d1](https://github.com/jordansmall/spindrift/commit/8f7a8d163554a4505711c943f821ff9a98213a3d)), closes [#8289](https://github.com/jordansmall/spindrift/issues/8289)
+* **opencode:** pin the heartbeat tool table and model family ([aaef63b](https://github.com/jordansmall/spindrift/commit/aaef63b68a76f94f17009cedca8fdcba68fb7810)), closes [#8289](https://github.com/jordansmall/spindrift/issues/8289)
+
 ## [0.4.0](https://github.com/jordansmall/spindrift/compare/opencode-v0.3.0...opencode-v0.4.0) (2026-12-07)
 
 
