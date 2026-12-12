@@ -273,6 +273,7 @@ func TestDescribeCarriesStrategyData(t *testing.T) {
 	s.DefaultTopLevelRole = "lead"
 	s.Heartbeat.KindOrder = []string{"read", "edit"}
 	s.Heartbeat.KindPlurals = map[string]string{"search": "searches"}
+	s.Heartbeat.NarrateReasoning = true
 	_, m := handlers(s)
 	got := marshal(t, call(t, m, "driver.describe", "null"))
 	for _, want := range []string{
@@ -282,6 +283,7 @@ func TestDescribeCarriesStrategyData(t *testing.T) {
 		`"defaultTopLevelRole":"lead"`,
 		`"kindOrder":["read","edit"]`,
 		`"kindPlurals":{"search":"searches"}`,
+		`"narrateReasoning":true`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("describe = %s\nmissing %s", got, want)
@@ -299,7 +301,7 @@ func TestDescribeZeroValuesAreDefaults(t *testing.T) {
 			t.Errorf("describe = %s\nmissing %s", got, want)
 		}
 	}
-	for _, absent := range []string{"defaultTopLevelRole", "kindOrder", "kindPlurals"} {
+	for _, absent := range []string{"defaultTopLevelRole", "kindOrder", "kindPlurals", "narrateReasoning"} {
 		if strings.Contains(got, absent) {
 			t.Errorf("describe = %s\nunexpected %s", got, absent)
 		}
