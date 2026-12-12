@@ -435,6 +435,9 @@ func TestDriverStrategyCarriesTuning(t *testing.T) {
 	if want := map[string]string{"search": "searches"}; !reflect.DeepEqual(h.KindPlurals, want) {
 		t.Errorf("KindPlurals = %v, want %v", h.KindPlurals, want)
 	}
+	if !h.NarrateReasoning {
+		t.Error("NarrateReasoning = false, want true")
+	}
 	if h.Phase == nil || h.Kind == nil || h.Family == nil {
 		t.Fatalf("heartbeat funcs = %v %v %v, want all wired from their capabilities", h.Phase == nil, h.Kind == nil, h.Family == nil)
 	}
@@ -459,7 +462,7 @@ func TestDriverWithoutTuningStaysAtZeroValues(t *testing.T) {
 		t.Errorf("tuning = %+v %v %v %q, want zero values", s.Classify, s.Totals, s.Result, s.DefaultTopLevelRole)
 	}
 	h := s.Heartbeat
-	if h.Phase != nil || h.Kind != nil || h.Family != nil || h.KindOrder != nil || h.KindPlurals != nil {
+	if h.Phase != nil || h.Kind != nil || h.Family != nil || h.KindOrder != nil || h.KindPlurals != nil || h.NarrateReasoning {
 		t.Errorf("Heartbeat = %+v, want zero", h)
 	}
 }
@@ -636,5 +639,23 @@ func TestDriverSessionAnswerOverTheWireMeetsTheRow(t *testing.T) {
 	argv, err = driver.NewSet().SessionArgs("opencode", got)
 	if err == nil || argv != nil || !strings.Contains(err.Error(), `"opencode"`) || !strings.Contains(err.Error(), `"--session-id"`) {
 		t.Errorf("SessionArgs(opencode) = %q, %v; want a refusal naming the Driver and the undeclared flag", argv, err)
+	}
+}
+
+func TestDriverStrategyDecodesNarrateReasoning(t *testing.T) {
+	for _, tc := range []struct {
+		describe string
+		want     bool
+	}{
+		{`{"result":{"name":"x","narrateReasoning":true}}`, true},
+		{`{"result":{"name":"x"}}`, false},
+	} {
+		s, err := loadWasm(t, answeringGuest([]string{"driver"}, tc.describe)).DriverStrategy()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Heartbeat.NarrateReasoning; got != tc.want {
+			t.Errorf("%s: NarrateReasoning = %v, want %v", tc.describe, got, tc.want)
+		}
 	}
 }
