@@ -39,6 +39,18 @@ func (r CredentialRule) Satisfied(lookup func(string) string) bool {
 	return false
 }
 
+// Unsatisfied returns the rules in force for these models that lookup leaves
+// unsatisfied, in rule order.
+func Unsatisfied(rules []CredentialRule, lookup func(string) string, models ...string) []CredentialRule {
+	var out []CredentialRule
+	for _, r := range rules {
+		if r.AppliesTo(models...) && !r.Satisfied(lookup) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // AppliesTo reports whether the rule is in force for a run using these models.
 func (r CredentialRule) AppliesTo(models ...string) bool {
 	if r.ModelPrefix == "" {

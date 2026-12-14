@@ -40,6 +40,8 @@ func TestQuickstartCheckConfig_MapsFields(t *testing.T) {
 		IssueTracker: a.tracker.name,
 		CodeForge:    "github",
 		Drivers:      a.drivers,
+		// Quickstart tolerates a skipped Driver credential (issue #8300).
+		DriverCredentialsPending: true,
 	}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("quickstartCheckConfig(a) = %+v, want %+v", c, want)

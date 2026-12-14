@@ -747,3 +747,37 @@ func TestRequiredKnobChecks_DriverCredentials_OpencodeProvidersUnsetPasses(t *te
 		}
 	}
 }
+
+func TestRequiredKnobChecks_DriverCredentials_Pending(t *testing.T) {
+	probe := func(c Config) doctor.Result {
+		ch := checkByName(t, RequiredKnobChecks(c, minimalDeps()), "driver-credentials")
+		return doctor.RunChecks([]doctor.Check{ch})[0]
+	}
+
+	missing := minimalValidConfig()
+	missing.Credentials = nil
+	if res := probe(missing); res.Check.Tier != doctor.Required || !doctor.Blocking(res) || errors.Is(res.Err, doctor.ErrPending) {
+		t.Errorf("standalone: missing credential = %v (tier %v), want a blocking, non-pending Required failure", res.Err, res.Check.Tier)
+	}
+
+	missing.DriverCredentialsPending = true
+	if res := probe(missing); !errors.Is(res.Err, doctor.ErrPending) || doctor.Blocking(res) {
+		t.Errorf("pending: missing credential = %v, want ErrPending and non-blocking", res.Err)
+	}
+
+	bad := minimalValidConfig()
+	bad.Driver = "pi"
+	bad.Models = []string{"github-copilot/gpt-4"}
+	bad.Credentials = map[string]string{"PI_AUTH_CONTENT": "not json"}
+	bad.DriverCredentialsPending = true
+	if res := probe(bad); res.Err == nil || errors.Is(res.Err, doctor.ErrPending) || !doctor.Blocking(res) {
+		t.Errorf("pending: malformed auth content = %v, want a blocking, non-pending failure", res.Err)
+	}
+
+	unknown := minimalValidConfig()
+	unknown.Driver = "no-such-driver"
+	unknown.DriverCredentialsPending = true
+	if res := probe(unknown); !doctor.Blocking(res) {
+		t.Errorf("pending: unknown DRIVER = %v, want blocking", res.Err)
+	}
+}

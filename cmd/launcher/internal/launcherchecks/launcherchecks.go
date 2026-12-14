@@ -44,6 +44,11 @@ type Config struct {
 	// REPO_SLUG/backend-credential exemption (noRepoResearch below).
 	ResearchDispatch bool
 	SelfContained    bool
+
+	// DriverCredentialsPending makes an unsatisfied Driver credential rule
+	// report as doctor.ErrPending (non-blocking). Quickstart sets it;
+	// `spindrift doctor` and validate leave it false so the row stays blocking.
+	DriverCredentialsPending bool
 }
 
 // Signals carries the two capability bits the repo-slug/backend-credential
@@ -189,11 +194,10 @@ func RequiredKnobChecks(c Config, d Deps) []doctor.Check {
 					return nil, err
 				}
 				var errs []error
-				for _, r := range rules {
-					if r.AppliesTo(c.Models...) && !r.Satisfied(func(env string) string { return c.Credentials[env] }) {
-						errs = append(errs, errors.New(r.Remedy))
-					}
+				for _, r := range driver.Unsatisfied(rules, func(env string) string { return c.Credentials[env] }, c.Models...) {
+					errs = append(errs, errors.New(r.Remedy))
 				}
+				unsatisfied := len(errs)
 				if a, ok := c.Drivers.AuthContentFor(c.Driver); ok {
 					if content := c.Credentials[a.Env]; content != "" {
 						if err := a.Check(content, rules); err != nil {
@@ -208,7 +212,11 @@ func RequiredKnobChecks(c Config, d Deps) []doctor.Check {
 						}
 					}
 				}
-				return nil, errors.Join(errs...)
+				err := errors.Join(errs...)
+				if c.DriverCredentialsPending && len(errs) > 0 && len(errs) == unsatisfied {
+					err = fmt.Errorf("%w: %w", err, doctor.ErrPending)
+				}
+				return nil, err
 			},
 		},
 	}
