@@ -1742,7 +1742,7 @@ func TestRunQuickstart_DeclineSetupToken_PromptsForAPIKey(t *testing.T) {
 	}
 }
 
-func TestRunQuickstart_AcceptSetupToken_EmptyPaste_Errors(t *testing.T) {
+func TestRunQuickstart_AcceptSetupToken_EmptyPaste_SkipsCredential(t *testing.T) {
 	requireConnector(t)
 	dir := t.TempDir()
 	var out bytes.Buffer
@@ -1756,19 +1756,23 @@ func TestRunQuickstart_AcceptSetupToken_EmptyPaste_Errors(t *testing.T) {
 		"ghp_faketoken",
 		"y", // accept claude setup-token
 		"",  // empty paste
+		"",  // blank ANTHROPIC_API_KEY fallback
 	}, "\n") + "\n")
 	runner := &fakeCommandRunner{}
 
-	err := runQuickstartT(t, dir, fakeEnvironment{runtimes: map[string]bool{"podman": true}}, runner, fakeForgeBuilder(passingForge()), &out, stdin, true, false)
-	if err == nil {
-		t.Fatal("expected an error for an empty pasted token, got nil")
-	}
-	if !strings.Contains(err.Error(), "setup-token") {
-		t.Errorf("expected error to mention setup-token, got: %q", err.Error())
+	if err := runQuickstartT(t, dir, fakeEnvironment{runtimes: map[string]bool{"podman": true}}, runner, fakeForgeBuilder(passingForge()), &out, stdin, true, false); err != nil {
+		t.Fatalf("runQuickstart: %v", err)
 	}
 
-	if _, statErr := os.Stat(filepath.Join(dir, "harness.env")); !os.IsNotExist(statErr) {
-		t.Errorf("expected no harness.env to be written, stat error: %v", statErr)
+	harnessEnv, err := os.ReadFile(filepath.Join(dir, "harness.env"))
+	if err != nil {
+		t.Fatalf("read harness.env: %v", err)
+	}
+	if !strings.Contains(string(harnessEnv), "ANTHROPIC_API_KEY=\n") {
+		t.Errorf("expected a blank ANTHROPIC_API_KEY placeholder, got:\n%s", harnessEnv)
+	}
+	if len(runner.calls) != 2 || strings.Join(runner.calls[1], " ") != strings.Join(spindriftBuildArgs, " ") {
+		t.Errorf("expected `claude setup-token` then the finish-line spindrift build call, got: %v", runner.calls)
 	}
 }
 
@@ -3925,6 +3929,205 @@ func TestGatherCredentials_BlankFallbacksLeaveLastVariablePlaceholder(t *testing
 	}
 	if !strings.Contains(out.String(), "run synth login") {
 		t.Errorf("expected the rule's Remedy when nothing was supplied, got:\n%s", out.String())
+	}
+}
+
+func TestGatherCredentials_EmptyPasteAfterSetupSkipsCredential(t *testing.T) {
+	rules := []driver.CredentialRule{{
+		Env:          []string{"SYNTH_TOKEN", "SYNTH_KEY_A", "SYNTH_KEY_B"},
+		Remedy:       "run synth login",
+		SetupCommand: []string{"synth", "login"},
+	}}
+	var out bytes.Buffer
+	var masked []string
+	runner := &fakeCommandRunner{}
+
+	creds, err := gatherCredentials(fakeEnvironment{}, rules, &out, scriptedPrompts("y"), recordingPrompts(&masked, ""), runner)
+	if err != nil {
+		t.Fatalf("gatherCredentials: %v", err)
+	}
+	if want := []credential{{env: "SYNTH_KEY_B"}}; !slices.Equal(creds, want) {
+		t.Errorf("expected only a blank SYNTH_KEY_B placeholder, got %v", creds)
+	}
+	if len(runner.calls) != 1 {
+		t.Errorf("expected the setup command to run once, got %v", runner.calls)
+	}
+	if want := []string{"Paste the SYNTH_TOKEN printed by synth login", "Value for SYNTH_KEY_A", "Value for SYNTH_KEY_B"}; !slices.Equal(masked, want) {
+		t.Errorf("expected the paste prompt then each fallback prompt, got %q, want %q", masked, want)
+	}
+	if want := "No credential supplied for SYNTH_TOKEN/SYNTH_KEY_A/SYNTH_KEY_B: run synth login"; !strings.Contains(out.String(), want) {
+		t.Errorf("expected %q in the transcript, got:\n%s", want, out.String())
+	}
+}
+
+func TestGatherCredentials_EmptyPasteFallsThroughToFallbackVariable(t *testing.T) {
+	rules := []driver.CredentialRule{{
+		Env:          []string{"SYNTH_TOKEN", "SYNTH_KEY"},
+		Remedy:       "run synth login",
+		SetupCommand: []string{"synth", "login"},
+	}}
+	var out bytes.Buffer
+
+	creds, err := gatherCredentials(fakeEnvironment{}, rules, &out, scriptedPrompts("y"), scriptedPrompts("", "sk-fallback"), &fakeCommandRunner{})
+	if err != nil {
+		t.Fatalf("gatherCredentials: %v", err)
+	}
+	if want := []credential{{env: "SYNTH_KEY", value: "sk-fallback"}}; !slices.Equal(creds, want) {
+		t.Errorf("expected the fallback value for SYNTH_KEY, got %v", creds)
+	}
+	if strings.Contains(out.String(), "No credential supplied") {
+		t.Errorf("expected no skipped-credential note once the fallback was supplied, got:\n%s", out.String())
+	}
+}
+
+func TestGatherCredentials_EmptyPasteDoesNotStopLaterRules(t *testing.T) {
+	rules := []driver.CredentialRule{
+		{Env: []string{"SYNTH_TOKEN"}, Remedy: "run synth login", SetupCommand: []string{"synth", "login"}},
+		{Env: []string{"OTHER_KEY"}, Remedy: "set OTHER_KEY"},
+	}
+
+	creds, err := gatherCredentials(fakeEnvironment{env: map[string]string{"OTHER_KEY": "v"}}, rules, &bytes.Buffer{}, scriptedPrompts("y"), scriptedPrompts(""), &fakeCommandRunner{})
+	if err != nil {
+		t.Fatalf("gatherCredentials: %v", err)
+	}
+	if want := []credential{{env: "SYNTH_TOKEN"}, {env: "OTHER_KEY", value: "v"}}; !slices.Equal(creds, want) {
+		t.Errorf("got %v, want %v", creds, want)
+	}
+}
+
+func TestPendingCredentialNote(t *testing.T) {
+	claude, ok := driver.NewSet().CredentialRules("claude")
+	if !ok {
+		t.Fatal("no claude credential rules")
+	}
+	t.Run("unset names every variable, the _CMD form and the setup command", func(t *testing.T) {
+		got := pendingCredentialNote(claude, []credential{{env: "ANTHROPIC_API_KEY"}})
+		for _, want := range []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "harness.env", "CLAUDE_CODE_OAUTH_TOKEN_CMD", "`claude setup-token`"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("note missing %q:\n%s", want, got)
+			}
+		}
+	})
+	t.Run("a supplied credential prints nothing", func(t *testing.T) {
+		if got := pendingCredentialNote(claude, []credential{{env: "ANTHROPIC_API_KEY", value: "sk"}}); got != "" {
+			t.Errorf("expected no note, got:\n%s", got)
+		}
+	})
+	t.Run("a rule without a setup command omits that sentence", func(t *testing.T) {
+		rules := []driver.CredentialRule{{Env: []string{"SYNTH_KEY"}, Remedy: "get a key"}}
+		got := pendingCredentialNote(rules, []credential{{env: "SYNTH_KEY"}})
+		if !strings.Contains(got, "SYNTH_KEY_CMD") || !strings.Contains(got, "get a key") || strings.Contains(got, "prints") {
+			t.Errorf("unexpected note:\n%s", got)
+		}
+	})
+	t.Run("several unsatisfied rules share one lead sentence", func(t *testing.T) {
+		rules := []driver.CredentialRule{
+			{Env: []string{"ONE_KEY"}, SetupCommand: []string{"one", "login"}},
+			{Env: []string{"TWO_KEY"}, Remedy: "get a key"},
+		}
+		got := pendingCredentialNote(rules, []credential{{env: "ONE_KEY"}, {env: "TWO_KEY"}})
+		if n := strings.Count(got, "The Driver credential is still unset"); n != 1 {
+			t.Errorf("lead sentence appears %d times, want 1:\n%s", n, got)
+		}
+		for _, want := range []string{"ONE_KEY_CMD", "`one login`", "TWO_KEY_CMD", "get a key"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("note missing %q:\n%s", want, got)
+			}
+		}
+	})
+	t.Run("a model-gated rule is not demanded", func(t *testing.T) {
+		rules := []driver.CredentialRule{{Env: []string{"SYNTH_KEY"}, ModelPrefix: "synth-"}}
+		if got := pendingCredentialNote(rules, nil); got != "" {
+			t.Errorf("expected no note, got:\n%s", got)
+		}
+	})
+}
+
+// The deferred-checks path needs no compiled Connector, so the closing-note
+// tests below run without SPINDRIFT_BACKEND_CONNECTOR_WASM.
+func TestRunQuickstart_SkippedCredential_ClosingNoteBeforeDispatch(t *testing.T) {
+	dir := t.TempDir()
+	var out bytes.Buffer
+	stdin := strings.NewReader(strings.Join([]string{
+		"", // issue tracker, default
+		"", // code forge, default
+		"jordansmall/spindrift",
+		"podman",
+		"Ada Lovelace",
+		"ada@example.com",
+		"github_pat_faketoken",
+		"n", // decline claude setup-token
+		"",  // no ANTHROPIC_API_KEY
+	}, "\n") + "\n")
+	f := forge.NewFake()
+	f.ProbeErr = fmt.Errorf("probe: %w", connectorsandbox.ErrNoConnectorSandbox)
+	runner := &fakeCommandRunner{}
+
+	if err := runQuickstartNoSandboxT(t, dir, fakeEnvironment{runtimes: map[string]bool{"podman": true}}, runner, fakeForgeBuilder(f), &out, stdin, true, false); err != nil {
+		t.Fatalf("runQuickstart: %v", err)
+	}
+	transcript := out.String()
+	if len(runner.calls) != 1 || strings.Join(runner.calls[0], " ") != strings.Join(spindriftBuildArgs, " ") {
+		t.Errorf("want the build to run, got: %v", runner.calls)
+	}
+	complete := strings.Index(transcript, "Quickstart complete. Wrote:")
+	note := strings.Index(transcript, "The Driver credential is still unset")
+	next := strings.Index(transcript, "Next: run `spindrift dispatch`.")
+	if complete < 0 || note < complete || next < note {
+		t.Fatalf("want the credential note between the written list and the dispatch hint, got:\n%s", transcript)
+	}
+	for _, want := range []string{"CLAUDE_CODE_OAUTH_TOKEN_CMD", "ANTHROPIC_API_KEY", "claude setup-token"} {
+		if !strings.Contains(transcript[complete:next], want) {
+			t.Errorf("closing note missing %q:\n%s", want, transcript)
+		}
+	}
+}
+
+func TestRunQuickstart_AmbientCredential_NoClosingNote(t *testing.T) {
+	dir := t.TempDir()
+	var out bytes.Buffer
+	stdin := strings.NewReader(strings.Join([]string{
+		"", "", "jordansmall/spindrift", "podman", "Ada Lovelace", "ada@example.com", "github_pat_faketoken",
+	}, "\n") + "\n")
+	env := fakeEnvironment{env: map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "claude-oauth-faketoken"}, runtimes: map[string]bool{"podman": true}}
+	f := forge.NewFake()
+	f.ProbeErr = fmt.Errorf("probe: %w", connectorsandbox.ErrNoConnectorSandbox)
+
+	if err := runQuickstartNoSandboxT(t, dir, env, &fakeCommandRunner{}, fakeForgeBuilder(f), &out, stdin, true, false); err != nil {
+		t.Fatalf("runQuickstart: %v", err)
+	}
+	if strings.Contains(out.String(), "still unset") {
+		t.Errorf("expected no credential note with an ambient credential, got:\n%s", out.String())
+	}
+}
+
+// With a compiled Connector the finish-line doctor runs: a skipped credential
+// is reported pending, never MISSING, and the build still runs.
+func TestRunQuickstart_SkippedCredential_FinishLineReportsPending(t *testing.T) {
+	requireConnector(t)
+	dir := t.TempDir()
+	var out bytes.Buffer
+	stdin := strings.NewReader(strings.Join([]string{
+		"", "", "jordansmall/spindrift", "podman", "Ada Lovelace", "ada@example.com", "ghp_faketoken",
+		"n", // decline claude setup-token
+		"",  // no ANTHROPIC_API_KEY
+	}, "\n") + "\n")
+	runner := &fakeCommandRunner{}
+
+	if err := runQuickstartT(t, dir, fakeEnvironment{runtimes: map[string]bool{"podman": true}}, runner, fakeForgeBuilder(passingForge()), &out, stdin, true, false); err != nil {
+		t.Fatalf("runQuickstart: %v", err)
+	}
+	if !strings.Contains(out.String(), "pending: driver-credentials") {
+		t.Errorf("expected a pending driver-credentials row, got:\n%s", out.String())
+	}
+	if strings.Contains(out.String(), "MISSING: driver-credentials") {
+		t.Errorf("a skipped credential must not report MISSING, got:\n%s", out.String())
+	}
+	if len(runner.calls) != 1 || strings.Join(runner.calls[0], " ") != strings.Join(spindriftBuildArgs, " ") {
+		t.Errorf("want the build to run, got: %v", runner.calls)
+	}
+	if !strings.Contains(out.String(), "The Driver credential is still unset") {
+		t.Errorf("expected the closing credential note, got:\n%s", out.String())
 	}
 }
 
