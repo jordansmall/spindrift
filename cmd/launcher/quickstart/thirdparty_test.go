@@ -442,9 +442,9 @@ func TestRunQuickstart_ThirdPartyConnector_ReusesAmbientCredential(t *testing.T)
 	}
 }
 
-// bothAxesAnswers drives the fixture Connector on both axes through to the
-// baseline prompt, whose answer is the last line.
-var bothAxesAnswers = []string{"", "", "owner/repo", "", "Ada Lovelace", "ada@example.com", "fixture-faketoken"}
+// bothAxesAnswers drives the fixture Connector on both axes, then accepts the
+// default Driver, through to the baseline prompt, whose answer is the last line.
+var bothAxesAnswers = []string{"", "", "owner/repo", "", "Ada Lovelace", "ada@example.com", "fixture-faketoken", ""}
 
 // The whole grant prints before the baseline prompt, and a yes writes the
 // entry that grant describes.

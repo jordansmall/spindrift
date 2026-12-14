@@ -26,6 +26,7 @@ func quickstartCheckConfig(a answers) launcherchecks.Config {
 
 		Drivers: a.drivers,
 		Driver:  a.driver,
+		Models:  modelsOf(a.model),
 		// Each chosen backend's token sits under the env var harness.env writes
 		// it as, so a scaffold missing one fails here as under `spindrift doctor`.
 		Credentials: creds,
@@ -37,9 +38,17 @@ func quickstartCheckConfig(a answers) launcherchecks.Config {
 		// a skipped one is pending rather than missing (issue #8300).
 		DriverCredentialsPending: true,
 
-		// Models, ResearchDispatch, and SelfContained stay zero because the
-		// wizard never prompts for them.
+		// ResearchDispatch and SelfContained stay zero because the wizard
+		// never prompts for them.
 	}
+}
+
+// modelsOf is the model list for the chosen model, empty when none was asked.
+func modelsOf(model string) []string {
+	if model == "" {
+		return nil
+	}
+	return []string{model}
 }
 
 // quickstartCheckDeps supplies launcherchecks' caller seams for Quickstart.

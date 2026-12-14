@@ -68,6 +68,15 @@ func validateRepoSlug(slug string) error {
 	return nil
 }
 
+// validateNamespacedModel mirrors lib/provider-namespaced-models.nix: a
+// Provider-namespaced Driver's model id must carry a "<provider>/" prefix.
+func validateNamespacedModel(model string) error {
+	if !strings.Contains(model, "/") {
+		return fmt.Errorf("expected <provider>/<model>, got %q", model)
+	}
+	return nil
+}
+
 func validateRuntimeChoice(runtime string) error {
 	for _, v := range runner.ValidValues {
 		if runtime == v {
@@ -141,8 +150,8 @@ func remoteKnobs(s backendkit.Strategy, remote string) map[string]string {
 	return s.KnobsFromRemote(remote)
 }
 
-// validateBackendChoice accepts only the names offered on one axis.
-func validateBackendChoice(names []string) func(string) error {
+// validateChoice accepts only the names offered on one axis, or the Drivers.
+func validateChoice(names []string) func(string) error {
 	return func(b string) error {
 		if slices.Contains(names, b) {
 			return nil
@@ -378,9 +387,9 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 	}
 
 	driverName, _ := env.LookupEnv("DRIVER")
-	// Quickstart has no input document, so a Connector-only Driver has no
-	// registered Strategy; its Descriptor is what names it.
-	if _, ok := connectors.Drivers().DescriptorFor(driver.ResolveName(driverName)); !ok {
+	// Quickstart offers only the core Drivers: a Connector-contributed Driver
+	// has no model or credential prompts here.
+	if !slices.Contains(driver.DescriptorNames(), driver.ResolveName(driverName)) {
 		return driver.UnknownError(driverName, driver.DescriptorNames())
 	}
 
@@ -470,7 +479,7 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 	}
 	pickBackend := func(label, def string, offered []backendkit.Strategy) (backendChoice, error) {
 		names := strategyNames(offered)
-		name, err := promptValidated(fmt.Sprintf("%s (%s)", label, strings.Join(names, "/")), def, validateBackendChoice(names))
+		name, err := promptValidated(fmt.Sprintf("%s (%s)", label, strings.Join(names, "/")), def, validateChoice(names))
 		if err != nil {
 			return backendChoice{}, err
 		}
@@ -582,7 +591,24 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 		tokens[row.Name] = token
 	}
 
-	rules, _ := connectors.Drivers().CredentialRules(driverName)
+	driverName, err = promptValidated(fmt.Sprintf("Driver (%s)", strings.Join(driver.DescriptorNames(), "/")), driver.ResolveName(driverName), validateChoice(driver.DescriptorNames()))
+	if err != nil {
+		return err
+	}
+	var model string
+	if connectors.Drivers().ProviderNamespacedModels(driverName) {
+		model, err = promptValidated("Model (<provider>/<model>)", "", validateNamespacedModel)
+		if err != nil {
+			return err
+		}
+	}
+	allRules, _ := connectors.Drivers().CredentialRules(driverName)
+	var rules []driver.CredentialRule
+	for _, r := range allRules {
+		if r.AppliesTo(modelsOf(model)...) {
+			rules = append(rules, r)
+		}
+	}
 	credentials, err := gatherCredentials(env, rules, w, prompt, promptMasked, cmdRunner)
 	if err != nil {
 		return err
@@ -590,7 +616,7 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 
 	a.repoSlug, a.runtime = repoSlug, runtime
 	a.gitUserName, a.gitUserEmail = gitUserName, gitUserEmail
-	a.tokens, a.drivers, a.driver, a.credentials = tokens, connectors.Drivers(), driverName, credentials
+	a.tokens, a.drivers, a.driver, a.model, a.credentials = tokens, connectors.Drivers(), driverName, model, credentials
 
 	files, err := render(a)
 	if err != nil {
@@ -726,7 +752,7 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 	if insideGitWorkTree {
 		fmt.Fprintln(w, reminder)
 	}
-	fmt.Fprint(w, pendingCredentialNote(rules, credentials))
+	fmt.Fprint(w, pendingCredentialNote(rules, credentials, model))
 	if baselineDeclined {
 		fmt.Fprintf(w, "\nThe %s grant is not accepted yet, so the flake will not evaluate. Run `%s` (the `spindrift connectors accept` verb) in this directory, review and commit the diff, then run `spindrift build` and `spindrift dispatch`.\n", tpc.Row.Name, connectorsAcceptCmd)
 		return nil
@@ -738,11 +764,11 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 
 // pendingCredentialNote names what to fill in for each Driver credential rule
 // still unsatisfied after gatherCredentials, so a skipped credential does not
-// leave the operator guessing at the closing output. Quickstart configures no
-// models, so only model-free rules count. Empty when nothing is pending.
-func pendingCredentialNote(rules []driver.CredentialRule, creds []credential) string {
+// leave the operator guessing at the closing output. A model-gated rule counts
+// only for the chosen model. Empty when nothing is pending.
+func pendingCredentialNote(rules []driver.CredentialRule, creds []credential, model string) string {
 	values := credentialValues(creds)
-	pending := driver.Unsatisfied(rules, func(name string) string { return values[name] })
+	pending := driver.Unsatisfied(rules, func(name string) string { return values[name] }, modelsOf(model)...)
 	if len(pending) == 0 {
 		return ""
 	}
@@ -960,6 +986,7 @@ type answers struct {
 	tokens       map[string]string // acquired token per backend name
 	drivers      *driver.Set
 	driver       string
+	model        string // <provider>/<model>; empty for a Driver without namespaced models
 	credentials  []credential
 }
 
