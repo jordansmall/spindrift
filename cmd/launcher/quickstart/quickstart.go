@@ -1041,11 +1041,30 @@ func render(a answers) ([]scaffoldFile, error) {
 	}, nil
 }
 
+// driverLines declares the chosen Driver under the Driver map. models.default
+// never reaches a roster role, and the schema defaults those roles fall back
+// to are bare claude ids a Provider-namespaced Driver rejects at eval (issue
+// #5355), so a chosen model is set for every role, the worker included so the
+// worker subagent stays provisioned.
+func driverLines(name, model string) string {
+	entry := fmt.Sprintf("            %s.%s = ", pathDrivers, name)
+	if model == "" {
+		return entry + "{ };\n"
+	}
+	lit := `"` + nixEscape(model) + `"`
+	out := entry + "{\n" + fmt.Sprintf("              %s = %s;\n", pathDriverModel, lit)
+	for _, role := range rosterRoles {
+		out += fmt.Sprintf("              %s.%s.model = %s;\n", pathDriverByName, role, lit)
+	}
+	return out + "            };\n"
+}
+
 // renderFlakeNix generates a minimal Consumer flake.nix carrying only the
 // options the wizard collected (ADR 0027). No prompts/ directory is
 // scaffolded, because the harness defaults every prompt.
 func renderFlakeNix(a answers) (string, error) {
-	settingsLines := fmt.Sprintf("            %s = \"%s\";\n", pathIssueTracker, nixEscape(a.tracker.name)) +
+	settingsLines := driverLines(driver.ResolveName(a.driver), a.model) +
+		fmt.Sprintf("            %s = \"%s\";\n", pathIssueTracker, nixEscape(a.tracker.name)) +
 		fmt.Sprintf("            %s = \"%s\";\n", pathCodeForge, nixEscape(a.forge.name))
 	for _, choice := range a.chosen() {
 		stanza := choice.stanza

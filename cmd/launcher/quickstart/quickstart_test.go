@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -2344,14 +2345,32 @@ func TestRender_ForgejoSelfHosted_EmitsBaseURL(t *testing.T) {
 // nix/checks/quickstart-golden.nix evaluates each flake.nix against the real
 // spindrift flake module, so the fixture values here must stay in sync with
 // what that check expects to evaluate cleanly.
-var goldenPairings = []struct{ tracker, forge string }{
-	{"github", "github"},
-	{"forgejo", "forgejo"},
-	{"forgejo", "github"},
-	{"jira", "github"},
-	{"local", "git"},
-	{"local", "local"},
-	{"fixture", "fixture"},
+//
+// A pairing with a non-claude driver names the Driver and its model, and its
+// directory gains a "-<driver>" suffix.
+var goldenPairings = []goldenPairing{
+	{tracker: "github", forge: "github"},
+	{tracker: "forgejo", forge: "forgejo"},
+	{tracker: "forgejo", forge: "github"},
+	{tracker: "jira", forge: "github"},
+	{tracker: "local", forge: "git"},
+	{tracker: "local", forge: "local"},
+	{tracker: "fixture", forge: "fixture"},
+	{tracker: "github", forge: "github", driver: "pi", model: "anthropic/claude-sonnet-5", cred: credential{env: "ANTHROPIC_API_KEY", value: "anthropic-faketoken"}},
+}
+
+// cred is the credential the Driver rule gathers for the model; zero means
+// claude's CLAUDE_CODE_OAUTH_TOKEN.
+type goldenPairing struct {
+	tracker, forge, driver, model string
+	cred                          credential
+}
+
+func (p goldenPairing) dir() string {
+	if p.driver == "" {
+		return p.tracker + "-" + p.forge
+	}
+	return p.tracker + "-" + p.forge + "-" + p.driver
 }
 
 // Every golden directory (bar the deliberately broken one) has a goldenPairings
@@ -2371,7 +2390,7 @@ func TestGoldenPairings_MatchGoldenDirs(t *testing.T) {
 	}
 	inTable := map[string]bool{}
 	for _, p := range goldenPairings {
-		inTable[p.tracker+"-"+p.forge] = true
+		inTable[p.dir()] = true
 	}
 	for dir := range onDisk {
 		if !inTable[dir] {
@@ -2420,9 +2439,11 @@ func goldenChoice(t *testing.T, name string) backendChoice {
 // secrets are present and no other backend's are.
 func TestRender_PairingGoldens(t *testing.T) {
 	for _, p := range goldenPairings {
-		dir := p.tracker + "-" + p.forge
+		dir := p.dir()
 		t.Run(dir, func(t *testing.T) {
 			a := answers{
+				driver:       p.driver,
+				model:        p.model,
 				repoSlug:     "jordansmall/spindrift-consumer-example",
 				runtime:      "podman",
 				gitUserName:  "Ada Lovelace",
@@ -2430,7 +2451,7 @@ func TestRender_PairingGoldens(t *testing.T) {
 				tracker:      goldenChoice(t, p.tracker),
 				forge:        goldenChoice(t, p.forge),
 				tokens:       map[string]string{"github": "ghp_faketoken", "forgejo": "forgejo-faketoken", "jira": "jira-faketoken", "fixture": "fixture-faketoken"},
-				credentials:  []credential{{env: "CLAUDE_CODE_OAUTH_TOKEN", value: "claude-oauth-faketoken"}},
+				credentials:  []credential{cmp.Or(p.cred, credential{env: "CLAUDE_CODE_OAUTH_TOKEN", value: "claude-oauth-faketoken"})},
 			}
 			files := mustRender(t, a)
 			got := map[string]string{"flake.nix": flakeNixFor(t, files)}
@@ -2596,6 +2617,53 @@ func TestGoldenBroken_MatchesGithubExceptKnownDiffs(t *testing.T) {
 		if trimmedBroken[i] != normalizedGithub[i] {
 			t.Errorf("line %d differs beyond the known diffs (issue #2735):\nbroken (trimmed): %q\ngithub:           %q", i+1, trimmedBroken[i], normalizedGithub[i])
 		}
+	}
+}
+
+// The chosen Driver is always declared under agents.drivers, never the
+// deprecated top-level agents.driver. A Driver with a model also carries it as
+// models.default and for every default-roster role, since the schema defaults
+// those roles inherit are bare claude ids the namespaced-model check (issue
+// #5355) rejects.
+func TestRenderFlakeNix_DeclaresChosenDriver(t *testing.T) {
+	const m = `"anthropic/claude-sonnet-5";` + "\n"
+	cases := []struct {
+		name, driver, model string
+		want, notWant       []string
+	}{
+		{"unset driver is claude", "", "", []string{"            agents.drivers.claude = { };\n"}, []string{"agents.driver ", "agents.models"}},
+		{"claude", "claude", "", []string{"            agents.drivers.claude = { };\n"}, nil},
+		{"pi with model", "pi", "anthropic/claude-sonnet-5", []string{
+			"            agents.drivers.pi = {\n",
+			"              models.default = " + m,
+			"              models.byName.scout.model = " + m,
+			"              models.byName.reviewer.model = " + m,
+			"              models.byName.filer.model = " + m,
+			"              models.byName.review-axis.model = " + m,
+			"              models.byName.worker.model = " + m,
+			"            };\n",
+		}, []string{"agents.driver ", "agents.drivers.claude"}},
+		{"model is escaped", "opencode", `a/${b}"`, []string{`models.default = "a/\${b}\"";`}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := validAnswers()
+			a.driver, a.model = c.driver, c.model
+			out, err := renderFlakeNix(a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("flake.nix lacks %q:\n%s", w, out)
+				}
+			}
+			for _, w := range c.notWant {
+				if strings.Contains(out, w) {
+					t.Errorf("flake.nix has %q:\n%s", w, out)
+				}
+			}
+		})
 	}
 }
 

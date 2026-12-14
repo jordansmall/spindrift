@@ -459,7 +459,7 @@
   quickstart-golden = {
     guards = "Each quickstart golden scaffold evaluates against the in-repo flake module.";
     dependsOn = "Consumer";
-    attrs = 13;
+    attrs = 14;
   };
   regen-clean = {
     guards = "Every row of the regen artifact table renders to exactly the committed file, so a stale generated artifact fails naming its path.";
