@@ -14,8 +14,15 @@ import (
 // value so a Prerequisite Probe can wrap it without importing doctor.
 var ErrDegraded = runner.ErrDegraded
 
+// ErrPending marks a Required row's failure as an expected, deferred gap the
+// operator fills in later (e.g. a Driver credential Quickstart let them skip):
+// Reporter.Results prints it as "pending:" with its remedy, but it never
+// blocks.
+var ErrPending = errors.New("pending")
+
 // Tier classifies a Check as blocking (Required) or non-blocking (Advisory).
-// A Required-tier failure wrapping ErrDegraded is the exception.
+// A Required-tier failure wrapping ErrDegraded, ErrPending, or
+// backendkit.ErrUnsupported does not block.
 type Tier int
 
 const (
@@ -63,11 +70,12 @@ func runOne(c Check) Result {
 }
 
 // Blocking reports whether r's failure stops the run: a Required-tier failure
-// wrapping neither ErrDegraded (issue #2962) nor backendkit.ErrUnsupported. The
-// fail-fast chains here and cmd/launcher's configuration classification both
-// route through it so they cannot drift apart.
+// wrapping none of ErrDegraded (issue #2962), ErrPending, or
+// backendkit.ErrUnsupported. The fail-fast chains here and cmd/launcher's
+// configuration classification both route through it so they cannot drift
+// apart.
 func Blocking(r Result) bool {
-	return r.Check.Tier == Required && r.Err != nil && !errors.Is(r.Err, ErrDegraded) && !errors.Is(r.Err, backendkit.ErrUnsupported)
+	return r.Check.Tier == Required && r.Err != nil && !errors.Is(r.Err, ErrDegraded) && !errors.Is(r.Err, ErrPending) && !errors.Is(r.Err, backendkit.ErrUnsupported)
 }
 
 // RunChecks runs every check's Probe in order, never short-circuiting on a

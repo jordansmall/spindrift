@@ -76,9 +76,17 @@ func (r *Reporter) Unsupported(format string, a ...any) {
 	fmt.Fprint(r.w, "unsupported: "+fmt.Sprintf(format, a...)+"\n")
 }
 
+// Pending writes a "pending: " row naming a deferred gap the operator fills in
+// later. It is not a failure, but a quiet run still prints it; Results follows
+// it with the remedy line.
+func (r *Reporter) Pending(format string, a ...any) {
+	fmt.Fprint(r.w, "pending: "+fmt.Sprintf(format, a...)+"\n")
+}
+
 // remedyLine writes a finding's indented "  remedy: <remedy>" line, or
 // nothing when remedySuffix reports the remedy repeats the error text. It
-// ignores verbose: its only caller, Results, gates it on the row's visibility.
+// ignores verbose: Results gates it on the row's visibility, except for a
+// pending row, which always shows.
 func (r *Reporter) remedyLine(remedy, msg string) {
 	if suffix := remedySuffix(remedy, msg); suffix != "" {
 		fmt.Fprint(r.w, remedyLinePrefix+suffix+"\n")
@@ -106,7 +114,9 @@ func rowPrefix(t Tier) string {
 // status line keyed on r.Check.Tier plus a "  remedy: <remedy>" line on
 // failure. An Err wrapping ErrDegraded prints as "advisory:" whatever the
 // Check's own Tier, with the sentinel's text trimmed off; one wrapping
-// backendkit.ErrUnsupported prints as "unsupported: <name> (<reason>)" with no remedy.
+// backendkit.ErrUnsupported prints as "unsupported: <name> (<reason>)" with no
+// remedy; one wrapping ErrPending prints as "pending: <name>: <msg>" with its
+// remedy, even in a quiet run.
 func (r *Reporter) Results(results []Result) {
 	for _, res := range results {
 		if res.Err == nil {
@@ -119,6 +129,12 @@ func (r *Reporter) Results(results []Result) {
 		}
 		if errors.Is(res.Err, backendkit.ErrUnsupported) {
 			r.Unsupported("%s (%s)", res.Check.Name, UnsupportedReason(res.Err))
+			continue
+		}
+		if errors.Is(res.Err, ErrPending) {
+			msg := strings.TrimSuffix(res.Err.Error(), ": "+ErrPending.Error())
+			r.Pending("%s: %s", res.Check.Name, msg)
+			r.remedyLine(res.Check.Remedy, msg)
 			continue
 		}
 		// An indeterminate probe demotes the row's tier for rendering
