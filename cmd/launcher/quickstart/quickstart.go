@@ -726,6 +726,7 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 	if insideGitWorkTree {
 		fmt.Fprintln(w, reminder)
 	}
+	fmt.Fprint(w, pendingCredentialNote(rules, credentials))
 	if baselineDeclined {
 		fmt.Fprintf(w, "\nThe %s grant is not accepted yet, so the flake will not evaluate. Run `%s` (the `spindrift connectors accept` verb) in this directory, review and commit the diff, then run `spindrift build` and `spindrift dispatch`.\n", tpc.Row.Name, connectorsAcceptCmd)
 		return nil
@@ -733,6 +734,34 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 	fmt.Fprintln(w, "\nNext: run `spindrift dispatch`.")
 
 	return nil
+}
+
+// pendingCredentialNote names what to fill in for each Driver credential rule
+// still unsatisfied after gatherCredentials, so a skipped credential does not
+// leave the operator guessing at the closing output. Quickstart configures no
+// models, so only model-free rules count. Empty when nothing is pending.
+func pendingCredentialNote(rules []driver.CredentialRule, creds []credential) string {
+	values := credentialValues(creds)
+	pending := driver.Unsatisfied(rules, func(name string) string { return values[name] })
+	if len(pending) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nThe Driver credential is still unset. Before `spindrift dispatch`, set each of these in harness.env (or its _CMD form, to fetch it from a vault):\n")
+	for _, rule := range pending {
+		oneOf := rule.Env[0]
+		if len(rule.Env) > 1 {
+			oneOf = "one of " + strings.Join(rule.Env, " or ")
+		}
+		fmt.Fprintf(&b, "  - %s (e.g. %s_CMD).", oneOf, rule.Env[0])
+		if len(rule.SetupCommand) > 0 {
+			fmt.Fprintf(&b, " `%s` prints the %s value.", strings.Join(rule.SetupCommand, " "), rule.Env[0])
+		} else if rule.Remedy != "" {
+			fmt.Fprintf(&b, " %s", rule.Remedy)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
 }
 
 // existingOutcome is what preserveExisting did with a scaffold file.
@@ -1189,11 +1218,12 @@ func toKebab(name string) string {
 }
 
 // gatherCredentials walks the Driver's credential rules in order, reusing an
-// ambient variable, else offering the setup command, else prompting for each
-// remaining variable until one is non-empty. With none, the last is written
-// blank so harness.env shows where it goes. A rule with no setup command only
-// prints its Remedy; quickstart configures no models, so a model-gated rule
-// is mentioned rather than demanded.
+// ambient variable, else offering the setup command, else (declined, or an
+// empty paste) prompting for each remaining variable until one is non-empty.
+// With none, the last is written blank so harness.env shows where it goes and
+// the run continues. A rule with no setup command only prints its Remedy;
+// quickstart configures no models, so a model-gated rule is mentioned rather
+// than demanded.
 func gatherCredentials(env Environment, rules []driver.CredentialRule, w io.Writer, prompt, promptMasked func(string) string, cmdRunner CommandRunner) ([]credential, error) {
 	var creds []credential
 	for _, rule := range rules {
@@ -1215,30 +1245,30 @@ func gatherCredentials(env Environment, rules []driver.CredentialRule, w io.Writ
 		if rule.SetupHint != "" {
 			hint = " (" + rule.SetupHint + ")"
 		}
+		supplied := false
 		if strings.ToLower(strings.TrimSpace(prompt(fmt.Sprintf("No ambient credential found (%s). Run `%s` now%s? [y/N]", strings.Join(rule.Env, "/"), cmdLine, hint)))) == "y" {
 			if err := cmdRunner.Run(rule.SetupCommand[0], rule.SetupCommand[1:]...); err != nil {
 				return nil, fmt.Errorf("run %s: %w", cmdLine, err)
 			}
-			v := promptMasked(fmt.Sprintf("Paste the %s printed by %s", rule.Env[0], cmdLine))
-			if v == "" {
-				return nil, fmt.Errorf("%s: no token pasted", cmdLine)
+			if v := promptMasked(fmt.Sprintf("Paste the %s printed by %s", rule.Env[0], cmdLine)); v != "" {
+				creds = append(creds, credential{env: rule.Env[0], value: v})
+				supplied = true
 			}
-			creds = append(creds, credential{env: rule.Env[0], value: v})
-			continue
 		}
-		supplied := false
-		for _, name := range rule.Env[1:] {
-			question := "Value for " + name
-			if label := rule.Labels[name]; label != "" {
-				question = fmt.Sprintf("%s (%s)", label, name)
+		if !supplied {
+			for _, name := range rule.Env[1:] {
+				question := "Value for " + name
+				if label := rule.Labels[name]; label != "" {
+					question = fmt.Sprintf("%s (%s)", label, name)
+				}
+				v := promptMasked(question)
+				if v == "" {
+					continue
+				}
+				creds = append(creds, credential{env: name, value: v})
+				supplied = true
+				break
 			}
-			v := promptMasked(question)
-			if v == "" {
-				continue
-			}
-			creds = append(creds, credential{env: name, value: v})
-			supplied = true
-			break
 		}
 		if !supplied {
 			creds = append(creds, credential{env: rule.Env[len(rule.Env)-1]})
