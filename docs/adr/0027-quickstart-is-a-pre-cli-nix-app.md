@@ -85,6 +85,15 @@ remaining step.
   `gh auth token` fallback is therefore the case the gate most often bites. A
   Forgejo token gets a live Probe against the instance instead: Forgejo tokens
   carry no sniffable prefix, so there is no least-privilege audit on that path.
+- The Driver credential is skippable (issue #8300). Declining the setup
+  command, or accepting it and pasting nothing, offers the rule's other env
+  vars (e.g. an API key); leaving those blank too writes the blank
+  `harness.env` placeholder and continues to the first image build, which
+  never needed it: only a dispatch does. The finish line reports
+  `driver-credentials` as `pending:`, with its remedy, rather than `MISSING:`.
+  The closing output names the env vars
+  (or their `_CMD` form) and the setup command to fill it in. Standalone
+  `spindrift doctor` still fails the row as Required.
 - `apps.quickstart` becomes a public entry point advertised in the README's
   Quick start, alongside (not replacing) `nix flake init -t` for users who
   prefer to hand-edit.
