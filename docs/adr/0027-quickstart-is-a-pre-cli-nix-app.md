@@ -35,7 +35,8 @@ The wizard is GitHub-only (issue #1559) (Amended by issue #5044: it now picks
 again by issue #7416, which prompts for the tracker and the forge separately):
 it never prompts for the Issue Tracker, always writing `issueTracker = "github"` and
 letting the Code Forge follow as github; `driver` is fixed at `claude` (the
-only one). The Jira and local Issue Tracker adapters, and the runtime
+only one; amended by issue #8301, which asks for it). The Jira and local Issue
+Tracker adapters, and the runtime
 `ISSUE_TRACKER` validation, stay available for an operator who hand-edits the
 generated flake — the wizard just never offers them. (Amended by issue #7416:
 it now offers local, and Jira is still to come. Amended by issue #7417: it
@@ -119,7 +120,8 @@ A `forgejo` choice sets both the Issue Tracker and the Code Forge to
 `forgejo`, so the Code Forge still follows the tracker (Amended by issue
 #7416: the forge is now its own prompt). The generated flake
 carries a Forgejo base URL only for a non-Codeberg instance, since Codeberg is
-the default. Unchanged: `driver` stays fixed at `claude`. (Amended by issue #7416: local is
+the default. `driver` was fixed at `claude` (Amended by issue
+#8301: the wizard now asks which Driver). (Amended by issue #7416: local is
 now offered, and Jira is still available by hand-editing the generated flake.
 Amended by issue #7417: Jira is offered as a tracker.)
 
@@ -177,3 +179,25 @@ The jira `AcquireToken` hook's token now lands in `JIRA_TOKEN` alone, and the
 wizard writes `JIRA_EMAIL` beside it (blank until answered). The
 `SPINDRIFT_JIRA_CONNECTOR_TOKEN` and `SPINDRIFT_JIRA_CONNECTOR_EMAIL` knobs are
 removed, so the wizard no longer writes them.
+
+## Amendment (2026-12-14, issue #8301): the wizard asks which Driver to use
+
+The wizard no longer fixes `driver` at `claude`. After the backend tokens it
+asks `Driver (claude/opencode/pi)`, defaulting to an ambient `DRIVER` when one
+is set and otherwise `claude`. An ambient `DRIVER` that names no Driver is
+rejected up front, listing the valid names. The choices are the generated core
+Descriptors alone (`descriptor_gen.go`): quickstart has no input document, so
+it cannot read a Connector-contributed Driver row.
+
+A Driver whose model ids are Provider-namespaced (opencode, pi) then gets a
+`Model (<provider>/<model>)` question, which must contain a `/`. claude gets no
+model question and keeps its defaults. The Driver credentials are gathered by
+the chosen Driver's rules, and the chosen model gates the model-gated rules
+(pi on `anthropic/...` asks for `ANTHROPIC_API_KEY`). Each credential stays
+skippable (#8300).
+
+The generated `flake.nix` writes `agents.drivers.<name> = { };` for claude. For
+a namespaced Driver it also writes `models.default` and
+`models.byName.{scout,reviewer,filer,worker}.model` with the chosen id.
+`models.default` reaches no roster role, so the four roles are named
+explicitly; bare schema defaults would fail the roster check (#5355).
