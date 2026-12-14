@@ -180,6 +180,29 @@ func TestReporter_Quiet_Results_DropsDegradedRequiredFindingAndItsRemedy(t *test
 	}
 }
 
+// A pending row is a deferred gap, not a failure: it prints with its remedy
+// even in quiet mode, but never as MISSING.
+func TestReporter_Quiet_Results_PrintsPendingRequiredFindingWithRemedy(t *testing.T) {
+	results := []Result{
+		{
+			Check: Check{
+				Name:   "driver-credentials",
+				Tier:   Required,
+				Remedy: "set the Driver credential",
+			},
+			Err: fmt.Errorf("set ANTHROPIC_API_KEY: %w", ErrPending),
+		},
+	}
+
+	var buf bytes.Buffer
+	NewReporter(&buf, false).Results(results)
+
+	want := "pending: driver-credentials: set ANTHROPIC_API_KEY\n  remedy: set the Driver credential\n"
+	if got := buf.String(); got != want {
+		t.Fatalf("Results() wrote %q, want %q", got, want)
+	}
+}
+
 func TestReporter_Verbose_Results_PrintsDegradedRequiredFindingAsAdvisory(t *testing.T) {
 	results := []Result{
 		{
