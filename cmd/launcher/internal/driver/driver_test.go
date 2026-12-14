@@ -156,6 +156,33 @@ func TestCredentialRuleSatisfied(t *testing.T) {
 	}
 }
 
+func TestUnsatisfied(t *testing.T) {
+	t.Parallel()
+	rules := []CredentialRule{
+		{Env: []string{"A", "B"}},
+		{Env: []string{"C"}},
+		{Env: []string{"D"}, ModelPrefix: "m-"},
+	}
+	env := map[string]string{"B": "x"}
+	lookup := func(k string) string { return env[k] }
+	envOf := func(rs []CredentialRule) [][]string {
+		var out [][]string
+		for _, r := range rs {
+			out = append(out, r.Env)
+		}
+		return out
+	}
+	if got, want := envOf(Unsatisfied(rules, lookup)), [][]string{{"C"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("no models: got %v, want %v", got, want)
+	}
+	if got, want := envOf(Unsatisfied(rules, lookup, "m-1")), [][]string{{"C"}, {"D"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("gated model: got %v, want %v", got, want)
+	}
+	if got := Unsatisfied(rules, func(string) string { return "x" }, "m-1"); len(got) != 0 {
+		t.Errorf("all satisfied: got %v, want none", got)
+	}
+}
+
 func TestCredentialRulesEmptyNameIsClaude(t *testing.T) {
 	t.Parallel()
 	got, ok := NewSet().CredentialRules("")
