@@ -7499,6 +7499,16 @@ A third-party Connector is offered the same way through `-connector`; see
   Record or in-flight run holding a pre-rename/transfer `html_url` errors
   instead of resolving by index; settle's late-merge sweep warns and skips it.
 
+The wizard then asks which Driver to use (`claude`, `opencode` or `pi`, the
+core Drivers; it cannot read a Connector-contributed row). The default is an
+ambient `DRIVER` when set, otherwise `claude`, and an unknown ambient `DRIVER`
+is rejected with the valid names. For opencode and pi it also asks for a model
+as `<provider>/<model>`, writes it into `models.default` and the four roster
+roles' `models.byName.<role>.model`, and gathers the Driver credentials whose
+rules match that model (pi on `anthropic/...` asks for `ANTHROPIC_API_KEY`).
+claude gets no model question and keeps its defaults. Each credential can be
+skipped.
+
 #### Quickstart and a third-party Connector
 
 `nix run github:jordansmall/spindrift#quickstart -- -connector <flake-ref>`

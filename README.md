@@ -67,7 +67,8 @@ The wizard detects your container runtime, your git identity, and the repo
 slug from `git remote`. It asks for your issue tracker and your code forge
 separately, pre-selected from the remote's host (`github.com` picks GitHub,
 `codeberg.org` picks Forgejo), and you can override either. It asks for your
-token, checks it for over-broad scopes, and asks for agent auth. You can skip
+token, checks it for over-broad scopes, asks which Driver to use (and, for
+opencode or pi, which model), and asks for agent auth. You can skip
 agent auth: leave it blank and the wizard still finishes, then names the
 `harness.env` variable to fill in before `spindrift dispatch`. Then it does the
 following:
