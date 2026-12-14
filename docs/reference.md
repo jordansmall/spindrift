@@ -267,6 +267,12 @@ evaluation before doctor runs); see
   the thing being probed, rather than a definitive absence): that row
   still renders `advisory:` and does not fail the run, because doctor
   never reports a hard failure it isn't sure of (issue #2962).
+- Quickstart's finish line, and only it, renders an unsatisfied
+  `driver-credentials` row as `pending:` with its `remedy:` line, in a
+  quiet run too, and carries on to the first image build: the build needs
+  no Driver credential, only a dispatch does (issue #8300). A failing
+  auth-content check on a supplied value still renders `MISSING:`, and
+  standalone `spindrift doctor` keeps the row Required.
 - Quiet by default (issue #3777): a healthy run writes nothing to stdout
   and exits 0. Without the flag, the only things that still print are
   `MISSING:` rows and their `remedy:` lines, the interactive create-label
