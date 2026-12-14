@@ -1718,6 +1718,7 @@ func TestRunQuickstart_DeclineSetupToken_PromptsForAPIKey(t *testing.T) {
 		"Ada Lovelace",
 		"ada@example.com",
 		"ghp_faketoken",
+		"",                    // Driver, default
 		"n",                   // decline claude setup-token
 		"sk-ant-faketokenkey", // ANTHROPIC_API_KEY
 	}, "\n") + "\n")
@@ -1754,6 +1755,7 @@ func TestRunQuickstart_AcceptSetupToken_EmptyPaste_SkipsCredential(t *testing.T)
 		"Ada Lovelace",
 		"ada@example.com",
 		"ghp_faketoken",
+		"",  // Driver, default
 		"y", // accept claude setup-token
 		"",  // empty paste
 		"",  // blank ANTHROPIC_API_KEY fallback
@@ -1788,6 +1790,7 @@ func TestRunQuickstart_AcceptSetupToken_RunsItAndPastesToken(t *testing.T) {
 		"Ada Lovelace",
 		"ada@example.com",
 		"ghp_faketoken",
+		"",                         // Driver, default
 		"y",                        // accept claude setup-token
 		"printed-oauth-token-1234", // pasted from claude setup-token's output
 	}, "\n") + "\n")
@@ -1951,6 +1954,7 @@ func TestRunQuickstart_FinishLine_ProbesForgeThenCreatesLabelsThenBuilds(t *test
 		"Ada Lovelace",          // git user name
 		"ada@example.com",       // git user email
 		"ghp_faketoken",         // GH_TOKEN
+		"",                      // Driver, default
 		"y",                     // confirm missing-label creation
 	}, "\n") + "\n")
 	env := fakeEnvironment{env: map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "claude-oauth-faketoken"}, runtimes: map[string]bool{"podman": true}}
@@ -2707,7 +2711,7 @@ func TestOfferedOn_NewRegistryEntryNeedsNoQuickstartEdit(t *testing.T) {
 	withQuickstartRow(t, stubRow("gitlab", "gitlab.example.com"))
 
 	for _, axis := range []string{axisTracker, axisForge} {
-		if err := validateBackendChoice(strategyNames(offeredOn(axis, quickstartStrategies())))("gitlab"); err != nil {
+		if err := validateChoice(strategyNames(offeredOn(axis, quickstartStrategies())))("gitlab"); err != nil {
 			t.Errorf("%s axis rejects gitlab: %v", axis, err)
 		}
 	}
@@ -2730,10 +2734,10 @@ func TestOfferedOn_PerAxisRules(t *testing.T) {
 			t.Errorf("%s axis offers %v, want %v", axis, names, wantNames)
 		}
 	}
-	if err := validateBackendChoice(strategyNames(offeredOn(axisTracker, rows)))("git"); err == nil {
+	if err := validateChoice(strategyNames(offeredOn(axisTracker, rows)))("git"); err == nil {
 		t.Error("tracker validator accepted git, want a rejection: git is forge-only")
 	}
-	if err := validateBackendChoice(strategyNames(offeredOn(axisForge, rows)))("jira"); err == nil {
+	if err := validateChoice(strategyNames(offeredOn(axisForge, rows)))("jira"); err == nil {
 		t.Error("forge validator accepted jira, want a rejection: jira is tracker-only")
 	}
 }
@@ -3840,6 +3844,8 @@ func TestRunQuickstart_OpencodeDriver_PrintsRemedyAndRunsNoCommand(t *testing.T)
 		"Ada Lovelace",
 		"ada@example.com",
 		"ghp_faketoken",
+		"",                       // Driver, ambient default
+		"github-copilot/gpt-4.1", // model
 	}, "\n") + "\n")
 	runner := &fakeCommandRunner{}
 	env := fakeEnvironment{runtimes: map[string]bool{"podman": true}, env: map[string]string{"DRIVER": "opencode"}}
@@ -3848,7 +3854,7 @@ func TestRunQuickstart_OpencodeDriver_PrintsRemedyAndRunsNoCommand(t *testing.T)
 		t.Fatalf("runQuickstart: %v", err)
 	}
 
-	if !strings.Contains(out.String(), "OPENCODE_AUTH_CONTENT") || !strings.Contains(out.String(), "needed only when a model starts with github-copilot/") {
+	if !strings.Contains(out.String(), "OPENCODE_AUTH_CONTENT") {
 		t.Errorf("expected the opencode remedy in the transcript, got:\n%s", out.String())
 	}
 	if len(runner.calls) != 1 || strings.Join(runner.calls[0], " ") != strings.Join(spindriftBuildArgs, " ") {
@@ -3860,6 +3866,91 @@ func TestRunQuickstart_OpencodeDriver_PrintsRemedyAndRunsNoCommand(t *testing.T)
 	}
 	if strings.Contains(string(harnessEnv), "CLAUDE_CODE_OAUTH_TOKEN") || strings.Contains(string(harnessEnv), "ANTHROPIC_API_KEY") {
 		t.Errorf("expected no claude credential lines under DRIVER=opencode, got:\n%s", harnessEnv)
+	}
+}
+
+// driverAnswers scripts the default GitHub wizard through the token prompt,
+// then the given Driver-and-after answers.
+func driverAnswers(rest ...string) *strings.Reader {
+	lines := append([]string{
+		"", // issue tracker, default
+		"", // code forge, default
+		"jordansmall/spindrift",
+		"podman",
+		"Ada Lovelace",
+		"ada@example.com",
+		"ghp_faketoken",
+	}, rest...)
+	return strings.NewReader(strings.Join(lines, "\n") + "\n")
+}
+
+func runDriverWizard(t *testing.T, ambient map[string]string, stdin *strings.Reader) (string, error) {
+	t.Helper()
+	requireConnector(t)
+	var out bytes.Buffer
+	env := fakeEnvironment{runtimes: map[string]bool{"podman": true}, env: ambient}
+	err := runQuickstartT(t, t.TempDir(), env, &fakeCommandRunner{}, fakeForgeBuilder(passingForge()), &out, stdin, true, false)
+	return out.String(), err
+}
+
+func TestRunQuickstart_DriverPrompt_DefaultsToClaudeWithNoModelQuestion(t *testing.T) {
+	out, err := runDriverWizard(t, nil, driverAnswers(""))
+	if err != nil {
+		t.Fatalf("runQuickstart: %v", err)
+	}
+	if !strings.Contains(out, "Driver ("+strings.Join(driver.DescriptorNames(), "/")+") [claude]: ") {
+		t.Errorf("expected the Driver prompt defaulting to claude, got:\n%s", out)
+	}
+	if strings.Contains(out, "Model") {
+		t.Errorf("claude has no provider-namespaced models, yet got a model question:\n%s", out)
+	}
+}
+
+func TestRunQuickstart_DriverPrompt_AmbientDriverIsTheDefault(t *testing.T) {
+	out, err := runDriverWizard(t, map[string]string{"DRIVER": "opencode"}, driverAnswers("", "github-copilot/gpt-4.1"))
+	if err != nil {
+		t.Fatalf("runQuickstart: %v", err)
+	}
+	if !strings.Contains(out, "Driver ("+strings.Join(driver.DescriptorNames(), "/")+") [opencode]: ") {
+		t.Errorf("expected the ambient DRIVER as the default, got:\n%s", out)
+	}
+	if !strings.Contains(out, "OPENCODE_AUTH_CONTENT") {
+		t.Errorf("expected the opencode credential rule for a github-copilot model, got:\n%s", out)
+	}
+}
+
+func TestRunQuickstart_DriverPrompt_ModelGatesCredentialRules(t *testing.T) {
+	for _, tc := range []struct {
+		model, asked, notAsked string
+	}{
+		{"anthropic/claude-sonnet-4", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"},
+		{"openai/gpt-5", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			out, err := runDriverWizard(t, nil, driverAnswers("pi", tc.model))
+			if err != nil {
+				t.Fatalf("runQuickstart: %v", err)
+			}
+			if !strings.Contains(out, "No ambient credential found for "+tc.asked) {
+				t.Errorf("expected the %s rule for %s, got:\n%s", tc.asked, tc.model, out)
+			}
+			if strings.Contains(out, tc.notAsked) {
+				t.Errorf("expected no %s rule for %s, got:\n%s", tc.notAsked, tc.model, out)
+			}
+			if !strings.Contains(out, "set each of these in harness.env") || !strings.Contains(out, tc.asked+" (e.g.") {
+				t.Errorf("expected the finish line to count the model-gated %s rule as pending, got:\n%s", tc.asked, out)
+			}
+		})
+	}
+}
+
+func TestRunQuickstart_DriverPrompt_ReasksInvalidAnswers(t *testing.T) {
+	out, err := runDriverWizard(t, nil, driverAnswers("nope", "pi", "claude-sonnet-4", "anthropic/claude-sonnet-4"))
+	if err != nil {
+		t.Fatalf("runQuickstart: %v", err)
+	}
+	if got := strings.Count(out, "invalid input:"); got != 2 {
+		t.Errorf("expected one rejection each for the Driver and the model, got %d in:\n%s", got, out)
 	}
 }
 
@@ -4001,7 +4092,7 @@ func TestPendingCredentialNote(t *testing.T) {
 		t.Fatal("no claude credential rules")
 	}
 	t.Run("unset names every variable, the _CMD form and the setup command", func(t *testing.T) {
-		got := pendingCredentialNote(claude, []credential{{env: "ANTHROPIC_API_KEY"}})
+		got := pendingCredentialNote(claude, []credential{{env: "ANTHROPIC_API_KEY"}}, "")
 		for _, want := range []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "harness.env", "CLAUDE_CODE_OAUTH_TOKEN_CMD", "`claude setup-token`"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("note missing %q:\n%s", want, got)
@@ -4009,13 +4100,13 @@ func TestPendingCredentialNote(t *testing.T) {
 		}
 	})
 	t.Run("a supplied credential prints nothing", func(t *testing.T) {
-		if got := pendingCredentialNote(claude, []credential{{env: "ANTHROPIC_API_KEY", value: "sk"}}); got != "" {
+		if got := pendingCredentialNote(claude, []credential{{env: "ANTHROPIC_API_KEY", value: "sk"}}, ""); got != "" {
 			t.Errorf("expected no note, got:\n%s", got)
 		}
 	})
 	t.Run("a rule without a setup command omits that sentence", func(t *testing.T) {
 		rules := []driver.CredentialRule{{Env: []string{"SYNTH_KEY"}, Remedy: "get a key"}}
-		got := pendingCredentialNote(rules, []credential{{env: "SYNTH_KEY"}})
+		got := pendingCredentialNote(rules, []credential{{env: "SYNTH_KEY"}}, "")
 		if !strings.Contains(got, "SYNTH_KEY_CMD") || !strings.Contains(got, "get a key") || strings.Contains(got, "prints") {
 			t.Errorf("unexpected note:\n%s", got)
 		}
@@ -4025,7 +4116,7 @@ func TestPendingCredentialNote(t *testing.T) {
 			{Env: []string{"ONE_KEY"}, SetupCommand: []string{"one", "login"}},
 			{Env: []string{"TWO_KEY"}, Remedy: "get a key"},
 		}
-		got := pendingCredentialNote(rules, []credential{{env: "ONE_KEY"}, {env: "TWO_KEY"}})
+		got := pendingCredentialNote(rules, []credential{{env: "ONE_KEY"}, {env: "TWO_KEY"}}, "")
 		if n := strings.Count(got, "The Driver credential is still unset"); n != 1 {
 			t.Errorf("lead sentence appears %d times, want 1:\n%s", n, got)
 		}
@@ -4035,10 +4126,13 @@ func TestPendingCredentialNote(t *testing.T) {
 			}
 		}
 	})
-	t.Run("a model-gated rule is not demanded", func(t *testing.T) {
-		rules := []driver.CredentialRule{{Env: []string{"SYNTH_KEY"}, ModelPrefix: "synth-"}}
-		if got := pendingCredentialNote(rules, nil); got != "" {
-			t.Errorf("expected no note, got:\n%s", got)
+	t.Run("a model-gated rule is demanded only for its model", func(t *testing.T) {
+		rules := []driver.CredentialRule{{Env: []string{"SYNTH_KEY"}, ModelPrefix: "synth/"}}
+		if got := pendingCredentialNote(rules, nil, "synth/m"); !strings.Contains(got, "SYNTH_KEY_CMD") {
+			t.Errorf("expected the note to name SYNTH_KEY, got:\n%s", got)
+		}
+		if got := pendingCredentialNote(rules, nil, "other/m"); got != "" {
+			t.Errorf("expected no note for another model, got:\n%s", got)
 		}
 	})
 }
