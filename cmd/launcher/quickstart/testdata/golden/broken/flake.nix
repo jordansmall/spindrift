@@ -37,6 +37,7 @@
             forge.repoSlug = "jordansmall/spindrift-consumer-example";
             git.user.name = "Ada Lovelace";
             git.user.email = "ada@example.com";
+            agents.drivers.claude = { };
             issues.tracker = "github";
             forge.backend = "github";
           };
