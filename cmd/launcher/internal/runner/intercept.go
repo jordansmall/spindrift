@@ -6,6 +6,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -111,10 +112,9 @@ const ImageRootsPath = "/etc/ssl/certs/ca-bundle.crt"
 // the image's public roots followed by cert. One composer, so the two cannot
 // drift.
 func TrustBundle(roots, cert []byte) []byte {
-	out := make([]byte, 0, len(roots)+len(cert)+1)
-	out = append(out, roots...)
+	var sep []byte
 	if len(roots) > 0 && roots[len(roots)-1] != '\n' {
-		out = append(out, '\n')
+		sep = []byte{'\n'}
 	}
-	return append(out, cert...)
+	return slices.Concat(roots, sep, cert)
 }
