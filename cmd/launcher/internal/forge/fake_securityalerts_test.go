@@ -1,0 +1,52 @@
+package forge
+
+import (
+	"testing"
+
+	"spindrift.dev/launcher/internal/connectorhost"
+)
+
+func TestFakeSecurityAlertsServesTheWantedKind(t *testing.T) {
+	f := NewFake()
+	var r SecurityAlertReader = f
+	dep := SecurityAlert{ID: "1", Kind: AlertKindDependency, Dependency: &AlertDependency{Package: "p"}}
+	code := SecurityAlert{ID: "2", Kind: AlertKindCode}
+	f.SetSecurityAlerts(dep, code)
+	got, err := r.SecurityAlerts(AlertKindDependency)
+	if err != nil || len(got) != 1 || got[0].ID != "1" || got[0].Dependency.Package != "p" {
+		t.Fatalf("SecurityAlerts(dependency) = %+v, %v", got, err)
+	}
+	if got, err := r.SecurityAlerts(AlertKindCode); err != nil || len(got) != 1 || got[0].ID != "2" {
+		t.Fatalf("SecurityAlerts(code) = %+v, %v", got, err)
+	}
+}
+
+func TestFakeSecurityAlertsRefusalKeepsItsClass(t *testing.T) {
+	for _, class := range []connectorhost.Class{connectorhost.PermissionDenied, connectorhost.NotEnabled} {
+		f := NewFake()
+		f.SetSecurityAlerts(SecurityAlert{ID: "1", Kind: AlertKindDependency})
+		f.SetSecurityAlertsRefusal(class)
+		_, err := f.SecurityAlerts(AlertKindDependency)
+		if got := connectorhost.ErrorClass(err); got != class {
+			t.Errorf("ErrorClass = %q, want %q (err %v)", got, class, err)
+		}
+	}
+}
+
+func TestFakeSecurityAlertsCrossTheConnector(t *testing.T) {
+	f := NewFake()
+	crossings := observeCrossings(t, f)
+	if _, err := f.SecurityAlerts(AlertKindDependency); err != nil {
+		t.Fatal(err)
+	}
+	got := crossings()
+	if len(got) != 1 || got[0].Path != pathSecurityAlerts {
+		t.Errorf("crossings = %+v, want one on %s", got, pathSecurityAlerts)
+	}
+}
+
+func TestResolveCodeForgeFindsTheSecurityAlertReader(t *testing.T) {
+	if ResolveCodeForge(NewFake()).SecurityAlertReader == nil {
+		t.Error("SecurityAlertReader = nil for a Fake")
+	}
+}
