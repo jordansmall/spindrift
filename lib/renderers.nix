@@ -2809,7 +2809,13 @@ rec {
         else
           load "src.String(\"${e.env}\")";
       gitKeyMembers = filterAttrs (_: e: e ? hostGitConfigKey) members;
-      hostGitConfigCase = key: e: "\tcase \"${e.env}\":\n\t\treturn k.${upperFirst key}, true\n";
+      fieldCase = key: e: "\tcase \"${e.env}\":\n\t\treturn k.${upperFirst key}, true\n";
+      # A secret's field is string-typed but never readable by name.
+      valueCases =
+        class:
+        concatStrings (
+          mapAttrsToList fieldCase (filterAttrs (_: e: !(e.secret or false) && typeClass e == class) members)
+        );
       # A row knob's value stays a string whatever its kind: the row's
       # ReadKnobs parses it. A bool passes through as-is (its reader is
       # presence-style); an int is normalised the way the field loader read it
@@ -2835,7 +2841,9 @@ rec {
       inherit fields usesStrconv;
       loaderLines = concatStrings (mapAttrsToList loaderLine members);
       rowLoaderLines = concatStrings (mapAttrsToList (_: rowLoaderLine) rowMembers);
-      hostGitConfigCases = concatStrings (mapAttrsToList hostGitConfigCase gitKeyMembers);
+      hostGitConfigCases = concatStrings (mapAttrsToList fieldCase gitKeyMembers);
+      stringValueCases = valueCases "string";
+      intValueCases = valueCases "int";
     };
 
   # cmd/launcher/internal/inputdoc/knobs_gen.go content: the exported Knobs
@@ -2870,6 +2878,24 @@ rec {
     + m.hostGitConfigCases
     + "\t}\n"
     + "\treturn \"\", false\n"
+    + "}\n"
+    + "\n"
+    + "// StringValue returns the loaded value of the string member whose env name is\n"
+    + "// env; ok is false for any other name.\n"
+    + "func (k Knobs) StringValue(env string) (string, bool) {\n"
+    + "\tswitch env {\n"
+    + m.stringValueCases
+    + "\t}\n"
+    + "\treturn \"\", false\n"
+    + "}\n"
+    + "\n"
+    + "// IntValue returns the loaded value of the int member whose env name is env;\n"
+    + "// ok is false for any other name.\n"
+    + "func (k Knobs) IntValue(env string) (int, bool) {\n"
+    + "\tswitch env {\n"
+    + m.intValueCases
+    + "\t}\n"
+    + "\treturn 0, false\n"
     + "}\n";
 
   # cmd/launcher/internal/inputdoc/loadknobs_gen.go content: LoadKnobs, the
