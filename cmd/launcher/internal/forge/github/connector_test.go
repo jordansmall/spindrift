@@ -90,8 +90,10 @@ type scriptedSteps struct {
 // (no checks reported) unless contexts are scripted, which are served whatever
 // the queue holds.
 type restPR struct {
-	num      int
-	branch   string
+	num    int
+	branch string
+	// author is the PR author's login, "" for a human-less fixture.
+	author   string
 	base     string
 	title    string
 	body     string
@@ -133,6 +135,13 @@ type restBackend struct {
 	// canned, when set, answers every authorised API request in place of the
 	// scripted handlers, as a tracker answering a rate limit does.
 	canned func(http.ResponseWriter)
+	// alerts is the Dependabot alerts GET .../dependabot/alerts serves, as
+	// GitHub's wire objects, alertsPerPage at a time behind a Link rel="next"
+	// cursor (all at once when 0); alertsRefusal, when set, is the 403 message
+	// every read answers instead.
+	alerts        []any
+	alertsPerPage int
+	alertsRefusal string
 	// host and web are the backend's host and the repository's web URL.
 	host string
 	web  string
@@ -258,6 +267,10 @@ func (b *restBackend) serve(w http.ResponseWriter, r *http.Request) {
 		b.search(w, r, reject)
 		return
 	}
+	if r.URL.Path == "/repos/"+connectorRepo+"/dependabot/alerts" && r.Method == http.MethodGet {
+		b.serveAlerts(w, r)
+		return
+	}
 	if b.serveWrite(w, r, reject) {
 		return
 	}
@@ -363,6 +376,7 @@ func (b *restBackend) wirePR(p *restPR) map[string]any {
 	return map[string]any{
 		"number": p.num, "html_url": b.prURL(p.num), "state": state, "merged_at": mergedAt, "draft": p.draft,
 		"node_id": nodeID(p.num), "mergeable": mergeable, "merge_commit_sha": mergeCommit,
+		"user": map[string]string{"login": p.author},
 		"head": map[string]any{"ref": p.branch, "sha": b.headSHA(p), "repo": map[string]string{"full_name": headRepo}},
 		"base": map[string]any{"ref": p.base, "repo": map[string]string{"full_name": connectorRepo}},
 	}
@@ -378,6 +392,21 @@ func (b *restBackend) pulls(w http.ResponseWriter, r *http.Request, rest string,
 	case rest == "" && r.Method == http.MethodPost:
 		b.openPR(w, r, reject)
 	case rest == "" && r.Method == http.MethodGet:
+		if q.Get("state") == "open" {
+			var nums []int
+			for n, p := range b.prs {
+				if !p.merged && !p.closed {
+					nums = append(nums, n)
+				}
+			}
+			sort.Ints(nums)
+			out := []any{}
+			for _, n := range nums {
+				out = append(out, b.wirePR(b.prs[n]))
+			}
+			writeJSON(w, page(q, out))
+			return
+		}
 		if q.Get("state") != "all" || q.Get("sort") != "created" || q.Get("direction") != "desc" {
 			reject("unexpected pulls query")
 			return
@@ -951,6 +980,7 @@ func TestConnector_Contracts(t *testing.T) {
 			{"MergeTransientAndPermanent", testMergeTransientAndPermanent},
 			{"RerunFailedCI", testRerunFailedCI},
 			{"ReplyToThread", testReplyToThread},
+			{"SecurityAlerts", testSecurityAlerts},
 		} {
 			t.Run(c.name, func(t *testing.T) { c.run(t, h) })
 		}
@@ -1327,3 +1357,24 @@ const (
 )
 
 func (h *connectorHarness) KnownGaps() map[string]string { return connectorGaps }
+
+// serveAlerts serves the scripted Dependabot alerts, cursor-paged as GitHub
+// does: the next page's `after` rides the Link header, and `page` is not read.
+func (b *restBackend) serveAlerts(w http.ResponseWriter, r *http.Request) {
+	if b.alertsRefusal != "" {
+		writeJSONStatus(w, http.StatusForbidden, map[string]string{"message": b.alertsRefusal})
+		return
+	}
+	lo := 0
+	if after := r.URL.Query().Get("after"); after != "" {
+		lo, _ = strconv.Atoi(after)
+	}
+	hi := len(b.alerts)
+	if b.alertsPerPage > 0 {
+		hi = min(lo+b.alertsPerPage, hi)
+	}
+	if hi < len(b.alerts) {
+		w.Header().Set("Link", fmt.Sprintf(`<%s%s?state=open&per_page=100&after=%d>; rel="next"`, b.URL, r.URL.Path, hi))
+	}
+	writeJSON(w, append([]any{}, b.alerts[lo:hi]...))
+}

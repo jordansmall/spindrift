@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"spindrift.dev/sdk/connector"
@@ -157,6 +158,39 @@ func TestWriteRoutesAdmitOnlyWhatTheConnectorSends(t *testing.T) {
 	for _, c := range refused {
 		if err := admit(c.method, c.path); !errors.Is(err, connector.ErrRouteRefused) {
 			t.Errorf("%s %s: %v, want ErrRouteRefused", c.method, c.path, err)
+		}
+	}
+}
+
+// TestSecurityAlertRouteIsOnlyTheDependabotRead pins the one alert Route to the
+// Dependabot list: a code-scanning or secret-scanning read, or a write, is refused.
+func TestSecurityAlertRouteIsOnlyTheDependabotRead(t *testing.T) {
+	admit := func(method, path string) error {
+		return host.Admit(connector.Request{Method: method, URL: tgt.API + "/repos/" + tgt.Repo + path, Headers: map[string]string{"X-GitHub-Api-Version": "2022-11-28"}})
+	}
+	if err := admit("GET", "/dependabot/alerts"); err != nil {
+		t.Fatalf("GET dependabot/alerts refused: %v", err)
+	}
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/secret-scanning/alerts"},
+		{"GET", "/secret-scanning/alerts/1/locations"},
+		{"GET", "/code-scanning/alerts"},
+		{"GET", "/dependabot/alerts/1"},
+		{"GET", "/dependabot/secrets"},
+		{"PATCH", "/dependabot/alerts/1"},
+		{"POST", "/dependabot/alerts"},
+	} {
+		if err := admit(c.method, c.path); !errors.Is(err, connector.ErrRouteRefused) {
+			t.Errorf("%s %s: %v, want ErrRouteRefused", c.method, c.path, err)
+		}
+	}
+	routes, err := connector.LoadRoutes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range routes {
+		if strings.Contains(r.Path, "secret-scanning") {
+			t.Errorf("%s %s: no Route may reach secret scanning", r.Method, r.Path)
 		}
 	}
 }
