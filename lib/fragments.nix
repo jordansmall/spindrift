@@ -568,6 +568,12 @@ let
       fragment = "fix-ci-read.md";
       var = "FIX_CI_READ_STEP";
     }
+    # The PR-body summary step (issue #8336): ungated, so every dispatch that
+    # opens a PR gets it; it precedes the ticket-reference step below.
+    {
+      fragment = "pr-body-summary.md";
+      var = "PR_BODY_SUMMARY_STEP";
+    }
     # The PR-body ticket-reference step (issue #1429, ADR 0029): at most one
     # of the three gates is on, so issue-prompt.md concatenates all three
     # vars. PR_BODY_CLOSES is on only when the Code Forge shares the tracker's
