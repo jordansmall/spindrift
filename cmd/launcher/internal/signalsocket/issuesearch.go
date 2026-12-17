@@ -6,9 +6,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/signalwire"
 )
@@ -21,6 +23,27 @@ type IssueSearcher interface {
 	// itself.
 	SearchIssues(text string, state forge.IssueState, label string, limit int) (signalwire.IssueSearchReply, *signalwire.Reject)
 }
+
+// searchLabelsFor builds the set the label filter may name from kinds: each
+// kind's finding provenance label plus the research reject verdict label,
+// which is all a dedup search needs. A Box can never aim the search at a
+// dispatch or triage label.
+func searchLabelsFor(kinds []*dispatchkind.Descriptor) []string {
+	labels := []string{forge.ResearchVerdictLabels().Label(forge.Reject)}
+	for _, d := range kinds {
+		if d.FindingLabel != "" && !slices.Contains(labels, d.FindingLabel) {
+			labels = append(labels, d.FindingLabel)
+		}
+	}
+	return labels
+}
+
+// issueSearchLabels is searchLabelsFor over the real rows, built once at init.
+var issueSearchLabels = searchLabelsFor(dispatchkind.All)
+
+// issueSearchLabel reports whether l is in the set the search's label
+// filter accepts.
+func issueSearchLabel(l string) bool { return slices.Contains(issueSearchLabels, l) }
 
 type trackerIssueSearcher struct {
 	s    forge.IssueSearcher
@@ -76,7 +99,7 @@ func searchQuery(q url.Values) (text string, state forge.IssueState, label strin
 		return "", "", "", invalidQuery("state must be exactly one of open or closed")
 	}
 	if ls, ok := q["label"]; ok {
-		if len(ls) != 1 || !signalwire.IssueSearchLabel(ls[0]) {
+		if len(ls) != 1 || !issueSearchLabel(ls[0]) {
 			return "", "", "", invalidQuery("label must be exactly one of the finding labels")
 		}
 		label = ls[0]

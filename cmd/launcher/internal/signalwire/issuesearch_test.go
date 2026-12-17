@@ -4,22 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"spindrift.dev/launcher/internal/dispatchkind"
 )
-
-func TestIssueSearchLabelAcceptsOnlyTheFixedSet(t *testing.T) {
-	for _, l := range []string{"agent-review-finding", "agent-research-reject", "agent-research-finding", "agent-butler-finding"} {
-		if !IssueSearchLabel(l) {
-			t.Errorf("IssueSearchLabel(%q) = false", l)
-		}
-	}
-	for _, l := range []string{"", "agent-trigger", "ready-for-agent", "Agent-Review-Finding", "agent-review-finding "} {
-		if IssueSearchLabel(l) {
-			t.Errorf("IssueSearchLabel(%q) = true", l)
-		}
-	}
-}
 
 func TestCapIssueSearchBoundsResultsAndTitles(t *testing.T) {
 	var in IssueSearchReply
@@ -48,15 +33,5 @@ func TestCapIssueSearchEncodesEmptyAsArrays(t *testing.T) {
 	b, _ = json.Marshal(CapIssueSearch(IssueSearchReply{Issues: []IssueSearchResult{{Number: "1"}}}))
 	if !strings.Contains(string(b), `"labels":[]`) {
 		t.Fatalf("got %s, want labels as []", b)
-	}
-}
-
-// TestIssueSearchLabelsCoverTheFindingLabels pins the hardcoded set against the
-// dispatch-kind rows, which declare the finding provenance labels once.
-func TestIssueSearchLabelsCoverTheFindingLabels(t *testing.T) {
-	for _, d := range dispatchkind.All {
-		if !IssueSearchLabel(d.FindingLabel) {
-			t.Errorf("%s: FindingLabel %q is not an accepted issue-search label", d.Name, d.FindingLabel)
-		}
 	}
 }

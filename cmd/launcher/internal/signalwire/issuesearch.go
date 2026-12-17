@@ -16,21 +16,6 @@ const (
 	MaxIssueSearchTitleBytes = 512
 )
 
-// issueSearchLabels is the fixed set the label filter may name: the three
-// host-filed finding provenance labels plus the research reject verdict label,
-// which is all a dedup search needs. A Box can never aim the search at a
-// dispatch or triage label.
-var issueSearchLabels = []string{
-	"agent-review-finding",
-	"agent-research-reject",
-	"agent-research-finding",
-	"agent-butler-finding",
-}
-
-// IssueSearchLabel reports whether l is in the fixed set the search's label
-// filter accepts.
-func IssueSearchLabel(l string) bool { return slices.Contains(issueSearchLabels, l) }
-
 // IssueSearchResult is one hit of an IssueSearchReply.
 type IssueSearchResult struct {
 	Number string   `json:"number"`
