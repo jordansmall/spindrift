@@ -135,6 +135,41 @@ func mergeCases() []prCase {
 			},
 		},
 		{
+			name:         "a resolved PR outside the merge guard still merges",
+			wantStatuses: []Status{detailOnly, StatusRebaseRetry, StatusConflictResolve, StatusPostForcePushWait, StatusVerifiedMerged},
+			checks:       fourGreen,
+			guard:        ".github/**",
+			maxRebase:    3, mergeErrs: []error{errConflict}, rebaseErr: errConflict,
+			scriptDispatcher: func(d *dispatch.Fake, fc *forge.Fake) {
+				d.On("ResolveConflict", func(int) { fc.SetPRFiles(testPR, []string{"src/main.go", "src/util.go"}) })
+			},
+			want: merged, wantLabels: complete, wantMerged: testPR, wantCalls: rebased, wantResolves: 1, wantRebases: 1,
+		},
+		{
+			name:         "a conflict-resolve Box that adds a guarded path holds the landing (issue #8321)",
+			wantStatuses: []Status{detailOnly, StatusRebaseRetry, StatusConflictResolve, StatusPostForcePushWait, StatusMergeGuardHit},
+			checks:       fourGreen,
+			guard:        ".github/**",
+			maxRebase:    3, mergeErrs: []error{errConflict}, rebaseErr: errConflict,
+			scriptDispatcher: func(d *dispatch.Fake, fc *forge.Fake) {
+				d.On("ResolveConflict", func(int) { fc.SetPRFiles(testPR, []string{"src/main.go", ".github/workflows/ci.yml"}) })
+			},
+			want: prSettlement(dispatchrecord.ReasonMergeGuardHit), wantLabels: complete, wantCalls: []string{ready, merge, draft, ready},
+			wantPRExact: guardWording(".github/workflows/ci.yml"), wantResolves: 1, wantRebases: 1,
+		},
+		{
+			name:         "a guard check error after a conflict-resolve holds the landing (issue #8321)",
+			wantStatuses: []Status{detailOnly, StatusRebaseRetry, StatusConflictResolve, StatusPostForcePushWait, StatusMergeGuardCheckError},
+			checks:       fourGreen,
+			guard:        ".github/**",
+			maxRebase:    3, mergeErrs: []error{errConflict}, rebaseErr: errConflict,
+			scriptDispatcher: func(d *dispatch.Fake, fc *forge.Fake) {
+				d.On("ResolveConflict", func(int) { fc.PRFilesErr = errors.New("gh api pulls files: 403 Forbidden") })
+			},
+			want: prSettlement(dispatchrecord.ReasonMergeGuardCheckError), wantLabels: complete, wantCalls: []string{ready, merge, draft, ready},
+			wantPRComments: []string{"could not list changed files"}, wantResolves: 1, wantRebases: 1,
+		},
+		{
 			name:         "a conflict-resolve Box relays its bundle again before the merge retries",
 			wantStatuses: []Status{detailOnly, StatusRebaseRetry, StatusConflictResolve, StatusPostForcePushWait, StatusVerifiedMerged},
 			checks:       fourGreen,
@@ -473,6 +508,30 @@ func mergeCases() []prCase {
 			want: merged, wantLabels: complete, wantMerged: testPR, wantCalls: []string{ready, draft, ready, merge},
 			wantSteps:    []Step{stepAt(testPR, StatusConflictResolve, ""), stepAt(testPR, StatusPostForcePushWait, "")},
 			wantResolves: 1, wantRebases: 1,
+		},
+		{
+			name:         "a stale-base conflict-resolve Box that adds a guarded path holds the landing (issue #8321)",
+			wantStatuses: []Status{detailOnly, StatusStaleBaseRebase, StatusConflictResolve, StatusPostForcePushWait, StatusMergeGuardHit},
+			checks:       fourGreen,
+			guard:        ".github/**",
+			maxRebase:    3, rebaseErr: errConflict, setup: stale,
+			scriptDispatcher: func(d *dispatch.Fake, fc *forge.Fake) {
+				d.On("ResolveConflict", func(int) { fc.SetPRFiles(testPR, []string{"src/main.go", ".github/workflows/ci.yml"}) })
+			},
+			want: prSettlement(dispatchrecord.ReasonMergeGuardHit), wantLabels: complete, wantCalls: []string{ready, draft, ready},
+			wantPRExact: guardWording(".github/workflows/ci.yml"), wantResolves: 1, wantRebases: 1,
+		},
+		{
+			name:         "a stale-base guard check error after a conflict-resolve holds the landing (issue #8321)",
+			wantStatuses: []Status{detailOnly, StatusStaleBaseRebase, StatusConflictResolve, StatusPostForcePushWait, StatusMergeGuardCheckError},
+			checks:       fourGreen,
+			guard:        ".github/**",
+			maxRebase:    3, rebaseErr: errConflict, setup: stale,
+			scriptDispatcher: func(d *dispatch.Fake, fc *forge.Fake) {
+				d.On("ResolveConflict", func(int) { fc.PRFilesErr = errors.New("gh api pulls files: 403 Forbidden") })
+			},
+			want: prSettlement(dispatchrecord.ReasonMergeGuardCheckError), wantLabels: complete, wantCalls: []string{ready, draft, ready},
+			wantPRComments: []string{"could not list changed files"}, wantResolves: 1, wantRebases: 1,
 		},
 		{
 			name:         "a stale-base conflict-resolve skipped for a live run abandons",

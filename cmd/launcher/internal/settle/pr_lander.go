@@ -89,6 +89,16 @@ var errLandingNeverGreen = errors.New("settle: force-pushed head never went gree
 // timeout or API error.
 var errForcePushRed = fmt.Errorf("%w: CI went red", errLandingNeverGreen)
 
+// heldAfterResolveError carries a hold raised after a conflict-resolve Box
+// rewrote the head (issue #8321). It deliberately does not wrap
+// errLandingNeverGreen: the head is green, a human just takes it from here.
+type heldAfterResolveError struct {
+	reason  string
+	comment func()
+}
+
+func (e *heldAfterResolveError) Error() string { return "held after conflict-resolve: " + e.reason }
+
 // errRestoreReadyFailed marks the ready flip that restores a demoted PR and
 // fails past its transient retries: after a force-push, or after a conflict
 // demotion whose rebase could not proceed. The PR is a draft again, so
@@ -193,6 +203,10 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 				err = s.resolveBeforeHandOff(num, gen, pr, d)
 			} else {
 				mergeReason, err = s.applyMergeMode(num, gen, pr, d)
+			}
+			var lateHold *heldAfterResolveError
+			if errors.As(err, &lateHold) {
+				held, holdReason, postHoldComment, err = true, lateHold.reason, lateHold.comment, nil
 			}
 			if err != nil {
 				if errors.Is(err, errAbandoned) {
@@ -732,16 +746,8 @@ func (s prLander) mergeByHandHold(num string) (chore.Row, bool, error) {
 // hand-off is certain, and is a no-op when nothing holds (callers run it
 // unconditionally).
 func (s prLander) handOffHold(num, pr string) (reason string, comment func()) {
-	matched, guardErr := s.mergeGuardHit(pr)
-	if guardErr != nil {
-		s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusMergeGuardCheckError, Detail: fmt.Sprintf("!! %v", guardErr)})
-		return dispatchrecord.ReasonMergeGuardCheckError, func() {
-			s.commentHoldPR(num, pr, fmt.Sprintf("merge guard: could not list changed files (%v) — downgrading to manual as a precaution; review and merge by hand", guardErr))
-		}
-	}
-	if len(matched) > 0 {
-		s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusMergeGuardHit, Detail: fmt.Sprintf("paths=%v", matched)})
-		return dispatchrecord.ReasonMergeGuardHit, func() { s.commentHoldPR(num, pr, mergeGuardComment(matched)) }
+	if reason, comment = s.guardHold(num, pr); reason != "" {
+		return reason, comment
 	}
 	heldRow, isHeld, holdErr := s.mergeByHandHold(num)
 	if holdErr != nil {
@@ -753,6 +759,23 @@ func (s prLander) handOffHold(num, pr string) (reason string, comment func()) {
 	if isHeld {
 		s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusMergeByHand})
 		return dispatchrecord.ReasonMergeByHand, func() { s.commentHoldPR(num, pr, holdComment(heldRow)) }
+	}
+	return "", func() {}
+}
+
+// guardHold is the merge-guard half of handOffHold, with the same
+// reason/comment contract: an empty reason means nothing holds.
+func (s prLander) guardHold(num, pr string) (reason string, comment func()) {
+	matched, guardErr := s.mergeGuardHit(pr)
+	if guardErr != nil {
+		s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusMergeGuardCheckError, Detail: fmt.Sprintf("!! %v", guardErr)})
+		return dispatchrecord.ReasonMergeGuardCheckError, func() {
+			s.commentHoldPR(num, pr, fmt.Sprintf("merge guard: could not list changed files (%v) — downgrading to manual as a precaution; review and merge by hand", guardErr))
+		}
+	}
+	if len(matched) > 0 {
+		s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusMergeGuardHit, Detail: fmt.Sprintf("paths=%v", matched)})
+		return dispatchrecord.ReasonMergeGuardHit, func() { s.commentHoldPR(num, pr, mergeGuardComment(matched)) }
 	}
 	return "", func() {}
 }
@@ -919,8 +942,24 @@ func (s prLander) mergeImmediate(num string, gen uint64, pr string, d dispatch.D
 		}
 		resolved, rErr := s.respondToConflict(num, gen, pr, d, cf, conflictErr, &budget)
 		skipRebase = resolved
+		if rErr == nil && resolved {
+			return s.holdAfterResolve(num, pr)
+		}
 		return rErr
 	})
+}
+
+// holdAfterResolve re-runs only the merge guard against the current head's
+// changed files once a conflict-resolve Box has rewritten it: the Box can widen
+// the diff into a guarded path the one pre-merge check never saw (issue #8321).
+// It cannot change the issue's labels, so merge-by-hand is not re-read; a plain
+// host-side rebase replays the same commits and adds no diff, so needs no re-check.
+func (s prLander) holdAfterResolve(num, pr string) error {
+	reason, comment := s.guardHold(num, pr)
+	if reason == "" {
+		return nil
+	}
+	return &heldAfterResolveError{reason: reason, comment: comment}
 }
 
 // preflightStaleBase rebases pr when the forge reports its branch is behind the
@@ -963,7 +1002,10 @@ func (s prLander) preflightStaleBase(num string, gen uint64, pr string, d dispat
 			}
 			// No skipRebase needed (issue #1319): the caller's merge loop has
 			// not started, so its first Merge runs fresh on the green head.
-			return s.rewaitAfterForcePush(num, gen, pr)
+			if rwErr := s.rewaitAfterForcePush(num, gen, pr); rwErr != nil {
+				return rwErr
+			}
+			return s.holdAfterResolve(num, pr)
 		}
 		s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusStaleBaseRebaseFailed, Detail: fmt.Sprintf("!! %v", rbErr)})
 		return rbErr
