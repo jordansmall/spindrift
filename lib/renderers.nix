@@ -1107,6 +1107,10 @@ rec {
           "KeyPrefix prefixes a Ledger-keyed Dispatch key so it never collides with an"
           "issue key (digits only); prefix-free across ByChore kinds, \"\" for a ByIssue kind."
         ])
+        (field "knobs" "Knobs" "ledgerKnobs" "LedgerKnobs" [
+          "Knobs names the env knobs (lib/env-schema.nix) the kind's Ledger engine"
+          "reads; ByChore kinds only, the zero LedgerKnobs for a ByIssue kind."
+        ])
         (field "unclaimedGate" "UnclaimedGate" "flag" "bool" [
           "UnclaimedGate makes the merge gate settle a PR on an issue the kind never"
           "claimed: no fix passes, and a merge completes it through the configured work"
@@ -1158,6 +1162,59 @@ rec {
           "Prompts: Prompts{"
           + builtins.concatStringsSep ", " (map (f: "${f.go}: ${builtins.toJSON prompts.${f.attr}}") set)
           + "},\n";
+      knobFields = [
+        {
+          attr = "units";
+          go = "Units";
+        }
+        {
+          attr = "every";
+          go = "Every";
+        }
+        {
+          attr = "classes";
+          go = "Classes";
+        }
+        {
+          attr = "patchClasses";
+          go = "PatchClasses";
+        }
+        {
+          attr = "maxSweepsPerDay";
+          go = "MaxSweepsPerDay";
+        }
+        {
+          attr = "maxFindingsPerDay";
+          go = "MaxFindingsPerDay";
+        }
+        {
+          attr = "maxFindingsPerSweep";
+          go = "MaxFindingsPerSweep";
+        }
+        {
+          attr = "dailyTokenCeiling";
+          go = "DailyTokenCeiling";
+        }
+        {
+          attr = "maxPromotionsPerDay";
+          go = "MaxPromotionsPerDay";
+        }
+        {
+          attr = "maxPatchesPerDay";
+          go = "MaxPatchesPerDay";
+        }
+      ];
+      knobsLiteral =
+        knobs:
+        let
+          set = builtins.filter (f: (knobs.${f.attr} or "") != "") knobFields;
+        in
+        if set == [ ] then
+          ""
+        else
+          "Knobs: LedgerKnobs{"
+          + builtins.concatStringsSep ", " (map (f: "${f.go}: ${builtins.toJSON knobs.${f.attr}}") set)
+          + "},\n";
       preflightLiteral =
         row:
         let
@@ -1179,6 +1236,7 @@ rec {
       shapes = {
         passRoles = _: _: "PassRoles: passRoles(),\n";
         prompts = row: _: promptsLiteral (row.prompts or { });
+        ledgerKnobs = row: _: knobsLiteral (row.knobs or { });
         preflight = row: _: "Preflight: ${preflightLiteral row},\n";
         statuses =
           row: _:
@@ -1224,11 +1282,16 @@ rec {
           unknownPrompts = builtins.filter (k: !(builtins.elem k (map (f: f.attr) promptFields))) (
             builtins.attrNames (row.prompts or { })
           );
+          unknownKnobs = builtins.filter (k: !(builtins.elem k (map (f: f.attr) knobFields))) (
+            builtins.attrNames (row.knobs or { })
+          );
         in
         if unknown != [ ] then
           throw "lib/dispatch-kinds/${row.name or "?"}.nix: row has unknown field(s): ${builtins.concatStringsSep ", " unknown}"
         else if unknownPrompts != [ ] then
           throw "lib/dispatch-kinds/${row.name or "?"}.nix: prompts has unknown key(s): ${builtins.concatStringsSep ", " unknownPrompts}"
+        else if unknownKnobs != [ ] then
+          throw "lib/dispatch-kinds/${row.name or "?"}.nix: knobs has unknown key(s): ${builtins.concatStringsSep ", " unknownKnobs}"
         else
           row;
       renderRow =
@@ -1288,12 +1351,19 @@ rec {
         row:
         let
           setAxes = builtins.filter (a: (row.${a} or "") != "") ledgerAxes;
+          setKnobs = builtins.filter (f: ((row.knobs or { }).${f.attr} or "") != "") knobFields;
           where = "lib/dispatch-kinds/${row.name}.nix";
         in
         if isChore row && builtins.length setAxes != builtins.length ledgerAxes then
           throw "${where}: a ByChore row must set ${builtins.concatStringsSep ", " ledgerAxes}"
         else if !(isChore row) && (setAxes != [ ] || row.defaultLedger or false) then
           throw "${where}: an issue-keyed row must not set ${builtins.concatStringsSep ", " ledgerAxes} or defaultLedger"
+        else if isChore row && builtins.length setKnobs != builtins.length knobFields then
+          throw "${where}: a ByChore row must set every knobs key (${
+            builtins.concatStringsSep ", " (map (f: f.attr) knobFields)
+          })"
+        else if !(isChore row) && setKnobs != [ ] then
+          throw "${where}: an issue-keyed row must not set knobs"
         else if isChore row && builtins.match "[0-9].*" row.keyPrefix != null then
           throw "${where}: keyPrefix '${row.keyPrefix}' must not start with a digit, or it overlaps a bare issue key"
         else if isChore row && builtins.match ".*/" row.ledgerRefNamespace == null then

@@ -16,6 +16,19 @@ rec {
   ledgerRefNamespace = "refs/spindrift/butler/";
   patchRef = "refs/butler/patch";
   keyPrefix = "butler-";
+  # The env knobs (lib/env-schema.nix) the Ledger engine reads.
+  knobs = {
+    units = "BUTLER_CHORES";
+    every = "BUTLER_EVERY";
+    classes = "BUTLER_CHORE_CLASSES";
+    patchClasses = "BUTLER_PATCH_CLASSES";
+    maxSweepsPerDay = "BUTLER_MAX_SWEEPS_PER_DAY";
+    maxFindingsPerDay = "BUTLER_MAX_FINDINGS_PER_DAY";
+    maxFindingsPerSweep = "BUTLER_MAX_FINDINGS_PER_SWEEP";
+    dailyTokenCeiling = "BUTLER_DAILY_TOKEN_CEILING";
+    maxPromotionsPerDay = "BUTLER_MAX_PROMOTIONS_PER_DAY";
+    maxPatchesPerDay = "BUTLER_MAX_PATCHES_PER_DAY";
+  };
   labels = "LabelsNone";
   prompts = {
     base = "butler-prompt.md";

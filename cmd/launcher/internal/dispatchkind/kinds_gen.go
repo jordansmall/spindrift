@@ -58,6 +58,9 @@ type Descriptor struct {
 	// KeyPrefix prefixes a Ledger-keyed Dispatch key so it never collides with an
 	// issue key (digits only); prefix-free across ByChore kinds, "" for a ByIssue kind.
 	KeyPrefix string
+	// Knobs names the env knobs (lib/env-schema.nix) the kind's Ledger engine
+	// reads; ByChore kinds only, the zero LedgerKnobs for a ByIssue kind.
+	Knobs LedgerKnobs
 	// UnclaimedGate makes the merge gate settle a PR on an issue the kind never
 	// claimed: no fix passes, and a merge completes it through the configured work
 	// Complete label (ADR 0057, issue #4076); butler-only.
@@ -140,6 +143,7 @@ var (
 		LedgerRefNamespace: "refs/spindrift/butler/",
 		PatchRef:           "refs/butler/patch",
 		KeyPrefix:          "butler-",
+		Knobs:              LedgerKnobs{Units: "BUTLER_CHORES", Every: "BUTLER_EVERY", Classes: "BUTLER_CHORE_CLASSES", PatchClasses: "BUTLER_PATCH_CLASSES", MaxSweepsPerDay: "BUTLER_MAX_SWEEPS_PER_DAY", MaxFindingsPerDay: "BUTLER_MAX_FINDINGS_PER_DAY", MaxFindingsPerSweep: "BUTLER_MAX_FINDINGS_PER_SWEEP", DailyTokenCeiling: "BUTLER_DAILY_TOKEN_CEILING", MaxPromotionsPerDay: "BUTLER_MAX_PROMOTIONS_PER_DAY", MaxPatchesPerDay: "BUTLER_MAX_PATCHES_PER_DAY"},
 		UnclaimedGate:      true,
 		PassRoles:          passRoles(),
 	}
