@@ -4,16 +4,33 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/retry"
 )
 
-const depAlert = `{"id":"7","kind":"dependency","severity":"high","createdAt":"2026-12-01T10:00:00Z","url":"https://h/a/7",` +
+const depAlert = `{"id":"7","kind":"dependency","severity":"high","createdAt":"2026-12-01T10:00:00Z","url":"https://github.com/o/r/security/dependabot/7",` +
 	`"dependency":{"ecosystem":"go","package":"x/y","manifestPath":"go.mod","vulnerableRange":"<1.2.3","patchedVersion":"1.2.3",` +
 	`"advisoryId":"GHSA-1","weaknessIds":["CWE-79"],"fixPR":{"number":"12","checks":"passing"}}}`
+
+// alertReader composes a PR forge declaring caps over the stub guest call and
+// returns its SecurityAlertReader, absent when caps leaves the op undeclared.
+func alertReader(call guestCall, caps ...string) (forge.SecurityAlertReader, bool) {
+	p := pushOnlyOver(auditStub{}, call, retry.Clock{}, testTarget)
+	return forge.AsCodeForge[forge.SecurityAlertReader](composePR(p, caps, testWebHost, ""))
+}
+
+func alertsOf(call guestCall, kind string) ([]forge.SecurityAlert, error) {
+	r, ok := alertReader(call, capSecurityAlerts)
+	if !ok {
+		return nil, errors.New("composed forge has no SecurityAlertReader")
+	}
+	return r.SecurityAlerts(kind)
+}
 
 func TestSecurityAlertsAnswers(t *testing.T) {
 	t.Parallel()
@@ -24,12 +41,12 @@ func TestSecurityAlertsAnswers(t *testing.T) {
 		sent, _ = json.Marshal(params)
 		return json.Unmarshal([]byte(`{"alerts":[`+depAlert+`]}`), result)
 	}
-	got, err := securityAlerts(checked(call), []string{capSecurityAlerts}, testTarget, "dependency")
+	got, err := alertsOf(call, "dependency")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := forge.SecurityAlert{
-		ID: "7", Kind: "dependency", Severity: "high", URL: "https://h/a/7",
+		ID: "7", Kind: "dependency", Severity: "high", URL: "https://github.com/o/r/security/dependabot/7",
 		CreatedAt: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
 		Dependency: &forge.AlertDependency{
 			Ecosystem: "go", Package: "x/y", ManifestPath: "go.mod", VulnerableRange: "<1.2.3", PatchedVersion: "1.2.3",
@@ -58,21 +75,20 @@ func mustJSON(v any) string {
 
 func TestSecurityAlertsNoAlertsIsEmptyNotAnError(t *testing.T) {
 	t.Parallel()
-	got, err := securityAlerts(checked(grantCall(`{"alerts":[]}`)), []string{capSecurityAlerts}, testTarget, "dependency")
+	got, err := alertsOf(grantCall(`{"alerts":[]}`), "dependency")
 	if err != nil || len(got) != 0 {
 		t.Fatalf("securityAlerts = %+v, %v", got, err)
 	}
 }
 
-func TestSecurityAlertsUnadvertisedIsErrNoSecurityAlerts(t *testing.T) {
+func TestSecurityAlertsUndeclaredIsAnAbsentInterface(t *testing.T) {
 	t.Parallel()
 	call := func(context.Context, string, any, any) error {
 		t.Fatal("called a Connector that does not declare forge.securityAlerts")
 		return nil
 	}
-	_, err := securityAlerts(checked(call), []string{capProbe}, testTarget, "dependency")
-	if !errors.Is(err, ErrNoSecurityAlerts) {
-		t.Fatalf("err = %v, want ErrNoSecurityAlerts", err)
+	if _, ok := alertReader(call, capProbe); ok {
+		t.Fatal("composed forge exposes SecurityAlertReader without declaring forge.securityAlerts")
 	}
 }
 
@@ -82,7 +98,7 @@ func TestSecurityAlertsRefusalsKeepTheirClass(t *testing.T) {
 		call := func(context.Context, string, any, any) error {
 			return &connectorhost.CallError{Class: class, Message: "refused"}
 		}
-		_, err := securityAlerts(checked(call), []string{capSecurityAlerts}, testTarget, "dependency")
+		_, err := alertsOf(call, "dependency")
 		if got := connectorhost.ErrorClass(err); got != class {
 			t.Errorf("ErrorClass = %q, want %q (err %v)", got, class, err)
 		}
@@ -98,19 +114,23 @@ func TestSecurityAlertsRefusesAMalformedAnswer(t *testing.T) {
 	t.Parallel()
 	const dep = `"dependency":{"ecosystem":"go","package":"p","manifestPath":"m","vulnerableRange":"r","advisoryId":"a","weaknessIds":[]}`
 	for name, raw := range map[string]string{
-		"other kind":           `{"alerts":[{"id":"1","kind":"code","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"u"}]}`,
-		"empty id":             `{"alerts":[{"id":"","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"u",` + dep + `}]}`,
-		"control character id": `{"alerts":[{"id":"1\n2","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"u",` + dep + `}]}`,
-		"bad createdAt":        `{"alerts":[{"id":"1","kind":"dependency","severity":"","createdAt":"yesterday","url":"u",` + dep + `}]}`,
-		"empty createdAt":      `{"alerts":[{"id":"1","kind":"dependency","severity":"","createdAt":"","url":"u",` + dep + `}]}`,
-		"missing dependency":   `{"alerts":[{"id":"1","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"u"}]}`,
-		"bad severity":         `{"alerts":[{"id":"1","kind":"dependency","severity":"moderate","createdAt":"2026-12-01T10:00:00Z","url":"u",` + dep + `}]}`,
-		"bad fixPR checks":     `{"alerts":[{"id":"1","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"u",` + depFix("7", "green") + `}]}`,
-		"empty fixPR number":   `{"alerts":[{"id":"1","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"u",` + depFix("", "passing") + `}]}`,
-		"second alert bad":     `{"alerts":[` + depAlert + `,{"id":"","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"u",` + dep + `}]}`,
+		"other kind":           `{"alerts":[{"id":"1","kind":"code","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"https://github.com/o/r/security/dependabot/7"}]}`,
+		"empty id":             `{"alerts":[{"id":"","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"https://github.com/o/r/security/dependabot/7",` + dep + `}]}`,
+		"control character id": `{"alerts":[{"id":"1\n2","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"https://github.com/o/r/security/dependabot/7",` + dep + `}]}`,
+		"bad createdAt":        `{"alerts":[{"id":"1","kind":"dependency","severity":"","createdAt":"yesterday","url":"https://github.com/o/r/security/dependabot/7",` + dep + `}]}`,
+		"empty createdAt":      `{"alerts":[{"id":"1","kind":"dependency","severity":"","createdAt":"","url":"https://github.com/o/r/security/dependabot/7",` + dep + `}]}`,
+		"missing dependency":   `{"alerts":[{"id":"1","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"https://github.com/o/r/security/dependabot/7"}]}`,
+		"bad severity":         `{"alerts":[{"id":"1","kind":"dependency","severity":"moderate","createdAt":"2026-12-01T10:00:00Z","url":"https://github.com/o/r/security/dependabot/7",` + dep + `}]}`,
+		"bad fixPR checks":     `{"alerts":[{"id":"1","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"https://github.com/o/r/security/dependabot/7",` + depFix("7", "green") + `}]}`,
+		"empty fixPR number":   `{"alerts":[{"id":"1","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"https://github.com/o/r/security/dependabot/7",` + depFix("", "passing") + `}]}`,
+		"foreign host url":     urlAlert("https://evil.example/o/r/security/dependabot/7"),
+		"other repo url":       urlAlert("https://github.com/o/other/security/dependabot/7"),
+		"http url":             urlAlert("http://github.com/o/r/security/dependabot/7"),
+		"empty url":            urlAlert(""),
+		"second alert bad":     `{"alerts":[` + depAlert + `,{"id":"","kind":"dependency","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"https://github.com/o/r/security/dependabot/7",` + dep + `}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := securityAlerts(checked(grantCall(raw)), []string{capSecurityAlerts}, testTarget, "dependency")
+			_, err := alertsOf(grantCall(raw), "dependency")
 			if !errors.Is(err, ErrAnswer) {
 				t.Errorf("err = %v, want ErrAnswer", err)
 			}
@@ -118,11 +138,42 @@ func TestSecurityAlertsRefusesAMalformedAnswer(t *testing.T) {
 	}
 }
 
+// urlAlert is a dependency alert, valid but for its url.
+func urlAlert(u string) string {
+	return strings.Replace(`{"alerts":[`+depAlert+`]}`, `"url":"https://github.com/o/r/security/dependabot/7"`, `"url":"`+u+`"`, 1)
+}
+
+func TestSecurityAlertsRefusesAControlCharacterInADependencyField(t *testing.T) {
+	t.Parallel()
+	for _, field := range []string{"ecosystem", "package", "manifestPath", "vulnerableRange", "patchedVersion", "advisoryId"} {
+		t.Run(field, func(t *testing.T) {
+			raw := strings.Replace(`{"alerts":[`+depAlert+`]}`, `"`+field+`":"`, `"`+field+`":"a\u001b`, 1)
+			if _, err := alertsOf(grantCall(raw), "dependency"); !errors.Is(err, ErrAnswer) {
+				t.Errorf("err = %v, want ErrAnswer", err)
+			}
+		})
+	}
+	t.Run("weaknessIds", func(t *testing.T) {
+		raw := strings.Replace(`{"alerts":[`+depAlert+`]}`, `"CWE-79"`, `"CWE-79\n"`, 1)
+		if _, err := alertsOf(grantCall(raw), "dependency"); !errors.Is(err, ErrAnswer) {
+			t.Errorf("err = %v, want ErrAnswer", err)
+		}
+	})
+}
+
+func TestSecurityAlertsAllowsAnAbsentPatchedVersion(t *testing.T) {
+	t.Parallel()
+	raw := strings.Replace(`{"alerts":[`+depAlert+`]}`, `"patchedVersion":"1.2.3",`, ``, 1)
+	if _, err := alertsOf(grantCall(raw), "dependency"); err != nil {
+		t.Errorf("err = %v, want nil", err)
+	}
+}
+
 func TestSecurityAlertsRefusesADependencyBlockOnACodeAlert(t *testing.T) {
 	t.Parallel()
-	raw := `{"alerts":[{"id":"1","kind":"code","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"u",` +
+	raw := `{"alerts":[{"id":"1","kind":"code","severity":"","createdAt":"2026-12-01T10:00:00Z","url":"https://github.com/o/r/security/dependabot/7",` +
 		`"dependency":{"ecosystem":"go","package":"p","manifestPath":"m","vulnerableRange":"r","advisoryId":"a","weaknessIds":[]}}]}`
-	_, err := securityAlerts(checked(grantCall(raw)), []string{capSecurityAlerts}, testTarget, "code")
+	_, err := alertsOf(grantCall(raw), "code")
 	if !errors.Is(err, ErrAnswer) {
 		t.Errorf("err = %v, want ErrAnswer", err)
 	}

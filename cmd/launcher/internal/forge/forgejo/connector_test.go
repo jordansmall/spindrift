@@ -542,9 +542,8 @@ func testReplyToThread(t *testing.T, h *connectorHarness) {
 // Forgejo has no alert API, so the Connector declares the read and refuses it
 // as not-enabled for every kind.
 func testSecurityAlertsNotEnabled(t *testing.T, h *connectorHarness) {
-	target := connectorforge.Target{API: h.srv.URL, Repo: connectorRepo}
 	for _, kind := range []string{forge.AlertKindDependency, forge.AlertKindCode} {
-		if _, err := connectorforge.SecurityAlerts(h.conn, target, kind); connectorhost.ErrorClass(err) != connectorhost.NotEnabled {
+		if _, err := h.caps.SecurityAlertReader.SecurityAlerts(kind); connectorhost.ErrorClass(err) != connectorhost.NotEnabled {
 			t.Errorf("%s alerts = %v (class %q), want not-enabled", kind, err, connectorhost.ErrorClass(err))
 		}
 	}

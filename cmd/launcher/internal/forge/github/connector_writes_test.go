@@ -877,8 +877,7 @@ func testSecurityAlerts(t *testing.T, h *connectorHarness) {
 	h.backend.alertsPerPage = 1
 	h.backend.mu.Unlock()
 
-	target := connectorforge.Target{API: h.backend.URL, Repo: connectorRepo}
-	got, err := connectorforge.SecurityAlerts(h.conn, target, forge.AlertKindDependency)
+	got, err := h.caps.SecurityAlertReader.SecurityAlerts(forge.AlertKindDependency)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -901,11 +900,11 @@ func testSecurityAlerts(t *testing.T, h *connectorHarness) {
 		h.backend.mu.Lock()
 		h.backend.alertsRefusal = msg
 		h.backend.mu.Unlock()
-		if _, err := connectorforge.SecurityAlerts(h.conn, target, forge.AlertKindDependency); connectorhost.ErrorClass(err) != want {
+		if _, err := h.caps.SecurityAlertReader.SecurityAlerts(forge.AlertKindDependency); connectorhost.ErrorClass(err) != want {
 			t.Errorf("403 %q = %v (class %q), want class %q", msg, err, connectorhost.ErrorClass(err), want)
 		}
 	}
-	if _, err := connectorforge.SecurityAlerts(h.conn, target, forge.AlertKindCode); connectorhost.ErrorClass(err) != connectorhost.NotEnabled {
+	if _, err := h.caps.SecurityAlertReader.SecurityAlerts(forge.AlertKindCode); connectorhost.ErrorClass(err) != connectorhost.NotEnabled {
 		t.Errorf("code alerts = %v, want not-enabled", err)
 	}
 }
