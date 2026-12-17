@@ -139,6 +139,19 @@ in
     "serverVersion"
     "The forge server's version string and its parsed major number."
   )
+  (method "forge.securityAlerts" "forge.securityAlerts"
+    (t.object {
+      inherit target;
+      kind = t.enum [
+        "dependency"
+        "code"
+      ];
+    })
+    (t.open { alerts = t.list (t.ref "securityAlert"); })
+    retryable
+    "securityAlerts"
+    "The forge's security alerts of the requested `kind`, as canonical records; a forge that refuses the read answers `permission-denied` or `not-enabled`."
+  )
   (method "forge.openPR" "forge.draftPRs"
     (t.object {
       inherit target;

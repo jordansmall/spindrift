@@ -23,6 +23,10 @@ const (
 	Auth Class = "auth"
 	// NotMergeable: A forge refused a merge because the PR is not mergeable as it stands: a conflict, a missing required check or review, or a draft, closed, or merged state. Core re-reads the PR on this class only.
 	NotMergeable Class = "not-mergeable"
+	// PermissionDenied: The credential may not read the resource, such as a forge's security alerts: it is valid, but the token lacks the permission.
+	PermissionDenied Class = "permission-denied"
+	// NotEnabled: The forge or repository has no such feature: it is turned off, or the forge has no API for it, such as security alerts, or the Connector does not read that kind of record.
+	NotEnabled Class = "not-enabled"
 	// Permanent: Every other failure, and any answer naming no class or one core does not know.
 	Permanent Class = "permanent"
 )
@@ -71,6 +75,7 @@ var capabilityMethods = map[string][]string{
 	"forge.branchProtection": {"forge.branchProtected"},
 	"forge.probe":            {"forge.probe"},
 	"forge.serverVersion":    {"forge.serverVersion"},
+	"forge.securityAlerts":   {"forge.securityAlerts"},
 	"forge.draftPRs":         {"forge.openPR"},
 	"forge.tokenGrant":       {"forge.tokenGrant"},
 }

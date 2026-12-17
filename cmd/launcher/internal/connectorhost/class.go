@@ -29,6 +29,12 @@ const (
 	// mergeable as it stands: a conflict, a missing required check or review, or
 	// a draft, closed, or merged state. Core re-reads the PR on this class only.
 	NotMergeable Class = "not-mergeable"
+	// PermissionDenied is a read the credential may not make, such as a forge's
+	// security alerts: the token is valid but lacks the permission.
+	PermissionDenied Class = "permission-denied"
+	// NotEnabled is a feature the forge or repository does not have: it is
+	// turned off, or the forge has no API for it, such as security alerts.
+	NotEnabled Class = "not-enabled"
 	// Permanent is every other failure, and the class of any answer that names
 	// none or a class core does not know: core never retries what it cannot read.
 	Permanent Class = "permanent"
@@ -61,7 +67,7 @@ func ErrorClass(err error) Class {
 func (r *response) callError() *CallError {
 	c := Class(r.Class)
 	switch c {
-	case Transient, RateLimited, NotFound, Auth, NotMergeable, Permanent:
+	case Transient, RateLimited, NotFound, Auth, NotMergeable, PermissionDenied, NotEnabled, Permanent:
 	default:
 		c = Permanent
 	}

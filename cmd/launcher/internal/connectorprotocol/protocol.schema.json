@@ -1,5 +1,65 @@
 {
   "$defs": {
+    "alertDependency": {
+      "properties": {
+        "advisoryId": {
+          "type": "string"
+        },
+        "ecosystem": {
+          "type": "string"
+        },
+        "fixPR": {
+          "$ref": "#/$defs/alertFixPR"
+        },
+        "manifestPath": {
+          "type": "string"
+        },
+        "package": {
+          "type": "string"
+        },
+        "patchedVersion": {
+          "type": "string"
+        },
+        "vulnerableRange": {
+          "type": "string"
+        },
+        "weaknessIds": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "advisoryId",
+        "ecosystem",
+        "manifestPath",
+        "package",
+        "vulnerableRange",
+        "weaknessIds"
+      ],
+      "type": "object"
+    },
+    "alertFixPR": {
+      "properties": {
+        "checks": {
+          "enum": [
+            "passing",
+            "failing",
+            "pending"
+          ],
+          "type": "string"
+        },
+        "number": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "checks",
+        "number"
+      ],
+      "type": "object"
+    },
     "check": {
       "properties": {
         "conclusion": {
@@ -561,6 +621,47 @@
       "required": [
         "kind",
         "value"
+      ],
+      "type": "object"
+    },
+    "securityAlert": {
+      "properties": {
+        "createdAt": {
+          "type": "string"
+        },
+        "dependency": {
+          "$ref": "#/$defs/alertDependency"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "dependency",
+            "code"
+          ],
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "",
+            "critical",
+            "high",
+            "medium",
+            "low"
+          ],
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "createdAt",
+        "id",
+        "kind",
+        "severity",
+        "url"
       ],
       "type": "object"
     },
@@ -1682,6 +1783,43 @@
         },
         "required": [
           "threads"
+        ],
+        "type": "object"
+      }
+    },
+    "forge.securityAlerts": {
+      "capability": "forge.securityAlerts",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "dependency",
+              "code"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/$defs/target"
+          }
+        },
+        "required": [
+          "kind",
+          "target"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/$defs/securityAlert"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "alerts"
         ],
         "type": "object"
       }

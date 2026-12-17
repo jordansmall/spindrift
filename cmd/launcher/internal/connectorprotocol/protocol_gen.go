@@ -82,6 +82,8 @@ const (
 	CapForgeProbe = "forge.probe"
 	// CapForgeServerVersion: Serves forge.serverVersion (0.4.0, additive): the forge server's version string and its parsed major number.
 	CapForgeServerVersion = "forge.serverVersion"
+	// CapForgeSecurityAlerts: Serves forge.securityAlerts (0.4.1, additive): the forge's security alerts of one kind as canonical records.
+	CapForgeSecurityAlerts = "forge.securityAlerts"
 	// CapForgeDraftPRs: Serves forge.openPR, which lets core host-mediate a read-only Box's hand-off.
 	CapForgeDraftPRs = "forge.draftPRs"
 	// CapForgeTokenGrant: Serves forge.tokenGrant: what the credential may do on the repository.
@@ -137,6 +139,7 @@ var Capabilities = map[string]Axis{
 	CapForgeBranchProtection: AxisForge,
 	CapForgeProbe:            AxisForge,
 	CapForgeServerVersion:    AxisForge,
+	CapForgeSecurityAlerts:   AxisForge,
 	CapForgeDraftPRs:         AxisForge,
 	CapForgeTokenGrant:       AxisForge,
 	CapDriver:                AxisDriver,
@@ -161,12 +164,16 @@ const (
 	ClassAuth = "auth"
 	// ClassNotMergeable: A forge refused a merge because the PR is not mergeable as it stands: a conflict, a missing required check or review, or a draft, closed, or merged state. Core re-reads the PR on this class only.
 	ClassNotMergeable = "not-mergeable"
+	// ClassPermissionDenied: The credential may not read the resource, such as a forge's security alerts: it is valid, but the token lacks the permission.
+	ClassPermissionDenied = "permission-denied"
+	// ClassNotEnabled: The forge or repository has no such feature: it is turned off, or the forge has no API for it, such as security alerts, or the Connector does not read that kind of record.
+	ClassNotEnabled = "not-enabled"
 	// ClassPermanent: Every other failure, and any answer naming no class or one core does not know.
 	ClassPermanent = "permanent"
 )
 
 // Classes lists every error class, in the order the protocol declares them.
-var Classes = []string{ClassTransient, ClassRateLimited, ClassNotFound, ClassAuth, ClassNotMergeable, ClassPermanent}
+var Classes = []string{ClassTransient, ClassRateLimited, ClassNotFound, ClassAuth, ClassNotMergeable, ClassPermissionDenied, ClassNotEnabled, ClassPermanent}
 
 // The limits on a call into a Connector; each name carries its unit, bytes when
 // it has none.
@@ -373,6 +380,8 @@ const (
 	CheckRollupState = "rollupState"
 	// CheckRunLink: connectorforge's body drops, rather than fails on, a URL that is not a plain https URL on the web host under the web base's path and the target repository's; a backslash is refused.
 	CheckRunLink = "runLink"
+	// CheckSecurityAlerts: connectorforge's body refuses an alert whose kind is not the one asked for, whose id is empty or holds a control character, whose severity is outside the securityAlert.severity enum, whose createdAt is not RFC3339, whose url is not a plain https URL on the forge's web host under the target repository (as runLink), or whose dependency block is missing for kind dependency or present for any other; and, in a dependency block, an ecosystem, package, manifestPath, vulnerableRange, patchedVersion, advisoryId or weaknessIds entry holding a control character (an empty one is allowed), or a fixPR whose number is empty or holds a control character or whose checks are outside the alertFixPR.checks enum.
+	CheckSecurityAlerts = "securityAlerts"
 	// CheckServerVersion: connectorforge's body refuses an empty version, a version longer than maxVersionLen or holding a control character, and a negative major.
 	CheckServerVersion = "serverVersion"
 	// CheckTokenGrant: connectorforge's body refuses writeCapable or scopes without introspectable and a scope that is not a well-formed token (wellFormedScope); cleanReason then sanitises the reason and caps it at maxReasonLen; a scope is capped at maxScopeLen.
@@ -455,6 +464,8 @@ const (
 	MethodForgeProbe = "forge.probe"
 	// MethodForgeServerVersion: The forge server's version string and its parsed major number.
 	MethodForgeServerVersion = "forge.serverVersion"
+	// MethodForgeSecurityAlerts: The forge's security alerts of the requested `kind`, as canonical records; a forge that refuses the read answers `permission-denied` or `not-enabled`.
+	MethodForgeSecurityAlerts = "forge.securityAlerts"
 	// MethodForgeOpenPR: Opens a PR; core only ever opens drafts, and adopts the branch's open PR when the create fails.
 	MethodForgeOpenPR = "forge.openPR"
 	// MethodForgeTokenGrant: What the credential the host attached may do on the repository; the request carries only the token's non-secret prefix.
@@ -562,6 +573,7 @@ var Methods = map[string]Method{
 	MethodForgeBranchProtected:   {Name: MethodForgeBranchProtected, Axis: AxisForge, Capability: CapForgeBranchProtection, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodForgeProbe:             {Name: MethodForgeProbe, Axis: AxisForge, Capability: CapForgeProbe, Retry: Retry{Safe: true}, ResultCheck: CheckProbeRepo},
 	MethodForgeServerVersion:     {Name: MethodForgeServerVersion, Axis: AxisForge, Capability: CapForgeServerVersion, Retry: Retry{Safe: true}, ResultCheck: CheckServerVersion},
+	MethodForgeSecurityAlerts:    {Name: MethodForgeSecurityAlerts, Axis: AxisForge, Capability: CapForgeSecurityAlerts, Retry: Retry{Safe: true}, ResultCheck: CheckSecurityAlerts},
 	MethodForgeOpenPR:            {Name: MethodForgeOpenPR, Axis: AxisForge, Capability: CapForgeDraftPRs, ResultCheck: CheckPrShape},
 	MethodForgeTokenGrant:        {Name: MethodForgeTokenGrant, Axis: AxisForge, Capability: CapForgeTokenGrant, Retry: Retry{Safe: true}, ResultCheck: CheckTokenGrant},
 	MethodTrackerListIssues:      {Name: MethodTrackerListIssues, Axis: AxisTracker, Capability: CapTracker, Retry: Retry{Safe: true}, ResultCheck: CheckIssueShape},
@@ -591,6 +603,8 @@ var Methods = map[string]Method{
 // describes, sorted: a shared type under its name, a method's params under
 // "<method>.params". Core's own wire structs are held to it by agreement tests.
 var WireFields = map[string][]string{
+	"alertDependency":                []string{"advisoryId", "ecosystem", "fixPR", "manifestPath", "package", "patchedVersion", "vulnerableRange", "weaknessIds"},
+	"alertFixPR":                     []string{"checks", "number"},
 	"check":                          []string{"conclusion", "jobId", "kind", "name", "neverStarted", "summary"},
 	"comment":                        []string{"association", "author", "body", "createdAt", "minimized", "minimizedReason", "researchMarker"},
 	"commentRequest":                 []string{"body", "research"},
@@ -629,6 +643,7 @@ var WireFields = map[string][]string{
 	"forge.prsForBranch.params":      []string{"branch", "target"},
 	"forge.rerunFailedCI.params":     []string{"number", "target"},
 	"forge.reviewThreads.params":     []string{"number", "target"},
+	"forge.securityAlerts.params":    []string{"kind", "target"},
 	"forge.serverVersion.params":     []string{"target"},
 	"forge.setDraft.params":          []string{"draft", "number", "target"},
 	"forge.threadReply.params":       []string{"body", "number", "target", "thread"},
@@ -644,6 +659,7 @@ var WireFields = map[string][]string{
 	"reviewThread":                   []string{"comments", "commitId", "diffHunk", "id", "line", "originalLine", "outdated", "path", "resolved"},
 	"rollup":                         []string{"checks", "state"},
 	"route":                          []string{"kind", "value"},
+	"securityAlert":                  []string{"createdAt", "dependency", "id", "kind", "severity", "url"},
 	"serverVersion":                  []string{"major", "version"},
 	"statusTarget":                   []string{"resolution", "status"},
 	"target":                         []string{"api", "repo"},
@@ -679,13 +695,17 @@ var WireFields = map[string][]string{
 // it (a method's result is "<method>.result"), then ".<field>". Core's own
 // name maps are held to it by agreement tests.
 var WireEnums = map[string][]string{
+	"alertFixPR.checks":                 []string{"failing", "passing", "pending"},
 	"driver.describe.result.result":     []string{"events", "lastMessage"},
 	"driver.describe.result.totals":     []string{"perCall", "session"},
 	"event.Kind":                        []string{"error", "model", "reasoning", "result", "start", "text", "tool_call", "tool_result", "unparsed", "usage"},
+	"forge.securityAlerts.params.kind":  []string{"code", "dependency"},
 	"issue.state":                       []string{"", "closed", "open"},
 	"pr.mergeable":                      []string{"CONFLICTING", "MERGEABLE", "UNKNOWN"},
 	"pr.state":                          []string{"closed", "open"},
 	"rollup.state":                      []string{"", "ERROR", "EXPECTED", "FAILURE", "PENDING", "SUCCESS"},
+	"securityAlert.kind":                []string{"code", "dependency"},
+	"securityAlert.severity":            []string{"", "critical", "high", "low", "medium"},
 	"tracker.labeled.params.state":      []string{"closed", "open"},
 	"tracker.searchIssues.params.state": []string{"closed", "open"},
 	"transitionResult.outcome":          []string{"moved", "unavailable", "unmapped"},

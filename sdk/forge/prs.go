@@ -85,6 +85,12 @@ type PRs struct {
 	// forge server's raw version string and the major number parsed from it;
 	// a read, so core may retry it.
 	ServerVersion func(t Target) (ServerVersion, error)
+
+	// SecurityAlerts is optional and declares CapSecurityAlerts. It returns the
+	// forge's security alerts of one kind ("dependency" or "code") as canonical
+	// records; a read, so core may retry it. A forge that refuses the read
+	// returns connector.PermissionDenied or connector.NotEnabled.
+	SecurityAlerts func(t Target, kind string) ([]SecurityAlert, error)
 }
 
 // RegisterPRs exports p as the Connector's PR primitives. Call it from
@@ -332,6 +338,26 @@ func prHandlers(p PRs) ([]string, map[string]method) {
 			return p.ServerVersion(q.Target)
 		}
 		caps = append(caps, CapServerVersion)
+	}
+	if p.SecurityAlerts != nil {
+		m[methodSecurityAlerts] = func(params json.RawMessage) (any, error) {
+			var q struct {
+				Target Target `json:"target"`
+				Kind   string `json:"kind"`
+			}
+			if err := unmarshal(params, &q); err != nil {
+				return nil, err
+			}
+			alerts, err := p.SecurityAlerts(q.Target, q.Kind)
+			if err != nil {
+				return nil, err
+			}
+			// An empty list encodes as [], never null.
+			return struct {
+				Alerts []SecurityAlert `json:"alerts"`
+			}{append([]SecurityAlert{}, alerts...)}, nil
+		}
+		caps = append(caps, CapSecurityAlerts)
 	}
 	return caps, m
 }

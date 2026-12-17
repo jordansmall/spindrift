@@ -28,6 +28,8 @@ const (
 	CapProbe = "forge.probe"
 	// CapServerVersion: Serves forge.serverVersion (0.4.0, additive): the forge server's version string and its parsed major number.
 	CapServerVersion = "forge.serverVersion"
+	// CapSecurityAlerts: Serves forge.securityAlerts (0.4.1, additive): the forge's security alerts of one kind as canonical records.
+	CapSecurityAlerts = "forge.securityAlerts"
 	// CapDraftPRs: Serves forge.openPR, which lets core host-mediate a read-only Box's hand-off.
 	CapDraftPRs = "forge.draftPRs"
 	// CapTokenGrant: Serves forge.tokenGrant: what the credential may do on the repository.
@@ -76,6 +78,8 @@ const (
 	methodProbe = "forge.probe"
 	// methodServerVersion: The forge server's version string and its parsed major number.
 	methodServerVersion = "forge.serverVersion"
+	// methodSecurityAlerts: The forge's security alerts of the requested `kind`, as canonical records; a forge that refuses the read answers `permission-denied` or `not-enabled`.
+	methodSecurityAlerts = "forge.securityAlerts"
 	// methodOpenPR: Opens a PR; core only ever opens drafts, and adopts the branch's open PR when the create fails.
 	methodOpenPR = "forge.openPR"
 	// methodTokenGrant: What the credential the host attached may do on the repository; the request carries only the token's non-secret prefix.
@@ -212,4 +216,43 @@ type Grant struct {
 type ServerVersion struct {
 	Version string `json:"version"`
 	Major   int    `json:"major"`
+}
+
+// SecurityAlert is one canonical security alert. ID is the forge's stable id
+// for it, Kind is "dependency" or "code", Severity is "critical", "high",
+// "medium" or "low" ("" when the forge reports none), and CreatedAt is RFC3339.
+// Dependency is set for a dependency alert only. No advisory prose rides on
+// it: core renders only fields it can check.
+type SecurityAlert struct {
+	ID         string           `json:"id"`
+	Kind       string           `json:"kind"`
+	Severity   string           `json:"severity"`
+	CreatedAt  string           `json:"createdAt"`
+	URL        string           `json:"url"`
+	Dependency *AlertDependency `json:"dependency,omitempty"`
+}
+
+// AlertDependency is a dependency alert's package: the Ecosystem and Package
+// it names, the ManifestPath that declares it, the VulnerableRange and the
+// PatchedVersion that fixes it. AdvisoryID names the advisory and WeaknessIDs
+// its weakness classes (for example CWE ids). FixPR is the PR the forge opened
+// to fix the alert, nil when there is none.
+type AlertDependency struct {
+	Ecosystem       string `json:"ecosystem"`
+	Package         string `json:"package"`
+	ManifestPath    string `json:"manifestPath"`
+	VulnerableRange string `json:"vulnerableRange"`
+
+	// PatchedVersion is "" when no fixed version exists.
+	PatchedVersion string      `json:"patchedVersion,omitempty"`
+	AdvisoryID     string      `json:"advisoryId"`
+	WeaknessIDs    []string    `json:"weaknessIds"`
+	FixPR          *AlertFixPR `json:"fixPR,omitempty"`
+}
+
+// AlertFixPR is the forge's own fix PR for an alert: Number is the PR's
+// number and Checks is "passing", "failing" or "pending".
+type AlertFixPR struct {
+	Number string `json:"number"`
+	Checks string `json:"checks"`
 }
