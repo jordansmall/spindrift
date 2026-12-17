@@ -102,6 +102,27 @@ func withOptionals(p PRs) PRs {
 		}
 		return ServerVersion{Version: "15.0.1+gitea-1.22.0", Major: 15}, nil
 	}
+	p.SecurityAlerts = func(tg Target, kind string) ([]SecurityAlert, error) {
+		if tg != wantTarget {
+			return nil, errors.New("wrong target")
+		}
+		if kind != "dependency" {
+			return nil, nil
+		}
+		return []SecurityAlert{{
+			ID: "7", Kind: "dependency", Severity: "high", CreatedAt: "2026-01-02T03:04:05Z", URL: "https://example.test/alerts/7",
+			Dependency: &AlertDependency{
+				Ecosystem: "npm", Package: "lodash", ManifestPath: "package.json", VulnerableRange: "= 4.17.20", PatchedVersion: "4.17.21",
+				AdvisoryID: "GHSA-1", WeaknessIDs: []string{"CWE-1321"}, FixPR: &AlertFixPR{Number: "12", Checks: "passing"},
+			},
+		}, {
+			// No fix: patchedVersion and fixPR stay off the wire.
+			ID: "8", Kind: "dependency", Severity: "", CreatedAt: "2026-01-03T03:04:05Z", URL: "https://example.test/alerts/8",
+			Dependency: &AlertDependency{
+				Ecosystem: "pip", Package: "left", ManifestPath: "req.txt", VulnerableRange: "= 1", AdvisoryID: "GHSA-2", WeaknessIDs: []string{},
+			},
+		}}, nil
+	}
 	return p
 }
 
@@ -126,18 +147,18 @@ func TestPRCapabilities(t *testing.T) {
 	}
 
 	caps, m = prHandlers(withOptionals(fakePRs(t)))
-	want := []string{"forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.ciRun", "forge.ciRerun", "forge.reviewThreads", "forge.threadReply", "forge.branchProtection", "forge.tokenGrant", "forge.serverVersion"}
+	want := []string{"forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.ciRun", "forge.ciRerun", "forge.reviewThreads", "forge.threadReply", "forge.branchProtection", "forge.tokenGrant", "forge.serverVersion", "forge.securityAlerts"}
 	if !reflect.DeepEqual(caps, want) {
 		t.Fatalf("caps = %v, want %v", caps, want)
 	}
 	for _, name := range []string{"forge.openPR", "forge.autoMergeAllowed", "forge.enqueueAutoMerge", "forge.ciRun", "forge.rerunFailedCI",
-		"forge.reviewThreads", "forge.threadReply", "forge.branchProtected", "forge.tokenGrant", "forge.serverVersion"} {
+		"forge.reviewThreads", "forge.threadReply", "forge.branchProtected", "forge.tokenGrant", "forge.serverVersion", "forge.securityAlerts"} {
 		if _, ok := m[name]; !ok {
 			t.Errorf("%s handler missing", name)
 		}
 	}
-	if len(m) != len(requiredPRMethods)+10 {
-		t.Errorf("%d handlers, want %d", len(m), len(requiredPRMethods)+10)
+	if len(m) != len(requiredPRMethods)+11 {
+		t.Errorf("%d handlers, want %d", len(m), len(requiredPRMethods)+11)
 	}
 }
 
@@ -168,6 +189,9 @@ func TestPRWireShapes(t *testing.T) {
 		{"forge.tokenGrant", `{` + target + `,"tokenPrefix":"ghp_"}`,
 			`{"introspectable":true,"writeCapable":true,"reason":"why:ghp_","scopes":["repo","ghp_"]}`},
 		{"forge.serverVersion", `{` + target + `}`, `{"version":"15.0.1+gitea-1.22.0","major":15}`},
+		{"forge.securityAlerts", `{` + target + `,"kind":"dependency"}`,
+			`{"alerts":[{"id":"7","kind":"dependency","severity":"high","createdAt":"2026-01-02T03:04:05Z","url":"https://example.test/alerts/7","dependency":{"ecosystem":"npm","package":"lodash","manifestPath":"package.json","vulnerableRange":"= 4.17.20","patchedVersion":"4.17.21","advisoryId":"GHSA-1","weaknessIds":["CWE-1321"],"fixPR":{"number":"12","checks":"passing"}}},{"id":"8","kind":"dependency","severity":"","createdAt":"2026-01-03T03:04:05Z","url":"https://example.test/alerts/8","dependency":{"ecosystem":"pip","package":"left","manifestPath":"req.txt","vulnerableRange":"= 1","advisoryId":"GHSA-2","weaknessIds":[]}}]}`},
+		{"forge.securityAlerts", `{` + target + `,"kind":"code"}`, `{"alerts":[]}`},
 	}
 	for _, c := range cases {
 		if got := call(t, m, c.method, c.params); got != c.want {
@@ -238,6 +262,7 @@ func TestPRErrorPassesThrough(t *testing.T) {
 	p.BranchProtected = func(Target, string) (bool, error) { return false, boom }
 	p.TokenGrant = func(Target, string) (Grant, error) { return Grant{}, boom }
 	p.ServerVersion = func(Target) (ServerVersion, error) { return ServerVersion{}, boom }
+	p.SecurityAlerts = func(Target, string) ([]SecurityAlert, error) { return nil, boom }
 	_, m := prHandlers(p)
 	for method, params := range map[string]string{
 		"forge.openPR":           `{` + target + `}`,
@@ -255,6 +280,7 @@ func TestPRErrorPassesThrough(t *testing.T) {
 		"forge.branchProtected":  `{` + target + `,"branch":"b"}`,
 		"forge.tokenGrant":       `{` + target + `,"tokenPrefix":"ghp_"}`,
 		"forge.serverVersion":    `{` + target + `}`,
+		"forge.securityAlerts":   `{` + target + `,"kind":"dependency"}`,
 	} {
 		if _, err := m[method](json.RawMessage(params)); !errors.Is(err, boom) {
 			t.Errorf("%s: err = %v, want the Connector's own error", method, err)
@@ -302,6 +328,7 @@ func TestPROptionalsAreIndependent(t *testing.T) {
 		"forge.branchProtection": func(p *PRs) { p.BranchProtected = nil },
 		"forge.tokenGrant":       func(p *PRs) { p.TokenGrant = nil },
 		"forge.serverVersion":    func(p *PRs) { p.ServerVersion = nil },
+		"forge.securityAlerts":   func(p *PRs) { p.SecurityAlerts = nil },
 		"forge.autoMerge": func(p *PRs) {
 			p.AutoMergeAllowed, p.EnqueueAutoMerge = nil, nil
 		},
@@ -309,7 +336,7 @@ func TestPROptionalsAreIndependent(t *testing.T) {
 		p := full
 		mut(&p)
 		caps, _ := prHandlers(p)
-		if slices.Contains(caps, cap) || len(caps) != 9 {
+		if slices.Contains(caps, cap) || len(caps) != 10 {
 			t.Errorf("without %s: caps = %v", cap, caps)
 		}
 	}

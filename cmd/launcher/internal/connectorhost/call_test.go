@@ -138,6 +138,8 @@ func TestReportedErrorDefaultsToPermanent(t *testing.T) {
 		{"empty class", `{"error":"boom","class":""}`, connectorhost.Permanent},
 		{"known class", `{"error":"boom","class":"auth"}`, connectorhost.Auth},
 		{"not-mergeable class", `{"error":"boom","class":"not-mergeable"}`, connectorhost.NotMergeable},
+		{"permission-denied class", `{"error":"boom","class":"permission-denied"}`, connectorhost.PermissionDenied},
+		{"not-enabled class", `{"error":"boom","class":"not-enabled"}`, connectorhost.NotEnabled},
 	} {
 		if got := connectorhost.ErrorClass(connectorhost.ReportedError(tc.body)); got != tc.want {
 			t.Errorf("%s: class = %q, want %q", tc.name, got, tc.want)

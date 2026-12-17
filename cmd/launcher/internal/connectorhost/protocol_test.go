@@ -29,7 +29,7 @@ func TestProtocolVersionAgrees(t *testing.T) {
 func TestProtocolClassesAgree(t *testing.T) {
 	want := []string{
 		string(Transient), string(RateLimited), string(NotFound),
-		string(Auth), string(NotMergeable), string(Permanent),
+		string(Auth), string(NotMergeable), string(PermissionDenied), string(NotEnabled), string(Permanent),
 	}
 	if !slices.Equal(connectorprotocol.Classes, want) {
 		t.Errorf("connectorprotocol.Classes = %v, class.go declares %v", connectorprotocol.Classes, want)
