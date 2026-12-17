@@ -57,6 +57,8 @@ func sampleParams(method, api, number string) (any, bool) {
 		return with(forgeTarget, map[string]any{"pr": map[string]any{
 			"title": "conformance", "body": "", "base": "main", "head": "agent/conformance-" + number, "draft": false,
 		}}), true
+	case connectorprotocol.MethodForgeSecurityAlerts:
+		return with(forgeTarget, map[string]any{"kind": "dependency"}), true
 	case connectorprotocol.MethodForgeTokenGrant:
 		return with(forgeTarget, map[string]any{"tokenPrefix": "ghs_"}), true
 

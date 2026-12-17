@@ -27,6 +27,7 @@ type Capabilities struct {
 	BundleCommitSubjects    BundleCommitSubjects
 	MergeCommitReader       MergeCommitReader
 	PRHeadRebaser           PRHeadRebaser
+	SecurityAlertReader     SecurityAlertReader
 
 	// One field per optional IssueTracker-side interface. The same directory
 	// scan covers these fields.
@@ -90,6 +91,7 @@ func ResolveCodeForge(cf CodeForge) Capabilities {
 	c.BundleCommitSubjects, _ = AsCodeForge[BundleCommitSubjects](cf)
 	c.MergeCommitReader, _ = AsCodeForge[MergeCommitReader](cf)
 	c.PRHeadRebaser, _ = AsCodeForge[PRHeadRebaser](cf)
+	c.SecurityAlertReader, _ = AsCodeForge[SecurityAlertReader](cf)
 
 	return c
 }

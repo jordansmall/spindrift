@@ -36,6 +36,7 @@ const (
 	capDraftPRs         = "forge.draftPRs"
 	capTokenGrant       = "forge.tokenGrant"
 	capServerVersion    = "forge.serverVersion"
+	capSecurityAlerts   = "forge.securityAlerts"
 )
 
 // ErrPRForgeUnsupported marks a forge Connector that is neither push-only nor
