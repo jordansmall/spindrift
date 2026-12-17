@@ -40,6 +40,7 @@ func init() {
 		Reviews:          reviews,
 		ThreadReply:      threadReply,
 		ServerVersion:    serverVersion,
+		SecurityAlerts:   securityAlerts,
 	})
 	tracker.Register(tracker.Reader{
 		ListIssues:    listIssues,
