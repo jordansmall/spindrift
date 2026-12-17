@@ -1,6 +1,11 @@
 package forge
 
-import "net/http"
+import (
+	"net/http"
+	"slices"
+
+	"spindrift.dev/launcher/internal/connectorhost"
+)
 
 var _ CodeForge = (*CodeForgeFake)(nil)
 
@@ -18,6 +23,9 @@ type CodeForgeFake struct {
 
 	branchProtected    map[string]bool
 	branchProtectedErr map[string]error
+
+	securityAlerts        []SecurityAlert
+	securityAlertsRefusal connectorhost.Class
 
 	// MergeErr, if non-nil, is returned by every Merge call once MergeErrs is drained.
 	MergeErr error
@@ -147,4 +155,44 @@ func (cf *CodeForgeFake) DeleteBranch(branch, base string) error {
 		cf.branchExists[branch] = false
 		return nil, nil
 	})
+}
+
+var _ SecurityAlertReader = (*CodeForgeFake)(nil)
+
+// SecurityAlerts returns the alerts scripted by SetSecurityAlerts whose kind
+// is the one asked for, or the refusal scripted by SetSecurityAlertsRefusal.
+func (cf *CodeForgeFake) SecurityAlerts(kind string) ([]SecurityAlert, error) {
+	var out []SecurityAlert
+	err := cf.read(pathSecurityAlerts, &out, func() (any, error) {
+		cf.mu.Lock()
+		defer cf.mu.Unlock()
+		if cf.securityAlertsRefusal != "" {
+			return nil, &connectorhost.CallError{Class: cf.securityAlertsRefusal, Message: "fake: security alerts refused: " + string(cf.securityAlertsRefusal)}
+		}
+		alerts := []SecurityAlert{}
+		for _, a := range cf.securityAlerts {
+			if a.Kind == kind {
+				alerts = append(alerts, a)
+			}
+		}
+		return alerts, nil
+	})
+	return out, err
+}
+
+// SetSecurityAlerts scripts the alerts SecurityAlerts serves, replacing any
+// set before; each read returns those of the kind it asks for.
+func (cf *CodeForgeFake) SetSecurityAlerts(alerts ...SecurityAlert) {
+	cf.mu.Lock()
+	defer cf.mu.Unlock()
+	cf.securityAlerts = slices.Clone(alerts)
+}
+
+// SetSecurityAlertsRefusal scripts SecurityAlerts to fail with a Connector
+// class error, connectorhost.PermissionDenied or connectorhost.NotEnabled, so
+// it reads as a forge's refusal does through ErrorClass. "" clears it.
+func (cf *CodeForgeFake) SetSecurityAlertsRefusal(class connectorhost.Class) {
+	cf.mu.Lock()
+	defer cf.mu.Unlock()
+	cf.securityAlertsRefusal = class
 }

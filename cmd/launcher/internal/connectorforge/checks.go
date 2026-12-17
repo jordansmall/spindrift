@@ -59,6 +59,31 @@ type (
 		Version string `json:"version"`
 		Major   int    `json:"major"`
 	}
+	wireSecurityAlerts struct {
+		Alerts []wireSecurityAlert `json:"alerts"`
+	}
+	wireSecurityAlert struct {
+		ID         string               `json:"id"`
+		Kind       string               `json:"kind"`
+		Severity   string               `json:"severity"`
+		CreatedAt  string               `json:"createdAt"`
+		URL        string               `json:"url"`
+		Dependency *wireAlertDependency `json:"dependency"`
+	}
+	wireAlertDependency struct {
+		Ecosystem       string          `json:"ecosystem"`
+		Package         string          `json:"package"`
+		ManifestPath    string          `json:"manifestPath"`
+		VulnerableRange string          `json:"vulnerableRange"`
+		PatchedVersion  string          `json:"patchedVersion"`
+		AdvisoryID      string          `json:"advisoryId"`
+		WeaknessIDs     []string        `json:"weaknessIds"`
+		FixPR           *wireAlertFixPR `json:"fixPR"`
+	}
+	wireAlertFixPR struct {
+		Number string `json:"number"`
+		Checks string `json:"checks"`
+	}
 	tokenGrantParams struct {
 		Target      Target `json:"target"`
 		TokenPrefix string `json:"tokenPrefix"`
@@ -94,6 +119,9 @@ func forgeChecks(p *pushOnly) connectorcall.Checks {
 			return nil
 		}),
 		connectorprotocol.CheckServerVersion: connectorcall.Typed(func(_ any, v *wireServerVersion) error { return checkServerVersion(*v) }),
+		connectorprotocol.CheckSecurityAlerts: connectorcall.Typed(func(p securityAlertsParams, r *wireSecurityAlerts) error {
+			return checkSecurityAlerts(p.Kind, *r)
+		}),
 		connectorprotocol.CheckTokenGrant: connectorcall.Typed(func(_ tokenGrantParams, g *wireGrant) error {
 			if err := checkGrant(*g); err != nil {
 				return err
