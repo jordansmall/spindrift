@@ -1,6 +1,9 @@
 package dispatchkind
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestByName(t *testing.T) {
 	cases := []struct {
@@ -455,6 +458,41 @@ func TestTriggerLabelIsRecoverOnly(t *testing.T) {
 	for _, d := range []*Descriptor{Work, Research, Butler} {
 		if d.TriggerLabel != "" {
 			t.Errorf("%s: TriggerLabel = %q, want unset (trigger label is recover-only)", d.Name, d.TriggerLabel)
+		}
+	}
+}
+
+func TestButlerKnobs(t *testing.T) {
+	want := LedgerKnobs{
+		Units:               "BUTLER_CHORES",
+		Every:               "BUTLER_EVERY",
+		Classes:             "BUTLER_CHORE_CLASSES",
+		PatchClasses:        "BUTLER_PATCH_CLASSES",
+		MaxSweepsPerDay:     "BUTLER_MAX_SWEEPS_PER_DAY",
+		MaxFindingsPerDay:   "BUTLER_MAX_FINDINGS_PER_DAY",
+		MaxFindingsPerSweep: "BUTLER_MAX_FINDINGS_PER_SWEEP",
+		DailyTokenCeiling:   "BUTLER_DAILY_TOKEN_CEILING",
+		MaxPromotionsPerDay: "BUTLER_MAX_PROMOTIONS_PER_DAY",
+		MaxPatchesPerDay:    "BUTLER_MAX_PATCHES_PER_DAY",
+	}
+	if Butler.Knobs != want {
+		t.Fatalf("Butler.Knobs = %+v, want %+v", Butler.Knobs, want)
+	}
+}
+
+// A Ledger-keyed kind's engine reads every knob, so a row leaving one empty
+// would have it read a "" env name; an issue-keyed kind has no engine.
+func TestKnobsFollowKeying(t *testing.T) {
+	for _, d := range All {
+		v := reflect.ValueOf(d.Knobs)
+		for i := 0; i < v.NumField(); i++ {
+			empty := v.Field(i).String() == ""
+			if d.Keying.LedgerKeyed() && empty {
+				t.Errorf("%s: Ledger-keyed kind leaves Knobs.%s empty", d.Name, v.Type().Field(i).Name)
+			}
+			if !d.Keying.LedgerKeyed() && !empty {
+				t.Errorf("%s: issue-keyed kind sets Knobs.%s", d.Name, v.Type().Field(i).Name)
+			}
 		}
 	}
 }
