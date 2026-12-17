@@ -26,6 +26,7 @@ open-pr-push-outbox.md
 outcome-landing-outbox.md
 outcome-ready-means-outbox.md
 pr-body-closes.md
+pr-body-summary.md
 principle-fix-root-causes-default.md
 principle-laziness-protocol-default.md
 principle-redesign-from-first-principles-default.md

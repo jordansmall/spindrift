@@ -33,6 +33,7 @@ open-pr-push-outbox.md
 outcome-landing-outbox-socket.md
 outcome-ready-means-outbox-socket.md
 pr-body-closes.md
+pr-body-summary.md
 review-loop-orchestrator-filer.md
 review-loop-orchestrator.md
 scout-delegate.md

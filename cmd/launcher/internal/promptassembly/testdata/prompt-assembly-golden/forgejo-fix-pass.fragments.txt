@@ -18,4 +18,5 @@ open-pr-create-outbox.md
 open-pr-push-outbox.md
 outcome-landing-outbox.md
 outcome-ready-means-outbox.md
+pr-body-summary.md
 skill-preamble.md
