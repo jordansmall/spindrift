@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/backend/backendrows"
+	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
 	"spindrift.dev/launcher/internal/credsource/credsourcetest"
@@ -739,6 +740,11 @@ func TestWarnUnprobedKinds_NothingMissingEmitsNothing(t *testing.T) {
 	}
 }
 
+// defaultChores reads the Chore knobs resolved for the default Ledger row.
+func defaultChores(k childSharedKnobs) chore.Knobs {
+	return k.chores(dispatchkind.DefaultLedger.Knobs)
+}
+
 // sharedKnobAccessors maps each knob the daemon resolves as a child does to
 // its field, so TestResolveChildSharedKnobs can read the value the daemon
 // resolved for exactly that key.
@@ -746,9 +752,9 @@ var sharedKnobAccessors = map[string]func(childSharedKnobs) string{
 	"BASE_BRANCH":                func(k childSharedKnobs) string { return k.baseBranch },
 	"MAX_PARALLEL":               func(k childSharedKnobs) string { return k.maxParallel },
 	"DAEMON_AWAKE_WINDOW":        func(k childSharedKnobs) string { return k.awakeWindow },
-	"BUTLER_CHORES":              func(k childSharedKnobs) string { return k.butlerChores },
-	"BUTLER_EVERY":               func(k childSharedKnobs) string { return k.butlerEvery },
-	"BUTLER_CHORE_CLASSES":       func(k childSharedKnobs) string { return k.butlerChoreClasses },
+	"BUTLER_CHORES":              func(k childSharedKnobs) string { return defaultChores(k).Chores },
+	"BUTLER_EVERY":               func(k childSharedKnobs) string { return defaultChores(k).Every },
+	"BUTLER_CHORE_CLASSES":       func(k childSharedKnobs) string { return defaultChores(k).Classes },
 	"CODE_FORGE":                 func(k childSharedKnobs) string { return k.codeForge },
 	"BOX_FORGE_AND_ISSUE_ACCESS": func(k childSharedKnobs) string { return k.boxAccess },
 }
@@ -831,8 +837,8 @@ func TestResolveChildSharedKnobs_ButlerEveryDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.butlerEvery != "6h" {
-		t.Errorf("butlerEvery = %q, want the schema default 6h", got.butlerEvery)
+	if every := got.chores(dispatchkind.DefaultLedger.Knobs).Every; every != "6h" {
+		t.Errorf("Butler row Every = %q, want the schema default 6h", every)
 	}
 }
 
@@ -1184,5 +1190,23 @@ func TestBuildDemandSources_ThirdPartyTrackerRow(t *testing.T) {
 				t.Errorf("ISSUE_TRACKER=%s %s reason = %q, want it to contain %q", name, k, got, want)
 			}
 		}
+	}
+}
+
+// TestResolveChildSharedKnobs_ChoresReadTheRowsOwnNames pins that the Chore
+// resolver reads the names of the row it is handed, document first and then
+// the ambient env, rather than a fixed row's.
+func TestResolveChildSharedKnobs_ChoresReadTheRowsOwnNames(t *testing.T) {
+	clearKnobEnvT(t)
+	t.Setenv("SYNTHETIC_EVERY", "2h")
+	t.Setenv("SYNTHETIC_UNITS", "ambient")
+	doc := &inputdoc.Document{Settings: map[string]string{"BASE_BRANCH": "main", "MAX_PARALLEL": "1", "SYNTHETIC_UNITS": "bugs"}}
+	got, err := resolveChildSharedKnobs(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := got.chores(dispatchkind.LedgerKnobs{Units: "SYNTHETIC_UNITS", Every: "SYNTHETIC_EVERY", Classes: "SYNTHETIC_CLASSES"})
+	if c.Chores != "bugs" || c.Every != "2h" || c.Classes != "" {
+		t.Errorf("chores(synthetic row) = %+v, want Chores=bugs (document), Every=2h (ambient), Classes empty", c)
 	}
 }

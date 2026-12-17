@@ -530,7 +530,7 @@ func TestGateKinds(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			knobs := gateKnobs{
-				chores:    chore.Knobs{Chores: tt.butlerChores, Every: tt.butlerEvery, Classes: tt.butlerClasses},
+				chores:    sameChores(chore.Knobs{Chores: tt.butlerChores, Every: tt.butlerEvery, Classes: tt.butlerClasses}),
 				codeForge: tt.codeForge,
 			}
 			got, err := gateKinds(tt.kinds, tt.explicitSelector, knobs)
@@ -551,6 +551,51 @@ func TestGateKinds(t *testing.T) {
 			}
 			if !slices.Equal(got, tt.want) {
 				t.Fatalf("gateKinds(%v, %v, %+v) = %v, want %v", tt.kinds, tt.explicitSelector, knobs, got, tt.want)
+			}
+		})
+	}
+}
+
+// sameChores resolves every Ledger row's Chore knobs to k.
+func sameChores(k chore.Knobs) func(dispatchkind.LedgerKnobs) chore.Knobs {
+	return func(dispatchkind.LedgerKnobs) chore.Knobs { return k }
+}
+
+// TestGateKind_ChoresAreResolvedPerRow pins that a second EnabledByChores row
+// is gated by its own unit knob, not the Butler's.
+func TestGateKind_ChoresAreResolvedPerRow(t *testing.T) {
+	synthetic := &dispatchkind.Descriptor{
+		Name: "synthetic", Verb: "synthetic",
+		Keying: dispatchkind.ByChore, Enablement: dispatchkind.EnabledByChores,
+		Knobs: dispatchkind.LedgerKnobs{Units: "SYNTHETIC_UNITS", Every: "SYNTHETIC_EVERY", Classes: "SYNTHETIC_CLASSES"},
+	}
+	butler := dispatchkind.DefaultLedger
+	tests := []struct {
+		name                  string
+		set                   map[string]string
+		syntheticOn, butlerOn bool
+	}{
+		{"only the synthetic row's units set", map[string]string{"SYNTHETIC_UNITS": "bugs"}, true, false},
+		{"only the Butler's units set", map[string]string{butler.Knobs.Units: "bugs"}, false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			knobs := gateKnobs{chores: func(k dispatchkind.LedgerKnobs) chore.Knobs { return chore.Knobs{Chores: tt.set[k.Units]} }}
+			load := memoChores(knobs.chores)
+			for _, row := range []struct {
+				d  *dispatchkind.Descriptor
+				on bool
+			}{{synthetic, tt.syntheticOn}, {butler, tt.butlerOn}} {
+				disabled, err := gateKind(row.d, knobs, load)
+				if err != nil {
+					t.Fatalf("gateKind(%s) unexpected error: %v", row.d.Verb, err)
+				}
+				if row.on && disabled != nil {
+					t.Errorf("gateKind(%s) disabled = %v, want enabled", row.d.Verb, disabled)
+				}
+				if !row.on && !errors.Is(disabled, chore.ErrNoChores) {
+					t.Errorf("gateKind(%s) disabled = %v, want %v", row.d.Verb, disabled, chore.ErrNoChores)
+				}
 			}
 		})
 	}
@@ -3442,7 +3487,7 @@ func TestDoctorPreflightFlags(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parseArgs: %v", err)
 			}
-			args.Kinds, err = gateKinds(args.Kinds, args.ExplicitSelector, gateKnobs{chores: chore.Knobs{Chores: tc.chores}})
+			args.Kinds, err = gateKinds(args.Kinds, args.ExplicitSelector, gateKnobs{chores: sameChores(chore.Knobs{Chores: tc.chores})})
 			if err != nil {
 				t.Fatalf("gateKinds: %v", err)
 			}
