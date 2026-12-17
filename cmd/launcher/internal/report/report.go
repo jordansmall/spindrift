@@ -103,9 +103,12 @@ type recordWire struct {
 	Event string `json:"event"`
 	Issue string `json:"issue,omitempty"`
 	Chore string `json:"chore,omitempty"`
-	Phase string `json:"phase,omitempty"`
-	State string `json:"state,omitempty"`
-	Note  string `json:"note,omitempty"`
+	// KeyKind names the Ledger-keyed kind owning Chore; empty reads as the default
+	// Ledger kind.
+	KeyKind string `json:"key_kind,omitempty"`
+	Phase   string `json:"phase,omitempty"`
+	State   string `json:"state,omitempty"`
+	Note    string `json:"note,omitempty"`
 
 	PassLog  string `json:"pass_log,omitempty"`
 	RecordID string `json:"record_id,omitempty"`
@@ -119,7 +122,7 @@ type recordWire struct {
 
 func (r Record) MarshalJSON() ([]byte, error) {
 	issue, chore := r.Key.Fields()
-	return json.Marshal(recordWire{Event: r.Event, Issue: issue, Chore: chore, Phase: r.Phase, State: r.State, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.wire(), Model: r.Model, ModelRole: r.ModelRole})
+	return json.Marshal(recordWire{Event: r.Event, Issue: issue, Chore: chore, KeyKind: r.Key.Kind(), Phase: r.Phase, State: r.State, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.wire(), Model: r.Model, ModelRole: r.ModelRole})
 }
 
 // UnmarshalJSON leaves Key zero, without error, when neither issue nor chore
@@ -133,7 +136,7 @@ func (r *Record) UnmarshalJSON(data []byte) error {
 	var key dispatchkey.Key
 	if w.Issue != "" || w.Chore != "" {
 		var err error
-		if key, err = dispatchkey.Parse(w.Issue, w.Chore); err != nil {
+		if key, err = dispatchkey.Parse(w.Issue, w.Chore, w.KeyKind); err != nil {
 			return err
 		}
 	}

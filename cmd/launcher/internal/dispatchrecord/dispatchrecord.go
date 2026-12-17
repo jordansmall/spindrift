@@ -461,9 +461,10 @@ func parseLog(path string, drivers *driver.Set) (rec Record, provisional bool, s
 	kind := KindUnknown
 	sk := statusKind(status)
 	announcedDesc, _ := dispatchkind.ByName(announced)
+	lk := ledgerKind(key)
 	switch {
-	case dispatchkey.IsChoreKey(key):
-		kind = choreKeyedKind()
+	case lk != KindUnknown:
+		kind = lk
 	case announced != "" && announcedDesc != dispatchkind.Work:
 		// Only the work kind's verb is ambiguous: logs before #734 announce
 		// research as "implementing" too, so a kind-unique status outranks it.
@@ -513,16 +514,13 @@ func soleKind(match func(*dispatchkind.Descriptor) bool) string {
 	return name
 }
 
-// choreKeyedKind is the name of the one kind keyed by Ledger Chore, or
-// KindUnknown if the descriptors do not single one out.
-func choreKeyedKind() string {
-	return soleKind(func(d *dispatchkind.Descriptor) bool {
-		switch d.Keying {
-		case dispatchkind.ByChore:
-			return true
-		}
-		return false
-	})
+// ledgerKind is the name of the Ledger-keyed kind whose KeyPrefix leads key,
+// or KindUnknown if key is not a Ledger key.
+func ledgerKind(key string) string {
+	if d, ok := dispatchkey.KindOf(key); ok {
+		return d.Name
+	}
+	return KindUnknown
 }
 
 // statusKind is the name of the one kind whose descriptor lists status, or

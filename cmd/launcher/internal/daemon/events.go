@@ -96,13 +96,16 @@ type eventWire struct {
 	eventFields
 	Issue string `json:"issue,omitempty"`
 	Chore string `json:"chore,omitempty"`
+	// KeyKind names the Ledger-keyed kind owning Chore; empty reads as the default
+	// Ledger kind.
+	KeyKind string `json:"key_kind,omitempty"`
 }
 
 type eventFields Event
 
 func (ev Event) MarshalJSON() ([]byte, error) {
 	issue, chore := ev.Key.Fields()
-	return json.Marshal(eventWire{eventFields: eventFields(ev), Issue: issue, Chore: chore})
+	return json.Marshal(eventWire{eventFields: eventFields(ev), Issue: issue, Chore: chore, KeyKind: ev.Key.Kind()})
 }
 
 // UnmarshalJSON leaves Key zero when neither issue nor chore is set: most
@@ -116,7 +119,7 @@ func (ev *Event) UnmarshalJSON(data []byte) error {
 	var key dispatchkey.Key
 	if w.Issue != "" || w.Chore != "" {
 		var err error
-		if key, err = dispatchkey.Parse(w.Issue, w.Chore); err != nil {
+		if key, err = dispatchkey.Parse(w.Issue, w.Chore, w.KeyKind); err != nil {
 			return err
 		}
 	}
