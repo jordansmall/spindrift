@@ -33,12 +33,11 @@ var findingLabels = func() []string {
 			labels = append(labels, d.FindingLabel)
 		}
 	}
-	// agent-butler-patch (ADR 0057) is no Descriptor's FindingLabel (the host
-	// adds it beside agent-butler-finding on a patch PR); reading it from
-	// doctor.ButlerLabelNames(), the return literal
-	// nix/checks/dispatch-labels.nix parses, keeps a lib/labels.nix rename
-	// from drifting past dedup silently.
-	for _, l := range doctor.ButlerLabelNames() {
+	// The butler's patch label (ADR 0057) is no Descriptor's FindingLabel (the
+	// host adds it beside the finding label on a patch PR), and a Chore's own
+	// finding label belongs to the Chore catalog; the ledger tier's names cover
+	// both, so a row rename cannot drift past dedup silently.
+	for _, l := range doctor.LedgerLabelNames() {
 		if !seen[l] {
 			labels = append(labels, l)
 			seen[l] = true

@@ -32,13 +32,11 @@ func printVersion(w io.Writer) {
 // badArg holds it.
 func doctorFlagArgs(args []string) (opts doctorOptions, badArg string, ok bool) {
 	for _, a := range args {
-		switch a {
-		case "--verbose", "-v":
+		switch {
+		case a == "--verbose" || a == "-v":
 			opts.verbose = true
-		case butlerDoctorFlag:
-			opts.butler = true
-		case researchDoctorFlag:
-			opts.research = true
+		case kindForDoctorFlag(a) != nil:
+			opts.selected = append(opts.selected, a)
 		default:
 			return doctorOptions{}, a, false
 		}

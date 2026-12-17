@@ -23,6 +23,10 @@ func (k Keying) String() string {
 	return "issue"
 }
 
+// LedgerKeyed reports whether a kind carries one Ledger Chore rather than a
+// tracker issue.
+func (k Keying) LedgerKeyed() bool { return k == ByChore }
+
 // LabelFamily is the set of triage labels a kind's lifecycle moves through.
 // It starts at 1 so a Descriptor that omits Labels hits forge.FamilyLabels'
 // unknown-family panic rather than silently taking work's family.
@@ -83,6 +87,10 @@ const (
 	EnabledByChores                            // drawn only while BUTLER_CHORES enables at least one Chore; the daemon resolves that, since this leaf package cannot import chore
 	EnabledByOutboxRelay                       // drawn only when CODE_FORGE relays the Box's outbox bundle into a PR (OutboxRelayCapable); never on local or git; the daemon resolves it, since this leaf package cannot import backend
 )
+
+// UnitsFromChores reports whether the Chores in BUTLER_CHORES are this kind's
+// units, so doctor requires their finding labels with the kind's own.
+func (e Enablement) UnitsFromChores() bool { return e == EnabledByChores }
 
 // DemandSource is how the daemon learns whether a kind has work waiting.
 type DemandSource int

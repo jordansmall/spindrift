@@ -13,6 +13,8 @@ import (
 
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backendkit"
+	"spindrift.dev/launcher/internal/chore"
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/runner"
 )
@@ -94,16 +96,31 @@ func AmbiguousLabelNames() []string {
 	return []string{"agent-ambiguous-spec"}
 }
 
-// ButlerLabelNames returns the butler tier's label names, advisory unless
-// --butler promotes them (agent-butler-patch only while the patch rung is on,
-// agent-tuning-finding only while the tuning Chore is enabled). The butler
-// kind's claims live in the Ledger, not on lifecycle labels, so these are its
-// only doctor-visible labels.
-// agent-butler-finding (ADR 0056) marks every Chore finding,
-// agent-butler-patch (ADR 0057) one landed as a patch PR, agent-tuning-finding
-// (ADR 0062) a tuning Chore finding, whose closing PR merges by hand.
-func ButlerLabelNames() []string {
-	return []string{"agent-butler-finding", "agent-butler-patch", "agent-tuning-finding"}
+// LedgerLabelNames returns the ledger-keyed kinds' label names, advisory
+// unless a kind's doctor flag promotes them. Those kinds' claims live in the
+// Ledger, not on lifecycle labels, so these are their only doctor-visible
+// labels: each ledger-keyed row's finding label (ADR 0056) and patch label
+// (ADR 0057), then every Chore catalog finding label (ADR 0062), whose closing
+// PR merges by hand. A new row adds its label here with no list to edit.
+func LedgerLabelNames() []string { return ledgerLabelNamesFor(dispatchkind.All) }
+
+func ledgerLabelNamesFor(kinds []*dispatchkind.Descriptor) []string {
+	var names []string
+	add := func(l string) {
+		if l != "" && !slices.Contains(names, l) {
+			names = append(names, l)
+		}
+	}
+	for _, d := range kinds {
+		if d.Keying.LedgerKeyed() {
+			add(d.FindingLabel)
+			add(d.PatchLabel)
+		}
+	}
+	for _, r := range chore.Rows() {
+		add(r.FindingLabel)
+	}
+	return names
 }
 
 // FlakeLabelNames returns the single fixed flake-finding label name, advisory:
@@ -148,7 +165,7 @@ var advisoryTiers = []labelTier{
 	{noun: "research", ref: "(ADR 0022 / ADR 0041)", names: func(c Config) []string { return ResearchLabelNamesFor(c.ResearchVerdicts) }},
 	{noun: "priority", ref: "(ADR 0040)", names: func(Config) []string { return PriorityLabelNames() }},
 	{noun: "ambiguous-spec", ref: "", names: func(Config) []string { return AmbiguousLabelNames() }},
-	{noun: "butler", ref: "(ADR 0056)", names: func(Config) []string { return ButlerLabelNames() }},
+	{noun: "butler", ref: "(ADR 0056)", names: func(Config) []string { return LedgerLabelNames() }},
 	{noun: "flake", ref: "", names: func(Config) []string { return FlakeLabelNames() }},
 	{noun: "recover", ref: "", names: func(Config) []string { return RecoverLabelNames() }},
 }
