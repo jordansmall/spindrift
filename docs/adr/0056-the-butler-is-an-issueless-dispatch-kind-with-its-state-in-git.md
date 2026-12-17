@@ -1,5 +1,11 @@
 # The butler is an issue-less Dispatch kind whose state lives in a git ledger
 
+> **Amended by [ADR 0083](0083-security-is-an-issueless-dispatch-kind-that-triages-the-forges-alerts.md)
+> (proposed):** a second issue-less kind, security, runs on the same ledger
+> engine and triages the forge's alerts. The rejection of a
+> dependency-update chore below is narrowed: spindrift still detects no
+> updates, but it triages the ones the forge detected and could not fix.
+
 Status: accepted
 
 ## Context

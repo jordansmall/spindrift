@@ -759,7 +759,8 @@ issue labeled `agent-recover-trigger`, through the
 work merge gate; keyed by issue; runs no Box; scheduled by the
 [[Daemon]], or run by hand as bare `spindrift recover`). Kinds share the
 canonical Dispatch lifecycle; on the `github` tracker each kind maps the
-states to its own label family.
+states to its own label family. A fifth kind, `security`, is proposed (ADR
+0083): see [[Security kind]].
 _Avoid_: mode, dispatch type, pipeline.
 
 **Dispatch key**:
@@ -1018,6 +1019,39 @@ and fenced verdict evidence. Every row carries its sample size and an
 anchor that findings cite. Stored host-side, it is never pushed with the
 [[Ledger]].
 _Avoid_: snapshot (alone), report, stats dump.
+
+## The Security kind
+
+Proposed in ADR 0083; nothing here is built yet.
+
+**Security kind**:
+A Dispatch kind that triages the alerts a forge raises about the Target
+repo: one advise-only Box judges the alerts of one [[Security source]] and
+files findings through the [[Filer]]. Keyed by source, not by issue. It
+never fixes anything and never dismisses an alert: the work kind fixes,
+and a human dismisses.
+_Avoid_: security agent, scanner (spindrift runs none), vulnerability bot.
+
+**Security source**:
+One family of [[Security alert]]s the [[Security kind]] works, with its own
+[[Ledger]] and classes of finding: `dependency` or `code`. It is to the
+Security kind what a [[Chore]] is to the [[Butler]].
+_Avoid_: source (alone: see [[Scope source]]), Chore, feed, scanner.
+
+**Security alert**:
+A forge's standing report of one vulnerability in the Target repo: a
+dependency with a known advisory, or a location in the code a static
+analysis flagged. A leaked-secret alert is not one: spindrift never reads
+those.
+_Avoid_: vulnerability (the alert is the forge's claim, which may be
+wrong), finding (that is what spindrift files), Dependabot alert (one
+forge's instance).
+
+**Fix PR**:
+The pull request a forge opens on its own initiative to resolve a
+[[Security alert]], such as a Dependabot bump. The [[Security kind]] leaves
+an alert alone while its Fix PR is open and not failing.
+_Avoid_: Dependabot PR (one forge's instance), bump PR, security update.
 
 ## The Daemon
 
