@@ -12,7 +12,10 @@
 # { when = "none"; } or { when = "named" | "drawn"; flag = ...; }; the
 # renderer throws on an unknown `when` or a missing flag. goVar names the
 # exported Go variable. Exactly one row sets `default = true`
-# (dispatchkind.Default).
+# (dispatchkind.Default). A ByChore row sets ledgerRefNamespace, patchRef and
+# keyPrefix (prefix-free across ByChore rows), and exactly one sets
+# `defaultLedger = true` (dispatchkind.DefaultLedger); an issue-keyed row sets
+# none of them.
 
 # A plain list with no `{ lib }:` wrapper, matching lib/backends/default.nix.
 # Order is load-bearing: it is dispatchkind.All's order, the daemon's default

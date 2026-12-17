@@ -7,6 +7,15 @@ rec {
   name = "butler";
   verb = "butler";
   keying = "ByChore";
+  # The Ledger lives under ledgerRefNamespace; patchRef is the scratch ref a
+  # patch is staged at, in the same repo. keyPrefix keeps a Ledger-keyed
+  # Dispatch key distinct from an issue key (digits only). The renderer
+  # requires these values prefix-free across ByChore rows.
+  # defaultLedger: the Ledger a backend or Tree with no explicit kind serves.
+  defaultLedger = true;
+  ledgerRefNamespace = "refs/spindrift/butler/";
+  patchRef = "refs/butler/patch";
+  keyPrefix = "butler-";
   labels = "LabelsNone";
   prompts = {
     base = "butler-prompt.md";
