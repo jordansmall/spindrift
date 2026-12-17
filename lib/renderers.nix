@@ -1095,6 +1095,18 @@ rec {
           "Preflight is how the daemon's startup preflight passes this kind's doctor"
           "flag; see DoctorPreflight."
         ])
+        (field "ledgerRefNamespace" "LedgerRefNamespace" "str" "string" [
+          "LedgerRefNamespace is the git ref prefix under which the kind's Ledger"
+          "keeps its per-Chore state; ByChore kinds only, \"\" for a ByIssue kind."
+        ])
+        (field "patchRef" "PatchRef" "str" "string" [
+          "PatchRef is the scratch ref a patch is staged at before the host lands it,"
+          "in the same repo as the Ledger; ByChore kinds only, \"\" for a ByIssue kind."
+        ])
+        (field "keyPrefix" "KeyPrefix" "str" "string" [
+          "KeyPrefix prefixes a Ledger-keyed Dispatch key so it never collides with an"
+          "issue key (digits only); prefix-free across ByChore kinds, \"\" for a ByIssue kind."
+        ])
         (field "unclaimedGate" "UnclaimedGate" "flag" "bool" [
           "UnclaimedGate makes the merge gate settle a PR on an issue the kind never"
           "claimed: no fix passes, and a merge completes it through the configured work"
@@ -1202,6 +1214,7 @@ rec {
       knownFields = [
         "goVar"
         "default"
+        "defaultLedger"
       ]
       ++ map (f: f.attr) (builtins.filter (f: f.shape != "passRoles") rowFields);
       checkRow =
@@ -1231,7 +1244,86 @@ rec {
           builtins.head defaults
         else
           throw "lib/dispatch-kinds: exactly one row must set `default = true`, found ${toString (builtins.length defaults)}";
+
+      # Ledger-keyed (ByChore) rows name their own Ledger ref namespace, patch
+      # ref and Dispatch key prefix; an issue-keyed row names none.
+      ledgerAxes = [
+        "ledgerRefNamespace"
+        "patchRef"
+        "keyPrefix"
+      ];
+      isChore = row: row.keying == "ByChore";
+      chores = builtins.filter isChore checkedRows;
+      hasPrefix = p: s: builtins.substring 0 (builtins.stringLength p) s == p;
+      # The first (a, b) from different list slots with a a prefix of (or equal
+      # to) b, else null. Prefix-free is what keeps `butler-sec-x` from being
+      # both Butler chore `sec-x` and another kind's chore `x`, and keeps one
+      # kind's refs out from under another's namespace (the Butler's
+      # `+refs/spindrift/butler/*` fetch --prune would mirror and prune them).
+      collision =
+        values:
+        let
+          n = builtins.length values;
+          pairs = builtins.concatMap (
+            i:
+            builtins.genList (j: {
+              a = builtins.elemAt values i;
+              b = builtins.elemAt values j;
+              inherit i j;
+            }) n
+          ) (builtins.genList (i: i) n);
+          bad = builtins.filter (p: p.i != p.j && hasPrefix p.a p.b) pairs;
+        in
+        if bad == [ ] then null else builtins.head bad;
+      checkPrefixFree =
+        what: values:
+        let
+          c = collision values;
+        in
+        if c == null then
+          true
+        else
+          throw "lib/dispatch-kinds: ${what} must be prefix-free across ByChore rows, but '${c.a}' is a prefix of '${c.b}'";
+      checkLedgerRow =
+        row:
+        let
+          setAxes = builtins.filter (a: (row.${a} or "") != "") ledgerAxes;
+          where = "lib/dispatch-kinds/${row.name}.nix";
+        in
+        if isChore row && builtins.length setAxes != builtins.length ledgerAxes then
+          throw "${where}: a ByChore row must set ${builtins.concatStringsSep ", " ledgerAxes}"
+        else if !(isChore row) && (setAxes != [ ] || row.defaultLedger or false) then
+          throw "${where}: an issue-keyed row must not set ${builtins.concatStringsSep ", " ledgerAxes} or defaultLedger"
+        else if isChore row && builtins.match "[0-9].*" row.keyPrefix != null then
+          throw "${where}: keyPrefix '${row.keyPrefix}' must not start with a digit, or it overlaps a bare issue key"
+        else if isChore row && builtins.match ".*/" row.ledgerRefNamespace == null then
+          throw "${where}: ledgerRefNamespace '${row.ledgerRefNamespace}' must end in '/', or it prefixes sibling refs"
+        else
+          true;
+      defaultLedgers = builtins.filter (row: row.defaultLedger or false) chores;
+      ledgerChecked =
+        builtins.all checkLedgerRow checkedRows
+        && checkPrefixFree "keyPrefix" (map (r: r.keyPrefix) chores)
+        && checkPrefixFree "ledgerRefNamespace and patchRef" (
+          builtins.concatMap (r: [
+            r.ledgerRefNamespace
+            r.patchRef
+          ]) chores
+        )
+        && (
+          chores == [ ]
+          || builtins.length defaultLedgers == 1
+          || throw "lib/dispatch-kinds: exactly one ByChore row must set `defaultLedger = true`, found ${toString (builtins.length defaultLedgers)}"
+        );
+      defaultLedgerLine =
+        if defaultLedgers == [ ] then
+          ""
+        else
+          "\n// DefaultLedger is the Ledger-keyed kind that a Ledger backend or Tree with no\n"
+          + "// explicit Kind serves.\n"
+          + "var DefaultLedger = ${(builtins.head defaultLedgers).goVar}\n";
     in
+    assert ledgerChecked;
     "// Code generated by nix/regen.nix from lib/dispatch-kinds/*.nix. DO NOT EDIT.\n"
     + "package dispatchkind\n"
     + "\n"
@@ -1250,7 +1342,8 @@ rec {
     + "var All = []*Descriptor{${builtins.concatStringsSep ", " (map (r: r.goVar) checkedRows)}}\n"
     + "\n"
     + "// Default is the kind a \"\" (unnamed) dispatch defaults to.\n"
-    + "var Default = ${defaultRow.goVar}\n";
+    + "var Default = ${defaultRow.goVar}\n"
+    + defaultLedgerLine;
 
   # cmd/launcher/internal/chore/builtins_gen.go content (issues #3991, #4766).
   # choreCatalog is lib/chore-catalog.nix's export. Names are sorted so a

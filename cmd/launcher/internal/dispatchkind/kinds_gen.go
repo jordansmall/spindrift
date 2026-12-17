@@ -49,6 +49,15 @@ type Descriptor struct {
 	// Preflight is how the daemon's startup preflight passes this kind's doctor
 	// flag; see DoctorPreflight.
 	Preflight DoctorPreflight
+	// LedgerRefNamespace is the git ref prefix under which the kind's Ledger
+	// keeps its per-Chore state; ByChore kinds only, "" for a ByIssue kind.
+	LedgerRefNamespace string
+	// PatchRef is the scratch ref a patch is staged at before the host lands it,
+	// in the same repo as the Ledger; ByChore kinds only, "" for a ByIssue kind.
+	PatchRef string
+	// KeyPrefix prefixes a Ledger-keyed Dispatch key so it never collides with an
+	// issue key (digits only); prefix-free across ByChore kinds, "" for a ByIssue kind.
+	KeyPrefix string
 	// UnclaimedGate makes the merge gate settle a PR on an issue the kind never
 	// claimed: no fix passes, and a merge completes it through the configured work
 	// Complete label (ADR 0057, issue #4076); butler-only.
@@ -110,26 +119,29 @@ var (
 	}
 	// Butler is the butler Dispatch kind, declared in lib/dispatch-kinds/butler.nix.
 	Butler = &Descriptor{
-		Name:           "butler",
-		Verb:           "butler",
-		Keying:         ByChore,
-		Labels:         LabelsNone,
-		Prompts:        Prompts{Base: "butler-prompt.md", Reviewer: "butler-review-prompt.md"},
-		Settle:         SettleLedger,
-		AdviseOnly:     true,
-		CompleteBanner: "findings filed",
-		DaemonPriority: PriorityIdle,
-		DemandSource:   DemandChildReported,
-		FindingLabel:   "agent-butler-finding",
-		PatchLabel:     "agent-butler-patch",
-		Contract:       ContractInline,
-		FilerRelayGate: "FILER_FILE_RELAY_BUTLER",
-		Tracker:        TrackerWork,
-		AnnounceVerb:   "sweeping",
-		Enablement:     EnabledByChores,
-		Preflight:      PreflightWhenDrawn("--butler"),
-		UnclaimedGate:  true,
-		PassRoles:      passRoles(),
+		Name:               "butler",
+		Verb:               "butler",
+		Keying:             ByChore,
+		Labels:             LabelsNone,
+		Prompts:            Prompts{Base: "butler-prompt.md", Reviewer: "butler-review-prompt.md"},
+		Settle:             SettleLedger,
+		AdviseOnly:         true,
+		CompleteBanner:     "findings filed",
+		DaemonPriority:     PriorityIdle,
+		DemandSource:       DemandChildReported,
+		FindingLabel:       "agent-butler-finding",
+		PatchLabel:         "agent-butler-patch",
+		Contract:           ContractInline,
+		FilerRelayGate:     "FILER_FILE_RELAY_BUTLER",
+		Tracker:            TrackerWork,
+		AnnounceVerb:       "sweeping",
+		Enablement:         EnabledByChores,
+		Preflight:          PreflightWhenDrawn("--butler"),
+		LedgerRefNamespace: "refs/spindrift/butler/",
+		PatchRef:           "refs/butler/patch",
+		KeyPrefix:          "butler-",
+		UnclaimedGate:      true,
+		PassRoles:          passRoles(),
 	}
 	// Recover is the recover Dispatch kind, declared in lib/dispatch-kinds/recover.nix.
 	Recover = &Descriptor{
@@ -158,3 +170,7 @@ var All = []*Descriptor{Work, Research, Butler, Recover}
 
 // Default is the kind a "" (unnamed) dispatch defaults to.
 var Default = Work
+
+// DefaultLedger is the Ledger-keyed kind that a Ledger backend or Tree with no
+// explicit Kind serves.
+var DefaultLedger = Butler
