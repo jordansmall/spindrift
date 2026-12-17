@@ -604,6 +604,19 @@ in
       onWork = attrs: map (r: if r.name == work.name then r // attrs else r) rows;
       issueSetsAxis = onWork { keyPrefix = "w-"; };
       issueSetsDefaultLedger = onWork { defaultLedger = true; };
+      # Ledger knobs: each names a lib/env-schema.nix env var, which the
+      # renderer cannot reach (env-schema folds rows in), so it is bound here.
+      schemaEnvs = map (e: e.env) (builtins.attrValues schema);
+      unknownKnobKey = withExtra {
+        knobs = butler.knobs // {
+          evry = "BUTLER_EVERY";
+        };
+      };
+      choreMissingKnob = withExtra { knobs = removeAttrs butler.knobs [ "every" ]; };
+      issueSetsKnobs = onWork { knobs = butler.knobs; };
+      unschemaedKnobs = builtins.filter (n: !(builtins.elem n schemaEnvs)) (
+        builtins.concatMap (r: builtins.attrValues (r.knobs or { })) rows
+      );
     in
     assert assertMsg (render rows).success
       "dispatch-kinds-default-count (issue #5668): the real lib/dispatch-kinds rows must render successfully, but they failed -- the guard would be vacuous";
@@ -643,6 +656,14 @@ in
       "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject an issue-keyed row setting a Ledger axis";
     assert assertMsg (!(render issueSetsDefaultLedger).success)
       "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject an issue-keyed defaultLedger row";
+    assert assertMsg (unschemaedKnobs == [ ])
+      "dispatch-kinds-default-count (issue #8311): lib/dispatch-kinds knobs name env var(s) absent from lib/env-schema.nix: ${builtins.concatStringsSep ", " unschemaedKnobs}";
+    assert assertMsg (!(render unknownKnobKey).success)
+      "dispatch-kinds-default-count (issue #8311): renderDispatchKindsGo must reject an unknown knobs key";
+    assert assertMsg (!(render choreMissingKnob).success)
+      "dispatch-kinds-default-count (issue #8311): renderDispatchKindsGo must reject a ByChore row leaving a knobs key unset";
+    assert assertMsg (!(render issueSetsKnobs).success)
+      "dispatch-kinds-default-count (issue #8311): renderDispatchKindsGo must reject an issue-keyed row setting knobs";
     pkgs.runCommand "dispatch-kinds-default-count" { } "touch $out";
 
   # The renderers validate the description (issue #7504), so each rejection

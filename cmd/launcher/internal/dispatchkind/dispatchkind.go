@@ -174,6 +174,15 @@ type Prompts struct {
 	Reviewer string
 }
 
+// LedgerKnobs names the env knobs (lib/env-schema.nix) a Ledger-keyed kind's
+// engine reads; every field is "" for an issue-keyed kind.
+type LedgerKnobs struct {
+	Units, Every, Classes, PatchClasses string
+
+	MaxSweepsPerDay, MaxFindingsPerDay, MaxFindingsPerSweep  string
+	DailyTokenCeiling, MaxPromotionsPerDay, MaxPatchesPerDay string
+}
+
 // ByName looks up a kind by its Name. "" is not special here — callers that
 // default "" to Default do so explicitly (Default.Name).
 func ByName(name string) (*Descriptor, bool) {
