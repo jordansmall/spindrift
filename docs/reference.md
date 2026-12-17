@@ -967,6 +967,16 @@ together turn on at most one gate, so issue-prompt.md concatenates all three
 substitution variables and at most one ever renders — see [PR-body ticket
 reference](#pr-body-ticket-reference-local_issue_reference) for the cases.
 
+The step ahead of that line, `fragments/pr-body-summary.md`
+(`${PR_BODY_SUMMARY_STEP}`), is ungated: every dispatch that opens a PR gets
+it. It sets the default PR body shape: one short plain paragraph with no
+heading (two to five sentences, for a teammate who has read neither the issue
+nor the diff) saying what behaves differently once the PR merges and what is
+deliberately left alone, or, for a refactor, tests or docs, saying so and what
+the change is for. The issue reference follows, then the detail. Where the
+Target repo's own instruction files (`AGENTS.md`, `CLAUDE.md`) say how a PR
+body should read, the Box follows them instead of this shape.
+
 The caveman-default step is keyed on the baked skill itself rather than a
 separate knob: whenever `DRIVER_SKILLS_DIR/caveman/SKILL.md` is present at
 runtime and not human-only, the issue pass and the fix pass (via the shared
