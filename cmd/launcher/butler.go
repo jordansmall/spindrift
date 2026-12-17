@@ -119,12 +119,18 @@ func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler 
 	if choreName != "" && !promptassembly.ValidChoreName(choreName) {
 		return nil, fmt.Errorf("butler: chore %q: invalid name format: %s", choreName, promptassembly.ChoreNameRule)
 	}
+	names := cfg.ledgerKind().Knobs
+	units := cfg.ledgerString(names.Units)
+	every := cfg.ledgerString(names.Every)
+	classes := cfg.ledgerString(names.Classes)
+	patchClasses := cfg.ledgerString(names.PatchClasses)
+	maxPatches := cfg.ledgerInt(names.MaxPatchesPerDay)
 	chores, err := chore.Load(chore.Knobs{
-		Chores:           cfg.ButlerChores,
-		Every:            cfg.ButlerEvery,
-		Classes:          cfg.ButlerChoreClasses,
-		PatchClasses:     cfg.ButlerPatchClasses,
-		MaxPatchesPerDay: cfg.ButlerMaxPatchesPerDay,
+		Chores:           units,
+		Every:            every,
+		Classes:          classes,
+		PatchClasses:     patchClasses,
+		MaxPatchesPerDay: maxPatches,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("butler: %w", err)
@@ -134,7 +140,7 @@ func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler 
 	}
 	if choreName != "" {
 		if !slices.ContainsFunc(chores, func(c chore.Chore) bool { return c.Name == choreName }) {
-			return nil, fmt.Errorf("butler: chore %q is not enabled (BUTLER_CHORES=%q)", choreName, cfg.ButlerChores)
+			return nil, fmt.Errorf("butler: chore %q is not enabled (%s=%q)", choreName, names.Units, units)
 		}
 	} else if len(chores) == 0 {
 		return nil, fmt.Errorf("butler: %w", chore.ErrNoChores)
@@ -198,17 +204,39 @@ func checkRecordsDigests(rows []chore.Row) error {
 	return nil
 }
 
-// butlerBudgets builds a chore.Budgets from cfg's BUTLER_MAX_* knobs, the
-// single spot both butlerPreflight's Validate check and cmdButler's Policy
-// build from, so the two never drift.
+// ledgerString and ledgerInt read a knob a Ledger-keyed kind row names. A name
+// that resolves to no knob is a bug in the generated row, and reading it as
+// ""/0 would quietly disable patching, so they panic instead.
+func (c config) ledgerString(env string) string {
+	v, ok := c.StringValue(env)
+	if !ok {
+		panic("dispatch kind row names unknown string knob " + env)
+	}
+	return v
+}
+
+func (c config) ledgerInt(env string) int {
+	v, ok := c.IntValue(env)
+	if !ok {
+		panic("dispatch kind row names unknown int knob " + env)
+	}
+	return v
+}
+
+// butlerBudgets builds a chore.Budgets from the budget knobs cfg's Ledger-keyed
+// kind names (the Butler's BUTLER_MAX_* family), the single spot both
+// butlerPreflight's Validate check and cmdButler's Policy build from, so the
+// two never drift.
 func butlerBudgets(cfg config) chore.Budgets {
+	names := cfg.ledgerKind().Knobs
+	n := cfg.ledgerInt
 	return chore.Budgets{
-		MaxSweepsPerDay:     cfg.ButlerMaxSweepsPerDay,
-		MaxFindingsPerDay:   cfg.ButlerMaxFindingsPerDay,
-		MaxFindingsPerSweep: cfg.ButlerMaxFindingsPerSweep,
-		DailyTokenCeiling:   cfg.ButlerDailyTokenCeiling,
-		MaxPromotionsPerDay: cfg.ButlerMaxPromotionsPerDay,
-		MaxPatchesPerDay:    cfg.ButlerMaxPatchesPerDay,
+		MaxSweepsPerDay:     n(names.MaxSweepsPerDay),
+		MaxFindingsPerDay:   n(names.MaxFindingsPerDay),
+		MaxFindingsPerSweep: n(names.MaxFindingsPerSweep),
+		DailyTokenCeiling:   n(names.DailyTokenCeiling),
+		MaxPromotionsPerDay: n(names.MaxPromotionsPerDay),
+		MaxPatchesPerDay:    n(names.MaxPatchesPerDay),
 	}
 }
 
