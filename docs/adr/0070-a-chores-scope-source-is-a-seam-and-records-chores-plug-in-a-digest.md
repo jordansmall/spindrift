@@ -1,5 +1,10 @@
 # A Chore's scope source is a seam, and records Chores plug in a digest
 
+> **Extended by [ADR 0083](0083-security-is-an-issueless-dispatch-kind-that-triages-the-forges-alerts.md)
+> (proposed):** `alerts` is a third scope source, used by the security
+> kind's sources and not by any Chore. Its cursor is a per-alert
+> disposition, not a commit or a Record ID.
+
 Status: proposed
 
 ## Context
