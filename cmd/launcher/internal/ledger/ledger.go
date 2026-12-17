@@ -258,7 +258,8 @@ func (t Totals) add(o Totals) Totals {
 }
 
 // DayTotalsAll sums DayTotals across chores: budgets (ADR 0056) are global
-// across every enabled Chore, not per-Chore.
+// across every enabled Chore of one kind, not per-Chore; b is that
+// kind's Ledger.
 func DayTotalsAll(b Reader, chores []string, now time.Time) (Totals, error) {
 	var sum Totals
 	for _, chore := range chores {
