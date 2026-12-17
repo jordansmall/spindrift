@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/runner"
 )
 
@@ -189,7 +190,7 @@ func TestRecordWarnings_ChoreKeyedSidecarName(t *testing.T) {
 		t.Fatalf("NewFactory: %v", err)
 	}
 	t.Cleanup(f.Cleanup)
-	d := f.newDispatch(choreSubject(Chore{Name: "bugs"}))
+	d := f.newDispatch(choreSubject(dispatchkind.DefaultLedger, Chore{Name: "bugs"}))
 
 	d.RecordWarnings([]string{"x"})
 
