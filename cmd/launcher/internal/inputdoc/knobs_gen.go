@@ -112,3 +112,151 @@ func (k Knobs) HostGitConfigValue(env string) (string, bool) {
 	}
 	return "", false
 }
+
+// StringValue returns the loaded value of the string member whose env name is
+// env; ok is false for any other name.
+func (k Knobs) StringValue(env string) (string, bool) {
+	switch env {
+	case "BASE_BRANCH":
+		return k.BaseBranch, true
+	case "BOX_FORGE_AND_ISSUE_ACCESS":
+		return k.BoxForgeAndIssueAccess, true
+	case "BRANCH_PREFIX":
+		return k.BranchPrefix, true
+	case "BUTLER_CHORE_CLASSES":
+		return k.ButlerChoreClasses, true
+	case "BUTLER_CHORES":
+		return k.ButlerChores, true
+	case "BUTLER_CLAIM_TIMEOUT":
+		return k.ButlerClaimTimeout, true
+	case "BUTLER_EVERY":
+		return k.ButlerEvery, true
+	case "BUTLER_PATCH_CLASSES":
+		return k.ButlerPatchClasses, true
+	case "BUTLER_PATCH_PATHS":
+		return k.ButlerPatchPaths, true
+	case "CODE_FORGE":
+		return k.CodeForge, true
+	case "COMPLETE_LABEL":
+		return k.CompleteLabel, true
+	case "DAEMON_APP":
+		return k.DaemonApp, true
+	case "DAEMON_AWAKE_WINDOW":
+		return k.DaemonAwakeWindow, true
+	case "DAEMON_BREAKER_WINDOW":
+		return k.DaemonBreakerWindow, true
+	case "DAEMON_FAILURE_BACKOFF":
+		return k.DaemonFailureBackoff, true
+	case "DAEMON_IDLE_CAP":
+		return k.DaemonIdleCap, true
+	case "DAEMON_IDLE_FLOOR":
+		return k.DaemonIdleFloor, true
+	case "DAEMON_PROBE_INTERVAL":
+		return k.DaemonProbeInterval, true
+	case "DAEMON_SELF_APP":
+		return k.DaemonSelfApp, true
+	case "FAILED_LABEL":
+		return k.FailedLabel, true
+	case "GH_TOKEN_REFRESH_FILE":
+		return k.GhTokenRefreshFile, true
+	case "GIT_USER_EMAIL":
+		return k.GitUserEmail, true
+	case "GIT_USER_NAME":
+		return k.GitUserName, true
+	case "IN_PROGRESS_LABEL":
+		return k.InProgressLabel, true
+	case "ISSUE_NUMBER":
+		return k.IssueNumber, true
+	case "ISSUE_ROUTE":
+		return k.IssueRoute, true
+	case "ISSUE_TRACKER":
+		return k.IssueTracker, true
+	case "LABEL":
+		return k.Label, true
+	case "MEMORY_LIMIT":
+		return k.MemoryLimit, true
+	case "MERGE_GUARD_PATHS":
+		return k.MergeGuardPaths, true
+	case "MERGE_METHOD":
+		return k.MergeMethod, true
+	case "MERGE_MODE":
+		return k.MergeMode, true
+	case "MODEL":
+		return k.Model, true
+	case "NETWORK_MODE":
+		return k.NetworkMode, true
+	case "OVERLAP_GATE":
+		return k.OverlapGate, true
+	case "PIDS_LIMIT":
+		return k.PidsLimit, true
+	case "REGISTRY_PROXY_ROUTES_FILE":
+		return k.RegistryProxyRoutesFile, true
+	case "REPO_SLUG":
+		return k.RepoSlug, true
+	case "RESEARCH_VERDICTS":
+		return k.ResearchVerdicts, true
+	case "BOX_SIGNAL_CARRIER":
+		return k.SignalCarrier, true
+	case "SPINDRIFT_PROMPT_DIR":
+		return k.SpindriftPromptDir, true
+	case "SPINDRIFT_SKILLS_DIR":
+		return k.SpindriftSkillsDir, true
+	case "SYNC_METHOD":
+		return k.SyncMethod, true
+	}
+	return "", false
+}
+
+// IntValue returns the loaded value of the int member whose env name is env;
+// ok is false for any other name.
+func (k Knobs) IntValue(env string) (int, bool) {
+	switch env {
+	case "BUTLER_DAILY_TOKEN_CEILING":
+		return k.ButlerDailyTokenCeiling, true
+	case "BUTLER_MAX_FINDINGS_PER_DAY":
+		return k.ButlerMaxFindingsPerDay, true
+	case "BUTLER_MAX_FINDINGS_PER_SWEEP":
+		return k.ButlerMaxFindingsPerSweep, true
+	case "BUTLER_MAX_PATCHES_PER_DAY":
+		return k.ButlerMaxPatchesPerDay, true
+	case "BUTLER_MAX_PROMOTIONS_PER_DAY":
+		return k.ButlerMaxPromotionsPerDay, true
+	case "BUTLER_MAX_SWEEPS_PER_DAY":
+		return k.ButlerMaxSweepsPerDay, true
+	case "BUTLER_PATCH_MAX_FILES":
+		return k.ButlerPatchMaxFiles, true
+	case "BUTLER_PATCH_MAX_LINES":
+		return k.ButlerPatchMaxLines, true
+	case "BUTLER_PROMOTION_MAX_FILES":
+		return k.ButlerPromotionMaxFiles, true
+	case "DAEMON_BREAKER_THRESHOLD":
+		return k.DaemonBreakerThreshold, true
+	case "HOLD_JITTER_SECS":
+		return k.HoldJitterSecs, true
+	case "MARKER_FORMAT_RETRIES":
+		return k.MarkerFormatRetries, true
+	case "MAX_BUDGET_TOKENS":
+		return k.MaxBudgetTokens, true
+	case "MAX_FIX_ATTEMPTS":
+		return k.MaxFixAttempts, true
+	case "MAX_JOBS":
+		return k.MaxJobs, true
+	case "MAX_PARALLEL":
+		return k.MaxParallel, true
+	case "MAX_REBASE_ATTEMPTS":
+		return k.MaxRebaseAttempts, true
+	case "MAX_RECOVER_ATTEMPTS":
+		return k.MaxRecoverAttempts, true
+	case "MERGE_POLL_INTERVAL":
+		return k.MergePollInterval, true
+	case "MERGE_POLL_TIMEOUT":
+		return k.MergePollTimeout, true
+	case "RESEARCH_RESERVATION":
+		return k.ResearchReservation, true
+	case "TRANSIENT_BACKOFF_SECS":
+		return k.TransientBackoffSecs, true
+	case "TRANSIENT_RETRY_MAX":
+		return k.TransientRetryMax, true
+	}
+	return 0, false
+}
