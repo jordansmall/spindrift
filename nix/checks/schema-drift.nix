@@ -544,7 +544,7 @@ in
   # true` (issue #5668), so the renderer must throw on zero or several. The
   # control proves the real rows render, so the negatives are not vacuous. Also
   # covers the unknown-attribute guards (misspelled attr, unknown prompts key,
-  # row-set passRoles).
+  # row-set passRoles) and the ByChore Ledger-axis rules (issue #8310).
   dispatch-kinds-default-count =
     let
       inherit (pkgs.lib) assertMsg imap0;
@@ -564,6 +564,46 @@ in
         }
       );
       setsPassRoles = tweakFirst (r: r // { passRoles = { }; });
+      # Ledger axes (issue #8310). The renderer rejects colliding values; each
+      # fixture adds one synthetic ByChore row to the real rows, and `validExtra`
+      # (no collision) proves a fixture fails for its own defect.
+      butler = builtins.head (builtins.filter (r: r.keying == "ByChore") rows);
+      work = builtins.head (builtins.filter (r: r.keying != "ByChore") rows);
+      withExtra =
+        attrs:
+        rows
+        ++ [
+          (
+            butler
+            // {
+              name = "sec";
+              goVar = "Sec";
+              ledgerRefNamespace = "refs/spindrift/sec/";
+              patchRef = "refs/sec/patch";
+              keyPrefix = "sec-";
+              defaultLedger = false;
+            }
+            // attrs
+          )
+        ];
+      validExtra = withExtra { };
+      # Butler chore `sec-x` and this kind's chore `x` would both key `butler-sec-x`.
+      nestedKeyPrefix = withExtra { keyPrefix = "${butler.keyPrefix}sec-"; };
+      sameKeyPrefix = withExtra { keyPrefix = butler.keyPrefix; };
+      # The Butler's `+refs/spindrift/butler/*` fetch --prune would mirror it.
+      nestedNamespace = withExtra { ledgerRefNamespace = "${butler.ledgerRefNamespace}sec/"; };
+      patchUnderNamespace = withExtra { patchRef = "${butler.ledgerRefNamespace}patch"; };
+      samePatchRef = withExtra { patchRef = butler.patchRef; };
+      twoDefaultLedgers = withExtra { defaultLedger = true; };
+      noDefaultLedger = map (r: removeAttrs r [ "defaultLedger" ]) rows;
+      choreMissingAxis = withExtra { keyPrefix = ""; };
+      # A digit-led prefix would overlap a bare issue key.
+      digitKeyPrefix = withExtra { keyPrefix = "7sec-"; };
+      # `refs/spindrift/sec` would also be a prefix of `refs/spindrift/secbugs`.
+      slashlessNamespace = withExtra { ledgerRefNamespace = "refs/spindrift/sec"; };
+      onWork = attrs: map (r: if r.name == work.name then r // attrs else r) rows;
+      issueSetsAxis = onWork { keyPrefix = "w-"; };
+      issueSetsDefaultLedger = onWork { defaultLedger = true; };
     in
     assert assertMsg (render rows).success
       "dispatch-kinds-default-count (issue #5668): the real lib/dispatch-kinds rows must render successfully, but they failed -- the guard would be vacuous";
@@ -577,6 +617,32 @@ in
       "dispatch-kinds-default-count (issue #5668): renderDispatchKindsGo must reject a row with an unknown prompts key, but it rendered successfully";
     assert assertMsg (!(render setsPassRoles).success)
       "dispatch-kinds-default-count (issue #5668): renderDispatchKindsGo must reject a row that sets the renderer-supplied passRoles, but it rendered successfully";
+    assert assertMsg (render validExtra).success
+      "dispatch-kinds-default-count (issue #8310): a non-colliding extra ByChore row must render, or the Ledger-axis negatives are vacuous";
+    assert assertMsg (!(render nestedKeyPrefix).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject a keyPrefix nested under another ByChore row's";
+    assert assertMsg (!(render sameKeyPrefix).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject a keyPrefix shared by two ByChore rows";
+    assert assertMsg (!(render nestedNamespace).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject a ledgerRefNamespace nested under another's";
+    assert assertMsg (!(render patchUnderNamespace).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject a patchRef under another ByChore row's ledgerRefNamespace";
+    assert assertMsg (!(render samePatchRef).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject a patchRef shared by two ByChore rows";
+    assert assertMsg (!(render twoDefaultLedgers).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject two defaultLedger rows";
+    assert assertMsg (!(render noDefaultLedger).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject ByChore rows with no defaultLedger";
+    assert assertMsg (!(render choreMissingAxis).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject a ByChore row leaving a Ledger axis unset";
+    assert assertMsg (!(render digitKeyPrefix).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject a keyPrefix starting with a digit";
+    assert assertMsg (!(render slashlessNamespace).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject a ledgerRefNamespace not ending in a slash";
+    assert assertMsg (!(render issueSetsAxis).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject an issue-keyed row setting a Ledger axis";
+    assert assertMsg (!(render issueSetsDefaultLedger).success)
+      "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject an issue-keyed defaultLedger row";
     pkgs.runCommand "dispatch-kinds-default-count" { } "touch $out";
 
   # The renderers validate the description (issue #7504), so each rejection
