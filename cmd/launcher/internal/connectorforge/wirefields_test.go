@@ -18,6 +18,10 @@ func TestWireShapesAgree(t *testing.T) {
 		"grant":        wireGrant{},
 		"reviewThread": wireReviewThread{},
 		"review":       wireReview{},
+
+		"securityAlert":   wireSecurityAlert{},
+		"alertDependency": wireAlertDependency{},
+		"alertFixPR":      wireAlertFixPR{},
 	} {
 		wiretest.Agree(t, key, v)
 	}
