@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/gitexec"
 )
@@ -31,15 +32,20 @@ type Remote struct {
 	// gitArgs are extra leading git args applied to every command that talks
 	// to url (e.g. -c url.<base>.insteadOf=<url>), before the subcommand.
 	gitArgs []string
-	mirror  Backend
+	// mirror is the scratch repo's Local; its Kind is the one source of the
+	// Ledger ref namespace, which the fetch refspec and the push read too.
+	mirror Local
 }
 
 var _ Backend = Remote{}
 
-// butlerRefspec is the fetch refspec that mirrors every Ledger ref (and only
-// Ledger refs) from url into the scratch repo; sync fetches it with --prune
+// refspec is the fetch refspec that mirrors every Ledger ref of r's kind (and
+// only those) from url into the scratch repo; sync fetches it with --prune
 // so a ref gone on the remote is dropped locally.
-const butlerRefspec = "+" + RefPrefix + "*:" + RefPrefix + "*"
+func (r Remote) refspec() string {
+	ns := namespace(r.mirror.Kind)
+	return "+" + ns + "*:" + ns + "*"
+}
 
 // NewRemote returns a Remote whose scratch repo is scratch, git-init'ing it
 // bare if needed, then syncs its mirror from url: the run's one routine fetch.
@@ -51,6 +57,12 @@ func NewRemote(scratch, url string, cred gitexec.Credential, gitArgs ...string) 
 // NewRemoteFrom is NewRemote with a credential read at each git call against
 // url instead of fixed at construction.
 func NewRemoteFrom(scratch, url string, cred gitexec.CredentialSource, gitArgs ...string) (Remote, error) {
+	return NewRemoteFromKind(nil, scratch, url, cred, gitArgs...)
+}
+
+// NewRemoteFromKind is NewRemoteFrom for a Ledger under kind's ref namespace;
+// a nil kind is dispatchkind.DefaultLedger.
+func NewRemoteFromKind(kind *dispatchkind.Descriptor, scratch, url string, cred gitexec.CredentialSource, gitArgs ...string) (Remote, error) {
 	if err := exec.Command("git", "-C", scratch, "rev-parse", "--is-bare-repository").Run(); err != nil {
 		if out, err := exec.Command("git", "init", "--bare", "-q", scratch).CombinedOutput(); err != nil {
 			return Remote{}, fmt.Errorf("ledger: init scratch repo %s: %w: %s", scratch, err, out)
@@ -64,7 +76,7 @@ func NewRemoteFrom(scratch, url string, cred gitexec.CredentialSource, gitArgs .
 			}
 		}
 	}
-	r := Remote{repo: scratch, url: url, cred: cred, gitArgs: gitArgs, mirror: Local{Repo: scratch}}
+	r := Remote{repo: scratch, url: url, cred: cred, gitArgs: gitArgs, mirror: Local{Repo: scratch, Kind: kind}}
 	if err := r.sync(); err != nil {
 		return Remote{}, err
 	}
@@ -80,7 +92,7 @@ func (r Remote) sync() error {
 	if err != nil {
 		return fmt.Errorf("ledger: fetch %s: %w", forge.RedactURLCredentials(r.url), err)
 	}
-	out, err := cred.Apply(gitexec.Cmd(r.gitArgs, "-C", r.repo, "fetch", "--prune", "-q", r.url, butlerRefspec), r.url).CombinedOutput()
+	out, err := cred.Apply(gitexec.Cmd(r.gitArgs, "-C", r.repo, "fetch", "--prune", "-q", r.url, r.refspec()), r.url).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("ledger: fetch %s: %w: %s", forge.RedactURLCredentials(r.url), cred.Explain(err, out, r.url), forge.RedactURLCredentials(string(out)))
 	}
@@ -130,7 +142,7 @@ func (r Remote) Append(chore, old string, s State, at time.Time) (string, error)
 	}
 
 	// mirror.Append already rejected an invalid chore name.
-	ref := RefPrefix + chore
+	ref := namespace(r.mirror.Kind) + chore
 	lease := fmt.Sprintf("--force-with-lease=%s:%s", ref, old)
 	refspec := fmt.Sprintf("%s:%s", newCommit, ref)
 	cred, err := r.cred.Get()

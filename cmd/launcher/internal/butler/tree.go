@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/signalwire"
@@ -38,9 +39,10 @@ type PatchCommit struct {
 	Ref string
 }
 
-// patchRef is overwritten per call: a Tree stages at most one proposed patch
-// at a time (issue #4074).
-const patchRef = "refs/butler/patch"
+// patchRef is dispatchkind.DefaultLedger's staging ref. CommitPatch reads its
+// ref from the GitTree's Kind; this var survives only for the tests that pin
+// the default Ledger's ref.
+var patchRef = dispatchkind.DefaultLedger.PatchRef
 
 // GitTree is Tree's production implementation over an existing local repo
 // (bare or not). It has no branch field: the branch comes from Sweep's
@@ -52,6 +54,9 @@ const patchRef = "refs/butler/patch"
 // since a scan-only Tree never needs one.
 type GitTree struct {
 	Repo string
+	// Kind is the Dispatch kind whose row names the patch staging ref; nil
+	// means dispatchkind.DefaultLedger.
+	Kind *dispatchkind.Descriptor
 	URL  string
 	// Credential authenticates the re-fetch from URL, read at each one; URL
 	// itself carries none.
@@ -197,11 +202,12 @@ func (g GitTree) CommitPatch(branch string, scanned ScannedCommit, diff, message
 		return PatchCommit{}, gitexec.OutputErr("butler", err, "commit-tree")
 	}
 
-	if _, err := run(nil, "", "update-ref", patchRef, commit); err != nil {
-		return PatchCommit{}, gitexec.OutputErr("butler", err, "update-ref %s", patchRef)
+	ref := dispatchkind.LedgerOrDefault(g.Kind).PatchRef
+	if _, err := run(nil, "", "update-ref", ref, commit); err != nil {
+		return PatchCommit{}, gitexec.OutputErr("butler", err, "update-ref %s", ref)
 	}
 
-	return PatchCommit{Dir: g.Repo, Ref: patchRef}, nil
+	return PatchCommit{Dir: g.Repo, Ref: ref}, nil
 }
 
 // verifyDiffMatchesGit refuses diff unless git's own reading of it (`git

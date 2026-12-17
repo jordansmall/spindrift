@@ -194,3 +194,12 @@ func ByVerb(verb string) (*Descriptor, bool) {
 	}
 	return nil, false
 }
+
+// LedgerOrDefault is k, or DefaultLedger for nil, so the zero Local, GitTree,
+// Policy and settleRun keep serving the default Ledger-keyed kind.
+func LedgerOrDefault(k *Descriptor) *Descriptor {
+	if k == nil {
+		return DefaultLedger
+	}
+	return k
+}
