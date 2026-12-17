@@ -1,5 +1,5 @@
-// Package ledger holds a Chore's Ledger (ADR 0056): one ref under
-// refs/spindrift/butler/ pointing at a chain of commits on no branch, each
+// Package ledger holds a Chore's Ledger (ADR 0056): one ref under its kind's
+// Ledger ref namespace pointing at a chain of commits on no branch, each
 // tree holding one state.json. The chain records claim/done handoffs, detects
 // a claim left stale by a crashed run, and totals a local day's usage and
 // filings, never touching refs/heads/.

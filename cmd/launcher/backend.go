@@ -25,7 +25,7 @@ func remoteLedger(c config, url string, cred gitexec.CredentialSource) (ledger.B
 	}
 	cleanup := func() { os.RemoveAll(dir) }
 
-	r, err := ledger.NewRemoteFrom(dir, url, cred)
+	r, err := ledger.NewRemoteFromKind(c.dispatchKind, dir, url, cred)
 	if err != nil {
 		cleanup()
 		return nil, nil, nil, err
@@ -38,6 +38,7 @@ func remoteLedger(c config, url string, cred gitexec.CredentialSource) (ledger.B
 	// CommitPatch refuses to commit without an identity; FetchTree leaves
 	// Name/Email unset since a scan-only Tree never needs one (see GitTree's
 	// doc), so production wiring stamps the launcher identity here.
+	tree.Kind = c.dispatchKind
 	tree.Name = c.GitUserName
 	tree.Email = c.GitUserEmail
 	return r, tree, cleanup, nil
@@ -48,6 +49,9 @@ func remoteLedger(c config, url string, cred gitexec.CredentialSource) (ledger.B
 // NewLedger names where the Ledger lives; this turns that into the concrete
 // backends, which backendkit may not import.
 func ledgerFor(c config, s backendkit.Strategy) (ledger.Backend, butler.Tree, func(), error) {
+	if k := c.dispatchKind; k != nil && k.LedgerRefNamespace == "" {
+		return nil, nil, nil, fmt.Errorf("butler: dispatch kind %q has no Ledger ref namespace", k.Name)
+	}
 	site, err := s.NewLedger(backendShared(c), c.knobLookup)
 	if err != nil {
 		return nil, nil, nil, err
@@ -55,7 +59,7 @@ func ledgerFor(c config, s backendkit.Strategy) (ledger.Backend, butler.Tree, fu
 	if site.URL != "" {
 		return remoteLedger(c, site.URL, site.Credential)
 	}
-	return ledger.Local{Repo: site.Repo}, butler.GitTree{Repo: site.Repo}, func() {}, nil
+	return ledger.Local{Repo: site.Repo, Kind: c.dispatchKind}, butler.GitTree{Repo: site.Repo, Kind: c.dispatchKind}, func() {}, nil
 }
 
 // mustBuild unwraps a Strategy constructor. On a native row they fail only

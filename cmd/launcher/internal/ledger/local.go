@@ -11,12 +11,19 @@ import (
 	"strings"
 	"time"
 
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/gitexec"
 )
 
-// RefPrefix is prepended to a Chore's name to get its Ledger ref, e.g.
-// "refs/spindrift/butler/sweep-issues".
-const RefPrefix = "refs/spindrift/butler/"
+// RefPrefix is the Ledger ref namespace of dispatchkind.DefaultLedger, which a
+// backend with no Kind uses; a Chore's ref is the namespace plus its name.
+var RefPrefix = dispatchkind.DefaultLedger.LedgerRefNamespace
+
+// namespace is kind's Ledger ref namespace; a nil kind is dispatchkind.DefaultLedger,
+// so the zero Local and Remote keep working.
+func namespace(kind *dispatchkind.Descriptor) string {
+	return dispatchkind.LedgerOrDefault(kind).LedgerRefNamespace
+}
 
 // stateFile is the path, within a Ledger commit's tree, of the one blob that
 // holds its State.
@@ -28,12 +35,15 @@ const stateFile = "state.json"
 type Local struct {
 	// Repo is the bare Accumulation repo's filesystem path.
 	Repo string
+	// Kind is the Dispatch kind whose row names the Ledger ref namespace; nil
+	// means dispatchkind.DefaultLedger.
+	Kind *dispatchkind.Descriptor
 }
 
 // ref validates chore and returns its Ledger ref. Without the check, rev-parse
 // would read a name like "x~1" as the parent of Ledger x's tip.
 func (l Local) ref(chore string) (string, error) {
-	ref := RefPrefix + chore
+	ref := namespace(l.Kind) + chore
 	if err := exec.Command("git", "check-ref-format", ref).Run(); err != nil {
 		return "", fmt.Errorf("ledger: invalid chore name %q", chore)
 	}
