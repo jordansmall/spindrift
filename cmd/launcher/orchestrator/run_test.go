@@ -2568,8 +2568,8 @@ func TestRunWithReviewPassNudgeResumeContinuesManifestNumbering(t *testing.T) {
 // TestRunWithReviewPassMaxSlicesCountsProcessLocalPassesOnResume is
 // TestRunMaxSlicesCountsProcessLocalPassesOnResume's review-pass counterpart
 // (issue #3091): with a 4-entry pre-seeded manifest, the cap must still fire on
-// process-local pass 3, proving passmachine.Input.Pass and ExtraPassAllowed
-// read the process-local count, never the manifest-anchored display number.
+// process-local pass 3, proving passmachine.Input.Pass reads the process-local
+// count, never the manifest-anchored display number.
 func TestRunWithReviewPassMaxSlicesCountsProcessLocalPassesOnResume(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")

@@ -47,8 +47,8 @@ func TestFormatSpindriftOpDeltaReviewTrigger(t *testing.T) {
 		t.Errorf("FormatSpindriftOp = %q, want it to contain the fire decision and reason", got)
 	}
 
-	gotSkip := FormatSpindriftOp("7", hostop.SpindriftOp{Op: "delta_review_trigger", Decision: "skip", Reason: "max slices reached"})
-	if !strings.Contains(gotSkip, "skip: max slices reached") {
+	gotSkip := FormatSpindriftOp("7", hostop.SpindriftOp{Op: "delta_review_trigger", Decision: "skip", Reason: "test skip reason"})
+	if !strings.Contains(gotSkip, "skip: test skip reason") {
 		t.Errorf("FormatSpindriftOp = %q, want it to contain the skip decision and reason", gotSkip)
 	}
 }
