@@ -162,6 +162,16 @@ func (c config) kind() *dispatchkind.Descriptor {
 	return c.dispatchKind
 }
 
+// ledgerKind is the Ledger-keyed kind whose knobs the engine reads: c's own
+// when it is one, else the default (doctor and zero configs carry a nil or
+// issue-keyed kind).
+func (c config) ledgerKind() *dispatchkind.Descriptor {
+	if k := c.dispatchKind; k != nil && k.Keying.LedgerKeyed() {
+		return k
+	}
+	return dispatchkind.DefaultLedger
+}
+
 // artifact resolves c.boxArtifact to the freshness adapter that owns how the
 // Box artifact is identified, named, and diagnosed. An unset BOX_ARTIFACT takes
 // the runner family's artifact, so a RUNNER_KIND=bwrap run without the key is

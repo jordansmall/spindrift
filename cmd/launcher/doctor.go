@@ -116,13 +116,14 @@ func requiredLabels(opts doctorOptions, rc readContext) []string {
 		labels = append(labels, d.FindingLabel)
 		// The patch rung never applies its label while the daily cap is 0 or
 		// while this tracker/forge pair cannot land patches at all.
-		if d.PatchLabel != "" && c.ButlerMaxPatchesPerDay > 0 && butlerPatchForge(rc.capabilities) != nil {
+		if d.PatchLabel != "" && c.ledgerInt(d.Knobs.MaxPatchesPerDay) > 0 && butlerPatchForge(rc.capabilities) != nil {
 			labels = append(labels, d.PatchLabel)
 		}
 		if d.Enablement.UnitsFromChores() {
 			// Read from the catalog, not chore.Load: Load errors on unrelated
 			// knob faults and would silently drop the requirement.
-			labels = append(labels, chore.FindingLabels(c.ButlerChores)...)
+			units := c.ledgerString(d.Knobs.Units)
+			labels = append(labels, chore.FindingLabels(units)...)
 		}
 	}
 	// A work Box relays review findings for the host to file, so the
