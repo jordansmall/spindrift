@@ -147,7 +147,7 @@ OPEN A PULL REQUEST below.
 
 # OPEN A PULL REQUEST
 
-${OPEN_PR_PUSH_READ_ONLY_STEP}${OPEN_PR_CREATE_READ_ONLY_STEP}${OPEN_PR_CREATE_READ_ONLY_SOCKET_STEP}${PR_BODY_CLOSES_STEP}${PR_BODY_ISSUE_REF_STEP}${PR_BODY_NO_ISSUE_REF_STEP}The PR opens as a **draft** and stays a **draft** — the launcher flips it to
+${OPEN_PR_PUSH_READ_ONLY_STEP}${OPEN_PR_CREATE_READ_ONLY_STEP}${OPEN_PR_CREATE_READ_ONLY_SOCKET_STEP}${PR_BODY_SUMMARY_STEP}${PR_BODY_CLOSES_STEP}${PR_BODY_ISSUE_REF_STEP}${PR_BODY_NO_ISSUE_REF_STEP}The PR opens as a **draft** and stays a **draft** — the launcher flips it to
 ready once CI reaches green (the launcher already gates on CI green itself, so
 there is nothing left for you to watch or confirm here), then applies its
 configured `MERGE_MODE`, subject to its merge guard: it merges the PR, queues
