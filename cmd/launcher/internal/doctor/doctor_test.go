@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/forge"
 )
 
@@ -35,7 +36,7 @@ func TestAdvisoryLabelNames_MatchesTierFuncsConcatenatedInOrder(t *testing.T) {
 	want = append(want, ResearchLabelNames()...)
 	want = append(want, PriorityLabelNames()...)
 	want = append(want, AmbiguousLabelNames()...)
-	want = append(want, ButlerLabelNames()...)
+	want = append(want, LedgerLabelNames()...)
 	want = append(want, FlakeLabelNames()...)
 	want = append(want, RecoverLabelNames()...)
 
@@ -952,18 +953,18 @@ func mixedMissingLabelsFake() (f *forge.Fake, workMissing, advisoryMissing []str
 	research := ResearchLabelNames()
 	priority := PriorityLabelNames()
 	ambiguous := AmbiguousLabelNames()
-	butler := ButlerLabelNames()
+	ledger := LedgerLabelNames()
 
 	present := []string{"ready-for-agent", "agent-in-progress"} // agent-failed, agent-complete missing
 	present = append(present, research[:len(research)-1]...)
 	present = append(present, priority[:len(priority)-1]...)
-	present = append(present, butler[:len(butler)-1]...)
+	present = append(present, ledger[:len(ledger)-1]...)
 	present = append(present, FlakeLabelNames()...)
 	present = append(present, RecoverLabelNames()...)
 	f.Labels = present
 
 	workMissing = []string{"agent-failed", "agent-complete"}
-	advisoryMissing = []string{research[len(research)-1], priority[len(priority)-1], ambiguous[0], butler[len(butler)-1]}
+	advisoryMissing = []string{research[len(research)-1], priority[len(priority)-1], ambiguous[0], ledger[len(ledger)-1]}
 
 	// A second ListLabels read — only reached if the prompt is accepted —
 	// reports every label present, as if CreateLabel had just succeeded for
@@ -1274,7 +1275,7 @@ func TestRun_RequiredLabels_MissingFailsRun(t *testing.T) {
 		name  string
 		names []string
 	}{
-		{"butler", ButlerLabelNames()},
+		{"butler", LedgerLabelNames()},
 		{"research", ResearchLabelNames()},
 		{"recover", RecoverLabelNames()},
 		{"review-finding", []string{"agent-review-finding"}},
@@ -1338,10 +1339,10 @@ func TestRun_RequiredLabels_RestOfTierStaysAdvisory(t *testing.T) {
 func TestRun_RequiredLabels_FullyCoveredTierHasNoAdvisorySummary(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
-	f.Labels = append(append([]string{}, workLabelsOnly...), ButlerLabelNames()...)
+	f.Labels = append(append([]string{}, workLabelsOnly...), LedgerLabelNames()...)
 
 	cfg := defaultDoctorConfig()
-	cfg.RequiredLabels = ButlerLabelNames()
+	cfg.RequiredLabels = LedgerLabelNames()
 	var buf bytes.Buffer
 	if err := Run(f, f, cfg, NewReporter(&buf, true), bufio.NewScanner(strings.NewReader("")), false, nil); err != nil {
 		t.Fatalf("err = %v", err)
@@ -1567,7 +1568,7 @@ func TestRun_RecoverLabel_AdvisoryAndCreatedWithMeta(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
 	f.Labels = slices.Concat(workLabelsOnly, ResearchLabelNames(),
-		PriorityLabelNames(), AmbiguousLabelNames(), ButlerLabelNames(),
+		PriorityLabelNames(), AmbiguousLabelNames(), LedgerLabelNames(),
 		FlakeLabelNames())
 
 	var buf bytes.Buffer
@@ -1583,7 +1584,7 @@ func TestRun_RecoverLabel_AdvisoryAndCreatedWithMeta(t *testing.T) {
 	f.ProbeRepo = "owner/repo"
 	f.RequireLabelsExist = true
 	f.Labels = slices.Concat(workLabelsOnly, ResearchLabelNames(),
-		PriorityLabelNames(), AmbiguousLabelNames(), ButlerLabelNames(),
+		PriorityLabelNames(), AmbiguousLabelNames(), LedgerLabelNames(),
 		FlakeLabelNames())
 	buf.Reset()
 	if err := Run(f, f, defaultDoctorConfig(), NewReporter(&buf, true), bufio.NewScanner(strings.NewReader("y\n")), true, nil); err != nil {
@@ -1600,5 +1601,36 @@ func TestRun_RecoverLabel_AdvisoryAndCreatedWithMeta(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("agent-recover-trigger not created: %+v", f.CreateLabelCalls)
+	}
+}
+
+// The ledger tier is derived from the kind and Chore rows; this pins what
+// today's rows yield so a row edit that moves a label shows up here.
+func TestLedgerLabelNames_FollowsTheRows(t *testing.T) {
+	want := []string{"agent-butler-finding", "agent-butler-patch", "agent-tuning-finding"}
+	if got := LedgerLabelNames(); !slices.Equal(got, want) {
+		t.Errorf("LedgerLabelNames() = %v, want %v", got, want)
+	}
+}
+
+// A new ledger-keyed row's finding label joins the tier with no list to edit;
+// an issue-keyed row's never does.
+func TestLedgerLabelNamesFor_ReadsKeying(t *testing.T) {
+	ledger := *dispatchkind.Butler
+	ledger.Name = "security"
+	ledger.FindingLabel = "agent-security-finding"
+	ledger.PatchLabel = ""
+	issue := *dispatchkind.Butler
+	issue.Name = "scan"
+	issue.Keying = dispatchkind.ByIssue
+	issue.FindingLabel = "agent-scan-finding"
+	issue.PatchLabel = ""
+
+	got := ledgerLabelNamesFor(append(slices.Clone(dispatchkind.All), &ledger, &issue))
+	if !slices.Contains(got, "agent-security-finding") {
+		t.Errorf("ledgerLabelNamesFor() = %v, want the ledger-keyed row's finding label", got)
+	}
+	if slices.Contains(got, "agent-scan-finding") {
+		t.Errorf("ledgerLabelNamesFor() = %v, must not carry an issue-keyed row's finding label", got)
 	}
 }

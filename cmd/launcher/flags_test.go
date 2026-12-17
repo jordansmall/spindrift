@@ -384,7 +384,7 @@ func TestDoctorFlagArgs(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			opts, bad, ok := doctorFlagArgs(tc.args)
-			verbose, butler := opts.verbose, opts.butler
+			verbose, butler := opts.verbose, opts.selects(butlerDoctorFlag)
 			if verbose != tc.wantVerbose || butler != tc.wantButler || bad != tc.wantBad || ok != tc.wantOK {
 				t.Errorf("doctorFlagArgs(%v) = (%v, %v, %q, %v), want (%v, %v, %q, %v)",
 					tc.args, verbose, butler, bad, ok, tc.wantVerbose, tc.wantButler, tc.wantBad, tc.wantOK)
@@ -2517,7 +2517,7 @@ func TestDoctorFlagArgs_Research(t *testing.T) {
 		t.Fatalf("parseFlags: %v", err)
 	}
 	opts, bad, ok := doctorFlagArgs(remaining[1:])
-	if !ok || bad != "" || !opts.research || opts.butler {
+	if !ok || bad != "" || !opts.selects(researchDoctorFlag) || opts.selects(butlerDoctorFlag) {
 		t.Fatalf("doctorFlagArgs(--research) = (%+v, %q, %v), want research only", opts, bad, ok)
 	}
 	if _, _, err := parseFlags([]string{"dispatch", "--research"}); err == nil {

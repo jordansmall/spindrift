@@ -12,6 +12,7 @@ import (
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/chore"
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/inputdoc"
@@ -245,7 +246,7 @@ func TestDoctorReport_Butler_OptInValidatesButlerConfig(t *testing.T) {
 	}
 
 	var stdoutButler, stderrButler bytes.Buffer
-	got := doctorReport(doctorReadContext(c, f), &stdoutButler, &stderrButler, strings.NewReader(""), doctorOptions{interactive: false, verbose: true, butler: true})
+	got := doctorReport(doctorReadContext(c, f), &stdoutButler, &stderrButler, strings.NewReader(""), doctorOptions{interactive: false, verbose: true, selected: []string{butlerDoctorFlag}})
 	if got != 2 {
 		t.Errorf("with --butler: want exit 2, got %d; stderr: %q", got, stderrButler.String())
 	}
@@ -263,7 +264,7 @@ func TestDoctorReport_Butler_TrackerCannotFileExitsConfigInvalid(t *testing.T) {
 	setKnob(t, "FILER_MODEL", "claude-haiku-4-5-20251001")
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
-	f.Labels = append([]string{"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"}, doctor.ButlerLabelNames()...)
+	f.Labels = append([]string{"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"}, doctor.LedgerLabelNames()...)
 	c := minimalValidConfig()
 	c.Label, c.InProgressLabel, c.FailedLabel, c.CompleteLabel =
 		"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"
@@ -275,7 +276,7 @@ func TestDoctorReport_Butler_TrackerCannotFileExitsConfigInvalid(t *testing.T) {
 	rc := doctorReadContext(c, f)
 	rc.capabilities = forge.ResolveCapabilities(f, f, backend.Descriptor{}, backend.Descriptor{})
 	var stdout, stderr bytes.Buffer
-	got := doctorReport(rc, &stdout, &stderr, strings.NewReader(""), doctorOptions{interactive: false, verbose: true, butler: true})
+	got := doctorReport(rc, &stdout, &stderr, strings.NewReader(""), doctorOptions{interactive: false, verbose: true, selected: []string{butlerDoctorFlag}})
 	if got != 2 || !strings.Contains(stderr.String(), "host-side issue filing") {
 		t.Errorf("want exit 2 naming host-side issue filing, got %d; stderr: %q", got, stderr.String())
 	}
@@ -407,13 +408,13 @@ func TestDoctorReport_Butler_MisconfigExitsConfigInvalid(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := forge.NewFake()
 			f.ProbeRepo = "owner/repo"
-			f.Labels = append([]string{"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete", "agent-review-finding"}, doctor.ButlerLabelNames()...)
+			f.Labels = append([]string{"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete", "agent-review-finding"}, doctor.LedgerLabelNames()...)
 
 			c := newHealthyConfig(t)
 			tc.mutate(t, &c)
 
 			var stdout, stderr bytes.Buffer
-			got := doctorReport(doctorReadContext(c, f), &stdout, &stderr, strings.NewReader(""), doctorOptions{interactive: false, verbose: true, butler: true})
+			got := doctorReport(doctorReadContext(c, f), &stdout, &stderr, strings.NewReader(""), doctorOptions{interactive: false, verbose: true, selected: []string{butlerDoctorFlag}})
 
 			if tc.wantErr == "" {
 				if got != 0 {
@@ -593,28 +594,66 @@ func TestRequiredLabels(t *testing.T) {
 		{"no flags", doctorOptions{}, mk("github", "", 0, patchCaps), []string{"agent-review-finding"}},
 		{"read-only with filer", doctorOptions{}, mk("github", "claude", 0, patchCaps), []string{"agent-review-finding"}},
 		{"read-only with filer, opencode", doctorOptions{}, mk("github", "opencode", 0, patchCaps), []string{"agent-review-finding"}},
-		{"butler, patches off", doctorOptions{butler: true}, mk("github", "", 0, patchCaps), []string{"agent-butler-finding", "agent-review-finding"}},
-		{"butler, patches on", doctorOptions{butler: true}, mk("github", "", 2, patchCaps), []string{"agent-butler-finding", "agent-butler-patch", "agent-review-finding"}},
-		{"butler, patches on but no patch forge", doctorOptions{butler: true}, mk("github", "", 2, forge.Capabilities{}), []string{"agent-butler-finding", "agent-review-finding"}},
-		{"research", doctorOptions{research: true}, mk("github", "", 0, patchCaps), append(doctor.ResearchLabelNames(), "agent-review-finding")},
-		{"research, custom verdicts", doctorOptions{research: true}, func() readContext {
+		{"butler, patches off", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "", 0, patchCaps), []string{"agent-butler-finding", "agent-review-finding"}},
+		{"butler, patches on", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "", 2, patchCaps), []string{"agent-butler-finding", "agent-butler-patch", "agent-review-finding"}},
+		{"butler, patches on but no patch forge", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "", 2, forge.Capabilities{}), []string{"agent-butler-finding", "agent-review-finding"}},
+		{"research", doctorOptions{selected: []string{researchDoctorFlag}}, mk("github", "", 0, patchCaps), append(doctor.ResearchLabelNames(), "agent-review-finding")},
+		{"research, custom verdicts", doctorOptions{selected: []string{researchDoctorFlag}}, func() readContext {
 			rc := mk("github", "", 0, patchCaps)
 			rc.config.ResearchVerdicts = `[{"verdict":"go","label":"research-go"},{"verdict":"nogo","label":"research-nogo"}]`
 			return rc
 		}(), []string{"agent-research", "agent-research-in-progress", "agent-research-failed", "research-go", "research-nogo", "agent-research-finding", "agent-review-finding"}},
-		{"butler patches on", doctorOptions{butler: true}, mk("github", "claude", 1, patchCaps), []string{"agent-butler-finding", "agent-butler-patch", "agent-review-finding"}},
-		{"forgejo keeps butler label", doctorOptions{butler: true}, mk("forgejo", "", 0, patchCaps), []string{"agent-butler-finding", "agent-review-finding"}},
-		{"local, butler with tuning and research", doctorOptions{butler: true, research: true}, mk("local", "claude", 2, patchCaps, "tuning"), nil},
-		{"jira, butler with tuning and research", doctorOptions{butler: true, research: true}, mk("jira", "claude", 2, patchCaps, "tuning"), nil},
-		{"butler, tuning enabled", doctorOptions{butler: true}, mk("github", "", 0, patchCaps, "bugs", "tuning"), []string{"agent-butler-finding", "agent-tuning-finding", "agent-review-finding"}},
-		{"butler, tuning enabled on forgejo", doctorOptions{butler: true}, mk("forgejo", "", 0, patchCaps, "tuning"), []string{"agent-butler-finding", "agent-tuning-finding", "agent-review-finding"}},
-		{"butler, tuning listed twice", doctorOptions{butler: true}, mk("github", "", 0, patchCaps, "tuning", "tuning"), []string{"agent-butler-finding", "agent-tuning-finding", "agent-review-finding"}},
-		{"butler, tuning not enabled", doctorOptions{butler: true}, mk("github", "", 0, patchCaps, "bugs"), []string{"agent-butler-finding", "agent-review-finding"}},
-		{"butler, tuning enabled, patches on", doctorOptions{butler: true}, mk("github", "claude", 1, patchCaps, "tuning"), []string{"agent-butler-finding", "agent-butler-patch", "agent-tuning-finding", "agent-review-finding"}},
+		{"butler patches on", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "claude", 1, patchCaps), []string{"agent-butler-finding", "agent-butler-patch", "agent-review-finding"}},
+		{"forgejo keeps butler label", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("forgejo", "", 0, patchCaps), []string{"agent-butler-finding", "agent-review-finding"}},
+		{"local, butler with tuning and research", doctorOptions{selected: []string{butlerDoctorFlag, researchDoctorFlag}}, mk("local", "claude", 2, patchCaps, "tuning"), nil},
+		{"jira, butler with tuning and research", doctorOptions{selected: []string{butlerDoctorFlag, researchDoctorFlag}}, mk("jira", "claude", 2, patchCaps, "tuning"), nil},
+		{"butler, tuning enabled", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "", 0, patchCaps, "bugs", "tuning"), []string{"agent-butler-finding", "agent-tuning-finding", "agent-review-finding"}},
+		{"butler, tuning enabled on forgejo", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("forgejo", "", 0, patchCaps, "tuning"), []string{"agent-butler-finding", "agent-tuning-finding", "agent-review-finding"}},
+		{"butler, tuning listed twice", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "", 0, patchCaps, "tuning", "tuning"), []string{"agent-butler-finding", "agent-tuning-finding", "agent-review-finding"}},
+		{"butler, tuning not enabled", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "", 0, patchCaps, "bugs"), []string{"agent-butler-finding", "agent-review-finding"}},
+		{"butler, tuning enabled, patches on", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "claude", 1, patchCaps, "tuning"), []string{"agent-butler-finding", "agent-butler-patch", "agent-tuning-finding", "agent-review-finding"}},
 		{"tuning enabled without --butler", doctorOptions{}, mk("github", "", 0, patchCaps, "tuning"), []string{"agent-review-finding"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := requiredLabels(tc.opts, tc.rc); !slices.Equal(got, tc.want) {
+				t.Errorf("requiredLabels() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A second ledger-keyed kind's finding label is Required exactly when its own
+// preflight flag is selected: no list to edit, just a row.
+func TestRequiredLabels_SecondLedgerKind(t *testing.T) {
+	second := *dispatchkind.Butler
+	second.Name = "security"
+	second.FindingLabel = "agent-security-finding"
+	second.PatchLabel = ""
+	second.Preflight = dispatchkind.PreflightWhenDrawn("--security")
+	second.Enablement = dispatchkind.EnabledAlways
+	saved := doctorKinds
+	t.Cleanup(func() { doctorKinds = saved })
+	doctorKinds = append(slices.Clone(dispatchkind.All), &second)
+
+	var c config
+	c.IssueTracker = "github"
+	rc := readContext{config: c, codeForge: forge.NewFake()}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"security flag", []string{"--security"}, []string{"agent-security-finding"}},
+		{"butler flag alone", []string{butlerDoctorFlag}, []string{"agent-butler-finding"}},
+		{"no flag", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts, badArg, ok := doctorFlagArgs(tc.args)
+			if !ok || badArg != "" {
+				t.Fatalf("doctorFlagArgs(%v) = badArg %q, ok %v; want accepted", tc.args, badArg, ok)
+			}
+			got := requiredLabels(opts, rc)
+			if !slices.Equal(got, tc.want) {
 				t.Errorf("requiredLabels() = %v, want %v", got, tc.want)
 			}
 		})
@@ -656,13 +695,12 @@ func TestDoctorReport_NoLabelRegistryTracker_SkipsLabelCheck(t *testing.T) {
 	}
 }
 
-// doctor registers the butler labels from a fixed list while the catalog row
-// declares the label the host applies and settle holds merges on; the list
-// must carry the row's label.
-func TestTuningChoreLabel_IsInButlerLabelNames(t *testing.T) {
+// The host applies the catalog row's label and settle holds merges on it, so
+// doctor must register it.
+func TestTuningChoreLabel_IsInLedgerLabelNames(t *testing.T) {
 	label := chore.FindingLabel("tuning")
-	if label == "" || !slices.Contains(doctor.ButlerLabelNames(), label) {
-		t.Errorf("chore.FindingLabel(tuning) = %q, not in ButlerLabelNames() = %v", label, doctor.ButlerLabelNames())
+	if label == "" || !slices.Contains(doctor.LedgerLabelNames(), label) {
+		t.Errorf("chore.FindingLabel(tuning) = %q, not in LedgerLabelNames() = %v", label, doctor.LedgerLabelNames())
 	}
 }
 
@@ -762,12 +800,11 @@ func TestKindForDoctorFlag(t *testing.T) {
 			t.Errorf("kindForDoctorFlag(%q) resolved a row declaring %q", flag, got)
 		}
 	}
-	defer func() {
-		if recover() == nil {
-			t.Error("kindForDoctorFlag did not panic for a flag no row declares")
+	for _, flag := range []string{"--no-such-flag", ""} {
+		if got := kindForDoctorFlag(flag); got != nil {
+			t.Errorf("kindForDoctorFlag(%q) = %v, want nil", flag, got.Name)
 		}
-	}()
-	kindForDoctorFlag("--no-such-flag")
+	}
 }
 
 // A registered forge Connector row relays the outbox like a first-party
