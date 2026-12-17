@@ -107,7 +107,7 @@ type Env struct {
 	// DispatchKey, DispatchKeying, DispatchAnnounceVerb are the kind's axes
 	// (issue #3996), forwarded as separate facts so box and prompts never have
 	// to re-derive them from DispatchKind.
-	DispatchKey          string // $DISPATCH_KEY (bare issue number, or "butler-<chore>")
+	DispatchKey          string // $DISPATCH_KEY (bare issue number, or the kind row's KeyPrefix + chore)
 	DispatchKeying       string // $DISPATCH_KEYING ("issue" or "chore")
 	DispatchAnnounceVerb string // $DISPATCH_ANNOUNCE_VERB (Box start-line verb)
 

@@ -102,3 +102,15 @@ func TestParseKind(t *testing.T) {
 		t.Errorf("default-kind Chore.Kind() = %q, want empty", got)
 	}
 }
+
+// A nil kind reads as the default Ledger kind, so a caller with no Kind in hand
+// gets a renderable key rather than a nil dereference in String.
+func TestLedgerChoreNilKindIsDefaultLedger(t *testing.T) {
+	got := LedgerChore(nil, "x")
+	if got != Chore("x") {
+		t.Errorf("LedgerChore(nil, x) = %+v, want the default Ledger key %+v", got, Chore("x"))
+	}
+	if s := got.String(); s != Chore("x").String() {
+		t.Errorf("String() = %q, want %q", s, Chore("x").String())
+	}
+}

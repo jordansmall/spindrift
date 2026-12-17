@@ -122,6 +122,9 @@ type handoffSlotWire struct {
 	handoffSlotFields
 	Issue string `json:"issue,omitempty"`
 	Chore string `json:"chore,omitempty"`
+	// KeyKind names the Ledger-keyed kind owning Chore; empty reads as the default
+	// Ledger kind.
+	KeyKind string `json:"key_kind,omitempty"`
 }
 
 // handoffSlotFields is HandoffSlot without its methods, so embedding it in
@@ -131,7 +134,7 @@ type handoffSlotFields HandoffSlot
 // MarshalJSON writes Key as the "issue"/"chore" pair.
 func (s HandoffSlot) MarshalJSON() ([]byte, error) {
 	issue, chore := s.Key.Fields()
-	return json.Marshal(handoffSlotWire{handoffSlotFields: handoffSlotFields(s), Issue: issue, Chore: chore})
+	return json.Marshal(handoffSlotWire{handoffSlotFields: handoffSlotFields(s), Issue: issue, Chore: chore, KeyKind: s.Key.Kind()})
 }
 
 // UnmarshalJSON refuses a slot naming both an issue and a Chore. Naming
@@ -145,7 +148,7 @@ func (s *HandoffSlot) UnmarshalJSON(data []byte) error {
 	if w.Issue == "" && w.Chore == "" {
 		return nil
 	}
-	key, err := dispatchkey.Parse(w.Issue, w.Chore)
+	key, err := dispatchkey.Parse(w.Issue, w.Chore, w.KeyKind)
 	if err != nil {
 		return fmt.Errorf("handoff slot %d: %w", w.Slot, err)
 	}
