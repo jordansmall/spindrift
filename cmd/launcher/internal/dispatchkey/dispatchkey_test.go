@@ -12,7 +12,7 @@ import (
 func TestFieldsParseRoundTrip(t *testing.T) {
 	issue := Issue("42")
 	i, c := issue.Fields()
-	got, err := Parse(i, c)
+	got, err := Parse(i, c, issue.Kind())
 	if err != nil {
 		t.Fatalf("Parse(%q, %q): %v", i, c, err)
 	}
@@ -22,7 +22,7 @@ func TestFieldsParseRoundTrip(t *testing.T) {
 
 	chore := Chore("bugs")
 	i, c = chore.Fields()
-	got, err = Parse(i, c)
+	got, err = Parse(i, c, chore.Kind())
 	if err != nil {
 		t.Fatalf("Parse(%q, %q): %v", i, c, err)
 	}
@@ -32,13 +32,13 @@ func TestFieldsParseRoundTrip(t *testing.T) {
 }
 
 func TestParseRejectsNeither(t *testing.T) {
-	if _, err := Parse("", ""); err == nil {
+	if _, err := Parse("", "", ""); err == nil {
 		t.Error("Parse(\"\", \"\") = nil error, want error")
 	}
 }
 
 func TestParseRejectsBoth(t *testing.T) {
-	_, err := Parse("42", "bugs")
+	_, err := Parse("42", "bugs", "")
 	if err == nil {
 		t.Fatal("Parse(\"42\", \"bugs\") = nil error, want error")
 	}

@@ -302,13 +302,6 @@ func TestParseLogEventFreeLog(t *testing.T) {
 	}
 }
 
-func TestChoreKeyedKindFollowsDescriptor(t *testing.T) {
-	t.Parallel()
-	if got := choreKeyedKind(); got != dispatchkind.Butler.Name {
-		t.Fatalf("choreKeyedKind = %q, want %q", got, dispatchkind.Butler.Name)
-	}
-}
-
 func resultText(ts, text string) string {
 	return seamtest.Line(driverkit.Event{Kind: driverkit.KindResult, Timestamp: seamtest.Millis(ts), NumTurns: 1, Text: text})
 }
@@ -506,8 +499,8 @@ func TestParseLogChoreKeyBeatsOutcomeStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec.Kind != choreKeyedKind() {
-		t.Errorf("kind = %q, want %q", rec.Kind, choreKeyedKind())
+	if rec.Kind != dispatchkind.DefaultLedger.Name {
+		t.Errorf("kind = %q, want %q", rec.Kind, dispatchkind.DefaultLedger.Name)
 	}
 }
 
@@ -541,5 +534,14 @@ func TestStatusKind(t *testing.T) {
 		if got := statusKind(status); got != want {
 			t.Errorf("statusKind(%q) = %q, want %q", status, got, want)
 		}
+	}
+}
+
+func TestLedgerKindMapsKeyPrefixToRow(t *testing.T) {
+	if got, want := ledgerKind(dispatchkey.Chore("x").String()), dispatchkind.DefaultLedger.Name; got != want {
+		t.Errorf("ledgerKind(chore key) = %q, want %q", got, want)
+	}
+	if got := ledgerKind("123"); got != KindUnknown {
+		t.Errorf("ledgerKind(123) = %q, want %q", got, KindUnknown)
 	}
 }

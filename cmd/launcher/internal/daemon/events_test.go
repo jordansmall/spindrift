@@ -363,3 +363,38 @@ func TestEmitterPublishHalted(t *testing.T) {
 		}
 	})
 }
+
+// The default Ledger kind's key stays on the wire's unchanged "chore" field
+// with no key_kind, which reads back as that kind; an explicit key_kind is
+// honoured and an unknown one refused rather than mapped onto the default.
+// Only the real kind table is reachable here, so the synthetic-kind round trip
+// lives in the dispatchkey tests.
+func TestEventKeyKindWire(t *testing.T) {
+	key := dispatchkey.Chore("bugs")
+	line, err := json.Marshal(Event{Event: "box", Key: key})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if strings.Contains(string(line), "key_kind") {
+		t.Errorf("default-kind event = %s, want no key_kind", line)
+	}
+	var got Event
+	if err := json.Unmarshal(line, &got); err != nil || got.Key != key {
+		t.Errorf("round trip: key = %+v, err = %v; want %+v", got.Key, err, key)
+	}
+	explicit := `{"event":"box","chore":"bugs","key_kind":"` + dispatchkind.DefaultLedger.Name + `"}`
+	if err := json.Unmarshal([]byte(explicit), &got); err != nil || got.Key != key {
+		t.Errorf("explicit key_kind: key = %+v, err = %v; want %+v", got.Key, err, key)
+	}
+	if err := json.Unmarshal([]byte(`{"event":"box","chore":"bugs","key_kind":"nope"}`), &got); err == nil {
+		t.Error("unknown key_kind parsed without error")
+	}
+	slotLine, err := json.Marshal(HandoffSlot{Kind: "work", Key: key})
+	if err != nil {
+		t.Fatalf("marshal slot: %v", err)
+	}
+	var slot HandoffSlot
+	if err := json.Unmarshal(slotLine, &slot); err != nil || slot.Key != key {
+		t.Errorf("slot round trip: key = %+v, err = %v; want %+v", slot.Key, err, key)
+	}
+}
