@@ -134,3 +134,42 @@ func TestGitTreeCommitPatch_StagesAtKindPatchRef(t *testing.T) {
 	}
 	resolveRef(t, bare, kind.PatchRef)
 }
+
+// TestDayTotals_PromotionAndPatchBudgetsAreCountedPerKind pins that a second
+// Ledger-keyed kind's promotions and patches, recorded for the same Chore
+// name in the same repo, spend none of the Butler's room.
+func TestDayTotals_PromotionAndPatchBudgetsAreCountedPerKind(t *testing.T) {
+	repo := ledgertest.NewRepo(t)
+	synthetic := ledger.Local{Repo: repo, Kind: syntheticKind}
+	butlerLedger := ledger.Local{Repo: repo, Kind: dispatchkind.Butler}
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	claim, err := ledger.Claim(synthetic, "bugs", ledger.Tip{}, ledger.ClaimedBy{Host: "seed-host", Start: now})
+	if err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+	state := ledger.State{
+		Promoted: []string{"https://example.test/issues/1", "https://example.test/issues/2"},
+		Patched:  []string{"https://example.test/pull/3"},
+	}
+	if _, err := ledger.Finish(synthetic, "bugs", claim, state, now); err != nil {
+		t.Fatalf("Finish: %v", err)
+	}
+
+	budgets := chore.Budgets{MaxPromotionsPerDay: 1, MaxPatchesPerDay: 1}
+	room := func(b ledger.Reader) chore.Room {
+		t.Helper()
+		today, err := ledger.DayTotalsAll(b, []string{"bugs"}, now)
+		if err != nil {
+			t.Fatalf("DayTotalsAll: %v", err)
+		}
+		return budgets.Room(today)
+	}
+
+	if got := room(synthetic); got.Promotions != 0 || got.Patches != 0 {
+		t.Errorf("synthetic room = %+v, want its own promotions and patches spent", got)
+	}
+	if got := room(butlerLedger); got.Promotions != 1 || got.Patches != 1 {
+		t.Errorf("butler room = %+v, want full promotion and patch room", got)
+	}
+}
