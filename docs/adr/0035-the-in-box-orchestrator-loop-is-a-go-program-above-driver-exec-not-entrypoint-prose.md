@@ -63,7 +63,9 @@ Concretely:
   trigger) and `max-slices` (default 5, the total `driver-exec` invocation
   count regardless of verdict; amended by issue #6462: the default is now 9,
   and a run whose cap fires makes `max-slices + 1` invocations, see the
-  amendment below); either set to `0` disables that cap. The loop
+  amendment below; amended by issue #8334: `max-slices + 2` when the
+  delta-review gate also fires after that land pass, since the delta review is
+  not charged against `max-slices`); either set to `0` disables that cap. The loop
   terminates the instant a pass's own log carries a terminal
   `SPINDRIFT_OUTCOME` line — unconditionally, ahead of either cap — or as
   soon as a pass's verdict is anything but `BLOCK`. (Amended by issue #2037:
@@ -143,7 +145,9 @@ Concretely:
   Driver sessions and log files instead of one; anything downstream that
   assumed a single session per box needs to account for N passes, not just
   N=1. (Amended by issue #6462: up to `max-slices + 1`, counting the terminal
-  land pass; see the amendment below.)
+  land pass; see the amendment below. Amended by issue #8334: up to
+  `max-slices + 2` when the delta-review gate also fires after that land pass,
+  since the delta review is not charged against `max-slices`.)
 - The orchestrator's hardcoded `claude` Driver in `scanPassLog` is a known
   gap against ADR 0009's Driver-agnostic goal, left for whichever issue lands
   the opencode Driver rather than solved speculatively here. (Amended by
@@ -279,7 +283,9 @@ and 9 is `2N + 3` at N = 3.
 The Decision's gloss "the total `driver-exec` invocation count" is also loose:
 when the `max-slices` cap fires, the run makes one more pass beyond it, the
 terminal land pass (issue #2457), so a capped run makes `max-slices + 1`
-invocations. `promptassembly.DefaultMaxSlices`
+invocations (amended by issue #8334: `max-slices + 2` when the delta-review
+gate also fires after that land pass, since the delta review is not charged
+against `max-slices`). `promptassembly.DefaultMaxSlices`
 (`cmd/launcher/internal/promptassembly/handoff.go`) is the source of truth for
 the value. The "Code-owned caps" bullet in `docs/reference.md` holds the
 current description, including each loop's minimum `max-slices` and when the
