@@ -120,7 +120,7 @@ func forgeChecks(p *pushOnly) connectorcall.Checks {
 		}),
 		connectorprotocol.CheckServerVersion: connectorcall.Typed(func(_ any, v *wireServerVersion) error { return checkServerVersion(*v) }),
 		connectorprotocol.CheckSecurityAlerts: connectorcall.Typed(func(p securityAlertsParams, r *wireSecurityAlerts) error {
-			return checkSecurityAlerts(p.Kind, *r)
+			return t.checkSecurityAlerts(p.Kind, *r)
 		}),
 		connectorprotocol.CheckTokenGrant: connectorcall.Typed(func(_ tokenGrantParams, g *wireGrant) error {
 			if err := checkGrant(*g); err != nil {

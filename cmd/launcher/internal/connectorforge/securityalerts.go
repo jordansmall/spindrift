@@ -2,42 +2,28 @@ package connectorforge
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 
-	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/connectorprotocol"
 	"spindrift.dev/launcher/internal/connectorwire"
 	"spindrift.dev/launcher/internal/forge"
-	"spindrift.dev/launcher/internal/retry"
 )
-
-// ErrNoSecurityAlerts marks a Connector that does not declare
-// "forge.securityAlerts": its forge's alerts are unknown, which is not an
-// empty list.
-var ErrNoSecurityAlerts = errors.New("connector does not declare forge.securityAlerts")
 
 type securityAlertsParams struct {
 	Target Target `json:"target"`
 	Kind   string `json:"kind"`
 }
 
-// SecurityAlerts asks c for the open security alerts of kind on t. It returns
-// ErrNoSecurityAlerts when c does not declare "forge.securityAlerts"; a
+// SecurityAlerts asks the Connector for the open security alerts of kind. A
 // forge's refusal comes back as the Connector's own class error
 // (connectorhost.PermissionDenied or connectorhost.NotEnabled).
-func SecurityAlerts(c *connectorhost.Connector, t Target, kind string) ([]forge.SecurityAlert, error) {
-	return securityAlerts(newPushOnly(c.Call, c.Capabilities, c, t, retry.Clock{}).call, c.Capabilities, t, kind)
-}
-
-func securityAlerts(call guestCall, caps []string, t Target, kind string) ([]forge.SecurityAlert, error) {
-	if !slices.Contains(caps, capSecurityAlerts) {
-		return nil, ErrNoSecurityAlerts
-	}
+func (l securityAlertsLayer) SecurityAlerts(kind string) ([]forge.SecurityAlert, error) {
 	var res wireSecurityAlerts
-	if err := call(context.Background(), "forge.securityAlerts", securityAlertsParams{t, kind}, &res); err != nil {
+	if err := l.f.call(context.Background(), "forge.securityAlerts", securityAlertsParams{l.f.target, kind}, &res); err != nil {
 		return nil, err
 	}
 	out := make([]forge.SecurityAlert, 0, len(res.Alerts))
@@ -61,7 +47,7 @@ func securityAlerts(call guestCall, caps []string, t Target, kind string) ([]for
 	return out, nil
 }
 
-func checkSecurityAlerts(kind string, r wireSecurityAlerts) error {
+func (t *reads) checkSecurityAlerts(kind string, r wireSecurityAlerts) error {
 	for i, a := range r.Alerts {
 		switch {
 		case a.Kind != kind:
@@ -70,10 +56,15 @@ func checkSecurityAlerts(kind string, r wireSecurityAlerts) error {
 			return fmt.Errorf("%w: forge.securityAlerts alert %d has an empty id or one with a control character", ErrAnswer, i)
 		case !validRFC3339(a.CreatedAt):
 			return fmt.Errorf("%w: forge.securityAlerts alert %d createdAt is not RFC3339", ErrAnswer, i)
+		case t.ownRunLink(a.URL) == "":
+			return fmt.Errorf("%w: forge.securityAlerts alert %d url is not a plain https URL under the target repository", ErrAnswer, i)
 		case (a.Kind == forge.AlertKindDependency) != (a.Dependency != nil):
 			return fmt.Errorf("%w: forge.securityAlerts alert %d of kind %q has the wrong dependency block", ErrAnswer, i, a.Kind)
 		case !slices.Contains(connectorprotocol.WireEnums["securityAlert.severity"], a.Severity):
 			return fmt.Errorf("%w: forge.securityAlerts alert %d has unknown severity %q", ErrAnswer, i, a.Severity)
+		}
+		if a.Dependency != nil && hasControl(a.Dependency) {
+			return fmt.Errorf("%w: forge.securityAlerts alert %d dependency has a control character", ErrAnswer, i)
 		}
 		if a.Dependency == nil || a.Dependency.FixPR == nil {
 			continue
@@ -86,6 +77,17 @@ func checkSecurityAlerts(kind string, r wireSecurityAlerts) error {
 		}
 	}
 	return nil
+}
+
+// hasControl reports a control character in a dependency text field. Empty is
+// allowed: patchedVersion is absent when no fix exists.
+func hasControl(d *wireAlertDependency) bool {
+	for _, s := range append([]string{d.Ecosystem, d.Package, d.ManifestPath, d.VulnerableRange, d.PatchedVersion, d.AdvisoryID}, d.WeaknessIDs...) {
+		if strings.IndexFunc(s, unicode.IsControl) >= 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func validRFC3339(s string) bool {

@@ -57,6 +57,9 @@ func composePR(p *pushOnly, caps []string, webHost, webPath string) forge.CodeFo
 	if slices.Contains(caps, capDraftPRs) {
 		cf = draftPRLayer{cf, f, p}
 	}
+	if slices.Contains(caps, capSecurityAlerts) {
+		cf = securityAlertsLayer{cf, f}
+	}
 	return cf
 }
 
@@ -82,6 +85,10 @@ type (
 		forge.CodeForge
 		f *prForge
 	}
+	securityAlertsLayer struct {
+		forge.CodeForge
+		f *prForge
+	}
 	protectionLayer struct {
 		forge.CodeForge
 		f *prForge
@@ -102,13 +109,14 @@ type (
 	}
 )
 
-func (l ciRunLayer) UnwrapCodeForge() forge.CodeForge         { return l.CodeForge }
-func (l ciRerunLayer) UnwrapCodeForge() forge.CodeForge       { return l.CodeForge }
-func (l threadReplyLayer) UnwrapCodeForge() forge.CodeForge   { return l.CodeForge }
-func (l reviewThreadsLayer) UnwrapCodeForge() forge.CodeForge { return l.CodeForge }
-func (l protectionLayer) UnwrapCodeForge() forge.CodeForge    { return l.CodeForge }
-func (l draftPRLayer) UnwrapCodeForge() forge.CodeForge       { return l.CodeForge }
-func (l relayLayer) UnwrapCodeForge() forge.CodeForge         { return l.CodeForge }
+func (l ciRunLayer) UnwrapCodeForge() forge.CodeForge          { return l.CodeForge }
+func (l ciRerunLayer) UnwrapCodeForge() forge.CodeForge        { return l.CodeForge }
+func (l threadReplyLayer) UnwrapCodeForge() forge.CodeForge    { return l.CodeForge }
+func (l reviewThreadsLayer) UnwrapCodeForge() forge.CodeForge  { return l.CodeForge }
+func (l protectionLayer) UnwrapCodeForge() forge.CodeForge     { return l.CodeForge }
+func (l securityAlertsLayer) UnwrapCodeForge() forge.CodeForge { return l.CodeForge }
+func (l draftPRLayer) UnwrapCodeForge() forge.CodeForge        { return l.CodeForge }
+func (l relayLayer) UnwrapCodeForge() forge.CodeForge          { return l.CodeForge }
 
 func (l relayLayer) RelayBundle(outboxDir, ref string) error {
 	return bundlerelay.Relay("connector forge", outboxDir, ref, l.p.cred, l.p.cloneURL, l.p.relayClone("relay bundle"))
