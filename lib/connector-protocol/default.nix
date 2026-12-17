@@ -57,6 +57,7 @@ let
         (entry "forge.branchProtection" "Serves forge.branchProtected: whether the base branch is protected.")
         (entry "forge.probe" "Serves forge.probe: one cheap authenticated read of the repository.")
         (entry "forge.serverVersion" "Serves forge.serverVersion (0.4.0, additive): the forge server's version string and its parsed major number.")
+        (entry "forge.securityAlerts" "Serves forge.securityAlerts (0.4.1, additive): the forge's security alerts of one kind as canonical records.")
         (entry "forge.draftPRs" "Serves forge.openPR, which lets core host-mediate a read-only Box's hand-off.")
         (entry "forge.tokenGrant" "Serves forge.tokenGrant: what the credential may do on the repository.")
       ];
@@ -80,6 +81,8 @@ let
       (entry "not-found" "The subject does not exist.")
       (entry "auth" "The credential was refused or lacks standing.")
       (entry "not-mergeable" "A forge refused a merge because the PR is not mergeable as it stands: a conflict, a missing required check or review, or a draft, closed, or merged state. Core re-reads the PR on this class only.")
+      (entry "permission-denied" "The credential may not read the resource, such as a forge's security alerts: it is valid, but the token lacks the permission.")
+      (entry "not-enabled" "The forge or repository has no such feature: it is turned off, or the forge has no API for it, such as security alerts, or the Connector does not read that kind of record.")
       (entry "permanent" "Every other failure, and any answer naming no class or one core does not know.")
     ];
 
@@ -333,6 +336,7 @@ let
       runLink = "connectorforge's body drops, rather than fails on, a URL that is not a plain https URL on the web host under the web base's path and the target repository's; a backslash is refused.";
       probeRepo = "connectorforge's body refuses an empty repo.";
       serverVersion = "connectorforge's body refuses an empty version, a version longer than maxVersionLen or holding a control character, and a negative major.";
+      securityAlerts = "connectorforge's body refuses an alert whose kind is not the one asked for, whose id is empty or holds a control character, whose severity is outside the securityAlert.severity enum, whose createdAt is not RFC3339, whose url is not a plain https URL on the forge's web host under the target repository (as runLink), or whose dependency block is missing for kind dependency or present for any other; and, in a dependency block, an ecosystem, package, manifestPath, vulnerableRange, patchedVersion, advisoryId or weaknessIds entry holding a control character (an empty one is allowed), or a fixPR whose number is empty or holds a control character or whose checks are outside the alertFixPR.checks enum.";
       tokenGrant = "connectorforge's body refuses writeCapable or scopes without introspectable and a scope that is not a well-formed token (wellFormedScope); cleanReason then sanitises the reason and caps it at maxReasonLen; a scope is capped at maxScopeLen.";
       reviewShape = "connectorforge's body refuses the whole forge.reviewThreads answer when a thread comment's author is empty or holds a control character or its createdAt is not RFC3339, when a review's author or state is empty or holds a control character or its submittedAt is non-empty and not RFC3339 (an empty one is allowed), or when a thread's id or path or a review's id is empty or holds a control character; the rendered review text puts these in code spans, a heading and Thread id lines, where a newline could forge structure.";
       issueShape = "connectortracker's body refuses an issue whose number is outside the Connector's id grammar (a positive integer, or a project key and number under tracker.ids.projectKey), whose state is not open or closed (a listIssues answer may leave it empty), or that has an empty or control-character label name (checkLabels); a hit tracker.searchIssues returns outside the state or label asked for is dropped, not refused.";
@@ -527,6 +531,45 @@ let
       serverVersion = t.open {
         version = t.string;
         major = t.integer;
+      };
+      # One canonical security alert (ADR 0083). severity is "" when the forge
+      # reports none. dependency is present for kind dependency only; the code
+      # fields join it in a later change. No advisory prose rides here: core
+      # renders only host-checkable fields.
+      securityAlert = t.open {
+        id = t.string;
+        kind = t.enum [
+          "dependency"
+          "code"
+        ];
+        severity = t.enum [
+          ""
+          "critical"
+          "high"
+          "medium"
+          "low"
+        ];
+        createdAt = t.string;
+        url = t.string;
+        dependency = t.optional (t.ref "alertDependency");
+      };
+      alertDependency = t.open {
+        ecosystem = t.string;
+        package = t.string;
+        manifestPath = t.string;
+        vulnerableRange = t.string;
+        patchedVersion = t.optional t.string;
+        advisoryId = t.string;
+        weaknessIds = t.list t.string;
+        fixPR = t.optional (t.ref "alertFixPR");
+      };
+      alertFixPR = t.open {
+        number = t.string;
+        checks = t.enum [
+          "passing"
+          "failing"
+          "pending"
+        ];
       };
       grant = t.open {
         introspectable = t.optional t.boolean;

@@ -227,6 +227,7 @@ in
     "forge.branchProtection" = "CapBranchProtection";
     "forge.probe" = "CapProbe";
     "forge.serverVersion" = "CapServerVersion";
+    "forge.securityAlerts" = "CapSecurityAlerts";
     "forge.draftPRs" = "CapDraftPRs";
     "forge.tokenGrant" = "CapTokenGrant";
   };
@@ -422,6 +423,67 @@ in
       fields = [
         "version"
         "major"
+      ];
+    }
+    {
+      name = "SecurityAlert";
+      type = "securityAlert";
+      doc = ''
+        SecurityAlert is one canonical security alert. ID is the forge's stable id
+        for it, Kind is "dependency" or "code", Severity is "critical", "high",
+        "medium" or "low" ("" when the forge reports none), and CreatedAt is RFC3339.
+        Dependency is set for a dependency alert only. No advisory prose rides on
+        it: core renders only fields it can check.
+      '';
+      fields = [
+        "id"
+        "kind"
+        "severity"
+        "createdAt"
+        "url"
+        (field "dependency" {
+          type = "*AlertDependency";
+          omitempty = true;
+        })
+      ];
+    }
+    {
+      name = "AlertDependency";
+      type = "alertDependency";
+      doc = ''
+        AlertDependency is a dependency alert's package: the Ecosystem and Package
+        it names, the ManifestPath that declares it, the VulnerableRange and the
+        PatchedVersion that fixes it. AdvisoryID names the advisory and WeaknessIDs
+        its weakness classes (for example CWE ids). FixPR is the PR the forge opened
+        to fix the alert, nil when there is none.
+      '';
+      fields = [
+        "ecosystem"
+        "package"
+        "manifestPath"
+        "vulnerableRange"
+        (field "patchedVersion" {
+          omitempty = true;
+          doc = ''PatchedVersion is "" when no fixed version exists.'';
+        })
+        "advisoryId"
+        (field "weaknessIds" { go = "WeaknessIDs"; })
+        (field "fixPR" {
+          type = "*AlertFixPR";
+          omitempty = true;
+        })
+      ];
+    }
+    {
+      name = "AlertFixPR";
+      type = "alertFixPR";
+      doc = ''
+        AlertFixPR is the forge's own fix PR for an alert: Number is the PR's
+        number and Checks is "passing", "failing" or "pending".
+      '';
+      fields = [
+        "number"
+        "checks"
       ];
     }
   ];

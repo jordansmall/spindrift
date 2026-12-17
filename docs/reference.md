@@ -4012,12 +4012,15 @@ description and a regen.
   wraps `ErrCall` alone and the Connector stays usable; see Error class.
 - **Error class.** Every `error` response carries a canonical `class`, on
   every primitive of both axes, and the Connector reports it while core
-  decides on retries. The six values: `transient` (a retry may clear it: a
+  decides on retries. The eight values: `transient` (a retry may clear it: a
   timeout, a 5xx, a dropped connection), `rate-limited` (refused for sending
   too much), `not-found` (the subject does not exist), `auth` (the credential
   was refused or lacks standing), `not-mergeable` (a forge refused a merge
   because the PR is not mergeable as it stands: a conflict, a missing required
-  check or review, a draft, closed or merged PR), `permanent` (anything
+  check or review, a draft, closed or merged PR), `permission-denied` (the
+  credential may not read the resource, such as a forge's security alerts),
+  `not-enabled` (the forge or repository has no such feature: it is turned
+  off, or the forge has no API for it, such as security alerts), `permanent` (anything
   else). A missing `class` (a 0.2 Connector) or an unknown one reads as
   `permanent`: core never retries a class it does not know. Tracker and
   forge calls share one path (`connectorcall`): core retries `transient`
@@ -4541,6 +4544,7 @@ description and a regen.
   | `forge.ciRerun` | `forge.rerunFailedCI` (`{target, number}` → `{}`; runs once, a write) | a fix pass that pushes no commit ends `fix-no-op` without re-running CI, and a never-started check gets a fix pass like any red |
   | `forge.draftPRs` | `forge.openPR` (`{target, pr: {title, body, base, head, draft}}` → a PR) | no draft-PR creation, host-side branch push, bundle relay or commit subjects: the forge cannot host-mediate a read-only Box (see Host mediation) |
   | `forge.reviewThreads` | `forge.reviewThreads` (`{target, number}` → `{threads, reviews}`; each thread with its id, path, line, original line, diff hunk, an outdated flag the forge may omit when it does not report one, a `commitId` (the commit its line counts lines in, the old side of its diff for a base-side thread, when not the PR head), a resolved flag, and comments; each review summary with its id, author, state, body, dismissed and minimized flags, the commit it was left on and its submission time; a thread comment and a review summary may carry a `bot` flag, true when the forge reports the author as an automated account) | no PR review text: [`PR_REVIEW_FEEDBACK`](#pr-review-feedback) reads nothing |
+  | `forge.securityAlerts` | `forge.securityAlerts` (`{target, kind}` → `{alerts}`; `kind` is `dependency` or `code`; each alert has an `id`, a `kind`, a `severity` (`critical`, `high`, `medium`, `low` or empty), a `createdAt` and a `url`, and a dependency alert a `dependency` with its `ecosystem`, `package`, `manifestPath`, `vulnerableRange`, optional `patchedVersion` (absent when no fix exists), `advisoryId`, `weaknessIds` and optional `fixPR` (`{number, checks}`, `checks` being `passing`, `failing` or `pending`); a read; a forge that refuses it answers `permission-denied` or `not-enabled`; no advisory prose rides on a record) | no security alerts read; nothing consumes it yet |
   | `forge.serverVersion` | `forge.serverVersion` (`{target}` → `{version, major}`: the forge server's version string, which core bounds at 64 bytes, and its parsed major number; a read) | no server version: the `forgejo-version` launch gate refuses [`PR_REVIEW_FEEDBACK`](#pr-review-feedback) on a Forgejo Connector without it |
   | `forge.threadReply` | `forge.threadReply` (`{target, number, thread, body}` → `{}`; `thread` is a thread id from `forge.reviewThreads`: the review thread's node id on GitHub, `<review id>/<root comment id>` on Forgejo; runs once, a write; posts a reply and never resolves the thread) | no in-thread replies: Settle posts nothing for the Box's thread dispositions |
 
@@ -4593,11 +4597,13 @@ description and a regen.
   (`probe`, `branchExists`, `deleteBranch`), `forge.pushOnly` or `forge.prs`
   (`behind`, `prFiles`, `setDraft`, `comment`, `merge`), and the optional
   `forge.autoMerge`, `forge.ciRun`, `forge.ciRerun`, `forge.branchProtection`,
-  `forge.draftPRs`, `forge.reviewThreads`, `forge.threadReply` and
+  `forge.draftPRs`, `forge.reviewThreads`, `forge.threadReply`,
+  `forge.securityAlerts` and
   `forge.serverVersion`. A new forge
   surface would be a new optional capability, additive within its protocol
   version and so no bump, as `forge.ciRerun`, `forge.reviewThreads`,
-  `forge.threadReply` and `forge.serverVersion` were within 0.4.0.
+  `forge.threadReply` and `forge.serverVersion` were within 0.4.0 and
+  `forge.securityAlerts` within 0.4.1.
 
   Every forge Connector call core makes, the reads above included, retries a
   `transient` failure, three attempts with a 2-second linear backoff (see Error
