@@ -127,3 +127,22 @@ func TestCheckDeclaredDoesNotRequireAnOptionalMethod(t *testing.T) {
 		t.Errorf("a forge without forge.jobLog failed: %s", got)
 	}
 }
+
+func TestCheckDeclaredPassesANotEnabledSecurityAlertsAnswer(t *testing.T) {
+	declare(t, []string{"forge.securityAlerts"}, map[string]func(json.RawMessage) (any, error){
+		"forge.securityAlerts": func(json.RawMessage) (any, error) { return nil, Errorf(NotEnabled, "no such feature") },
+	})
+	if got := checkDeclared(t, map[string]Sample{"forge.securityAlerts": {}}); got != "" {
+		t.Errorf("failed: %s", got)
+	}
+}
+
+func TestCheckDeclaredFailsANotEnabledAnswerFromAnotherMethod(t *testing.T) {
+	declare(t, []string{"tracker.blocks"}, map[string]func(json.RawMessage) (any, error){
+		"tracker.blocks": func(json.RawMessage) (any, error) { return nil, Errorf(NotEnabled, "no such feature") },
+	})
+	got := checkDeclared(t, map[string]Sample{"tracker.blocks": {}})
+	if !strings.Contains(got, "(not-enabled)") {
+		t.Errorf("fatal = %q, want the not-enabled answer failed", got)
+	}
+}

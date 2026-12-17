@@ -424,6 +424,11 @@ func TestConnector_Contracts(t *testing.T) {
 		testComposedCapabilities(t, h)
 		cov.record(t, h)
 	})
+	t.Run("SecurityAlertsNotEnabled", func(t *testing.T) {
+		h := newConnectorHarness(t, false)
+		testSecurityAlertsNotEnabled(t, h)
+		cov.record(t, h)
+	})
 	for _, mode := range []struct {
 		name       string
 		production bool
@@ -497,7 +502,7 @@ func TestConnector_Contracts(t *testing.T) {
 // declaredForgeCaps is exactly the forge capabilities the forgejo Connector's
 // handshake declares: no CI run reader, token grant or push-only mode.
 var declaredForgeCaps = []string{
-	"forge", "forge.branches", "forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.branchProtection", "forge.probe", "forge.reviewThreads", "forge.threadReply", "forge.serverVersion",
+	"forge", "forge.branches", "forge.prs", "forge.draftPRs", "forge.autoMerge", "forge.branchProtection", "forge.probe", "forge.reviewThreads", "forge.threadReply", "forge.serverVersion", "forge.securityAlerts",
 }
 
 func testComposedCapabilities(t *testing.T, h *connectorHarness) {
@@ -531,6 +536,17 @@ func testReplyToThread(t *testing.T, h *connectorHarness) {
 	defer h.fakeForgejo.mu.Unlock()
 	if want := []string{"410/42: done"}; !slices.Equal(h.threadReplies, want) {
 		t.Errorf("thread replies = %q, want %q", h.threadReplies, want)
+	}
+}
+
+// Forgejo has no alert API, so the Connector declares the read and refuses it
+// as not-enabled for every kind.
+func testSecurityAlertsNotEnabled(t *testing.T, h *connectorHarness) {
+	target := connectorforge.Target{API: h.srv.URL, Repo: connectorRepo}
+	for _, kind := range []string{forge.AlertKindDependency, forge.AlertKindCode} {
+		if _, err := connectorforge.SecurityAlerts(h.conn, target, kind); connectorhost.ErrorClass(err) != connectorhost.NotEnabled {
+			t.Errorf("%s alerts = %v (class %q), want not-enabled", kind, err, connectorhost.ErrorClass(err))
+		}
 	}
 }
 
