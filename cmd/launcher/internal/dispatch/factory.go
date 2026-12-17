@@ -97,9 +97,10 @@ func (f *Factory) newDispatch(subj subject) *Dispatch {
 }
 
 // NewChore constructs a Dispatch for one one-shot butler run, keyed by
-// dispatchkey.Chore(c.Name) rather than a tracker issue number (ADR 0056).
+// dispatchkey.LedgerChore(kind, c.Name) rather than a tracker issue number
+// (ADR 0056).
 func (f *Factory) NewChore(c Chore) *Dispatch {
-	d := f.newDispatch(choreSubject(c))
+	d := f.newDispatch(choreSubject(f.cfg.ledgerKind(), c))
 	if !c.ClaimTime.IsZero() {
 		d.claimTime = c.ClaimTime
 		d.mintRecordID()

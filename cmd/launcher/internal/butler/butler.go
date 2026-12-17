@@ -16,6 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkey"
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/ledger"
@@ -51,6 +52,9 @@ type Policy struct {
 	// label a promoted finding must carry for the work path to pick it up
 	// (issue #3880).
 	PromotionLabel string
+	// Kind is the Ledger-keyed kind row whose KeyPrefix leads every Dispatch
+	// key this Runner builds; nil means dispatchkind.DefaultLedger.
+	Kind *dispatchkind.Descriptor
 	// FindingLabel is the butler kind row's provenance label, worn by every
 	// filed finding.
 	FindingLabel string
@@ -304,7 +308,7 @@ func (r *Runner) Sweep(chores []string) (Outcome, error) {
 	// child ends not-due, and a later candidate that ran leaves it nothing to
 	// park.
 	for _, a := range answers {
-		report.NotDue(dispatchkey.Chore(a.name), a.next)
+		report.NotDue(r.key(a.name), a.next)
 	}
 
 	return Outcome{Kind: NotDue, Reasons: reasons}, nil
@@ -379,6 +383,7 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 	defer d.Close()
 	step := newSettleRun(r.it, r.backend, choreName, claim, p.scope, r.now, room, promo, patchRung{tree: r.tree, forge: r.patchForge, branchPrefix: r.policy.BranchPrefix, base: r.policy.Branch, gate: r.patchGate}, kindLabels{finding: r.policy.FindingLabel, patch: r.policy.PatchLabel}, r.out)
 	step.progress = r.progress
+	step.kind = r.policy.Kind
 	if p.arm != nil {
 		if err := p.arm(d, step); err != nil {
 			return Outcome{}, err
@@ -392,7 +397,7 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 		func() settled {
 			// A live run already holds this Chore's Box (#562): settling would
 			// read the empty result as a crash (#3705).
-			fmt.Fprintf(r.out, "    #%s  status=already-in-flight  note=live run continues\n", dispatchkey.Chore(choreName))
+			fmt.Fprintf(r.out, "    #%s  status=already-in-flight  note=live run continues\n", r.key(choreName))
 			return settled{}
 		},
 		settle, settle)
@@ -400,4 +405,9 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 		return Outcome{Kind: ClaimLeft, Chore: choreName}, nil
 	}
 	return Outcome{Kind: Swept, Chore: choreName, Filed: s.filed, Promoted: s.promoted, Dropped: s.dropped, Patched: s.patched}, nil
+}
+
+// key is name's Dispatch key under the Policy's kind.
+func (r *Runner) key(name string) dispatchkey.Key {
+	return dispatchkey.LedgerChore(dispatchkind.LedgerOrDefault(r.policy.Kind), name)
 }
