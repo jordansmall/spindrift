@@ -141,7 +141,7 @@ func TestBuildBoxEnvDispatchKeyForIssue(t *testing.T) {
 // DISPATCH_KEY carries the byte-identical "butler-<chore>" outcome-line key
 // (dispatchkey.Chore(name).String()) for a butler Dispatch.
 func TestBuildBoxEnvDispatchKeyForChore(t *testing.T) {
-	env, err := buildBoxEnv(Config{Kind: dispatchkind.Butler.Name}, choreSubject(Chore{Name: "lint-sweep"}), 0, "", "")
+	env, err := buildBoxEnv(Config{Kind: dispatchkind.Butler.Name}, choreSubject(dispatchkind.DefaultLedger, Chore{Name: "lint-sweep"}), 0, "", "")
 	if err != nil {
 		t.Fatalf("buildBoxEnv: unexpected error: %v", err)
 	}
@@ -418,7 +418,7 @@ func TestBuildBoxEnv_ChoreForwardsChoreVarsNotIssueVars(t *testing.T) {
 		ClassList:        []string{"flaky-test", "dead-code", "typo"},
 		PatchClasses:     []string{"docs-drift"},
 	}
-	env, err := buildBoxEnv(cfg, choreSubject(c), 0, "", "the-nonce")
+	env, err := buildBoxEnv(cfg, choreSubject(dispatchkind.DefaultLedger, c), 0, "", "the-nonce")
 	if err != nil {
 		t.Fatalf("buildBoxEnv: unexpected error: %v", err)
 	}
@@ -472,7 +472,7 @@ func TestBuildBoxEnv_ChoreForwardsChoreVarsNotIssueVars(t *testing.T) {
 // empty tree, in principle) forwards none of CHORE_HEAD/CHORE_DIFF_RANGE/
 // CHORE_SLICE, matching every other optional field's absent-when-empty shape.
 func TestBuildBoxEnv_ChoreOmitsEmptyScopeFields(t *testing.T) {
-	env, err := buildBoxEnv(Config{}, choreSubject(Chore{Name: "empty", Branch: "b"}), 0, "", "")
+	env, err := buildBoxEnv(Config{}, choreSubject(dispatchkind.DefaultLedger, Chore{Name: "empty", Branch: "b"}), 0, "", "")
 	if err != nil {
 		t.Fatalf("buildBoxEnv: unexpected error: %v", err)
 	}
@@ -486,7 +486,7 @@ func TestBuildBoxEnv_ChoreOmitsEmptyScopeFields(t *testing.T) {
 // A chore whose PromotionClasses is empty omits CHORE_CLASSES entirely, the
 // same absent-when-empty shape as every other optional Chore field.
 func TestBuildBoxEnv_ChoreOmitsEmptyClasses(t *testing.T) {
-	env, err := buildBoxEnv(Config{}, choreSubject(Chore{Name: "empty", Branch: "b"}), 0, "", "")
+	env, err := buildBoxEnv(Config{}, choreSubject(dispatchkind.DefaultLedger, Chore{Name: "empty", Branch: "b"}), 0, "", "")
 	if err != nil {
 		t.Fatalf("buildBoxEnv: unexpected error: %v", err)
 	}
@@ -501,7 +501,7 @@ func TestBuildBoxEnv_ChoreOmitsEmptyClasses(t *testing.T) {
 // CHORE_PATCH_CLASSES (issue #4072, ADR 0057) gets the same
 // absent-when-empty treatment.
 func TestBuildBoxEnv_ChoreOmitsEmptyPatchClasses(t *testing.T) {
-	env, err := buildBoxEnv(Config{}, choreSubject(Chore{Name: "empty", Branch: "b"}), 0, "", "")
+	env, err := buildBoxEnv(Config{}, choreSubject(dispatchkind.DefaultLedger, Chore{Name: "empty", Branch: "b"}), 0, "", "")
 	if err != nil {
 		t.Fatalf("buildBoxEnv: unexpected error: %v", err)
 	}
@@ -525,7 +525,7 @@ func TestBuildBoxEnv_ChoreForwardsMaxFindings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			env, err := buildBoxEnv(Config{}, choreSubject(Chore{Name: "empty", Branch: "b", MaxFindings: tc.maxFindings}), 0, "", "")
+			env, err := buildBoxEnv(Config{}, choreSubject(dispatchkind.DefaultLedger, Chore{Name: "empty", Branch: "b", MaxFindings: tc.maxFindings}), 0, "", "")
 			if err != nil {
 				t.Fatalf("buildBoxEnv: unexpected error: %v", err)
 			}
@@ -554,7 +554,7 @@ func TestSubjectKeyAndTitle(t *testing.T) {
 		},
 		{
 			name:      "chore",
-			subj:      choreSubject(Chore{Name: "lint-sweep"}),
+			subj:      choreSubject(dispatchkind.DefaultLedger, Chore{Name: "lint-sweep"}),
 			wantKey:   dispatchkey.Chore("lint-sweep").String(),
 			wantTitle: "butler: lint-sweep",
 		},
@@ -589,7 +589,7 @@ func TestBuildBoxEnvForwardsResearchVerdictsJSONVerbatim(t *testing.T) {
 // CHORE_INPUT verbatim, and a code Chore with none forwards no variable.
 func TestBuildBoxEnv_ChoreForwardsInputOnlyWhenSet(t *testing.T) {
 	const digest = "# Tuning digest\n\n| Anchor | n |\n|---|---|\n| a1 | 20 |"
-	env, err := buildBoxEnv(Config{}, choreSubject(Chore{Name: "tuning", Branch: "b", Input: digest}), 0, "", "")
+	env, err := buildBoxEnv(Config{}, choreSubject(dispatchkind.DefaultLedger, Chore{Name: "tuning", Branch: "b", Input: digest}), 0, "", "")
 	if err != nil {
 		t.Fatalf("buildBoxEnv: unexpected error: %v", err)
 	}
@@ -597,7 +597,7 @@ func TestBuildBoxEnv_ChoreForwardsInputOnlyWhenSet(t *testing.T) {
 		t.Errorf("CHORE_INPUT: got %q, want %q", got, digest)
 	}
 
-	env, err = buildBoxEnv(Config{}, choreSubject(Chore{Name: "bugs", Branch: "b"}), 0, "", "")
+	env, err = buildBoxEnv(Config{}, choreSubject(dispatchkind.DefaultLedger, Chore{Name: "bugs", Branch: "b"}), 0, "", "")
 	if err != nil {
 		t.Fatalf("buildBoxEnv: unexpected error: %v", err)
 	}
@@ -823,7 +823,7 @@ func TestBuildBoxEnvPRReviewText(t *testing.T) {
 			}
 			subj := issueSubject("3", "T")
 			if c.chore {
-				subj = choreSubject(Chore{Name: "lint-sweep"})
+				subj = choreSubject(dispatchkind.DefaultLedger, Chore{Name: "lint-sweep"})
 			}
 			env, err := buildBoxEnv(cfg, subj, 0, "", "")
 			if (err != nil) != c.wantErr {
