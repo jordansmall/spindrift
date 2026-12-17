@@ -1,5 +1,28 @@
 # Migration Guide
 
+## PR bodies open with a plain summary paragraph (issue #8336)
+
+The issue prompt now asks the Box to open the PR body with one short plain
+paragraph (no heading, two to five sentences, written for a teammate who has
+read neither the issue nor the diff), then the issue reference, then the
+detail. Where the Target repo's `AGENTS.md` or `CLAUDE.md` say how a PR body
+should read, the Box follows them instead. The new
+`${PR_BODY_SUMMARY_STEP}` renders as step 3 of `OPEN A PULL REQUEST`, and the
+issue-reference step moves to step 4 and no longer says "Summarize what
+changed".
+
+No action is needed unless you override the prompt directory. An override that
+ships its own `issue-prompt.md` keeps working, but without the new variable
+the Box gets no summary step. The prompt contract has no row for it, so
+nothing warns. Add `${PR_BODY_SUMMARY_STEP}` ahead of
+`${PR_BODY_CLOSES_STEP}` in the `OPEN A PULL REQUEST` section of your issue
+prompt; diff `templates/default/prompts/` against your copy for the exact
+placement. An override that ships its own copies of the issue-reference
+fragments (`pr-body-closes.md`, `local/pr-body-issue-ref.md`,
+`local/pr-body-no-issue-ref.md`), or a tracker Connector built from the
+scaffold, may want to drop the "Summarize what changed" wording from them and
+renumber them to step 4.
+
 ## Recover fires from `agent-recover-trigger`, not `agent-recover` (issue #8274)
 
 `agent-recover.yml` (GitHub and Forgejo), the daemon's recover kind, and a
