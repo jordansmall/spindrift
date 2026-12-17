@@ -88,6 +88,8 @@ func githubAnswer(v string) func(connector.Request) (connector.Response, error) 
 			body = `[{"number":1}]`
 		case get && strings.HasSuffix(p, "/timeline"):
 			body = `[{"event":"unlabeled","label":{"name":` + q(v) + `}}]`
+		case get && strings.HasSuffix(p, "/dependabot/alerts"):
+			body = `[{"number":1,"created_at":"t","html_url":"u","dependency":{"package":{"ecosystem":` + q(v) + `,"name":` + q(v) + `},"manifest_path":` + q(v) + `},"security_advisory":{"ghsa_id":` + q(v) + `,"cwes":[{"cwe_id":` + q(v) + `}],"severity":` + q(v) + `}}]`
 		case get && strings.HasSuffix(p, "/pulls"):
 			body = `[{` + prRef + `,"node_id":` + q(v) + `,"head":{"ref":` + q(v) + `,"sha":` + q(v) + `},"base":{"ref":` + q(v) + `}}]`
 		case get && pullPathRE.MatchString(p):
@@ -256,6 +258,7 @@ func TestDeclaredCapabilitiesAnswer(t *testing.T) {
 		"forge.rerunFailedCI":    {Params: obj{"target": ft, "number": "1"}, Answer: answer},
 		"forge.reviewThreads":    {Params: obj{"target": ft, "number": "1"}, Answer: answer},
 		"forge.tokenGrant":       {Params: obj{"target": ft, "tokenPrefix": "ghp_"}, Answer: answer},
+		"forge.securityAlerts":   {Params: obj{"target": ft, "kind": "dependency"}, Answer: answer},
 
 		"tracker.issue":         {Params: obj{"target": tt, "number": "1"}, Answer: answer},
 		"tracker.listIssues":    {Params: obj{"target": tt, "label": "feat", "limit": 10}, Answer: answer},
