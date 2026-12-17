@@ -353,7 +353,8 @@ func implementFixTransition(in Input) Decision {
 	// fresh land pass re-invokes the Filer on every extra lap (issue #2069).
 	case in.LastVerdict == VerdictApprove:
 		return Decision{Continue: false, Reason: "land pass reached no terminal outcome after APPROVE", Stop: StopApproveNoOutcome}
-	// maxSlices is a hard ceiling on total driver-exec invocations (#2457).
+	// maxSlices bounds the implement/fix/review loop; of its passes only the
+	// terminal land pass runs past it (#2457).
 	case in.Caps.MaxSlices > 0 && in.Pass >= in.Caps.MaxSlices:
 		reason := "max slices reached; running terminal land pass"
 		if premature {
@@ -451,7 +452,8 @@ func reviewTransition(in Input) Decision {
 
 // deltaReviewTransition is KindDeltaReview's decision (issue #3246). Every
 // branch returns Continue: false: the delta-review pass runs at most once,
-// gated by ExtraPassAllowed, so there is nothing left to schedule.
+// capped only by the orchestrator's budget check, so there is nothing left to
+// schedule.
 func deltaReviewTransition(in Input) Decision {
 	switch in.Verdict {
 	case VerdictBlock:
@@ -475,19 +477,4 @@ func deltaReviewTransition(in Input) Decision {
 			Stop:     StopDeltaReviewNoVerdict,
 		}
 	}
-}
-
-// ExtraPassAllowed reports whether the orchestrator may still spend the one
-// extra delta-review pass issue #3246 allows once a terminal land pass has
-// settled. It skips MaxReviewRounds, since that pass is not a round of the
-// implement/fix/review loop. pass counts the settled land pass too, and the
-// reused StopReasons let a caller match a cap here against Transition's.
-func ExtraPassAllowed(caps Caps, pass int, cumulativeTokens int, cumulativeUSD float64) (bool, CapReason) {
-	if caps.MaxSlices > 0 && pass >= caps.MaxSlices {
-		return false, StopMaxSlicesReached
-	}
-	if exceeded, _ := usage.BudgetExceeded(cumulativeTokens, cumulativeUSD, caps.MaxBudgetTokens, caps.MaxBudgetUSD); exceeded {
-		return false, StopBudgetExceeded
-	}
-	return true, StopNone
 }

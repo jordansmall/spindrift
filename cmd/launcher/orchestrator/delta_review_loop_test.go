@@ -44,6 +44,16 @@ func decodeSpindriftOps(t *testing.T, stdout string) []hostop.SpindriftOp {
 	return ops
 }
 
+// sawDeltaReviewStart reports whether ops carry a delta-review pass_start.
+func sawDeltaReviewStart(ops []hostop.SpindriftOp) bool {
+	for _, op := range ops {
+		if op.Op == "pass_start" && op.Role == passmachine.KindDeltaReview.String() {
+			return true
+		}
+	}
+	return false
+}
+
 // teeStreamJSONStep prints text into the fake driver-exec's own log through
 // $DRIVER_LOG_PATH, the way a real stream-json Driver does.
 func teeStreamJSONStep(text string) string {
@@ -402,16 +412,13 @@ func TestRunDeltaReviewGateFiresOnGateWorkDeclarationDespiteConfinedDelta(t *tes
 	}
 
 	ops := decodeSpindriftOps(t, stdout.String())
-	var sawDeltaReviewStart, sawFire bool
+	var sawFire bool
 	for _, op := range ops {
-		if op.Op == "pass_start" && op.Role == passmachine.KindDeltaReview.String() {
-			sawDeltaReviewStart = true
-		}
 		if op.Op == "delta_review_trigger" && op.Decision == "fire" {
 			sawFire = true
 		}
 	}
-	if !sawDeltaReviewStart {
+	if !sawDeltaReviewStart(ops) {
 		t.Error("stdout carries no delta-review pass_start op, want the gate-work declaration to fire it")
 	}
 	if !sawFire {
@@ -427,14 +434,15 @@ func TestRunDeltaReviewGateFiresOnGateWorkDeclarationDespiteConfinedDelta(t *tes
 	}
 }
 
-// TestRunDeltaReviewGateCappedBySlicesSkipsExtraPass pins issue #3246 AC5: the
-// delta would otherwise fire, but maxSlices equals the land pass's own pass
-// number (5), so passmachine.ExtraPassAllowed reports the cap already spent and
-// the run settles as if the gate had never fired.
-func TestRunDeltaReviewGateCappedBySlicesSkipsExtraPass(t *testing.T) {
+// TestRunDeltaReviewGateAtMaxSlicesStillRunsExtraPass pins issue #8334:
+// --max-slices no longer gates the delta pass, so a land pass at the cap
+// (pass 5 here) is still followed by the delta review as pass 6.
+func TestRunDeltaReviewGateAtMaxSlicesStillRunsExtraPass(t *testing.T) {
 	chdirToFreshGitRepo(t)
 	f := newDeltaReviewLoopFixture(t)
-	writeFakeDriverExec(t, f.dir, f.callLog, deltaReviewFakeDriverBody(f.callLog, "none", "", "", ""))
+	deltaStep := `printf '%s' '` + streamJSONResultLine(70, 30, 0) + `' >> "$DRIVER_LOG_PATH" && ` +
+		teeStreamJSONStep(streamJSONOutcomeLine("VERDICT: APPROVE\\n\\n## Blocking\\n- none\\n\\n## Non-blocking\\n- none"))
+	writeFakeDriverExec(t, f.dir, f.callLog, deltaReviewFakeDriverBody(f.callLog, "none", "", "", deltaStep))
 	t.Setenv("PATH", f.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	var stdout bytes.Buffer
@@ -442,40 +450,128 @@ func TestRunDeltaReviewGateCappedBySlicesSkipsExtraPass(t *testing.T) {
 		t.Fatalf("run: %v", err)
 	}
 
-	if got := f.callCount(t); got != 5 {
-		t.Fatalf("driver-exec invocation count = %d, want 5 (the cap skips the extra pass before it invokes driver-exec)", got)
+	if got := f.callCount(t); got != 6 {
+		t.Fatalf("driver-exec invocation count = %d, want 6 (the delta review runs past --max-slices)", got)
 	}
-
-	ops := decodeSpindriftOps(t, stdout.String())
-	for _, op := range ops {
-		if op.Op == "pass_start" && op.Role == passmachine.KindDeltaReview.String() {
-			t.Errorf("stdout carries a delta-review pass_start op, want none (capped): %+v", op)
-		}
-	}
-	var sawCapSkip bool
-	for _, op := range ops {
-		if op.Op == "delta_review_trigger" && op.Decision == "skip" && strings.Contains(op.Reason, "capped") {
-			sawCapSkip = true
-			if !strings.Contains(op.Reason, "max slices") {
-				t.Errorf("delta_review_trigger cap-skip Reason = %q, want it to name the cap (max slices)", op.Reason)
-			}
-		}
-	}
-	if !sawCapSkip {
-		t.Error("stdout carries no delta_review_trigger op with decision \"skip\" naming the cap")
-	}
-	if got := f.finalOutcomeLine(t); got != deltaReviewLandOutcomeLine {
-		t.Errorf("log's final outcome = %q, want the land pass's %q", got, deltaReviewLandOutcomeLine)
+	if !sawDeltaReviewStart(decodeSpindriftOps(t, stdout.String())) {
+		t.Error("stdout carries no delta-review pass_start op, want the delta pass to run")
 	}
 
 	manifest := f.readManifest(t)
-	if len(manifest) != 5 {
-		t.Fatalf("manifest entry count = %d, want 5 (no delta-review entry)", len(manifest))
+	if len(manifest) != 6 {
+		t.Fatalf("manifest entry count = %d, want 6", len(manifest))
 	}
-	for _, e := range manifest {
-		if e.Kind == passmachine.KindDeltaReview.ManifestKind() {
-			t.Errorf("manifest carries a delta-review entry, want none: %+v", e)
-		}
+	delta := manifest[5]
+	if delta.Kind != passmachine.KindDeltaReview.ManifestKind() {
+		t.Errorf("manifest[5].Kind = %q, want %q", delta.Kind, passmachine.KindDeltaReview.ManifestKind())
+	}
+	if delta.Verdict != "APPROVE" {
+		t.Errorf("manifest[5].Verdict = %q, want %q", delta.Verdict, "APPROVE")
+	}
+	if got := delta.Usage.TotalTokens(); got != 100 {
+		t.Errorf("manifest[5].Usage tokens = %d, want 100", got)
+	}
+}
+
+// TestRunDeltaReviewGateRunsAfterReviewRoundCapLandAtDefaults pins issue
+// #8334 (the #8313 shape): with the shipped 9/3 caps and a review that BLOCKs
+// every round, the round cap commits the run to a land pass at pass 9, and the
+// delta review still runs as pass 10.
+func TestRunDeltaReviewGateRunsAfterReviewRoundCapLandAtDefaults(t *testing.T) {
+	chdirToFreshGitRepo(t)
+	f := newDeltaReviewLoopFixture(t)
+	blockLine := streamJSONOutcomeLine("VERDICT: BLOCK\\n\\n## Blocking\\n- run.go:1 -- bug\\n\\n## Non-blocking\\n- none")
+	outcomeLine := streamJSONFinalResult(deltaReviewLandOutcomeLine)
+	body := `: > "$DRIVER_LOG_PATH"
+n=$(wc -l < "` + f.callLog + `")
+case "$n" in
+  2|4|6|8) ` + teeStreamJSONStep(blockLine) + ` ;;
+  9) printf 'landed content\n' > landed-file.txt && git add landed-file.txt && git commit -m "land" >/dev/null && ` + teeStreamJSONStep(outcomeLine) + ` ;;
+esac
+exit 0
+`
+	writeFakeDriverExec(t, f.dir, f.callLog, body)
+	t.Setenv("PATH", f.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	cfg := f.config(defaultMaxSlices)
+	cfg.maxReviewRounds = defaultMaxReviewRounds
+	var stdout bytes.Buffer
+	if _, err := run(cfg, &stdout); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	if got := f.callCount(t); got != 10 {
+		t.Fatalf("driver-exec invocation count = %d, want 10 (nine loop passes, then the delta review)", got)
+	}
+	if !sawDeltaReviewStart(decodeSpindriftOps(t, stdout.String())) {
+		t.Error("stdout carries no delta-review pass_start op, want the delta pass to run")
+	}
+	manifest := f.readManifest(t)
+	if len(manifest) != 10 {
+		t.Fatalf("manifest entry count = %d, want 10", len(manifest))
+	}
+	if got, want := manifest[9].Kind, passmachine.KindDeltaReview.ManifestKind(); got != want {
+		t.Errorf("manifest[9].Kind = %q, want %q", got, want)
+	}
+}
+
+// TestRunDeltaReviewGateCappedByBudgetSkipsExtraPass: the token or USD budget
+// the earlier passes have already spent still gates the delta pass (issues
+// #3246, #8334).
+func TestRunDeltaReviewGateCappedByBudgetSkipsExtraPass(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		set  func(*config)
+	}{
+		{"tokens", func(c *config) { c.maxBudgetTokens = 350 }},
+		{"usd", func(c *config) { c.maxBudgetUSD = 0.35 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chdirToFreshGitRepo(t)
+			f := newDeltaReviewLoopFixture(t)
+			// Each pass reports 100 tokens and $0.10, so either cap is already
+			// crossed by the pass-4 APPROVE; the run still lands, and the
+			// delta gate then finds the budget spent.
+			body := deltaReviewFakeDriverBody(f.callLog, "none", "", "", "")
+			const logReset = `: > "$DRIVER_LOG_PATH"` + "\n"
+			if !strings.HasPrefix(body, logReset) {
+				t.Fatalf("fake driver body does not start with %q; the usage step would not be injected", logReset)
+			}
+			usageStep := logReset + `printf '%s' '` + streamJSONResultLine(70, 30, 0.1) + `' >> "$DRIVER_LOG_PATH"` + "\n"
+			body = strings.Replace(body, logReset, usageStep, 1)
+			writeFakeDriverExec(t, f.dir, f.callLog, body)
+			t.Setenv("PATH", f.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+			cfg := f.config(10)
+			tc.set(&cfg)
+			var stdout bytes.Buffer
+			if _, err := run(cfg, &stdout); err != nil {
+				t.Fatalf("run: %v", err)
+			}
+
+			if got := f.callCount(t); got != 5 {
+				t.Fatalf("driver-exec invocation count = %d, want 5 (the budget cap skips the extra pass)", got)
+			}
+			ops := decodeSpindriftOps(t, stdout.String())
+			if sawDeltaReviewStart(ops) {
+				t.Error("stdout carries a delta-review pass_start op, want none (capped)")
+			}
+			var sawCapSkip bool
+			for _, op := range ops {
+				if op.Op == "delta_review_trigger" && op.Decision == "skip" && op.Reason == deltaReviewBudgetCapped {
+					sawCapSkip = true
+				}
+			}
+			if !sawCapSkip {
+				t.Errorf("stdout carries no delta_review_trigger skip op with Reason %q", deltaReviewBudgetCapped)
+			}
+			if got := f.finalOutcomeLine(t); got != deltaReviewLandOutcomeLine {
+				t.Errorf("log's final outcome = %q, want the land pass's %q", got, deltaReviewLandOutcomeLine)
+			}
+			if got := len(f.readManifest(t)); got != 5 {
+				t.Errorf("manifest entry count = %d, want 5 (no delta-review entry)", got)
+			}
+		})
 	}
 }
 

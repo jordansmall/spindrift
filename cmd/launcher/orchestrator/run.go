@@ -72,9 +72,9 @@ type config struct {
 	// verdict may trigger (issue #1998). The first pass never counts against
 	// it. Zero means no cap.
 	maxReviewRounds int
-	// maxSlices caps total driver-exec invocations across every pass (issue
-	// #1998), the coarser backstop on top of maxReviewRounds. Zero means no
-	// cap.
+	// maxSlices caps the loop's passes (issue #1998), the coarser backstop on
+	// top of maxReviewRounds; the terminal land pass and the delta review run
+	// past it. Zero means no cap.
 	maxSlices int
 	// maxBudgetTokens caps cumulative token usage (issue #2694); reaching it
 	// commits the run to one terminal land pass instead of another review
@@ -696,6 +696,10 @@ func mergeReports(a, b usage.Report) usage.Report {
 	return out
 }
 
+// deltaReviewBudgetCapped is the skip Reason when the spent budget gates the
+// delta review; docs/reference.md quotes it.
+const deltaReviewBudgetCapped = "delta review capped: budget exceeded"
+
 // runDeltaReviewGate implements the bounded delta-review gate (issue #3246):
 // a land pass that reached a ready outcome may still owe the run one
 // terminal delta-review pass before it settles. Called once per run from
@@ -726,14 +730,10 @@ func runDeltaReviewGate(cfg config, state *runstate.RunState, passLandDelta *lan
 		return nil
 	}
 
-	caps := passmachine.Caps{MaxSlices: cfg.maxSlices, MaxReviewRounds: cfg.maxReviewRounds, MaxBudgetTokens: cfg.maxBudgetTokens, MaxBudgetUSD: cfg.maxBudgetUSD}
-	allowed, firedCap := passmachine.ExtraPassAllowed(caps, pc.local, *cumulativeTokens, *cumulativeUSD)
-	if !allowed {
-		capReason := "max slices reached"
-		if firedCap == passmachine.StopBudgetExceeded {
-			capReason = "budget exceeded"
-		}
-		fmt.Fprint(stdout, hostop.EncodeSpindriftOp(hostop.SpindriftOp{Op: hostop.OpDeltaReviewTrigger, Pass: pc.display(), Decision: "skip", Reason: "delta review capped: " + capReason}))
+	// Only the budget gates this pass: --max-slices bounds the loop, and a
+	// land at that cap must still get its delta review (#8334).
+	if exceeded, _ := usage.BudgetExceeded(*cumulativeTokens, *cumulativeUSD, cfg.maxBudgetTokens, cfg.maxBudgetUSD); exceeded {
+		fmt.Fprint(stdout, hostop.EncodeSpindriftOp(hostop.SpindriftOp{Op: hostop.OpDeltaReviewTrigger, Pass: pc.display(), Decision: "skip", Reason: deltaReviewBudgetCapped}))
 		return nil
 	}
 
@@ -796,7 +796,7 @@ func runDeltaReviewGate(cfg config, state *runstate.RunState, passLandDelta *lan
 		PassJustExecuted: passmachine.KindDeltaReview,
 		Verdict:          passmachine.Verdict(deltaVerdict),
 		Pass:             pass,
-		Caps:             caps,
+		Caps:             passmachine.Caps{MaxSlices: cfg.maxSlices, MaxReviewRounds: cfg.maxReviewRounds, MaxBudgetTokens: cfg.maxBudgetTokens, MaxBudgetUSD: cfg.maxBudgetUSD},
 	}, cfg.manifestPath, manifest)
 
 	// A BLOCK contradicts the land pass's status=ready, so append a corrective
