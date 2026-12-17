@@ -6283,7 +6283,11 @@ artifact, not a growing transcript:
   and rather than stopping there it commits the run to one further pass
   beyond the cap — the terminal land pass (issue #2457) — so a run whose
   `--max-slices` cap fires makes `--max-slices + 1` total `driver-exec`
-  invocations, not `--max-slices`. `--max-review-rounds` tracks a separate
+  invocations, not `--max-slices` — or `--max-slices + 2` when the delta-review
+  gate also fires after that land pass, since the delta review is not charged
+  against `--max-slices` (issue #8334), plus any review-verdict restates
+  (issue #8111), which are fresh invocations the caps do not count.
+  `--max-review-rounds` tracks a separate
   `reviewRounds` counter that only increments when a review pass's verdict is
   `BLOCK`. On the legacy single loop, any pass whose log carries a terminal
   `SPINDRIFT_OUTCOME` line stops the loop the instant it ends —
@@ -6539,16 +6543,19 @@ compare it against, so the gate degrades rather than escalates, the same
 fail-open posture every other place this anchor is consulted already
 takes.
 
-Firing still costs nothing when the run is already at a cap:
-`--max-slices` or a token/USD budget that would fire skips the extra pass
-outright rather than deferring it, since the run is already committed to
-landing and there is no later pass to defer to. A `delta_review_trigger`
+Firing still costs nothing when the run is already over budget: a token/USD
+budget that has already fired skips the extra pass outright, with reason
+`delta review capped: budget exceeded`, rather than deferring it, since the
+run is already committed to landing and there is no later pass to defer to.
+`--max-slices` never skips it: the pass is not charged against that cap
+(issue #8334). A `delta_review_trigger`
 marker carries the fire-or-skip decision and its reason on both the fire
 and the skip path, so the gate's reasoning is visible even when it never
 spends the extra pass. A gate that does fire emits its own
 `pass_start`/`pass_usage` markers under role `delta-review` and appears in
 the pass manifest with that same kind, its own verdict, and its own usage,
-counted like any other pass. An `APPROVE` verdict settles the run exactly
+which still adds to cumulative usage but is not charged against
+`--max-slices`. An `APPROVE` verdict settles the run exactly
 as it would have without the gate; `BLOCK` appends a corrective
 `status=blocked` outcome line, carrying the findings as its note, to the
 land pass's stream log, where box's outcome scan reads it in
