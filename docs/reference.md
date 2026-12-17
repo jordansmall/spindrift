@@ -8302,8 +8302,9 @@ the optional `LabeledBacklogLister` capability (every real adapter — github,
 forgejo, jira, local — does) is asked directly, closed then open, for
 issues wearing any dispatch kind's finding label (`agent-review-finding`,
 `agent-research-finding`, `agent-butler-finding`) or one of the further
-labels `doctor.ButlerLabelNames()` adds (`agent-butler-patch`,
-`agent-tuning-finding`) or `doctor.FlakeLabelNames()` adds
+labels `doctor.LedgerLabelNames()` derives from the rows (a ledger-keyed
+kind's patch label, `agent-butler-patch`, and each Chore catalog finding
+label, such as `agent-tuning-finding`) or `doctor.FlakeLabelNames()` adds
 (`agent-flake-finding`), each with bodies and newest-first; the github
 adapter caps each label at a larger scan limit than plain
 `ListOpenIssues()` allows, while forgejo, jira and local read every

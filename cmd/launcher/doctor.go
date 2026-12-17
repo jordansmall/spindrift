@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/chore"
@@ -43,8 +44,13 @@ func cmdDoctor(connectors *connectorruntime.Runtime, opts doctorOptions, stdout,
 type doctorOptions struct {
 	interactive bool
 	verbose     bool
-	butler      bool // also validates butler config and makes its labels Required
-	research    bool // makes the research labels Required
+	selected    []string // preflight flags of the kinds to make Required, as doctorFlagArgs parsed them
+}
+
+// selects reports whether flag, a kind row's Preflight flag, was passed;
+// the empty flag of a row with no preflight is never selected.
+func (o doctorOptions) selects(flag string) bool {
+	return flag != "" && slices.Contains(o.selected, flag)
 }
 
 // doctorResearchVerdicts parses RESEARCH_VERDICTS for doctor's label checks.
@@ -59,6 +65,10 @@ func doctorResearchVerdicts(c config) forge.VerdictLabels {
 	return vl
 }
 
+// doctorKinds is the row set doctor's flag parse and requiredLabels both read;
+// a var so a test can add a synthetic ledger-keyed row.
+var doctorKinds = dispatchkind.All
+
 // The doctor flags that select a kind's preflight tier. Each is declared on a
 // kind row's Preflight axis; doctorFlagArgs parses them and kindForDoctorFlag
 // maps either back to its row (TestKindForDoctorFlag pins them to the rows).
@@ -67,16 +77,18 @@ const (
 	researchDoctorFlag = "--research"
 )
 
-// kindForDoctorFlag returns the row whose Preflight axis declares flag. It
-// panics when none does: a flag constant out of step with the rows is a wiring
-// bug, not a runtime condition.
+// kindForDoctorFlag returns the row whose Preflight axis declares flag, or nil
+// when none does. The empty flag of a row with no preflight never matches.
 func kindForDoctorFlag(flag string) *dispatchkind.Descriptor {
-	for _, d := range dispatchkind.All {
+	if flag == "" {
+		return nil
+	}
+	for _, d := range doctorKinds {
 		if d.Preflight.Flag(true) == flag {
 			return d
 		}
 	}
-	panic("doctor: no kind row declares preflight flag " + flag)
+	return nil
 }
 
 // requiredLabels names the labels, beyond the four work-tier ones, that the
@@ -94,20 +106,24 @@ func requiredLabels(opts doctorOptions, rc readContext) []string {
 		return nil
 	}
 	var labels []string
-	if opts.research {
+	if opts.selects(researchDoctorFlag) {
 		labels = append(labels, doctor.ResearchLabelNamesFor(doctorResearchVerdicts(c))...)
 	}
-	if opts.butler {
-		butlerKind := kindForDoctorFlag(butlerDoctorFlag)
-		labels = append(labels, butlerKind.FindingLabel)
+	for _, d := range doctorKinds {
+		if !d.Keying.LedgerKeyed() || !opts.selects(d.Preflight.Flag(true)) {
+			continue
+		}
+		labels = append(labels, d.FindingLabel)
 		// The patch rung never applies its label while the daily cap is 0 or
 		// while this tracker/forge pair cannot land patches at all.
-		if c.ButlerMaxPatchesPerDay > 0 && butlerPatchForge(rc.capabilities) != nil {
-			labels = append(labels, butlerKind.PatchLabel)
+		if d.PatchLabel != "" && c.ButlerMaxPatchesPerDay > 0 && butlerPatchForge(rc.capabilities) != nil {
+			labels = append(labels, d.PatchLabel)
 		}
-		// Read from the catalog, not chore.Load: Load errors on unrelated knob
-		// faults and would silently drop the requirement.
-		labels = append(labels, chore.FindingLabels(c.ButlerChores)...)
+		if d.Enablement.UnitsFromChores() {
+			// Read from the catalog, not chore.Load: Load errors on unrelated
+			// knob faults and would silently drop the requirement.
+			labels = append(labels, chore.FindingLabels(c.ButlerChores)...)
+		}
 	}
 	// A work Box relays review findings for the host to file, so the
 	// label is part of what the work kind needs whichever flags are set.
@@ -122,7 +138,7 @@ func requiredLabels(opts doctorOptions, rc readContext) []string {
 // (issue #2559), and both failures explain themselves on stderr so redirecting
 // stdout never loses the reason. Call rc.validation() once: it holds the
 // memoized Probes (issues #3144, #2992). opts.verbose gates the ok:/advisory:
-// rows (issue #3777) but never the exit code; opts.butler folds the butler's
+// rows (issue #3777) but never the exit code; the butler flag folds the butler's
 // config checks into configErr (issue #3920).
 func doctorReport(rc readContext, stdout, stderr io.Writer, stdin io.Reader, opts doctorOptions) int {
 	v := rc.validation()
@@ -139,10 +155,10 @@ func doctorReport(rc readContext, stdout, stderr io.Writer, stdin io.Reader, opt
 }
 
 // doctorConfigErr is v.configErr plus the butler's own config checks when
-// opts.butler is set.
+// the butler flag is selected.
 func doctorConfigErr(rc readContext, v readValidation, opts doctorOptions) error {
 	configErr := v.configErr
-	if opts.butler {
+	if opts.selects(butlerDoctorFlag) {
 		// "" means no --chore: validate every BUTLER_CHORES entry, and an
 		// empty BUTLER_CHORES fails (ErrNoChores) -- same as gateKinds
 		// refusing an explicit butler selector with no chores.

@@ -188,13 +188,22 @@ let
         ]
       ) kinds;
   };
+  # The Chore catalog's finding labels (ADR 0062). doctor.LedgerLabelNames()
+  # derives its chore-row names from the catalog rather than a doctor.go
+  # literal, so the catalog is its own surface here.
+  choreCatalog = import ../../lib/chore-catalog.nix;
+  choreCatalogSurface = findingLabels: {
+    src = "";
+    extract = _: builtins.attrValues findingLabels;
+  };
   # The surfaces that write or create a label literal outside the
   # registry-derived TriageLabelMeta path (issues #2528, #2749). The source-file
   # extracts pull literals from known syntactic positions, span-scanned so a
-  # reformat cannot hide them; the kind-row surface reads the rows'
-  # findingLabel/patchLabel/triggerLabel directly.
+  # reformat cannot hide them; the kind-row and catalog surfaces read the rows'
+  # label fields directly.
   harnessSurfaces = {
     "lib/dispatch-kinds" = kindRowSurface dispatchKinds;
+    "lib/chore-catalog.nix" = choreCatalogSurface choreCatalog.findingLabels;
     "cmd/launcher/internal/doctor/doctor.go" = {
       src = builtins.readFile ../../cmd/launcher/internal/doctor/doctor.go;
       extract = extractDoctorLabels;
@@ -261,8 +270,8 @@ let
   # that file: its other append(names, ...) calls have no quote after the comma.
   extractResearchLabelNamesLiteral = labelLiteralAfterMarker ''append(names, "'';
   # doctor.go's AmbiguousLabelNames() literal (issue #2817). This marker
-  # matches every `return []string{...}` span in doctor.go, ButlerLabelNames()'s
-  # (ADR 0056) too, and cannot cross-match ResearchLabelNamesFor()'s
+  # matches every `return []string{...}` span in doctor.go and cannot
+  # cross-match ResearchLabelNamesFor()'s
   # `append(names, "...")` shape. Every literal in each span is extracted; a
   # non-literal item in a span, first slot included, empties the whole result.
   extractReturnStringSliceLabels = labelLiteralsInSpanAfterMarker "return []string{";
@@ -307,6 +316,9 @@ let
     };
   # harnessSurfaces with the kind rows replaced.
   withKindRows = kinds: harnessSurfaces // { "lib/dispatch-kinds" = kindRowSurface kinds; };
+  # harnessSurfaces with the Chore catalog's finding labels replaced.
+  withChoreLabels =
+    findingLabels: harnessSurfaces // { "lib/chore-catalog.nix" = choreCatalogSurface findingLabels; };
   # Names of the rows `reject` fails to reject: tryEval sees only success or
   # failure, never which throw fired, so a row passes on any throw and the
   # accept case beside the table is the only proof the helper runs at all.
@@ -460,15 +472,15 @@ let
     {
       name,
       needle,
-      constant,
+      replacement,
       what,
     }:
     let
-      doctoredSrc = replaceStrings [ needle ] [ constant ] doctorSrc;
+      doctoredSrc = replaceStrings [ needle ] [ replacement ] doctorSrc;
     in
     {
       inherit name;
-      description = "a synthetic ${doctorPath} with ${what} moved to a named constant";
+      description = "a synthetic ${doctorPath} with ${what}";
       args = {
         harnessSurfaces = withSurfaceSrc doctorPath doctoredSrc;
         registryLabels = allRegistryLabels;
@@ -496,9 +508,17 @@ let
       ambiguousSrc =
         replaceStrings [ ''"agent-ambiguous-spec"'' ] [ ''"agent-unregistered-label"'' ]
           doctorSrc;
-      butlerPatchSrc =
-        replaceStrings [ ''"agent-butler-patch"'' ] [ ''"agent-unregistered-label"'' ]
+      # No span in doctor.go carries two literals today, so the multi-literal
+      # rows widen AmbiguousLabelNames()'s span.
+      ambiguousSpan = ''return []string{"agent-ambiguous-spec"}'';
+      secondItemSrc =
+        replaceStrings
+          [ ambiguousSpan ]
+          [ ''return []string{"agent-ambiguous-spec", "agent-unregistered-label"}'' ]
           doctorSrc;
+      choreLabels = choreCatalog.findingLabels // {
+        tuning = "agent-unregistered-label";
+      };
     in
     [
       # Proves a de-prefixed rename is caught (issue #2528). A shape-only filter
@@ -513,6 +533,29 @@ let
           registryLabels = allRegistryLabels;
         };
         guard = elem "review-finding" (labelsWrittenBy (kindRowSurface reviewFindingKinds));
+      }
+
+      # The Chore catalog's findingLabel, which doctor.LedgerLabelNames() reads
+      # in place of the doctor.go literal this surface used to see.
+      {
+        name = "chore-finding-label";
+        description = "a synthetic Chore catalog with the tuning row's findingLabel agent-unregistered-label";
+        args = {
+          harnessSurfaces = withChoreLabels choreLabels;
+          registryLabels = allRegistryLabels;
+        };
+        guard = elem "agent-unregistered-label" (labelsWrittenBy (choreCatalogSurface choreLabels));
+      }
+
+      # A catalog that stops carrying finding labels must fail through
+      # emptyOffenders rather than pass vacuously.
+      {
+        name = "no-chore-labels";
+        description = "a Chore catalog with no findingLabel";
+        args = {
+          harnessSurfaces = withChoreLabels { };
+          registryLabels = allRegistryLabels;
+        };
       }
 
       # The same for the butler row's patchLabel, the one axis a single row sets.
@@ -584,11 +627,9 @@ let
       # AmbiguousLabelNames()'s "agent-ambiguous-spec" (issue #2817). Guards
       # against extractReturnStringSliceLabels going blind as much as against
       # assertHarnessWritesInRegistry itself. The shared `return []string{` marker
-      # also matches ButlerLabelNames()'s untouched "agent-butler-finding",
-      # "agent-butler-patch" and "agent-tuning-finding" literals (ADRs 0056, 0057,
-      # 0062) and FlakeLabelNames()'s "agent-flake-finding" and
+      # also matches FlakeLabelNames()'s untouched "agent-flake-finding" and
       # RecoverLabelNames()'s "agent-recover-trigger", so the doctored source
-      # yields all six, in file order.
+      # yields all three, in file order.
       {
         name = "ambiguous-label-drift";
         description = "a synthetic doctor.go with AmbiguousLabelNames()'s agent-ambiguous-spec literal renamed to agent-unregistered-label";
@@ -602,47 +643,41 @@ let
             extract = extractReturnStringSliceLabels;
           } == [
             "agent-unregistered-label"
-            "agent-butler-finding"
-            "agent-butler-patch"
-            "agent-tuning-finding"
             "agent-flake-finding"
             "agent-recover-trigger"
           ];
       }
 
-      # ButlerLabelNames() returns several literals in one span; the extractor
-      # must see the second ("agent-butler-patch"), not just the first (issue
-      # #4897).
+      # A span with several literals: the extractor must see the second, not
+      # just the first (issue #4897).
       {
-        name = "butler-patch-drift";
-        description = "a synthetic doctor.go with ButlerLabelNames()'s agent-butler-patch literal renamed to agent-unregistered-label";
+        name = "second-item-drift";
+        description = "a synthetic doctor.go whose AmbiguousLabelNames() span gains a second literal, agent-unregistered-label";
         args = {
-          harnessSurfaces = withSurfaceSrc doctorPath butlerPatchSrc;
+          harnessSurfaces = withSurfaceSrc doctorPath secondItemSrc;
           registryLabels = allRegistryLabels;
         };
         guard =
-          butlerPatchSrc != doctorSrc
+          secondItemSrc != doctorSrc
           &&
             labelsWrittenBy {
-              src = butlerPatchSrc;
+              src = secondItemSrc;
               extract = extractReturnStringSliceLabels;
             } == [
               "agent-ambiguous-spec"
-              "agent-butler-finding"
               "agent-unregistered-label"
-              "agent-tuning-finding"
               "agent-flake-finding"
               "agent-recover-trigger"
             ];
       }
 
-      # ButlerLabelNames()'s second item turning into a named constant fails
-      # closed even though the first literal still extracts (issue #4897).
+      # A second item turning into a named constant fails closed even though
+      # the first literal still extracts (issue #4897).
       (namedConstantRow {
-        name = "butler-patch-named-constant";
-        needle = ''"agent-butler-patch"'';
-        constant = "butlerPatchLabel";
-        what = "ButlerLabelNames()'s agent-butler-patch literal";
+        name = "second-item-named-constant";
+        needle = ambiguousSpan;
+        replacement = ''return []string{"agent-ambiguous-spec", ambiguousExtraLabel}'';
+        what = "a named constant as the second item of AmbiguousLabelNames()'s span";
       })
 
       # A named constant as the sole item of a `return []string{...}` span fails
@@ -650,17 +685,17 @@ let
       (namedConstantRow {
         name = "ambiguous-named-constant";
         needle = ''"agent-ambiguous-spec"'';
-        constant = "ambiguousSpecLabel";
-        what = "AmbiguousLabelNames()'s agent-ambiguous-spec literal";
+        replacement = "ambiguousSpecLabel";
+        what = "AmbiguousLabelNames()'s agent-ambiguous-spec literal moved to a named constant";
       })
 
       # Same, for a named constant in the FIRST slot with literals after it
       # (issue #6146).
       (namedConstantRow {
-        name = "butler-finding-named-constant";
-        needle = ''"agent-butler-finding"'';
-        constant = "butlerFindingLabel";
-        what = "ButlerLabelNames()'s agent-butler-finding literal";
+        name = "first-item-named-constant";
+        needle = ambiguousSpan;
+        replacement = ''return []string{ambiguousSpecLabel, "agent-ambiguous-spec"}'';
+        what = "a named constant as the first item of AmbiguousLabelNames()'s span, a literal after it";
       })
     ];
 
