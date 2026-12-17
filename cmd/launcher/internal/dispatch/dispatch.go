@@ -32,7 +32,7 @@ import (
 // Ledger Chore's name, its target branch, and the scan Scope.
 type Chore struct {
 	// Name is forwarded as CHORE_NAME and folded into the Dispatch's
-	// log/lock/cache key as "butler-"+Name.
+	// log/lock/cache key as the kind row's KeyPrefix + Name.
 	Name string
 	// Branch is forwarded as BASE_BRANCH directly rather than through
 	// Config.ResolveEnv: a chore has no issue number for the local-forge
@@ -91,9 +91,10 @@ func issueSubject(number, title string) subject {
 	return subject{key: dispatchkey.Issue(number), title: title}
 }
 
-// choreSubject builds the butler-Chore arm of subject (ADR 0056).
-func choreSubject(c Chore) subject {
-	return subject{key: dispatchkey.Chore(c.Name), title: "butler: " + c.Name, chore: c}
+// choreSubject builds the Ledger-Chore arm of subject (ADR 0056); kind's
+// KeyPrefix leads its key.
+func choreSubject(kind *dispatchkind.Descriptor, c Chore) subject {
+	return subject{key: dispatchkey.LedgerChore(kind, c.Name), title: kind.Name + ": " + c.Name, chore: c}
 }
 
 // Config carries the subset of launcher config a Dispatch needs to build a
@@ -244,6 +245,17 @@ func (c Config) kindName() string {
 		return dispatchkind.Default.Name
 	}
 	return c.Kind
+}
+
+// ledgerKind is the Ledger-keyed kind a Chore Dispatch of c is keyed under: c's
+// own kind when its row has a non-empty KeyPrefix (is Ledger-keyed), else
+// dispatchkind.DefaultLedger (a Chore Dispatch under an issue-keyed kind has no
+// Ledger row of its own).
+func (c Config) ledgerKind() *dispatchkind.Descriptor {
+	if d, ok := dispatchkind.ByName(c.kindName()); ok && d.KeyPrefix != "" {
+		return d
+	}
+	return dispatchkind.DefaultLedger
 }
 
 // buildBoxEnv assembles the Box env from the schema boxEnv=true vars, the

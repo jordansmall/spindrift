@@ -347,6 +347,7 @@ func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 		Zone:              settings.window.Location(),
 		PromotionMaxFiles: lc.config.ButlerPromotionMaxFiles,
 		PromotionLabel:    lc.config.workLabel,
+		Kind:              lc.config.dispatchKind,
 		FindingLabel:      lc.config.dispatchKind.FindingLabel,
 		PatchLabel:        lc.config.dispatchKind.PatchLabel,
 		PatchPaths:        lc.config.ButlerPatchPaths,

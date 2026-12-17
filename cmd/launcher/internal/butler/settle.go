@@ -12,6 +12,7 @@ import (
 	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkey"
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/ledger"
@@ -70,6 +71,10 @@ type settleRun struct {
 	// records is the stored digest of a records-scoped sweep; nil for a code
 	// Chore.
 	records *recordsSnapshot
+
+	// kind is the Ledger-keyed kind row owning chore's Dispatch key; nil means
+	// dispatchkind.DefaultLedger.
+	kind *dispatchkind.Descriptor
 }
 
 // patchRung is what the patch rung needs (ADR 0057, issue #4074): tree
@@ -115,7 +120,7 @@ func newSettleRun(it forge.IssueTracker, backend ledger.Backend, choreName strin
 // lines are warned about before either crash guard, so a crashed run's
 // dropped lines are never silently lost (issue #3990).
 func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settled {
-	num := dispatchkey.Chore(s.chore).String()
+	num := s.key().String()
 	settle.RecordSettleWarnings(d, num, "", result)
 
 	if !result.Resolved.Found {
@@ -366,7 +371,7 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 // adoptLandings hands each landed patch's draft PR to the work merge gate.
 func (s *settleRun) adoptLandings(landings []patchLanding) {
 	for _, l := range landings {
-		s.patch.gate.SettlePatch(dispatchkey.Chore(s.chore), l.issueNum, l.prURL)
+		s.patch.gate.SettlePatch(s.key(), l.issueNum, l.prURL)
 	}
 }
 
@@ -520,7 +525,7 @@ func (s *settleRun) fail(d dispatch.Dispatcher, num, note string) {
 // settled is the Chore Dispatch's one terminal settle: it appends
 // dispatch_settled to the Dispatch's primary Pass log and reports it.
 func (s *settleRun) settled(d dispatch.Dispatcher, reason, note string) {
-	settle.SettledBy(d, dispatchkey.Chore(s.chore), settle.ForReason(reason), note)
+	settle.SettledBy(d, s.key(), settle.ForReason(reason), note)
 }
 
 // extraLabels is the Decoration label set for a finding: the Chore's own
@@ -594,4 +599,9 @@ func (s *settleRun) validateFindings(num string, raw []string) ([]string, []ledg
 		drops = append(drops, ledger.Drop{Title: in.Title, Reason: reason})
 	}
 	return kept, drops, nil
+}
+
+// key is chore's Dispatch key under the run's kind.
+func (s *settleRun) key() dispatchkey.Key {
+	return dispatchkey.LedgerChore(dispatchkind.LedgerOrDefault(s.kind), s.chore)
 }
