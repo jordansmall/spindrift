@@ -14,6 +14,7 @@ import (
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/backendkit"
+	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/daemon"
 	"spindrift.dev/launcher/internal/dispatchkey"
@@ -502,8 +503,8 @@ func probeIntervals(src demandSources, override time.Duration) map[daemon.Kind]t
 // childKnob is the value a child launcher resolves for key: the document's
 // value when it counts (withoutKeys then strips the ambient one from the
 // child), else the inherited ambient value, else the schema default. By
-// convention callers pass ambient as a literal os.Getenv, so a grep for the key
-// finds the read.
+// convention callers pass ambient as an os.Getenv of the same key, so a grep for
+// the key (or, for a kind's knob, the row naming it) finds the read.
 func childKnob(doc *inputdoc.Document, key, ambient string) string {
 	if v, ok := childValue(doc, key, ambient); ok {
 		return v
@@ -532,15 +533,17 @@ func childValue(doc *inputdoc.Document, key, ambient string) (string, bool) {
 // childSharedKnobs are the raw values of the knobs the daemon resolves as a
 // child does (issue #4623): the document first, then the ambient env.
 type childSharedKnobs struct {
-	baseBranch, maxParallel, awakeWindow          string
-	butlerChores, butlerEvery, butlerChoreClasses string
-	codeForge, boxAccess                          string
+	baseBranch, maxParallel, awakeWindow string
+	codeForge, boxAccess                 string
+
+	// chores resolves a Ledger row's Chore knobs from the names that row carries.
+	chores func(dispatchkind.LedgerKnobs) chore.Knobs
 }
 
 // resolveChildSharedKnobs resolves every knob both the daemon and its
 // children read. BASE_BRANCH and MAX_PARALLEL are required; the rest fall
-// back to their schema default, so an empty BUTLER_CHORES is the default, not
-// a configuration error.
+// back to their schema default, so an empty Chore unit list is the default,
+// not a configuration error.
 func resolveChildSharedKnobs(doc *inputdoc.Document) (childSharedKnobs, error) {
 	var k childSharedKnobs
 	var err error
@@ -551,9 +554,13 @@ func resolveChildSharedKnobs(doc *inputdoc.Document) (childSharedKnobs, error) {
 		return k, err
 	}
 	k.awakeWindow = childKnob(doc, "DAEMON_AWAKE_WINDOW", os.Getenv("DAEMON_AWAKE_WINDOW"))
-	k.butlerChores = childKnob(doc, "BUTLER_CHORES", os.Getenv("BUTLER_CHORES"))
-	k.butlerEvery = childKnob(doc, "BUTLER_EVERY", os.Getenv("BUTLER_EVERY"))
-	k.butlerChoreClasses = childKnob(doc, "BUTLER_CHORE_CLASSES", os.Getenv("BUTLER_CHORE_CLASSES"))
+	k.chores = func(names dispatchkind.LedgerKnobs) chore.Knobs {
+		return chore.Knobs{
+			Chores:  childKnob(doc, names.Units, os.Getenv(names.Units)),
+			Every:   childKnob(doc, names.Every, os.Getenv(names.Every)),
+			Classes: childKnob(doc, names.Classes, os.Getenv(names.Classes)),
+		}
+	}
 	k.codeForge = codeForgeName(doc)
 	k.boxAccess = childKnob(doc, "BOX_FORGE_AND_ISSUE_ACCESS", os.Getenv("BOX_FORGE_AND_ISSUE_ACCESS"))
 	return k, nil

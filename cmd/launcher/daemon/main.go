@@ -21,7 +21,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -134,11 +133,31 @@ func parseArgs(args []string) (parsedArgs, error) {
 var errNoOutboxRelay = fmt.Errorf("no pull-request outbox to recover (recover needs CODE_FORGE %s, or a registered forge Connector)", strings.Join(backend.OutboxRelayBackends(), " or "))
 
 // gateKnobs are the resolved knob values gateKinds judges each kind's
-// Enablement row by.
+// Enablement row by. chores resolves one Ledger row's Chore knobs from the
+// names that row carries.
 type gateKnobs struct {
-	chores    chore.Knobs
+	chores    func(dispatchkind.LedgerKnobs) chore.Knobs
 	codeForge string
 	rows      backendrows.Set
+}
+
+// memoChores loads a row's Chores once per distinct set of knob names, so
+// kinds naming the same knobs share one load while each row reads its own
+// knobs.
+func memoChores(resolve func(dispatchkind.LedgerKnobs) chore.Knobs) func(dispatchkind.LedgerKnobs) ([]chore.Chore, error) {
+	type loaded struct {
+		chores []chore.Chore
+		err    error
+	}
+	memo := map[dispatchkind.LedgerKnobs]loaded{}
+	return func(names dispatchkind.LedgerKnobs) ([]chore.Chore, error) {
+		l, ok := memo[names]
+		if !ok {
+			l.chores, l.err = chore.Load(resolve(names))
+			memo[names] = l
+		}
+		return l.chores, l.err
+	}
 }
 
 // gateKinds drops from a bare invocation every kind whose Enablement row is
@@ -146,35 +165,21 @@ type gateKnobs struct {
 // refused by `doctor --butler`, and one without a PR outbox runs without
 // recover; an explicitly named kind fails startup instead. A surviving
 // butler's config is validated by that doctor run (issue #3920). Chores are
-// loaded lazily, so a daemon with no EnabledByChores kind never fails on
-// butler config it does not use. chore.Load returns early with no Chores set,
-// so only a daemon with a Chore enabled fails on bad BUTLER_EVERY or
-// BUTLER_CHORE_CLASSES.
+// loaded lazily, per row, so a daemon with no EnabledByChores kind never fails
+// on Chore config it does not use. chore.Load returns early with no Chores set,
+// so only a daemon with a Chore enabled fails on a bad Chore interval or
+// class allow-list.
 func gateKinds(kinds []daemon.Kind, explicitSelector bool, knobs gateKnobs) ([]daemon.Kind, error) {
-	loadChores := sync.OnceValues(func() ([]chore.Chore, error) { return chore.Load(knobs.chores) })
+	loadChores := memoChores(knobs.chores)
 	kept := make([]daemon.Kind, 0, len(kinds))
 	for _, k := range kinds {
 		d, ok := dispatchkind.ByVerb(string(k))
 		if !ok {
 			return nil, fmt.Errorf("unknown kind %q", k)
 		}
-		var disabled error
-		switch d.Enablement {
-		case dispatchkind.EnabledAlways:
-		case dispatchkind.EnabledByChores:
-			resolved, err := loadChores()
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", d.Verb, err)
-			}
-			if len(resolved) == 0 {
-				disabled = chore.ErrNoChores
-			}
-		case dispatchkind.EnabledByOutboxRelay:
-			if !backendkit.RelaysOutbox(knobs.codeForge, knobs.rows) {
-				disabled = fmt.Errorf("CODE_FORGE=%s: %w", knobs.codeForge, errNoOutboxRelay)
-			}
-		default:
-			return nil, fmt.Errorf("%s: unknown enablement %d", d.Verb, d.Enablement)
+		disabled, err := gateKind(d, knobs, loadChores)
+		if err != nil {
+			return nil, err
 		}
 		switch {
 		case disabled == nil:
@@ -184,6 +189,30 @@ func gateKinds(kinds []daemon.Kind, explicitSelector bool, knobs gateKnobs) ([]d
 		}
 	}
 	return kept, nil
+}
+
+// gateKind judges one kind's Enablement row: disabled names why it is unmet,
+// err is a config failure that refuses startup whatever the selector.
+func gateKind(d *dispatchkind.Descriptor, knobs gateKnobs, loadChores func(dispatchkind.LedgerKnobs) ([]chore.Chore, error)) (disabled, err error) {
+	switch d.Enablement {
+	case dispatchkind.EnabledAlways:
+	case dispatchkind.EnabledByChores:
+		var resolved []chore.Chore
+		resolved, err = loadChores(d.Knobs)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", d.Verb, err)
+		}
+		if len(resolved) == 0 {
+			return chore.ErrNoChores, nil
+		}
+	case dispatchkind.EnabledByOutboxRelay:
+		if !backendkit.RelaysOutbox(knobs.codeForge, knobs.rows) {
+			return fmt.Errorf("CODE_FORGE=%s: %w", knobs.codeForge, errNoOutboxRelay), nil
+		}
+	default:
+		return nil, fmt.Errorf("%s: unknown enablement %d", d.Verb, d.Enablement)
+	}
+	return nil, nil
 }
 
 // doctorPreflightFlags returns doctor's preflight kind flags from each kind's
@@ -747,7 +776,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		return refuse(err)
 	}
 	gatedKinds, err := gateKinds(args.Kinds, args.ExplicitSelector, gateKnobs{
-		chores:    chore.Knobs{Chores: shared.butlerChores, Every: shared.butlerEvery, Classes: shared.butlerChoreClasses},
+		chores:    shared.chores,
 		codeForge: shared.codeForge,
 		rows:      backends,
 	})
