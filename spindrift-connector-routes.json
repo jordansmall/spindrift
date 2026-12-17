@@ -45,7 +45,8 @@
       {"method":"GET","host":"api.github.com","path":"/repos/{repo}/labels","requestHeaders":["X-GitHub-Api-Version"],"responseHeaders":["X-RateLimit-Remaining"]},
       {"method":"POST","host":"api.github.com","path":"/repos/{repo}/labels","exact":true,"requestHeaders":["X-GitHub-Api-Version"],"responseHeaders":["X-RateLimit-Remaining"]},
       {"method":"GET","host":"api.github.com","path":"/installation/repositories","requestHeaders":["X-GitHub-Api-Version"],"responseHeaders":["X-RateLimit-Remaining"]},
-      {"method":"GET","host":"api.github.com","path":"/search/issues","requestHeaders":["X-GitHub-Api-Version"],"responseHeaders":["X-RateLimit-Remaining"]}
+      {"method":"GET","host":"api.github.com","path":"/search/issues","requestHeaders":["X-GitHub-Api-Version"],"responseHeaders":["X-RateLimit-Remaining"]},
+      {"method":"GET","host":"api.github.com","path":"/repos/{repo}/dependabot/alerts","exact":true,"requestHeaders":["X-GitHub-Api-Version"],"responseHeaders":["X-RateLimit-Remaining"]}
     ]
   },
   "jira": {
