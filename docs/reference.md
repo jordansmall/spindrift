@@ -4408,7 +4408,7 @@ description and a regen.
   | `tracker.comments` (optional) | `{target, number}` | `{comments}`, oldest first |
   | `tracker.nativeDeps` (optional) | `{target, number}` | `{ids}`, the issues `number` is blocked on, in the API's order |
   | `tracker.blocks` (optional) | `{target, number}` | `{ids}`, the issues `number` blocks, in the API's order |
-  | `tracker.subIssues` (optional) | `{target, number}` | `{parent?, siblings}`: the issue's native parent as an issue record, absent when it has none, and that parent's other native sub-issues (not `number`) in the API's order; no parent answers no parent and an empty list, not an error. Only the github Connector serves it, from GitHub's native sub-issue link; a parent in another repository is numbered `owner/repo#N` and answers no siblings, and a sibling in another repository is numbered so too, the Route table admitting only the Target repo. Core reads it through `forge.SubIssuesOf`, which answers no parent and no siblings for a tracker without the capability |
+  | `tracker.subIssues` (optional) | `{target, number}` | `{parent?, siblings}`: the issue's native parent as an issue record, absent when it has none, and that parent's other native sub-issues (not `number`) in the API's order; no parent answers no parent and an empty list, not an error. Only the github Connector serves it, from GitHub's native sub-issue link; a parent in another repository is numbered `owner/repo#N` and answers no siblings, and a sibling in another repository is numbered so too, the Route table admitting only the Target repo. Core reads it through `forge.SubIssuesOf`, which answers no parent and no siblings for a tracker without the capability, and renders it into the prompt's `## Parent and sibling issues` section (see the `ISSUE_TEXT` description under the dispatch flow) |
   | `tracker.probe` (optional) | `{target}` | `{status}`, the HTTP status of one authenticated read; an error only when the request could not be sent |
   | `tracker.statuses` (optional) | `{target}` | `{statuses, categories}`: the name of every status in the project's workflows, and `categories` (optional, omitted when empty) mapping a status name to its category, `done` marking a terminal one |
   | `tracker.createMeta` (optional) | `{target, issueType}` | `{issueTypes, fields}`: every issue type the project offers, and the create fields (`{fieldId, name, required, hasDefaultValue}`) of `issueType`, none when it is not offered |
@@ -6132,6 +6132,27 @@ its argv — a bare `-e ISSUE_TEXT` under OCI, no `--setenv` under bwrap at all
 — the same route credentials take (`OffArgvKeys`), since a command line is
 world-readable via `ps`/`/proc` for the Box's whole lifetime while a process
 environment is owner-readable only (issue #3470).
+
+When the subject issue has a native parent, the same host-side read appends a
+`## Parent and sibling issues` section to `ISSUE_TEXT` (so every issue-keyed
+Dispatch whose prompt carries it gets the section; a butler's chore key has
+none), after the comments and before `## Linked issues`: a `Parent: <ref>
+<title>` line, then one bullet per *open* sibling by ref and title (closed
+siblings and the subject itself are left out). A ref is `#N`, or
+`owner/repo#N` for an issue in another repository. The bullet list is capped
+at 4 KiB, with a final `- … and N more` line when it was cut. The titles are
+issue-authored text, so the section sits inside the same fence and untrusted
+framing as the body and comments. A parent in another repository lists no
+siblings because the github Connector cannot read them, so a bare `Parent:`
+line does not mean none are open. The section is absent when the issue has no
+parent, when the tracker does not serve `tracker.subIssues` (the local Code
+Forge's tracker among them), when the read fails, and when open siblings exist
+but the remaining budget cannot fit even the `- … and N more` line; a failed
+read warns on the host's stderr (`?? #N: siblings unreadable: <err>`) and the
+Dispatch proceeds. Where the issue-read verb is offered (see `driver-exec
+signal issue` below), the Box can read a same-repository ref's body with
+`driver-exec signal issue <ref>`; it rejects an `owner/repo#N` ref as
+`foreign_ref`.
 
 The split is deliberate: the **Box** owns implementing the issue and opening the
 PR, but the **launcher** (host-side, the Go binary) owns the CI-green decision,
