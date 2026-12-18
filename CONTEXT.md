@@ -999,10 +999,12 @@ _Avoid_: retro, retrospective, self-improvement loop, tuner.
 
 **Scope source**:
 What a [[Chore]] sweeps and what its Ledger cursor counts (ADR 0070): the
-tree, with a commit for a cursor, or the Dispatch Records store, with a
-[[Record ID]]. A Chore's catalog row names its scope source. A
-Consumer-declared Chore is always tree-scoped. _Avoid_: chore mode, chore
-type, scope (alone: that is the slice one sweep covers).
+tree, with a commit for a cursor, the Dispatch Records store, with a
+[[Record ID]], or the forge's open [[Security alert]]s, with an [[Alert
+disposition]] per alert in place of a cursor (ADR 0083). A Chore's catalog
+row names its scope source. A Consumer-declared Chore is always
+tree-scoped. _Avoid_: chore mode, chore type, scope (alone: that is the
+slice one sweep covers).
 
 **Records digest**:
 The host-rendered input a records-scoped [[Chore]] argues from: a
@@ -1022,7 +1024,8 @@ _Avoid_: snapshot (alone), report, stats dump.
 
 ## The Security kind
 
-Proposed in ADR 0083; nothing here is built yet.
+Proposed in ADR 0083; only the alert read and the `alerts` scope source
+are built yet.
 
 **Security kind**:
 A Dispatch kind that triages the alerts a forge raises about the Target
@@ -1052,6 +1055,13 @@ The pull request a forge opens on its own initiative to resolve a
 [[Security alert]], such as a Dependabot bump. The [[Security kind]] leaves
 an alert alone while its Fix PR is open and not failing.
 _Avoid_: Dependabot PR (one forge's instance), bump PR, security update.
+
+**Alert disposition**:
+What the `alerts` [[Scope source]] last did with one open [[Security
+alert]], kept in its [[Ledger]]: `filed` under a finding issue, `deferred`
+to its [[Fix PR]], or `below-grace`, waiting for the forge to open one. An
+alert that is no longer open loses its entry.
+_Avoid_: bare "Disposition" (see [[Dispatch Disposition]]), alert state.
 
 ## The Daemon
 
