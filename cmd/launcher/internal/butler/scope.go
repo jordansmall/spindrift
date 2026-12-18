@@ -43,11 +43,18 @@ type prepared struct {
 }
 
 // scopeSourceFor picks c's Scope source adapter from its catalog row. It is the
-// only place that reads c.Records. whenNow is Sweep's instant, the one run
-// later stamps the claim with.
-func (r *Runner) scopeSourceFor(c chore.Chore, head string, whenNow time.Time) (scopeSource, error) {
+// only place that reads c.Records and c.AlertKind. tip is the Ledger tip Sweep
+// read c at, which only an alerts source consults (its dispositions); whenNow
+// is Sweep's instant, the one run later stamps the claim with.
+func (r *Runner) scopeSourceFor(c chore.Chore, head string, tip ledger.Tip, whenNow time.Time) (scopeSource, error) {
+	if c.Records && c.AlertKind != "" {
+		return nil, fmt.Errorf("chore %q sets both Records and AlertKind", c.Name)
+	}
 	if c.Records {
 		return newRecordsSource(r, c.Name, head, whenNow)
+	}
+	if c.AlertKind != "" {
+		return newAlertsSource(r, c, head, tip, whenNow)
 	}
 	return &treeSource{tree: r.tree, head: head}, nil
 }

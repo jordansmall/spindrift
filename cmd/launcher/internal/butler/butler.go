@@ -155,6 +155,7 @@ type Runner struct {
 	now         func() time.Time
 	patchForge  PatchForge
 	patchGate   PatchGate
+	alerts      forge.SecurityAlertReader
 	mergeRead   MergeReader
 	mergeCommit forge.MergeCommitReader
 	warn        io.Writer
@@ -175,6 +176,13 @@ func New(backend ledger.Backend, tree Tree, it forge.IssueTracker, newBox func(d
 func (r *Runner) WithPatchForge(f PatchForge, gate PatchGate) *Runner {
 	r.patchForge = f
 	r.patchGate = gate
+	return r
+}
+
+// WithAlertReader gives r the forge's security-alert read, which an
+// alerts-scoped Chore (ADR 0083) needs, and returns r.
+func (r *Runner) WithAlertReader(a forge.SecurityAlertReader) *Runner {
+	r.alerts = a
 	return r
 }
 
@@ -284,7 +292,7 @@ func (r *Runner) Sweep(chores []string) (Outcome, error) {
 		cfg := chore.DueConfig{Every: c.Every, ClaimTimeout: r.policy.ClaimTimeout}
 		// The source is built once here and handed to run, so a records-scoped
 		// Chore's digest renders the very Records it was judged due on.
-		src, err := r.scopeSourceFor(c, head, whenNow)
+		src, err := r.scopeSourceFor(c, head, tip, whenNow)
 		if err != nil {
 			return Outcome{}, fmt.Errorf("butler: %s: %w", c.Name, err)
 		}
