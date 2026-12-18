@@ -2659,6 +2659,12 @@ var clauseContracts = []clauseContract{
 		reason:   "gh would query the wrong tracker.",
 	},
 	{
+		fragment: "filer-dedup-unwritable.md",
+		clause:   "driver-exec signal issue <",
+		absent:   true,
+		reason:   "with no in-Box search, the dedup step never reads a hit (issue #8364).",
+	},
+	{
 		fragment: "local/filer-dedup.md",
 		clause:   "run no tracker search at all",
 		reason:   "a local tracker has no in-Box search, and gh would query the wrong tracker.",
@@ -2673,6 +2679,12 @@ var clauseContracts = []clauseContract{
 		clause:   "gh issue list",
 		absent:   true,
 		reason:   "gh would query the wrong tracker.",
+	},
+	{
+		fragment: "local/filer-dedup.md",
+		clause:   "driver-exec signal issue <",
+		absent:   true,
+		reason:   "a local tracker has no in-Box search or read verb, so its dedup step never reads a hit (issue #8364).",
 	},
 
 	// Knob- and skill-gated steps point at their skill instead of restating it.
@@ -3480,6 +3492,48 @@ var sharedClauses = []sharedClause{
 			pattern: regexp.MustCompile(`(^|[^a-z])gh |curl|_TOKEN`),
 			absent:  true,
 			reason:  filerDedupVerbReason,
+		},
+	},
+	{
+		fragments: []string{"github/filer-dedup.md", "forgejo/filer-dedup.md"},
+		clauseContract: clauseContract{
+			clause: "driver-exec signal issue <number>",
+			reason: "a Filer reads an open dedup hit before deciding it is not a duplicate, since a hit's title alone does not show what it covers (issue #8364).",
+		},
+	},
+	{
+		fragments: []string{"jira/filer-dedup.md"},
+		clauseContract: clauseContract{
+			clause: "driver-exec signal issue <KEY-number>",
+			reason: "the Jira search prints a hit as #PROJ-12 but the read verb rejects the leading #, so the prompt names the key shape (issue #8364).",
+		},
+	},
+	{
+		fragments: filerDedupFragments,
+		clauseContract: clauseContract{
+			clause: "matches the finding by site key or by subject suppresses filing on its own, without a read",
+			reason: "a closed provenance-labeled hit matching by site key or by subject suppresses filing without a read, as it did before the read was added (issue #8364).",
+		},
+	},
+	{
+		fragments: filerDedupFragments,
+		clauseContract: clauseContract{
+			clause: "Skip any finding that matches an existing issue in any search, by site key or by subject",
+			reason: "the read only adds a way to be a duplicate; a site-key or subject match still suppresses filing whether or not the hit was read (issue #8364).",
+		},
+	},
+	{
+		fragments: filerDedupFragments,
+		clauseContract: clauseContract{
+			clause: "Read at most 3 open hits per finding",
+			reason: "the Filer's read of open hits is bounded per finding, and the bound is stated in the prompt (issue #8364).",
+		},
+	},
+	{
+		fragments: filerDedupFragments,
+		clauseContract: clauseContract{
+			clause: "on the `SKIPPED` line of your final message",
+			reason: "a hit whose body covers the finding is reported as a skip, a duplicate of that issue (issue #8364).",
 		},
 	},
 	{
