@@ -72,6 +72,10 @@ type settleRun struct {
 	// Chore.
 	records *recordsSnapshot
 
+	// hook is the armed scope source's part of settle; nil for a code or
+	// records Chore.
+	hook scopeSettle
+
 	// kind is the Ledger-keyed kind row owning chore's Dispatch key; nil means
 	// dispatchkind.DefaultLedger.
 	kind *dispatchkind.Descriptor
@@ -153,6 +157,16 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 			s.fail(d, num, err.Error())
 			return settled{}
 		}
+	}
+	if s.hook != nil {
+		var hookDrops []ledger.Drop
+		var err error
+		result.IssueIntents, hookDrops, err = s.hook.validate(num, result.IssueIntents)
+		if err != nil {
+			s.fail(d, num, err.Error())
+			return settled{}
+		}
+		drops = append(drops, hookDrops...)
 	}
 
 	finishParent := s.claim
@@ -279,6 +293,20 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 				promoted = append(promoted, url)
 			}}
 		}
+		if s.hook != nil {
+			inner := decorate
+			decorate = func(f settle.Finding) settle.Decoration {
+				dec := inner(f)
+				prior := dec.OnFiled
+				dec.OnFiled = func(url string) {
+					if prior != nil {
+						prior(url)
+					}
+					s.hook.filed(f, url)
+				}
+				return dec
+			}
+		}
 		if s.records == nil || s.records.digest.Evidence == nil {
 			return decorate
 		}
@@ -336,6 +364,9 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 	}
 	if s.records != nil {
 		state.Snapshot = &s.records.ref
+	}
+	if s.hook != nil {
+		s.hook.finish(&state)
 	}
 	if _, err := ledger.Finish(s.ledger, s.chore, finishParent, state, s.now()); err != nil {
 		fmt.Fprintf(s.out, "    #%s  status=ledger-finish-failed  !! %v\n", num, err)

@@ -4,13 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"time"
 
 	"spindrift.dev/launcher/internal/alertsdigest"
 	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/connectorhost"
+	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/ledger"
+	"spindrift.dev/launcher/internal/settle"
 )
 
 // alertsSource scopes a Chore to the forge's open security alerts (ADR 0083):
@@ -157,5 +160,71 @@ func (s alertsSource) NextDue(tip ledger.Tip, recent []ledger.Entry, now time.Ti
 func (s alertsSource) Stage() error { return nil }
 
 func (s alertsSource) Prepare(ledger.Tip) (prepared, error) {
-	return prepared{scope: chore.Scope{Head: s.head}, input: s.rendered.Text, claimTime: s.claimedAt}, nil
+	return prepared{
+		scope: chore.Scope{Head: s.head}, input: s.rendered.Text, claimTime: s.claimedAt,
+		// Settle runs in this process right after the Box, so the digest's ids
+		// stay in memory rather than in a stored snapshot.
+		arm: func(_ dispatch.Dispatcher, step *settleRun) error {
+			step.hook = &alertsSettle{chore: s.chore, out: step.out, ids: s.rendered.IDs, carried: s.carried, filedNow: map[string]ledger.AlertDisposition{}}
+			return nil
+		},
+	}, nil
+}
+
+// alertsSettle is an alerts Chore's part of settle: it holds a finding to the
+// alert ids the digest served and records each one it covers as filed.
+type alertsSettle struct {
+	chore string
+	out   io.Writer
+	ids   []string
+	// carried is alertsSource.carried; filedNow overlays it with this sweep's
+	// filings.
+	carried  map[string]ledger.AlertDisposition
+	filedNow map[string]ledger.AlertDisposition
+}
+
+func (a *alertsSettle) validate(num string, raw []string) ([]string, []ledger.Drop, error) {
+	anchors := make(map[string]bool, len(a.ids))
+	for _, id := range a.ids {
+		anchors[id] = true
+	}
+	var kept []string
+	var drops []ledger.Drop
+	for _, r := range raw {
+		in, ok := settle.ParseIssueIntent(r)
+		if !ok {
+			kept = append(kept, r)
+			continue
+		}
+		reason := citeDrop(in.Cites, anchors)
+		if reason == "" {
+			kept = append(kept, r)
+			continue
+		}
+		fmt.Fprintf(a.out, "    #%s  dropped %s finding %q: %s\n", num, a.chore, in.Title, reason)
+		drops = append(drops, ledger.Drop{Title: in.Title, Reason: reason})
+	}
+	return kept, drops, nil
+}
+
+func (a *alertsSettle) filed(f settle.Finding, url string) {
+	issue := ""
+	if url != "" {
+		// An unusable URL leaves the issue blank: the filing counts, but no
+		// later sweep can read the issue to resurface the alert.
+		issue, _ = issueNumberFromURL(url)
+	}
+	for _, id := range f.Cites {
+		filings := 1
+		if prior := a.carried[id]; prior.State == ledger.AlertFiled {
+			filings = prior.Filings + 1
+		}
+		a.filedNow[id] = ledger.AlertDisposition{State: ledger.AlertFiled, Issue: issue, Filings: filings}
+	}
+}
+
+func (a *alertsSettle) finish(state *ledger.State) {
+	state.Dispositions = map[string]ledger.AlertDisposition{}
+	maps.Copy(state.Dispositions, a.carried)
+	maps.Copy(state.Dispositions, a.filedNow)
 }
