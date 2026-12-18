@@ -227,11 +227,106 @@ func TestAlertsSourceFetchFailureLeavesTheLedgerUnclaimed(t *testing.T) {
 	if _, err := newAlertsSource(h.r, h.chore, "head1", before, alertsNow); err == nil {
 		t.Fatal("newAlertsSource: want the fetch error")
 	}
-	if _, err := h.r.Sweep([]string{alertsChore}); err == nil || !strings.Contains(err.Error(), alertsChore) {
-		t.Fatalf("Sweep err = %v, want one naming the Chore", err)
+	if out, err := h.r.Sweep([]string{alertsChore}); err != nil || out.Kind != NotDue {
+		t.Fatalf("Sweep = %+v, %v, want NotDue", out, err)
 	}
 	if after := h.tip(t); after.Commit != before.Commit {
 		t.Errorf("Ledger tip moved %q -> %q: a failed fetch must leave it unclaimed", before.Commit, after.Commit)
+	}
+}
+
+const permissionText = `the token may not read Dependabot alerts: grant the "Dependabot alerts" repository permission (read)`
+
+// twoAlertSources adds a "code"-kind source ahead of the dependency one.
+func (h *alertsHarness) twoAlertSources() {
+	codeChore := chore.Chore{Name: "code", Every: time.Hour, AlertKind: forge.AlertKindCode}
+	h.r.policy.Chores = []chore.Chore{codeChore, h.chore}
+}
+
+func TestSweepOverANotEnabledScannerIsNotDue(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	h.fake.SetSecurityAlertsRefusal(connectorhost.NotEnabled)
+	h.r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
+		t.Fatal("a scanner that is off must start no Box")
+		return nil
+	}
+	before := h.tip(t)
+	out, err := h.r.Sweep([]string{alertsChore})
+	if err != nil || out.Kind != NotDue {
+		t.Fatalf("Sweep = %+v, %v, want NotDue", out, err)
+	}
+	if after := h.tip(t); after.Commit != before.Commit {
+		t.Errorf("Ledger tip moved %q -> %q: nothing was claimed", before.Commit, after.Commit)
+	}
+}
+
+// A scanner switched off reports nothing, but a later switch-on must not
+// resurface what the Ledger already records as filed.
+func TestSweepOverANotEnabledScannerKeepsTheLedgersDispositions(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0)
+	prior := map[string]ledger.AlertDisposition{"1": {State: ledger.AlertFiled, Issue: "7", Filings: 1}}
+	h.seed(t, prior)
+	h.fake.SetSecurityAlertsRefusal(connectorhost.NotEnabled)
+	if out, err := h.r.Sweep([]string{alertsChore}); err != nil || out.Kind != NotDue {
+		t.Fatalf("Sweep = %+v, %v, want NotDue", out, err)
+	}
+	if got := h.tip(t).State.AlertDispositions; !maps.Equal(got, prior) {
+		t.Errorf("dispositions = %+v, want %+v kept", got, prior)
+	}
+}
+
+func TestSweepOverAPermissionDeniedSourceIsNotDueAndNamesTheConnectorMessage(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	h.fake.SetSecurityAlertsRefusalFor("", connectorhost.PermissionDenied, permissionText)
+	h.r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
+		t.Fatal("a refused read must start no Box")
+		return nil
+	}
+	before := h.tip(t)
+	out, err := h.r.Sweep([]string{alertsChore})
+	// An error would exit Failed and walk the Daemon toward its breaker.
+	if err != nil || out.Kind != NotDue {
+		t.Fatalf("Sweep = %+v, %v, want NotDue without an error", out, err)
+	}
+	if len(out.Reasons) != 1 || !strings.Contains(out.Reasons[0], alertsChore) {
+		t.Errorf("Reasons = %q, want one naming %q", out.Reasons, alertsChore)
+	}
+	if !strings.Contains(h.warn.String(), alertsChore) || !strings.Contains(h.warn.String(), permissionText) {
+		t.Errorf("warn = %q, want the refusal named loudly", h.warn.String())
+	}
+	if after := h.tip(t); after.Commit != before.Commit {
+		t.Errorf("Ledger tip moved %q -> %q: a refusal must leave it unclaimed", before.Commit, after.Commit)
+	}
+}
+
+func TestSweepRefusedSourceDoesNotStopTheNext(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	h.twoAlertSources()
+	h.fake.SetSecurityAlertsRefusalFor(forge.AlertKindCode, connectorhost.PermissionDenied, permissionText)
+	h.sweepSources(t, []string{"code", alertsChore}, alertIntent(t, "bump", "1"))
+	if !strings.Contains(h.warn.String(), "code") || !strings.Contains(h.warn.String(), permissionText) {
+		t.Errorf("warn = %q, want the refused source named with the Connector message", h.warn.String())
+	}
+	if len(h.fake.PostIssueCalls) != 1 {
+		t.Errorf("PostIssueCalls = %d, want the second source's finding filed", len(h.fake.PostIssueCalls))
+	}
+}
+
+func TestSweepRefusedSourceBesideANotDueOneIsNotDue(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", time.Hour, nil))
+	h.twoAlertSources()
+	h.fake.SetSecurityAlertsRefusalFor(forge.AlertKindCode, connectorhost.PermissionDenied, permissionText)
+	out, err := h.r.Sweep([]string{"code", alertsChore})
+	if err != nil || out.Kind != NotDue {
+		t.Fatalf("Sweep = %+v, %v, want NotDue", out, err)
+	}
+	if !strings.Contains(h.warn.String(), permissionText) {
+		t.Errorf("warn = %q, want the refusal printed", h.warn.String())
 	}
 }
 
@@ -409,12 +504,17 @@ func alertIntent(t *testing.T, title string, cites ...string) string {
 // sweep runs one Sweep whose Box answers with intents, returning the new tip.
 func (h *alertsHarness) sweep(t *testing.T, intents ...string) ledger.Tip {
 	t.Helper()
+	return h.sweepSources(t, []string{alertsChore}, intents...)
+}
+
+func (h *alertsHarness) sweepSources(t *testing.T, sources []string, intents ...string) ledger.Tip {
+	t.Helper()
 	h.r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
 		d := dispatch.NewFake()
 		d.RunResult = dispatch.Succeeded(readyResult(intents...))
 		return d
 	}
-	out, err := h.r.Sweep([]string{alertsChore})
+	out, err := h.r.Sweep(sources)
 	if err != nil || out.Kind != Swept {
 		t.Fatalf("Sweep = %+v, %v, want Swept", out, err)
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/butler"
+	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/exitcode"
@@ -162,6 +163,33 @@ func sweepDependencySource(t *testing.T, source string) {
 	}
 	if refs := mustGitOutput(t, repo, "for-each-ref", "--format=%(refname)", "refs/spindrift/"); strings.TrimSpace(refs) != "refs/spindrift/security/dependency" {
 		t.Errorf("ledger refs = %q, want only refs/spindrift/security/dependency", refs)
+	}
+}
+
+// A Security source the token cannot read is refused by name with the
+// Connector's own text, which says which permission to grant, and the run exits
+// QueueEmpty, not Failed, so the Daemon waits instead of backing off toward its
+// breaker. It writes nothing under refs/spindrift/, so no Ledger is claimed.
+func TestCmdButler_SecurityRefusesASourceTheTokenCannotRead(t *testing.T) {
+	setKnob(t, "FILER_MODEL", "test-model")
+	repo := ledgertest.NewRepo(t)
+	const perm = `grant the "Dependabot alerts" repository permission (read)`
+	fc := forge.NewFake()
+	fc.SetSecurityAlertsRefusalFor("", connectorhost.PermissionDenied, perm)
+
+	lc := securityLaunchContext(t, repo, "dependency")
+	lc.issueTracker = fc.AsIssueFiler()
+	lc.capabilities = fakeCapabilities(fc)
+	lc.merge = settle.NewFake()
+	lc.terminated = terminate.NewRegistry()
+
+	var stderr bytes.Buffer
+	code := cmdButler(lc, "dependency", &stderr)
+	if code != int(exitcode.QueueEmpty) || !strings.Contains(stderr.String(), "dependency") || !strings.Contains(stderr.String(), perm) {
+		t.Errorf("code = %d, stderr = %q, want %d naming the source and %q", code, stderr.String(), int(exitcode.QueueEmpty), perm)
+	}
+	if refs := mustGitOutput(t, repo, "for-each-ref", "refs/spindrift/"); refs != "" {
+		t.Errorf("a refused Security source left refs: %q", refs)
 	}
 }
 
