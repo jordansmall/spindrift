@@ -1,0 +1,403 @@
+package butler
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"spindrift.dev/launcher/internal/alertsdigest"
+	"spindrift.dev/launcher/internal/chore"
+	"spindrift.dev/launcher/internal/connectorhost"
+	"spindrift.dev/launcher/internal/dispatch"
+	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/ledger"
+	"spindrift.dev/launcher/internal/ledger/ledgertest"
+)
+
+const alertsChore = "security"
+
+var alertsNow = time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+
+// alertAt is a valid dependency alert created age ago, with fix as its Fix PR.
+func alertAt(id string, age time.Duration, fix *forge.AlertFixPR) forge.SecurityAlert {
+	return forge.SecurityAlert{
+		ID: id, Kind: forge.AlertKindDependency, Severity: "high", CreatedAt: alertsNow.Add(-age),
+		Dependency: &forge.AlertDependency{
+			Ecosystem: "npm", Package: "left-pad", ManifestPath: "web/package.json",
+			VulnerableRange: "< 1.2.3", PatchedVersion: "1.2.3", AdvisoryID: "GHSA-cfgh-2345-mpqr", FixPR: fix,
+		},
+	}
+}
+
+func fixPR(number, checks string) *forge.AlertFixPR {
+	return &forge.AlertFixPR{Number: number, Checks: checks}
+}
+
+type alertsHarness struct {
+	r       *Runner
+	fake    *forge.Fake
+	backend ledger.Local
+	chore   chore.Chore
+	warn    *bytes.Buffer
+}
+
+// newAlertsHarness is a Runner over a real git Ledger and a fake forge that
+// serves alerts, with an alerts-scoped Chore of the given grace.
+func newAlertsHarness(t *testing.T, grace time.Duration, alerts ...forge.SecurityAlert) *alertsHarness {
+	t.Helper()
+	fake := forge.NewFake()
+	fake.SetSecurityAlerts(alerts...)
+	c := chore.Chore{Name: alertsChore, Every: time.Hour, AlertKind: forge.AlertKindDependency, FixPRGrace: grace}
+	p := testRunPolicy(0, alertsChore)
+	p.Chores = []chore.Chore{c}
+	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
+	h := &alertsHarness{fake: fake, backend: backend, chore: c, warn: &bytes.Buffer{}}
+	h.r = New(backend, fakeTree{head: "head1"}, fake.AsIssueFiler(), nil, p, func() time.Time { return alertsNow }).WithAlertReader(fake)
+	h.r.warn = h.warn
+	return h
+}
+
+// seed finishes the Chore's Ledger two days ago with the given dispositions,
+// so the next tip carries them forward.
+func (h *alertsHarness) seed(t *testing.T, d map[string]ledger.AlertDisposition) ledger.Tip {
+	t.Helper()
+	at := alertsNow.Add(-48 * time.Hour)
+	claim, err := ledger.Claim(h.backend, alertsChore, ledger.Tip{}, ledger.ClaimedBy{Host: "seed", Start: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ledger.Finish(h.backend, alertsChore, claim, ledger.State{Dispositions: d}, at); err != nil {
+		t.Fatal(err)
+	}
+	return h.tip(t)
+}
+
+func (h *alertsHarness) tip(t *testing.T) ledger.Tip {
+	t.Helper()
+	tip, err := h.backend.Read(alertsChore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tip
+}
+
+func (h *alertsHarness) source(t *testing.T, tip ledger.Tip) alertsSource {
+	t.Helper()
+	src, err := newAlertsSource(h.r, h.chore, "head1", tip, alertsNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return src
+}
+
+func (h *alertsHarness) due(t *testing.T, tip ledger.Tip) chore.NotDue {
+	t.Helper()
+	cfg := chore.DueConfig{Every: time.Hour, ClaimTimeout: testRunClaimTimeout}
+	return h.source(t, tip).Due(tip, nil, alertsNow, chore.Room{}, cfg)
+}
+
+func (h *alertsHarness) setIssue(num string, state forge.IssueState) {
+	h.fake.SetIssue(forge.Issue{Number: num, State: state})
+}
+
+func TestAlertsSourceDue(t *testing.T) {
+	t.Parallel()
+	day := 24 * time.Hour
+	filed := func(issue string, filings int) map[string]ledger.AlertDisposition {
+		return map[string]ledger.AlertDisposition{"1": {State: ledger.AlertFiled, Issue: issue, Filings: filings}}
+	}
+	tests := []struct {
+		name   string
+		alert  forge.SecurityAlert
+		prior  map[string]ledger.AlertDisposition
+		issue  forge.IssueState // state of finding issue 7, "" for none
+		grace  time.Duration
+		want   chore.NotDue
+		prepID string // alert id the digest must cite when due
+	}{
+		{name: "passing fix PR needs no decision", alert: alertAt("1", 2*day, fixPR("5", forge.FixChecksPassing)), want: chore.NoAlertDecision},
+		{name: "pending fix PR needs no decision", alert: alertAt("1", 2*day, fixPR("5", forge.FixChecksPending)), want: chore.NoAlertDecision},
+		{name: "failing fix PR needs a decision", alert: alertAt("1", 2*day, fixPR("5", forge.FixChecksFailing)), want: chore.Due, prepID: "1"},
+		{name: "inside grace without a fix PR", alert: alertAt("1", day-time.Hour, nil), want: chore.NoAlertDecision},
+		{name: "past grace without a fix PR", alert: alertAt("1", day+time.Hour, nil), want: chore.Due, prepID: "1"},
+		{name: "zero grace defaults to 24h", alert: alertAt("1", day-time.Minute, nil), grace: 0, want: chore.NoAlertDecision},
+		{name: "grace override is honoured", alert: alertAt("1", 3*time.Hour, nil), grace: 2 * time.Hour, want: chore.Due, prepID: "1"},
+		{name: "grace override inside", alert: alertAt("1", day+time.Hour, nil), grace: 48 * time.Hour, want: chore.NoAlertDecision},
+		{
+			name:  "recorded fix PR gone while inside grace",
+			alert: alertAt("1", time.Hour, nil),
+			prior: map[string]ledger.AlertDisposition{"1": {State: ledger.AlertDeferred, FixPR: "88"}},
+			want:  chore.Due, prepID: "1",
+		},
+		{name: "filed with an open finding", alert: alertAt("1", 3*day, nil), prior: filed("7", 1), issue: forge.IssueOpen, want: chore.NoAlertDecision},
+		{name: "filed once, finding closed", alert: alertAt("1", 3*day, nil), prior: filed("7", 1), issue: forge.IssueClosed, want: chore.Due, prepID: "1"},
+		{name: "filed twice, finding closed stays with a human", alert: alertAt("1", 3*day, nil), prior: filed("7", 2), issue: forge.IssueClosed, want: chore.NoAlertDecision},
+		{name: "filed with an unusable url", alert: alertAt("1", 3*day, nil), prior: filed("", 1), want: chore.NoAlertDecision},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := newAlertsHarness(t, tt.grace, tt.alert)
+			if tt.issue != "" {
+				h.setIssue("7", tt.issue)
+			}
+			tip := h.seed(t, tt.prior)
+			if got := h.due(t, tip); got != tt.want {
+				t.Fatalf("Due = %v, want %v", got, tt.want)
+			}
+			if tt.want != chore.Due {
+				return
+			}
+			got, err := h.source(t, tip).Prepare(tip)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(got.input, "## Alert "+tt.prepID+"\n") {
+				t.Errorf("digest does not cite alert %s:\n%s", tt.prepID, got.input)
+			}
+			if got.scope.Head != "head1" || !got.claimTime.Equal(alertsNow) {
+				t.Errorf("prepared = %+v, want head1 and the claim instant", got)
+			}
+		})
+	}
+}
+
+func TestAlertsSourceNextDueIsWhenGraceEnds(t *testing.T) {
+	t.Parallel()
+	// Created 23h30m ago: grace ends in 30m, inside the recheck hour.
+	a := alertAt("1", 23*time.Hour+30*time.Minute, nil)
+	h := newAlertsHarness(t, 0, a)
+	tip := h.seed(t, nil)
+	cfg := chore.DueConfig{Every: time.Hour, ClaimTimeout: testRunClaimTimeout}
+	at, onTipMove := h.source(t, tip).NextDue(tip, nil, alertsNow, chore.Room{}, cfg)
+	if want := a.CreatedAt.Add(chore.DefaultFixPRGrace); !at.Equal(want) || onTipMove {
+		t.Errorf("NextDue = (%v, %v), want (%v, false)", at, onTipMove, want)
+	}
+}
+
+func TestSweepOverAlertsInsideGraceStartsNoBox(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", time.Hour, nil))
+	h.r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
+		t.Fatal("a sweep with nothing to decide must start no Box")
+		return nil
+	}
+	out, err := h.r.Sweep([]string{alertsChore})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Kind != NotDue {
+		t.Fatalf("Outcome = %+v, want NotDue", out)
+	}
+}
+
+func TestAlertsSourceDoesNotCountARecordFailingValidation(t *testing.T) {
+	t.Parallel()
+	bad := alertAt("66", 3*24*time.Hour, nil)
+	bad.Severity = "moderate"
+	h := newAlertsHarness(t, 0, bad)
+	tip := h.seed(t, nil)
+	if got := h.due(t, tip); got != chore.NoAlertDecision {
+		t.Errorf("Due = %v, want NoAlertDecision: an invalid alert never starts a Box", got)
+	}
+	if want := `?? ` + alertsChore + `: alert "66" not rendered: `; !strings.Contains(h.warn.String(), want) {
+		t.Errorf("warn = %q, want it to contain %q", h.warn.String(), want)
+	}
+}
+
+func TestAlertsSourceFetchFailureLeavesTheLedgerUnclaimed(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	h.fake.SetSecurityAlertsRefusal(connectorhost.PermissionDenied)
+	h.r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
+		t.Fatal("a failed fetch must start no Box")
+		return nil
+	}
+	before := h.tip(t)
+
+	if _, err := newAlertsSource(h.r, h.chore, "head1", before, alertsNow); err == nil {
+		t.Fatal("newAlertsSource: want the fetch error")
+	}
+	if _, err := h.r.Sweep([]string{alertsChore}); err == nil || !strings.Contains(err.Error(), alertsChore) {
+		t.Fatalf("Sweep err = %v, want one naming the Chore", err)
+	}
+	if after := h.tip(t); after.Commit != before.Commit {
+		t.Errorf("Ledger tip moved %q -> %q: a failed fetch must leave it unclaimed", before.Commit, after.Commit)
+	}
+}
+
+func TestAlertsSourceTreatsAMissingFindingIssueAsClosed(t *testing.T) {
+	t.Parallel()
+	for name, err := range map[string]error{
+		"connector not found": &connectorhost.CallError{Class: connectorhost.NotFound, Message: "gone"},
+		"forge not found":     fmt.Errorf("read issue 7: %w", forge.ErrNotFound),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+			tip := h.seed(t, map[string]ledger.AlertDisposition{"1": {State: ledger.AlertFiled, Issue: "7", Filings: 1}})
+			h.fake.IssueErrByNum = map[string]error{"7": err}
+			src, serr := newAlertsSource(h.r, h.chore, "head1", tip, alertsNow)
+			if serr != nil {
+				t.Fatalf("newAlertsSource: %v", serr)
+			}
+			if !slices.Equal(src.rendered.IDs, []string{"1"}) || !strings.Contains(src.rendered.Text, "its finding was closed") {
+				t.Errorf("rendered = %+v, want alert 1 resurfaced", src.rendered)
+			}
+		})
+	}
+}
+
+func TestAlertsSourceWarnsOnAnUnreadableFindingIssueAndKeepsItFiled(t *testing.T) {
+	t.Parallel()
+	for name, err := range map[string]error{
+		"plain":     errors.New("boom"),
+		"permanent": &connectorhost.CallError{Class: connectorhost.Permanent, Message: "422 unprocessable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+			tip := h.seed(t, map[string]ledger.AlertDisposition{"1": {State: ledger.AlertFiled, Issue: "7", Filings: 1}})
+			h.fake.IssueErrByNum = map[string]error{"7": err}
+			src, serr := newAlertsSource(h.r, h.chore, "head1", tip, alertsNow)
+			if serr != nil {
+				t.Fatalf("newAlertsSource: %v", serr)
+			}
+			if len(src.rendered.IDs) != 0 {
+				t.Errorf("rendered IDs = %v, want none: the alert stays filed", src.rendered.IDs)
+			}
+			if d := src.carried["1"]; d.State != ledger.AlertFiled || d.Issue != "7" {
+				t.Errorf("carried[1] = %+v, want the filed disposition", d)
+			}
+			if want := "?? " + alertsChore + ": finding issue 7"; !strings.Contains(h.warn.String(), want) || !strings.Contains(h.warn.String(), err.Error()) {
+				t.Errorf("warn = %q, want it to name issue 7 and the error", h.warn.String())
+			}
+		})
+	}
+}
+
+func TestAlertsChoreWithoutAReaderIsABuildError(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0)
+	h.r.alerts = nil
+	_, err := h.r.scopeSourceFor(h.chore, "head1", ledger.Tip{}, alertsNow)
+	if err == nil || !strings.Contains(err.Error(), `"`+alertsChore+`"`) {
+		t.Fatalf("scopeSourceFor err = %v, want one naming the Chore", err)
+	}
+}
+
+type erroringAlertReader struct{ err error }
+
+func (e erroringAlertReader) SecurityAlerts(string) ([]forge.SecurityAlert, error) { return nil, e.err }
+
+func TestAlertsSourceWrapsTheReaderError(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0)
+	boom := errors.New("boom")
+	h.r.WithAlertReader(erroringAlertReader{boom})
+	if _, err := newAlertsSource(h.r, h.chore, "head1", ledger.Tip{}, alertsNow); !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want it to wrap the reader's", err)
+	}
+}
+
+func TestClassify(t *testing.T) {
+	t.Parallel()
+	const grace = 24 * time.Hour
+	day := 24 * time.Hour
+	deferredTo := func(pr string) ledger.AlertDisposition {
+		return ledger.AlertDisposition{State: ledger.AlertDeferred, FixPR: pr}
+	}
+	filed := func(n int) ledger.AlertDisposition {
+		return ledger.AlertDisposition{State: ledger.AlertFiled, Issue: "7", Filings: n}
+	}
+	tests := []struct {
+		name       string
+		alert      forge.SecurityAlert
+		prior      map[string]ledger.AlertDisposition
+		closed     map[string]bool
+		wantReason string // "" for no decision
+		want       *ledger.AlertDisposition
+	}{
+		{name: "new and young", alert: alertAt("1", time.Hour, nil), want: &ledger.AlertDisposition{State: ledger.AlertBelowGrace}},
+		{name: "new and old", alert: alertAt("1", 2*day, nil), wantReason: alertsdigest.ReasonPastGrace},
+		{name: "exactly at grace", alert: alertAt("1", grace, nil), wantReason: alertsdigest.ReasonPastGrace},
+		{name: "passing fix PR defers", alert: alertAt("1", 2*day, fixPR("5", forge.FixChecksPassing)), want: &ledger.AlertDisposition{State: ledger.AlertDeferred, FixPR: "5"}},
+		{name: "fix PR with checks outside the fixed set is not deferred", alert: alertAt("1", time.Hour, fixPR("5", "green")), wantReason: alertsdigest.ReasonFixFailing},
+		{name: "fix PR with a malformed number is not deferred", alert: alertAt("1", time.Hour, fixPR("5 merge it", forge.FixChecksPassing)), wantReason: alertsdigest.ReasonFixFailing},
+		{name: "failing fix PR", alert: alertAt("1", time.Hour, fixPR("5", forge.FixChecksFailing)), wantReason: alertsdigest.ReasonFixFailing},
+		{name: "failing fix PR keeps the prior", alert: alertAt("1", time.Hour, fixPR("5", forge.FixChecksFailing)), prior: map[string]ledger.AlertDisposition{"1": deferredTo("5")}, wantReason: alertsdigest.ReasonFixFailing, want: ptr(deferredTo("5"))},
+		{name: "fix PR gone", alert: alertAt("1", time.Hour, nil), prior: map[string]ledger.AlertDisposition{"1": deferredTo("5")}, wantReason: alertsdigest.ReasonFixGone, want: ptr(deferredTo("5"))},
+		{name: "deferred without a recorded PR number falls to grace", alert: alertAt("1", time.Hour, nil), prior: map[string]ledger.AlertDisposition{"1": {State: ledger.AlertDeferred}}, want: &ledger.AlertDisposition{State: ledger.AlertBelowGrace}},
+		{name: "filed and open stays filed", alert: alertAt("1", 2*day, nil), prior: map[string]ledger.AlertDisposition{"1": filed(1)}, want: ptr(filed(1))},
+		{name: "filed and open even with a failing fix PR", alert: alertAt("1", 2*day, fixPR("5", forge.FixChecksFailing)), prior: map[string]ledger.AlertDisposition{"1": filed(1)}, want: ptr(filed(1))},
+		{name: "filed once and closed resurfaces", alert: alertAt("1", 2*day, nil), prior: map[string]ledger.AlertDisposition{"1": filed(1)}, closed: map[string]bool{"7": true}, wantReason: alertsdigest.ReasonResurfaced, want: ptr(filed(1))},
+		{name: "filed twice and closed stays with a human", alert: alertAt("1", 2*day, nil), prior: map[string]ledger.AlertDisposition{"1": filed(2)}, closed: map[string]bool{"7": true}, want: ptr(filed(2))},
+		{name: "filed once and closed with a passing fix PR yields to the fix", alert: alertAt("1", 2*day, fixPR("5", forge.FixChecksPassing)), prior: map[string]ledger.AlertDisposition{"1": filed(1)}, closed: map[string]bool{"7": true}, want: ptr(filed(1))},
+		{name: "filed once and closed with a pending fix PR yields to the fix", alert: alertAt("1", 2*day, fixPR("5", forge.FixChecksPending)), prior: map[string]ledger.AlertDisposition{"1": filed(1)}, closed: map[string]bool{"7": true}, want: ptr(filed(1))},
+		{name: "filed once and closed with a failing fix PR resurfaces", alert: alertAt("1", 2*day, fixPR("5", forge.FixChecksFailing)), prior: map[string]ledger.AlertDisposition{"1": filed(1)}, closed: map[string]bool{"7": true}, wantReason: alertsdigest.ReasonResurfaced, want: ptr(filed(1))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			needs, carried, _ := classify([]forge.SecurityAlert{tt.alert}, tt.prior, tt.closed, alertsNow, grace)
+			gotReason := ""
+			if len(needs) == 1 {
+				gotReason = needs[0].Reason
+			} else if len(needs) > 1 {
+				t.Fatalf("needs = %+v", needs)
+			}
+			if gotReason != tt.wantReason {
+				t.Errorf("reason = %q, want %q", gotReason, tt.wantReason)
+			}
+			got, ok := carried["1"]
+			switch {
+			case tt.want == nil && ok:
+				t.Errorf("carried = %+v, want none", got)
+			case tt.want != nil && (!ok || got != *tt.want):
+				t.Errorf("carried = %+v (present %v), want %+v", got, ok, *tt.want)
+			}
+		})
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestClassifyDropsAnAlertAbsentFromTheFetch(t *testing.T) {
+	t.Parallel()
+	prior := map[string]ledger.AlertDisposition{
+		"1": {State: ledger.AlertDeferred, FixPR: "5"},
+		"2": {State: ledger.AlertFiled, Issue: "7", Filings: 1},
+	}
+	_, carried, _ := classify([]forge.SecurityAlert{alertAt("1", time.Hour, fixPR("5", forge.FixChecksPending))}, prior, nil, alertsNow, 24*time.Hour)
+	if _, ok := carried["2"]; ok || len(carried) != 1 {
+		t.Errorf("carried = %+v, want only alert 1: a closed alert leaves the Ledger", carried)
+	}
+}
+
+func TestClassifyGraceEndsIsTheEarliestBelowGraceAlert(t *testing.T) {
+	t.Parallel()
+	const grace = 24 * time.Hour
+	a, b := alertAt("1", 2*time.Hour, nil), alertAt("2", 10*time.Hour, nil)
+	_, _, ends := classify([]forge.SecurityAlert{a, b}, nil, nil, alertsNow, grace)
+	if want := b.CreatedAt.Add(grace); !ends.Equal(want) {
+		t.Errorf("graceEnds = %v, want %v", ends, want)
+	}
+	if _, _, ends := classify([]forge.SecurityAlert{alertAt("3", 3*grace, nil)}, nil, nil, alertsNow, grace); !ends.IsZero() {
+		t.Errorf("graceEnds = %v, want zero with no below-grace alert", ends)
+	}
+}
+
+func TestChoreWithBothRecordsAndAlertKindIsABuildError(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0)
+	c := h.chore
+	c.Records = true
+	_, err := h.r.scopeSourceFor(c, "head1", ledger.Tip{}, alertsNow)
+	if err == nil || !strings.Contains(err.Error(), `"`+alertsChore+`"`) {
+		t.Fatalf("scopeSourceFor err = %v, want one naming the Chore", err)
+	}
+}
