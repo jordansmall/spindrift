@@ -8246,11 +8246,20 @@ wrote, so round 2 does not simultaneously file more and fix less. It
 drops, without filing, a finding that is correct but trivial and out
 of scope for the slice, where the floor is worth rather than certainty
 (issue #3610), and escalates what genuinely needs a human — a design
-trade-off, out-of-scope work, or a change too large to fold in. Scope
+trade-off, out-of-scope work, or a change too large to fold in. Before
+escalating, when `ISSUE_TEXT`'s `## Parent and sibling issues` section
+lists open siblings, it reads the body of each sibling the finding
+might fall under and leaves the finding to that sibling when its body
+states the work; a title that merely looks related is not enough (issue
+#8368). A finding left to a sibling is not handed to the filer: the PR
+body and the outcome note list it against the sibling's number, so a
+sliced spec's later slices are not filed as findings against the
+earlier ones. With no sibling list, triage escalates as before, as it
+does for a security finding or a sibling body it cannot read. Scope
 decides which outcomes are available at all: on a surface the branch
 never touched there is no inline fix to weigh, so a finding it is
-merely unsure about is filed rather than fixed, at every round
-(issue #3816). Only the tiebreak for an *ambiguous* finding inside the
+merely unsure about is filed rather than fixed, at every round (issue
+#3816). Only the tiebreak for an *ambiguous* finding inside the
 surface the branch already touched is round-aware (issue #2701): on the
 first review round it still fixes inline; from the second review round on
 it escalates only when the fix would widen the diff — new behaviour,
