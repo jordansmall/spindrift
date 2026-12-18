@@ -1,9 +1,10 @@
-// Package alertsdigest renders the Security digest: the dependency alerts that
-// need a decision, from host-validated structured fields only. The Box reads
-// the digest as prompt input, so every field it carries is checked against a
-// tight expected shape first; a record failing validation is dropped for the
-// caller to log, never rendered (ADR 0083). It takes the canonical
-// forge.SecurityAlert, which carries no advisory prose.
+// Package alertsdigest renders the Security digest: the dependency or code
+// alerts that need a decision, from host-validated structured fields only. The
+// Box reads the digest as prompt input, so every field it carries is checked
+// against a tight expected shape first; a record failing validation is dropped
+// for the caller to log, never rendered (ADR 0083). It takes the canonical
+// forge.SecurityAlert, which carries no advisory prose; a code alert's analysis
+// message, the one free-text field, is sanitised and capped at render.
 package alertsdigest
 
 import (
@@ -14,6 +15,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"spindrift.dev/launcher/internal/forge"
 )
@@ -27,6 +30,10 @@ var (
 	advisoryRE  = regexp.MustCompile(`^(GHSA(-[23456789cfghjmpqrvwx]{4}){3}|CVE-[0-9]{4}-[0-9]{4,7})$`)
 	weaknessRE  = regexp.MustCompile(`^CWE-[0-9]{1,5}$`)
 	prNumberRE  = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
+	// ruleRE and toolRE fit code scanning rule ids (go/sql-injection) and tool
+	// names (CodeQL, Semgrep OSS); the tool may carry spaces, the rule may not.
+	ruleRE = regexp.MustCompile(`^[A-Za-z0-9@/:._+-]{1,128}$`)
+	toolRE = regexp.MustCompile(`^[A-Za-z0-9 ._+-]{1,64}$`)
 )
 
 // rangeRE admits a comma-separated list of version constraints and nothing
@@ -38,6 +45,13 @@ var rangeRE = func() *regexp.Regexp {
 }()
 
 const maxRangeLen = 128
+
+// maxPathBytes is Linux PATH_MAX, generous on purpose: a dropped alert is never
+// filed. A longer path is no riskier, as it stays one line either way.
+const maxPathBytes = 4096
+
+// maxLine bounds a code alert's line number.
+const maxLine = 10_000_000
 
 // maxWeaknesses bounds a record's weakness list so one alert cannot crowd the
 // digest.
@@ -80,34 +94,73 @@ func AtOrAboveFloor(severity, floor string) bool {
 
 // Validate reports why a is not safe to render, or nil. Its messages never echo
 // the offending value: the value is untrusted and the message reaches a log.
+// The code alert's Message is not checked here: it is free text by nature, so
+// Render sanitises it instead.
 func Validate(a forge.SecurityAlert) error {
-	if a.Kind != forge.AlertKindDependency || a.Dependency == nil {
-		return errors.New("not a dependency alert")
+	switch {
+	case a.Kind == forge.AlertKindDependency && a.Dependency != nil && a.Code == nil:
+	case a.Kind == forge.AlertKindCode && a.Code != nil && a.Dependency == nil:
+	default:
+		return errors.New("not a dependency or code alert")
 	}
 	if a.Severity != "" && !slices.Contains(severities, a.Severity) {
 		return errors.New("severity outside the fixed set")
 	}
-	d := a.Dependency
-	checks := []struct {
-		field string
-		re    *regexp.Regexp
-		val   string
-	}{
-		{"id", idRE, a.ID},
-		{"ecosystem", ecosystemRE, d.Ecosystem},
-		{"package", packageRE, d.Package},
-		{"vulnerable range", rangeRE, d.VulnerableRange},
-		{"advisory id", advisoryRE, d.AdvisoryID},
+	if !idRE.MatchString(a.ID) {
+		return errors.New("id has an unexpected shape")
 	}
-	for _, c := range checks {
+	if a.Code != nil {
+		return validCode(a.Code)
+	}
+	return validDependency(a.Dependency)
+}
+
+type shapeCheck struct {
+	field string
+	re    *regexp.Regexp
+	val   string
+}
+
+// checkShapes reports the first check whose value misses its pattern.
+func checkShapes(cs ...shapeCheck) error {
+	for _, c := range cs {
 		if !c.re.MatchString(c.val) {
 			return fmt.Errorf("%s has an unexpected shape", c.field)
 		}
 	}
+	return nil
+}
+
+func validCode(c *forge.AlertCode) error {
+	if err := checkShapes(
+		shapeCheck{"rule id", ruleRE, c.RuleID},
+		shapeCheck{"tool", toolRE, c.Tool},
+	); err != nil {
+		return err
+	}
+	if err := validRepoPath("code path", c.Path); err != nil {
+		return err
+	}
+	if c.Line < 1 || c.Line > maxLine {
+		return errors.New("line is outside 1 to the cap")
+	}
+	return nil
+}
+
+func validDependency(d *forge.AlertDependency) error {
+	if err := checkShapes(
+		shapeCheck{"ecosystem", ecosystemRE, d.Ecosystem},
+		shapeCheck{"package", packageRE, d.Package},
+		shapeCheck{"vulnerable range", rangeRE, d.VulnerableRange},
+		shapeCheck{"advisory id", advisoryRE, d.AdvisoryID},
+		shapeCheck{"manifest path", manifestRE, d.ManifestPath},
+	); err != nil {
+		return err
+	}
 	if len(d.VulnerableRange) > maxRangeLen {
 		return errors.New("vulnerable range has an unexpected shape")
 	}
-	if err := validManifestPath(d.ManifestPath); err != nil {
+	if err := validRepoPath("manifest path", d.ManifestPath); err != nil {
 		return err
 	}
 	if d.PatchedVersion != "" && !versionRE.MatchString(d.PatchedVersion) {
@@ -141,19 +194,35 @@ func ValidFixPR(pr *forge.AlertFixPR) error {
 	return errors.New("fix PR checks outside the fixed set")
 }
 
-// validManifestPath accepts only a clean repo-relative path. The character
-// class already bars backslashes and control characters, so what remains is
-// escaping the repo.
-func validManifestPath(p string) error {
-	if !manifestRE.MatchString(p) || path.IsAbs(p) || path.Clean(p) != p || p == "." {
-		return errors.New("manifest path is not a clean repo-relative path")
+// validRepoPath keeps a path inside the repo and on one line, so it cannot
+// open a digest heading (render.go renders the code path as "- path: %s" and
+// the dependency manifest as "- manifest: %s"). It sets no character class: a
+// source path may hold brackets, spaces and non-ASCII names. Inline Markdown
+// (backticks, `#`, brackets) is accepted on purpose, as on one list-item line
+// it cannot open a heading or section. Only runes that break the line or
+// reorder how it displays are refused.
+func validRepoPath(field, p string) error {
+	if p == "" || p == "." || path.IsAbs(p) || path.Clean(p) != p ||
+		!utf8.ValidString(p) || len(p) > maxPathBytes {
+		return fmt.Errorf("%s is not a clean repo-relative path", field)
+	}
+	for _, r := range p {
+		if breaksLine(r) {
+			return fmt.Errorf("%s is not a clean repo-relative path", field)
+		}
 	}
 	for _, el := range strings.Split(p, "/") {
 		if el == ".." {
-			return errors.New("manifest path escapes the repo")
+			return fmt.Errorf("%s escapes the repo", field)
 		}
 	}
 	return nil
+}
+
+// breaksLine reports a rune that can split a line or reorder its display:
+// control, format, and line or paragraph separators.
+func breaksLine(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
 }
 
 // maxLinkBytes bounds a URL written into a finding's footer.
