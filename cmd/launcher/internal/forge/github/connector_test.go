@@ -1191,16 +1191,18 @@ func testJobLogExcerpt(t *testing.T, h *connectorHarness) {
 
 var (
 	searchLabelRE = regexp.MustCompile(`label:"([^"]*)"`)
-	searchTermRE  = regexp.MustCompile(`(?:^|\s)"([^"]*)"`)
+	searchGroupRE = regexp.MustCompile(`\((".*")\) in:title,body$`)
 )
 
 // search answers the Connector's issue search: it checks the repo-scoped query
-// shape and matches the quoted terms against title and body.
+// shape and matches any quoted term of the OR group against title and body.
 func (b *restBackend) search(w http.ResponseWriter, r *http.Request, reject func(string)) {
 	q := r.URL.Query()
 	text := q.Get("q")
-	if r.Method != http.MethodGet || !strings.HasPrefix(text, "repo:"+connectorRepo+" is:issue state:open ") {
-		reject("not a repo-scoped open issue search")
+	group := searchGroupRE.FindStringSubmatch(text)
+	if r.Method != http.MethodGet || q.Get("advanced_search") != "true" || group == nil ||
+		!strings.HasPrefix(text, "repo:"+connectorRepo+" is:issue state:open ") {
+		reject("not a repo-scoped open issue search with an advanced-search term group")
 		return
 	}
 	label := ""
@@ -1216,10 +1218,12 @@ func (b *restBackend) search(w http.ResponseWriter, r *http.Request, reject func
 	for _, n := range nums {
 		i := b.issues[n]
 		hit := !i.pull && (label == "" || hasLabel(i.labels, label))
-		for _, m := range searchTermRE.FindAllStringSubmatch(strings.ReplaceAll(text, `label:"`+label+`"`, ""), -1) {
-			hit = hit && strings.Contains(strings.ToLower(i.title+" "+i.body), strings.ToLower(m[1]))
+		matched := false
+		for _, term := range strings.Split(group[1], `" OR "`) {
+			term = strings.Trim(term, `"`)
+			matched = matched || strings.Contains(strings.ToLower(i.title+" "+i.body), strings.ToLower(term))
 		}
-		if hit {
+		if hit && matched {
 			out = append(out, wireIssue(i))
 		}
 	}
