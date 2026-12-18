@@ -414,6 +414,28 @@ func TestSecuritySweepNeverPromotesAClassOffTheAllowList(t *testing.T) {
 	}
 }
 
+// The in-Box reviewer's concurrence is a promotion gate of its own: an
+// otherwise promotable finding it did not concur with is filed unlabelled
+// even with budget to spare.
+func TestSecuritySweepNeverPromotesAFindingTheReviewerDidNotConcurWith(t *testing.T) {
+	t.Parallel()
+	fake := forge.NewFake()
+	fake.SetSecurityAlerts(securityAlert("1"))
+	fake.PostIssueURL = "https://forge.test/o/r/issues/41"
+	r := newPromotingSecurityRunner(t, securityBackend(t), fake, 5)
+	r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
+		d := dispatch.NewFake()
+		d.RunResult = dispatch.Succeeded(readyResult(strings.Replace(promotableSecurityIntent(t, "dependency-bump", "web/package.json", "1"), `"concurrence":"agreed"`, `"concurrence":""`, 1)))
+		return d
+	}
+	if out, err := r.Sweep([]string{securitySource}); err != nil || out.Filed != 1 {
+		t.Fatalf("Sweep = %+v, %v, want 1 filed", out, err)
+	}
+	if len(fake.PostIssueCalls) != 1 || labelled(fake.PostIssueCalls[0]) {
+		t.Errorf("PostIssueCalls = %+v, want one finding without ready-for-agent", fake.PostIssueCalls)
+	}
+}
+
 // A promoted Security finding's note speaks the kind's own vocabulary: the
 // Butler's "by the butler ... Chore's allow-list" would name a unit and an
 // actor the finding never met.

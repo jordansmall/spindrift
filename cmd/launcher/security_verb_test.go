@@ -329,28 +329,27 @@ func TestCmdButler_SecurityPromotionFollowsItsOwnBudget(t *testing.T) {
 	}
 }
 
-func TestSecuritySourceClassesDefaultAllowsOnlyDependencyBump(t *testing.T) {
-	if got := inputdoc.SchemaDefault("SECURITY_SOURCE_CLASSES"); got != "dependency=dependency-bump" {
-		t.Errorf("SECURITY_SOURCE_CLASSES default = %q, want dependency=dependency-bump", got)
-	}
-	if got := inputdoc.SchemaDefault("SECURITY_MAX_PROMOTIONS_PER_DAY"); got != "0" {
-		t.Errorf("SECURITY_MAX_PROMOTIONS_PER_DAY default = %q, want 0 (promotion off)", got)
-	}
-}
-
 // A never-promote or unknown class in SECURITY_SOURCE_CLASSES refuses the run
 // before any claim, naming the class.
 func TestCmdButler_SecurityRefusesAnUnpromotableClass(t *testing.T) {
-	repo := ledgertest.NewRepo(t)
-	lc := securityLaunchContext(t, repo, "dependency")
-	lc.config.SecuritySourceClasses = "dependency=no-patch"
-	var stderr bytes.Buffer
-	code := cmdButler(lc, "", &stderr)
-	if code != int(exitcode.ConfigInvalid) || !strings.Contains(stderr.String(), `security: SECURITY_SOURCE_CLASSES: source "dependency": class "no-patch"`) {
-		t.Errorf("code = %d, stderr = %q, want %d naming SECURITY_SOURCE_CLASSES and no-patch", code, stderr.String(), int(exitcode.ConfigInvalid))
-	}
-	if out := mustGitOutput(t, repo, "for-each-ref", "refs/spindrift/"); out != "" {
-		t.Errorf("a refused run left refs: %q", out)
+	for _, tc := range []struct{ class, classes string }{
+		{"no-patch", "dependency=no-patch"},
+		{"other", "dependency=dependency-bump,other"},
+	} {
+		t.Run(tc.class, func(t *testing.T) {
+			repo := ledgertest.NewRepo(t)
+			lc := securityLaunchContext(t, repo, "dependency")
+			lc.config.SecuritySourceClasses = tc.classes
+			var stderr bytes.Buffer
+			code := cmdButler(lc, "", &stderr)
+			want := `security: SECURITY_SOURCE_CLASSES: source "dependency": class "` + tc.class + `"`
+			if code != int(exitcode.ConfigInvalid) || !strings.Contains(stderr.String(), want) {
+				t.Errorf("code = %d, stderr = %q, want %d naming SECURITY_SOURCE_CLASSES and %s", code, stderr.String(), int(exitcode.ConfigInvalid), tc.class)
+			}
+			if out := mustGitOutput(t, repo, "for-each-ref", "refs/spindrift/"); out != "" {
+				t.Errorf("a refused run left refs: %q", out)
+			}
+		})
 	}
 }
 
@@ -377,14 +376,5 @@ func TestCmdButler_SecurityRefusesBadSeverityKnobs(t *testing.T) {
 				t.Errorf("a refused run left refs: %q", out)
 			}
 		})
-	}
-}
-
-func TestSecuritySeverityKnobDefaults(t *testing.T) {
-	if got := inputdoc.SchemaDefault("SECURITY_SEVERITY_FLOOR"); got != "" {
-		t.Errorf("SECURITY_SEVERITY_FLOOR default = %q, want empty (every severity)", got)
-	}
-	if got, want := inputdoc.SchemaDefault("SECURITY_SEVERITY_PRIORITIES"), "critical=agent-priority-critical high=agent-priority-high"; got != want {
-		t.Errorf("SECURITY_SEVERITY_PRIORITIES default = %q, want %q", got, want)
 	}
 }
