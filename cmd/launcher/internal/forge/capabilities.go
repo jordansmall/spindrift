@@ -32,6 +32,7 @@ type Capabilities struct {
 	// One field per optional IssueTracker-side interface. The same directory
 	// scan covers these fields.
 	BlockersLister         BlockersLister
+	SubIssueReader         SubIssueReader
 	HostPostedCommenter    HostPostedCommenter
 	HostPostedIssueFiler   HostPostedIssueFiler
 	LandingRecorder        LandingRecorder
@@ -102,6 +103,7 @@ func ResolveCapabilities(cf CodeForge, it IssueTracker, forgeDesc, trackerDesc b
 	c := ResolveCodeForge(cf)
 
 	c.BlockersLister, _ = As[BlockersLister](it)
+	c.SubIssueReader, _ = As[SubIssueReader](it)
 	c.HostPostedCommenter, _ = As[HostPostedCommenter](it)
 	c.HostPostedIssueFiler, _ = As[HostPostedIssueFiler](it)
 	c.LandingRecorder, _ = As[LandingRecorder](it)

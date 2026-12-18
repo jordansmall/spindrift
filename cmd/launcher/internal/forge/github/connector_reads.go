@@ -497,6 +497,10 @@ func (e *execClient) blocksOf(row backendrows.Row, num string) ([]forge.Dependen
 	return viaTrackerCap(e, row, connectortracker.CapBlocks, "read the issues an issue blocks", func(bl forge.BlockersLister) ([]forge.Dependency, error) { return bl.BlocksOf(num) })
 }
 
+func (e *execClient) subIssuesOf(row backendrows.Row, num string) (forge.SubIssues, error) {
+	return viaTrackerCap(e, row, connectortracker.CapSubIssues, "read an issue's sub-issues", func(sr forge.SubIssueReader) (forge.SubIssues, error) { return sr.SubIssuesOf(num) })
+}
+
 // matchesRoute gates on the route, not the handshake, here: an
 // unrouted client matches every issue even on a Connector that lacks
 // tracker.route, and a routed one is refused by the tracker view itself.

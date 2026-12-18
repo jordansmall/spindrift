@@ -58,7 +58,7 @@ const (
 	methodNativeDeps = "tracker.nativeDeps"
 	// methodBlocks: The ids of the issues `number` blocks, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it.
 	methodBlocks = "tracker.blocks"
-	// methodSubIssues: The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns.
+	// methodSubIssues: The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns; a record in another repository is numbered `owner/repo#id`.
 	methodSubIssues = "tracker.subIssues"
 	// methodProbe: The HTTP status of one authenticated read; an error only when the request could not be sent.
 	methodProbe = "tracker.probe"

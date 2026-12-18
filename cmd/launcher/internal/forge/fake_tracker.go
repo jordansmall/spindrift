@@ -35,6 +35,9 @@ type IssueTrackerFake struct {
 	// of consulting NativeDeps, scripting the native-API failure DepsOf falls
 	// back to body parsing for (issue #1544).
 	NativeDepsErr map[string]error
+	// SubIssueParents maps a child issue number to its native parent's, the
+	// link SubIssuesOf reads. An issue absent from it has no parent.
+	SubIssueParents map[string]string
 	// Foreign and ForeignErr, keyed "owner/repo#N", script ForeignIssue: the
 	// state of a cross-repo blocker, or the error reading it.
 	Foreign    map[string]Issue
@@ -531,6 +534,40 @@ func (tf *IssueTrackerFake) BlocksOf(num string) ([]Dependency, error) {
 			return ids[i] < ids[j]
 		})
 		return WithSource(ids, DepSourceNative), nil
+	})
+	return out, err
+}
+
+var _ SubIssueReader = (*IssueTrackerFake)(nil)
+
+// SubIssuesOf returns num's parent per SubIssueParents and that parent's other
+// children, ascending by number. An issue with no parent returns the zero
+// SubIssues.
+func (tf *IssueTrackerFake) SubIssuesOf(num string) (SubIssues, error) {
+	var out SubIssues
+	err := tf.read(pathSubIssues, &out, func() (any, error) {
+		tf.mu.Lock()
+		defer tf.mu.Unlock()
+		parent, ok := tf.SubIssueParents[num]
+		if !ok {
+			return SubIssues{}, nil
+		}
+		p := tf.issues[parent]
+		p.Number = parent
+		res := SubIssues{Parent: &p}
+		for child, par := range tf.SubIssueParents {
+			if par == parent && child != num {
+				c := tf.issues[child]
+				c.Number = child
+				res.Siblings = append(res.Siblings, c)
+			}
+		}
+		sort.Slice(res.Siblings, func(i, j int) bool {
+			ni, _ := strconv.Atoi(res.Siblings[i].Number)
+			nj, _ := strconv.Atoi(res.Siblings[j].Number)
+			return ni < nj
+		})
+		return res, nil
 	})
 	return out, err
 }

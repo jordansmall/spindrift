@@ -30,6 +30,7 @@ type trackerWriteHarness struct{ h *connectorHarness }
 var (
 	_ forgetest.Harness                  = trackerWriteHarness{}
 	_ forgetest.NativeCapable            = trackerWriteHarness{}
+	_ forgetest.SubIssueCapable          = trackerWriteHarness{}
 	_ forgetest.NativeFailureIsolatable  = trackerWriteHarness{}
 	_ forgetest.PriorityCapable          = trackerWriteHarness{}
 	_ forgetest.HostPostedCommentHarness = trackerWriteHarness{}
@@ -52,6 +53,7 @@ func (w trackerWriteHarness) FailNativeDeps(n string) { w.h.FailNativeDeps(n) }
 func (w trackerWriteHarness) SeedNativeDeps(n string, ids []string) {
 	w.h.SeedNativeDeps(n, ids)
 }
+func (w trackerWriteHarness) SeedParent(child, parent string)          { w.h.SeedParent(child, parent) }
 func (w trackerWriteHarness) SeedComments(n string, c []forge.Comment) { w.h.SeedComments(n, c) }
 func (trackerWriteHarness) KnownGaps() map[string]string               { return connectorGaps }
 func (trackerWriteHarness) IsolatesNativeFailure()                     {}

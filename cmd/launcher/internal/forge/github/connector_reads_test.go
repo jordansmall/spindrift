@@ -220,3 +220,15 @@ func TestConnector_DedupScanOf500IssuesFitsUnderTheInterpreter(t *testing.T) {
 		}
 	}
 }
+
+// A Connector that does not declare tracker.subIssues answers "no siblings
+// known", not an error.
+func TestExecClient_SubIssuesOfWithoutTheCapability(t *testing.T) {
+	_, c := routedHarness(t)
+	withoutCapability(t, connectortracker.CapSubIssues)
+
+	got, err := c.SubIssuesOf("2")
+	if err != nil || got.Parent != nil || len(got.Siblings) != 0 {
+		t.Errorf("SubIssuesOf = %+v, %v; want the zero SubIssues and no error", got, err)
+	}
+}

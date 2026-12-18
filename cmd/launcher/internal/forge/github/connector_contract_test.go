@@ -100,6 +100,7 @@ type routedTrackerHarness struct{ *routedContractEnv }
 var (
 	_ forgetest.Harness                 = routedTrackerHarness{}
 	_ forgetest.NativeCapable           = routedTrackerHarness{}
+	_ forgetest.SubIssueCapable         = routedTrackerHarness{}
 	_ forgetest.NativeFailureIsolatable = routedTrackerHarness{}
 	_ forgetest.PriorityCapable         = routedTrackerHarness{}
 	_ forgetest.CommentCapable          = routedTrackerHarness{}
@@ -110,6 +111,7 @@ func (p routedTrackerHarness) Tracker() forge.IssueTracker              { return
 func (p routedTrackerHarness) SeedIssue(i forge.Issue)                  { p.h.SeedIssue(i) }
 func (p routedTrackerHarness) FailNativeDeps(n string)                  { p.h.FailNativeDeps(n) }
 func (p routedTrackerHarness) SeedNativeDeps(n string, ids []string)    { p.h.SeedNativeDeps(n, ids) }
+func (p routedTrackerHarness) SeedParent(child, parent string)          { p.h.SeedParent(child, parent) }
 func (p routedTrackerHarness) SeedComments(n string, c []forge.Comment) { p.h.SeedComments(n, c) }
 func (routedTrackerHarness) IsolatesNativeFailure()                     {}
 func (routedTrackerHarness) IsPriorityCapable()                         {}

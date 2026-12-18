@@ -27,6 +27,7 @@ var callsNeedingARow = []struct {
 	{"Comments", func(c *execClient) error { _, err := c.Comments("1"); return err }},
 	{"NativeDepsOf", func(c *execClient) error { _, err := c.NativeDepsOf("1"); return err }},
 	{"BlocksOf", func(c *execClient) error { _, err := c.BlocksOf("1"); return err }},
+	{"SubIssuesOf", func(c *execClient) error { _, err := c.SubIssuesOf("1"); return err }},
 	{"PriorClaimState", func(c *execClient) error { _, _, err := c.PriorClaimState("1"); return err }},
 	{"SearchIssues", func(c *execClient) error {
 		_, err := c.SearchIssues("one", forge.IssueOpen, "", 5)

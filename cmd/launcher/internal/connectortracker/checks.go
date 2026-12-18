@@ -22,6 +22,10 @@ type (
 	wireComments struct {
 		Comments []connectorwire.Comment `json:"comments"`
 	}
+	wireSubIssues struct {
+		Parent   *wireIssue  `json:"parent"`
+		Siblings []wireIssue `json:"siblings"`
+	}
 	// wireIDs carries the method that asked, which the idList refusal names;
 	// the decode leaves the unexported field alone.
 	wireIDs struct {
@@ -59,6 +63,38 @@ func trackerChecks(t *reads) connectorcall.Checks {
 		connectorprotocol.CheckDecode:      connectorcall.Decode,
 		connectorprotocol.CheckIssueShape:  t.issueShapeBody,
 		connectorprotocol.CheckIssueAnswer: connectorcall.Typed(t.issueAnswerBody),
+		connectorprotocol.CheckSubIssuesShape: connectorcall.Typed(func(p numberedParams, r *wireSubIssues) error {
+			// A record in another repository is numbered owner/repo#id and stays
+			// so, like a foreign idList blocker; one qualified with the Target's
+			// own repo is renumbered local, in place.
+			localize := func(w *wireIssue) error {
+				checked := *w
+				if local, foreign, ok := t.qualifiedRef(w.Number); ok {
+					checked.Number = local
+					if !foreign {
+						w.Number = local
+					}
+				}
+				return checked.check(t.ids, singleRead)
+			}
+			if r.Parent == nil && len(r.Siblings) > 0 {
+				return fmt.Errorf("%w: %s answered siblings without a parent", ErrAnswer, CapSubIssues)
+			}
+			if r.Parent != nil {
+				if err := localize(r.Parent); err != nil {
+					return err
+				}
+			}
+			for i := range r.Siblings {
+				if err := localize(&r.Siblings[i]); err != nil {
+					return err
+				}
+				if r.Siblings[i].Number == p.Number {
+					return fmt.Errorf("%w: %s listed issue %s as its own sibling", ErrAnswer, CapSubIssues, p.Number)
+				}
+			}
+			return nil
+		}),
 		connectorprotocol.CheckCommentShape: connectorcall.Typed(func(_ numberedParams, r *wireComments) error {
 			for i, c := range r.Comments {
 				if err := c.Check(); err != nil {
@@ -71,10 +107,10 @@ func trackerChecks(t *reads) connectorcall.Checks {
 			var ids []string
 			seen := map[string]bool{}
 			for _, id := range r.IDs {
-				if repo, local, ok := strings.Cut(id, "#"); ok && qualifiedRepo.MatchString(repo) && t.ids.valid(local) {
+				if local, foreign, ok := t.qualifiedRef(id); ok {
 					// A Connector may qualify its own repo's refs; those are local.
 					switch {
-					case strings.EqualFold(repo, t.target.Repo):
+					case !foreign:
 						id = local
 					case r.method == CapBlocks:
 						// A foreign dependent is not dispatchable from here.
@@ -201,3 +237,14 @@ func (t *reads) issueAnswerBody(p numberedParams, w *wireIssue) error {
 // qualifiedRepo matches the repository part of an owner/repo#id ref: two or more
 // slash-separated segments, none empty and none "." or "..".
 var qualifiedRepo = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+$`)
+
+// qualifiedRef parses an owner/repo#id ref whose local id is valid. foreign
+// reports a repo other than the Target's; ok is false for anything else, a bare
+// id included.
+func (t *reads) qualifiedRef(ref string) (local string, foreign, ok bool) {
+	repo, local, found := strings.Cut(ref, "#")
+	if !found || !qualifiedRepo.MatchString(repo) || !t.ids.valid(local) {
+		return "", false, false
+	}
+	return local, !strings.EqualFold(repo, t.target.Repo), true
+}
