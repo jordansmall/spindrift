@@ -107,6 +107,8 @@ row.
   (ADR 0057), advisory unless `--butler` promotes them (`agent-butler-patch`
   only while the patch rung is on: `BUTLER_MAX_PATCHES_PER_DAY` above 0 and a
   `github`/`forgejo` tracker naming the same backend as `CODE_FORGE`).
+- `agent-security-finding` (ADR 0083), advisory unless `--security` promotes
+  it.
 - `agent-tuning-finding` (ADR 0062), advisory unless `--butler` promotes it,
   and then only while `tuning` is in `BUTLER_CHORES` on a tracker with a
   label registry (`github`/`forgejo`).
@@ -8610,6 +8612,21 @@ filing time if missing. To create it manually:
 
 ```sh
 gh label create agent-butler-patch --repo owner/repo --color 5319e7 --description "Butler finding the host landed as a patch PR (ADR 0057)"
+```
+
+#### Create the security-finding label on the Target repo
+
+The `agent-security-finding` label (ADR 0083) is a single fixed,
+non-configurable provenance label on a finding a Security source run files. It
+never carries a dispatch label; a human promotes it to `ready-for-agent`.
+`spindrift doctor` checks and, in interactive mode, offers to create it, but
+treats it as advisory: like the labels above, a missing
+`agent-security-finding` label never fails the check unless `--security`
+promotes it. The daemon preflight passes `--security` whenever the security
+kind is drawn. To create it manually:
+
+```sh
+gh label create agent-security-finding --repo owner/repo --color bf3989 --description "Filed from a security source finding"
 ```
 
 #### Create the tuning-finding label on the Target repo

@@ -450,6 +450,14 @@ let
       fragment = "filer-label-relay-butler-records.md";
       var = "FILER_LABEL_RELAY_BUTLER_RECORDS_STEP";
     }
+    # The security kind's own label fork (ADR 0083): same relay mechanism, but
+    # the launcher applies agent-security-finding, and the kind has no patch
+    # rung, so butler's patch hand-off would be wrong prose for it.
+    {
+      gate = "FILER_FILE_RELAY_SECURITY";
+      fragment = "filer-label-relay-security.md";
+      var = "FILER_LABEL_RELAY_SECURITY_STEP";
+    }
     # Step 2's tracker searches fork on whether a search reaches the Box. The
     # search is the Signal socket's issue-search verb (issue #6895), so its arm
     # renders wherever the host built a searcher (BOX_SIGNAL_ISSUE_SEARCH,

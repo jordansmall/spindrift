@@ -64,6 +64,12 @@
     arg = null;
   }
   {
+    flag = "security";
+    doc = "make doctor also require the security labels (exit 4 if missing); the daemon preflight passes it whenever the security kind is drawn";
+    verb = "doctor";
+    arg = null;
+  }
+  {
     flag = "chore";
     doc = "sweep only the named butler Chore instead of the first due one";
     verb = "butler";

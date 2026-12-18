@@ -12,8 +12,8 @@
 # { when = "none"; } or { when = "named" | "drawn"; flag = ...; }; the
 # renderer throws on an unknown `when` or a missing flag. goVar names the
 # exported Go variable. Exactly one row sets `default = true`
-# (dispatchkind.Default). A ByChore row sets ledgerRefNamespace, patchRef and
-# keyPrefix (prefix-free across ByChore rows), and exactly one sets
+# (dispatchkind.Default). A ByChore row sets ledgerRefNamespace and keyPrefix
+# (prefix-free across ByChore rows) and may set patchRef, and exactly one sets
 # `defaultLedger = true` (dispatchkind.DefaultLedger); an issue-keyed row sets
 # none of them.
 
@@ -26,4 +26,5 @@
   (import ./research.nix)
   (import ./butler.nix)
   (import ./recover.nix)
+  (import ./security.nix)
 ]

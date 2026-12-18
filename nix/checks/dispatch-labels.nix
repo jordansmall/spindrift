@@ -166,6 +166,7 @@ let
       ++ labels.reviewFinding
       ++ labels.butlerFinding
       ++ labels.butlerPatch
+      ++ labels.securityFinding
       ++ labels.tuningFinding
       ++ labels.flakeFinding
     )

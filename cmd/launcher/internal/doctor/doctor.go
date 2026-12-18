@@ -104,6 +104,8 @@ func AmbiguousLabelNames() []string {
 // PR merges by hand. A new row adds its label here with no list to edit.
 func LedgerLabelNames() []string { return ledgerLabelNamesFor(dispatchkind.All) }
 
+// ledgerLabelNamesFor adds the Chore catalog's finding labels only for a row
+// whose units are Chores, so another ledger kind's labels stay its own.
 func ledgerLabelNamesFor(kinds []*dispatchkind.Descriptor) []string {
 	var names []string
 	add := func(l string) {
@@ -112,15 +114,37 @@ func ledgerLabelNamesFor(kinds []*dispatchkind.Descriptor) []string {
 		}
 	}
 	for _, d := range kinds {
-		if d.Keying.LedgerKeyed() {
-			add(d.FindingLabel)
-			add(d.PatchLabel)
+		if !d.Keying.LedgerKeyed() {
+			continue
+		}
+		add(d.FindingLabel)
+		add(d.PatchLabel)
+		if d.Enablement.UnitsFromChores() {
+			for _, r := range chore.Rows() {
+				add(r.FindingLabel)
+			}
 		}
 	}
-	for _, r := range chore.Rows() {
-		add(r.FindingLabel)
-	}
 	return names
+}
+
+// ledgerTiers is one advisory tier per ledger-keyed row, so a missing label is
+// reported under its own kind's name and ADR (ADR 0083). The names come from
+// the row axes, so nix/checks/dispatch-labels.nix covers them through the
+// kind-row surface, not a literal here.
+func ledgerTiers(kinds []*dispatchkind.Descriptor) []labelTier {
+	var tiers []labelTier
+	for _, d := range kinds {
+		if !d.Keying.LedgerKeyed() {
+			continue
+		}
+		tiers = append(tiers, labelTier{
+			noun:  d.Name,
+			ref:   adrRef(d.DoctorAdr),
+			names: func(Config) []string { return ledgerLabelNamesFor([]*dispatchkind.Descriptor{d}) },
+		})
+	}
+	return tiers
 }
 
 // FlakeLabelNames returns the single fixed flake-finding label name, advisory:
@@ -161,14 +185,18 @@ type tierResult struct {
 // comments included, so prose quoting the marker must keep the quote after
 // its brace. Names sourced outside any such span (as priority's come from
 // forge) escape that extraction silently.
-var advisoryTiers = []labelTier{
-	{noun: "research", ref: "(ADR 0022 / ADR 0041)", names: func(c Config) []string { return ResearchLabelNamesFor(c.ResearchVerdicts) }},
-	{noun: "priority", ref: "(ADR 0040)", names: func(Config) []string { return PriorityLabelNames() }},
-	{noun: "ambiguous-spec", ref: "", names: func(Config) []string { return AmbiguousLabelNames() }},
-	{noun: "butler", ref: "(ADR 0056)", names: func(Config) []string { return LedgerLabelNames() }},
-	{noun: "flake", ref: "", names: func(Config) []string { return FlakeLabelNames() }},
-	{noun: "recover", ref: "", names: func(Config) []string { return RecoverLabelNames() }},
-}
+var advisoryTiers = slices.Concat(
+	[]labelTier{
+		{noun: "research", ref: "(ADR 0022 / ADR 0041)", names: func(c Config) []string { return ResearchLabelNamesFor(c.ResearchVerdicts) }},
+		{noun: "priority", ref: "(ADR 0040)", names: func(Config) []string { return PriorityLabelNames() }},
+		{noun: "ambiguous-spec", ref: "", names: func(Config) []string { return AmbiguousLabelNames() }},
+	},
+	ledgerTiers(dispatchkind.All),
+	[]labelTier{
+		{noun: "flake", ref: "", names: func(Config) []string { return FlakeLabelNames() }},
+		{noun: "recover", ref: "", names: func(Config) []string { return RecoverLabelNames() }},
+	},
+)
 
 // AdvisoryLabelNames returns every advisory-tier label name in advisoryTiers
 // order. The zero Config it passes means the default research verdict set.
@@ -631,4 +659,12 @@ func runtimeProbe(c Config) func() (any, error) {
 		return c.RuntimeProbe
 	}
 	return runner.RuntimePrerequisite(c.Runtime).Probe
+}
+
+// adrRef formats a kind row's ADR number as the citation a report line carries.
+func adrRef(adr string) string {
+	if adr == "" {
+		return ""
+	}
+	return "(ADR " + adr + ")"
 }

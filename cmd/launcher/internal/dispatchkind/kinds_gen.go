@@ -58,6 +58,9 @@ type Descriptor struct {
 	// KeyPrefix prefixes a Ledger-keyed Dispatch key so it never collides with an
 	// issue key (digits only); prefix-free across ByChore kinds, "" for a ByIssue kind.
 	KeyPrefix string
+	// DoctorAdr is the ADR number doctor cites after the kind's advisory tier
+	// noun in a report line, e.g. "0056"; "" for none.
+	DoctorAdr string
 	// Knobs names the env knobs (lib/env-schema.nix) the kind's Ledger engine
 	// reads; ByChore kinds only, the zero LedgerKnobs for a ByIssue kind.
 	Knobs LedgerKnobs
@@ -143,6 +146,7 @@ var (
 		LedgerRefNamespace: "refs/spindrift/butler/",
 		PatchRef:           "refs/butler/patch",
 		KeyPrefix:          "butler-",
+		DoctorAdr:          "0056",
 		Knobs:              LedgerKnobs{Units: "BUTLER_CHORES", Every: "BUTLER_EVERY", Classes: "BUTLER_CHORE_CLASSES", PatchClasses: "BUTLER_PATCH_CLASSES", MaxSweepsPerDay: "BUTLER_MAX_SWEEPS_PER_DAY", MaxFindingsPerDay: "BUTLER_MAX_FINDINGS_PER_DAY", MaxFindingsPerSweep: "BUTLER_MAX_FINDINGS_PER_SWEEP", DailyTokenCeiling: "BUTLER_DAILY_TOKEN_CEILING", MaxPromotionsPerDay: "BUTLER_MAX_PROMOTIONS_PER_DAY", MaxPatchesPerDay: "BUTLER_MAX_PATCHES_PER_DAY"},
 		UnclaimedGate:      true,
 		PassRoles:          passRoles(),
@@ -166,11 +170,36 @@ var (
 		Preflight:      NoPreflight(),
 		PassRoles:      passRoles(),
 	}
+	// Security is the security Dispatch kind, declared in lib/dispatch-kinds/security.nix.
+	Security = &Descriptor{
+		Name:               "security",
+		Verb:               "security",
+		Keying:             ByChore,
+		Labels:             LabelsNone,
+		Prompts:            Prompts{Base: "security-prompt.md"},
+		Settle:             SettleLedger,
+		AdviseOnly:         true,
+		CompleteBanner:     "findings filed",
+		DaemonPriority:     PriorityFirst,
+		DemandSource:       DemandChildReported,
+		FindingLabel:       "agent-security-finding",
+		Contract:           ContractInline,
+		FilerRelayGate:     "FILER_FILE_RELAY_SECURITY",
+		Tracker:            TrackerWork,
+		AnnounceVerb:       "triaging",
+		Enablement:         EnabledBySources,
+		Preflight:          PreflightWhenDrawn("--security"),
+		LedgerRefNamespace: "refs/spindrift/security/",
+		KeyPrefix:          "security-",
+		DoctorAdr:          "0083",
+		Knobs:              LedgerKnobs{Units: "SECURITY_SOURCES", MaxSweepsPerDay: "SECURITY_MAX_SWEEPS_PER_DAY", MaxFindingsPerDay: "SECURITY_MAX_FINDINGS_PER_DAY", MaxFindingsPerSweep: "SECURITY_MAX_FINDINGS_PER_SWEEP", DailyTokenCeiling: "SECURITY_DAILY_TOKEN_CEILING"},
+		PassRoles:          passRoles(),
+	}
 )
 
 // All lists every kind in lib/dispatch-kinds/default.nix order; that order is
 // the daemon's default pool order.
-var All = []*Descriptor{Work, Research, Butler, Recover}
+var All = []*Descriptor{Work, Research, Butler, Recover, Security}
 
 // Default is the kind a "" (unnamed) dispatch defaults to.
 var Default = Work

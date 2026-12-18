@@ -84,6 +84,12 @@ in
     reason = "${noSkillTool}, and its only output is the brief the coordinator reads back from disk, not narration (issue #4562)";
   }
   {
+    promptFile = "security-prompt.md";
+    coverage = "covered";
+    cavemanVar = "CAVEMAN_STEP";
+    reason = null;
+  }
+  {
     promptFile = "worker-prompt.md";
     coverage = "exempt";
     cavemanVar = null;
