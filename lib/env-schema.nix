@@ -572,6 +572,26 @@ withRowKnobs {
     nixSubPath = "security.maxPromotionsPerDay";
     boxEnv = false;
   };
+  securitySeverityFloor = {
+    env = "SECURITY_SEVERITY_FLOOR";
+    group = "dispatch";
+    default = "";
+    doc = "the lowest alert severity a Security source considers (ADR 0083): one of `critical`, `high`, `medium` or `low`, and an alert ranked below it is never rendered, cited or filed, nor does it make its source due; empty (the default) considers every severity, including an alert the forge gives none. Any other value is rejected naming it -- checked at `spindrift security` and daemon startup whenever SECURITY_SOURCES enables a source";
+    flakeOption = true;
+    legacySettingsExempt = true;
+    nixSubPath = "security.severityFloor";
+    boxEnv = false;
+  };
+  securitySeverityPriorities = {
+    env = "SECURITY_SEVERITY_PRIORITIES";
+    group = "dispatch";
+    default = "critical=agent-priority-critical high=agent-priority-high";
+    doc = "space-separated `<severity>=<label>` entries mapping the forge's alert severity to the priority label the host puts on a finding of that severity, promoted or advise-only (ADR 0083, ADR 0040); a finding covering several alerts takes the label of the highest severity among them, and a severity with no entry (the default leaves `medium`, `low` and an unreported severity unmapped) adds none. Each severity is one of `critical`, `high`, `medium` or `low`, named at most once, and each label one of `agent-priority-critical`, `agent-priority-high` or `agent-priority-low`; an entry that is not is rejected naming it -- checked at `spindrift security` and daemon startup whenever SECURITY_SOURCES enables a source. Setting it replaces the whole default, so restate any entry you want to keep; empty files no priority label. The severity is the forge's own, never the Box's";
+    flakeOption = true;
+    legacySettingsExempt = true;
+    nixSubPath = "security.severityPriorities";
+    boxEnv = false;
+  };
   securityDailyTokenCeiling = {
     env = "SECURITY_DAILY_TOKEN_CEILING";
     group = "dispatch";

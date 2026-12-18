@@ -12,7 +12,10 @@
 # only) and maxPromotionsPerDay is SECURITY_MAX_PROMOTIONS_PER_DAY (0 is off),
 # counted apart from the Butler's under the kind's own ref namespace. Its
 # findings need the reviewer's concurrence to promote, so the kind keeps an
-# in-Box `reviewer` under its own prompt, as the Butler does. A
+# in-Box `reviewer` under its own prompt, as the Butler does. severityFloor and
+# severityPriorities name the knobs for the alert-severity floor and the
+# severity-to-priority-label map the host applies to findings (ADR 0083); an
+# unnamed one reads as ""/0. A
 # source's prompt is prompts/security/<source>.md, never chores/, so
 # BUTLER_CHORES can not sweep it as a tree Chore.
 rec {
@@ -30,6 +33,8 @@ rec {
     maxFindingsPerSweep = "SECURITY_MAX_FINDINGS_PER_SWEEP";
     classes = "SECURITY_SOURCE_CLASSES";
     maxPromotionsPerDay = "SECURITY_MAX_PROMOTIONS_PER_DAY";
+    severityFloor = "SECURITY_SEVERITY_FLOOR";
+    severityPriorities = "SECURITY_SEVERITY_PRIORITIES";
     dailyTokenCeiling = "SECURITY_DAILY_TOKEN_CEILING";
   };
   labels = "LabelsNone";

@@ -1226,6 +1226,9 @@ func TestResolveChildSharedKnobs_SecurityRowReadsItsOwnSources(t *testing.T) {
 	if k.Chores != "dependency" || k.Every != "" || k.Classes != "dependency=dependency-bump" {
 		t.Errorf("security knobs = %+v, want Chores %q, no every, and the default allow-list", k, "dependency")
 	}
+	if k.SeverityFloor != "" || k.SeverityPriorities != "critical=agent-priority-critical high=agent-priority-high" {
+		t.Errorf("security severity knobs = %q, %q, want every severity and the default priority map", k.SeverityFloor, k.SeverityPriorities)
+	}
 	if b := got.chores(dispatchkind.Butler.Knobs); b.Chores != "" {
 		t.Errorf("butler chores = %q, want the Butler's own (empty) list", b.Chores)
 	}

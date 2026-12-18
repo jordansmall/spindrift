@@ -97,6 +97,8 @@ func LoadKnobs(src KnobSource) Knobs {
 		SecurityMaxFindingsPerSweep: src.NonnegInt("SECURITY_MAX_FINDINGS_PER_SWEEP"),
 		SecurityMaxPromotionsPerDay: src.NonnegInt("SECURITY_MAX_PROMOTIONS_PER_DAY"),
 		SecurityMaxSweepsPerDay:     src.NonnegInt("SECURITY_MAX_SWEEPS_PER_DAY"),
+		SecuritySeverityFloor:       src.String("SECURITY_SEVERITY_FLOOR"),
+		SecuritySeverityPriorities:  src.String("SECURITY_SEVERITY_PRIORITIES"),
 		SecuritySourceClasses:       src.String("SECURITY_SOURCE_CLASSES"),
 		SecuritySources:             src.String("SECURITY_SOURCES"),
 		SignalCarrier:               src.String("BOX_SIGNAL_CARRIER"),

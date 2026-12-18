@@ -133,6 +133,8 @@ var coreKnobs = map[string]coreKnob{
 	"securityMaxFindingsPerSweep":  {Env: "SECURITY_MAX_FINDINGS_PER_SWEEP", Path: "dispatch.security.maxFindingsPerSweep", Default: "5"},
 	"securityMaxPromotionsPerDay":  {Env: "SECURITY_MAX_PROMOTIONS_PER_DAY", Path: "dispatch.security.maxPromotionsPerDay", Default: "0"},
 	"securityMaxSweepsPerDay":      {Env: "SECURITY_MAX_SWEEPS_PER_DAY", Path: "dispatch.security.maxSweepsPerDay", Default: "8"},
+	"securitySeverityFloor":        {Env: "SECURITY_SEVERITY_FLOOR", Path: "dispatch.security.severityFloor", Default: "\"\""},
+	"securitySeverityPriorities":   {Env: "SECURITY_SEVERITY_PRIORITIES", Path: "dispatch.security.severityPriorities", Default: "\"critical=agent-priority-critical high=agent-priority-high\""},
 	"securitySourceClasses":        {Env: "SECURITY_SOURCE_CLASSES", Path: "dispatch.security.sourceClasses", Default: "\"dependency=dependency-bump\""},
 	"securitySources":              {Env: "SECURITY_SOURCES", Path: "dispatch.security.sources", Default: "\"\""},
 	"spindriftPromptDir":           {Env: "SPINDRIFT_PROMPT_DIR", Path: "agents.promptDir", Default: "\"\""},

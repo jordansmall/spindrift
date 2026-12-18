@@ -95,6 +95,8 @@ type Knobs struct {
 	SecurityMaxFindingsPerSweep int
 	SecurityMaxPromotionsPerDay int
 	SecurityMaxSweepsPerDay     int
+	SecuritySeverityFloor       string
+	SecuritySeverityPriorities  string
 	SecuritySourceClasses       string
 	SecuritySources             string
 	SignalCarrier               string
@@ -202,6 +204,10 @@ func (k Knobs) StringValue(env string) (string, bool) {
 		return k.RepoSlug, true
 	case "RESEARCH_VERDICTS":
 		return k.ResearchVerdicts, true
+	case "SECURITY_SEVERITY_FLOOR":
+		return k.SecuritySeverityFloor, true
+	case "SECURITY_SEVERITY_PRIORITIES":
+		return k.SecuritySeverityPriorities, true
 	case "SECURITY_SOURCE_CLASSES":
 		return k.SecuritySourceClasses, true
 	case "SECURITY_SOURCES":

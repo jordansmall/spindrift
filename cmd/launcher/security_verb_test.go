@@ -353,3 +353,38 @@ func TestCmdButler_SecurityRefusesAnUnpromotableClass(t *testing.T) {
 		t.Errorf("a refused run left refs: %q", out)
 	}
 }
+
+// A bad SECURITY_SEVERITY_FLOOR or SECURITY_SEVERITY_PRIORITIES refuses the
+// run before any claim, naming the offender.
+func TestCmdButler_SecurityRefusesBadSeverityKnobs(t *testing.T) {
+	for _, tc := range []struct {
+		name, want string
+		set        func(*config)
+	}{
+		{"floor", `SECURITY_SEVERITY_FLOOR: "severe"`, func(c *config) { c.SecuritySeverityFloor = "severe" }},
+		{"priorities", `"ready-for-agent" is not a priority label`, func(c *config) { c.SecuritySeverityPriorities = "high=ready-for-agent" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := ledgertest.NewRepo(t)
+			lc := securityLaunchContext(t, repo, "dependency")
+			tc.set(&lc.config)
+			var stderr bytes.Buffer
+			code := cmdButler(lc, "", &stderr)
+			if code != int(exitcode.ConfigInvalid) || !strings.Contains(stderr.String(), tc.want) {
+				t.Errorf("code = %d, stderr = %q, want %d naming %s", code, stderr.String(), int(exitcode.ConfigInvalid), tc.want)
+			}
+			if out := mustGitOutput(t, repo, "for-each-ref", "refs/spindrift/"); out != "" {
+				t.Errorf("a refused run left refs: %q", out)
+			}
+		})
+	}
+}
+
+func TestSecuritySeverityKnobDefaults(t *testing.T) {
+	if got := inputdoc.SchemaDefault("SECURITY_SEVERITY_FLOOR"); got != "" {
+		t.Errorf("SECURITY_SEVERITY_FLOOR default = %q, want empty (every severity)", got)
+	}
+	if got, want := inputdoc.SchemaDefault("SECURITY_SEVERITY_PRIORITIES"), "critical=agent-priority-critical high=agent-priority-high"; got != want {
+		t.Errorf("SECURITY_SEVERITY_PRIORITIES default = %q, want %q", got, want)
+	}
+}

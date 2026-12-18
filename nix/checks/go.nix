@@ -231,6 +231,7 @@ let
   backendGoTestShared =
     map (p: internalDir + "/${p}") [
       "agentpaths"
+      "alertsdigest"
       "backend"
       "backendkit"
       "boxca"
@@ -249,6 +250,7 @@ let
       "connlimit"
       "credsource"
       "dedupmarker"
+      "digestkit"
       "dispatch"
       "dispatchkey"
       "dispatchkind"
@@ -348,6 +350,7 @@ let
   runnerGoTestShared =
     map (p: internalDir + "/${p}") [
       "agentpaths"
+      "alertsdigest"
       "backend"
       "backendkit"
       "chore"
@@ -363,6 +366,7 @@ let
       "credsource"
       "connlimit"
       "dedupmarker"
+      "digestkit"
       "dispatch"
       "dispatchkey"
       "dispatchkind"

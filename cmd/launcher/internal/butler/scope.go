@@ -56,10 +56,12 @@ type prepared struct {
 // (url is "" when the tracker's was unusable), dedup is the filing's dedup
 // policy (its OnDuplicate is how a skipped finding reaches the source), and
 // finish adds the source's state to the done commit. backlink is a filed
-// finding's footer, standing in for the butler's.
+// finding's footer, standing in for the butler's; labels are host-derived
+// labels added to the filed finding, never the Box's.
 type scopeSettle interface {
 	validate(num string, raw []string) ([]string, []ledger.Drop)
 	backlink(f settle.Finding) string
+	labels(f settle.Finding) []string
 	filed(f settle.Finding, url string)
 	dedup() settle.DedupPolicy
 	finish(state *ledger.State)

@@ -149,7 +149,12 @@ func securitySourceChecks(rc readContext) []doctor.Check {
 		if !d.Enablement.UnitsFromSources() {
 			continue
 		}
-		sources, err := chore.LoadSources(rc.config.ledgerString(d.Knobs.Units))
+		sources, err := chore.LoadSources(chore.Knobs{
+			Chores:             rc.config.ledgerString(d.Knobs.Units),
+			Classes:            rc.config.ledgerString(d.Knobs.Classes),
+			SeverityFloor:      rc.config.ledgerString(d.Knobs.SeverityFloor),
+			SeverityPriorities: rc.config.ledgerString(d.Knobs.SeverityPriorities),
+		})
 		if err != nil {
 			continue
 		}

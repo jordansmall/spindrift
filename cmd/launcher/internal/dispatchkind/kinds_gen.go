@@ -198,7 +198,7 @@ var (
 		KeyPrefix:          "security-",
 		UnitPromptDir:      "security",
 		DoctorAdr:          "0083",
-		Knobs:              LedgerKnobs{Units: "SECURITY_SOURCES", Classes: "SECURITY_SOURCE_CLASSES", MaxSweepsPerDay: "SECURITY_MAX_SWEEPS_PER_DAY", MaxFindingsPerDay: "SECURITY_MAX_FINDINGS_PER_DAY", MaxFindingsPerSweep: "SECURITY_MAX_FINDINGS_PER_SWEEP", DailyTokenCeiling: "SECURITY_DAILY_TOKEN_CEILING", MaxPromotionsPerDay: "SECURITY_MAX_PROMOTIONS_PER_DAY"},
+		Knobs:              LedgerKnobs{Units: "SECURITY_SOURCES", Classes: "SECURITY_SOURCE_CLASSES", MaxSweepsPerDay: "SECURITY_MAX_SWEEPS_PER_DAY", MaxFindingsPerDay: "SECURITY_MAX_FINDINGS_PER_DAY", MaxFindingsPerSweep: "SECURITY_MAX_FINDINGS_PER_SWEEP", DailyTokenCeiling: "SECURITY_DAILY_TOKEN_CEILING", MaxPromotionsPerDay: "SECURITY_MAX_PROMOTIONS_PER_DAY", SeverityFloor: "SECURITY_SEVERITY_FLOOR", SeverityPriorities: "SECURITY_SEVERITY_PRIORITIES"},
 		PassRoles:          passRoles(),
 	}
 )

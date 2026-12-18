@@ -626,6 +626,8 @@ in
           "patchClasses"
           "maxPromotionsPerDay"
           "maxPatchesPerDay"
+          "severityFloor"
+          "severityPriorities"
         ];
         patchRef = "";
       };

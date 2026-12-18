@@ -103,3 +103,31 @@ func TestRenderLinksOnlyUsableURLs(t *testing.T) {
 		t.Errorf("Dropped[0] = %+v, want alert \"3\" recorded as still rendered, without echoing the URL", d)
 	}
 }
+
+func TestRenderMapsEachRenderedIDToItsSeverity(t *testing.T) {
+	a, b, bad := validAlert(), validAlert(), validAlert()
+	a.ID, a.Severity = "1", "critical"
+	b.ID, b.Severity = "2", ""
+	bad.ID, bad.Severity = "3", "moderate"
+	out := Render([]Item{{a, ReasonPastGrace}, {b, ReasonPastGrace}, {bad, ReasonPastGrace}})
+	if want := map[string]string{"1": "critical", "2": ""}; len(out.Severities) != 2 || out.Severities["1"] != want["1"] || out.Severities["2"] != want["2"] {
+		t.Errorf("Severities = %v, want %v with no entry for the dropped alert", out.Severities, want)
+	}
+}
+
+func TestAtOrAboveFloor(t *testing.T) {
+	cases := []struct {
+		severity, floor string
+		want            bool
+	}{
+		{"low", "", true}, {"", "", true},
+		{"critical", "high", true}, {"high", "high", true}, {"medium", "high", false},
+		{"low", "low", true}, {"", "low", false}, {"moderate", "low", false},
+		{"critical", "critical", true}, {"high", "critical", false},
+	}
+	for _, tc := range cases {
+		if got := AtOrAboveFloor(tc.severity, tc.floor); got != tc.want {
+			t.Errorf("AtOrAboveFloor(%q, %q) = %v, want %v", tc.severity, tc.floor, got, tc.want)
+		}
+	}
+}

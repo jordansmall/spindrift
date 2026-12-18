@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +40,9 @@ type alertsSource struct {
 	// period, zero when none does.
 	graceEnds time.Time
 	claimedAt time.Time
+	// priorities is the Chore's severity-to-priority-label map, which settle
+	// applies to a finding by the severities in rendered.
+	priorities map[string]string
 }
 
 // errSecuritySourceRefused marks an alerts read the forge refused for want of a
@@ -55,7 +59,7 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 	if r.alerts == nil {
 		return alertsSource{}, fmt.Errorf("alerts-scoped chore %q has no security-alert reader", c.Name)
 	}
-	src := alertsSource{chore: c.Name, kind: c.AlertKind, head: head, warn: r.warn, claimedAt: claimedAt}
+	src := alertsSource{chore: c.Name, kind: c.AlertKind, head: head, warn: r.warn, claimedAt: claimedAt, priorities: c.SeverityPriorities}
 	alerts, err := r.alerts.SecurityAlerts(c.AlertKind)
 	if err != nil {
 		switch connectorhost.ErrorClass(err) {
@@ -70,6 +74,23 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 		}
 	}
 	prior := tip.State.AlertDispositions
+	// An alert below the severity floor is dropped before anything reads it: it
+	// is never rendered, filed or counted as needing a decision. It is still
+	// open, so its prior disposition is carried and survives a floor that is
+	// raised and later lowered again.
+	var belowFloor map[string]ledger.AlertDisposition
+	alerts = slices.DeleteFunc(slices.Clone(alerts), func(a forge.SecurityAlert) bool {
+		if alertsdigest.AtOrAboveFloor(a.Severity, c.SeverityFloor) {
+			return false
+		}
+		if d, ok := prior[a.ID]; ok {
+			if belowFloor == nil {
+				belowFloor = map[string]ledger.AlertDisposition{}
+			}
+			belowFloor[a.ID] = d
+		}
+		return true
+	})
 	closed := map[string]bool{}
 	read := map[string]bool{}
 	for _, a := range alerts {
@@ -95,6 +116,7 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 		grace = chore.DefaultFixPRGrace
 	}
 	needs, carried, graceEnds := classify(alerts, prior, closed, claimedAt, grace)
+	maps.Copy(carried, belowFloor)
 	rendered := alertsdigest.Render(needs)
 	for _, d := range rendered.Dropped {
 		verb := "not rendered"
@@ -193,7 +215,7 @@ func (s alertsSource) Prepare(ledger.Tip) (prepared, error) {
 		// Settle runs in this process right after the Box, so the digest's ids
 		// stay in memory rather than in a stored snapshot.
 		arm: func(_ dispatch.Dispatcher, step *settleRun) error {
-			step.hook = &alertsSettle{chore: s.chore, kind: s.kind, out: step.out, ids: s.rendered.IDs, links: s.rendered.Links, carried: s.carried, filedNow: map[string]ledger.AlertDisposition{}}
+			step.hook = &alertsSettle{chore: s.chore, kind: s.kind, out: step.out, ids: s.rendered.IDs, links: s.rendered.Links, severities: s.rendered.Severities, priorities: s.priorities, carried: s.carried, filedNow: map[string]ledger.AlertDisposition{}}
 			return nil
 		},
 	}, nil
@@ -209,6 +231,11 @@ type alertsSettle struct {
 	// links is the digest's id-to-URL map: the host, not the Box, says where a
 	// finding's alerts live.
 	links map[string]string
+	// severities is the digest's id-to-severity map and priorities the Chore's
+	// severity-to-label map: the host, not the Box, picks a finding's priority
+	// label, from the forge's own severities.
+	severities map[string]string
+	priorities map[string]string
 	// carried is alertsSource.carried; filedNow overlays it with this sweep's
 	// filings.
 	carried  map[string]ledger.AlertDisposition
@@ -243,6 +270,22 @@ func (a *alertsSettle) backlink(f settle.Finding) string {
 		return lead
 	}
 	return lead + "\n\nAlerts:\n" + strings.Join(links, "\n")
+}
+
+// labels is the priority label a finding carries: the one its highest-severity
+// cited alert maps to, none when that severity is unmapped. Cites are digest
+// anchors by then (validate), so each has a severity entry.
+func (a *alertsSettle) labels(f settle.Finding) []string {
+	var cited []string
+	for _, id := range f.Cites {
+		if sev, ok := a.severities[id]; ok {
+			cited = append(cited, sev)
+		}
+	}
+	if label := a.priorities[alertsdigest.Highest(cited...)]; label != "" {
+		return []string{label}
+	}
+	return nil
 }
 
 func (a *alertsSettle) filed(f settle.Finding, url string) {

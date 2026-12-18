@@ -12147,6 +12147,8 @@ There is no patch rung.
 | `SECURITY_DAILY_TOKEN_CEILING` | 0 | tokens completed runs may spend per day; 0 is no ceiling |
 | `SECURITY_SOURCE_CLASSES` | `dependency=dependency-bump` | per-source allow-list of finding classes that may promote; `no-patch` and `other` are rejected |
 | `SECURITY_MAX_PROMOTIONS_PER_DAY` | 0 | findings promoted to `ready-for-agent` per day, counted apart from the Butler's; 0 is off |
+| `SECURITY_SEVERITY_FLOOR` | empty | lowest alert severity a source considers (`critical`, `high`, `medium` or `low`); a lower alert is never rendered or filed; empty considers every severity |
+| `SECURITY_SEVERITY_PRIORITIES` | `critical=agent-priority-critical high=agent-priority-high` | `<severity>=<label>` entries mapping the forge's severity to an `agent-priority-*` label the host files on a finding, promoted or advise-only; a finding covering several alerts takes its highest severity's; empty files none |
 
 The claim timeout is the Butler's `BUTLER_CLAIM_TIMEOUT`, shared; the day is
 midnight to midnight in `DAEMON_AWAKE_WINDOW`'s zone, as for the Butler.

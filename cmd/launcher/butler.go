@@ -132,7 +132,12 @@ func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler 
 	var chores []chore.Chore
 	var err error
 	if bySources {
-		chores, err = chore.LoadSources(units, cfg.ledgerString(names.Classes))
+		chores, err = chore.LoadSources(chore.Knobs{
+			Chores:             units,
+			Classes:            cfg.ledgerString(names.Classes),
+			SeverityFloor:      cfg.ledgerString(names.SeverityFloor),
+			SeverityPriorities: cfg.ledgerString(names.SeverityPriorities),
+		})
 	} else {
 		chores, err = chore.Load(chore.Knobs{
 			Chores:           units,
