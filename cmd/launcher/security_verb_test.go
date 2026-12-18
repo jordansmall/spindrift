@@ -125,30 +125,48 @@ func TestCmdButler_BareSecuritySweepsTheDueSource(t *testing.T) {
 // claim lands in the security namespace.
 func sweepDependencySource(t *testing.T, source string) {
 	t.Helper()
-	setKnob(t, "FILER_MODEL", "test-model")
-	repo := ledgertest.NewRepo(t)
-
-	fc := forge.NewFake()
-	fc.PostIssueURL = "https://forge.test/o/r/issues/41"
-	fc.SetSecurityAlerts(forge.SecurityAlert{
+	sweepSecuritySource(t, "dependency", source, forge.SecurityAlert{
 		ID: "7", Kind: forge.AlertKindDependency, Severity: "high", CreatedAt: time.Now().Add(-72 * time.Hour),
 		URL: "https://forge.test/o/r/security/dependabot/7",
 		Dependency: &forge.AlertDependency{
 			Ecosystem: "widget", Package: "left-pad", ManifestPath: "web/package.json",
 			VulnerableRange: "< 1.2.3", PatchedVersion: "1.2.3", AdvisoryID: "GHSA-cfgh-2345-mpqr",
 		},
-	})
+	}, `{"title":"bump left-pad","body":"left-pad < 1.2.3","type":"chore","class":"dependency-bump","cites":["7"],"dedupTerms":["left-pad 7"]}`)
+}
+
+// A code alert needs a decision at once, and `--source code` sweeps it into a
+// finding linking the alert.
+func TestCmdButler_SecuritySweepsTheCodeSource(t *testing.T) {
+	sweepSecuritySource(t, "code", "code", forge.SecurityAlert{
+		ID: "7", Kind: forge.AlertKindCode, Severity: "high", CreatedAt: time.Now().Add(-time.Minute),
+		URL:  "https://forge.test/o/r/security/code-scanning/7",
+		Code: &forge.AlertCode{RuleID: "go/sql-injection", Tool: "CodeQL", Path: "db/query.go", Line: 12, Message: "query built from user input"},
+	}, `{"title":"fix sql injection","body":"db/query.go:12","type":"bug","class":"code-fix","cites":["7"],"dedupTerms":["db/query.go:12"]}`)
+}
+
+// sweepSecuritySource runs the security verb with SECURITY_SOURCES=enabled and
+// source as the --source value over one scripted alert, asserting the Box's
+// payload is filed as one finding linking the alert, and the claim lands in
+// the source's own security namespace.
+func sweepSecuritySource(t *testing.T, enabled, source string, alert forge.SecurityAlert, payload string) {
+	t.Helper()
+	setKnob(t, "FILER_MODEL", "test-model")
+	repo := ledgertest.NewRepo(t)
+
+	fc := forge.NewFake()
+	fc.PostIssueURL = "https://forge.test/o/r/issues/41"
+	fc.SetSecurityAlerts(alert)
 
 	fr := runner.NewFake()
 	fr.RunFunc = func(box runner.Box) error {
-		payload := `{"title":"bump left-pad","body":"left-pad < 1.2.3","type":"chore","class":"dependency-bump","cites":["7"],"dedupTerms":["left-pad 7"]}`
 		lines := outcome.Outcome{Landing: "none", Status: outcome.StatusReady, Note: "swept"}.Line() + "\n" +
 			fmt.Sprintf("%s %s %s\n", outcome.IssueIntentToken, box.Env["RUN_NONCE"], base64.StdEncoding.EncodeToString([]byte(payload)))
 		_, err := box.Output.Write([]byte(lines))
 		return err
 	}
 
-	lc := securityLaunchContext(t, repo, "dependency")
+	lc := securityLaunchContext(t, repo, enabled)
 	lc.factory = testFactory(t, t.TempDir(), fr)
 	lc.issueTracker = fc.AsIssueFiler()
 	lc.capabilities = fakeCapabilities(fc)
@@ -159,11 +177,11 @@ func sweepDependencySource(t *testing.T, source string) {
 	if code := cmdButler(lc, source, &stderr); code != 0 {
 		t.Fatalf("cmdButler code = %d, stderr = %q, want 0", code, stderr.String())
 	}
-	if len(fc.PostIssueCalls) != 1 || !strings.Contains(fc.PostIssueCalls[0].Body, "https://forge.test/o/r/security/dependabot/7") {
-		t.Fatalf("PostIssueCalls = %+v, want one finding linking alert 7", fc.PostIssueCalls)
+	if len(fc.PostIssueCalls) != 1 || !strings.Contains(fc.PostIssueCalls[0].Body, alert.URL) {
+		t.Fatalf("PostIssueCalls = %+v, want one finding linking %s", fc.PostIssueCalls, alert.URL)
 	}
-	if refs := mustGitOutput(t, repo, "for-each-ref", "--format=%(refname)", "refs/spindrift/"); strings.TrimSpace(refs) != "refs/spindrift/security/dependency" {
-		t.Errorf("ledger refs = %q, want only refs/spindrift/security/dependency", refs)
+	if refs := mustGitOutput(t, repo, "for-each-ref", "--format=%(refname)", "refs/spindrift/"); strings.TrimSpace(refs) != "refs/spindrift/security/"+enabled {
+		t.Errorf("ledger refs = %q, want only refs/spindrift/security/%s", refs, enabled)
 	}
 }
 
@@ -332,17 +350,19 @@ func TestCmdButler_SecurityPromotionFollowsItsOwnBudget(t *testing.T) {
 // A never-promote or unknown class in SECURITY_SOURCE_CLASSES refuses the run
 // before any claim, naming the class.
 func TestCmdButler_SecurityRefusesAnUnpromotableClass(t *testing.T) {
-	for _, tc := range []struct{ class, classes string }{
-		{"no-patch", "dependency=no-patch"},
-		{"other", "dependency=dependency-bump,other"},
+	for _, tc := range []struct{ source, class, classes string }{
+		{"dependency", "no-patch", "dependency=no-patch"},
+		{"dependency", "other", "dependency=dependency-bump,other"},
+		{"code", "false-positive", "code=code-fix,false-positive"},
+		{"code", "other", "code=code-fix,other"},
 	} {
-		t.Run(tc.class, func(t *testing.T) {
+		t.Run(tc.source+"="+tc.class, func(t *testing.T) {
 			repo := ledgertest.NewRepo(t)
-			lc := securityLaunchContext(t, repo, "dependency")
+			lc := securityLaunchContext(t, repo, tc.source)
 			lc.config.SecuritySourceClasses = tc.classes
 			var stderr bytes.Buffer
 			code := cmdButler(lc, "", &stderr)
-			want := `security: SECURITY_SOURCE_CLASSES: source "dependency": class "` + tc.class + `"`
+			want := `security: SECURITY_SOURCE_CLASSES: source "` + tc.source + `": class "` + tc.class + `"`
 			if code != int(exitcode.ConfigInvalid) || !strings.Contains(stderr.String(), want) {
 				t.Errorf("code = %d, stderr = %q, want %d naming SECURITY_SOURCE_CLASSES and %s", code, stderr.String(), int(exitcode.ConfigInvalid), tc.class)
 			}
