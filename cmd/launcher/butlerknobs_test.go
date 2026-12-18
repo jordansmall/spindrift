@@ -24,7 +24,7 @@ func TestLedgerKnobNamesResolve(t *testing.T) {
 		if !d.Keying.LedgerKeyed() {
 			continue
 		}
-		for _, name := range []string{d.Knobs.Units, d.Knobs.Every, d.Knobs.Classes, d.Knobs.PatchClasses} {
+		for _, name := range []string{d.Knobs.Units, d.Knobs.Every, d.Knobs.Classes, d.Knobs.PatchClasses, d.Knobs.SeverityFloor, d.Knobs.SeverityPriorities} {
 			if name == "" {
 				continue // the row leaves the knob unnamed
 			}
