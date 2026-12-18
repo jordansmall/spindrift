@@ -280,6 +280,7 @@ func (r *Runner) Sweep(chores []string) (Outcome, error) {
 		next report.NextDue
 	}
 	var answers []answer
+	var readErr error
 	for _, c := range candidates {
 		tip, err := r.backend.Read(c.Name)
 		if err != nil {
@@ -304,7 +305,14 @@ func (r *Runner) Sweep(chores []string) (Outcome, error) {
 				reasons = append(reasons, fmt.Sprintf("Security source %q refused: %v", c.Name, err))
 				continue
 			}
-			return Outcome{}, fmt.Errorf("butler: %s: %w", c.Name, err)
+			// A source that cannot be read must not stop a later one running,
+			// but it is a sweep failure, so when nothing else runs the first
+			// such error is returned and the Daemon backs off.
+			fmt.Fprintf(r.warn, "    ?? %s: %v\n", c.Name, err)
+			if readErr == nil {
+				readErr = fmt.Errorf("butler: %s: %w", c.Name, err)
+			}
+			continue
 		}
 		verdict := src.Due(tip, recent, whenNow, room, cfg)
 		if verdict != chore.Due {
@@ -321,6 +329,10 @@ func (r *Runner) Sweep(chores []string) (Outcome, error) {
 			continue
 		}
 		return r.run(c, src, tip, whenNow, room)
+	}
+
+	if readErr != nil {
+		return Outcome{}, readErr
 	}
 
 	// Reported only on this exit: the daemon reads not_due records when the
