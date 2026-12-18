@@ -1265,6 +1265,7 @@ in
         "REGISTRY_PROXY_TCP_SECRET" # launcher-minted, read by driver-exec registry helpers
         "SIGNAL_SOCKET_ENDPOINT" # launcher-minted, read by driver-exec signal helper
         "SIGNAL_SOCKET_SECRET" # launcher-minted, read by driver-exec signal helper
+        "CHORE_REQUIRE_METRIC" # launcher-forwarded per Chore, read by driver-exec signal issue-intent
         "REGISTRY_PROXY_MANIFEST" # launcher-minted, read by box via internal/bindregistry
         # Naming-convention fallback for --secret-cmd, not a registered knob.
         "SECRET_CMD"
