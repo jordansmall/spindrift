@@ -54,6 +54,8 @@ let
       "skill_gate_selection_test.go TestAssembleAutoFormatAndLintGates; clause_contract_integration_test.go TestClauseContracts (fragments/auto-format.md entries)";
     "auto-lint.md" =
       "skill_gate_selection_test.go TestAssembleAutoFormatAndLintGates; clause_contract_integration_test.go TestClauseContracts (fragments/auto-lint.md entries)";
+    "filer-label-relay-security.md" =
+      "filer_carrier_selection_test.go TestAssembleFilerLabelRelayStepByKind (security case); gates_tracker_test.go TestGatesFilerRelay; no golden cell until a golden can be regenerated for the security kind";
     "local/research-verdict-relay.md" =
       "skill_gate_selection_test.go TestAssembleResearchVerdictRelaySelection";
   };

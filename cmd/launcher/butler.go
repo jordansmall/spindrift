@@ -204,10 +204,14 @@ func checkRecordsDigests(rows []chore.Row) error {
 	return nil
 }
 
-// ledgerString and ledgerInt read a knob a Ledger-keyed kind row names. A name
+// ledgerString and ledgerInt read a knob a Ledger-keyed kind row names. A row
+// that has no such rung leaves the name empty, read as ""/0. A non-empty name
 // that resolves to no knob is a bug in the generated row, and reading it as
 // ""/0 would quietly disable patching, so they panic instead.
 func (c config) ledgerString(env string) string {
+	if env == "" {
+		return ""
+	}
 	v, ok := c.StringValue(env)
 	if !ok {
 		panic("dispatch kind row names unknown string knob " + env)
@@ -216,6 +220,9 @@ func (c config) ledgerString(env string) string {
 }
 
 func (c config) ledgerInt(env string) int {
+	if env == "" {
+		return 0
+	}
 	v, ok := c.IntValue(env)
 	if !ok {
 		panic("dispatch kind row names unknown int knob " + env)

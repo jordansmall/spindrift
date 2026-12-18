@@ -10,6 +10,8 @@ let
   backends = import ./backends/default.nix;
   # Shared by the three butler daily budget knobs below (ADR 0056).
   butlerBudgetGateClause = "gates only starting a run, never stopping one; totals are walked from today's Ledger commits across every Chore enabled in BUTLER_CHORES (a Chore dropped from the list stops counting), over a day that runs midnight to midnight in DAEMON_AWAKE_WINDOW's zone (UTC when unset)";
+  # Shared by the security daily budget knobs below (ADR 0083).
+  securityBudgetGateClause = "gates only starting a run, never stopping one; totals are walked from today's Ledger commits across every source enabled in SECURITY_SOURCES (a source dropped from the list stops counting), over a day that runs midnight to midnight in DAEMON_AWAKE_WINDOW's zone (UTC when unset)";
   # Shared by the four subagent model knobs; mirrors docs/reference.md.
   imageTimeRosterClause =
     subject:
@@ -503,6 +505,60 @@ withRowKnobs {
     legacySettingsExempt = true;
     intKind = "nonneg";
     nixSubPath = "butler.dailyTokenCeiling";
+    boxEnv = false;
+  };
+  securitySources = {
+    env = "SECURITY_SOURCES";
+    group = "dispatch";
+    default = "";
+    doc = "space-separated list of Security sources this Consumer opts into (ADR 0083); empty (default) enables none, and the security kind is then not drawn. The built-in catalog is `dependency`; a Consumer cannot declare a source, so daemon startup refuses any other name. Each name may appear only once, a duplicate is rejected";
+    flakeOption = true;
+    legacySettingsExempt = true;
+    nixSubPath = "security.sources";
+    boxEnv = false;
+  };
+  securityMaxSweepsPerDay = {
+    env = "SECURITY_MAX_SWEEPS_PER_DAY";
+    group = "dispatch";
+    default = 8;
+    doc = "caps security runs started per day (ADR 0083); ${securityBudgetGateClause}; 0 means no limit";
+    flakeOption = true;
+    legacySettingsExempt = true;
+    intKind = "nonneg";
+    nixSubPath = "security.maxSweepsPerDay";
+    boxEnv = false;
+  };
+  securityMaxFindingsPerDay = {
+    env = "SECURITY_MAX_FINDINGS_PER_DAY";
+    group = "dispatch";
+    default = 10;
+    doc = "caps security findings filed per day (ADR 0083); ${securityBudgetGateClause}; 0 means no limit";
+    flakeOption = true;
+    legacySettingsExempt = true;
+    intKind = "nonneg";
+    nixSubPath = "security.maxFindingsPerDay";
+    boxEnv = false;
+  };
+  securityMaxFindingsPerSweep = {
+    env = "SECURITY_MAX_FINDINGS_PER_SWEEP";
+    group = "dispatch";
+    default = 5;
+    doc = "caps findings one security run may file (ADR 0083), as BUTLER_MAX_FINDINGS_PER_SWEEP does for a butler run: the Box's prompt names the cap, the Signal socket refuses findings past it, and settle drops any that still arrive past it, recording them as `dropped` in the Ledger; a run does not start while fewer than this many remain in the day's SECURITY_MAX_FINDINGS_PER_DAY budget; 0 removes only the per-sweep cap; this value must not exceed SECURITY_MAX_FINDINGS_PER_DAY when that is non-zero";
+    flakeOption = true;
+    legacySettingsExempt = true;
+    intKind = "nonneg";
+    nixSubPath = "security.maxFindingsPerSweep";
+    boxEnv = false;
+  };
+  securityDailyTokenCeiling = {
+    env = "SECURITY_DAILY_TOKEN_CEILING";
+    group = "dispatch";
+    default = 0;
+    doc = "caps the tokens (input, output, cache-read and cache-creation) completed security runs spend per day, as a backstop (ADR 0083); ${securityBudgetGateClause}; 0 means no limit";
+    flakeOption = true;
+    legacySettingsExempt = true;
+    intKind = "nonneg";
+    nixSubPath = "security.dailyTokenCeiling";
     boxEnv = false;
   };
   repoSlug = {

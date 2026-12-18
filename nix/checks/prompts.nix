@@ -33,6 +33,15 @@ let
     }
   );
 
+  # The kindPromptsDir a check hands mkHarness alongside a stub row: the shipped
+  # prompts (a real row no Consumer *Prompt parameter binds, such as security,
+  # is read from there too) plus the fixture's stub-prompt.md.
+  kindPromptsWithStub = pkgs.runCommand "kind-prompts-with-stub" { } ''
+    cp -r ${../../templates/default/prompts} $out
+    chmod -R u+w $out
+    cp ${../fixtures/kind-prompts}/stub-prompt.md $out/
+  '';
+
   # Caveman-coverage registry (issue #2709): one row per top-level prompt
   # template, declaring "covered" or "exempt". Hoisted here so every
   # caveman-coverage-* check below shares one import.
@@ -1136,7 +1145,7 @@ in
             prompts.base = "stub-prompt.md";
           }
         ];
-        kindPromptsDir = dirWithAppended ../fixtures/kind-prompts "stub-prompt.md" token;
+        kindPromptsDir = dirWithAppended kindPromptsWithStub "stub-prompt.md" token;
       }
     ) "mkHarness.nix must throw when a kindPromptsDir-resolved row prompt references a removed var";
     assert assertMsg (evaluates {
@@ -1591,7 +1600,7 @@ in
           inherit nixpkgs system;
           packages = p: [ p.hello ];
           dispatchKinds = (import ../../lib/dispatch-kinds) ++ [ stubRow ];
-          kindPromptsDir = ../fixtures/kind-prompts;
+          kindPromptsDir = kindPromptsWithStub;
           # The stub prompt names this fixture deprecated var, so the warning
           # proves the row's prompt is a scan source.
           removedFragmentVars.FIXTURE_DEPRECATED_A_STEP = fixtureDeprecatedA;

@@ -205,6 +205,16 @@ func gateKind(d *dispatchkind.Descriptor, knobs gateKnobs, loadChores func(dispa
 		if len(resolved) == 0 {
 			return chore.ErrNoChores, nil
 		}
+	case dispatchkind.EnabledBySources:
+		// The sources list rides the same per-row knob resolver as a Chore
+		// list, so the Butler's BUTLER_CHORES never enables this kind.
+		sources, loadErr := chore.LoadSources(knobs.chores(d.Knobs).Chores)
+		if loadErr != nil {
+			return nil, fmt.Errorf("%s: %w", d.Verb, loadErr)
+		}
+		if len(sources) == 0 {
+			return fmt.Errorf("%s enables no Security source", d.Knobs.Units), nil
+		}
 	case dispatchkind.EnabledByOutboxRelay:
 		if !backendkit.RelaysOutbox(knobs.codeForge, knobs.rows) {
 			return fmt.Errorf("CODE_FORGE=%s: %w", knobs.codeForge, errNoOutboxRelay), nil

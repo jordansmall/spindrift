@@ -1107,6 +1107,10 @@ rec {
           "KeyPrefix prefixes a Ledger-keyed Dispatch key so it never collides with an"
           "issue key (digits only); prefix-free across ByChore kinds, \"\" for a ByIssue kind."
         ])
+        (field "doctorAdr" "DoctorAdr" "str" "string" [
+          "DoctorAdr is the ADR number doctor cites after the kind's advisory tier"
+          "noun in a report line, e.g. \"0056\"; \"\" for none."
+        ])
         (field "knobs" "Knobs" "ledgerKnobs" "LedgerKnobs" [
           "Knobs names the env knobs (lib/env-schema.nix) the kind's Ledger engine"
           "reads; ByChore kinds only, the zero LedgerKnobs for a ByIssue kind."
@@ -1308,12 +1312,22 @@ rec {
         else
           throw "lib/dispatch-kinds: exactly one row must set `default = true`, found ${toString (builtins.length defaults)}";
 
-      # Ledger-keyed (ByChore) rows name their own Ledger ref namespace, patch
-      # ref and Dispatch key prefix; an issue-keyed row names none.
+      # Ledger-keyed (ByChore) rows name their own Ledger ref namespace and
+      # Dispatch key prefix, and a row with a patch rung also its patch ref; an
+      # issue-keyed row names none.
       ledgerAxes = [
         "ledgerRefNamespace"
-        "patchRef"
         "keyPrefix"
+      ];
+      # The knobs every Ledger engine reads; the rest (every, classes, the patch
+      # and promotion family) belong to a row with those rungs, and an unnamed
+      # one reads as ""/0 (config.ledgerString/ledgerInt).
+      requiredKnobs = [
+        "units"
+        "maxSweepsPerDay"
+        "maxFindingsPerDay"
+        "maxFindingsPerSweep"
+        "dailyTokenCeiling"
       ];
       isChore = row: row.keying == "ByChore";
       chores = builtins.filter isChore checkedRows;
@@ -1347,21 +1361,24 @@ rec {
           true
         else
           throw "lib/dispatch-kinds: ${what} must be prefix-free across ByChore rows, but '${c.a}' is a prefix of '${c.b}'";
+
       checkLedgerRow =
         row:
         let
-          setAxes = builtins.filter (a: (row.${a} or "") != "") ledgerAxes;
+          setAxes = builtins.filter (a: (row.${a} or "") != "") (ledgerAxes ++ [ "patchRef" ]);
+          unsetAxes = builtins.filter (a: (row.${a} or "") == "") ledgerAxes;
           setKnobs = builtins.filter (f: ((row.knobs or { }).${f.attr} or "") != "") knobFields;
+          unsetKnobs = builtins.filter (k: ((row.knobs or { }).${k} or "") == "") requiredKnobs;
           where = "lib/dispatch-kinds/${row.name}.nix";
         in
-        if isChore row && builtins.length setAxes != builtins.length ledgerAxes then
+        if isChore row && unsetAxes != [ ] then
           throw "${where}: a ByChore row must set ${builtins.concatStringsSep ", " ledgerAxes}"
         else if !(isChore row) && (setAxes != [ ] || row.defaultLedger or false) then
-          throw "${where}: an issue-keyed row must not set ${builtins.concatStringsSep ", " ledgerAxes} or defaultLedger"
-        else if isChore row && builtins.length setKnobs != builtins.length knobFields then
-          throw "${where}: a ByChore row must set every knobs key (${
-            builtins.concatStringsSep ", " (map (f: f.attr) knobFields)
-          })"
+          throw "${where}: an issue-keyed row must not set ${
+            builtins.concatStringsSep ", " (ledgerAxes ++ [ "patchRef" ])
+          } or defaultLedger"
+        else if isChore row && unsetKnobs != [ ] then
+          throw "${where}: a ByChore row must set the knobs ${builtins.concatStringsSep ", " requiredKnobs}"
         else if !(isChore row) && setKnobs != [ ] then
           throw "${where}: an issue-keyed row must not set knobs"
         else if isChore row && builtins.match "[0-9].*" row.keyPrefix != null then
@@ -1375,10 +1392,9 @@ rec {
         builtins.all checkLedgerRow checkedRows
         && checkPrefixFree "keyPrefix" (map (r: r.keyPrefix) chores)
         && checkPrefixFree "ledgerRefNamespace and patchRef" (
-          builtins.concatMap (r: [
-            r.ledgerRefNamespace
-            r.patchRef
-          ]) chores
+          builtins.concatMap (
+            r: [ r.ledgerRefNamespace ] ++ builtins.filter (p: p != "") [ (r.patchRef or "") ]
+          ) chores
         )
         && (
           chores == [ ]
@@ -1936,6 +1952,8 @@ rec {
         + concatStrings (map mapEntryLit labels.butlerFinding)
         + "\n"
         + concatStrings (map mapEntryLit labels.butlerPatch)
+        + "\n"
+        + concatStrings (map mapEntryLit labels.securityFinding)
         + "\n"
         + concatStrings (map mapEntryLit labels.tuningFinding)
         + "\n"

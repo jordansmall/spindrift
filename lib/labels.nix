@@ -169,6 +169,19 @@ rec {
     }
   ];
 
+  # Security-finding provenance (ADR 0083): the label a security run's Filer
+  # applies to every Security source finding it files. Doctor-visible and
+  # advisory like butlerFinding, and likewise needs a distinct TriageLabelMeta
+  # color; a human promotes it to ready-for-agent.
+  securityFinding = [
+    {
+      role = "SecurityFinding";
+      name = "agent-security-finding";
+      color = "bf3989";
+      description = "Filed from a security source finding";
+    }
+  ];
+
   # Tuning Chore finding provenance (ADR 0062): a PR closing an issue with this
   # label merges by hand. Treated like butlerFinding.
   tuningFinding = [

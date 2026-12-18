@@ -35,6 +35,8 @@ var TriageLabelMeta = map[string]LabelMeta{
 
 	"agent-butler-patch": LabelMeta{Description: "Butler finding the host landed as a patch PR (ADR 0057)", Color: "5319e7"},
 
+	"agent-security-finding": LabelMeta{Description: "Filed from a security source finding", Color: "bf3989"},
+
 	"agent-tuning-finding": LabelMeta{Description: "Filed from a tuning Chore finding; a PR closing it merges by hand (ADR 0062)", Color: "1d76db"},
 
 	"agent-flake-finding": LabelMeta{Description: "Filed from a CI check that failed then passed on a re-run at the same head", Color: "006b75"},
