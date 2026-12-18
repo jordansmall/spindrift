@@ -1,5 +1,32 @@
 {
   "$defs": {
+    "alertCode": {
+      "properties": {
+        "line": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "ruleId": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "line",
+        "message",
+        "path",
+        "ruleId",
+        "tool"
+      ],
+      "type": "object"
+    },
     "alertDependency": {
       "properties": {
         "advisoryId": {
@@ -626,6 +653,9 @@
     },
     "securityAlert": {
       "properties": {
+        "code": {
+          "$ref": "#/$defs/alertCode"
+        },
         "createdAt": {
           "type": "string"
         },

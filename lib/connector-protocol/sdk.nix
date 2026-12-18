@@ -432,8 +432,9 @@ in
         SecurityAlert is one canonical security alert. ID is the forge's stable id
         for it, Kind is "dependency" or "code", Severity is "critical", "high",
         "medium" or "low" ("" when the forge reports none), and CreatedAt is RFC3339.
-        Dependency is set for a dependency alert only. No advisory prose rides on
-        it: core renders only fields it can check.
+        Dependency is set for a dependency alert only, Code for a code alert only.
+        No advisory prose rides on it: core renders only fields it can check, bar
+        a code alert's analysis message.
       '';
       fields = [
         "id"
@@ -445,6 +446,27 @@ in
           type = "*AlertDependency";
           omitempty = true;
         })
+        (field "code" {
+          type = "*AlertCode";
+          omitempty = true;
+        })
+      ];
+    }
+    {
+      name = "AlertCode";
+      type = "alertCode";
+      doc = ''
+        AlertCode is a code alert's finding: the RuleID and the Tool that raised
+        it, and the Path and Line of its most recent instance on the default
+        branch. Message is the analysis message as the forge gives it; it may
+        span lines.
+      '';
+      fields = [
+        "ruleId"
+        "tool"
+        "path"
+        "line"
+        "message"
       ];
     }
     {

@@ -336,7 +336,7 @@ let
       runLink = "connectorforge's body drops, rather than fails on, a URL that is not a plain https URL on the web host under the web base's path and the target repository's; a backslash is refused.";
       probeRepo = "connectorforge's body refuses an empty repo.";
       serverVersion = "connectorforge's body refuses an empty version, a version longer than maxVersionLen or holding a control character, and a negative major.";
-      securityAlerts = "connectorforge's body refuses an alert whose kind is not the one asked for, whose id is empty or holds a control character, whose severity is outside the securityAlert.severity enum, whose createdAt is not RFC3339, whose url is not a plain https URL on the forge's web host under the target repository (as runLink), or whose dependency block is missing for kind dependency or present for any other; and, in a dependency block, an ecosystem, package, manifestPath, vulnerableRange, patchedVersion, advisoryId or weaknessIds entry holding a control character (an empty one is allowed), or a fixPR whose number is empty or holds a control character or whose checks are outside the alertFixPR.checks enum.";
+      securityAlerts = "connectorforge's body refuses an alert whose kind is not the one asked for, whose id is empty or holds a control character, whose severity is outside the securityAlert.severity enum, whose createdAt is not RFC3339, whose url is not a plain https URL on the forge's web host under the target repository (as runLink), or whose dependency block is missing for kind dependency or present for any other, or whose code block is missing for kind code or present for any other; and, in a code block, a ruleId or tool that is empty or holds a control character, a path holding a control character (an empty one is allowed), a negative line, or a message holding a control character other than newline, tab and a carriage return that is part of a CRLF pair; and, in a dependency block, an ecosystem, package, manifestPath, vulnerableRange, patchedVersion, advisoryId or weaknessIds entry holding a control character (an empty one is allowed), or a fixPR whose number is empty or holds a control character or whose checks are outside the alertFixPR.checks enum.";
       tokenGrant = "connectorforge's body refuses writeCapable or scopes without introspectable and a scope that is not a well-formed token (wellFormedScope); cleanReason then sanitises the reason and caps it at maxReasonLen; a scope is capped at maxScopeLen.";
       reviewShape = "connectorforge's body refuses the whole forge.reviewThreads answer when a thread comment's author is empty or holds a control character or its createdAt is not RFC3339, when a review's author or state is empty or holds a control character or its submittedAt is non-empty and not RFC3339 (an empty one is allowed), or when a thread's id or path or a review's id is empty or holds a control character; the rendered review text puts these in code spans, a heading and Thread id lines, where a newline could forge structure.";
       issueShape = "connectortracker's body refuses an issue whose number is outside the Connector's id grammar (a positive integer, or a project key and number under tracker.ids.projectKey), whose state is not open or closed (a listIssues answer may leave it empty), or that has an empty or control-character label name (checkLabels); a hit tracker.searchIssues returns outside the state or label asked for is dropped, not refused.";
@@ -533,9 +533,9 @@ let
         major = t.integer;
       };
       # One canonical security alert (ADR 0083). severity is "" when the forge
-      # reports none. dependency is present for kind dependency only; the code
-      # fields join it in a later change. No advisory prose rides here: core
-      # renders only host-checkable fields.
+      # reports none. dependency is present for kind dependency only, code for
+      # kind code only. No advisory prose rides here: core renders only
+      # host-checkable fields, bar a code alert's analysis message.
       securityAlert = t.open {
         id = t.string;
         kind = t.enum [
@@ -552,6 +552,17 @@ let
         createdAt = t.string;
         url = t.string;
         dependency = t.optional (t.ref "alertDependency");
+        code = t.optional (t.ref "alertCode");
+      };
+      # message is the forge's analysis message, the one free-text field on a
+      # record; the body check refuses control characters other than newline,
+      # tab and a carriage return that is part of a CRLF pair.
+      alertCode = t.open {
+        ruleId = t.string;
+        tool = t.string;
+        path = t.string;
+        line = t.integer;
+        message = t.string;
       };
       alertDependency = t.open {
         ecosystem = t.string;

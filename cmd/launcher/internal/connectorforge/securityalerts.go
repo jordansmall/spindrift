@@ -42,6 +42,10 @@ func (l securityAlertsLayer) SecurityAlerts(kind string) ([]forge.SecurityAlert,
 			}
 			alert.Dependency = &dep
 		}
+		if c := a.Code; c != nil {
+			code := forge.AlertCode(*c)
+			alert.Code = &code
+		}
 		out = append(out, alert)
 	}
 	return out, nil
@@ -60,11 +64,16 @@ func (t *reads) checkSecurityAlerts(kind string, r wireSecurityAlerts) error {
 			return fmt.Errorf("%w: forge.securityAlerts alert %d url is not a plain https URL under the target repository", ErrAnswer, i)
 		case (a.Kind == forge.AlertKindDependency) != (a.Dependency != nil):
 			return fmt.Errorf("%w: forge.securityAlerts alert %d of kind %q has the wrong dependency block", ErrAnswer, i, a.Kind)
+		case (a.Kind == forge.AlertKindCode) != (a.Code != nil):
+			return fmt.Errorf("%w: forge.securityAlerts alert %d of kind %q has the wrong code block", ErrAnswer, i, a.Kind)
 		case !slices.Contains(connectorprotocol.WireEnums["securityAlert.severity"], a.Severity):
 			return fmt.Errorf("%w: forge.securityAlerts alert %d has unknown severity %q", ErrAnswer, i, a.Severity)
 		}
 		if a.Dependency != nil && hasControl(a.Dependency) {
 			return fmt.Errorf("%w: forge.securityAlerts alert %d dependency has a control character", ErrAnswer, i)
+		}
+		if c := a.Code; c != nil && !codeClean(c) {
+			return fmt.Errorf("%w: forge.securityAlerts alert %d code block has an empty ruleId or tool, a control character, or a negative line", ErrAnswer, i)
 		}
 		if a.Dependency == nil || a.Dependency.FixPR == nil {
 			continue
@@ -83,11 +92,23 @@ func (t *reads) checkSecurityAlerts(kind string, r wireSecurityAlerts) error {
 // allowed: patchedVersion is absent when no fix exists.
 func hasControl(d *wireAlertDependency) bool {
 	for _, s := range append([]string{d.Ecosystem, d.Package, d.ManifestPath, d.VulnerableRange, d.PatchedVersion, d.AdvisoryID}, d.WeaknessIDs...) {
-		if strings.IndexFunc(s, unicode.IsControl) >= 0 {
+		if anyControl(s) {
 			return true
 		}
 	}
 	return false
+}
+
+// anyControl reports any control character in s, with no allowance.
+func anyControl(s string) bool { return strings.IndexFunc(s, unicode.IsControl) >= 0 }
+
+// codeClean vets a code block. Path and message may be empty. The message is
+// the forge's analysis text, so a newline, tab or a CRLF pair (from
+// Windows-built SARIF tools) passes where no other control character does; a
+// bare carriage return would let one line overwrite another on a terminal.
+func codeClean(c *wireAlertCode) bool {
+	return connectorwire.CleanText(c.RuleID) && connectorwire.CleanText(c.Tool) && !anyControl(c.Path) && c.Line >= 0 &&
+		!anyControl(strings.NewReplacer("\r\n", "", "\n", "", "\t", "").Replace(c.Message))
 }
 
 func validRFC3339(s string) bool {
