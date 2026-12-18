@@ -43,12 +43,29 @@ type Drop struct {
 	Reason string `json:"reason"`
 }
 
+// AlertDisposition states: what the alerts scope source last did with a Security
+// alert (ADR 0083).
+const (
+	AlertFiled      = "filed"
+	AlertDeferred   = "deferred"
+	AlertBelowGrace = "below-grace"
+)
+
+// AlertDisposition is the alerts scope source's record of one Security alert (ADR
+// 0083).
+type AlertDisposition struct {
+	State   string `json:"state"`
+	Issue   string `json:"issue,omitempty"`   // the finding issue number, when filed
+	FixPR   string `json:"fixPR,omitempty"`   // the forge's Fix PR number, when deferred
+	Filings int    `json:"filings,omitempty"` // times filed; a second filing is the alert's last resurface
+}
+
 // State is one commit's state.json: the full state of a Chore's Ledger at
 // that point in the chain.
 type State struct {
 	// LastSwept and Cursor carry a sweep's position forward across claims, so
 	// a takeover of a crashed claim resumes rather than restarts (Claim
-	// copies both from the prior tip).
+	// copies both from the prior tip, as it does Dispositions).
 	LastSwept string     `json:"lastSwept,omitempty"`
 	Cursor    string     `json:"cursor,omitempty"`
 	Phase     Phase      `json:"phase"`
@@ -66,8 +83,11 @@ type State struct {
 	Snapshot *Snapshot `json:"snapshot,omitempty"`
 	// Drops are the findings settle refused to file, and why (issue #4952);
 	// each is also counted in Dropped.
-	Drops []Drop      `json:"drops,omitempty"`
-	Usage usage.Usage `json:"usage"`
+	Drops []Drop `json:"drops,omitempty"`
+	// Dispositions keys the alerts scope source's per-alert record by alert
+	// id; like LastSwept and Cursor, Claim carries it forward.
+	Dispositions map[string]AlertDisposition `json:"dispositions,omitempty"`
+	Usage        usage.Usage                 `json:"usage"`
 	// Reserved and ReservedPatches are set only on a reservation commit (see
 	// Reserve): promotion and patch (ADR 0057) slots a Claimed-phase entry
 	// holds against the day's budget before its Done lands.
@@ -130,15 +150,16 @@ type Backend interface {
 }
 
 // Claim appends a Claimed state on top of tip, conditional on tip being
-// unchanged, carrying LastSwept and Cursor forward so a takeover of a crashed
-// claim resumes rather than restarts a sweep. Refusing to claim over a live
-// claim is the caller's check.
+// unchanged, carrying LastSwept, Cursor and Dispositions forward so a takeover
+// of a crashed claim resumes rather than restarts a sweep. Refusing to claim
+// over a live claim is the caller's check.
 func Claim(b Backend, chore string, tip Tip, by ClaimedBy) (Tip, error) {
 	s := State{
-		LastSwept: tip.State.LastSwept,
-		Cursor:    tip.State.Cursor,
-		Phase:     Claimed,
-		ClaimedBy: &by,
+		LastSwept:    tip.State.LastSwept,
+		Cursor:       tip.State.Cursor,
+		Dispositions: tip.State.Dispositions,
+		Phase:        Claimed,
+		ClaimedBy:    &by,
 	}
 	commit, err := b.Append(chore, tip.Commit, s, by.Start)
 	if err != nil {
