@@ -615,6 +615,7 @@ func TestRunSignal_IssueIntentTuningCitesMetric(t *testing.T) {
 		})
 		t.Run("missing metric", func(t *testing.T) {
 			t.Setenv("CHORE_INPUT", "digest")
+			t.Setenv("CHORE_REQUIRE_METRIC", "1")
 			rc, out := runVerb(t, "b", append(base, "-cite", "summary:avg-usd")...)
 			if rc == 0 || !strings.Contains(out, "-metric is required") {
 				t.Errorf("rc = %d, out = %q, want a non-zero exit naming -metric", rc, out)
@@ -1640,4 +1641,25 @@ func TestRunSignal_ThreadReplyRejectsAndUsage(t *testing.T) {
 			t.Fatalf("%v exit = %d, want 1 usage failure (out=%q)", args, rc, out)
 		}
 	}
+}
+
+// A digest whose findings have no metric (an alerts source's) needs only its
+// cites: the Box requires a metric only when the host says the Chore's
+// findings carry one (CHORE_REQUIRE_METRIC), never by guessing from the digest.
+func TestRunSignal_IssueIntentDigestWithoutMetricNeedsOnlyCites(t *testing.T) {
+	base := []string{"issue-intent", "-title", "t", "-type", "chore"}
+	forEachTransport(t, func(t *testing.T, transport string) {
+		srv := startSignalServer(t, transport, signalsocket.Config{Consumes: allKinds()})
+		t.Setenv("CHORE_INPUT", "digest")
+		if rc, out := runVerb(t, "b", base...); rc == 0 || !strings.Contains(out, "-cite is required") {
+			t.Errorf("rc = %d, out = %q, want a non-zero exit naming -cite", rc, out)
+		}
+		if rc, out := runVerb(t, "b", append(base, "-cite", "1")...); rc != 0 {
+			t.Fatalf("exit = %d, want 0 with a cite and no metric (out=%q)", rc, out)
+		}
+		got := srv.buf.IssueIntents()
+		if len(got) != 1 || got[0].Metric != "" || len(got[0].Cites) != 1 {
+			t.Errorf("intents = %+v, want one with its cite and no metric", got)
+		}
+	})
 }

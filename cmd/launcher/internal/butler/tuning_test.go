@@ -137,7 +137,9 @@ type tuningRun struct {
 	backend ledger.Local
 	fc      *forge.Fake
 	input   []string
-	boxes   int
+	// metricRequired is each fake Box's Chore.MetricRequired.
+	metricRequired []bool
+	boxes          int
 
 	// recordIDs holds the Record ID each fake Box answered, derived from the
 	// Chore's pinned ClaimTime the way the real Dispatch mints it.
@@ -246,6 +248,7 @@ func (tr *tuningRun) sweepTuning(t *testing.T, policy Policy, now time.Time) (Ou
 	newBox := func(c dispatch.Chore) dispatch.Dispatcher {
 		tr.boxes++
 		tr.input = append(tr.input, c.Input)
+		tr.metricRequired = append(tr.metricRequired, c.MetricRequired)
 		d := readyDispatcher()
 		intents := tr.intents
 		if intents == nil {
@@ -1847,5 +1850,20 @@ func TestMergeLookup_WarnsOnMergeCommitFailure(t *testing.T) {
 	}
 	if !strings.Contains(warn.String(), "could not read merge commit of https://example.com/pulls/1: boom") {
 		t.Errorf("warn = %q, want the merge commit failure", warn.String())
+	}
+}
+
+// A tuning finding argues from a metric, so its Box must name one; no other
+// source's findings have a metric (see TestSecuritySweepFilesOneLabelled...).
+func TestSweep_Tuning_BoxIsToldToRequireAMetric(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	seedRecords(t, root, 1, 5, tuningNow.Add(-48*time.Hour))
+	tr := newTuningRun(t)
+	if out, err := tr.sweepTuning(t, tuningPolicy(root, 1), tuningNow); err != nil || out.Kind != Swept {
+		t.Fatalf("Sweep = %+v, %v, want Swept", out, err)
+	}
+	if len(tr.metricRequired) != 1 || !tr.metricRequired[0] {
+		t.Errorf("MetricRequired = %v, want [true]", tr.metricRequired)
 	}
 }

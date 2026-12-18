@@ -900,3 +900,18 @@ func TestBuildBoxEnvPRReviewAutomated(t *testing.T) {
 		})
 	}
 }
+
+// CHORE_REQUIRE_METRIC tells driver-exec a finding must name a metric; only a
+// Chore that asks for it forwards it.
+func TestBuildBoxEnv_ChoreForwardsRequireMetricOnlyWhenAsked(t *testing.T) {
+	for _, want := range []bool{true, false} {
+		c := Chore{Name: "tuning", Input: "digest", MetricRequired: want}
+		env, err := buildBoxEnv(Config{}, choreSubject(dispatchkind.DefaultLedger, c), 0, "", "the-nonce")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := env["CHORE_REQUIRE_METRIC"]; ok != want || (ok && got != "1") {
+			t.Errorf("MetricRequired=%v: CHORE_REQUIRE_METRIC = %q (present %v), want \"1\" iff asked", want, got, ok)
+		}
+	}
+}
