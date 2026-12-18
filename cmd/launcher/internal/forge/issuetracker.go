@@ -113,6 +113,36 @@ type BlockersLister interface {
 	BlocksOf(num string) ([]Dependency, error)
 }
 
+// SubIssues is an issue's place in the tracker's native sub-issue hierarchy.
+type SubIssues struct {
+	// Parent is the issue's native parent, nil when it has none.
+	Parent *Issue
+	// Siblings are the parent's other sub-issues, never the issue itself, in
+	// the tracker's order; empty when there is no parent.
+	Siblings []Issue
+}
+
+// SubIssueReader is the optional IssueTracker capability for a tracker with a
+// native parent and sub-issue link. Read it through SubIssuesOf, which treats a
+// tracker without it as one that knows no siblings.
+type SubIssueReader interface {
+	// SubIssuesOf returns num's native parent and that parent's other
+	// sub-issues. An issue with no parent is not an error: it returns the zero
+	// SubIssues.
+	SubIssuesOf(num string) (SubIssues, error)
+}
+
+// SubIssuesOf is the launcher's one read of an issue's native parent and
+// siblings. A tracker that cannot serve it answers the zero SubIssues and a nil
+// error: "no siblings known" is not a failure.
+func SubIssuesOf(it IssueTracker, num string) (SubIssues, error) {
+	r, ok := As[SubIssueReader](it)
+	if !ok {
+		return SubIssues{}, nil
+	}
+	return r.SubIssuesOf(num)
+}
+
 // LabeledBacklogLister is the optional IssueTracker capability for the
 // finding-backlog dedup scan (issue #3873), which reads closed findings too:
 // a closed finding is a triage decision the host must not refile.

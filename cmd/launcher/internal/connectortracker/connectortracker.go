@@ -463,6 +463,32 @@ func (l blocksLayer) BlocksOf(num string) ([]forge.Dependency, error) {
 	return forge.WithSource(ids, forge.DepSourceNative), nil
 }
 
+// subIssuesLayer serves forge.SubIssueReader from the Connector. It exists only
+// when the Connector advertises CapSubIssues.
+type subIssuesLayer struct {
+	forge.IssueTracker
+	r *reads
+}
+
+func (l subIssuesLayer) Unwrap() forge.IssueTracker { return l.IssueTracker }
+
+// SubIssuesOf returns num's native parent and the parent's other sub-issues.
+func (l subIssuesLayer) SubIssuesOf(num string) (forge.SubIssues, error) {
+	var res wireSubIssues
+	if err := l.r.call(context.Background(), CapSubIssues, numberedParams{l.r.target, num}, &res); err != nil {
+		return forge.SubIssues{}, err
+	}
+	var out forge.SubIssues
+	if res.Parent != nil {
+		p := res.Parent.issue()
+		out.Parent = &p
+	}
+	for _, s := range res.Siblings {
+		out.Siblings = append(out.Siblings, s.issue())
+	}
+	return out, nil
+}
+
 // idList calls an {ids} method for num.
 func (t *reads) idList(method, num string) ([]string, error) {
 	res := wireIDs{method: method}
@@ -801,6 +827,8 @@ var (
 	_ forge.NativeDepsReader       = nativeDepsLayer{}
 	_ forge.Unwrapper              = blocksLayer{}
 	_ forge.BlockersLister         = blocksLayer{}
+	_ forge.Unwrapper              = subIssuesLayer{}
+	_ forge.SubIssueReader         = subIssuesLayer{}
 	_ forge.Unwrapper              = probeLayer{}
 	_ forge.Unwrapper              = statusesLayer{}
 	_ forge.StatusMappingChecker   = statusesLayer{}
@@ -869,6 +897,9 @@ func newTracker(call guestCall, lifecycle Lifecycle, target Target, caps []strin
 	}
 	if slices.Contains(caps, CapBlocks) {
 		it = blocksLayer{it, r}
+	}
+	if slices.Contains(caps, CapSubIssues) {
+		it = subIssuesLayer{it, r}
 	}
 	if slices.Contains(caps, CapProbe) {
 		it = probeLayer{it, r}

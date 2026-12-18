@@ -144,3 +144,14 @@ func TestRef(t *testing.T) {
 		})
 	}
 }
+
+// A tracker without SubIssueReader knows no siblings, which is not a failure.
+func TestSubIssuesOf_TrackerWithoutTheReaderKnowsNoSiblings(t *testing.T) {
+	got, err := forge.SubIssuesOf(forge.NewFake().AsIssueFiler(), "1")
+	if err != nil {
+		t.Fatalf("SubIssuesOf: %v", err)
+	}
+	if got.Parent != nil || len(got.Siblings) != 0 {
+		t.Errorf("SubIssuesOf = %+v, want the zero SubIssues", got)
+	}
+}

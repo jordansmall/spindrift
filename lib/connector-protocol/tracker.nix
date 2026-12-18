@@ -75,8 +75,8 @@ in
       siblings = t.list (t.ref "issue");
     })
     retryable
-    "decode"
-    "The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns."
+    "subIssuesShape"
+    "The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns; a record in another repository is numbered `owner/repo#id`."
   )
   (method "tracker.probe" "tracker.probe" targeted (t.open { status = t.integer; }) retryable
     "probeStatus"

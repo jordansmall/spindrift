@@ -1,9 +1,11 @@
 package github
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
+	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/forge"
 )
 
@@ -179,6 +181,21 @@ func (e *execClient) BlocksOf(num string) ([]forge.Dependency, error) {
 		return nil, err
 	}
 	return e.blocksOf(row, num)
+}
+
+// SubIssuesOf returns num's native parent and the parent's other sub-issues.
+// A Connector that does not serve the read answers the zero SubIssues, "no
+// siblings known", not the unsupported error its other optional reads return.
+func (e *execClient) SubIssuesOf(num string) (forge.SubIssues, error) {
+	row, err := routeRow(e.connectors)
+	if err != nil {
+		return forge.SubIssues{}, err
+	}
+	subs, err := e.subIssuesOf(row, num)
+	if errors.Is(err, backendkit.ErrUnsupported) {
+		return forge.SubIssues{}, nil
+	}
+	return subs, err
 }
 
 // PriorClaimState reads issue num's timeline for the most recent "unlabeled"

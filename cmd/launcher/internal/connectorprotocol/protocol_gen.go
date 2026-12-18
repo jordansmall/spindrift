@@ -387,6 +387,8 @@ const (
 	CheckSecurityAlerts = "securityAlerts"
 	// CheckServerVersion: connectorforge's body refuses an empty version, a version longer than maxVersionLen or holding a control character, and a negative major.
 	CheckServerVersion = "serverVersion"
+	// CheckSubIssuesShape: connectortracker's body applies issueShape's record checks to the parent and to each sibling: a number outside the Connector's id grammar, a state that is not open or closed, or an empty or control-character label name is refused. An owner/repo#id number naming another repository is kept qualified, and one qualified with the target's own repository becomes its local id.
+	CheckSubIssuesShape = "subIssuesShape"
 	// CheckTokenGrant: connectorforge's body refuses writeCapable or scopes without introspectable and a scope that is not a well-formed token (wellFormedScope); cleanReason then sanitises the reason and caps it at maxReasonLen; a scope is capped at maxScopeLen.
 	CheckTokenGrant = "tokenGrant"
 	// CheckTransitionOutcome: connectortracker's body refuses an outcome other than moved, unavailable and unmapped.
@@ -483,7 +485,7 @@ const (
 	MethodTrackerNativeDeps = "tracker.nativeDeps"
 	// MethodTrackerBlocks: The ids of the issues `number` blocks, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it.
 	MethodTrackerBlocks = "tracker.blocks"
-	// MethodTrackerSubIssues: The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns.
+	// MethodTrackerSubIssues: The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns; a record in another repository is numbered `owner/repo#id`.
 	MethodTrackerSubIssues = "tracker.subIssues"
 	// MethodTrackerProbe: The HTTP status of one authenticated read; an error only when the request could not be sent.
 	MethodTrackerProbe = "tracker.probe"
@@ -586,7 +588,7 @@ var Methods = map[string]Method{
 	MethodTrackerComments:        {Name: MethodTrackerComments, Axis: AxisTracker, Capability: CapTrackerComments, Retry: Retry{Safe: true}, ResultCheck: CheckCommentShape},
 	MethodTrackerNativeDeps:      {Name: MethodTrackerNativeDeps, Axis: AxisTracker, Capability: CapTrackerNativeDeps, Retry: Retry{Safe: true}, ResultCheck: CheckIdList},
 	MethodTrackerBlocks:          {Name: MethodTrackerBlocks, Axis: AxisTracker, Capability: CapTrackerBlocks, Retry: Retry{Safe: true}, ResultCheck: CheckIdList},
-	MethodTrackerSubIssues:       {Name: MethodTrackerSubIssues, Axis: AxisTracker, Capability: CapTrackerSubIssues, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
+	MethodTrackerSubIssues:       {Name: MethodTrackerSubIssues, Axis: AxisTracker, Capability: CapTrackerSubIssues, Retry: Retry{Safe: true}, ResultCheck: CheckSubIssuesShape},
 	MethodTrackerProbe:           {Name: MethodTrackerProbe, Axis: AxisTracker, Capability: CapTrackerProbe, Retry: Retry{Safe: true}, ResultCheck: CheckProbeStatus},
 	MethodTrackerStatuses:        {Name: MethodTrackerStatuses, Axis: AxisTracker, Capability: CapTrackerStatuses, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodTrackerCreateMeta:      {Name: MethodTrackerCreateMeta, Axis: AxisTracker, Capability: CapTrackerCreateMeta, Retry: Retry{Safe: true}, ResultCheck: CheckCreateMetaIssueType},

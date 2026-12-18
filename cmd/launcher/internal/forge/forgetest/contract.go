@@ -33,6 +33,13 @@ type NativeCapable interface {
 	SeedNativeDeps(num string, ids []string)
 }
 
+// SubIssueCapable is implemented by harnesses whose backend has a native
+// parent and sub-issue link.
+type SubIssueCapable interface {
+	// SeedParent links the seeded issue child under the seeded issue parent.
+	SeedParent(child, parent string)
+}
+
 // NativeFailureIsolatable is implemented by harnesses where a native lookup
 // failure can be exercised independent of body-content availability (issue
 // #1544 AC2). Jira's native lookup and its Issue body fetch share one request,
@@ -137,6 +144,7 @@ var readCases = []struct {
 	{"Route", testRoute},
 	{"ListOpenIssues", testListOpenIssues},
 	{"BlocksOf", testBlocksOf},
+	{"SubIssuesOf", testSubIssuesOf},
 	{"TouchesOf", testTouchesOf},
 	{"SearchIssues", testSearchIssues},
 }
@@ -1267,6 +1275,57 @@ func testBlocksOf(t *testing.T, h Harness) {
 		}
 		if len(got) != 0 {
 			t.Fatalf("BlocksOf(%s) = %v, want none", free, got)
+		}
+	})
+}
+
+// testSubIssuesOf checks that an adapter implementing forge.SubIssueReader
+// reports an issue's native parent and the parent's other children, never the
+// issue itself, and that an issue with no parent is neither an error nor given
+// siblings. Adapters without the capability, or whose backend has no native
+// sub-issue link, skip it.
+func testSubIssuesOf(t *testing.T, h Harness) {
+	tr := h.Tracker()
+	if _, ok := forge.As[forge.SubIssueReader](tr); !ok {
+		t.Skip("adapter does not implement forge.SubIssueReader")
+	}
+	sc, ok := h.(SubIssueCapable)
+	if !ok {
+		t.Skip("harness has no native sub-issue link to seed")
+	}
+	parent, a, b, c, orphan := id(h, "431"), id(h, "432"), id(h, "433"), id(h, "434"), id(h, "435")
+	for _, n := range []string{parent, a, b, c, orphan} {
+		h.SeedIssue(forge.Issue{Number: n, Title: "sub " + n})
+	}
+	sc.SeedParent(a, parent)
+	sc.SeedParent(b, parent)
+	sc.SeedParent(c, parent)
+
+	t.Run("ParentAndSiblings", func(t *testing.T) {
+		got, err := forge.SubIssuesOf(tr, b)
+		if err != nil {
+			t.Fatalf("SubIssuesOf(%s): %v", b, err)
+		}
+		if got.Parent == nil || got.Parent.Number != parent {
+			t.Fatalf("SubIssuesOf(%s).Parent = %+v, want issue %s", b, got.Parent, parent)
+		}
+		var nums []string
+		for _, s := range got.Siblings {
+			nums = append(nums, s.Number)
+		}
+		slices.Sort(nums)
+		if want := []string{a, c}; !slices.Equal(nums, want) {
+			t.Fatalf("SubIssuesOf(%s).Siblings = %v, want %v", b, nums, want)
+		}
+	})
+
+	t.Run("NoParent", func(t *testing.T) {
+		got, err := forge.SubIssuesOf(tr, orphan)
+		if err != nil {
+			t.Fatalf("SubIssuesOf(%s): %v", orphan, err)
+		}
+		if got.Parent != nil || len(got.Siblings) != 0 {
+			t.Fatalf("SubIssuesOf(%s) = %+v, want no parent and no siblings", orphan, got)
 		}
 	})
 }

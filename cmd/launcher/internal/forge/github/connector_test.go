@@ -43,12 +43,14 @@ const (
 
 // restIssue is one issue in the scripted GitHub REST backend.
 type restIssue struct {
-	num        int
-	title      string
-	body       string
-	labels     []string
-	blockedBy  []string
-	blocks     []string
+	num       int
+	title     string
+	body      string
+	labels    []string
+	blockedBy []string
+	blocks    []string
+	// parent is the number of the issue this one is a native sub-issue of.
+	parent     string
 	failNative bool
 	// unlabeled names the labels removed from the issue, oldest first.
 	unlabeled []string
@@ -346,6 +348,35 @@ func (b *restBackend) serve(w http.ResponseWriter, r *http.Request) {
 			deps = append(deps, map[string]any{"number": n})
 		}
 		writeJSON(w, deps)
+	case len(parts) == 2 && parts[1] == "parent":
+		i := b.find(parts[0])
+		if i == nil {
+			reject("no such issue")
+			return
+		}
+		p := b.find(i.parent)
+		if p == nil {
+			writeJSONStatus(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+			return
+		}
+		writeJSON(w, wireIssue(p))
+	case len(parts) == 2 && parts[1] == "sub_issues":
+		if b.find(parts[0]) == nil {
+			reject("no such issue")
+			return
+		}
+		var nums []int
+		for n, i := range b.issues {
+			if i.parent == parts[0] {
+				nums = append(nums, n)
+			}
+		}
+		sort.Ints(nums)
+		kids := []any{}
+		for _, n := range nums {
+			kids = append(kids, wireIssue(b.issues[n]))
+		}
+		writeJSON(w, kids)
 	case len(parts) == 2 && parts[1] == "timeline":
 		i := b.find(parts[0])
 		if i == nil {
@@ -1197,6 +1228,10 @@ func (b *restBackend) search(w http.ResponseWriter, r *http.Request, reject func
 
 func (h *connectorHarness) SeedBlocks(num string, ids []string) {
 	h.mutate(num, func(i *restIssue) { i.blocks = ids })
+}
+
+func (h *connectorHarness) SeedParent(child, parent string) {
+	h.mutate(child, func(i *restIssue) { i.parent = parent })
 }
 
 // testBlocksAndSearch drives the Connector's blocks and issue-search reads

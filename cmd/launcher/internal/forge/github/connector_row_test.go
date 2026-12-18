@@ -40,6 +40,7 @@ var routedReads = []struct {
 	{"Comments", func(c *execClient, _ string) error { _, err := c.Comments("1"); return err }},
 	{"NativeDepsOf", func(c *execClient, _ string) error { _, err := c.NativeDepsOf("1"); return err }},
 	{"BlocksOf", func(c *execClient, _ string) error { _, err := c.BlocksOf("1"); return err }},
+	{"SubIssuesOf", func(c *execClient, _ string) error { _, err := c.SubIssuesOf("1"); return err }},
 	{"SearchIssues", func(c *execClient, _ string) error {
 		_, err := c.SearchIssues("one", forge.IssueOpen, "", 5)
 		return err
@@ -125,6 +126,11 @@ func TestConnectorRow_ReadsGoThroughTheConnector(t *testing.T) {
 	if got, err := c.ListIssuesWithLabels(forge.IssueClosed, []string{"agent-review-finding"}); err != nil || len(got) != 1 || got[0].Number != "3" || !got[0].ClosedNotPlanned || got[0].ClosedAt.IsZero() {
 		t.Errorf("ListIssuesWithLabels = %+v, %v; want closed not-planned issue 3 with its close date", got, err)
 	}
+	h.SeedParent("2", "1")
+	h.SeedParent("3", "1")
+	if got, err := c.SubIssuesOf("2"); err != nil || got.Parent == nil || got.Parent.Number != "1" || len(got.Siblings) != 1 || got.Siblings[0].Number != "3" {
+		t.Errorf("SubIssuesOf(2) = %+v, %v; want parent 1 and sibling 3", got, err)
+	}
 	if _, err := c.BranchExists("agent/issue-1"); err != nil {
 		t.Errorf("BranchExists: %v", err)
 	}
@@ -147,8 +153,18 @@ func TestConnectorRow_ReadsGoThroughTheConnector(t *testing.T) {
 	if logs := connectorFiles(t, logDir, ".log"); len(logs) != 0 {
 		t.Errorf("clean reads wrote Connector error logs %v", logs)
 	}
-	if len(connectorFiles(t, logDir, ".audit.jsonl")) != 1 {
-		t.Errorf("want one Connector audit file, got %v", connectorFiles(t, logDir, ".audit.jsonl"))
+	audits := connectorFiles(t, logDir, ".audit.jsonl")
+	if len(audits) != 1 {
+		t.Fatalf("want one Connector audit file, got %v", audits)
+	}
+	raw, err := os.ReadFile(audits[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{`/issues/2/parent"`, `/issues/1/sub_issues"`} {
+		if !strings.Contains(string(raw), path) {
+			t.Errorf("Connector audit %q has no entry for %s", raw, path)
+		}
 	}
 }
 

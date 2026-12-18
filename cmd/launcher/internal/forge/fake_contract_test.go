@@ -38,6 +38,12 @@ func (h *fakeHarness) SeedNativeDeps(num string, ids []string) {
 	}
 	h.f.NativeDeps[num] = ids
 }
+func (h *fakeHarness) SeedParent(child, parent string) {
+	if h.f.SubIssueParents == nil {
+		h.f.SubIssueParents = map[string]string{}
+	}
+	h.f.SubIssueParents[child] = parent
+}
 func (h *fakeHarness) SeedComments(num string, comments []forge.Comment) {
 	if h.f.CommentsFor == nil {
 		h.f.CommentsFor = map[string][]forge.Comment{}
