@@ -58,6 +58,10 @@ type Descriptor struct {
 	// KeyPrefix prefixes a Ledger-keyed Dispatch key so it never collides with an
 	// issue key (digits only); prefix-free across ByChore kinds, "" for a ByIssue kind.
 	KeyPrefix string
+	// UnitPromptDir is the directory under the prompts dir that holds a ByChore
+	// kind's per-unit prompt, <dir>/<unit>.md spliced in as CHORE_PROMPT; distinct
+	// across ByChore kinds, "" for a ByIssue kind.
+	UnitPromptDir string
 	// DoctorAdr is the ADR number doctor cites after the kind's advisory tier
 	// noun in a report line, e.g. "0056"; "" for none.
 	DoctorAdr string
@@ -146,6 +150,7 @@ var (
 		LedgerRefNamespace: "refs/spindrift/butler/",
 		PatchRef:           "refs/butler/patch",
 		KeyPrefix:          "butler-",
+		UnitPromptDir:      "chores",
 		DoctorAdr:          "0056",
 		Knobs:              LedgerKnobs{Units: "BUTLER_CHORES", Every: "BUTLER_EVERY", Classes: "BUTLER_CHORE_CLASSES", PatchClasses: "BUTLER_PATCH_CLASSES", MaxSweepsPerDay: "BUTLER_MAX_SWEEPS_PER_DAY", MaxFindingsPerDay: "BUTLER_MAX_FINDINGS_PER_DAY", MaxFindingsPerSweep: "BUTLER_MAX_FINDINGS_PER_SWEEP", DailyTokenCeiling: "BUTLER_DAILY_TOKEN_CEILING", MaxPromotionsPerDay: "BUTLER_MAX_PROMOTIONS_PER_DAY", MaxPatchesPerDay: "BUTLER_MAX_PATCHES_PER_DAY"},
 		UnclaimedGate:      true,
@@ -191,6 +196,7 @@ var (
 		Preflight:          PreflightWhenDrawn("--security"),
 		LedgerRefNamespace: "refs/spindrift/security/",
 		KeyPrefix:          "security-",
+		UnitPromptDir:      "security",
 		DoctorAdr:          "0083",
 		Knobs:              LedgerKnobs{Units: "SECURITY_SOURCES", MaxSweepsPerDay: "SECURITY_MAX_SWEEPS_PER_DAY", MaxFindingsPerDay: "SECURITY_MAX_FINDINGS_PER_DAY", MaxFindingsPerSweep: "SECURITY_MAX_FINDINGS_PER_SWEEP", DailyTokenCeiling: "SECURITY_DAILY_TOKEN_CEILING"},
 		PassRoles:          passRoles(),

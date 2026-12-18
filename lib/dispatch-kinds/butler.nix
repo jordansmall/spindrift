@@ -16,6 +16,7 @@ rec {
   ledgerRefNamespace = "refs/spindrift/butler/";
   patchRef = "refs/butler/patch";
   keyPrefix = "butler-";
+  unitPromptDir = "chores";
   doctorAdr = "0056";
   # The env knobs (lib/env-schema.nix) the Ledger engine reads.
   knobs = {
