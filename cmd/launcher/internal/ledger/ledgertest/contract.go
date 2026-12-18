@@ -48,6 +48,7 @@ func RunContract(t *testing.T, newHarness func(t *testing.T) Harness) {
 	t.Run("StaleClaim", func(t *testing.T) { testStaleClaim(t, newHarness(t)) })
 	t.Run("DayTotals", func(t *testing.T) { testDayTotals(t, newHarness(t)) })
 	t.Run("Reserve", func(t *testing.T) { testReserve(t, newHarness(t)) })
+	t.Run("Record", func(t *testing.T) { testRecord(t, newHarness(t)) })
 }
 
 // requireNoBranchesMoved fails t if h's refs/heads/* snapshot at call time
@@ -749,6 +750,51 @@ func testReserve(t *testing.T, h Harness) {
 		}
 		if reserved.State.ReservedPatches != 2 {
 			t.Fatalf("Reserve: got ReservedPatches %d, want 2", reserved.State.ReservedPatches)
+		}
+	})
+
+	requireNoBranchesMoved(t, h, before)
+}
+
+func testRecord(t *testing.T, h Harness) {
+	before := h.Branches(t)
+	b := h.Backend()
+	day := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	disp := map[string]ledger.AlertDisposition{"1": {State: ledger.AlertDeferred, FixPR: "9"}}
+
+	t.Run("ReplacesDispositionsOverDone", func(t *testing.T) {
+		const chore = "chore-record"
+		claim, err := ledger.Claim(b, chore, ledger.Tip{}, ledger.ClaimedBy{Host: "w", Start: day})
+		if err != nil {
+			t.Fatalf("Claim: %v", err)
+		}
+		done, err := ledger.Finish(b, chore, claim, ledger.State{LastSwept: "abc", Cursor: "c1"}, day.Add(time.Minute))
+		if err != nil {
+			t.Fatalf("Finish: %v", err)
+		}
+		rec, err := ledger.Record(b, chore, done, disp, day.Add(2*time.Minute))
+		if err != nil {
+			t.Fatalf("Record: %v", err)
+		}
+		got, err := b.Read(chore)
+		if err != nil {
+			t.Fatalf("Read: %v", err)
+		}
+		if got.Commit != rec.Commit || got.State.Phase != ledger.Recorded {
+			t.Fatalf("tip = %+v, want the Recorded commit %s", got, rec.Commit)
+		}
+		if got.State.LastSwept != "abc" || got.State.Cursor != "c1" || !reflect.DeepEqual(got.State.Dispositions, disp) {
+			t.Errorf("state = %+v, want position carried and dispositions replaced", got.State)
+		}
+	})
+
+	t.Run("LosesTheRaceOnAMovedTip", func(t *testing.T) {
+		const chore = "chore-record-race"
+		if _, err := ledger.Claim(b, chore, ledger.Tip{}, ledger.ClaimedBy{Host: "w", Start: day}); err != nil {
+			t.Fatalf("Claim: %v", err)
+		}
+		if _, err := ledger.Record(b, chore, ledger.Tip{}, disp, day); !errors.Is(err, ledger.ErrLostRace) {
+			t.Fatalf("Record on a moved tip: err = %v, want ErrLostRace", err)
 		}
 	})
 

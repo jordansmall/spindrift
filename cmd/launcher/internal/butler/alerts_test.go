@@ -521,6 +521,67 @@ func TestSweepOverAlertsWithNoFindingRecordsNoDispositions(t *testing.T) {
 	}
 }
 
+func (h *alertsHarness) failOnBox(t *testing.T) {
+	t.Helper()
+	h.r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
+		t.Fatal("a sweep with nothing to decide must start no Box")
+		return nil
+	}
+}
+
+func (h *alertsHarness) notDueSweep(t *testing.T) {
+	t.Helper()
+	h.failOnBox(t)
+	if out, err := h.r.Sweep([]string{alertsChore}); err != nil || out.Kind != NotDue {
+		t.Fatalf("Sweep = %+v, %v, want NotDue", out, err)
+	}
+}
+
+func TestNotDueSweepRecordsADeferralSoALaterFixGoneNeedsADecision(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", time.Hour, fixPR("9", forge.FixChecksPassing)))
+	h.seed(t, nil)
+
+	h.notDueSweep(t)
+	tip := h.tip(t)
+	want := map[string]ledger.AlertDisposition{"1": {State: ledger.AlertDeferred, FixPR: "9"}}
+	if tip.State.Phase != ledger.Recorded || !maps.Equal(tip.State.Dispositions, want) {
+		t.Fatalf("tip = %+v, want Recorded with %+v", tip.State, want)
+	}
+
+	h.fake.SetSecurityAlerts(alertAt("1", time.Hour, nil))
+	if got := h.due(t, tip); got != chore.Due {
+		t.Errorf("Due after the Fix PR went = %v, want Due: its recorded deferral needs a decision inside grace", got)
+	}
+}
+
+func TestNotDueSweepWithUnchangedDispositionsWritesNothing(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", time.Hour, nil))
+	h.seed(t, map[string]ledger.AlertDisposition{"1": {State: ledger.AlertBelowGrace}})
+	before := h.tip(t)
+
+	h.notDueSweep(t)
+	if after := h.tip(t); after.Commit != before.Commit {
+		t.Errorf("tip moved %s -> %s, want no commit when dispositions are unchanged", before.Commit, after.Commit)
+	}
+}
+
+func TestNotDueSweepDropsAClosedAlertFromTheRecordedDispositions(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", time.Hour, nil))
+	h.seed(t, map[string]ledger.AlertDisposition{
+		"1": {State: ledger.AlertBelowGrace},
+		"2": {State: ledger.AlertDeferred, FixPR: "9"},
+	})
+
+	h.notDueSweep(t)
+	want := map[string]ledger.AlertDisposition{"1": {State: ledger.AlertBelowGrace}}
+	if got := h.tip(t).State.Dispositions; !maps.Equal(got, want) {
+		t.Errorf("Dispositions = %+v, want %+v", got, want)
+	}
+}
+
 func TestChoreWithBothRecordsAndAlertKindIsABuildError(t *testing.T) {
 	t.Parallel()
 	h := newAlertsHarness(t, 0)
@@ -529,5 +590,78 @@ func TestChoreWithBothRecordsAndAlertKindIsABuildError(t *testing.T) {
 	_, err := h.r.scopeSourceFor(c, "head1", ledger.Tip{}, alertsNow)
 	if err == nil || !strings.Contains(err.Error(), `"`+alertsChore+`"`) {
 		t.Fatalf("scopeSourceFor err = %v, want one naming the Chore", err)
+	}
+}
+
+func TestNotDueSweepLeavesALiveClaimAlone(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", time.Hour, nil))
+	claim, err := ledger.Claim(h.backend, alertsChore, ledger.Tip{}, ledger.ClaimedBy{Host: "other", Start: alertsNow.Add(-time.Minute)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	h.notDueSweep(t)
+	if after := h.tip(t); after.Commit != claim.Commit {
+		t.Errorf("tip moved %s -> %s, want the live claim untouched", claim.Commit, after.Commit)
+	}
+	if h.warn.Len() != 0 {
+		t.Errorf("warn = %q, want a quiet skip", h.warn.String())
+	}
+}
+
+// recordFailBackend fails every Recorded append with err, so a test can reach
+// recordObserved's error paths.
+type recordFailBackend struct {
+	ledger.Backend
+	err error
+}
+
+func (b recordFailBackend) Append(chore, old string, s ledger.State, at time.Time) (string, error) {
+	if s.Phase == ledger.Recorded {
+		return "", b.err
+	}
+	return b.Backend.Append(chore, old, s, at)
+}
+
+func TestNotDueSweepWarnsOnARecordFailureButNotALostRace(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		err      error
+		wantWarn bool
+	}{
+		{name: "write failure", err: errors.New("disk full"), wantWarn: true},
+		{name: "lost race", err: ledger.ErrLostRace},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := newAlertsHarness(t, 0, alertAt("1", time.Hour, nil))
+			h.seed(t, nil)
+			h.r.backend = recordFailBackend{Backend: h.backend, err: tt.err}
+
+			h.notDueSweep(t)
+			warned := strings.Contains(h.warn.String(), "?? "+alertsChore+": record observed state: "+tt.err.Error())
+			if warned != tt.wantWarn || (!tt.wantWarn && h.warn.Len() != 0) {
+				t.Errorf("warn = %q, want a warning: %v", h.warn.String(), tt.wantWarn)
+			}
+		})
+	}
+}
+
+// A deferral lasts only while the Fix PR's checks pass: the same PR turning red
+// makes the unit due on the next sweep.
+func TestSweepOverAlertsDeferredFixPRTurningRedMakesTheUnitDue(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", time.Hour, fixPR("9", forge.FixChecksPassing)))
+	h.seed(t, nil)
+	h.notDueSweep(t)
+
+	h.fake.SetSecurityAlerts(alertAt("1", time.Hour, fixPR("9", forge.FixChecksFailing)))
+	h.fake.PostIssueURL = "https://forge.test/o/r/issues/41"
+	tip := h.sweep(t, alertIntent(t, "fix failing", "1"))
+	if want := filedAt("41", 1); tip.State.Dispositions["1"] != want {
+		t.Errorf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
 	}
 }
