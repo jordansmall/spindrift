@@ -1174,31 +1174,31 @@ type KnownGaps interface {
 // a -run filter would otherwise hide the keys of cases that never reached the
 // lookup. Deleting a case must delete its entry: nothing flags an unused one.
 var knownGapPaths = map[string]bool{
-	"TransitionMissingIssue":                         true,
-	"CompleteVerdictMissingIssue":                    true,
-	"TransitionUnmappedTarget":                       true,
-	"ClaimUnmappedInProgress":                        true,
-	"ListUnmappedState":                              true,
-	"LabelRegistry":                                  true,
-	"AddLabels/AppendsAndDedups":                     true,
-	"AddLabels/UnknownIssue":                         true,
-	"DepsOf/MissingIssue":                            true,
-	"DepsOf/BodyWithoutNative":                       true,
-	"Route/NarrowsList":                              true,
-	"Route/NarrowsCount":                             true,
-	"Route/IssueReadByKeyIsNotNarrowed":              true,
-	"Route/MatchesRoute":                             true,
-	"Route/MatchesRouteMissingIssue":                 true,
-	"BlocksOf/ReverseOfNativeDeps":                   true,
-	"SearchIssues/OpenMatchesEveryTermInTitleOrBody": true,
-	"SearchIssues/CaseInsensitive":                   true,
-	"SearchIssues/Closed":                            true,
-	"SearchIssues/Label":                             true,
-	"SearchIssues/Limit":                             true,
-	"SearchIssues/RejectsOtherStates":                true,
-	"SearchIssues/NegativeLimitMatchesNothing":       true,
-	"PriorClaimState/ReclaimedComplete":              true,
-	"PriorClaimState/ReclaimedFailed":                true,
+	"TransitionMissingIssue":                       true,
+	"CompleteVerdictMissingIssue":                  true,
+	"TransitionUnmappedTarget":                     true,
+	"ClaimUnmappedInProgress":                      true,
+	"ListUnmappedState":                            true,
+	"LabelRegistry":                                true,
+	"AddLabels/AppendsAndDedups":                   true,
+	"AddLabels/UnknownIssue":                       true,
+	"DepsOf/MissingIssue":                          true,
+	"DepsOf/BodyWithoutNative":                     true,
+	"Route/NarrowsList":                            true,
+	"Route/NarrowsCount":                           true,
+	"Route/IssueReadByKeyIsNotNarrowed":            true,
+	"Route/MatchesRoute":                           true,
+	"Route/MatchesRouteMissingIssue":               true,
+	"BlocksOf/ReverseOfNativeDeps":                 true,
+	"SearchIssues/OpenMatchesAnyTermInTitleOrBody": true,
+	"SearchIssues/CaseInsensitive":                 true,
+	"SearchIssues/Closed":                          true,
+	"SearchIssues/Label":                           true,
+	"SearchIssues/Limit":                           true,
+	"SearchIssues/RejectsOtherStates":              true,
+	"SearchIssues/NegativeLimitMatchesNothing":     true,
+	"PriorClaimState/ReclaimedComplete":            true,
+	"PriorClaimState/ReclaimedFailed":              true,
 }
 
 // requireKnownGapsDeclared fails the run, naming every h.KnownGaps key that is
@@ -1347,7 +1347,7 @@ func testTouchesOf(t *testing.T, h Harness) {
 }
 
 // testSearchIssues checks that an adapter implementing forge.IssueSearcher
-// returns the issues of the asked state whose title or body holds every term,
+// returns the issues of the asked state whose title or body holds any term,
 // narrowed by an exact label and capped by limit, and refuses a state other
 // than open or closed. Result order is the tracker's own, so legs compare
 // sets. A text the adapter cannot search verbatim may error, so the case
@@ -1360,11 +1360,12 @@ func testSearchIssues(t *testing.T, h Harness) {
 		t.Skip("adapter does not implement forge.IssueSearcher")
 	}
 	// zqsearch keeps every query off the other cases' issues.
-	titleHit, bodyHit, closedHit, partial := id(h, "441"), id(h, "442"), id(h, "443"), id(h, "444")
-	h.SeedIssue(forge.Issue{Number: titleHit, Title: "Flaky zqsearch login test", Labels: []string{"zq-bug"}})
-	h.SeedIssue(forge.Issue{Number: bodyHit, Title: "other", Body: "the zqsearch login is flaky", Labels: []string{"zq-bug", "zq-x"}})
-	h.SeedIssue(forge.Issue{Number: closedHit, Title: "flaky zqsearch login", State: forge.IssueClosed, Labels: []string{"zq-bug"}})
-	h.SeedIssue(forge.Issue{Number: partial, Title: "flaky zqsearch only"})
+	titleHit, bodyHit, closedHit, partial, unrelated := id(h, "441"), id(h, "442"), id(h, "443"), id(h, "444"), id(h, "445")
+	h.SeedIssue(forge.Issue{Number: titleHit, Title: "Zqflaky zqsearch zqlogin test", Labels: []string{"zq-bug"}})
+	h.SeedIssue(forge.Issue{Number: bodyHit, Title: "other", Body: "the zqsearch zqlogin is zqflaky", Labels: []string{"zq-bug", "zq-x"}})
+	h.SeedIssue(forge.Issue{Number: closedHit, Title: "zqflaky zqsearch zqlogin", State: forge.IssueClosed, Labels: []string{"zq-bug"}})
+	h.SeedIssue(forge.Issue{Number: partial, Title: "zqflaky zqsearch only"})
+	h.SeedIssue(forge.Issue{Number: unrelated, Title: "zqother noise"})
 	seeded, err := tr.Issue(closedHit)
 	if err != nil {
 		t.Fatalf("Issue(%s): %v", closedHit, err)
@@ -1395,23 +1396,24 @@ func testSearchIssues(t *testing.T, h Harness) {
 		}
 	}
 
-	leg("OpenMatchesEveryTermInTitleOrBody", func(t *testing.T) {
-		requireSet(t, search(t, "zqsearch login flaky", forge.IssueOpen, "", 10), titleHit, bodyHit)
+	leg("OpenMatchesAnyTermInTitleOrBody", func(t *testing.T) {
+		// partial lacks "zqlogin" yet matches; unrelated shares no term.
+		requireSet(t, search(t, "zqsearch zqlogin zqflaky", forge.IssueOpen, "", 10), titleHit, bodyHit, partial)
 	})
 	leg("CaseInsensitive", func(t *testing.T) {
-		requireSet(t, search(t, "ZQSEARCH LOGIN flaky", forge.IssueOpen, "", 10), titleHit, bodyHit)
+		requireSet(t, search(t, "ZQSEARCH ZQLOGIN zqflaky", forge.IssueOpen, "", 10), titleHit, bodyHit, partial)
 	})
 	leg("Closed", func(t *testing.T) {
 		if !seededClosed {
 			t.Skipf("harness SeedIssue does not honour Issue.State (Issue(%s).State = %q)", closedHit, seeded.State)
 		}
-		requireSet(t, search(t, "zqsearch login", forge.IssueClosed, "", 10), closedHit)
+		requireSet(t, search(t, "zqsearch zqlogin", forge.IssueClosed, "", 10), closedHit)
 	})
 	leg("Label", func(t *testing.T) {
-		requireSet(t, search(t, "zqsearch login", forge.IssueOpen, "zq-x", 10), bodyHit)
+		requireSet(t, search(t, "zqsearch zqlogin", forge.IssueOpen, "zq-x", 10), bodyHit)
 	})
 	leg("Limit", func(t *testing.T) {
-		got := search(t, "zqsearch flaky", forge.IssueOpen, "", 1)
+		got := search(t, "zqsearch zqflaky", forge.IssueOpen, "", 1)
 		if len(got) != 1 || !slices.Contains([]string{titleHit, bodyHit, partial}, got[0]) {
 			t.Fatalf("limit 1 matched %v, want exactly one of the open matches", got)
 		}
