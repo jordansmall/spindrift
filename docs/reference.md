@@ -3910,7 +3910,9 @@ Connector](#quickstart-and-a-third-party-connector).
 For maintainers: the templates are
 [`templates/connector-tracker/`](../templates/connector-tracker/) and
 [`templates/connector-forge/`](../templates/connector-forge/), with
-`connectorname` and `CONNECTORNAME` as their placeholder tokens. The
+`connectorname` and `CONNECTORNAME` as their placeholder tokens. The tracker
+template's `filer-dedup.md` deliberately omits the GitHub fragment's six-term
+cap and retry-once step, which come from GitHub's search operator limit. The
 `connector-scaffold` and `connector-scaffold-forge` checks pin their layouts to
 `connectors/jira` and `connectors/forgejo`. All three scaffold checks, the
 Driver template's `connector-scaffold-driver` included, also pin the data form:
@@ -9645,14 +9647,27 @@ one of `agent-review-finding`, `agent-research-reject`,
 `agent-research-finding`, `agent-butler-finding` and `agent-security-finding`; the host refuses any
 other value, `-state` value or query key (`signal issue-search rejected
 (invalid_query): ...`), and the client pre-validates none of it. The search
-is scoped to the Dispatch's own tracker with no repo or owner parameter, and
-the text reaches GitHub quoted, so a qualifier such as `repo:x/y` cannot
-widen it. It is served on GitHub and Forgejo trackers, and through a tracker
+is scoped to the Dispatch's own tracker with no repo or owner parameter. The
+text is split on whitespace into terms, and an issue sharing any of them
+matches, so a longer subject returns every issue that overlaps it rather than
+only one containing all of it. Each term reaches GitHub and Forgejo quoted
+as a literal, so a qualifier such as `repo:x/y` (or Forgejo's `is:all`)
+cannot widen or change the search; the GitHub and Forgejo Connectors refuse
+text containing a `"`, a `\` or a control character, and other adapters pass
+text through. GitHub ranks hits by best match, closest first, and refuses
+more than six terms (its search allows five boolean operators); Forgejo lists
+hits in its own order, matching each term exactly rather than fuzzily, and has
+no term cap. A broad any-term subject can push the duplicate past the 20-hit
+cap, more so on unranked Forgejo, so when a reply reports the cap the Filer
+narrows to fewer, more distinctive terms and searches again. The site-key
+search stays exact because a site key carries no whitespace (a Filer
+convention, not enforced): text containing whitespace is split into terms like
+any other. It is served on GitHub and Forgejo trackers, and through a tracker
 Connector that advertises `tracker.searchIssues` (otherwise the native
-adapter answers); a tracker that cannot search answers `501 unsupported`,
-and a Connector's Route table that does not allow the search answers `403
-refused`. The audit log records it as a read, with the reply's hash and
-size. Empty text is a usage failure reported on `/issue-search/usage`.
+adapter answers); a tracker that cannot search answers `501 unsupported`, and
+a Connector's Route table that does not allow the search answers `403
+refused`. The audit log records it as a read, with the reply's hash and size.
+Empty text is a usage failure reported on `/issue-search/usage`.
 
 The Filer's dedup step runs the six searches (site key and all open issues,
 then closed issues under each of the four provenance labels) through this verb
