@@ -30,7 +30,18 @@
    - A plain closed issue carrying none of these labels does NOT suppress
      filing — a problem that was fixed and later regressed can still be
      refiled.
+   Choose the subject terms with care. Pass a few distinctive terms —
+   identifiers, symbol and file names, rare words from the finding — not a
+   sentence or common words. An issue sharing any one term is returned, so
+   the hits can include loosely related issues: judge each hit as above
+   rather than treating any hit as a match. When a reply lists a full 20
+   hits and ends in `[results capped ...]`, the duplicate may be past the
+   cap: search again with fewer, more distinctive terms. With fewer hits the
+   line only reports truncated titles, and narrowing will not help. The
+   site-key search takes one term and matches only that exact key.
    Skip any finding that matches an existing issue in any search, by site
    key or by subject, or that a read hit's body covers. A `rejected (...)`
-   reply means the search did not run: treat it as no search, and rely on
-   the host's site-key dedup.
+   reply means the search did not run: on `rejected (invalid_query)`, drop
+   any `"`, `\` or control character from the terms and retry once. If that
+   is rejected too, or for any other rejection, treat it as no search and
+   rely on the host's site-key dedup.
