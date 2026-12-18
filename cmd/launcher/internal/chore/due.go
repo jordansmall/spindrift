@@ -85,6 +85,9 @@ const (
 	// TooFewRecords means a records-scoped Chore (ADR 0062) has fewer new
 	// settled Dispatch Records than its minimum, or none at all.
 	TooFewRecords
+	// NoAlertDecision means an alerts-scoped Chore has no dependency alert
+	// that needs a decision.
+	NoAlertDecision
 )
 
 // String gives the short human text the cmd layer prints as
@@ -109,6 +112,8 @@ func (r NotDue) String() string {
 		return "daily token ceiling reached"
 	case TooFewRecords:
 		return "too few new settled records"
+	case NoAlertDecision:
+		return "no alert needs a decision"
 	default:
 		return "unknown"
 	}
@@ -149,8 +154,21 @@ func CheckRecords(tip ledger.Tip, recent []ledger.Entry, newSettled, minRecords 
 	return Due
 }
 
-// checkGates is the claim, interval and budget prefix Check and CheckRecords
-// share: Due when none blocks.
+// CheckAlerts is Check for an alerts-scoped Chore: the something-to-scan test
+// is whether any dependency alert needs a decision (needDecision, counted by
+// the scope source), so the head is irrelevant.
+func CheckAlerts(tip ledger.Tip, recent []ledger.Entry, needDecision int, now time.Time, room Room, cfg DueConfig) NotDue {
+	if r := checkGates(tip, recent, now, room, cfg); r != Due {
+		return r
+	}
+	if needDecision <= 0 {
+		return NoAlertDecision
+	}
+	return Due
+}
+
+// checkGates is the claim, interval and budget prefix Check, CheckRecords and
+// CheckAlerts share: Due when none blocks.
 func checkGates(tip ledger.Tip, recent []ledger.Entry, now time.Time, room Room, cfg DueConfig) NotDue {
 	// A stale claim is taken over, so it falls through to the checks below;
 	// Claim carries LastSwept/Cursor forward, so they still see the last Done.
@@ -192,7 +210,7 @@ func newestDoneWithin(recent []ledger.Entry, now time.Time, every time.Duration)
 // on a head move: (zero, true). A Claimed tip with no ClaimedBy is never
 // stale: (zero, false).
 func NextDue(tip ledger.Tip, recent []ledger.Entry, head string, now time.Time, room Room, cfg DueConfig) (at time.Time, onTipMove bool) {
-	return nextDue(Check(tip, recent, head, now, room, cfg), tip, recent, now, room, cfg)
+	return nextDue(Check(tip, recent, head, now, room, cfg), tip, recent, now, room, cfg, time.Time{})
 }
 
 // RecordsRecheck is how often a records-scoped Chore short of Records polls the
@@ -203,10 +221,31 @@ const RecordsRecheck = time.Hour
 // NextDueRecords is NextDue for CheckRecords. TooFewRecords lifts at a dated
 // re-check RecordsRecheck from now, never on a tip move.
 func NextDueRecords(tip ledger.Tip, recent []ledger.Entry, newSettled, minRecords int, now time.Time, room Room, cfg DueConfig) (at time.Time, onTipMove bool) {
-	return nextDue(CheckRecords(tip, recent, newSettled, minRecords, now, room, cfg), tip, recent, now, room, cfg)
+	return nextDue(CheckRecords(tip, recent, newSettled, minRecords, now, room, cfg), tip, recent, now, room, cfg, time.Time{})
 }
 
-func nextDue(reason NotDue, tip ledger.Tip, recent []ledger.Entry, now time.Time, room Room, cfg DueConfig) (at time.Time, onTipMove bool) {
+// AlertsRecheck is how often an alerts-scoped Chore with nothing to decide
+// polls. A Fix PR's checks turning red or a new alert appearing fires no event
+// the daemon watches (nothing moves a tip), so a tip move cannot lift
+// NoAlertDecision.
+const AlertsRecheck = time.Hour
+
+// NextDueAlerts is NextDue for CheckAlerts. graceEnds is the earliest instant
+// a below-grace alert leaves its grace period, zero when none does.
+// NoAlertDecision lifts at the earlier of graceEnds and AlertsRecheck from
+// now, never on a tip move.
+func NextDueAlerts(tip ledger.Tip, recent []ledger.Entry, needDecision int, graceEnds, now time.Time, room Room, cfg DueConfig) (at time.Time, onTipMove bool) {
+	lift := now.Add(AlertsRecheck)
+	if !graceEnds.IsZero() && graceEnds.Before(lift) {
+		lift = graceEnds
+	}
+	return nextDue(CheckAlerts(tip, recent, needDecision, now, room, cfg), tip, recent, now, room, cfg, lift)
+}
+
+// nextDue resolves when reason lifts. alertsLift is the instant
+// NoAlertDecision lifts, which only NextDueAlerts knows; the other callers
+// pass the zero time.
+func nextDue(reason NotDue, tip ledger.Tip, recent []ledger.Entry, now time.Time, room Room, cfg DueConfig, alertsLift time.Time) (at time.Time, onTipMove bool) {
 	// laterOfBudget holds a lift back to the next midnight when the budget is
 	// spent too, since a re-check any earlier would only meet that budget.
 	laterOfBudget := func(lift time.Time) time.Time {
@@ -231,6 +270,8 @@ func nextDue(reason NotDue, tip ledger.Tip, recent []ledger.Entry, now time.Time
 		return time.Time{}, true
 	case TooFewRecords:
 		return laterOfBudget(now.Add(RecordsRecheck)), false
+	case NoAlertDecision:
+		return laterOfBudget(alertsLift), false
 	case SweepBudgetSpent, FindingBudgetSpent, SweepFindingsExceedHeadroom, TokenCeilingReached:
 		_, next := ledger.DayBounds(now)
 		return next, false
