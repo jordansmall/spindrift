@@ -3038,8 +3038,9 @@ caller's text so it cannot add one. The github table's read Routes are subtree
 roots (ADR 0047, with a `*` segment for exactly one), so they are not exact:
 `/issues` also admits `GET /issues/comments/*` and `/issues/events`, none of
 which a read uses. The REST write Routes are exact, each admitting only the
-path the Connector sends, as is the one Dependabot alert read, `GET
-/repos/{repo}/dependabot/alerts` (no code- or secret-scanning Route exists);
+path the Connector sends, as are the two alert reads, `GET
+/repos/{repo}/dependabot/alerts` and `GET /repos/{repo}/code-scanning/alerts` (no
+secret-scanning Route exists);
 `DELETE /git/refs/heads` stays a subtree root because
 a branch such as `agent/issue-N` spans two segments. A Route restricts no body
 to a repository, so no Route can pin `POST /graphql` to it. It does declare

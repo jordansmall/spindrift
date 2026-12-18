@@ -1,5 +1,5 @@
-# Read Route paths are subtree roots (ADR 0047), except the Dependabot alert
-# read; the REST write Routes are exact (ADR 0073's issue #8180 amendment),
+# Read Route paths are subtree roots (ADR 0047), except the two alert
+# reads; the REST write Routes are exact (ADR 0073's issue #8180 amendment),
 # except `DELETE /git/refs/heads`.
 # `{repo}` stands for the repository's owner/name slug, which core's
 # `connectortracker.Routes` substitutes before the table reaches
@@ -10,8 +10,8 @@
 # Connector always sends a `repo:` qualifier, quoting the caller's text so it
 # cannot add one. The App token-grant read, `GET /installation/repositories`,
 # is unpinned too (see tokengrant.go).
-# The Dependabot alert read, `GET /dependabot/alerts`, is exact and pinned to
-# `{repo}`; no code- or secret-scanning Route exists.
+# The alert reads, `GET /dependabot/alerts` and `GET /code-scanning/alerts`,
+# are exact and pinned to `{repo}`; no secret-scanning Route exists.
 #
 # An exact write Route admits only the path the Connector sends, so `POST
 # /pulls` refuses REST review creation and `PUT /pulls/*/merge` refuses
@@ -215,6 +215,14 @@ in
     method = "GET";
     host = "api.github.com";
     path = "/repos/{repo}/dependabot/alerts";
+    exact = true;
+    requestHeaders = apiVersion;
+    responseHeaders = rateLimit;
+  }
+  {
+    method = "GET";
+    host = "api.github.com";
+    path = "/repos/{repo}/code-scanning/alerts";
     exact = true;
     requestHeaders = apiVersion;
     responseHeaders = rateLimit;

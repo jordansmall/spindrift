@@ -78,14 +78,56 @@ func (r rawAlert) alert() forge.SecurityAlert {
 	}
 }
 
-// securityAlerts serves forge.securityAlerts. Only Dependabot alerts are read:
-// code scanning needs a Route this Connector does not hold, and secret scanning
-// is never read.
+// rawCodeAlert decodes only the fields core renders. Rule prose (description,
+// full_description, help) is absent for the same reason as rawAlert's advisory
+// text. Severity comes from the rule's security_severity_level alone: the
+// rule's own `severity` (none/note/warning/error) is a different scale.
+type rawCodeAlert struct {
+	Number    int    `json:"number"`
+	CreatedAt string `json:"created_at"`
+	HTMLURL   string `json:"html_url"`
+	Rule      struct {
+		ID                    string `json:"id"`
+		SecuritySeverityLevel string `json:"security_severity_level"`
+	} `json:"rule"`
+	Tool struct {
+		Name string `json:"name"`
+	} `json:"tool"`
+	Instance struct {
+		Location struct {
+			Path      string `json:"path"`
+			StartLine int    `json:"start_line"`
+		} `json:"location"`
+		Message struct {
+			Text string `json:"text"`
+		} `json:"message"`
+	} `json:"most_recent_instance"`
+}
+
+func (r rawCodeAlert) alert() forge.SecurityAlert {
+	return forge.SecurityAlert{
+		ID:        strconv.Itoa(r.Number),
+		Kind:      "code",
+		Severity:  severity(r.Rule.SecuritySeverityLevel),
+		CreatedAt: r.CreatedAt,
+		URL:       r.HTMLURL,
+		Code: &forge.AlertCode{
+			RuleID:  r.Rule.ID,
+			Tool:    r.Tool.Name,
+			Path:    r.Instance.Location.Path,
+			Line:    r.Instance.Location.StartLine,
+			Message: r.Instance.Message.Text,
+		},
+	}
+}
+
+// securityAlerts serves forge.securityAlerts from Dependabot and code scanning
+// alerts; secret scanning is never read.
 func securityAlerts(t forge.Target, kind string) ([]forge.SecurityAlert, error) {
 	switch kind {
 	case "dependency":
 	case "code":
-		return nil, connector.Errorf(connector.NotEnabled, "code-scanning alerts are not read by the github Connector")
+		return codeAlerts(t)
 	default:
 		return nil, connector.Errorf(connector.Permanent, "unknown security alert kind %q", kind)
 	}
@@ -140,6 +182,30 @@ func dependabotAlerts(t forge.Target) ([]rawAlert, error) {
 	return all, err
 }
 
+// codeAlerts reads every open code scanning alert on the default branch: with
+// no `ref`, GitHub answers for it. A repo with no analysis answers 404, which
+// here means the feature is not enabled; the dependency read keeps its 404 as
+// not-found.
+func codeAlerts(t forge.Target) ([]forge.SecurityAlert, error) {
+	base := forgePath(t, "/code-scanning/alerts?state=open&per_page="+strconv.Itoa(pageSize)+"&page=")
+	var out []forge.SecurityAlert
+	err := connector.Pages(maxPages, 1, func(page int) (int, bool, error) {
+		var raw []rawCodeAlert
+		resp, err := send("GET", t.API, base+strconv.Itoa(page), nil, &raw)
+		if err != nil {
+			if resp.Status == 404 {
+				return 0, false, &connector.Error{Class: connector.NotEnabled, Err: err}
+			}
+			return 0, false, alertReadError(resp, err)
+		}
+		for _, r := range raw {
+			out = append(out, r.alert())
+		}
+		return page + 1, len(raw) >= pageSize, nil
+	})
+	return out, err
+}
+
 // nextCursor is the `after` cursor of a Link header's rel="next" entry, "" when
 // there is none.
 func nextCursor(link string) string {
@@ -169,7 +235,8 @@ func alertReadError(resp connector.Response, err error) error {
 	}
 	_ = json.Unmarshal(resp.Body, &msg)
 	m := strings.ToLower(msg.Message)
-	if strings.Contains(m, "disabled") || strings.Contains(m, "not available") {
+	if strings.Contains(m, "disabled") || strings.Contains(m, "not available") ||
+		strings.Contains(m, "not enabled") || strings.Contains(m, "must be enabled") {
 		return &connector.Error{Class: connector.NotEnabled, Err: err}
 	}
 	return &connector.Error{Class: connector.PermissionDenied, Err: err}
