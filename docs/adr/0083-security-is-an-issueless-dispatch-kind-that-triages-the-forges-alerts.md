@@ -83,10 +83,16 @@ Facts that shape the decision:
    That last case resurfaces once and then stays with a human. The Box
    sees only the alerts that need a decision, and still clones the Target
    repo to read the code an alert points at.
+   A sweep with nothing to decide still records the dispositions it saw, in a
+   `recorded` Ledger state that is neither a claim nor a done, so a later
+   sweep can tell a fix PR that went away from one never seen.
 6. **The forge's own fix goes first.** A dependency alert with an open fix
    PR that is not red is skipped. One whose fix PR is red, or that has
    none after a grace period (a knob, default 24 hours), gets a finding.
    The work Agent opens its own PR and never pushes to the forge's branch.
+   An alerts source with nothing to decide is next due at the earlier of the
+   soonest grace end and an hourly recheck, since a fix PR turning red or a new
+   alert moves no Ledger tip and nothing else would wake the unit.
 7. **One Connector op returns canonical alerts.** `forge.securityAlerts`
    returns records of `kind` `dependency` or `code` with structured
    fields: for a dependency, the ecosystem, package, manifest, vulnerable
