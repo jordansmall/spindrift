@@ -612,7 +612,19 @@ in
           evry = "BUTLER_EVERY";
         };
       };
-      choreMissingKnob = withExtra { knobs = removeAttrs butler.knobs [ "every" ]; };
+      choreMissingKnob = withExtra { knobs = removeAttrs butler.knobs [ "dailyTokenCeiling" ]; };
+      # The every, classes, patch and promotion knobs are optional: a row with no
+      # such rung names none, and has no patchRef either.
+      choreWithoutPatchRung = withExtra {
+        knobs = removeAttrs butler.knobs [
+          "every"
+          "classes"
+          "patchClasses"
+          "maxPromotionsPerDay"
+          "maxPatchesPerDay"
+        ];
+        patchRef = "";
+      };
       issueSetsKnobs = onWork { knobs = butler.knobs; };
       unschemaedKnobs = builtins.filter (n: !(builtins.elem n schemaEnvs)) (
         builtins.concatMap (r: builtins.attrValues (r.knobs or { })) rows
@@ -660,8 +672,10 @@ in
       "dispatch-kinds-default-count (issue #8311): lib/dispatch-kinds knobs name env var(s) absent from lib/env-schema.nix: ${builtins.concatStringsSep ", " unschemaedKnobs}";
     assert assertMsg (!(render unknownKnobKey).success)
       "dispatch-kinds-default-count (issue #8311): renderDispatchKindsGo must reject an unknown knobs key";
+    assert assertMsg (render choreWithoutPatchRung).success
+      "dispatch-kinds-default-count (issue #8311): a ByChore row with no patch rung must render without every, classes, patch or promotion knobs or a patchRef";
     assert assertMsg (!(render choreMissingKnob).success)
-      "dispatch-kinds-default-count (issue #8311): renderDispatchKindsGo must reject a ByChore row leaving a knobs key unset";
+      "dispatch-kinds-default-count (issue #8311): renderDispatchKindsGo must reject a ByChore row leaving a required knobs key unset";
     assert assertMsg (!(render issueSetsKnobs).success)
       "dispatch-kinds-default-count (issue #8311): renderDispatchKindsGo must reject an issue-keyed row setting knobs";
     pkgs.runCommand "dispatch-kinds-default-count" { } "touch $out";

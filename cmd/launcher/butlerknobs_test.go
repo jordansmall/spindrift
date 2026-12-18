@@ -25,6 +25,9 @@ func TestLedgerKnobNamesResolve(t *testing.T) {
 			continue
 		}
 		for _, name := range []string{d.Knobs.Units, d.Knobs.Every, d.Knobs.Classes, d.Knobs.PatchClasses} {
+			if name == "" {
+				continue // the row leaves the knob unnamed
+			}
 			if _, ok := k.StringValue(name); !ok {
 				t.Errorf("kind %s: knob %q is not a string knob", d.Name, name)
 			}
@@ -33,6 +36,9 @@ func TestLedgerKnobNamesResolve(t *testing.T) {
 			d.Knobs.MaxSweepsPerDay, d.Knobs.MaxFindingsPerDay, d.Knobs.MaxFindingsPerSweep,
 			d.Knobs.DailyTokenCeiling, d.Knobs.MaxPromotionsPerDay, d.Knobs.MaxPatchesPerDay,
 		} {
+			if name == "" {
+				continue
+			}
 			if _, ok := k.IntValue(name); !ok {
 				t.Errorf("kind %s: knob %q is not an int knob", d.Name, name)
 			}
@@ -60,5 +66,34 @@ func TestButlerPreflight_ReadsTheKindRow(t *testing.T) {
 	want := `chore "other" is not enabled (BUTLER_CLAIM_TIMEOUT="named-by-row")`
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("err = %v, want it to contain %s", err, want)
+	}
+}
+
+// TestLedgerKnobReaders_EmptyNameIsAbsent pins that a row leaving a knob
+// unnamed (the Security row names no patch or promotion knob) reads as ""/0,
+// while a non-empty name no knob answers to is still a generated-row bug.
+func TestLedgerKnobReaders_EmptyNameIsAbsent(t *testing.T) {
+	cfg := config{Knobs: inputdoc.Knobs{ButlerChores: "bugs", ButlerMaxSweepsPerDay: 7}}
+	if got := cfg.ledgerString(""); got != "" {
+		t.Errorf("ledgerString(\"\") = %q, want empty", got)
+	}
+	if got := cfg.ledgerInt(""); got != 0 {
+		t.Errorf("ledgerInt(\"\") = %d, want 0", got)
+	}
+	if got := cfg.ledgerString("BUTLER_CHORES"); got != "bugs" {
+		t.Errorf("ledgerString(BUTLER_CHORES) = %q, want bugs", got)
+	}
+	for name, read := range map[string]func(){
+		"string": func() { cfg.ledgerString("NO_SUCH_KNOB") },
+		"int":    func() { cfg.ledgerInt("NO_SUCH_KNOB") },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: an unknown non-empty knob name did not panic", name)
+				}
+			}()
+			read()
+		}()
 	}
 }

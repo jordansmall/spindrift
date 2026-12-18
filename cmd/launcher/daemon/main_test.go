@@ -225,7 +225,7 @@ func TestParseArgs(t *testing.T) {
 			name:      "no positional verb defaults to every kind",
 			args:      []string{"--input", "/tmp/in.json"},
 			wantPath:  "/tmp/in.json",
-			wantKinds: []daemon.Kind{daemon.KindOf(dispatchkind.Work), daemon.KindOf(dispatchkind.Research), daemon.KindOf(dispatchkind.Butler), daemon.KindOf(dispatchkind.Recover)},
+			wantKinds: []daemon.Kind{daemon.KindOf(dispatchkind.Work), daemon.KindOf(dispatchkind.Research), daemon.KindOf(dispatchkind.Butler), daemon.KindOf(dispatchkind.Recover), daemon.KindOf(dispatchkind.Security)},
 		},
 		{
 			name:                 "explicit dispatch is work-only",
@@ -274,7 +274,7 @@ func TestParseArgs(t *testing.T) {
 			name:              "feature branch alone",
 			args:              []string{"--input", "/tmp/in.json", "--feature-branch", "feature-x"},
 			wantPath:          "/tmp/in.json",
-			wantKinds:         []daemon.Kind{daemon.KindOf(dispatchkind.Work), daemon.KindOf(dispatchkind.Research), daemon.KindOf(dispatchkind.Butler), daemon.KindOf(dispatchkind.Recover)},
+			wantKinds:         []daemon.Kind{daemon.KindOf(dispatchkind.Work), daemon.KindOf(dispatchkind.Research), daemon.KindOf(dispatchkind.Butler), daemon.KindOf(dispatchkind.Recover), daemon.KindOf(dispatchkind.Security)},
 			wantFeatureBranch: "feature-x",
 		},
 		{
@@ -333,7 +333,7 @@ func TestParseArgs(t *testing.T) {
 			name:          "check-only first, with no selector",
 			args:          []string{"--check-only", "--input", "/tmp/in.json"},
 			wantPath:      "/tmp/in.json",
-			wantKinds:     []daemon.Kind{daemon.KindOf(dispatchkind.Work), daemon.KindOf(dispatchkind.Research), daemon.KindOf(dispatchkind.Butler), daemon.KindOf(dispatchkind.Recover)},
+			wantKinds:     []daemon.Kind{daemon.KindOf(dispatchkind.Work), daemon.KindOf(dispatchkind.Research), daemon.KindOf(dispatchkind.Butler), daemon.KindOf(dispatchkind.Recover), daemon.KindOf(dispatchkind.Security)},
 			wantCheckOnly: true,
 		},
 		{
@@ -3471,23 +3471,27 @@ func TestStartupPreflight_ExitFourNamesMissingLabels(t *testing.T) {
 // it and a dispatch-only repo without the research labels must still start.
 func TestDoctorPreflightFlags(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		argv   []string
-		chores string
-		want   []string
+		name    string
+		argv    []string
+		chores  string
+		sources string
+		want    []string
 	}{
-		{"bare without chores", nil, "", nil},
-		{"dispatch", []string{"dispatch"}, "bugs", nil},
-		{"research", []string{"research"}, "", []string{"--research"}},
-		{"bare with chores", nil, "bugs", []string{"--butler"}},
-		{"butler", []string{"butler"}, "bugs", []string{"--butler"}},
+		{"bare without chores", nil, "", "", nil},
+		{"dispatch", []string{"dispatch"}, "bugs", "", nil},
+		{"research", []string{"research"}, "", "", []string{"--research"}},
+		{"bare with chores", nil, "bugs", "", []string{"--butler"}},
+		{"butler", []string{"butler"}, "bugs", "", []string{"--butler"}},
+		{"bare with sources", nil, "", "dependency", []string{"--security"}},
+		{"bare with chores and sources", nil, "bugs", "dependency", []string{"--butler", "--security"}},
+		{"security", []string{"security"}, "", "dependency", []string{"--security"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args, err := parseArgs(append([]string{"--input", "x.json"}, tc.argv...))
 			if err != nil {
 				t.Fatalf("parseArgs: %v", err)
 			}
-			args.Kinds, err = gateKinds(args.Kinds, args.ExplicitSelector, gateKnobs{chores: sameChores(chore.Knobs{Chores: tc.chores})})
+			args.Kinds, err = gateKinds(args.Kinds, args.ExplicitSelector, gateKnobs{chores: unitsByKnob(map[string]string{dispatchkind.Butler.Knobs.Units: tc.chores, dispatchkind.Security.Knobs.Units: tc.sources})})
 			if err != nil {
 				t.Fatalf("gateKinds: %v", err)
 			}
@@ -4880,4 +4884,57 @@ func TestGateKinds_ThirdPartyForgeRow(t *testing.T) {
 	if _, err := gateKinds([]daemon.Kind{recoverKind}, true, gateKnobs{codeForge: "trackeronly", rows: rows}); !errors.Is(err, errNoOutboxRelay) {
 		t.Errorf("gateKinds(trackeronly) error = %v; want errNoOutboxRelay", err)
 	}
+}
+
+// TestGateKinds_SecuritySources pins EnabledBySources: the kind is drawn only
+// while its own units knob lists a Security source; the bare selector drops it
+// otherwise, an explicit one fails startup naming the knob, and a source the
+// catalog lacks refuses startup either way.
+func TestGateKinds_SecuritySources(t *testing.T) {
+	sec := daemon.KindOf(dispatchkind.Security)
+	work := daemon.KindOf(dispatchkind.Work)
+	secKnob := dispatchkind.Security.Knobs.Units
+	resolve := func(set map[string]string) gateKnobs {
+		return gateKnobs{chores: func(k dispatchkind.LedgerKnobs) chore.Knobs {
+			return chore.Knobs{Chores: set[k.Units]}
+		}}
+	}
+	tests := []struct {
+		name       string
+		kinds      []daemon.Kind
+		explicit   bool
+		set        map[string]string
+		want       []daemon.Kind
+		wantErrMsg string
+	}{
+		{name: "bare selector drops it with no sources", kinds: []daemon.Kind{work, sec}, want: []daemon.Kind{work}},
+		{name: "bare selector keeps it with a source", kinds: []daemon.Kind{work, sec}, set: map[string]string{secKnob: "dependency"}, want: []daemon.Kind{work, sec}},
+		{name: "the Butler's chores do not enable it", kinds: []daemon.Kind{sec}, set: map[string]string{dispatchkind.Butler.Knobs.Units: "bugs"}, want: nil},
+		{name: "explicit selector with no sources names the knob", kinds: []daemon.Kind{sec}, explicit: true, wantErrMsg: "security selected but SECURITY_SOURCES"},
+		{name: "explicit selector with a source keeps it", kinds: []daemon.Kind{sec}, explicit: true, set: map[string]string{secKnob: "dependency"}, want: []daemon.Kind{sec}},
+		{name: "a Consumer-declared source refuses startup", kinds: []daemon.Kind{work, sec}, set: map[string]string{secKnob: "mine"}, wantErrMsg: "cannot declare a Security source"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := gateKinds(tt.kinds, tt.explicit, resolve(tt.set))
+			if tt.wantErrMsg != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErrMsg) {
+					t.Fatalf("gateKinds error = %v; want it to contain %q", err, tt.wantErrMsg)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("gateKinds unexpected error: %v", err)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("gateKinds = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// unitsByKnob resolves each Ledger row's units from the knob that row names,
+// so one row's list never enables another's.
+func unitsByKnob(set map[string]string) func(dispatchkind.LedgerKnobs) chore.Knobs {
+	return func(k dispatchkind.LedgerKnobs) chore.Knobs { return chore.Knobs{Chores: set[k.Units]} }
 }

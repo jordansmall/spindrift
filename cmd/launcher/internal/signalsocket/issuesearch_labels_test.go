@@ -31,14 +31,14 @@ func TestIssueSearchLabelsCoverTheFindingLabels(t *testing.T) {
 // A second ledger-keyed kind's finding label becomes searchable by adding its
 // row alone.
 func TestIssueSearchLabelsFollowTheKindRows(t *testing.T) {
-	security := &dispatchkind.Descriptor{Name: "security", Keying: dispatchkind.ByChore, FindingLabel: "agent-security-finding"}
+	extra := &dispatchkind.Descriptor{Name: "extra", Keying: dispatchkind.ByChore, FindingLabel: "agent-extra-finding"}
 	base := searchLabelsFor(dispatchkind.All)
-	if slices.Contains(base, "agent-security-finding") {
+	if slices.Contains(base, "agent-extra-finding") {
 		t.Fatalf("%v already holds the synthetic label", base)
 	}
-	got := searchLabelsFor(append(slices.Clone(dispatchkind.All), security))
-	if !slices.Contains(got, "agent-security-finding") {
-		t.Errorf("searchLabelsFor = %v, want agent-security-finding", got)
+	got := searchLabelsFor(append(slices.Clone(dispatchkind.All), extra))
+	if !slices.Contains(got, "agent-extra-finding") {
+		t.Errorf("searchLabelsFor = %v, want agent-extra-finding", got)
 	}
 	if len(got) != len(base)+1 {
 		t.Errorf("searchLabelsFor = %v, want base %v plus one label", got, base)

@@ -36,7 +36,9 @@ func TestAdvisoryLabelNames_MatchesTierFuncsConcatenatedInOrder(t *testing.T) {
 	want = append(want, ResearchLabelNames()...)
 	want = append(want, PriorityLabelNames()...)
 	want = append(want, AmbiguousLabelNames()...)
-	want = append(want, LedgerLabelNames()...)
+	// Named rows, not a LedgerKeyed() filter, so a bug in the filter
+	// ledgerTiers uses cannot hide on both sides.
+	want = append(want, ledgerLabelNamesFor([]*dispatchkind.Descriptor{dispatchkind.Butler, dispatchkind.Security})...)
 	want = append(want, FlakeLabelNames()...)
 	want = append(want, RecoverLabelNames()...)
 
@@ -65,7 +67,7 @@ func TestRefSuffix(t *testing.T) {
 
 // Pinned to cmd/launcher/testdata/golden/doctor-healthy-report.txt's wording.
 func TestAllLabelsPresentMessage_ExactString(t *testing.T) {
-	const want = "all triage, research, priority, ambiguous-spec, butler, flake, and recover labels present"
+	const want = "all triage, research, priority, ambiguous-spec, butler, security, flake, and recover labels present"
 	if got := allLabelsPresentMessage(); got != want {
 		t.Fatalf("allLabelsPresentMessage() = %q, want %q", got, want)
 	}
@@ -1333,6 +1335,9 @@ func TestRun_RequiredLabels_RestOfTierStaysAdvisory(t *testing.T) {
 	if !strings.Contains(out, "2 butler label(s) missing") {
 		t.Errorf("want butler summary counting the patch and tuning labels, got:\n%s", out)
 	}
+	if !strings.Contains(out, "1 security label(s) missing (ADR 0083)") {
+		t.Errorf("want the security label under its own tier, got:\n%s", out)
+	}
 }
 
 // A tier whose every label is required prints no advisory summary.
@@ -1373,7 +1378,7 @@ func TestRun_RequiredLabels_InteractivePrompt(t *testing.T) {
 	if !errors.Is(err, ErrRequiredLabelsMissing) {
 		t.Fatalf("declined: err = %v, want ErrRequiredLabelsMissing", err)
 	}
-	if want := "2 required (declining leaves this check failing) and 2 advisory"; !strings.Contains(buf.String(), want) {
+	if want := "2 required (declining leaves this check failing) and 3 advisory"; !strings.Contains(buf.String(), want) {
 		t.Errorf("prompt lacks %q, got:\n%s", want, buf.String())
 	}
 
@@ -1607,7 +1612,7 @@ func TestRun_RecoverLabel_AdvisoryAndCreatedWithMeta(t *testing.T) {
 // The ledger tier is derived from the kind and Chore rows; this pins what
 // today's rows yield so a row edit that moves a label shows up here.
 func TestLedgerLabelNames_FollowsTheRows(t *testing.T) {
-	want := []string{"agent-butler-finding", "agent-butler-patch", "agent-tuning-finding"}
+	want := []string{"agent-butler-finding", "agent-butler-patch", "agent-tuning-finding", "agent-security-finding"}
 	if got := LedgerLabelNames(); !slices.Equal(got, want) {
 		t.Errorf("LedgerLabelNames() = %v, want %v", got, want)
 	}
@@ -1632,5 +1637,48 @@ func TestLedgerLabelNamesFor_ReadsKeying(t *testing.T) {
 	}
 	if slices.Contains(got, "agent-scan-finding") {
 		t.Errorf("ledgerLabelNamesFor() = %v, must not carry an issue-keyed row's finding label", got)
+	}
+}
+
+// Each ledger-keyed row is its own advisory tier, named and cited from the row,
+// so a row's missing label is never reported under another kind's name; only a
+// row whose units are Chores also carries the Chore catalog's finding labels.
+func TestLedgerTiers_OnePerLedgerKeyedRowFromItsAxes(t *testing.T) {
+	ledger := *dispatchkind.Security
+	ledger.Name = "scan"
+	ledger.DoctorAdr = "9999"
+	ledger.FindingLabel = "agent-scan-finding"
+	issue := *dispatchkind.Work
+	issue.Name = "issue-only"
+	issue.FindingLabel = "agent-issue-only-finding"
+
+	tiers := ledgerTiers([]*dispatchkind.Descriptor{dispatchkind.Butler, &ledger, &issue})
+	if len(tiers) != 2 {
+		t.Fatalf("ledgerTiers() = %d tiers, want 2 (an issue-keyed row gets none)", len(tiers))
+	}
+	if tiers[0].noun != "butler" || tiers[0].ref != "(ADR 0056)" {
+		t.Errorf("butler tier = {%q, %q}, want its row's name and DoctorAdr", tiers[0].noun, tiers[0].ref)
+	}
+	if !slices.Contains(tiers[0].names(Config{}), "agent-tuning-finding") {
+		t.Errorf("butler tier = %v, want the Chore catalog's labels", tiers[0].names(Config{}))
+	}
+	if tiers[1].noun != "scan" || tiers[1].ref != "(ADR 9999)" {
+		t.Errorf("scan tier = {%q, %q}, want {scan, (ADR 9999)}", tiers[1].noun, tiers[1].ref)
+	}
+	if got := tiers[1].names(Config{}); !slices.Equal(got, []string{"agent-scan-finding"}) {
+		t.Errorf("scan tier names = %v, want only its own finding label", got)
+	}
+}
+
+// The ADR citation in a ledger tier's report line is a row axis, so the two
+// shipped ledger rows keep the references their lines carried when hardcoded.
+func TestLedgerTiers_ShippedRowRefs(t *testing.T) {
+	got := map[string]string{}
+	for _, tr := range ledgerTiers(dispatchkind.All) {
+		got[tr.noun] = tr.ref
+	}
+	want := map[string]string{"butler": "(ADR 0056)", "security": "(ADR 0083)"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ledger tier refs = %v, want %v", got, want)
 	}
 }

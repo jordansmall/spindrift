@@ -30,6 +30,7 @@ func relayCarrierRegistry(t *testing.T) (Registry, Env) {
 			{Gate: "FILER_FILE_RELAY_SOCKET", Fragment: "filer-file-relay-socket.md", Var: "FILER_FILE_RELAY_SOCKET_STEP"},
 			{Gate: "FILER_FILE_RELAY_WORK", Fragment: "filer-label-relay.md", Var: "FILER_LABEL_RELAY_STEP"},
 			{Gate: "FILER_FILE_RELAY_RESEARCH", Fragment: "filer-label-relay-research.md", Var: "FILER_LABEL_RELAY_RESEARCH_STEP"},
+			{Gate: "FILER_FILE_RELAY_SECURITY", Fragment: "filer-label-relay-security.md", Var: "FILER_LABEL_RELAY_SECURITY_STEP"},
 		},
 		map[string]string{
 			"issue-prompt.md": "[${OPEN_PR_CREATE_READ_ONLY_STEP}${OPEN_PR_CREATE_READ_ONLY_SOCKET_STEP}" +
@@ -40,7 +41,7 @@ func relayCarrierRegistry(t *testing.T) (Registry, Env) {
 			"research-self-contained-prompt.md": "[${RESEARCH_VERDICT_RELAY_STEP}${RESEARCH_VERDICT_RELAY_SOCKET_STEP}" +
 				"${RESEARCH_FILE_ISSUES_RELAY_STEP}${RESEARCH_FILE_ISSUES_RELAY_SOCKET_STEP}]\n",
 			"filer-prompt.md": "${FILER_FILE_RELAY_STEP}${FILER_FILE_RELAY_SOCKET_STEP}" +
-				"${FILER_LABEL_RELAY_STEP}${FILER_LABEL_RELAY_RESEARCH_STEP}",
+				"${FILER_LABEL_RELAY_STEP}${FILER_LABEL_RELAY_RESEARCH_STEP}${FILER_LABEL_RELAY_SECURITY_STEP}",
 
 			"fragments/research-verdict-relay.md":            "VERDICT-LOG,",
 			"fragments/research-verdict-relay-socket.md":     "VERDICT-SOCKET,",
@@ -57,6 +58,9 @@ func relayCarrierRegistry(t *testing.T) (Registry, Env) {
 			"fragments/filer-file-relay-socket.md":           "FILER-SOCKET,",
 			"fragments/filer-label-relay.md":                 "WORK-LABEL,",
 			"fragments/filer-label-relay-research.md":        "RESEARCH-LABEL,",
+			"fragments/filer-label-relay-security.md":        "SECURITY-LABEL,",
+			"chores/dependency.md":                           "dependency stub\n",
+			"security-prompt.md":                             "security stub ${CHORE_PROMPT}\n",
 		})
 }
 
@@ -161,8 +165,11 @@ func TestAssembleFilerLabelRelayStepByKind(t *testing.T) {
 		want   string
 		absent []string
 	}{
-		{"research + Filer", func(e *Env) { e.DispatchKind = "research" }, "RESEARCH-LABEL,", []string{"WORK-LABEL,"}},
-		{"work relay + Filer", func(e *Env) {}, "WORK-LABEL,", []string{"RESEARCH-LABEL,"}},
+		{"research + Filer", func(e *Env) { e.DispatchKind = "research" }, "RESEARCH-LABEL,", []string{"WORK-LABEL,", "SECURITY-LABEL,"}},
+		{"security + Filer", func(e *Env) {
+			e.DispatchKind, e.ChoreName, e.DispatchKey, e.IssueNumber, e.IssueTitle = "security", "dependency", "security-dependency", "", ""
+		}, "SECURITY-LABEL,", []string{"WORK-LABEL,", "RESEARCH-LABEL,"}},
+		{"work relay + Filer", func(e *Env) {}, "WORK-LABEL,", []string{"RESEARCH-LABEL,", "SECURITY-LABEL,"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

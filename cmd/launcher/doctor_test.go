@@ -594,6 +594,10 @@ func TestRequiredLabels(t *testing.T) {
 		{"no flags", doctorOptions{}, mk("github", "", 0, patchCaps), []string{"agent-review-finding"}},
 		{"read-only with filer", doctorOptions{}, mk("github", "claude", 0, patchCaps), []string{"agent-review-finding"}},
 		{"read-only with filer, opencode", doctorOptions{}, mk("github", "opencode", 0, patchCaps), []string{"agent-review-finding"}},
+		{"security", doctorOptions{selected: []string{"--security"}}, mk("github", "", 0, patchCaps), []string{"agent-security-finding", "agent-review-finding"}},
+		{"security leaves the butler's labels out", doctorOptions{selected: []string{"--security"}}, mk("github", "", 2, patchCaps, "bugs"), []string{"agent-security-finding", "agent-review-finding"}},
+		{"butler leaves the security label out", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "", 0, patchCaps), []string{"agent-butler-finding", "agent-review-finding"}},
+		{"butler and security", doctorOptions{selected: []string{butlerDoctorFlag, "--security"}}, mk("github", "", 0, patchCaps), []string{"agent-butler-finding", "agent-security-finding", "agent-review-finding"}},
 		{"butler, patches off", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "", 0, patchCaps), []string{"agent-butler-finding", "agent-review-finding"}},
 		{"butler, patches on", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "", 2, patchCaps), []string{"agent-butler-finding", "agent-butler-patch", "agent-review-finding"}},
 		{"butler, patches on but no patch forge", doctorOptions{selected: []string{butlerDoctorFlag}}, mk("github", "", 2, forge.Capabilities{}), []string{"agent-butler-finding", "agent-review-finding"}},
@@ -626,10 +630,10 @@ func TestRequiredLabels(t *testing.T) {
 // preflight flag is selected: no list to edit, just a row.
 func TestRequiredLabels_SecondLedgerKind(t *testing.T) {
 	second := *dispatchkind.Butler
-	second.Name = "security"
-	second.FindingLabel = "agent-security-finding"
+	second.Name = "second"
+	second.FindingLabel = "agent-second-finding"
 	second.PatchLabel = ""
-	second.Preflight = dispatchkind.PreflightWhenDrawn("--security")
+	second.Preflight = dispatchkind.PreflightWhenDrawn("--second")
 	second.Enablement = dispatchkind.EnabledAlways
 	saved := doctorKinds
 	t.Cleanup(func() { doctorKinds = saved })
@@ -643,7 +647,7 @@ func TestRequiredLabels_SecondLedgerKind(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{"security flag", []string{"--security"}, []string{"agent-security-finding"}},
+		{"second flag", []string{"--second"}, []string{"agent-second-finding"}},
 		{"butler flag alone", []string{butlerDoctorFlag}, []string{"agent-butler-finding"}},
 		{"no flag", nil, nil},
 	} {
@@ -795,7 +799,7 @@ func TestKindForDoctorFlag(t *testing.T) {
 	if got := kindForDoctorFlag(butlerDoctorFlag).FindingLabel; got != "agent-butler-finding" {
 		t.Errorf("kindForDoctorFlag(%q).FindingLabel = %q, want agent-butler-finding", butlerDoctorFlag, got)
 	}
-	for _, flag := range []string{butlerDoctorFlag, researchDoctorFlag} {
+	for _, flag := range []string{butlerDoctorFlag, researchDoctorFlag, "--security"} {
 		if got := kindForDoctorFlag(flag).Preflight.Flag(true); got != flag {
 			t.Errorf("kindForDoctorFlag(%q) resolved a row declaring %q", flag, got)
 		}

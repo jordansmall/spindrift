@@ -76,7 +76,7 @@ func TestPoolRecoverExitTwoParksItThenDispatchRuns(t *testing.T) {
 // reserved, normal and idle, whichever way the reservation leans and
 // wherever recover sits in the configured kinds.
 func TestSlotOrderFirstTierPrecedesEveryOther(t *testing.T) {
-	w, r, b, rc := KindOf(dispatchkind.Work), KindOf(dispatchkind.Research), KindOf(dispatchkind.Butler), KindOf(dispatchkind.Recover)
+	w, r, b, rc, sec := KindOf(dispatchkind.Work), KindOf(dispatchkind.Research), KindOf(dispatchkind.Butler), KindOf(dispatchkind.Recover), KindOf(dispatchkind.Security)
 	for _, tc := range []struct {
 		name           string
 		kinds          []Kind
@@ -87,6 +87,9 @@ func TestSlotOrderFirstTierPrecedesEveryOther(t *testing.T) {
 		{"at reservation", []Kind{w, r, b, rc}, false, []Kind{rc, w, r, b}},
 		{"recover given first", []Kind{rc, b, r, w}, false, []Kind{rc, w, r, b}},
 		{"recover with work only", []Kind{w, rc}, false, []Kind{rc, w}},
+		{"security after recover, ahead of the rest", []Kind{w, r, b, rc, sec}, false, []Kind{rc, sec, w, r, b}},
+		{"security ahead of work and research below reservation", []Kind{w, r, b, rc, sec}, true, []Kind{rc, sec, r, w, b}},
+		{"security with work only", []Kind{w, sec}, false, []Kind{sec, w}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := slotOrder(tc.kinds, tc.preferReserved)
