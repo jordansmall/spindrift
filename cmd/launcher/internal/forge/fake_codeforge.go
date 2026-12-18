@@ -25,7 +25,7 @@ type CodeForgeFake struct {
 	branchProtectedErr map[string]error
 
 	securityAlerts        []SecurityAlert
-	securityAlertsRefusal connectorhost.Class
+	securityAlertsRefusal alertsRefusal
 
 	// MergeErr, if non-nil, is returned by every Merge call once MergeErrs is drained.
 	MergeErr error
@@ -159,6 +159,13 @@ func (cf *CodeForgeFake) DeleteBranch(branch, base string) error {
 
 var _ SecurityAlertReader = (*CodeForgeFake)(nil)
 
+// alertsRefusal is a scripted SecurityAlerts failure. kind limits it to one
+// alert kind, "" for all; msg replaces the default message when set.
+type alertsRefusal struct {
+	class     connectorhost.Class
+	kind, msg string
+}
+
 // SecurityAlerts returns the alerts scripted by SetSecurityAlerts whose kind
 // is the one asked for, or the refusal scripted by SetSecurityAlertsRefusal.
 func (cf *CodeForgeFake) SecurityAlerts(kind string) ([]SecurityAlert, error) {
@@ -166,8 +173,12 @@ func (cf *CodeForgeFake) SecurityAlerts(kind string) ([]SecurityAlert, error) {
 	err := cf.read(pathSecurityAlerts, &out, func() (any, error) {
 		cf.mu.Lock()
 		defer cf.mu.Unlock()
-		if cf.securityAlertsRefusal != "" {
-			return nil, &connectorhost.CallError{Class: cf.securityAlertsRefusal, Message: "fake: security alerts refused: " + string(cf.securityAlertsRefusal)}
+		if ref := cf.securityAlertsRefusal; ref.class != "" && (ref.kind == "" || ref.kind == kind) {
+			msg := ref.msg
+			if msg == "" {
+				msg = "fake: security alerts refused: " + string(ref.class)
+			}
+			return nil, &connectorhost.CallError{Class: ref.class, Message: msg}
 		}
 		alerts := []SecurityAlert{}
 		for _, a := range cf.securityAlerts {
@@ -194,5 +205,14 @@ func (cf *CodeForgeFake) SetSecurityAlerts(alerts ...SecurityAlert) {
 func (cf *CodeForgeFake) SetSecurityAlertsRefusal(class connectorhost.Class) {
 	cf.mu.Lock()
 	defer cf.mu.Unlock()
-	cf.securityAlertsRefusal = class
+	cf.securityAlertsRefusal = alertsRefusal{class: class}
+}
+
+// SetSecurityAlertsRefusalFor is SetSecurityAlertsRefusal limited to reads of
+// one alert kind ("" for every kind) and carrying message ("" for the default),
+// so a test can refuse one source with the text a Connector would supply.
+func (cf *CodeForgeFake) SetSecurityAlertsRefusalFor(kind string, class connectorhost.Class, message string) {
+	cf.mu.Lock()
+	defer cf.mu.Unlock()
+	cf.securityAlertsRefusal = alertsRefusal{class: class, kind: kind, msg: message}
 }
