@@ -46,6 +46,8 @@ type alertsHarness struct {
 	backend ledger.Local
 	chore   chore.Chore
 	warn    *bytes.Buffer
+	// open and closed are the finding issues findingIssue has seeded.
+	open, closed []forge.Issue
 }
 
 // newAlertsHarness is a Runner over a real git Ledger and a fake forge that
@@ -509,6 +511,124 @@ func TestSweepOverAlertsResurfacesOnceNotTwice(t *testing.T) {
 	h.setIssue("9", forge.IssueClosed)
 	if got := h.due(t, tip); got != chore.NoAlertDecision {
 		t.Errorf("Due after the second filing closed = %v, want %v", got, chore.NoAlertDecision)
+	}
+}
+
+// findingIssue seeds a finding issue whose dedup marker carries terms. The
+// fake lists open issues only, so the backlog tracker serves the dedup index
+// its closed ones, as the real adapters do.
+func (h *alertsHarness) findingIssue(t *testing.T, num string, state forge.IssueState, terms string) {
+	t.Helper()
+	iss := forge.Issue{
+		Number: num, State: state, Labels: []string{"agent-butler-finding"},
+		Body: "earlier finding\n\n<!-- spindrift-dedup: " + terms + " -->",
+	}
+	h.fake.SetIssue(iss)
+	if state == forge.IssueClosed {
+		h.closed = append(h.closed, iss)
+	} else {
+		h.open = append(h.open, iss)
+	}
+	h.r.it = newBacklogTracker(t, h.fake.AsIssueFiler(), h.open, h.closed)
+}
+
+// A resurfaced alert's refile must not dedup against its own closed first
+// finding, or it would be recorded nowhere and need a decision forever.
+func TestSweepOverAlertsResurfaceDoesNotDedupAgainstItsClosedFinding(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	h.seed(t, map[string]ledger.AlertDisposition{"1": filedAt("7", 1)})
+	h.findingIssue(t, "7", forge.IssueClosed, "decide again, dependency alert 1 filing 1")
+	h.fake.PostIssueURL = "https://forge.test/o/r/issues/9"
+	tip := h.sweep(t, alertIntent(t, "decide again", "1"))
+	if want := filedAt("9", 2); tip.State.Dispositions["1"] != want {
+		t.Fatalf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	}
+	h.findingIssue(t, "9", forge.IssueClosed, "decide again, dependency alert 1 filing 2")
+	if got := h.due(t, tip); got != chore.NoAlertDecision {
+		t.Errorf("Due after the second filing closed = %v, want %v", got, chore.NoAlertDecision)
+	}
+}
+
+// A finding the tracker already holds for this alert's filing is a filing the
+// ledger must still record, or the alert needs a decision every sweep.
+func TestSweepOverAlertsRecordsAFindingThatDedupsAgainstAnOpenIssue(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	h.findingIssue(t, "7", forge.IssueOpen, "dependency alert 1 filing 1")
+	tip := h.sweep(t, alertIntent(t, "decide", "1"))
+	if len(h.fake.PostIssueCalls) != 0 {
+		t.Errorf("PostIssueCalls = %+v, want none", h.fake.PostIssueCalls)
+	}
+	if want := filedAt("7", 1); tip.State.Dispositions["1"] != want {
+		t.Fatalf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	}
+	if got := h.due(t, tip); got != chore.NoAlertDecision {
+		t.Errorf("Due after the dedup-skipped filing = %v, want %v", got, chore.NoAlertDecision)
+	}
+}
+
+// A finding whose alerts are tracked by different issues must record each
+// alert under the issue that covers it, not all under the first.
+func TestSweepOverAlertsRecordsEachAlertUnderTheIssueCoveringIt(t *testing.T) {
+	t.Parallel()
+	day := 24 * time.Hour
+	h := newAlertsHarness(t, 0, alertAt("1", 3*day, nil), alertAt("2", 3*day, nil))
+	h.findingIssue(t, "7", forge.IssueOpen, "dependency alert 1 filing 1")
+	h.findingIssue(t, "8", forge.IssueOpen, "dependency alert 2 filing 1")
+	tip := h.sweep(t, alertIntent(t, "decide both", "1", "2"))
+	if len(h.fake.PostIssueCalls) != 0 {
+		t.Errorf("PostIssueCalls = %+v, want none", h.fake.PostIssueCalls)
+	}
+	want := map[string]ledger.AlertDisposition{"1": filedAt("7", 1), "2": filedAt("8", 1)}
+	if !maps.Equal(tip.State.Dispositions, want) {
+		t.Errorf("Dispositions = %+v, want %+v", tip.State.Dispositions, want)
+	}
+}
+
+// A backlog issue and a same-run twin can jointly cover one finding: the twin's
+// alert keeps the issue it was filed under.
+func TestSweepOverAlertsKeepsASameRunTwinsIssueWhenABacklogIssueCoversTheRest(t *testing.T) {
+	t.Parallel()
+	day := 24 * time.Hour
+	h := newAlertsHarness(t, 0, alertAt("1", 3*day, nil), alertAt("2", 3*day, nil))
+	h.findingIssue(t, "7", forge.IssueOpen, "dependency alert 1 filing 1")
+	h.fake.PostIssueURL = "https://forge.test/o/r/issues/41"
+	tip := h.sweep(t, alertIntent(t, "decide two", "2"), alertIntent(t, "decide both", "1", "2"))
+	if len(h.fake.PostIssueCalls) != 1 {
+		t.Errorf("PostIssueCalls = %d, want 1", len(h.fake.PostIssueCalls))
+	}
+	want := map[string]ledger.AlertDisposition{"1": filedAt("7", 1), "2": filedAt("41", 1)}
+	if !maps.Equal(tip.State.Dispositions, want) {
+		t.Errorf("Dispositions = %+v, want %+v", tip.State.Dispositions, want)
+	}
+}
+
+// A dedup key names the alert kind, so another kind's alert of the same id,
+// tracked by an open issue, does not suppress this one.
+func TestSweepOverAlertsDedupKeysCarryTheAlertKind(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	h.findingIssue(t, "7", forge.IssueOpen, "code-scanning alert 1 filing 1")
+	h.fake.PostIssueURL = "https://forge.test/o/r/issues/41"
+	tip := h.sweep(t, alertIntent(t, "decide", "1"))
+	if want := filedAt("41", 1); tip.State.Dispositions["1"] != want {
+		t.Errorf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	}
+}
+
+func TestSweepOverAlertsWarnsWhenTheFiledURLNamesNoIssue(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	var out bytes.Buffer
+	h.r.out = &out
+	h.fake.PostIssueURL = "https://forge.test/o/r/issues/notanumber"
+	tip := h.sweep(t, alertIntent(t, "decide", "1"))
+	if want := filedAt("", 1); tip.State.Dispositions["1"] != want {
+		t.Errorf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	}
+	if !strings.Contains(out.String(), "?? "+alertsChore+": ") || !strings.Contains(out.String(), "notanumber") {
+		t.Errorf("out = %q, want a warning naming the unusable URL", out.String())
 	}
 }
 
