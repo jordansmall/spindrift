@@ -30,6 +30,7 @@ func TestParseKind(t *testing.T) {
 		{"research", "research", KindOf(dispatchkind.Research), false},
 		{"butler", "butler", KindOf(dispatchkind.Butler), false},
 		{"recover", "recover", KindOf(dispatchkind.Recover), false},
+		{"security", "security", KindOf(dispatchkind.Security), false},
 		{"unknown", "bogus", "", true},
 	}
 	for _, tc := range cases {
@@ -58,11 +59,12 @@ func TestParseKinds(t *testing.T) {
 		want    []Kind
 		wantErr bool
 	}{
-		{"empty defaults to every kind", "", []Kind{KindOf(dispatchkind.Work), KindOf(dispatchkind.Research), KindOf(dispatchkind.Butler), KindOf(dispatchkind.Recover)}, false},
+		{"empty defaults to every kind", "", []Kind{KindOf(dispatchkind.Work), KindOf(dispatchkind.Research), KindOf(dispatchkind.Butler), KindOf(dispatchkind.Recover), KindOf(dispatchkind.Security)}, false},
 		{"dispatch", "dispatch", []Kind{KindOf(dispatchkind.Work)}, false},
 		{"research", "research", []Kind{KindOf(dispatchkind.Research)}, false},
 		{"butler", "butler", []Kind{KindOf(dispatchkind.Butler)}, false},
 		{"recover", "recover", []Kind{KindOf(dispatchkind.Recover)}, false},
+		{"security", "security", []Kind{KindOf(dispatchkind.Security)}, false},
 		{"unknown", "bogus", nil, true},
 	}
 	for _, tc := range cases {

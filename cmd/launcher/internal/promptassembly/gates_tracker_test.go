@@ -18,19 +18,23 @@ func TestGatesFilerRelay(t *testing.T) {
 	}{
 		{"filer not configured: everything off", "work", false, map[string]bool{
 			"FILER_FILE_RELAY": false, "FILER_FILE_RELAY_WORK": false,
-			"FILER_FILE_RELAY_RESEARCH": false, "FILER_FILE_RELAY_BUTLER": false,
+			"FILER_FILE_RELAY_RESEARCH": false, "FILER_FILE_RELAY_BUTLER": false, "FILER_FILE_RELAY_SECURITY": false,
 		}},
 		{"work", "work", true, map[string]bool{
 			"FILER_FILE_RELAY": true, "FILER_FILE_RELAY_WORK": true,
-			"FILER_FILE_RELAY_RESEARCH": false, "FILER_FILE_RELAY_BUTLER": false,
+			"FILER_FILE_RELAY_RESEARCH": false, "FILER_FILE_RELAY_BUTLER": false, "FILER_FILE_RELAY_SECURITY": false,
 		}},
 		{"research", "research", true, map[string]bool{
 			"FILER_FILE_RELAY": true, "FILER_FILE_RELAY_WORK": false,
-			"FILER_FILE_RELAY_RESEARCH": true, "FILER_FILE_RELAY_BUTLER": false,
+			"FILER_FILE_RELAY_RESEARCH": true, "FILER_FILE_RELAY_BUTLER": false, "FILER_FILE_RELAY_SECURITY": false,
 		}},
 		{"butler", "butler", true, map[string]bool{
 			"FILER_FILE_RELAY": true, "FILER_FILE_RELAY_WORK": false,
-			"FILER_FILE_RELAY_RESEARCH": false, "FILER_FILE_RELAY_BUTLER": true,
+			"FILER_FILE_RELAY_RESEARCH": false, "FILER_FILE_RELAY_BUTLER": true, "FILER_FILE_RELAY_SECURITY": false,
+		}},
+		{"security", "security", true, map[string]bool{
+			"FILER_FILE_RELAY": true, "FILER_FILE_RELAY_WORK": false,
+			"FILER_FILE_RELAY_RESEARCH": false, "FILER_FILE_RELAY_BUTLER": false, "FILER_FILE_RELAY_SECURITY": true,
 		}},
 	}
 	for _, tc := range cases {

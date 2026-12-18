@@ -82,8 +82,8 @@ func TestKeyingString(t *testing.T) {
 // TestAllOrder pins the daemon's default pool order (issue #3541): work
 // before research before butler before recover.
 func TestAllOrder(t *testing.T) {
-	if len(All) != 4 || All[0] != Work || All[1] != Research || All[2] != Butler || All[3] != Recover {
-		t.Fatalf("All = %v, want [Work, Research, Butler, Recover]", All)
+	if len(All) != 5 || All[0] != Work || All[1] != Research || All[2] != Butler || All[3] != Recover || All[4] != Security {
+		t.Fatalf("All = %v, want [Work, Research, Butler, Recover, Security]", All)
 	}
 }
 
@@ -161,13 +161,15 @@ func TestEveryAxisSetForEveryKind(t *testing.T) {
 
 // TestEnablementRows pins which kinds a bare daemon always draws and which
 // wait on a Chore being enabled (issue #4574) or on a relayed outbox (issue
-// #4656): the butler and recover are gated.
+// #4656) or a Security source being enabled (ADR 0083): the butler, recover
+// and security are gated.
 func TestEnablementRows(t *testing.T) {
 	want := map[*Descriptor]Enablement{
 		Work:     EnabledAlways,
 		Research: EnabledAlways,
 		Butler:   EnabledByChores,
 		Recover:  EnabledByOutboxRelay,
+		Security: EnabledBySources,
 	}
 	for _, d := range All {
 		if d.Enablement != want[d] {
@@ -184,6 +186,7 @@ func TestDoctorPreflightRows(t *testing.T) {
 		Research: PreflightWhenNamed("--research"),
 		Butler:   PreflightWhenDrawn("--butler"),
 		Recover:  NoPreflight(),
+		Security: PreflightWhenDrawn("--security"),
 	}
 	for _, d := range All {
 		if d.Preflight != want[d] {
@@ -321,12 +324,12 @@ func TestRecoverRow(t *testing.T) {
 	}
 }
 
-// TestPriorityFirstIsRecoverOnly keeps the first tier a deliberate exception:
+// TestPriorityFirstIsRecoverAndSecurityOnly keeps the first tier a deliberate exception:
 // a second kind claiming it would silently outrank work.
-func TestPriorityFirstIsRecoverOnly(t *testing.T) {
+func TestPriorityFirstIsRecoverAndSecurityOnly(t *testing.T) {
 	for _, d := range All {
-		if (d.DaemonPriority == PriorityFirst) != (d == Recover) {
-			t.Errorf("%s: DaemonPriority = %v; only recover may be PriorityFirst", d.Name, d.DaemonPriority)
+		if (d.DaemonPriority == PriorityFirst) != (d == Recover || d == Security) {
+			t.Errorf("%s: DaemonPriority = %v; only recover and security may be PriorityFirst", d.Name, d.DaemonPriority)
 		}
 	}
 }
@@ -480,19 +483,62 @@ func TestButlerKnobs(t *testing.T) {
 	}
 }
 
-// A Ledger-keyed kind's engine reads every knob, so a row leaving one empty
-// would have it read a "" env name; an issue-keyed kind has no engine.
+// A Ledger-keyed kind's engine reads the units and budget knobs, so a row
+// leaving one empty would have it read a "" env name; the every, classes,
+// patch and promotion knobs belong to a row with those rungs, and an empty one
+// reads as ""/0 (config.ledgerString). An issue-keyed kind has no engine.
 func TestKnobsFollowKeying(t *testing.T) {
+	required := map[string]bool{
+		"Units": true, "MaxSweepsPerDay": true, "MaxFindingsPerDay": true,
+		"MaxFindingsPerSweep": true, "DailyTokenCeiling": true,
+	}
 	for _, d := range All {
 		v := reflect.ValueOf(d.Knobs)
 		for i := 0; i < v.NumField(); i++ {
 			empty := v.Field(i).String() == ""
-			if d.Keying.LedgerKeyed() && empty {
-				t.Errorf("%s: Ledger-keyed kind leaves Knobs.%s empty", d.Name, v.Type().Field(i).Name)
+			field := v.Type().Field(i).Name
+			if d.Keying.LedgerKeyed() && empty && required[field] {
+				t.Errorf("%s: Ledger-keyed kind leaves Knobs.%s empty", d.Name, field)
 			}
 			if !d.Keying.LedgerKeyed() && !empty {
-				t.Errorf("%s: issue-keyed kind sets Knobs.%s", d.Name, v.Type().Field(i).Name)
+				t.Errorf("%s: issue-keyed kind sets Knobs.%s", d.Name, field)
 			}
 		}
+	}
+}
+
+// The Security kind (ADR 0083) names only the knobs it reads: its sources and
+// the budgets, with no patch or promotion rung.
+func TestSecurityKnobs(t *testing.T) {
+	want := LedgerKnobs{
+		Units:               "SECURITY_SOURCES",
+		MaxSweepsPerDay:     "SECURITY_MAX_SWEEPS_PER_DAY",
+		MaxFindingsPerDay:   "SECURITY_MAX_FINDINGS_PER_DAY",
+		MaxFindingsPerSweep: "SECURITY_MAX_FINDINGS_PER_SWEEP",
+		DailyTokenCeiling:   "SECURITY_DAILY_TOKEN_CEILING",
+	}
+	if Security.Knobs != want {
+		t.Fatalf("Security.Knobs = %+v, want %+v", Security.Knobs, want)
+	}
+}
+
+// TestSecurityRow pins the Security row's own facts: its Ledger namespace and
+// Dispatch key prefix, its finding label, and the absence of a patch rung.
+func TestSecurityRow(t *testing.T) {
+	d := Security
+	if d.Verb != "security" || d.Keying != ByChore || !d.AdviseOnly || d.Settle != SettleLedger {
+		t.Errorf("Security must be a ByChore advise-only kind settling to the Ledger: %+v", d)
+	}
+	if d.LedgerRefNamespace != "refs/spindrift/security/" || d.KeyPrefix != "security-" {
+		t.Errorf("Security Ledger = %q, key prefix = %q", d.LedgerRefNamespace, d.KeyPrefix)
+	}
+	if d.FindingLabel != "agent-security-finding" {
+		t.Errorf("Security.FindingLabel = %q", d.FindingLabel)
+	}
+	if d.PatchRef != "" || d.PatchLabel != "" || d.UnclaimedGate {
+		t.Errorf("Security has no patch rung: PatchRef %q, PatchLabel %q, UnclaimedGate %v", d.PatchRef, d.PatchLabel, d.UnclaimedGate)
+	}
+	if DefaultLedger == Security {
+		t.Error("the Butler stays the default Ledger kind")
 	}
 }
