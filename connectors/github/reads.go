@@ -244,7 +244,11 @@ func issue(t tracker.Target, number string) (tracker.Issue, error) {
 		return tracker.Issue{}, err
 	}
 	var raw rawIssue
-	if _, err := send("GET", t.API, path, nil, &raw); err != nil {
+	if resp, err := send("GET", t.API, path, nil, &raw); err != nil {
+		if resp.Status == 410 {
+			// GitHub answers a deleted issue with 410 Gone, not 404.
+			return tracker.Issue{}, connector.Errorf(connector.NotFound, "GET %s: %w", path, err)
+		}
 		return tracker.Issue{}, err
 	}
 	// REST serves pull requests under /issues/{n}; `gh issue view` does not.
