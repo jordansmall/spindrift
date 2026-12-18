@@ -124,7 +124,9 @@ func TestReviewPromptSeverityContract(t *testing.T) {
 		{
 			// #3610 widened this clause from the binary fix/escalate pair to
 			// the triage's three outcomes, so the pin tracks the new wording.
-			name:   "#3226/#3610 Non-blocking: fix, drop, or escalate as the three outcomes",
+			// #8368's leave-to-a-sibling hold-back is a work-loop-only fourth
+			// outcome: the reviewer's clause need not name it.
+			name:   "#3226/#3610 Non-blocking: fix, drop, or escalate as the reviewer's outcomes",
 			clause: "the work loop fixes cheap, in-scope ones, drops a correct but trivial, out-of-scope one without filing it, and escalates only what genuinely needs a human",
 		},
 		{

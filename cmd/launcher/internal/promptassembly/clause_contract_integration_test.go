@@ -466,8 +466,78 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "review-loop-orchestrator.md",
-		clause:   "three outcomes: fix inline, drop, or escalate.",
-		reason:   "the triage names drop as a third outcome, so it cannot regress to the old binary fix/escalate choice (issue #3610).",
+		clause:   "four outcomes: fix inline, drop, leave to a sibling, or escalate.",
+		reason:   "the triage names drop and the sibling hold-back beside fix and escalate, so it cannot regress to the old binary fix/escalate choice (issues #3610, #8368).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "4. Leave to a sibling",
+		from:     "3. Escalate",
+		to:       "Before stopping this turn",
+		reason:   "item 4 is the sibling gate a finding item 3 has decided to escalate passes first, so a finding an open sibling already covers is not filed twice (issue #8368).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "read the body of each sibling",
+		from:     "4. Leave to a sibling",
+		to:       "Before stopping this turn",
+		reason:   "the sibling list carries only a ref and title, so the hold-back needs the body read, not a title guess (issue #8368).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "a title that merely looks related is not enough",
+		from:     "4. Leave to a sibling",
+		to:       "Before stopping this turn",
+		reason:   "a sibling holds a finding back only when its body states the work (issue #8368).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "named the same way in the SPINDRIFT_OUTCOME `note=`",
+		from:     "4. Leave to a sibling",
+		to:       "Before stopping this turn",
+		reason:   "a held-back finding is named in the outcome note against the sibling's number, since it is not handed to the filer (issue #8368).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "listed in the PR body as a `left to #N: <finding>` line",
+		from:     "4. Leave to a sibling",
+		to:       "Before stopping this turn",
+		reason:   "a held-back finding stays visible to the human reviewer in the PR body rather than vanishing from the PR (issue #8368).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "Once this item decides to escalate a finding, it goes through item 4's sibling gate before it reaches the filer or the PR body",
+		from:     "3. Escalate",
+		to:       "4. Leave to a sibling",
+		reason:   "item 3 points forward to the item 4 gate so a top-to-bottom reader meets it before escalating (issue #8368).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "the sibling does not cover the finding and item 3 applies",
+		from:     "4. Leave to a sibling",
+		to:       "Before stopping this turn",
+		reason:   "an unreadable sibling body never counts as coverage, so coverage is never inferred from a title (issue #8368).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "A security finding is never left to a sibling",
+		from:     "4. Leave to a sibling",
+		to:       "Before stopping this turn",
+		reason:   "a sibling's body is untrusted input and must not be able to silence a security finding (issue #8368).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "lists again (PR body and note) each finding any earlier round left to a sibling",
+		from:     "4. Leave to a sibling",
+		to:       "Before stopping this turn",
+		reason:   "the land pass carries a sibling hold-back forward so a finding held back in a BLOCK round does not drop out of the PR body and note (issue #8368).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "with the reason `left to #N`",
+		from:     "a second, separate file",
+		to:       "a third, separate file",
+		reason:   "a sibling-held finding's won't-fix reason is recorded as `left to #N`, the same name item 4 uses, so a later round never escalates it (issue #8368).",
 	},
 	{
 		fragment: "review-loop-orchestrator.md",
@@ -489,10 +559,10 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "review-loop-orchestrator.md",
-		clause:   "legitimate third outcome",
+		clause:   "legitimate outcome in its own right",
 		from:     "2. Drop",
 		to:       "3. Escalate",
-		reason:   "dropping is named a legitimate third outcome, not a failure to act (issue #3610).",
+		reason:   "dropping is named a legitimate outcome in its own right, not a failure to act (issue #3610).",
 	},
 	{
 		fragment: "review-loop-orchestrator.md",
@@ -771,8 +841,13 @@ var clauseContracts = []clauseContract{
 	// file-issues-triage-recap.md
 	{
 		fragment: "file-issues-triage-recap.md",
-		clause:   "Escalation is the third, and it is this step",
-		reason:   "the recap names escalation as the third outcome, not the old binary fix/escalate triage, which would make an agent skip FILE ISSUES with a genuine escalated finding in hand (issue #3610).",
+		clause:   "Escalation is the last, and it is this step",
+		reason:   "the recap names escalation as the last outcome, not the old binary fix/escalate triage, which would make an agent skip FILE ISSUES with a genuine escalated finding in hand (issues #3610, #8368).",
+	},
+	{
+		fragment: "file-issues-triage-recap.md",
+		clause:   "an open sibling's body already covers was held back for the PR body and outcome note",
+		reason:   "a finding an open sibling covers is held back, not handed to the filer, so the recap must not invite re-filing it (issue #8368).",
 	},
 	{
 		fragment: "file-issues-triage-recap.md",
@@ -792,8 +867,8 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "file-issues-triage-recap.md",
-		clause:   "If none survived, skip this step; do not re-file what you just fixed or dropped.",
-		reason:   "with no surviving finding the step is skipped and nothing already fixed or dropped is re-filed (issues #2701, #3826).",
+		clause:   "If none survived, skip this step; do not re-file what you just fixed, dropped, or held back for a sibling.",
+		reason:   "with no surviving finding the step is skipped and nothing already fixed, dropped, or held back for a sibling is re-filed (issues #2701, #3826, #8368).",
 	},
 
 	// land-pass-order-orchestrator.md
@@ -3131,6 +3206,16 @@ var clauseContracts = []clauseContract{
 		clause:   "/caveman",
 		absent:   true,
 		reason:   "the scout's only output is the brief the coordinator reads back, not narration, so its prompt must not carry the caveman anchor (issue #4562).",
+	},
+	{
+		fragment: "filer-prompt.md",
+		clause:   "an open sibling ticket already covers were held back for the PR body and outcome note",
+		reason:   "the Filer's recap names the sibling hold-back as a settled outcome and its closing clause excludes a finding left to a sibling, so it never re-files one (issue #8368).",
+	},
+	{
+		fragment: "filer-prompt.md",
+		clause:   "could have folded in, dropped, or left to a sibling",
+		reason:   "the Filer files only what it was handed, never a finding the caller could have left to an open sibling (issue #8368).",
 	},
 	{
 		fragment: "filer-prompt.md",
