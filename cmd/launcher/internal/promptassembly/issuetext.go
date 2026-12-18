@@ -9,8 +9,9 @@ import (
 // issueTextSection renders the "# ISSUE TEXT" section, returning "" when
 // e.IssueText is unset so a cell dispatched without one appends nothing (#3445).
 // The fence is load-bearing (CLAUDE.md's comment-injection trust boundary):
-// e.IssueText is the issue body plus comments from any GitHub user, so it must
-// never close its own fence and impersonate host-authored prompt structure.
+// e.IssueText is the issue body, comments, and sibling titles, written by any
+// GitHub user, so it must never close its own fence and impersonate
+// host-authored prompt structure.
 func issueTextSection(e Env) string {
 	if e.IssueText == "" {
 		return ""
