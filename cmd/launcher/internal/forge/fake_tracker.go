@@ -689,7 +689,7 @@ var _ IssueSearcher = (*IssueTrackerFake)(nil)
 
 // SearchIssues filters the fake store by state (an unset stored State counts
 // as open; a searched state other than IssueOpen or IssueClosed is an error),
-// exact label, and case-insensitive substring of every term in title or body,
+// exact label, and case-insensitive substring of any term in title or body,
 // newest (highest number) first, capped at limit (a negative limit is zero, as
 // in the Connector path).
 func (tf *IssueTrackerFake) SearchIssues(text string, state IssueState, label string, limit int) ([]Issue, error) {
@@ -719,7 +719,7 @@ func (tf *IssueTrackerFake) searchIssues(text string, state IssueState, label st
 			continue
 		}
 		hay := strings.ToLower(iss.Title + "\n" + iss.Body)
-		if !slices.ContainsFunc(terms, func(t string) bool { return !strings.Contains(hay, t) }) {
+		if slices.ContainsFunc(terms, func(t string) bool { return strings.Contains(hay, t) }) {
 			iss.Priority = ResolvePriority(iss.Labels)
 			out = append(out, iss)
 		}

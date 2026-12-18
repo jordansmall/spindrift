@@ -175,8 +175,9 @@ type RouteMatcher interface {
 // that could widen the search past this repo.
 type IssueSearcher interface {
 	// SearchIssues returns the issues in state whose title or body contains
-	// every whitespace-separated term of text, in the tracker's own order, at
-	// most limit.
+	// any whitespace-separated term of text, in the tracker's own order, at
+	// most limit. An issue sharing only some terms still matches, so a search
+	// finds near-duplicates; the tracker may rank closer matches first.
 	// state must be IssueOpen or IssueClosed. A non-empty label restricts the
 	// result to issues carrying exactly that label. Results carry Number,
 	// Title, State and Labels. An implementation MAY return an error for text it
