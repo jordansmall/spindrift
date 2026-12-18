@@ -93,7 +93,9 @@ type Knobs struct {
 	SecurityDailyTokenCeiling   int
 	SecurityMaxFindingsPerDay   int
 	SecurityMaxFindingsPerSweep int
+	SecurityMaxPromotionsPerDay int
 	SecurityMaxSweepsPerDay     int
+	SecuritySourceClasses       string
 	SecuritySources             string
 	SignalCarrier               string
 	SpindriftPromptDir          string
@@ -200,6 +202,8 @@ func (k Knobs) StringValue(env string) (string, bool) {
 		return k.RepoSlug, true
 	case "RESEARCH_VERDICTS":
 		return k.ResearchVerdicts, true
+	case "SECURITY_SOURCE_CLASSES":
+		return k.SecuritySourceClasses, true
 	case "SECURITY_SOURCES":
 		return k.SecuritySources, true
 	case "BOX_SIGNAL_CARRIER":
@@ -266,6 +270,8 @@ func (k Knobs) IntValue(env string) (int, bool) {
 		return k.SecurityMaxFindingsPerDay, true
 	case "SECURITY_MAX_FINDINGS_PER_SWEEP":
 		return k.SecurityMaxFindingsPerSweep, true
+	case "SECURITY_MAX_PROMOTIONS_PER_DAY":
+		return k.SecurityMaxPromotionsPerDay, true
 	case "SECURITY_MAX_SWEEPS_PER_DAY":
 		return k.SecurityMaxSweepsPerDay, true
 	case "TRANSIENT_BACKOFF_SECS":

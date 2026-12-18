@@ -5,10 +5,14 @@
 # EnabledBySources draws the kind only while one is listed. PriorityFirst,
 # listed after recover in lib/dispatch-kinds/default.nix, so a due sweep takes
 # the next free slot ahead of work and research. It has no patch rung (no
-# patchRef, patchLabel or unclaimedGate) and names no every, classes,
-# patchClasses, promotion or patch knob; ledgerString and ledgerInt read an
-# unnamed knob as ""/0. A source's prompt is prompts/security/<source>.md, never
-# chores/, so BUTLER_CHORES can not sweep it as a tree Chore.
+# patchRef, patchLabel or unclaimedGate) and names no every, patchClasses or
+# patch knob; ledgerString and ledgerInt read an unnamed knob as ""/0. Its
+# promotion rung is the Butler's, off the kind's own knobs: classes is
+# SECURITY_SOURCE_CLASSES (a per-source allow-list, default dependency-bump
+# only) and maxPromotionsPerDay is SECURITY_MAX_PROMOTIONS_PER_DAY (0 is off),
+# counted apart from the Butler's under the kind's own ref namespace. A
+# source's prompt is prompts/security/<source>.md, never chores/, so
+# BUTLER_CHORES can not sweep it as a tree Chore.
 rec {
   name = "security";
   verb = "security";
@@ -22,6 +26,8 @@ rec {
     maxSweepsPerDay = "SECURITY_MAX_SWEEPS_PER_DAY";
     maxFindingsPerDay = "SECURITY_MAX_FINDINGS_PER_DAY";
     maxFindingsPerSweep = "SECURITY_MAX_FINDINGS_PER_SWEEP";
+    classes = "SECURITY_SOURCE_CLASSES";
+    maxPromotionsPerDay = "SECURITY_MAX_PROMOTIONS_PER_DAY";
     dailyTokenCeiling = "SECURITY_DAILY_TOKEN_CEILING";
   };
   labels = "LabelsNone";
