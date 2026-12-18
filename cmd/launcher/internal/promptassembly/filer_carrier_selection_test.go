@@ -59,7 +59,7 @@ func relayCarrierRegistry(t *testing.T) (Registry, Env) {
 			"fragments/filer-label-relay.md":                 "WORK-LABEL,",
 			"fragments/filer-label-relay-research.md":        "RESEARCH-LABEL,",
 			"fragments/filer-label-relay-security.md":        "SECURITY-LABEL,",
-			"chores/dependency.md":                           "dependency stub\n",
+			"security/dependency.md":                         "dependency stub\n",
 			"security-prompt.md":                             "security stub ${CHORE_PROMPT}\n",
 		})
 }

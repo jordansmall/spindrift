@@ -1404,6 +1404,54 @@ func TestAssembleButlerRendersTheChoreNamedByChoreName(t *testing.T) {
 	}
 }
 
+// The Security kind (ADR 0083) resolves ${CHORE_PROMPT} under its own unit
+// directory, so a Security source's prompt can never be mistaken for a tree
+// Chore: security/<source>.md renders, a same-named chores/<source>.md does
+// not, and butler keeps reading chores/.
+func TestAssembleSecurityRendersTheSourcePromptFromItsOwnDir(t *testing.T) {
+	reg, env := butlerStubRegistry(t, nil, map[string]string{
+		"security-prompt.md":     "security stub ${CHORE_PROMPT}\n",
+		"security/dependency.md": "dependency source stub\n",
+		"chores/dependency.md":   "dependency tree chore stub\n",
+	})
+	env.DispatchKind, env.ChoreName, env.DispatchKey = "security", "dependency", "security-dependency"
+
+	result, err := Assemble(env, reg)
+	if err != nil {
+		t.Fatalf("Assemble: %v", err)
+	}
+	if !strings.Contains(result.Prompt, "dependency source stub") {
+		t.Errorf("Prompt missing the security source prompt:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "dependency tree chore stub") {
+		t.Errorf("Prompt rendered chores/dependency.md for the security kind:\n%s", result.Prompt)
+	}
+}
+
+func TestAssembleSecurityFailsWhenTheSourcePromptIsMissing(t *testing.T) {
+	reg, env := butlerStubRegistry(t, nil, map[string]string{
+		"security-prompt.md":   "security stub ${CHORE_PROMPT}\n",
+		"chores/dependency.md": "dependency tree chore stub\n",
+	})
+	env.DispatchKind, env.ChoreName, env.DispatchKey = "security", "dependency", "security-dependency"
+
+	if _, err := Assemble(env, reg); err == nil {
+		t.Fatal("Assemble succeeded with no security/dependency.md, want an error")
+	}
+}
+
+func TestAssembleButlerIgnoresTheSecurityDir(t *testing.T) {
+	reg, env := butlerStubRegistry(t, nil, map[string]string{"security/bugs.md": "security source stub\n"})
+
+	result, err := Assemble(env, reg)
+	if err != nil {
+		t.Fatalf("Assemble: %v", err)
+	}
+	if strings.Contains(result.Prompt, "security source stub") || !strings.Contains(result.Prompt, "bugs chore stub") {
+		t.Errorf("butler did not render chores/bugs.md alone:\n%s", result.Prompt)
+	}
+}
+
 // A Consumer declares its own Chore -- one outside the built-in catalog --
 // by shipping chores/<name>.md in its prompt-dir override; no launcher
 // change is needed (lib/mkHarness.nix's choresDir contract).

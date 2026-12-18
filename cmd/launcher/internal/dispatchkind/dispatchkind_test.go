@@ -402,6 +402,31 @@ func TestPassRoleAgreesWithEveryRow(t *testing.T) {
 	}
 }
 
+// TestUnitPromptDirIsPerByChoreKind pins that a ByChore kind names a unit
+// prompt directory no other kind shares, so a Security source's prompt can not
+// be read as a tree Chore, and a ByIssue kind names none.
+func TestUnitPromptDirIsPerByChoreKind(t *testing.T) {
+	seen := map[string]string{}
+	for _, d := range All {
+		if d.Keying != ByChore {
+			if d.UnitPromptDir != "" {
+				t.Errorf("%s: ByIssue kind sets UnitPromptDir %q", d.Name, d.UnitPromptDir)
+			}
+			continue
+		}
+		if d.UnitPromptDir == "" {
+			t.Errorf("%s: ByChore kind has no UnitPromptDir", d.Name)
+		}
+		if prev, ok := seen[d.UnitPromptDir]; ok {
+			t.Errorf("%s and %s share UnitPromptDir %q", prev, d.Name, d.UnitPromptDir)
+		}
+		seen[d.UnitPromptDir] = d.Name
+	}
+	if Butler.UnitPromptDir != "chores" || Security.UnitPromptDir != "security" {
+		t.Errorf("UnitPromptDir butler=%q security=%q, want chores and security", Butler.UnitPromptDir, Security.UnitPromptDir)
+	}
+}
+
 // TestPromptsShape pins the shapes prompt assembly switches on: a non-empty
 // Base is the "kind owns its prompt" discriminator so it never coexists with
 // Issue/Fix, and the by-pass pair is set together or not at all.
