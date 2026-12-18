@@ -543,9 +543,9 @@
     linuxOnly = "lib/seccomp.nix builds against pkgs.libseccomp, whose meta.platforms is Linux-only, so evaluating it on darwin throws \"Refusing to evaluate package 'libseccomp'\" before the check derivation runs.";
   };
   security-source-catalog = {
-    guards = "The built-in Security source catalog is well-formed: slug names and classes, no repeats, a non-empty class list.";
+    guards = "The built-in Security source catalog is well-formed: slug names and classes, no repeats, a non-empty class list, and a prompt file for every source and none stray.";
     dependsOn = "Consumer";
-    attrs = 6;
+    attrs = 7;
   };
   shellcheck = {
     guards = "The repo's bash scripts pass shellcheck.";

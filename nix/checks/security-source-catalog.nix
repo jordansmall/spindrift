@@ -4,6 +4,14 @@
 let
   inherit (pkgs.lib) assertMsg;
   catalog = import ../../lib/security-source-catalog.nix;
+  promptsDir = ../../templates/default/prompts/security;
+  promptStems = pkgs.lib.sort pkgs.lib.lessThan (
+    map (pkgs.lib.removeSuffix ".md") (
+      builtins.filter (n: pkgs.lib.hasSuffix ".md" n) (builtins.attrNames (builtins.readDir promptsDir))
+    )
+  );
+  # Not under chores/: BUTLER_CHORES would sweep a source prompt as a tree Chore.
+  catalogNames = pkgs.lib.sort pkgs.lib.lessThan catalog.names;
   row = builtins.head catalog.sources;
   throwsFor =
     name: rows: msg:
@@ -31,6 +39,13 @@ in
       )
       "lib/security-source-catalog.nix must declare the dependency source reading the dependency alert kind with its three classes";
     pkgs.runCommand "security-source-catalog-dependency-row" { } "touch $out";
+
+  # The Box resolves a source's prompt from prompts/security/<name>.md, so a
+  # source with no file fails every sweep and a stray file is dead weight.
+  security-source-catalog-names-match-prompt-dir =
+    assert assertMsg (catalogNames == promptStems)
+      "lib/security-source-catalog.nix's names (${builtins.concatStringsSep ", " catalogNames}) must equal templates/default/prompts/security/*.md stems (${builtins.concatStringsSep ", " promptStems})";
+    pkgs.runCommand "security-source-catalog-names-match-prompt-dir" { } "touch $out";
 
   security-source-catalog-duplicate-name-throws =
     throwsFor "security-source-catalog-duplicate-name-throws"
