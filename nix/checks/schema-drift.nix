@@ -581,6 +581,7 @@ in
               ledgerRefNamespace = "refs/spindrift/sec/";
               patchRef = "refs/sec/patch";
               keyPrefix = "sec-";
+              unitPromptDir = "sec";
               defaultLedger = false;
             }
             // attrs
@@ -590,6 +591,8 @@ in
       # Butler chore `sec-x` and this kind's chore `x` would both key `butler-sec-x`.
       nestedKeyPrefix = withExtra { keyPrefix = "${butler.keyPrefix}sec-"; };
       sameKeyPrefix = withExtra { keyPrefix = butler.keyPrefix; };
+      # Two ByChore kinds on one unit dir would read each other's prompts.
+      sameUnitPromptDir = withExtra { unitPromptDir = butler.unitPromptDir; };
       # The Butler's `+refs/spindrift/butler/*` fetch --prune would mirror it.
       nestedNamespace = withExtra { ledgerRefNamespace = "${butler.ledgerRefNamespace}sec/"; };
       patchUnderNamespace = withExtra { patchRef = "${butler.ledgerRefNamespace}patch"; };
@@ -603,6 +606,7 @@ in
       slashlessNamespace = withExtra { ledgerRefNamespace = "refs/spindrift/sec"; };
       onWork = attrs: map (r: if r.name == work.name then r // attrs else r) rows;
       issueSetsAxis = onWork { keyPrefix = "w-"; };
+      issueSetsUnitPromptDir = onWork { unitPromptDir = "w"; };
       issueSetsDefaultLedger = onWork { defaultLedger = true; };
       # Ledger knobs: each names a lib/env-schema.nix env var, which the
       # renderer cannot reach (env-schema folds rows in), so it is bound here.
@@ -648,6 +652,10 @@ in
       "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject a keyPrefix nested under another ByChore row's";
     assert assertMsg (!(render sameKeyPrefix).success)
       "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject a keyPrefix shared by two ByChore rows";
+    assert assertMsg (!(render sameUnitPromptDir).success)
+      "dispatch-kinds-default-count (ADR 0083): renderDispatchKindsGo must reject a unitPromptDir shared by two ByChore rows";
+    assert assertMsg (!(render issueSetsUnitPromptDir).success)
+      "dispatch-kinds-default-count (ADR 0083): renderDispatchKindsGo must reject an issue-keyed row that sets unitPromptDir";
     assert assertMsg (!(render nestedNamespace).success)
       "dispatch-kinds-default-count (issue #8310): renderDispatchKindsGo must reject a ledgerRefNamespace nested under another's";
     assert assertMsg (!(render patchUnderNamespace).success)
