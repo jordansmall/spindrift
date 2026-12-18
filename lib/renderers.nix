@@ -1107,6 +1107,11 @@ rec {
           "KeyPrefix prefixes a Ledger-keyed Dispatch key so it never collides with an"
           "issue key (digits only); prefix-free across ByChore kinds, \"\" for a ByIssue kind."
         ])
+        (field "unitPromptDir" "UnitPromptDir" "str" "string" [
+          "UnitPromptDir is the directory under the prompts dir that holds a ByChore"
+          "kind's per-unit prompt, <dir>/<unit>.md spliced in as CHORE_PROMPT; distinct"
+          "across ByChore kinds, \"\" for a ByIssue kind."
+        ])
         (field "doctorAdr" "DoctorAdr" "str" "string" [
           "DoctorAdr is the ADR number doctor cites after the kind's advisory tier"
           "noun in a report line, e.g. \"0056\"; \"\" for none."
@@ -1318,6 +1323,7 @@ rec {
       ledgerAxes = [
         "ledgerRefNamespace"
         "keyPrefix"
+        "unitPromptDir"
       ];
       # The knobs every Ledger engine reads; the rest (every, classes, the patch
       # and promotion family) belong to a row with those rungs, and an unnamed
@@ -1391,6 +1397,13 @@ rec {
       ledgerChecked =
         builtins.all checkLedgerRow checkedRows
         && checkPrefixFree "keyPrefix" (map (r: r.keyPrefix) chores)
+        && (
+          let
+            dirs = map (r: r.unitPromptDir) chores;
+          in
+          builtins.all (d: builtins.length (builtins.filter (x: x == d) dirs) == 1) dirs
+          || throw "lib/dispatch-kinds: unitPromptDir must be distinct across ByChore rows, or one kind's unit prompt resolves another's"
+        )
         && checkPrefixFree "ledgerRefNamespace and patchRef" (
           builtins.concatMap (
             r: [ r.ledgerRefNamespace ] ++ builtins.filter (p: p != "") [ (r.patchRef or "") ]

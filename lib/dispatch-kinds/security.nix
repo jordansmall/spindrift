@@ -7,13 +7,15 @@
 # the next free slot ahead of work and research. It has no patch rung (no
 # patchRef, patchLabel or unclaimedGate) and names no every, classes,
 # patchClasses, promotion or patch knob; ledgerString and ledgerInt read an
-# unnamed knob as ""/0. The prompt file is a placeholder a later issue fills.
+# unnamed knob as ""/0. A source's prompt is prompts/security/<source>.md, never
+# chores/, so BUTLER_CHORES can not sweep it as a tree Chore.
 rec {
   name = "security";
   verb = "security";
   keying = "ByChore";
   ledgerRefNamespace = "refs/spindrift/security/";
   keyPrefix = "security-";
+  unitPromptDir = "security";
   doctorAdr = "0083";
   knobs = {
     units = "SECURITY_SOURCES";

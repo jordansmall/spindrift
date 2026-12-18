@@ -21,11 +21,12 @@ func ValidChoreName(s string) bool {
 	return choreNameRe.MatchString(s)
 }
 
-// choreSection renders ${CHORE_PROMPT} from PromptsDir/chores/<name>.md
-// through vars, or an empty body for a kind not keyed ByChore. The body is
-// attributed to CHORE_PROMPT, the var it splices into. Unlike issueTextSection,
-// a bad or missing ChoreName fails assembly: the butler always names exactly
-// one Chore, so a missing prompt file is a configuration error.
+// choreSection renders ${CHORE_PROMPT} from PromptsDir/<UnitPromptDir>/<name>.md
+// through vars (chores/ for the butler, security/ for the Security kind), or
+// an empty body for a kind not keyed ByChore. The body is attributed to
+// CHORE_PROMPT, the var it splices into. Unlike issueTextSection, a bad or
+// missing ChoreName fails assembly: a ByChore Box always names exactly one
+// unit, so a missing prompt file is a configuration error.
 func choreSection(e Env, vars map[string]body) (body, error) {
 	d := e.descriptor()
 	switch d.Keying {
@@ -36,7 +37,7 @@ func choreSection(e Env, vars map[string]body) (body, error) {
 	if !ValidChoreName(e.ChoreName) {
 		return nil, fmt.Errorf("promptassembly: invalid CHORE_NAME %q: %s", e.ChoreName, ChoreNameRule)
 	}
-	path := filepath.Join(e.PromptsDir, "chores", e.ChoreName+".md")
+	path := filepath.Join(e.PromptsDir, d.UnitPromptDir, e.ChoreName+".md")
 	rendered, err := renderFileSegments(path, Source{Kind: SourceVar, Name: chorePromptVar}, vars)
 	if err != nil {
 		return nil, fmt.Errorf("promptassembly: unknown chore %q (%s): %w", e.ChoreName, path, err)

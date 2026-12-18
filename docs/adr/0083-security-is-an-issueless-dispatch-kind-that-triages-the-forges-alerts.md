@@ -74,6 +74,10 @@ Facts that shape the decision:
 
    The names are forge-neutral and provisional. They appear in a
    Consumer's config and in ref names, so a rename migrates Ledger state.
+   A source's prompt is `prompts/security/<source>.md`, never `chores/`,
+   so `BUTLER_CHORES` can not sweep it as a tree Chore. The directory is the
+   `unitPromptDir` row axis, which the Box reads off its kind's descriptor, so
+   no new Box env var carries it.
 5. **`alerts` is a third scope source.** The host fetches the open alerts
    and keeps a disposition for each in the Ledger: filed (with its finding
    issue), deferred to the forge's fix PR, or inside the grace period. A
