@@ -18,6 +18,7 @@ import (
 	"spindrift.dev/launcher/internal/ledger"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/settle"
+	"spindrift.dev/launcher/internal/signalwire"
 )
 
 // conventionalSubjectRE matches a Conventional Commits subject line
@@ -160,12 +161,7 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 	}
 	if s.hook != nil {
 		var hookDrops []ledger.Drop
-		var err error
-		result.IssueIntents, hookDrops, err = s.hook.validate(num, result.IssueIntents)
-		if err != nil {
-			s.fail(d, num, err.Error())
-			return settled{}
-		}
+		result.IssueIntents, hookDrops = s.hook.validate(num, result.IssueIntents)
 		drops = append(drops, hookDrops...)
 	}
 
@@ -180,6 +176,11 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 	var dedup settle.DedupPolicy
 	if s.records != nil {
 		dedup = settle.DedupPolicy{Chore: s.chore, Terms: s.records.digest.DedupTerms, NotPlannedBefore: s.now().Add(-s.records.knobs.Cooldown)}
+	}
+	// A scope hook's policy replaces the records one; a source is one or the
+	// other.
+	if s.hook != nil {
+		dedup = s.hook.dedup()
 	}
 	filing := settle.FileButlerFindings(s.progress, s.it, num, result, s.room.Findings, s.kindLabels.finding, dedup, func(kept []settle.Finding) func(settle.Finding) settle.Decoration {
 		// An off policy reserves none of the day's shared promotion room.
@@ -583,12 +584,40 @@ func citeDrop(cites []string, anchors map[string]bool) string {
 	return ""
 }
 
-// validateFindings drops every finding in raw that cites nothing, cites an
-// anchor outside the stored digest, or the Digest's Validate hook refuses,
-// returning the rest and a Drop for each. A payload that filing would reject
+// vetFindings keeps each finding in raw that cites only anchors and that
+// refuse, when non-nil, does not reject, and returns a Drop for each other
+// one, printing it under num. A payload that filing would reject
 // (settle.ParseIssueIntent) passes through for filing to skip, so its
-// unvetted fields never reach a Drop. A tracked-files error fails the settle
-// so the next sweep retries.
+// unvetted fields never reach a Drop. A refuse error aborts the vetting.
+func vetFindings(out io.Writer, num, choreName string, raw []string, anchors map[string]bool, refuse func(signalwire.IssueIntent) (string, error)) ([]string, []ledger.Drop, error) {
+	var kept []string
+	var drops []ledger.Drop
+	for _, r := range raw {
+		in, ok := settle.ParseIssueIntent(r)
+		if !ok {
+			kept = append(kept, r)
+			continue
+		}
+		reason := citeDrop(in.Cites, anchors)
+		if reason == "" && refuse != nil {
+			var err error
+			if reason, err = refuse(in); err != nil {
+				return nil, nil, err
+			}
+		}
+		if reason == "" {
+			kept = append(kept, r)
+			continue
+		}
+		fmt.Fprintf(out, "    #%s  dropped %s finding %q: %s\n", num, choreName, in.Title, reason)
+		drops = append(drops, ledger.Drop{Title: in.Title, Reason: reason})
+	}
+	return kept, drops, nil
+}
+
+// validateFindings vets raw against the stored digest's anchors and the
+// Digest's Validate hook (vetFindings). A tracked-files error fails the
+// settle so the next sweep retries.
 func (s *settleRun) validateFindings(num string, raw []string) ([]string, []ledger.Drop, error) {
 	var tracked map[string]bool
 	trackedFiles := func() (map[string]bool, error) {
@@ -605,31 +634,13 @@ func (s *settleRun) validateFindings(num string, raw []string) ([]string, []ledg
 		}
 		return tracked, nil
 	}
-	anchors := s.records.digest.Anchors(s.records.rendered)
-	var kept []string
-	var drops []ledger.Drop
-	for _, r := range raw {
-		in, ok := settle.ParseIssueIntent(r)
-		if !ok {
-			kept = append(kept, r)
-			continue
+	var refuse func(signalwire.IssueIntent) (string, error)
+	if s.records.digest.Validate != nil {
+		refuse = func(in signalwire.IssueIntent) (string, error) {
+			return s.records.digest.Validate(in, s.records.rendered, s.records.knobs.Limits, trackedFiles)
 		}
-		reason := citeDrop(in.Cites, anchors)
-		if reason == "" && s.records.digest.Validate != nil {
-			var err error
-			reason, err = s.records.digest.Validate(in, s.records.rendered, s.records.knobs.Limits, trackedFiles)
-			if err != nil {
-				return nil, nil, err
-			}
-		}
-		if reason == "" {
-			kept = append(kept, r)
-			continue
-		}
-		fmt.Fprintf(s.out, "    #%s  dropped %s finding %q: %s\n", num, s.chore, in.Title, reason)
-		drops = append(drops, ledger.Drop{Title: in.Title, Reason: reason})
 	}
-	return kept, drops, nil
+	return vetFindings(s.out, num, s.chore, raw, s.records.digest.Anchors(s.records.rendered), refuse)
 }
 
 // key is chore's Dispatch key under the run's kind.

@@ -285,6 +285,9 @@ type dedupOverlap struct {
 	// refs names the distinct references covering them, in covered's
 	// sorted order so it is deterministic despite map order.
 	refs []string
+	// refOf is the reference covering each covered key, which refs
+	// flattens.
+	refOf map[string]string
 	// full is true only when every key is covered and there was at least
 	// one: an empty key set must never read as "already tracked".
 	full bool
@@ -299,14 +302,16 @@ func (ov dedupOverlap) partial() bool { return !ov.full && len(ov.covered) > 0 }
 // index already tracks.
 func matchDedup(index map[string]string, keys map[string]bool) dedupOverlap {
 	var ov dedupOverlap
+	ov.refOf = make(map[string]string)
 	total := 0
 	for k := range keys {
 		if isProvenanceTerm(k) {
 			continue
 		}
 		total++
-		if _, ok := index[k]; ok {
+		if ref, ok := index[k]; ok {
 			ov.covered = append(ov.covered, k)
+			ov.refOf[k] = ref
 		}
 	}
 	sort.Strings(ov.covered)
@@ -417,6 +422,12 @@ type DedupPolicy struct {
 	// Terms, when set, replaces a finding's own DedupTerms as both its dedup
 	// key set and its marker terms.
 	Terms func(Finding) []string
+	// OnDuplicate, when set, sees each finding a full dedup overlap skips,
+	// with the ref covering each of its terms ("#<number>" for a backlog
+	// issue, a this-run ref for a same-run twin), keyed by the term as Terms
+	// (or the finding's own DedupTerms) returned it. A skipped finding never
+	// reaches OnFiled.
+	OnDuplicate func(f Finding, refByTerm map[string]string)
 	// Chore and NotPlannedBefore: a closed-not-planned finding of Chore
 	// (carrying its chore=<name> marker term) closed at or before
 	// NotPlannedBefore no longer suppresses; zero never expires.

@@ -50,13 +50,16 @@ type prepared struct {
 }
 
 // scopeSettle is a scope source's own part of settle, installed on the step by
-// its arm so settle never branches on how a Chore is scoped. validate vets the
-// raw findings before filing, filed sees each finding that reached the tracker
-// (url is "" when the tracker's was unusable), and finish adds the source's
-// state to the done commit.
+// its arm: the seam a source other than records plugs into settle through
+// (the records path still has its own branch on settleRun.records). validate
+// vets the raw findings before filing, filed sees each finding that reached the tracker
+// (url is "" when the tracker's was unusable), dedup is the filing's dedup
+// policy (its OnDuplicate is how a skipped finding reaches the source), and
+// finish adds the source's state to the done commit.
 type scopeSettle interface {
-	validate(num string, raw []string) ([]string, []ledger.Drop, error)
+	validate(num string, raw []string) ([]string, []ledger.Drop)
 	filed(f settle.Finding, url string)
+	dedup() settle.DedupPolicy
 	finish(state *ledger.State)
 }
 
