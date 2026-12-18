@@ -151,6 +151,17 @@ func TestIssueRejectsPullRequest(t *testing.T) {
 	}
 }
 
+func TestIssueClassesAGoneIssueNotFound(t *testing.T) {
+	stub(t, map[string]connector.Response{
+		"https://api.github.com/repos/o/r/issues/5": {Status: 410, Body: []byte(`{"message":"This issue was deleted"}`)},
+	})
+	_, err := issue(tgt, "5")
+	var ce *connector.Error
+	if !errors.As(err, &ce) || ce.Class != connector.NotFound {
+		t.Fatalf("err = %v, want a NotFound-classed error", err)
+	}
+}
+
 func TestIssue(t *testing.T) {
 	got := stub(t, map[string]connector.Response{
 		"https://api.github.com/repos/o/r/issues/5": ok(`{"number":5,"title":"t","body":"b","state":"closed","labels":[{"name":"l"}]}`),
