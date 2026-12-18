@@ -445,3 +445,33 @@ func TestSecurityAlerts_UnknownKindSendsNothing(t *testing.T) {
 		t.Fatalf("an unsupported kind sent %d requests", len(*reqs))
 	}
 }
+
+func TestSecurityAlerts_RefusalNamesWhatToFix(t *testing.T) {
+	for name, c := range map[string]struct {
+		kind, url string
+		status    int
+		body      string
+		class     connector.Class
+		names     string
+	}{
+		"dependency permission": {"dependency", alertsURL, 403, `{}`, connector.PermissionDenied, "Dependabot alerts"},
+		"dependency off":        {"dependency", alertsURL, 403, `{"message":"Dependabot alerts are disabled for this repository."}`, connector.NotEnabled, "Dependabot alerts"},
+		"code permission":       {"code", codeAlertsURL, 403, `{}`, connector.PermissionDenied, "Code scanning alerts"},
+		"code off 403":          {"code", codeAlertsURL, 403, `{"message":"Code scanning is disabled for this repository."}`, connector.NotEnabled, "code scanning"},
+		"code off 404":          {"code", codeAlertsURL, 404, `{}`, connector.NotEnabled, "code scanning"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stub(t, map[string]connector.Response{c.url: {Status: c.status, Body: []byte(c.body)}})
+			_, err := securityAlerts(ftgt, c.kind)
+			if err == nil {
+				t.Fatal("want an error")
+			}
+			if got := classOf(t, err); got != c.class {
+				t.Fatalf("class = %q, want %q", got, c.class)
+			}
+			if !strings.Contains(err.Error(), c.names) {
+				t.Fatalf("message = %q, want it to name %q", err.Error(), c.names)
+			}
+		})
+	}
+}
