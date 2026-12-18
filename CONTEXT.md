@@ -1030,7 +1030,10 @@ repo: one advise-only Box judges the alerts of one [[Security source]] and
 files findings through the [[Filer]], each filed under `agent-security-finding`
 and linking the alerts it cites. Keyed by source, not by issue. It
 never fixes anything and never dismisses an alert: the work kind fixes,
-and a human dismisses.
+and a human dismisses. A finding stays advise-only unless the host promotes
+it, as it does a [[Butler]] finding, under a per-source class allow-list and a
+daily budget; the host also gives it a [[Dispatch priority]] label from its
+alert's severity.
 _Avoid_: security agent, scanner (spindrift runs none), vulnerability bot.
 
 **Security source**:

@@ -8567,7 +8567,9 @@ family above.
 #### Create the priority labels on the Target repo
 
 The `agent-priority-{critical,high,low}` labels (ADR 0040) are a fixed,
-non-configurable vocabulary that `ResolvePriority` matches by exact name.
+non-configurable vocabulary that `ResolvePriority` matches by exact name. A
+person applies them, except that the [Security kind](#security-kind) files one
+on a finding from the forge's alert severity.
 `spindrift doctor` checks and, in interactive mode, offers to create these
 too, but treats them as advisory: like the research labels above, a missing
 priority label never fails the check. To create them manually:
@@ -8635,7 +8637,9 @@ gh label create agent-butler-patch --repo owner/repo --color 5319e7 --descriptio
 
 The `agent-security-finding` label (ADR 0083) is a single fixed,
 non-configurable provenance label on a finding a Security source run files. It
-never carries a dispatch label; a human promotes it to `ready-for-agent`.
+carries no dispatch label unless the host promotes the finding under the
+[Security kind](#security-kind)'s allow-list and budget; otherwise a human
+promotes it to `ready-for-agent`.
 `spindrift doctor` checks and, in interactive mode, offers to create it, but
 treats it as advisory: like the labels above, a missing
 `agent-security-finding` label never fails the check unless `--security`
@@ -12132,11 +12136,38 @@ Only fields the host can check reach the Box (package, ecosystem, manifest
 path, vulnerable range, patched version, severity), never advisory prose. A
 finding is filed with `agent-security-finding` and links each alert it cites
 by its URL, so a human reads the advisory on the forge. The finding
-carries no dispatch label unless it is promoted: with `SECURITY_MAX_PROMOTIONS_PER_DAY`
-above 0 a `dependency-bump` finding that names one manifest and carries the
-reviewer's concurrence is promoted, within the Butler's `BUTLER_PROMOTION_MAX_FILES`
-cap; any other finding waits for a human to promote it to `ready-for-agent`.
-There is no patch rung.
+carries no dispatch label unless it is promoted; any other finding waits for a
+human to promote it to `ready-for-agent`. There is no patch rung.
+
+Promotion is the Butler's (see [Butler](#butler), Auto-promotion), reused with
+the kind's own knobs, and it is off by default. The host adds the dispatch
+label at settle only when every gate holds: the finding's class is on its
+source's `SECURITY_SOURCE_CLASSES` allow-list (`dependency=dependency-bump`
+by default; `no-patch` and `other` never promote, and startup rejects a list
+naming either, naming the class); today's `SECURITY_MAX_PROMOTIONS_PER_DAY`
+budget has room, counted apart from `BUTLER_MAX_PROMOTIONS_PER_DAY` under the
+kind's own Ledger refs; a fresh in-Box reviewer, running under
+`security-review-prompt.md`, concurred; and the finding names between 1 and
+`BUTLER_PROMOTION_MAX_FILES` files. The Box never controls the allow-list or
+the budget. A promoted body carries a visible **Auto-promoted** note naming
+the class and the source's allow-list, so a reader can tell it from a
+human-promoted issue.
+
+The host also labels a finding by alert severity. `SECURITY_SEVERITY_PRIORITIES`
+maps the forge's severity to an `agent-priority-*` label (ADR 0040), by
+default `critical` and `high` only, and the host files it on promoted and
+advise-only findings alike, so a promoted critical finding is dispatched ahead
+of the normal backlog and an advise-only one sorts to the top of a human's
+queue. The severity is the forge's own, read host-side from the canonical alert
+record; the Box's labels output is never read. The Box does choose which digest
+alerts a finding cites, and the label comes from the highest severity among
+them. Each cited alert is then recorded as filed under that issue.
+`SECURITY_SEVERITY_FLOOR` drops alerts below a severity before the Box sees
+them: a lower alert is never rendered into the digest or filed, and alone it
+never makes a source due. Once the floor is set to any severity, even `low`, an
+alert whose severity the forge left unreported is dropped too, because an
+unreported severity ranks below every named one; the empty default considers
+every alert, unreported included.
 
 | Knob | Default | Meaning |
 | --- | --- | --- |
