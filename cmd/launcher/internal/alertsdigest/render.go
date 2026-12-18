@@ -93,7 +93,7 @@ func Render(items []Item) Rendered {
 		out.IDs = append(out.IDs, a.ID)
 		fmt.Fprintf(&b, "\n## Alert %s\n\n", a.ID)
 		fmt.Fprintf(&b, "- needs a decision: %s\n", reasonText[it.Reason])
-		fmt.Fprintf(&b, "- severity: %s\n", a.Severity)
+		fmt.Fprintf(&b, "- severity: %s\n", orNone(a.Severity))
 		fmt.Fprintf(&b, "- ecosystem: %s\n", d.Ecosystem)
 		fmt.Fprintf(&b, "- package: %s\n", d.Package)
 		fmt.Fprintf(&b, "- manifest: %s\n", d.ManifestPath)

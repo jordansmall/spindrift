@@ -32,7 +32,8 @@ var (
 // digest.
 const maxWeaknesses = 16
 
-var severityRank = map[string]int{"critical": 0, "high": 1, "medium": 2, "low": 3}
+// "" is the Connector contract's unreported severity; it ranks last.
+var severityRank = map[string]int{"critical": 0, "high": 1, "medium": 2, "low": 3, "": 4}
 
 // Validate reports why a is not safe to render, or nil. Its messages never echo
 // the offending value: the value is untrusted and the message reaches a log.
