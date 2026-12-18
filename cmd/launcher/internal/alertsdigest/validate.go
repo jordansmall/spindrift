@@ -21,12 +21,21 @@ var (
 	ecosystemRE = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 	packageRE   = regexp.MustCompile(`^[A-Za-z0-9@/:._+-]{1,214}$`)
 	manifestRE  = regexp.MustCompile(`^[A-Za-z0-9@/._+-]{1,256}$`)
-	rangeRE     = regexp.MustCompile(`^[A-Za-z0-9 .,<>=!~^*+_-]{1,128}$`)
 	versionRE   = regexp.MustCompile(`^[A-Za-z0-9.+_-]{1,64}$`)
 	advisoryRE  = regexp.MustCompile(`^(GHSA(-[23456789cfghjmpqrvwx]{4}){3}|CVE-[0-9]{4}-[0-9]{4,7})$`)
 	weaknessRE  = regexp.MustCompile(`^CWE-[0-9]{1,5}$`)
 	prNumberRE  = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
 )
+
+// rangeRE admits a comma-separated list of version constraints and nothing
+// else: a free-text range would carry a forge-controlled sentence into the
+// prompt. The 128-byte cap is checked in Validate, as RE2 has no lookahead.
+var rangeRE = func() *regexp.Regexp {
+	const constraint = `(?:(?:<=|>=|!=|~>|<|>|=|~|\^) ?)?(?:v?[0-9]|\*)[A-Za-z0-9.+_*-]*`
+	return regexp.MustCompile(`^` + constraint + `(?: ?, ?` + constraint + `)*$`)
+}()
+
+const maxRangeLen = 128
 
 // maxWeaknesses bounds a record's weakness list so one alert cannot crowd the
 // digest.
@@ -60,6 +69,9 @@ func Validate(a forge.SecurityAlert) error {
 		if !c.re.MatchString(c.val) {
 			return fmt.Errorf("%s has an unexpected shape", c.field)
 		}
+	}
+	if len(d.VulnerableRange) > maxRangeLen {
+		return errors.New("vulnerable range has an unexpected shape")
 	}
 	if err := validManifestPath(d.ManifestPath); err != nil {
 		return err
