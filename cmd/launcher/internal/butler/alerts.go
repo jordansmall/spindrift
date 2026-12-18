@@ -81,7 +81,11 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 	needs, carried, graceEnds := classify(alerts, prior, closed, claimedAt, grace)
 	rendered := alertsdigest.Render(needs)
 	for _, d := range rendered.Dropped {
-		fmt.Fprintf(r.warn, "    ?? %s: alert %s not rendered: %s\n", c.Name, d.ID, d.Reason)
+		verb := "not rendered"
+		if d.Rendered {
+			verb = "rendered without its link"
+		}
+		fmt.Fprintf(r.warn, "    ?? %s: alert %s %s: %s\n", c.Name, d.ID, verb, d.Reason)
 	}
 	return alertsSource{
 		chore: c.Name, kind: c.AlertKind, head: head, warn: r.warn, rendered: rendered, carried: carried, graceEnds: graceEnds, claimedAt: claimedAt,
@@ -174,7 +178,7 @@ func (s alertsSource) Prepare(ledger.Tip) (prepared, error) {
 		// Settle runs in this process right after the Box, so the digest's ids
 		// stay in memory rather than in a stored snapshot.
 		arm: func(_ dispatch.Dispatcher, step *settleRun) error {
-			step.hook = &alertsSettle{chore: s.chore, kind: s.kind, out: step.out, ids: s.rendered.IDs, carried: s.carried, filedNow: map[string]ledger.AlertDisposition{}}
+			step.hook = &alertsSettle{chore: s.chore, kind: s.kind, out: step.out, ids: s.rendered.IDs, links: s.rendered.Links, carried: s.carried, filedNow: map[string]ledger.AlertDisposition{}}
 			return nil
 		},
 	}, nil
@@ -187,6 +191,9 @@ type alertsSettle struct {
 	kind  string
 	out   io.Writer
 	ids   []string
+	// links is the digest's id-to-URL map: the host, not the Box, says where a
+	// finding's alerts live.
+	links map[string]string
 	// carried is alertsSource.carried; filedNow overlays it with this sweep's
 	// filings.
 	carried  map[string]ledger.AlertDisposition
@@ -201,6 +208,26 @@ func (a *alertsSettle) validate(num string, raw []string) ([]string, []ledger.Dr
 	// With no refuse hook vetFindings cannot fail.
 	kept, drops, _ := vetFindings(a.out, num, a.chore, raw, anchors, nil)
 	return kept, drops
+}
+
+// backlink is a finding's footer: who filed it and a link to each alert it
+// cites. It stands in for the butler's, which names the butler; an alerts
+// Chore never promotes or patches, so no note follows it.
+func (a *alertsSettle) backlink(f settle.Finding) string {
+	lead := fmt.Sprintf("Filed by the `%s` Security source.", a.chore)
+	if f.Class != "" {
+		lead += fmt.Sprintf(" Class: `%s`.", f.Class)
+	}
+	var links []string
+	for _, id := range f.Cites {
+		if u, ok := a.links[id]; ok {
+			links = append(links, "- "+u)
+		}
+	}
+	if len(links) == 0 {
+		return lead
+	}
+	return lead + "\n\nAlerts:\n" + strings.Join(links, "\n")
 }
 
 func (a *alertsSettle) filed(f settle.Finding, url string) {
