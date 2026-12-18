@@ -299,7 +299,7 @@ func securityPromotionRun(t *testing.T, perDay int, butlerPerDay int) []string {
 	lc.config.ButlerMaxPromotionsPerDay = butlerPerDay
 	lc.config.ButlerPromotionMaxFiles = 3
 	lc.config.ButlerChoreClasses = "bugs=error-handling"
-	lc.workLabel = "ready-for-agent"
+	lc.config.workLabel = "ready-for-agent"
 	lc.factory = testFactory(t, t.TempDir(), fr)
 	lc.issueTracker = fc.AsIssueFiler()
 	lc.capabilities = fakeCapabilities(fc)

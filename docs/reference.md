@@ -12131,9 +12131,12 @@ not due, so the sweep starts no Box; the command then exits "no work" (2).
 Only fields the host can check reach the Box (package, ecosystem, manifest
 path, vulnerable range, patched version, severity), never advisory prose. A
 finding is filed with `agent-security-finding` and links each alert it cites
-by its URL, so a human reads the advisory on the forge. The finding never
-carries a dispatch label and nothing promotes it in this release: a human
-promotes it to `ready-for-agent`. There is no patch rung either.
+by its URL, so a human reads the advisory on the forge. The finding
+carries no dispatch label unless it is promoted: with `SECURITY_MAX_PROMOTIONS_PER_DAY`
+above 0 a `dependency-bump` finding that names one manifest and carries the
+reviewer's concurrence is promoted, within the Butler's `BUTLER_PROMOTION_MAX_FILES`
+cap; any other finding waits for a human to promote it to `ready-for-agent`.
+There is no patch rung.
 
 | Knob | Default | Meaning |
 | --- | --- | --- |
@@ -12142,6 +12145,8 @@ promotes it to `ready-for-agent`. There is no patch rung either.
 | `SECURITY_MAX_FINDINGS_PER_DAY` | 10 | findings filed per day |
 | `SECURITY_MAX_FINDINGS_PER_SWEEP` | 5 | findings one run may file; must not exceed the day cap |
 | `SECURITY_DAILY_TOKEN_CEILING` | 0 | tokens completed runs may spend per day; 0 is no ceiling |
+| `SECURITY_SOURCE_CLASSES` | `dependency=dependency-bump` | per-source allow-list of finding classes that may promote; `no-patch` and `other` are rejected |
+| `SECURITY_MAX_PROMOTIONS_PER_DAY` | 0 | findings promoted to `ready-for-agent` per day, counted apart from the Butler's; 0 is off |
 
 The claim timeout is the Butler's `BUTLER_CLAIM_TIMEOUT`, shared; the day is
 midnight to midnight in `DAEMON_AWAKE_WINDOW`'s zone, as for the Butler.

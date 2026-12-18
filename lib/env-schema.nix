@@ -23,6 +23,7 @@ let
     "Image-time only: ${imageTimeRosterClause "${name} subagent"}, though on an image with no loaded input document it still steers which subagent prompt fragments render, so the two can disagree.";
   # Single source of the built-in Chore catalog (issue #3991).
   choreCatalog = import ./chore-catalog.nix;
+  securitySourceCatalog = import ./security-source-catalog.nix;
   withRowKnobs =
     shared:
     (import ./row-knobs.nix).fold {
@@ -548,6 +549,27 @@ withRowKnobs {
     legacySettingsExempt = true;
     intKind = "nonneg";
     nixSubPath = "security.maxFindingsPerSweep";
+    boxEnv = false;
+  };
+  securitySourceClasses = {
+    env = "SECURITY_SOURCE_CLASSES";
+    group = "dispatch";
+    default = securitySourceCatalog.classesDefault;
+    doc = "space-separated `<source>=<class>[,<class>...]` entries, each Security source's host-side allow-list of finding classes (ADR 0083), the same grammar as BUTLER_CHORE_CLASSES; the auto-promotion trust gate -- still only acts when SECURITY_MAX_PROMOTIONS_PER_DAY > 0; the default allows `dependency-bump` for `dependency`; a class that has nothing for a worker to bump (`no-patch` and `other` for `dependency`) never promotes, and an entry naming one is rejected naming the class, as is a class outside the source's closed class list and a source that is not a built-in; setting it replaces the whole default, so restate any entry you want to keep; each class must be a lowercase slug -- lowercase letters, digits, and '-', not starting with '-', at most 40 characters; a finding promotes only with the in-Box reviewer's concurrence and within BUTLER_PROMOTION_MAX_FILES files, the manifest it names as its dedup term -- checked at `spindrift security` and daemon startup whenever SECURITY_SOURCES enables a source";
+    flakeOption = true;
+    legacySettingsExempt = true;
+    nixSubPath = "security.sourceClasses";
+    boxEnv = false;
+  };
+  securityMaxPromotionsPerDay = {
+    env = "SECURITY_MAX_PROMOTIONS_PER_DAY";
+    group = "dispatch";
+    default = 0;
+    doc = "caps security findings auto-promoted to the work dispatch label per day (ADR 0083), counted apart from BUTLER_MAX_PROMOTIONS_PER_DAY; as there, 0 means promotion is off (the default), so enabling a source alone never promotes; a finding is promoted only when its class is on SECURITY_SOURCE_CLASSES for its source, it touches no more than BUTLER_PROMOTION_MAX_FILES files, the in-Box reviewer agreed, and this budget has room; any other finding is filed without the label; not a start gate -- a spent promotion budget still lets runs start and file";
+    flakeOption = true;
+    legacySettingsExempt = true;
+    intKind = "nonneg";
+    nixSubPath = "security.maxPromotionsPerDay";
     boxEnv = false;
   };
   securityDailyTokenCeiling = {

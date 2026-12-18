@@ -1560,6 +1560,9 @@ rec {
       ) 0 names;
       pad = n: padRight (keyWidth - builtins.stringLength n + 1) "";
       kindLines = map (n: "\t\"${n}\":${pad n}\"${securitySourceCatalog.alertKinds.${n}}\",\n") names;
+      neverPromoteLines = map (
+        n: "\t\"${n}\":${pad n}{${renderGoStringSlice securitySourceCatalog.neverPromote.${n}}},\n"
+      ) names;
       classListLines = map (
         n: "\t\"${n}\":${pad n}{${renderGoStringSlice securitySourceCatalog.classLists.${n}}},\n"
       ) names;
@@ -1583,6 +1586,11 @@ rec {
     + "// Regenerate with `nix run .#regen` after editing lib/security-source-catalog.nix.\n"
     + "var builtinSecurityClassLists = map[string][]string{\n"
     + concatStrings classListLines
+    + "}\n"
+    + "\n// builtinSecurityNeverPromote is each Security source's classes SECURITY_SOURCE_CLASSES may not name.\n"
+    + "// Regenerate with `nix run .#regen` after editing lib/security-source-catalog.nix.\n"
+    + "var builtinSecurityNeverPromote = map[string][]string{\n"
+    + concatStrings neverPromoteLines
     + "}\n";
 
   # cmd/launcher/internal/promptassembly/skillprobe.go's generated skill-baked

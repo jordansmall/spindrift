@@ -3,15 +3,19 @@
 # (cmd/launcher/internal/chore/sources_gen.go) derives from this one list. A
 # Consumer cannot declare a Security source, so the catalog is the whole
 # set. A row declares a name, the forge.SecurityAlerts kind its source reads
-# (alertKind), and a closed classList the Box classifies an alert into
-# (issue #4766).
+# (alertKind), a closed classList the Box classifies an alert into
+# (issue #4766), the neverPromote classes SECURITY_SOURCE_CLASSES may not
+# name (a worker has nothing to do for them), and the defaultClasses that
+# knob's default allow-list names.
 let
   isSlug = s: builtins.match "[A-Za-z0-9_][A-Za-z0-9_-]*" s != null;
   dups = xs: builtins.filter (x: builtins.length (builtins.filter (y: y == x) xs) > 1) xs;
 
   # Throws unless every name, alertKind and class is a slug, every name is
-  # unique, and every classList is non-empty with no repeated class. Exported
-  # so nix/checks/security-source-catalog.nix can feed it broken catalogs.
+  # unique, every classList is non-empty with no repeated class, and
+  # neverPromote and defaultClasses draw only from the classList, the default
+  # naming no never-promote class. Exported so
+  # nix/checks/security-source-catalog.nix can feed it broken catalogs.
   checkSources =
     cs:
     let
@@ -30,6 +34,15 @@ let
             builtins.filter (k: !isSlug k) c.classList
           )
           ++ map (k: "${c.name}: duplicate class ${k}") (dups c.classList)
+          ++ map (k: "${c.name}: neverPromote class ${builtins.toJSON k} is not on the classList") (
+            builtins.filter (k: !builtins.elem k c.classList) c.neverPromote
+          )
+          ++ map (k: "${c.name}: defaultClasses class ${builtins.toJSON k} is not on the classList") (
+            builtins.filter (k: !builtins.elem k c.classList) c.defaultClasses
+          )
+          ++ map (k: "${c.name}: defaultClasses class ${builtins.toJSON k} is in neverPromote") (
+            builtins.filter (k: builtins.elem k c.neverPromote) c.defaultClasses
+          )
         ) cs
         ++ map (n: "duplicate source ${n}") (dups (map (c: c.name) cs));
     in
@@ -51,6 +64,13 @@ let
         "no-patch"
         "other"
       ];
+      # Neither is promotable: with no fixed version or no clear action there
+      # is nothing for a worker to bump.
+      neverPromote = [
+        "no-patch"
+        "other"
+      ];
+      defaultClasses = [ "dependency-bump" ];
     }
   ];
   byName =
@@ -67,4 +87,11 @@ in
   names = map (c: c.name) sources;
   alertKinds = byName "alertKind";
   classLists = byName "classList";
+  neverPromote = byName "neverPromote";
+  # SECURITY_SOURCE_CLASSES's default, `<source>=<class>[,<class>...]` per source.
+  classesDefault = builtins.concatStringsSep " " (
+    map (c: "${c.name}=${builtins.concatStringsSep "," c.defaultClasses}") (
+      builtins.filter (c: c.defaultClasses != [ ]) sources
+    )
+  );
 }

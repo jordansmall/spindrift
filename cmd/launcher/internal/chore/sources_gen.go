@@ -16,3 +16,9 @@ var builtinSecurityAlertKinds = map[string]string{
 var builtinSecurityClassLists = map[string][]string{
 	"dependency": {"dependency-bump", "no-patch", "other"},
 }
+
+// builtinSecurityNeverPromote is each Security source's classes SECURITY_SOURCE_CLASSES may not name.
+// Regenerate with `nix run .#regen` after editing lib/security-source-catalog.nix.
+var builtinSecurityNeverPromote = map[string][]string{
+	"dependency": {"no-patch", "other"},
+}
