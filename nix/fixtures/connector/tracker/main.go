@@ -53,6 +53,7 @@ func init() {
 		Issue:         issue,
 		Comments:      comments,
 		NativeDeps:    nativeDeps,
+		SubIssues:     subIssues,
 		Count:         count,
 		CountInterval: time.Second,
 	})
@@ -257,3 +258,12 @@ func count(t tracker.Target, q tracker.Query, limit int, _ bool) (int, error) {
 }
 
 func main() {}
+
+// subIssues answers a fixed hierarchy: the backend has no sub-issue endpoint,
+// and conformance only checks the answer's shape against the schema.
+func subIssues(_ tracker.Target, number string) (tracker.SubIssues, error) {
+	return tracker.SubIssues{
+		Parent:   &tracker.Issue{Number: "1000", Title: "parent", State: "open", Labels: []string{}},
+		Siblings: []tracker.Issue{{Number: "1001", Title: "sibling of " + number, State: "open", Labels: []string{}}},
+	}, nil
+}

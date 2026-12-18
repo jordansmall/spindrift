@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -643,5 +644,37 @@ func TestStampRouteLabels(t *testing.T) {
 	}
 	if _, err := StampRouteLabels([]string{"finding"}, []Selector{{Kind: "component", Value: "x"}}); err == nil {
 		t.Error("a non-label selector was stamped")
+	}
+}
+
+func TestSubIssues(t *testing.T) {
+	r := fakeReader(t)
+	if caps, m := handlers(r); slices.Contains(caps, "tracker.subIssues") || m["tracker.subIssues"] != nil {
+		t.Fatalf("subIssues served without its Reader field: %v", caps)
+	}
+	r.SubIssues = func(tg Target, number string) (SubIssues, error) {
+		if tg != wantTarget {
+			t.Errorf("SubIssues(%v, %q)", tg, number)
+		}
+		switch number {
+		case "3":
+			return SubIssues{Parent: &Issue{Number: "1", State: "open"}, Siblings: []Issue{{Number: "2", State: "closed"}}}, nil
+		case "1":
+			return SubIssues{}, nil
+		}
+		return SubIssues{}, errors.New("unexpected number " + number)
+	}
+	caps, m := handlers(r)
+	if want := []string{"tracker", "tracker.comments", "tracker.subIssues"}; !reflect.DeepEqual(caps, want) {
+		t.Fatalf("caps = %v, want %v", caps, want)
+	}
+	const rest = `"labels":[],"closedAt":"","closedNotPlanned":false,"dedupMarker":"","status":""`
+	for number, want := range map[string]string{
+		"3": `{"parent":{"number":"1","title":"","body":"","state":"open",` + rest + `},"siblings":[{"number":"2","title":"","body":"","state":"closed",` + rest + `}]}`,
+		"1": `{"siblings":[]}`,
+	} {
+		if got := call(t, m, "tracker.subIssues", `{`+target+`,"number":"`+number+`"}`); got != want {
+			t.Errorf("number %s = %s, want %s", number, got, want)
+		}
 	}
 }

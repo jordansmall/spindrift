@@ -28,6 +28,8 @@ const (
 	CapTrackerNativeDeps = "tracker.nativeDeps"
 	// CapTrackerBlocks: Serves tracker.blocks: the issues a number blocks.
 	CapTrackerBlocks = "tracker.blocks"
+	// CapTrackerSubIssues: Serves tracker.subIssues (0.4.1, additive): an issue's native parent and that parent's other sub-issues as canonical issue records.
+	CapTrackerSubIssues = "tracker.subIssues"
 	// CapTrackerProbe: Serves tracker.probe: the HTTP status of one authenticated read.
 	CapTrackerProbe = "tracker.probe"
 	// CapTrackerStatuses: Serves tracker.statuses: every status in the project's workflows.
@@ -112,6 +114,7 @@ var Capabilities = map[string]Axis{
 	CapTrackerComments:       AxisTracker,
 	CapTrackerNativeDeps:     AxisTracker,
 	CapTrackerBlocks:         AxisTracker,
+	CapTrackerSubIssues:      AxisTracker,
 	CapTrackerProbe:          AxisTracker,
 	CapTrackerStatuses:       AxisTracker,
 	CapTrackerCreateMeta:     AxisTracker,
@@ -480,6 +483,8 @@ const (
 	MethodTrackerNativeDeps = "tracker.nativeDeps"
 	// MethodTrackerBlocks: The ids of the issues `number` blocks, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it.
 	MethodTrackerBlocks = "tracker.blocks"
+	// MethodTrackerSubIssues: The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns.
+	MethodTrackerSubIssues = "tracker.subIssues"
 	// MethodTrackerProbe: The HTTP status of one authenticated read; an error only when the request could not be sent.
 	MethodTrackerProbe = "tracker.probe"
 	// MethodTrackerStatuses: The name of every status in the project's workflows, and each one's category where the tracker reports it (`done` marks a terminal one).
@@ -581,6 +586,7 @@ var Methods = map[string]Method{
 	MethodTrackerComments:        {Name: MethodTrackerComments, Axis: AxisTracker, Capability: CapTrackerComments, Retry: Retry{Safe: true}, ResultCheck: CheckCommentShape},
 	MethodTrackerNativeDeps:      {Name: MethodTrackerNativeDeps, Axis: AxisTracker, Capability: CapTrackerNativeDeps, Retry: Retry{Safe: true}, ResultCheck: CheckIdList},
 	MethodTrackerBlocks:          {Name: MethodTrackerBlocks, Axis: AxisTracker, Capability: CapTrackerBlocks, Retry: Retry{Safe: true}, ResultCheck: CheckIdList},
+	MethodTrackerSubIssues:       {Name: MethodTrackerSubIssues, Axis: AxisTracker, Capability: CapTrackerSubIssues, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodTrackerProbe:           {Name: MethodTrackerProbe, Axis: AxisTracker, Capability: CapTrackerProbe, Retry: Retry{Safe: true}, ResultCheck: CheckProbeStatus},
 	MethodTrackerStatuses:        {Name: MethodTrackerStatuses, Axis: AxisTracker, Capability: CapTrackerStatuses, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodTrackerCreateMeta:      {Name: MethodTrackerCreateMeta, Axis: AxisTracker, Capability: CapTrackerCreateMeta, Retry: Retry{Safe: true}, ResultCheck: CheckCreateMetaIssueType},
@@ -685,6 +691,7 @@ var WireFields = map[string][]string{
 	"tracker.removedLabels.params":   []string{"number", "target"},
 	"tracker.searchIssues.params":    []string{"label", "limit", "state", "target", "text"},
 	"tracker.statuses.params":        []string{"target"},
+	"tracker.subIssues.params":       []string{"number", "target"},
 	"tracker.transition.params":      []string{"mapping", "number", "state", "target"},
 	"trackerTarget":                  []string{"api", "dialect", "repo"},
 	"transitionRequest":              []string{"mapping", "state"},

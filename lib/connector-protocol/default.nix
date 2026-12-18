@@ -28,6 +28,7 @@ let
         (entry "tracker.comments" "Serves tracker.comments, and attests each comment's minimized state is faithful.")
         (entry "tracker.nativeDeps" "Serves tracker.nativeDeps: the issues a number is blocked on.")
         (entry "tracker.blocks" "Serves tracker.blocks: the issues a number blocks.")
+        (entry "tracker.subIssues" "Serves tracker.subIssues (0.4.1, additive): an issue's native parent and that parent's other sub-issues as canonical issue records.")
         (entry "tracker.probe" "Serves tracker.probe: the HTTP status of one authenticated read.")
         (entry "tracker.statuses" "Serves tracker.statuses: every status in the project's workflows.")
         (entry "tracker.createMeta" "Serves tracker.createMeta: the issue types and create fields.")

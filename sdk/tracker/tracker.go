@@ -104,6 +104,15 @@ type CreateMeta struct {
 	Fields []CreateField `json:"fields"`
 }
 
+// SubIssues is an issue's place in the tracker's native sub-issue hierarchy.
+type SubIssues struct {
+	// Parent is the issue's native parent, nil when it has none.
+	Parent *Issue `json:"parent,omitempty"`
+	// Siblings are the parent's other sub-issues, never the issue itself, in
+	// the API's order; empty when there is no parent.
+	Siblings []Issue `json:"siblings"`
+}
+
 // Reader is everything a tracker Connector reads.
 type Reader struct {
 	// IDs declares the grammar of every issue number and dependency id the
@@ -146,6 +155,12 @@ type Reader struct {
 	// the API's order, the reverse of NativeDeps. Leaving it nil advertises no
 	// "tracker.blocks" capability.
 	Blocks func(t Target, number string) ([]string, error)
+
+	// SubIssues is optional: it returns number's native parent and that
+	// parent's other native sub-issues, as the issues Issue returns. An issue
+	// with no parent is not an error: it returns the zero SubIssues. Leaving it
+	// nil advertises no "tracker.subIssues" capability.
+	SubIssues func(t Target, number string) (SubIssues, error)
 
 	// Probe is optional: one authenticated read that checks the credential and
 	// that the tracker is reachable. It returns the HTTP status rather than
@@ -319,6 +334,29 @@ func handlers(r Reader) ([]string, map[string]method) {
 		}
 		caps = append(caps, c.name)
 		m[c.method] = idList(c.fn)
+	}
+	if r.SubIssues != nil {
+		caps = append(caps, capSubIssues)
+		m[methodSubIssues] = func(params json.RawMessage) (any, error) {
+			t, n, err := numbered(params)
+			if err != nil {
+				return nil, err
+			}
+			s, err := r.SubIssues(t, n)
+			if err != nil {
+				return nil, err
+			}
+			if s.Parent != nil {
+				p := normalize(*s.Parent)
+				s.Parent = &p
+			}
+			sibs := make([]Issue, len(s.Siblings)) // encode [] rather than null
+			for i, sib := range s.Siblings {
+				sibs[i] = normalize(sib)
+			}
+			s.Siblings = sibs
+			return s, nil
+		}
 	}
 	if r.Probe != nil {
 		caps = append(caps, capProbe)
