@@ -90,6 +90,15 @@ sandbox](#connector-sandbox)); the sweep never changes its verdict.
   `BOX_FORGE_AND_ISSUE_ACCESS` in effect and that a stranded issue needs
   `spindrift recover <n>` (issue #4656); the daemon also picks up an
   `agent-recover-trigger` label while the tracker can list by label.
+- `security-source <name>`, one row per Security source in `SECURITY_SOURCES`,
+  each probed once through the forge's alert read (ADR 0083). A Security
+  source whose scanner is off renders `advisory:` and prints only under
+  `--verbose`; its remedy says the Security source reports nothing due until
+  the scanner is on. A Security source the token may not read renders
+  `pending:` with the Connector's message, which names the permission to
+  grant, and prints even in a quiet run so the Daemon's startup preflight
+  shows it. Neither changes the exit code. With no Security source listed
+  there is no probe and no row. See [Security kind](#security-kind).
 - Container runtime readiness — advisory only (issue #2561).
 
 **Labels**
@@ -9722,6 +9731,8 @@ bound the agent, which holds no token. A classic token needs the `repo` scope
 | Commit statuses | read | the CI state reads |
 | Actions | read and write | **optional**: read lets the Connector fetch CI job logs (`GET /actions/jobs/{id}/logs`) for the failure excerpt; without it the excerpt is silently dropped. Write lets self-heal re-run failed CI jobs once when a fix pass pushed no commit, and for a check that never started; without it the re-run is refused (403 or 404): a no-commit fix pass ends `fix-no-op` with the error in the comment, and a never-started check's refused re-run comments and falls through to a fix pass |
 | Administration | read | **optional**: doctor's `branch-protection` row reads the classic protection rule (`GET /branches/{branch}/protection`). Without it the classic rule stays unread, so only a repository ruleset is definitive and a classic-only repo reports an error, never "unprotected" |
+| Dependabot alerts | read | only with the Security kind, and only when `SECURITY_SOURCES` lists `dependency`: the sweep reads the repository's open dependency alerts (`GET /repos/{repo}/dependabot/alerts`). Without it GitHub refuses the read, the sweep refuses that source loudly and moves on to the next, and doctor's `security-source dependency` row names this permission |
+| Code scanning alerts | read | only with the Security kind, and only once the `code` source ships (it is not built yet) and `SECURITY_SOURCES` lists it: the sweep would read the repository's code-scanning alerts (`GET /repos/{repo}/code-scanning/alerts`). Without it the source is refused the same way and doctor's `security-source code` row names this permission |
 | Workflows | read and write | **off by default**: grant only when an issue edits `.github/workflows/*`. Agent branches run in-repo, so `pull_request` events carry repository secrets, and the Launcher pushes the agent-authored branch: with this permission an injected agent's commits touching `.github/workflows/*` get pushed and can rewrite CI or exfiltrate those secrets; without it the push is refused |
 
 ### Read-only Box token
@@ -12147,6 +12158,17 @@ to its startup doctor preflight whenever the kind is drawn, which makes
 label](#create-the-security-finding-label-on-the-target-repo)). The
 `code` source (ADR 0083) is not built yet. A forge whose Connector answers
 `not-enabled` for alerts (Forgejo) reports nothing due.
+
+Doctor probes each listed source once at startup (the `security-source <name>`
+row), and the sweep meets the same two refusals. Either way the Connector
+supplies the wording: the permission to grant (see [GitHub token
+permissions](#github-token-permissions)) or the scanner that is off. A
+permission-denied source is refused loudly, the sweep
+moves on to the next enabled source, and a sweep left with nothing to run
+exits 2, the same not-due exit as any idle sweep, so the Daemon waits rather
+than backing off toward its failure breaker. A source whose scanner is not enabled is a
+doctor advisory and reports nothing due, and it keeps its Ledger dispositions,
+so turning the scanner on later resumes where the sweep left off.
 
 ## Dispatch exit codes
 
