@@ -108,3 +108,37 @@ func TestCaseDirsFailsWhenCorpusHasNoCase(t *testing.T) {
 		t.Fatalf("caseDirs = %v, errs %v", got, f.errs)
 	}
 }
+
+func writeFiles(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestLoadCaseReadsAlertsRaw(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"case.json": `{}`, "alerts.json": `[{"x": 1}]`})
+	c, err := loadCase(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(c.Alerts) != `[{"x": 1}]` || c.Records != nil {
+		t.Errorf("alerts = %s, records = %v", c.Alerts, c.Records)
+	}
+}
+
+func TestLoadCaseRequiresExactlyOneInput(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"neither": {"case.json": `{}`},
+		"both":    {"case.json": `{}`, "records.json": `[]`, "alerts.json": `[]`},
+	} {
+		_, err := loadCase(writeFiles(t, files))
+		if err == nil || !strings.Contains(err.Error(), "records.json") || !strings.Contains(err.Error(), "alerts.json") {
+			t.Errorf("%s: err = %v, want one naming records.json and alerts.json", name, err)
+		}
+	}
+}
