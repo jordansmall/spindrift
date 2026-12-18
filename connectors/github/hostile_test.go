@@ -84,6 +84,10 @@ func githubAnswer(v string) func(connector.Request) (connector.Response, error) 
 			body = `[]`
 		case get && strings.HasSuffix(p, "/protection"):
 			body = `{}`
+		case get && strings.HasSuffix(p, "/parent"):
+			body = `{"number":2,"title":"t","state":"open","labels":[{"name":` + q(v) + `}]}`
+		case get && strings.HasSuffix(p, "/sub_issues"):
+			body = `[{"number":3,"title":"t","state":"open","labels":[{"name":` + q(v) + `}]}]`
 		case get && strings.Contains(p, "/dependencies/"):
 			body = `[{"number":1}]`
 		case get && strings.HasSuffix(p, "/timeline"):
@@ -156,6 +160,7 @@ func TestHostileInputs(t *testing.T) {
 		{"tracker.comments", func(in string) error { _, err := commentsOf(tgt, in); return err }},
 		{"tracker.nativeDeps", func(in string) error { _, err := nativeDeps(tgt, in); return err }},
 		{"tracker.blocks", func(in string) error { _, err := blocks(tgt, in); return err }},
+		{"tracker.subIssues", func(in string) error { _, err := subIssues(tgt, in); return err }},
 		{"tracker.removedLabels", func(in string) error { _, err := removedLabels(tgt, in); return err }},
 		{"tracker.probe", func(string) error { _, err := trackerProbe(tgt); return err }},
 		{"tracker.matchesRoute number", func(in string) error { _, err := matchesRoute(tgt, in, label("l")); return err }},
@@ -265,6 +270,7 @@ func TestDeclaredCapabilitiesAnswer(t *testing.T) {
 		"tracker.comments":      {Params: obj{"target": tt, "number": "1"}, Answer: answer},
 		"tracker.nativeDeps":    {Params: obj{"target": tt, "number": "1"}, Answer: answer},
 		"tracker.blocks":        {Params: obj{"target": tt, "number": "1"}, Answer: answer},
+		"tracker.subIssues":     {Params: obj{"target": tt, "number": "1"}, Answer: answer},
 		"tracker.removedLabels": {Params: obj{"target": tt, "number": "1"}, Answer: answer},
 		"tracker.probe":         {Params: obj{"target": tt}, Answer: answer},
 		"tracker.count":         {Params: obj{"target": tt, "label": "feat", "limit": 10}, Answer: answer},

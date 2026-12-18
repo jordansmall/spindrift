@@ -289,27 +289,14 @@ func dependencies(t tracker.Target, number, direction string) ([]string, error) 
 		return nil, err
 	}
 	type rawDep struct {
-		Number int `json:"number"`
-		// An entry without repository info cannot be told from a local one, so it
-		// stays a bare number (fails open toward the Target repo).
+		Number        int    `json:"number"`
 		RepositoryURL string `json:"repository_url"`
 	}
 	ids := []string{}
 	path := fmt.Sprintf("%s/dependencies/%s?per_page=%d", base, direction, pageSize)
 	err = pages(t.API, path, func(raw []rawDep) bool {
 		for _, r := range raw {
-			id := strconv.Itoa(r.Number)
-			// A foreign dep's bare number would name an unrelated local issue,
-			// so it is reported as owner/repo#N, which the host reads and resolves.
-			// A repository_url with no repo to read is kept bare like an
-			// absent one: a URL-shaped id would fail the whole lookup.
-			repo := ""
-			if i := strings.Index(r.RepositoryURL, "/repos/"); i >= 0 {
-				repo = r.RepositoryURL[i+len("/repos/"):]
-			}
-			if repo != "" && !strings.EqualFold(repo, t.Repo) {
-				id = repo + "#" + id
-			}
+			id, _ := qualified(t, r.Number, r.RepositoryURL)
 			ids = append(ids, id)
 		}
 		return false
@@ -318,6 +305,75 @@ func dependencies(t tracker.Target, number, direction string) ([]string, error) 
 		return nil, err
 	}
 	return ids, nil
+}
+
+// qualified is issue n's id relative to Target t: bare in t's repo, owner/repo#N
+// in another, which the host reads and resolves, since a foreign number bare
+// would name an unrelated local issue. An entry without repository info, or a
+// repository_url with no repo to read, cannot be told from a local one, so it
+// stays bare (fails open toward the Target repo). foreign reports the
+// qualified case.
+func qualified(t tracker.Target, n int, repositoryURL string) (id string, foreign bool) {
+	id = strconv.Itoa(n)
+	repo := ""
+	if i := strings.Index(repositoryURL, "/repos/"); i >= 0 {
+		repo = repositoryURL[i+len("/repos/"):]
+	}
+	if repo != "" && !strings.EqualFold(repo, t.Repo) {
+		return repo + "#" + id, true
+	}
+	return id, false
+}
+
+// subIssues reads number's native parent and the parent's other sub-issues
+// from the sub-issue API, never the body.
+func subIssues(t tracker.Target, number string) (tracker.SubIssues, error) {
+	base, err := numberPath(t, number)
+	if err != nil {
+		return tracker.SubIssues{}, err
+	}
+	type rawSub struct {
+		rawIssue
+		RepositoryURL string `json:"repository_url"`
+	}
+	var p rawSub
+	if resp, err := send("GET", t.API, base+"/parent", nil, &p); err != nil {
+		if resp.Status != 404 {
+			return tracker.SubIssues{}, err
+		}
+		// A 404 here is no parent, but a missing issue answers it too, so
+		// the issue read decides; it costs a request only on this path.
+		if _, err := issue(t, number); err != nil {
+			return tracker.SubIssues{}, err
+		}
+		return tracker.SubIssues{}, nil
+	}
+	parent := p.issue()
+	var foreign bool
+	parent.Number, foreign = qualified(t, p.Number, p.RepositoryURL)
+	out := tracker.SubIssues{Parent: &parent}
+	// The Route table admits only the Target repo, so a foreign parent's
+	// sub-issues are unreadable and its siblings are left empty.
+	if foreign {
+		return out, nil
+	}
+	path := fmt.Sprintf("%s/%d/sub_issues?per_page=%d", repoPath(t), p.Number, pageSize)
+	err = pages(t.API, path, func(raw []rawSub) bool {
+		for _, r := range raw {
+			sib := r.issue()
+			var sibForeign bool
+			sib.Number, sibForeign = qualified(t, r.Number, r.RepositoryURL)
+			if !sibForeign && sib.Number == number {
+				continue
+			}
+			out.Siblings = append(out.Siblings, sib)
+		}
+		return false
+	})
+	if err != nil {
+		return tracker.SubIssues{}, err
+	}
+	return out, nil
 }
 
 // removedLabels lists the labels removed from issue number, oldest removal
