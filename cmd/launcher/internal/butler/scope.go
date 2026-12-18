@@ -32,6 +32,13 @@ type scopeSource interface {
 	Prepare(claim ledger.Tip) (prepared, error)
 }
 
+// observer is the optional half of a scopeSource that keeps per-unit state
+// between claims: Observed returns the dispositions a not-due sweep still
+// records, and false when the Ledger at tip already holds them.
+type observer interface {
+	Observed(tip ledger.Tip) (map[string]ledger.AlertDisposition, bool)
+}
+
 // prepared is what a scopeSource hands run once the Chore is claimed.
 type prepared struct {
 	scope     chore.Scope

@@ -307,6 +307,7 @@ func (r *Runner) Sweep(chores []string) (Outcome, error) {
 			if !at.IsZero() || onTipMove {
 				answers = append(answers, answer{name: c.Name, next: report.NextDue{At: at, OnTipMove: onTipMove}})
 			}
+			r.recordObserved(c.Name, src, tip, whenNow)
 			continue
 		}
 		return r.run(c, src, tip, whenNow, room)
@@ -418,4 +419,21 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 // key is name's Dispatch key under the Policy's kind.
 func (r *Runner) key(name string) dispatchkey.Key {
 	return dispatchkey.LedgerChore(dispatchkind.LedgerOrDefault(r.policy.Kind), name)
+}
+
+// recordObserved keeps the Ledger's per-unit state current on a not-due sweep,
+// best-effort: a lost race, a live claim or a failed write only delays the
+// record to the next sweep.
+func (r *Runner) recordObserved(name string, src scopeSource, tip ledger.Tip, now time.Time) {
+	o, ok := src.(observer)
+	if !ok {
+		return
+	}
+	d, changed := o.Observed(tip)
+	if !changed {
+		return
+	}
+	if _, err := ledger.Record(r.backend, name, tip, d, now); err != nil && !errors.Is(err, ledger.ErrLostRace) && !errors.Is(err, ledger.ErrClaimed) {
+		fmt.Fprintf(r.warn, "    ?? %s: record observed state: %v\n", name, err)
+	}
 }

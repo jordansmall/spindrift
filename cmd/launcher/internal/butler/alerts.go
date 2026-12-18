@@ -156,6 +156,12 @@ func (s alertsSource) NextDue(tip ledger.Tip, recent []ledger.Entry, now time.Ti
 	return chore.NextDueAlerts(tip, recent, len(s.rendered.IDs), s.graceEnds, now, room, cfg)
 }
 
+// Observed is what a not-due sweep records: the deferral and grace decisions
+// the next sweep's classify reads back.
+func (s alertsSource) Observed(tip ledger.Tip) (map[string]ledger.AlertDisposition, bool) {
+	return s.carried, !maps.Equal(s.carried, tip.State.Dispositions)
+}
+
 // Stage is a no-op: the alerts were fetched when the source was built.
 func (s alertsSource) Stage() error { return nil }
 
