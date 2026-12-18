@@ -16,7 +16,9 @@ name, in its body:
 
 Classify each finding with exactly one class from the list above:
 
-- `dependency-bump`: a patched version exists, so a bump fixes it. Describe
+- `dependency-bump`: a patched version exists, so a bump fixes it. It fits only
+  when the digest shows a patched version; never stretch it to reach a
+  promotion class. Check the vulnerable package is actually used. Describe
   the bump: the package, the version to move to, and every file it must edit,
   including any lockfile and any vendor hash the bump needs (a Nix
   `vendorHash`, a `go.sum`, a `package-lock.json`, a `Cargo.lock`, and so
