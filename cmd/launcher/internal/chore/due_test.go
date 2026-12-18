@@ -268,6 +268,7 @@ func TestNotDueString(t *testing.T) {
 		{chore.SweepFindingsExceedHeadroom, "a full sweep's findings would exceed today's finding budget"},
 		{chore.TokenCeilingReached, "daily token ceiling reached"},
 		{chore.TooFewRecords, "too few new settled records"},
+		{chore.NoAlertDecision, "no alert needs a decision"},
 		{chore.NotDue(99), "unknown"},
 	}
 	for _, tt := range tests {
@@ -575,4 +576,67 @@ func TestNextDueRecords(t *testing.T) {
 			t.Errorf("= (%v, %v), want (%v, false)", at, onMove, want)
 		}
 	})
+}
+
+func TestCheckAlerts(t *testing.T) {
+	now := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
+	cfg := chore.DueConfig{Every: 24 * time.Hour, ClaimTimeout: time.Hour}
+	spent := chore.Budgets{MaxSweepsPerDay: 1}.Room(ledger.Totals{Claims: 1})
+	live := ledger.Tip{State: ledger.State{
+		Phase: ledger.Claimed, ClaimedBy: &ledger.ClaimedBy{Start: now.Add(-time.Minute)},
+	}}
+
+	tests := []struct {
+		name         string
+		tip          ledger.Tip
+		needDecision int
+		room         chore.Room
+		want         chore.NotDue
+	}{
+		{name: "no alert needs a decision", needDecision: 0, want: chore.NoAlertDecision},
+		{name: "a negative count is the same as none", needDecision: -1, want: chore.NoAlertDecision},
+		{name: "one alert needing a decision is due", needDecision: 1, want: chore.Due},
+		{name: "live claim outranks a pending decision", tip: live, needDecision: 3, want: chore.LiveClaim},
+		{name: "spent budget outranks a pending decision", needDecision: 3, room: spent, want: chore.SweepBudgetSpent},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := chore.CheckAlerts(tt.tip, nil, tt.needDecision, now, tt.room, cfg)
+			if got != tt.want {
+				t.Errorf("CheckAlerts() = %d (%s), want %d (%s)", got, got, tt.want, tt.want)
+			}
+		})
+	}
+}
+
+func TestNextDueAlerts(t *testing.T) {
+	now := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
+	cfg := chore.DueConfig{Every: time.Hour, ClaimTimeout: 2 * time.Hour}
+	_, midnight := ledger.DayBounds(now)
+
+	tests := []struct {
+		name         string
+		needDecision int
+		graceEnds    time.Time
+		room         chore.Room
+		want         time.Time
+	}{
+		{name: "due returns now", needDecision: 2, graceEnds: now.Add(time.Minute), want: now},
+		{name: "no grace end polls at the recheck", want: now.Add(chore.AlertsRecheck)},
+		{name: "a grace end inside the recheck hour wins", graceEnds: now.Add(10 * time.Minute), want: now.Add(10 * time.Minute)},
+		{name: "a grace end past the recheck hour loses to it", graceEnds: now.Add(5 * time.Hour), want: now.Add(chore.AlertsRecheck)},
+		{name: "a grace end already past is returned as is", graceEnds: now.Add(-time.Minute), want: now.Add(-time.Minute)},
+		{
+			name: "a spent budget holds the lift to the next midnight", graceEnds: now.Add(10 * time.Minute),
+			room: chore.Room{Reason: chore.SweepBudgetSpent}, want: midnight,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			at, onMove := chore.NextDueAlerts(ledger.Tip{}, nil, tt.needDecision, tt.graceEnds, now, tt.room, cfg)
+			if !at.Equal(tt.want) || onMove {
+				t.Errorf("= (%v, %v), want (%v, false)", at, onMove, tt.want)
+			}
+		})
+	}
 }
