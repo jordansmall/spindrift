@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,6 +18,32 @@ import (
 // Fake rather than a second hand-rolled tracker.
 type issueOnlyTracker struct {
 	forge.IssueTracker
+}
+
+// subjectEchoTracker serves a SubIssues whose Siblings wrongly include the
+// subject, a contract breach IssueText defends against.
+type subjectEchoTracker struct {
+	forge.IssueTracker
+	subject forge.Issue
+}
+
+func (s subjectEchoTracker) SubIssuesOf(num string) (forge.SubIssues, error) {
+	si, err := forge.SubIssuesOf(s.IssueTracker, num)
+	si.Siblings = append(si.Siblings, s.subject)
+	return si, err
+}
+
+// linkedTracker adds a one-entry link chain to the wrapped tracker; the Fake
+// does not serve linked issues.
+type linkedTracker struct {
+	*forge.Fake
+}
+
+func (linkedTracker) LinkedIssues(string) ([]forge.LinkedIssue, error) {
+	return []forge.LinkedIssue{{
+		Ref: "a", Relation: forge.LinkBlockedBy, LinkedFrom: "11", Depth: 1,
+		Issue: &forge.Issue{Number: "a", Title: "Linked", Body: "linked body"},
+	}}, nil
 }
 
 func TestIssueText(t *testing.T) {
@@ -198,6 +225,205 @@ func TestIssueText(t *testing.T) {
 		if got != "the body" {
 			t.Errorf("IssueText = %q, want %q", got, "the body")
 		}
+	})
+
+	t.Run("sub-issues", func(t *testing.T) {
+		tree := func() *forge.Fake {
+			f := forge.NewFake()
+			f.SetIssue(forge.Issue{Number: "11", Title: "Subject", Body: "the body"})
+			f.SetIssue(forge.Issue{Number: "10", Title: "Parent title", State: forge.IssueOpen})
+			f.SetIssue(forge.Issue{Number: "12", Title: "Open sibling", State: forge.IssueOpen})
+			f.SetIssue(forge.Issue{Number: "13", Title: "Done sibling", State: forge.IssueClosed})
+			f.SetIssue(forge.Issue{Number: "14", Title: "Unstated sibling"}) // no State: not provably open
+			f.SubIssueParents = map[string]string{"11": "10", "12": "10", "13": "10", "14": "10"}
+			return f
+		}
+
+		t.Run("lists the parent and open siblings, not closed or unstated ones", func(t *testing.T) {
+			got, err := forge.IssueText(tree(), "11", io.Discard)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			want := "the body\n\n## Parent and sibling issues\n\n" +
+				"Parent: #10 Parent title\n\n" +
+				"- #12 Open sibling"
+			if got != want {
+				t.Errorf("IssueText = %q, want %q", got, want)
+			}
+		})
+
+		t.Run("leaves out the subject even if the tracker lists it", func(t *testing.T) {
+			f := tree()
+			tracker := subjectEchoTracker{
+				IssueTracker: f,
+				subject:      forge.Issue{Number: "11", Title: "Subject", State: forge.IssueOpen},
+			}
+			got, err := forge.IssueText(tracker, "11", io.Discard)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			if strings.Contains(got, "#11 Subject") {
+				t.Errorf("IssueText lists the subject: %q", got)
+			}
+			if !strings.Contains(got, "- #12 Open sibling") {
+				t.Errorf("IssueText lost the real siblings: %q", got)
+			}
+		})
+
+		t.Run("parent with no open siblings renders the parent only", func(t *testing.T) {
+			f := forge.NewFake()
+			f.SetIssue(forge.Issue{Number: "11", Body: "the body"})
+			f.SetIssue(forge.Issue{Number: "10", Title: "Parent title"})
+			f.SubIssueParents = map[string]string{"11": "10"}
+			got, err := forge.IssueText(f, "11", io.Discard)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			want := "the body\n\n## Parent and sibling issues\n\nParent: #10 Parent title"
+			if got != want {
+				t.Errorf("IssueText = %q, want %q", got, want)
+			}
+		})
+
+		t.Run("no parent leaves the text unchanged", func(t *testing.T) {
+			f := tree()
+			delete(f.SubIssueParents, "11")
+			got, err := forge.IssueText(f, "11", io.Discard)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			if got != "the body" {
+				t.Errorf("IssueText = %q, want %q", got, "the body")
+			}
+		})
+
+		t.Run("tracker without SubIssueReader leaves the text unchanged", func(t *testing.T) {
+			got, err := forge.IssueText(issueOnlyTracker{IssueTracker: tree()}, "11", io.Discard)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			if got != "the body" {
+				t.Errorf("IssueText = %q, want %q", got, "the body")
+			}
+		})
+
+		t.Run("read error warns and degrades without failing", func(t *testing.T) {
+			f := tree()
+			f.SubIssuesErr = map[string]error{"11": errors.New("sub-issues unavailable")}
+			var warn bytes.Buffer
+			got, err := forge.IssueText(f, "11", &warn)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			if got != "the body" {
+				t.Errorf("IssueText = %q, want %q", got, "the body")
+			}
+			wantWarn := "    ?? #11: siblings unreadable: sub-issues unavailable\n"
+			if warn.String() != wantWarn {
+				t.Errorf("warn = %q, want %q", warn.String(), wantWarn)
+			}
+		})
+
+		// The GitHub tracker has no LinkedIssueLister, so these guards are its
+		// only bound on ISSUE_TEXT.
+		const issueTextCap = forge.MaxIssueTextBytes
+		const parentSection = "\n\n## Parent and sibling issues\n\nParent: #10 Parent title"
+		manySiblings := func(body string) *forge.Fake {
+			f := forge.NewFake()
+			f.SetIssue(forge.Issue{Number: "11", Body: body})
+			f.SetIssue(forge.Issue{Number: "10", Title: "Parent title"})
+			f.SubIssueParents = map[string]string{"11": "10"}
+			for i := 100; i < 400; i++ {
+				n := strconv.Itoa(i)
+				f.SetIssue(forge.Issue{Number: n, Title: strings.Repeat("t", 100), State: forge.IssueOpen})
+				f.SubIssueParents[n] = "10"
+			}
+			return f
+		}
+
+		t.Run("a long sibling list is cut with a count", func(t *testing.T) {
+			got, err := forge.IssueText(manySiblings("the body"), "11", io.Discard)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			if !strings.Contains(got, "\n- … and ") || !strings.HasSuffix(got, " more") {
+				t.Errorf("IssueText missing the \"and N more\" tail, got tail %q", got[len(got)-60:])
+			}
+			const parentLine = "Parent: #10 Parent title\n\n"
+			list := got[strings.Index(got, parentLine)+len(parentLine):]
+			if len(list) > forge.MaxSiblingListBytes || len(list) < forge.MaxSiblingListBytes-200 {
+				t.Errorf("sibling list len = %d, want it filled up to the %d-byte cap", len(list), forge.MaxSiblingListBytes)
+			}
+		})
+
+		t.Run("a body leaving no room for the parent line drops the section", func(t *testing.T) {
+			// No open siblings, so only the parent-line guard can drop it.
+			body := strings.Repeat("b", issueTextCap-len(parentSection)+1)
+			f := forge.NewFake()
+			f.SetIssue(forge.Issue{Number: "11", Body: body})
+			f.SetIssue(forge.Issue{Number: "10", Title: "Parent title"})
+			f.SubIssueParents = map[string]string{"11": "10"}
+			got, err := forge.IssueText(f, "11", io.Discard)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			if got != body {
+				t.Errorf("IssueText len = %d, want the bare body (len %d)", len(got), len(body))
+			}
+		})
+
+		t.Run("a nearly full body squeezes the sibling list into what is left", func(t *testing.T) {
+			body := strings.Repeat("b", issueTextCap-len(parentSection)-300)
+			got, err := forge.IssueText(manySiblings(body), "11", io.Discard)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			if len(got) > issueTextCap {
+				t.Errorf("IssueText len = %d, want <= %d", len(got), issueTextCap)
+			}
+			if !strings.Contains(got, parentSection) {
+				t.Errorf("IssueText lost the Parent line")
+			}
+			if !strings.Contains(got, "\n- … and ") || !strings.HasSuffix(got, " more") {
+				t.Errorf("IssueText missing the \"and N more\" tail, got tail %q", got[len(got)-60:])
+			}
+		})
+
+		t.Run("room for the parent line but no tail drops the section", func(t *testing.T) {
+			// 10 spare bytes after the separator: too few for "- … and 300 more".
+			body := strings.Repeat("b", issueTextCap-len(parentSection)-len("\n\n")-10)
+			got, err := forge.IssueText(manySiblings(body), "11", io.Discard)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			if got != body {
+				t.Errorf("IssueText kept %d bytes of a bare Parent line for a parent with open siblings", len(got)-len(body))
+			}
+		})
+
+		t.Run("comes before linked issues", func(t *testing.T) {
+			got, err := forge.IssueText(linkedTracker{Fake: tree()}, "11", io.Discard)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			s, l := strings.Index(got, "## Parent and sibling issues"), strings.Index(got, "## Linked issues")
+			if s < 0 || l < s {
+				t.Errorf("want sibling section (%d) before linked section (%d): %q", s, l, got)
+			}
+		})
+
+		t.Run("sits after comments", func(t *testing.T) {
+			f := tree()
+			f.CommentsFor = map[string][]forge.Comment{"11": {{Author: "a", CreatedAt: "t", Body: "c"}}}
+			got, err := forge.IssueText(f, "11", io.Discard)
+			if err != nil {
+				t.Fatalf("IssueText: %v", err)
+			}
+			c, s := strings.Index(got, "## Comments"), strings.Index(got, "## Parent and sibling issues")
+			if c < 0 || s < c {
+				t.Errorf("want comments (%d) before sibling section (%d): %q", c, s, got)
+			}
+		})
 	})
 
 	t.Run("issue fetch error is returned", func(t *testing.T) {

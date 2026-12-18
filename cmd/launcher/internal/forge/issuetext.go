@@ -18,6 +18,10 @@ const maxIssueTextBytes = 64 * 1024
 // renders, the last-10-comment snapshot every prompt fragment promises.
 const issueTextCommentWindow = 10
 
+// maxSiblingListBytes caps the open-sibling bullet list in ISSUE_TEXT, so a
+// wide parent cannot crowd out the link chain that shares the 64 KiB budget.
+const maxSiblingListBytes = 4 * 1024
+
 // Comment is a single issue comment, normalized from an adapter's native shape.
 type Comment struct {
 	Author    string
@@ -100,7 +104,7 @@ func IssueThread(t IssueTracker, num string, warn io.Writer) (Thread, error) {
 	}
 	comments, cErr := cl.Comments(num)
 	if cErr != nil {
-		fmt.Fprintf(warn, "    ?? %s: comments unreadable: %v\n", logRef(num), cErr)
+		fmt.Fprintf(warn, "    ?? %s: comments unreadable: %v\n", refText(num), cErr)
 		return Thread{Issue: iss, CommentsErr: cErr}, nil
 	}
 	comments = dropMinimized(comments, num, warn)
@@ -110,9 +114,9 @@ func IssueThread(t IssueTracker, num string, warn io.Writer) (Thread, error) {
 	return Thread{Issue: iss, Comments: comments}, nil
 }
 
-// logRef renders num for a host log line: "#5" for a numeric number, the
-// bare key ("PROJ-5") for a tracker whose ids already name the project.
-func logRef(num string) string {
+// refText renders num as "#5" for a numeric number, or the bare key
+// ("PROJ-5") for a tracker whose ids already name the project.
+func refText(num string) string {
 	if num != "" && strings.Trim(num, "0123456789") == "" {
 		return "#" + num
 	}
@@ -120,9 +124,11 @@ func logRef(num string) string {
 }
 
 // IssueText renders issue num's body, its IssueThread comments under
-// "## Comments", and num's transitive link chain under "## Linked issues" when
-// t implements LinkedIssueLister. Only a t.Issue error is returned: losing
-// either section never fails a dispatch the subject text alone would carry.
+// "## Comments", its native parent and open siblings under "## Parent and
+// sibling issues" when t implements SubIssueReader, and num's transitive link
+// chain under "## Linked issues" when t implements LinkedIssueLister. Only a
+// t.Issue error is returned: losing any section never fails a dispatch the
+// subject text alone would carry.
 func IssueText(t IssueTracker, num string, warn io.Writer) (string, error) {
 	th, err := IssueThread(t, num, warn)
 	if err != nil {
@@ -139,9 +145,16 @@ func IssueText(t IssueTracker, num string, warn io.Writer) (string, error) {
 		text = b.String()
 	}
 
-	// No room left for a linked section.
+	// No room left for a sibling or linked section.
 	if len(text) > maxIssueTextBytes {
 		return truncateIssueText(text), nil
+	}
+
+	si, sErr := SubIssuesOf(t, num)
+	if sErr != nil {
+		fmt.Fprintf(warn, "    ?? %s: siblings unreadable: %v\n", refText(num), sErr)
+	} else {
+		text += renderSubIssues(si, num, maxIssueTextBytes-len(text))
 	}
 
 	ll, ok := As[LinkedIssueLister](t)
@@ -155,6 +168,43 @@ func IssueText(t IssueTracker, num string, warn io.Writer) (string, error) {
 	// Backstop: renderLinkedIssues sizes itself to the budget, but a future
 	// sizing mistake should degrade to the visible marker, not an overshoot.
 	return truncateIssueText(text + renderLinkedIssues(links, maxIssueTextBytes-len(text))), nil
+}
+
+const subIssuesHeading = "\n\n## Parent and sibling issues\n\n"
+
+// renderSubIssues renders si's parent and its open siblings other than num
+// within budget bytes, or "" when there is no parent or the section does not
+// fit. A parent with no open siblings still renders its line: the Box may want
+// to read the parent. When open siblings exist but not even the "and N more"
+// line fits, the whole section is dropped: a bare parent line would read as
+// "no open siblings".
+func renderSubIssues(si SubIssues, num string, budget int) string {
+	if si.Parent == nil {
+		return ""
+	}
+	out := subIssuesHeading + "Parent: " + subIssueLine(*si.Parent)
+	if len(out) > budget {
+		return ""
+	}
+	var lines []string
+	for _, s := range si.Siblings {
+		if s.State == IssueOpen && s.Number != num {
+			lines = append(lines, "- "+subIssueLine(s))
+		}
+	}
+	list := boundedList("", lines, min(maxSiblingListBytes, budget-len(out)-len(blockSep)))
+	if list == "" {
+		if len(lines) > 0 {
+			return ""
+		}
+		return out
+	}
+	return out + blockSep + list
+}
+
+// subIssueLine renders an issue as "<ref> <title>".
+func subIssueLine(i Issue) string {
+	return refText(i.Number) + " " + i.Title
 }
 
 const linkedIssuesHeading = "\n\n## Linked issues\n\n"
@@ -375,5 +425,5 @@ func warnMinimized(warn io.Writer, num, kind, author, reason string) {
 	if reason == "" {
 		reason = "no reason"
 	}
-	fmt.Fprintf(warn, "    ?? %s: dropped minimized %s by %s (%s)\n", logRef(num), kind, author, reason)
+	fmt.Fprintf(warn, "    ?? %s: dropped minimized %s by %s (%s)\n", refText(num), kind, author, reason)
 }
