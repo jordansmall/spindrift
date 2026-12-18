@@ -1633,6 +1633,12 @@ in
     assert assertMsg (
       builtins.length (byFile "issue-prompt.md") == 1
     ) "the real rows' prompts must still be baked alongside the stub";
+    assert assertMsg (
+      builtins.length (byFile "security-review-prompt.md") == 1
+      &&
+        (builtins.head (byFile "security-review-prompt.md")).baked
+        == templateText "security-review-prompt.md"
+    ) "the Security row's reviewer prompt must be baked once, verbatim from the default templates";
     assert builtins.all (x: x) markerChecks;
     pkgs.runCommand "mkharness-kind-row-prompts-baked-and-wired" { } ''
       d=${stubbed.internals.promptDir}

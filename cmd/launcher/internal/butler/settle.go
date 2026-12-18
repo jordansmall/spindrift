@@ -283,7 +283,7 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 				// reports why it was not promoted.
 				return settle.Decoration{Backlink: backlink, ExtraLabels: s.extraLabels(), OnFiled: func(string) { s.logPromoteSkip(num, dec) }}
 			}
-			note := promotionNote(s.chore, f, s.policy, dec.files)
+			note := promotionNote(dispatchkind.LedgerOrDefault(s.kind), s.chore, f, s.policy, dec.files)
 			// Spend the slot only in OnFiled, after PostIssue succeeds, so a
 			// failed post frees it back to the rest of the sweep.
 			return settle.Decoration{Backlink: backlink + "\n\n" + note, ExtraLabels: s.extraLabels(dec.labels...), OnFiled: func(url string) {
@@ -464,7 +464,7 @@ func (s *settleRun) fallBackToPromote(chorenum, issueNum string, f settle.Findin
 		fmt.Fprintf(s.out, "    #%s  status=patch-fallback-label-failed  !! %v\n", chorenum, err)
 		return false
 	}
-	if err := s.it.Comment(issueNum, promotionNote(s.chore, f, s.policy, fb.files)); err != nil {
+	if err := s.it.Comment(issueNum, promotionNote(dispatchkind.LedgerOrDefault(s.kind), s.chore, f, s.policy, fb.files)); err != nil {
 		fmt.Fprintf(s.out, "    #%s  status=patch-fallback-comment-failed  !! %v\n", chorenum, err)
 	}
 	return true

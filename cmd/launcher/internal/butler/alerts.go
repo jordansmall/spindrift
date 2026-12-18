@@ -226,8 +226,8 @@ func (a *alertsSettle) validate(num string, raw []string) ([]string, []ledger.Dr
 }
 
 // backlink is a finding's footer: who filed it and a link to each alert it
-// cites. It stands in for the butler's, which names the butler; an alerts
-// Chore never promotes or patches, so no note follows it.
+// cites. It stands in for the butler's, which names the butler; a promotion
+// note, when the finding earns one, follows it.
 func (a *alertsSettle) backlink(f settle.Finding) string {
 	lead := fmt.Sprintf("Filed by the `%s` Security source.", a.chore)
 	if f.Class != "" {

@@ -72,18 +72,9 @@ func parseUnitArgs(args []string, flag string) (unitName string, noBuild bool, e
 	return unitName, noBuild, nil
 }
 
-// unitNoun is what a Ledger-keyed kind calls the units it sweeps, for messages:
-// a Security kind sweeps sources, the Butler chores.
-func unitNoun(kind *dispatchkind.Descriptor) string {
-	if kind.Enablement.UnitsFromSources() {
-		return "source"
-	}
-	return "chore"
-}
-
 // butlerOutcomeErr translates a Sweep Outcome into the error cmdButler prints
 // and feeds to exitCodeFor. Swept yields nil: the Runner's settle step
-// already printed the per-unit status line. unit is the kind's unitNoun.
+// already printed the per-unit status line. unit is the kind's UnitNoun.
 func butlerOutcomeErr(verb, unit string, o butler.Outcome) error {
 	switch o.Kind {
 	case butler.NotDue:
@@ -126,7 +117,7 @@ func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler 
 	names, verb := kind.Knobs, kind.Verb
 	// Sources are a Security kind's units; the Butler's are Chores.
 	bySources := kind.Enablement.UnitsFromSources()
-	unit, noUnits := unitNoun(kind), chore.ErrNoChores
+	unit, noUnits := kind.Enablement.UnitNoun(), chore.ErrNoChores
 	if bySources {
 		noUnits = chore.ErrNoSources
 	}
@@ -420,7 +411,7 @@ func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 	sweeper := butler.New(backend, tree, lc.issueTracker, newDispatcher, policy, time.Now).WithPatchForge(butlerPatchForge(lc.capabilities), lc.merge).WithMergeReader(butlerMergeReader(lc.capabilities)).WithAlertReader(lc.capabilities.SecurityAlertReader)
 	o, err := sweeper.Sweep(candidates)
 	if err == nil {
-		err = butlerOutcomeErr(verb, unitNoun(lc.config.ledgerKind()), o)
+		err = butlerOutcomeErr(verb, lc.config.ledgerKind().Enablement.UnitNoun(), o)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "%s\n", err)

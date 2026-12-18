@@ -98,6 +98,15 @@ func (e Enablement) UnitsFromChores() bool { return e == EnabledByChores }
 // UnitPromptDir and the Butler's Chore catalog knows nothing of them.
 func (e Enablement) UnitsFromSources() bool { return e == EnabledBySources }
 
+// UnitNoun is what the row's units are called in messages: a Security kind
+// sweeps sources, the Butler chores.
+func (e Enablement) UnitNoun() string {
+	if e.UnitsFromSources() {
+		return "source"
+	}
+	return "chore"
+}
+
 // DemandSource is how the daemon learns whether a kind has work waiting.
 type DemandSource int
 
