@@ -294,6 +294,16 @@ func (r *Runner) Sweep(chores []string) (Outcome, error) {
 		// Chore's digest renders the very Records it was judged due on.
 		src, err := r.scopeSourceFor(c, head, tip, whenNow)
 		if err != nil {
+			if errors.Is(err, errSecuritySourceRefused) {
+				// The warn line carries the Connector's message, so a token that
+				// cannot read alerts never looks like a repo with none. A refusal
+				// is not a sweep failure, so it never sends the Daemon backing off
+				// toward its breaker; the sweep ends not-due only when nothing
+				// else runs.
+				fmt.Fprintf(r.warn, "    ?? %s: %v\n", c.Name, err)
+				reasons = append(reasons, fmt.Sprintf("Security source %q refused: %v", c.Name, err))
+				continue
+			}
 			return Outcome{}, fmt.Errorf("butler: %s: %w", c.Name, err)
 		}
 		verdict := src.Due(tip, recent, whenNow, room, cfg)
