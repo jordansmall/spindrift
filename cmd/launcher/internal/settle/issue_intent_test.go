@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -2019,6 +2020,45 @@ func TestFileIssueIntentsDetailed_Dedup_ClosedFullOverlapSkips(t *testing.T) {
 	line := lineContaining(t, stdout, "skipped duplicate issue-intent")
 	if !strings.Contains(line, "already tracked: #501") {
 		t.Errorf("skip line = %q, want it to name #501", line)
+	}
+}
+
+// OnDuplicate is how a caller learns a finding it never sees filed was
+// already tracked: it gets the finding and the ref covering each term.
+func TestFileIssueIntentsDetailedFunc_DedupPolicyOnDuplicateSeesASkippedFinding(t *testing.T) {
+	fc := forge.NewFake(testDispatchLabels)
+	filer := fc.AsIssueFiler()
+	stub := &combinedBacklogListerFilerStub{
+		IssueTracker:         filer,
+		HostPostedIssueFiler: filer.(forge.HostPostedIssueFiler),
+		issues: map[forge.IssueState][]forge.Issue{
+			forge.IssueClosed: {{
+				Number: "501",
+				Body:   "earlier\n\n<!-- spindrift-dedup: site a -->",
+				Labels: []string{"agent-review-finding"},
+			}},
+		},
+	}
+	result := dispatch.Result{
+		IssueIntentsFound: true,
+		IssueIntents: []string{
+			`{"title":"on site a","body":"new body","cites":["c1"],"dedupTerms":["site a"]}`,
+			`{"title":"on site b","body":"other body","dedupTerms":["site b"]}`,
+		},
+	}
+	var gotTitles []string
+	var gotRefs []map[string]string
+	policy := DedupPolicy{OnDuplicate: func(f Finding, refs map[string]string) {
+		gotTitles = append(gotTitles, f.Title)
+		gotRefs = append(gotRefs, refs)
+	}}
+	decorate := func(issueIntent) (string, []string, func(string)) { return "", nil, nil }
+	captureStdout(t, func() {
+		fileIssueIntentsDetailedFunc(StdoutProgress{}, stub, "1", result, "agent-review-finding", policy, decorate)
+	})
+
+	if !slices.Equal(gotTitles, []string{"on site a"}) || len(gotRefs) != 1 || !maps.Equal(gotRefs[0], map[string]string{"site a": "#501"}) {
+		t.Errorf("OnDuplicate saw titles %q refs %v, want only %q covered by #501", gotTitles, gotRefs, "on site a")
 	}
 }
 
