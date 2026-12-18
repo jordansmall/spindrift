@@ -533,7 +533,8 @@ func TestKnobsFollowKeying(t *testing.T) {
 }
 
 // The Security kind (ADR 0083) names only the knobs it reads: its sources and
-// the budgets, with no patch or promotion rung.
+// the budgets, and the promotion rung's class allow-list and budget, with no
+// patch rung.
 func TestSecurityKnobs(t *testing.T) {
 	want := LedgerKnobs{
 		Units:               "SECURITY_SOURCES",
@@ -541,6 +542,8 @@ func TestSecurityKnobs(t *testing.T) {
 		MaxFindingsPerDay:   "SECURITY_MAX_FINDINGS_PER_DAY",
 		MaxFindingsPerSweep: "SECURITY_MAX_FINDINGS_PER_SWEEP",
 		DailyTokenCeiling:   "SECURITY_DAILY_TOKEN_CEILING",
+		Classes:             "SECURITY_SOURCE_CLASSES",
+		MaxPromotionsPerDay: "SECURITY_MAX_PROMOTIONS_PER_DAY",
 	}
 	if Security.Knobs != want {
 		t.Fatalf("Security.Knobs = %+v, want %+v", Security.Knobs, want)

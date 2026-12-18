@@ -24,7 +24,9 @@ in
 {
   # The Go loader reads these names, kinds and classes verbatim: dependency
   # reads the dependency alerts and classifies into the closed list the issue
-  # names.
+  # names. A no-patch or other finding has nothing for a worker to bump, so
+  # the allow-list may never name one (ADR 0083 decision 4); the default
+  # allows only the class a worker can act on.
   security-source-catalog-dependency-row =
     assert assertMsg
       (
@@ -36,9 +38,37 @@ in
             "no-patch"
             "other"
           ]
+        &&
+          catalog.neverPromote.dependency == [
+            "no-patch"
+            "other"
+          ]
+        && catalog.classesDefault == "dependency=dependency-bump"
       )
-      "lib/security-source-catalog.nix must declare the dependency source reading the dependency alert kind with its three classes";
+      "lib/security-source-catalog.nix must declare the dependency source reading the dependency alert kind with its three classes, never promoting no-patch or other, and defaulting its allow-list to dependency=dependency-bump";
     pkgs.runCommand "security-source-catalog-dependency-row" { } "touch $out";
+
+  security-source-catalog-never-promote-off-class-list-throws =
+    throwsFor "security-source-catalog-never-promote-off-class-list-throws"
+      [ (row // { neverPromote = [ "ghost" ]; }) ]
+      "checkSources must throw on a neverPromote class that is not on the classList";
+
+  security-source-catalog-default-class-never-promotable-throws =
+    throwsFor "security-source-catalog-default-class-never-promotable-throws"
+      [
+        (
+          row
+          // {
+            defaultClasses = [ "no-patch" ];
+          }
+        )
+      ]
+      "checkSources must throw on a default allow-list class that is in neverPromote";
+
+  security-source-catalog-default-class-off-class-list-throws =
+    throwsFor "security-source-catalog-default-class-off-class-list-throws"
+      [ (row // { defaultClasses = [ "ghost" ]; }) ]
+      "checkSources must throw on a default allow-list class that is not on the classList";
 
   # The Box resolves a source's prompt from prompts/security/<name>.md, so a
   # source with no file fails every sweep and a stray file is dead weight.
