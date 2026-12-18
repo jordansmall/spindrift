@@ -14,10 +14,10 @@ import (
 // value so a Prerequisite Probe can wrap it without importing doctor.
 var ErrDegraded = runner.ErrDegraded
 
-// ErrPending marks a Required row's failure as an expected, deferred gap the
-// operator fills in later (e.g. a Driver credential Quickstart let them skip):
+// ErrPending marks a row's failure as an expected, deferred gap the operator
+// fills in later (e.g. a Driver credential Quickstart let them skip):
 // Reporter.Results prints it as "pending:" with its remedy, but it never
-// blocks.
+// blocks. On an Advisory row it makes a quiet run print it.
 var ErrPending = errors.New("pending")
 
 // Tier classifies a Check as blocking (Required) or non-blocking (Advisory).
