@@ -19,6 +19,7 @@ func init() {
 		// Comments rides GraphQL, the one API that reports minimized state.
 		Comments:   commentsOf,
 		NativeDeps: nativeDeps,
+		SubIssues:  subIssues,
 		Blocks:     blocks,
 		Search:     search,
 		// LabeledPage serves the finding dedup scan, which reads closed issues

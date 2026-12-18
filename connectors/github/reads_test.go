@@ -805,3 +805,44 @@ func TestRedirectNamesTheRemedyOnlyForARename(t *testing.T) {
 		}
 	}
 }
+
+const subBase = "https://api.github.com/repos/o/r/issues/5"
+
+func TestSubIssuesPagesSiblings(t *testing.T) {
+	const u = "https://api.github.com/repos/o/r/issues/2/sub_issues?per_page=100&page="
+	stub(t, map[string]connector.Response{
+		subBase + "/parent": ok(`{"number":2,"title":"e","state":"open","labels":[]}`),
+		u + "1":             ok(items(10, 100, false)),
+		u + "2":             ok(`[{"number":5,"title":"me","state":"open","labels":[]},{"number":7,"title":"s","state":"open","labels":[]}]`),
+	})
+	s, err := subIssues(tgt, "5")
+	if err != nil || len(s.Siblings) != 101 || s.Siblings[100].Number != "7" {
+		t.Fatalf("siblings = %d, %v", len(s.Siblings), err)
+	}
+}
+
+// GitHub answers a parentless issue's /parent with a 404, which is also how a
+// missing issue answers, so a missing issue must still error.
+func TestSubIssuesMissingIssueErrors(t *testing.T) {
+	stub(t, nil)
+	if _, err := subIssues(tgt, "5"); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Fatalf("err = %v, want the issue read's 404", err)
+	}
+}
+
+func TestSubIssuesForeignParentHasNoSiblings(t *testing.T) {
+	got := stub(t, map[string]connector.Response{
+		subBase + "/parent": ok(`{"number":2,"title":"e","state":"open","labels":[],"repository_url":"https://api.github.com/repos/o/other"}`),
+	})
+	s, err := subIssues(tgt, "5")
+	if err != nil || s.Parent == nil || s.Parent.Number != "o/other#2" || len(s.Siblings) != 0 || len(*got) != 1 {
+		t.Fatalf("subIssues = %+v, %v, %d requests", s, err, len(*got))
+	}
+}
+
+func TestSubIssuesOtherErrorsPropagate(t *testing.T) {
+	stub(t, map[string]connector.Response{subBase + "/parent": {Status: 403, Body: []byte("no")}})
+	if _, err := subIssues(tgt, "5"); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("err = %v", err)
+	}
+}
