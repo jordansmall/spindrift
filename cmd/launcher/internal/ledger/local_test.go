@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -169,5 +170,61 @@ func TestAppendUpdateRefFailureNotLostRace(t *testing.T) {
 	}
 	if errors.Is(err, ledger.ErrLostRace) {
 		t.Fatalf("Finish with a stale lock file: got ErrLostRace, want a plain error: %v", err)
+	}
+}
+
+// TestDispositionsSurviveClaimAndTakeover asserts the alerts scope source's
+// dispositions (ADR 0083) round-trip through the git Ledger and ride every
+// Claim, including a takeover of a crashed claim, so a later sweep still
+// sees what an earlier one decided.
+func TestDispositionsSurviveClaimAndTakeover(t *testing.T) {
+	setGitIdentityEnv(t)
+	b := ledger.Local{Repo: ledgertest.NewRepo(t)}
+	const chore = "chore-1"
+	want := map[string]ledger.AlertDisposition{
+		"7":  {State: ledger.AlertFiled, Issue: "42", Filings: 1},
+		"8":  {State: ledger.AlertDeferred, FixPR: "9"},
+		"11": {State: ledger.AlertBelowGrace},
+	}
+
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	claim, err := ledger.Claim(b, chore, ledger.Tip{}, ledger.ClaimedBy{Host: "w1", Start: start})
+	if err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+	done, err := ledger.Finish(b, chore, claim, ledger.State{Dispositions: want}, start.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("Finish: %v", err)
+	}
+	read, err := b.Read(chore)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if !reflect.DeepEqual(read.State.Dispositions, want) {
+		t.Fatalf("Read dispositions = %+v, want %+v", read.State.Dispositions, want)
+	}
+
+	next, err := ledger.Claim(b, chore, done, ledger.ClaimedBy{Host: "w2", Start: start.Add(2 * time.Minute)})
+	if err != nil {
+		t.Fatalf("Claim over done: %v", err)
+	}
+	if !reflect.DeepEqual(next.State.Dispositions, want) {
+		t.Fatalf("Claim dispositions = %+v, want %+v", next.State.Dispositions, want)
+	}
+
+	reserved, err := ledger.Reserve(b, chore, next, ledger.Reservation{Promotions: 1}, start.Add(3*time.Minute))
+	if err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	takeover, err := ledger.Claim(b, chore, reserved, ledger.ClaimedBy{Host: "w3", Start: start.Add(time.Hour)})
+	if err != nil {
+		t.Fatalf("takeover Claim: %v", err)
+	}
+	read, err = b.Read(chore)
+	if err != nil {
+		t.Fatalf("Read after takeover: %v", err)
+	}
+	if !reflect.DeepEqual(read.State.Dispositions, want) || !reflect.DeepEqual(takeover.State.Dispositions, want) {
+		t.Fatalf("takeover dispositions = %+v (read %+v), want %+v", takeover.State.Dispositions, read.State.Dispositions, want)
 	}
 }
