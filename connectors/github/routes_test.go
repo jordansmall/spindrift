@@ -162,19 +162,25 @@ func TestWriteRoutesAdmitOnlyWhatTheConnectorSends(t *testing.T) {
 	}
 }
 
-// TestSecurityAlertRouteIsOnlyTheDependabotRead pins the one alert Route to the
-// Dependabot list: a code-scanning or secret-scanning read, or a write, is refused.
-func TestSecurityAlertRouteIsOnlyTheDependabotRead(t *testing.T) {
+// TestSecurityAlertRoutesAreOnlyTheTwoListReads pins the alert Routes to the
+// Dependabot and code-scanning lists: a secret-scanning read, a single-alert
+// read, or a write, is refused.
+func TestSecurityAlertRoutesAreOnlyTheTwoListReads(t *testing.T) {
 	admit := func(method, path string) error {
 		return host.Admit(connector.Request{Method: method, URL: tgt.API + "/repos/" + tgt.Repo + path, Headers: map[string]string{"X-GitHub-Api-Version": "2022-11-28"}})
 	}
 	if err := admit("GET", "/dependabot/alerts"); err != nil {
 		t.Fatalf("GET dependabot/alerts refused: %v", err)
 	}
+	if err := admit("GET", "/code-scanning/alerts"); err != nil {
+		t.Fatalf("GET code-scanning/alerts refused: %v", err)
+	}
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/secret-scanning/alerts"},
 		{"GET", "/secret-scanning/alerts/1/locations"},
-		{"GET", "/code-scanning/alerts"},
+		{"GET", "/code-scanning/alerts/1"},
+		{"GET", "/code-scanning/analyses"},
+		{"PATCH", "/code-scanning/alerts/1"},
 		{"GET", "/dependabot/alerts/1"},
 		{"GET", "/dependabot/secrets"},
 		{"PATCH", "/dependabot/alerts/1"},

@@ -142,6 +142,9 @@ type restBackend struct {
 	alerts        []any
 	alertsPerPage int
 	alertsRefusal string
+	// codeAlerts is the code scanning alerts GET .../code-scanning/alerts serves;
+	// nil is a repository with no analysis, which GitHub answers with a 404.
+	codeAlerts []any
 	// host and web are the backend's host and the repository's web URL.
 	host string
 	web  string
@@ -269,6 +272,14 @@ func (b *restBackend) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/repos/"+connectorRepo+"/dependabot/alerts" && r.Method == http.MethodGet {
 		b.serveAlerts(w, r)
+		return
+	}
+	if r.URL.Path == "/repos/"+connectorRepo+"/code-scanning/alerts" && r.Method == http.MethodGet {
+		if b.codeAlerts == nil {
+			writeJSONStatus(w, http.StatusNotFound, map[string]string{"message": "no analysis found"})
+			return
+		}
+		writeJSON(w, b.codeAlerts)
 		return
 	}
 	if b.serveWrite(w, r, reject) {
