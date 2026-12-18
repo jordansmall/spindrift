@@ -180,6 +180,9 @@ func classify(alerts []forge.SecurityAlert, prior map[string]ledger.AlertDisposi
 			carried[a.ID] = ledger.AlertDisposition{State: ledger.AlertDeferred, FixPR: fix.Number}
 		case hadPrior && d.State == ledger.AlertDeferred && d.FixPR != "":
 			need(a, alertsdigest.ReasonFixGone)
+		case a.Dependency == nil:
+			// A code alert gets no Fix PR, so waiting out a grace period buys nothing.
+			need(a, alertsdigest.ReasonNew)
 		case now.Sub(a.CreatedAt) >= grace:
 			need(a, alertsdigest.ReasonPastGrace)
 		default:

@@ -14,6 +14,7 @@ import (
 // Why an alert needs a decision. The slug is the wire value in an Item; the
 // digest renders its description.
 const (
+	ReasonNew        = "new"
 	ReasonPastGrace  = "past-grace"
 	ReasonFixFailing = "fix-pr-failing"
 	ReasonFixGone    = "fix-pr-gone"
@@ -21,6 +22,7 @@ const (
 )
 
 var reasonText = map[string]string{
+	ReasonNew:        "a new alert, with no Fix PR to wait for",
 	ReasonPastGrace:  "no Fix PR past the grace period",
 	ReasonFixFailing: "its Fix PR's checks are failing",
 	ReasonFixGone:    "its recorded Fix PR is gone while the alert is open",
