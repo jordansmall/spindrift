@@ -93,6 +93,11 @@ const (
 // units, so doctor requires their finding labels with the kind's own.
 func (e Enablement) UnitsFromChores() bool { return e == EnabledByChores }
 
+// UnitsFromSources reports whether the entries in the row's units knob are
+// Security sources, not Chores: their prompts live under the row's own
+// UnitPromptDir and the Butler's Chore catalog knows nothing of them.
+func (e Enablement) UnitsFromSources() bool { return e == EnabledBySources }
+
 // DemandSource is how the daemon learns whether a kind has work waiting.
 type DemandSource int
 

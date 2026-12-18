@@ -13,6 +13,7 @@ var cliFlags = []cliFlag{
 	{flag: "research", verb: "doctor", arg: "", short: "", doc: "make doctor also require the research labels (exit 4 if missing); the daemon preflight passes it only when the research kind is explicitly selected", intercepted: false},
 	{flag: "security", verb: "doctor", arg: "", short: "", doc: "make doctor also require the security labels (exit 4 if missing); the daemon preflight passes it whenever the security kind is drawn", intercepted: false},
 	{flag: "chore", verb: "butler", arg: "name", short: "", doc: "sweep only the named butler Chore instead of the first due one", intercepted: false},
+	{flag: "source", verb: "security", arg: "name", short: "", doc: "sweep only the named Security source instead of the first due one", intercepted: false},
 	{flag: "json", verb: "stats", arg: "", short: "", doc: "emit one Dispatch Record per line as JSON instead of the summary table", intercepted: false},
 	{flag: "reingest", verb: "stats", arg: "", short: "", doc: "re-parse every log still on disk, even unchanged ones, so a parser fix repairs the history that remains", intercepted: false},
 	{flag: "root", verb: "stats", arg: "dir", short: "", doc: "read Records from this checkout's .spindrift store; repeat for several roots (default: the current directory)", intercepted: false},
