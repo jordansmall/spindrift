@@ -1,15 +1,17 @@
-// Package digestkit is the kit a records Chore's package calls from its own
-// tests: Run replays a corpus of Record fixtures through a Digest Strategy's
+// Package digestkit is the kit a Chore's package calls from its own tests: Run
+// replays a corpus of Record (or alert) fixtures through a Digest Strategy's
 // renderer and checks the digest text and the latest Record ID it covers
 // against the goldens beside each case (ADR 0070). It takes the renderer and a
 // directory, never a Chore registry, so a Chore proves itself over its own
 // corpus alone.
 //
 // A corpus directory holds one subdirectory per case, each with a case.json
-// (the Case fields other than Records), a records.json (a JSON array of
-// dispatchrecord.Record), and the digest.golden.md and latest.golden.txt the
-// kit compares (or rewrites under UPDATE_GOLDENS). Importing this package from
-// non-test code pulls in testing; only _test.go files should do so.
+// (the Case fields other than Records and Alerts), exactly one of records.json
+// (a JSON array of dispatchrecord.Record) or alerts.json (raw JSON the renderer
+// decodes itself, so the kit stays forge-agnostic), and the digest.golden.md
+// and latest.golden.txt the kit compares (or rewrites under UPDATE_GOLDENS).
+// Importing this package from non-test code pulls in testing; only _test.go
+// files should do so.
 package digestkit
 
 import (
@@ -32,6 +34,8 @@ import (
 type Case struct {
 	// Records is decoded from records.json, not case.json.
 	Records []dispatchrecord.Record `json:"-"`
+	// Alerts is the raw alerts.json, left for the renderer to decode.
+	Alerts json.RawMessage `json:"-"`
 	// Cursor is the prior Ledger cursor.
 	Cursor string `json:"cursor"`
 	// Now is the claim time.
@@ -66,10 +70,12 @@ func Run(t *testing.T, render Render, corpusDir string) {
 				t.Fatal(err)
 			}
 			text, latest := render(t, c)
-			if err := golden.CompareOrUpdateText(filepath.Join(dir, "digest.golden.md"), []byte(text), update); err != nil {
+			digestPath := filepath.Join(dir, "digest.golden.md")
+			if err := golden.CompareOrUpdateText(digestPath, []byte(text), update); err != nil {
 				t.Error(err)
 			}
-			if err := golden.CompareOrUpdateText(filepath.Join(dir, "latest.golden.txt"), []byte(latest+"\n"), update); err != nil {
+			latestPath := filepath.Join(dir, "latest.golden.txt")
+			if err := golden.CompareOrUpdateText(latestPath, []byte(latest+"\n"), update); err != nil {
 				t.Error(err)
 			}
 		})
@@ -98,16 +104,45 @@ func caseDirs(t testing.TB, corpusDir string) []string {
 }
 
 // loadCase decodes dir's case.json and records.json strictly, so a typo'd key
-// fails the case instead of silently rendering with a zero value.
+// fails the case instead of silently rendering with a zero value. alerts.json
+// is read raw: the alerts digest validates its own input.
 func loadCase(dir string) (Case, error) {
 	var c Case
 	if err := decodeFile(filepath.Join(dir, "case.json"), &c); err != nil {
 		return Case{}, err
 	}
-	if err := decodeFile(filepath.Join(dir, "records.json"), &c.Records); err != nil {
+	recordsPath, alertsPath := filepath.Join(dir, "records.json"), filepath.Join(dir, "alerts.json")
+	hasRecords, err := fileExists(recordsPath)
+	if err != nil {
 		return Case{}, err
 	}
+	hasAlerts, err := fileExists(alertsPath)
+	if err != nil {
+		return Case{}, err
+	}
+	switch {
+	case hasRecords == hasAlerts:
+		return Case{}, fmt.Errorf("%s: want exactly one of records.json or alerts.json", dir)
+	case hasRecords:
+		if err := decodeFile(recordsPath, &c.Records); err != nil {
+			return Case{}, err
+		}
+	default:
+		b, err := os.ReadFile(alertsPath)
+		if err != nil {
+			return Case{}, err
+		}
+		c.Alerts = b
+	}
 	return c, nil
+}
+
+func fileExists(path string) (bool, error) {
+	_, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func decodeFile(path string, into any) error {
