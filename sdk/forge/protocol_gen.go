@@ -221,8 +221,9 @@ type ServerVersion struct {
 // SecurityAlert is one canonical security alert. ID is the forge's stable id
 // for it, Kind is "dependency" or "code", Severity is "critical", "high",
 // "medium" or "low" ("" when the forge reports none), and CreatedAt is RFC3339.
-// Dependency is set for a dependency alert only. No advisory prose rides on
-// it: core renders only fields it can check.
+// Dependency is set for a dependency alert only, Code for a code alert only.
+// No advisory prose rides on it: core renders only fields it can check, bar
+// a code alert's analysis message.
 type SecurityAlert struct {
 	ID         string           `json:"id"`
 	Kind       string           `json:"kind"`
@@ -230,6 +231,19 @@ type SecurityAlert struct {
 	CreatedAt  string           `json:"createdAt"`
 	URL        string           `json:"url"`
 	Dependency *AlertDependency `json:"dependency,omitempty"`
+	Code       *AlertCode       `json:"code,omitempty"`
+}
+
+// AlertCode is a code alert's finding: the RuleID and the Tool that raised
+// it, and the Path and Line of its most recent instance on the default
+// branch. Message is the analysis message as the forge gives it; it may
+// span lines.
+type AlertCode struct {
+	RuleID  string `json:"ruleId"`
+	Tool    string `json:"tool"`
+	Path    string `json:"path"`
+	Line    int    `json:"line"`
+	Message string `json:"message"`
 }
 
 // AlertDependency is a dependency alert's package: the Ecosystem and Package

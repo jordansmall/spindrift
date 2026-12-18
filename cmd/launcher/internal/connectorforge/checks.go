@@ -69,6 +69,14 @@ type (
 		CreatedAt  string               `json:"createdAt"`
 		URL        string               `json:"url"`
 		Dependency *wireAlertDependency `json:"dependency"`
+		Code       *wireAlertCode       `json:"code"`
+	}
+	wireAlertCode struct {
+		RuleID  string `json:"ruleId"`
+		Tool    string `json:"tool"`
+		Path    string `json:"path"`
+		Line    int    `json:"line"`
+		Message string `json:"message"`
 	}
 	wireAlertDependency struct {
 		Ecosystem       string          `json:"ecosystem"`

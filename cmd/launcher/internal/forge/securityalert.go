@@ -13,8 +13,9 @@ const (
 )
 
 // SecurityAlert is one forge security alert in canonical form. Severity is ""
-// when the forge reports none. Dependency is set for a dependency alert only.
-// It carries no advisory prose: only fields core can check.
+// when the forge reports none. Dependency is set for a dependency alert only,
+// Code for a code alert only. It carries no advisory prose: only fields core
+// can check, bar a code alert's analysis message.
 type SecurityAlert struct {
 	ID         string
 	Kind       string
@@ -22,6 +23,18 @@ type SecurityAlert struct {
 	CreatedAt  time.Time
 	URL        string
 	Dependency *AlertDependency
+	Code       *AlertCode
+}
+
+// AlertCode is a code alert's finding: the rule and tool that raised it, and
+// the path and line of its most recent instance on the default branch. Message
+// is the analysis message as the forge gives it, and may span lines.
+type AlertCode struct {
+	RuleID  string
+	Tool    string
+	Path    string
+	Line    int
+	Message string
 }
 
 // AlertDependency is a dependency alert's package and advisory. PatchedVersion

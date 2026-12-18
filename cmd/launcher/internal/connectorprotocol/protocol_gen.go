@@ -380,7 +380,7 @@ const (
 	CheckRollupState = "rollupState"
 	// CheckRunLink: connectorforge's body drops, rather than fails on, a URL that is not a plain https URL on the web host under the web base's path and the target repository's; a backslash is refused.
 	CheckRunLink = "runLink"
-	// CheckSecurityAlerts: connectorforge's body refuses an alert whose kind is not the one asked for, whose id is empty or holds a control character, whose severity is outside the securityAlert.severity enum, whose createdAt is not RFC3339, whose url is not a plain https URL on the forge's web host under the target repository (as runLink), or whose dependency block is missing for kind dependency or present for any other; and, in a dependency block, an ecosystem, package, manifestPath, vulnerableRange, patchedVersion, advisoryId or weaknessIds entry holding a control character (an empty one is allowed), or a fixPR whose number is empty or holds a control character or whose checks are outside the alertFixPR.checks enum.
+	// CheckSecurityAlerts: connectorforge's body refuses an alert whose kind is not the one asked for, whose id is empty or holds a control character, whose severity is outside the securityAlert.severity enum, whose createdAt is not RFC3339, whose url is not a plain https URL on the forge's web host under the target repository (as runLink), or whose dependency block is missing for kind dependency or present for any other, or whose code block is missing for kind code or present for any other; and, in a code block, a ruleId or tool that is empty or holds a control character, a path holding a control character (an empty one is allowed), a negative line, or a message holding a control character other than newline, tab and a carriage return that is part of a CRLF pair; and, in a dependency block, an ecosystem, package, manifestPath, vulnerableRange, patchedVersion, advisoryId or weaknessIds entry holding a control character (an empty one is allowed), or a fixPR whose number is empty or holds a control character or whose checks are outside the alertFixPR.checks enum.
 	CheckSecurityAlerts = "securityAlerts"
 	// CheckServerVersion: connectorforge's body refuses an empty version, a version longer than maxVersionLen or holding a control character, and a negative major.
 	CheckServerVersion = "serverVersion"
@@ -603,6 +603,7 @@ var Methods = map[string]Method{
 // describes, sorted: a shared type under its name, a method's params under
 // "<method>.params". Core's own wire structs are held to it by agreement tests.
 var WireFields = map[string][]string{
+	"alertCode":                      []string{"line", "message", "path", "ruleId", "tool"},
 	"alertDependency":                []string{"advisoryId", "ecosystem", "fixPR", "manifestPath", "package", "patchedVersion", "vulnerableRange", "weaknessIds"},
 	"alertFixPR":                     []string{"checks", "number"},
 	"check":                          []string{"conclusion", "jobId", "kind", "name", "neverStarted", "summary"},
@@ -659,7 +660,7 @@ var WireFields = map[string][]string{
 	"reviewThread":                   []string{"comments", "commitId", "diffHunk", "id", "line", "originalLine", "outdated", "path", "resolved"},
 	"rollup":                         []string{"checks", "state"},
 	"route":                          []string{"kind", "value"},
-	"securityAlert":                  []string{"createdAt", "dependency", "id", "kind", "severity", "url"},
+	"securityAlert":                  []string{"code", "createdAt", "dependency", "id", "kind", "severity", "url"},
 	"serverVersion":                  []string{"major", "version"},
 	"statusTarget":                   []string{"resolution", "status"},
 	"target":                         []string{"api", "repo"},
