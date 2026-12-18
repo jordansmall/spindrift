@@ -47,6 +47,35 @@ hash live, and what a change would touch. Prefer filing nothing over a
 speculative finding. An alert you cannot ground in the repo gets no finding;
 it stays open for the next sweep.
 
+# PROMOTION CANDIDATES
+
+Promotion classes for this run, the candidate subset of the class list
+(blank when promotion is off):
+
+${CHORE_CLASSES}
+
+Prefer a promotion class when one genuinely fits; never stretch a finding
+to fit one just to make it a candidate. A `dependency-bump` fits only when
+the digest shows a patched version.
+
+A finding is a promotion candidate only when its class is one of the
+promotion classes. For a candidate, and only a candidate, spawn a fresh
+`reviewer` subagent first: hand it the finding — title, body, class, the
+alert ids it cites, and the manifest it concerns — in the delegation
+message, since it has no issue, branch, or diff of its own to read. If its
+final message starts `VERDICT: APPROVE`, pass the filer its one-line reason
+as the finding's concurrence. Any other answer is dissent: relay the
+finding without a concurrence, same as a non-candidate. Never spawn the
+`reviewer` on a finding that isn't a candidate. If the promotion classes
+are blank, or no `reviewer` subagent is provisioned this run, no finding is
+a candidate: relay every finding, class included, with no concurrence.
+
+None of this — the class list, the reviewer, the concurrence — promotes
+anything by itself. The launcher alone decides whether a finding is
+promoted, against its own allow-list and daily budget, at settle. Pass
+every finding's class to the filer regardless of whether it is a
+candidate.
+
 # FILE FINDINGS
 
 Relay at most ${CHORE_MAX_FINDINGS} findings this run, the most important
@@ -54,10 +83,11 @@ first — the launcher may refuse or drop any beyond that.
 
 Hand every finding to the filer subagent. It is pre-provisioned; pass it
 each finding verbatim: a title, a body a human can act on without opening
-this run, the finding's class, and every alert id it cites. Give the filer
-a dedup key for the finding too, the manifest path the finding concerns
-(`path/to/manifest`), so the launcher can match it against findings
-already filed.
+this run, the finding's class, every alert id it cites, and, only when the
+`reviewer` agreed (see PROMOTION CANDIDATES above), its one-line
+concurrence. Give the filer a dedup key for the finding too, the manifest path
+the finding concerns (`path/to/manifest`), so the launcher can match it
+against findings already filed.
 
 The filer is relay-only: it queues each finding as an issue intent and the
 launcher files it host-side once you exit, applying the finding label

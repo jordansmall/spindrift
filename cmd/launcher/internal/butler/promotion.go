@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"spindrift.dev/launcher/internal/chore"
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/glob"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/signalwire"
@@ -277,11 +278,15 @@ func (p promotion) concurred(f settle.Finding) bool {
 // promotionNote renders the visible note appended to a promoted finding's
 // body, quoting the reviewer's own words (issue #3880) so a reader can check
 // the claim rather than trust that agreement happened.
-func promotionNote(choreName string, f settle.Finding, policy promotion, nFiles int) string {
+//
+// The actor and the unit's noun come from kind, so a Security finding never
+// names the butler or a Chore.
+func promotionNote(kind *dispatchkind.Descriptor, choreName string, f settle.Finding, policy promotion, nFiles int) string {
 	concurrence := oneLine(f.Concurrence)
+	noun := kind.Enablement.UnitNoun()
 	return fmt.Sprintf(
-		"**Auto-promoted** to `%s` by the butler: class `%s` is on the `%s` Chore's allow-list, it touches %d file(s) (host limit %d), and the in-Box reviewer agreed: `%s`",
-		policy.label, f.Class, choreName, nFiles, policy.maxFiles, concurrence,
+		"**Auto-promoted** to `%s` by the `%s` kind: class `%s` is on the `%s` %s's allow-list, it touches %d file(s) (host limit %d), and the in-Box reviewer agreed: `%s`",
+		policy.label, kind.Name, f.Class, choreName, noun, nFiles, policy.maxFiles, concurrence,
 	)
 }
 

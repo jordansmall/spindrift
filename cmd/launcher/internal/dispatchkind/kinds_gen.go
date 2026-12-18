@@ -181,7 +181,7 @@ var (
 		Verb:               "security",
 		Keying:             ByChore,
 		Labels:             LabelsNone,
-		Prompts:            Prompts{Base: "security-prompt.md"},
+		Prompts:            Prompts{Base: "security-prompt.md", Reviewer: "security-review-prompt.md"},
 		Settle:             SettleLedger,
 		AdviseOnly:         true,
 		CompleteBanner:     "findings filed",

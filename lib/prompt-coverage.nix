@@ -84,6 +84,12 @@ in
     reason = "${noSkillTool}, and its only output is the brief the coordinator reads back from disk, not narration (issue #4562)";
   }
   {
+    promptFile = "security-review-prompt.md";
+    coverage = "exempt";
+    cavemanVar = null;
+    reason = "its only output is the verdict and a one-line reason that becomes a promoted issue's concurrence, so it must stay human prose";
+  }
+  {
     promptFile = "security-prompt.md";
     coverage = "covered";
     cavemanVar = "CAVEMAN_STEP";

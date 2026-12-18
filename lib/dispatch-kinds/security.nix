@@ -10,7 +10,9 @@
 # promotion rung is the Butler's, off the kind's own knobs: classes is
 # SECURITY_SOURCE_CLASSES (a per-source allow-list, default dependency-bump
 # only) and maxPromotionsPerDay is SECURITY_MAX_PROMOTIONS_PER_DAY (0 is off),
-# counted apart from the Butler's under the kind's own ref namespace. A
+# counted apart from the Butler's under the kind's own ref namespace. Its
+# findings need the reviewer's concurrence to promote, so the kind keeps an
+# in-Box `reviewer` under its own prompt, as the Butler does. A
 # source's prompt is prompts/security/<source>.md, never chores/, so
 # BUTLER_CHORES can not sweep it as a tree Chore.
 rec {
@@ -33,6 +35,7 @@ rec {
   labels = "LabelsNone";
   prompts = {
     base = "security-prompt.md";
+    reviewer = "security-review-prompt.md";
   };
   settle = "SettleLedger";
   adviseOnly = true;
