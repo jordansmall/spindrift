@@ -567,3 +567,18 @@ func TestSecurityRow(t *testing.T) {
 		t.Error("the Butler stays the default Ledger kind")
 	}
 }
+
+func TestEnablementUnitsFrom(t *testing.T) {
+	for _, tc := range []struct {
+		e              Enablement
+		chores, source bool
+	}{
+		{EnabledAlways, false, false},
+		{EnabledByChores, true, false},
+		{EnabledBySources, false, true},
+	} {
+		if tc.e.UnitsFromChores() != tc.chores || tc.e.UnitsFromSources() != tc.source {
+			t.Errorf("enablement %d: UnitsFromChores=%v UnitsFromSources=%v, want %v %v", tc.e, tc.e.UnitsFromChores(), tc.e.UnitsFromSources(), tc.chores, tc.source)
+		}
+	}
+}

@@ -449,8 +449,6 @@ func kindAxisScanCases(t *testing.T) []kindAxisScanCase {
 	full("another main.go var", "main.go", fmt.Sprintf(verbTable, "main", "otherHandlers", bootstrapCall), kindName...)
 	body("cmdDispatch is not exempt", "main.go", "cmdDispatch", bootstrapCall, kindName...)
 	full("verbHandlers still compares tags", "main.go", "package main\n\nvar verbHandlers = map[string]verbHandler{\n\t\"x\": func() bool { return d.Keying == dispatchkind.ByChore },\n}\n", tag...)
-	body("butlerVerbHandler bootstrap", "butler.go", "butlerVerbHandler", applyCall)
-	body("butlerVerbHandler in main.go", "main.go", "butlerVerbHandler", applyCall, kindName...)
 	body("cmdDispatch still compares tags", "main.go", "cmdDispatch", "if d.Keying == dispatchkind.ByChore {\n}", tag...)
 	body("groupRows closure", tuningFile, "groupRows", "workOnly := func(r row) bool {\n\tk, _ := dispatchkind.ByName(r.Kind)\n\treturn k == dispatchkind.Work\n}\n_ = workOnly")
 	body("groupRows is exempt at function level", tuningFile, "groupRows", "kind := dispatchkind.Research")
@@ -574,7 +572,6 @@ var kindNameExemptions = []kindNameExemption{
 	{"internal/tuning/tuning.go", "groupRows", "a fact about the work kind (only work Dispatches land code), not an unset kind; re-pointing Default must not move it (issue #5729)"},
 	{"internal/dispatchrecord/dispatchrecord.go", "parseLog", "frozen old-log shapes (the pre-#734 implementing verb) are work's; same #5729 reason"},
 	{"main.go", "verbHandlers", "the verb table's entry points select their own verb's kind for bootstrap"},
-	{"butler.go", "butlerVerbHandler", "entry point selecting its own verb's kind for bootstrap"},
 }
 
 func kindNameExempt(file, decl string) bool {

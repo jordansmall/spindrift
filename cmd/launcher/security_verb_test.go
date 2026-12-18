@@ -1,0 +1,236 @@
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"spindrift.dev/launcher/internal/butler"
+	"spindrift.dev/launcher/internal/dispatchkind"
+	"spindrift.dev/launcher/internal/doctor"
+	"spindrift.dev/launcher/internal/exitcode"
+	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/inputdoc"
+	"spindrift.dev/launcher/internal/ledger/ledgertest"
+	"spindrift.dev/launcher/internal/outcome"
+	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/settle"
+	"spindrift.dev/launcher/internal/terminate"
+)
+
+// securityLaunchContext is a Security-kind launchContext over a local Ledger
+// repo; the factory is left nil, so a refusal that wrongly reached a Box panics.
+func securityLaunchContext(t *testing.T, repo, sources string) *launchContext {
+	return &launchContext{
+		config: config{Knobs: inputdoc.Knobs{
+			CodeForge:          "local",
+			RowKnobs:           map[string]string{"CODE_FORGE_ACCUMULATION_REPO_DIR": repo},
+			SecuritySources:    sources,
+			ButlerClaimTimeout: inputdoc.SchemaDefault("BUTLER_CLAIM_TIMEOUT"),
+			DaemonAwakeWindow:  inputdoc.SchemaDefault("DAEMON_AWAKE_WINDOW"),
+			BaseBranch:         inputdoc.SchemaDefault("BASE_BRANCH"),
+		}, dispatchKind: dispatchkind.Security},
+		capabilities: forge.Capabilities{HostPostedIssueFiler: testHostFiler(t)},
+		cleanup:      func() {},
+	}
+}
+
+func TestParseUnitArgs_Source(t *testing.T) {
+	cases := []struct {
+		name    string
+		args    []string
+		want    string
+		wantErr string
+	}{
+		{"source", []string{"--source", "dependency"}, "dependency", ""},
+		{"none", nil, "", ""},
+		{"no value", []string{"--source"}, "", "flag --source requires a non-empty value"},
+		{"swallowing a flag", []string{"--source", "--no-build"}, "", `flag --source requires a source name, got "--no-build"`},
+		{"twice", []string{"--source", "a", "--source", "b"}, "", "flag --source given more than once"},
+		{"the butler's flag is unknown here", []string{"--chore", "bugs"}, "", "unrecognized argument: --chore"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _, err := parseUnitArgs(tc.args, "source")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want one containing %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Errorf("= %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// The Security verb refuses before any claim or Box, naming the knob that
+// would enable the source (ADR 0083), and leaves the Butler's namespace alone.
+func TestCmdButler_SecurityRefusals(t *testing.T) {
+	cases := []struct {
+		name, sources, source, want string
+	}{
+		{"no sources enabled", "", "", "security: no Security sources enabled (SECURITY_SOURCES is empty)"},
+		{"named source with none enabled", "", "dependency", `security: source "dependency" is not enabled (SECURITY_SOURCES="")`},
+		{"name outside the catalog", "dependency", "bogus", `security: source "bogus" is not enabled (SECURITY_SOURCES="dependency")`},
+		{"a Consumer cannot declare a source", "bogus", "", "security: SECURITY_SOURCES: source \"bogus\": a Consumer cannot declare a Security source"},
+		{"malformed name", "dependency", "bad.name", `security: source "bad.name": invalid name format`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := ledgertest.NewRepo(t)
+			var stderr bytes.Buffer
+			code := cmdButler(securityLaunchContext(t, repo, tc.sources), tc.source, &stderr)
+			if code != int(exitcode.ConfigInvalid) || !strings.Contains(stderr.String(), tc.want) {
+				t.Errorf("code = %d, stderr = %q, want %d naming %q", code, stderr.String(), int(exitcode.ConfigInvalid), tc.want)
+			}
+			if out := mustGitOutput(t, repo, "for-each-ref", "refs/spindrift/"); out != "" {
+				t.Errorf("a refused run left refs: %q", out)
+			}
+		})
+	}
+}
+
+func TestSecurityVerbHandler_RefusesMalformedSourceFlag(t *testing.T) {
+	var stderr bytes.Buffer
+	if code := ledgerVerbHandler(dispatchkind.Security, "source")(nil, []string{"--source"}, io.Discard, &stderr); code != int(exitcode.Failed) {
+		t.Errorf("code = %d, want %d", code, int(exitcode.Failed))
+	}
+	if !strings.Contains(stderr.String(), "flag --source requires a non-empty value") {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+}
+
+// With SECURITY_SOURCES=dependency a run sweeps that source through the verb:
+// the cited alert's finding is filed under the security label and the claim
+// lands under the security Ledger's namespace, never the Butler's.
+func TestCmdButler_SecuritySweepsTheDependencySource(t *testing.T) {
+	sweepDependencySource(t, "dependency")
+}
+
+// A bare `spindrift security` (no --source) sweeps the one due enabled source.
+func TestCmdButler_BareSecuritySweepsTheDueSource(t *testing.T) {
+	sweepDependencySource(t, "")
+}
+
+// sweepDependencySource runs the security verb with SECURITY_SOURCES=dependency
+// and source as the --source value, asserting the one finding is filed and the
+// claim lands in the security namespace.
+func sweepDependencySource(t *testing.T, source string) {
+	t.Helper()
+	setKnob(t, "FILER_MODEL", "test-model")
+	repo := ledgertest.NewRepo(t)
+
+	fc := forge.NewFake()
+	fc.PostIssueURL = "https://forge.test/o/r/issues/41"
+	fc.SetSecurityAlerts(forge.SecurityAlert{
+		ID: "7", Kind: forge.AlertKindDependency, Severity: "high", CreatedAt: time.Now().Add(-72 * time.Hour),
+		URL: "https://forge.test/o/r/security/dependabot/7",
+		Dependency: &forge.AlertDependency{
+			Ecosystem: "widget", Package: "left-pad", ManifestPath: "web/package.json",
+			VulnerableRange: "< 1.2.3", PatchedVersion: "1.2.3", AdvisoryID: "GHSA-cfgh-2345-mpqr",
+		},
+	})
+
+	fr := runner.NewFake()
+	fr.RunFunc = func(box runner.Box) error {
+		payload := `{"title":"bump left-pad","body":"left-pad < 1.2.3","type":"chore","class":"dependency-bump","cites":["7"],"dedupTerms":["left-pad 7"]}`
+		lines := outcome.Outcome{Landing: "none", Status: outcome.StatusReady, Note: "swept"}.Line() + "\n" +
+			fmt.Sprintf("%s %s %s\n", outcome.IssueIntentToken, box.Env["RUN_NONCE"], base64.StdEncoding.EncodeToString([]byte(payload)))
+		_, err := box.Output.Write([]byte(lines))
+		return err
+	}
+
+	lc := securityLaunchContext(t, repo, "dependency")
+	lc.factory = testFactory(t, t.TempDir(), fr)
+	lc.issueTracker = fc.AsIssueFiler()
+	lc.capabilities = fakeCapabilities(fc)
+	lc.merge = settle.NewFake()
+	lc.terminated = terminate.NewRegistry()
+
+	var stderr bytes.Buffer
+	if code := cmdButler(lc, source, &stderr); code != 0 {
+		t.Fatalf("cmdButler code = %d, stderr = %q, want 0", code, stderr.String())
+	}
+	if len(fc.PostIssueCalls) != 1 || !strings.Contains(fc.PostIssueCalls[0].Body, "https://forge.test/o/r/security/dependabot/7") {
+		t.Fatalf("PostIssueCalls = %+v, want one finding linking alert 7", fc.PostIssueCalls)
+	}
+	if refs := mustGitOutput(t, repo, "for-each-ref", "--format=%(refname)", "refs/spindrift/"); strings.TrimSpace(refs) != "refs/spindrift/security/dependency" {
+		t.Errorf("ledger refs = %q, want only refs/spindrift/security/dependency", refs)
+	}
+}
+
+// doctor --security folds the Security kind's own preflight into its exit
+// code, the way --butler folds the Butler's (issue #3920): an otherwise-healthy
+// config exits 2 naming SECURITY_SOURCES until a source is listed.
+func TestDoctorReport_Security_ValidatesSourcesConfig(t *testing.T) {
+	for _, tc := range []struct {
+		sources, wantErr string
+		want             int
+	}{
+		{"", "SECURITY_SOURCES", 2},
+		{"bogus", "a Consumer cannot declare a Security source", 2},
+		{"dependency", "", 0},
+	} {
+		t.Run(tc.sources, func(t *testing.T) {
+			setKnob(t, "FILER_MODEL", "claude-haiku-4-5-20251001")
+			f := forge.NewFake()
+			f.ProbeRepo = "owner/repo"
+			f.Labels = append([]string{"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete", "agent-review-finding"}, doctor.LedgerLabelNames()...)
+			c := minimalValidConfig()
+			c.Label, c.InProgressLabel, c.FailedLabel, c.CompleteLabel =
+				"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"
+			c.CodeForge = "github"
+			c.SecuritySources = tc.sources
+			c.ButlerClaimTimeout = "15m"
+
+			var stdout, stderr bytes.Buffer
+			got := doctorReport(doctorReadContext(c, f), &stdout, &stderr, strings.NewReader(""), doctorOptions{verbose: true, selected: []string{"--security"}})
+			if got != tc.want || !strings.Contains(stderr.String(), tc.wantErr) {
+				t.Errorf("exit = %d, stderr = %q, want exit %d naming %q", got, stderr.String(), tc.want, tc.wantErr)
+			}
+		})
+	}
+}
+
+// --source is scoped to the security verb, as --chore is to butler.
+func TestParseFlags_SourceScopedToSecurity(t *testing.T) {
+	remaining, _, err := parseFlags([]string{"security", "--source", "dependency"})
+	if err != nil || strings.Join(remaining, " ") != "security --source dependency" {
+		t.Errorf("parseFlags(security --source dependency) = %v, %v", remaining, err)
+	}
+	if _, _, err := parseFlags([]string{"butler", "--source", "dependency"}); err == nil || !strings.Contains(err.Error(), "unknown flag: --source") {
+		t.Errorf("butler --source err = %v, want unknown flag", err)
+	}
+}
+
+// A Security refusal names sources and the Security Ledger, never the Butler's
+// chores, so an Operator running `spindrift security` reads their own verb.
+func TestSecurityVerb_WordingNamesTheSecurityKind(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"lost race", butlerOutcomeErr("security", "source", butler.Outcome{Kind: butler.LostRace, Chore: "dependency"}), `security: source "dependency" claimed by another run first`},
+		{"claim left", butlerOutcomeErr("security", "source", butler.Outcome{Kind: butler.ClaimLeft, Chore: "dependency"}), `security: source "dependency" run did not complete`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.err == nil || !strings.Contains(tc.err.Error(), tc.want) {
+				t.Errorf("err = %v, want one containing %q", tc.err, tc.want)
+			}
+		})
+	}
+
+	lc := securityLaunchContext(t, ledgertest.NewRepo(t), "dependency")
+	lc.config.CodeForge = "git"
+	var stderr bytes.Buffer
+	if code := cmdButler(lc, "", &stderr); code != int(exitcode.ConfigInvalid) || !strings.Contains(stderr.String(), "cannot host a security Ledger") {
+		t.Errorf("code = %d, stderr = %q, want %d naming a security Ledger", code, stderr.String(), int(exitcode.ConfigInvalid))
+	}
+}

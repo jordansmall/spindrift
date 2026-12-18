@@ -66,7 +66,7 @@ func TestButlerOutcomeErr(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := butlerOutcomeErr(tc.outcome)
+			err := butlerOutcomeErr("butler", "chore", tc.outcome)
 			if tc.wantErr == "" {
 				if err != nil {
 					t.Fatalf("butlerOutcomeErr(%+v) = %v, want nil", tc.outcome, err)
@@ -684,18 +684,18 @@ func TestParseButlerArgs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			choreName, noBuild, err := parseButlerArgs(tc.args)
+			choreName, noBuild, err := parseUnitArgs(tc.args, "chore")
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("parseButlerArgs(%v): err = %v, want one containing %q", tc.args, err, tc.wantErr)
+					t.Fatalf("parseUnitArgs(%v): err = %v, want one containing %q", tc.args, err, tc.wantErr)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("parseButlerArgs(%v): %v", tc.args, err)
+				t.Fatalf("parseUnitArgs(%v): %v", tc.args, err)
 			}
 			if choreName != tc.wantChore || noBuild != tc.wantNo {
-				t.Errorf("parseButlerArgs(%v) = (%q, %v), want (%q, %v)", tc.args, choreName, noBuild, tc.wantChore, tc.wantNo)
+				t.Errorf("parseUnitArgs(%v) = (%q, %v), want (%q, %v)", tc.args, choreName, noBuild, tc.wantChore, tc.wantNo)
 			}
 		})
 	}
