@@ -75,7 +75,7 @@ func (h *alertsHarness) seed(t *testing.T, d map[string]ledger.AlertDisposition)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ledger.Finish(h.backend, alertsChore, claim, ledger.State{Dispositions: d}, at); err != nil {
+	if _, err := ledger.Finish(h.backend, alertsChore, claim, ledger.State{AlertDispositions: d}, at); err != nil {
 		t.Fatal(err)
 	}
 	return h.tip(t)
@@ -436,8 +436,8 @@ func TestSweepOverAlertsOneFindingCoversSeveralAlerts(t *testing.T) {
 	h.fake.PostIssueURL = "https://forge.test/o/r/issues/41"
 	tip := h.sweep(t, alertIntent(t, "bump left-pad", "1", "2", "3"))
 	want := map[string]ledger.AlertDisposition{"1": filedAt("41", 1), "2": filedAt("41", 1), "3": filedAt("41", 1)}
-	if !maps.Equal(tip.State.Dispositions, want) {
-		t.Errorf("Dispositions = %+v, want %+v", tip.State.Dispositions, want)
+	if !maps.Equal(tip.State.AlertDispositions, want) {
+		t.Errorf("Dispositions = %+v, want %+v", tip.State.AlertDispositions, want)
 	}
 	if len(h.fake.PostIssueCalls) != 1 {
 		t.Errorf("PostIssueCalls = %d, want 1", len(h.fake.PostIssueCalls))
@@ -463,7 +463,7 @@ func TestSweepOverAlertsRejectsAFindingCitingAnAlertOutsideTheDigest(t *testing.
 	if !slices.Equal(tip.State.Drops, want) {
 		t.Errorf("Drops = %v, want %v", tip.State.Drops, want)
 	}
-	if d := tip.State.Dispositions["1"]; d.State == ledger.AlertFiled {
+	if d := tip.State.AlertDispositions["1"]; d.State == ledger.AlertFiled {
 		t.Errorf("alert 1 = %+v, want not filed", d)
 	}
 }
@@ -483,8 +483,8 @@ func TestSweepOverAlertsKeepsTheOpenAlertsDispositionsOnly(t *testing.T) {
 		"2": {State: ledger.AlertDeferred, FixPR: "5"},
 		"3": {State: ledger.AlertBelowGrace},
 	}
-	if !maps.Equal(tip.State.Dispositions, want) {
-		t.Errorf("Dispositions = %+v, want %+v", tip.State.Dispositions, want)
+	if !maps.Equal(tip.State.AlertDispositions, want) {
+		t.Errorf("Dispositions = %+v, want %+v", tip.State.AlertDispositions, want)
 	}
 }
 
@@ -493,8 +493,8 @@ func TestSweepOverAlertsAFindingWithoutAUsableURLRecordsNoIssue(t *testing.T) {
 	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
 	h.fake.PostIssueURL = ""
 	tip := h.sweep(t, alertIntent(t, "decide", "1"))
-	if want := filedAt("", 1); tip.State.Dispositions["1"] != want {
-		t.Errorf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	if want := filedAt("", 1); tip.State.AlertDispositions["1"] != want {
+		t.Errorf("alert 1 = %+v, want %+v", tip.State.AlertDispositions["1"], want)
 	}
 }
 
@@ -505,8 +505,8 @@ func TestSweepOverAlertsResurfacesOnceNotTwice(t *testing.T) {
 	h.setIssue("7", forge.IssueClosed)
 	h.fake.PostIssueURL = "https://forge.test/o/r/issues/9"
 	tip := h.sweep(t, alertIntent(t, "decide again", "1"))
-	if want := filedAt("9", 2); tip.State.Dispositions["1"] != want {
-		t.Fatalf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	if want := filedAt("9", 2); tip.State.AlertDispositions["1"] != want {
+		t.Fatalf("alert 1 = %+v, want %+v", tip.State.AlertDispositions["1"], want)
 	}
 	h.setIssue("9", forge.IssueClosed)
 	if got := h.due(t, tip); got != chore.NoAlertDecision {
@@ -541,8 +541,8 @@ func TestSweepOverAlertsResurfaceDoesNotDedupAgainstItsClosedFinding(t *testing.
 	h.findingIssue(t, "7", forge.IssueClosed, "decide again, dependency alert 1 filing 1")
 	h.fake.PostIssueURL = "https://forge.test/o/r/issues/9"
 	tip := h.sweep(t, alertIntent(t, "decide again", "1"))
-	if want := filedAt("9", 2); tip.State.Dispositions["1"] != want {
-		t.Fatalf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	if want := filedAt("9", 2); tip.State.AlertDispositions["1"] != want {
+		t.Fatalf("alert 1 = %+v, want %+v", tip.State.AlertDispositions["1"], want)
 	}
 	h.findingIssue(t, "9", forge.IssueClosed, "decide again, dependency alert 1 filing 2")
 	if got := h.due(t, tip); got != chore.NoAlertDecision {
@@ -560,8 +560,8 @@ func TestSweepOverAlertsRecordsAFindingThatDedupsAgainstAnOpenIssue(t *testing.T
 	if len(h.fake.PostIssueCalls) != 0 {
 		t.Errorf("PostIssueCalls = %+v, want none", h.fake.PostIssueCalls)
 	}
-	if want := filedAt("7", 1); tip.State.Dispositions["1"] != want {
-		t.Fatalf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	if want := filedAt("7", 1); tip.State.AlertDispositions["1"] != want {
+		t.Fatalf("alert 1 = %+v, want %+v", tip.State.AlertDispositions["1"], want)
 	}
 	if got := h.due(t, tip); got != chore.NoAlertDecision {
 		t.Errorf("Due after the dedup-skipped filing = %v, want %v", got, chore.NoAlertDecision)
@@ -581,8 +581,8 @@ func TestSweepOverAlertsRecordsEachAlertUnderTheIssueCoveringIt(t *testing.T) {
 		t.Errorf("PostIssueCalls = %+v, want none", h.fake.PostIssueCalls)
 	}
 	want := map[string]ledger.AlertDisposition{"1": filedAt("7", 1), "2": filedAt("8", 1)}
-	if !maps.Equal(tip.State.Dispositions, want) {
-		t.Errorf("Dispositions = %+v, want %+v", tip.State.Dispositions, want)
+	if !maps.Equal(tip.State.AlertDispositions, want) {
+		t.Errorf("Dispositions = %+v, want %+v", tip.State.AlertDispositions, want)
 	}
 }
 
@@ -599,8 +599,8 @@ func TestSweepOverAlertsKeepsASameRunTwinsIssueWhenABacklogIssueCoversTheRest(t 
 		t.Errorf("PostIssueCalls = %d, want 1", len(h.fake.PostIssueCalls))
 	}
 	want := map[string]ledger.AlertDisposition{"1": filedAt("7", 1), "2": filedAt("41", 1)}
-	if !maps.Equal(tip.State.Dispositions, want) {
-		t.Errorf("Dispositions = %+v, want %+v", tip.State.Dispositions, want)
+	if !maps.Equal(tip.State.AlertDispositions, want) {
+		t.Errorf("Dispositions = %+v, want %+v", tip.State.AlertDispositions, want)
 	}
 }
 
@@ -612,8 +612,8 @@ func TestSweepOverAlertsDedupKeysCarryTheAlertKind(t *testing.T) {
 	h.findingIssue(t, "7", forge.IssueOpen, "code-scanning alert 1 filing 1")
 	h.fake.PostIssueURL = "https://forge.test/o/r/issues/41"
 	tip := h.sweep(t, alertIntent(t, "decide", "1"))
-	if want := filedAt("41", 1); tip.State.Dispositions["1"] != want {
-		t.Errorf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	if want := filedAt("41", 1); tip.State.AlertDispositions["1"] != want {
+		t.Errorf("alert 1 = %+v, want %+v", tip.State.AlertDispositions["1"], want)
 	}
 }
 
@@ -624,8 +624,8 @@ func TestSweepOverAlertsWarnsWhenTheFiledURLNamesNoIssue(t *testing.T) {
 	h.r.out = &out
 	h.fake.PostIssueURL = "https://forge.test/o/r/issues/notanumber"
 	tip := h.sweep(t, alertIntent(t, "decide", "1"))
-	if want := filedAt("", 1); tip.State.Dispositions["1"] != want {
-		t.Errorf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	if want := filedAt("", 1); tip.State.AlertDispositions["1"] != want {
+		t.Errorf("alert 1 = %+v, want %+v", tip.State.AlertDispositions["1"], want)
 	}
 	if !strings.Contains(out.String(), "?? "+alertsChore+": ") || !strings.Contains(out.String(), "notanumber") {
 		t.Errorf("out = %q, want a warning naming the unusable URL", out.String())
@@ -636,7 +636,7 @@ func TestSweepOverAlertsWithNoFindingRecordsNoDispositions(t *testing.T) {
 	t.Parallel()
 	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
 	tip := h.sweep(t)
-	if len(tip.State.Dispositions) != 0 || len(tip.State.Drops) != 0 {
+	if len(tip.State.AlertDispositions) != 0 || len(tip.State.Drops) != 0 {
 		t.Errorf("state = %+v, want no dispositions and no drops", tip.State)
 	}
 }
@@ -665,7 +665,7 @@ func TestNotDueSweepRecordsADeferralSoALaterFixGoneNeedsADecision(t *testing.T) 
 	h.notDueSweep(t)
 	tip := h.tip(t)
 	want := map[string]ledger.AlertDisposition{"1": {State: ledger.AlertDeferred, FixPR: "9"}}
-	if tip.State.Phase != ledger.Recorded || !maps.Equal(tip.State.Dispositions, want) {
+	if tip.State.Phase != ledger.Recorded || !maps.Equal(tip.State.AlertDispositions, want) {
 		t.Fatalf("tip = %+v, want Recorded with %+v", tip.State, want)
 	}
 
@@ -697,7 +697,7 @@ func TestNotDueSweepDropsAClosedAlertFromTheRecordedDispositions(t *testing.T) {
 
 	h.notDueSweep(t)
 	want := map[string]ledger.AlertDisposition{"1": {State: ledger.AlertBelowGrace}}
-	if got := h.tip(t).State.Dispositions; !maps.Equal(got, want) {
+	if got := h.tip(t).State.AlertDispositions; !maps.Equal(got, want) {
 		t.Errorf("Dispositions = %+v, want %+v", got, want)
 	}
 }
@@ -781,7 +781,7 @@ func TestSweepOverAlertsDeferredFixPRTurningRedMakesTheUnitDue(t *testing.T) {
 	h.fake.SetSecurityAlerts(alertAt("1", time.Hour, fixPR("9", forge.FixChecksFailing)))
 	h.fake.PostIssueURL = "https://forge.test/o/r/issues/41"
 	tip := h.sweep(t, alertIntent(t, "fix failing", "1"))
-	if want := filedAt("41", 1); tip.State.Dispositions["1"] != want {
-		t.Errorf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	if want := filedAt("41", 1); tip.State.AlertDispositions["1"] != want {
+		t.Errorf("alert 1 = %+v, want %+v", tip.State.AlertDispositions["1"], want)
 	}
 }

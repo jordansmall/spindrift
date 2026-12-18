@@ -783,7 +783,7 @@ func testRecord(t *testing.T, h Harness) {
 		if got.Commit != rec.Commit || got.State.Phase != ledger.Recorded {
 			t.Fatalf("tip = %+v, want the Recorded commit %s", got, rec.Commit)
 		}
-		if got.State.LastSwept != "abc" || got.State.Cursor != "c1" || !reflect.DeepEqual(got.State.Dispositions, disp) {
+		if got.State.LastSwept != "abc" || got.State.Cursor != "c1" || !reflect.DeepEqual(got.State.AlertDispositions, disp) {
 			t.Errorf("state = %+v, want position carried and dispositions replaced", got.State)
 		}
 	})

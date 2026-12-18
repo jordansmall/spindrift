@@ -53,7 +53,7 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 	if err != nil {
 		return alertsSource{}, fmt.Errorf("read security alerts: %w", err)
 	}
-	prior := tip.State.Dispositions
+	prior := tip.State.AlertDispositions
 	closed := map[string]bool{}
 	read := map[string]bool{}
 	for _, a := range alerts {
@@ -162,7 +162,7 @@ func (s alertsSource) NextDue(tip ledger.Tip, recent []ledger.Entry, now time.Ti
 // Observed is what a not-due sweep records: the deferral and grace decisions
 // the next sweep's classify reads back.
 func (s alertsSource) Observed(tip ledger.Tip) (map[string]ledger.AlertDisposition, bool) {
-	return s.carried, !maps.Equal(s.carried, tip.State.Dispositions)
+	return s.carried, !maps.Equal(s.carried, tip.State.AlertDispositions)
 }
 
 // Stage is a no-op: the alerts were fetched when the source was built.
@@ -269,7 +269,7 @@ func (a *alertsSettle) dedup() settle.DedupPolicy {
 }
 
 func (a *alertsSettle) finish(state *ledger.State) {
-	state.Dispositions = map[string]ledger.AlertDisposition{}
-	maps.Copy(state.Dispositions, a.carried)
-	maps.Copy(state.Dispositions, a.filedNow)
+	state.AlertDispositions = map[string]ledger.AlertDisposition{}
+	maps.Copy(state.AlertDispositions, a.carried)
+	maps.Copy(state.AlertDispositions, a.filedNow)
 }

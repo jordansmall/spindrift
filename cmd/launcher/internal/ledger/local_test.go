@@ -192,7 +192,7 @@ func TestDispositionsSurviveClaimAndTakeover(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Claim: %v", err)
 	}
-	done, err := ledger.Finish(b, chore, claim, ledger.State{Dispositions: want}, start.Add(time.Minute))
+	done, err := ledger.Finish(b, chore, claim, ledger.State{AlertDispositions: want}, start.Add(time.Minute))
 	if err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
@@ -200,16 +200,16 @@ func TestDispositionsSurviveClaimAndTakeover(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
-	if !reflect.DeepEqual(read.State.Dispositions, want) {
-		t.Fatalf("Read dispositions = %+v, want %+v", read.State.Dispositions, want)
+	if !reflect.DeepEqual(read.State.AlertDispositions, want) {
+		t.Fatalf("Read dispositions = %+v, want %+v", read.State.AlertDispositions, want)
 	}
 
 	next, err := ledger.Claim(b, chore, done, ledger.ClaimedBy{Host: "w2", Start: start.Add(2 * time.Minute)})
 	if err != nil {
 		t.Fatalf("Claim over done: %v", err)
 	}
-	if !reflect.DeepEqual(next.State.Dispositions, want) {
-		t.Fatalf("Claim dispositions = %+v, want %+v", next.State.Dispositions, want)
+	if !reflect.DeepEqual(next.State.AlertDispositions, want) {
+		t.Fatalf("Claim dispositions = %+v, want %+v", next.State.AlertDispositions, want)
 	}
 
 	reserved, err := ledger.Reserve(b, chore, next, ledger.Reservation{Promotions: 1}, start.Add(3*time.Minute))
@@ -224,7 +224,7 @@ func TestDispositionsSurviveClaimAndTakeover(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Read after takeover: %v", err)
 	}
-	if !reflect.DeepEqual(read.State.Dispositions, want) || !reflect.DeepEqual(takeover.State.Dispositions, want) {
-		t.Fatalf("takeover dispositions = %+v (read %+v), want %+v", takeover.State.Dispositions, read.State.Dispositions, want)
+	if !reflect.DeepEqual(read.State.AlertDispositions, want) || !reflect.DeepEqual(takeover.State.AlertDispositions, want) {
+		t.Fatalf("takeover dispositions = %+v (read %+v), want %+v", takeover.State.AlertDispositions, read.State.AlertDispositions, want)
 	}
 }

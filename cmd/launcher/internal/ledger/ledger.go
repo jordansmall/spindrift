@@ -71,7 +71,7 @@ type AlertDisposition struct {
 type State struct {
 	// LastSwept and Cursor carry a sweep's position forward across claims, so
 	// a takeover of a crashed claim resumes rather than restarts (Claim
-	// copies both from the prior tip, as it does Dispositions).
+	// copies both from the prior tip, as it does AlertDispositions).
 	LastSwept string     `json:"lastSwept,omitempty"`
 	Cursor    string     `json:"cursor,omitempty"`
 	Phase     Phase      `json:"phase"`
@@ -90,10 +90,10 @@ type State struct {
 	// Drops are the findings settle refused to file, and why (issue #4952);
 	// each is also counted in Dropped.
 	Drops []Drop `json:"drops,omitempty"`
-	// Dispositions keys the alerts scope source's per-alert record by alert
+	// AlertDispositions keys the alerts scope source's per-alert record by alert
 	// id; like LastSwept and Cursor, Claim carries it forward.
-	Dispositions map[string]AlertDisposition `json:"dispositions,omitempty"`
-	Usage        usage.Usage                 `json:"usage"`
+	AlertDispositions map[string]AlertDisposition `json:"alertDispositions,omitempty"`
+	Usage             usage.Usage                 `json:"usage"`
 	// Reserved and ReservedPatches are set only on a reservation commit (see
 	// Reserve): promotion and patch (ADR 0057) slots a Claimed-phase entry
 	// holds against the day's budget before its Done lands.
@@ -160,16 +160,16 @@ type Backend interface {
 }
 
 // Claim appends a Claimed state on top of tip, conditional on tip being
-// unchanged, carrying LastSwept, Cursor and Dispositions forward so a takeover
+// unchanged, carrying LastSwept, Cursor and AlertDispositions forward so a takeover
 // of a crashed claim resumes rather than restarts a sweep. Refusing to claim
 // over a live claim is the caller's check.
 func Claim(b Backend, chore string, tip Tip, by ClaimedBy) (Tip, error) {
 	s := State{
-		LastSwept:    tip.State.LastSwept,
-		Cursor:       tip.State.Cursor,
-		Dispositions: tip.State.Dispositions,
-		Phase:        Claimed,
-		ClaimedBy:    &by,
+		LastSwept:         tip.State.LastSwept,
+		Cursor:            tip.State.Cursor,
+		AlertDispositions: tip.State.AlertDispositions,
+		Phase:             Claimed,
+		ClaimedBy:         &by,
 	}
 	commit, err := b.Append(chore, tip.Commit, s, by.Start)
 	if err != nil {
@@ -179,7 +179,7 @@ func Claim(b Backend, chore string, tip Tip, by ClaimedBy) (Tip, error) {
 }
 
 // Record appends a Recorded state on top of tip, conditional on tip being
-// unchanged, carrying LastSwept and Cursor forward and replacing Dispositions.
+// unchanged, carrying LastSwept and Cursor forward and replacing AlertDispositions.
 // It refuses a Claimed tip with ErrClaimed: a live claim's Finish would lose
 // its compare-and-swap.
 func Record(b Backend, chore string, tip Tip, dispositions map[string]AlertDisposition, at time.Time) (Tip, error) {
@@ -187,10 +187,10 @@ func Record(b Backend, chore string, tip Tip, dispositions map[string]AlertDispo
 		return Tip{}, ErrClaimed
 	}
 	s := State{
-		LastSwept:    tip.State.LastSwept,
-		Cursor:       tip.State.Cursor,
-		Dispositions: dispositions,
-		Phase:        Recorded,
+		LastSwept:         tip.State.LastSwept,
+		Cursor:            tip.State.Cursor,
+		AlertDispositions: dispositions,
+		Phase:             Recorded,
 	}
 	commit, err := b.Append(chore, tip.Commit, s, at)
 	if err != nil {
