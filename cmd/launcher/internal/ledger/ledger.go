@@ -21,6 +21,10 @@ const (
 	Claimed Phase = "claimed"
 	// Done marks a state committed by Finish: the claim is over.
 	Done Phase = "done"
+	// Recorded marks a state committed by Record: a not-due sweep kept a
+	// scope source's per-unit state current. It is neither a claim nor a Done,
+	// so it counts toward no total and does not restart the Chore's interval.
+	Recorded Phase = "recorded"
 )
 
 // ClaimedBy identifies the worker holding a Claimed state.
@@ -123,6 +127,10 @@ type Entry struct {
 // found a different old value than expected.
 var ErrLostRace = errors.New("ledger: tip moved since it was read")
 
+// ErrClaimed is returned by Record when tip is a live claim, which a Recorded
+// commit on top would make its Finish lose the compare-and-swap against.
+var ErrClaimed = errors.New("ledger: tip is a live claim")
+
 // Reader is the read-only half of Backend: what DayTotals/DayTotalsAll need,
 // without exposing Append.
 type Reader interface {
@@ -162,6 +170,27 @@ func Claim(b Backend, chore string, tip Tip, by ClaimedBy) (Tip, error) {
 		ClaimedBy:    &by,
 	}
 	commit, err := b.Append(chore, tip.Commit, s, by.Start)
+	if err != nil {
+		return Tip{}, err
+	}
+	return Tip{Commit: commit, State: s}, nil
+}
+
+// Record appends a Recorded state on top of tip, conditional on tip being
+// unchanged, carrying LastSwept and Cursor forward and replacing Dispositions.
+// It refuses a Claimed tip with ErrClaimed: a live claim's Finish would lose
+// its compare-and-swap.
+func Record(b Backend, chore string, tip Tip, dispositions map[string]AlertDisposition, at time.Time) (Tip, error) {
+	if tip.State.Phase == Claimed {
+		return Tip{}, ErrClaimed
+	}
+	s := State{
+		LastSwept:    tip.State.LastSwept,
+		Cursor:       tip.State.Cursor,
+		Dispositions: dispositions,
+		Phase:        Recorded,
+	}
+	commit, err := b.Append(chore, tip.Commit, s, at)
 	if err != nil {
 		return Tip{}, err
 	}
