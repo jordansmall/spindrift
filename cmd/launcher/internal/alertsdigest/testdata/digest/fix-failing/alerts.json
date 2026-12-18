@@ -1,0 +1,5 @@
+[
+  {"Alert": {"ID": "44", "Kind": "dependency", "Severity": "high", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/alerts/44",
+    "Dependency": {"Ecosystem": "pip", "Package": "django", "ManifestPath": "api/requirements.txt", "VulnerableRange": ">= 4.2, < 4.2.10", "PatchedVersion": "4.2.10", "AdvisoryID": "CVE-2024-24680", "WeaknessIDs": ["CWE-400"], "FixPR": {"Number": "88", "Checks": "failing"}}},
+   "Reason": "fix-pr-failing"}
+]

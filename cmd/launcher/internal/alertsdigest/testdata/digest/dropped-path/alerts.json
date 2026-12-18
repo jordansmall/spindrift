@@ -1,0 +1,13 @@
+[
+  {"Alert": {"ID": "1", "Kind": "dependency", "Severity": "high", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/alerts/1",
+    "Dependency": {"Ecosystem": "npm", "Package": "lodash", "ManifestPath": "../../etc/package.json", "VulnerableRange": "< 4.17.21", "PatchedVersion": "4.17.21", "AdvisoryID": "GHSA-cfgh-2345-mpqr", "WeaknessIDs": [], "FixPR": null}},
+   "Reason": "past-grace"}
+,
+  {"Alert": {"ID": "2", "Kind": "dependency", "Severity": "high", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/alerts/2",
+    "Dependency": {"Ecosystem": "npm", "Package": "minimist", "ManifestPath": "/abs/package.json", "VulnerableRange": "< 1.2.6", "PatchedVersion": "1.2.6", "AdvisoryID": "GHSA-2345-6789-cfgh", "WeaknessIDs": [], "FixPR": null}},
+   "Reason": "past-grace"}
+,
+  {"Alert": {"ID": "3", "Kind": "dependency", "Severity": "high", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/alerts/3",
+    "Dependency": {"Ecosystem": "npm", "Package": "express", "ManifestPath": "app/package.json", "VulnerableRange": "< 4.19.2", "PatchedVersion": "4.19.2", "AdvisoryID": "GHSA-jmpq-rvwx-2345", "WeaknessIDs": [], "FixPR": null}},
+   "Reason": "past-grace"}
+]

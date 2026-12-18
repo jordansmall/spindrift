@@ -1,0 +1,17 @@
+[
+  {"Alert": {"ID": "7", "Kind": "dependency", "Severity": "medium", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/alerts/7",
+    "Dependency": {"Ecosystem": "pip", "Package": "requests", "ManifestPath": "backend/requirements.txt", "VulnerableRange": "< 2.31.0", "PatchedVersion": "2.31.0", "AdvisoryID": "GHSA-cfgh-2345-mpqr", "WeaknessIDs": ["CWE-200"], "FixPR": null}},
+   "Reason": "past-grace"}
+,
+  {"Alert": {"ID": "3", "Kind": "dependency", "Severity": "critical", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/alerts/3",
+    "Dependency": {"Ecosystem": "npm", "Package": "@scope/left-pad", "ManifestPath": "web/package.json", "VulnerableRange": ">= 1.0.0, < 1.2.3", "PatchedVersion": "1.2.3", "AdvisoryID": "GHSA-2345-6789-cfgh", "WeaknessIDs": ["CWE-79", "CWE-1321"], "FixPR": {"Number": "34", "Checks": "failing"}}},
+   "Reason": "fix-pr-failing"}
+,
+  {"Alert": {"ID": "11", "Kind": "dependency", "Severity": "high", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/alerts/11",
+    "Dependency": {"Ecosystem": "go", "Package": "golang.org/x/net", "ManifestPath": "go.mod", "VulnerableRange": "< 0.17.0", "PatchedVersion": "0.17.0", "AdvisoryID": "CVE-2023-44487", "WeaknessIDs": [], "FixPR": null}},
+   "Reason": "fix-pr-gone"}
+,
+  {"Alert": {"ID": "5", "Kind": "dependency", "Severity": "low", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/alerts/5",
+    "Dependency": {"Ecosystem": "cargo", "Package": "regex", "ManifestPath": "Cargo.toml", "VulnerableRange": ">= 1.5.0, < 1.5.5", "PatchedVersion": "1.5.5", "AdvisoryID": "GHSA-jmpq-rvwx-2345", "WeaknessIDs": [], "FixPR": {"Number": "9", "Checks": "passing"}}},
+   "Reason": "finding-closed"}
+]
