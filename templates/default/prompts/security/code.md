@@ -18,8 +18,10 @@ For each finding name, in its body:
 
 Classify each finding with exactly one class from the list above:
 
-- `code-fix`: the alert is a true positive and a confined fix removes it.
-  Describe the fix and every file it touches, reading the repo to find them,
+- `code-fix`: the alert is a true positive and a confined fix removes it. It
+  fits only when the cited code is really flawed and the fix stays inside what
+  the finding names; never stretch it to reach a promotion class. Describe
+  the fix and every file it touches, reading the repo to find them,
   including any test that needs a change.
 - `false-positive`: the alert is wrong. Recommend dismissal to a human, and
   give the reason and the evidence from the code, quoting the lines you read.
