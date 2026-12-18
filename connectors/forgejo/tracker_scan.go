@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"spindrift.dev/sdk/connector"
 	"spindrift.dev/sdk/tracker"
@@ -173,6 +174,13 @@ func labeledPage(t tracker.Target, label string, route []tracker.Selector, state
 // search returns up to limit issues matching text in state, in one request:
 // the server caps the page at its own MAX_RESPONSE_ITEMS, the intended bound
 // for a dedup lookup. text travels only as the url-encoded q value.
+//
+// Forgejo parses q as a query string: bare terms are fuzzy and optional, but
+// is:all, author:, +x and -x are operators a Box must not add. Each term is
+// double-quoted, which makes it an exact literal phrase that skips operator
+// recognition yet stays optional, so any term matching suffices. Terms thus
+// match exactly, not fuzzily. A quote or backslash would break out of that
+// quoting, so text carrying one, or a control character, is refused.
 func search(t tracker.Target, text, state, label string, limit int) ([]tracker.Issue, error) {
 	if limit < 1 {
 		return nil, fmt.Errorf("search issues: limit %d < 1", limit)
@@ -180,7 +188,17 @@ func search(t tracker.Target, text, state, label string, limit int) ([]tracker.I
 	if state != "open" && state != "closed" {
 		return nil, fmt.Errorf("search issues: unsupported issue state %q", state)
 	}
-	v := url.Values{"q": {text}, "type": {"issues"}, "state": {state}, "limit": {strconv.Itoa(limit)}}
+	if strings.ContainsFunc(text, func(r rune) bool { return r == '"' || r == '\\' || unicode.IsControl(r) }) {
+		return nil, fmt.Errorf("search issues: text must not contain a double quote, backslash or control character")
+	}
+	terms := strings.Fields(text)
+	if len(terms) == 0 {
+		return nil, fmt.Errorf("search issues: search text is empty")
+	}
+	for i, term := range terms {
+		terms[i] = `"` + term + `"`
+	}
+	v := url.Values{"q": {strings.Join(terms, " ")}, "type": {"issues"}, "state": {state}, "limit": {strconv.Itoa(limit)}}
 	if label != "" {
 		if !allDefined(t, []string{label}) {
 			return []tracker.Issue{}, nil
