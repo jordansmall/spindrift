@@ -103,6 +103,19 @@ func sampleParams(method, api, number string) (any, bool) {
 	return nil, false
 }
 
+// extraSampleParams are further calls to method whose answer the sample from
+// sampleParams does not exercise: forge.securityAlerts serves a separate read
+// per kind.
+func extraSampleParams(method, api string) []any {
+	if method == connectorprotocol.MethodForgeSecurityAlerts {
+		return []any{map[string]any{
+			"target": map[string]any{"api": api, "repo": connectortest.Repo},
+			"kind":   "code",
+		}}
+	}
+	return nil
+}
+
 // declaredAxis is the axis of a tracker or forge capability, the ones the check
 // calls; a Driver is checked by its own conformance.
 func declaredAxis(capability string) (connectorprotocol.Axis, bool) {
@@ -219,6 +232,15 @@ func checkAnswers(t *testing.T, schema *schematest.Schema, l *loaded, capability
 	if !ok {
 		t.Fatalf("no sample for %q, which capability %q requires; add one to sampleParams", m.Name, capability)
 	}
+	for _, p := range append([]any{params}, extraSampleParams(m.Name, l.api)...) {
+		checkCall(t, schema, l, capability, m, p)
+	}
+}
+
+// checkCall makes one call of m with params and reports through t unless the
+// Connector answers it.
+func checkCall(t *testing.T, schema *schematest.Schema, l *loaded, capability string, m connectorprotocol.Method, params any) {
+	t.Helper()
 	var result map[string]any
 	err := l.conn.Call(context.Background(), m.Name, params, &result)
 	var ce *connectorhost.CallError

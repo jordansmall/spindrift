@@ -178,3 +178,61 @@ func TestSecurityAlertsRefusesADependencyBlockOnACodeAlert(t *testing.T) {
 		t.Errorf("err = %v, want ErrAnswer", err)
 	}
 }
+
+const codeAlert = `{"id":"3","kind":"code","severity":"medium","createdAt":"2026-12-01T10:00:00Z","url":"https://github.com/o/r/security/code-scanning/3",` +
+	`"code":{"ruleId":"go/sql-injection","tool":"CodeQL","path":"db/q.go","line":42,"message":"first line\n\tsecond line"}}`
+
+func TestSecurityAlertsAnswersACodeAlert(t *testing.T) {
+	t.Parallel()
+	got, err := alertsOf(grantCall(`{"alerts":[`+codeAlert+`]}`), "code")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("securityAlerts = %+v, %v", got, err)
+	}
+	want := &forge.AlertCode{RuleID: "go/sql-injection", Tool: "CodeQL", Path: "db/q.go", Line: 42, Message: "first line\n\tsecond line"}
+	if got[0].Dependency != nil || got[0].Code == nil || *got[0].Code != *want {
+		t.Errorf("alert = %+v, code %+v, want code %+v", got[0], got[0].Code, want)
+	}
+}
+
+func TestSecurityAlertsRefusesAMalformedCodeAlert(t *testing.T) {
+	t.Parallel()
+	with := func(old, new string) string {
+		return `{"alerts":[` + strings.Replace(codeAlert, old, new, 1) + `]}`
+	}
+	for name, raw := range map[string]string{
+		"missing code block":   `{"alerts":[` + strings.Replace(codeAlert, `,"code":{"ruleId":"go/sql-injection","tool":"CodeQL","path":"db/q.go","line":42,"message":"first line\n\tsecond line"}`, ``, 1) + `]}`,
+		"dependency block too": with(`"code":{`, `"dependency":{"ecosystem":"go","package":"p","manifestPath":"m","vulnerableRange":"r","advisoryId":"a","weaknessIds":[]},"code":{`),
+		"empty ruleId":         with(`"go/sql-injection"`, `""`),
+		"control ruleId":       with(`"go/sql-injection"`, `"go/\u001b"`),
+		"empty tool":           with(`"CodeQL"`, `""`),
+		"control tool":         with(`"CodeQL"`, `"Code\nQL"`),
+		"control path":         with(`"db/q.go"`, `"db/\u0000q.go"`),
+		"negative line":        with(`"line":42`, `"line":-1`),
+		"control in message":   with(`first line`, `first\u001b[31m line`),
+		"form feed in message": with(`first line`, `first\f line`),
+		"bare CR in message":   with(`first line`, `first\rspoofed line`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := alertsOf(grantCall(raw), "code"); !errors.Is(err, ErrAnswer) {
+				t.Errorf("err = %v, want ErrAnswer", err)
+			}
+		})
+	}
+}
+
+func TestSecurityAlertsAllowsCRLFLineEndingsInACodeMessage(t *testing.T) {
+	t.Parallel()
+	raw := strings.Replace(`{"alerts":[`+codeAlert+`]}`, `first line\n\tsecond line`, `first line\r\n\tsecond line\r\n`, 1)
+	got, err := alertsOf(grantCall(raw), "code")
+	if err != nil || len(got) != 1 || got[0].Code.Message != "first line\r\n\tsecond line\r\n" {
+		t.Errorf("securityAlerts = %+v, %v, want the CRLF message kept", got, err)
+	}
+}
+
+func TestSecurityAlertsAllowsAnEmptyCodePathAndMessage(t *testing.T) {
+	t.Parallel()
+	raw := strings.NewReplacer(`"path":"db/q.go"`, `"path":""`, `"line":42`, `"line":0`, `"message":"first line\n\tsecond line"`, `"message":""`).Replace(`{"alerts":[` + codeAlert + `]}`)
+	if _, err := alertsOf(grantCall(raw), "code"); err != nil {
+		t.Errorf("err = %v, want nil", err)
+	}
+}

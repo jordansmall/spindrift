@@ -203,3 +203,33 @@ func TestSampleParamsCoverTheProtocol(t *testing.T) {
 		}
 	}
 }
+
+func TestSampleParamsExerciseBothSecurityAlertKinds(t *testing.T) {
+	schema, err := schematest.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := "https://backend.example/api/v1"
+	base, ok := sampleParams(connectorprotocol.MethodForgeSecurityAlerts, api, "1")
+	if !ok {
+		t.Fatal("sampleParams has no sample for forge.securityAlerts")
+	}
+	baseMap, ok := base.(map[string]any)
+	if !ok {
+		t.Fatalf("forge.securityAlerts sample is %T, want a map", base)
+	}
+	kinds := map[any]bool{baseMap["kind"]: true}
+	for _, p := range extraSampleParams(connectorprotocol.MethodForgeSecurityAlerts, api) {
+		if err := schema.ValidateParams(connectorprotocol.MethodForgeSecurityAlerts, p); err != nil {
+			t.Errorf("extra sample does not match the protocol: %v", err)
+		}
+		pm, ok := p.(map[string]any)
+		if !ok {
+			t.Fatalf("forge.securityAlerts extra sample is %T, want a map", p)
+		}
+		kinds[pm["kind"]] = true
+	}
+	if !kinds["dependency"] || !kinds["code"] {
+		t.Errorf("forge.securityAlerts samples cover kinds %v, want dependency and code", kinds)
+	}
+}
