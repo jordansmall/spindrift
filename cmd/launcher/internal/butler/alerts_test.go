@@ -365,6 +365,62 @@ func TestSweepRefusedSourceDoesNotStopTheNext(t *testing.T) {
 	}
 }
 
+func TestSweepFailedReadOfOneSourceDoesNotStopTheNext(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	h.twoAlertSources()
+	h.fake.SetSecurityAlertsErrorFor(forge.AlertKindCode, errors.New("502 bad gateway"))
+	h.sweepSources(t, []string{"code", alertsChore}, alertIntent(t, "bump", "1"))
+	if !strings.Contains(h.warn.String(), "?? code: ") || !strings.Contains(h.warn.String(), "502 bad gateway") {
+		t.Errorf("warn = %q, want the failed source named with its error", h.warn.String())
+	}
+	if len(h.fake.PostIssueCalls) != 1 {
+		t.Errorf("PostIssueCalls = %d, want the second source's finding filed", len(h.fake.PostIssueCalls))
+	}
+}
+
+// Unlike a refusal, a read error is a sweep failure: the Daemon must see it
+// and back off.
+func TestSweepFailedReadOfTheOnlySourceIsAnError(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0)
+	h.twoAlertSources()
+	h.fake.SetSecurityAlertsErrorFor(forge.AlertKindCode, errors.New("502 bad gateway"))
+	_, err := h.r.Sweep([]string{"code"})
+	if err == nil || !strings.Contains(err.Error(), "code") || !strings.Contains(err.Error(), "502 bad gateway") {
+		t.Fatalf("Sweep err = %v, want one naming the source and the read error", err)
+	}
+}
+
+func TestSweepFailedReadBesideANotDueSourceIsAnError(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", time.Hour, nil))
+	h.twoAlertSources()
+	h.fake.SetSecurityAlertsErrorFor(forge.AlertKindCode, errors.New("502 bad gateway"))
+	if out, err := h.r.Sweep([]string{"code", alertsChore}); err == nil {
+		t.Fatalf("Sweep = %+v, nil, want the read error: nothing ran", out)
+	}
+}
+
+// A code backlog is bounded by its own interval, so a due dependency alert
+// behind it runs on the next sweep.
+func TestSweepCodeBacklogDoesNotStarveTheDependencySource(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, codeAlertAt("c1", time.Minute), alertAt("1", 3*24*time.Hour, nil))
+	h.twoAlertSources()
+	h.r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
+		d := dispatch.NewFake()
+		d.RunResult = dispatch.Succeeded(readyResult(alertIntent(t, "code finding", "c1"), alertIntent(t, "bump", "1")))
+		return d
+	}
+	for i, want := range []string{"code", alertsChore} {
+		out, err := h.r.Sweep([]string{"code", alertsChore})
+		if err != nil || out.Kind != Swept || out.Chore != want {
+			t.Fatalf("sweep %d = %+v, %v, want Swept %q", i+1, out, err, want)
+		}
+	}
+}
+
 func TestSweepRefusedSourceBesideANotDueOneIsNotDue(t *testing.T) {
 	t.Parallel()
 	h := newAlertsHarness(t, 0, alertAt("1", time.Hour, nil))

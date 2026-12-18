@@ -1,6 +1,7 @@
 package forge
 
 import (
+	"errors"
 	"testing"
 
 	"spindrift.dev/launcher/internal/connectorhost"
@@ -30,6 +31,19 @@ func TestFakeSecurityAlertsRefusalKeepsItsClass(t *testing.T) {
 		if got := connectorhost.ErrorClass(err); got != class {
 			t.Errorf("ErrorClass = %q, want %q (err %v)", got, class, err)
 		}
+	}
+}
+
+func TestFakeSecurityAlertsErrorForFailsOnlyThatKind(t *testing.T) {
+	f := NewFake()
+	f.SetSecurityAlerts(SecurityAlert{ID: "1", Kind: AlertKindDependency})
+	boom := errors.New("boom")
+	f.SetSecurityAlertsErrorFor(AlertKindCode, boom)
+	if _, err := f.SecurityAlerts(AlertKindCode); !errors.Is(err, boom) || connectorhost.ErrorClass(err) != "" {
+		t.Errorf("SecurityAlerts(code) err = %v, want the plain scripted error", err)
+	}
+	if got, err := f.SecurityAlerts(AlertKindDependency); err != nil || len(got) != 1 {
+		t.Errorf("SecurityAlerts(dependency) = %+v, %v, want it served", got, err)
 	}
 }
 

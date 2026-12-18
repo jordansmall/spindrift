@@ -26,6 +26,7 @@ type CodeForgeFake struct {
 
 	securityAlerts        []SecurityAlert
 	securityAlertsRefusal alertsRefusal
+	securityAlertsErrors  map[string]error
 
 	// MergeErr, if non-nil, is returned by every Merge call once MergeErrs is drained.
 	MergeErr error
@@ -173,6 +174,9 @@ func (cf *CodeForgeFake) SecurityAlerts(kind string) ([]SecurityAlert, error) {
 	err := cf.read(pathSecurityAlerts, &out, func() (any, error) {
 		cf.mu.Lock()
 		defer cf.mu.Unlock()
+		if err := cf.securityAlertsErrors[kind]; err != nil {
+			return nil, err
+		}
 		if ref := cf.securityAlertsRefusal; ref.class != "" && (ref.kind == "" || ref.kind == kind) {
 			msg := ref.msg
 			if msg == "" {
@@ -215,4 +219,20 @@ func (cf *CodeForgeFake) SetSecurityAlertsRefusalFor(kind string, class connecto
 	cf.mu.Lock()
 	defer cf.mu.Unlock()
 	cf.securityAlertsRefusal = alertsRefusal{class: class, kind: kind, msg: message}
+}
+
+// SetSecurityAlertsErrorFor scripts reads of one alert kind to fail with err
+// as given, a plain error carrying no Connector class, so it reads as a
+// transport or server failure rather than a refusal. nil clears it.
+func (cf *CodeForgeFake) SetSecurityAlertsErrorFor(kind string, err error) {
+	cf.mu.Lock()
+	defer cf.mu.Unlock()
+	if err == nil {
+		delete(cf.securityAlertsErrors, kind)
+		return
+	}
+	if cf.securityAlertsErrors == nil {
+		cf.securityAlertsErrors = map[string]error{}
+	}
+	cf.securityAlertsErrors[kind] = err
 }
