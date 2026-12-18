@@ -78,7 +78,7 @@ func TestUnregisteredRecordsChoreErrorsNamingIt(t *testing.T) {
 	p.Chores = []chore.Chore{{Name: "undigested", Every: time.Hour, Records: true}}
 	r := New(ledger.Local{Repo: ledgertest.NewRepo(t)}, fakeTree{}, forge.NewFake().AsIssueFiler(), nil, p, func() time.Time { return tuningNow })
 
-	if _, err := r.scopeSourceFor(p.Chores[0], "head1", tuningNow); err == nil || !strings.Contains(err.Error(), `"undigested"`) {
+	if _, err := r.scopeSourceFor(p.Chores[0], "head1", ledger.Tip{}, tuningNow); err == nil || !strings.Contains(err.Error(), `"undigested"`) {
 		t.Fatalf("scopeSourceFor err = %v, want one naming the Chore", err)
 	}
 	if _, err := r.Sweep([]string{"undigested"}); err == nil || !strings.Contains(err.Error(), "undigested") {

@@ -15,6 +15,10 @@ import (
 // bare default token (ADR 0056).
 const DefaultEvery = 6 * time.Hour
 
+// DefaultFixPRGrace is how long an alerts-scoped Chore waits for the forge to
+// open a Fix PR before an alert without one needs a decision (ADR 0083).
+const DefaultFixPRGrace = 24 * time.Hour
+
 // Chore is one enabled Chore resolved from BUTLER_CHORES, BUTLER_EVERY,
 // BUTLER_CHORE_CLASSES and (when the patch rung is on) BUTLER_PATCH_CLASSES
 // (ADR 0056, ADR 0057).
@@ -25,6 +29,8 @@ type Chore struct {
 	PatchClasses     []string      // BUTLER_PATCH_CLASSES allow-list; nil unless MaxPatchesPerDay > 0 and the Chore has an entry (ADR 0057).
 	Records          bool          // Swept from the Dispatch Records store, not the tree; never promotes or patches (ADR 0062).
 	FindingLabel     string        // Provenance label every finding of this Chore wears (the catalog's findingLabel); empty for a Chore with none.
+	AlertKind        string        // The forge.SecurityAlerts kind an alerts-scoped Chore reads (ADR 0083); empty for any other Chore.
+	FixPRGrace       time.Duration // How long an alert may lack a Fix PR before it needs a decision; 0 means DefaultFixPRGrace.
 	ClassList        []string      // Closed class list the Box classifies from (issue #4766): the catalog's plus any extra PromotionClasses; nil for a Consumer-declared Chore.
 }
 
