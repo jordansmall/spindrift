@@ -36,6 +36,14 @@ func alertAt(id string, age time.Duration, fix *forge.AlertFixPR) forge.Security
 	}
 }
 
+// codeAlertAt is a valid code alert created age ago.
+func codeAlertAt(id string, age time.Duration) forge.SecurityAlert {
+	return forge.SecurityAlert{
+		ID: id, Kind: forge.AlertKindCode, Severity: "high", CreatedAt: alertsNow.Add(-age),
+		Code: &forge.AlertCode{RuleID: "go/sql-injection", Tool: "CodeQL", Path: "db/query.go", Line: 12, Message: "query built from user input"},
+	}
+}
+
 func fixPR(number, checks string) *forge.AlertFixPR {
 	return &forge.AlertFixPR{Number: number, Checks: checks}
 }
@@ -168,6 +176,47 @@ func TestAlertsSourceDue(t *testing.T) {
 				t.Errorf("prepared = %+v, want head1 and the claim instant", got)
 			}
 		})
+	}
+}
+
+func TestAlertsSourceCodeAlertIsDueAtOnce(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, codeAlertAt("1", time.Minute))
+	h.chore.AlertKind = forge.AlertKindCode
+	tip := h.seed(t, nil)
+	if got := h.due(t, tip); got != chore.Due {
+		t.Fatalf("Due = %v, want %v: a new code alert has no Fix PR to wait for", got, chore.Due)
+	}
+	got, err := h.source(t, tip).Prepare(tip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got.input, "## Alert 1\n") {
+		t.Errorf("digest does not cite alert 1:\n%s", got.input)
+	}
+}
+
+func TestClassifyCodeAlert(t *testing.T) {
+	t.Parallel()
+	const grace = 24 * time.Hour
+	closed := map[string]bool{"7": true}
+	a := codeAlertAt("1", time.Minute)
+
+	needs, carried, ends := classify([]forge.SecurityAlert{a}, nil, nil, alertsNow, grace)
+	if len(needs) != 1 || needs[0].Reason != alertsdigest.ReasonNew || len(carried) != 0 || !ends.IsZero() {
+		t.Errorf("new: needs = %+v, carried = %+v, graceEnds = %v, want one %q need, nothing carried, no grace", needs, carried, ends, alertsdigest.ReasonNew)
+	}
+
+	open := map[string]ledger.AlertDisposition{"1": filedAt("7", 1)}
+	if needs, carried, _ := classify([]forge.SecurityAlert{a}, open, nil, alertsNow, grace); len(needs) != 0 || carried["1"] != open["1"] {
+		t.Errorf("open finding: needs = %+v, carried = %+v, want it carried", needs, carried)
+	}
+	if needs, carried, _ := classify([]forge.SecurityAlert{a}, open, closed, alertsNow, grace); len(needs) != 1 || needs[0].Reason != alertsdigest.ReasonResurfaced || carried["1"] != open["1"] {
+		t.Errorf("closed finding: needs = %+v, carried = %+v, want it resurfaced", needs, carried)
+	}
+	twice := map[string]ledger.AlertDisposition{"1": filedAt("7", alertFilingLimit)}
+	if needs, carried, _ := classify([]forge.SecurityAlert{a}, twice, closed, alertsNow, grace); len(needs) != 0 || carried["1"] != twice["1"] {
+		t.Errorf("second filing closed: needs = %+v, carried = %+v, want it carried", needs, carried)
 	}
 }
 

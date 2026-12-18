@@ -1,13 +1,13 @@
 [
   {"Alert": {"ID": "1", "Kind": "code", "Severity": "high", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/code/1",
     "Code": {"RuleID": "go/path-injection", "Tool": "CodeQL", "Path": "../../etc/passwd", "Line": 3, "Message": "Escapes the repo."}},
-   "Reason": "past-grace"}
+   "Reason": "new"}
 ,
   {"Alert": {"ID": "2", "Kind": "code", "Severity": "high", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/code/2",
     "Code": {"RuleID": "go/path-injection", "Tool": "CodeQL", "Path": "/abs/main.go", "Line": 3, "Message": "Absolute."}},
-   "Reason": "past-grace"}
+   "Reason": "new"}
 ,
   {"Alert": {"ID": "3", "Kind": "code", "Severity": "high", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/code/3",
     "Code": {"RuleID": "go/path-injection", "Tool": "CodeQL", "Path": "pkg/util/file.go", "Line": 15, "Message": "Inside the repo."}},
-   "Reason": "past-grace"}
+   "Reason": "new"}
 ]
