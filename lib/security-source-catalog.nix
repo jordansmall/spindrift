@@ -72,6 +72,30 @@ let
       ];
       defaultClasses = [ "dependency-bump" ];
     }
+    {
+      name = "code";
+      alertKind = "code";
+      classList = [
+        # A true positive with a confined fix: describe the fix and every
+        # file it touches.
+        "code-fix"
+        # The alert is wrong: the finding recommends dismissal to a human,
+        # with the reason and the evidence from the code.
+        "false-positive"
+        # A true positive whose fix is not confined, or anything else.
+        "other"
+      ];
+      # The host never dismisses an alert: the Box's verdict is model output
+      # shaped by repo content, so letting it close an alert would let crafted
+      # code silence a real one. A false-positive finding is advice for a
+      # human; other has no clear action for a worker.
+      neverPromote = [
+        "false-positive"
+        "other"
+      ];
+      # No class promotes by default; an Operator may add code-fix.
+      defaultClasses = [ ];
+    }
   ];
   byName =
     field:

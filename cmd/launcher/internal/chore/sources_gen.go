@@ -3,22 +3,25 @@ package chore
 
 // builtinSecuritySources is the name list of the built-in Security source catalog.
 // Regenerate with `nix run .#regen` after editing lib/security-source-catalog.nix.
-var builtinSecuritySources = []string{"dependency"}
+var builtinSecuritySources = []string{"code", "dependency"}
 
 // builtinSecurityAlertKinds is the forge.SecurityAlerts kind each Security source reads.
 // Regenerate with `nix run .#regen` after editing lib/security-source-catalog.nix.
 var builtinSecurityAlertKinds = map[string]string{
+	"code":       "code",
 	"dependency": "dependency",
 }
 
 // builtinSecurityClassLists is each Security source's closed alert-class list.
 // Regenerate with `nix run .#regen` after editing lib/security-source-catalog.nix.
 var builtinSecurityClassLists = map[string][]string{
+	"code":       {"code-fix", "false-positive", "other"},
 	"dependency": {"dependency-bump", "no-patch", "other"},
 }
 
 // builtinSecurityNeverPromote is each Security source's classes SECURITY_SOURCE_CLASSES may not name.
 // Regenerate with `nix run .#regen` after editing lib/security-source-catalog.nix.
 var builtinSecurityNeverPromote = map[string][]string{
+	"code":       {"false-positive", "other"},
 	"dependency": {"no-patch", "other"},
 }
