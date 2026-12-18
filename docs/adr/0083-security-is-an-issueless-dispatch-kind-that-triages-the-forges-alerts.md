@@ -79,8 +79,12 @@ Facts that shape the decision:
    issue), deferred to the forge's fix PR, or inside the grace period. A
    source is due only when some alert needs a decision: a new one, a
    deferred one whose fix PR went red or closed, one past its grace
-   period, or one whose finding issue closed while the alert stayed open.
-   That last case resurfaces once and then stays with a human. The Box
+   period, or one whose finding issue closed, or is gone from the tracker,
+   while the alert stayed open.
+   That last case resurfaces once and then stays with a human, and an open
+   passing or pending fix PR holds it back. A finding issue the tracker
+   cannot read for any other reason only warns, and the alert stays filed.
+   The Box
    sees only the alerts that need a decision, and still clones the Target
    repo to read the code an alert points at.
    A sweep with nothing to decide still records the dispositions it saw, in a
