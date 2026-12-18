@@ -827,7 +827,7 @@ func TestSettleRun_Promotion_ConcurrenceCollapsedToOneLine(t *testing.T) {
 		t.Fatalf("body = %q, want an Auto-promoted note", body)
 	}
 	rest := body[i:]
-	wantNote := "**Auto-promoted** to `ready-for-agent` by the butler: class `error-handling` is on the `bugs` Chore's allow-list, it touches 1 file(s) (host limit 1), and the in-Box reviewer agreed: `agreed, but also: - one - two`"
+	wantNote := "**Auto-promoted** to `ready-for-agent` by the `butler` kind: class `error-handling` is on the `bugs` chore's allow-list, it touches 1 file(s) (host limit 1), and the in-Box reviewer agreed: `agreed, but also: - one - two`"
 	if !strings.HasPrefix(rest, wantNote+"\n\n") {
 		t.Errorf("note region = %q, want it to start with the one-line note %q", rest, wantNote)
 	}
