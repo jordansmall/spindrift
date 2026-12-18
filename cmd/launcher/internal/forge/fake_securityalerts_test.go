@@ -10,13 +10,13 @@ func TestFakeSecurityAlertsServesTheWantedKind(t *testing.T) {
 	f := NewFake()
 	var r SecurityAlertReader = f
 	dep := SecurityAlert{ID: "1", Kind: AlertKindDependency, Dependency: &AlertDependency{Package: "p"}}
-	code := SecurityAlert{ID: "2", Kind: AlertKindCode}
+	code := SecurityAlert{ID: "2", Kind: AlertKindCode, Code: &AlertCode{RuleID: "r", Tool: "t", Path: "p.go", Line: 3, Message: "m"}}
 	f.SetSecurityAlerts(dep, code)
 	got, err := r.SecurityAlerts(AlertKindDependency)
 	if err != nil || len(got) != 1 || got[0].ID != "1" || got[0].Dependency.Package != "p" {
 		t.Fatalf("SecurityAlerts(dependency) = %+v, %v", got, err)
 	}
-	if got, err := r.SecurityAlerts(AlertKindCode); err != nil || len(got) != 1 || got[0].ID != "2" {
+	if got, err := r.SecurityAlerts(AlertKindCode); err != nil || len(got) != 1 || got[0].ID != "2" || got[0].Code.Line != 3 || got[0].Dependency != nil {
 		t.Fatalf("SecurityAlerts(code) = %+v, %v", got, err)
 	}
 }

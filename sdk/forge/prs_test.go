@@ -106,6 +106,12 @@ func withOptionals(p PRs) PRs {
 		if tg != wantTarget {
 			return nil, errors.New("wrong target")
 		}
+		if kind == "code" {
+			return []SecurityAlert{{
+				ID: "3", Kind: "code", Severity: "medium", CreatedAt: "2026-01-04T03:04:05Z", URL: "https://example.test/alerts/3",
+				Code: &AlertCode{RuleID: "go/sql-injection", Tool: "CodeQL", Path: "db/q.go", Line: 42, Message: "tainted query"},
+			}}, nil
+		}
 		if kind != "dependency" {
 			return nil, nil
 		}
@@ -191,7 +197,8 @@ func TestPRWireShapes(t *testing.T) {
 		{"forge.serverVersion", `{` + target + `}`, `{"version":"15.0.1+gitea-1.22.0","major":15}`},
 		{"forge.securityAlerts", `{` + target + `,"kind":"dependency"}`,
 			`{"alerts":[{"id":"7","kind":"dependency","severity":"high","createdAt":"2026-01-02T03:04:05Z","url":"https://example.test/alerts/7","dependency":{"ecosystem":"npm","package":"lodash","manifestPath":"package.json","vulnerableRange":"= 4.17.20","patchedVersion":"4.17.21","advisoryId":"GHSA-1","weaknessIds":["CWE-1321"],"fixPR":{"number":"12","checks":"passing"}}},{"id":"8","kind":"dependency","severity":"","createdAt":"2026-01-03T03:04:05Z","url":"https://example.test/alerts/8","dependency":{"ecosystem":"pip","package":"left","manifestPath":"req.txt","vulnerableRange":"= 1","advisoryId":"GHSA-2","weaknessIds":[]}}]}`},
-		{"forge.securityAlerts", `{` + target + `,"kind":"code"}`, `{"alerts":[]}`},
+		{"forge.securityAlerts", `{` + target + `,"kind":"code"}`,
+			`{"alerts":[{"id":"3","kind":"code","severity":"medium","createdAt":"2026-01-04T03:04:05Z","url":"https://example.test/alerts/3","code":{"ruleId":"go/sql-injection","tool":"CodeQL","path":"db/q.go","line":42,"message":"tainted query"}}]}`},
 	}
 	for _, c := range cases {
 		if got := call(t, m, c.method, c.params); got != c.want {
