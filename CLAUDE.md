@@ -19,9 +19,11 @@ re-derive one; add or read the axis. See **Dispatch kind** in
 lifecycle, including the research family, is in [Label
 lifecycle](docs/reference.md#label-lifecycle) and [Research
 dispatch](docs/reference.md#research-dispatch). Provenance labels
-(`agent-*-finding`, `agent-butler-patch`) never carry a dispatch label; a human
-promotes them to `ready-for-agent`, except for
-[Butler](docs/reference.md#butler) promotion and patch PRs. A PR closing an
+(`agent-*-finding`, such as `agent-security-finding`, and `agent-butler-patch`)
+never carry a dispatch label; a human promotes them to `ready-for-agent`, except
+for [Butler](docs/reference.md#butler) promotion and patch PRs. Nothing
+promotes an `agent-security-finding` issue in this release
+([Security kind](docs/reference.md#security-kind)). A PR closing an
 `agent-tuning-finding` issue always merges by hand ([Merge
 guard](docs/reference.md#merge-guard)).
 
