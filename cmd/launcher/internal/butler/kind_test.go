@@ -173,3 +173,51 @@ func TestDayTotals_PromotionAndPatchBudgetsAreCountedPerKind(t *testing.T) {
 		t.Errorf("butler room = %+v, want full promotion and patch room", got)
 	}
 }
+
+// TestDayTotals_SecurityPromotionsDoNotSpendTheButlers pins ADR 0083's
+// per-kind promotion budget both ways: the Security and Butler Ledgers share
+// a repo and a unit name, yet each kind's promoted URLs count only against
+// its own day.
+func TestDayTotals_SecurityPromotionsDoNotSpendTheButlers(t *testing.T) {
+	repo := ledgertest.NewRepo(t)
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	record := func(kind *dispatchkind.Descriptor, urls ...string) ledger.Local {
+		t.Helper()
+		l := ledger.Local{Repo: repo, Kind: kind}
+		claim, err := ledger.Claim(l, "dependency", ledger.Tip{}, ledger.ClaimedBy{Host: "seed-host", Start: now})
+		if err != nil {
+			t.Fatalf("Claim: %v", err)
+		}
+		if _, err := ledger.Finish(l, "dependency", claim, ledger.State{Promoted: urls}, now); err != nil {
+			t.Fatalf("Finish: %v", err)
+		}
+		return l
+	}
+	securityLedger := record(dispatchkind.Security, "https://example.test/issues/1")
+	butlerLedger := ledger.Local{Repo: repo, Kind: dispatchkind.Butler}
+
+	budgets := chore.Budgets{MaxPromotionsPerDay: 1}
+	room := func(b ledger.Reader) int {
+		t.Helper()
+		today, err := ledger.DayTotalsAll(b, []string{"dependency"}, now)
+		if err != nil {
+			t.Fatalf("DayTotalsAll: %v", err)
+		}
+		return budgets.Room(today).Promotions
+	}
+	if got := room(securityLedger); got != 0 {
+		t.Errorf("security room = %d, want its own promotion spent", got)
+	}
+	if got := room(butlerLedger); got != 1 {
+		t.Errorf("butler room = %d, want the Security promotion to cost it nothing", got)
+	}
+
+	record(dispatchkind.Butler, "https://example.test/issues/2", "https://example.test/issues/3")
+	if got := room(butlerLedger); got != 0 {
+		t.Errorf("butler room = %d after its own promotions, want 0", got)
+	}
+	today, err := ledger.DayTotalsAll(securityLedger, []string{"dependency"}, now)
+	if err != nil || today.Promoted != 1 {
+		t.Errorf("security Promoted = %d, %v, want 1: the Butler's two must not count", today.Promoted, err)
+	}
+}

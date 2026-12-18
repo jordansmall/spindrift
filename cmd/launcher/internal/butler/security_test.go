@@ -38,7 +38,7 @@ func securityAlert(id string) forge.SecurityAlert {
 // catalog declares and the kind's own finding label.
 func newSecurityRunner(t *testing.T, backend ledger.Backend, fake *forge.Fake) *Runner {
 	t.Helper()
-	chores, err := chore.LoadSources(securitySource)
+	chores, err := chore.LoadSources(securitySource, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,5 +287,129 @@ func TestSecuritySweepLogsAnAlertWhoseURLIsLeftOutOfTheFooter(t *testing.T) {
 	}
 	if want := `alert "1" rendered without its link`; !strings.Contains(r.warn.(*bytes.Buffer).String(), want) {
 		t.Errorf("warn = %q, want it to contain %q", r.warn, want)
+	}
+}
+
+// newPromotingSecurityRunner is newSecurityRunner with the dependency source's
+// allow-list loaded and perDay promotions a day.
+func newPromotingSecurityRunner(t *testing.T, backend ledger.Backend, fake *forge.Fake, perDay int) *Runner {
+	t.Helper()
+	chores, err := chore.LoadSources(securitySource, "dependency=dependency-bump")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newSecurityRunner(t, backend, fake)
+	r.policy.Chores = chores
+	r.policy.PromotionMaxFiles = 3
+	r.policy.Budgets.MaxPromotionsPerDay = perDay
+	return r
+}
+
+// promotableSecurityIntent is a finding that clears every host gate but the
+// budget: an allow-listed class, one manifest as its dedup term, and the
+// reviewer's concurrence.
+func promotableSecurityIntent(t *testing.T, class, manifest string, cites ...string) string {
+	t.Helper()
+	raw, err := json.Marshal(signalwire.IssueIntent{Title: "bump " + manifest, Body: "vulnerable in " + manifest, Type: "chore", Class: class, Cites: cites, DedupTerms: []string{manifest + ":left-pad"}, Concurrence: "agreed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func labelled(call forge.PostIssueCall) bool { return slices.Contains(call.Labels, "ready-for-agent") }
+
+// With no promotion budget a dependency-bump finding is filed as before: the
+// Security kind never reaches the work path on its own.
+func TestSecuritySweepWithNoPromotionBudgetFilesWithoutTheDispatchLabel(t *testing.T) {
+	t.Parallel()
+	fake := forge.NewFake()
+	fake.SetSecurityAlerts(securityAlert("1"))
+	fake.PostIssueURL = "https://forge.test/o/r/issues/41"
+	r := newPromotingSecurityRunner(t, securityBackend(t), fake, 0)
+	var boxed dispatch.Chore
+	r.newBox = func(c dispatch.Chore) dispatch.Dispatcher {
+		boxed = c
+		d := dispatch.NewFake()
+		d.RunResult = dispatch.Succeeded(readyResult(promotableSecurityIntent(t, "dependency-bump", "web/package.json", "1")))
+		return d
+	}
+	if out, err := r.Sweep([]string{securitySource}); err != nil || out.Filed != 1 {
+		t.Fatalf("Sweep = %+v, %v, want 1 filed", out, err)
+	}
+	if len(fake.PostIssueCalls) != 1 || labelled(fake.PostIssueCalls[0]) {
+		t.Errorf("PostIssueCalls = %+v, want one finding without ready-for-agent", fake.PostIssueCalls)
+	}
+	if len(boxed.PromotionClasses) != 0 {
+		t.Errorf("Box was offered promotion classes %v with no budget to spend", boxed.PromotionClasses)
+	}
+}
+
+// A positive budget promotes dependency-bump findings, labelled with the
+// dispatch label, until the day's budget is spent -- within one sweep and,
+// through the Ledger, across sweeps; findings past it are filed without it.
+func TestSecuritySweepPromotesDependencyBumpFindingsUntilTheDayBudgetIsSpent(t *testing.T) {
+	t.Parallel()
+	fake := forge.NewFake()
+	fake.SetSecurityAlerts(securityAlert("1"), securityAlert("2"), securityAlert("3"))
+	fake.PostIssueURL = "https://forge.test/o/r/issues/41"
+	backend := securityBackend(t)
+	r := newPromotingSecurityRunner(t, backend, fake, 1)
+	var boxed dispatch.Chore
+	var intents []string
+	r.newBox = func(c dispatch.Chore) dispatch.Dispatcher {
+		boxed = c
+		d := dispatch.NewFake()
+		d.RunResult = dispatch.Succeeded(readyResult(intents...))
+		return d
+	}
+
+	intents = []string{
+		promotableSecurityIntent(t, "dependency-bump", "web/package.json", "1"),
+		promotableSecurityIntent(t, "dependency-bump", "api/package.json", "2"),
+	}
+	if out, err := r.Sweep([]string{securitySource}); err != nil || out.Filed != 2 {
+		t.Fatalf("Sweep = %+v, %v, want 2 filed", out, err)
+	}
+	if want := []string{"dependency-bump"}; !slices.Equal(boxed.PromotionClasses, want) {
+		t.Errorf("Box was offered promotion classes %v, want %v", boxed.PromotionClasses, want)
+	}
+	if len(fake.PostIssueCalls) != 2 || !labelled(fake.PostIssueCalls[0]) || labelled(fake.PostIssueCalls[1]) {
+		t.Fatalf("PostIssueCalls = %+v, want the first labelled and the second not", fake.PostIssueCalls)
+	}
+	if !slices.Contains(fake.PostIssueCalls[0].Labels, "agent-security-finding") {
+		t.Errorf("a promoted finding lost its provenance label: %q", fake.PostIssueCalls[0].Labels)
+	}
+
+	// The day's budget is spent: a later sweep files without the label.
+	intents = []string{promotableSecurityIntent(t, "dependency-bump", "docs/package.json", "3")}
+	if out, err := r.Sweep([]string{securitySource}); err != nil || out.Filed != 1 {
+		t.Fatalf("second Sweep = %+v, %v, want 1 filed", out, err)
+	}
+	if len(boxed.PromotionClasses) != 0 {
+		t.Errorf("Box was offered promotion classes %v after the budget was spent", boxed.PromotionClasses)
+	}
+	if len(fake.PostIssueCalls) != 3 || labelled(fake.PostIssueCalls[2]) {
+		t.Errorf("PostIssueCalls = %+v, want the third filed without ready-for-agent", fake.PostIssueCalls)
+	}
+}
+
+// A class off the allow-list is filed without the label however much budget is left.
+func TestSecuritySweepNeverPromotesAClassOffTheAllowList(t *testing.T) {
+	t.Parallel()
+	fake := forge.NewFake()
+	fake.SetSecurityAlerts(securityAlert("1"))
+	fake.PostIssueURL = "https://forge.test/o/r/issues/41"
+	r := newPromotingSecurityRunner(t, securityBackend(t), fake, 5)
+	r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
+		d := dispatch.NewFake()
+		d.RunResult = dispatch.Succeeded(readyResult(promotableSecurityIntent(t, "no-patch", "web/package.json", "1")))
+		return d
+	}
+	if _, err := r.Sweep([]string{securitySource}); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.PostIssueCalls) != 1 || labelled(fake.PostIssueCalls[0]) {
+		t.Errorf("PostIssueCalls = %+v, want one finding without ready-for-agent", fake.PostIssueCalls)
 	}
 }

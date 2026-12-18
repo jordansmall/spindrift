@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -260,5 +261,95 @@ func TestSecurityVerb_WordingNamesTheSecurityKind(t *testing.T) {
 	var stderr bytes.Buffer
 	if code := cmdButler(lc, "", &stderr); code != int(exitcode.ConfigInvalid) || !strings.Contains(stderr.String(), "cannot host a security Ledger") {
 		t.Errorf("code = %d, stderr = %q, want %d naming a security Ledger", code, stderr.String(), int(exitcode.ConfigInvalid))
+	}
+}
+
+// securityPromotionRun sweeps the dependency source through the verb with the
+// Security kind's own promotion knobs and returns the labels the one finding
+// was filed with. Every host gate but the budget clears: dependency-bump is
+// allow-listed, the finding names one manifest, and it carries a concurrence.
+func securityPromotionRun(t *testing.T, perDay int, butlerPerDay int) []string {
+	t.Helper()
+	setKnob(t, "FILER_MODEL", "test-model")
+	repo := ledgertest.NewRepo(t)
+
+	fc := forge.NewFake()
+	fc.PostIssueURL = "https://forge.test/o/r/issues/41"
+	fc.SetSecurityAlerts(forge.SecurityAlert{
+		ID: "7", Kind: forge.AlertKindDependency, Severity: "high", CreatedAt: time.Now().Add(-72 * time.Hour),
+		URL: "https://forge.test/o/r/security/dependabot/7",
+		Dependency: &forge.AlertDependency{
+			Ecosystem: "widget", Package: "left-pad", ManifestPath: "web/package.json",
+			VulnerableRange: "< 1.2.3", PatchedVersion: "1.2.3", AdvisoryID: "GHSA-cfgh-2345-mpqr",
+		},
+	})
+
+	fr := runner.NewFake()
+	fr.RunFunc = func(box runner.Box) error {
+		payload := `{"title":"bump left-pad","body":"left-pad < 1.2.3","type":"chore","class":"dependency-bump","cites":["7"],"dedupTerms":["web/package.json:left-pad"],"concurrence":"agreed"}`
+		lines := outcome.Outcome{Landing: "none", Status: outcome.StatusReady, Note: "swept"}.Line() + "\n" +
+			fmt.Sprintf("%s %s %s\n", outcome.IssueIntentToken, box.Env["RUN_NONCE"], base64.StdEncoding.EncodeToString([]byte(payload)))
+		_, err := box.Output.Write([]byte(lines))
+		return err
+	}
+
+	lc := securityLaunchContext(t, repo, "dependency")
+	lc.config.SecuritySourceClasses = inputdoc.SchemaDefault("SECURITY_SOURCE_CLASSES")
+	lc.config.SecurityMaxPromotionsPerDay = perDay
+	lc.config.ButlerMaxPromotionsPerDay = butlerPerDay
+	lc.config.ButlerPromotionMaxFiles = 3
+	lc.config.ButlerChoreClasses = "bugs=error-handling"
+	lc.workLabel = "ready-for-agent"
+	lc.factory = testFactory(t, t.TempDir(), fr)
+	lc.issueTracker = fc.AsIssueFiler()
+	lc.capabilities = fakeCapabilities(fc)
+	lc.merge = settle.NewFake()
+	lc.terminated = terminate.NewRegistry()
+
+	var stderr bytes.Buffer
+	if code := cmdButler(lc, "", &stderr); code != 0 {
+		t.Fatalf("cmdButler code = %d, stderr = %q, want 0", code, stderr.String())
+	}
+	if len(fc.PostIssueCalls) != 1 {
+		t.Fatalf("PostIssueCalls = %+v, want one finding", fc.PostIssueCalls)
+	}
+	return fc.PostIssueCalls[0].Labels
+}
+
+// SECURITY_MAX_PROMOTIONS_PER_DAY alone turns promotion on for the Security
+// kind (ADR 0083): 0, the default, files the dependency-bump finding as
+// before, and the Butler's own budget neither enables nor funds it.
+func TestCmdButler_SecurityPromotionFollowsItsOwnBudget(t *testing.T) {
+	if got := securityPromotionRun(t, 0, 5); slices.Contains(got, "ready-for-agent") {
+		t.Errorf("labels = %v, want no dispatch label with SECURITY_MAX_PROMOTIONS_PER_DAY=0, whatever the Butler's budget", got)
+	}
+	got := securityPromotionRun(t, 1, 0)
+	if !slices.Contains(got, "ready-for-agent") || !slices.Contains(got, "agent-security-finding") {
+		t.Errorf("labels = %v, want ready-for-agent and agent-security-finding", got)
+	}
+}
+
+func TestSecuritySourceClassesDefaultAllowsOnlyDependencyBump(t *testing.T) {
+	if got := inputdoc.SchemaDefault("SECURITY_SOURCE_CLASSES"); got != "dependency=dependency-bump" {
+		t.Errorf("SECURITY_SOURCE_CLASSES default = %q, want dependency=dependency-bump", got)
+	}
+	if got := inputdoc.SchemaDefault("SECURITY_MAX_PROMOTIONS_PER_DAY"); got != "0" {
+		t.Errorf("SECURITY_MAX_PROMOTIONS_PER_DAY default = %q, want 0 (promotion off)", got)
+	}
+}
+
+// A never-promote or unknown class in SECURITY_SOURCE_CLASSES refuses the run
+// before any claim, naming the class.
+func TestCmdButler_SecurityRefusesAnUnpromotableClass(t *testing.T) {
+	repo := ledgertest.NewRepo(t)
+	lc := securityLaunchContext(t, repo, "dependency")
+	lc.config.SecuritySourceClasses = "dependency=no-patch"
+	var stderr bytes.Buffer
+	code := cmdButler(lc, "", &stderr)
+	if code != int(exitcode.ConfigInvalid) || !strings.Contains(stderr.String(), `security: SECURITY_SOURCE_CLASSES: source "dependency": class "no-patch"`) {
+		t.Errorf("code = %d, stderr = %q, want %d naming SECURITY_SOURCE_CLASSES and no-patch", code, stderr.String(), int(exitcode.ConfigInvalid))
+	}
+	if out := mustGitOutput(t, repo, "for-each-ref", "refs/spindrift/"); out != "" {
+		t.Errorf("a refused run left refs: %q", out)
 	}
 }

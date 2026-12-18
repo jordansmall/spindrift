@@ -1213,7 +1213,7 @@ func TestResolveChildSharedKnobs_ChoresReadTheRowsOwnNames(t *testing.T) {
 
 // TestResolveChildSharedKnobs_SecurityRowReadsItsOwnSources pins that the one
 // per-row resolver serves the Security row (ADR 0083): its units knob carries
-// the sources list, and its unnamed every and classes knobs resolve to "" rather
+// the sources list, its classes knob the schema default, and its unnamed every knob "" rather
 // than a stray ambient or schema value.
 func TestResolveChildSharedKnobs_SecurityRowReadsItsOwnSources(t *testing.T) {
 	got, err := resolveChildSharedKnobs(&inputdoc.Document{Settings: map[string]string{
@@ -1223,8 +1223,8 @@ func TestResolveChildSharedKnobs_SecurityRowReadsItsOwnSources(t *testing.T) {
 		t.Fatalf("resolveChildSharedKnobs() err = %v", err)
 	}
 	k := got.chores(dispatchkind.Security.Knobs)
-	if k.Chores != "dependency" || k.Every != "" || k.Classes != "" {
-		t.Errorf("security knobs = %+v, want Chores %q and no every or classes", k, "dependency")
+	if k.Chores != "dependency" || k.Every != "" || k.Classes != "dependency=dependency-bump" {
+		t.Errorf("security knobs = %+v, want Chores %q, no every, and the default allow-list", k, "dependency")
 	}
 	if b := got.chores(dispatchkind.Butler.Knobs); b.Chores != "" {
 		t.Errorf("butler chores = %q, want the Butler's own (empty) list", b.Chores)
