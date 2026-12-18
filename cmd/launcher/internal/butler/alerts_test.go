@@ -2,8 +2,10 @@ package butler
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/ledger"
 	"spindrift.dev/launcher/internal/ledger/ledgertest"
+	"spindrift.dev/launcher/internal/signalwire"
 )
 
 const alertsChore = "security"
@@ -388,6 +391,133 @@ func TestClassifyGraceEndsIsTheEarliestBelowGraceAlert(t *testing.T) {
 	}
 	if _, _, ends := classify([]forge.SecurityAlert{alertAt("3", 3*grace, nil)}, nil, nil, alertsNow, grace); !ends.IsZero() {
 		t.Errorf("graceEnds = %v, want zero with no below-grace alert", ends)
+	}
+}
+
+// alertIntent is a finding citing the given alert ids.
+func alertIntent(t *testing.T, title string, cites ...string) string {
+	t.Helper()
+	raw, err := json.Marshal(signalwire.IssueIntent{Title: title, Body: "decide", Cites: cites, DedupTerms: []string{title}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// sweep runs one Sweep whose Box answers with intents, returning the new tip.
+func (h *alertsHarness) sweep(t *testing.T, intents ...string) ledger.Tip {
+	t.Helper()
+	h.r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
+		d := dispatch.NewFake()
+		d.RunResult = dispatch.Succeeded(readyResult(intents...))
+		return d
+	}
+	out, err := h.r.Sweep([]string{alertsChore})
+	if err != nil || out.Kind != Swept {
+		t.Fatalf("Sweep = %+v, %v, want Swept", out, err)
+	}
+	tip := h.tip(t)
+	if tip.State.Phase != ledger.Done {
+		t.Fatalf("tip = %+v, want Done", tip.State)
+	}
+	return tip
+}
+
+func filedAt(issue string, filings int) ledger.AlertDisposition {
+	return ledger.AlertDisposition{State: ledger.AlertFiled, Issue: issue, Filings: filings}
+}
+
+func TestSweepOverAlertsOneFindingCoversSeveralAlerts(t *testing.T) {
+	t.Parallel()
+	day := 24 * time.Hour
+	h := newAlertsHarness(t, 0, alertAt("1", 3*day, nil), alertAt("2", 3*day, nil), alertAt("3", 3*day, nil))
+	h.fake.PostIssueURL = "https://forge.test/o/r/issues/41"
+	tip := h.sweep(t, alertIntent(t, "bump left-pad", "1", "2", "3"))
+	want := map[string]ledger.AlertDisposition{"1": filedAt("41", 1), "2": filedAt("41", 1), "3": filedAt("41", 1)}
+	if !maps.Equal(tip.State.Dispositions, want) {
+		t.Errorf("Dispositions = %+v, want %+v", tip.State.Dispositions, want)
+	}
+	if len(h.fake.PostIssueCalls) != 1 {
+		t.Errorf("PostIssueCalls = %d, want 1", len(h.fake.PostIssueCalls))
+	}
+}
+
+func TestSweepOverAlertsRejectsAFindingCitingAnAlertOutsideTheDigest(t *testing.T) {
+	t.Parallel()
+	day := 24 * time.Hour
+	h := newAlertsHarness(t, 0, alertAt("1", 3*day, nil), alertAt("2", 3*day, fixPR("5", forge.FixChecksPassing)))
+	tip := h.sweep(t,
+		alertIntent(t, "covers the deferred alert", "1", "2"),
+		alertIntent(t, "covers a made-up alert", "99"),
+		alertIntent(t, "cites nothing"))
+	if len(h.fake.PostIssueCalls) != 0 {
+		t.Errorf("PostIssueCalls = %+v, want none", h.fake.PostIssueCalls)
+	}
+	want := []ledger.Drop{
+		{Title: "covers the deferred alert", Reason: "unknown-cite"},
+		{Title: "covers a made-up alert", Reason: "unknown-cite"},
+		{Title: "cites nothing", Reason: "unknown-cite"},
+	}
+	if !slices.Equal(tip.State.Drops, want) {
+		t.Errorf("Drops = %v, want %v", tip.State.Drops, want)
+	}
+	if d := tip.State.Dispositions["1"]; d.State == ledger.AlertFiled {
+		t.Errorf("alert 1 = %+v, want not filed", d)
+	}
+}
+
+func TestSweepOverAlertsKeepsTheOpenAlertsDispositionsOnly(t *testing.T) {
+	t.Parallel()
+	day := 24 * time.Hour
+	h := newAlertsHarness(t, 0,
+		alertAt("1", 3*day, nil),
+		alertAt("2", 3*day, fixPR("5", forge.FixChecksPassing)),
+		alertAt("3", time.Hour, nil))
+	h.seed(t, map[string]ledger.AlertDisposition{"4": filedAt("7", 1)})
+	h.fake.PostIssueURL = "https://forge.test/o/r/issues/41"
+	tip := h.sweep(t, alertIntent(t, "decide", "1"))
+	want := map[string]ledger.AlertDisposition{
+		"1": filedAt("41", 1),
+		"2": {State: ledger.AlertDeferred, FixPR: "5"},
+		"3": {State: ledger.AlertBelowGrace},
+	}
+	if !maps.Equal(tip.State.Dispositions, want) {
+		t.Errorf("Dispositions = %+v, want %+v", tip.State.Dispositions, want)
+	}
+}
+
+func TestSweepOverAlertsAFindingWithoutAUsableURLRecordsNoIssue(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	h.fake.PostIssueURL = ""
+	tip := h.sweep(t, alertIntent(t, "decide", "1"))
+	if want := filedAt("", 1); tip.State.Dispositions["1"] != want {
+		t.Errorf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	}
+}
+
+func TestSweepOverAlertsResurfacesOnceNotTwice(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	h.seed(t, map[string]ledger.AlertDisposition{"1": filedAt("7", 1)})
+	h.setIssue("7", forge.IssueClosed)
+	h.fake.PostIssueURL = "https://forge.test/o/r/issues/9"
+	tip := h.sweep(t, alertIntent(t, "decide again", "1"))
+	if want := filedAt("9", 2); tip.State.Dispositions["1"] != want {
+		t.Fatalf("alert 1 = %+v, want %+v", tip.State.Dispositions["1"], want)
+	}
+	h.setIssue("9", forge.IssueClosed)
+	if got := h.due(t, tip); got != chore.NoAlertDecision {
+		t.Errorf("Due after the second filing closed = %v, want %v", got, chore.NoAlertDecision)
+	}
+}
+
+func TestSweepOverAlertsWithNoFindingRecordsNoDispositions(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	tip := h.sweep(t)
+	if len(tip.State.Dispositions) != 0 || len(tip.State.Drops) != 0 {
+		t.Errorf("state = %+v, want no dispositions and no drops", tip.State)
 	}
 }
 
