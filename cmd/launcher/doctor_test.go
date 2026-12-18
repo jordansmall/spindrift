@@ -12,6 +12,7 @@ import (
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/chore"
+	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/forge"
@@ -828,5 +829,125 @@ func TestRunDoctor_ReportsRecoverKindForThirdPartyForge(t *testing.T) {
 	want := "ok: recover kind: on — CODE_FORGE=fixture relays the Box's outbox bundle\n"
 	if !strings.Contains(buf.String(), want) {
 		t.Errorf("runDoctor() output = %q, want it to contain %q", buf.String(), want)
+	}
+}
+
+// countingAlertReader counts the security-alert reads doctor makes.
+type countingAlertReader struct {
+	forge.SecurityAlertReader
+	calls []string
+}
+
+func (r *countingAlertReader) SecurityAlerts(kind string) ([]forge.SecurityAlert, error) {
+	r.calls = append(r.calls, kind)
+	return r.SecurityAlertReader.SecurityAlerts(kind)
+}
+
+// Each enabled Security source is probed once through the forge's alert reader
+// and gets a row that never moves the exit code: the Daemon's preflight halts
+// on a blocking row, and one source's refusal must not stop the Daemon (the
+// sweep refuses the source itself). The host's own words name no forge product.
+func TestDoctorReport_SecuritySourceRow(t *testing.T) {
+	const connectorMsg = `grant the "Dependabot alerts" permission; code scanning is off for GitHub`
+	for _, tc := range []struct {
+		name    string
+		sources string
+		refuse  connectorhost.Class
+		want    []string
+		noRow   bool
+	}{
+		{name: "healthy read", sources: "dependency", want: []string{"ok: security-source dependency"}},
+		{name: "scanner not enabled", sources: "dependency", refuse: connectorhost.NotEnabled,
+			want: []string{"advisory: security-source dependency: " + connectorMsg, "remedy: the Security source reports nothing due until the scanner is on"}},
+		{name: "permission denied", sources: "dependency", refuse: connectorhost.PermissionDenied,
+			want: []string{"pending: security-source dependency: the sweep refuses this Security source: " + connectorMsg}},
+		{name: "other failure", sources: "dependency", refuse: connectorhost.Transient,
+			want: []string{"advisory: security-source dependency: " + connectorMsg}},
+		{name: "no source enabled", sources: "", noRow: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := forge.NewFake()
+			f.ProbeRepo = "owner/repo"
+			f.Labels = []string{"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"}
+			if tc.refuse != "" {
+				f.SetSecurityAlertsRefusalFor("", tc.refuse, connectorMsg)
+			}
+			c := minimalValidConfig()
+			c.Label, c.InProgressLabel, c.FailedLabel, c.CompleteLabel =
+				"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"
+			c.SecuritySources = tc.sources
+			rc := doctorReadContext(c, f)
+			reader := &countingAlertReader{SecurityAlertReader: rc.capabilities.SecurityAlertReader}
+			rc.capabilities.SecurityAlertReader = reader
+
+			var stdout, stderr bytes.Buffer
+			if got := doctorReport(rc, &stdout, &stderr, strings.NewReader(""), doctorOptions{verbose: true}); got != 0 {
+				t.Fatalf("exit = %d, want 0 (the row is advisory); stderr: %q", got, stderr.String())
+			}
+			out := stdout.String()
+			if tc.noRow {
+				if len(reader.calls) != 0 || strings.Contains(out, "security-source") {
+					t.Errorf("no source enabled: calls = %v, output %q; want no probe and no row", reader.calls, out)
+				}
+				return
+			}
+			if !slices.Equal(reader.calls, []string{forge.AlertKindDependency}) {
+				t.Errorf("reads = %v, want one dependency read", reader.calls)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("output lacks %q:\n%s", w, out)
+				}
+			}
+			host := strings.ReplaceAll(out, connectorMsg, "")
+			for _, product := range []string{"GitHub", "Dependabot", "code scanning", "CodeQL"} {
+				if strings.Contains(host, product) {
+					t.Errorf("host-authored text names %q:\n%s", product, host)
+				}
+			}
+		})
+	}
+}
+
+// A quiet run (no --verbose, so the Daemon's preflight) still prints a
+// permission refusal, which the operator must act on, and still exits 0.
+func TestDoctorReport_SecuritySourcePermissionDeniedPrintsQuiet(t *testing.T) {
+	f := forge.NewFake()
+	f.ProbeRepo = "owner/repo"
+	f.Labels = []string{"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"}
+	f.SetSecurityAlertsRefusalFor("", connectorhost.PermissionDenied, "grant the alerts permission")
+	c := minimalValidConfig()
+	c.Label, c.InProgressLabel, c.FailedLabel, c.CompleteLabel =
+		"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"
+	c.SecuritySources = "dependency"
+
+	var stdout, stderr bytes.Buffer
+	if got := doctorReport(doctorReadContext(c, f), &stdout, &stderr, strings.NewReader(""), doctorOptions{}); got != 0 {
+		t.Fatalf("exit = %d, want 0; stderr: %q", got, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "security-source dependency: the sweep refuses this Security source: grant the alerts permission") {
+		t.Errorf("quiet output lacks the refusal row:\n%s", stdout.String())
+	}
+}
+
+// A forge with no security-alert reader cannot serve any source: say so in an
+// advisory row rather than skip silently.
+func TestDoctorReport_SecuritySourceWithoutReader(t *testing.T) {
+	f := forge.NewFake()
+	f.ProbeRepo = "owner/repo"
+	f.Labels = []string{"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"}
+	c := minimalValidConfig()
+	c.Label, c.InProgressLabel, c.FailedLabel, c.CompleteLabel =
+		"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"
+	c.SecuritySources = "dependency"
+	rc := doctorReadContext(c, f)
+	rc.capabilities.SecurityAlertReader = nil
+
+	var stdout, stderr bytes.Buffer
+	if got := doctorReport(rc, &stdout, &stderr, strings.NewReader(""), doctorOptions{verbose: true}); got != 0 {
+		t.Fatalf("exit = %d, want 0; stderr: %q", got, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "advisory: security-source dependency: the forge serves no security-alert read") {
+		t.Errorf("output lacks the no-reader row:\n%s", stdout.String())
 	}
 }
