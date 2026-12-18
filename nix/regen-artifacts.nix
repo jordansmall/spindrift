@@ -42,6 +42,7 @@ let
   admitCaseFiles = connectorProtocolRender.renderAdmitCases connectorProtocol;
   choreCatalog = import ../lib/chore-catalog.nix;
   choreBuiltinsFile = renderers.renderChoreBuiltinsGo choreCatalog;
+  securitySourcesFile = renderers.renderSecuritySourcesGo (import ../lib/security-source-catalog.nix);
   agentPaths = import ../lib/agent-paths.nix;
   agentPathsFile = renderers.renderAgentPathsGo agentPaths;
   credentialVarsFile = renderers.renderCredentialVarsFile driverRegistry.bashScrubEnv;
@@ -163,6 +164,7 @@ let
   ++ map (path: goFile path admitCaseFiles.${path}) (builtins.attrNames admitCaseFiles)
   ++ [
     (whole "cmd/launcher/internal/chore/builtins_gen.go" choreBuiltinsFile)
+    (whole "cmd/launcher/internal/chore/sources_gen.go" securitySourcesFile)
     (whole "cmd/launcher/internal/agentpaths/agentpaths_gen.go" agentPathsFile)
     (goFile "cmd/launcher/internal/runner/families_gen.go" runnerFamiliesFile)
     (goFile "cmd/launcher/internal/inputdoc/artifacts_gen.go" launcherArtifactsFile)

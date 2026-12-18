@@ -1518,6 +1518,44 @@ rec {
     + concatStrings minRecordsDefaultLines
     + "}\n";
 
+  # cmd/launcher/internal/chore/sources_gen.go content (ADR 0083).
+  # securitySourceCatalog is lib/security-source-catalog.nix's export; names
+  # are sorted and map values padded to gofmt's key-value alignment, as
+  # renderChoreBuiltinsGo does.
+  renderSecuritySourcesGo =
+    securitySourceCatalog:
+    let
+      names = builtins.sort builtins.lessThan securitySourceCatalog.names;
+      keyWidth = builtins.foldl' (
+        a: n: if builtins.stringLength n > a then builtins.stringLength n else a
+      ) 0 names;
+      pad = n: padRight (keyWidth - builtins.stringLength n + 1) "";
+      kindLines = map (n: "\t\"${n}\":${pad n}\"${securitySourceCatalog.alertKinds.${n}}\",\n") names;
+      classListLines = map (
+        n: "\t\"${n}\":${pad n}{${renderGoStringSlice securitySourceCatalog.classLists.${n}}},\n"
+      ) names;
+    in
+    renderGoStringSliceFile {
+      generator = "nix/regen.nix";
+      source = "lib/security-source-catalog.nix";
+      package = "chore";
+      varName = "builtinSecuritySources";
+      docLines = [
+        "builtinSecuritySources is the name list of the built-in Security source catalog."
+      ];
+      items = names;
+    }
+    + "\n// builtinSecurityAlertKinds is the forge.SecurityAlerts kind each Security source reads.\n"
+    + "// Regenerate with `nix run .#regen` after editing lib/security-source-catalog.nix.\n"
+    + "var builtinSecurityAlertKinds = map[string]string{\n"
+    + concatStrings kindLines
+    + "}\n"
+    + "\n// builtinSecurityClassLists is each Security source's closed alert-class list.\n"
+    + "// Regenerate with `nix run .#regen` after editing lib/security-source-catalog.nix.\n"
+    + "var builtinSecurityClassLists = map[string][]string{\n"
+    + concatStrings classListLines
+    + "}\n";
+
   # cmd/launcher/internal/promptassembly/skillprobe.go's generated skill-baked
   # probe block (issues #2532, #4294): one Env field assignment per
   # lib/baked-skills.nix row, 1-tab indent inside ProbeBakedSkills.
