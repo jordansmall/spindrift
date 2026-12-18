@@ -116,6 +116,50 @@ func TestLoadSources_Classes(t *testing.T) {
 	}
 }
 
+func TestLoadSources_CodeSource(t *testing.T) {
+	t.Run("code alone loads an alerts-scoped Chore", func(t *testing.T) {
+		got, err := LoadSources(Knobs{Chores: "code"})
+		if err != nil {
+			t.Fatalf("LoadSources: %v", err)
+		}
+		if len(got) != 1 || got[0].Name != "code" || got[0].AlertKind != "code" {
+			t.Fatalf("LoadSources = %+v, want one code source reading code alerts", got)
+		}
+		if want := []string{"code-fix", "false-positive", "other"}; !reflect.DeepEqual(got[0].ClassList, want) {
+			t.Fatalf("ClassList = %v, want %v", got[0].ClassList, want)
+		}
+	})
+
+	t.Run("the default allow-list promotes nothing for code", func(t *testing.T) {
+		got, err := LoadSources(Knobs{Chores: "dependency code", Classes: "dependency=dependency-bump"})
+		if err != nil {
+			t.Fatalf("LoadSources: %v", err)
+		}
+		if got[1].Name != "code" || got[1].PromotionClasses != nil {
+			t.Fatalf("code source = %+v, want nil PromotionClasses", got[1])
+		}
+	})
+
+	t.Run("code-fix may be allow-listed", func(t *testing.T) {
+		got, err := LoadSources(Knobs{Chores: "code", Classes: "code=code-fix"})
+		if err != nil {
+			t.Fatalf("LoadSources: %v", err)
+		}
+		if want := []string{"code-fix"}; !reflect.DeepEqual(got[0].PromotionClasses, want) {
+			t.Fatalf("PromotionClasses = %v, want %v", got[0].PromotionClasses, want)
+		}
+	})
+
+	for _, class := range []string{"false-positive", "other"} {
+		t.Run(class+" is rejected on the allow-list", func(t *testing.T) {
+			_, err := LoadSources(Knobs{Chores: "code", Classes: "code=" + class})
+			if err == nil || !strings.Contains(err.Error(), `class "`+class+`" never promotes`) {
+				t.Fatalf("err = %v, want a never-promotes rejection of %q", err, class)
+			}
+		})
+	}
+}
+
 func TestLoadSources_SeverityKnobs(t *testing.T) {
 	t.Run("unset considers every severity and maps none", func(t *testing.T) {
 		got, err := LoadSources(Knobs{Chores: "dependency"})

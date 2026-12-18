@@ -26,11 +26,17 @@ in
   # reads the dependency alerts and classifies into the closed list the issue
   # names. A no-patch or other finding has nothing for a worker to bump, so
   # the allow-list may never name one (ADR 0083 decision 4); the default
-  # allows only the class a worker can act on.
-  security-source-catalog-dependency-row =
+  # allows only the class a worker can act on. The code source reads the code
+  # alerts; the host never dismisses an alert, so a false-positive finding is
+  # advice for a human and may never be allow-listed, and no code class
+  # promotes by default.
+  security-source-catalog-rows =
     assert assertMsg
       (
-        catalog.names == [ "dependency" ]
+        catalog.names == [
+          "dependency"
+          "code"
+        ]
         && catalog.alertKinds.dependency == "dependency"
         &&
           catalog.classLists.dependency == [
@@ -43,10 +49,22 @@ in
             "no-patch"
             "other"
           ]
+        && catalog.alertKinds.code == "code"
+        &&
+          catalog.classLists.code == [
+            "code-fix"
+            "false-positive"
+            "other"
+          ]
+        &&
+          catalog.neverPromote.code == [
+            "false-positive"
+            "other"
+          ]
         && catalog.classesDefault == "dependency=dependency-bump"
       )
-      "lib/security-source-catalog.nix must declare the dependency source reading the dependency alert kind with its three classes, never promoting no-patch or other, and defaulting its allow-list to dependency=dependency-bump";
-    pkgs.runCommand "security-source-catalog-dependency-row" { } "touch $out";
+      "lib/security-source-catalog.nix must declare the dependency source (three classes, never promoting no-patch or other, default dependency=dependency-bump) and the code source (code-fix, false-positive, other; never promoting false-positive or other; no default class)";
+    pkgs.runCommand "security-source-catalog-rows" { } "touch $out";
 
   security-source-catalog-never-promote-off-class-list-throws =
     throwsFor "security-source-catalog-never-promote-off-class-list-throws"
