@@ -401,6 +401,10 @@ let
 
   fragmentsSourceDir = fragmentsDir;
   choresSourceDir = choresDir;
+  # Fixed, not a mkHarness arg: a Consumer cannot declare a Security source
+  # (lib/security-source-catalog.nix is the whole set), so there is no dir to
+  # override.
+  securitySourceDir = ../templates/default/prompts/security;
 
   # The `<name>.md` stems lib/image.nix bakes under chores/, shared by the
   # CHORE_CATALOG run artifact (issue #3905) and butlerChoresPromptOk below
@@ -1393,6 +1397,7 @@ let
       conflictResolvePrompt
       fragmentsSourceDir
       choresSourceDir
+      securitySourceDir
       ;
     connectorFragments = effectiveConnectorFragments;
     kindPrompts = map (e: { inherit (e) file baked; }) kindPrompts;
@@ -1491,6 +1496,7 @@ let
       dest = "$out/fragments";
     }}
     cp -r ${imagePrompts.choresSourceDir} $out/chores
+    cp -r ${imagePrompts.securitySourceDir} $out/security
   '';
 
   # agentFiles' /agent/skills and /home/agent slice, realized with hostPkgs so

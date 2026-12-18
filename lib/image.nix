@@ -301,6 +301,7 @@ let
       dest = "$out${contracts.agentPaths.PROMPTS_DIR}/fragments";
     }}
     cp -r ${prompts.choresSourceDir} $out${contracts.agentPaths.PROMPTS_DIR}/chores
+    cp -r ${prompts.securitySourceDir} $out${contracts.agentPaths.PROMPTS_DIR}/security
   '';
 
   # A non-root `agent` user (uid/gid 1000). Claude Code refuses
