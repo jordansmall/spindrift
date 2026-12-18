@@ -10,6 +10,7 @@ import (
 
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/chore"
+	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/doctor"
@@ -134,6 +135,53 @@ func requiredLabels(opts doctorOptions, rc readContext) []string {
 	return labels
 }
 
+// securitySourceChecks probes each enabled Security source once through the
+// forge's alert reader. The rows are Advisory and never depend on --security:
+// the Daemon's preflight halts on a blocking row, and one Security source's
+// refusal must stop neither the other Security source nor the Daemon (the sweep
+// itself refuses it). A permission refusal wraps doctor.ErrPending so a quiet
+// run, the Daemon's preflight, still prints it. An unloadable SECURITY_SOURCES yields no rows:
+// the daemon's own startup refuses it. The probe runs here, not in the Check,
+// so each outcome can carry its own remedy.
+func securitySourceChecks(rc readContext) []doctor.Check {
+	var checks []doctor.Check
+	for _, d := range doctorKinds {
+		if !d.Enablement.UnitsFromSources() {
+			continue
+		}
+		sources, err := chore.LoadSources(rc.config.ledgerString(d.Knobs.Units))
+		if err != nil {
+			continue
+		}
+		for _, src := range sources {
+			checks = append(checks, securitySourceCheck(rc, src))
+		}
+	}
+	return checks
+}
+
+func securitySourceCheck(rc readContext, src chore.Chore) doctor.Check {
+	var remedy string
+	var probeErr error
+	if reader := rc.capabilities.SecurityAlertReader; reader == nil {
+		probeErr = errors.New("the forge serves no security-alert read, so the sweep cannot read this Security source")
+	} else if _, err := reader.SecurityAlerts(src.AlertKind); err != nil {
+		probeErr = err
+		switch connectorhost.ErrorClass(err) {
+		case connectorhost.NotEnabled:
+			remedy = "the Security source reports nothing due until the scanner is on"
+		case connectorhost.PermissionDenied:
+			probeErr = fmt.Errorf("the sweep refuses this Security source: %w: %w", err, doctor.ErrPending)
+		}
+	}
+	return doctor.Check{
+		Name:   "security-source " + src.Name,
+		Tier:   doctor.Advisory,
+		Probe:  func() (any, error) { return nil, probeErr },
+		Remedy: remedy,
+	}
+}
+
 // doctorReport runs cmdDoctor's exit-vocabulary classification (issue #2569).
 // An invalid configuration still runs runDoctor and prints the full report
 // (issue #2559), and both failures explain themselves on stderr so redirecting
@@ -148,7 +196,7 @@ func doctorReport(rc readContext, stdout, stderr io.Writer, stdin io.Reader, opt
 		fmt.Fprintf(stderr, "%s\n", configErr)
 	}
 	rep := doctor.NewReporter(stdout, opts.verbose)
-	runErr := runDoctor(rc.issueTracker, rc.codeForge, rc.config, rep, rep.AdvisoryWriter(), stdin, opts.interactive, v.reportChecks, requiredLabels(opts, rc)...)
+	runErr := runDoctor(rc.issueTracker, rc.codeForge, rc.config, rep, rep.AdvisoryWriter(), stdin, opts.interactive, slices.Concat(v.reportChecks, securitySourceChecks(rc)), requiredLabels(opts, rc)...)
 	if runErr != nil {
 		fmt.Fprintf(stderr, "%s\n", runErr)
 	}
