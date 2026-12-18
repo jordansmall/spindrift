@@ -3016,8 +3016,9 @@ for; `acceptedRoutes = [ ]` is an entry accepting no routes.
 
 `connectors/github` is the github backend's tracker and forge read paths as a
 network Connector: it serves `tracker.listIssues`, `tracker.issue`,
-`tracker.nativeDeps`, `tracker.blocks`, `tracker.searchIssues` and
-`tracker.labeled` over GitHub REST, `tracker.comments` over GraphQL, and
+`tracker.nativeDeps`, `tracker.blocks`, `tracker.subIssues`,
+`tracker.searchIssues` and `tracker.labeled` over GitHub REST,
+`tracker.comments` over GraphQL, and
 `forge.prsForBranch`, `forge.pr`, `forge.checks` and `forge.ciRun` over REST plus
 one GraphQL rollup query, through `http_request`;
 the host attaches the credential. It also serves the forge branch and PR
@@ -3038,10 +3039,12 @@ as `agent/ready` the host refuses; and the issue close, a `closeIssue`
 mutation with `stateReason: COMPLETED`, since no REST close route is declared),
 plus two more routes: `GET` and `POST /labels`.
 Its read Route table is four routes on `api.github.com`: `GET
-/repos/{repo}/issues` (the list, issue, `dependencies/blocked_by` and
-`blocking` reads), `GET /repos/{repo}/pulls` (branch lookup, one PR), `POST
-/graphql` (the check rollup, the CI run link and the issue comments) and `GET
-/repos/{repo}/actions/jobs/*/logs` (a failing job's log, `forge.jobLog`, for the fix
+/repos/{repo}/issues` (the list, issue, `dependencies/blocked_by`,
+`blocking`, `parent` and `sub_issues` reads), `GET /repos/{repo}/pulls`
+(branch lookup, one PR), `POST /graphql` (the check rollup, the CI run link
+and the issue comments) and `GET
+/repos/{repo}/actions/jobs/*/logs` (a failing job's log, `forge.jobLog`,
+for the fix
 pass's `CI FAILURE` detail; issue #6893). The last sets `followRedirect`,
 because GitHub answers a log read with a 302 to a pre-signed blob URL on a host
 that varies; the host follows that one hop with no credential, and doctor shows
@@ -3058,7 +3061,8 @@ roots (ADR 0047, with a `*` segment for exactly one), so they are not exact:
 `/issues` also admits `GET /issues/comments/*` and `/issues/events`, none of
 which a read uses. The REST write Routes are exact, each admitting only the
 path the Connector sends, as are the two alert reads, `GET
-/repos/{repo}/dependabot/alerts` and `GET /repos/{repo}/code-scanning/alerts` (no
+/repos/{repo}/dependabot/alerts` and `GET /repos/{repo}/code-scanning/alerts`
+(no
 secret-scanning Route exists);
 `DELETE /git/refs/heads` stays a subtree root because
 a branch such as `agent/issue-N` spans two segments. A Route restricts no body
@@ -4372,7 +4376,8 @@ description and a regen.
 - **Tracker capabilities.** A tracker Connector advertises `"tracker"`,
   meaning it serves `tracker.listIssues` and `tracker.issue`, and optionally
   `"tracker.comments"`, `"tracker.nativeDeps"`, `"tracker.blocks"`,
-  `"tracker.probe"`, `"tracker.statuses"`, `"tracker.createMeta"`,
+  `"tracker.subIssues"`, `"tracker.probe"`, `"tracker.statuses"`,
+  `"tracker.createMeta"`,
   `"tracker.count"`, `"tracker.removedLabels"`, `"tracker.searchIssues"`,
   `"tracker.labeled"`, `"tracker.transition"`, `"tracker.editLabels"`,
   `"tracker.comment"`, `"tracker.fileIssue"`, `"tracker.closeIssue"`,
@@ -4403,6 +4408,7 @@ description and a regen.
   | `tracker.comments` (optional) | `{target, number}` | `{comments}`, oldest first |
   | `tracker.nativeDeps` (optional) | `{target, number}` | `{ids}`, the issues `number` is blocked on, in the API's order |
   | `tracker.blocks` (optional) | `{target, number}` | `{ids}`, the issues `number` blocks, in the API's order |
+  | `tracker.subIssues` (optional) | `{target, number}` | `{parent?, siblings}`: the issue's native parent as an issue record, absent when it has none, and that parent's other native sub-issues (not `number`) in the API's order; no parent answers no parent and an empty list, not an error. Only the github Connector serves it, from GitHub's native sub-issue link; a parent in another repository is numbered `owner/repo#N` and answers no siblings, and a sibling in another repository is numbered so too, the Route table admitting only the Target repo. Core reads it through `forge.SubIssuesOf`, which answers no parent and no siblings for a tracker without the capability |
   | `tracker.probe` (optional) | `{target}` | `{status}`, the HTTP status of one authenticated read; an error only when the request could not be sent |
   | `tracker.statuses` (optional) | `{target}` | `{statuses, categories}`: the name of every status in the project's workflows, and `categories` (optional, omitted when empty) mapping a status name to its category, `done` marking a terminal one |
   | `tracker.createMeta` (optional) | `{target, issueType}` | `{issueTypes, fields}`: every issue type the project offers, and the create fields (`{fieldId, name, required, hasDefaultValue}`) of `issueType`, none when it is not offered |
