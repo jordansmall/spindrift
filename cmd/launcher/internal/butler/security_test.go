@@ -85,6 +85,9 @@ func TestSecuritySweepFilesOneLabelledFindingLinkingEveryCitedAlert(t *testing.T
 	if err != nil || out.Kind != Swept || out.Filed != 1 {
 		t.Fatalf("Sweep = %+v, %v, want Swept with 1 filed", out, err)
 	}
+	if boxed.MetricRequired {
+		t.Error("an alert finding has no metric, yet the Box was told to require one")
+	}
 	if got := boxed.Name; got != securitySource {
 		t.Errorf("Box chore = %q, want %q", got, securitySource)
 	}
