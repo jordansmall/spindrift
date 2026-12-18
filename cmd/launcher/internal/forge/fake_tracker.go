@@ -38,6 +38,9 @@ type IssueTrackerFake struct {
 	// SubIssueParents maps a child issue number to its native parent's, the
 	// link SubIssuesOf reads. An issue absent from it has no parent.
 	SubIssueParents map[string]string
+	// SubIssuesErr, keyed by issue number, is returned by SubIssuesOf for that
+	// issue.
+	SubIssuesErr map[string]error
 	// Foreign and ForeignErr, keyed "owner/repo#N", script ForeignIssue: the
 	// state of a cross-repo blocker, or the error reading it.
 	Foreign    map[string]Issue
@@ -548,6 +551,9 @@ func (tf *IssueTrackerFake) SubIssuesOf(num string) (SubIssues, error) {
 	err := tf.read(pathSubIssues, &out, func() (any, error) {
 		tf.mu.Lock()
 		defer tf.mu.Unlock()
+		if err, ok := tf.SubIssuesErr[num]; ok {
+			return nil, err
+		}
 		parent, ok := tf.SubIssueParents[num]
 		if !ok {
 			return SubIssues{}, nil

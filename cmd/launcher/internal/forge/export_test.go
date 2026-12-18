@@ -26,3 +26,10 @@ func UseRemoteSeam(t *testing.T, newCmd func() *exec.Cmd) {
 
 // ShortCommit exposes shortCommit to the external tests.
 var ShortCommit = shortCommit
+
+// MaxIssueTextBytes and MaxSiblingListBytes expose the ISSUE_TEXT budget and
+// the sibling list's share of it to the external tests.
+const (
+	MaxIssueTextBytes   = maxIssueTextBytes
+	MaxSiblingListBytes = maxSiblingListBytes
+)

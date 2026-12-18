@@ -169,7 +169,7 @@ func PRReviewText(r PRReviewReader, url, head string, readBots bool, warn io.Wri
 		items = append(items, item{at: reviewTime(rv.SubmittedAt), block: renderReviewSummary(rv, isFresh)})
 	}
 	fmt.Fprintf(warn, "    ?? %s: dropped %d bot-only threads, %d bot summaries, %d github-actions posts\n",
-		logRef(url), botThreads, botSummaries, actionsDrops)
+		refText(url), botThreads, botSummaries, actionsDrops)
 	slices.SortStableFunc(items, func(a, b item) int { return a.at.Compare(b.at) })
 	blocks := make([]string, len(items))
 	for i, it := range items {
