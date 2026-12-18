@@ -38,54 +38,64 @@ func parseButlerClaimTimeout(value string) (time.Duration, error) {
 	return d, nil
 }
 
-// parseButlerArgs parses `butler`'s own args: an optional "--chore <name>",
-// given at most once and non-empty, plus the shared --no-build flag. butler
-// takes no positionals, so any other token is a usage error. An empty chore
-// return means "pick a due Chore", which is why an explicit empty --chore
-// value must fail here.
-func parseButlerArgs(args []string) (choreName string, noBuild bool, err error) {
+// parseUnitArgs parses a Ledger-keyed verb's own args: an optional
+// "--<flag> <name>" (butler's --chore, security's --source), given at most once
+// and non-empty, plus the shared --no-build flag. Such a verb takes no
+// positionals, so any other token is a usage error. An empty name return means
+// "pick a due unit", which is why an explicit empty value must fail here.
+func parseUnitArgs(args []string, flag string) (unitName string, noBuild bool, err error) {
+	dash := "--" + flag
 	seen := false
 	for i := 0; i < len(args); i++ {
 		if args[i] == "--no-build" {
 			noBuild = true
 			continue
 		}
-		if args[i] != "--chore" {
+		if args[i] != dash {
 			return "", false, fmt.Errorf("unrecognized argument: %s", args[i])
 		}
-		// --no-build is handled above, not pre-stripped, so a --chore
+		// --no-build is handled above, not pre-stripped, so a flag
 		// followed by it reports the bad token instead of a missing value.
 		if i+1 >= len(args) || args[i+1] == "" {
-			return "", false, fmt.Errorf("flag --chore requires a non-empty value")
+			return "", false, fmt.Errorf("flag %s requires a non-empty value", dash)
 		}
 		if strings.HasPrefix(args[i+1], "-") {
-			return "", false, fmt.Errorf("flag --chore requires a chore name, got %q", args[i+1])
+			return "", false, fmt.Errorf("flag %s requires a %s name, got %q", dash, flag, args[i+1])
 		}
 		if seen {
-			return "", false, fmt.Errorf("flag --chore given more than once")
+			return "", false, fmt.Errorf("flag %s given more than once", dash)
 		}
 		seen = true
-		choreName = args[i+1]
+		unitName = args[i+1]
 		i++
 	}
-	return choreName, noBuild, nil
+	return unitName, noBuild, nil
+}
+
+// unitNoun is what a Ledger-keyed kind calls the units it sweeps, for messages:
+// a Security kind sweeps sources, the Butler chores.
+func unitNoun(kind *dispatchkind.Descriptor) string {
+	if kind.Enablement.UnitsFromSources() {
+		return "source"
+	}
+	return "chore"
 }
 
 // butlerOutcomeErr translates a Sweep Outcome into the error cmdButler prints
 // and feeds to exitCodeFor. Swept yields nil: the Runner's settle step
-// already printed the per-chore status line.
-func butlerOutcomeErr(o butler.Outcome) error {
+// already printed the per-unit status line. unit is the kind's unitNoun.
+func butlerOutcomeErr(verb, unit string, o butler.Outcome) error {
 	switch o.Kind {
 	case butler.NotDue:
 		// The same "nothing to do right now" signal dispatch's queue-empty
 		// path returns, so exitCodeFor(2) applies unchanged.
-		return fmt.Errorf("butler: %s: %w", strings.Join(o.Reasons, "; "), errQueueEmpty)
+		return fmt.Errorf("%s: %s: %w", verb, strings.Join(o.Reasons, "; "), errQueueEmpty)
 	case butler.LostRace:
 		// Another worker claimed it between the due check's Read and the
 		// Claim: exactly the "nothing to do right now" case, not a real error.
-		return fmt.Errorf("butler: chore %q claimed by another run first: %w", o.Chore, errQueueEmpty)
+		return fmt.Errorf("%s: %s %q claimed by another run first: %w", verb, unit, o.Chore, errQueueEmpty)
 	case butler.ClaimLeft:
-		return fmt.Errorf("butler: chore %q run did not complete (claim left standing)", o.Chore)
+		return fmt.Errorf("%s: %s %q run did not complete (claim left standing)", verb, unit, o.Chore)
 	default:
 		return nil
 	}
@@ -112,38 +122,47 @@ type choreCatalog struct {
 // chores/<name>.md would otherwise surface only in the Runner's Box, leaving
 // the claim standing for the full claim timeout (issue #3905).
 func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler forge.HostPostedIssueFiler, catalog choreCatalog) ([]chore.Chore, error) {
+	kind := cfg.ledgerKind()
+	names, verb := kind.Knobs, kind.Verb
+	// Sources are a Security kind's units; the Butler's are Chores.
+	bySources := kind.Enablement.UnitsFromSources()
+	unit, noUnits := unitNoun(kind), chore.ErrNoChores
+	if bySources {
+		noUnits = chore.ErrNoSources
+	}
 	row, ok := backendkit.ByName(cfg.CodeForge)
 	if !ok || row.NewLedger == nil {
-		return nil, fmt.Errorf("butler: CODE_FORGE=%q cannot host a butler Ledger (supported: %s)", cfg.CodeForge, strings.Join(ledgerCapableNames(), ", "))
+		return nil, fmt.Errorf("%s: CODE_FORGE=%q cannot host a %s Ledger (supported: %s)", verb, cfg.CodeForge, kind.Name, strings.Join(ledgerCapableNames(), ", "))
 	}
 	if choreName != "" && !promptassembly.ValidChoreName(choreName) {
-		return nil, fmt.Errorf("butler: chore %q: invalid name format: %s", choreName, promptassembly.ChoreNameRule)
+		return nil, fmt.Errorf("%s: %s %q: invalid name format: %s", verb, unit, choreName, promptassembly.ChoreNameRule)
 	}
-	names := cfg.ledgerKind().Knobs
 	units := cfg.ledgerString(names.Units)
-	every := cfg.ledgerString(names.Every)
-	classes := cfg.ledgerString(names.Classes)
-	patchClasses := cfg.ledgerString(names.PatchClasses)
-	maxPatches := cfg.ledgerInt(names.MaxPatchesPerDay)
-	chores, err := chore.Load(chore.Knobs{
-		Chores:           units,
-		Every:            every,
-		Classes:          classes,
-		PatchClasses:     patchClasses,
-		MaxPatchesPerDay: maxPatches,
-	})
+	var chores []chore.Chore
+	var err error
+	if bySources {
+		chores, err = chore.LoadSources(units)
+	} else {
+		chores, err = chore.Load(chore.Knobs{
+			Chores:           units,
+			Every:            cfg.ledgerString(names.Every),
+			Classes:          cfg.ledgerString(names.Classes),
+			PatchClasses:     cfg.ledgerString(names.PatchClasses),
+			MaxPatchesPerDay: cfg.ledgerInt(names.MaxPatchesPerDay),
+		})
+	}
 	if err != nil {
-		return nil, fmt.Errorf("butler: %w", err)
+		return nil, fmt.Errorf("%s: %w", verb, err)
 	}
 	if err := checkRecordsDigests(chore.Rows()); err != nil {
 		return nil, err
 	}
 	if choreName != "" {
 		if !slices.ContainsFunc(chores, func(c chore.Chore) bool { return c.Name == choreName }) {
-			return nil, fmt.Errorf("butler: chore %q is not enabled (%s=%q)", choreName, names.Units, units)
+			return nil, fmt.Errorf("%s: %s %q is not enabled (%s=%q)", verb, unit, choreName, names.Units, units)
 		}
 	} else if len(chores) == 0 {
-		return nil, fmt.Errorf("butler: %w", chore.ErrNoChores)
+		return nil, fmt.Errorf("%s: %w", verb, noUnits)
 	}
 	// An override only takes effect when it names an existing directory
 	// (runner.IsDir), so an unset or bogus SPINDRIFT_PROMPT_DIR falls through
@@ -152,13 +171,13 @@ func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler 
 	switch {
 	case runner.IsDir(cfg.SpindriftPromptDir):
 		missingPrompt = func(c string) error {
-			path := filepath.Join(cfg.SpindriftPromptDir, "chores", c+".md")
+			path := filepath.Join(cfg.SpindriftPromptDir, kind.UnitPromptDir, c+".md")
 			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 				return nil
 			}
 			return fmt.Errorf("%s not found (SPINDRIFT_PROMPT_DIR)", path)
 		}
-	case catalog.known:
+	case catalog.known && kind.Enablement.UnitsFromChores():
 		missingPrompt = func(c string) error {
 			if slices.Contains(catalog.names, c) {
 				return nil
@@ -170,17 +189,17 @@ func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler 
 	if missingPrompt != nil {
 		for _, c := range chores {
 			if err := missingPrompt(c.Name); err != nil {
-				return nil, fmt.Errorf("butler: chore %q: prompt file missing: %w", c.Name, err)
+				return nil, fmt.Errorf("%s: %s %q: prompt file missing: %w", verb, unit, c.Name, err)
 			}
 		}
 	}
 	if hostFiler == nil {
-		return nil, fmt.Errorf("butler: ISSUE_TRACKER=%q has no host-side issue filing, so the Filer's relayed findings would be lost", cfg.IssueTracker)
+		return nil, fmt.Errorf("%s: ISSUE_TRACKER=%q has no host-side issue filing, so the Filer's relayed findings would be lost", verb, cfg.IssueTracker)
 	}
 	// No flag is named: the Filer model is image-time (rebuild), and the
 	// FILER_MODEL row / --filer-model / models.filer path is DEPRECATED.
 	if !filerEnabled {
-		return nil, fmt.Errorf("butler: needs a provisioned Filer to relay findings (give it a model with agents.drivers.<name>.models.byName.filer.model, then rebuild)")
+		return nil, fmt.Errorf("%s: needs a provisioned Filer to relay findings (give it a model with agents.drivers.<name>.models.byName.filer.model, then rebuild)", verb)
 	}
 	if err := butlerBudgets(cfg).Validate(); err != nil {
 		return nil, err
@@ -270,9 +289,12 @@ func resolveButlerSettings(cfg config, caps forge.Capabilities, choreName string
 	}
 	// A sweep reads only the enabled records Chores' row-owned knobs, but every
 	// registered Digest's are validated here, before any Ledger claim.
-	for _, s := range recordsdigest.All() {
-		if _, err := s.Knobs(cfg.knobLookup); err != nil {
-			return butlerSettings{}, fmt.Errorf("butler: %w", err)
+	// Records digests belong to the Butler's Chores; a Security source has none.
+	if cfg.ledgerKind().Enablement.UnitsFromChores() {
+		for _, s := range recordsdigest.All() {
+			if _, err := s.Knobs(cfg.knobLookup); err != nil {
+				return butlerSettings{}, fmt.Errorf("butler: %w", err)
+			}
 		}
 	}
 	window, err := daemon.ParseWindow(cfg.DaemonAwakeWindow)
@@ -329,6 +351,7 @@ func butlerPatchForge(caps forge.Capabilities) butler.PatchForge {
 func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 	defer lc.cleanup()
 
+	verb := lc.config.ledgerKind().Verb
 	settings, err := resolveButlerSettings(lc.config, lc.capabilities, choreName)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -348,14 +371,14 @@ func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 	// make that identity ambiguous.
 	host, err := os.Hostname()
 	if err != nil {
-		fmt.Fprintf(stderr, "butler: hostname: %v\n", err)
+		fmt.Fprintf(stderr, "%s: hostname: %v\n", verb, err)
 		return int(exitcode.Failed)
 	}
 	// butlerPreflight already checked row.NewLedger != nil for this CODE_FORGE.
 	row, _ := backendkit.ByName(lc.config.CodeForge)
 	backend, tree, ledgerCleanup, err := ledgerFor(lc.config, row)
 	if err != nil {
-		fmt.Fprintf(stderr, "butler: %v\n", err)
+		fmt.Fprintf(stderr, "%s: %v\n", verb, err)
 		return int(exitcode.Failed)
 	}
 	defer ledgerCleanup()
@@ -394,10 +417,10 @@ func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 		Knobs:             lc.config.knobLookup,
 	}
 
-	sweeper := butler.New(backend, tree, lc.issueTracker, newDispatcher, policy, time.Now).WithPatchForge(butlerPatchForge(lc.capabilities), lc.merge).WithMergeReader(butlerMergeReader(lc.capabilities))
+	sweeper := butler.New(backend, tree, lc.issueTracker, newDispatcher, policy, time.Now).WithPatchForge(butlerPatchForge(lc.capabilities), lc.merge).WithMergeReader(butlerMergeReader(lc.capabilities)).WithAlertReader(lc.capabilities.SecurityAlertReader)
 	o, err := sweeper.Sweep(candidates)
 	if err == nil {
-		err = butlerOutcomeErr(o)
+		err = butlerOutcomeErr(verb, unitNoun(lc.config.ledgerKind()), o)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "%s\n", err)
@@ -405,20 +428,24 @@ func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 	return exitCodeFor(err)
 }
 
-// butlerVerbHandler is verbHandlers["butler"]'s body, split out so its own
-// flag-parsing errors are testable without going through bootstrap.
-func butlerVerbHandler(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
-	choreName, noBuild, err := parseButlerArgs(args)
-	if err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
-		return int(exitcode.Failed)
+// ledgerVerbHandler is the verb handler of a Ledger-keyed kind, split out so
+// its own flag-parsing errors are testable without going through bootstrap.
+// unitFlag names the flag that selects one unit: butler's --chore, security's
+// --source.
+func ledgerVerbHandler(kind *dispatchkind.Descriptor, unitFlag string) verbHandler {
+	return func(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
+		unitName, noBuild, err := parseUnitArgs(args, unitFlag)
+		if err != nil {
+			fmt.Fprintf(stderr, "%s\n", err)
+			return int(exitcode.Failed)
+		}
+		lc, err := bootstrap(connectors, stdout, !noBuild, kind, false)
+		if err != nil {
+			fmt.Fprintf(stderr, "%s\n", err)
+			return bootstrapExitCode(err)
+		}
+		return cmdButler(lc, unitName, stderr)
 	}
-	lc, err := bootstrap(connectors, stdout, !noBuild, dispatchkind.Butler, false)
-	if err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
-		return bootstrapExitCode(err)
-	}
-	return cmdButler(lc, choreName, stderr)
 }
 
 // butlerMergeReader is cmdButler's butler.WithMergeReader pair: the PR reader

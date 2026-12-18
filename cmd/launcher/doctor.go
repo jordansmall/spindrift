@@ -155,15 +155,20 @@ func doctorReport(rc readContext, stdout, stderr io.Writer, stdin io.Reader, opt
 	return doctorExitCodeFor(configErr, runErr)
 }
 
-// doctorConfigErr is v.configErr plus the butler's own config checks when
-// the butler flag is selected.
+// doctorConfigErr is v.configErr plus each selected Ledger-keyed kind's own
+// config checks.
 func doctorConfigErr(rc readContext, v readValidation, opts doctorOptions) error {
 	configErr := v.configErr
-	if opts.selects(butlerDoctorFlag) {
-		// "" means no --chore: validate every BUTLER_CHORES entry, and an
-		// empty BUTLER_CHORES fails (ErrNoChores) -- same as gateKinds
-		// refusing an explicit butler selector with no chores.
-		if _, err := resolveButlerSettings(rc.config, rc.capabilities, ""); err != nil {
+	for _, d := range doctorKinds {
+		if !d.Keying.LedgerKeyed() || !opts.selects(d.Preflight.Flag(true)) {
+			continue
+		}
+		// "" means no --chore/--source: validate every unit the kind lists, and
+		// an empty list fails (ErrNoChores) -- same as gateKinds refusing an
+		// explicit selector with no units.
+		cfg := rc.config
+		cfg.dispatchKind = d
+		if _, err := resolveButlerSettings(cfg, rc.capabilities, ""); err != nil {
 			configErr = errors.Join(configErr, err)
 		}
 	}

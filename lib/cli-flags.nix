@@ -76,6 +76,12 @@
     arg = "name";
   }
   {
+    flag = "source";
+    doc = "sweep only the named Security source instead of the first due one";
+    verb = "security";
+    arg = "name";
+  }
+  {
     flag = "json";
     doc = "emit one Dispatch Record per line as JSON instead of the summary table";
     verb = "stats";
