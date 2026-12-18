@@ -37,6 +37,9 @@ type Item struct {
 type Drop struct {
 	ID     string
 	Reason string
+	// Rendered marks an alert that is still in the digest and only lost its
+	// footer link, not one Render refused.
+	Rendered bool
 }
 
 // Rendered is the digest and what the caller needs to act on it.
@@ -45,6 +48,10 @@ type Rendered struct {
 	// IDs are the alert ids a finding may cite, in render order.
 	IDs     []string
 	Dropped []Drop
+	// Links maps a rendered alert's id to its forge URL, for the host to put in
+	// a finding's body. The URL never enters Text; an alert whose URL fails
+	// validLink has no entry.
+	Links map[string]string
 }
 
 const maxDropIDBytes = 80
@@ -91,6 +98,15 @@ func Render(items []Item) Rendered {
 	for _, it := range keep {
 		a, d := it.Alert, it.Alert.Dependency
 		out.IDs = append(out.IDs, a.ID)
+		switch {
+		case validLink(a.URL):
+			if out.Links == nil {
+				out.Links = map[string]string{}
+			}
+			out.Links[a.ID] = a.URL
+		case a.URL != "":
+			out.Dropped = append(out.Dropped, Drop{ID: quoteID(a.ID), Reason: "URL unusable, left out of the finding footer", Rendered: true})
+		}
 		fmt.Fprintf(&b, "\n## Alert %s\n\n", a.ID)
 		fmt.Fprintf(&b, "- needs a decision: %s\n", reasonText[it.Reason])
 		fmt.Fprintf(&b, "- severity: %s\n", orNone(a.Severity))

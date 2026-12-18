@@ -298,6 +298,9 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 			inner := decorate
 			decorate = func(f settle.Finding) settle.Decoration {
 				dec := inner(f)
+				// The hook's footer replaces only the butler's lead; whatever
+				// the inner decoration appended (a promotion note) stays.
+				dec.Backlink = s.hook.backlink(f) + strings.TrimPrefix(dec.Backlink, butlerBacklink(s.chore, f))
 				prior := dec.OnFiled
 				dec.OnFiled = func(url string) {
 					if prior != nil {

@@ -9,6 +9,7 @@ package alertsdigest
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"path"
 	"regexp"
 	"strings"
@@ -120,4 +121,23 @@ func validManifestPath(p string) error {
 		}
 	}
 	return nil
+}
+
+// maxLinkBytes bounds a URL written into a finding's footer.
+const maxLinkBytes = 512
+
+// validLink reports whether u is safe to write into an issue body a human
+// reads: an https URL with a host, no userinfo, and nothing a markdown or HTML
+// renderer could take for structure.
+func validLink(u string) bool {
+	p, err := url.Parse(u)
+	if err != nil || p.Scheme != "https" || p.Host == "" || p.User != nil || len(u) > maxLinkBytes {
+		return false
+	}
+	for _, r := range u {
+		if r <= ' ' || r >= 0x7f || strings.ContainsRune("<>\"'`\\()[]{}|^", r) {
+			return false
+		}
+	}
+	return true
 }
