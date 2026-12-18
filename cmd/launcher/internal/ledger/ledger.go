@@ -47,21 +47,23 @@ type Drop struct {
 	Reason string `json:"reason"`
 }
 
-// AlertDisposition states: what the alerts scope source last did with a Security
-// alert (ADR 0083).
+// AlertState is what the alerts scope source last did with a Security alert
+// (ADR 0083).
+type AlertState string
+
 const (
-	AlertFiled      = "filed"
-	AlertDeferred   = "deferred"
-	AlertBelowGrace = "below-grace"
+	AlertFiled      AlertState = "filed"
+	AlertDeferred   AlertState = "deferred"
+	AlertBelowGrace AlertState = "below-grace"
 )
 
 // AlertDisposition is the alerts scope source's record of one Security alert (ADR
 // 0083).
 type AlertDisposition struct {
-	State   string `json:"state"`
-	Issue   string `json:"issue,omitempty"`   // the finding issue number, when filed
-	FixPR   string `json:"fixPR,omitempty"`   // the forge's Fix PR number, when deferred
-	Filings int    `json:"filings,omitempty"` // times filed; a second filing is the alert's last resurface
+	State   AlertState `json:"state"`
+	Issue   string     `json:"issue,omitempty"`   // the finding issue number, when filed
+	FixPR   string     `json:"fixPR,omitempty"`   // the forge's Fix PR number, when deferred
+	Filings int        `json:"filings,omitempty"` // times filed; a second filing is the alert's last resurface
 }
 
 // State is one commit's state.json: the full state of a Chore's Ledger at
