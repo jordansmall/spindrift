@@ -4,7 +4,7 @@ Each section's anchor is its alert id; a finding about an alert must cite that i
 
 ## Alert 4
 
-- needs a decision: no Fix PR past the grace period
+- needs a decision: a new alert, with no Fix PR to wait for
 - severity: critical
 - tool: CodeQL
 - rule: go/sql-injection
@@ -24,7 +24,7 @@ Each section's anchor is its alert id; a finding about an alert must cite that i
 
 ## Alert 21
 
-- needs a decision: no Fix PR past the grace period
+- needs a decision: a new alert, with no Fix PR to wait for
 - severity: none
 - tool: Semgrep OSS
 - rule: py/clear-text-logging-sensitive-data
