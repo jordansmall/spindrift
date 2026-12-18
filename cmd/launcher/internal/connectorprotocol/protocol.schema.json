@@ -2663,6 +2663,42 @@
         "type": "object"
       }
     },
+    "tracker.subIssues": {
+      "capability": "tracker.subIssues",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/$defs/trackerTarget"
+          }
+        },
+        "required": [
+          "number",
+          "target"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "parent": {
+            "$ref": "#/$defs/issue"
+          },
+          "siblings": {
+            "items": {
+              "$ref": "#/$defs/issue"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "siblings"
+        ],
+        "type": "object"
+      }
+    },
     "tracker.transition": {
       "capability": "tracker.transition",
       "params": {

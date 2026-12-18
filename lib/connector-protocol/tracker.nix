@@ -69,6 +69,15 @@ in
   (method "tracker.blocks" "tracker.blocks" numbered ids retryable "idList"
     "The ids of the issues `number` blocks, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it."
   )
+  (method "tracker.subIssues" "tracker.subIssues" numbered
+    (t.open {
+      parent = t.optional (t.ref "issue");
+      siblings = t.list (t.ref "issue");
+    })
+    retryable
+    "decode"
+    "The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns."
+  )
   (method "tracker.probe" "tracker.probe" targeted (t.open { status = t.integer; }) retryable
     "probeStatus"
     "The HTTP status of one authenticated read; an error only when the request could not be sent."

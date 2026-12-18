@@ -48,6 +48,7 @@ var capabilityMethods = map[string][]string{
 	"tracker.comments":       {"tracker.comments"},
 	"tracker.nativeDeps":     {"tracker.nativeDeps"},
 	"tracker.blocks":         {"tracker.blocks"},
+	"tracker.subIssues":      {"tracker.subIssues"},
 	"tracker.probe":          {"tracker.probe"},
 	"tracker.statuses":       {"tracker.statuses"},
 	"tracker.createMeta":     {"tracker.createMeta"},

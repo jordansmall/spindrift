@@ -12,6 +12,8 @@ const (
 	capNativeDeps = "tracker.nativeDeps"
 	// capBlocks: Serves tracker.blocks: the issues a number blocks.
 	capBlocks = "tracker.blocks"
+	// capSubIssues: Serves tracker.subIssues (0.4.1, additive): an issue's native parent and that parent's other sub-issues as canonical issue records.
+	capSubIssues = "tracker.subIssues"
 	// capProbe: Serves tracker.probe: the HTTP status of one authenticated read.
 	capProbe = "tracker.probe"
 	// capStatuses: Serves tracker.statuses: every status in the project's workflows.
@@ -56,6 +58,8 @@ const (
 	methodNativeDeps = "tracker.nativeDeps"
 	// methodBlocks: The ids of the issues `number` blocks, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it.
 	methodBlocks = "tracker.blocks"
+	// methodSubIssues: The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns.
+	methodSubIssues = "tracker.subIssues"
 	// methodProbe: The HTTP status of one authenticated read; an error only when the request could not be sent.
 	methodProbe = "tracker.probe"
 	// methodStatuses: The name of every status in the project's workflows, and each one's category where the tracker reports it (`done` marks a terminal one).

@@ -252,6 +252,9 @@ type guestCall = connectorcall.Call
 const (
 	CapNativeDeps = "tracker.nativeDeps"
 	CapBlocks     = "tracker.blocks"
+	// CapSubIssues: the Connector serves tracker.subIssues, an issue's native
+	// parent and that parent's other sub-issues.
+	CapSubIssues = "tracker.subIssues"
 	// CapComments: the Connector serves tracker.comments and attests that each
 	// comment's minimized and minimizedReason are faithful. forge.IssueText
 	// drops minimized comments on that flag, and some trackers (GitHub REST)
