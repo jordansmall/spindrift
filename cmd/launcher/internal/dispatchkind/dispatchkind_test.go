@@ -544,6 +544,8 @@ func TestSecurityKnobs(t *testing.T) {
 		DailyTokenCeiling:   "SECURITY_DAILY_TOKEN_CEILING",
 		Classes:             "SECURITY_SOURCE_CLASSES",
 		MaxPromotionsPerDay: "SECURITY_MAX_PROMOTIONS_PER_DAY",
+		SeverityFloor:       "SECURITY_SEVERITY_FLOOR",
+		SeverityPriorities:  "SECURITY_SEVERITY_PRIORITIES",
 	}
 	if Security.Knobs != want {
 		t.Fatalf("Security.Knobs = %+v, want %+v", Security.Knobs, want)

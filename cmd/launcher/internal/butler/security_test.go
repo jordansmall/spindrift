@@ -38,7 +38,7 @@ func securityAlert(id string) forge.SecurityAlert {
 // catalog declares and the kind's own finding label.
 func newSecurityRunner(t *testing.T, backend ledger.Backend, fake *forge.Fake) *Runner {
 	t.Helper()
-	chores, err := chore.LoadSources(securitySource, "")
+	chores, err := chore.LoadSources(chore.Knobs{Chores: securitySource})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestSecuritySweepLogsAnAlertWhoseURLIsLeftOutOfTheFooter(t *testing.T) {
 // allow-list loaded and perDay promotions a day.
 func newPromotingSecurityRunner(t *testing.T, backend ledger.Backend, fake *forge.Fake, perDay int) *Runner {
 	t.Helper()
-	chores, err := chore.LoadSources(securitySource, "dependency=dependency-bump")
+	chores, err := chore.LoadSources(chore.Knobs{Chores: securitySource, Classes: "dependency=dependency-bump"})
 	if err != nil {
 		t.Fatal(err)
 	}
