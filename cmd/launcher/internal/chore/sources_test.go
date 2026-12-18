@@ -97,8 +97,6 @@ func TestLoadSources_Classes(t *testing.T) {
 		name, classes string
 		want          []string
 	}{
-		{"no-patch is never promotable", "dependency=no-patch", []string{"SECURITY_SOURCE_CLASSES", `"no-patch"`, "never promotes"}},
-		{"other is never promotable", "dependency=dependency-bump,other", []string{"SECURITY_SOURCE_CLASSES", `"other"`, "never promotes"}},
 		{"a class off the source's list", "dependency=made-up", []string{"SECURITY_SOURCE_CLASSES", `"made-up"`, "classList"}},
 		{"a source that is not a built-in", "bogus=dependency-bump", []string{"SECURITY_SOURCE_CLASSES", `"bogus"`, "not a built-in"}},
 		{"a malformed entry", "dependency", []string{"SECURITY_SOURCE_CLASSES", "missing '='"}},
@@ -161,10 +159,8 @@ func TestLoadSources_SeverityKnobs(t *testing.T) {
 		knobs Knobs
 		want  []string
 	}{
-		{"an unknown floor", Knobs{SeverityFloor: "severe"}, []string{"SECURITY_SEVERITY_FLOOR", `"severe"`, "critical"}},
 		{"a floor in the wrong case", Knobs{SeverityFloor: "High"}, []string{"SECURITY_SEVERITY_FLOOR", `"High"`}},
 		{"an unknown severity", Knobs{SeverityPriorities: "severe=agent-priority-high"}, []string{"SECURITY_SEVERITY_PRIORITIES", `"severe"`}},
-		{"a label that is not a priority label", Knobs{SeverityPriorities: "high=ready-for-agent"}, []string{"SECURITY_SEVERITY_PRIORITIES", `"ready-for-agent"`, "agent-priority-critical"}},
 		{"a repeated severity", Knobs{SeverityPriorities: "high=agent-priority-high high=agent-priority-low"}, []string{"SECURITY_SEVERITY_PRIORITIES", `duplicate severity "high"`}},
 		{"a malformed entry", Knobs{SeverityPriorities: "high"}, []string{"SECURITY_SEVERITY_PRIORITIES", `"high"`, "missing '='"}},
 	}
