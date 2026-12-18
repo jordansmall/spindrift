@@ -117,7 +117,7 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 	}
 	needs, carried, graceEnds := classify(alerts, prior, closed, claimedAt, grace)
 	maps.Copy(carried, belowFloor)
-	rendered := alertsdigest.Render(needs)
+	rendered := alertsdigest.Render(c.AlertKind, needs)
 	for _, d := range rendered.Dropped {
 		verb := "not rendered"
 		if d.Rendered {

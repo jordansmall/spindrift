@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"spindrift.dev/launcher/internal/forge"
 )
@@ -60,16 +61,33 @@ type Rendered struct {
 
 const maxDropIDBytes = 80
 
-// Render writes the digest of items. Items failing Validate, naming an unknown
-// reason, or repeating an earlier id are dropped, never rendered. Rendered
-// alerts are ordered by severity (critical first) then id, so the
-// digest does not depend on the order the forge listed them.
-func Render(items []Item) Rendered {
+// maxMessageBytes caps a code alert's analysis message in the digest.
+const maxMessageBytes = 1024
+
+const truncatedMarker = " [truncated]"
+
+// kindText is the digest wording of an alert kind: its heading and the line
+// that stands for an empty digest.
+var kindText = map[string]struct{ heading, empty string }{
+	forge.AlertKindDependency: {"# Dependency alerts needing a decision", "No dependency alert needs a decision."},
+	forge.AlertKindCode:       {"# Code scanning alerts needing a decision", "No code scanning alert needs a decision."},
+}
+
+// Render writes the digest of items, all of the given alert kind. Items failing
+// Validate, of another kind, naming an unknown reason, or repeating an earlier
+// id are dropped, never rendered. Rendered alerts are ordered by severity
+// (critical first) then id, so the digest does not depend on the order the
+// forge listed them.
+func Render(kind string, items []Item) Rendered {
 	var out Rendered
+	text, ok := kindText[kind]
 	seen := map[string]bool{}
 	var keep []Item
 	for _, it := range items {
 		err := Validate(it.Alert)
+		if err == nil && (!ok || it.Alert.Kind != kind) {
+			err = errors.New("alert kind differs from the digest's")
+		}
 		if err == nil && reasonText[it.Reason] == "" {
 			err = errors.New("unknown reason")
 		}
@@ -93,14 +111,14 @@ func Render(items []Item) Rendered {
 
 	var b strings.Builder
 	if len(keep) == 0 {
-		b.WriteString("No dependency alert needs a decision.\n")
+		b.WriteString(text.empty + "\n")
 		out.Text = b.String()
 		return out
 	}
-	b.WriteString("# Dependency alerts needing a decision\n\n")
+	b.WriteString(text.heading + "\n\n")
 	b.WriteString("Each section's anchor is its alert id; a finding about an alert must cite that id.\n")
 	for _, it := range keep {
-		a, d := it.Alert, it.Alert.Dependency
+		a := it.Alert
 		out.IDs = append(out.IDs, a.ID)
 		if out.Severities == nil {
 			out.Severities = map[string]string{}
@@ -118,15 +136,24 @@ func Render(items []Item) Rendered {
 		fmt.Fprintf(&b, "\n## Alert %s\n\n", a.ID)
 		fmt.Fprintf(&b, "- needs a decision: %s\n", reasonText[it.Reason])
 		fmt.Fprintf(&b, "- severity: %s\n", orNone(a.Severity))
-		fmt.Fprintf(&b, "- ecosystem: %s\n", d.Ecosystem)
-		fmt.Fprintf(&b, "- package: %s\n", d.Package)
-		fmt.Fprintf(&b, "- manifest: %s\n", d.ManifestPath)
-		fmt.Fprintf(&b, "- vulnerable range: %s\n", d.VulnerableRange)
-		fmt.Fprintf(&b, "- patched version: %s\n", orNone(d.PatchedVersion))
-		fmt.Fprintf(&b, "- advisory: %s\n", d.AdvisoryID)
-		fmt.Fprintf(&b, "- weaknesses: %s\n", orNone(strings.Join(d.WeaknessIDs, ", ")))
-		if pr := d.FixPR; pr != nil {
-			fmt.Fprintf(&b, "- fix PR: #%s (checks %s)\n", pr.Number, pr.Checks)
+		if d := a.Dependency; d != nil {
+			fmt.Fprintf(&b, "- ecosystem: %s\n", d.Ecosystem)
+			fmt.Fprintf(&b, "- package: %s\n", d.Package)
+			fmt.Fprintf(&b, "- manifest: %s\n", d.ManifestPath)
+			fmt.Fprintf(&b, "- vulnerable range: %s\n", d.VulnerableRange)
+			fmt.Fprintf(&b, "- patched version: %s\n", orNone(d.PatchedVersion))
+			fmt.Fprintf(&b, "- advisory: %s\n", d.AdvisoryID)
+			fmt.Fprintf(&b, "- weaknesses: %s\n", orNone(strings.Join(d.WeaknessIDs, ", ")))
+			if pr := d.FixPR; pr != nil {
+				fmt.Fprintf(&b, "- fix PR: #%s (checks %s)\n", pr.Number, pr.Checks)
+			}
+		} else {
+			c := a.Code
+			fmt.Fprintf(&b, "- tool: %s\n", c.Tool)
+			fmt.Fprintf(&b, "- rule: %s\n", c.RuleID)
+			fmt.Fprintf(&b, "- path: %s\n", c.Path)
+			fmt.Fprintf(&b, "- line: %d\n", c.Line)
+			fmt.Fprintf(&b, "- message: %s\n", orNone(cleanMessage(c.Message)))
 		}
 	}
 	out.Text = b.String()
@@ -145,4 +172,26 @@ func quoteID(id string) string {
 		id = id[:maxDropIDBytes]
 	}
 	return strconv.Quote(id)
+}
+
+// cleanMessage flattens and caps a code alert's analysis message. It is the one
+// free-text field the forge controls and the Box reads it as prompt input, so
+// it is sanitised rather than rejected: control and format characters (line
+// breaks, ANSI escapes, bidi overrides) become a single space, which leaves it
+// one line that cannot open a heading or a section of its own.
+func cleanMessage(m string) string {
+	out := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if breaksLine(r) || r == utf8.RuneError {
+			return ' '
+		}
+		return r
+	}, m)), " ")
+	if len(out) <= maxMessageBytes {
+		return out
+	}
+	cut := maxMessageBytes
+	for !utf8.RuneStart(out[cut]) {
+		cut--
+	}
+	return strings.TrimSpace(out[:cut]) + truncatedMarker
 }
