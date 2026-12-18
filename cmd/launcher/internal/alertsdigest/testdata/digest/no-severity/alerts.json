@@ -1,0 +1,5 @@
+[
+  {"Alert": {"ID": "21", "Kind": "dependency", "Severity": "", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/alerts/21",
+    "Dependency": {"Ecosystem": "maven", "Package": "org.example:lib", "ManifestPath": "pom.xml", "VulnerableRange": "< 3.0.0", "PatchedVersion": "", "AdvisoryID": "CVE-2024-12345", "WeaknessIDs": ["CWE-502"], "FixPR": null}},
+   "Reason": "past-grace"}
+]

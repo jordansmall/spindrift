@@ -56,9 +56,9 @@ func TestRenderOrdersBySeverityThenID(t *testing.T) {
 		a.ID, a.Severity = id, sev
 		return Item{a, ReasonPastGrace}
 	}
-	out := Render([]Item{mk("5", "medium"), mk("2", "low"), mk("9", "critical"), mk("3", "low"), mk("1", "high")})
-	if got := strings.Join(out.IDs, ","); got != "9,1,5,2,3" {
-		t.Errorf("IDs = %s, want 9,1,5,2,3", got)
+	out := Render([]Item{mk("5", "medium"), mk("2", "low"), mk("9", "critical"), mk("3", "low"), mk("1", "high"), mk("0", "")})
+	if got := strings.Join(out.IDs, ","); got != "9,1,5,2,3,0" {
+		t.Errorf("IDs = %s, want 9,1,5,2,3,0", got)
 	}
 }
 

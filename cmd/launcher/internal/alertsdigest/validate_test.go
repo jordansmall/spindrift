@@ -42,12 +42,16 @@ func TestValidateAcceptsRealisticRecords(t *testing.T) {
 	if err := Validate(a); err != nil {
 		t.Fatalf("valid no-patch go alert: %v", err)
 	}
+	a = validAlert()
+	a.Severity = ""
+	if err := Validate(a); err != nil {
+		t.Fatalf("unreported severity: %v", err)
+	}
 }
 
 func TestValidateRejects(t *testing.T) {
 	for name, mutate := range map[string]func(*forge.SecurityAlert){
 		"out-of-set severity":      func(a *forge.SecurityAlert) { a.Severity = "moderate" },
-		"empty severity":           func(a *forge.SecurityAlert) { a.Severity = "" },
 		"upper-case severity":      func(a *forge.SecurityAlert) { a.Severity = "High" },
 		"code kind":                func(a *forge.SecurityAlert) { a.Kind = forge.AlertKindCode },
 		"missing dependency":       func(a *forge.SecurityAlert) { a.Dependency = nil },
