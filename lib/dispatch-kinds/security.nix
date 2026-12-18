@@ -1,5 +1,5 @@
-# The Security kind (ADR 0083): an issue-less, advise-only dispatch that
-# triages one Security source's forge alerts and files findings, settling to
+# The Security kind (ADR 0083): an issue-less dispatch whose Box only advises.
+# It triages one Security source's forge alerts and files findings, settling to
 # its own Ledger the way the Butler does. The unit is a source, not a Chore:
 # the units knob lists the sources a Consumer opts into, empty by default, and
 # EnabledBySources draws the kind only while one is listed. PriorityFirst,
@@ -12,12 +12,10 @@
 # only) and maxPromotionsPerDay is SECURITY_MAX_PROMOTIONS_PER_DAY (0 is off),
 # counted apart from the Butler's under the kind's own ref namespace. Its
 # findings need the reviewer's concurrence to promote, so the kind keeps an
-# in-Box `reviewer` under its own prompt, as the Butler does. severityFloor and
-# severityPriorities name the knobs for the alert-severity floor and the
-# severity-to-priority-label map the host applies to findings (ADR 0083); an
-# unnamed one reads as ""/0. A
-# source's prompt is prompts/security/<source>.md, never chores/, so
-# BUTLER_CHORES can not sweep it as a tree Chore.
+# in-Box `reviewer` under its own prompt, as the Butler does. An unnamed
+# severityFloor or severityPriorities reads as ""/0. A source's prompt is
+# prompts/security/<source>.md, never chores/, so BUTLER_CHORES can not sweep
+# it as a tree Chore.
 rec {
   name = "security";
   verb = "security";

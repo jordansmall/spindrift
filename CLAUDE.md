@@ -21,9 +21,10 @@ lifecycle](docs/reference.md#label-lifecycle) and [Research
 dispatch](docs/reference.md#research-dispatch). Provenance labels
 (`agent-*-finding`, such as `agent-security-finding`, and `agent-butler-patch`)
 never carry a dispatch label; a human promotes them to `ready-for-agent`, except
-for [Butler](docs/reference.md#butler) promotion and patch PRs. Nothing
-promotes an `agent-security-finding` issue in this release
-([Security kind](docs/reference.md#security-kind)). A PR closing an
+for [Butler](docs/reference.md#butler) promotion and patch PRs. An
+`agent-security-finding` issue promotes the same host-side way, under a class
+allow-list and its own daily budget ([Security
+kind](docs/reference.md#security-kind)). A PR closing an
 `agent-tuning-finding` issue always merges by hand ([Merge
 guard](docs/reference.md#merge-guard)).
 

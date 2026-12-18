@@ -178,3 +178,16 @@ Facts that shape the decision:
 - A Security source's digest is Go, so a Consumer cannot declare one.
 - A forge with a fix-PR bot but no alert API gets nothing from this until
   its Connector can answer the op.
+
+## Amendment (issue #8316): a severity floor
+
+`SECURITY_SEVERITY_FLOOR` names the lowest severity a source considers
+(`critical`, `high`, `medium` or `low`). An alert below it is never rendered
+into the digest or filed. The default is empty, which considers every
+severity. An unreported severity ranks below every named one, so any set floor,
+even `low`, drops an alert the forge left unreported.
+
+The floor is applied once, at the alerts fetch, so every later step sees the
+same filtered set. A below-floor alert that is still open keeps its prior
+Ledger disposition, carried forward unchanged, so raising the floor and later
+lowering it does not file that alert a second time.
