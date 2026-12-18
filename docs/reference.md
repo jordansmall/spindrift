@@ -9736,7 +9736,7 @@ bound the agent, which holds no token. A classic token needs the `repo` scope
 | Actions | read and write | **optional**: read lets the Connector fetch CI job logs (`GET /actions/jobs/{id}/logs`) for the failure excerpt; without it the excerpt is silently dropped. Write lets self-heal re-run failed CI jobs once when a fix pass pushed no commit, and for a check that never started; without it the re-run is refused (403 or 404): a no-commit fix pass ends `fix-no-op` with the error in the comment, and a never-started check's refused re-run comments and falls through to a fix pass |
 | Administration | read | **optional**: doctor's `branch-protection` row reads the classic protection rule (`GET /branches/{branch}/protection`). Without it the classic rule stays unread, so only a repository ruleset is definitive and a classic-only repo reports an error, never "unprotected" |
 | Dependabot alerts | read | only with the Security kind, and only when `SECURITY_SOURCES` lists `dependency`: the sweep reads the repository's open dependency alerts (`GET /repos/{repo}/dependabot/alerts`). Without it GitHub refuses the read, the sweep refuses that source loudly and moves on to the next, and doctor's `security-source dependency` row names this permission |
-| Code scanning alerts | read | only with the Security kind, and only once the `code` source ships (it is not built yet) and `SECURITY_SOURCES` lists it: the sweep would read the repository's code-scanning alerts (`GET /repos/{repo}/code-scanning/alerts`). Without it the source is refused the same way and doctor's `security-source code` row names this permission |
+| Code scanning alerts | read | only with the Security kind, and only when `SECURITY_SOURCES` lists `code`: the sweep reads the repository's open code-scanning alerts (`GET /repos/{repo}/code-scanning/alerts`). Without it the source is refused the same way and doctor's `security-source code` row names this permission |
 | Workflows | read and write | **off by default**: grant only when an issue edits `.github/workflows/*`. Agent branches run in-repo, so `pull_request` events carry repository secrets, and the Launcher pushes the agent-authored branch: with this permission an injected agent's commits touching `.github/workflows/*` get pushed and can rewrite CI or exfiltrate those secrets; without it the push is refused |
 
 ### Read-only Box token
@@ -12118,13 +12118,31 @@ content. The work kind makes every fix.
 The unit is a Security source, not a Chore. `SECURITY_SOURCES` (schema key
 `securitySources`) is a space-separated list of the sources a Consumer opts
 into, empty by default, and the kind is drawn only while it lists one. The
-built-in catalog is `dependency`; a Consumer cannot declare a source, so any
-other name, an invalid name, or a repeat is a config error (exit 6;
-`spindrift doctor --security` exits 2). The `dependency` source reads the
+built-in catalog is `dependency` and `code`; a Consumer cannot declare a
+source, so any other name, an invalid name, or a repeat is a config error (exit
+6; `spindrift doctor --security` exits 2). The `dependency` source reads the
 forge's dependency alerts (`forge.securityAlerts`) and classes each finding
 `dependency-bump` (a patched version exists), `no-patch` (none does) or
 `other`. Its prompt is `prompts/security/dependency.md`, never `chores/`, so
 `BUTLER_CHORES` cannot sweep it as a tree Chore.
+
+The `code` source reads the forge's open code scanning alerts on the default
+branch and classes each finding `code-fix` (the alert is a true positive and a
+confined fix removes it), `false-positive` (the alert is wrong) or `other` (a
+true positive whose fix is not confined). Its prompt is
+`prompts/security/code.md`. The Box sees the rule, tool, severity, path, line
+and the forge's analysis message, the message flattened to one line, stripped
+of control and format characters and capped at 1 KiB; an alert whose path
+escapes the repo is dropped. Nothing promotes by default: the allow-list is
+empty, `code-fix` may be added to `SECURITY_SOURCE_CLASSES`, and `false-positive`
+and `other` are refused at startup. A `false-positive` finding is advice for a
+human to dismiss the alert, never an action: the Box's verdict is model output
+shaped by repo content, so crafted code could otherwise silence a real alert,
+and the host never dismisses one. A code alert has no grace period, since no
+Fix PR exists to wait for: a new one needs a decision at once, and one whose
+finding issue closed while it stayed open resurfaces once, as for
+`dependency`. An alert's priority label comes from its security severity as for
+`dependency`; an alert whose security severity the forge left empty gets none.
 
 The host fetches the open alerts, keeps a disposition for each in the Ledger
 (`filed`, `deferred` to the forge's fix PR, or inside the grace period), and
@@ -12132,9 +12150,9 @@ hands the Box only those that need a decision: a new alert, one whose fix PR
 went red or closed, one with no fix PR after 24 hours, or one whose finding
 issue closed while the alert stayed open. A source with nothing to decide is
 not due, so the sweep starts no Box; the command then exits "no work" (2).
-Only fields the host can check reach the Box (package, ecosystem, manifest
-path, vulnerable range, patched version, severity), never advisory prose. A
-finding is filed with `agent-security-finding` and links each alert it cites
+Only fields the host can check reach the Box (for a dependency alert:
+package, ecosystem, manifest path, vulnerable range, patched version,
+severity), never advisory prose. A finding is filed with `agent-security-finding` and links each alert it cites
 by its URL, so a human reads the advisory on the forge. The finding
 carries no dispatch label unless it is promoted; any other finding waits for a
 human to promote it to `ready-for-agent`. There is no patch rung.
@@ -12176,7 +12194,7 @@ every alert, unreported included.
 | `SECURITY_MAX_FINDINGS_PER_DAY` | 10 | findings filed per day |
 | `SECURITY_MAX_FINDINGS_PER_SWEEP` | 5 | findings one run may file; must not exceed the day cap |
 | `SECURITY_DAILY_TOKEN_CEILING` | 0 | tokens completed runs may spend per day; 0 is no ceiling |
-| `SECURITY_SOURCE_CLASSES` | `dependency=dependency-bump` | per-source allow-list of finding classes that may promote; `no-patch` and `other` are rejected |
+| `SECURITY_SOURCE_CLASSES` | `dependency=dependency-bump` | per-source allow-list of finding classes that may promote; `code` has none by default and takes only `code-fix`; a never-promote class (`no-patch`, `false-positive`, `other`) is rejected |
 | `SECURITY_MAX_PROMOTIONS_PER_DAY` | 0 | findings promoted to `ready-for-agent` per day, counted apart from the Butler's; 0 is off |
 | `SECURITY_SEVERITY_FLOOR` | empty | lowest alert severity a source considers (`critical`, `high`, `medium` or `low`); a lower alert is never rendered or filed; empty considers every severity |
 | `SECURITY_SEVERITY_PRIORITIES` | `critical=agent-priority-critical high=agent-priority-high` | `<severity>=<label>` entries mapping the forge's severity to an `agent-priority-*` label the host files on a finding, promoted or advise-only; a finding covering several alerts takes its highest severity's; empty files none |
@@ -12193,9 +12211,8 @@ only while `SECURITY_SOURCES` lists a source, and an explicit `security`
 selector with none is refused naming the knob. The daemon passes `--security`
 to its startup doctor preflight whenever the kind is drawn, which makes
 `agent-security-finding` Required (see [Create the security-finding
-label](#create-the-security-finding-label-on-the-target-repo)). The
-`code` source (ADR 0083) is not built yet. A forge whose Connector answers
-`not-enabled` for alerts (Forgejo) reports nothing due.
+label](#create-the-security-finding-label-on-the-target-repo)). A forge whose
+Connector answers `not-enabled` for alerts (Forgejo) reports nothing due.
 
 Doctor probes each listed source once at startup (the `security-source <name>`
 row), and the sweep meets the same two refusals. Either way the Connector
@@ -12204,7 +12221,9 @@ permissions](#github-token-permissions)) or the scanner that is off. A
 permission-denied source is refused loudly, the sweep
 moves on to the next enabled source, and a sweep left with nothing to run
 exits 2, the same not-due exit as any idle sweep, so the Daemon waits rather
-than backing off toward its failure breaker. A source whose scanner is not enabled is a
+than backing off toward its failure breaker. Any other failed read of one
+source's alerts also warns and lets the next source run, but it is a sweep
+failure: when no other source runs, the sweep exits with that error. A source whose scanner is not enabled is a
 doctor advisory and reports nothing due, and it keeps its Ledger dispositions,
 so turning the scanner on later resumes where the sweep left off.
 

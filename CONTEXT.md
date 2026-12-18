@@ -1038,9 +1038,9 @@ _Avoid_: security agent, scanner (spindrift runs none), vulnerability bot.
 
 **Security source**:
 One family of [[Security alert]]s the [[Security kind]] works, with its own
-[[Ledger]] and classes of finding. `dependency` is the one built; a Consumer
-cannot declare another. It is to the Security kind what a [[Chore]] is to the
-[[Butler]].
+[[Ledger]] and classes of finding. `dependency` and `code` are the built ones; a
+Consumer cannot declare another. It is to the Security kind what a [[Chore]] is
+to the [[Butler]].
 _Avoid_: source (alone: see [[Scope source]]), Chore, feed, scanner.
 
 **Security alert**:
