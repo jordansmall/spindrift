@@ -759,8 +759,8 @@ issue labeled `agent-recover-trigger`, through the
 work merge gate; keyed by issue; runs no Box; scheduled by the
 [[Daemon]], or run by hand as bare `spindrift recover`). Kinds share the
 canonical Dispatch lifecycle; on the `github` tracker each kind maps the
-states to its own label family. A fifth kind, `security`, is proposed (ADR
-0083): see [[Security kind]].
+states to its own label family. A fifth kind, `security` (ADR 0083), triages
+the forge's alerts, keyed by [[Security source]]: see [[Security kind]].
 _Avoid_: mode, dispatch type, pipeline.
 
 **Dispatch key**:
@@ -1024,21 +1024,20 @@ _Avoid_: snapshot (alone), report, stats dump.
 
 ## The Security kind
 
-Proposed in ADR 0083; only the alert read and the `alerts` scope source
-are built yet.
-
 **Security kind**:
 A Dispatch kind that triages the alerts a forge raises about the Target
 repo: one advise-only Box judges the alerts of one [[Security source]] and
-files findings through the [[Filer]]. Keyed by source, not by issue. It
+files findings through the [[Filer]], each filed under `agent-security-finding`
+and linking the alerts it cites. Keyed by source, not by issue. It
 never fixes anything and never dismisses an alert: the work kind fixes,
 and a human dismisses.
 _Avoid_: security agent, scanner (spindrift runs none), vulnerability bot.
 
 **Security source**:
 One family of [[Security alert]]s the [[Security kind]] works, with its own
-[[Ledger]] and classes of finding: `dependency` or `code`. It is to the
-Security kind what a [[Chore]] is to the [[Butler]].
+[[Ledger]] and classes of finding. `dependency` is the one built; a Consumer
+cannot declare another. It is to the Security kind what a [[Chore]] is to the
+[[Butler]].
 _Avoid_: source (alone: see [[Scope source]]), Chore, feed, scanner.
 
 **Security alert**:

@@ -22,7 +22,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift research 42 57`       | research exactly these issues, same selective semantics as `dispatch <nums>`    |
 | `spindrift research --self-contained` | review each issue from its body and comments alone, cloning no Target repo and needing no `REPO_SLUG` or `GH_TOKEN`; `dispatch` and `recover` reject it — see [Self-contained research mode](#self-contained-research-mode) |
 | `spindrift butler [--chore <name>]` | one-shot butler sweep of the first due enabled Chore (`BUTLER_CHORES` order), or only the one named — claims the Chore's Ledger, scans the next slice of the tree, runs one advise-only Box, files findings (the host, never the Box, may promote a finding to `ready-for-agent` or land it as a patch PR, ADR 0057; both opt-in, off while `BUTLER_MAX_PROMOTIONS_PER_DAY` / `BUTLER_MAX_PATCHES_PER_DAY` stay `0`), writes a done Ledger commit; exits "no work" (2) if none is due — `local`, `github`, or `forgejo` forge, see [Butler](#butler) |
-| `spindrift security [--source <name>]` | one-shot sweep of the first due Security source (`SECURITY_SOURCES` order), or only the one named — claims the source's Ledger, runs one advise-only Box over its forge alerts, files findings; refuses naming `SECURITY_SOURCES` when it lists none (ADR 0083) |
+| `spindrift security [--source <name>]` | one-shot sweep of the first due Security source (`SECURITY_SOURCES` order), or only the one named — claims the source's Ledger, runs one advise-only Box over its forge alerts, files findings; refuses naming `SECURITY_SOURCES` when it lists none (ADR 0083) — see [Security kind](#security-kind) |
 | `spindrift preview [issue...]`   | dry run: show what `dispatch` would pick up, and the wave ordering               |
 | `spindrift build`                | realize/load the agent image (or store closures) without running any agent      |
 | `spindrift recover <issue>`      | re-run the merge gate for one issue (adopt a stranded `agent-in-progress`, or land a parked relay) |
@@ -340,11 +340,11 @@ each other, so the collision is not a conflict to resolve.
 
 | exit | meaning |
 |------|---------|
-| 0    | healthy — required checks passed; advisory findings (missing research/priority/ambiguous-spec/butler labels unless promoted by `--research`/`--butler`, runtime not ready, etc.) are allowed, and their rows print only under `--verbose`/`-v` — except the advisory labels re-listed above the interactive create-label prompt and the still-missing-after-creation lines, which print either way (see [`spindrift doctor` checks](#spindrift-doctor-checks)) |
+| 0    | healthy — required checks passed; advisory findings (missing research/priority/ambiguous-spec/butler/security labels unless promoted by `--research`/`--butler`/`--security`, runtime not ready, etc.) are allowed, and their rows print only under `--verbose`/`-v` — except the advisory labels re-listed above the interactive create-label prompt and the still-missing-after-creation lines, which print either way (see [`spindrift doctor` checks](#spindrift-doctor-checks)) |
 | 1    | reserved for internal/unclassified errors |
 | 2    | configuration invalid — a non-secret knob set in `doctor`'s environment (every other verb exits 6 on it), an `--input` document that cannot be read or parsed (other verbs exit 1), or the same required-knob/driver/cross-knob validation `dispatch` gates on, minus runtime readiness (advisory here, per exit 0 above, even though `dispatch` itself still requires it before launching a Box); also fires when `podman-machine-memory` fails (the podman machine is undersized for `MEMORY_LIMIT` × `MAX_PARALLEL`, issue #3544), since that row is classified alongside the required-knob checks |
-| 3    | auth or connectivity — the issue tracker or code forge could not be reached, or a Required label's create call failed (the work tier, or a tier promoted by `--butler`/`--research`; an advisory-tier label create failure does not fail the check and still exits 0; its row prints only under `--verbose`/`-v`) |
-| 4    | required checks failed or declined — one or more required labels are missing and were not created (the four triage labels, plus any label the run requires: the `--butler`/`--research` tiers, or `agent-review-finding` on a read-only Filer deployment), whether declined at the interactive prompt, missing in non-interactive (CI) mode, or still missing after a create attempt (`r` creates only the required labels, so it exits 0 once they exist) |
+| 3    | auth or connectivity — the issue tracker or code forge could not be reached, or a Required label's create call failed (the work tier, or a tier promoted by `--butler`/`--research`/`--security`; an advisory-tier label create failure does not fail the check and still exits 0; its row prints only under `--verbose`/`-v`) |
+| 4    | required checks failed or declined — one or more required labels are missing and were not created (the four triage labels, plus any label the run requires: the `--butler`/`--research`/`--security` tiers, or `agent-review-finding` on a read-only Filer deployment), whether declined at the interactive prompt, missing in non-interactive (CI) mode, or still missing after a create attempt (`r` creates only the required labels, so it exits 0 once they exist) |
 
 The optional `--butler` flag additionally runs the butler's own config checks
 (the same ones `spindrift butler` gates a sweep on — `BUTLER_CHORES`,
@@ -371,6 +371,13 @@ check there entirely — the four triage labels included — and offers to creat
 none (issue #5460). `agent-butler-patch` is likewise Required only when the
 patch rung is on: the tracker and `CODE_FORGE` must be a matching
 `github`/`forgejo` pair that can actually land patches.
+
+The optional `--security` flag runs the same configuration checks the
+`spindrift security` verb gates on (`SECURITY_SOURCES` and the `SECURITY_*`
+budgets; failures exit 2) and promotes `agent-security-finding` from advisory
+to Required, exit 4 when missing. An empty `SECURITY_SOURCES` fails the checks,
+like an empty `BUTLER_CHORES` under `--butler`. The daemon passes it whenever
+the security kind is drawn.
 
 Every runtime knob is also a `--flag`. Precedence is **flag > flake `settings`
 > baked default** (ADR 0020): nix renders the resolved `settings` values (plus
@@ -8333,7 +8340,7 @@ with none can match nothing — from the backlog: a tracker that implements
 the optional `LabeledBacklogLister` capability (every real adapter — github,
 forgejo, jira, local — does) is asked directly, closed then open, for
 issues wearing any dispatch kind's finding label (`agent-review-finding`,
-`agent-research-finding`, `agent-butler-finding`) or one of the further
+`agent-research-finding`, `agent-butler-finding`, `agent-security-finding`) or one of the further
 labels `doctor.LedgerLabelNames()` derives from the rows (a ledger-keyed
 kind's patch label, `agent-butler-patch`, and each Chore catalog finding
 label, such as `agent-tuning-finding`) or `doctor.FlakeLabelNames()` adds
@@ -9570,7 +9577,7 @@ hit, `no matching issues` when nothing matches, and a final
 something. `-state` defaults to `open`; the remaining arguments are joined
 with single spaces as the text, so quoting is optional. `-label` takes only
 one of `agent-review-finding`, `agent-research-reject`,
-`agent-research-finding` and `agent-butler-finding`; the host refuses any
+`agent-research-finding`, `agent-butler-finding` and `agent-security-finding`; the host refuses any
 other value, `-state` value or query key (`signal issue-search rejected
 (invalid_query): ...`), and the client pre-validates none of it. The search
 is scoped to the Dispatch's own tracker with no repo or owner parameter, and
@@ -12081,6 +12088,65 @@ on that combination and the cache must not replay a verdict it could never
 have written. A probe that itself fails is never cached, either: a
 transient infrastructure hiccup is not a verdict, and remembering one would
 make it permanent.
+
+## Security kind
+
+`spindrift security [--source <name>]` (and `--no-build`) is the fifth
+Dispatch kind (ADR 0083): an issue-less, advise-only sweep that triages the
+forge's [Security alerts](../CONTEXT.md#the-security-kind) into finding
+issues. It runs on the Butler's ledger engine, so a sweep claims its source's
+Ledger, runs one read-only Box, files findings through the Filer, and writes a
+done Ledger commit. The host never writes to an alert: it never dismisses one
+and never fixes one, since the Box's verdict is model output shaped by repo
+content. The work kind makes every fix.
+
+The unit is a Security source, not a Chore. `SECURITY_SOURCES` (schema key
+`securitySources`) is a space-separated list of the sources a Consumer opts
+into, empty by default, and the kind is drawn only while it lists one. The
+built-in catalog is `dependency`; a Consumer cannot declare a source, so any
+other name, an invalid name, or a repeat is a config error (exit 6;
+`spindrift doctor --security` exits 2). The `dependency` source reads the
+forge's dependency alerts (`forge.securityAlerts`) and classes each finding
+`dependency-bump` (a patched version exists), `no-patch` (none does) or
+`other`. Its prompt is `prompts/security/dependency.md`, never `chores/`, so
+`BUTLER_CHORES` cannot sweep it as a tree Chore.
+
+The host fetches the open alerts, keeps a disposition for each in the Ledger
+(`filed`, `deferred` to the forge's fix PR, or inside the grace period), and
+hands the Box only those that need a decision: a new alert, one whose fix PR
+went red or closed, one with no fix PR after 24 hours, or one whose finding
+issue closed while the alert stayed open. A source with nothing to decide is
+not due, so the sweep starts no Box; the command then exits "no work" (2).
+Only fields the host can check reach the Box (package, ecosystem, manifest
+path, vulnerable range, patched version, severity), never advisory prose. A
+finding is filed with `agent-security-finding` and links each alert it cites
+by its URL, so a human reads the advisory on the forge. The finding never
+carries a dispatch label and nothing promotes it in this release: a human
+promotes it to `ready-for-agent`. There is no patch rung either.
+
+| Knob | Default | Meaning |
+| --- | --- | --- |
+| `SECURITY_SOURCES` | none | sources to sweep, in order |
+| `SECURITY_MAX_SWEEPS_PER_DAY` | 8 | runs started per day; 0 is no limit |
+| `SECURITY_MAX_FINDINGS_PER_DAY` | 10 | findings filed per day |
+| `SECURITY_MAX_FINDINGS_PER_SWEEP` | 5 | findings one run may file; must not exceed the day cap |
+| `SECURITY_DAILY_TOKEN_CEILING` | 0 | tokens completed runs may spend per day; 0 is no ceiling |
+
+The claim timeout is the Butler's `BUTLER_CLAIM_TIMEOUT`, shared; the day is
+midnight to midnight in `DAEMON_AWAKE_WINDOW`'s zone, as for the Butler.
+Ledgers live under `refs/spindrift/security/`, and a Dispatch key is
+`security-<source>`.
+
+In the [Daemon](#daemon) the kind sits in the first priority tier, after
+recover: a sweep is short and starts only when an alert needs a decision, so
+it neither starves the work queue nor waits behind it. A bare daemon draws it
+only while `SECURITY_SOURCES` lists a source, and an explicit `security`
+selector with none is refused naming the knob. The daemon passes `--security`
+to its startup doctor preflight whenever the kind is drawn, which makes
+`agent-security-finding` Required (see [Create the security-finding
+label](#create-the-security-finding-label-on-the-target-repo)). The
+`code` source (ADR 0083) is not built yet. A forge whose Connector answers
+`not-enabled` for alerts (Forgejo) reports nothing due.
 
 ## Dispatch exit codes
 
