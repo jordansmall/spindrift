@@ -51,6 +51,10 @@ type Chore struct {
 	// Input is the host-rendered tuning digest (ADR 0062) a records-scoped
 	// Chore reasons from, forwarded as CHORE_INPUT; empty for a code Chore.
 	Input string
+	// MetricRequired forwards as CHORE_REQUIRE_METRIC: the Chore's findings each
+	// name a metric (a tuning finding does, an alert finding has none), which
+	// driver-exec then insists on.
+	MetricRequired bool
 	// PatchClasses is forwarded as CHORE_PATCH_CLASSES (issue #4072, ADR
 	// 0057), informational for the Box's prompt only: internal/butler's
 	// patchBlocker re-checks a finding's class at settle whatever the Box was
@@ -313,6 +317,9 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 		}
 		if subj.chore.Input != "" {
 			env["CHORE_INPUT"] = subj.chore.Input
+		}
+		if subj.chore.MetricRequired {
+			env["CHORE_REQUIRE_METRIC"] = "1"
 		}
 		if len(subj.chore.PatchClasses) > 0 {
 			env["CHORE_PATCH_CLASSES"] = strings.Join(subj.chore.PatchClasses, " ")

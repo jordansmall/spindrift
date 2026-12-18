@@ -110,13 +110,15 @@ func runSignal(args []string, stdin io.Reader, stdout io.Writer) int {
 			}
 		}
 		// Box-side only, like the class check: a host-rendered CHORE_INPUT digest
-		// reaches only a records-scoped (tuning) Chore, never a code Chore, so
-		// its presence is what makes cites and metric mandatory (issue #4952).
+		// reaches only a records- or alerts-scoped Chore, never a code Chore, so
+		// its presence makes cites mandatory (issue #4952). Only the host knows
+		// whether the Chore's findings carry a metric (a tuning finding does, an
+		// alert finding has none), so CHORE_REQUIRE_METRIC makes that mandatory.
 		if os.Getenv("CHORE_INPUT") != "" {
 			if len(cites) == 0 {
-				return signalUsageFailure(stdout, kind, "-cite is required: name at least one Tuning digest anchor the finding argues from")
+				return signalUsageFailure(stdout, kind, "-cite is required: name at least one digest anchor the finding argues from")
 			}
-			if *metric == "" {
+			if *metric == "" && os.Getenv("CHORE_REQUIRE_METRIC") != "" {
 				return signalUsageFailure(stdout, kind, "-metric is required: name the metric slug the finding concerns")
 			}
 		}

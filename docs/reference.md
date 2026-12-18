@@ -9491,7 +9491,9 @@ that neither concern bites. `pr-intent` requires `-title`; `issue-intent`
 requires `-title` and `-type` (`bug`, `enhancement` or `chore`), and
 accepts a repeatable, optional `-dedup <site key>` per dedup term (issue
 #3609), plus a repeatable `-cite <digest anchor>` and a `-metric <slug>`
-that the Box requires whenever `CHORE_INPUT` is set (a tuning finding,
+that the Box requires whenever `CHORE_INPUT` is set (a tuning finding;
+the `-metric` only when `CHORE_REQUIRE_METRIC` is set too, which only a
+records-scoped Chore forwards,
 issue #4952) and that other Chores omit; `status` takes no flags. The
 command's exit code is the acceptance: exit 0 prints a receipt —
 `signal <kind> accepted: <n> bytes, <hash>, sequence <n>` — and the signal
@@ -10841,8 +10843,9 @@ before it launches the Box; the Ledger's Done commit carries only `snapshot:
 names the digest anchors it argues from (a repeatable `-cite <anchor>`,
 or `"cites"` on the log carrier) and the one metric it concerns (`-metric
 <slug>`, a lowercase slug, or `"metric"`). Only the socket carrier enforces
-this in the Box: `driver-exec signal issue-intent` requires both whenever
-`CHORE_INPUT` is set and rejects a finding without them. On the log carrier
+this in the Box: `driver-exec signal issue-intent` requires the cite whenever
+`CHORE_INPUT` is set and the metric whenever `CHORE_REQUIRE_METRIC` is set
+(a records-scoped Chore's), and rejects a finding without them. On the log carrier
 (`SPINDRIFT_ISSUE_INTENT` lines) nothing checks them in the Box; the host drops
 a finding with no cites at settle, but does not check that a metric is present,
 so a log-carrier finding with no metric is still filed. The target file is the
