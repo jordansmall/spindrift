@@ -172,7 +172,7 @@ func dependabotAlerts(t forge.Target) ([]rawAlert, error) {
 		var page []rawAlert
 		resp, err := send("GET", t.API, reqPath, nil, &page)
 		if err != nil {
-			return "", false, alertReadError(resp, err)
+			return "", false, alertReadError(resp, err, dependencyWords)
 		}
 		all = append(all, page...)
 		link, _ := connector.ResponseHeader("Link")
@@ -194,9 +194,9 @@ func codeAlerts(t forge.Target) ([]forge.SecurityAlert, error) {
 		resp, err := send("GET", t.API, base+strconv.Itoa(page), nil, &raw)
 		if err != nil {
 			if resp.Status == 404 {
-				return 0, false, &connector.Error{Class: connector.NotEnabled, Err: err}
+				return 0, false, connector.Errorf(connector.NotEnabled, "%s: %w", codeWords.notEnabled, err)
 			}
-			return 0, false, alertReadError(resp, err)
+			return 0, false, alertReadError(resp, err, codeWords)
 		}
 		for _, r := range raw {
 			out = append(out, r.alert())
@@ -223,10 +223,27 @@ func nextCursor(link string) string {
 	return ""
 }
 
+// alertWords is what a refused alert read tells the operator to fix. The host
+// prints Connector error text verbatim and names no forge product, so the
+// product wording lives here, ahead of the raw error: the host truncates long
+// text.
+type alertWords struct{ permission, notEnabled string }
+
+var (
+	dependencyWords = alertWords{
+		permission: `the token may not read Dependabot alerts: grant the "Dependabot alerts" repository permission (read)`,
+		notEnabled: "Dependabot alerts are not enabled on this repository",
+	}
+	codeWords = alertWords{
+		permission: `the token may not read code scanning alerts: grant the "Code scanning alerts" repository permission (read)`,
+		notEnabled: "code scanning is not set up on this repository",
+	}
+)
+
 // alertReadError classes a refused alert read. A 403 that is not a rate limit
 // is either the feature being off (GitHub says so in its message) or the token
 // lacking the permission; send has already reclassed a rate-limited one.
-func alertReadError(resp connector.Response, err error) error {
+func alertReadError(resp connector.Response, err error, w alertWords) error {
 	if resp.Status != 403 || rateLimited(err) {
 		return err
 	}
@@ -237,9 +254,9 @@ func alertReadError(resp connector.Response, err error) error {
 	m := strings.ToLower(msg.Message)
 	if strings.Contains(m, "disabled") || strings.Contains(m, "not available") ||
 		strings.Contains(m, "not enabled") || strings.Contains(m, "must be enabled") {
-		return &connector.Error{Class: connector.NotEnabled, Err: err}
+		return connector.Errorf(connector.NotEnabled, "%s: %w", w.notEnabled, err)
 	}
-	return &connector.Error{Class: connector.PermissionDenied, Err: err}
+	return connector.Errorf(connector.PermissionDenied, "%s: %w", w.permission, err)
 }
 
 // dependabotPR is the slice of a REST pull request that Fix PR matching reads.
