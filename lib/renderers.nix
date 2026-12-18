@@ -1212,6 +1212,14 @@ rec {
           attr = "maxPatchesPerDay";
           go = "MaxPatchesPerDay";
         }
+        {
+          attr = "severityFloor";
+          go = "SeverityFloor";
+        }
+        {
+          attr = "severityPriorities";
+          go = "SeverityPriorities";
+        }
       ];
       knobsLiteral =
         knobs:

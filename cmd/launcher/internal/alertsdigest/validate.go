@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"spindrift.dev/launcher/internal/forge"
@@ -42,8 +43,40 @@ const maxRangeLen = 128
 // digest.
 const maxWeaknesses = 16
 
-// "" is the Connector contract's unreported severity; it ranks last.
-var severityRank = map[string]int{"critical": 0, "high": 1, "medium": 2, "low": 3, "": 4}
+// severities are the fixed severity names an alert may report, highest first;
+// the unreported "" is not one of them.
+var severities = []string{"critical", "high", "medium", "low"}
+
+// Severities returns the fixed severity names, highest first.
+func Severities() []string { return slices.Clone(severities) }
+
+// SeverityRank orders severities, 0 the highest. "" (the Connector contract's
+// unreported severity) and a name outside the fixed set rank last, below every
+// named severity.
+func SeverityRank(severity string) int {
+	if i := slices.Index(severities, severity); i >= 0 {
+		return i
+	}
+	return len(severities)
+}
+
+// Highest returns the highest-ranked of the given severities, "" for none.
+// An unreported or unknown severity is outranked by any named one.
+func Highest(sevs ...string) string {
+	best := ""
+	for i, s := range sevs {
+		if i == 0 || SeverityRank(s) < SeverityRank(best) {
+			best = s
+		}
+	}
+	return best
+}
+
+// AtOrAboveFloor reports whether an alert of the given severity is at or above
+// floor, one of Severities or "" for every severity.
+func AtOrAboveFloor(severity, floor string) bool {
+	return floor == "" || SeverityRank(severity) <= SeverityRank(floor)
+}
 
 // Validate reports why a is not safe to render, or nil. Its messages never echo
 // the offending value: the value is untrusted and the message reaches a log.
@@ -51,7 +84,7 @@ func Validate(a forge.SecurityAlert) error {
 	if a.Kind != forge.AlertKindDependency || a.Dependency == nil {
 		return errors.New("not a dependency alert")
 	}
-	if _, ok := severityRank[a.Severity]; !ok {
+	if a.Severity != "" && !slices.Contains(severities, a.Severity) {
 		return errors.New("severity outside the fixed set")
 	}
 	d := a.Dependency

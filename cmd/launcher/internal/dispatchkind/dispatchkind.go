@@ -196,6 +196,10 @@ type LedgerKnobs struct {
 
 	MaxSweepsPerDay, MaxFindingsPerDay, MaxFindingsPerSweep  string
 	DailyTokenCeiling, MaxPromotionsPerDay, MaxPatchesPerDay string
+
+	// SeverityFloor and SeverityPriorities are the Security kind's alert-severity
+	// knobs (ADR 0083).
+	SeverityFloor, SeverityPriorities string
 }
 
 // ByName looks up a kind by its Name. "" is not special here — callers that

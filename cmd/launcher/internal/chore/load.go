@@ -32,12 +32,19 @@ type Chore struct {
 	AlertKind        string        // The forge.SecurityAlerts kind an alerts-scoped Chore reads (ADR 0083); empty for any other Chore.
 	FixPRGrace       time.Duration // How long an alert may lack a Fix PR before it needs a decision; 0 means DefaultFixPRGrace.
 	ClassList        []string      // Closed class list the Box classifies from (issue #4766): the catalog's plus any extra PromotionClasses; nil for a Consumer-declared Chore.
+
+	// SeverityFloor and SeverityPriorities are an alerts-scoped Chore's SECURITY_SEVERITY_FLOOR and SECURITY_SEVERITY_PRIORITIES (ADR 0083): the lowest severity it considers ("" is every severity) and the priority label the host files per severity.
+	SeverityFloor      string
+	SeverityPriorities map[string]string
 }
 
 // Knobs is the raw butler settings (ADR 0056, ADR 0057), unparsed but for
 // MaxPatchesPerDay.
 type Knobs struct {
 	Chores, Every, Classes, PatchClasses string
+	// SeverityFloor and SeverityPriorities are the Security kind's alert-severity
+	// knobs, which only LoadSources reads (Chores is its SECURITY_SOURCES); Load ignores them.
+	SeverityFloor, SeverityPriorities string
 	// MaxPatchesPerDay is BUTLER_MAX_PATCHES_PER_DAY. 0 (the default) turns
 	// the patch rung off: PatchClasses is never read.
 	MaxPatchesPerDay int

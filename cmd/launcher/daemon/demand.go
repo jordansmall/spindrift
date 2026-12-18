@@ -556,9 +556,11 @@ func resolveChildSharedKnobs(doc *inputdoc.Document) (childSharedKnobs, error) {
 	k.awakeWindow = childKnob(doc, "DAEMON_AWAKE_WINDOW", os.Getenv("DAEMON_AWAKE_WINDOW"))
 	k.chores = func(names dispatchkind.LedgerKnobs) chore.Knobs {
 		return chore.Knobs{
-			Chores:  childKnob(doc, names.Units, os.Getenv(names.Units)),
-			Every:   childKnob(doc, names.Every, os.Getenv(names.Every)),
-			Classes: childKnob(doc, names.Classes, os.Getenv(names.Classes)),
+			Chores:             childKnob(doc, names.Units, os.Getenv(names.Units)),
+			Every:              childKnob(doc, names.Every, os.Getenv(names.Every)),
+			Classes:            childKnob(doc, names.Classes, os.Getenv(names.Classes)),
+			SeverityFloor:      childKnob(doc, names.SeverityFloor, os.Getenv(names.SeverityFloor)),
+			SeverityPriorities: childKnob(doc, names.SeverityPriorities, os.Getenv(names.SeverityPriorities)),
 		}
 	}
 	k.codeForge = codeForgeName(doc)

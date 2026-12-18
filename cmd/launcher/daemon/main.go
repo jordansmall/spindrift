@@ -209,7 +209,7 @@ func gateKind(d *dispatchkind.Descriptor, knobs gateKnobs, loadChores func(dispa
 		// The sources list rides the same per-row knob resolver as a Chore
 		// list, so the Butler's BUTLER_CHORES never enables this kind.
 		rowKnobs := knobs.chores(d.Knobs)
-		sources, loadErr := chore.LoadSources(rowKnobs.Chores, rowKnobs.Classes)
+		sources, loadErr := chore.LoadSources(rowKnobs)
 		if loadErr != nil {
 			return nil, fmt.Errorf("%s: %w", d.Verb, loadErr)
 		}

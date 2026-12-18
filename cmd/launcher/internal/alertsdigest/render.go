@@ -52,6 +52,10 @@ type Rendered struct {
 	// a finding's body. The URL never enters Text; an alert whose URL fails
 	// validLink has no entry.
 	Links map[string]string
+	// Severities maps a rendered alert's id to its severity, "" when the forge
+	// reports none. Render has validated it against the fixed set, and it is the
+	// forge's, never the Box's.
+	Severities map[string]string
 }
 
 const maxDropIDBytes = 80
@@ -80,7 +84,7 @@ func Render(items []Item) Rendered {
 		keep = append(keep, it)
 	}
 	sort.SliceStable(keep, func(i, j int) bool {
-		ri, rj := severityRank[keep[i].Alert.Severity], severityRank[keep[j].Alert.Severity]
+		ri, rj := SeverityRank(keep[i].Alert.Severity), SeverityRank(keep[j].Alert.Severity)
 		if ri != rj {
 			return ri < rj
 		}
@@ -98,6 +102,10 @@ func Render(items []Item) Rendered {
 	for _, it := range keep {
 		a, d := it.Alert, it.Alert.Dependency
 		out.IDs = append(out.IDs, a.ID)
+		if out.Severities == nil {
+			out.Severities = map[string]string{}
+		}
+		out.Severities[a.ID] = a.Severity
 		switch {
 		case validLink(a.URL):
 			if out.Links == nil {
