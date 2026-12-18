@@ -413,3 +413,36 @@ func TestSecuritySweepNeverPromotesAClassOffTheAllowList(t *testing.T) {
 		t.Errorf("PostIssueCalls = %+v, want one finding without ready-for-agent", fake.PostIssueCalls)
 	}
 }
+
+// A promoted Security finding's note speaks the kind's own vocabulary: the
+// Butler's "by the butler ... Chore's allow-list" would name a unit and an
+// actor the finding never met.
+func TestSecuritySweepPromotionNoteNamesTheSecurityKindAndSource(t *testing.T) {
+	t.Parallel()
+	fake := forge.NewFake()
+	fake.SetSecurityAlerts(securityAlert("1"))
+	fake.PostIssueURL = "https://forge.test/o/r/issues/41"
+	r := newPromotingSecurityRunner(t, securityBackend(t), fake, 1)
+	r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
+		d := dispatch.NewFake()
+		d.RunResult = dispatch.Succeeded(readyResult(promotableSecurityIntent(t, "dependency-bump", "web/package.json", "1")))
+		return d
+	}
+	if out, err := r.Sweep([]string{securitySource}); err != nil || out.Filed != 1 {
+		t.Fatalf("Sweep = %+v, %v, want 1 filed", out, err)
+	}
+	if len(fake.PostIssueCalls) != 1 || !labelled(fake.PostIssueCalls[0]) {
+		t.Fatalf("PostIssueCalls = %+v, want one promoted finding", fake.PostIssueCalls)
+	}
+	body := fake.PostIssueCalls[0].Body
+	for _, want := range []string{"**Auto-promoted** to `ready-for-agent` by the `security` kind", "class `dependency-bump` is on the `dependency` source's allow-list", "the in-Box reviewer agreed: `agreed`", "Filed by the `dependency` Security source."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body missing %q:\n%s", want, body)
+		}
+	}
+	for _, banned := range []string{"butler", "Butler", "Chore"} {
+		if strings.Contains(body, banned) {
+			t.Errorf("a promoted Security finding names %q:\n%s", banned, body)
+		}
+	}
+}

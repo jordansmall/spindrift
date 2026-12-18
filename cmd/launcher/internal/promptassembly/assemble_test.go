@@ -2152,3 +2152,43 @@ func TestAssembleButlerChoreBodySplicesFragmentVar(t *testing.T) {
 		t.Errorf("Prompt missing %q:\n%s", want, result.Prompt)
 	}
 }
+
+// ADR 0083: the Security kind's promotion rung needs an in-Box reviewer for
+// the concurrence its findings must carry, so its `reviewer` subagent is kept
+// and rendered from the kind's own prompt, as the butler's is.
+func TestAssembleSecurityReviewerKeptAndRendersSecurityReviewPrompt(t *testing.T) {
+	reg, env := butlerStubRegistry(t, nil, map[string]string{
+		"security-prompt.md":        "security stub classes=[${CHORE_CLASSES}] ${CHORE_PROMPT}\n",
+		"security/dependency.md":    "dependency source stub\n",
+		"security-review-prompt.md": "security review stub\n",
+		"review-prompt.md":          "plain review stub\n",
+	})
+	env.DispatchKind, env.ChoreName, env.DispatchKey = "security", "dependency", "security-dependency"
+	env.ChoreClasses = "dependency-bump"
+	env.AgentsJSONTemplate = `{"reviewer":{"model":"review-model-x"}}`
+	env.AgentsPromptFiles = `{"reviewer":"review-prompt.md"}`
+
+	result, err := Assemble(env, reg)
+	if err != nil {
+		t.Fatalf("Assemble: %v", err)
+	}
+	if !strings.Contains(result.Prompt, "classes=[dependency-bump]") {
+		t.Errorf("Prompt did not render CHORE_CLASSES:\n%s", result.Prompt)
+	}
+	var parsed map[string]struct {
+		Prompt string `json:"prompt"`
+	}
+	if err := json.Unmarshal([]byte(result.AgentsJSON), &parsed); err != nil {
+		t.Fatalf("unmarshal AgentsJSON: %v\n%s", err, result.AgentsJSON)
+	}
+	reviewer, ok := parsed["reviewer"]
+	if !ok {
+		t.Fatalf("AgentsJSON missing reviewer key, want kept for the Security kind's inline review: %s", result.AgentsJSON)
+	}
+	if !strings.Contains(reviewer.Prompt, "security review stub") || strings.Contains(reviewer.Prompt, "plain review stub") {
+		t.Errorf("reviewer.prompt = %q, want the rendered security-review-prompt.md alone", reviewer.Prompt)
+	}
+	if !result.Handoff.AdvisoryReviewer {
+		t.Error("Handoff.AdvisoryReviewer = false, want true")
+	}
+}
