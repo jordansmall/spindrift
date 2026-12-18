@@ -512,7 +512,7 @@ withRowKnobs {
     env = "SECURITY_SOURCES";
     group = "dispatch";
     default = "";
-    doc = "space-separated list of Security sources this Consumer opts into (ADR 0083); empty (default) enables none, and the security kind is then not drawn. The built-in catalog is `dependency`; a Consumer cannot declare a source, so daemon startup refuses any other name. Each name may appear only once, a duplicate is rejected";
+    doc = "space-separated list of Security sources this Consumer opts into (ADR 0083); empty (default) enables none, and the security kind is then not drawn. The built-in catalog is `dependency` and `code`, enabled independently; a Consumer cannot declare a source, so daemon startup refuses any other name. Each name may appear only once, a duplicate is rejected";
     flakeOption = true;
     legacySettingsExempt = true;
     nixSubPath = "security.sources";
@@ -555,7 +555,7 @@ withRowKnobs {
     env = "SECURITY_SOURCE_CLASSES";
     group = "dispatch";
     default = securitySourceCatalog.classesDefault;
-    doc = "space-separated `<source>=<class>[,<class>...]` entries, each Security source's host-side allow-list of finding classes (ADR 0083), the same grammar as BUTLER_CHORE_CLASSES; the auto-promotion trust gate -- still only acts when SECURITY_MAX_PROMOTIONS_PER_DAY > 0; the default allows `dependency-bump` for `dependency`; a class that has nothing for a worker to bump (`no-patch` and `other` for `dependency`) never promotes, and an entry naming one is rejected naming the class, as is a class outside the source's closed class list and a source that is not a built-in; setting it replaces the whole default, so restate any entry you want to keep; each class must be a lowercase slug -- lowercase letters, digits, and '-', not starting with '-', at most 40 characters; a finding promotes only with the in-Box reviewer's concurrence and within BUTLER_PROMOTION_MAX_FILES files, the manifest it names as its dedup term -- checked at `spindrift security` and daemon startup whenever SECURITY_SOURCES enables a source";
+    doc = "space-separated `<source>=<class>[,<class>...]` entries, each Security source's host-side allow-list of finding classes (ADR 0083), the same grammar as BUTLER_CHORE_CLASSES; the auto-promotion trust gate -- still only acts when SECURITY_MAX_PROMOTIONS_PER_DAY > 0; the default allows `dependency-bump` for `dependency` and nothing for `code`, which an Operator may extend with `code-fix`; a class that has nothing for a worker to act on (`no-patch` and `other` for `dependency`; `false-positive` and `other` for `code`, since the host never dismisses an alert) never promotes, and an entry naming one is rejected naming the class, as is a class outside the source's closed class list and a source that is not a built-in; setting it replaces the whole default, so restate any entry you want to keep; each class must be a lowercase slug -- lowercase letters, digits, and '-', not starting with '-', at most 40 characters; a finding promotes only with the in-Box reviewer's concurrence and within BUTLER_PROMOTION_MAX_FILES files, the repo path it names as its dedup term (the manifest for `dependency`, the source file for `code`) -- checked at `spindrift security` and daemon startup whenever SECURITY_SOURCES enables a source";
     flakeOption = true;
     legacySettingsExempt = true;
     nixSubPath = "security.sourceClasses";
