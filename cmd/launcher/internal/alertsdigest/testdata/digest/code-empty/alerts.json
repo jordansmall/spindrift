@@ -1,0 +1,5 @@
+[
+  {"Alert": {"ID": "1", "Kind": "code", "Severity": "high", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/code/1",
+    "Code": {"RuleID": "go/path-injection", "Tool": "CodeQL", "Path": "a/../../b.go", "Line": 3, "Message": "Every alert is dropped, so the code heading still shows."}},
+   "Reason": "past-grace"}
+]

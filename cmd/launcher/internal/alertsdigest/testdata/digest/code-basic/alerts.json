@@ -1,0 +1,13 @@
+[
+  {"Alert": {"ID": "21", "Kind": "code", "Severity": "", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/code/21",
+    "Code": {"RuleID": "py/clear-text-logging-sensitive-data", "Tool": "Semgrep OSS", "Path": "app/log.py", "Line": 7, "Message": ""}},
+   "Reason": "past-grace"}
+,
+  {"Alert": {"ID": "9", "Kind": "code", "Severity": "medium", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/code/9",
+    "Code": {"RuleID": "js/xss", "Tool": "CodeQL", "Path": "web/src/render.js", "Line": 120, "Message": "Cross-site scripting vulnerability due to a user-provided value."}},
+   "Reason": "finding-closed"}
+,
+  {"Alert": {"ID": "4", "Kind": "code", "Severity": "critical", "CreatedAt": "2026-01-01T00:00:00Z", "URL": "https://forge.example/code/4",
+    "Code": {"RuleID": "go/sql-injection", "Tool": "CodeQL", "Path": "internal/db/query.go", "Line": 42, "Message": "This query depends on a user-provided value."}},
+   "Reason": "past-grace"}
+]

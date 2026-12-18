@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/digestkit"
+	"spindrift.dev/launcher/internal/forge"
 )
 
 // TestDigestCorpus replays the corpus under testdata/digest through Render,
@@ -19,6 +20,10 @@ func renderCorpus(t testing.TB, c digestkit.Case) (text, latest string) {
 	if err := digestkit.DecodeStrict(c.Alerts, &items); err != nil {
 		t.Fatalf("alerts corpus: alerts: %v", err)
 	}
-	out := Render(items)
+	kind := forge.AlertKindDependency
+	if len(items) > 0 {
+		kind = items[0].Alert.Kind
+	}
+	out := Render(kind, items)
 	return out.Text, strings.Join(out.IDs, ",")
 }

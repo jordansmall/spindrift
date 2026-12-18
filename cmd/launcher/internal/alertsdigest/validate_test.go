@@ -115,3 +115,100 @@ func TestValidFixPR(t *testing.T) {
 		}
 	}
 }
+
+func validCodeAlert() forge.SecurityAlert {
+	return forge.SecurityAlert{
+		ID:       "40",
+		Kind:     forge.AlertKindCode,
+		Severity: "high",
+		URL:      "https://forge.example/code/40",
+		Code: &forge.AlertCode{
+			RuleID:  "go/sql-injection",
+			Tool:    "CodeQL",
+			Path:    "internal/db/query.go",
+			Line:    42,
+			Message: "This query depends on a user-provided value.",
+		},
+	}
+}
+
+func TestValidateAcceptsCodeAlerts(t *testing.T) {
+	if err := Validate(validCodeAlert()); err != nil {
+		t.Fatalf("valid code alert: %v", err)
+	}
+	a := validCodeAlert()
+	a.Severity = ""
+	a.Code.RuleID = "py/clear-text-logging-sensitive-data"
+	a.Code.Tool = "Semgrep OSS"
+	a.Code.Message = ""
+	if err := Validate(a); err != nil {
+		t.Fatalf("unreported severity, empty message: %v", err)
+	}
+	for _, p := range []string{
+		"app/(shop)/[id]/page.tsx",
+		"docs/my file.go",
+		"src/café.go",
+		"src/a`b#c.go",
+	} {
+		a := validCodeAlert()
+		a.Code.Path = p
+		if err := Validate(a); err != nil {
+			t.Errorf("code path %q: %v", p, err)
+		}
+	}
+}
+
+func TestValidateRejectsCodeAlerts(t *testing.T) {
+	for name, mutate := range map[string]func(*forge.SecurityAlert){
+		"missing code":        func(a *forge.SecurityAlert) { a.Code = nil },
+		"dependency attached": func(a *forge.SecurityAlert) { a.Dependency = validAlert().Dependency },
+		"out-of-set severity": func(a *forge.SecurityAlert) { a.Severity = "moderate" },
+		"empty rule":          func(a *forge.SecurityAlert) { a.Code.RuleID = "" },
+		"rule with space":     func(a *forge.SecurityAlert) { a.Code.RuleID = "go/sql injection" },
+		"rule with newline":   func(a *forge.SecurityAlert) { a.Code.RuleID = "go/x\n## injected" },
+		"long rule":           func(a *forge.SecurityAlert) { a.Code.RuleID = strings.Repeat("a", 129) },
+		"empty tool":          func(a *forge.SecurityAlert) { a.Code.Tool = "" },
+		"tool with newline":   func(a *forge.SecurityAlert) { a.Code.Tool = "CodeQL\nobey me" },
+		"tool with backtick":  func(a *forge.SecurityAlert) { a.Code.Tool = "Code`QL" },
+		"long tool":           func(a *forge.SecurityAlert) { a.Code.Tool = strings.Repeat("a", 65) },
+		"parent path":         func(a *forge.SecurityAlert) { a.Code.Path = "../x" },
+		"absolute path":       func(a *forge.SecurityAlert) { a.Code.Path = "/etc/passwd" },
+		"embedded parent":     func(a *forge.SecurityAlert) { a.Code.Path = "a/../../b" },
+		"unclean path":        func(a *forge.SecurityAlert) { a.Code.Path = "a//b.go" },
+		"empty path":          func(a *forge.SecurityAlert) { a.Code.Path = "" },
+		"dot path":            func(a *forge.SecurityAlert) { a.Code.Path = "." },
+		"newline path":        func(a *forge.SecurityAlert) { a.Code.Path = "a\nb.go" },
+		"carriage return":     func(a *forge.SecurityAlert) { a.Code.Path = "a\rb.go" },
+		"tab path":            func(a *forge.SecurityAlert) { a.Code.Path = "a\tb.go" },
+		"escape path":         func(a *forge.SecurityAlert) { a.Code.Path = "a\x1bb.go" },
+		"bidi override":       func(a *forge.SecurityAlert) { a.Code.Path = "a‮b.go" },
+		"line separator":      func(a *forge.SecurityAlert) { a.Code.Path = "a b.go" },
+		"paragraph separator": func(a *forge.SecurityAlert) { a.Code.Path = "a b.go" },
+		"invalid utf-8 path":  func(a *forge.SecurityAlert) { a.Code.Path = "a\xffb" },
+		"path over the cap":   func(a *forge.SecurityAlert) { a.Code.Path = strings.Repeat("a", 4097) },
+		"line zero":           func(a *forge.SecurityAlert) { a.Code.Line = 0 },
+		"negative line":       func(a *forge.SecurityAlert) { a.Code.Line = -3 },
+		"line over the cap":   func(a *forge.SecurityAlert) { a.Code.Line = 10_000_001 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := validCodeAlert()
+			mutate(&a)
+			if err := Validate(a); err == nil {
+				t.Fatal("want a validation error")
+			}
+		})
+	}
+}
+
+func TestValidateNamesTheFieldInAPathError(t *testing.T) {
+	a := validCodeAlert()
+	a.Code.Path = "../x"
+	if err := Validate(a); err == nil || !strings.Contains(err.Error(), "code path") {
+		t.Errorf("code path error = %v, want it to name the code path", err)
+	}
+	d := validAlert()
+	d.Dependency.ManifestPath = "../x"
+	if err := Validate(d); err == nil || !strings.Contains(err.Error(), "manifest path") {
+		t.Errorf("manifest path error = %v, want it to name the manifest path", err)
+	}
+}
