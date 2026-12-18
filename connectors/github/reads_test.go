@@ -346,16 +346,72 @@ func TestSearch(t *testing.T) {
 	if len(reqs) != 1 {
 		t.Fatalf("requests = %v", reqs)
 	}
-	const q = `repo:o/r is:issue state:open label:"a b" "foo" "bar" in:title,body`
+	const q = `repo:o/r is:issue state:open label:"a b" ("foo" OR "bar") in:title,body`
 	if got := searchQuery(t, reqs[0]); got != q {
 		t.Fatalf("q = %q, want %q", got, q)
+	}
+	if u, _ := url.Parse(reqs[0]); u.Query().Get("advanced_search") != "true" {
+		t.Fatalf("advanced_search not set: %q", reqs[0])
 	}
 	issues, err = search(tgt, "x", "closed", "", 1)
 	if err != nil || len(issues) != 1 {
 		t.Fatalf("issues = %v, err = %v", issues, err)
 	}
-	if got := searchQuery(t, reqs[1]); got != `repo:o/r is:issue state:closed "x" in:title,body` {
+	if got := searchQuery(t, reqs[1]); got != `repo:o/r is:issue state:closed ("x") in:title,body` {
 		t.Fatalf("q = %q", got)
+	}
+}
+
+// searchQueries serves an empty result and returns the q of each request.
+func searchQueries(t *testing.T) func() []string {
+	t.Helper()
+	var reqs []string
+	host.Serve(t, func(r connector.Request) (connector.Response, error) {
+		reqs = append(reqs, r.URL)
+		return ok(`{"items":[]}`), nil
+	})
+	return func() []string {
+		var qs []string
+		for _, r := range reqs {
+			qs = append(qs, searchQuery(t, r))
+		}
+		return qs
+	}
+}
+
+func TestSearchSiteKeyIsOneTermWithoutOr(t *testing.T) {
+	qs := searchQueries(t)
+	if _, err := search(tgt, "cmd/x.go:Foo", "open", "", 5); err != nil {
+		t.Fatal(err)
+	}
+	if q := qs()[0]; !strings.HasSuffix(q, ` ("cmd/x.go:Foo") in:title,body`) || strings.Contains(q, " OR ") {
+		t.Fatalf("q = %q", q)
+	}
+}
+
+// Box text can only add literal terms to the group: its qualifiers and OR stay
+// quoted, so it cannot widen past the dispatch's repo.
+func TestSearchBoxQualifiersStayQuotedInsideGroup(t *testing.T) {
+	qs := searchQueries(t)
+	if _, err := search(tgt, "repo:x/y is:pr OR )", "open", "", 5); err != nil {
+		t.Fatal(err)
+	}
+	const q = `repo:o/r is:issue state:open ("repo:x/y" OR "is:pr" OR "OR" OR ")") in:title,body`
+	if got := qs()[0]; got != q {
+		t.Fatalf("q = %q, want %q", got, q)
+	}
+}
+
+func TestSearchTermCap(t *testing.T) {
+	qs := searchQueries(t)
+	if _, err := search(tgt, "a b c d e f", "open", "", 5); err != nil {
+		t.Fatalf("six terms: %v", err)
+	}
+	if _, err := search(tgt, "a b c d e f g", "open", "", 5); err == nil {
+		t.Fatal("seven terms: no error")
+	}
+	if n := len(qs()); n != 1 {
+		t.Fatalf("requests = %d, want 1", n)
 	}
 }
 

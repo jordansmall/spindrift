@@ -409,12 +409,20 @@ type searchPage struct {
 	Items []rawIssue `json:"items"`
 }
 
-// search returns up to limit issues whose title or body matches text. text
-// comes from an untrusted Box and lands in a GitHub search string, where a bare
-// qualifier such as "repo:other/x" or "is:pr" would widen the scope, so each
-// term is double-quoted into a literal phrase; text or a label that could
-// break out of the quoting is rejected rather than escaped, a backslash
-// included, since the search parser may read `\"` as an escaped quote.
+// maxSearchTerms: GitHub allows five AND/OR/NOT operators per query, so at
+// most six OR-joined terms; a longer query fails "Validation failed".
+const maxSearchTerms = 6
+
+// search returns up to limit issues whose title or body matches any term of
+// text; GitHub's default best-match order puts issues sharing more terms
+// first. text comes from an untrusted Box and lands in a GitHub search string,
+// where a bare qualifier such as "repo:other/x" or "is:pr" would widen the
+// scope, so each term is double-quoted into a literal phrase; text or a label
+// that could break out of the quoting is rejected rather than escaped, a
+// backslash included, since the search parser may read `\"` as an escaped
+// quote. The terms are OR-joined inside parentheses so the OR cannot bind past
+// the repo: qualifier, which needs advanced_search=true; more than
+// maxSearchTerms are refused rather than truncated.
 func search(t tracker.Target, text, state, label string, limit int) ([]tracker.Issue, error) {
 	if limit < 1 {
 		return nil, fmt.Errorf("search issues: limit %d < 1", limit)
@@ -430,6 +438,9 @@ func search(t tracker.Target, text, state, label string, limit int) ([]tracker.I
 	if len(terms) == 0 {
 		return nil, fmt.Errorf("search issues: search text is empty")
 	}
+	if len(terms) > maxSearchTerms {
+		return nil, fmt.Errorf("search issues: at most %d search terms, got %d", maxSearchTerms, len(terms))
+	}
 	for i, term := range terms {
 		terms[i] = `"` + term + `"`
 	}
@@ -437,8 +448,8 @@ func search(t tracker.Target, text, state, label string, limit int) ([]tracker.I
 	if label != "" {
 		q += ` label:"` + label + `"`
 	}
-	q += " " + strings.Join(terms, " ") + " in:title,body"
-	path := fmt.Sprintf("/search/issues?q=%s&per_page=%d", url.QueryEscape(q), pageSize)
+	q += " (" + strings.Join(terms, " OR ") + ") in:title,body"
+	path := fmt.Sprintf("/search/issues?q=%s&advanced_search=true&per_page=%d", url.QueryEscape(q), pageSize)
 	var out []tracker.Issue
 	err := pagesOf(t.API, path, func(p searchPage) int { return len(p.Items) }, func(p searchPage) bool {
 		for _, r := range p.Items {
