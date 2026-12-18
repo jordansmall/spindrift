@@ -35,7 +35,7 @@ func TestRecordKeepsStateWithoutClaimingOrFinishing(t *testing.T) {
 	if read.Commit != rec.Commit || read.State.Phase != ledger.Recorded {
 		t.Fatalf("tip = %+v, want the Recorded commit %s", read, rec.Commit)
 	}
-	if read.State.LastSwept != "abc" || read.State.Cursor != "c1" || !reflect.DeepEqual(read.State.Dispositions, disp) {
+	if read.State.LastSwept != "abc" || read.State.Cursor != "c1" || !reflect.DeepEqual(read.State.AlertDispositions, disp) {
 		t.Errorf("state = %+v, want position carried and dispositions recorded", read.State)
 	}
 
@@ -51,7 +51,7 @@ func TestRecordKeepsStateWithoutClaimingOrFinishing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(next.State.Dispositions, disp) || next.State.LastSwept != "abc" {
+	if !reflect.DeepEqual(next.State.AlertDispositions, disp) || next.State.LastSwept != "abc" {
 		t.Errorf("claim over Recorded = %+v, want dispositions and position carried", next.State)
 	}
 }
