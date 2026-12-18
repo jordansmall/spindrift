@@ -61,4 +61,6 @@ forwarded `BOX_SIGNAL_ISSUE_SEARCH`. A tracker without one, and any tracker
 under `log`, render `filer-dedup-unwritable.md`, which runs no search:
 host-side dedup over relayed intents matches by exact site key and
 overlapping line range only, never by subject, so subject-level suppression
-is lost there. `local` keeps its own folder fragment.
+is lost there. `local` keeps its own folder fragment. Where the search runs,
+the dedup fragments also have the Filer read open hits; see
+[Filer](reference.md#filer).
