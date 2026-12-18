@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"strings"
 	"time"
 
 	"spindrift.dev/launcher/internal/alertsdigest"
@@ -24,8 +25,10 @@ import (
 // digest, and the unit is due only when an alert needs a decision.
 type alertsSource struct {
 	chore string
-	head  string
-	warn  io.Writer
+	// kind is the forge.SecurityAlerts kind the Chore reads.
+	kind string
+	head string
+	warn io.Writer
 	// rendered is the digest of the alerts needing a decision; its IDs are what
 	// a finding may cite and what makes the unit due.
 	rendered alertsdigest.Rendered
@@ -81,7 +84,7 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 		fmt.Fprintf(r.warn, "    ?? %s: alert %s not rendered: %s\n", c.Name, d.ID, d.Reason)
 	}
 	return alertsSource{
-		chore: c.Name, head: head, warn: r.warn, rendered: rendered, carried: carried, graceEnds: graceEnds, claimedAt: claimedAt,
+		chore: c.Name, kind: c.AlertKind, head: head, warn: r.warn, rendered: rendered, carried: carried, graceEnds: graceEnds, claimedAt: claimedAt,
 	}, nil
 }
 
@@ -171,7 +174,7 @@ func (s alertsSource) Prepare(ledger.Tip) (prepared, error) {
 		// Settle runs in this process right after the Box, so the digest's ids
 		// stay in memory rather than in a stored snapshot.
 		arm: func(_ dispatch.Dispatcher, step *settleRun) error {
-			step.hook = &alertsSettle{chore: s.chore, out: step.out, ids: s.rendered.IDs, carried: s.carried, filedNow: map[string]ledger.AlertDisposition{}}
+			step.hook = &alertsSettle{chore: s.chore, kind: s.kind, out: step.out, ids: s.rendered.IDs, carried: s.carried, filedNow: map[string]ledger.AlertDisposition{}}
 			return nil
 		},
 	}, nil
@@ -181,6 +184,7 @@ func (s alertsSource) Prepare(ledger.Tip) (prepared, error) {
 // alert ids the digest served and records each one it covers as filed.
 type alertsSettle struct {
 	chore string
+	kind  string
 	out   io.Writer
 	ids   []string
 	// carried is alertsSource.carried; filedNow overlays it with this sweep's
@@ -189,28 +193,14 @@ type alertsSettle struct {
 	filedNow map[string]ledger.AlertDisposition
 }
 
-func (a *alertsSettle) validate(num string, raw []string) ([]string, []ledger.Drop, error) {
+func (a *alertsSettle) validate(num string, raw []string) ([]string, []ledger.Drop) {
 	anchors := make(map[string]bool, len(a.ids))
 	for _, id := range a.ids {
 		anchors[id] = true
 	}
-	var kept []string
-	var drops []ledger.Drop
-	for _, r := range raw {
-		in, ok := settle.ParseIssueIntent(r)
-		if !ok {
-			kept = append(kept, r)
-			continue
-		}
-		reason := citeDrop(in.Cites, anchors)
-		if reason == "" {
-			kept = append(kept, r)
-			continue
-		}
-		fmt.Fprintf(a.out, "    #%s  dropped %s finding %q: %s\n", num, a.chore, in.Title, reason)
-		drops = append(drops, ledger.Drop{Title: in.Title, Reason: reason})
-	}
-	return kept, drops, nil
+	// With no refuse hook vetFindings cannot fail.
+	kept, drops, _ := vetFindings(a.out, num, a.chore, raw, anchors, nil)
+	return kept, drops
 }
 
 func (a *alertsSettle) filed(f settle.Finding, url string) {
@@ -218,14 +208,63 @@ func (a *alertsSettle) filed(f settle.Finding, url string) {
 	if url != "" {
 		// An unusable URL leaves the issue blank: the filing counts, but no
 		// later sweep can read the issue to resurface the alert.
-		issue, _ = issueNumberFromURL(url)
-	}
-	for _, id := range f.Cites {
-		filings := 1
-		if prior := a.carried[id]; prior.State == ledger.AlertFiled {
-			filings = prior.Filings + 1
+		var err error
+		if issue, err = issueNumberFromURL(url); err != nil {
+			fmt.Fprintf(a.out, "    ?? %s: recording alerts %q filed without an issue: %v\n", a.chore, f.Cites, err)
 		}
-		a.filedNow[id] = ledger.AlertDisposition{State: ledger.AlertFiled, Issue: issue, Filings: filings}
+	}
+	a.record(f.Cites, issue)
+}
+
+// record marks each of ids as filed under issue.
+func (a *alertsSettle) record(ids []string, issue string) {
+	for _, id := range ids {
+		a.filedNow[id] = ledger.AlertDisposition{State: ledger.AlertFiled, Issue: issue, Filings: a.filingGeneration(id)}
+	}
+}
+
+// filingGeneration is the ordinal of the filing the next finding on alert id
+// would be.
+func (a *alertsSettle) filingGeneration(id string) int {
+	if prior := a.carried[id]; prior.State == ledger.AlertFiled {
+		return prior.Filings + 1
+	}
+	return 1
+}
+
+// dedupTerm is the key of alert id's next filing. It names the alert kind
+// because ids are only unique within one.
+func (a *alertsSettle) dedupTerm(id string) string {
+	return fmt.Sprintf("%s alert %s filing %d", a.kind, id, a.filingGeneration(id))
+}
+
+// dedup keys each cited alert on its filing generation instead of the Box's
+// own terms: those would match the alert's closed first finding, which the
+// zero policy keeps as a durable key, and suppress the one resurface. A
+// generation key matches only a filing of that same generation, such as one
+// whose done commit was lost.
+func (a *alertsSettle) dedup() settle.DedupPolicy {
+	return settle.DedupPolicy{
+		Terms: func(f settle.Finding) []string {
+			terms := make([]string, 0, len(f.Cites))
+			for _, id := range f.Cites {
+				terms = append(terms, a.dedupTerm(id))
+			}
+			return terms
+		},
+		// A skipped finding never reaches filed, yet the tracker holds this
+		// generation's issue, so record each alert under the backlog issue
+		// covering it or the alert needs a decision on every sweep. An alert
+		// covered by a same-run twin is already in filedNow under the twin's
+		// issue.
+		OnDuplicate: func(f settle.Finding, refByTerm map[string]string) {
+			for _, id := range f.Cites {
+				ref := refByTerm[a.dedupTerm(id)]
+				if num, ok := strings.CutPrefix(ref, "#"); ok && num != "" && strings.Trim(num, "0123456789") == "" {
+					a.record([]string{id}, num)
+				}
+			}
+		},
 	}
 }
 

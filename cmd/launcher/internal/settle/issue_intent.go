@@ -240,6 +240,17 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 			ref := strings.Join(ov.refs, ", ")
 			progress.Step(Step{Key: num, Detail: fmt.Sprintf("skipped duplicate issue-intent: %q (already tracked: %s)", in.Title, ref)})
 			out = append(out, filedIntent{Title: in.Title, Skipped: true, DupRef: ref})
+			if dedup.OnDuplicate != nil {
+				refByTerm := make(map[string]string, len(terms))
+				for _, t := range terms {
+					if k, ok := normalizeDedupTerm(t); ok {
+						if ref, ok := ov.refOf[k]; ok {
+							refByTerm[t] = ref
+						}
+					}
+				}
+				dedup.OnDuplicate(in.finding(), refByTerm)
+			}
 			continue
 		}
 		// A partial overlap still files (issue #3808) but says so. The
