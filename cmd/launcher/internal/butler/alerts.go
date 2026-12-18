@@ -41,17 +41,33 @@ type alertsSource struct {
 	claimedAt time.Time
 }
 
+// errSecuritySourceRefused marks an alerts read the forge refused for want of a
+// permission: Sweep reports that source loudly and moves on, never as
+// "nothing to decide".
+var errSecuritySourceRefused = errors.New("the forge refused to read the Security source's alerts")
+
 // newAlertsSource fetches the open alerts and the state of each recorded
 // finding issue once, so the unit is judged due on the very alerts the digest
-// renders. A failed alerts fetch leaves the Ledger unclaimed; a missing
-// finding issue counts as closed, and an unreadable one only warns.
+// renders. A failed alerts fetch leaves the Ledger unclaimed; a scanner that
+// is off is never due and keeps its dispositions, a missing finding issue
+// counts as closed, and an unreadable one only warns.
 func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, claimedAt time.Time) (alertsSource, error) {
 	if r.alerts == nil {
 		return alertsSource{}, fmt.Errorf("alerts-scoped chore %q has no security-alert reader", c.Name)
 	}
+	src := alertsSource{chore: c.Name, kind: c.AlertKind, head: head, warn: r.warn, claimedAt: claimedAt}
 	alerts, err := r.alerts.SecurityAlerts(c.AlertKind)
 	if err != nil {
-		return alertsSource{}, fmt.Errorf("read security alerts: %w", err)
+		switch connectorhost.ErrorClass(err) {
+		case connectorhost.NotEnabled:
+			// A scanner switched back on resurfaces nothing already filed.
+			src.carried = tip.State.AlertDispositions
+			return src, nil
+		case connectorhost.PermissionDenied:
+			return alertsSource{}, fmt.Errorf("%w: %w", errSecuritySourceRefused, err)
+		default:
+			return alertsSource{}, fmt.Errorf("read security alerts: %w", err)
+		}
 	}
 	prior := tip.State.AlertDispositions
 	closed := map[string]bool{}
@@ -87,9 +103,8 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 		}
 		fmt.Fprintf(r.warn, "    ?? %s: alert %s %s: %s\n", c.Name, d.ID, verb, d.Reason)
 	}
-	return alertsSource{
-		chore: c.Name, kind: c.AlertKind, head: head, warn: r.warn, rendered: rendered, carried: carried, graceEnds: graceEnds, claimedAt: claimedAt,
-	}, nil
+	src.rendered, src.carried, src.graceEnds = rendered, carried, graceEnds
+	return src, nil
 }
 
 // isNotFound reports a finding issue the tracker no longer has, as the forge
