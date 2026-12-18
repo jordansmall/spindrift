@@ -1,0 +1,110 @@
+// Package alertsdigest renders the Security digest: the dependency alerts that
+// need a decision, from host-validated structured fields only. The Box reads
+// the digest as prompt input, so every field it carries is checked against a
+// tight expected shape first; a record failing validation is dropped for the
+// caller to log, never rendered (ADR 0083). It takes the canonical
+// forge.SecurityAlert, which carries no advisory prose.
+package alertsdigest
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"regexp"
+	"strings"
+
+	"spindrift.dev/launcher/internal/forge"
+)
+
+var (
+	idRE        = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+	ecosystemRE = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+	packageRE   = regexp.MustCompile(`^[A-Za-z0-9@/:._+-]{1,214}$`)
+	manifestRE  = regexp.MustCompile(`^[A-Za-z0-9@/._+-]{1,256}$`)
+	rangeRE     = regexp.MustCompile(`^[A-Za-z0-9 .,<>=!~^*+_-]{1,128}$`)
+	versionRE   = regexp.MustCompile(`^[A-Za-z0-9.+_-]{1,64}$`)
+	advisoryRE  = regexp.MustCompile(`^(GHSA(-[23456789cfghjmpqrvwx]{4}){3}|CVE-[0-9]{4}-[0-9]{4,7})$`)
+	weaknessRE  = regexp.MustCompile(`^CWE-[0-9]{1,5}$`)
+	prNumberRE  = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
+)
+
+// maxWeaknesses bounds a record's weakness list so one alert cannot crowd the
+// digest.
+const maxWeaknesses = 16
+
+var severityRank = map[string]int{"critical": 0, "high": 1, "medium": 2, "low": 3}
+
+// Validate reports why a is not safe to render, or nil. Its messages never echo
+// the offending value: the value is untrusted and the message reaches a log.
+func Validate(a forge.SecurityAlert) error {
+	if a.Kind != forge.AlertKindDependency || a.Dependency == nil {
+		return errors.New("not a dependency alert")
+	}
+	if _, ok := severityRank[a.Severity]; !ok {
+		return errors.New("severity outside the fixed set")
+	}
+	d := a.Dependency
+	checks := []struct {
+		field string
+		re    *regexp.Regexp
+		val   string
+	}{
+		{"id", idRE, a.ID},
+		{"ecosystem", ecosystemRE, d.Ecosystem},
+		{"package", packageRE, d.Package},
+		{"vulnerable range", rangeRE, d.VulnerableRange},
+		{"advisory id", advisoryRE, d.AdvisoryID},
+	}
+	for _, c := range checks {
+		if !c.re.MatchString(c.val) {
+			return fmt.Errorf("%s has an unexpected shape", c.field)
+		}
+	}
+	if err := validManifestPath(d.ManifestPath); err != nil {
+		return err
+	}
+	if d.PatchedVersion != "" && !versionRE.MatchString(d.PatchedVersion) {
+		return errors.New("patched version has an unexpected shape")
+	}
+	if len(d.WeaknessIDs) > maxWeaknesses {
+		return errors.New("too many weakness ids")
+	}
+	for _, w := range d.WeaknessIDs {
+		if !weaknessRE.MatchString(w) {
+			return errors.New("weakness id has an unexpected shape")
+		}
+	}
+	if d.FixPR != nil {
+		return ValidFixPR(d.FixPR)
+	}
+	return nil
+}
+
+// ValidFixPR reports why pr is not safe to render or record, or nil. The Butler
+// checks it before acting on a raw alert, so a Fix PR is never deferred to, or
+// persisted, on a shape Validate would drop.
+func ValidFixPR(pr *forge.AlertFixPR) error {
+	if !prNumberRE.MatchString(pr.Number) {
+		return errors.New("fix PR number has an unexpected shape")
+	}
+	switch pr.Checks {
+	case forge.FixChecksPassing, forge.FixChecksFailing, forge.FixChecksPending:
+		return nil
+	}
+	return errors.New("fix PR checks outside the fixed set")
+}
+
+// validManifestPath accepts only a clean repo-relative path. The character
+// class already bars backslashes and control characters, so what remains is
+// escaping the repo.
+func validManifestPath(p string) error {
+	if !manifestRE.MatchString(p) || path.IsAbs(p) || path.Clean(p) != p || p == "." {
+		return errors.New("manifest path is not a clean repo-relative path")
+	}
+	for _, el := range strings.Split(p, "/") {
+		if el == ".." {
+			return errors.New("manifest path escapes the repo")
+		}
+	}
+	return nil
+}

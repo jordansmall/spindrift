@@ -1,0 +1,124 @@
+package alertsdigest
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	"spindrift.dev/launcher/internal/forge"
+)
+
+// Why an alert needs a decision. The slug is the wire value in an Item; the
+// digest renders its description.
+const (
+	ReasonPastGrace  = "past-grace"
+	ReasonFixFailing = "fix-pr-failing"
+	ReasonFixGone    = "fix-pr-gone"
+	ReasonResurfaced = "finding-closed"
+)
+
+var reasonText = map[string]string{
+	ReasonPastGrace:  "no Fix PR past the grace period",
+	ReasonFixFailing: "its Fix PR's checks are failing",
+	ReasonFixGone:    "its recorded Fix PR is gone while the alert is open",
+	ReasonResurfaced: "its finding was closed while the alert stayed open",
+}
+
+// Item is one alert that needs a decision and why.
+type Item struct {
+	Alert  forge.SecurityAlert
+	Reason string
+}
+
+// Drop is an item Render refused, for the caller to log. ID is quoted: it is
+// untrusted and may be the very field that failed validation.
+type Drop struct {
+	ID     string
+	Reason string
+}
+
+// Rendered is the digest and what the caller needs to act on it.
+type Rendered struct {
+	Text string
+	// IDs are the alert ids a finding may cite, in render order.
+	IDs     []string
+	Dropped []Drop
+}
+
+const maxDropIDBytes = 80
+
+// Render writes the digest of items. Items failing Validate, naming an unknown
+// reason, or repeating an earlier id are dropped, never rendered. Rendered
+// alerts are ordered by severity (critical first) then id, so the
+// digest does not depend on the order the forge listed them.
+func Render(items []Item) Rendered {
+	var out Rendered
+	seen := map[string]bool{}
+	var keep []Item
+	for _, it := range items {
+		err := Validate(it.Alert)
+		if err == nil && reasonText[it.Reason] == "" {
+			err = errors.New("unknown reason")
+		}
+		if err == nil && seen[it.Alert.ID] {
+			err = errors.New("duplicate alert id")
+		}
+		if err != nil {
+			out.Dropped = append(out.Dropped, Drop{ID: quoteID(it.Alert.ID), Reason: err.Error()})
+			continue
+		}
+		seen[it.Alert.ID] = true
+		keep = append(keep, it)
+	}
+	sort.SliceStable(keep, func(i, j int) bool {
+		ri, rj := severityRank[keep[i].Alert.Severity], severityRank[keep[j].Alert.Severity]
+		if ri != rj {
+			return ri < rj
+		}
+		return keep[i].Alert.ID < keep[j].Alert.ID
+	})
+
+	var b strings.Builder
+	if len(keep) == 0 {
+		b.WriteString("No dependency alert needs a decision.\n")
+		out.Text = b.String()
+		return out
+	}
+	b.WriteString("# Dependency alerts needing a decision\n\n")
+	b.WriteString("Each section's anchor is its alert id; a finding about an alert must cite that id.\n")
+	for _, it := range keep {
+		a, d := it.Alert, it.Alert.Dependency
+		out.IDs = append(out.IDs, a.ID)
+		fmt.Fprintf(&b, "\n## Alert %s\n\n", a.ID)
+		fmt.Fprintf(&b, "- needs a decision: %s\n", reasonText[it.Reason])
+		fmt.Fprintf(&b, "- severity: %s\n", a.Severity)
+		fmt.Fprintf(&b, "- ecosystem: %s\n", d.Ecosystem)
+		fmt.Fprintf(&b, "- package: %s\n", d.Package)
+		fmt.Fprintf(&b, "- manifest: %s\n", d.ManifestPath)
+		fmt.Fprintf(&b, "- vulnerable range: %s\n", d.VulnerableRange)
+		fmt.Fprintf(&b, "- patched version: %s\n", orNone(d.PatchedVersion))
+		fmt.Fprintf(&b, "- advisory: %s\n", d.AdvisoryID)
+		fmt.Fprintf(&b, "- weaknesses: %s\n", orNone(strings.Join(d.WeaknessIDs, ", ")))
+		if pr := d.FixPR; pr != nil {
+			fmt.Fprintf(&b, "- fix PR: #%s (checks %s)\n", pr.Number, pr.Checks)
+		}
+	}
+	out.Text = b.String()
+	return out
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return s
+}
+
+func quoteID(id string) string {
+	if len(id) > maxDropIDBytes {
+		id = id[:maxDropIDBytes]
+	}
+	return strconv.Quote(id)
+}
