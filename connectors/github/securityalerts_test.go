@@ -296,13 +296,148 @@ func TestSecurityAlerts_RateLimited403IsStillRateLimited(t *testing.T) {
 	}
 }
 
-func TestSecurityAlerts_KindsOtherThanDependency(t *testing.T) {
-	reqs := stub(t, nil)
+const codeAlertsURL = "https://api.github.com/repos/o/r/code-scanning/alerts?state=open&per_page=100&page=1"
+
+// codeAlertJSON is one code scanning alert as GitHub sends it, rule prose
+// included: the Connector must not carry it. secSeverity is the rule's
+// security_severity_level ("" for null) and ruleSeverity its rule.severity.
+func codeAlertJSON(number int, secSeverity, ruleSeverity string) string {
+	sec := "null"
+	if secSeverity != "" {
+		sec = fmt.Sprintf("%q", secSeverity)
+	}
+	return fmt.Sprintf(`{"number":%d,"state":"open","created_at":"2026-02-03T04:05:06Z","html_url":"https://github.com/o/r/security/code-scanning/%d",
+"rule":{"id":"js/sql-injection","severity":%q,"security_severity_level":%s,"description":"RULE PROSE","full_description":"RULE PROSE","help":"RULE PROSE"},
+"tool":{"name":"CodeQL","version":"2.1"},
+"most_recent_instance":{"ref":"refs/heads/main","location":{"path":"src/db.js","start_line":42,"end_line":43},"message":{"text":"This query depends on a user-provided value."}}}`,
+		number, number, ruleSeverity, sec)
+}
+
+func TestSecurityAlerts_CodeAlertIsACanonicalRecord(t *testing.T) {
+	reqs := stub(t, map[string]connector.Response{codeAlertsURL: list(codeAlertJSON(7, "high", "error"))})
+	got, err := securityAlerts(ftgt, "code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []forge.SecurityAlert{{
+		ID: "7", Kind: "code", Severity: "high", CreatedAt: "2026-02-03T04:05:06Z",
+		URL:  "https://github.com/o/r/security/code-scanning/7",
+		Code: &forge.AlertCode{RuleID: "js/sql-injection", Tool: "CodeQL", Path: "src/db.js", Line: 42, Message: "This query depends on a user-provided value."},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v, want %#v", got, want)
+	}
+	if len(*reqs) != 1 || strings.Contains((*reqs)[0].URL, "ref=") {
+		t.Fatalf("requests = %v, want one read of the default branch", *reqs)
+	}
+}
+
+func TestSecurityAlerts_CodeSeverityIsTheSecuritySeverityLevelOnly(t *testing.T) {
+	for name, c := range map[string]struct{ sec, rule, want string }{
+		"critical":           {"critical", "error", "critical"},
+		"medium":             {"medium", "warning", "medium"},
+		"low":                {"low", "note", "low"},
+		"rule warning only":  {"", "warning", ""},
+		"rule note only":     {"", "note", ""},
+		"rule error only":    {"", "error", ""},
+		"unrecognised level": {"severe", "error", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stub(t, map[string]connector.Response{codeAlertsURL: list(codeAlertJSON(1, c.sec, c.rule))})
+			got, err := securityAlerts(ftgt, "code")
+			if err != nil || len(got) != 1 {
+				t.Fatalf("alerts = %v, err = %v", got, err)
+			}
+			if got[0].Severity != c.want {
+				t.Fatalf("severity = %q, want %q", got[0].Severity, c.want)
+			}
+		})
+	}
+}
+
+func TestSecurityAlerts_CodeReadPagesByNumber(t *testing.T) {
+	full := make([]string, pageSize)
+	for i := range full {
+		full[i] = codeAlertJSON(i+1, "low", "note")
+	}
+	reqs := stub(t, map[string]connector.Response{
+		codeAlertsURL: list(full...),
+		strings.Replace(codeAlertsURL, "&page=1", "&page=2", 1): list(codeAlertJSON(pageSize+1, "low", "note")),
+	})
+	got, err := securityAlerts(ftgt, "code")
+	if err != nil || len(got) != pageSize+1 {
+		t.Fatalf("alerts = %d, err = %v", len(got), err)
+	}
+	if len(*reqs) != 2 {
+		t.Fatalf("requests = %d, want 2", len(*reqs))
+	}
+}
+
+func TestSecurityAlerts_CodeRefusalClasses(t *testing.T) {
+	for name, c := range map[string]struct {
+		status int
+		body   string
+		want   connector.Class
+	}{
+		"no analysis":           {404, `{"message":"no analysis found","status":"404"}`, connector.NotEnabled},
+		"opaque 404":            {404, `{}`, connector.NotEnabled},
+		"advanced security off": {403, `{"message":"Advanced Security must be enabled for this repository to use code scanning."}`, connector.NotEnabled},
+		"scanning not enabled":  {403, `{"message":"Code scanning is not enabled for this repository."}`, connector.NotEnabled},
+		"disabled":              {403, `{"message":"Code scanning is disabled for this repository."}`, connector.NotEnabled},
+		"integration lacks it":  {403, `{"message":"Resource not accessible by integration"}`, connector.PermissionDenied},
+		"opaque 403":            {403, `{}`, connector.PermissionDenied},
+		"bad credential":        {401, `{"message":"Bad credentials"}`, connector.Auth},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stub(t, map[string]connector.Response{codeAlertsURL: {Status: c.status, Body: []byte(c.body)}})
+			_, err := securityAlerts(ftgt, "code")
+			if err == nil {
+				t.Fatal("want an error")
+			}
+			if got := classOf(t, err); got != c.want {
+				t.Fatalf("class = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestSecurityAlerts_CodeRateLimited403IsStillRateLimited(t *testing.T) {
+	stub(t, map[string]connector.Response{codeAlertsURL: {
+		Status: 403, Body: []byte(`{"message":"You have exceeded a secondary rate limit."}`),
+	}})
+	_, err := securityAlerts(ftgt, "code")
+	if got := classOf(t, err); got != connector.RateLimited {
+		t.Fatalf("class = %q", got)
+	}
+}
+
+// A repo with Dependabot alerts but no code scanning analysis answers each
+// kind on its own: the code 404 is not-enabled while a dependency 404 stays
+// not-found.
+func TestSecurityAlerts_CodeNotEnabledLeavesDependencyReads(t *testing.T) {
+	stub(t, map[string]connector.Response{
+		alertsURL:     list(alertJSON(3, "lodash", "npm", "high", "")),
+		openPRs:       list(),
+		codeAlertsURL: {Status: 404, Body: []byte(`{"message":"no analysis found"}`)},
+	})
 	_, err := securityAlerts(ftgt, "code")
 	if got := classOf(t, err); got != connector.NotEnabled {
 		t.Fatalf("code: class = %q, want not-enabled", got)
 	}
-	_, err = securityAlerts(ftgt, "secret")
+	got, err := securityAlerts(ftgt, "dependency")
+	if err != nil || len(got) != 1 || got[0].Kind != "dependency" {
+		t.Fatalf("dependency: alerts = %v, err = %v", got, err)
+	}
+	stub(t, map[string]connector.Response{alertsURL: {Status: 404, Body: []byte(`{"message":"Not Found"}`)}})
+	_, err = securityAlerts(ftgt, "dependency")
+	if got := classOf(t, err); got != connector.NotFound {
+		t.Fatalf("dependency 404: class = %q, want not-found", got)
+	}
+}
+
+func TestSecurityAlerts_UnknownKindSendsNothing(t *testing.T) {
+	reqs := stub(t, nil)
+	_, err := securityAlerts(ftgt, "secret")
 	if got := classOf(t, err); got != connector.Permanent {
 		t.Fatalf("secret: class = %q, want permanent", got)
 	}
