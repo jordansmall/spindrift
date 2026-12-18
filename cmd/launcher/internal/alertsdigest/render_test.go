@@ -74,3 +74,32 @@ func TestRenderOmitsURL(t *testing.T) {
 		t.Errorf("text carries the alert URL:\n%s", out.Text)
 	}
 }
+
+func TestRenderLinksOnlyUsableURLs(t *testing.T) {
+	at := func(id, url string) Item {
+		a := validAlert()
+		a.ID, a.URL = id, url
+		return Item{a, ReasonPastGrace}
+	}
+	out := Render([]Item{
+		at("1", "https://forge.example/o/r/security/dependabot/1"),
+		at("2", ""),
+		at("3", "http://forge.example/plain"),
+		at("4", "https://forge.example/a b"),
+		at("5", "https://forge.example/<x>"),
+		at("6", "javascript:alert(1)"),
+		at("7", "https://user:pw@forge.example/x"),
+	})
+	want := map[string]string{"1": "https://forge.example/o/r/security/dependabot/1"}
+	if len(out.Links) != len(want) || out.Links["1"] != want["1"] {
+		t.Errorf("Links = %v, want %v", out.Links, want)
+	}
+	// An empty URL is merely absent; each rejected one is recorded, though the
+	// alert itself still renders.
+	if len(out.Dropped) != 5 {
+		t.Fatalf("Dropped = %+v, want the 5 non-empty unusable URLs", out.Dropped)
+	}
+	if d := out.Dropped[0]; d.ID != `"3"` || !d.Rendered || strings.Contains(d.Reason, "plain") {
+		t.Errorf("Dropped[0] = %+v, want alert \"3\" recorded as still rendered, without echoing the URL", d)
+	}
+}
