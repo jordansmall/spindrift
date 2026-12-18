@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -170,7 +171,11 @@ func TestLabeledPageRefusesBadInput(t *testing.T) {
 }
 
 func searchURL(extra, state string) string {
-	return repoAPI + "/issues?" + extra + "limit=10&q=dup+me&state=" + state + "&type=issues"
+	return searchURLFor(extra, state, `"dup" "me"`)
+}
+
+func searchURLFor(extra, state, q string) string {
+	return repoAPI + "/issues?" + extra + "limit=10&q=" + url.QueryEscape(q) + "&state=" + state + "&type=issues"
 }
 
 func TestSearchWithoutLabel(t *testing.T) {
@@ -202,6 +207,33 @@ func TestSearchUndefinedLabelIsNone(t *testing.T) {
 	for _, r := range *got {
 		if r.URL == searchURL("labels=finding&", "open") {
 			t.Fatal("issue query sent for an undefined label")
+		}
+	}
+}
+
+// Every term is quoted so Forgejo's keyword parser reads it as a literal
+// phrase: a Box cannot add is:all, author:, +required or -excluded.
+func TestSearchQuotesEveryTerm(t *testing.T) {
+	for text, q := range map[string]string{
+		"is:all -foo +bar author:x": `"is:all" "-foo" "+bar" "author:x"`,
+		"  cmd/x.go:Foo ":           `"cmd/x.go:Foo"`,
+	} {
+		stub(t, map[string]connector.Response{searchURLFor("", "open", q): ok(`[{"number":1}]`)})
+		got, err := search(ttgt, text, "open", "", 10)
+		if err != nil || len(got) != 1 {
+			t.Errorf("search(%q) = %#v, %v", text, got, err)
+		}
+	}
+}
+
+func TestSearchRefusesUnquotableText(t *testing.T) {
+	for _, text := range []string{`a"b`, `a\b`, "a\nb", "a\x00b", "", "  \t "} {
+		sent := stub(t, nil)
+		if _, err := search(ttgt, text, "open", "", 10); err == nil {
+			t.Errorf("search(%q) accepted", text)
+		}
+		if len(*sent) != 0 {
+			t.Errorf("search(%q) sent %d requests", text, len(*sent))
 		}
 	}
 }

@@ -181,8 +181,9 @@ type IssueSearcher interface {
 	// state must be IssueOpen or IssueClosed. A non-empty label restricts the
 	// result to issues carrying exactly that label. Results carry Number,
 	// Title, State and Labels. An implementation MAY return an error for text it
-	// cannot search verbatim: GitHub rejects a double quote, backslash or
-	// control character; the other adapters pass the text through.
+	// cannot search verbatim: GitHub and Forgejo reject a double quote,
+	// backslash or control character, and GitHub more than six terms; the
+	// other adapters pass the text through.
 	SearchIssues(text string, state IssueState, label string, limit int) ([]Issue, error)
 }
 
