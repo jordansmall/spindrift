@@ -13,12 +13,17 @@
 > `reject` verdict closes its issue on `github` and `forgejo`. See the
 > amendment at the end.
 
+> **Amended by issue #8386.** A research verdict judges worth as well as
+> relevance: `recommend` means the claim is true and the work is worth its
+> cost. See the amendment at the end.
+
 Issues arrive under-specified: a worker Agent dispatched onto a thin issue
 burns its run rediscovering context a reviewer could have written down, and
 some issues (Filer findings included) are false positives that should never
 consume a work dispatch at all. We want an agent that reviews a posted issue,
 enriches it with real context in comments, and renders a relevance verdict —
-before any worker picks it up.
+before any worker picks it up. (Amended by issue #8386: the verdict judges
+worth as well as relevance.)
 
 **Decision: research is a second Dispatch kind (`work` | `research`), run
 through the full Box machinery, and strictly advise-only.** The researcher
@@ -266,3 +271,47 @@ Auto-promoting `recommend` is still rejected. Closing a reject grants the
 researcher no dispatch authority, so the argument against graduating prompt
 injection into a dispatched work Box stands, and a human remains the launch
 button.
+
+## Amendment (issue #8386): a research verdict judges worth as well as relevance
+
+A research verdict is a judgment of worth as well as relevance, and the
+researcher owns that value judgment (spec #8384). `recommend` means the claim
+is true **and** the work is worth its cost, no longer just that the finding is
+relevant; the default `recommend` description, which still says "relevant",
+is reworded in #8387. The Decision above already counted "not worth it" as a
+`reject` reason. What changes is a stricter bar for worth, applied by the
+researcher rather than left to the Operator. A true finding that fails the
+bar is a `reject`, which closes as the PR #3635 amendment above describes.
+
+The bar: a finding is worth a ticket only when someone can name a concrete
+consequence of never doing the work, in a configuration the project supports.
+That consequence is either wrong behaviour a user or an Agent would actually
+hit, or a recurring cost, such as repeated Box starts or Operator toil.
+
+The reason is an audit of 35 agent-filed findings behind #8384. It found 19
+not worth a ticket, and the researcher had recommended 13 of them.
+Its fact-checking was sound; the failure was treating "true, and a worker
+could do it" as `recommend`.
+
+The verdict set and what the launcher does with each verdict are unchanged,
+and auto-promoting `recommend` stays rejected for the reason the PR #3635
+amendment gives.
+
+Turned down:
+
+- **Keep the researcher a fact-checker, with a separate value signal.**
+  `recommend` would keep meaning "relevant", so the Operator would still
+  re-judge every recommend by hand, the exact work the audit showed piling
+  up. Carrying the signal would also need a new label or outcome field beside
+  the default verdict set. The researcher already holds the
+  evidence the value judgment needs.
+- **A reject queue that waits for a human.** It moves the noise rather than
+  removing it, and it reopens the gap the PR #3635 amendment closed: an open
+  rejection leaves the Filer free to refile the same finding. A wrong reject
+  is already recoverable by reopening the issue.
+- **Apply the bar to the dogfood repo only.** The audit came from this repo,
+  but the loose verdict lives in the default prompts every Consumer ships, so
+  every Consumer gets the same noise. A Consumer who wants a looser filter
+  can reword `recommend` and `reject` through each verdict's `description` in
+  `RESEARCH_VERDICTS`, or override the rest of the prompt wording through the
+  `SPINDRIFT_PROMPT_DIR` prompt-directory override (issue #2200, cited above).
