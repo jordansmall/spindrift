@@ -1665,6 +1665,74 @@ var clauseContracts = []clauseContract{
 		reason:   "the self-contained research verdict section renders the worth-doing bar outside the configurable verdict descriptions, so a custom RESEARCH_VERDICTS set still carries it (issue #8387).",
 	},
 
+	// research-dedup.md, research-dedup-unsearchable.md, local/research-dedup.md
+	{
+		fragment: "research-dedup.md",
+		clause:   "Before rendering a verdict, search the tracker for an issue that already covers the same work",
+		reason:   "the researcher only caught a duplicate the issue body already linked, so the same work was recommended twice; the search runs before the verdict (issue #8390).",
+	},
+	{
+		fragment: "research-dedup.md",
+		clause:   "Search closed issues as well as open ones",
+		reason:   "a closed issue may already have done or declined the work, so a search of open issues alone recommends it again (issue #8390).",
+	},
+	{
+		fragment: "research-dedup.md",
+		clause:   "driver-exec signal issue-search -state closed '<terms>'",
+		reason:   "the closed-state search is a command the researcher runs, not only a sentence it reads, so the duplicate of a closed issue is found (issue #8390).",
+	},
+	{
+		fragment: "research-dedup.md",
+		clause:   "the verdict is a `reject` whose rationale opens with `duplicate #N`, naming that issue",
+		reason:   "a duplicate hit is rejected with the issue it duplicates named, so a human skimming verdicts sees which ticket already covers the work (issue #8390).",
+	},
+	{
+		fragment: "research-dedup.md",
+		clause:   "The reply `no matching issues` is a completed search that found no duplicate",
+		reason:   "the host answers a zero-hit search with that one line and exit 0, so without naming it the researcher reads a clean empty search as a failed one and claims no search ran (issue #8390).",
+	},
+	{
+		fragment: "research-dedup.md",
+		clause:   "(`duplicate KEY-N` on Jira)",
+		reason:   "a Jira ref has no `#N` form, so without the key form the duplicate rationale names no issue there (issue #8390).",
+	},
+	{
+		fragment: "research-dedup.md",
+		clause:   "so an older subject is not a duplicate of that newer hit",
+		reason:   "the tie-break exempts the older subject from that newer hit only, not from any other duplicate it has, so the scope of the exemption is stated (issue #8390).",
+	},
+	{
+		fragment: "research-dedup.md",
+		clause:   "Any reply other than a hit list or that line, such as `rejected (...)` or a `driver-exec signal:` error, means the search did not run: state in the verdict comment that no duplicate search ran",
+		reason:   "a refused search and a transport error both must not read as \"no duplicate found\", so the verdict says the search did not run and an Operator knows the tracker was not checked (issue #8390).",
+	},
+	{
+		fragment: "research-dedup.md",
+		clause:   "A hit closed as a duplicate of another issue, such as a `reject` whose rationale opens with `duplicate`, neither did nor declined the work, so it is never a duplicate of the subject",
+		reason:   "two issues for the same work would otherwise each reject the other as a duplicate, closing both, so the work is recommended zero times and the Filer never refiles it (issue #8390).",
+	},
+	{
+		fragment: "research-dedup.md",
+		clause:   "only the newer one, the higher number, is the duplicate",
+		reason:   "two open issues researched in the same wave each see the other open; a fixed tie-break keeps exactly one (issue #8390).",
+	},
+	{
+		fragment: "research-dedup-unsearchable.md",
+		clause:   "State in the verdict comment that no duplicate search ran",
+		reason:   "a Box with no tracker search must not let a missing duplicate pass as a checked one, so the verdict says no search ran and an Operator knows (issue #8390).",
+	},
+	{
+		fragment: "local/research-dedup.md",
+		clause:   "State in the verdict comment that no duplicate search ran",
+		reason:   "the local tracker has no in-Box search and its gate still reads searchable, so its own fragment must say no search ran rather than leave the verdict silent (issue #8390).",
+	},
+	{
+		fragment: "research-dedup.md",
+		pattern:  regexp.MustCompile("site key|-label"),
+		absent:   true,
+		reason:   "the research step only says to search and judge; the query recipe belongs to the Filer's per-tracker dedup fragments, so a copy here would drift from them (issue #8390).",
+	},
+
 	// research-file-issues-relay.md, research-file-issues-relay-socket.md
 	{
 		fragment: "research-file-issues-relay.md",
