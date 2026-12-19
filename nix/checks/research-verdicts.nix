@@ -62,7 +62,7 @@ in
   # than the raw template text.
   research-verdicts-render-default-renders-registry-content =
     assert assertMsg
-      (hasInfix "- `recommend` — relevant, now enriched with real context; promote it." defaultRendered)
+      (hasInfix "- `recommend` — true and worth its cost, now enriched with real context; promote it." defaultRendered)
       "default render must emit the recommend bullet synthesized from defaultVerdicts";
     assert assertMsg
       (hasInfix "- `reject` — false positive, not worth doing, or a duplicate. Name the duplicate issue by number in your rationale; duplicate is a reason under `reject`, not a separate verdict." defaultRendered)

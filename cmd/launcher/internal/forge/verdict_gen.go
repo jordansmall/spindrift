@@ -14,7 +14,7 @@ func ResearchVerdictLabels() VerdictLabels {
 		VerdictLabel{
 			Verdict:     Verdict(outcome.StatusRecommend),
 			Label:       "agent-research-recommend",
-			Description: "relevant, now enriched with real context; promote it.",
+			Description: "true and worth its cost, now enriched with real context; promote it.",
 		},
 		VerdictLabel{
 			Verdict:     Verdict(outcome.StatusReject),

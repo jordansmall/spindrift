@@ -78,7 +78,7 @@ rec {
     {
       verdict = "recommend";
       label = "agent-research-recommend";
-      description = "relevant, now enriched with real context; promote it.";
+      description = "true and worth its cost, now enriched with real context; promote it.";
     }
     {
       verdict = "reject";

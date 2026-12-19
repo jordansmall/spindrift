@@ -639,6 +639,14 @@ let
       fragment = "issue-read-unreadable.md";
       var = "ISSUE_READ_STEP";
     }
+    # The research worth-doing bar (issue #8387): ungated, so a custom verdict
+    # set still gets it. Inline, so the template's own blank line is the only
+    # one before the next heading.
+    {
+      fragment = "research-worth-bar.md";
+      var = "RESEARCH_WORTH_BAR_STEP";
+      inline = true;
+    }
     # The research issue-read step (issue #5647): one shared body; local's
     # differs in more than its name and has its own file.
     {
