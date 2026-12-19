@@ -9,6 +9,7 @@ research-file-issues-relay-socket.md
 research-issue-read.md
 research-outcome-landing-relayed-socket.md
 research-verdict-relay-socket.md
+research-worth-bar.md
 scout-issue-read.md
 skill-preamble.md
 tdd-baked.md
