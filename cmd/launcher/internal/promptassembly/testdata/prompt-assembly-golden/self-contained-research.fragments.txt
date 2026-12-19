@@ -4,3 +4,4 @@ comment-marker-line.md
 research-issue-read-unreadable.md
 research-outcome-landing-relayed.md
 research-verdict-relay.md
+research-worth-bar.md
