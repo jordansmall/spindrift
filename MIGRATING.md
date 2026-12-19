@@ -1,5 +1,28 @@
 # Migration Guide
 
+## Review triage drops findings that fail the worth-doing bar (issue #8388)
+
+The work prompt's review triage now renders the same worth-doing bar the
+research prompts carry (`${RESEARCH_WORTH_BAR_STEP}`, spliced into
+`fragments/review-loop-orchestrator.md`). Triage used to drop a Non-blocking
+finding only when it was correct but trivial and out of scope; it now drops
+any out-of-scope finding that fails the bar, such as a thin refactor or a
+change with no consequence. Expect review to file fewer findings, and so fewer
+Research dispatches that end in `reject`. A dropped finding is recorded only
+on its `/tmp/dispositions.md` line, which opens with the bar's reason word and
+reaches the Dispatch Record; nothing is added to the PR body. A finding the
+work loop is merely unsure about is still escalated, not dropped: filed with
+a Filer, listed in the PR body without one. A security finding is never
+dropped this way. The round-aware tiebreak between fixing inline and
+filing is unchanged.
+
+No action is needed unless you override the prompt directory. A
+`SPINDRIFT_PROMPT_DIR` that ships its own `fragments/review-loop-orchestrator.md`
+keeps the old drop rule until you copy the new one in; it also needs
+`fragments/research-worth-bar.md`, or the bar renders empty. Rewording or
+emptying your copy of `research-worth-bar.md` changes the bar for research and
+review triage together.
+
 ## Research rejects already-fixed and wrong-fix findings and only narrows scope (issue #8389)
 
 The research worth-doing bar (`fragments/research-worth-bar.md`) gains rules
