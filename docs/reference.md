@@ -8239,45 +8239,62 @@ finding whose fix is cheap and in scope for the issue's own acceptance
 criteria and the slice as originally authored — nits, smells, dead
 code, misleading names, and doc updates for a surface the *original*
 slice touches. Lines this branch itself touched in an earlier round's
-own absorbed fix count as that surface: they are this branch's own work,
-so a finding about them is in scope at every round. What stays out of
-scope is surface this branch never touched at all — that pin, not the
-round number, is what bounds where the in-scope surface can grow: it
-widens with this branch's own fixes, never onto code this branch never
-wrote, so round 2 does not simultaneously file more and fix less. It
-drops, without filing, a finding that is correct but trivial and out
-of scope for the slice, where the floor is worth rather than certainty
-(issue #3610), and escalates what genuinely needs a human — a design
-trade-off, out-of-scope work, or a change too large to fold in. Before
-escalating, when `ISSUE_TEXT`'s `## Parent and sibling issues` section
-lists open siblings, it reads the body of each sibling the finding
-might fall under and leaves the finding to that sibling when its body
-states the work; a title that merely looks related is not enough (issue
-#8368). A finding left to a sibling is not handed to the filer: the PR
-body and the outcome note list it against the sibling's number, so a
-sliced spec's later slices are not filed as findings against the
-earlier ones. With no sibling list, triage escalates as before, as it
-does for a security finding or a sibling body it cannot read. Scope
-decides which outcomes are available at all: on a surface the branch
-never touched there is no inline fix to weigh, so a finding it is
-merely unsure about is filed rather than fixed, at every round (issue
-#3816). Only the tiebreak for an *ambiguous* finding inside the
-surface the branch already touched is round-aware (issue #2701): on the
-first review round it still fixes inline; from the second review round on
-it escalates only when the fix would widen the diff — new behaviour,
-a new surface, or an edit large enough to need its own review — and
-keeps fixing inline an ambiguous finding whose fix is small and stays
-inside what the branch already touches (issue #3611). Deferring is the
-safer failure mode where a silently widened diff is the alternative,
-and only there; elsewhere filing costs more than the nit does. This
-keeps the filer from turning every nit into churn: one issue closed
-should not spawn five more. Missing or inadequate tests for new logic are
-Blocking, not filer fodder — they are fixed in the current work, never
-deferred to an issue. The one exemption is a pure relocation, refactor,
-or comment/doc change whose behaviour is already covered under test:
-that is Non-blocking (issue #2696), and it goes through the same triage
-as any other Non-blocking finding above — it needs neither an inline
-fix nor a human, so it is dropped rather than escalated to the filer.
+own absorbed fix count as that surface: they are this branch's own
+work, so a finding about them is in scope at every round. What stays
+out of scope is surface this branch never touched at all — that pin,
+not the round number, is what bounds where the in-scope surface can
+grow: it widens with this branch's own fixes, never onto code this
+branch never wrote, so round 2 does not simultaneously file more and
+fix less. It drops, without filing, any out-of-scope finding that fails
+[the worth-doing bar](#the-worth-doing-bar), the same shared fragment
+the researcher judges a filed finding by, so a finding research would
+`reject` never costs a Research dispatch (issue #8388). A drop is
+recorded only on the finding's disposition line, which opens with the
+bar's reason word, and adds nothing to the PR body. A security finding
+— one about a vulnerability, an exposed secret, or a weakened trust
+boundary — is never dropped this way: it is escalated even when it
+fails the bar. A finding an open sibling may cover is not dropped as a
+`duplicate #N` either: it goes through the sibling gate below, which
+reads the sibling's body before deciding. A `duplicate #N` drop against
+any other tracked issue likewise needs #N's body read first; a title
+match alone never drops a finding, and an unreadable #N is not a
+duplicate.
+
+The floor is worth rather than certainty (issue #3610), so a finding the
+loop is merely unsure about is escalated, not dropped: it is filed with
+the Filer on, which keeps research the backstop for real uncertainty,
+and listed in the PR body with it off. The loop escalates what
+genuinely needs a human — a design trade-off, out-of-scope work, or a
+change too large to fold in. Before escalating, when `ISSUE_TEXT`'s
+`## Parent and sibling issues` section lists open siblings, it reads
+the body of each sibling the finding might fall under and leaves the
+finding to that sibling when its body states the work; a title that
+merely looks related is not enough (issue #8368). A finding left to a
+sibling is not handed to the filer: the PR body and the outcome note
+list it against the sibling's number, so a sliced spec's later slices
+are not filed as findings against the earlier ones. With no sibling
+list, triage escalates as before, as it does for a security finding or
+a sibling body it cannot read. Scope decides which outcomes are
+available at all: on a surface the branch never touched there is no
+inline fix to weigh, so a finding it is merely unsure about is
+escalated rather than fixed, at every round (issue #3816). Only the
+tiebreak for an *ambiguous* finding inside the surface the branch
+already touched is round-aware (issue #2701): on the first review round
+it still fixes inline; from the second review round on it escalates only
+when the fix would widen the diff — new behaviour, a new surface, or an
+edit large enough to need its own review — and keeps fixing inline an
+ambiguous finding whose fix is small and stays inside what the branch
+already touches (issue #3611). Deferring is the safer failure mode
+where a silently widened diff is the alternative, and only there;
+elsewhere filing costs more than the nit does. This keeps the filer from
+turning every nit into churn: one issue closed should not spawn five
+more. Missing or inadequate tests for new logic are Blocking, not filer
+fodder — they are fixed in the current work, never deferred to an
+issue. The one exemption is a pure relocation, refactor, or comment/doc
+change whose behaviour is already covered under test: that is
+Non-blocking (issue #2696), and it goes through the same triage as any
+other Non-blocking finding above — it needs neither an inline fix nor a
+human, so it is dropped rather than escalated to the filer.
 
 The round-2 tiebreak's narrowing (issue #3611) was calibrated against
 measurement, not intuition; the before/after record, including the
@@ -10351,8 +10368,9 @@ A research verdict judges worth as well as truth: `recommend` means the claim
 is true and the work is worth its cost, and a finding that is true but fails
 the bar is a `reject` (issue #8387). The bar is `fragments/research-worth-bar.md`
 (`${RESEARCH_WORTH_BAR_STEP}`), ungated and rendered into both research
-prompts after the verdict contract. It sits outside the configurable verdict
-descriptions, so a custom
+prompts after the verdict contract; review triage renders the same fragment
+to drop an out-of-scope finding that fails it before it is filed (issue
+#8388). It sits outside the configurable verdict descriptions, so a custom
 [`RESEARCH_VERDICTS`](#configuring-the-research-verdict-vocabulary-research_verdicts)
 set still gets it.
 
