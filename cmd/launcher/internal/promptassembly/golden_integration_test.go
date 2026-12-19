@@ -926,6 +926,46 @@ func TestResearchVerdictRenderingMatchesNix(t *testing.T) {
 	}
 }
 
+// The worth-doing bar sits outside the configurable verdict descriptions, so a
+// custom RESEARCH_VERDICTS set still gets it while losing the default
+// `recommend` bullet (issue #8387). Row 1 of research-verdicts-parity.json is
+// the custom set.
+func TestResearchWorthBarRendersUnderACustomVerdictSet(t *testing.T) {
+	var rows []researchVerdictRow
+	if err := json.Unmarshal(mustRead(t, seamtest.Path(t, "research-verdicts-parity.json")), &rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) < 2 {
+		t.Fatalf("research-verdicts-parity.json has %d rows, want the default and a custom set", len(rows))
+	}
+
+	for _, tc := range []struct {
+		name          string
+		selfContained bool
+	}{{"research", false}, {"self-contained", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := defaultCell()
+			c.dispatch("research")
+			if tc.selfContained {
+				c.export("SELF_CONTAINED", "1")
+			}
+			c.export("RESEARCH_VERDICTS", rows[1].Verdicts)
+			result, out := assembleCell(t, c, t.TempDir())
+
+			if !slices.Contains(result.Fragments, "research-worth-bar.md") {
+				t.Errorf("custom-verdict research cell lacks research-worth-bar.md in its fragments: %v", result.Fragments)
+			}
+			prompt := string(mustRead(t, out.Prompt))
+			if !strings.Contains(prompt, "finding that is true but fails this bar is a `reject`.") {
+				t.Errorf("custom-verdict research prompt lacks the worth-doing bar's own text")
+			}
+			if strings.Contains(prompt, "- `recommend` —") {
+				t.Errorf("custom-verdict research prompt still carries the default recommend bullet")
+			}
+		})
+	}
+}
+
 // tuningDigestSample is a small fixed stand-in for internal/tuning's output,
 // shaped like it (header, summary and role tables, one thin row, one absent
 // baseline marked "—") so the butler-tuning cell shows the fenced Chore input

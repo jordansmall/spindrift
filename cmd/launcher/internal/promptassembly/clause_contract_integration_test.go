@@ -1468,7 +1468,114 @@ var clauseContracts = []clauseContract{
 		reason:   "on the research path the launcher applies the research provenance label host-side, not the work one (issue #2593).",
 	},
 
+	// research-worth-bar.md
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "`recommend` means the claim is true and the work is worth its cost",
+		reason:   "a `recommend` verdict means true and worth its cost, so the researcher judges worth as well as truth instead of recommending every true finding (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "A finding that is true but fails this bar is a `reject`",
+		reason:   "a true finding that fails the worth-doing bar is rejected, so truth alone never earns a `recommend` (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "only when you can name a concrete consequence of never doing it",
+		reason:   "the consequence test: a finding clears the bar only when the researcher can name what goes wrong if it is never done, which filters true but inert findings (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "in a configuration the project supports",
+		reason:   "the consequence must occur in a supported configuration, so an unsupported setup cannot make a finding worth doing (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "a recurring cost such as repeated Box starts or operator toil",
+		reason:   "a recurring cost counts as a consequence, so a finding with no wrong behaviour but real repeated cost still clears the bar (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "A `recommend` verdict states that consequence",
+		reason:   "a `recommend` verdict states the consequence, so a human reading it sees what goes wrong if the work is never done (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "it adds more surface than it removes",
+		reason:   "thin-refactor test one: a refactor that adds more surface than it removes fails the bar (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "it serves a caller that does not exist",
+		reason:   "thin-refactor test two: a refactor serving a nonexistent caller fails the bar (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "your own evidence shows the seam does not fit",
+		reason:   "thin-refactor test three: a refactor whose seam the researcher's own evidence shows does not fit fails the bar (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "it only changes code comments",
+		reason:   "thin-refactor test four: a comment-only change fails the bar (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "A refactor clears the bar only when you can name what it deletes or which concrete next change it makes easier",
+		reason:   "the refactor pass condition: a refactor must delete something or ease a named next change to clear the bar (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "User-facing documentation that states something false clears the bar",
+		reason:   "false user-facing documentation is exempt from the consequence test, since a reader acting on it is already misled (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "It is filed as its own ticket, never folded into another ticket's scope",
+		reason:   "a false-documentation finding is filed as its own ticket rather than folded into another ticket's scope, so it is not buried in unrelated work (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "Open every `reject` rationale with exactly one reason from this closed set",
+		reason:   "a reject rationale opens with exactly one reason, so a skimming human sees a single cause rather than a list (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		pattern:  regexp.MustCompile("`already-fixed`, `duplicate #N`, `no-consequence`, `thin-refactor`, `wrong-fix`"),
+		reason:   "a reject rationale opens with one reason from this closed set, so a human skimming verdicts sees why a true finding was rejected; nothing parses it (issue #8387).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "Filer",
+		absent:   true,
+		reason:   "the bar is ungated, so it renders in Filer-off cells and may not name the Filer; the hand-over rule lives in the Filer-gated research filing fragments (issue #8387).",
+	},
+	{
+		fragment: "research-prompt.md",
+		from:     "# VERDICT",
+		to:       "# POST THE VERDICT",
+		clause:   "RESEARCH_WORTH_BAR_STEP",
+		reason:   "the research verdict section renders the worth-doing bar outside the configurable verdict descriptions, so a custom RESEARCH_VERDICTS set still carries it (issue #8387).",
+	},
+	{
+		fragment: "research-self-contained-prompt.md",
+		from:     "# VERDICT",
+		to:       "# POST THE VERDICT",
+		clause:   "RESEARCH_WORTH_BAR_STEP",
+		reason:   "the self-contained research verdict section renders the worth-doing bar outside the configurable verdict descriptions, so a custom RESEARCH_VERDICTS set still carries it (issue #8387).",
+	},
+
 	// research-file-issues-relay.md, research-file-issues-relay-socket.md
+	{
+		fragment: "research-file-issues-relay.md",
+		clause:   "only one that clears the worth-doing bar above",
+		reason:   researchRelayBarReason,
+	},
+	{
+		fragment: "research-file-issues-relay-socket.md",
+		clause:   "only one that clears the worth-doing bar above",
+		reason:   researchRelayBarReason,
+	},
 	{
 		fragment: "research-file-issues-relay.md",
 		clause:   "**File findings.**",
@@ -4083,6 +4190,7 @@ const (
 	issueReadNoFetchReason        = "the host injects the subject issue's body and comments at dispatch, so a fragment that fetches them burns a tracker call and pushes run-varying bytes into the stable prefix; this subsumes ADR 0032's #1691 ban and #1990's comment cap (issue #3445)."
 	filerAuthoringReason          = "the filer's issue-authoring obligations are contract: the work-path backlink (the branch form primary, since the filer runs before a PR exists), no provenance line on a research-path issue, never the dispatch label, never a synthesized URL like the observed 404 `pull/DRAFT`; each pin anchors on a literal carrying the obligation itself, so keeping a keyword but inverting the rule still fails (issues #3226, #3652)."
 	researchRelayRulesReason      = "the research relay's rules are contract, not coaching: research never files directly, the launcher applies the label and backlink host-side, and no issue URL exists yet (issue #3227)."
+	researchRelayBarReason        = "the worth-doing bar applies to each finding handed to the filer, so the filer files no thin ticket; the rule sits in this Filer-gated fragment because the ungated bar renders in Filer-off cells (issue #8387)."
 	researchRelayGlossReason      = "the gloss on why this fragment is unconditional explains the fragment registry, not anything a researcher can act on, so it must stay trimmed (issue #3227)."
 	commitTwoTierReason           = "commit-unbaked.md must restate both subject-limit tiers the upstream /commit skill teaches (50 preferred, never exceed 72), not a lossy flat 50; the goldens embed the sentence but regen-goldens rewrites them, so only a pin catches a deliberate rewording, and re-syncing the fragment verbatim keeps it green (issue #3478)."
 	researchVerdictBudgetReason   = "the Box hard-cuts the echoed Bash result at the baked BASH_MAX_OUTPUT_LENGTH with no notice, so an over-budget payload arrives undecodable; every verdict fragment carrying a SPINDRIFT_COMMENT line must state the carrier, the sole-output precondition and the re-emit rule, and not the old read-back detection the summary hook's tail makes impossible (issue #3669). The derived numbers stay in the Nix check."
