@@ -541,8 +541,8 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "review-loop-orchestrator.md",
-		clause:   "Drop a finding that is correct but trivial",
-		reason:   "item 2 is the Drop arm: a correct-but-trivial finding is dropped, not re-filed (issue #3610).",
+		clause:   "Drop a finding that is out of scope for this slice and fails the worth-doing bar",
+		reason:   "item 2 is the Drop arm: it drops any out-of-scope finding that fails the worth-doing bar, not only a trivial one, so it is not re-filed (issues #3610, #8388).",
 	},
 	{
 		fragment: "review-loop-orchestrator.md",
