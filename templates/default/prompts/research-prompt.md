@@ -25,6 +25,8 @@ repro (run the existing suite, or write and run a throwaway repro script).
 Skip the repro when it would be expensive to set up — encouraged, not
 mandated.
 
+${RESEARCH_DEDUP_STEP}
+
 # VERDICT
 
 Render exactly one of these verdicts:

@@ -16,6 +16,8 @@ The issue's body and its last-10-comment snapshot are already in the
 it from the tracker. What follows here you still run yourself:
 
 ${RESEARCH_ISSUE_READ_STEP}
+${RESEARCH_DEDUP_STEP}
+
 # VERDICT
 
 Judge relevance from the issue content alone — there is no repo to explore.
