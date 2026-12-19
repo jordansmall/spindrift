@@ -1,5 +1,21 @@
 # Migration Guide
 
+## A worker follows a research verdict's narrower scope (issue #8392)
+
+The work prompt's CONTEXT section now tells the Box that when the issue's
+comment snapshot holds a research verdict comment, that comment's Context for
+a worker section sets the scope. Where it is narrower than the issue body's
+acceptance criteria, the narrower scope wins. A verdict only ever narrows the
+work and never widens it, since any commenter could post a comment that looks
+like a verdict. There is no new prompt variable and no new parsing step: the
+Box recognises a verdict comment by reading the snapshot itself, and the
+last-10-comment snapshot is unchanged.
+
+No action is needed unless you override the prompt directory. An override that
+ships its own `issue-prompt.md` keeps working, but the Box won't follow a
+verdict's narrower scope. Copy the paragraph from the CONTEXT section of
+`templates/default/prompts/issue-prompt.md` into yours.
+
 ## PR bodies open with a plain summary paragraph (issue #8336)
 
 The issue prompt now asks the Box to open the PR body with one short plain
