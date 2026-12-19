@@ -966,6 +966,36 @@ func TestResearchWorthBarRendersUnderACustomVerdictSet(t *testing.T) {
 	}
 }
 
+// The research duplicate search renders in the self-contained prompt too: its
+// searchable arm only when the host forwards the issue-search signal, and the
+// verdict still says no search ran otherwise (issue #8390).
+func TestResearchDedupArmsRenderInTheSelfContainedPrompt(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		searchable bool
+	}{{"searchable", true}, {"unsearchable", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := defaultCell()
+			c.dispatch("research")
+			c.export("SELF_CONTAINED", "1")
+			if tc.searchable {
+				c.hostIssueVerbs()
+			} else {
+				c.unset("BOX_SIGNAL_ISSUE_SEARCH")
+			}
+			_, out := assembleCell(t, c, t.TempDir())
+			prompt := string(mustRead(t, out.Prompt))
+
+			if got := strings.Contains(prompt, "issue-search -state closed"); got != tc.searchable {
+				t.Errorf("self-contained research prompt carries the closed-state search = %v, want %v", got, tc.searchable)
+			}
+			if !strings.Contains(prompt, "no duplicate search ran") {
+				t.Errorf("self-contained research prompt never says the verdict must state no duplicate search ran")
+			}
+		})
+	}
+}
+
 // tuningDigestSample is a small fixed stand-in for internal/tuning's output,
 // shaped like it (header, summary and role tables, one thin row, one absent
 // baseline marked "—") so the butler-tuning cell shows the fenced Chore input
