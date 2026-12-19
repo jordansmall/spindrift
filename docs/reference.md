@@ -10375,6 +10375,21 @@ launcher does not parse it, and no label, outcome field or schema changes.
 What the launcher does with each verdict is unchanged, so a bar-failing
 finding closes like any other `reject`.
 
+The bar also decides what happens to the issue itself (issue #8389). A
+finding whose original problem is already fixed is a `reject` with the reason
+`already-fixed`, even when related work is left over, and one whose titled
+change is wrong is a `reject` with the reason `wrong-fix`, even when the
+problem beneath it is real. A leftover, work beyond the issue's own verdict,
+never keeps the issue alive and never joins its scope: with a Filer
+provisioned, the researcher hands it on as a new finding only when it clears
+the bar by itself, and otherwise drops it. An oversized fix to a real problem
+is not a wrong fix: it is still a `recommend`, and its Context for a worker
+states the smallest fix as the scope and says that this scope replaces the
+issue's acceptance criteria. Sharpened acceptance criteria only ever shrink the work: they never
+add tests, docs or call sites the issue did not ask for. A worker already
+follows a verdict's narrower scope over the issue body's criteria, and a
+verdict never widens the work.
+
 `SPINDRIFT_PROMPT_DIR` overrides the bar like any fragment, with no fallback to
 the baked files: the directory must ship `fragments/research-worth-bar.md` to
 get the bar, and your own copy rewords it. A prompt directory with no such
