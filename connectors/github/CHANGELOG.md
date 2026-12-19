@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.6.6](https://github.com/jordansmall/spindrift/compare/github-v0.6.5...github-v0.6.6) (2026-12-19)
+
+
+### Features
+
+* **github:** name the permission or scanner in an alert refusal ([96969cc](https://github.com/jordansmall/spindrift/commit/96969ccd16ffaaae080d96fd4ad7e8a4876cd2f3)), closes [#8319](https://github.com/jordansmall/spindrift/issues/8319)
+* **github:** OR the terms of an issue search ([7e151d7](https://github.com/jordansmall/spindrift/commit/7e151d718c3ff92549a2c3cec0e8431d0cf49264)), closes [#8365](https://github.com/jordansmall/spindrift/issues/8365)
+* **github:** serve code scanning alerts on forge.securityAlerts ([a070f16](https://github.com/jordansmall/spindrift/commit/a070f16599b1e00cff59f93a7f27ed692418fe93)), closes [#8317](https://github.com/jordansmall/spindrift/issues/8317)
+* **github:** serve forge.securityAlerts from Dependabot alerts ([c6b7ccd](https://github.com/jordansmall/spindrift/commit/c6b7ccd8e00c13df7e46064b2a57a2a0f4e4dd90)), closes [#8313](https://github.com/jordansmall/spindrift/issues/8313)
+* **github:** serve tracker.subIssues from the native sub-issue link ([2bc2da4](https://github.com/jordansmall/spindrift/commit/2bc2da465c40f425bbd5ae6f3f754042daa19c4b)), closes [#8363](https://github.com/jordansmall/spindrift/issues/8363)
+
+
+### Bug Fixes
+
+* **github:** class a deleted issue's 410 Gone as not found ([eadc2ff](https://github.com/jordansmall/spindrift/commit/eadc2ff0fba37ca07d303e4718e96825e72d8ca3)), closes [#8314](https://github.com/jordansmall/spindrift/issues/8314)
+
+
+### Tests
+
+* **github:** expect a deleted issue to read as not found ([f0dac25](https://github.com/jordansmall/spindrift/commit/f0dac25ce09bf94fc4f601a76a87c3ffa7d92a4f)), closes [#8314](https://github.com/jordansmall/spindrift/issues/8314)
+* **github:** expect a refused alert read to name what to fix ([cf735be](https://github.com/jordansmall/spindrift/commit/cf735be70dc76a9b70a64615d7eaaa341793c0fb)), closes [#8319](https://github.com/jordansmall/spindrift/issues/8319)
+* **github:** expect code scanning alerts as security alert records ([8c150eb](https://github.com/jordansmall/spindrift/commit/8c150ebe953839e88825ff35a86e880ed6c3cf82)), closes [#8317](https://github.com/jordansmall/spindrift/issues/8317)
+* **github:** expect Dependabot alerts as security alert records ([c555bfc](https://github.com/jordansmall/spindrift/commit/c555bfc6ea38e3507ada69fdcab51b8c5eb8fd46)), closes [#8313](https://github.com/jordansmall/spindrift/issues/8313)
+
 ## [0.6.5](https://github.com/jordansmall/spindrift/compare/github-v0.6.4...github-v0.6.5) (2026-12-11)
 
 

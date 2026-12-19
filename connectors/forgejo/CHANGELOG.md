@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.3](https://github.com/jordansmall/spindrift/compare/forgejo-v0.4.2...forgejo-v0.4.3) (2026-12-19)
+
+
+### Features
+
+* **filer:** read open search hits before deciding a duplicate ([5bcb661](https://github.com/jordansmall/spindrift/commit/5bcb661360c28a391ce91fc9617cbd8e258a3074)), closes [#8364](https://github.com/jordansmall/spindrift/issues/8364)
+* **forgejo:** answer forge.securityAlerts with not-enabled ([977300a](https://github.com/jordansmall/spindrift/commit/977300a02d053fd7f3ecdddc0564a7dd09634871)), closes [#8313](https://github.com/jordansmall/spindrift/issues/8313)
+* **prompts:** tell the Filer how to pick subject search terms ([c12c51c](https://github.com/jordansmall/spindrift/commit/c12c51c97dcca41e8661d5f762251d157c0bde68)), closes [#8365](https://github.com/jordansmall/spindrift/issues/8365)
+
+
+### Bug Fixes
+
+* **forgejo:** quote each issue search term as a literal ([bc2f5a0](https://github.com/jordansmall/spindrift/commit/bc2f5a03f947ef9602cd6a052dbd1c513a7da21b)), closes [#8365](https://github.com/jordansmall/spindrift/issues/8365)
+
+
+### Tests
+
+* **forgejo:** expect forge.securityAlerts to answer not-enabled ([faad395](https://github.com/jordansmall/spindrift/commit/faad3958532a06bb8c5e886ba319447bdd0f0fb5)), closes [#8313](https://github.com/jordansmall/spindrift/issues/8313)
+
 ## [0.4.2](https://github.com/jordansmall/spindrift/compare/forgejo-v0.4.1...forgejo-v0.4.2) (2026-12-11)
 
 
