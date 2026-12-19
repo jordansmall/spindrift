@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.39.1](https://github.com/jordansmall/spindrift/compare/v0.39.0...v0.39.1) (2026-12-19)
+
+
+### Features
+
+* **prompts:** let a research verdict narrow the work ([2080c0c](https://github.com/jordansmall/spindrift/commit/2080c0c1db1dc9e838201ca85f2cbbd3534bcae1)), closes [#8392](https://github.com/jordansmall/spindrift/issues/8392)
+
+
+### Documentation
+
+* **adr:** record that a research verdict judges worth ([99acc6e](https://github.com/jordansmall/spindrift/commit/99acc6e390204b10a25f1dc84399e9b47623bced)), closes [#8384](https://github.com/jordansmall/spindrift/issues/8384) [#8386](https://github.com/jordansmall/spindrift/issues/8386)
+* note that a worker follows a research verdict's narrower scope ([30ebb76](https://github.com/jordansmall/spindrift/commit/30ebb76cdb8b43f6febf18ff2cb503b533df58a2)), closes [#8392](https://github.com/jordansmall/spindrift/issues/8392)
+
+
+### Tests
+
+* **prompts:** expect the worker to follow a verdict's narrower scope ([38dc821](https://github.com/jordansmall/spindrift/commit/38dc821f17b4038e60c0619d2987de459100f2ba)), closes [#8392](https://github.com/jordansmall/spindrift/issues/8392)
+
 ## [0.39.0](https://github.com/jordansmall/spindrift/compare/v0.38.3...v0.39.0) (2026-12-19)
 
 
