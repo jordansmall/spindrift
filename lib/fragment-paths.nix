@@ -138,6 +138,7 @@ let
     "pr-body-no-issue-ref.md" = [ "local" ];
     "issue-read.md" = [ "local" ];
     "research-issue-read.md" = [ "local" ];
+    "research-dedup.md" = [ "local" ];
     "scout-issue-read.md" = [ ];
     "research-verdict-relay.md" = [ "local" ];
     "research-verdict-relay-socket.md" = [ "local" ];

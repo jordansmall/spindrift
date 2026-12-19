@@ -664,6 +664,26 @@ let
       fragment = "research-issue-read-unreadable.md";
       var = "RESEARCH_ISSUE_READ_STEP";
     }
+    # The research duplicate search (issue #8390) forks like the filer's step 2
+    # (above): the searchable arm renders wherever the host built a searcher
+    # (issue #6924). Local's gate reads searchable too but it has no in-Box
+    # search, so its own file says none runs, as the unsearchable arm does.
+    # Inline, so the template owns the blank lines around the step.
+    {
+      axis = "tracker";
+      shared = true;
+      gate = "ISSUE_TRACKER_SEARCHABLE";
+      fragment = "research-dedup.md";
+      var = "RESEARCH_DEDUP_STEP";
+      inline = true;
+    }
+    {
+      gate = "ISSUE_TRACKER_UNSEARCHABLE";
+      inverseOf = "ISSUE_TRACKER_SEARCHABLE";
+      fragment = "research-dedup-unsearchable.md";
+      var = "RESEARCH_DEDUP_STEP";
+      inline = true;
+    }
     # The scout's issue-read step (issue #5647): every tracker the Box can
     # reach, so local (which has none in-Box) renders nothing.
     {
