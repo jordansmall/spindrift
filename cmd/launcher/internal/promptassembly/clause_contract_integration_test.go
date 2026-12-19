@@ -559,6 +559,61 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "review-loop-orchestrator.md",
+		clause:   splicedFragment("research-worth-bar"),
+		to:       "Non-blocking triage —",
+		reason:   "review triage splices the same worth-doing bar fragment the research verdict renders, ahead of the triage, so the drop rule and the researcher's `reject` cannot drift apart. It is not a sharedClauses entry because the research templates carry the raw `${RESEARCH_WORTH_BAR_STEP}` token and templates do not render splice gaps, so one shared clause cannot match all three; the research-side twins pin the token instead (issues #8387, #8388).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "research would `reject` the finding",
+		from:     "2. Drop",
+		to:       "3. Escalate",
+		reason:   "item 2 drops exactly what research would reject, so a finding is dropped only when filing it would spend a Research dispatch to close it (issue #8388).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "nothing goes in the PR body",
+		from:     "2. Drop",
+		to:       "3. Escalate",
+		reason:   "a dropped finding is recorded only on its dispositions line; adding it to the PR body would re-surface the finding the drop exists to retire (issue #8388).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "is never dropped: a missed one costs far more than a Research dispatch",
+		from:     "2. Drop",
+		to:       "3. Escalate",
+		reason:   "the wider drop rule must not silence a security finding (one about a vulnerability, an exposed secret, or a weakened trust boundary): it goes to item 3 even when it fails the bar (issue #8388).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "a finding an open sibling might cover is never dropped as `duplicate #N` under this item",
+		from:     "2. Drop",
+		to:       "3. Escalate",
+		reason:   "item 2 must not drop a sibling-covered finding as `duplicate #N`, or it skips item 4's read-the-body gate and vanishes from the PR body's `left to #N` lines (issue #8388).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "a finding you are merely unsure about is not dropped, it goes to item 3 below",
+		from:     "2. Drop",
+		to:       "3. Escalate",
+		reason:   "a finding the work loop is merely unsure about is not dropped under the widened rule; item 3 files it with the Filer on or lists it in the PR body with it off (issue #8388).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "needs #N's body read first, with the issue-read command CONTEXT names",
+		from:     "2. Drop",
+		to:       "3. Escalate",
+		reason:   "a `duplicate #N` drop against any tracked issue is only as good as the read behind it: without the body read, a title match alone would retire a finding that is not actually covered (issue #8388).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
+		clause:   "a finding dropped under item 2 is a won't-fix whose reason opens with the bar's reason word",
+		from:     "a second, separate file",
+		to:       "a third, separate file",
+		reason:   "a dropped finding's disposition line records the bar's reason word, so a later round reads it as already dropped and the drop stays auditable (issue #8388).",
+	},
+	{
+		fragment: "review-loop-orchestrator.md",
 		clause:   "legitimate outcome in its own right",
 		from:     "2. Drop",
 		to:       "3. Escalate",
@@ -843,6 +898,11 @@ var clauseContracts = []clauseContract{
 		fragment: "file-issues-triage-recap.md",
 		clause:   "Escalation is the last, and it is this step",
 		reason:   "the recap names escalation as the last outcome, not the old binary fix/escalate triage, which would make an agent skip FILE ISSUES with a genuine escalated finding in hand (issues #3610, #8368).",
+	},
+	{
+		fragment: "file-issues-triage-recap.md",
+		clause:   "out of scope and failed the worth-doing bar was dropped without filing",
+		reason:   "the recap restates review triage's item 2 drop rule as a settled outcome, so a drift from the work loop's wording would invite filing a finding the loop already dropped (issue #8388).",
 	},
 	{
 		fragment: "file-issues-triage-recap.md",
@@ -1698,6 +1758,11 @@ var clauseContracts = []clauseContract{
 		fragment: "conflict-resolve-prompt.md",
 		clause:   "Do not narrate between tool calls",
 		reason:   "the conflict resolver's only output is one short final message, so mid-turn narration is wasted output.",
+	},
+	{
+		fragment: "review-prompt.md",
+		clause:   "the work loop fixes cheap, in-scope ones, drops an out-of-scope one that fails the worth-doing bar without filing it, and escalates only what genuinely needs a human",
+		reason:   "the reviewer's Non-blocking guidance names the work loop's outcomes: #3610 widened it from the binary fix/escalate pair to include the drop, and #8388 widened the drop from a trivial finding to any out-of-scope one failing the worth-doing bar. #8368's leave-to-a-sibling hold-back is a work-loop-only outcome the reviewer's clause need not name.",
 	},
 	{
 		fragment: "review-prompt.md",
@@ -3378,6 +3443,11 @@ var clauseContracts = []clauseContract{
 		fragment: "filer-prompt.md",
 		clause:   "an open sibling ticket already covers were held back for the PR body and outcome note",
 		reason:   "the Filer's recap names the sibling hold-back as a settled outcome and its closing clause excludes a finding left to a sibling, so it never re-files one (issue #8368).",
+	},
+	{
+		fragment: "filer-prompt.md",
+		clause:   "ones that fail the worth-doing bar dropped without filing",
+		reason:   "the Filer's recap restates review triage's item 2 drop rule, so a drift from the work loop's wording would invite filing a finding the loop already dropped (issue #8388).",
 	},
 	{
 		fragment: "filer-prompt.md",
