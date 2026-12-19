@@ -9,6 +9,60 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
+## 0.39.0 — 2026-12-19
+
+A new Security kind turns the forge's security alerts into finding issues,
+quickstart asks which Driver to use, and agents see an issue's parent and
+siblings.
+
+No breaking changes.
+
+- **Security alerts become finding issues.** `spindrift security` is a new
+  Dispatch kind that reads the repository's open Dependabot and code
+  scanning alerts and files an `agent-security-finding` issue for the ones
+  that need a decision, each linking the alerts it covers. It's off until
+  you list sources in `SECURITY_SOURCES` (`dependency`, `code`, or both);
+  the daemon then sweeps whenever an alert needs a decision. It only
+  advises: spindrift never dismisses or fixes an alert itself. It works on
+  GitHub only (Forgejo has no alerts to read), and the token needs read
+  access to Dependabot and code scanning alerts; `spindrift doctor` checks
+  each source and names the permission that's missing.
+- **Findings carry the alert's severity, and can dispatch themselves.**
+  Critical and high alerts get the matching `agent-priority-*` label, and
+  `SECURITY_SEVERITY_FLOOR` ignores alerts below a severity you pick.
+  Promotion to the work queue is off by default. Set
+  `SECURITY_MAX_PROMOTIONS_PER_DAY` above 0 and dependency bumps with a
+  patched version go straight to `ready-for-agent` once a second reviewer
+  agrees; everything else waits for a human. Sweeps, findings and tokens
+  have their own daily caps.
+- **Quickstart asks which Driver to use.** The wizard now offers claude,
+  opencode or pi (and a model for the last two) and writes the choice into
+  the flake. You can also leave the agent credential blank: the wizard
+  still finishes and names the `harness.env` variable to fill in before
+  your first dispatch.
+- **PR bodies open with a plain summary.** The agent now starts a PR body
+  with a short paragraph saying what changes once it merges and what is
+  left alone, before the issue reference and the detail. If the Target
+  repo's `AGENTS.md` or `CLAUDE.md` says how a PR body should read, that
+  wins. If you override the prompt directory, add the new variable
+  [`MIGRATING.md`](MIGRATING.md) lists, or the agent gets no summary step.
+- **Agents see the parent and sibling issues.** On GitHub, an issue that is
+  a sub-issue now shows the agent its parent and the open siblings. During
+  review triage the agent reads a sibling that might already cover a
+  finding and leaves the finding to it, so the later slices of a split-up
+  spec stop being filed as findings against the earlier ones.
+- **Fewer duplicate finding issues.** Issue search now matches on any term
+  instead of all of them, so a longer subject still turns up overlapping
+  issues. The Filer also reads the closest open hits before filing and
+  skips a finding one of them already covers.
+- **Fixes.** Under `MERGE_MODE=immediate`, a conflict resolve that pulled a
+  guarded path into the PR could merge without human review; the merge
+  guard now runs again after a resolve. The delta review no longer counts
+  against `--max-slices`, so it isn't skipped on a run that used up its
+  review rounds.
+
+---
+
 ## 0.38.3 — 2026-12-12
 
 The live heartbeat gets more useful on pi and opencode, and its narration
