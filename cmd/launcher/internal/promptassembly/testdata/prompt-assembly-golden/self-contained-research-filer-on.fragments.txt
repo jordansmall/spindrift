@@ -6,6 +6,7 @@ filer-file-relay.md
 filer-label-relay-research.md
 issue-intent-marker-line.md
 markdown-site-key.md
+research-dedup-unsearchable.md
 research-file-issues-relay.md
 research-issue-read-unreadable.md
 research-outcome-landing-relayed.md

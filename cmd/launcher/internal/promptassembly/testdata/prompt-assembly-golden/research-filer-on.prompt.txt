@@ -68,6 +68,12 @@ repro (run the existing suite, or write and run a throwaway repro script).
 Skip the repro when it would be expensive to set up — encouraged, not
 mandated.
 
+# DUPLICATE SEARCH
+
+No tracker search reaches this Box, so run none. State in the verdict
+comment that no duplicate search ran, so an Operator knows the tracker was
+not checked for the same work.
+
 # VERDICT
 
 Render exactly one of these verdicts:

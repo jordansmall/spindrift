@@ -1,6 +1,7 @@
 caveman-default-research.md
 caveman-directive.md
 comment-marker-line.md
+research-dedup-unsearchable.md
 research-issue-read-unreadable.md
 research-outcome-landing-relayed.md
 research-verdict-relay.md
