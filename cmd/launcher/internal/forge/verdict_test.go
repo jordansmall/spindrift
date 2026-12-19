@@ -187,7 +187,7 @@ const verdictPromptTemplate = "Verdicts:\n<!-- RESEARCH_VERDICT_BULLETS -->\n\n"
 func TestRenderPromptDefaultSet(t *testing.T) {
 	got := forge.ResearchVerdictLabels().RenderPrompt(verdictPromptTemplate)
 	want := "Verdicts:\n" +
-		"- `recommend` — relevant, now enriched with real context; promote it.\n" +
+		"- `recommend` — true and worth its cost, now enriched with real context; promote it.\n" +
 		"- `reject` — false positive, not worth doing, or a duplicate. Name the duplicate issue by number in your rationale; duplicate is a reason under `reject`, not a separate verdict.\n" +
 		"- `unclear` — relevance can't be determined without a human's answer.\n\n" +
 		"1. **Verdict** — `recommend` / `reject` / `unclear`, plus a rationale.\n" +
