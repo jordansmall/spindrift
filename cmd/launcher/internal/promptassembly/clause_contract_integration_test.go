@@ -1546,6 +1546,46 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "research-worth-bar.md",
+		clause:   "the verdict is a `reject` with the reason `already-fixed`",
+		reason:   "an already-fixed finding is rejected rather than rebuilt from its leftovers, so a fixed problem never keeps its ticket alive (issue #8389).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "the verdict is a `reject` with the reason `wrong-fix`",
+		reason:   "a wrong titled change is rejected even when the problem beneath it is real, so the researcher never recommends a change it concluded is wrong (issue #8389).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "It never keeps the issue alive and never joins its scope",
+		reason:   "the researcher rebuilt an already-fixed ticket from what remained and kept its recommend alive, so a leftover must never keep the issue alive or join its scope (issue #8389).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "A leftover that does not clear the bar by itself is dropped",
+		reason:   "Filer-off cells render only the ungated bar, where \"never keeps the issue alive\" alone left a thin leftover with no explicit fate, so the bar says it is dropped (issue #8389).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "An oversized fix to a real problem is not a wrong fix",
+		reason:   "the wrong-fix reject and the oversized-fix recommend both fire on a title asking too much, so without this tie-breaker the researcher rejected a real problem whose fix was merely too big (issue #8389).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "states the smallest fix that solves the problem as the scope",
+		reason:   "an oversized fix to a real problem is still recommended but scoped to its smallest fix, so the researcher shrinks the work instead of rejecting a real problem (issue #8389).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "this scope replaces the issue's acceptance criteria",
+		reason:   "the statement that the scope replaces the acceptance criteria is what lets a worker follow the narrower scope under the issue prompt's narrower-scope-wins rule (issue #8389).",
+	},
+	{
+		fragment: "research-worth-bar.md",
+		clause:   "Sharpened acceptance criteria only ever shrink the work. They never add tests, docs or call sites the issue did not ask for.",
+		reason:   "the researcher's sharpened criteria grew tests, docs and call sites nobody asked for, so a verdict comment may only narrow the work (issue #8389).",
+	},
+	{
+		fragment: "research-worth-bar.md",
 		clause:   "Filer",
 		absent:   true,
 		reason:   "the bar is ungated, so it renders in Filer-off cells and may not name the Filer; the hand-over rule lives in the Filer-gated research filing fragments (issue #8387).",
@@ -3439,6 +3479,13 @@ var sharedClauses = []sharedClause{
 			pattern: regexp.MustCompile(`SPINDRIFT_OUTCOME|VERDICT:|\$\{`),
 			absent:  true,
 			reason:  "the worker's prompt is its template plus these spliced fragments (the template has its own entry), and none may carry outcome or verdict grammar, so a stray marker from a misbehaving worker can never terminate the run or be read as a review result, nor an unsubstituted ${...} token (issues #2059, #2491, #6182).",
+		},
+	},
+	{
+		fragments: []string{"research-file-issues-relay.md", "research-file-issues-relay-socket.md"},
+		clauseContract: clauseContract{
+			clause: "only when it clears the bar by itself; drop any other leftover",
+			reason: "research filed a ticket built from what remained of a fixed problem, so a leftover reaches the filer only when it clears the worth-doing bar by itself; the rule sits in these Filer-gated fragments because the ungated bar renders in Filer-off cells (issue #8389).",
 		},
 	},
 	{
