@@ -246,6 +246,16 @@ let
       var = "LAND_PASS_GATE_DEFAULT_NO_FILER_STEP";
       inverseOf = "FILER_ENABLED";
     }
+    # The worth-doing bar (issues #8387, #8388): the research verdict and the
+    # review triage's drop rule both splice it. Ungated, so a custom verdict
+    # set still gets it; above the REVIEW row because a fragment may name only
+    # vars of rows above it. Inline, so the template's own blank line is the
+    # only one after the splice.
+    {
+      fragment = "research-worth-bar.md";
+      var = "RESEARCH_WORTH_BAR_STEP";
+      inline = true;
+    }
     # The REVIEW section (issue #2037, ADR 0035): the orchestrator drives the
     # review as its own pass, so each pass's prompt stops after COMMIT unless a
     # prior review pass's APPROVE is already visible in the seeded run-state
@@ -638,14 +648,6 @@ let
       inverseOf = "ISSUE_TRACKER_LINKS_READABLE";
       fragment = "issue-read-unreadable.md";
       var = "ISSUE_READ_STEP";
-    }
-    # The research worth-doing bar (issue #8387): ungated, so a custom verdict
-    # set still gets it. Inline, so the template's own blank line is the only
-    # one before the next heading.
-    {
-      fragment = "research-worth-bar.md";
-      var = "RESEARCH_WORTH_BAR_STEP";
-      inline = true;
     }
     # The research issue-read step (issue #5647): one shared body; local's
     # differs in more than its name and has its own file.

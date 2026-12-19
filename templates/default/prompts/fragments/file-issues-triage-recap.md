@@ -1,9 +1,9 @@
 REVIEW's triage has four outcomes, and three of them are already settled
 by the time the filer runs: what was cheap and in scope was fixed inline,
-what was trivial and out of scope was dropped without filing, and what
-an open sibling's body already covers was held back for the PR body and
-outcome note, never handed here. Escalation is the last, and it is this step. Delegate
-to the filer subagent only the findings that survived that triage — the
+what was out of scope and failed the worth-doing bar was dropped without
+filing, and what an open sibling's body already covers was held back for
+the PR body and outcome note, never handed here. Escalation is the last, and it is this step.
+Delegate to the filer subagent only the findings that survived that triage — the
 ones that genuinely need a human (a design trade-off, out-of-scope work,
 or a change too large to fold in), plus, from the second review round
 on and only when fixing it would widen the diff, an ambiguous finding
