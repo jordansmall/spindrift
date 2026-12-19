@@ -2,7 +2,8 @@
 beyond the issue's own verdict — to the filer subagent, but only one that
 clears the worth-doing bar above: a bug, a missing feature, a perf chore your
 exploration surfaced. It is pre-provisioned; pass it each finding verbatim,
-plus this issue's number for provenance.
+plus this issue's number for provenance. Hand a leftover to the filer as a
+new finding only when it clears the bar by itself; drop any other leftover.
 
 Research never writes to the Issue Tracker itself — the filer is relay-only
 here. It emits `SPINDRIFT_ISSUE_INTENT` lines instead of filing directly, and
