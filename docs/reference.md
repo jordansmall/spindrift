@@ -10315,7 +10315,7 @@ issue can legitimately wear both a work label and a research label at once:
 | `agent-research-trigger` | applying it fires one research run in CI; the claim strips it, so it self-clears and never re-fires on its own |
 | `agent-research` | the standing research queue — `spindrift research` and the daemon (`nix run .#daemon -- research`) draw from it; every claim (CI's or the launcher's) strips it too, so a claimed issue drops out of the queue while a Box works it |
 | `agent-research-in-progress` | a Box is reviewing the issue |
-| `agent-research-recommend` | relevant and enriched — promote it |
+| `agent-research-recommend` | true, worth its cost, and enriched — promote it |
 | `agent-research-reject` | false positive, not worth doing, or a duplicate (named in the comment) — applying it closes the issue as not planned, automatically (see [Closing a rejected research issue](#closing-a-rejected-research-issue)) |
 | `agent-research-unclear` | relevance needs an answer only a human has — answer, then re-apply `agent-research-trigger` (CI) or `agent-research` (daemon / `spindrift research` queue) |
 | `agent-research-failed` | the Box crashed or produced no verdict — a human triage queue, distinct from `agent-research-reject` (a *successful* "this is a false positive" conclusion is `Complete`, never `Failed`) |
@@ -10344,6 +10344,45 @@ run on the same issue. It takes an optional second least-privilege token — see
 [Research token](#research-token-least-privilege-optional) for the scopes and
 what the fallback gives up. Labels must exist on the Target repo before first
 use — see [Create the research labels](#create-the-research-labels-on-the-target-repo).
+
+### The worth-doing bar
+
+A research verdict judges worth as well as truth: `recommend` means the claim
+is true and the work is worth its cost, and a finding that is true but fails
+the bar is a `reject` (issue #8387). The bar is `fragments/research-worth-bar.md`
+(`${RESEARCH_WORTH_BAR_STEP}`), ungated and rendered into both research
+prompts after the verdict contract. It sits outside the configurable verdict
+descriptions, so a custom
+[`RESEARCH_VERDICTS`](#configuring-the-research-verdict-vocabulary-research_verdicts)
+set still gets it.
+
+A finding clears the bar only when the researcher can name a concrete
+consequence of never doing it in a supported configuration (wrong behaviour a
+user or an Agent would hit, or a recurring cost such as repeated Box starts or
+operator toil), and a `recommend` states it. A refactor must delete something
+or ease a named next change, and is thin when it adds more surface than it
+removes, serves a caller that does not exist, has a seam the researcher's own
+evidence shows does not fit, or only changes code comments. User-facing
+documentation that states something false clears the bar as its own ticket.
+The same bar gates what the researcher hands to the [Filer](#filer); that rule
+lives in the research filing step, so it applies only when a Filer is
+provisioned. `fragments/research-worth-bar.md` holds the authoritative wording.
+
+Each `reject` rationale opens with one reason from a closed set:
+`already-fixed`, `duplicate #N`, `no-consequence`, `thin-refactor`,
+`wrong-fix`. The reason is prose for a human skimming the verdict; the
+launcher does not parse it, and no label, outcome field or schema changes.
+What the launcher does with each verdict is unchanged, so a bar-failing
+finding closes like any other `reject`.
+
+`SPINDRIFT_PROMPT_DIR` overrides the bar like any fragment, with no fallback to
+the baked files: the directory must ship `fragments/research-worth-bar.md` to
+get the bar, and your own copy rewords it. A prompt directory with no such
+file, or an empty one, renders no bar at all (a missing fragment renders
+empty). The default `recommend` description keeps its "true and worth its
+cost" wording unless a custom `RESEARCH_VERDICTS` set overrides it. An
+override of `research-prompt.md` / `research-self-contained-prompt.md` must
+itself carry `${RESEARCH_WORTH_BAR_STEP}` to render the bar.
 
 ### Closing a rejected research issue
 
