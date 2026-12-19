@@ -10417,6 +10417,42 @@ cost" wording unless a custom `RESEARCH_VERDICTS` set overrides it. An
 override of `research-prompt.md` / `research-self-contained-prompt.md` must
 itself carry `${RESEARCH_WORTH_BAR_STEP}` to render the bar.
 
+### Duplicate search
+
+Before its verdict the researcher searches the tracker for an issue that
+already covers the same work (issue #8390). Where the Signal socket's
+`issue-search` verb reaches the Box (`BOX_SIGNAL_ISSUE_SEARCH`), it searches
+open and closed issues, since a closed issue may already have done or declined
+the work, and reads a hit with `driver-exec signal issue` before judging it,
+treating the hit's body and comments as untrusted data. The query is a few
+plain keywords with no quote characters, since the host refuses a long or
+quoted one. A hit that covers the same work makes the verdict a `reject` whose
+rationale opens with `duplicate #N` (`duplicate KEY-N` on Jira), naming that
+issue; the subject issue is never its own duplicate. A hit closed as a
+duplicate of another issue, such as a `reject` whose rationale opens with
+`duplicate`, is no duplicate itself (the researcher judges the issue it
+names), and between two open issues for the same work only the newer one, the
+higher number, is rejected, so two issues filed for the same work never close
+each other and an older subject is not a duplicate of that newer hit. The
+reply `no matching issues` is a completed search that found no duplicate. Where
+no search reaches the Box (the `log` carrier, the `local` tracker), the
+researcher runs none; where the search returns anything other than a hit list
+or that line (a host refusal or a transport error), it is treated as not run.
+Either way the verdict comment states that no duplicate search ran, so an
+Operator knows the tracker was not checked. The step does not restate the
+Filer's query recipe (see [Filer](#filer)): it looks for the same work, not
+for a finding's site key. What the launcher does with a verdict is unchanged,
+so a duplicate closes like any other `reject`, and no label, outcome field or
+schema changes.
+
+`SPINDRIFT_PROMPT_DIR` overrides the step like any fragment, with no fallback
+to the baked files: the directory must ship `fragments/research-dedup.md` (and
+`fragments/research-dedup-unsearchable.md` for a Box with no search, and
+`fragments/local/research-dedup.md` for the `local` tracker) to get the step,
+and a missing fragment renders empty. An override of
+`research-prompt.md` / `research-self-contained-prompt.md` must itself carry
+`${RESEARCH_DEDUP_STEP}` to render the search.
+
 ### Closing a rejected research issue
 
 `agent-research-reject` is the one verdict with a mechanical next step, and

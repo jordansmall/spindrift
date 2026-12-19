@@ -1,5 +1,24 @@
 # Migration Guide
 
+## Research searches the tracker for a duplicate before its verdict (issue #8390)
+
+Both research prompts now render a `# DUPLICATE SEARCH` step
+(`${RESEARCH_DEDUP_STEP}`) right before the verdict. Where the Signal socket's
+issue search reaches the Box, the researcher searches open and closed issues
+for the same work, and a hit that covers it is a `reject` whose rationale
+opens with `duplicate #N`. Where no search reaches the Box (the `log` carrier,
+the `local` tracker) or the search fails (a host refusal or a transport
+error), the verdict comment states that no duplicate search ran. Expect research to close more findings as
+duplicates; no verdict, label, outcome field or schema changes.
+
+No action is needed unless you override the prompt directory. A
+`SPINDRIFT_PROMPT_DIR` that ships its own `research-prompt.md` or
+`research-self-contained-prompt.md` renders no search until it carries
+`${RESEARCH_DEDUP_STEP}` before its verdict step, and it needs
+`fragments/research-dedup.md` and `fragments/research-dedup-unsearchable.md`
+copied in from `templates/default/prompts/fragments/` (and
+`fragments/local/research-dedup.md` for the `local` tracker).
+
 ## Review triage drops findings that fail the worth-doing bar (issue #8388)
 
 The work prompt's review triage now renders the same worth-doing bar the
