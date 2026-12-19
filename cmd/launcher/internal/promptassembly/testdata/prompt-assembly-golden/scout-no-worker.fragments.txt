@@ -25,6 +25,7 @@ outcome-landing-outbox.md
 outcome-ready-means-outbox.md
 pr-body-closes.md
 pr-body-summary.md
+research-worth-bar.md
 review-loop-orchestrator-no-filer.md
 review-loop-orchestrator.md
 scout-delegate.md
