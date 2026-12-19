@@ -10298,6 +10298,13 @@ issue](#closing-a-rejected-research-issue)). On `local`, `jira`, or any other
 tracker a human closes a rejected issue, and a human acts on every other
 verdict.
 
+A later work dispatch on a researched issue reads the verdict comment from the
+issue's comment snapshot: its Context for a worker section sets the scope, and
+where that scope is narrower than the body's acceptance criteria, the narrower
+scope wins. A verdict only ever narrows the work, never widens it, since any
+commenter could post a comment that looks like a verdict. A verdict older than
+the comment snapshot's window is not seen.
+
 Research shares the launcher's four canonical Dispatch states with `dispatch`,
 but maps them to its own disjoint `github` label family — claiming an issue
 never touches `ready-for-agent`/`agent-in-progress`/`agent-complete`, so an
