@@ -72,9 +72,30 @@ mandated.
 
 Render exactly one of these verdicts:
 
-- `recommend` — relevant, now enriched with real context; promote it.
+- `recommend` — true and worth its cost, now enriched with real context; promote it.
 - `reject` — false positive, not worth doing, or a duplicate. Name the duplicate issue by number in your rationale; duplicate is a reason under `reject`, not a separate verdict.
 - `unclear` — relevance can't be determined without a human's answer.
+
+**The worth-doing bar.** A verdict judges worth as well as truth:
+`recommend` means the claim is true and the work is worth its cost. A
+finding that is true but fails this bar is a `reject`.
+
+- A finding clears the bar only when you can name a concrete consequence of
+  never doing it, in a configuration the project supports: wrong behaviour
+  that a user or an Agent would actually hit, or a recurring cost such as
+  repeated Box starts or operator toil. A `recommend` verdict states that
+  consequence: what goes wrong if the work is never done.
+- A refactor clears the bar only when you can name what it deletes or which
+  concrete next change it makes easier. A refactor is thin, and fails the
+  bar, when any of these holds: it adds more surface than it removes; it
+  serves a caller that does not exist; your own evidence shows the seam does
+  not fit; or it only changes code comments.
+- User-facing documentation that states something false clears the bar. It
+  is filed as its own ticket, never folded into another ticket's scope.
+- Open every `reject` rationale with exactly one reason from this closed
+  set: `already-fixed`, `duplicate #N`, `no-consequence`, `thin-refactor`,
+  `wrong-fix`. The reason is prose for a human skimming the verdict; nothing
+  parses it.
 
 # POST THE VERDICT
 
@@ -141,9 +162,10 @@ a later research pass or tooling can find it. Always post a NEW comment —
 never edit a predecessor research comment, even on a re-run.
 
 **File findings.** Hand any finding worth tracking as follow-up work —
-beyond the issue's own verdict — to the filer subagent: a bug, a missing
-feature, a perf chore your exploration surfaced. It is pre-provisioned;
-pass it each finding verbatim, plus this issue's number for provenance.
+beyond the issue's own verdict — to the filer subagent, but only one that
+clears the worth-doing bar above: a bug, a missing feature, a perf chore your
+exploration surfaced. It is pre-provisioned; pass it each finding verbatim,
+plus this issue's number for provenance.
 
 Research never writes to the Issue Tracker itself — the filer is relay-only
 here. It emits `SPINDRIFT_ISSUE_INTENT` lines instead of filing directly, and

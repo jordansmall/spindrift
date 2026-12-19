@@ -1,5 +1,37 @@
 # Migration Guide
 
+## Research rejects findings that are true but not worth doing (issue #8387)
+
+Both research prompts now render a worth-doing bar
+(`${RESEARCH_WORTH_BAR_STEP}`, from `fragments/research-worth-bar.md`) after
+the verdict contract. A finding must name a concrete consequence of never
+doing it, in a supported configuration, to earn `recommend`; a refactor must
+name what it deletes or which next change it eases; a true finding that fails
+the bar is a `reject`. Expect research to close more findings: `reject` closes
+the issue exactly as it does today, and no verdict, label, outcome field or
+schema is added or removed. Each reject rationale now opens with one reason
+from `already-fixed`, `duplicate #N`, `no-consequence`, `thin-refactor` or
+`wrong-fix`; that is prose for a human and nothing parses it. The same bar
+applies to findings the researcher hands to the Filer. The default `recommend`
+description now reads "true and worth its cost, now enriched with real
+context; promote it." instead of "relevant, now enriched with real context;
+promote it." A custom `RESEARCH_VERDICTS` set keeps its own descriptions and
+still gets the bar, because the bar sits outside them.
+
+No action is needed unless you override the prompt directory. A
+`SPINDRIFT_PROMPT_DIR` mounts over the baked prompts with no fallback, so it
+must copy `fragments/research-worth-bar.md` in (from
+`templates/default/prompts/fragments/`) to get the bar; without it the Box
+silently gets none, even with up-to-date templates. An override that ships its
+own `research-prompt.md` or `research-self-contained-prompt.md` keeps working,
+but without `${RESEARCH_WORTH_BAR_STEP}` (the standard placement is just ahead
+of `# POST THE VERDICT`) the Box gets no bar. The prompt contract has no row
+for it, so nothing warns. To reword the bar, edit your copy of the fragment.
+To drop the bar, leave the fragment out (a missing fragment renders empty) or
+ship it empty. Fully restoring the old wording of `recommend` also needs a
+custom `RESEARCH_VERDICTS` set carrying the old description ("relevant, now
+enriched with real context; promote it.").
+
 ## A worker follows a research verdict's narrower scope (issue #8392)
 
 The work prompt's CONTEXT section now tells the Box that when the issue's
