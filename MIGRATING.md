@@ -1,5 +1,26 @@
 # Migration Guide
 
+## Research rejects already-fixed and wrong-fix findings and only narrows scope (issue #8389)
+
+The research worth-doing bar (`fragments/research-worth-bar.md`) gains rules
+for the issue itself. A finding whose original problem is already fixed is a
+`reject` with the reason `already-fixed`, rather than a `recommend` rebuilt
+from whatever is left over; a finding whose titled change is wrong is a
+`reject` with the reason `wrong-fix`. A real problem with an oversized fix is
+a `recommend` scoped to its smallest fix, which replaces the issue's
+acceptance criteria, and sharpened acceptance criteria never add tests, docs
+or call sites the issue did not ask for. With a Filer provisioned, a leftover
+reaches it only when it clears the bar by itself. Expect research to close
+more findings and to recommend narrower work; no verdict, label, outcome
+field or schema changes.
+
+No action is needed unless you override the prompt directory. A
+`SPINDRIFT_PROMPT_DIR` that ships its own `fragments/research-worth-bar.md`,
+`fragments/research-file-issues-relay.md` or
+`fragments/research-file-issues-relay-socket.md` keeps its old wording; copy
+the new files in from `templates/default/prompts/fragments/` to get these
+rules.
+
 ## Research rejects findings that are true but not worth doing (issue #8387)
 
 Both research prompts now render a worth-doing bar
