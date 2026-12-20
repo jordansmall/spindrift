@@ -451,7 +451,7 @@ func TestJobLogUnderSubPathBase(t *testing.T) {
 	api := "https://forge.test/forge"
 	prefix := api + "/api/v1/repos/o/r"
 	// The host prefixes each Route with the base's path, so this base needs its own table.
-	routes, err := resolvedRoutes(api, "o/r")
+	routes, err := connector.LoadResolvedRoutes(api, "o/r")
 	if err != nil {
 		t.Fatal(err)
 	}
