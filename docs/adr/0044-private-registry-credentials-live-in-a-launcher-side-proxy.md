@@ -215,7 +215,8 @@ the artifact base path is registry-specific, not a fixed shape.
 > an unset one before it contacts the proxy (issue #7964). Where a git-tracked
 > yarn v1 lockfile exists, the in-tree bind step now exports the inert
 > `ecosystem.InertPlaceholder` for every name the tracked root `.npmrc`
-> references that the Box env leaves unset, behind the
+> references in a credential key (`_authToken`, `_auth`, `_password`,
+> `username`) that the Box env leaves unset, behind the
 > same armed-proxy gate as the other Bindings. The value is never a
 > credential, and the proxy deletes the client's `Authorization` header before
 > every upstream request. This unblocks yarn classic's startup only; its
@@ -1512,7 +1513,8 @@ real URL on `git add`.
 
 **Placeholders.** yarn v1 aborts on any unset `${VAR}` in `.npmrc`. While at
 least one tracked yarn v1 lockfile is armed, every `${NAME}` the tracked
-`.npmrc` references that is unset in the Box gets a fixed, recognizable, inert
+`.npmrc` references in a credential key (`_authToken`, `_auth`, `_password`,
+`username`) that is unset in the Box gets a fixed, recognizable, inert
 value exported to every Agent command; a name already set is never overridden.
 The condition is #7961's own: the placeholders are an export of the yarn
 Strategy, and an armed v1 lockfile is the only content signal that tells a
