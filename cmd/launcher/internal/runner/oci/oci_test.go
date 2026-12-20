@@ -3211,3 +3211,27 @@ func TestStrategy_PrepareHotSwapIsNil(t *testing.T) {
 		t.Fatal("oci Strategy.PrepareHotSwap is set, want nil")
 	}
 }
+
+// An absent BUILDER_FALLBACK keeps the container fallback on; any present
+// value other than "true" (Flag.Bool matches that exactly) turns it off.
+func TestNew_BuilderFallbackSwitch(t *testing.T) {
+	for name, tc := range map[string]struct {
+		flag    inputdoc.Flag
+		wantOff bool
+	}{
+		"absent": {},
+		"true":   {flag: inputdoc.FlagOf(true)},
+		"false":  {flag: inputdoc.FlagOf(false), wantOff: true},
+		"False":  {flag: inputdoc.Flag{Value: inputdoc.ValueOf("False")}, wantOff: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, err := New(runner.Config{Runtime: "podman"}, inputdoc.OCIArtifacts{BuilderFallback: tc.flag}, runnertest.Lookup(map[string]string{}), "/pwd")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := r.(*ociAdapter).noBuilderFallback; got != tc.wantOff {
+				t.Errorf("noBuilderFallback = %v, want %v", got, tc.wantOff)
+			}
+		})
+	}
+}

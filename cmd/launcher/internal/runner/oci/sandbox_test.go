@@ -426,3 +426,59 @@ func TestStartConnectorSandbox_ImageMissingAfterRealizeFails(t *testing.T) {
 		}
 	}
 }
+
+// With BUILDER_FALLBACK off, a missing Linux builder returns Nix's own error
+// for the Box image and the Connector sandbox image alike, and the runtime
+// sees only the image inspects realizeImage runs before deciding to build: no
+// builder container starts and no "building the image inside" line prints.
+func TestRealizeImage_FallbackOffMissingBuilder_ReturnsNixError(t *testing.T) {
+	const noBuilder = "error: a Linux system is required to build a Linux derivation"
+	cases := []struct {
+		name    string
+		label   string
+		realize func(r runner.Runner) error
+		capture func(*testing.T, func()) string
+	}{
+		{"box", "spindrift image", func(r runner.Runner) error { return r.EnsureReady() }, runnertest.CaptureStdoutDuring},
+		{"sandbox", "Connector sandbox image", func(r runner.Runner) error {
+			_, err := r.StartConnectorSandbox(runner.ConnectorSandboxPrefix + "off")
+			return err
+		}, runnertest.CaptureStderrDuring},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			redirectImageLockDir(t)
+			nixDir := stubHostNix(t, noBuilder)
+			script, dir := runnertest.NewFakeCLIBySubcommand(t, map[string]runnertest.Call{"image": {Exit: 1}})
+			art := sandboxArtifacts()
+			art.BuilderFallback = inputdoc.FlagOf(false)
+			r, err := New(runner.Config{Runtime: script}, art, runnertest.Lookup(nil), "/work")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var got error
+			out := tc.capture(t, func() { got = tc.realize(r) })
+
+			var exitErr *exec.ExitError
+			if got == nil || !errors.As(got, &exitErr) || !strings.Contains(got.Error(), tc.label) || !strings.Contains(got.Error(), "builderFallback") {
+				t.Fatalf("error = %v, want one naming the %s and builderFallback, wrapping nix's exit status", got, tc.label)
+			}
+			if n := runnertest.CallCount(t, nixDir); n != 1 {
+				t.Errorf("host nix calls = %d, want 1", n)
+			}
+			n := runnertest.CallCount(t, dir)
+			if n == 0 {
+				t.Error("runtime saw no calls, want the up-front image inspect")
+			}
+			for i := 0; i < n; i++ {
+				if argv := runnertest.ReadCall(t, dir, i); len(argv) < 2 || argv[0] != "image" || argv[1] != "inspect" {
+					t.Errorf("runtime call %v with the fallback off, want image inspects only", argv)
+				}
+			}
+			if strings.Contains(out, "building the image inside") {
+				t.Errorf("output %q announces a builder container with the fallback off", out)
+			}
+		})
+	}
+}
