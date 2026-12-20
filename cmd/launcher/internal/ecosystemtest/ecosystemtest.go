@@ -184,17 +184,24 @@ var stages = []stage{
 type StrategyLookup func(name string) (ecosystem.Strategy, bool)
 
 // Run replays every case under corpusDir against row: one subtest per case. A
-// corpusDir with no case fails. lookup resolves the neighbour Strategy names a
-// case's case.json lists; it may be nil when no case names a neighbour.
+// corpusDir with no case fails. After the cases, the corpus guards check that
+// the corpus exercises each field row declares. lookup resolves the neighbour
+// Strategy names a case's case.json lists; it may be nil when no case names a
+// neighbour.
 func Run(t *testing.T, row ecosystem.Strategy, corpusDir string, lookup StrategyLookup) {
 	t.Helper()
 	update := golden.Update()
-	for _, c := range caseDirs(t, corpusDir) {
+	cases := caseDirs(t, corpusDir)
+	for _, c := range cases {
 		t.Run(c, func(t *testing.T) {
 			for _, err := range replayCase(row, filepath.Join(corpusDir, c), update, lookup) {
 				t.Error(err)
 			}
 		})
+	}
+	// An empty corpus already failed in caseDirs; the guards would only repeat it.
+	if len(cases) > 0 {
+		runGuards(t, row, corpusDir)
 	}
 }
 

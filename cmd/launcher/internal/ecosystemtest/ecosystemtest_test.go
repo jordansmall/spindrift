@@ -724,3 +724,19 @@ func TestInterceptRewritesPassBodiesThroughOnTheWholePath(t *testing.T) {
 		t.Errorf("Config rewrites golden is not rewritten:\n%s", got)
 	}
 }
+
+func TestGuardsFailWhenTheCorpusDoesNotExerciseAField(t *testing.T) {
+	// Each guard fails over a corpus whose goldens and repos hold nothing to
+	// satisfy it.
+	empty := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(empty, "case", "repo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range guards {
+		t.Run(g.name, func(t *testing.T) {
+			if errs := g.check(synthetic.Strategy, empty); len(errs) == 0 {
+				t.Fatal("guard passed over a corpus exercising nothing")
+			}
+		})
+	}
+}
