@@ -77,6 +77,10 @@ type Batch struct {
 	// engine holds them for retry.
 	Failed map[string]bool
 
+	// RateLimit is Readiness.RateLimit: the first forge.ErrRateLimit the
+	// batch's DepsOf fan-out met. The engine ignores it; CountReady reports it.
+	RateLimit error
+
 	// Lazy marks a MAX_JOBS-capped drain's batch (#8012): Edges, Sources and
 	// Failed start empty and drainMaxJobs fills them per candidate as it
 	// reaches it, so a drain that selects early never reads the rest. NewPlan

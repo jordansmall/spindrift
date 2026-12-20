@@ -102,7 +102,7 @@ func fakePending(fc *forge.Fake, c Config, edges map[string][]string, failed map
 		for i, fi := range raw {
 			out[i] = Issue{Number: fi.Number, Title: fi.Title}
 		}
-		return CountReady(c, fc, fc, Batch{Issues: out, Edges: edges, Failed: failed}, claimed), nil
+		return CountReady(c, fc, fc, Batch{Issues: out, Edges: edges, Failed: failed}, claimed)
 	}
 }
 

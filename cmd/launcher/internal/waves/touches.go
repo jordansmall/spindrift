@@ -120,12 +120,22 @@ func (s OverlapSnapshot) Check(num string) (OverlapVerdict, error) {
 // silent, since it runs once per candidate per wave/drain tick. Dispatch fails
 // open, so it ignores the snapshot's rate-limit errors.
 func waveOverlapCheck(cfg Config, it forge.IssueTracker, cf forge.CodeForge) func(num string) (string, bool) {
-	s, _ := NewOverlapSnapshot(cfg, it, cf)
-	for _, n := range s.Notes {
+	notes, check := overlapCheck(cfg, it, cf, &firstRateLimit{})
+	for _, n := range notes {
 		fmt.Printf("    .. %s\n", n)
 	}
-	return func(num string) (string, bool) {
-		v, _ := s.Check(num)
+	return check
+}
+
+// overlapCheck is waveOverlapCheck without the printing: the snapshot's notes
+// are returned, and the first forge.ErrRateLimit the snapshot or any check
+// meets is recorded in rl.
+func overlapCheck(cfg Config, it forge.IssueTracker, cf forge.CodeForge, rl *firstRateLimit) ([]string, func(num string) (string, bool)) {
+	s, err := NewOverlapSnapshot(cfg, it, cf)
+	rl.see(err)
+	return s.Notes, func(num string) (string, bool) {
+		v, err := s.Check(num)
+		rl.see(err)
 		return v.Collider, v.Collider != ""
 	}
 }
