@@ -416,6 +416,16 @@ func TestRawPRCrossRepo(t *testing.T) {
 	}
 }
 
+func TestRawPRBase(t *testing.T) {
+	var r rawPR
+	if err := json.Unmarshal([]byte(`{"head":{"ref":"b"},"base":{"ref":"release/1"}}`), &r); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.pr().Base; got != "release/1" {
+		t.Fatalf("Base = %q, want release/1", got)
+	}
+}
+
 func rerunStub(t *testing.T, nodes string, post connector.Response) *[]connector.Request {
 	t.Helper()
 	resp := map[string]connector.Response{

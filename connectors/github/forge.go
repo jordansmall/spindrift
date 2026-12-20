@@ -61,6 +61,7 @@ func (r rawPR) pr() forge.PR {
 		Draft:     r.Draft,
 		Head:      r.Head.Ref,
 		HeadSHA:   r.Head.SHA,
+		Base:      r.Base.Ref,
 		CrossRepo: r.crossRepo(),
 		Mergeable: "UNKNOWN",
 	}
