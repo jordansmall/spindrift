@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -291,17 +292,38 @@ func (a *alertsSettle) labels(f settle.Finding) []string {
 	return nil
 }
 
-func (a *alertsSettle) filed(f settle.Finding, url string) {
+func (a *alertsSettle) filed(f settle.Finding, issueURL string) {
 	issue := ""
-	if url != "" {
+	if issueURL != "" {
 		// An unusable URL leaves the issue blank: the filing counts, but no
 		// later sweep can read the issue to resurface the alert.
 		var err error
-		if issue, err = issueNumberFromURL(url); err != nil {
+		if issue, err = issueRefFromURL(issueURL); err != nil {
 			fmt.Fprintf(a.out, "    ?? %s: recording alerts %q filed without an issue: %v\n", a.chore, f.Cites, err)
 		}
 	}
 	a.record(f.Cites, issue)
+}
+
+// issueRefFromURL is the last path segment of a filed issue's URL: a number
+// on GitHub-style forges, a key like PROJ-5 on Jira. A host-less URL (the
+// local tracker's "local:<slug>") names no readable issue, and a stored slug
+// would read as a missing, hence closed, issue and falsely resurface. The
+// tail is trusted as an id only because connectortracker.unusableFiledURL
+// validated the filed URL upstream.
+func issueRefFromURL(issueURL string) (string, error) {
+	u, err := url.Parse(issueURL)
+	if err != nil {
+		return "", fmt.Errorf("issue URL %q does not parse: %w", issueURL, err)
+	}
+	if u.Host == "" {
+		return "", fmt.Errorf("issue URL %q has no host to read an issue from", issueURL)
+	}
+	segs := strings.FieldsFunc(u.Path, func(r rune) bool { return r == '/' })
+	if len(segs) == 0 {
+		return "", fmt.Errorf("issue URL %q has no path to read an issue from", issueURL)
+	}
+	return segs[len(segs)-1], nil
 }
 
 // record marks each of ids as filed under issue.
