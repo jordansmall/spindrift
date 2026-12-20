@@ -3,6 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -257,5 +261,135 @@ func TestExitCodeDocs_AgreeWithTables(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// rowTables names the package-level vars in files that are exit-code tables:
+// any var whose type is a slice or array (of values or pointers) of a struct
+// with a `Code` field, whatever the var or the struct is named. Go cannot
+// enumerate a package's vars at runtime, so it reads the source.
+func rowTables(files []*ast.File) map[string]bool {
+	type candidate struct {
+		name string
+		typ  ast.Expr
+	}
+	rowTypes := map[string]bool{}
+	var vars []candidate
+	for _, file := range files {
+		for _, decl := range file.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				switch gd.Tok {
+				case token.TYPE:
+					ts := spec.(*ast.TypeSpec)
+					st, ok := ts.Type.(*ast.StructType)
+					if !ok {
+						continue
+					}
+					for _, field := range st.Fields.List {
+						for _, name := range field.Names {
+							if name.Name == "Code" {
+								rowTypes[ts.Name.Name] = true
+							}
+						}
+					}
+				case token.VAR:
+					vs := spec.(*ast.ValueSpec)
+					for i, name := range vs.Names {
+						typ := vs.Type
+						if typ == nil && i < len(vs.Values) {
+							if lit, ok := vs.Values[i].(*ast.CompositeLit); ok {
+								typ = lit.Type
+							}
+						}
+						if typ != nil {
+							vars = append(vars, candidate{name.Name, typ})
+						}
+					}
+				}
+			}
+		}
+	}
+	tables := map[string]bool{}
+	for _, v := range vars {
+		arr, ok := v.typ.(*ast.ArrayType)
+		if !ok {
+			continue
+		}
+		elt := arr.Elt
+		if star, ok := elt.(*ast.StarExpr); ok {
+			elt = star.X
+		}
+		if id, ok := elt.(*ast.Ident); ok && rowTypes[id.Name] {
+			tables[v.name] = true
+		}
+	}
+	return tables
+}
+
+// rowTables is a check helper, so its detection is proven once here: each
+// source declares X, which is reported only when want is set.
+func TestRowTables_DetectsTables(t *testing.T) {
+	for name, tc := range map[string]struct {
+		src  string
+		want bool // whether X is reported as a table
+	}{
+		"slice literal":     {"type R struct{ Code int }\nvar X = []R{}", true},
+		"typed slice":       {"type R struct{ Code int }\nvar X []R", true},
+		"pointer elements":  {"type R struct{ Code int }\nvar X = []*R{{}}", true},
+		"array":             {"type R struct{ Code int }\nvar X = [2]R{}", true},
+		"row not named Row": {"type BoxAbsentEntry struct{ Code int }\nvar X = []BoxAbsentEntry{}", true},
+		"no Code field":     {"type R struct{ Num int }\nvar X = []R{}", false},
+		"non-slice var":     {"type R struct{ Code int }\nvar X R", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file, err := parser.ParseFile(token.NewFileSet(), "x.go", "package p\n"+tc.src, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]bool{}
+			if tc.want {
+				want["X"] = true
+			}
+			if got := rowTables([]*ast.File{file}); !maps.Equal(got, want) {
+				t.Fatalf("rowTables = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// TestExitCodeTables_AllRegistered fails when the exitcode package declares a
+// table that exitTableDocs does not register, or the registry names one the
+// package no longer declares.
+func TestExitCodeTables_AllRegistered(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("internal", "exitcode", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file)
+	}
+	declared := rowTables(files)
+	for name := range declared {
+		if _, ok := exitTableDocs[name]; !ok {
+			t.Errorf("exitcode.%s has no docs: document it in docs/reference.md and register it in exitTableDocs", name)
+		}
+	}
+	for name := range exitTableDocs {
+		if !declared[name] {
+			t.Errorf("exitTableDocs registers %s, which internal/exitcode no longer declares", name)
+		}
 	}
 }
