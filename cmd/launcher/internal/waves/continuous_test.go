@@ -3092,7 +3092,9 @@ func TestRunContinuous_EveryClaimFailsReportsNoneDispatchable(t *testing.T) {
 
 	var err error
 	testutil.CaptureStdout(t, func() {
-		err = RunContinuous(c, nil, fc, fc, nil, nil, fake, fresh)
+		// f.Claim takes the per-issue lock before each queue claim fails,
+		// so the Factory must be non-nil.
+		err = RunContinuous(c, nil, fc, fc, testFactory(t, tempLogDir(t), runner.NewFake()), nil, fake, fresh)
 	})
 
 	if !errors.Is(err, ErrOpenNoneDispatchable) {
