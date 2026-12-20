@@ -21,7 +21,7 @@ require a version bump per the policy below.
 | **Label lifecycle names** | Triage: `ready-for-agent`, `agent-in-progress`, `agent-complete`, `agent-failed`. Research: `agent-research`, `agent-research-in-progress`, `agent-research-recommend`, `agent-research-reject`, `agent-research-unclear`, `agent-research-failed`. Priority: `agent-priority-critical`, `agent-priority-high`, `agent-priority-low`. Ambiguous-spec: `agent-ambiguous-spec`. |
 
 "Flake options" covers `mkHarness`'s named *parameters* only, not the shape of
-its return value beyond `{ image, spindrift, packages, apps }`: the
+its return value beyond `{ image, spindrift, boxRecipes, packages, apps }`: the
 `internals` attrset (every check-only output) is excluded, mirroring the
 `cmd/launcher/internal/*` carve-out below.
 
