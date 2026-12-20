@@ -785,22 +785,16 @@ let
     p:
     lib.mapAttrsToList (
       name: r:
-      {
+      # The row's optional keys ride along as written; the three below are
+      # required or rebuilt.
+      builtins.intersectAttrs docRowKeys r
+      // {
         inherit name;
         module = r.module p;
         inherit (r) routes credentialEnv;
       }
-      // lib.optionalAttrs (r ? acceptedRoutes) { inherit (r) acceptedRoutes; }
-      // lib.optionalAttrs (r ? acceptedGrant) { inherit (r) acceptedGrant; }
-      // lib.optionalAttrs (r ? credentialKnob) { inherit (r) credentialKnob; }
-      // lib.optionalAttrs (r ? credentialScheme) { inherit (r) credentialScheme; }
-      // lib.optionalAttrs (r ? identityEnv) { inherit (r) identityEnv; }
-      // lib.optionalAttrs (r ? baseEnv) { inherit (r) baseEnv; }
-      // lib.optionalAttrs (r ? gitRemote) { inherit (r) gitRemote; }
-      // lib.optionalAttrs (r ? gitRemoteEnv) { inherit (r) gitRemoteEnv; }
-      // lib.optionalAttrs (r ? axes) { inherit (r) axes; }
-      // lib.optionalAttrs (r ? displayName) { inherit (r) displayName; }
     ) checkedBackendRows;
+  docRowKeys = lib.genAttrs connectorNames.backendRowKeys (_: null);
   checkedBackendRows = lib.mapAttrs checkBackendRow backendRows;
   # A third-party Connector row beyond its accepted baseline must not run
   # (issue #7564). Refusal gates the programs that run Connectors, never the

@@ -2805,6 +2805,9 @@ gets core's forge token (ADR 0073). The flake module hands every such row to
 `mkHarness` derives the first-party mark: a row is first-party only when its
 `module` is the batteries flake's own build of that name, and no row can claim
 it (a row that sets `firstParty` is refused). The mark is rendered nowhere.
+A row key `mkHarness` does not read fails evaluation, naming the key and the
+valid ones, so a typo cannot pass unnoticed. The retired switches (`shadow`,
+`shadowEvery`, `primary`) are the exception: still accepted and ignored.
 
 Three optional fields serve a tracker on the Consumer's own site, such as Jira.
 `scheme` is `"bearer"` (default) or `"basic"`; `basic` pairs the credential (the

@@ -362,6 +362,26 @@ rec {
     else
       "mkHarness: backendRows.${name} is not the first-party ${name} Connector; a first-party backend name always means the first-party Connector (ADR 0073), so a third-party Connector must take another name";
 
+  # Every key a backend row may carry: the fields mkHarness reads, plus the
+  # accepted baseline pair that lib/connector-baseline.nix's rowFields adds.
+  # lib/mkHarness.nix's docBackendRows copies each present key into the input
+  # document, so a key added here reaches it.
+  backendRowKeys = [
+    "module"
+    "routes"
+    "credentialEnv"
+    "credentialKnob"
+    "credentialScheme"
+    "identityEnv"
+    "baseEnv"
+    "gitRemote"
+    "gitRemoteEnv"
+    "axes"
+    "displayName"
+    "acceptedRoutes"
+    "acceptedGrant"
+  ];
+
   # Every reason a mkHarness backend row cannot stand, in the order mkHarness
   # reports them (it throws the head). `firstPartyNames` are the batteries'
   # rows; `backends` is the core backend registry (lib/backends/default.nix),
@@ -379,13 +399,23 @@ rec {
     }:
     let
       coreBackendNames = map (b: b.name) (builtins.filter (b: b.core or false) backends);
+      # `firstParty` is a key too, but backendCredentialError refuses it with
+      # a message that says why, so it is not reported as a stray here.
+      # A retired switch (issue #7456) is still ignored, not refused, when a
+      # direct mkHarness caller hands one over.
+      unknownKeys = builtins.filter (
+        k: k != "firstParty" && !builtins.elem k (backendRowKeys ++ switchNames)
+      ) (if builtins.isAttrs row then builtins.attrNames row else [ ]);
       fail = why: "mkHarness: backendRows.${name} ${why}";
       scheme = row.credentialScheme or "bearer";
       nonEmptyStr = v: builtins.isString v && v != "";
       problem = cond: msg: if cond then [ msg ] else [ ];
       orNull = err: if err == null then [ ] else [ err ];
     in
-    problem (builtins.elem name coreBackendNames) (
+    problem (unknownKeys != [ ]) (
+      fail "has unknown key(s): ${builtins.concatStringsSep ", " unknownKeys}; valid keys: ${builtins.concatStringsSep ", " backendRowKeys}"
+    )
+    ++ problem (builtins.elem name coreBackendNames) (
       fail "is a built-in backend and cannot be replaced by a Connector row"
     )
     ++ problem (!(builtins.isFunction (row.module or null))) (

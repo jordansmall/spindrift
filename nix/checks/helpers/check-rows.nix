@@ -569,9 +569,9 @@
     docsLane = "Reads no docs, but sums every testdata file's bytes, which a comment-only edit to a testdata .go or .nix file can grow.";
   };
   unknown-names = {
-    guards = "A mistyped agent name or field in byName fails evaluation whether or not an explicit roster is set.";
+    guards = "A mistyped agent name or field in byName fails evaluation whether or not an explicit roster is set, as does a mistyped key in a backend row or in defaults.";
     dependsOn = "Consumer";
-    attrs = 4;
+    attrs = 6;
   };
   versioning-prompt-template-carve-out = {
     guards = "VERSIONING.md's prompt-template carve-out and the MIGRATING.md override-directory entry stay in agreement.";
