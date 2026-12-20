@@ -29,6 +29,11 @@ type Readiness struct {
 	Edges   map[string][]string
 	Sources Sources
 	Failed  map[string]bool
+
+	// RateLimit is the first forge.ErrRateLimit a DepsOf call met, in issue
+	// order. The issue stays in Failed and held as ever; this lets a read-only
+	// caller tell a rate-limited tracker from a confirmed zero-blocker batch.
+	RateLimit error
 }
 
 // NewReadiness resolves the dependency graph for a batch of issues by calling
@@ -57,9 +62,12 @@ func NewReadiness(it forge.IssueTracker, issues []Issue) (Readiness, error) {
 	wg.Wait()
 
 	r := newEmptyReadiness()
+	var rl firstRateLimit
 	for i, iss := range issues {
 		r.fold(iss.Number, results[i].deps, results[i].err)
+		rl.see(results[i].err)
 	}
+	r.RateLimit = rl.err
 	return r, nil
 }
 
@@ -237,10 +245,19 @@ func (r Readiness) Evaluate(it forge.IssueTracker, caps forge.Capabilities, bran
 // pays no MatchesRoute read.
 func blockerReady(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, dep string, scope forge.SeedScope) (ready bool, fi *forge.Issue) {
 	v, _ := evaluateBlocker(it, caps, branchPrefix, dep, scope, nil)
-	if !v.quiet && v.Reason != "" {
-		fmt.Printf("    .. %s\n", v.Reason)
+	if r := v.printable(); r != "" {
+		fmt.Printf("    .. %s\n", r)
 	}
 	return v.State == BlockerReady, v.issue
+}
+
+// printable is the line dispatch prints for v: Reason, or empty for a quiet or
+// reasonless verdict.
+func (v BlockerVerdict) printable() string {
+	if v.quiet {
+		return ""
+	}
+	return v.Reason
 }
 
 // evaluateBlocker decides one blocker ref and prints nothing. A nil route marks
@@ -391,21 +408,37 @@ func containsLabel(labels []string, target string) bool {
 	return false
 }
 
-// unreadyBlockers returns num's declared blockers that are not yet satisfied,
-// in edge order. A nil scopeOf yields a zero scope, which skips the seed-branch
-// containment check, so an IntegrationRef-landed blocker stays unready (#2130).
+// unreadyBlockers is evalBlockers, printing each reason as a "    .. " line.
 func unreadyBlockers(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, num string, edges map[string][]string, scopeOf func(num string) forge.SeedScope) []string {
+	unready, reasons, _ := evalBlockers(it, caps, branchPrefix, num, edges, scopeOf)
+	for _, r := range reasons {
+		fmt.Printf("    .. %s\n", r)
+	}
+	return unready
+}
+
+// evalBlockers is a pure query: num's declared blockers that are not yet
+// satisfied, in edge order, and the printable reason for each blocker it
+// evaluated. A nil scopeOf yields a zero scope, which skips the seed-branch
+// containment check, so an IntegrationRef-landed blocker stays unready (#2130).
+// The error is the first forge.ErrRateLimit any read met.
+func evalBlockers(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, num string, edges map[string][]string, scopeOf func(num string) forge.SeedScope) (unready, reasons []string, err error) {
 	var scope forge.SeedScope
 	if scopeOf != nil {
 		scope = scopeOf(num)
 	}
-	var out []string
+	var rl firstRateLimit
 	for _, dep := range edges[num] {
-		if ready, _ := blockerReady(it, caps, branchPrefix, dep, scope); !ready {
-			out = append(out, dep)
+		v, e := evaluateBlocker(it, caps, branchPrefix, dep, scope, nil)
+		rl.see(e)
+		if r := v.printable(); r != "" {
+			reasons = append(reasons, r)
+		}
+		if v.State != BlockerReady {
+			unready = append(unready, dep)
 		}
 	}
-	return out
+	return unready, reasons, rl.err
 }
 
 // blockerStatus is Readiness.Status's logic against an arbitrary edges map.

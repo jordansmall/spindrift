@@ -81,7 +81,10 @@ func nextReady(cfg Config, it forge.IssueTracker, cf forge.CodeForge, checkOverl
 		}
 	}
 	for _, iss := range issues {
-		ready, line := issueReadiness(cfg, it, cf, checkOverlap, iss, edges, depsOfFailed)
+		ready, line, reasons, _ := issueReadiness(cfg, it, cf, checkOverlap, iss, edges, depsOfFailed)
+		for _, r := range reasons {
+			fmt.Printf("    .. %s\n", r)
+		}
 		if !ready {
 			skip(iss.Number, line)
 			continue
@@ -110,44 +113,54 @@ func pruneAbsent(m map[string]string, issues []Issue) {
 
 // issueReadiness is nextReady's classification as a pure query, with no
 // printing or dedup (the stale-drain heldBack count reuses it, #2678). line
-// is what nextReady would print for a not-ready result.
-func issueReadiness(cfg Config, it forge.IssueTracker, cf forge.CodeForge, checkOverlap func(string) (string, bool), iss Issue, edges map[string][]string, depsOfFailed map[string]bool) (ready bool, line string) {
+// is what nextReady would print for a not-ready result, and reasons are the
+// per-blocker lines it prints for every issue it evaluates. err is the first
+// forge.ErrRateLimit a blocker read met.
+func issueReadiness(cfg Config, it forge.IssueTracker, cf forge.CodeForge, checkOverlap func(string) (string, bool), iss Issue, edges map[string][]string, depsOfFailed map[string]bool) (ready bool, line string, reasons []string, err error) {
 	var unready []string
 	if !cfg.IgnoreBlockers {
 		// Resolved per call rather than threaded in (issue #2946): caps never
 		// varies within one Dispatch or RunContinuous invocation.
 		caps := forge.ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{})
-		unready = unreadyBlockers(it, caps, cfg.BranchPrefix, iss.Number, edges, cfg.SeedScopeOf)
+		unready, reasons, err = evalBlockers(it, caps, cfg.BranchPrefix, iss.Number, edges, cfg.SeedScopeOf)
 	}
 	switch {
 	case !cfg.IgnoreBlockers && depsOfFailed[iss.Number]:
 		// Own DepsOf call failed (#752, #1103): edges[iss.Number] is not a
 		// confirmed zero-blocker result. Hold; the next refill retries.
-		return false, fmt.Sprintf("    ~~ #%s blocker check failed; will retry\n", iss.Number)
+		return false, fmt.Sprintf("    ~~ #%s blocker check failed; will retry\n", iss.Number), reasons, err
 	case len(unready) > 0:
-		return false, fmt.Sprintf("    ~~ #%s blocked by %s; skipping\n", iss.Number, joinBlockers(unready))
+		return false, fmt.Sprintf("    ~~ #%s blocked by %s; skipping\n", iss.Number, joinBlockers(unready)), reasons, err
 	default:
 		if collider, overlapped := checkOverlap(iss.Number); overlapped {
-			return false, fmt.Sprintf("    ~~ #%s touches overlap in-progress #%s; deferring\n", iss.Number, collider)
+			return false, fmt.Sprintf("    ~~ #%s touches overlap in-progress #%s; deferring\n", iss.Number, collider), reasons, err
 		}
-		return true, ""
+		return true, "", reasons, err
 	}
 }
 
 // CountReady counts issues in batch that issueReadiness calls ready, minus
 // those this run already claimed (a listing taken after an in-run claim is
-// eventually consistent). Its one caller is the headless stale-drain heldBack
-// query (issue #2939). Only an unresolved blocker edge excludes an issue
+// eventually consistent). It is a quiet query: nothing reaches stdout, and the
+// error is the first forge.ErrRateLimit any read met (except batch.RateLimit
+// under cfg.IgnoreBlockers, which skips the dependency read), with the count
+// still the best available. Only an unresolved blocker edge excludes an issue
 // durably; a touch overlap or a failed DepsOf check is transient.
-func CountReady(cfg Config, it forge.IssueTracker, cf forge.CodeForge, batch Batch, claimed map[string]bool) int {
-	checkOverlap := waveOverlapCheck(cfg, it, cf)
+func CountReady(cfg Config, it forge.IssueTracker, cf forge.CodeForge, batch Batch, claimed map[string]bool) (int, error) {
+	var rl firstRateLimit
+	if !cfg.IgnoreBlockers {
+		rl.see(batch.RateLimit)
+	}
+	_, checkOverlap := overlapCheck(cfg, it, cf, &rl)
 	n := 0
 	for _, iss := range dropClaimed(batch.Issues, claimed) {
-		if ready, _ := issueReadiness(cfg, it, cf, checkOverlap, iss, batch.Edges, batch.Failed); ready {
+		ready, _, _, err := issueReadiness(cfg, it, cf, checkOverlap, iss, batch.Edges, batch.Failed)
+		rl.see(err)
+		if ready {
 			n++
 		}
 	}
-	return n
+	return n, rl.err
 }
 
 // dropClaimed filters a refill's discover result against the in-run claimed

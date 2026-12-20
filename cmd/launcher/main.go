@@ -1281,7 +1281,7 @@ func readinessFor(it forge.IssueTracker, issues []issue) (waves.Batch, error) {
 	if err != nil {
 		return waves.Batch{}, err
 	}
-	return waves.Batch{Issues: waveIssues, Edges: result.Edges, Sources: result.Sources, Failed: result.Failed}, nil
+	return waves.Batch{Issues: waveIssues, Edges: result.Edges, Sources: result.Sources, Failed: result.Failed, RateLimit: result.RateLimit}, nil
 }
 
 // logDiscoveryPoll decides whether a refill poll prints the "==> querying
@@ -1876,7 +1876,7 @@ func runContinuousDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, 
 		if err != nil {
 			return 0, err
 		}
-		return waves.CountReady(cfg, it, cf, batch, claimed), nil
+		return waves.CountReady(cfg, it, cf, batch, claimed)
 	}
 	queue := waves.NewHeadlessQueue(discover, waves.NewLabelClaimer(it, c.Label, c.InProgressLabel), pending, pwd)
 	tally := &settle.Tally{}

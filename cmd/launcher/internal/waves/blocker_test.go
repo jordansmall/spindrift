@@ -1273,3 +1273,31 @@ func TestReadinessEvaluate_RateLimitedPRLookupFallsThrough(t *testing.T) {
 		t.Errorf("err = %v, want a rate-limit error", err)
 	}
 }
+
+func TestNewReadiness_SurfacesFirstRateLimit(t *testing.T) {
+	fc := forge.NewFake()
+	// An empty listed body makes DepsOfListed read the issue; that read's
+	// failure is what reaches Failed on a body-grammar tracker.
+	fc.IssueErrByNum = map[string]error{
+		"1": errors.New("down"),
+		"2": &forge.RateLimitError{},
+	}
+	fc.SetIssue(forge.Issue{Number: "3"})
+	issues := []Issue{{Number: "1"}, {Number: "2"}, {Number: "3"}}
+
+	r, err := NewReadiness(fc, issues)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(r.RateLimit, forge.ErrRateLimit) {
+		t.Errorf("RateLimit = %v, want forge.ErrRateLimit", r.RateLimit)
+	}
+	if !r.Failed["1"] || !r.Failed["2"] || r.Failed["3"] {
+		t.Errorf("Failed = %v, want 1 and 2 held as before", r.Failed)
+	}
+
+	fc.IssueErrByNum = map[string]error{"1": errors.New("down")}
+	if r, _ = NewReadiness(fc, issues); r.RateLimit != nil {
+		t.Errorf("RateLimit = %v, want nil for a non-rate-limit failure", r.RateLimit)
+	}
+}
