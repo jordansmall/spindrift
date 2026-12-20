@@ -30,12 +30,13 @@ import (
 // ociAdapter implements Runner for OCI container runtimes; podman and docker
 // are one adapter differing only by CLI name.
 type ociAdapter struct {
-	cli             string    // "podman" or "docker"
-	boxImg          imageSpec // the image the Box runs
-	sandboxImg      imageSpec // the Connector sandbox image (connector-host only, no Env)
-	nixBuilderImage string    // fallback container image that carries nix
-	nixVolume       string    // named volume for /nix (incremental rebuilds)
-	pwd             string    // $PWD; container-fallback mounts this as /workspace
+	cli               string    // "podman" or "docker"
+	boxImg            imageSpec // the image the Box runs
+	sandboxImg        imageSpec // the Connector sandbox image (connector-host only, no Env)
+	nixBuilderImage   string    // fallback container image that carries nix
+	noBuilderFallback bool      // inverted: a literal that never sets it keeps the fallback on
+	nixVolume         string    // named volume for /nix (incremental rebuilds)
+	pwd               string    // $PWD; container-fallback mounts this as /workspace
 	// mountParams passes host-mount facts from Config to BuildMountSpecs
 	// unmodified. DriverSessionCacheDir is ADR 0009; the CODE_FORGE=local
 	// mount specs are issue #1697.
@@ -93,6 +94,8 @@ func New(cfg runner.Config, art inputdoc.OCIArtifacts, l runner.KnobLookup, pwd 
 	if err != nil {
 		return nil, err
 	}
+	// An absent key means on: documents older than the switch never carry it.
+	builderFallback, fallbackSet := art.BuilderFallback.LookupBool()
 	return &ociAdapter{
 		cli: runner.BinaryFor(cfg.Runtime),
 		boxImg: imageSpec{
@@ -104,14 +107,15 @@ func New(cfg runner.Config, art inputdoc.OCIArtifacts, l runner.KnobLookup, pwd 
 			drv: art.ConnectorSandboxImageDrv.String(), flakeAttr: art.ConnectorSandboxFlakeAttr.String(),
 			sandbox: true,
 		},
-		nixBuilderImage: art.NixBuilderImage.String(),
-		nixVolume:       art.NixVolume.String(),
-		pwd:             pwd,
-		mountParams:     cfg.MountParams,
-		network:         cfg.OCINetwork(k.PodmanNetwork, noHostLoopbackNetwork(runner.BinaryFor(cfg.Runtime))),
-		pidsLimit:       cfg.PidsLimit,
-		memoryLimit:     cfg.MemoryLimit,
-		roots:           &rootsCache{},
+		nixBuilderImage:   art.NixBuilderImage.String(),
+		noBuilderFallback: fallbackSet && !builderFallback,
+		nixVolume:         art.NixVolume.String(),
+		pwd:               pwd,
+		mountParams:       cfg.MountParams,
+		network:           cfg.OCINetwork(k.PodmanNetwork, noHostLoopbackNetwork(runner.BinaryFor(cfg.Runtime))),
+		pidsLimit:         cfg.PidsLimit,
+		memoryLimit:       cfg.MemoryLimit,
+		roots:             &rootsCache{},
 	}, nil
 }
 
@@ -238,6 +242,11 @@ func (a *ociAdapter) realizeImage(img imageSpec) error {
 	// derivation error is already on stderr, and a slow doomed retry buries it.
 	if !isNoBuilderError(hostStderr.String()) {
 		return fmt.Errorf("nix build of the %s failed: %w", img.label(), nixErr)
+	}
+	// The fallback mounts the working directory into a builder container,
+	// which builderFallback = false opts out of.
+	if a.noBuilderFallback {
+		return fmt.Errorf("nix build of the %s failed with no Linux builder, and builderFallback = false skips the container build: %w", img.label(), nixErr)
 	}
 
 	if _, err := exec.LookPath(a.cli); err == nil {
