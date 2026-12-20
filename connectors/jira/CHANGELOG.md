@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.3](https://github.com/jordansmall/spindrift/compare/jira-v0.5.2...jira-v0.5.3) (2026-12-20)
+
+
+### Tests
+
+* **connectors:** run TestMain through the SDK's RunWithFakeHost ([8d03461](https://github.com/jordansmall/spindrift/commit/8d03461218dc540b95a96c2315363549c144f57c)), closes [#7635](https://github.com/jordansmall/spindrift/issues/7635)
+
 ## [0.5.2](https://github.com/jordansmall/spindrift/compare/jira-v0.5.1...jira-v0.5.2) (2026-12-11)
 
 
