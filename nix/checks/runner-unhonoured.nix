@@ -18,16 +18,17 @@ let
   knobKeys = row: builtins.attrNames (row.knobs or { });
   mkHarnessArgs = builtins.functionArgs (import ../../lib/mkHarness.nix);
   schema = import ../../lib/env-schema.nix;
+  exported = (import ../../core).lib.unhonouredSettings;
 
   missing =
-    rs: ix:
+    rs: u:
     concatMap (
       row:
       concatMap (
         o:
         concatMap (
           k:
-          if builtins.elem (asDefault k) ix.unhonoured.${row.name}.settings then
+          if builtins.elem (asDefault k) u.${row.name}.settings then
             [ ]
           else
             [ "${row.name} lacks ${asDefault k} (owned by ${o.name})" ]
@@ -49,14 +50,15 @@ let
   forceUnhonoured = rs: builtins.tryEval (builtins.deepSeq (index rs).unhonoured "forced");
   withUnhonoured =
     declaration: [ (rowMissingAMode // { unhonoured = declaration; }) ] ++ others rows rowMissingAMode;
-  handDeclared = concatMap (
-    row: map (setting: { inherit row setting; }) row.unhonoured.settings
-  ) rows;
+  rowWithKnobs = builtins.head (builtins.filter (r: knobKeys r != [ ]) rows);
 in
 {
   runner-unhonoured-completeness =
-    assert assertMsg (missing rows real == [ ])
-      "lib/runners/index.nix unhonoured must list every other row's knob: ${builtins.concatStringsSep "; " (missing rows real)}";
+    assert assertMsg (missing rows exported == [ ])
+      "lib.unhonouredSettings must list every other row's knob: ${builtins.concatStringsSep "; " (missing rows exported)}";
+    assert assertMsg (
+      missing rows (builtins.mapAttrs (_: u: u // { settings = [ ]; }) exported) != [ ]
+    ) "the completeness detector must flag a declaration that omits another row's knob";
     pkgs.runCommand "runner-unhonoured-completeness" { } "touch $out";
 
   runner-unhonoured-derived-not-hand-copied =
@@ -66,23 +68,28 @@ in
     assert assertMsg (
       !builtins.elem "defaults.fooKnob" stubbed.unhonoured.${stub.name}.settings
     ) "a row must not list its own knobs as unhonoured";
-    assert assertMsg (missing withStub stubbed == [ ])
-      "unhonoured must stay complete with a third row: ${builtins.concatStringsSep "; " (missing withStub stubbed)}";
+    assert assertMsg (missing withStub stubbed.unhonoured == [ ])
+      "unhonoured must stay complete with a third row: ${builtins.concatStringsSep "; " (missing withStub stubbed.unhonoured)}";
     pkgs.runCommand "runner-unhonoured-derived-not-hand-copied" { } "touch $out";
 
   runner-unhonoured-settings-are-real =
     let
+      # mkHarness's `defaults` argument accepts only flakeOption schema keys.
+      defaultsKeys = builtins.attrNames (pkgs.lib.filterAttrs (_: e: e.flakeOption or false) schema);
+      entries = concatMap (name: map (setting: { inherit name setting; }) exported.${name}.settings) (
+        builtins.attrNames exported
+      );
       bad = builtins.filter (
         e:
         if hasPrefix "defaults." e.setting then
-          !(schema ? ${removePrefix "defaults." e.setting})
+          !(builtins.elem (removePrefix "defaults." e.setting) defaultsKeys)
         else
           !(mkHarnessArgs ? ${e.setting})
-      ) handDeclared;
+      ) entries;
     in
     assert assertMsg (bad == [ ])
-      "unhonoured names a setting that is not an mkHarness argument or env-schema key: ${
-        builtins.concatStringsSep ", " (map (e: "${e.row.name}:${e.setting}") bad)
+      "unhonoured names a setting that is not an mkHarness argument or a key mkHarness's defaults accepts: ${
+        builtins.concatStringsSep ", " (map (e: "${e.name}:${e.setting}") bad)
       }";
     pkgs.runCommand "runner-unhonoured-settings-are-real" { } "touch $out";
 
@@ -112,5 +119,21 @@ in
         networkModes = { };
       })).success
     ) "a hand-declared other-row knob must throw";
+    assert assertMsg (
+      !(forceUnhonoured (
+        [
+          (
+            rowWithKnobs
+            // {
+              unhonoured = {
+                settings = map asDefault (knobKeys rowWithKnobs);
+                networkModes = { };
+              };
+            }
+          )
+        ]
+        ++ others rows rowWithKnobs
+      )).success
+    ) "a row listing its own knob as unhonoured must throw";
     pkgs.runCommand "runner-unhonoured-validation-throws" { } "touch $out";
 }
