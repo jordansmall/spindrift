@@ -1696,14 +1696,13 @@ let
 
   # The rendered document as a host store-path JSON file. The generated
   # wrapper passes exactly one nix-computed argument, `--input <path>`.
-  runInputDocumentFile = hostPkgs.writeText "launcher-run-input.json" (
-    preambles.renderInputDocumentJSON {
-      settings = documentSettings;
-      artifacts = runArtifacts;
-      drivers = docDriverRows hostPkgs;
-      backends = docBackendRows hostPkgs;
-    }
-  );
+  runInputDocument = preambles.renderInputDocumentJSON {
+    settings = documentSettings;
+    artifacts = runArtifacts;
+    drivers = docDriverRows hostPkgs;
+    backends = docBackendRows hostPkgs;
+  };
+  runInputDocumentFile = hostPkgs.writeText "launcher-run-input.json" runInputDocument;
 
   # vendorHash lives in lib/build-constants.nix. Recompute it with
   # pkgs.lib.fakeHash against this recipe's own `src` and commit it alongside
@@ -2152,6 +2151,7 @@ else
         driverRowsFile
         driverRowsFileWith
         agentPathsPreambleFile
+        runInputDocument
         runInputDocumentFile
         backendBundleDirs
         backendFirstParty
