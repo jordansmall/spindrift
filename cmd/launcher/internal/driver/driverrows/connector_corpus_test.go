@@ -1,6 +1,7 @@
 package driverrows_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/driverkit/conformance"
 	"spindrift.dev/launcher/internal/driver/driverrows"
@@ -24,10 +26,10 @@ const (
 	connectorHostedEnv = "SPINDRIFT_DRIVER_CONNECTOR_HOSTED"
 )
 
-// A Connector-hosted Driver's Connector, built through the production path,
-// passes the corpus and goldens that live beside it. The conformance runner is
-// core's and internal, so this tree replays a corpus the Connector's module
-// owns.
+// A Connector-hosted Driver's Connector, built through the production path and
+// replayed under wazero's compiler, passes the corpus and goldens that live
+// beside it. The conformance runner is core's and internal, so this tree
+// replays a corpus the Connector's module owns.
 func TestCorpus(t *testing.T) {
 	t.Parallel()
 	// The Connector's conformance check owns this replay and requires its PASS
@@ -49,7 +51,17 @@ func TestCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := hosted(t, raw).New(name)
+	rows, err := driverrows.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The corpus pushes many lines through one Connector, so the compiler's
+	// cheaper guest calls beat the interpreter; the launcher itself stays on
+	// Load (ADR 0073, amendment for #6798).
+	compiled := func(ctx context.Context, wasm []byte) (*connectorhost.Connector, error) {
+		return connectorhost.LoadCompiled(ctx, wasm, fixturebuild.WazeroCacheDir())
+	}
+	d, err := rows.Hosted(compiled).New(name)
 	if err != nil {
 		t.Fatal(err)
 	}
