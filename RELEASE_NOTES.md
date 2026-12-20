@@ -9,6 +9,53 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
+## 0.39.2 — 2026-12-20
+
+A fix release: PR rebases respect the branch a PR targets, Daemon children
+stay on one issue, and security alert sweeps work on Jira.
+
+No breaking changes.
+
+- **Retargeted PRs aren't rebased onto the wrong branch.** A PR aimed at a
+  branch other than the base branch (one a human retargeted, say) used to
+  get rebased onto the base branch and force-pushed, so its eventual merge
+  dragged the whole base branch along. The GitHub and Forgejo Connectors
+  now report each PR's base, and the rebase refuses a PR whose base
+  doesn't match. Connectors that don't report a base behave as before.
+- **Daemon children work one issue each.** If your Launcher input turned on
+  continuous dispatch, each Daemon child kept picking up issue after issue
+  and exited in ways the Daemon didn't expect. Children now always run a
+  single issue, whatever that setting says.
+- **`.npmrc` references no longer break the Box.** The Box used to export a
+  placeholder for every unset `${NAME}` in a tracked `.npmrc`, so a line
+  like `cache=${XDG_CACHE_HOME}/npm` broke Go builds, and `${GIT_DIR}` or
+  `${NODE_OPTIONS}` broke git or node. Only names used in credential keys
+  (`_authToken`, `_auth`, `_password`, `username`) get a placeholder now.
+  Any other unset reference makes yarn stop and name the variable, as it
+  would on any machine.
+- **Security alert sweeps work on Jira.** A finding filed on Jira was
+  recorded without its issue key, so the alert never came back after the
+  finding closed. An alert deduped against an existing Jira issue was
+  left undecided, so every sweep filed it again. Both now record the key.
+- **A refused issue search gets its retry.** When GitHub or Forgejo refused
+  a dedup search (too many terms, or text it couldn't quote), the agent
+  saw "no search" and fell back to weaker dedup. It now sees
+  `invalid_query` and retries with a simpler search, as its instructions
+  already said to.
+- **Forgejo under a subpath matches its https checkout.** With a
+  `FORGEJO_BASE_URL` like `https://host/gitea`, an https clone of the
+  Target repo was never recognised, which hid doctor's registry rows and
+  broke route resolution. It matches now.
+- **Tighter limits around Connectors.** One launcher reads cross-repo
+  blockers from at most six other repos; a dependent that names a seventh
+  holds with the unresolvable-blocker notice. A third-party Connector
+  whose update starts sending a new header or GraphQL document is refused
+  until you accept it. A crashing Connector can no longer flood logs with
+  a huge stack trace, and large failing CI logs are scanned much faster,
+  so self-heal is far less likely to time out reading one.
+
+---
+
 ## 0.39.1 — 2026-12-20
 
 Research now judges whether a finding is worth doing, not only whether it's
