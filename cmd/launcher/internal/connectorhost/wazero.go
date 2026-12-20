@@ -232,15 +232,17 @@ func (e *wasmEngine) invoke(ctx context.Context, fn api.Function, name string, a
 	// sys.ExitError and closes the module, so the context is checked before the
 	// error is taken for a trap. A memory-cap refusal is a trap too (Go's runtime
 	// throws "out of memory" -> proc_exit(2)) and is told apart by the allocator.
+	// wazero's text carries a stack trace named by the guest's own name section.
+	text := capText(err.Error())
 	switch {
 	case errors.Is(context.Cause(ctx), ErrBudget):
-		return nil, fmt.Errorf("%s: %w: %w", name, ErrBudget, err)
+		return nil, fmt.Errorf("%s: %w: %s", name, ErrBudget, text)
 	case ctx.Err() != nil:
-		return nil, fmt.Errorf("%s: %w: %w", name, ctx.Err(), err)
+		return nil, fmt.Errorf("%s: %w: %s", name, ctx.Err(), text)
 	case e.memCap.hit:
-		return nil, fmt.Errorf("%s: %w: %w", name, ErrMemoryCap, err)
+		return nil, fmt.Errorf("%s: %w: %s", name, ErrMemoryCap, text)
 	}
-	return nil, fmt.Errorf("%s: %w: %w", name, ErrTrap, err)
+	return nil, fmt.Errorf("%s: %w: %s", name, ErrTrap, text)
 }
 
 // export returns the named export if it has exactly the given signature.
