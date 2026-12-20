@@ -358,9 +358,14 @@ func RunWithFakeHost(m runner, host **FakeHost, name, base, repo string) int {
 type runner interface{ Run() int }
 
 func runWithFakeHost(m runner, stderr io.Writer, host **FakeHost, name, base, repo string) int {
-	routes, err := LoadResolvedRoutes(base, repo)
+	declared, err := LoadRoutes()
 	if err != nil {
-		fmt.Fprintf(stderr, "%v\nthe Connector's checks export the Route table: run `nix run .#connector-dev -- %s flake check`\n", err, name)
+		fmt.Fprintf(stderr, "%v\nfrom connectors/%[2]s, run `%[3]s=$(nix eval --json --file routes.nix) go test ./...`\nor, from the repo root, run the Connector's checks, which export the Route table: `nix run .#connector-dev -- %[2]s flake check`\n", err, name, RoutesEnv)
+		return 1
+	}
+	routes, err := ResolveRoutes(declared, base, repo)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
 	*host = NewFakeHost(routes)
