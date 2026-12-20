@@ -1922,6 +1922,7 @@ in
         "driverEntry"
         "daemonBin"
         "connectorSandboxImage"
+        "connectorHostLinuxBin"
         "launcherBin"
         "imageAttrName"
         "runInputDocumentFile"

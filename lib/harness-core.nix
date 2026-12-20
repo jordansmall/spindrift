@@ -1,8 +1,15 @@
 # The Harness core: the Go binaries and their fileset sources that depend on
 # nothing a mkHarness caller varies (no revision, no knobs), so one evaluation
 # serves every harness over the same toolset. lib/nixpkgs-shared.nix caches it
-# per system beside the nixpkgs instances.
-{ pkgs, hostPkgs }:
+# per system beside the nixpkgs instances. hostLinuxPkgs is the exception:
+# mkHarness skips the cache when hostNixpkgs is set, which keeps it safe.
+{
+  pkgs,
+  hostPkgs,
+  # Builds the Linux Connector host the sandbox runs: the Box set unless the
+  # harness has a host nixpkgs of its own.
+  hostLinuxPkgs ? pkgs,
+}:
 let
   inherit (pkgs) lib;
   buildConstants = import ./build-constants.nix;
@@ -524,7 +531,7 @@ let
   connectorHostBin = mkConnectorHost hostPkgs;
   # The Linux build, for the sandbox image: a darwin host's own build would not
   # run in a Linux container.
-  connectorHostLinuxBin = mkConnectorHost pkgs;
+  connectorHostLinuxBin = mkConnectorHost hostLinuxPkgs;
 
   # A revision-independent sibling of launcherBin (issue #2677, ADR 0043):
   # launcherBin bakes `-X main.revision`, so its store path moves on every
