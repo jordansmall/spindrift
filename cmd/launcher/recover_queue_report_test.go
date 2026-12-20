@@ -77,9 +77,9 @@ func TestRecoverQueueOne_IneligibleScanReportsNothing(t *testing.T) {
 	}
 }
 
-// The daemon spawns `recover --max-jobs 1 --max-parallel 1`, verb first and
-// flags after; the flags must be consumed before the handler picks queue mode,
-// not read as an issue number.
+// The daemon spawns `recover --max-jobs 1 --max-parallel 1
+// --continuous-dispatch=0`, verb first and flags after; the flags must be
+// consumed before the handler picks queue mode, not read as an issue number.
 func TestMainRun_Recover_DaemonChildArgvReachesQueueMode(t *testing.T) {
 	setKnob(t, "REPO_SLUG", "")
 	cmd, err := daemon.ChildCommand(daemon.ChildSpec{
