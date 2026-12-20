@@ -10,7 +10,10 @@
 # `nix run .#regen` renders families_gen.go.
 # The Nix-only fields (nixOnlyFields): `runArtifacts` returns the row's
 # run-document keys for lib/preambles.nix; `imageAttrName` is the default
-# flake package name lib/mkHarness.nix exposes the artifact under.
+# flake package name lib/mkHarness.nix exposes the artifact under; `unhonoured`
+# declares the settings the family ignores and, per runtime, the network modes
+# it accepts but renders without effect (index.nix adds every other row's knobs
+# to the settings, so never list those here).
 
 # A row may also carry `knobs`, env-schema entries keyed by env-schema key,
 # which lib/row-knobs.nix folds into lib/env-schema.nix; an env name or key

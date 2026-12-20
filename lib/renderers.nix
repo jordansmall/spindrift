@@ -2068,10 +2068,12 @@ rec {
       descriptorFields = [ "goName" ] ++ map (f: f.attr) rowFields;
       # Nix-side row facts the Go descriptor never sees: lib/preambles.nix
       # renders the run document (and lib/mkHarness.nix the default image attr) from
-      # them, so every row must carry them.
+      # them, so every row must carry them. `unhonoured` is metadata only: no
+      # renderer reads it.
       nixOnlyFields = [
         "runArtifacts"
         "imageAttrName"
+        "unhonoured"
       ];
       requiredFields = descriptorFields ++ nixOnlyFields;
       # knobs are folded into the env schema by lib/row-knobs.nix, not rendered
