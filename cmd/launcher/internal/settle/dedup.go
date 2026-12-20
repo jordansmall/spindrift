@@ -212,10 +212,11 @@ func isFindingIssue(labels []string) bool {
 }
 
 // indexFindingIssues folds each finding-labelled issue in issues into index,
-// keyed by its marker's dedup terms and valued "#<number>". A non-finding
-// issue is skipped: dedup only ever consults an issue fileIssueIntentsDetailed
-// itself filed. Later calls overwrite earlier ones for a shared key. An issue
-// that notPlannedExpired for chore at notPlannedBefore is skipped too.
+// keyed by its marker's dedup terms and valued "#" plus its number or key. A
+// non-finding issue is skipped: dedup only ever consults an issue
+// fileIssueIntentsDetailed itself filed. Later calls overwrite earlier ones for
+// a shared key. An issue that notPlannedExpired for chore at notPlannedBefore
+// is skipped too.
 func indexFindingIssues(index map[string]string, issues []forge.Issue, chore string, notPlannedBefore time.Time) {
 	for _, iss := range issues {
 		if !isFindingIssue(iss.Labels) {
@@ -244,8 +245,8 @@ func notPlannedExpired(iss forge.Issue, chore string, cutoff time.Time) bool {
 		!iss.ClosedAt.After(cutoff) && carriesChoreMarker(iss.Body, chore)
 }
 
-// backlogDedupIndex maps every dedup key already covered to a reference: a
-// "#<number>" finding issue, open or closed, since closing a finding is a
+// backlogDedupIndex maps every dedup key already covered to a reference: "#"
+// plus a finding issue's number or key, open or closed, since closing a finding is a
 // durable triage decision (issue #3873) unless notPlannedExpired; the caller
 // adds `this run's "<title>"` entries as it files. A failed list warns and
 // adds nothing, so the closed and open lookups degrade independently. Closed
@@ -423,10 +424,10 @@ type DedupPolicy struct {
 	// key set and its marker terms.
 	Terms func(Finding) []string
 	// OnDuplicate, when set, sees each finding a full dedup overlap skips,
-	// with the ref covering each of its terms ("#<number>" for a backlog
-	// issue, a this-run ref for a same-run twin), keyed by the term as Terms
-	// (or the finding's own DedupTerms) returned it. A skipped finding never
-	// reaches OnFiled.
+	// with the ref covering each of its terms ("#" plus a backlog issue's
+	// number or key, a this-run ref for a same-run twin), keyed by the term as
+	// Terms (or the finding's own DedupTerms) returned it. A skipped finding
+	// never reaches OnFiled.
 	OnDuplicate func(f Finding, refByTerm map[string]string)
 	// Chore and NotPlannedBefore: a closed-not-planned finding of Chore
 	// (carrying its chore=<name> marker term) closed at or before
