@@ -2568,13 +2568,14 @@ in
     let
       inherit (pkgs.lib) assertMsg;
       # `reviewPrompt` and `filerPrompt` share the `scoutPrompt` row, whose
-      # cell reports only that first name: five editorial names, five rows.
+      # cell reports only that first name: six editorial names, six rows.
       editorialRowNames = [
         "system"
         "scoutPrompt"
         "settings"
         "nixBuilderImage"
         "imageAttrName"
+        "hostNixpkgs"
       ];
       rendered = renderers.renderOptionSurfaceTableDoc {
         inherit structuralPaths;

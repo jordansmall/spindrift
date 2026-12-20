@@ -646,7 +646,7 @@ rec {
   # docs/reference.md's "### Option surface" table (issue #2739, documentedFact
   # registry by issue #2950), header through last row as one block: an
   # HTML-comment marker line between GFM table rows terminates the table, so a
-  # per-row generated span is impossible. The five rows with no domain path are
+  # per-row generated span is impossible. The six rows with no domain path are
   # copied verbatim as editorial text (out of scope per spec #2921).
   renderOptionSurfaceTableDoc =
     {
@@ -662,10 +662,11 @@ rec {
       table = ''
         | option      | domain path | scope          | type                        | default            | meaning                                                              |
         | ----------- | ----------- | -------------- | --------------------------- | ------------------ | -------------------------------------------------------------------- |
-        | `nixpkgs`   | `${path "nixpkgs" structuralPaths}` | shared         | flake input                 | your `nixpkgs`     | locked nixpkgs the image and host commands build from                |
+        | `nixpkgs`   | `${path "nixpkgs" structuralPaths}` | shared         | flake input                 | your `nixpkgs`     | locked nixpkgs the image builds from, and host commands too unless `hostNixpkgs` is set              |
         | `system`    | — | **auto-supplied** | string                   | perSystem's system | your host system; mapped to its Linux twin for the image; see the note above (`lib/flakeModule.nix`) |
-        | `overlays`  | `${path "overlays" structuralPaths}` | shared         | list                        | `[]`               | overlays applied to the instantiated nixpkgs                         |
+        | `overlays`  | `${path "overlays" structuralPaths}` | shared         | list                        | `[]`               | overlays applied to the instantiated nixpkgs (not to host commands when `hostNixpkgs` is set)|
         | `config`    | `${path "config" structuralPaths}` | shared         | attrs                       | `{ allowUnfree = true; }` | nixpkgs config attrs                                          |
+        | `hostNixpkgs` | — | **`mkHarness` only** | flake input | `null` (host programs use the Box's `nixpkgs`, `overlays` and `config`) | nixpkgs the programs that run on the host or in the Connector sandbox come from: the launcher, the Daemon, the launcher-currency helper, the wrappers, the run document, the Connector wasm modules, and the Linux Connector host with the Connector sandbox image it runs in. Taken as-is, with no `overlays` and spindrift's default `config`, so Consumer overlays stay out of those programs. The image, the bwrap agent closure and the in-Box binaries stay on the Box's `nixpkgs` |
         | `packages`  | `${path "packages" structuralPaths}` | shared         | `pkgs -> [pkg]`             | `[]`               | project build/test tools baked into the image (the toolchain surface)|
         | `prefetch`  | `${path "prefetch" structuralPaths}` | shared         | shell snippet               | `""`               | runs in the work tree after the clone, to warm dependency caches; failures are non-fatal |
         | `prompt`    | `${path "prompt" structuralPaths}` | shared         | string                      | bundled starter    | agent prompt template baked into the image; changing it requires a rebuild (`spindrift build`). The SPINDRIFT_OUTCOME contract is harness-owned: `spindrift build` appends it automatically if a custom `prompt` omits it (idempotent — a prompt that already has it is untouched) |
