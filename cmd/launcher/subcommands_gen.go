@@ -9,6 +9,7 @@ var subcommandRegistry = []subcommandEntry{
 	{name: "butler", usage: "[--chore <name>] [--no-build]", doc: "one-shot butler sweep of the first due opted-in Chore (BUTLER_CHORES order), or only the one named by --chore, else no work: claims its Ledger, runs one read-only Box, and files findings; promotes a finding or opens a patch PR for it only through opt-in host-side gates (both off by default)"},
 	{name: "security", usage: "[--source <name>] [--no-build]", doc: "one-shot security sweep of the first due opted-in source (SECURITY_SOURCES order), or only the one named by --source, else no work: claims its Ledger, runs one read-only Box that triages the source's forge alerts, and files findings; refuses when SECURITY_SOURCES is empty"},
 	{name: "preview", usage: "[issue...]", doc: "dry-run: show what dispatch would pick up, in order"},
+	{name: "demand", usage: "", doc: "print one JSON record of how many issues each kind would take now, then exit"},
 	{name: "build", usage: "", doc: "realize the agent image without running any agent"},
 	{name: "recover", usage: "[issue]", doc: "run the merge gate for one issue; with none, recover one eligible agent-failed issue"},
 	{name: "doctor", usage: "[--verbose|-v] [--butler] [--research] [--security]", doc: "check configuration validity, forge credentials, repository connectivity, and label presence; distinct exit code per failure class (see docs/reference.md); also stops orphaned Connector sandboxes"},

@@ -45,6 +45,11 @@
     dynamicIssueCompletion = true;
   }
   {
+    name = "demand";
+    usage = "";
+    doc = "print one JSON record of how many issues each kind would take now, then exit";
+  }
+  {
     name = "build";
     usage = "";
     doc = "realize the agent image without running any agent";

@@ -24,6 +24,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift butler [--chore <name>]` | one-shot butler sweep of the first due enabled Chore (`BUTLER_CHORES` order), or only the one named — claims the Chore's Ledger, scans the next slice of the tree, runs one advise-only Box, files findings (the host, never the Box, may promote a finding to `ready-for-agent` or land it as a patch PR, ADR 0057; both opt-in, off while `BUTLER_MAX_PROMOTIONS_PER_DAY` / `BUTLER_MAX_PATCHES_PER_DAY` stay `0`), writes a done Ledger commit; exits "no work" (2) if none is due — `local`, `github`, or `forgejo` forge, see [Butler](#butler) |
 | `spindrift security [--source <name>]` | one-shot sweep of the first due Security source (`SECURITY_SOURCES` order), or only the one named — claims the source's Ledger, runs one advise-only Box over its forge alerts, files findings; refuses naming `SECURITY_SOURCES` when it lists none (ADR 0083) — see [Security kind](#security-kind) |
 | `spindrift preview [issue...]`   | dry run: show what `dispatch` would pick up, and the wave ordering               |
+| `spindrift demand`               | print one JSON record of how many issues each kind would take now, then exit — see [`spindrift demand` exit codes](#spindrift-demand-exit-codes) |
 | `spindrift build`                | realize/load the agent image (or store closures) without running any agent      |
 | `spindrift recover <issue>`      | re-run the merge gate for one issue (adopt a stranded `agent-in-progress`, or land a parked relay) |
 | `spindrift recover`              | with no issue, first adopt the oldest open issue labeled `agent-recover-trigger` (the label also works without the workflow; see [Daemon](#daemon)), else land one `agent-failed` issue whose outbox holds a `seam.bundle` from a run that self-reported `status=ready` (from its land pass, if it ran a review loop), has no open PR, has a free host claim, and is outside its backoff and under `MAX_RECOVER_ATTEMPTS` for that bundle; exits 2 when none qualifies, 7 on an operator stop; `github`/`forgejo` only, refused on `local` (ADR 0039) |
@@ -306,6 +307,31 @@ evaluation before doctor runs); see
   codes](#spindrift-doctor-exit-codes) — and, on any failure, a stderr
   summary that stands alone even with stdout redirected (issue #2569).
 - An unrecognised flag or argument is a usage error on stderr with exit 1.
+
+### `spindrift demand` exit codes
+
+`spindrift demand` answers how many issues each dispatch kind would take
+right now, then exits. It is read-only: it takes no lock, writes no Record,
+builds no runner, and claims nothing. Standard output holds exactly one JSON
+record and a newline; stderr may carry the error text.
+
+```json
+{"v":1,"kinds":{"work":{"ready":3},"research":{"ready":1},"recover":{"ready":0}},"error":null}
+```
+
+On failure `kinds` is absent and `error` is `{"class", "message"}`, with
+`class` one of `rate_limited`, `tracker`, `config`, or `internal`, plus an
+RFC 3339 `reset` when the forge reported when a rate limit lifts. A broken
+`--input` document, ambient knob, or driver or backend row fails the same way,
+as a `config` record on stdout. An argument is a `config` error.
+
+| exit | constant | event label | meaning |
+|------|----------|---------|-------------|
+| 0    | `exitcode.DemandAnswered` | `demand-answered` | answered, zero included |
+| 1    | `exitcode.DemandInternal` | `demand-internal` | internal failure (`internal`) |
+| 2    | `exitcode.DemandConfigInvalid` | `demand-config-invalid` | configuration invalid (`config`) |
+| 3    | `exitcode.DemandTracker` | `demand-tracker` | issue tracker or code forge failure, authentication included (`tracker`) |
+| 4    | `exitcode.DemandRateLimited` | `demand-rate-limited` | rate limited (`rate_limited`) |
 
 ### `spindrift doctor` exit codes
 

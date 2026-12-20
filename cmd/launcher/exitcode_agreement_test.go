@@ -132,6 +132,9 @@ var exitTableDocs = map[string]struct {
 	"DoctorTable": {"### `spindrift doctor` exit codes", rowsOf(exitcode.DoctorTable, func(r exitcode.DoctorRow) exitRow {
 		return exitRow{int(r.Code), "exitcode." + r.Name, r.Outcome}
 	})},
+	"DemandTable": {"### `spindrift demand` exit codes", rowsOf(exitcode.DemandTable, func(r exitcode.DemandRow) exitRow {
+		return exitRow{int(r.Code), "exitcode." + r.Name, r.Outcome}
+	})},
 }
 
 // headingLevel is the number of leading `#` of a markdown heading line.
