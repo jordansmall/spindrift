@@ -2104,9 +2104,10 @@ else
     );
 
     # Outputs checks and fixtures need that are not part of the versioned
-    # Consumer contract (ADR 0010, scoped to image/spindrift/packages/apps,
-    # issue #2529). The four completion and manpage outputs are also reachable
-    # as `packages.spindrift-*`; this attrset is only where checks read them.
+    # Consumer contract (ADR 0010, scoped to
+    # image/spindrift/boxRecipes/packages/apps, issue #2529). The four
+    # completion and manpage outputs are also reachable as
+    # `packages.spindrift-*`; this attrset is only where checks read them.
     # Free to churn: the nix analogue of cmd/launcher/internal/*.
     internals = {
       inherit
