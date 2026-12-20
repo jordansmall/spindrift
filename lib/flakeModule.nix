@@ -22,7 +22,8 @@ let
   backends = import ./backends/default.nix;
   resolveNixPath = import ./nixpath.nix;
   inherit (import ./renderers.nix) flagKind;
-  runtimeValues = (import ./runners/index.nix { }).runtimes;
+  runners = import ./runners/index.nix { };
+  runtimeValues = runners.runtimes;
   # Doc prose for the structural knobs, kept as plain data (issue #2572) so
   # lib/renderers.nix's pure-builtins renderStructuralOptionsDoc can import it
   # directly instead of reaching it through a full flake-parts eval.
@@ -976,6 +977,13 @@ in
       # default and drop byName.
       byNameModels = lib.getAttrFromPath byNamePaths.byName cfg;
 
+      # What the Consumer's Connectors supply; the argument export names these
+      # keys as injected.
+      connectorArgs =
+        lib.optionalAttrs (connectorDriverRows != { }) { driverRows = connectorDriverRows; }
+        // lib.optionalAttrs (connectorBackendRows != { }) { backendRows = connectorBackendRows; }
+        // lib.optionalAttrs (connectorFragments != [ ]) { inherit connectorFragments; };
+
       # The single-Driver form's harness arguments; every declared Driver's
       # arguments extend sharedArgs, which is these minus the Driver-valued ones.
       args = {
@@ -984,9 +992,7 @@ in
         revision = self.shortRev or self.dirtyShortRev or "unknown";
       }
       // structuralArgs
-      // lib.optionalAttrs (connectorDriverRows != { }) { driverRows = connectorDriverRows; }
-      // lib.optionalAttrs (connectorBackendRows != { }) { backendRows = connectorBackendRows; }
-      // lib.optionalAttrs (connectorFragments != [ ]) { inherit connectorFragments; }
+      // connectorArgs
       // lib.optionalAttrs (byNameModels != null) { byName = byNameModels; }
       // lib.optionalAttrs (runDefaults != { }) { defaults = runDefaults; };
       removedKnobHits = removedKnobFlake.hits cfg;
@@ -1047,14 +1053,62 @@ in
         # single-Driver flake must stay equal to a direct mkHarness call.
         // lib.optionalAttrs (otherDrivers != [ ]) { multiDriver = true; };
 
-      shorthandHarness = mkHarness args;
+      # The image attribute the default Driver's Harness names, found without
+      # forcing that Harness so the argument export stays readable when it throws.
+      imageAttrName = (runners.forRuntime (args.runtime or runners.defaultRuntime)).imageAttrName;
+      driverImageAttr = name: "${imageAttrName}-${name}";
 
-      harness =
+      # What spindrift adds to a non-default Driver's arguments so its image
+      # and Daemon apps do not collide with the default Driver's.
+      nonDefaultPatch = name: {
+        imageAttrName = driverImageAttr name;
+        defaults = {
+          daemonApp = ".#${name}";
+          daemonSelfApp = ".#${name}-daemon";
+        };
+      };
+
+      # Every Driver's exact mkHarness arguments: the module's own Harness
+      # calls read them, as does legacyPackages.spindriftHarnessArguments.
+      driverArgs =
+        if shorthand then
+          {
+            ${defaultDriverName} = args // {
+              driver = defaultDriverName;
+            };
+          }
+        else
+          lib.genAttrs (lib.attrNames cfg.agents.drivers) (
+            name:
+            let
+              a = argsFor name;
+              patch = nonDefaultPatch name;
+            in
+            if name == defaultDriverName then
+              a
+            else
+              a
+              // patch
+              // {
+                defaults = (a.defaults or { }) // patch.defaults;
+              }
+          );
+
+      shorthandHarness = mkHarness driverArgs.${defaultDriverName};
+
+      # Both the Harness and the argument export fail first with the module's
+      # own message for a removed knob or an unresolvable Driver choice.
+      guarded =
+        v:
         if removedKnobHits != [ ] then
           throw "${(lib.head removedKnobHits).at}: ${(lib.head removedKnobHits).message}"
         else if resolved.error != null then
           throw resolved.error
-        else if shorthand then
+        else
+          v;
+
+      harness = guarded (
+        if shorthand then
           # The list is built in the same fold step as the warn, so dropping
           # the fold empties it; the lib.warn call itself is not observable
           # in pure eval.
@@ -1088,12 +1142,11 @@ in
               }
             )
         else
-          mkHarness (argsFor resolved.default);
+          mkHarness driverArgs.${defaultDriverName}
+      );
 
       # Not read back from `harness`: a deprecated agents.driver reaches `args`.
       defaultDriverName = if shorthand then args.driver or shorthandDriver else resolved.default;
-      inherit (harness.internals) imageAttrName;
-      driverImageAttr = name: "${imageAttrName}-${name}";
       # The package and apps a Driver's Harness publishes under that Driver's
       # name; srcAttr is the image attribute the Harness itself built.
       driverOutputs = name: h: srcAttr: {
@@ -1111,21 +1164,7 @@ in
       # its own image attribute and Daemon apps so its freshness probe and
       # child dispatch never point at the default's.
       otherDrivers = lib.filter (n: n != defaultDriverName) (lib.attrNames cfg.agents.drivers);
-      otherHarness =
-        name:
-        let
-          a = argsFor name;
-        in
-        mkHarness (
-          a
-          // {
-            imageAttrName = driverImageAttr name;
-            defaults = (a.defaults or { }) // {
-              daemonApp = ".#${name}";
-              daemonSelfApp = ".#${name}-daemon";
-            };
-          }
-        );
+      otherHarness = name: mkHarness driverArgs.${name};
       otherOutputs =
         lib.foldl'
           (
@@ -1152,5 +1191,27 @@ in
       apps = harness.apps // defaultOutputs.apps // otherOutputs.apps;
       formatter = nixfmt;
       spindrift.driverDeprecations = harness.internals.driverDeprecations or [ ];
+      # Under legacyPackages so `nix flake check` leaves it alone: it holds a
+      # flake input and functions, which no check can build. `injected` forces
+      # each Driver's argument set, never its Harness.
+      legacyPackages.spindriftHarnessArguments = guarded {
+        spindriftVersion = (builtins.fromJSON (builtins.readFile ../.release-please-manifest.json)).".";
+        defaultDriver = defaultDriverName;
+        drivers = driverArgs;
+        injected = lib.sort lib.lessThan (
+          lib.unique (
+            lib.attrNames connectorArgs
+            ++ lib.concatMap (
+              name:
+              lib.optional (driverArgs.${name} ? multiDriver) "multiDriver"
+              ++ lib.optionals (name != defaultDriverName) (
+                lib.collect lib.isString (
+                  lib.mapAttrsRecursive (path: _: lib.concatStringsSep "." path) (nonDefaultPatch name)
+                )
+              )
+            ) (lib.attrNames driverArgs)
+          )
+        );
+      };
     };
 }

@@ -23,9 +23,11 @@ let
     attrNames
     concatStringsSep
     sort
+    setAttrByPath
     splitString
     ;
   driverMap = import ../../lib/driver-map.nix;
+  inherit (import ../../lib/drivers/default.nix { inherit (pkgs) lib; }) shorthandDriver;
   # These fixtures test store-closure behaviour (agent-closure output, no OCI
   # image).
   storeClosureRuntime = fixtures.bwrapRuntime;
@@ -987,4 +989,136 @@ in
       !isLinux || pkgsOut.agent-image-pi.imageName == "spindrift-pi"
     ) "the pi Driver's image must be named spindrift-pi";
     pkgs.runCommand "flakemodule-driver-map-pi" { } "touch $out";
+
+  # The per-Driver argument sets the module publishes (issue #8441): called
+  # through mkHarness they give the module's own launcher and image, whatever
+  # the Consumer's shape, and reading them never forces a Harness. The export's
+  # throws are the Harness's own guard (`guarded` in lib/flakeModule.nix), whose
+  # message texts driver-map-resolve and removed-surfaces-reject-table pin.
+  flakemodule-harness-arguments =
+    let
+      isLinux = pkgs.stdenv.hostPlatform.isLinux;
+      exportOf = evaluated: evaluated.legacyPackages.${system}.spindriftHarnessArguments;
+      # Every exported Driver's mkHarness call against the module's outputs for
+      # it; the default also against the spindrift wrapper.
+      mirrors =
+        export: apps: pkgsOut:
+        builtins.all (
+          name:
+          let
+            h = import ../../lib/mkHarness.nix export.drivers.${name};
+          in
+          apps.${name}.program == h.apps.default.program
+          && apps."${name}-daemon".program == h.apps.daemon.program
+          && (
+            !isLinux || pkgsOut."agent-image-${name}".drvPath == h.packages.${h.internals.imageAttrName}.drvPath
+          )
+          && (name != export.defaultDriver || pkgsOut.spindrift.drvPath == h.spindrift.drvPath)
+        ) (attrNames export.drivers);
+      mirrorsOf = evaluated: mirrors (exportOf evaluated) (appsOf evaluated) (outputs evaluated);
+      shorthand = evalModule { };
+      two = evalModule {
+        agents.drivers.claude.models.default = "x";
+        agents.defaultDriver = "claude";
+        agents.drivers.opencode = ocModels;
+      };
+      dogfoodExport = config.legacyPackages.spindriftHarnessArguments;
+      # Reads the export without building a Harness; a throw fails the read.
+      readable =
+        spindrift:
+        let
+          export = exportOf (evalModule spindrift);
+        in
+        (builtins.tryEval (
+          builtins.deepSeq [
+            export.spindriftVersion
+            export.defaultDriver
+            (attrNames export.drivers)
+            export.injected
+          ] true
+        )).success;
+      brokenHarness = {
+        agents.driver = "no-such-driver";
+      };
+      removedKnob = builtins.head (
+        builtins.filter (r: r ? flakePath) (builtins.attrValues (import ../../lib/removed-knobs.nix))
+      );
+      exportFails =
+        spindrift: !(builtins.tryEval (exportOf (evalModule spindrift)).defaultDriver).success;
+    in
+    assert assertMsg (mirrorsOf shorthand)
+      "the single-Driver shorthand's exported arguments must give the module's own outputs";
+    assert assertMsg (mirrorsOf two)
+      "every Driver of a Driver map must give the module's own apps and image from its exported arguments";
+    assert assertMsg (
+      (exportOf shorthand).defaultDriver == shorthandDriver
+      && attrNames (exportOf shorthand).drivers == [ shorthandDriver ]
+      && (exportOf shorthand).injected == [ ]
+    ) "the shorthand exports the default Driver alone with nothing injected";
+    assert assertMsg (
+      (exportOf shorthand).spindriftVersion
+      == (builtins.fromJSON (builtins.readFile ../../.release-please-manifest.json))."."
+    ) "the export carries the release manifest's version";
+    assert assertMsg
+      (
+        (exportOf two).injected == [
+          "defaults.daemonApp"
+          "defaults.daemonSelfApp"
+          "imageAttrName"
+          "multiDriver"
+        ]
+      )
+      "a Driver map injects multiDriver and the non-default Driver's image and Daemon apps, got ${builtins.toJSON (exportOf two).injected}";
+    assert assertMsg (
+      (exportOf two).drivers.claude.driver == "claude"
+      && (exportOf two).drivers.opencode.driver == "opencode"
+    ) "each exported Driver's argument set names its Driver";
+    assert assertMsg (
+      !(exportOf two).drivers.claude ? imageAttrName
+    ) "the default Driver's arguments carry no injected image attribute";
+    assert assertMsg (
+      mirrors dogfoodExport config.apps config.packages
+      &&
+        attrNames dogfoodExport.drivers == [
+          "claude"
+          "opencode"
+          "pi"
+        ]
+      && dogfoodExport.defaultDriver == "claude"
+    ) "the dogfood's exported arguments must give its own claude, opencode and pi apps and images";
+    assert assertMsg
+      (
+        dogfoodExport.injected == [
+          "backendRows"
+          "connectorFragments"
+          "defaults.daemonApp"
+          "defaults.daemonSelfApp"
+          "driverRows"
+          "imageAttrName"
+          "multiDriver"
+        ]
+      )
+      "the dogfood injects its Connectors' rows and fragments besides the Driver map's keys, got ${builtins.toJSON dogfoodExport.injected}";
+    # An export is readable when the Harness is not: a bad Driver name throws
+    # in mkHarness.
+    assert assertMsg (!evaluates brokenHarness) "control: the broken Harness must throw";
+    assert assertMsg (readable brokenHarness)
+      "an export must be readable though its Harness would throw";
+    assert assertMsg (
+      (exportOf (evalModule brokenHarness)).defaultDriver == "no-such-driver"
+    ) "the export names the Driver the Consumer chose, valid or not";
+    # A Consumer with no runtime set has no runtime to read, yet its export reads.
+    assert assertMsg (readable { }) "the export of a Consumer with no runtime set must be readable";
+    assert assertMsg (exportFails (
+      setAttrByPath removedKnob.flakePath true
+    )) "a removed knob must fail the export";
+    assert assertMsg (exportFails {
+      agents.drivers.claude = { };
+      agents.defaultDriver = "opencode";
+    }) "an undeclared defaultDriver must fail the export";
+    assert assertMsg (exportFails {
+      agents.drivers.claude = { };
+      agents.drivers.opencode = ocModels;
+    }) "several Drivers without defaultDriver must fail the export";
+    pkgs.runCommand "flakemodule-harness-arguments" { } "touch $out";
 }
