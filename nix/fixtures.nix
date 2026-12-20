@@ -979,6 +979,7 @@ in
     runInputDocOf
     consumerPkgs
     consumerFormatter
+    templateOutputs
     templatePkgs
     coreConnectorTemplateOutputs
     harnessNoRevision

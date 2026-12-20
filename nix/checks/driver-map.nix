@@ -995,6 +995,8 @@ in
   # the Consumer's shape, and reading them never forces a Harness. The export's
   # throws are the Harness's own guard (`guarded` in lib/flakeModule.nix), whose
   # message texts driver-map-resolve and removed-surfaces-reject-table pin.
+  # `lib.credentialNames` (issue #8443) names the credentials an exported
+  # argument set's Harness reads, checked against its rendered Launcher input.
   flakemodule-harness-arguments =
     let
       isLinux = pkgs.stdenv.hostPlatform.isLinux;
@@ -1016,6 +1018,75 @@ in
           && (name != export.defaultDriver || pkgsOut.spindrift.drvPath == h.spindrift.drvPath)
         ) (attrNames export.drivers);
       mirrorsOf = evaluated: mirrors (exportOf evaluated) (appsOf evaluated) (outputs evaluated);
+      # What the built Harness's Launcher input reads. The document carries
+      # every connectorHosted and outside Driver row (so every core Driver) and
+      # every backend. envFiles reach the Box only through the Driver
+      # preamble's DRIVER_ENV_FILES line, so they are parsed from its text.
+      readsOf =
+        h: name:
+        let
+          doc = builtins.fromJSON (builtins.unsafeDiscardStringContext h.internals.runInputDocument);
+          row = builtins.head (filter (r: r.name == name) doc.drivers);
+          preamble = builtins.unsafeDiscardStringContext h.internals.driverPreambleFile.text;
+          # The line is absent for a Driver with no envFiles.
+          envFileWords = builtins.concatMap (
+            line:
+            filter (w: w != "") (
+              pkgs.lib.splitString " " (
+                builtins.replaceStrings [ "'" ] [ "" ] (pkgs.lib.removePrefix "DRIVER_ENV_FILES=" line)
+              )
+            )
+          ) (filter (pkgs.lib.hasPrefix "DRIVER_ENV_FILES=") (pkgs.lib.splitString "\n" preamble));
+        in
+        {
+          rules = row.credentials;
+          envFiles = map (w: builtins.head (pkgs.lib.splitString "=" w)) envFileWords;
+          envMerges = map (m: m.env) (row.envMerges or [ ]);
+          backends = builtins.listToAttrs (
+            map (b: pkgs.lib.nameValuePair b.name b.credentialEnv) (doc.backends or [ ])
+          );
+        };
+      comparedOf =
+        args:
+        let
+          h = import ../../lib/mkHarness.nix args;
+        in
+        {
+          reads = readsOf h args.driver;
+          names = import ../../lib/credential-names.nix args;
+        };
+      credentialNamesOf = export: mapAttrs (_: comparedOf) export.drivers;
+      # Compared field by field, not by rebuilding the helper's entry shape.
+      agrees =
+        { reads, names }:
+        let
+          cs = names.driver.credentials;
+        in
+        map (c: c.anyOf) cs == map (r: r.env) reads.rules
+        && map (c: c.modelPrefix or null) cs == map (r: r.modelPrefix or null) reads.rules
+        && builtins.all (
+          c:
+          builtins.all (
+            k:
+            builtins.elem k [
+              "anyOf"
+              "modelPrefix"
+            ]
+          ) (attrNames c)
+        ) cs
+        && names.driver.envFiles == reads.envFiles
+        && names.driver.envMerges == reads.envMerges
+        && names.backends == reads.backends;
+      namesAgree = argSets: builtins.all (a: agrees (comparedOf a)) argSets;
+      driversOf = export: builtins.attrValues export.drivers;
+      # The Consumer importing the fixture Driver Connector (nix/fixtures.nix):
+      # a third-party backend row `fixture` and an outside Driver row of the
+      # same name, which the export's default Driver does not select.
+      fixtureExport = exportOf fixtures.driverConnectorConsumer;
+      fixtureArgs = fixtureExport.drivers.${fixtureExport.defaultDriver} // {
+        driver = "fixture";
+      };
+      fixtureCompared = comparedOf fixtureArgs;
       shorthand = evalModule { };
       two = evalModule {
         agents.drivers.claude.models.default = "x";
@@ -1099,6 +1170,51 @@ in
         ]
       )
       "the dogfood injects its Connectors' rows and fragments besides the Driver map's keys, got ${builtins.toJSON dogfoodExport.injected}";
+    assert assertMsg
+      (namesAgree (
+        driversOf (exportOf shorthand)
+        ++ driversOf (exportOf two)
+        ++ driversOf dogfoodExport
+        ++ driversOf fixtureExport
+        ++ driversOf (exportOf fixtures.moduleConsumer)
+        ++ driversOf (exportOf fixtures.templateOutputs)
+        ++ driversOf (exportOf fixtures.coreConnectorTemplateOutputs)
+        ++ builtins.concatMap (c: driversOf (exportOf c)) (builtins.attrValues fixtures.baselineConsumers)
+        ++ [ fixtureArgs ]
+      ))
+      "lib.credentialNames must agree with each fixture Consumer's Launcher input, where the document carries the field";
+    assert assertMsg
+      (
+        fixtureCompared.names.backends.fixture == "FIXTURE_TOKEN"
+        && fixtureCompared.reads.backends.fixture == "FIXTURE_TOKEN"
+        && !(fixtureArgs.backendRows.fixture ? credentialEnv)
+        && fixtureArgs.driverRows ? fixture
+      )
+      "control: a compared backend row must be third-party and an outside Driver row compared, so neither branch is vacuous";
+    assert assertMsg
+      (
+        let
+          github = dogfoodExport.drivers.claude.backendRows.github.credentialEnv;
+          compared = (credentialNamesOf dogfoodExport).claude;
+        in
+        builtins.isString github
+        && compared.names.backends.github == github
+        && compared.reads.backends.github == github
+      )
+      "control: a first-party backend row's credentialEnv must be compared, so the first-party branch is not vacuous";
+    assert assertMsg (builtins.elem
+      {
+        anyOf = [
+          "CLAUDE_CODE_OAUTH_TOKEN"
+          "ANTHROPIC_API_KEY"
+        ];
+      }
+      (credentialNamesOf (exportOf shorthand)).${shorthandDriver}.names.driver.credentials
+    ) "a credential rule's alternatives must stay one entry, not split per name";
+    assert assertMsg (
+      (import ../../core).lib.credentialNames dogfoodExport.drivers.claude
+      == (credentialNamesOf dogfoodExport).claude.names
+    ) "core's lib.credentialNames must be the helper";
     # An export is readable when the Harness is not: a bad Driver name throws
     # in mkHarness.
     assert assertMsg (!evaluates brokenHarness) "control: the broken Harness must throw";

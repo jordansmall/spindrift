@@ -3,6 +3,8 @@
 {
   lib.mkHarness = import ../lib/mkHarness.nix;
 
+  lib.credentialNames = import ../lib/credential-names.nix;
+
   # The SDK's Go source (ADR 0073): a compiled Connector builds against it
   # through `core`, never a relative path out of its own directory.
   lib.sdkSrc = ../sdk;
