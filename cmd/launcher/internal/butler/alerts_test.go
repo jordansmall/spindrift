@@ -842,13 +842,62 @@ func TestSweepOverAlertsWarnsWhenTheFiledURLNamesNoIssue(t *testing.T) {
 	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
 	var out bytes.Buffer
 	h.r.out = &out
-	h.fake.PostIssueURL = "https://forge.test/o/r/issues/notanumber"
+	h.fake.PostIssueURL = "local:notanumber"
 	tip := h.sweep(t, alertIntent(t, "decide", "1"))
 	if want := filedAt("", 1); tip.State.AlertDispositions["1"] != want {
 		t.Errorf("alert 1 = %+v, want %+v", tip.State.AlertDispositions["1"], want)
 	}
 	if !strings.Contains(out.String(), "?? "+alertsChore+": ") || !strings.Contains(out.String(), "notanumber") {
 		t.Errorf("out = %q, want a warning naming the unusable URL", out.String())
+	}
+}
+
+func TestSweepOverAlertsRecordsAJiraIssueKeyAndResurfacesWhenItCloses(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	var out bytes.Buffer
+	h.r.out = &out
+	h.fake.PostIssueURL = "https://jira.test/browse/PROJ-5"
+	tip := h.sweep(t, alertIntent(t, "decide", "1"))
+	if want := filedAt("PROJ-5", 1); tip.State.AlertDispositions["1"] != want {
+		t.Fatalf("alert 1 = %+v, want %+v", tip.State.AlertDispositions["1"], want)
+	}
+	if strings.Contains(out.String(), "??") {
+		t.Errorf("out = %q, want no warning for a Jira issue key", out.String())
+	}
+	h.setIssue("PROJ-5", forge.IssueOpen)
+	if got := h.due(t, tip); got != chore.NoAlertDecision {
+		t.Errorf("Due while the Jira issue is open = %v, want %v", got, chore.NoAlertDecision)
+	}
+	h.setIssue("PROJ-5", forge.IssueClosed)
+	if got := h.due(t, tip); got != chore.Due {
+		t.Errorf("Due after the Jira issue closed = %v, want %v", got, chore.Due)
+	}
+}
+
+func TestIssueRefFromURL(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		url     string
+		want    string
+		wantErr bool
+	}{
+		{url: "https://jira.test/browse/PROJ-5", want: "PROJ-5"},
+		{url: "https://jira.test/browse/PROJ-5/", want: "PROJ-5"},
+		{url: "https://forge.test/o/r/issues/41", want: "41"},
+		{url: "local:notanumber", wantErr: true},
+		{url: "https://jira.test/", wantErr: true},
+		{url: "https://jira.test/%zz", wantErr: true},
+		{url: "://bad", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.url, func(t *testing.T) {
+			t.Parallel()
+			got, err := issueRefFromURL(tt.url)
+			if (err != nil) != tt.wantErr || got != tt.want {
+				t.Errorf("issueRefFromURL(%q) = %q, %v, want %q, error=%v", tt.url, got, err, tt.want, tt.wantErr)
+			}
+		})
 	}
 }
 
