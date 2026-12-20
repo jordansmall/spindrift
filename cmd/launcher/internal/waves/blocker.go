@@ -1,6 +1,7 @@
 package waves
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -182,28 +183,116 @@ func cycleMember(edges map[string][]string, indegree map[string]int, inBatch map
 	return cur, true
 }
 
+// BlockerState is how one blocker ref stands against the dependent waiting on it.
+type BlockerState int
+
+const (
+	// BlockerReady: the blocker is satisfied.
+	BlockerReady BlockerState = iota
+	// BlockerOnRoute: held, on this tracker, inside this launcher's Issue route
+	// (every same-tracker blocker when the Connector has no route capability).
+	BlockerOnRoute
+	// BlockerOffRoute: held and open, but outside the route, or in another repo
+	// (never on this launcher's route).
+	BlockerOffRoute
+	// BlockerUnreadable: a read failed or no read was possible, so the
+	// blocker's standing is unknown; Err carries the failure. It holds like any
+	// unready blocker.
+	BlockerUnreadable
+)
+
+// BlockerVerdict is evaluateBlocker's answer for one blocker ref.
+type BlockerVerdict struct {
+	State BlockerState
+	// Reason is the human-readable sentence for this verdict, empty when it has
+	// none; dispatch prints it unless the verdict is quiet.
+	Reason string
+	// Err is the failed lookup behind a BlockerUnreadable verdict.
+	Err error
+
+	// quiet marks a verdict dispatch prints no line for (agent PR open or
+	// merged, or its state unreadable).
+	quiet bool
+	// issue is the fetched issue blockerStatus reuses for its failed-label
+	// check; nil when no tracker fetch settled the verdict.
+	issue *forge.Issue
+}
+
+// Evaluate classifies one blocker ref without printing. It is Ready's logic with
+// a verdict in place of a bool: a held blocker is on or off this launcher's
+// Issue route (caps.RouteMatcher; no matcher puts every same-tracker blocker on
+// route), and a failed read is BlockerUnreadable. The returned error is non-nil
+// only when a read met forge.ErrRateLimit, the first such error as the read
+// returned it; the verdict is unchanged by it.
+func (r Readiness) Evaluate(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, dep string, scope forge.SeedScope) (BlockerVerdict, error) {
+	return evaluateBlocker(it, caps, branchPrefix, dep, scope, caps.RouteMatcher)
+}
+
 // blockerReady is Readiness.Ready's logic, plus the forge.Issue it fetched. fi
 // is nil when a merged or open PR, or a PRState error, settled readiness without
 // calling it.Issue (a closed-unmerged PR defers to the issue's state, #4893), so
 // blockerStatus can tell "no fetch happened" from "fetched and still open".
 // A zero scope (no parent) keeps an IntegrationRef-landed blocker unready
-// (#2130).
+// (#2130). Dispatch has no use for the route split, so it passes no matcher and
+// pays no MatchesRoute read.
 func blockerReady(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, dep string, scope forge.SeedScope) (ready bool, fi *forge.Issue) {
+	v, _ := evaluateBlocker(it, caps, branchPrefix, dep, scope, nil)
+	if !v.quiet && v.Reason != "" {
+		fmt.Printf("    .. %s\n", v.Reason)
+	}
+	return v.State == BlockerReady, v.issue
+}
+
+// evaluateBlocker decides one blocker ref and prints nothing. A nil route marks
+// every held same-tracker blocker BlockerOnRoute; otherwise only a held one is
+// passed to route.MatchesRoute. The error is non-nil only for the first
+// forge.ErrRateLimit met in any read; it never changes the verdict, so a
+// rate-limited PRForBranch still falls through to it.Issue.
+func evaluateBlocker(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, dep string, scope forge.SeedScope, route forge.RouteMatcher) (BlockerVerdict, error) {
+	var rl firstRateLimit
+	note := rl.see
 	if host, repo, num, ok := forge.ForeignRef(dep); ok {
-		return foreignBlockerReady(caps, dep, host, repo, num)
+		v := foreignBlockerVerdict(caps, dep, host, repo, num, note)
+		return v, rl.err
 	}
 	label := forge.RefLabel(dep)
+	held := func(v BlockerVerdict) BlockerVerdict {
+		v.State = BlockerOnRoute
+		if route == nil {
+			return v
+		}
+		onRoute, err := route.MatchesRoute(dep)
+		note(err)
+		switch {
+		case err != nil:
+			v.State, v.Err = BlockerUnreadable, err
+			v.Reason = fmt.Sprintf("blocker %s route could not be read: %v; holding", label, err)
+		case !onRoute:
+			v.State = BlockerOffRoute
+		}
+		return v
+	}
 	closedReason, mergedReason := "no discoverable PR", "no discoverable agent branch"
 	if pr := caps.PRForge; pr != nil {
 		branch := forge.AgentBranchName(branchPrefix, dep)
 		prURL, found, err := pr.PRForBranch(branch)
+		note(err)
 		if err == nil && found {
 			state, stateErr := pr.PRState(prURL)
 			if stateErr != nil {
-				return false, nil
+				note(stateErr)
+				return BlockerVerdict{
+					State:  BlockerUnreadable,
+					Reason: fmt.Sprintf("blocker %s agent PR state could not be read: %v; holding", label, stateErr),
+					Err:    stateErr,
+					quiet:  true,
+				}, rl.err
 			}
 			if state != forge.PRClosed {
-				return state == forge.PRMerged, nil
+				if state == forge.PRMerged {
+					return BlockerVerdict{State: BlockerReady, quiet: true}, rl.err
+				}
+				return held(BlockerVerdict{quiet: true}), rl.err
 			}
 			closedReason = "agent PR closed unmerged"
 			mergedReason = closedReason
@@ -211,64 +300,86 @@ func blockerReady(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, 
 	}
 	issue, err := it.Issue(dep)
 	if err != nil {
-		fmt.Printf("    .. blocker %s could not be fetched: %v; holding\n", label, err)
-		return false, nil
+		note(err)
+		return BlockerVerdict{
+			State:  BlockerUnreadable,
+			Reason: fmt.Sprintf("blocker %s could not be fetched: %v; holding", label, err),
+			Err:    err,
+		}, rl.err
 	}
 	switch issue.State {
 	case forge.IssueClosed:
-		fmt.Printf("    .. blocker %s is closed (%s); treating as satisfied\n", label, closedReason)
-		return true, &issue
+		return BlockerVerdict{State: BlockerReady, Reason: fmt.Sprintf("blocker %s is closed (%s); treating as satisfied", label, closedReason), issue: &issue}, rl.err
 	case forge.IssueMerged:
-		fmt.Printf("    .. blocker %s is a merged PR (%s); treating as satisfied\n", label, mergedReason)
-		return true, &issue
+		return BlockerVerdict{State: BlockerReady, Reason: fmt.Sprintf("blocker %s is a merged PR (%s); treating as satisfied", label, mergedReason), issue: &issue}, rl.err
 	}
+	v := BlockerVerdict{issue: &issue}
 	if issue.Landing != "" {
 		if landing, perr := forge.ParseLanding(issue.Landing); perr == nil && landing.Kind == forge.LandingIntegrationRef {
 			if q := caps.LandingContainmentQuery; q != nil && scope.Parent() != "" {
 				contained, cerr := q.LandingContained(landing, scope)
+				note(cerr)
 				if cerr != nil {
-					fmt.Printf("    .. blocker %s seed-branch containment check failed: %v; holding\n", label, cerr)
-				} else if contained {
-					fmt.Printf("    .. blocker %s landing present on %s (this seam's own integration branch); treating as satisfied\n", label, scope)
-					return true, &issue
-				} else {
-					fmt.Printf("    .. blocker %s landed but not yet on %s (this seam's own integration branch); holding\n", label, scope)
+					v.State, v.Err = BlockerUnreadable, cerr
+					v.Reason = fmt.Sprintf("blocker %s seed-branch containment check failed: %v; holding", label, cerr)
+					return v, rl.err
 				}
+				if contained {
+					v.State = BlockerReady
+					v.Reason = fmt.Sprintf("blocker %s landing present on %s (this seam's own integration branch); treating as satisfied", label, scope)
+					return v, rl.err
+				}
+				v.Reason = fmt.Sprintf("blocker %s landed but not yet on %s (this seam's own integration branch); holding", label, scope)
 			}
 		}
 	}
-	return false, &issue
+	return held(v), rl.err
 }
 
-// foreignBlockerReady resolves a blocker in another repo closed-only: it is
+// foreignBlockerVerdict resolves a blocker in another repo closed-only: it is
 // not dispatched here, so there is no agent PR or seed-branch containment to
-// check. Another host, an unreadable tracker, or a failed read holds (the
-// other-host case never reads: this tracker's credential is not that host's).
-// The returned stub carries only Number and State, so no foreign body or label
-// reaches blockerStatus.
-func foreignBlockerReady(caps forge.Capabilities, dep, host, repo, num string) (bool, *forge.Issue) {
+// check. Another host, an unreadable tracker, or a failed read holds, as
+// BlockerUnreadable (the other-host case never reads: this tracker's credential
+// is not that host's); an open one is BlockerOffRoute, since another repo is
+// never on this launcher's route. The stub issue carries only Number and State,
+// so no foreign body or label reaches blockerStatus.
+func foreignBlockerVerdict(caps forge.Capabilities, dep, host, repo, num string, note func(error)) BlockerVerdict {
 	stub := &forge.Issue{Number: dep}
 	label := forge.RefLabel(dep)
+	unreadable := func(err error) BlockerVerdict {
+		return BlockerVerdict{
+			State:  BlockerUnreadable,
+			Reason: fmt.Sprintf("unresolvable blocker %s: %v; holding", label, err),
+			Err:    err,
+			issue:  stub,
+		}
+	}
 	if host != "" {
-		fmt.Printf("    .. unresolvable blocker %s: on another host (%s), not this tracker's; holding\n", label, host)
-		return false, stub
+		return unreadable(fmt.Errorf("on another host (%s), not this tracker's", host))
 	}
 	reader := caps.ForeignIssueReader
 	if reader == nil {
-		fmt.Printf("    .. unresolvable blocker %s: this tracker cannot read another repo's issues; holding\n", label)
-		return false, stub
+		return unreadable(errors.New("this tracker cannot read another repo's issues"))
 	}
 	issue, err := reader.ForeignIssue(repo, num)
 	if err != nil {
-		fmt.Printf("    .. unresolvable blocker %s: %v; holding\n", label, err)
-		return false, stub
+		note(err)
+		return unreadable(err)
 	}
 	stub.State = issue.State
 	if issue.State == forge.IssueClosed {
-		fmt.Printf("    .. blocker %s is closed (another repo); treating as satisfied\n", label)
-		return true, stub
+		return BlockerVerdict{State: BlockerReady, Reason: fmt.Sprintf("blocker %s is closed (another repo); treating as satisfied", label), issue: stub}
 	}
-	return false, stub
+	return BlockerVerdict{State: BlockerOffRoute, issue: stub}
+}
+
+// firstRateLimit keeps the first forge.ErrRateLimit among the errors it sees.
+type firstRateLimit struct{ err error }
+
+func (r *firstRateLimit) see(err error) {
+	if r.err == nil && errors.Is(err, forge.ErrRateLimit) {
+		r.err = err
+	}
 }
 
 func containsLabel(labels []string, target string) bool {
