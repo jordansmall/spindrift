@@ -14,6 +14,16 @@
     "none"
     "host"
   ];
+  # Settings this family ignores (index.nix adds the other rows' knobs).
+  # extraClosures: a bwrap Box sees the host store (ADR 0042). nixBuilderImage
+  # is the OCI builder container's image.
+  unhonoured = {
+    settings = [
+      "extraClosures"
+      "nixBuilderImage"
+    ];
+    networkModes = { };
+  };
 
   # The run-document keys only this family renders (ADR 0069 decision 7); the
   # keys both families share live in lib/preambles.nix.

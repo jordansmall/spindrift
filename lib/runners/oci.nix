@@ -19,6 +19,23 @@
     "none"
     "host"
   ];
+  # Settings this family ignores (index.nix adds the other rows' knobs). A
+  # network mode listed per runtime is accepted but renders no flag, or the
+  # runtime's own default, so it does not do what its name says there.
+  unhonoured = {
+    settings = [ ];
+    networkModes = {
+      podman = [ "host" ];
+      docker = [
+        "no-host-loopback"
+        "host"
+      ];
+      rancher = [
+        "no-host-loopback"
+        "host"
+      ];
+    };
+  };
 
   # The run-document keys only this family renders (ADR 0069 decision 7); the
   # shared keys live in lib/preambles.nix. The build-time vars let
