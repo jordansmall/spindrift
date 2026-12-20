@@ -7364,14 +7364,19 @@ A third-party Connector is offered the same way through `-connector`; see
   dispatch the other repo, so the agent-PR lookup and the seed-branch check
   do not apply. The read uses the tracker's own credential, so a repo it
   cannot see holds the dependent, with an `unresolvable blocker
-  owner/repo#N: <error>; holding` notice. The read returns only the issue's
-  state: a foreign title, body, or label never reaches a prompt. A
+  owner/repo#N: <error>; holding` notice. One launcher process reads at most
+  six other repos, the first six it reads, until it restarts: each holds a
+  Connector session in the `github` row's sandbox for the rest of the run,
+  so a dependent whose blocker names a seventh repo holds with an
+  `unresolvable blocker owner/repo#N: foreign repo cap reached: ...;
+  holding` notice, while those six keep reading. The read returns only the
+  issue's state: a foreign title, body, or label never reaches a prompt. A
   Connector-backed tracker judges a URL's host against its API host, so
   where that differs from the web host (for example `api.github.com`), even
   an issue URL on the web host holds as unresolvable; use the short
-  `owner/repo#N` or `#N` form there. A dependent in another repo is
-  not dispatched here, so a native dependency in that direction is dropped
-  with a warning.
+  `owner/repo#N` or `#N` form there. A dependent in another repo is not
+  dispatched here, so a native dependency in that direction is dropped with
+  a warning.
 
   Only `github` can read another repo's issues. A tracker that cannot holds
   the dependent and prints `unresolvable blocker owner/repo#N: this tracker
