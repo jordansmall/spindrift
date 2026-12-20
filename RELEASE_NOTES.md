@@ -9,6 +9,52 @@ depending on how you use spindrift; it won't affect everyone.
 
 ---
 
+## 0.39.1 — 2026-12-20
+
+Research now judges whether a finding is worth doing, not only whether it's
+true, and the Security kind actually runs on GitHub.
+
+No breaking changes.
+
+- **The Security kind works on GitHub.** In 0.39.0, `spindrift security`
+  stopped with "has no security-alert reader" and `spindrift doctor` said
+  the forge serves no security-alert read, so no sweep ever reached the
+  alerts. Both now read them, and doctor reports what the forge really
+  answers: readable, a missing permission, or a scanner that's off.
+- **Research rejects findings that aren't worth doing.** A finding earns
+  `recommend` only when the researcher can name a concrete consequence of
+  never doing it, and a refactor has to delete something or ease a named
+  next change. A finding that is true but fails that bar is a `reject`,
+  which closes the issue as it always has. Each reject rationale opens with
+  a reason: `already-fixed`, `duplicate #N`, `no-consequence`,
+  `thin-refactor` or `wrong-fix`. Expect research to close more findings.
+- **Research looks for duplicates first.** Before its verdict the
+  researcher searches open and closed issues for the same work and rejects
+  a finding another issue already covers. Where no issue search reaches the
+  Box (the `log` carrier, the `local` tracker), the verdict comment says no
+  duplicate search ran.
+- **Fewer `unclear` verdicts.** The researcher answers `unclear` only when
+  a human's answer would flip the verdict and it can't find that answer
+  itself. The comment then says which answer leads to which verdict, and
+  what happens if nobody answers.
+- **A verdict can narrow the work, never widen it.** A real problem with an
+  oversized fix is recommended at its smallest fix, and the agent that
+  later works the issue follows that narrower scope over the issue's
+  acceptance criteria. A finding whose problem is already fixed, or whose
+  proposed change is wrong, is rejected instead of being rebuilt from the
+  leftovers.
+- **Review files fewer findings.** Review triage applies the same bar and
+  drops an out-of-scope finding that fails it instead of filing it, so
+  fewer findings go to research only to be rejected. Security findings are
+  never dropped this way, and a finding the agent is merely unsure about is
+  still escalated.
+- **Prompt overrides need the new pieces.** These rules live in the default
+  prompts. If you override the prompt directory, copy in the fragments and
+  variables [`MIGRATING.md`](MIGRATING.md) lists, or the Box silently gets
+  none of them.
+
+---
+
 ## 0.39.0 — 2026-12-19
 
 A new Security kind turns the forge's security alerts into finding issues,
