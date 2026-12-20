@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/signalwire"
@@ -64,6 +65,12 @@ func (t trackerIssueSearcher) SearchIssues(text string, state forge.IssueState, 
 	found, err := t.s.SearchIssues(text, state, label, limit)
 	if err != nil {
 		fmt.Fprintf(t.warn, "    ?? signal issue search: %v\n", err)
+		// The socket already checked the query's shape, so a Permanent reply almost
+		// always means the tracker refused the text itself; the rare other Permanent
+		// failure costs the Filer one reworded retry.
+		if connectorhost.ErrorClass(err) == connectorhost.Permanent {
+			return signalwire.IssueSearchReply{}, invalidQuery("the tracker refused the search text")
+		}
 		return signalwire.IssueSearchReply{}, trackerReject(err)
 	}
 	var reply signalwire.IssueSearchReply

@@ -151,7 +151,7 @@ func TestIssueSearchExactlyTheCapIsNotTruncated(t *testing.T) {
 	}
 }
 
-func TestIssueSearchRouteRefusalIs403AndFailureIs502WithoutDetail(t *testing.T) {
+func TestIssueSearchMapsTrackerFailuresWithoutDetail(t *testing.T) {
 	cases := []struct {
 		name   string
 		err    error
@@ -160,6 +160,10 @@ func TestIssueSearchRouteRefusalIs403AndFailureIs502WithoutDetail(t *testing.T) 
 	}{
 		{"route table refusal", fmt.Errorf("%w: connector %q: secret-host", connectorhost.ErrRouteRefused, "jira"), "refused", http.StatusForbidden},
 		{"tracker failure", errors.New("dial tcp secret-host: boom"), "tracker_error", http.StatusBadGateway},
+		{"tracker refused the text", fmt.Errorf("wrapped: %w", &connectorhost.CallError{Class: connectorhost.Permanent, Message: "secret-host: at most 6 search terms"}), "invalid_query", http.StatusBadRequest},
+		{"tracker transient failure", &connectorhost.CallError{Class: connectorhost.Transient, Message: "secret-host: 503"}, "tracker_error", http.StatusBadGateway},
+		{"tracker rate limited", &connectorhost.CallError{Class: connectorhost.RateLimited, Message: "secret-host: 429"}, "tracker_error", http.StatusBadGateway},
+		{"tracker auth failure", &connectorhost.CallError{Class: connectorhost.Auth, Message: "secret-host: 401"}, "tracker_error", http.StatusBadGateway},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
