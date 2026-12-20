@@ -188,6 +188,7 @@ func TestJobLogWireAndTail(t *testing.T) {
 		"error lines of the dropped head lead the tail": {"error: a\nnoise\nFAIL b\nxxxxyyyy", 8, 100, `{"log":"error: a\nFAIL b\nxxxxyyyy"}`},
 		"a head line cut mid-line is not whole":         {"error: a\nerror: bb", 5, 100, `{"log":"error: a\nr: bb"}`},
 		"a line that does not fit is skipped":           {"error: aaaaaaaa\nFAIL b\nxxxx", 4, 8, `{"log":"FAIL b\nxxxx"}`},
+		"a case-folded ERROR: head line leads the tail": {"ERROR: a\nnoise\nxxxx", 4, 100, `{"log":"ERROR: a\nxxxx"}`},
 		"no matching head lines":                        {"noise\nmore\nxxxx", 4, 100, `{"log":"xxxx"}`},
 		"zero errorLines is the plain tail":             {"error: a\nxxxx", 4, 0, `{"log":"xxxx"}`},
 		"a log that fits gains no extra lines":          {"error: a\nxxxx", 100, 100, `{"log":"error: a\nxxxx"}`},

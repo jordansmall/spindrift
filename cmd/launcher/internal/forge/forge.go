@@ -359,7 +359,7 @@ func errorLines(s string, budget int) string {
 		}
 		line := s[:i+1]
 		s = s[i+1:]
-		if len(line) <= budget && errorLineRE.MatchString(line) {
+		if len(line) <= budget && isErrorLine(line) {
 			b.WriteString(line)
 			budget -= len(line)
 		}
@@ -374,7 +374,7 @@ func hasErrorLine(s string) bool {
 		if i < 0 {
 			return false
 		}
-		if errorLineRE.MatchString(s[:i+1]) {
+		if isErrorLine(s[:i+1]) {
 			return true
 		}
 		s = s[i+1:]

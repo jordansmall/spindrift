@@ -176,7 +176,7 @@ func tailBytes(s string, n, errBudget int) string {
 		i := strings.IndexByte(head, '\n')
 		line := head[:i+1]
 		head = head[i+1:]
-		if len(line) <= errBudget && errorLineRE.MatchString(line) {
+		if len(line) <= errBudget && isErrorLine(line) {
 			b.WriteString(line)
 			errBudget -= len(line)
 		}
