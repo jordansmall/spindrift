@@ -509,6 +509,11 @@
     attrs = 1;
     docsLane = "Reads no docs, but scans every *.nix in the repo (trailing comments included), which a comment-only edit can reach.";
   };
+  runner-unhonoured = {
+    guards = "Each runner row declares the settings it ignores, derived from the other rows' knobs rather than hand-copied, and every declared name is real.";
+    dependsOn = "Consumer";
+    attrs = 4;
+  };
   runners-unique-runtime = {
     guards = "No two runner rows claim the same runtime name.";
     dependsOn = "CI";
