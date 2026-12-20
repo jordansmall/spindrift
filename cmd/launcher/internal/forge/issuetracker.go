@@ -182,8 +182,8 @@ type IssueSearcher interface {
 	// result to issues carrying exactly that label. Results carry Number,
 	// Title, State and Labels. An implementation MAY return an error for text it
 	// cannot search verbatim: GitHub and Forgejo reject a double quote,
-	// backslash or control character, and GitHub more than six terms; the
-	// other adapters pass the text through.
+	// backslash or control character, or more than six terms (Forgejo counts
+	// a repeated term once); the other adapters pass the text through.
 	SearchIssues(text string, state IssueState, label string, limit int) ([]Issue, error)
 }
 
