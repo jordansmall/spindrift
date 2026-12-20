@@ -160,6 +160,10 @@ func TestExecClient_ConfiguredRowWithoutTheCapabilityIsUnsupported(t *testing.T)
 			_, err := c.PRReview("https://github.com/owner/repo/pull/1")
 			return err
 		}},
+		{"forge.securityAlerts", func(c *execClient) error {
+			_, err := c.SecurityAlerts(forge.AlertKindDependency)
+			return err
+		}},
 	} {
 		t.Run(tc.capName, func(t *testing.T) {
 			_, c := routedHarness(t)
@@ -230,5 +234,41 @@ func TestExecClient_SubIssuesOfWithoutTheCapability(t *testing.T) {
 	got, err := c.SubIssuesOf("2")
 	if err != nil || got.Parent != nil || len(got.Siblings) != 0 {
 		t.Errorf("SubIssuesOf = %+v, %v; want the zero SubIssues and no error", got, err)
+	}
+}
+
+// The sweep and doctor resolve the security-alert reader off the Code Forge the
+// launcher builds, not off the generically composed forge, so the execClient
+// must forward it and keep the Connector's refusal class readable.
+func TestStrategy_CodeForgeServesSecurityAlerts(t *testing.T) {
+	e := newRoutedContractEnv(t)
+	e.h.backend.mu.Lock()
+	e.h.backend.alerts = []any{map[string]any{
+		"number": 1, "created_at": "2026-01-02T03:04:05Z", "html_url": e.h.backend.web + "/security/dependabot/1",
+		"dependency":             map[string]any{"package": map[string]string{"ecosystem": "npm", "name": "lodash"}, "manifest_path": "package-lock.json"},
+		"security_advisory":      map[string]any{"ghsa_id": "GHSA-aaaa-bbbb-cccc", "severity": "moderate", "summary": "s"},
+		"security_vulnerability": map[string]any{"vulnerable_version_range": "< 4.17.21", "first_patched_version": map[string]string{"identifier": "4.17.21"}},
+	}}
+	e.h.backend.mu.Unlock()
+
+	reader := forge.ResolveCodeForge(e.cf).SecurityAlertReader
+	if reader == nil {
+		t.Fatal("the launcher's Code Forge resolves no SecurityAlertReader")
+	}
+	got, err := reader.SecurityAlerts(forge.AlertKindDependency)
+	if err != nil || len(got) != 1 || got[0].ID != "1" {
+		t.Fatalf("alerts = %+v, err = %v, want alert 1", got, err)
+	}
+
+	for msg, want := range map[string]connectorhost.Class{
+		"Dependabot alerts are disabled for this repository.": connectorhost.NotEnabled,
+		"Resource not accessible by integration":              connectorhost.PermissionDenied,
+	} {
+		e.h.backend.mu.Lock()
+		e.h.backend.alertsRefusal = msg
+		e.h.backend.mu.Unlock()
+		if _, err := reader.SecurityAlerts(forge.AlertKindDependency); connectorhost.ErrorClass(err) != want {
+			t.Errorf("403 %q = %v (class %q), want class %q", msg, err, connectorhost.ErrorClass(err), want)
+		}
 	}
 }

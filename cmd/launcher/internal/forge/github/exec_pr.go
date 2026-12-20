@@ -422,6 +422,7 @@ var _ forge.CIRerunner = (*execClient)(nil)
 var _ forge.ThreadReplier = (*execClient)(nil)
 var _ forge.PRReviewReader = (*execClient)(nil)
 var _ forge.MergeCommitReader = (*execClient)(nil)
+var _ forge.SecurityAlertReader = (*execClient)(nil)
 
 // PRReview implements forge.PRReviewReader.
 func (e *execClient) PRReview(url string) (forge.PRReview, error) {
@@ -430,4 +431,13 @@ func (e *execClient) PRReview(url string) (forge.PRReview, error) {
 		return forge.PRReview{}, err
 	}
 	return e.prReview(row, url)
+}
+
+// SecurityAlerts implements forge.SecurityAlertReader.
+func (e *execClient) SecurityAlerts(kind string) ([]forge.SecurityAlert, error) {
+	row, err := routeRow(e.connectors)
+	if err != nil {
+		return nil, err
+	}
+	return e.securityAlerts(row, kind)
 }

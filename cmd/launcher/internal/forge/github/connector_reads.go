@@ -589,3 +589,14 @@ func (e *execClient) prReview(row backendrows.Row, prURL string) (forge.PRReview
 		return caps.PRReviewReader.PRReview(prURL)
 	})
 }
+
+// securityAlerts reads the open alerts of kind; the forge view lacks the
+// optional reader when the Connector does not declare forge.securityAlerts.
+func (e *execClient) securityAlerts(row backendrows.Row, kind string) ([]forge.SecurityAlert, error) {
+	return viaForge(e, row, "read security alerts", func(_ forge.CodeForge, caps forge.Capabilities) ([]forge.SecurityAlert, error) {
+		if caps.SecurityAlertReader == nil {
+			return nil, fmt.Errorf("%w: forge.securityAlerts", errNoCapability)
+		}
+		return caps.SecurityAlertReader.SecurityAlerts(kind)
+	})
+}
