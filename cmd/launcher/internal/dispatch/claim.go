@@ -1,11 +1,15 @@
 package dispatch
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
+	"time"
 
+	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/flock"
 )
 
@@ -47,4 +51,84 @@ func ClaimIssue(pwd, number string) (release func(), err error) {
 	// Left in place on release, as checkoutLockFileName is
 	// (internal/daemon/lock.go): closing the fd is what drops the lock.
 	return func() { _ = file.Close() }, nil
+}
+
+// issueClaimMarkerPath sits beside the lock and, like it, never matches
+// AllAttemptLogPaths' names. A marker with a free lock means the launcher
+// holding the claim died before settling.
+func issueClaimMarkerPath(pwd, number string) string {
+	return filepath.Join(HostLogDirFor(pwd), "issue-"+number+".claim")
+}
+
+type claimMarker struct {
+	Kind      string `json:"kind"`
+	RecordID  string `json:"record_id"`
+	ClaimTime string `json:"claim_time"`
+}
+
+// Claim is a held per-issue lock plus the marker written under it.
+type Claim struct {
+	number      string
+	recordID    string
+	claimTime   time.Time
+	markerPath  string
+	releaseLock func()
+	once        sync.Once
+}
+
+// Claim takes number's per-issue lock and, holding it, stamps the claim time
+// and Record ID and writes the claim marker. It returns ErrIssueClaimed,
+// leaving the holder's marker untouched, when another holder has the lock.
+func (f *Factory) Claim(number string) (*Claim, error) {
+	releaseLock, err := ClaimIssue(f.pwd, number)
+	if err != nil {
+		return nil, err
+	}
+	now := f.clock.Now()
+	c := &Claim{
+		number:      number,
+		recordID:    dispatchrecord.RecordID(f.cfg.kindName(), number, now),
+		claimTime:   now,
+		markerPath:  issueClaimMarkerPath(f.pwd, number),
+		releaseLock: releaseLock,
+	}
+	m := claimMarker{Kind: f.cfg.kindName(), RecordID: c.recordID, ClaimTime: now.UTC().Format(time.RFC3339Nano)}
+	if err := writeClaimMarker(c.markerPath, m); err != nil {
+		releaseLock()
+		return nil, err
+	}
+	return c, nil
+}
+
+// Release removes the marker and then drops the lock: the reverse order could
+// leave a marker with a free lock, which reads as a dead launcher.
+func (c *Claim) Release() {
+	c.once.Do(func() {
+		_ = os.Remove(c.markerPath)
+		c.releaseLock()
+	})
+}
+
+// writeClaimMarker renames a temp file into place so a reader never sees a
+// half-written marker. The temp name matches no AllAttemptLogPaths pattern.
+func writeClaimMarker(path string, m claimMarker) error {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return fmt.Errorf("create claim marker temp: %w", err)
+	}
+	_, werr := tmp.Write(b)
+	cerr := tmp.Close()
+	if err := errors.Join(werr, cerr); err != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("write claim marker %s: %w", path, err)
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("rename claim marker %s: %w", path, err)
+	}
+	return nil
 }
