@@ -903,6 +903,7 @@ let
 in
 {
   inherit
+    dogfoodHarnessArgs
     dogfoodSkills
     batsHarness
     multiDriverBatsHarness
