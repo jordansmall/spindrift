@@ -2,7 +2,6 @@ package forgejo
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 
 	"spindrift.dev/launcher/internal/backend"
@@ -82,18 +81,7 @@ var Strategy = backendkit.Strategy{
 		return strings.TrimSuffix(base, "/") + "/" + s.RepoSlug
 	},
 	RemoteMatch: func(s backendkit.Shared, l backendkit.Lookup, remote string) bool {
-		base := identityBase(l)
-		if s.RepoSlug == "" || base == "" {
-			return false
-		}
-		u, err := url.Parse(base)
-		if err != nil || u.Host == "" {
-			return false
-		}
-		// Hostname only: the web port and the git transport port are
-		// independent, so neither side's port can decide the match (#8019).
-		host, slug := gitremote.ParseHostSlug(remote)
-		return strings.EqualFold(host, u.Hostname()) && strings.EqualFold(slug, s.RepoSlug)
+		return gitremote.MatchBase(identityBase(l), s.RepoSlug, remote)
 	},
 	KnobsFromRemote: func(remote string) map[string]string {
 		host, _ := gitremote.ParseHostSlug(remote)

@@ -117,6 +117,13 @@ func TestStrategyRemoteMatch(t *testing.T) {
 		{":8443 base vs ssh remote on another port", "owner/repo", "ssh://git@git.example.com:2222/owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com:8443"}, true},
 		{":8443 base vs other host", "owner/repo", "git@other.example.com:owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com:8443"}, false},
 		{":8443 base vs slug mismatch", "owner/repo", "git@git.example.com:owner/other.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com:8443"}, false},
+		{"subpath base, https remote", "owner/repo", "https://git.example.com/gitea/owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com/gitea/"}, true},
+		{"subpath base with port, https remote", "owner/repo", "https://git.example.com:8443/gitea/owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com/gitea"}, true},
+		{"subpath base, differing case", "owner/repo", "https://git.example.com/Gitea/owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com/gitea"}, false},
+		{"subpath base, https remote without subpath", "owner/repo", "https://git.example.com/owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com/gitea"}, false},
+		{"subpath base, scp remote", "owner/repo", "git@git.example.com:owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com/gitea"}, true},
+		{"subpath base, ssh remote", "owner/repo", "ssh://git@git.example.com:2222/owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com/gitea"}, true},
+		{"other subpath", "owner/repo", "https://git.example.com/other/owner/repo.git", map[string]string{"FORGEJO_BASE_URL": "https://git.example.com/gitea"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := forgejo.Strategy.RemoteMatch(backendkit.Shared{RepoSlug: tc.slug}, mapLookup(tc.env), tc.remote); got != tc.want {
