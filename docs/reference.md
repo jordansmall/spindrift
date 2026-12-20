@@ -749,11 +749,11 @@ eval.
 `mode`/`tools`/`prompt` stay roster-only (only reachable by hand-authoring a
 full `roster` list), keeping this a shorthand, not a parallel roster
 surface. It also carries `effort`, unlike the older `models` argument, which
-is model-only. An explicit `roster` drops `byName` before its unknown-name/
-unknown-field validation runs, the same way it drops `models` and the four
-legacy knobs — a typo'd key or field in `byName` alongside an explicit
-`roster` evaluates clean rather than throwing, since the whole shorthand is
-moot once `roster` wins. It's declared as a real domain-tree option in
+is model-only. An explicit `roster` still wins over `byName` (the shorthand
+is ignored), but `byName`'s unknown-name/unknown-field validation runs
+anyway: a typo'd key or field in `byName` throws whether or not `roster` is
+set, unlike `models` and the four legacy knobs, which an explicit `roster`
+drops unvalidated. It's declared as a real domain-tree option in
 `lib/flakeModule.nix` (`byNameOption`/`byNameTreeEntries`), forwarded into
 `mkHarness`'s `byName` arg, which threads into `lib/roster.nix`'s
 `defaultRoster` the same way `agents.drivers.<name>.models.roster` threads its own
