@@ -3336,8 +3336,9 @@ the butler patch path's) over the Connector, and runs push (`PushBranch`),
 the read-only bundle relay (`RelayBundle`, `CommitSubjects`), `Rebase`,
 the read-only Box's mirror seed and the butler Ledger push in core's git
 against the Connector's clone URL with the row's credential, never `gh auth
-git-credential`. The Connector's rebase syncs onto `BASE_BRANCH`, because the
-Connector's PR read carries no base. Since switch 4 (#6887) it also routes
+git-credential`. The Connector's rebase syncs onto `BASE_BRANCH` and, before
+any git runs, refuses a PR whose Connector-reported base differs, such as one
+a human retargeted. Since switch 4 (#6887) it also routes
 `Merge`, which then deletes the PR's head branch through the Connector as `gh
 pr merge --delete-branch` did, `EnqueueAutoMerge` under `MERGE_MODE=auto`, and
 the close of a merged issue (`CloseMergedIssue`, over `tracker.closeIssue`),
