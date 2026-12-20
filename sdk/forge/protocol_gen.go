@@ -97,7 +97,8 @@ type Target struct {
 // Merged is true for a merged (hence closed) PR. URL is the PR's web URL.
 //
 // The fields after Merged are read by a PR-capable forge (CapPRs); a
-// Reader-only Connector may leave them zero. Head is the head branch name.
+// Reader-only Connector may leave them zero. Head is the head branch name; Base
+// is the branch the PR targets.
 // Mergeable is the raw "MERGEABLE", "CONFLICTING" or "UNKNOWN"; core fails
 // closed on anything else. MergeCommit is the commit a merged PR landed as,
 // "" when none.
@@ -109,6 +110,7 @@ type PR struct {
 	Draft       bool   `json:"draft,omitempty"`
 	Head        string `json:"head,omitempty"`
 	HeadSHA     string `json:"headSha,omitempty"`
+	Base        string `json:"base,omitempty"`
 	Mergeable   string `json:"mergeable,omitempty"`
 	MergeCommit string `json:"mergeCommit,omitempty"`
 

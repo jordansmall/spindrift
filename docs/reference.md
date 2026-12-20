@@ -4505,8 +4505,9 @@ description and a regen.
   | `forge.jobLog` | `{target, jobId, tail, errorLines}` | `{log}`, the last `tail` bytes of a job's log, preceded by the error lines of the head it cut, up to `errorLines` bytes (none when `errorLines` is absent or 0); optional |
 
   A PR is `{number, url, state, merged}`, plus, for a PR-capable forge,
-  `{draft, head, headSha, mergeable, mergeCommit, crossRepo}` (each omitted
-  when empty; `mergeable` is `MERGEABLE`, `CONFLICTING` or `UNKNOWN`;
+  `{draft, head, headSha, base, mergeable, mergeCommit, crossRepo}` (each omitted
+  when empty; `base` is the branch the PR targets; `mergeable` is `MERGEABLE`,
+  `CONFLICTING` or `UNKNOWN`;
   `crossRepo` is true when the PR's head lives in a different repository than
   its base, and absent means same-repo); a check is
   `{kind, name, conclusion, summary, jobId, neverStarted}`, with `kind` `"CheckRun"` or `"StatusContext"`, and `jobId`

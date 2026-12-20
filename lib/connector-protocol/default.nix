@@ -497,6 +497,7 @@ let
         draft = t.optional t.boolean;
         head = t.optional t.string;
         headSha = t.optional t.string;
+        base = t.optional t.string;
         mergeable = t.optional (
           t.enum [
             "MERGEABLE"
