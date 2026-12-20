@@ -1267,6 +1267,25 @@ overrides), not `.#<driver>` / `.#<driver>-daemon`; both names resolve to the
 same Harness, so a Daemon never mixes Drivers. The other Harnesses contribute
 just those three outputs.
 
+The flake module also exports `legacyPackages.<system>.spindriftHarnessArguments`,
+the arguments each Driver's Harness is built from, so an outside caller can
+build the same Harness with its own spindrift's `mkHarness`. It is a Nix value,
+not JSON: it holds a flake input and functions, and it sits under
+`legacyPackages` so `nix flake check` does not try to build it. Its keys are
+`spindriftVersion` (the release manifest version), `defaultDriver` (a Driver
+name, never null), `drivers.<name>` (the exact `mkHarness` argument set for
+that Driver, with `driver = <name>`; the Consumer's own values plus `nixpkgs`,
+`system`, `revision` and the keys listed under `injected`, with no schema
+defaults merged) and `injected` (a sorted list of the attribute paths
+spindrift supplied rather than the Consumer: `driverRows`, `backendRows`,
+`connectorFragments`, `multiDriver`, and for a non-default Driver
+`imageAttrName`, `defaults.daemonApp` and `defaults.daemonSelfApp`). Reading
+it never forces the Consumer's Harness, so `defaultDriver` is the name the
+Consumer chose even when no Driver row has it; that Driver fails only when the
+caller builds its Harness. A removed knob or an unresolvable Driver choice
+fails it with the module's own message. The single-Driver shorthand exports
+the same shape with one Driver.
+
 spindrift's own dogfood declares `claude` (the default), `opencode` and `pi`,
 so `nix run .#opencode` and `nix run .#opencode-daemon` dispatch through
 opencode (and `.#pi`, `.#pi-daemon` through pi) while `nix run .`,
