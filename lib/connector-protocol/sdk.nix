@@ -253,7 +253,8 @@ in
         Merged is true for a merged (hence closed) PR. URL is the PR's web URL.
 
         The fields after Merged are read by a PR-capable forge (CapPRs); a
-        Reader-only Connector may leave them zero. Head is the head branch name.
+        Reader-only Connector may leave them zero. Head is the head branch name; Base
+        is the branch the PR targets.
         Mergeable is the raw "MERGEABLE", "CONFLICTING" or "UNKNOWN"; core fails
         closed on anything else. MergeCommit is the commit a merged PR landed as,
         "" when none.
@@ -266,6 +267,7 @@ in
         (omit "draft")
         (omit "head")
         (omit "headSha")
+        (omit "base")
         (omit "mergeable")
         (omit "mergeCommit")
         (field "crossRepo" {

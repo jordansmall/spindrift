@@ -60,6 +60,7 @@ type (
 		Draft       bool   `json:"draft,omitempty"`
 		Head        string `json:"head,omitempty"`
 		HeadSHA     string `json:"headSha,omitempty"`
+		Base        string `json:"base,omitempty"`
 		Mergeable   string `json:"mergeable,omitempty"`
 		MergeCommit string `json:"mergeCommit,omitempty"`
 		CrossRepo   bool   `json:"crossRepo,omitempty"`
