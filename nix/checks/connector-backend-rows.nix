@@ -1178,6 +1178,22 @@ in
           subs = [ "built-in backend" ];
         }
         {
+          why = "a mistyped row key";
+          args.r = row // {
+            credentialKnobb = "x";
+          };
+          subs = [
+            "unknown key(s): credentialKnobb"
+            "valid keys:"
+            "credentialKnob,"
+          ];
+        }
+        {
+          why = "a row that is not a set";
+          args.r = null;
+          subs = [ "must carry `module`" ];
+        }
+        {
           why = "a row without a module";
           args.r = removeAttrs row [ "module" ];
           subs = [ "must carry `module`" ];
