@@ -13,8 +13,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"spindrift.dev/launcher/internal/connectorhost"
+	"spindrift.dev/launcher/internal/connectorprotocol"
+	"spindrift.dev/launcher/internal/driver/driverkit"
 )
 
 const fixturesEnv = "SPINDRIFT_CONNECTOR_FIXTURES_DIR"
@@ -447,6 +450,38 @@ func grow(pages int32) []byte {
 }
 
 const goodHandshake = `{"protocolVersion":"0.4.0","capabilities":["a"]}`
+
+// wazero renders a trap's stack from the module's own function names, so a
+// hostile name must not reach the error as escape bytes or unbounded text.
+func TestTrapErrorTextIsCappedAndCleanOfGuestNames(t *testing.T) {
+	const fnNames = 1
+	name := "\x1b[2J" + strings.Repeat("A", 100000)
+	wasm := append(wasmModule(nil, []byte{i64}, []byte{unreachable}, true),
+		nameSection(fnNames, []byte{1, 0}, vec([]byte(name)))...)
+	runCasesPerEngine(t, []handshakeCase{{"hostile function name", wasm, connectorhost.ErrTrap}}, true,
+		func(t *testing.T, ld loader, tc handshakeCase, _ time.Duration) {
+			c, err := ld(context.Background(), tc.wasm)
+			if c != nil {
+				_ = c.Close(context.Background())
+			}
+			if !errors.Is(err, connectorhost.ErrHandshake) || !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want ErrHandshake and %v", err, tc.want)
+			}
+			text := err.Error()
+			if i := strings.IndexFunc(text, func(r rune) bool {
+				return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)
+			}); i >= 0 {
+				t.Fatalf("error holds a control character at byte %d: %q", i, text)
+			}
+			if !strings.HasSuffix(text, driverkit.CapMarker) {
+				t.Errorf("error is not marked truncated: %q", text)
+			}
+			// 200 of slack covers the prefixes the host and engine add around the capped message.
+			if len(text) > connectorprotocol.MaxErrorText+200 {
+				t.Errorf("error is %d bytes, want it capped near %d", len(text), connectorprotocol.MaxErrorText)
+			}
+		})
+}
 
 func TestHostileConnectorFailsWithItsOwnNamedError(t *testing.T) {
 	tests := []handshakeCase{
@@ -936,6 +971,11 @@ func TestVectorCountPastTheSectionIsRefused(t *testing.T) {
 	}
 }
 
+// nameSection is a custom "name" section holding one subsection of content.
+func nameSection(sub byte, content ...[]byte) []byte {
+	return section(0, bytes.Join([][]byte{{4}, []byte("name"), {sub}, vec(bytes.Join(content, nil))}, nil))
+}
+
 const declaredEntries = 1<<32 - 1
 
 // A count or length nested in an entry is sized from by wazero too: a 16 GiB
@@ -944,9 +984,6 @@ const declaredEntries = 1<<32 - 1
 func TestNestedLengthsPastTheirBytesAreRefused(t *testing.T) {
 	big := uleb(declaredEntries)
 	cat := func(bs ...[]byte) []byte { return bytes.Join(bs, nil) }
-	nameSection := func(sub byte, content ...[]byte) []byte {
-		return section(0, cat([]byte{4}, []byte("name"), []byte{sub}, vec(cat(content...))))
-	}
 	for _, tc := range []struct {
 		name string
 		sec  []byte
