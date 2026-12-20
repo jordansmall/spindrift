@@ -1,5 +1,23 @@
 # Migration Guide
 
+## A mistyped `byName` or backend row key now fails evaluation (issue #8442)
+
+Two inputs that `mkHarness` used to accept silently now fail evaluation with
+a message that names the stray key:
+
+- **`byName` beside an explicit `roster`.** The shorthand is checked even
+  though the `roster` wins, so an agent name that is not on the roster
+  (`byName.wroker.model`) or a field other than `model` and `effort`
+  (`byName.worker.mode`) is refused. Before, only a build with no `roster`
+  looked at `byName`, and the typo vanished.
+- **A `backendRows` row, or a Connector row, with a key spindrift does not
+  read.** A typo such as `credentialEvn` is refused, and the message lists the
+  valid keys. Before, the setting was dropped and the row built without it.
+
+Fix the typo; a Consumer config with no stray key evaluates unchanged. The
+retired `shadow`, `shadowEvery` and `primary` switches on a `backendRows` row
+are still accepted and ignored, not refused.
+
 ## Research allows `unclear` only when an answer flips the verdict (issue #8391)
 
 Both research prompts now render a rule for `unclear`
