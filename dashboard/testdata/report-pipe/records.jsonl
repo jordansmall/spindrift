@@ -1,0 +1,14 @@
+{"v":1,"event":"box","issue":"4242","phase":"initial","pass_log":".spindrift/logs/issue-4242.log","record_id":"work:4242@2026-03-14T09:26:53.000Z"}
+{"v":1,"event":"box","issue":"4242","phase":"fix-pass-1","pass_log":".spindrift/logs/issue-4242-fix-1.log","record_id":"work:4242@2026-03-14T09:26:53.000Z"}
+{"v":1,"event":"box","issue":"4242","phase":"conflict-resolve","pass_log":".spindrift/logs/issue-4242-conflict.log","record_id":"work:4242@2026-03-14T09:26:53.000Z"}
+{"v":1,"event":"box","issue":"4243","phase":"recover"}
+{"v":1,"event":"model","issue":"4242","model":"claude-sonnet-5-5","model_role":"main"}
+{"v":1,"event":"ci_wait","issue":"4242","pr_url":"https://github.com/example/repo/pull/77"}
+{"v":1,"event":"ci_wait","issue":"4242","pr_url":"https://github.com/example/repo/pull/77","run_url":"https://github.com/example/repo/actions/runs/9001"}
+{"v":1,"event":"settled","issue":"4242","state":"complete","note":"merged after one fix pass","record_id":"work:4242@2026-03-14T09:26:53.000Z","pr_url":"https://github.com/example/repo/pull/77"}
+{"v":1,"event":"image_build","state":"started"}
+{"v":1,"event":"image_build","state":"finished"}
+{"v":1,"event":"box","chore":"tidy","phase":"initial","pass_log":".spindrift/logs/chore-tidy.log","record_id":"butler:tidy@2026-03-14T09:30:00.000Z"}
+{"v":1,"event":"not_due","chore":"tidy","next_due":"2026-03-14T12:00:00.000000001Z"}
+{"v":1,"event":"not_due","chore":"tidy","next_due":"on_tip_move"}
+{"v":1,"event":"settled","chore":"audit","key_kind":"security","state":"failed","note":"audit found no actionable class"}
