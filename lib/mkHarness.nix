@@ -110,7 +110,7 @@
   # Container runtime the launcher commands drive; the accepted values are the
   # runtimes the rows in lib/runners/default.nix list, and the default is the
   # first runtime of the first row.
-  runtime ? builtins.head (import ./runners/index.nix { }).runtimes,
+  runtime ? (import ./runners/index.nix { }).defaultRuntime,
   # The flake output attribute the image (OCI) or agent closure (bwrap) is
   # exposed under, and the one the baked freshness probe realizes. A second
   # Harness in one flake needs its own name (ADR 0064, issue #5049).

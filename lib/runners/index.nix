@@ -37,6 +37,7 @@ let
       throw "lib/runners: runner row ${bad.name} has network mode \"${badMode}\", expected one of: ${builtins.concatStringsSep ", " networkModes}"
     else
       rows;
+  checkedRuntimes = builtins.seq checkedRows runtimes;
 in
 {
   # cmd/launcher/internal/runner/family.go's CheckNetworkMode builds the same
@@ -46,7 +47,9 @@ in
     "NETWORK_MODE=${mode} is unsupported on runner family ${row.name}, which supports: ${builtins.concatStringsSep ", " row.networkModes}";
   inherit networkModes;
   rows = checkedRows;
-  runtimes = builtins.seq checkedRows runtimes;
+  runtimes = checkedRuntimes;
+  # What mkHarness's `runtime` argument defaults to.
+  defaultRuntime = builtins.head checkedRuntimes;
   forRuntime =
     runtime:
     let

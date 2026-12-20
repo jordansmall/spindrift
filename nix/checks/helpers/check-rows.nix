@@ -239,7 +239,7 @@
   driver-map = {
     guards = "The multi-Driver flake surface resolves a Driver per role, matches the single-Driver default, and fails on bad maps.";
     dependsOn = "Consumer";
-    attrs = 11;
+    attrs = 12;
     docsLane = "Reads MIGRATING.md to check its legacy-settings-to-Driver-map table against the resolver.";
   };
   drivers = {
