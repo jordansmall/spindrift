@@ -102,8 +102,9 @@ func TestRunContinuous_ThroughFakeQueue_AllBlockedNeedsNoFactory(t *testing.T) {
 
 // TestRunContinuous_ThroughFakeQueue_AlreadyClaimedSkipsWithoutDispatch pins
 // that a Queue.Claim failing with ErrAlreadyClaimed (#3887, another claimant
-// won the race) prints the dedicated skip line and never dispatches; the nil
-// Factory/Settler makes that structural.
+// won the race) prints the dedicated skip line and never dispatches. The
+// Factory is non-nil because its Claim takes the per-issue lock before
+// Queue.Claim runs; the nil Settler keeps "never settles" structural.
 func TestRunContinuous_ThroughFakeQueue_AlreadyClaimedSkipsWithoutDispatch(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -116,10 +117,11 @@ func TestRunContinuous_ThroughFakeQueue_AlreadyClaimedSkipsWithoutDispatch(t *te
 	fake.DiscoverReturn = Batch{Issues: []Issue{{Number: "1", Title: "one"}}}
 	fake.ClaimErr = fmt.Errorf("queue: claim #1: %w", forge.ErrAlreadyClaimed)
 	fresh := func() (bool, bool, string) { return true, true, "fresh" }
+	rn := runner.NewFake()
 
 	var err error
 	out := testutil.CaptureStdout(t, func() {
-		err = RunContinuous(c, nil, fc, fc, nil, nil, fake, fresh)
+		err = RunContinuous(c, nil, fc, fc, testFactory(t, tempLogDir(t), rn), nil, fake, fresh)
 	})
 
 	if !errors.Is(err, ErrOpenNoneDispatchable) {
@@ -127,6 +129,9 @@ func TestRunContinuous_ThroughFakeQueue_AlreadyClaimedSkipsWithoutDispatch(t *te
 	}
 	if len(fake.ClaimCalls) != 1 || fake.ClaimCalls[0] != "1" {
 		t.Fatalf("ClaimCalls: got %v, want [\"1\"]", fake.ClaimCalls)
+	}
+	if len(rn.RunCalls) != 0 {
+		t.Fatalf("RunCalls: got %d, want 0 (an already-claimed issue never dispatches)", len(rn.RunCalls))
 	}
 	if !strings.Contains(out, "#1") || !strings.Contains(out, "skipped: already claimed") {
 		t.Fatalf("stdout: got %q, want a 'skipped: already claimed' line naming #1", out)

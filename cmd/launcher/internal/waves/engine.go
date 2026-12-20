@@ -116,7 +116,8 @@ func dispatchWave(cfg Config, it forge.IssueTracker, cf forge.CodeForge, f *disp
 			if !gate.Allowed(iss.Number) {
 				return
 			}
-			if err := claimer.Claim(iss.Number); err != nil {
+			c, err := claimIssue(f, iss.Number, claimer.Claim)
+			if err != nil {
 				fmt.Print(claimSkipLine(iss.Number, err))
 				return
 			}
@@ -125,9 +126,11 @@ func dispatchWave(cfg Config, it forge.IssueTracker, cf forge.CodeForge, f *disp
 			// in-flight registration, or an abort could snapshot without it
 			// (#3522).
 			var d *dispatch.Dispatch
-			if !gate.Launch(iss.Number, func() { d = f.New(iss.Number, iss.Title) }) {
+			if !gate.Launch(iss.Number, func() { d = f.NewClaimed(c, iss.Title) }) {
 				// A signal arrived between Allowed and here; Launch already
-				// released the claim through its own Reclaim.
+				// released the tracker claim through its own Reclaim, but
+				// not the per-issue lock.
+				c.Release()
 				return
 			}
 			defer gate.Leave(iss.Number)

@@ -384,12 +384,14 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 		// A failed claim must not strand the free slot (#4892): walk on to the
 		// next candidate. The failed issue is retried on the next trigger.
 		var iss Issue
+		var c *dispatch.Claim
 		for {
 			next, ok := nextReady(cfg, it, cf, checkOverlap, unclaimed, batch.Edges, batch.Sources, batch.Failed, logged)
 			if !ok {
 				return false
 			}
-			err := queue.Claim(next.Number)
+			var err error
+			c, err = claimIssue(f, next.Number, queue.Claim)
 			if err == nil {
 				iss = next
 				break
@@ -408,7 +410,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 		// New arms the kill latch, so it runs under mu before the inflight
 		// entry, not in the goroutine (#3521): every issue reclaimInFlight can
 		// reap is already armed, and no later New re-arms a latch Kill closed.
-		d := f.New(iss.Number, iss.Title)
+		d := f.NewClaimed(c, iss.Title)
 		inflight[iss.Number] = true
 		launched = true
 		panicguard.Go(func() {
@@ -441,6 +443,10 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 						return struct{}{}
 					})
 			}
+			// Released before the completion is visible: deferred alone, it runs
+			// after idle.Broadcast, so RunContinuous can return with the marker
+			// still on disk. The defer stays for the panic path; Close is idempotent.
+			d.Close()
 			mu.Lock()
 			// Needs the pre-delete inflight count (the busy slots over the
 			// interval just ended); below the delete it under-bills one Box.

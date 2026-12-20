@@ -6,6 +6,7 @@ import (
 	"os"
 	"sync"
 
+	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/forge"
 )
 
@@ -75,11 +76,30 @@ func (c *LabelClaimer) commentRefusalOnce(num string, err error) {
 	}
 }
 
+// claimIssue takes the per-issue lock, then runs trackerClaim. The lock comes
+// first so a live holder is skipped without touching the tracker; a failed
+// trackerClaim releases the lock, leaving it free and no marker behind.
+func claimIssue(f *dispatch.Factory, num string, trackerClaim func(string) error) (*dispatch.Claim, error) {
+	c, err := f.Claim(num)
+	if err != nil {
+		return nil, err
+	}
+	if err := trackerClaim(num); err != nil {
+		c.Release()
+		return nil, err
+	}
+	return c, nil
+}
+
 // claimSkipLine renders the line a caller prints when Claim fails and it
 // moves on without dispatching. ErrAlreadyClaimed means someone else already
 // has the issue, not a failure, so it gets a quieter, distinct message than
-// the generic claim-failed line (#3887).
+// the generic claim-failed line (#3887). ErrIssueClaimed, checked first, means
+// another launcher holds the per-issue lock.
 func claimSkipLine(num string, err error) string {
+	if errors.Is(err, dispatch.ErrIssueClaimed) {
+		return fmt.Sprintf("    ~~ #%s already in flight; skipping (live run continues)\n", num)
+	}
 	if errors.Is(err, forge.ErrAlreadyClaimed) {
 		return fmt.Sprintf("    ~~ #%s skipped: already claimed\n", num)
 	}
