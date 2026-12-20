@@ -12961,9 +12961,9 @@ so a second, research-only pool would quietly invalidate the operator's
 `MEMORY_LIMIT` × `MAX_PARALLEL` sizing by letting the daemon's real
 peak exceed what that sizing accounted for. The
 cap still covers everything the daemon runs — one child means one Box
-(`ChildCommand` appends `--max-jobs 1 --max-parallel 1` to every
-invocation, `cmd/launcher/internal/daemon/command.go`), so a slot can never
-itself fan out into a second, uncounted wave, and an operator's
+(`ChildCommand` appends `--max-jobs 1 --max-parallel 1 --continuous-dispatch=0`
+to every invocation, `cmd/launcher/internal/daemon/command.go`), so a slot
+can never itself fan out into a second, uncounted wave, and an operator's
 `MEMORY_LIMIT` × `MAX_PARALLEL` sizing (`spindrift doctor`'s
 `podman-machine-memory` check, above) still bounds the daemon's real peak
 just as it bounds a single `spindrift dispatch` invocation's. Nothing coordinates
@@ -14960,10 +14960,11 @@ per-kind backoff are all in now, alongside the
 pool concurrency this daemon does own (`MAX_PARALLEL`, above) and does
 override the Consumer's own
 `dispatch.maxJobs`/`dispatch.maxParallel` for every child it starts — each
-child is pinned to exactly one Box (`--max-jobs 1 --max-parallel 1`, see
-**Pool** above) regardless of the Consumer's configured wave size, since
-the daemon, not any one child, is what now decides how many Boxes run at
-once.
+child is pinned to exactly one Box
+(`--max-jobs 1 --max-parallel 1 --continuous-dispatch=0`, see **Pool** above;
+continuous dispatch ignores `--max-jobs`) regardless of the Consumer's
+configured wave size, since the daemon, not any one child, is what now decides
+how many Boxes run at once.
 
 Continuous dispatch (`CONTINUOUS_DISPATCH`, above) is deprecated in the
 daemon's favour — the daemon is its replacement as the way to hold a pool
