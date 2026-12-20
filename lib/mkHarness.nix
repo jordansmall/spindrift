@@ -6,6 +6,12 @@
 {
   nixpkgs,
   system,
+  # A nixpkgs for every program that runs on the host or in the Connector
+  # sandbox (launcher, Daemon, launcher-currency helper, wrappers, run document,
+  # Connector wasm, the Linux Connector host and the sandbox image it runs in),
+  # with no Consumer `overlays` or `config`. Null keeps them on the Box's set.
+  # The Box image, the bwrap agent closure and the in-Box binaries never use it.
+  hostNixpkgs ? null,
   overlays ? [ ],
   config ? { },
   # The Consumer's own tools, baked into the image. A function of the (Linux)
@@ -220,8 +226,20 @@ let
 
   # Host toolset: the launcher commands run on the Consumer's own system.
   # Takes the same overlays as the image so the tools pinned into the
-  # launchers (gh/git/coreutils) can be overridden consistently.
-  hostPkgs = if system == linuxSystem then pkgs else instantiate system;
+  # launchers (gh/git/coreutils) can be overridden consistently, unless
+  # hostNixpkgs names a set of its own. hostLinuxPkgs builds the Linux Connector
+  # host and the Connector sandbox image (connectorSandboxImage) it runs in.
+  hostSetFor =
+    forSystem:
+    if hostNixpkgs != null then
+      (nixpkgsShared.sharedInstancesOf hostNixpkgs).${forSystem}
+        or (nixpkgsShared.instantiate hostNixpkgs forSystem)
+    else if forSystem == linuxSystem then
+      pkgs
+    else
+      instantiate forSystem;
+  hostPkgs = hostSetFor system;
+  hostLinuxPkgs = hostSetFor linuxSystem;
 
   # The revision-free Go binaries and their sources (lib/harness-core.nix),
   # evaluated once per system for a wrapped nixpkgs and default toolset.
@@ -229,10 +247,10 @@ let
     let
       shared = (nixpkgsShared.sharedCoresOf nixpkgs).${system} or null;
     in
-    if defaultToolset && shared != null && shared.root == ../cmd/launcher then
+    if defaultToolset && hostNixpkgs == null && shared != null && shared.root == ../cmd/launcher then
       shared
     else
-      nixpkgsShared.harnessCore { inherit pkgs hostPkgs; };
+      import ./harness-core.nix { inherit pkgs hostPkgs hostLinuxPkgs; };
   inherit (core)
     spindriftVersion
     backendBundleDirs
@@ -1431,7 +1449,7 @@ let
   # the way the Box image is (issue #7014).
   connectorSandboxImageName = import ./connector-sandbox-image-name.nix;
   connectorSandboxImage = import ./connector-sandbox-image.nix {
-    inherit pkgs;
+    pkgs = hostLinuxPkgs;
     connectorHost = connectorHostLinuxBin;
   };
 
@@ -2148,7 +2166,12 @@ else
       # daemonBin is otherwise reachable only as the apps.daemon.program
       # string, which equivalence.nix's store-path checks cannot override
       # (issue #3621). launcherBin is exposed for nix/checks/go.nix to scan.
-      inherit daemonBin connectorSandboxImage launcherBin;
+      inherit
+        daemonBin
+        connectorSandboxImage
+        connectorHostLinuxBin
+        launcherBin
+        ;
 
       # The fully resolved roster, after dropOptedOut and the reviewEffort
       # step (issue #2512). Exposed for nix/checks/equivalence.nix's

@@ -26,11 +26,6 @@ rec {
       };
     };
 
-  # Likewise the only spelling of the Harness core's call (lib/harness-core.nix).
-  harnessCore =
-    { pkgs, hostPkgs }:
-    import ./harness-core.nix { inherit pkgs hostPkgs; };
-
   # listToAttrs leaves the per-system values as unforced thunks, so a system
   # nothing asks for costs nothing. Only the default toolset is cached: a
   # Consumer passing `overlays` or `config` gets its own instantiation, since
@@ -52,7 +47,7 @@ rec {
       spindriftSharedInstances = instances;
       spindriftSharedCores = builtins.mapAttrs (
         s: twin:
-        harnessCore {
+        import ./harness-core.nix {
           pkgs = instances.${twin};
           hostPkgs = instances.${s};
         }
