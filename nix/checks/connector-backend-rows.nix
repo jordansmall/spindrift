@@ -2189,6 +2189,11 @@ in
         acceptedRoutes = [ goodRoute ];
         acceptedGrant = grant;
       };
+      # Documents are valid on POST only.
+      gql = goodRoute // {
+        method = "POST";
+        path = "/graphql";
+      };
       refusal =
         r:
         baseline.refusal {
@@ -2254,6 +2259,146 @@ in
     assert assertMsg (mentions (live // { routes = [ (goodRoute // { followRedirect = true; }) ]; }) [
       "added Route GET api.fixture.test /repos (followRedirect)"
     ]) "a new followRedirect opt-in must be listed";
+    assert assertMsg (mentions
+      (
+        live
+        // {
+          routes = [
+            (
+              goodRoute
+              // {
+                requestHeaders = [
+                  "X-B"
+                  "X-A"
+                ];
+              }
+            )
+          ];
+        }
+      )
+      [
+        "added Route GET api.fixture.test /repos (sends X-A, X-B)"
+      ]
+    ) "a new request header must be listed";
+    assert assertMsg (mentions
+      (live // { routes = [ (goodRoute // { responseHeaders = [ "ETag" ]; }) ]; })
+      [
+        "added Route GET api.fixture.test /repos (reads Etag)"
+      ]
+    ) "a new response header must be listed";
+    assert assertMsg (
+      refusal (
+        live
+        // {
+          routes = [
+            (
+              goodRoute
+              // {
+                requestHeaders = [ "x-a" ];
+                responseHeaders = [ "etag" ];
+              }
+            )
+          ];
+          acceptedRoutes = [
+            (
+              goodRoute
+              // {
+                requestHeaders = [
+                  "X-A"
+                  "X-B"
+                ];
+                responseHeaders = [
+                  "ETag"
+                  "Link"
+                ];
+              }
+            )
+          ];
+        }
+      ) == null
+    ) "headers named in the accepted Route, in any case, and fewer of them must not refuse";
+    assert assertMsg
+      (
+        let
+          withDocs = docs: gql // { documents = docs; };
+          pair =
+            l: a:
+            live
+            // {
+              routes = [ l ];
+              acceptedRoutes = [ a ];
+            };
+          a = withDocs { q = "query{a}"; };
+        in
+        refusal (pair a a) == null
+        && refusal (pair a gql) == null
+        && refusal (pair gql a) != null
+        && refusal (pair (withDocs { q = "query{b}"; }) a) != null
+        && refusal (pair (withDocs { r = "query{a}"; }) a) != null
+        &&
+          refusal (
+            pair (withDocs {
+              q = "query{a}";
+              r = "query{b}";
+            }) a
+          ) != null
+        &&
+          refusal (
+            pair a (withDocs {
+              q = "query{a}";
+              r = "query{b}";
+            })
+          ) == null
+      )
+      "an unconstrained accepted Route covers any document; an added, reworded, renamed or dropped one is refused";
+    assert assertMsg (mentions
+      (
+        live
+        // {
+          routes = [ (gql // { documents.q = "query{a}"; }) ];
+          acceptedRoutes = [ (gql // { documents.q = "query{b}"; }) ];
+        }
+      )
+      [ "added Route POST api.fixture.test /graphql (documents q@3b14b07a)" ]
+    ) "a reworded document must be listed with its hash";
+    assert assertMsg (mentions (
+      live
+      // {
+        routes = [
+          (
+            gql
+            // {
+              documents = {
+                q2 = "query{b}";
+                q = "query{a}";
+              };
+            }
+          )
+        ];
+        acceptedRoutes = [ (gql // { documents.q = "query{c}"; }) ];
+      }
+    ) [ "(documents q@3b14b07a, q2@0a25111c)" ]) "documents must render in name order, as doctor does";
+    assert assertMsg (mentions
+      (
+        live
+        // {
+          routes = [
+            (
+              goodRoute
+              // {
+                requestHeaders = [
+                  "x-b"
+                  "X-a"
+                ];
+                responseHeaders = [ "ETag" ];
+              }
+            )
+          ];
+          acceptedRoutes = [ (goodRoute // { path = "/other"; }) ];
+        }
+      )
+      [ "(sends X-A, X-B) (reads Etag)" ]
+    ) "headers must render canonicalised and sorted, as doctor does";
     assert assertMsg (mentions (live // { acceptedRoutes = [ (goodRoute // { exact = true; }) ]; }) [
       "added Route GET api.fixture.test /repos"
     ]) "exact widened to a subtree must be listed";
