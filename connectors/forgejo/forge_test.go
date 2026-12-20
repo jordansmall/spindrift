@@ -93,13 +93,13 @@ func TestPRsForBranchEmpty(t *testing.T) {
 
 func TestPR(t *testing.T) {
 	got := stub(t, map[string]connector.Response{
-		repoAPI + "/pulls/5": ok(`{"number":5,"html_url":"https://forge.test/o/r/pulls/5","state":"open","title":"x","head":{"ref":"b","sha":"s5"}}`),
+		repoAPI + "/pulls/5": ok(`{"number":5,"html_url":"https://forge.test/o/r/pulls/5","state":"open","title":"x","head":{"ref":"b","sha":"s5"},"base":{"ref":"main"}}`),
 	})
 	p, err := pr(ftgt, "5")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := forge.PR{Number: "5", URL: "https://forge.test/o/r/pulls/5", State: "open", Head: "b", HeadSHA: "s5", Mergeable: "CONFLICTING"}
+	want := forge.PR{Number: "5", URL: "https://forge.test/o/r/pulls/5", State: "open", Head: "b", HeadSHA: "s5", Base: "main", Mergeable: "CONFLICTING"}
 	if p != want {
 		t.Fatalf("pr = %#v", p)
 	}
