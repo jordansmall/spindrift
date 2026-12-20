@@ -1925,6 +1925,7 @@ in
         "connectorHostLinuxBin"
         "launcherBin"
         "imageAttrName"
+        "runInputDocument"
         "runInputDocumentFile"
         "backendBundleDirs"
         "backendFirstParty"
