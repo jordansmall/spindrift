@@ -9684,17 +9684,20 @@ text containing a `"`, a `\` or a control character, and other adapters pass
 text through. GitHub ranks hits by best match, closest first, and refuses
 more than six terms (its search allows five boolean operators); Forgejo lists
 hits in its own order, matching each term exactly rather than fuzzily, and has
-no term cap. A broad any-term subject can push the duplicate past the 20-hit
-cap, more so on unranked Forgejo, so when a reply reports the cap the Filer
-narrows to fewer, more distinctive terms and searches again. The site-key
-search stays exact because a site key carries no whitespace (a Filer
-convention, not enforced): text containing whitespace is split into terms like
-any other. It is served on GitHub and Forgejo trackers, and through a tracker
-Connector that advertises `tracker.searchIssues` (otherwise the native
-adapter answers); a tracker that cannot search answers `501 unsupported`, and
-a Connector's Route table that does not allow the search answers `403
-refused`. The audit log records it as a read, with the reply's hash and size.
-Empty text is a usage failure reported on `/issue-search/usage`.
+no term cap. A search the tracker refuses (unquotable text, the six-term cap)
+reaches the Box as `invalid_query`, any other tracker failure as
+`tracker_error`. A broad any-term subject can push the duplicate past the
+20-hit cap, more so on unranked Forgejo, so when a reply reports the cap the
+Filer narrows to fewer, more distinctive terms and searches again. The
+site-key search stays exact because a site key carries no whitespace (a Filer
+convention, not enforced): text containing whitespace is split into terms
+like any other. It is served on GitHub and Forgejo trackers, and through a
+tracker Connector that advertises `tracker.searchIssues` (otherwise the
+native adapter answers); a tracker that cannot search answers `501
+unsupported`, and a Connector's Route table that does not allow the search
+answers `403 refused`. The audit log records it as a read, with the reply's
+hash and size. Empty text is a usage failure reported on
+`/issue-search/usage`.
 
 The Filer's dedup step runs the six searches (site key and all open issues,
 then closed issues under each of the four provenance labels) through this verb
