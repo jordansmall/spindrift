@@ -117,7 +117,7 @@
   # The agent CLI Driver (ADR 0009, issues #261/#262): selects one entry from
   # the lib/drivers/ registry, baked into the image (in-box half) and threaded
   # to the Go launcher as DRIVER (host-side half). "claude", "opencode" and "pi".
-  driver ? "claude",
+  driver ? (import ./drivers/default.nix { lib = nixpkgs.lib; }).shorthandDriver,
   # Driver rows Connectors declare (lib/flakeModule.nix's
   # spindrift.connectors.<name>.driver), keyed by Connector name, in the
   # lib/drivers/ row shape plus `module = pkgs: <wasm file path>`. A row

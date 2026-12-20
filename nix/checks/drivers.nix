@@ -126,10 +126,15 @@ let
       throw "nix/checks/drivers.nix: registered Driver(s) have no Nix check file; add ${concatStringsSep ", " missing}"
     else
       perDriver;
-  realDriverChecks = driverChecksFor {
-    inherit (driverRegistry) entries;
-    budget = checkedByRow;
-  };
+  # The single-Driver shorthand's implied Driver (lib/mkHarness.nix's `driver`
+  # default, lib/flakeModule.nix's default Driver name) must name a core row.
+  realDriverChecks =
+    assert assertMsg (driverRegistry.entries ? ${driverRegistry.shorthandDriver})
+      "shorthandDriver must name an entry of the core Driver registry, got: ${driverRegistry.shorthandDriver}";
+    driverChecksFor {
+      inherit (driverRegistry) entries;
+      budget = checkedByRow;
+    };
 in
 mergeOwn realDriverChecks {
   drivers-assert-shape-missing-attribute-throws =

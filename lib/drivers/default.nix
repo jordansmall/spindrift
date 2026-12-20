@@ -584,6 +584,8 @@ let
     + renderArgvShape driverEntry;
 in
 {
+  # The Driver the single-Driver shorthand implies when `driver` is unset.
+  shorthandDriver = "claude";
   inherit
     entries
     connectorHosted
