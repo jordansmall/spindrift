@@ -1390,6 +1390,25 @@ caller builds its Harness. A removed knob or an unresolvable Driver choice
 fails it with the module's own message. The single-Driver shorthand exports
 the same shape with one Driver.
 
+`spindrift.lib.credentialNames` takes one `drivers.<name>` argument set from that
+export and returns the credential names its Harness reads, without forcing the
+Harness: `driver.credentials` (one `{ anyOf; modelPrefix?; }` entry per rule),
+`driver.envFiles` and `driver.envMerges` (the `env` names only, not an
+`envMerges` `into`), and `backends.<row>` (a first-party row's own
+`credentialEnv`, else the derived `<NAME>_TOKEN`). The names in `anyOf` are
+alternatives: any one of them satisfies the rule, and a rule with a
+`modelPrefix` applies only where some model tier starts with that prefix.
+`envFiles` and `envMerges` names are optional Driver content, not required
+credentials.
+The helper assumes an argument set mkHarness accepts and does not re-run
+mkHarness's backend-row checks, so a result does not prove the set is valid. A
+malformed Driver row or an unknown Driver throws with mkHarness's own
+`mkHarness:` message.
+The names come from the selected Driver's row and the argument set's
+`backendRows`. A backend row's `identityEnv` (an identity such as an email, not
+a secret) and a built-in backend the argument set carries no row for are not
+reported.
+
 spindrift's own dogfood declares `claude` (the default), `opencode` and `pi`,
 so `nix run .#opencode` and `nix run .#opencode-daemon` dispatch through
 opencode (and `.#pi`, `.#pi-daemon` through pi) while `nix run .`,
