@@ -1005,3 +1005,271 @@ func TestReadinessStatus_OtherHostBlockerHoldsWithoutARead(t *testing.T) {
 		t.Errorf("foreign ref rendered with a local '#' prefix:\n%s", out)
 	}
 }
+
+func evalBlocker(t *testing.T, fc *forge.Fake, caps forge.Capabilities, dep string) (BlockerVerdict, error) {
+	t.Helper()
+	return evalBlockerScoped(t, fc, caps, dep, forge.SeedScope{})
+}
+
+// evalBlockerScoped runs Readiness.Evaluate and fails the test if it printed: a
+// verdict is data, only dispatch's blockerReady prints it.
+func evalBlockerScoped(t *testing.T, fc *forge.Fake, caps forge.Capabilities, dep string, scope forge.SeedScope) (BlockerVerdict, error) {
+	t.Helper()
+	var v BlockerVerdict
+	var err error
+	if out := captureStdout(t, func() {
+		v, err = (Readiness{}).Evaluate(fc, caps, "agent/issue-", dep, scope)
+	}); out != "" {
+		t.Errorf("Evaluate wrote to stdout: %q", out)
+	}
+	return v, err
+}
+
+// failingRoute is a RouteMatcher whose every lookup fails with err.
+type failingRoute struct{ err error }
+
+func (r failingRoute) MatchesRoute(string) (bool, error) { return false, r.err }
+
+func TestReadinessEvaluate_Verdicts(t *testing.T) {
+	const prURL = "https://github.com/acme/lib/pull/7"
+	const landing = "integration/999@shaXYZ"
+	scope := forge.NewSeedScope("dependent-parent", "integration/dependent-parent")
+	cases := []struct {
+		name       string
+		setup      func(fc *forge.Fake, caps *forge.Capabilities)
+		dep        string
+		scope      forge.SeedScope
+		want       BlockerState
+		wantReason string
+		wantErr    bool
+	}{
+		{
+			name:       "closed issue is ready",
+			setup:      func(fc *forge.Fake, _ *forge.Capabilities) { fc.SetIssue(forge.Issue{Number: "99", State: "CLOSED"}) },
+			dep:        "99",
+			want:       BlockerReady,
+			wantReason: "blocker #99 is closed (no discoverable PR); treating as satisfied",
+		},
+		{
+			name: "open without a route matcher is on route",
+			setup: func(fc *forge.Fake, caps *forge.Capabilities) {
+				fc.SetIssue(forge.Issue{Number: "99", State: "OPEN"})
+				caps.RouteMatcher = nil
+			},
+			dep:  "99",
+			want: BlockerOnRoute,
+		},
+		{
+			name: "open inside the route",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.Route = forge.Route{{Kind: forge.RouteKindLabel, Value: "orders"}}
+				fc.SetIssue(forge.Issue{Number: "99", State: "OPEN", Labels: []string{"orders"}})
+			},
+			dep:  "99",
+			want: BlockerOnRoute,
+		},
+		{
+			name: "open outside the route",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.Route = forge.Route{{Kind: forge.RouteKindLabel, Value: "orders"}}
+				fc.SetIssue(forge.Issue{Number: "99", State: "OPEN", Labels: []string{"billing"}})
+			},
+			dep:  "99",
+			want: BlockerOffRoute,
+		},
+		{
+			name: "open agent PR is held on route",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.SetPR(forge.AgentBranchName("agent/issue-", "99"), forge.PR{URL: prURL})
+				fc.SetPRState(prURL, forge.PROpen)
+				fc.SetIssue(forge.Issue{Number: "99", State: "OPEN"})
+			},
+			dep:  "99",
+			want: BlockerOnRoute,
+		},
+		{
+			name: "merged agent PR is ready",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.SetPR(forge.AgentBranchName("agent/issue-", "99"), forge.PR{URL: prURL})
+				fc.SetPRState(prURL, forge.PRMerged)
+			},
+			dep:  "99",
+			want: BlockerReady,
+		},
+		{
+			name: "open cross-repo blocker is off route and never reaches the matcher",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.Route = forge.Route{{Kind: forge.RouteKindLabel, Value: "orders"}}
+				fc.Foreign = map[string]forge.Issue{"acme/lib#7": {State: forge.IssueOpen}}
+			},
+			dep:  "acme/lib#7",
+			want: BlockerOffRoute,
+		},
+		{
+			name: "closed cross-repo blocker is ready",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.Foreign = map[string]forge.Issue{"acme/lib#7": {State: forge.IssueClosed}}
+			},
+			dep:        "acme/lib#7",
+			want:       BlockerReady,
+			wantReason: "blocker acme/lib#7 is closed (another repo); treating as satisfied",
+		},
+		{
+			name: "foreign read error is unreadable",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.ForeignErr = map[string]error{"acme/lib#7": errors.New("boom")}
+			},
+			dep:        "acme/lib#7",
+			want:       BlockerUnreadable,
+			wantReason: "unresolvable blocker acme/lib#7: boom; holding",
+		},
+		{
+			name:       "other host is unreadable",
+			setup:      func(*forge.Fake, *forge.Capabilities) {},
+			dep:        "https://gitlab.com/o/r#7",
+			want:       BlockerUnreadable,
+			wantReason: "unresolvable blocker https://gitlab.com/o/r#7: on another host (gitlab.com), not this tracker's; holding",
+		},
+		{
+			name: "no foreign reader is unreadable",
+			setup: func(_ *forge.Fake, caps *forge.Capabilities) {
+				caps.ForeignIssueReader = nil
+			},
+			dep:  "acme/lib#7",
+			want: BlockerUnreadable,
+		},
+		{
+			name: "PRState error is unreadable",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.SetPR(forge.AgentBranchName("agent/issue-", "99"), forge.PR{URL: prURL})
+				fc.PRStateErr = errors.New("state boom")
+			},
+			dep:  "99",
+			want: BlockerUnreadable,
+		},
+		{
+			name: "Issue error is unreadable",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.IssueErr = errors.New("issue boom")
+			},
+			dep:        "99",
+			want:       BlockerUnreadable,
+			wantReason: "blocker #99 could not be fetched: issue boom; holding",
+		},
+		{
+			name: "rate-limited PRState",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.SetPR(forge.AgentBranchName("agent/issue-", "99"), forge.PR{URL: prURL})
+				fc.PRStateErr = &forge.RateLimitError{}
+			},
+			dep:     "99",
+			want:    BlockerUnreadable,
+			wantErr: true,
+		},
+		{
+			name: "rate-limited Issue",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.IssueErr = &forge.RateLimitError{}
+			},
+			dep:     "99",
+			want:    BlockerUnreadable,
+			wantErr: true,
+		},
+		{
+			name: "route lookup error is unreadable",
+			setup: func(fc *forge.Fake, caps *forge.Capabilities) {
+				fc.SetPR(forge.AgentBranchName("agent/issue-", "99"), forge.PR{URL: prURL})
+				fc.SetPRState(prURL, forge.PROpen)
+				caps.RouteMatcher = failingRoute{errors.New("route boom")}
+			},
+			dep:        "99",
+			want:       BlockerUnreadable,
+			wantReason: "blocker #99 route could not be read: route boom; holding",
+		},
+		{
+			name: "rate-limited route lookup",
+			setup: func(fc *forge.Fake, caps *forge.Capabilities) {
+				fc.SetIssue(forge.Issue{Number: "99", State: "OPEN"})
+				caps.RouteMatcher = failingRoute{&forge.RateLimitError{}}
+			},
+			dep:     "99",
+			want:    BlockerUnreadable,
+			wantErr: true,
+		},
+		{
+			name: "seed-branch containment error is unreadable",
+			setup: func(fc *forge.Fake, caps *forge.Capabilities) {
+				fc.SetIssue(forge.Issue{Number: "12", State: "OPEN", Landing: landing})
+				fc.SetLandingContained(landing, "dependent-parent", false, errors.New("merge-base boom"))
+				*caps = capsFor(fc, fc.AsLocal())
+			},
+			dep:        "12",
+			scope:      scope,
+			want:       BlockerUnreadable,
+			wantReason: "blocker #12 seed-branch containment check failed: merge-base boom; holding",
+		},
+		{
+			name: "rate-limited seed-branch containment",
+			setup: func(fc *forge.Fake, caps *forge.Capabilities) {
+				fc.SetIssue(forge.Issue{Number: "12", State: "OPEN", Landing: landing})
+				fc.SetLandingContained(landing, "dependent-parent", false, &forge.RateLimitError{})
+				*caps = capsFor(fc, fc.AsLocal())
+			},
+			dep:     "12",
+			scope:   scope,
+			want:    BlockerUnreadable,
+			wantErr: true,
+		},
+		{
+			name: "rate-limited ForeignIssue",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.ForeignErr = map[string]error{"acme/lib#7": &forge.RateLimitError{}}
+			},
+			dep:     "acme/lib#7",
+			want:    BlockerUnreadable,
+			wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fc := forge.NewFake()
+			caps := capsFor(fc, fc)
+			tc.setup(fc, &caps)
+
+			v, err := evalBlockerScoped(t, fc, caps, tc.dep, tc.scope)
+
+			if v.State != tc.want {
+				t.Errorf("State = %v, want %v (reason %q, err %v)", v.State, tc.want, v.Reason, v.Err)
+			}
+			if tc.wantReason != "" && v.Reason != tc.wantReason {
+				t.Errorf("Reason = %q, want %q", v.Reason, tc.wantReason)
+			}
+			if (v.State == BlockerUnreadable) != (v.Err != nil) {
+				t.Errorf("State = %v with Err = %v: Err is set exactly for unreadable", v.State, v.Err)
+			}
+			if got := errors.Is(err, forge.ErrRateLimit); got != tc.wantErr {
+				t.Errorf("rate-limit error = %v, want %v", err, tc.wantErr)
+			}
+			if !tc.wantErr && err != nil {
+				t.Errorf("err = %v, want nil", err)
+			}
+		})
+	}
+}
+
+// A rate-limited PRForBranch is ignored by dispatch and falls through to the
+// issue's own state; Evaluate keeps that verdict and still reports the limit.
+func TestReadinessEvaluate_RateLimitedPRLookupFallsThrough(t *testing.T) {
+	fc := forge.NewFake()
+	fc.SetIssue(forge.Issue{Number: "99", State: "CLOSED"})
+	fc.PRForBranchErr = &forge.RateLimitError{}
+
+	v, err := evalBlocker(t, fc, capsFor(fc, fc), "99")
+
+	if v.State != BlockerReady {
+		t.Errorf("State = %v, want BlockerReady", v.State)
+	}
+	if !errors.Is(err, forge.ErrRateLimit) {
+		t.Errorf("err = %v, want a rate-limit error", err)
+	}
+}
