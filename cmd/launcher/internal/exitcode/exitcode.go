@@ -174,3 +174,34 @@ func LookupDoctor(code int) (DoctorRow, bool) {
 	}
 	return DoctorTable[code], true
 }
+
+// Demand is a `demand` process's exit code.
+type Demand int
+
+const (
+	DemandAnswered Demand = iota
+	DemandInternal
+	DemandConfigInvalid
+	DemandTracker
+	DemandRateLimited
+)
+
+// DemandRow is one demand exit code's meaning. Class is the error class the
+// code's JSON record carries; empty for the answered row, whose record has no
+// error.
+type DemandRow struct {
+	Code    Demand
+	Name    string // the Code constant's identifier
+	Outcome string // stable event-stream label
+	Class   string // the record's error.class; empty when answered
+}
+
+// DemandTable is indexed by Code. Every Outcome carries a "demand-" prefix,
+// for the same reason as DoctorTable's.
+var DemandTable = []DemandRow{
+	{Code: DemandAnswered, Name: "DemandAnswered", Outcome: "demand-answered"},
+	{Code: DemandInternal, Name: "DemandInternal", Outcome: "demand-internal", Class: "internal"},
+	{Code: DemandConfigInvalid, Name: "DemandConfigInvalid", Outcome: "demand-config-invalid", Class: "config"},
+	{Code: DemandTracker, Name: "DemandTracker", Outcome: "demand-tracker", Class: "tracker"},
+	{Code: DemandRateLimited, Name: "DemandRateLimited", Outcome: "demand-rate-limited", Class: "rate_limited"},
+}

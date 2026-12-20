@@ -572,6 +572,7 @@ var kindNameExemptions = []kindNameExemption{
 	{"internal/tuning/tuning.go", "groupRows", "a fact about the work kind (only work Dispatches land code), not an unset kind; re-pointing Default must not move it (issue #5729)"},
 	{"internal/dispatchrecord/dispatchrecord.go", "parseLog", "frozen old-log shapes (the pre-#734 implementing verb) are work's; same #5729 reason"},
 	{"main.go", "verbHandlers", "the verb table's entry points select their own verb's kind for bootstrap"},
+	{"demand.go", "cmdDemand", "demand reports the work and research kinds by design, as the verb table's entry points select their own kind"},
 }
 
 func kindNameExempt(file, decl string) bool {

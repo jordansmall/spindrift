@@ -2154,6 +2154,7 @@ var verbHandlers = map[string]verbHandler{
 		}
 		return cmdRecover(lc, parsed.remaining[0], stdout, stderr)
 	},
+	"demand": cmdDemand,
 	"preview": func(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
 		// remaining is the issue-ID list, unfiltered (issue #3054, #3055).
 		// Unlike dispatch and recover, preview ignores --self-contained rather
@@ -2220,12 +2221,25 @@ var mainRunIntercepts = map[string]string{
 
 // configErrorCode is the exit code for a configuration error found before the
 // verb dispatches: dispatchCode, except for doctor, whose own exit-code table
-// reports config problems as DoctorConfigInvalid (issue #6716).
+// reports config problems as DoctorConfigInvalid (issue #6716). demand never
+// reaches here: failConfig routes it to its record first.
 func configErrorCode(verb string, dispatchCode int) int {
-	if verb == "doctor" {
+	switch verb {
+	case "doctor":
 		return int(exitcode.DoctorConfigInvalid)
 	}
 	return dispatchCode
+}
+
+// failConfig reports a configuration error found before the verb dispatches:
+// err on stderr and configErrorCode's exit code, plus demand's config record
+// on stdout, since its caller reads stdout and never stderr.
+func failConfig(verb string, dispatchCode int, err error, stdout, stderr io.Writer) int {
+	if verb == "demand" {
+		return writeDemandFailure(demandConfigError{err}, stdout, stderr)
+	}
+	fmt.Fprintf(stderr, "%s\n", err)
+	return configErrorCode(verb, dispatchCode)
 }
 
 // preDispatchVerb is the verb argv names, found without acting on any of it,
@@ -2278,8 +2292,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	// Ahead of help so a stray knob stops --help too (ADR 0020); Resolve
 	// repeats the check for the verbs.
 	if err := ambientKnobEnvError(); err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
-		return configErrorCode(preDispatchVerb(argv), int(exitcode.ConfigInvalid))
+		return failConfig(preDispatchVerb(argv), int(exitcode.ConfigInvalid), err, stdout, stderr)
 	}
 	if help {
 		if helpAll {
@@ -2311,28 +2324,25 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	var doc *inputdoc.Document
 	if inputPath != "" {
 		if doc, err = inputdoc.Load(inputPath); err != nil {
-			fmt.Fprintf(stderr, "%s\n", err)
-			return configErrorCode(verb, 1)
+			return failConfig(verb, 1, err, stdout, stderr)
 		}
 	}
 	env := processEnv()
 	resolved, err := inputdoc.Resolve(schemaArgs, doc, env)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
 		if errors.Is(err, inputdoc.ErrConfigInvalid) {
-			return configErrorCode(verb, int(exitcode.ConfigInvalid))
+			return failConfig(verb, int(exitcode.ConfigInvalid), err, stdout, stderr)
 		}
+		fmt.Fprintf(stderr, "%s\n", err)
 		return 1
 	}
 	rows, err := driverrows.Parse(resolved.Drivers)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
-		return configErrorCode(verb, int(exitcode.ConfigInvalid))
+		return failConfig(verb, int(exitcode.ConfigInvalid), err, stdout, stderr)
 	}
 	backends, err := backendrows.Decode(resolved.Backends, backendRowSetting(resolved, env), backendkit.RowGates())
 	if err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
-		return configErrorCode(verb, int(exitcode.ConfigInvalid))
+		return failConfig(verb, int(exitcode.ConfigInvalid), err, stdout, stderr)
 	}
 	launcherInput, launcherDriverRows, launcherBackendRows = resolved, rows, backends
 	// Both run after launcherInput is in place: CODE_FORGE and ISSUE_TRACKER may
