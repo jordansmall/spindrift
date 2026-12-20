@@ -347,13 +347,13 @@ empty, none dispatchable, image stale; see [Dispatch exit
 codes](#dispatch-exit-codes)) — the two vocabularies are never compared to
 each other, so the collision is not a conflict to resolve.
 
-| exit | meaning |
-|------|---------|
-| 0    | healthy — required checks passed; advisory findings (missing research/priority/ambiguous-spec/butler/security labels unless promoted by `--research`/`--butler`/`--security`, runtime not ready, etc.) are allowed, and their rows print only under `--verbose`/`-v` — except the advisory labels re-listed above the interactive create-label prompt and the still-missing-after-creation lines, which print either way (see [`spindrift doctor` checks](#spindrift-doctor-checks)) |
-| 1    | reserved for internal/unclassified errors |
-| 2    | configuration invalid — a non-secret knob set in `doctor`'s environment (every other verb exits 6 on it), an `--input` document that cannot be read or parsed (other verbs exit 1), or the same required-knob/driver/cross-knob validation `dispatch` gates on, minus runtime readiness (advisory here, per exit 0 above, even though `dispatch` itself still requires it before launching a Box); also fires when `podman-machine-memory` fails (the podman machine is undersized for `MEMORY_LIMIT` × `MAX_PARALLEL`, issue #3544), since that row is classified alongside the required-knob checks |
-| 3    | auth or connectivity — the issue tracker or code forge could not be reached, or a Required label's create call failed (the work tier, or a tier promoted by `--butler`/`--research`/`--security`; an advisory-tier label create failure does not fail the check and still exits 0; its row prints only under `--verbose`/`-v`) |
-| 4    | required checks failed or declined — one or more required labels are missing and were not created (the four triage labels, plus any label the run requires: the `--butler`/`--research`/`--security` tiers, or `agent-review-finding` on a read-only Filer deployment), whether declined at the interactive prompt, missing in non-interactive (CI) mode, or still missing after a create attempt (`r` creates only the required labels, so it exits 0 once they exist) |
+| exit | constant | event label | meaning |
+|------|----------|---------|-------------|
+| 0    | `exitcode.DoctorHealthy` | `doctor-healthy` | healthy — required checks passed; advisory findings (missing research/priority/ambiguous-spec/butler/security labels unless promoted by `--research`/`--butler`/`--security`, runtime not ready, etc.) are allowed, and their rows print only under `--verbose`/`-v` — except the advisory labels re-listed above the interactive create-label prompt and the still-missing-after-creation lines, which print either way (see [`spindrift doctor` checks](#spindrift-doctor-checks)) |
+| 1    | `exitcode.DoctorUnclassified` | `doctor-unclassified` | reserved for internal/unclassified errors |
+| 2    | `exitcode.DoctorConfigInvalid` | `doctor-config-invalid` | configuration invalid — a non-secret knob set in `doctor`'s environment (every other verb exits 6 on it), an `--input` document that cannot be read or parsed (other verbs exit 1), or the same required-knob/driver/cross-knob validation `dispatch` gates on, minus runtime readiness (advisory here, per exit 0 above, even though `dispatch` itself still requires it before launching a Box); also fires when `podman-machine-memory` fails (the podman machine is undersized for `MEMORY_LIMIT` × `MAX_PARALLEL`, issue #3544), since that row is classified alongside the required-knob checks |
+| 3    | `exitcode.DoctorConnectivity` | `doctor-connectivity` | auth or connectivity — the issue tracker or code forge could not be reached, or a Required label's create call failed (the work tier, or a tier promoted by `--butler`/`--research`/`--security`; an advisory-tier label create failure does not fail the check and still exits 0; its row prints only under `--verbose`/`-v`) |
+| 4    | `exitcode.DoctorRequiredLabelsMissing` | `doctor-required-labels-missing` | required checks failed or declined — one or more required labels are missing and were not created (the four triage labels, plus any label the run requires: the `--butler`/`--research`/`--security` tiers, or `agent-review-finding` on a read-only Filer deployment), whether declined at the interactive prompt, missing in non-interactive (CI) mode, or still missing after a create attempt (`r` creates only the required labels, so it exits 0 once they exist) |
 
 The optional `--butler` flag additionally runs the butler's own config checks
 (the same ones `spindrift butler` gates a sweep on — `BUTLER_CHORES`,
@@ -12460,16 +12460,16 @@ so turning the scanner on later resumes where the sweep left off.
 (below) and the daemon (see [Daemon](#daemon)) interpret to decide what
 happens next (the table lives in `cmd/launcher/internal/exitcode`):
 
-| exit | meaning |
-|------|---------|
-| 0    | dispatched work |
-| 1    | general failure: an unclassified error, and also what the daemon reads any unrecognised exit code as; it backs off that slot alone and refills it, never halting the pool |
-| 2    | queue empty: no open issues with the dispatch label, or every one is held by another family's in-progress label |
-| 3    | open, unheld issues exist but none are dispatchable |
-| 4    | `CONTINUOUS_DISPATCH` mode: the freshness probe found the loaded host launcher is stale relative to the flake's launcher-currency attr (or that the loaded image would also be rebuilt against the current base-branch tip: always under the OCI runtime, and under bwrap only when its hot-swap is unconfigured or fails); in-flight Boxes finished, no new ones launched |
-| 5    | the loaded image is stale in a way no rebuild converges (host-tainted: a host-system derivation reached the image graph, so the same base tip stays stale after a rebuild against it) |
-| 6    | bootstrap rejected the config (`exitcode.ConfigInvalid`) — e.g. a missing required setting, or flags that cannot combine |
-| 7    | an operator asked the run to stop — the one-shot dispatch wave, selective dispatch, research, and the `recover` gate all share this same two-stage latch, not just `CONTINUOUS_DISPATCH` mode. On one signal the launcher stopped claiming new issues, let in-flight Boxes finish and settle, ran its normal teardown, and exited; on a second signal it instead reaped every in-flight Box and released their issues back to the dispatchable pool before exiting. Both are the same code deliberately — each means "you asked me to stop" |
+| exit | constant | event label | meaning |
+|------|----------|---------|-------------|
+| 0    | `exitcode.Dispatched` | `dispatched` | dispatched work |
+| 1    | `exitcode.Failed` | `error` | general failure: an unclassified error, and also what the daemon reads any unrecognised exit code as; it backs off that slot alone and refills it, never halting the pool |
+| 2    | `exitcode.QueueEmpty` | `queue-empty` | queue empty: no open issues with the dispatch label, or every one is held by another family's in-progress label |
+| 3    | `exitcode.NoneDispatchable` | `none-dispatchable` | open, unheld issues exist but none are dispatchable |
+| 4    | `exitcode.ImageStale` | `image-stale` | `CONTINUOUS_DISPATCH` mode: the freshness probe found the loaded host launcher is stale relative to the flake's launcher-currency attr (or that the loaded image would also be rebuilt against the current base-branch tip: always under the OCI runtime, and under bwrap only when its hot-swap is unconfigured or fails); in-flight Boxes finished, no new ones launched |
+| 5    | `exitcode.HostTainted` | `host-tainted` | the loaded image is stale in a way no rebuild converges (host-tainted: a host-system derivation reached the image graph, so the same base tip stays stale after a rebuild against it) |
+| 6    | `exitcode.ConfigInvalid` | `config-invalid` | bootstrap rejected the config — e.g. a missing required setting, or flags that cannot combine |
+| 7    | `exitcode.SignalledStop` | `signalled-stop` | an operator asked the run to stop — the one-shot dispatch wave, selective dispatch, research, and the `recover` gate all share this same two-stage latch, not just `CONTINUOUS_DISPATCH` mode. On one signal the launcher stopped claiming new issues, let in-flight Boxes finish and settle, ran its normal teardown, and exited; on a second signal it instead reaped every in-flight Box and released their issues back to the dispatchable pool before exiting. Both are the same code deliberately — each means "you asked me to stop" |
 
 Exit 4's own rebuild cost differs by which dimension is stale. When the image
 dimension is stale, the launcher has already kicked a background `nix build`
