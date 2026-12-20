@@ -256,6 +256,14 @@ let
       var = "RESEARCH_WORTH_BAR_STEP";
       inline = true;
     }
+    # The rule limiting when `unclear` is allowed (issue #8391). Ungated, so a
+    # custom verdict set still gets it; inline for the same reason as the
+    # worth bar. Not part of that fragment, which review triage also splices.
+    {
+      fragment = "research-unclear-rule.md";
+      var = "RESEARCH_UNCLEAR_RULE_STEP";
+      inline = true;
+    }
     # The REVIEW section (issue #2037, ADR 0035): the orchestrator drives the
     # review as its own pass, so each pass's prompt stops after COMMIT unless a
     # prior review pass's APPROVE is already visible in the seeded run-state
