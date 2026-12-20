@@ -635,41 +635,9 @@ let
   ) backendRows;
 
   # Driver rows a Connector declares (ADR 0073), checked as the core entries
-  # are. The Go fallback reads the generated Descriptors and the generated
-  # credential lists cover core rows only, so a row that would make either
-  # disagree with the Nix side fails here instead of in a live Box.
-  checkConnectorRow =
-    name: row:
-    let
-      shaped = driverRegistry.assertRow name row;
-      core = driverRegistry.entries.${name} or null;
-      # From `shaped`, so a row missing `credentials` fails with assertRow's
-      # shape message rather than a raw missing-attribute error.
-      credentialEnvNames =
-        lib.concatMap (rule: rule.env) shaped.credentials
-        ++ map (f: f.env) (shaped.envFiles or [ ])
-        ++ map (m: m.env) (shaped.envMerges or [ ]);
-      foreign = lib.filter (e: !(lib.elem e driverRegistry.credentialEnv)) credentialEnvNames;
-    in
-    if row.name != name then
-      throw "mkHarness: driverRows.${name} has name '${row.name}'; the two must match"
-    else if row ? firstParty then
-      throw "mkHarness: driverRows.${name} sets `firstParty`; mkHarness derives the mark itself from the batteries flake's own Connector wasm, so no row may set it"
-    else if core != null then
-      if driverRegistry.descriptorFacts row == driverRegistry.descriptorFacts core then
-        shaped
-      else
-        throw "mkHarness: driverRows.${name} names a core Driver but its descriptor facts differ from lib/drivers/${name}.nix; the Go registry would disagree with Nix"
-    else if !(row ? module) then
-      throw "mkHarness: driverRows.${name} is outside the core registry and must carry a `module` (its Connector wasm)"
-    else if foreign != [ ] then
-      throw "mkHarness: driverRows.${name} names credential env(s) outside the core registry's generated set: ${lib.concatStringsSep ", " foreign}; the Box scrub list and runner off-argv set are generated from core rows only"
-    else
-      shaped;
-  checkedRows = lib.mapAttrs checkConnectorRow driverRows;
-  # Forced whole, so every row is checked whichever Driver the Harness selects.
-  connectorEntries = builtins.deepSeq checkedRows checkedRows;
-  driverEntries = driverRegistry.entries // connectorEntries;
+  # are: see `resolveDriverRows` in lib/drivers/default.nix.
+  resolved = driverRegistry.resolveDriverRows driverRows driver;
+  inherit (resolved) connectorEntries;
   outsideRows = removeAttrs connectorEntries (lib.attrNames driverRegistry.entries);
   # The rows the launcher input document and the Box's rows file carry: the
   # Descriptor facts plus the wasm path, built with `p` (the host's pkgs for
@@ -834,9 +802,7 @@ let
   refuseUnaccepted =
     program:
     if baselineRefusals == [ ] then program else throw (lib.concatStringsSep "\n" baselineRefusals);
-  driverEntry =
-    driverEntries.${driver}
-      or (throw "mkHarness: unknown driver '${driver}'; known drivers: ${lib.concatStringsSep ", " (lib.attrNames driverEntries)}");
+  driverEntry = resolved.entry;
 
   # The OCI image name, scoped to the selected Driver (issue #262); claude keeps
   # the bare `spindrift` name existing tags and bats fixtures use. Threaded
