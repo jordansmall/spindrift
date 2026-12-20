@@ -179,6 +179,8 @@ let
 
     ''${RESEARCH_WORTH_BAR_STEP}
 
+    ''${RESEARCH_UNCLEAR_RULE_STEP}
+
   '';
 
   # Same, for the self-contained sub-mode prompt (ADR 0022, issue #2202):
@@ -196,6 +198,8 @@ let
     - `unclear` — relevance can't be determined without a human's answer.
 
     ''${RESEARCH_WORTH_BAR_STEP}
+
+    ''${RESEARCH_UNCLEAR_RULE_STEP}
 
   '';
 

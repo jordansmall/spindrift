@@ -35,6 +35,8 @@ Render exactly one of these verdicts:
 
 ${RESEARCH_WORTH_BAR_STEP}
 
+${RESEARCH_UNCLEAR_RULE_STEP}
+
 # POST THE VERDICT
 
 ${RESEARCH_VERDICT_RELAY_STEP}${RESEARCH_VERDICT_RELAY_SOCKET_STEP}
@@ -44,7 +46,8 @@ Structure the verdict in this order:
 2. **Context for a worker** — code pointers (file:line), related issues/PRs,
    repro notes, sharpened acceptance criteria.
 3. **Open questions** — mandatory when the verdict is `unclear`: the concrete
-   questions only a human can answer. Omit this section for
+   questions only a human can answer, which answer leads to which verdict,
+   and what happens if nobody answers. Omit this section for
    `recommend`/`reject`.
 
 Carry the machine marker `${RESEARCH_MARKER}` in the comment body so
