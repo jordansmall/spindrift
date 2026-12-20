@@ -68,6 +68,7 @@ func newConnectorCodeForge(row backendrows.Row, s backendkit.Shared, k Knobs) (f
 	return s.Connectors.CodeForge(row, connectorruntime.ForgeSpec{
 		SessionSpec: spec,
 		WebBase:     row.GitRemote,
+		Base:        s.BaseBranch,
 		Plumbing: func(cloneURL string, cred gitexec.Credential) forge.CodeForge {
 			return git.NewGitClient(cloneURL, s.BaseBranch, s.GitUserName, s.GitUserEmail, git.WithCredential(cred))
 		},

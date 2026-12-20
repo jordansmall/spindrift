@@ -39,8 +39,8 @@ func (g *coreGit) clone(dir string) error {
 	return nil
 }
 
-// Rebase syncs head onto core's base branch: the Connector's PR read carries
-// the head only.
+// Rebase syncs head onto core's base branch, which RebasePRHead checks against
+// the PR's reported base when the Connector reports one.
 func (g *coreGit) Rebase(head string) error {
 	base := g.e.baseBranch
 	for _, ref := range []string{head, base} {
@@ -109,6 +109,7 @@ func (e *execClient) composedView(row backendrows.Row, spec connectorruntime.Ses
 			// The Routes name only api.github.com; git and the web are on the row's
 			// declared Git remote, which core derives the clone URL and web host from.
 			WebBase: row.GitRemote,
+			Base:    e.baseBranch,
 			Plumbing: func(cloneURL string, cred gitexec.Credential) forge.CodeForge {
 				plumbing = &coreGit{
 					CodeForge: git.NewGitClient(cloneURL, e.baseBranch, e.userName, e.userEmail, git.WithCredential(cred)),

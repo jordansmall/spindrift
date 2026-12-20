@@ -72,8 +72,8 @@ func WithSyncMethod(method string) ExecOption {
 	return func(e *execClient) { e.syncMethod = method }
 }
 
-// WithBaseBranch sets the branch a routed row's Rebase syncs a PR onto: the
-// Connector's PR read carries no base, so core's own BASE_BRANCH stands in.
+// WithBaseBranch sets the branch a routed row's Rebase syncs a PR onto: core's
+// own BASE_BRANCH, never the PR's reported base.
 func WithBaseBranch(branch string) ExecOption {
 	return func(e *execClient) { e.baseBranch = branch }
 }
