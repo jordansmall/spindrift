@@ -1,5 +1,24 @@
 # Migration Guide
 
+## Research allows `unclear` only when an answer flips the verdict (issue #8391)
+
+Both research prompts now render a rule for `unclear`
+(`${RESEARCH_UNCLEAR_RULE_STEP}`, from `fragments/research-unclear-rule.md`)
+right after the worth-doing bar. The researcher renders `unclear` only when a
+human's answer would flip the verdict between `recommend` and `reject`, it
+cannot find the answer itself, and the comment's Open questions section says
+which answer leads to which verdict and what happens if nobody answers. A
+finding that fails the bar whatever the answer is a `reject`. Expect fewer
+`unclear` verdicts; no verdict, label, outcome field or schema changes.
+
+No action is needed unless you override the prompt directory. A
+`SPINDRIFT_PROMPT_DIR` that ships its own `research-prompt.md` or
+`research-self-contained-prompt.md` renders no rule until it carries
+`${RESEARCH_UNCLEAR_RULE_STEP}` after `${RESEARCH_WORTH_BAR_STEP}`, and it
+needs `fragments/research-unclear-rule.md` copied in from
+`templates/default/prompts/fragments/`. A custom `RESEARCH_VERDICTS` set still
+gets the rule, because it sits outside the verdict descriptions.
+
 ## Research searches the tracker for a duplicate before its verdict (issue #8390)
 
 Both research prompts now render a `# DUPLICATE SEARCH` step
