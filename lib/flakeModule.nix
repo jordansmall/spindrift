@@ -42,6 +42,7 @@ let
   # The Driver map (ADR 0064, issue #5052): which settings are Driver-valued,
   # where they sit, and the resolver deciding the default Driver.
   driverMap = import ./driver-map.nix;
+  inherit (import ./drivers/default.nix { inherit lib; }) shorthandDriver;
   inherit (driverMap) driverValued;
   driversPath = driverMap.optionPaths.drivers;
   defaultDriverPath = driverMap.optionPaths.defaultDriver;
@@ -1079,7 +1080,7 @@ in
             )
             (
               driverMap.deprecations {
-                name = shorthandHarness.internals.driverEntry.name;
+                name = defaultDriverName;
                 # Only paths the Consumer wrote: a legacy shim already warned
                 # with its own message and must not get a second one naming a
                 # top-level path it never set.
@@ -1089,7 +1090,8 @@ in
         else
           mkHarness (argsFor resolved.default);
 
-      defaultDriverName = if shorthand then harness.internals.driverEntry.name else resolved.default;
+      # Not read back from `harness`: a deprecated agents.driver reaches `args`.
+      defaultDriverName = if shorthand then args.driver or shorthandDriver else resolved.default;
       inherit (harness.internals) imageAttrName;
       driverImageAttr = name: "${imageAttrName}-${name}";
       # The package and apps a Driver's Harness publishes under that Driver's
