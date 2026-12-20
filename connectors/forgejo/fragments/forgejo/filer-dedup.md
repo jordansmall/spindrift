@@ -30,13 +30,12 @@
    - A plain closed issue carrying none of these labels does NOT suppress
      filing — a problem that was fixed and later regressed can still be
      refiled.
-   Choose the subject terms with care. Pass a few distinctive terms —
+   Choose the subject terms with care. Pass up to six distinctive terms —
    identifiers, symbol and file names, rare words from the finding — not a
-   sentence or common words. An issue sharing any one term is returned, so
-   the hits can include loosely related issues. Forgejo matches each term
-   exactly rather than fuzzily and lists hits in its own order, not closest
-   first, so pick the closest-titled hits to read yourself rather than
-   trusting the order, and do not treat a hit as a match on its title alone.
+   sentence or common words; a longer search may be refused. An issue
+   sharing any one term is returned, so the hits can include loosely related
+   issues. Forgejo matches each term exactly and ranks hits only by how many
+   terms they share: judge each hit as above rather than trusting the order.
    When a reply lists a full 20 hits and ends in `[results capped ...]`, the
    duplicate may be past the cap: search again with fewer, more distinctive
    terms. With fewer hits the line only reports truncated titles, and
@@ -45,6 +44,6 @@
    Skip any finding that matches an existing issue in any search, by site
    key or by subject, or that a read hit's body covers. A `rejected (...)`
    reply means the search did not run: on `rejected (invalid_query)`, drop
-   any `"`, `\` or control character from the terms and retry once. If that
-   is rejected too, or for any other rejection, treat it as no search and
-   rely on the host's site-key dedup.
+   any `"`, `\` or control character from the terms, keep at most six, and
+   retry once. If that is rejected too, or for any other rejection, treat it
+   as no search and rely on the host's site-key dedup.
