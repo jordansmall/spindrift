@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.39.1](https://github.com/jordansmall/spindrift/compare/v0.39.0...v0.39.1) (2026-12-20)
+
+
+### Features
+
+* **dogfood:** enable the dependency and code Security sources ([1d1abe4](https://github.com/jordansmall/spindrift/commit/1d1abe4a04538c5cd0a74feb14b9a34e9b6548bd)), closes [#8320](https://github.com/jordansmall/spindrift/issues/8320)
+* **prompts:** add a worth-doing bar to the research verdict ([7e89af8](https://github.com/jordansmall/spindrift/commit/7e89af8ddf1f4a29796580f09bb7443cd25aee44)), closes [#8387](https://github.com/jordansmall/spindrift/issues/8387)
+* **prompts:** allow research unclear only when an answer flips it ([a6b0fb5](https://github.com/jordansmall/spindrift/commit/a6b0fb53c69e333d8120e559f82aee977e8f6c3a)), closes [#8391](https://github.com/jordansmall/spindrift/issues/8391)
+* **prompts:** drop out-of-scope findings that fail the worth-doing bar ([6b98a86](https://github.com/jordansmall/spindrift/commit/6b98a8677499fd391eea9ff0eedc1b8e207ef1f1)), closes [#8388](https://github.com/jordansmall/spindrift/issues/8388)
+* **prompts:** let a research verdict narrow the work ([2080c0c](https://github.com/jordansmall/spindrift/commit/2080c0c1db1dc9e838201ca85f2cbbd3534bcae1)), closes [#8392](https://github.com/jordansmall/spindrift/issues/8392)
+* **prompts:** reject already-fixed and wrong-fix research findings ([9d7b42e](https://github.com/jordansmall/spindrift/commit/9d7b42e912191f20b89a096c1c8f7783022c6a1e)), closes [#8389](https://github.com/jordansmall/spindrift/issues/8389)
+* **prompts:** search the tracker for duplicates before research verdict ([b214a45](https://github.com/jordansmall/spindrift/commit/b214a45dfd7d09bcbaf99c8c8e59b8a97b37f665)), closes [#8390](https://github.com/jordansmall/spindrift/issues/8390)
+
+
+### Bug Fixes
+
+* **github:** forward security alerts from the Code Forge ([41de010](https://github.com/jordansmall/spindrift/commit/41de010269ae97057e0337572de7f63b2d0dbb51)), closes [#8409](https://github.com/jordansmall/spindrift/issues/8409)
+
+
+### Documentation
+
+* add 0.39.1 release notes ([55c8758](https://github.com/jordansmall/spindrift/commit/55c87584b82716804b55dfc09763809efa8857ba))
+* **adr:** record that a research verdict judges worth ([99acc6e](https://github.com/jordansmall/spindrift/commit/99acc6e390204b10a25f1dc84399e9b47623bced)), closes [#8384](https://github.com/jordansmall/spindrift/issues/8384) [#8386](https://github.com/jordansmall/spindrift/issues/8386)
+* describe review triage's worth-doing drop rule ([15c3486](https://github.com/jordansmall/spindrift/commit/15c3486c4f039292e189e14894716d38432f51c8)), closes [#8388](https://github.com/jordansmall/spindrift/issues/8388)
+* describe the research duplicate search ([cf6cd1e](https://github.com/jordansmall/spindrift/commit/cf6cd1ef62099d0e1ec10ec9c172039fea0d0ae7)), closes [#8390](https://github.com/jordansmall/spindrift/issues/8390)
+* describe the research reject rules and shrink-only scope ([1e8435f](https://github.com/jordansmall/spindrift/commit/1e8435f9428cab5087d8c31258273d86f4089f44)), closes [#8389](https://github.com/jordansmall/spindrift/issues/8389)
+* describe the research worth-doing bar and its reason words ([1620998](https://github.com/jordansmall/spindrift/commit/16209983045dfee800640e4886cc5b86d2d90eed)), closes [#8387](https://github.com/jordansmall/spindrift/issues/8387)
+* describe when research may render unclear ([6d75098](https://github.com/jordansmall/spindrift/commit/6d75098295f9999b9964ed57a063c646c10c0542)), closes [#8391](https://github.com/jordansmall/spindrift/issues/8391)
+* note that a worker follows a research verdict's narrower scope ([30ebb76](https://github.com/jordansmall/spindrift/commit/30ebb76cdb8b43f6febf18ff2cb503b533df58a2)), closes [#8392](https://github.com/jordansmall/spindrift/issues/8392)
+
+
+### Tests
+
+* **forgejo:** pin the launcher forge's not-enabled alert read ([7aca085](https://github.com/jordansmall/spindrift/commit/7aca085830dbf785fc685b3974bcfc9384a36b75)), closes [#8409](https://github.com/jordansmall/spindrift/issues/8409)
+* **promptassembly:** expect the research duplicate search in goldens ([9bd9505](https://github.com/jordansmall/spindrift/commit/9bd95054c530a4b7842595642b72224d930a412c)), closes [#8390](https://github.com/jordansmall/spindrift/issues/8390)
+* **promptassembly:** expect the research reject and scope rules ([facac16](https://github.com/jordansmall/spindrift/commit/facac164a96243d722e8af827b2465b3ee95a17f)), closes [#8389](https://github.com/jordansmall/spindrift/issues/8389)
+* **promptassembly:** expect the research unclear rule in goldens ([d06d860](https://github.com/jordansmall/spindrift/commit/d06d860e14d18f0520ee79125e581e98b40825f7)), closes [#8391](https://github.com/jordansmall/spindrift/issues/8391)
+* **promptassembly:** expect the research worth-doing bar in goldens ([62877da](https://github.com/jordansmall/spindrift/commit/62877da96eeacf11597ab30eed3b8d2914692fe9)), closes [#8387](https://github.com/jordansmall/spindrift/issues/8387)
+* **promptassembly:** expect the worth-doing bar in review triage ([d913708](https://github.com/jordansmall/spindrift/commit/d9137089c8fc7551e0c7710347ae27d8cd6d2cf5)), closes [#8388](https://github.com/jordansmall/spindrift/issues/8388)
+* **promptassembly:** pin the research duplicate search clauses ([56b3de8](https://github.com/jordansmall/spindrift/commit/56b3de84be4329c7dfb6d8f4d9d9d74e18de7ed0)), closes [#8390](https://github.com/jordansmall/spindrift/issues/8390)
+* **promptassembly:** pin the research reject and scope clauses ([889ec06](https://github.com/jordansmall/spindrift/commit/889ec062a159fae50131d935fb7866182a059f9d)), closes [#8389](https://github.com/jordansmall/spindrift/issues/8389)
+* **promptassembly:** pin the research unclear rule clauses ([b46f769](https://github.com/jordansmall/spindrift/commit/b46f769ffe70911faac70f024220a0a045608d3d)), closes [#8391](https://github.com/jordansmall/spindrift/issues/8391)
+* **promptassembly:** pin the review triage's worth-doing drop clauses ([6b032bf](https://github.com/jordansmall/spindrift/commit/6b032bfa9c5fdfd6d52ab81cc2ae3905a5cbd6ed)), closes [#8388](https://github.com/jordansmall/spindrift/issues/8388)
+* **promptassembly:** pin the worth-doing bar's clauses ([f0dcca0](https://github.com/jordansmall/spindrift/commit/f0dcca02c3fdae3b98fb1b7fc31c88cc5539b02f)), closes [#8387](https://github.com/jordansmall/spindrift/issues/8387)
+* **prompts:** expect the worker to follow a verdict's narrower scope ([38dc821](https://github.com/jordansmall/spindrift/commit/38dc821f17b4038e60c0619d2987de459100f2ba)), closes [#8392](https://github.com/jordansmall/spindrift/issues/8392)
+
+
+### Miscellaneous Chores
+
+* **connectors:** accept the review thread GraphQL documents ([779c901](https://github.com/jordansmall/spindrift/commit/779c901c6c029301e4e627d1c09104c76cda8c4a)), closes [#8320](https://github.com/jordansmall/spindrift/issues/8320)
+
 ## [0.39.0](https://github.com/jordansmall/spindrift/compare/v0.38.3...v0.39.0) (2026-12-19)
 
 
