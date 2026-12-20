@@ -1,7 +1,11 @@
-// Package gitremote parses git remote URLs into a host and "owner/repo" slug.
+// Package gitremote parses git remote URLs into a host and "owner/repo" slug,
+// and matches a remote against a Code Forge base URL.
 package gitremote
 
-import "strings"
+import (
+	"net/url"
+	"strings"
+)
 
 // ParseHostSlug extracts the host and "owner/repo" slug from a git remote URL
 // in scp-like ssh, ssh:// or https form, less any trailing ".git". It returns
@@ -66,4 +70,30 @@ func ParseHostSlug(remoteURL string) (host, slug string) {
 	}
 
 	return host, path
+}
+
+// MatchBase reports whether remote names repoSlug on baseURL's host. Hostname
+// only: the web port and the git transport port are independent (#8019). A
+// baseURL subpath (https://host/gitea) must prefix the path of an http(s)
+// remote, case-sensitively, and is stripped so ParseHostSlug sees owner/repo;
+// ssh and scp remotes never carry it, so they pass through unchanged.
+func MatchBase(baseURL, repoSlug, remote string) bool {
+	base, err := url.Parse(baseURL)
+	if repoSlug == "" || err != nil || base.Hostname() == "" {
+		return false
+	}
+	if prefix := strings.TrimSuffix(base.Path, "/"); prefix != "" && strings.Contains(remote, "://") {
+		r, err := url.Parse(remote)
+		if err != nil {
+			return false
+		}
+		if r.Scheme == "http" || r.Scheme == "https" {
+			if !strings.HasPrefix(r.Path, prefix+"/") {
+				return false
+			}
+			remote = r.Scheme + "://" + r.Host + r.Path[len(prefix):]
+		}
+	}
+	host, slug := ParseHostSlug(remote)
+	return strings.EqualFold(host, base.Hostname()) && strings.EqualFold(slug, repoSlug)
 }
