@@ -37,7 +37,8 @@
   roster ? null,
   # Name-keyed model/effort shorthand (issue #2560), forwarded into
   # `rosterLib.defaultRoster`'s `byName` param. Takes effect only when
-  # `roster` is null; an explicit `roster` always wins.
+  # `roster` is null; an explicit `roster` always wins. A typo in it fails
+  # evaluation either way.
   byName ? { },
   conflictResolvePrompt ? builtins.readFile ../templates/default/prompts/conflict-resolve-prompt.md,
   # Used instead of `prompt` on a fix box (FIX_PASS>0): the branch is already
@@ -1004,7 +1005,7 @@ let
   rosterSchemaDefaults = import ./roster-schema-defaults.nix { inherit lib; };
   resolvedRoster = rosterLib.normalizeRoster (
     if roster != null then
-      roster
+      builtins.seq (rosterLib.checkByName byName) roster
     else
       rosterLib.defaultRoster {
         scoutModel = mergedDefaults.scoutModel or "";

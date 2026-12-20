@@ -4,6 +4,12 @@
 # lib/env-schema.nix default (issue #2434). lib/mkHarness.nix applies the
 # `reviewEffort` knob (issue #2512) after this function, not through it.
 { lib }:
+let
+  rosterHelper = import ./roster-schema-defaults.nix { inherit lib; };
+  inherit (rosterHelper) schemaDefaults rosterDefaults;
+  knownNames = builtins.attrNames rosterDefaults;
+  isUnknownName = n: !(builtins.elem n knownNames);
+in
 rec {
   # An empty inline prompt satisfies no Driver, so it must not
   # short-circuit normalizeRosterResult's missing-promptfile check (issue
@@ -220,44 +226,16 @@ rec {
       ) roster
     );
 
-  # The legacy positional knobs default to null rather than "", since ""
-  # already means the #392 opt-out. Every entry's `prompt` is null:
-  # cmd/launcher/internal/promptassembly injects each agent's rendered prompt
-  # from `promptFile` at runtime, never at eval time.
-  defaultRoster =
-    {
-      scoutModel ? null,
-      reviewModel ? null,
-      filerModel ? null,
-      workerModel ? null,
-      models ? { },
-      byName ? { },
-    }:
+  # The reason `byName` cannot stand, or null. A pure value so the message is
+  # checkable by hasInfix, which tryEval cannot do.
+  byNameProblem =
+    byName:
     let
-      rosterHelper = import ./roster-schema-defaults.nix { inherit lib; };
-      inherit (rosterHelper) schemaDefaults rosterDefaults;
-      legacyModels = {
-        scout = scoutModel;
-        reviewer = reviewModel;
-        filer = filerModel;
-        worker = workerModel;
-      };
-      # review-axis (issue #3447, ADR 0049) has no knob of its own and
-      # tracks the reviewer's resolved model, so the `""` opt-out (issue
-      # #392) drops both entries instead of leaving an orphan fan-out agent
-      # on the schema default. legacyModels stays the four deprecated
-      # positional knobs MIGRATING.md documents.
-      tracksModelOf = {
-        "review-axis" = "reviewer";
-      };
-      knownNames = builtins.attrNames rosterDefaults;
-      isUnknownName = n: !(builtins.elem n knownNames);
-      unknownNames = builtins.filter isUnknownName (builtins.attrNames models);
       unknownByNameNames = builtins.filter isUnknownName (builtins.attrNames byName);
       unknownByNameFields = lib.concatMap (
         name:
         if !(builtins.isAttrs byName.${name}) then
-          throw "defaultRoster: byName.${name} must be an attribute set, got ${builtins.typeOf byName.${name}}"
+          throw "byName.${name} must be an attribute set, got ${builtins.typeOf byName.${name}}"
         else
           let
             unknownFields = builtins.filter (f: f != "model" && f != "effort") (
@@ -273,6 +251,57 @@ rec {
           else
             [ ]
       ) (builtins.attrNames byName);
+    in
+    if unknownByNameNames != [ ] then
+      "byName names unknown agent(s) ${builtins.toJSON unknownByNameNames} -- expected one of ${builtins.toJSON knownNames}"
+    else if unknownByNameFields != [ ] then
+      "byName has unknown field(s) -- expected only model and/or effort -- ${
+        lib.concatMapStringsSep "; " (
+          e: "${e.name}: ${builtins.toJSON e.unknownFields}"
+        ) unknownByNameFields
+      }"
+    else
+      null;
+
+  # lib/mkHarness.nix runs this even when an explicit `roster` wins and
+  # defaultRoster never does: a typo'd key or field must not evaluate clean
+  # just because the shorthand went unused.
+  checkByName =
+    byName:
+    let
+      problem = byNameProblem byName;
+    in
+    if problem == null then byName else throw problem;
+
+  # The legacy positional knobs default to null rather than "", since ""
+  # already means the #392 opt-out. Every entry's `prompt` is null:
+  # cmd/launcher/internal/promptassembly injects each agent's rendered prompt
+  # from `promptFile` at runtime, never at eval time.
+  defaultRoster =
+    {
+      scoutModel ? null,
+      reviewModel ? null,
+      filerModel ? null,
+      workerModel ? null,
+      models ? { },
+      byName ? { },
+    }:
+    let
+      legacyModels = {
+        scout = scoutModel;
+        reviewer = reviewModel;
+        filer = filerModel;
+        worker = workerModel;
+      };
+      # review-axis (issue #3447, ADR 0049) has no knob of its own and
+      # tracks the reviewer's resolved model, so the `""` opt-out (issue
+      # #392) drops both entries instead of leaving an orphan fan-out agent
+      # on the schema default. legacyModels stays the four deprecated
+      # positional knobs MIGRATING.md documents.
+      tracksModelOf = {
+        "review-axis" = "reviewer";
+      };
+      unknownNames = builtins.filter isUnknownName (builtins.attrNames models);
       modelFor =
         name:
         if models ? ${name} then
@@ -297,16 +326,8 @@ rec {
     in
     if unknownNames != [ ] then
       throw "defaultRoster: models names unknown agent(s) ${builtins.toJSON unknownNames} -- expected one of ${builtins.toJSON knownNames}"
-    else if unknownByNameNames != [ ] then
-      throw "defaultRoster: byName names unknown agent(s) ${builtins.toJSON unknownByNameNames} -- expected one of ${builtins.toJSON knownNames}"
-    else if unknownByNameFields != [ ] then
-      throw "defaultRoster: byName has unknown field(s) -- expected only model and/or effort -- ${
-        lib.concatMapStringsSep "; " (
-          e: "${e.name}: ${builtins.toJSON e.unknownFields}"
-        ) unknownByNameFields
-      }"
     else
-      [
+      builtins.seq (checkByName byName) [
         {
           name = "scout";
           model = modelFor "scout";
