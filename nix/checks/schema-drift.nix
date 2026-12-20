@@ -2568,12 +2568,13 @@ in
     let
       inherit (pkgs.lib) assertMsg;
       # `reviewPrompt` and `filerPrompt` share the `scoutPrompt` row, whose
-      # cell reports only that first name: six editorial names, six rows.
+      # cell reports only that first name: seven editorial names, seven rows.
       editorialRowNames = [
         "system"
         "scoutPrompt"
         "settings"
         "nixBuilderImage"
+        "builderFallback"
         "imageAttrName"
         "hostNixpkgs"
       ];

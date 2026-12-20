@@ -114,6 +114,7 @@ let
     connectorSandboxImageTag = "spindrift-connector-sandbox:cafe";
     connectorSandboxImageDrv = "/nix/store/iii-connector-sandbox.drv";
     nixBuilderImage = "docker.io/nixos/nix@sha256:aaaa";
+    builderFallback = true;
     systems = {
       host = "aarch64-darwin";
       linux = "x86_64-linux";
@@ -596,6 +597,12 @@ runArtifactsRowChecks allRows
     assert assertMsg (
       out.NIX_BUILDER_IMAGE == "docker.io/nixos/nix@sha256:aaaa"
     ) "runArtifacts (oci) must set NIX_BUILDER_IMAGE, got: ${builtins.toJSON out}";
+    assert assertMsg (out.BUILDER_FALLBACK == "true")
+      "runArtifacts (oci) must render builderFallback = true as BUILDER_FALLBACK=\"true\", got: ${builtins.toJSON out}";
+    assert assertMsg (
+      (preambles.runArtifacts (ociRunArtifactsBase // { builderFallback = false; })).BUILDER_FALLBACK
+      == "false"
+    ) "runArtifacts (oci) must render builderFallback = false as BUILDER_FALLBACK=\"false\"";
     assert assertMsg (
       out.FLAKE_IMAGE_ATTR == ".#packages.x86_64-linux.agent-image"
     ) "runArtifacts (oci) must set FLAKE_IMAGE_ATTR, got: ${builtins.toJSON out}";
