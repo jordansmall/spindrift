@@ -129,9 +129,13 @@ func isYarnV1Lockfile(content []byte) bool {
 // npmrcEnvRefs mirrors what yarn 1.x does to .npmrc: npm `ini` 1.3.x parses it,
 // then envReplace runs on each top-level string value only. A ref in a section,
 // an array, a key, or text `ini` drops as an inline comment is never
-// substituted, so exporting it would be noise. Names that aren't shell
+// substituted, so exporting it would be noise. Only credential keys (see
+// yarnAuthKeys) count: the placeholder only stands in for a credential the
+// Registry proxy replaces, and one for e.g. `cache=${XDG_CACHE_HOME}/npm` would
+// corrupt that variable Box-wide (issue #7971). Names that aren't shell
 // identifiers (`${A?}`, npm's optional form, which yarn classic lacks) can't be
-// exported and are skipped. Returns names deduped in first-seen order.
+// exported and are skipped.
+// Returns names deduped in first-seen order.
 func npmrcEnvRefs(content string) []string {
 	var names []string
 	seen := map[string]bool{}
@@ -148,13 +152,11 @@ func npmrcEnvRefs(content string) []string {
 		if inSection || !hasValue || key == "" {
 			continue
 		}
-		if k := iniUnsafe(key); len(k) > 2 && strings.HasSuffix(k, "[]") {
+		decodedKey, ok := iniDecode(key)
+		if !ok || !yarnAuthKeys[unscopedKey(decodedKey)] {
 			continue
 		}
-		value, ok := iniUnsafe(rawValue), true
-		if quoted := strings.TrimSpace(rawValue); isIniQuoted(quoted) {
-			value, ok = iniQuotedString(quoted)
-		}
+		value, ok := iniDecode(rawValue)
 		if !ok {
 			continue
 		}
@@ -177,7 +179,20 @@ var (
 	iniLineSplit = regexp.MustCompile(`[\r\n]+`)
 	iniComment   = regexp.MustCompile(`^\s*[;#]`)
 	iniSection   = regexp.MustCompile(`^\[[^\]]*\]$`)
+
+	// yarnAuthKeys are the .npmrc keys yarn 1.x reads as registry credentials.
+	yarnAuthKeys = map[string]bool{"_authToken": true, "_auth": true, "_password": true, "username": true}
 )
+
+// iniDecode is ini's unsafe() on a key or value: quoted text goes through
+// iniQuotedString, anything else through iniUnsafe. ok is false when a quoted
+// string is JSON but not a string.
+func iniDecode(raw string) (string, bool) {
+	if quoted := strings.TrimSpace(raw); isIniQuoted(quoted) {
+		return iniQuotedString(quoted)
+	}
+	return iniUnsafe(raw), true
+}
 
 func isIniQuoted(v string) bool {
 	return len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0]
@@ -226,4 +241,10 @@ func iniUnsafe(v string) string {
 		b.WriteByte('\\')
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// unscopedKey returns key with its registry-scope prefix (everything up to
+// the last `:`) dropped. yarn looks keys up exactly, so it does no trimming.
+func unscopedKey(key string) string {
+	return key[strings.LastIndex(key, ":")+1:]
 }

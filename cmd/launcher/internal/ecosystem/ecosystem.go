@@ -128,8 +128,10 @@ const InertPlaceholder = "spindrift-registry-proxy-placeholder-not-a-secret"
 type EnvRefPlaceholders struct {
 	// ConfigPath is the repo-root, tracked config file.
 	ConfigPath string
-	// Refs returns the env var names the client needs set to start, deduped,
-	// in a deterministic order.
+	// Refs returns the env var names the config's credentials reference,
+	// deduped, in a deterministic order. Only a credential may get the
+	// placeholder: for any other name (a cache path, say) it would corrupt the
+	// variable Box-wide.
 	Refs func(content string) []string
 }
 
@@ -152,9 +154,9 @@ type Strategy struct {
 
 	// EnvRefPlaceholders names a tracked config the client will not start
 	// under without credentials: the Box exports InertPlaceholder for each
-	// name Refs returns that its env leaves unset, never overriding a set one
-	// (issue #7964). A row that declares IdentityLockfile applies only when a
-	// tracked match exists; one without applies whenever the config is
+	// credential name Refs returns that its env leaves unset, never overriding
+	// a set one (issue #7964). A row that declares IdentityLockfile applies only
+	// when a tracked match exists; one without applies whenever the config is
 	// tracked. Safe because the Registry proxy deletes the client's
 	// Authorization header before every upstream request. Config Binding
 	// exports them too, unused: the rendered proxy sources carry their own.

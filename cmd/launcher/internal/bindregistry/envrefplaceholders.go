@@ -43,11 +43,12 @@ func identityLockfilesAmong(repoDir string, tracked []string, row ecosystem.Stra
 }
 
 // EnvRefPlaceholderExports returns an InertPlaceholder export for every env
-// var the row's tracked EnvRefPlaceholders config references that lookupEnv
-// reports unset. It is nil unless the row declares EnvRefPlaceholders and the
-// config is tracked; a row that also declares IdentityLockfile additionally
-// needs a tracked identity lockfile. A name set to the empty string counts as
-// set, since box's Setenv would overwrite it.
+// var the row's tracked EnvRefPlaceholders config references, as its Refs hook
+// reports them, that lookupEnv reports unset. It is nil unless the row
+// declares EnvRefPlaceholders and the config is tracked; a row that also
+// declares IdentityLockfile additionally needs a tracked identity lockfile. A
+// name set to the empty string counts as set, since box's Setenv would
+// overwrite it.
 func EnvRefPlaceholderExports(repoDir string, row ecosystem.Strategy, lookupEnv func(string) (string, bool)) ([]ecosystem.EnvExport, error) {
 	if row.EnvRefPlaceholders == nil {
 		return nil, nil
