@@ -35,6 +35,7 @@
       connectorSandboxImageTag,
       connectorSandboxImageDrv,
       nixBuilderImage,
+      builderFallback,
       ...
     }:
     {
@@ -47,6 +48,7 @@
       CONNECTOR_SANDBOX_IMAGE_DRV = connectorSandboxImageDrv;
       CONNECTOR_SANDBOX_FLAKE_ATTR = connectorSandboxFlakeAttr;
       NIX_BUILDER_IMAGE = nixBuilderImage;
+      BUILDER_FALLBACK = if builderFallback then "true" else "false";
       NIX_VOLUME = "spindrift-nix";
     };
 

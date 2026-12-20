@@ -218,6 +218,7 @@ rec {
     connectorSandboxImageTag = "dummy";
     connectorSandboxImageDrv = "dummy";
     nixBuilderImage = "dummy";
+    builderFallback = true;
     systems = {
       host = "dummy";
       linux = "dummy";

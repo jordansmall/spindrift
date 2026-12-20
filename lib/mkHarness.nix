@@ -154,6 +154,9 @@
   # bind-mounted read-write, so a silently-updated :latest could run someone
   # else's code against it. To bump, see docs/reference.md's "Bumping the pin".
   nixBuilderImage ? (import ./build-constants.nix).nixBuilderImage,
+  # false: with no Linux builder, the launcher returns Nix's own error
+  # instead of starting the nixBuilderImage container.
+  builderFallback ? true,
   # Bake a usable nix into the box (binary, a registered store DB, and a
   # single-user sandbox-off nix.conf) so `nix flake check` and `nix develop`
   # run inside the unprivileged throwaway container. Set false for a lean,
@@ -1654,6 +1657,7 @@ let
       connectorSandboxImageTag
       connectorSandboxImageDrv
       nixBuilderImage
+      builderFallback
       systems
       hostMediatedRemote
       outboxRelayCapable

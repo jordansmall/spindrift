@@ -30,6 +30,7 @@ type SharedArtifacts struct {
 
 // OCIArtifacts holds the artifacts the oci runner row renders (lib/runners/oci.nix).
 type OCIArtifacts struct {
+	BuilderFallback              Flag  `json:"BUILDER_FALLBACK,omitzero"`
 	ConnectorSandboxFlakeAttr    Value `json:"CONNECTOR_SANDBOX_FLAKE_ATTR,omitzero"`
 	ConnectorSandboxImageArchive Value `json:"CONNECTOR_SANDBOX_IMAGE_ARCHIVE,omitzero"`
 	ConnectorSandboxImageDrv     Value `json:"CONNECTOR_SANDBOX_IMAGE_DRV,omitzero"`
@@ -79,7 +80,7 @@ var SharedArtifactKeys = []string{"BOX_ARTIFACT", "BOX_ENV_VARS", "CHORE_CATALOG
 
 // FamilyArtifactKeys maps a runner family name to the keys its row renders.
 var FamilyArtifactKeys = map[string][]string{
-	"oci":   {"CONNECTOR_SANDBOX_FLAKE_ATTR", "CONNECTOR_SANDBOX_IMAGE_ARCHIVE", "CONNECTOR_SANDBOX_IMAGE_DRV", "CONNECTOR_SANDBOX_IMAGE_TAG", "FLAKE_IMAGE_ATTR", "IMAGE_ARCHIVE", "IMAGE_DRV", "IMAGE_TAG", "NIX_BUILDER_IMAGE", "NIX_VOLUME"},
+	"oci":   {"BUILDER_FALLBACK", "CONNECTOR_SANDBOX_FLAKE_ATTR", "CONNECTOR_SANDBOX_IMAGE_ARCHIVE", "CONNECTOR_SANDBOX_IMAGE_DRV", "CONNECTOR_SANDBOX_IMAGE_TAG", "FLAKE_IMAGE_ATTR", "IMAGE_ARCHIVE", "IMAGE_DRV", "IMAGE_TAG", "NIX_BUILDER_IMAGE", "NIX_VOLUME"},
 	"bwrap": {"AGENT_ENV", "AGENT_ENV_DRV", "AGENT_FILES", "AGENT_FILES_DRV", "BAKED_PREFETCH", "CONNECTOR_HOST", "CONNECTOR_HOST_DRV", "FLAKE_IMAGE_ATTR", "GROUP_FILE", "GROUP_FILE_DRV", "IMAGE_TAG", "NIX_CONFIG_FILE", "NIX_CONFIG_FILE_DRV", "NIX_STORE_WRITABLE", "PASSWD_FILE", "PASSWD_FILE_DRV", "SYSCALL_FILTER", "SYSCALL_FILTER_DRV"},
 }
 
