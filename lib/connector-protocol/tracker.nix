@@ -64,7 +64,7 @@ in
     comments = t.list (t.ref "comment");
   }) retryable "commentShape" "The issue's comments, oldest first.")
   (method "tracker.nativeDeps" "tracker.nativeDeps" numbered ids retryable "idList"
-    "The ids of the issues `number` is blocked on, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it."
+    "The ids of the issues `number` is blocked on, in the API's order. An issue in another repository is `owner/repo#id`; the host treats it as a cross-repo blocker that holds `number` while that issue is open or unreadable (ADR 0078)."
   )
   (method "tracker.blocks" "tracker.blocks" numbered ids retryable "idList"
     "The ids of the issues `number` blocks, in the API's order. An issue in another repository is `owner/repo#id`; the host warns and skips it."
