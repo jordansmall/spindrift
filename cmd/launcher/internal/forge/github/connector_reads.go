@@ -527,6 +527,13 @@ func (e *execClient) comments(row backendrows.Row, num string) ([]forge.Comment,
 // issueURL is the Lifecycle.IssueURL template for a GitHub web host.
 func issueURL(host string) string { return "https://" + host + "/{repo}/issues/{n}" }
 
+// maxForeignRepos caps the other repos one process opens: each is a live
+// Connector instance in the github row's shared sandbox
+// (runner.SandboxMemoryLimit) for the rest of the run, growing toward
+// connectorhost's memoryCapBytes, and a body editor chooses the slugs.
+// docs/reference.md (cross-repo blockers) names this value.
+const maxForeignRepos = 6
+
 // foreignTracker is the tracker over a read-only session on repo, another
 // repository on the same host, built once per repo. The row keeps only its GET
 // routes bound to repo, so the session cannot write to a repository the
@@ -542,6 +549,9 @@ func (e *execClient) foreignTracker(row backendrows.Row, repo string) (forge.Iss
 	}
 	var tr forge.IssueTracker
 	return memo(&e.mu, &tr, func() bool { tr = e.foreign[repo]; return tr != nil }, func() (forge.IssueTracker, error) {
+		if len(e.foreign) >= maxForeignRepos {
+			return nil, fmt.Errorf("foreign repo cap reached: this process reads at most %d other repos; %s is not one of them", maxForeignRepos, repo)
+		}
 		routes, err := connectortracker.ReadRoutes(row.Routes, repo)
 		if err != nil {
 			return nil, err
