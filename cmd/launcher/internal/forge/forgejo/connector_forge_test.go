@@ -234,6 +234,29 @@ func TestPlainRow_BuildsTheConnectorForgeAndTracker(t *testing.T) {
 	}
 }
 
+// Forgejo has no security alerts, but the launcher's Code Forge still carries
+// the reader: it answers not-enabled, which the Security sweep reads as nothing
+// due rather than failing for want of a reader.
+func TestPlainRow_ServesSecurityAlertsAsNotEnabled(t *testing.T) {
+	srv := httptest.NewTLSServer(nil)
+	t.Cleanup(srv.Close)
+	t.Setenv(connectorCredentialEnv, connectorToken)
+	t.Cleanup(forgejo.SetConnectorClient(srv.Client()))
+	t.Chdir(t.TempDir())
+
+	cf, err := buildForge(t, useForgejoRow(t, srv.URL, func(*backendrows.Row) {}), srv, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := forge.ResolveCodeForge(cf).SecurityAlertReader
+	if reader == nil {
+		t.Fatal("the launcher's Code Forge resolves no SecurityAlertReader")
+	}
+	if _, err := reader.SecurityAlerts(forge.AlertKindDependency); connectorhost.ErrorClass(err) != connectorhost.NotEnabled {
+		t.Errorf("read = %v (class %q), want class %q", err, connectorhost.ErrorClass(err), connectorhost.NotEnabled)
+	}
+}
+
 // Forgejo runs only through its Connector: without a row neither the Code
 // Forge nor the tracker is built, and neither degrades to a native adapter.
 func TestNoConnectorRow_RefusesTheCodeForgeAndTheTracker(t *testing.T) {
