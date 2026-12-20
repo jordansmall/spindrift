@@ -112,10 +112,12 @@ func ChildCommand(s ChildSpec) (Command, error) {
 		"nix", "run", flakeref, "--",
 		string(kind),
 		// The pool cap lives in the daemon, so each child must be exactly
-		// one Box. Both knobs are pinned so the guarantee does not depend
-		// on which one a dispatch path honours.
+		// one Box. The knobs are pinned so the guarantee does not depend
+		// on which one a dispatch path honours, nor on whether the Launcher
+		// input enables continuous dispatch (which ignores --max-jobs).
 		"--max-jobs", "1",
 		"--max-parallel", "1",
+		"--continuous-dispatch=0",
 	}
 	argv = appendFeatureBranch(argv, s.FeatureBranch)
 	argv, env := liftSignalCarrier(argv, s.Env)

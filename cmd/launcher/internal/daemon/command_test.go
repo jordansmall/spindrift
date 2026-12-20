@@ -22,22 +22,22 @@ func TestChildCommand(t *testing.T) {
 		{
 			name: "default attr",
 			spec: ChildSpec{RepoPath: "/home/op/repo", AppAttr: ".#", Revision: "abc123", Kind: KindOf(dispatchkind.Work)},
-			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "dispatch", "--max-jobs", "1", "--max-parallel", "1"},
+			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "dispatch", "--max-jobs", "1", "--max-parallel", "1", "--continuous-dispatch=0"},
 		},
 		{
 			name: "empty attr treated like default",
 			spec: ChildSpec{RepoPath: "/home/op/repo", AppAttr: "", Revision: "abc123", Kind: KindOf(dispatchkind.Work)},
-			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "dispatch", "--max-jobs", "1", "--max-parallel", "1"},
+			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "dispatch", "--max-jobs", "1", "--max-parallel", "1", "--continuous-dispatch=0"},
 		},
 		{
 			name: "named attr",
 			spec: ChildSpec{RepoPath: "/home/op/repo", AppAttr: ".#dogfood-bwrap", Revision: "abc123", Kind: KindOf(dispatchkind.Work)},
-			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1#dogfood-bwrap", "--", "dispatch", "--max-jobs", "1", "--max-parallel", "1"},
+			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1#dogfood-bwrap", "--", "dispatch", "--max-jobs", "1", "--max-parallel", "1", "--continuous-dispatch=0"},
 		},
 		{
 			name: "research kind",
 			spec: ChildSpec{RepoPath: "/home/op/repo", AppAttr: ".#", Revision: "abc123", Kind: KindOf(dispatchkind.Research)},
-			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "research", "--max-jobs", "1", "--max-parallel", "1"},
+			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "research", "--max-jobs", "1", "--max-parallel", "1", "--continuous-dispatch=0"},
 		},
 		{
 			name:    "empty repo path",
@@ -102,14 +102,14 @@ func TestChildCommand(t *testing.T) {
 		{
 			name: "feature branch appends base-branch after max-parallel",
 			spec: ChildSpec{RepoPath: "/home/op/repo", AppAttr: ".#", Revision: "abc123", Kind: KindOf(dispatchkind.Work), FeatureBranch: "feat/thing"},
-			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "dispatch", "--max-jobs", "1", "--max-parallel", "1", "--base-branch", "feat/thing"},
+			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "dispatch", "--max-jobs", "1", "--max-parallel", "1", "--continuous-dispatch=0", "--base-branch", "feat/thing"},
 		},
 		{
 			// Research children get --base-branch too: ChildCommand appends
 			// it for every kind, not just dispatch.
 			name: "feature branch appends base-branch for research kind too",
 			spec: ChildSpec{RepoPath: "/home/op/repo", AppAttr: ".#", Revision: "abc123", Kind: KindOf(dispatchkind.Research), FeatureBranch: "feat/thing"},
-			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "research", "--max-jobs", "1", "--max-parallel", "1", "--base-branch", "feat/thing"},
+			want: []string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "research", "--max-jobs", "1", "--max-parallel", "1", "--continuous-dispatch=0", "--base-branch", "feat/thing"},
 		},
 	}
 	for _, tc := range cases {
@@ -540,7 +540,7 @@ func TestSignalCarrierRidesArgvNotEnv(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ChildCommand(%+v): unexpected error: %v", spec, err)
 			}
-			wantArgv := append([]string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "dispatch", "--max-jobs", "1", "--max-parallel", "1", "--base-branch", "feat"}, tc.wantFlag...)
+			wantArgv := append([]string{"nix", "run", "git+file:///home/op/repo?rev=abc123&allRefs=1", "--", "dispatch", "--max-jobs", "1", "--max-parallel", "1", "--continuous-dispatch=0", "--base-branch", "feat"}, tc.wantFlag...)
 			if !reflect.DeepEqual(got.Argv, wantArgv) {
 				t.Fatalf("ChildCommand(%+v) argv = %v, want %v", spec, got.Argv, wantArgv)
 			}
