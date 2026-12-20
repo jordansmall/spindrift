@@ -4725,6 +4725,9 @@ description and a regen.
   request sent, and reports the declared Routes no test used. It is a test
   aid, not a control: it does not apply the address policy, which only the
   real host checks, and the real host stays the authority on every request.
+  A Connector's `TestMain` calls `os.Exit(connector.RunWithFakeHost(m, &host,
+  name, base, repo))`, which builds that fake over the table resolved against
+  `base` and `repo` and fails a full run that leaves a declared Route unused.
   `connector.HostileInputs()` is the shared corpus of hostile ids, labels and
   branch names (`.`, `..`, slashes, percent-encodings, `;`, control characters,
   non-ASCII, a value past `MaxHTTPURL`) a Connector's tests run through its
