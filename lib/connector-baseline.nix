@@ -61,11 +61,39 @@ rec {
       file = "spindrift-connector-routes.json";
       accepted = row.acceptedRoutes;
       grant = row.acceptedGrant or { };
+      # Header names are ASCII and case-insensitive on the wire.
+      chars = s: builtins.genList (i: builtins.substring i 1 s) (builtins.stringLength s);
+      upperChars = chars "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      lowerChars = chars "abcdefghijklmnopqrstuvwxyz";
+      lower = map (builtins.replaceStrings upperChars lowerChars);
+      headersCovered =
+        a: l:
+        let
+          la = lower a;
+        in
+        builtins.all (h: builtins.elem h la) (lower l);
+      # Doctor's http.CanonicalHeaderKey: the first letter and each after a "-" upper, the rest lower.
+      capitalise =
+        w:
+        builtins.replaceStrings lowerChars upperChars (builtins.substring 0 1 w)
+        + builtins.replaceStrings upperChars lowerChars (builtins.substring 1 (builtins.stringLength w) w);
+      canonical =
+        n:
+        builtins.concatStringsSep "-" (
+          map capitalise (builtins.filter builtins.isString (builtins.split "-" n))
+        );
+      # Accepted documents null admits any body; a live Route with none is not covered.
+      documentsCovered =
+        a: l:
+        a == null || (l != null && builtins.all (n: a ? ${n} && a.${n} == l.${n}) (builtins.attrNames l));
       covers =
         l: a:
         a.method == l.method
         && a.host == l.host
         && ((a.followRedirect or false) || !(l.followRedirect or false))
+        && headersCovered (a.requestHeaders or [ ]) (l.requestHeaders or [ ])
+        && headersCovered (a.responseHeaders or [ ]) (l.responseHeaders or [ ])
+        && documentsCovered (a.documents or null) (l.documents or null)
         && (
           if a.exact or false then
             (l.exact or false) && a.path == l.path
@@ -73,11 +101,25 @@ rec {
             a.path == l.path || (builtins.substring 0 (builtins.stringLength a.path + 1) l.path == "${a.path}/")
         );
       uncovered = builtins.filter (l: !(builtins.any (a: covers l a) accepted)) row.routes;
+      names = ns: builtins.concatStringsSep ", " (builtins.sort builtins.lessThan (map canonical ns));
+      docHash = t: builtins.substring 0 8 (builtins.hashString "sha256" t);
       routeLine =
         r:
         "\n  added Route ${r.method} ${r.host} ${r.path}"
         + (if r.exact or false then " (exact)" else "")
-        + (if r.followRedirect or false then " (followRedirect)" else "");
+        + (if r.followRedirect or false then " (followRedirect)" else "")
+        + (if (r.requestHeaders or [ ]) != [ ] then " (sends ${names r.requestHeaders})" else "")
+        + (if (r.responseHeaders or [ ]) != [ ] then " (reads ${names r.responseHeaders})" else "")
+        + (
+          if (r.documents or { }) != { } then
+            " (documents ${
+               builtins.concatStringsSep ", " (
+                 builtins.attrValues (builtins.mapAttrs (n: t: "${n}@${docHash t}") r.documents)
+               )
+             })"
+          else
+            ""
+        );
       scheme = s: if s == "" then "bearer" else s;
       remote = g: if (g.gitRemoteEnv or "") != "" then "env ${g.gitRemoteEnv}" else g.gitRemote or "";
       # A Routes-only entry accepts no scheme; in a grant, an absent one is bearer.

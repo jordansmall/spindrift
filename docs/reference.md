@@ -2988,9 +2988,10 @@ gets no such advisory: one that declares more than its entry, or has no entry,
 fails evaluation of the `spindrift` package (`apps.default`) and of
 `apps.daemon`, so nothing from it runs before the Operator accepts it. The
 error names the Connector and lists each added Route (`added Route GET host
-/path`, with `(followRedirect)` where set) and each added or changed credential
-variable, authorization scheme, base, Git remote or axis (`added <part> <value>`, or
-`changed <part> <value> (accepted: <value>)`).
+/path`, with `(followRedirect)`, `(sends <names>)`, `(reads <names>)` or
+`(documents <name@hash>)` where set) and each added or changed credential
+variable, authorization scheme, base, Git remote or axis (`added <part>
+<value>`, or `changed <part> <value> (accepted: <value>)`).
 The compare is stricter than doctor's: an entry in the legacy Routes-only
 shape records no grant, so every grant part the row declares counts as added.
 A first-party Connector is never refused; doctor reports its widening as above.
