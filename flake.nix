@@ -214,6 +214,7 @@
               dispatch.butler.every = dogfoodDefaults.defaults.butlerEvery;
               dispatch.butler.maxSweepsPerDay = dogfoodDefaults.defaults.butlerMaxSweepsPerDay;
               dispatch.butler.maxFindingsPerDay = dogfoodDefaults.defaults.butlerMaxFindingsPerDay;
+              dispatch.security.sources = dogfoodDefaults.defaults.securitySources;
             };
 
             checks = checksResult.checks;

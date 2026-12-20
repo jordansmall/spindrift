@@ -170,6 +170,10 @@ in
     butlerEvery = "2h";
     butlerMaxSweepsPerDay = 16;
     butlerMaxFindingsPerDay = 30;
+    # First Consumer of the Security kind (issue #8320). Advise-only: the
+    # promotion budget stays at its default 0 until the first live findings
+    # are read.
+    securitySources = "dependency code";
     # A cold checks-inbox gate outruns claude's 10-minute stock Bash cap
     # (issue #4409) and opencode's 2-minute default (issue #5351); 30 minutes
     # lets it finish in one blocking call.
