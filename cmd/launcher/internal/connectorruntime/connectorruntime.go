@@ -329,6 +329,7 @@ type ForgeSpec struct {
 	Plumbing func(cloneURL string, cred gitexec.Credential) forge.CodeForge
 	Clock    retry.Clock
 	WebBase  string
+	Base     string
 }
 
 // CodeForge is a live Code Forge for row and spec.Target, sharing the
@@ -346,7 +347,7 @@ func (r *Runtime) CodeForge(row backendrows.Row, spec ForgeSpec) (forge.CodeForg
 	}
 	// Dialect is tracker-only: the forge axis keys on API and Repo.
 	target := connectorforge.Target{API: spec.Target.API, Repo: spec.Target.Repo}
-	git := connectorforge.Git{Credential: gitexec.TokenCredential(gitUsername, r.secret(row)), Plumbing: spec.Plumbing, Clock: spec.Clock, WebBase: spec.WebBase}
+	git := connectorforge.Git{Credential: gitexec.TokenCredential(gitUsername, r.secret(row)), Plumbing: spec.Plumbing, Clock: spec.Clock, WebBase: spec.WebBase, Base: spec.Base}
 	cf, _, err := connectorforge.ComposeCalling(c, s.call, s, target, git)
 	if err != nil {
 		// Compose reads the loaded manifest and host configuration and makes no

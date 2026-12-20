@@ -158,6 +158,7 @@ func newConnectorCodeForge(row backendrows.Row, sh Shared) (forge.CodeForge, err
 			Options:  connectorOptions,
 		},
 		WebBase:  row.GitRemote,
+		Base:     sh.BaseBranch,
 		Plumbing: sh.GitPlumbing,
 	})
 	if errors.Is(err, connectorruntime.ErrMissingCapabilities) {

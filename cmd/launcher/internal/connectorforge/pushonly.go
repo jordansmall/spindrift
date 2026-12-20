@@ -104,6 +104,9 @@ type Git struct {
 	// declaration. Compose derives the clone URL and the web host and subpath
 	// the PR URLs are pinned to from it and Target.Repo.
 	WebBase string
+	// Base is core's base branch. RebasePRHead refuses a PR whose Connector-reported
+	// base differs; unset disables the check.
+	Base string
 	// Note, when set, sees each guest call of the composed forge that fails
 	// after retries and classification, by method. Compose's own refusals are
 	// not noted: its caller records the Compose error, so a failure lands once.
@@ -129,6 +132,8 @@ type pushOnly struct {
 	// cloneURL and cred are what core's own git (relayClone) clones with.
 	cloneURL string
 	cred     gitexec.Credential
+	// base is Git.Base.
+	base string
 }
 
 // Compose builds a Code Forge from a forge Connector advertising "forge.branches"
@@ -181,7 +186,7 @@ func ComposeCalling(c *connectorhost.Connector, call connectorcall.Call, policy 
 		}
 	}
 	p.git = g.Plumbing(cloneURL, g.Credential)
-	p.cloneURL, p.cred = cloneURL, g.Credential
+	p.cloneURL, p.cred, p.base = cloneURL, g.Credential, g.Base
 	var cf forge.CodeForge = p
 	if !isPushOnly {
 		cf = composePR(p, c.Capabilities, webHost, webPath)

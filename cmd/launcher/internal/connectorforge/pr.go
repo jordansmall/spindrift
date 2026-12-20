@@ -417,7 +417,9 @@ func (f *prForge) Rebase(prURL string) error {
 
 // RebasePRHead rebases the PR's head branch through core's git plumbing, pinned
 // to head, the agent branch core derived: the PR's head comes from the guest, so
-// a different one is refused before any git runs (issue #6961).
+// a different one is refused before any git runs (issue #6961). So is a PR the
+// Connector reports on another base than core's, such as one a human retargeted:
+// the rebase syncs onto core's base branch, never the reported one.
 func (f *prForge) RebasePRHead(prURL, head string) error {
 	if head == "" {
 		return fmt.Errorf("%w: RebasePRHead called with no expected head", ErrAnswer)
@@ -434,6 +436,9 @@ func (f *prForge) RebasePRHead(prURL, head string) error {
 	}
 	if w.Head != head {
 		return f.push.conn.AuditRefusal("forge.pr", fmt.Errorf("%w: PR %s head %q is not the agent branch %q", ErrAnswer, w.Number, w.Head, head))
+	}
+	if w.Base != "" && f.push.base != "" && w.Base != f.push.base {
+		return f.push.conn.AuditRefusal("forge.pr", fmt.Errorf("%w: PR %s base %q is not BASE_BRANCH %q", ErrAnswer, w.Number, w.Base, f.push.base))
 	}
 	return f.push.git.Rebase(w.Head)
 }

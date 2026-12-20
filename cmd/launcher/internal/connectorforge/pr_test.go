@@ -74,6 +74,7 @@ func newPRHarness(t *testing.T, caps []string, replies map[string]any) *prHarnes
 	conn := auditStub{&h.audit}
 	p := pushOnlyOver(conn, call, clock, testTarget)
 	p.git = h.git
+	p.base = "main"
 	h.f = composePR(p, caps, testWebHost, "")
 	h.caps = forge.ResolveCodeForge(h.f)
 	return h
@@ -723,26 +724,41 @@ func TestMarkDraftCommentAndURLPinning(t *testing.T) {
 func TestRebasePRHeadPinsTheHeadBranch(t *testing.T) {
 	t.Parallel()
 	const want = "agent/issue-7"
-	reply := func(head string) map[string]any {
-		return map[string]any{"forge.pr": prJSON + `,"head":"` + head + `"}`}
+	// An empty base leaves the answer without one.
+	reply := func(head, base string) map[string]any {
+		pr := prJSON + `,"head":"` + head + `"`
+		if base != "" {
+			pr += `,"base":"` + base + `"`
+		}
+		return map[string]any{"forge.pr": pr + `}`}
 	}
-	t.Run("rebases the expected head", func(t *testing.T) {
-		h := newPRHarness(t, nil, reply(want))
-		if err := h.caps.PRHeadRebaser.RebasePRHead(prURL7, want); err != nil {
-			t.Fatal(err)
-		}
-		if len(h.git.rebased) != 1 || h.git.rebased[0] != want {
-			t.Errorf("rebased = %v, want [%s]", h.git.rebased, want)
-		}
-	})
-	for _, tc := range []struct{ name, head, want string }{
-		{"refuses an unrelated head", "release", want},
-		{"refuses a head equal to the base", "main", want},
-		{"refuses another agent branch", "agent/issue-999", want},
-		{"refuses an empty expected head", want, ""},
+	for _, tc := range []struct {
+		name, base, coreBase string
+	}{
+		{"rebases the expected head when the answer omits its base", "", "main"},
+		{"rebases a PR whose reported base is core's", "main", "main"},
+		{"rebases when core has no base to check", "release", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newPRHarness(t, nil, reply(tc.head))
+			h := newPRHarness(t, nil, reply(want, tc.base))
+			h.f.(*prForge).push.base = tc.coreBase
+			if err := h.caps.PRHeadRebaser.RebasePRHead(prURL7, want); err != nil {
+				t.Fatal(err)
+			}
+			if len(h.git.rebased) != 1 || h.git.rebased[0] != want {
+				t.Errorf("rebased = %v, want [%s]", h.git.rebased, want)
+			}
+		})
+	}
+	for _, tc := range []struct{ name, head, base, want string }{
+		{"refuses an unrelated head", "release", "", want},
+		{"refuses a head equal to the base", "main", "", want},
+		{"refuses another agent branch", "agent/issue-999", "", want},
+		{"refuses an empty expected head", want, "", ""},
+		{"refuses a PR retargeted off core's base", want, "release", want},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newPRHarness(t, nil, reply(tc.head, tc.base))
 			err := h.caps.PRHeadRebaser.RebasePRHead(prURL7, tc.want)
 			if !errors.Is(err, ErrAnswer) {
 				t.Fatalf("RebasePRHead = %v, want ErrAnswer", err)
@@ -750,15 +766,15 @@ func TestRebasePRHeadPinsTheHeadBranch(t *testing.T) {
 			if len(h.git.rebased) != 0 {
 				t.Errorf("rebased = %v, want none", h.git.rebased)
 			}
+			if tc.base != "" && (!strings.Contains(err.Error(), `base "`+tc.base+`"`) || !strings.Contains(err.Error(), `BASE_BRANCH "main"`)) {
+				t.Errorf("error %q does not name the PR's base and BASE_BRANCH", err)
+			}
+			// An empty expected head is refused before the Connector is asked.
+			if got := h.audit.String(); tc.want != "" && (!strings.Contains(got, "refused") || !strings.Contains(got, "forge.pr")) {
+				t.Errorf("audit = %q, want a refused forge.pr entry", got)
+			}
 		})
 	}
-	t.Run("audits the refusal", func(t *testing.T) {
-		h := newPRHarness(t, nil, reply("release"))
-		_ = h.caps.PRHeadRebaser.RebasePRHead(prURL7, want)
-		if got := h.audit.String(); !strings.Contains(got, "refused") || !strings.Contains(got, "forge.pr") {
-			t.Errorf("audit = %q, want a refused forge.pr entry", got)
-		}
-	})
 }
 
 func TestCreateDraftPR(t *testing.T) {
