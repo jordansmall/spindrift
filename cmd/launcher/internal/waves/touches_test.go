@@ -1,6 +1,7 @@
 package waves
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -37,9 +38,8 @@ func TestOverlapsInProgress_CollidingTouches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListIssues: %v", err)
 	}
-	collider, held := overlapsInProgress(fc, "10", declaredOnly(fc, inProgress))
-	if !held || collider != "20" {
-		t.Errorf("overlapsInProgress = (%q, %v), want (\"20\", true)", collider, held)
+	if v, _ := overlapsInProgress(fc, "10", declaredOnly(fc, inProgress)); v.Collider != "20" {
+		t.Errorf("overlapsInProgress collider = %q, want \"20\"", v.Collider)
 	}
 }
 
@@ -49,7 +49,7 @@ func TestOverlapsInProgress_DisjointTouches(t *testing.T) {
 	fc.SetIssue(forge.Issue{Number: "20", Body: "## Touches\n- docs/reference.md", State: "OPEN", Labels: []string{"agent-in-progress"}})
 
 	inProgress, _ := fc.ListIssues(forge.InProgress)
-	if _, held := overlapsInProgress(fc, "10", declaredOnly(fc, inProgress)); held {
+	if v, _ := overlapsInProgress(fc, "10", declaredOnly(fc, inProgress)); v.Collider != "" {
 		t.Error("expected no hold: disjoint touch-sets")
 	}
 }
@@ -62,7 +62,7 @@ func TestOverlapsInProgress_NoDeclaredTouches(t *testing.T) {
 	fc.SetIssue(forge.Issue{Number: "20", Body: "## Touches\n- lib/env-schema.nix", State: "OPEN", Labels: []string{"agent-in-progress"}})
 
 	inProgress, _ := fc.ListIssues(forge.InProgress)
-	if _, held := overlapsInProgress(fc, "10", declaredOnly(fc, inProgress)); held {
+	if v, _ := overlapsInProgress(fc, "10", declaredOnly(fc, inProgress)); v.Collider != "" {
 		t.Error("expected no hold: candidate declared no touches")
 	}
 }
@@ -78,7 +78,7 @@ func TestOverlapsInProgress_CandidateTouchesOfErrorReturnsNoCollision(t *testing
 
 	inProgress, _ := fc.ListIssues(forge.InProgress)
 	out := testutil.CaptureStdout(t, func() {
-		if _, held := overlapsInProgress(fc, "10", declaredOnly(fc, inProgress)); held {
+		if v, _ := overlapsInProgress(fc, "10", declaredOnly(fc, inProgress)); v.Collider != "" {
 			t.Error("expected no hold: candidate TouchesOf fetch failed")
 		}
 	})
@@ -114,7 +114,7 @@ func TestPRTouchesOf_ReturnsOpenPRChangedFiles(t *testing.T) {
 	fc.SetPR("agent/issue-20", forge.PR{URL: "https://github.com/owner/repo/pull/20"})
 	fc.SetPRFiles("https://github.com/owner/repo/pull/20", []string{"lib/env-schema.nix"})
 
-	got := prTouchesOf(fc, "agent/issue-", "20")
+	got, _ := prTouchesOf(fc, "agent/issue-", "20")
 	if len(got) != 1 || got[0] != "lib/env-schema.nix" {
 		t.Errorf("prTouchesOf = %v, want [lib/env-schema.nix]", got)
 	}
@@ -127,7 +127,7 @@ func TestPRTouchesOf_NonGithubForgeReturnsNil(t *testing.T) {
 	fc.SetPR("agent/issue-20", forge.PR{URL: "https://github.com/owner/repo/pull/20"})
 	fc.SetPRFiles("https://github.com/owner/repo/pull/20", []string{"lib/env-schema.nix"})
 
-	if got := prTouchesOf(fc.AsPushOnly(), "agent/issue-", "20"); got != nil {
+	if got, _ := prTouchesOf(fc.AsPushOnly(), "agent/issue-", "20"); got != nil {
 		t.Errorf("prTouchesOf on a non-github forge = %v, want nil", got)
 	}
 }
@@ -135,20 +135,21 @@ func TestPRTouchesOf_NonGithubForgeReturnsNil(t *testing.T) {
 func TestPRTouchesOf_NoOpenPRReturnsNil(t *testing.T) {
 	fc := forge.NewFake()
 
-	if got := prTouchesOf(fc, "agent/issue-", "20"); got != nil {
+	if got, _ := prTouchesOf(fc, "agent/issue-", "20"); got != nil {
 		t.Errorf("prTouchesOf with no open PR = %v, want nil", got)
 	}
 }
 
-// A failed changed-files fetch is swallowed rather than propagated, so the
-// gate falls back to the issue's declared touches instead of erroring.
+// A failed changed-files fetch returns the error with no files, so the gate
+// falls back to the issue's declared touches.
 func TestPRTouchesOf_ListPRFilesErrorReturnsNil(t *testing.T) {
 	fc := forge.NewFake()
 	fc.SetPR("agent/issue-20", forge.PR{URL: "https://github.com/owner/repo/pull/20"})
 	fc.PRFilesErr = fmt.Errorf("boom")
 
-	if got := prTouchesOf(fc, "agent/issue-", "20"); got != nil {
-		t.Errorf("prTouchesOf on ListPRFiles error = %v, want nil", got)
+	got, err := prTouchesOf(fc, "agent/issue-", "20")
+	if got != nil || err == nil {
+		t.Errorf("prTouchesOf on ListPRFiles error = (%v, %v), want (nil, the error)", got, err)
 	}
 }
 
@@ -207,7 +208,171 @@ func TestPRTouchesOf_NamesBranchFromPrefix(t *testing.T) {
 	fc.SetPR("custom/20", forge.PR{URL: "https://github.com/owner/repo/pull/20"})
 	fc.SetPRFiles("https://github.com/owner/repo/pull/20", []string{"lib/env-schema.nix"})
 
-	if got := prTouchesOf(fc, "custom/", "20"); len(got) != 1 {
+	if got, _ := prTouchesOf(fc, "custom/", "20"); len(got) != 1 {
 		t.Errorf("prTouchesOf = %v, want the PR's changed files", got)
 	}
+}
+
+func overlapFixture() (*forge.Fake, Config) {
+	c := baseConfig()
+	c.OverlapGate = "defer"
+	c.BranchPrefix = "agent/issue-"
+	fc := forge.NewFake(dispatchLabels(c, ""))
+	fc.SetIssue(forge.Issue{Number: "10", Body: "## Touches\n- lib/env-schema.nix", Labels: []string{"ready-for-agent"}})
+	fc.SetIssue(forge.Issue{Number: "20", Body: "## Touches\n- lib/env-schema.nix", State: "OPEN", Labels: []string{"agent-in-progress"}})
+	return fc, c
+}
+
+func TestOverlapSnapshotCheck_ReturnsCollider(t *testing.T) {
+	fc, c := overlapFixture()
+	out := testutil.CaptureStdout(t, func() {
+		s, err := NewOverlapSnapshot(c, fc, fc)
+		if err != nil {
+			t.Fatalf("NewOverlapSnapshot: %v", err)
+		}
+		v, err := s.Check("10")
+		if err != nil || v.Collider != "20" || v.Err != nil {
+			t.Errorf("Check(10) = (%+v, %v), want collider 20", v, err)
+		}
+	})
+	if out != "" {
+		t.Errorf("snapshot and check printed %q, want nothing", out)
+	}
+}
+
+func TestOverlapSnapshotCheck_Clear(t *testing.T) {
+	fc, c := overlapFixture()
+	fc.SetIssue(forge.Issue{Number: "30", Body: "## Touches\n- docs/reference.md", Labels: []string{"ready-for-agent"}})
+	s, err := NewOverlapSnapshot(c, fc, fc)
+	if err != nil {
+		t.Fatalf("NewOverlapSnapshot: %v", err)
+	}
+	if v, err := s.Check("30"); err != nil || v != (OverlapVerdict{}) {
+		t.Errorf("Check(30) = (%+v, %v), want clear", v, err)
+	}
+}
+
+func TestOverlapSnapshotCheck_CandidateTouchesOfErrorCarriesErr(t *testing.T) {
+	fc, c := overlapFixture()
+	s, err := NewOverlapSnapshot(c, fc, fc)
+	if err != nil {
+		t.Fatalf("NewOverlapSnapshot: %v", err)
+	}
+	boom := fmt.Errorf("boom")
+	fc.IssueErrByNum = map[string]error{"10": boom}
+	v, err := s.Check("10")
+	if err != nil || v.Collider != "" || v.Err != boom {
+		t.Errorf("Check(10) = (%+v, %v), want Err boom and no collider", v, err)
+	}
+}
+
+func TestOverlapSnapshotCheck_ListIssuesErrorCarriesErr(t *testing.T) {
+	fc, c := overlapFixture()
+	boom := fmt.Errorf("boom")
+	fc.ListIssuesErr = boom
+	s, err := NewOverlapSnapshot(c, fc, fc)
+	if err != nil {
+		t.Fatalf("NewOverlapSnapshot: %v", err)
+	}
+	v, err := s.Check("10")
+	if err != nil || v.Collider != "" || v.Err != boom {
+		t.Errorf("Check(10) = (%+v, %v), want Err boom and no collider", v, err)
+	}
+}
+
+func TestOverlapSnapshotCheck_InProgressReadFailureCarriesErrOnClear(t *testing.T) {
+	boom := fmt.Errorf("boom")
+	t.Run("PR files", func(t *testing.T) {
+		fc, c := overlapFixture()
+		fc.SetIssue(forge.Issue{Number: "30", Body: "## Touches\n- docs/reference.md", Labels: []string{"ready-for-agent"}})
+		fc.SetPR("agent/issue-20", forge.PR{URL: "https://github.com/owner/repo/pull/20"})
+		fc.PRFilesErr = boom
+		s, err := NewOverlapSnapshot(c, fc, fc)
+		if err != nil {
+			t.Fatalf("NewOverlapSnapshot: %v", err)
+		}
+		v, err := s.Check("30")
+		if err != nil || v.Collider != "" || !errors.Is(v.Err, boom) {
+			t.Errorf("Check(30) = (%+v, %v), want a clear verdict carrying boom", v, err)
+		}
+	})
+	t.Run("declared touches", func(t *testing.T) {
+		fc, c := overlapFixture()
+		fc.SetIssue(forge.Issue{Number: "30", Body: "## Touches\n- docs/reference.md", Labels: []string{"ready-for-agent"}})
+		fc.IssueErrByNum = map[string]error{"20": boom}
+		s, err := NewOverlapSnapshot(c, fc, fc)
+		if err != nil {
+			t.Fatalf("NewOverlapSnapshot: %v", err)
+		}
+		v, err := s.Check("30")
+		if err != nil || v.Collider != "" || !errors.Is(v.Err, boom) {
+			t.Errorf("Check(30) = (%+v, %v), want a clear verdict carrying boom", v, err)
+		}
+	})
+}
+
+func TestOverlapSnapshotCheck_DisabledGateReadsNothing(t *testing.T) {
+	for name, mutate := range map[string]func(*Config){
+		"gate off":        func(c *Config) { c.OverlapGate = "" },
+		"ignore blockers": func(c *Config) { c.IgnoreBlockers = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			fc, cfg := overlapFixture()
+			mutate(&cfg)
+			fc.ListIssuesErr = fmt.Errorf("must not be read")
+			fc.IssueErr = fmt.Errorf("must not be read")
+			s, err := NewOverlapSnapshot(cfg, fc, fc)
+			if err != nil {
+				t.Fatalf("NewOverlapSnapshot: %v", err)
+			}
+			if v, err := s.Check("10"); err != nil || v != (OverlapVerdict{}) {
+				t.Errorf("Check(10) = (%+v, %v), want clear", v, err)
+			}
+		})
+	}
+}
+
+func TestOverlapSnapshot_RateLimitSurfacesAsError(t *testing.T) {
+	t.Run("candidate TouchesOf", func(t *testing.T) {
+		fc, c := overlapFixture()
+		s, err := NewOverlapSnapshot(c, fc, fc)
+		if err != nil {
+			t.Fatalf("NewOverlapSnapshot: %v", err)
+		}
+		fc.IssueErrByNum = map[string]error{"10": &forge.RateLimitError{}}
+		v, err := s.Check("10")
+		if !errors.Is(err, forge.ErrRateLimit) || v.Collider != "" || !errors.Is(v.Err, forge.ErrRateLimit) {
+			t.Errorf("Check(10) = (%+v, %v), want a rate-limit error and no collider", v, err)
+		}
+	})
+	t.Run("ListIssues", func(t *testing.T) {
+		fc, c := overlapFixture()
+		fc.ListIssuesErr = &forge.RateLimitError{}
+		s, err := NewOverlapSnapshot(c, fc, fc)
+		if !errors.Is(err, forge.ErrRateLimit) {
+			t.Errorf("NewOverlapSnapshot err = %v, want ErrRateLimit", err)
+		}
+		if v, _ := s.Check("10"); v.Collider != "" || !errors.Is(v.Err, forge.ErrRateLimit) {
+			t.Errorf("Check(10) = %+v, want no collider and the rate-limit Err", v)
+		}
+	})
+	t.Run("in-progress TouchesOf", func(t *testing.T) {
+		fc, c := overlapFixture()
+		fc.IssueErrByNum = map[string]error{"20": &forge.RateLimitError{}}
+		s, err := NewOverlapSnapshot(c, fc, fc)
+		if !errors.Is(err, forge.ErrRateLimit) {
+			t.Errorf("NewOverlapSnapshot err = %v, want ErrRateLimit", err)
+		}
+		if len(s.Notes) != 1 {
+			t.Errorf("Notes = %q, want the failed-touches note still recorded", s.Notes)
+		}
+	})
+	t.Run("PR files", func(t *testing.T) {
+		fc, c := overlapFixture()
+		fc.SetPR("agent/issue-20", forge.PR{URL: "https://github.com/owner/repo/pull/20"})
+		fc.PRFilesErr = &forge.RateLimitError{}
+		if _, err := NewOverlapSnapshot(c, fc, fc); !errors.Is(err, forge.ErrRateLimit) {
+			t.Errorf("NewOverlapSnapshot err = %v, want ErrRateLimit", err)
+		}
+	})
 }
