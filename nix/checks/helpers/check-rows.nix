@@ -337,6 +337,11 @@
     attrs = 7;
     linuxOnly = "lib/mkHarness.nix only exposes packages.agent-closure when isLinux and nix/fixtures.nix instantiates bwrapHarness at the current system, so on darwin the bwrap harness packages lack it and the asserts throw during eval; the same gate hides agent-closure-pi and agent-closure-opencode-local, and a bwrap harness's image attr exists only when isLinux.";
   };
+  host-nixpkgs = {
+    guards = "hostNixpkgs moves the launcher, Daemon and Connector host onto its own nixpkgs without Consumer overlays, and null changes nothing.";
+    dependsOn = "Consumer";
+    attrs = 2;
+  };
   image = {
     guards = "The built OCI image holds the layers, contents, and settings the Box depends on.";
     dependsOn = "Box";
