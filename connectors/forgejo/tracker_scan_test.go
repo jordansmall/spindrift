@@ -170,30 +170,79 @@ func TestLabeledPageRefusesBadInput(t *testing.T) {
 	}
 }
 
-func searchURL(extra, state string) string {
-	return searchURLFor(extra, state, `"dup" "me"`)
+func searchURL(extra, state, term string) string {
+	return searchURLFor(extra, state, `"`+term+`"`, 10)
 }
 
-func searchURLFor(extra, state, q string) string {
-	return repoAPI + "/issues?" + extra + "limit=10&q=" + url.QueryEscape(q) + "&state=" + state + "&type=issues"
+func searchURLFor(extra, state, q string, limit int) string {
+	return repoAPI + "/issues?" + extra + "limit=" + strconv.Itoa(limit) + "&q=" + url.QueryEscape(q) + "&state=" + state + "&type=issues"
+}
+
+func issueNumbers(issues []tracker.Issue) []string {
+	out := []string{}
+	for _, i := range issues {
+		out = append(out, i.Number)
+	}
+	return out
 }
 
 func TestSearchWithoutLabel(t *testing.T) {
 	stub(t, map[string]connector.Response{
-		searchURL("", "closed"): ok(`[{"number":2,"title":"dup me","state":"closed"},{"number":1,"state":"closed"}]`),
+		searchURL("", "closed", "dup"): ok(`[{"number":2,"title":"dup me","state":"closed"},{"number":1,"state":"closed"}]`),
+		searchURL("", "closed", "me"):  ok(`[{"number":2,"title":"dup me","state":"closed"}]`),
 	})
 	got, err := search(ttgt, "dup me", "closed", "", 10)
-	if err != nil || len(got) != 2 || got[0].Number != "2" {
+	if err != nil || !reflect.DeepEqual(issueNumbers(got), []string{"2", "1"}) {
 		t.Fatalf("search = %#v, %v", got, err)
 	}
 }
 
+// Forgejo ANDs a joined q, so each term is its own request: an issue holding
+// only one term still comes back, and one matching several ranks first, once.
+func TestSearchMatchesAnyTermAndRanksByHits(t *testing.T) {
+	stub(t, map[string]connector.Response{
+		searchURL("", "open", "a"): ok(`[{"number":1},{"number":2}]`),
+		searchURL("", "open", "b"): ok(`[{"number":3},{"number":2}]`),
+		searchURL("", "open", "c"): ok(`[]`),
+	})
+	got, err := search(ttgt, "a b c", "open", "", 10)
+	if err != nil || !reflect.DeepEqual(issueNumbers(got), []string{"2", "1", "3"}) {
+		t.Fatalf("search = %v, %v", issueNumbers(got), err)
+	}
+}
+
+// A tracker failure on any term's request fails the whole search rather than
+// returning the hits of the terms that did answer.
+func TestSearchFailedTermRequestIsAnError(t *testing.T) {
+	stub(t, map[string]connector.Response{
+		searchURL("", "open", "a"): ok(`[{"number":1}]`),
+		searchURL("", "open", "b"): status(500),
+	})
+	got, err := search(ttgt, "a b", "open", "", 10)
+	if err == nil || got != nil {
+		t.Fatalf("search = %v, %v; want nil issues and an error", got, err)
+	}
+}
+
+func TestSearchCapsMergedResultAtLimit(t *testing.T) {
+	stub(t, map[string]connector.Response{
+		searchURLFor("", "open", `"a"`, 2): ok(`[{"number":1},{"number":2}]`),
+		searchURLFor("", "open", `"b"`, 2): ok(`[{"number":3},{"number":2}]`),
+	})
+	got, err := search(ttgt, "a b", "open", "", 2)
+	if err != nil || !reflect.DeepEqual(issueNumbers(got), []string{"2", "1"}) {
+		t.Fatalf("search = %v, %v", issueNumbers(got), err)
+	}
+}
+
 func TestSearchDefinedLabelIsRechecked(t *testing.T) {
+	hit := `[{"number":2,"labels":[{"name":"finding"}]},{"number":3,"labels":[{"name":"other"}]}]`
 	labelStub(t, `[{"id":1,"name":"finding"}]`, status(404), map[string]connector.Response{
-		searchURL("labels=finding&", "open"): ok(`[{"number":2,"labels":[{"name":"finding"}]},{"number":3,"labels":[{"name":"other"}]}]`),
+		searchURL("labels=finding&", "open", "dup"): ok(hit),
+		searchURL("labels=finding&", "open", "me"):  ok(hit),
 	})
 	got, err := search(ttgt, "dup me", "open", "finding", 10)
-	if err != nil || len(got) != 1 || got[0].Number != "2" {
+	if err != nil || !reflect.DeepEqual(issueNumbers(got), []string{"2"}) {
 		t.Fatalf("search = %#v, %v", got, err)
 	}
 }
@@ -205,8 +254,8 @@ func TestSearchUndefinedLabelIsNone(t *testing.T) {
 		t.Fatalf("search = %#v, %v", out, err)
 	}
 	for _, r := range *got {
-		if r.URL == searchURL("labels=finding&", "open") {
-			t.Fatal("issue query sent for an undefined label")
+		if strings.HasPrefix(r.URL, repoAPI+"/issues?") {
+			t.Fatal("issue search sent for an undefined label")
 		}
 	}
 }
@@ -214,15 +263,49 @@ func TestSearchUndefinedLabelIsNone(t *testing.T) {
 // Every term is quoted so Forgejo's keyword parser reads it as a literal
 // phrase: a Box cannot add is:all, author:, +required or -excluded.
 func TestSearchQuotesEveryTerm(t *testing.T) {
-	for text, q := range map[string]string{
-		"is:all -foo +bar author:x": `"is:all" "-foo" "+bar" "author:x"`,
-		"  cmd/x.go:Foo ":           `"cmd/x.go:Foo"`,
+	for text, qs := range map[string][]string{
+		"is:all -foo +bar author:x": {`"is:all"`, `"-foo"`, `"+bar"`, `"author:x"`},
+		"  cmd/x.go:Foo ":           {`"cmd/x.go:Foo"`},
 	} {
-		stub(t, map[string]connector.Response{searchURLFor("", "open", q): ok(`[{"number":1}]`)})
-		got, err := search(ttgt, text, "open", "", 10)
-		if err != nil || len(got) != 1 {
-			t.Errorf("search(%q) = %#v, %v", text, got, err)
+		resp := map[string]connector.Response{}
+		for _, q := range qs {
+			resp[searchURLFor("", "open", q, 10)] = ok(`[{"number":1}]`)
 		}
+		sent := stub(t, resp)
+		got, err := search(ttgt, text, "open", "", 10)
+		if err != nil || len(got) != 1 || len(*sent) != len(qs) {
+			t.Errorf("search(%q) = %#v, %v, %d requests", text, got, err, len(*sent))
+		}
+	}
+}
+
+// A repeated word is one term: it costs one request and counts once, so it
+// cannot outrank an issue that matches two different terms.
+func TestSearchDeduplicatesRepeatedTerms(t *testing.T) {
+	sent := stub(t, map[string]connector.Response{
+		searchURL("", "open", "foo"): ok(`[{"number":1},{"number":2}]`),
+		searchURL("", "open", "bar"): ok(`[{"number":2}]`),
+	})
+	got, err := search(ttgt, "foo foo bar", "open", "", 10)
+	if err != nil || !reflect.DeepEqual(issueNumbers(got), []string{"2", "1"}) || len(*sent) != 2 {
+		t.Fatalf("search = %v, %v, %d requests", issueNumbers(got), err, len(*sent))
+	}
+}
+
+func TestSearchCountsDistinctTermsAgainstCap(t *testing.T) {
+	sent := stub(t, map[string]connector.Response{searchURL("", "open", "a"): ok(`[]`)})
+	if _, err := search(ttgt, "a a a a a a a a", "open", "", 10); err != nil || len(*sent) != 1 {
+		t.Fatalf("repeats refused or resent: %v, %d requests", err, len(*sent))
+	}
+}
+
+func TestSearchRefusesTooManyTerms(t *testing.T) {
+	sent := stub(t, nil)
+	if _, err := search(ttgt, "a b c d e f g", "open", "", 10); err == nil {
+		t.Error("seven terms accepted")
+	}
+	if len(*sent) != 0 {
+		t.Errorf("sent %d requests", len(*sent))
 	}
 }
 
@@ -280,7 +363,8 @@ func TestUnreadableLabelRegistryQueriesAnyway(t *testing.T) {
 	})
 	t.Run("search", func(t *testing.T) {
 		labelStub(t, `[]`, status(500), map[string]connector.Response{
-			searchURL("labels=finding&", "open"): ok(`[{"number":2,"labels":[{"name":"finding"}]},{"number":3,"labels":[{"name":"other"}]}]`),
+			searchURL("labels=finding&", "open", "dup"): ok(`[{"number":2,"labels":[{"name":"finding"}]},{"number":3,"labels":[{"name":"other"}]}]`),
+			searchURL("labels=finding&", "open", "me"):  ok(`[{"number":2,"labels":[{"name":"finding"}]}]`),
 		})
 		out, err := search(ttgt, "dup me", "open", "finding", 10)
 		if err != nil || len(out) != 1 || out[0].Number != "2" {

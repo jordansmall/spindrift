@@ -171,16 +171,22 @@ func labeledPage(t tracker.Target, label string, route []tracker.Selector, state
 	return out, next, nil
 }
 
-// search returns up to limit issues matching text in state, in one request:
-// the server caps the page at its own MAX_RESPONSE_ITEMS, the intended bound
-// for a dedup lookup. text travels only as the url-encoded q value.
+// maxSearchTerms bounds the request count (one per distinct term) and matches
+// the Filer's "up to six terms" guidance.
+const maxSearchTerms = 6
+
+// search returns up to limit issues matching any word of text in state, best
+// match first. text travels only as url-encoded q values.
 //
-// Forgejo parses q as a query string: bare terms are fuzzy and optional, but
-// is:all, author:, +x and -x are operators a Box must not add. Each term is
-// double-quoted, which makes it an exact literal phrase that skips operator
-// recognition yet stays optional, so any term matching suffices. Terms thus
-// match exactly, not fuzzily. A quote or backslash would break out of that
-// quoting, so text carrying one, or a control character, is refused.
+// Forgejo parses q as a query string. A bare or quoted term is optional, but
+// the keyword parser promotes every term to required when none carries +/-, so
+// one joined q would AND the terms (checked against Forgejo
+// 17.0.0-178-4e13368+gitea-1.22.0 on Codeberg). Each term is therefore its own
+// request (a repeated word is one term), and the ranking counts a match only
+// within each term's first limit hits. Quoting makes each term an exact
+// literal, not a fuzzy match, so is:all, author:, +x and -x stay inert. A
+// quote or backslash would break out of that quoting, so text carrying one, or
+// a control character, is refused.
 func search(t tracker.Target, text, state, label string, limit int) ([]tracker.Issue, error) {
 	if limit < 1 {
 		return nil, fmt.Errorf("search issues: limit %d < 1", limit)
@@ -191,29 +197,43 @@ func search(t tracker.Target, text, state, label string, limit int) ([]tracker.I
 	if strings.ContainsFunc(text, func(r rune) bool { return r == '"' || r == '\\' || unicode.IsControl(r) }) {
 		return nil, fmt.Errorf("search issues: text must not contain a double quote, backslash or control character")
 	}
-	terms := strings.Fields(text)
+	terms := []string{}
+	for _, w := range strings.Fields(text) {
+		if !slices.Contains(terms, w) {
+			terms = append(terms, w)
+		}
+	}
 	if len(terms) == 0 {
 		return nil, fmt.Errorf("search issues: search text is empty")
 	}
-	for i, term := range terms {
-		terms[i] = `"` + term + `"`
+	if len(terms) > maxSearchTerms {
+		return nil, fmt.Errorf("search issues: at most %d distinct search terms, got %d", maxSearchTerms, len(terms))
 	}
-	v := url.Values{"q": {strings.Join(terms, " ")}, "type": {"issues"}, "state": {state}, "limit": {strconv.Itoa(limit)}}
-	if label != "" {
-		if !allDefined(t, []string{label}) {
-			return []tracker.Issue{}, nil
+	if label != "" && !allDefined(t, []string{label}) {
+		return []tracker.Issue{}, nil
+	}
+	merged := []tracker.Issue{}
+	hits := map[string]int{}
+	for _, term := range terms {
+		v := url.Values{"q": {`"` + term + `"`}, "type": {"issues"}, "state": {state}, "limit": {strconv.Itoa(limit)}}
+		if label != "" {
+			v.Set("labels", label)
 		}
-		v.Set("labels", label)
-	}
-	var raw []rawIssue
-	if err := send("GET", t.API, issuePath(t, "/issues")+"?"+v.Encode(), nil, &raw); err != nil {
-		return nil, err
-	}
-	out := []tracker.Issue{}
-	for _, r := range raw {
-		if i := r.issue(); label == "" || hasLabel(i, label) {
-			out = append(out, i)
+		var raw []rawIssue
+		if err := send("GET", t.API, issuePath(t, "/issues")+"?"+v.Encode(), nil, &raw); err != nil {
+			return nil, err
+		}
+		for _, r := range raw {
+			i := r.issue()
+			if label != "" && !hasLabel(i, label) {
+				continue
+			}
+			hits[i.Number]++
+			if hits[i.Number] == 1 {
+				merged = append(merged, i)
+			}
 		}
 	}
-	return out[:min(limit, len(out))], nil
+	slices.SortStableFunc(merged, func(a, b tracker.Issue) int { return hits[b.Number] - hits[a.Number] })
+	return merged[:min(limit, len(merged))], nil
 }
