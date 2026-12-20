@@ -4,5 +4,6 @@ check-hygiene-default.md
 research-dedup.md
 research-issue-read.md
 research-outcome-landing-relayed-socket.md
+research-unclear-rule.md
 research-verdict-relay-socket.md
 research-worth-bar.md
