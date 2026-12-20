@@ -1665,6 +1665,42 @@ var clauseContracts = []clauseContract{
 		reason:   "the self-contained research verdict section renders the worth-doing bar outside the configurable verdict descriptions, so a custom RESEARCH_VERDICTS set still carries it (issue #8387).",
 	},
 
+	// research-unclear-rule.md
+	{
+		fragment: "research-unclear-rule.md",
+		clause:   "A human's answer would flip the verdict between `recommend` and `reject`",
+		reason:   "the researcher rendered `unclear` to avoid deciding, so it is allowed only when a human's answer would change the verdict (issue #8391).",
+	},
+	{
+		fragment: "research-unclear-rule.md",
+		clause:   "You cannot get the answer yourself from the code, the docs, the tracker or a check you can run",
+		reason:   "a question the researcher could answer by looking was left to a human, so `unclear` is barred when the code, the docs, the tracker or a check settles it (issue #8391).",
+	},
+	{
+		fragment: "research-unclear-rule.md",
+		clause:   "states which answer leads to which verdict, and what happens if nobody answers",
+		reason:   "an `unclear` comment with a vague question left the issue parked forever, so the Open questions section names each answer's verdict and the unanswered outcome (issue #8391).",
+	},
+	{
+		fragment: "research-unclear-rule.md",
+		clause:   "When the finding fails the worth-doing bar whatever the answer, the verdict is a `reject`",
+		reason:   "an open question sheltered work that is not worth doing, so a finding failing the bar whatever the answer is rejected rather than parked as `unclear` (issue #8391).",
+	},
+	{
+		fragment: "research-prompt.md",
+		from:     "# VERDICT",
+		to:       "# POST THE VERDICT",
+		clause:   "RESEARCH_UNCLEAR_RULE_STEP",
+		reason:   "the research verdict section renders the `unclear` rule outside the configurable verdict descriptions, so a custom RESEARCH_VERDICTS set still carries it (issue #8391).",
+	},
+	{
+		fragment: "research-self-contained-prompt.md",
+		from:     "# VERDICT",
+		to:       "# POST THE VERDICT",
+		clause:   "RESEARCH_UNCLEAR_RULE_STEP",
+		reason:   "the self-contained research verdict section renders the `unclear` rule outside the configurable verdict descriptions, so a custom RESEARCH_VERDICTS set still carries it (issue #8391).",
+	},
+
 	// research-dedup.md, research-dedup-unsearchable.md, local/research-dedup.md
 	{
 		fragment: "research-dedup.md",

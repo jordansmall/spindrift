@@ -928,9 +928,10 @@ func TestResearchVerdictRenderingMatchesNix(t *testing.T) {
 
 // The worth-doing bar sits outside the configurable verdict descriptions, so a
 // custom RESEARCH_VERDICTS set still gets it while losing the default
-// `recommend` bullet (issue #8387). Row 1 of research-verdicts-parity.json is
+// `recommend` bullet (issue #8387); the `unclear` rule rides the same seam
+// (issue #8391). Row 1 of research-verdicts-parity.json is
 // the custom set.
-func TestResearchWorthBarRendersUnderACustomVerdictSet(t *testing.T) {
+func TestResearchVerdictSeamRulesRenderUnderACustomVerdictSet(t *testing.T) {
 	var rows []researchVerdictRow
 	if err := json.Unmarshal(mustRead(t, seamtest.Path(t, "research-verdicts-parity.json")), &rows); err != nil {
 		t.Fatal(err)
@@ -958,6 +959,12 @@ func TestResearchWorthBarRendersUnderACustomVerdictSet(t *testing.T) {
 			prompt := string(mustRead(t, out.Prompt))
 			if !strings.Contains(prompt, "finding that is true but fails this bar is a `reject`.") {
 				t.Errorf("custom-verdict research prompt lacks the worth-doing bar's own text")
+			}
+			if !slices.Contains(result.Fragments, "research-unclear-rule.md") {
+				t.Errorf("custom-verdict research cell lacks research-unclear-rule.md in its fragments: %v", result.Fragments)
+			}
+			if !strings.Contains(prompt, "When `unclear` is allowed.") {
+				t.Errorf("custom-verdict research prompt lacks the unclear rule's own text (issue #8391)")
 			}
 			if strings.Contains(prompt, "- `recommend` —") {
 				t.Errorf("custom-verdict research prompt still carries the default recommend bullet")
