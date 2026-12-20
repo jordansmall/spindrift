@@ -154,6 +154,7 @@ pkgs.writeShellApplication {
     go test -count=1 -run '^TestCorpus$' "''${eco_pkgs[@]}"
     (cd "$scratch/src/connectors/jira" && SPINDRIFT_BACKEND_CONNECTOR_ROUTES=${pkgs.lib.escapeShellArg (builtins.toJSON jira.routes)} GOFLAGS=-mod=mod GOPROXY=off go test -count=1 -run '^TestToWikiMarkup_Goldens$' .)
     go test -count=1 -run '^TestContractFixture$' ./internal/daemon
+    go test -count=1 -run '^TestReportPipeFixture$' ./internal/report
     # Rewrites the generated spans in docs/reference.md (the docs link above).
     go test -count=1 -run '^TestReferenceDocs_GeneratedSpans$' ./internal/driver/bundle
   '';
