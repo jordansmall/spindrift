@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"maps"
 	"net/textproto"
 	"net/url"
@@ -93,6 +95,16 @@ func LoadRoutes() ([]Route, error) {
 		return nil, fmt.Errorf("connector: %s is not a Route table: %w", RoutesEnv, err)
 	}
 	return routes, nil
+}
+
+// LoadResolvedRoutes loads the declared Route table and resolves it against
+// base and repo, for a test that needs its own resolved table.
+func LoadResolvedRoutes(base, repo string) ([]Route, error) {
+	routes, err := LoadRoutes()
+	if err != nil {
+		return nil, err
+	}
+	return ResolveRoutes(routes, base, repo)
 }
 
 // ResolveRoutes returns routes as the host holds the Connector to them: a Route
@@ -328,6 +340,39 @@ func (h *FakeHost) Unused() []Route {
 		}
 	}
 	return out
+}
+
+// RunWithFakeHost is a Connector TestMain's body:
+// os.Exit(connector.RunWithFakeHost(m, &host, name, base, repo)). It sets *host
+// to a FakeHost over the resolved Route table before m runs, and fails a full
+// run that leaves a declared Route unexercised. name is the Connector's name,
+// used in the hint when the Route table is missing. Call it only from a test
+// binary: it reads the testing package's test.run, test.skip and test.list
+// flags.
+func RunWithFakeHost(m runner, host **FakeHost, name, base, repo string) int {
+	return runWithFakeHost(m, os.Stderr, host, name, base, repo)
+}
+
+// runner is the part of *testing.M that RunWithFakeHost uses, so this file
+// never imports "testing" into a Connector's wasm.
+type runner interface{ Run() int }
+
+func runWithFakeHost(m runner, stderr io.Writer, host **FakeHost, name, base, repo string) int {
+	routes, err := LoadResolvedRoutes(base, repo)
+	if err != nil {
+		fmt.Fprintf(stderr, "%v\nthe Connector's checks export the Route table: run `nix run .#connector-dev -- %s flake check`\n", err, name)
+		return 1
+	}
+	*host = NewFakeHost(routes)
+	code := m.Run()
+	// A filtered or listing run exercises only some Routes, so only a full run can judge them.
+	if code == 0 && flag.Lookup("test.run").Value.String() == "" && flag.Lookup("test.skip").Value.String() == "" && flag.Lookup("test.list").Value.String() == "" {
+		for _, r := range (*host).Unused() {
+			fmt.Fprintf(stderr, "declared Route never exercised: %+v\n", r)
+			code = 1
+		}
+	}
+	return code
 }
 
 // bareHost mirrors the host's check: a non-empty host[:port] that survives a
