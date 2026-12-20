@@ -27,6 +27,10 @@
       inherit (roster) normalizeRoster dropOptedOut defaultRoster;
     };
 
+  # What each runner family ignores (issue #8445), keyed by family name, for a
+  # mkHarness caller to read at evaluation time. Derived from the runner rows.
+  lib.unhonouredSettings = (import ../lib/runners/index.nix { }).unhonoured;
+
   # The flake-parts shim, for Consumer flakes that want the declarative
   # options (ADR 0001).
   flakeModules.default = ../lib/flakeModule.nix;
