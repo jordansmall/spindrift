@@ -420,7 +420,7 @@ func TestEmit_ShortRecordUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadAll: %v", err)
 	}
-	want := `{"event":"settled","issue":"123","state":"merged","note":"landed clean"}` + "\n"
+	want := `{"v":1,"event":"settled","issue":"123","state":"merged","note":"landed clean"}` + "\n"
 	if string(got) != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -596,7 +596,7 @@ func TestImageBuild_RoundTrip(t *testing.T) {
 		if want := (Record{Event: EventImageBuild, State: string(state)}); got != want {
 			t.Errorf("record = %+v, want %+v", got, want)
 		}
-		if want := `{"event":"image_build","state":"` + string(state) + `"}` + "\n"; string(line) != want {
+		if want := `{"v":1,"event":"image_build","state":"` + string(state) + `"}` + "\n"; string(line) != want {
 			t.Errorf("line = %q, want %q", line, want)
 		}
 	}

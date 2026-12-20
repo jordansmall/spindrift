@@ -96,10 +96,17 @@ func (n NextDue) wire() string {
 	return n.At.UTC().Format(time.RFC3339Nano)
 }
 
+// recordVersion is the report pipe's Published-surface version marker, written
+// as "v" on every line (ADR 0084). Bump it by the rule in ADR 0074 section 3.
+// Decoding never checks its value: the Daemon's children run its own build
+// (ADR 0084).
+const recordVersion = 1
+
 // recordWire is Record's JSON shape. The Key splits back into the
-// "issue"/"chore" pair the wire has always carried, so records stay
-// byte-identical across the move to dispatchkey.Key (issue #3988).
+// "issue"/"chore" pair the wire has always carried, so the field names stayed
+// the same across the move to dispatchkey.Key (issue #3988).
 type recordWire struct {
+	V     int    `json:"v"`
 	Event string `json:"event"`
 	Issue string `json:"issue,omitempty"`
 	Chore string `json:"chore,omitempty"`
@@ -122,7 +129,7 @@ type recordWire struct {
 
 func (r Record) MarshalJSON() ([]byte, error) {
 	issue, chore := r.Key.Fields()
-	return json.Marshal(recordWire{Event: r.Event, Issue: issue, Chore: chore, KeyKind: r.Key.Kind(), Phase: r.Phase, State: r.State, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.wire(), Model: r.Model, ModelRole: r.ModelRole})
+	return json.Marshal(recordWire{V: recordVersion, Event: r.Event, Issue: issue, Chore: chore, KeyKind: r.Key.Kind(), Phase: r.Phase, State: r.State, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.wire(), Model: r.Model, ModelRole: r.ModelRole})
 }
 
 // UnmarshalJSON leaves Key zero, without error, when neither issue nor chore

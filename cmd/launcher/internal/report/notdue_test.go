@@ -37,8 +37,8 @@ func TestNotDue_WireShape(t *testing.T) {
 		lines = append(lines, sc.Text())
 	}
 	want := []string{
-		`{"event":"not_due","chore":"bugs","next_due":"2026-01-01T15:00:00.000000001Z"}`,
-		`{"event":"not_due","chore":"docs","next_due":"on_tip_move"}`,
+		`{"v":1,"event":"not_due","chore":"bugs","next_due":"2026-01-01T15:00:00.000000001Z"}`,
+		`{"v":1,"event":"not_due","chore":"docs","next_due":"on_tip_move"}`,
 	}
 	if len(lines) != len(want) {
 		t.Fatalf("got %d lines, want %d: %q", len(lines), len(want), lines)
