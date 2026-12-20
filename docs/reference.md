@@ -463,10 +463,11 @@ lives under the out-of-contract `internals` attrset (see [Calling
 <!-- BEGIN GENERATED OPTION SURFACE TABLE -- nix run .#regen -- DO NOT EDIT -->
 | option      | domain path | scope          | type                        | default            | meaning                                                              |
 | ----------- | ----------- | -------------- | --------------------------- | ------------------ | -------------------------------------------------------------------- |
-| `nixpkgs`   | `perSystem.spindrift.infra.nixpkgs` | shared         | flake input                 | your `nixpkgs`     | locked nixpkgs the image and host commands build from                |
+| `nixpkgs`   | `perSystem.spindrift.infra.nixpkgs` | shared         | flake input                 | your `nixpkgs`     | locked nixpkgs the image builds from, and host commands too unless `hostNixpkgs` is set              |
 | `system`    | — | **auto-supplied** | string                   | perSystem's system | your host system; mapped to its Linux twin for the image; see the note above (`lib/flakeModule.nix`) |
-| `overlays`  | `perSystem.spindrift.infra.overlays` | shared         | list                        | `[]`               | overlays applied to the instantiated nixpkgs                         |
+| `overlays`  | `perSystem.spindrift.infra.overlays` | shared         | list                        | `[]`               | overlays applied to the instantiated nixpkgs (not to host commands when `hostNixpkgs` is set)|
 | `config`    | `perSystem.spindrift.infra.config` | shared         | attrs                       | `{ allowUnfree = true; }` | nixpkgs config attrs                                          |
+| `hostNixpkgs` | — | **`mkHarness` only** | flake input | `null` (host programs use the Box's `nixpkgs`, `overlays` and `config`) | nixpkgs the programs that run on the host or in the Connector sandbox come from: the launcher, the Daemon, the launcher-currency helper, the wrappers, the run document, the Connector wasm modules, and the Linux Connector host with the Connector sandbox image it runs in. Taken as-is, with no `overlays` and spindrift's default `config`, so Consumer overlays stay out of those programs. The image, the bwrap agent closure and the in-Box binaries stay on the Box's `nixpkgs` |
 | `packages`  | `perSystem.spindrift.infra.image.packages` | shared         | `pkgs -> [pkg]`             | `[]`               | project build/test tools baked into the image (the toolchain surface)|
 | `prefetch`  | `perSystem.spindrift.infra.image.prefetch` | shared         | shell snippet               | `""`               | runs in the work tree after the clone, to warm dependency caches; failures are non-fatal |
 | `prompt`    | `perSystem.spindrift.agents.prompt` | shared         | string                      | bundled starter    | agent prompt template baked into the image; changing it requires a rebuild (`spindrift build`). The SPINDRIFT_OUTCOME contract is harness-owned: `spindrift build` appends it automatically if a custom `prompt` omits it (idempotent — a prompt that already has it is untouched) |
@@ -492,7 +493,7 @@ directly under `perSystem.spindrift.<domain>.*` (ADR 0037): `agents`,
 `git`, `issues`, `forge`, `dispatch`, `infra`. Every remaining row above
 has no domain path, across three different reasons: the **`mkHarness`
 only** rows (the combined `scoutPrompt`/`reviewPrompt`/`filerPrompt` row,
-`nixBuilderImage`, and `imageAttrName`) aren't reachable from the flake
+`nixBuilderImage`, `imageAttrName`, and `hostNixpkgs`) aren't reachable from the flake
 module at all; **auto-supplied** `system` binds to flake-parts' own
 per-system value, not a domain-tree knob; and **flake-module only**
 `settings` is itself the deprecated compat shim (ADR 0037) that forwards
