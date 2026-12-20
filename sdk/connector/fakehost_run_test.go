@@ -96,8 +96,29 @@ func TestRunWithFakeHostWithoutRoutesHintsAndSkipsRun(t *testing.T) {
 	if code != 1 || ran {
 		t.Errorf("code = %d, ran = %v, want 1 and not run", code, ran)
 	}
-	if got := stderr.String(); !strings.Contains(got, RoutesEnv) || !strings.Contains(got, "nix run .#connector-dev -- demo flake check") {
-		t.Errorf("stderr = %q, want the error and the demo hint", got)
+	got := stderr.String()
+	for _, want := range []string{
+		RoutesEnv + " is not set",
+		"connectors/demo",
+		RoutesEnv + "=$(nix eval --json --file routes.nix) go test ./...",
+		"nix run .#connector-dev -- demo flake check",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("stderr = %q, want it to contain %q", got, want)
+		}
+	}
+}
+
+func TestRunWithFakeHostUnresolvableRoutesSkipsExportHint(t *testing.T) {
+	clearFilterFlags(t)
+	t.Setenv(RoutesEnv, `[{"method":"GET","host":"{base}","path":"/api"}]`)
+	var host *FakeHost
+	var stderr bytes.Buffer
+	if code := runWithFakeHost(runFunc(func() int { return 0 }), &stderr, &host, "demo", "http://forge.example.com", ""); code != 1 {
+		t.Errorf("code = %d, want 1", code)
+	}
+	if got := stderr.String(); !strings.Contains(got, "bare https URL") || strings.Contains(got, "flake check") {
+		t.Errorf("stderr = %q, want the resolve error without the export hint: the table is set", got)
 	}
 }
 
