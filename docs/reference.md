@@ -7006,6 +7006,34 @@ shells out to git behaves the same in both places — no environment-sensitive
 test can pass in the Box and fail in CI (or vice versa) because of an ambient
 global git setting the Box has and CI lacks.
 
+### Per-issue lock and claim marker
+
+Dispatch (the wave engine and continuous dispatch) takes a per-issue lock
+before the claimer moves the tracker label to `agent-in-progress`, and holds it
+through the run's settle. The lock is a non-blocking advisory `flock` on
+`.spindrift/logs/issue-<n>.lock`. The kernel drops it when the holding launcher
+exits, so a crashed launcher leaves no stale lock; the file itself stays on
+disk. An issue whose lock is already held is skipped with
+`~~ #<n> already in flight; skipping (live run continues)`, without touching
+the tracker.
+
+While holding the lock the launcher writes the claim marker
+`.spindrift/logs/issue-<n>.claim`: JSON with `kind` (the Dispatch kind),
+`record_id` (the Record ID), and `claim_time` (RFC 3339, UTC). It is written by
+rename, so a reader never sees a partial file. A failed tracker claim releases
+the lock and removes the marker; a settled run, successful or failed, removes
+it too. Release removes the marker before it drops the lock.
+
+A marker means a launcher in this working directory claimed the issue. A
+marker with a free lock means that launcher died after claiming, which is how
+a stranded claim is told apart from a live one. The marker's meaning is stable
+within a breaking series.
+
+A [Daemon](#daemon) child that runs the wave engine or continuous dispatch
+takes the same lock and writes the same marker. Recover still claims before it
+locks and writes no marker, so an issue recover moved to `agent-in-progress`
+carries none, and a recover child that dies after its claim leaves none behind.
+
 ### Label lifecycle
 
 `spindrift dispatch` uses labels on the Target repo as the dispatch state of each
