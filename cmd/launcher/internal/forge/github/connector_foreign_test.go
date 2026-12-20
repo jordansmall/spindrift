@@ -80,6 +80,44 @@ func TestForeignIssue_ReadsStateAndDropsTheBody(t *testing.T) {
 	}
 }
 
+// An issue body names the repos to read, so the open set is capped: a refused
+// repo loads no Connector and reaches no network, and an open one keeps reading.
+func TestForeignIssue_ForeignRepoCapHolds(t *testing.T) {
+	loads := countLoads(t)
+	h, c := harnessWithRow(t, withUnboundRoutesRowAt)
+	repoN := func(i int) string { return "acme/lib" + strconv.Itoa(i) }
+	for i := 0; i < maxForeignRepos; i++ {
+		h.SeedForeignClosed(repoN(i), 7, "")
+	}
+	h.SeedForeignClosed(repoN(maxForeignRepos), 7, "")
+	for i := 0; i < maxForeignRepos; i++ {
+		if _, err := c.ForeignIssue(repoN(i), "7"); err != nil {
+			t.Fatalf("ForeignIssue(%s) = %v", repoN(i), err)
+		}
+	}
+	base, hits := *loads, h.backend.hitCount()
+	if base != maxForeignRepos {
+		t.Errorf("Connector loads = %d, want %d", base, maxForeignRepos)
+	}
+
+	_, err := c.ForeignIssue(repoN(maxForeignRepos), "7")
+	if err == nil || !strings.Contains(err.Error(), strconv.Itoa(maxForeignRepos)) || !strings.Contains(err.Error(), repoN(maxForeignRepos)) {
+		t.Fatalf("ForeignIssue past the cap err = %v, want a cap error naming %d and the repo", err, maxForeignRepos)
+	}
+	if *loads != base {
+		t.Errorf("a refused repo loaded a Connector: loads %d -> %d", base, *loads)
+	}
+	if got := h.backend.hitCount(); got != hits {
+		t.Errorf("a refused repo reached the network: %d requests", got-hits)
+	}
+	if len(c.foreign) != maxForeignRepos {
+		t.Errorf("open foreign repos = %d, want %d", len(c.foreign), maxForeignRepos)
+	}
+	if got, err := c.ForeignIssue(repoN(0), "7"); err != nil || got.State != forge.IssueClosed {
+		t.Errorf("an open repo stopped reading: %+v, %v", got, err)
+	}
+}
+
 func TestForeignIssue_MissingRepoOrBadSlugErrors(t *testing.T) {
 	h, c := harnessWithRow(t, withUnboundRoutesRowAt)
 	if _, err := c.ForeignIssue("acme/private", "1"); err == nil {
