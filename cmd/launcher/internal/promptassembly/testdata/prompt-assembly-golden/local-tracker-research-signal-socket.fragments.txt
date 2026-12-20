@@ -5,4 +5,5 @@ local/research-dedup.md
 local/research-issue-read.md
 local/research-verdict-relay-socket.md
 research-outcome-landing-relayed-socket.md
+research-unclear-rule.md
 research-worth-bar.md

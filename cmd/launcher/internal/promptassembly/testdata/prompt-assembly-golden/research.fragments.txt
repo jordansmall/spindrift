@@ -5,5 +5,6 @@ comment-marker-line.md
 research-dedup-unsearchable.md
 research-issue-read-unreadable.md
 research-outcome-landing-relayed.md
+research-unclear-rule.md
 research-verdict-relay.md
 research-worth-bar.md
