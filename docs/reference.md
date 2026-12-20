@@ -10417,6 +10417,28 @@ cost" wording unless a custom `RESEARCH_VERDICTS` set overrides it. An
 override of `research-prompt.md` / `research-self-contained-prompt.md` must
 itself carry `${RESEARCH_WORTH_BAR_STEP}` to render the bar.
 
+### When `unclear` is allowed
+
+`unclear` is not a way to avoid deciding (issue #8391). The researcher renders
+it only when all three hold: a human's answer would flip the verdict between
+`recommend` and `reject`; it cannot get that answer itself from the code, the
+docs, the tracker or a check it can run; and the comment's Open questions
+section states which answer leads to which verdict and what happens if nobody
+answers. A finding that fails the [worth-doing bar](#the-worth-doing-bar)
+whatever the answer is a `reject`, since an open question does not shelter
+work that is not worth doing. The rule is `fragments/research-unclear-rule.md`
+(`${RESEARCH_UNCLEAR_RULE_STEP}`), ungated and rendered into both research
+prompts right after the bar. Like the bar it sits outside the configurable
+verdict descriptions, so a custom
+[`RESEARCH_VERDICTS`](#configuring-the-research-verdict-vocabulary-research_verdicts)
+set still gets it. The verdict set and what the launcher does with `unclear`
+are unchanged: the label is applied and a human answers, then re-applies the
+trigger.
+
+A `SPINDRIFT_PROMPT_DIR` follows the same no-fallback rule as the bar: ship
+`fragments/research-unclear-rule.md` and carry `${RESEARCH_UNCLEAR_RULE_STEP}`
+in an overridden research prompt, or the Box renders no rule.
+
 ### Duplicate search
 
 Before its verdict the researcher searches the tracker for an issue that
