@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.7](https://github.com/jordansmall/spindrift/compare/github-v0.6.6...github-v0.6.7) (2026-12-20)
+
+
+### Features
+
+* **connectors:** report the PR base from the github and forgejo reads ([ca81a7a](https://github.com/jordansmall/spindrift/commit/ca81a7a8f79733d31236e198761e8e559137484f)), closes [#7185](https://github.com/jordansmall/spindrift/issues/7185)
+
+
+### Tests
+
+* **connectors:** run TestMain through the SDK's RunWithFakeHost ([8d03461](https://github.com/jordansmall/spindrift/commit/8d03461218dc540b95a96c2315363549c144f57c)), closes [#7635](https://github.com/jordansmall/spindrift/issues/7635)
+
 ## [0.6.6](https://github.com/jordansmall/spindrift/compare/github-v0.6.5...github-v0.6.6) (2026-12-19)
 
 

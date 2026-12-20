@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.39.2](https://github.com/jordansmall/spindrift/compare/v0.39.1...v0.39.2) (2026-12-20)
+
+
+### Features
+
+* **connector-protocol:** carry the PR's base branch in the pr answer ([188460f](https://github.com/jordansmall/spindrift/commit/188460f5e2e909a093988ecb725c600be079b64b)), closes [#7185](https://github.com/jordansmall/spindrift/issues/7185)
+* **forge/github:** cap the foreign repos one process opens ([533e981](https://github.com/jordansmall/spindrift/commit/533e981cd51b8b56672e580e021f7035c5d2f340)), closes [#7937](https://github.com/jordansmall/spindrift/issues/7937)
+* **sdk/connector:** run a Connector's TestMain on a FakeHost ([89ed64c](https://github.com/jordansmall/spindrift/commit/89ed64c88d7506e00852f0289a1ae58ee5672a63)), closes [#7635](https://github.com/jordansmall/spindrift/issues/7635)
+
+
+### Bug Fixes
+
+* **butler:** record a Jira-filed alert finding under its issue key ([4b9a3f5](https://github.com/jordansmall/spindrift/commit/4b9a3f5de0277ae4fa553a87d7931bc7bf8c92e8)), closes [#8382](https://github.com/jordansmall/spindrift/issues/8382)
+* **butler:** record alerts deduped against a non-numeric issue key ([01833cd](https://github.com/jordansmall/spindrift/commit/01833cdf508b8d339d1c2c4ba3a789e119754ab6)), closes [#8352](https://github.com/jordansmall/spindrift/issues/8352)
+* **connector-baseline:** refuse a Route that adds a header or document ([f0a73ec](https://github.com/jordansmall/spindrift/commit/f0a73ec1459dd6c7b0f6f1f372437b248a6b1dd9)), closes [#8423](https://github.com/jordansmall/spindrift/issues/8423)
+* **connectorforge:** refuse to rebase a PR off core's base branch ([93259c7](https://github.com/jordansmall/spindrift/commit/93259c7397e5cb1243825f24bd9f125ee3d4a0ef)), closes [#7185](https://github.com/jordansmall/spindrift/issues/7185)
+* **connectorhost:** cap the wazero error text a call failure embeds ([6e626c9](https://github.com/jordansmall/spindrift/commit/6e626c950e63014ce608c23b9b85d76518380aaf)), closes [#8414](https://github.com/jordansmall/spindrift/issues/8414)
+* **daemon:** pin each child off the continuous-dispatch path ([ca563d3](https://github.com/jordansmall/spindrift/commit/ca563d3f9aa8f634b60730c7f27c7f8ca17165a6)), closes [#8470](https://github.com/jordansmall/spindrift/issues/8470)
+* **forgejo:** match a subpath FORGEJO_BASE_URL's https checkout remote ([ba2760d](https://github.com/jordansmall/spindrift/commit/ba2760d6270053b31fcc362989369bcd1e4eb5c8)), closes [#8337](https://github.com/jordansmall/spindrift/issues/8337)
+* **npmfamily:** give .npmrc placeholders only to credential keys ([2cb7d4c](https://github.com/jordansmall/spindrift/commit/2cb7d4c9083c1788c56c76affe8cd987e92edfd0)), closes [#7971](https://github.com/jordansmall/spindrift/issues/7971)
+* **sdk/connector:** name the native go test command in the Route hint ([12a861d](https://github.com/jordansmall/spindrift/commit/12a861dad82c3067cfb763e1d414ffc3cb570770)), closes [#7606](https://github.com/jordansmall/spindrift/issues/7606)
+* **signalsocket:** answer a tracker-refused search with invalid_query ([8e2311c](https://github.com/jordansmall/spindrift/commit/8e2311c8c2a75b15ac456d5e484a7fae5e843e99)), closes [#8383](https://github.com/jordansmall/spindrift/issues/8383)
+
+
+### Performance Improvements
+
+* **forge:** skip the error-line regex on lines that cannot match ([c44d074](https://github.com/jordansmall/spindrift/commit/c44d074b95a57ab608de478ce6aef1a2372f7dec)), closes [#8435](https://github.com/jordansmall/spindrift/issues/8435)
+
+
+### Documentation
+
+* add 0.39.2 release notes ([73fc788](https://github.com/jordansmall/spindrift/commit/73fc788e17f8f232d8617025f35a285f1b405f44))
+* **connector-protocol:** say a foreign nativeDeps id is a blocker ([dfa38e8](https://github.com/jordansmall/spindrift/commit/dfa38e8a8fd56db15bfcc1738fb08017d9f52868)), closes [#8418](https://github.com/jordansmall/spindrift/issues/8418)
+* **reference:** describe the Connector rebase's base-branch refusal ([7c6967c](https://github.com/jordansmall/spindrift/commit/7c6967cc4dc966a30001def32ab4ba81b3f1eb5c)), closes [#7185](https://github.com/jordansmall/spindrift/issues/7185)
+* **reference:** name RunWithFakeHost for a Connector's TestMain ([9ec2482](https://github.com/jordansmall/spindrift/commit/9ec2482dae52cc3eb985825a926a0692651ab428)), closes [#7635](https://github.com/jordansmall/spindrift/issues/7635)
+* **reference:** name the Daemon child's continuous-dispatch pin ([afb28a1](https://github.com/jordansmall/spindrift/commit/afb28a1767d092007f2ca884350d8ee1be4a2feb))
+* **reference:** name the foreign repo cap on cross-repo blockers ([bd7f66a](https://github.com/jordansmall/spindrift/commit/bd7f66ad920f65265ac3c11013e86a8ad49a431c)), closes [#7937](https://github.com/jordansmall/spindrift/issues/7937)
+* **reference:** name the status a refused issue search returns ([a8e7966](https://github.com/jordansmall/spindrift/commit/a8e796611f2c4133fc7b66b5640d178b31bfe63a)), closes [#8383](https://github.com/jordansmall/spindrift/issues/8383)
+* say Forgejo's subject search ranks hits and caps terms at six ([5ab0e3d](https://github.com/jordansmall/spindrift/commit/5ab0e3d9113c14c98b7f6ff8fe1d87557cf37e7a)), closes [#8424](https://github.com/jordansmall/spindrift/issues/8424)
+* say only .npmrc credential keys get a placeholder ([c0cada9](https://github.com/jordansmall/spindrift/commit/c0cada9c7ed9b2fa6dd4bc97143aff85ba87f6da)), closes [#7971](https://github.com/jordansmall/spindrift/issues/7971)
+
+
+### Code Refactoring
+
+* **gitremote:** move the Connector remote matcher to gitremote ([d35e2e4](https://github.com/jordansmall/spindrift/commit/d35e2e4475903a74583cf859cc3ebfdf11bd1dee)), closes [#8337](https://github.com/jordansmall/spindrift/issues/8337)
+
+
+### Tests
+
+* **driverrows:** replay the Connector corpus under wazero's compiler ([4181445](https://github.com/jordansmall/spindrift/commit/4181445607082c7f7f31b043655670c5c49bb693)), closes [#7352](https://github.com/jordansmall/spindrift/issues/7352)
+* **ecosystem:** drop the per-package corpus guard copies ([dceaa3d](https://github.com/jordansmall/spindrift/commit/dceaa3dae223b6da7838be3a99e52f68996cd208)), closes [#5999](https://github.com/jordansmall/spindrift/issues/5999)
+* **ecosystemtest:** run the corpus guards from the kit ([5c14d8d](https://github.com/jordansmall/spindrift/commit/5c14d8dce837dcbc7767453cca7c31d03ec73f0f)), closes [#5999](https://github.com/jordansmall/spindrift/issues/5999)
+
 ## [0.39.1](https://github.com/jordansmall/spindrift/compare/v0.39.0...v0.39.1) (2026-12-20)
 
 

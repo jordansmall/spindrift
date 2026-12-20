@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.4](https://github.com/jordansmall/spindrift/compare/forgejo-v0.4.3...forgejo-v0.4.4) (2026-12-20)
+
+
+### Features
+
+* **connectors:** report the PR base from the github and forgejo reads ([ca81a7a](https://github.com/jordansmall/spindrift/commit/ca81a7a8f79733d31236e198761e8e559137484f)), closes [#7185](https://github.com/jordansmall/spindrift/issues/7185)
+
+
+### Bug Fixes
+
+* **forgejo:** make a subject search match any term, not every term ([5d472f9](https://github.com/jordansmall/spindrift/commit/5d472f9108ecdf431bc4a1c6366a960d819c8f71)), closes [#8424](https://github.com/jordansmall/spindrift/issues/8424)
+
+
+### Documentation
+
+* say Forgejo's subject search ranks hits and caps terms at six ([5ab0e3d](https://github.com/jordansmall/spindrift/commit/5ab0e3d9113c14c98b7f6ff8fe1d87557cf37e7a)), closes [#8424](https://github.com/jordansmall/spindrift/issues/8424)
+
+
+### Tests
+
+* **connectors:** run TestMain through the SDK's RunWithFakeHost ([8d03461](https://github.com/jordansmall/spindrift/commit/8d03461218dc540b95a96c2315363549c144f57c)), closes [#7635](https://github.com/jordansmall/spindrift/issues/7635)
+
 ## [0.4.3](https://github.com/jordansmall/spindrift/compare/forgejo-v0.4.2...forgejo-v0.4.3) (2026-12-19)
 
 
