@@ -68,6 +68,15 @@ func (f *Factory) New(number, title string) *Dispatch {
 	return f.newDispatch(issueSubject(number, title))
 }
 
+// NewClaimed is New for an issue the caller already holds a Claim on: the
+// Dispatch adopts the Claim's Record ID and claim time and releases it on Close.
+func (f *Factory) NewClaimed(c *Claim, title string) *Dispatch {
+	d := f.New(c.number, title)
+	d.claimTime, d.recordID = c.claimTime, c.recordID
+	d.releaseClaim = c.Release
+	return d
+}
+
 // newDispatch derives the Dispatch's log/lock/cache key from subj rather than
 // taking one from the caller, so the two can never drift apart (issue #3954).
 func (f *Factory) newDispatch(subj subject) *Dispatch {

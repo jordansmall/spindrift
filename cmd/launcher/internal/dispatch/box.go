@@ -95,9 +95,9 @@ type Dispatch struct {
 	// Dispatch's key and title (issue #3954, #3988).
 	subject subject
 
-	// releaseClaim drops the claim Run took; only Close calls it, so the
-	// claim spans the caller's settle too (issue #4364). Nil until Run
-	// claims, and again after Close.
+	// releaseClaim drops the claim Run or NewClaimed took; only Close calls it,
+	// so the claim spans the caller's settle too (issue #4364). Nil until
+	// claimed, and again after Close.
 	releaseClaim func()
 
 	// recordID and claimTime identify this Dispatch's Record (issue #4783),
@@ -222,17 +222,21 @@ func conflictLogPathFor(pwd, number string) string {
 // quarantine that run's live log. The IsRunning guards still catch a
 // container orphaned by a killed launcher, whose claim died with it. The
 // claim is held through the caller's settle until Close (issue #4364);
-// callers that Run must Close.
+// callers that Run must Close. A Dispatch from Factory.NewClaimed arrives
+// holding the lock and must not flock it again: a second open+flock of the
+// same file conflicts in-process.
 func (d *Dispatch) Run() Disposition {
-	release, err := ClaimIssue(d.pwd, d.number)
-	if err != nil {
-		if errors.Is(err, ErrIssueClaimed) {
-			return Skipped()
+	if d.releaseClaim == nil {
+		release, err := ClaimIssue(d.pwd, d.number)
+		if err != nil {
+			if errors.Is(err, ErrIssueClaimed) {
+				return Skipped()
+			}
+			fmt.Fprintf(os.Stderr, "    ?? #%s: %v\n", d.number, err)
+			return Failed(Result{})
 		}
-		fmt.Fprintf(os.Stderr, "    ?? #%s: %v\n", d.number, err)
-		return Failed(Result{})
+		d.releaseClaim = release
 	}
-	d.releaseClaim = release
 	d.mintRecordID()
 
 	logPath := d.logPath()
@@ -421,8 +425,8 @@ func announceLine(number, phase, title string) string {
 	return fmt.Sprintf("    -> #%s (%s): %s\n", number, phase, title)
 }
 
-// Close evicts this issue's driver-cache entry and releases the claim Run
-// took, if any. Safe to call more than once.
+// Close evicts this issue's driver-cache entry and releases the claim (and its
+// marker) Run or NewClaimed took, if any. Safe to call more than once.
 func (d *Dispatch) Close() {
 	d.cache.evict(d.number)
 	if d.releaseClaim != nil {
