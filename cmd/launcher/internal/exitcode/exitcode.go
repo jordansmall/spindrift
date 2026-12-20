@@ -3,6 +3,13 @@
 // The tables are distinct types because their integers overlap (doctor's 4 is
 // "required labels missing", a child's is "image-stale"). It is a leaf
 // package; the Daemon maps each exit onto its own richer types.
+//
+// A table is a package-level var declared as a slice or array (of values or
+// pointers) of a struct with a Code field. cmd/launcher's
+// exitcode_agreement_test.go finds tables by that shape and fails on one not
+// documented in docs/reference.md, so a map, a named slice type, a
+// differently named code field, or a table built by a function call escapes
+// the check.
 package exitcode
 
 // Action is the daemon loop's next move after interpreting a child's exit
