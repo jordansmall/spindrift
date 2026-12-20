@@ -62,9 +62,9 @@
     attrs = 3;
   };
   box-recipes = {
-    guards = "A Harness's boxRecipes keys and derivation paths match the non-empty *_DRV keys of the Launcher input.";
+    guards = "A Harness's boxRecipes keys and derivation paths match the non-empty *_DRV keys of the Launcher input, and a darwin system evaluates the same recipes as its Linux twin.";
     dependsOn = "Box";
-    attrs = 3;
+    attrs = 5;
   };
   builtins-compat = {
     guards = "The shared pure-builtins primitives behave identically, since the prompt and renderer libraries all build on them.";
