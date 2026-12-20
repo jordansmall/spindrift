@@ -348,8 +348,8 @@ func (a *alertsSettle) dedup() settle.DedupPolicy {
 		OnDuplicate: func(f settle.Finding, refByTerm map[string]string) {
 			for _, id := range f.Cites {
 				ref := refByTerm[a.dedupTerm(id)]
-				if num, ok := strings.CutPrefix(ref, "#"); ok && num != "" && strings.Trim(num, "0123456789") == "" {
-					a.record([]string{id}, num)
+				if issue, ok := strings.CutPrefix(ref, "#"); ok && issue != "" {
+					a.record([]string{id}, issue)
 				}
 			}
 		},

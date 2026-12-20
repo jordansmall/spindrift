@@ -773,6 +773,21 @@ func TestSweepOverAlertsRecordsAFindingThatDedupsAgainstAnOpenIssue(t *testing.T
 	}
 }
 
+// A Jira backlog ref is "#PROJ-5", not "#<digits>": the ledger must still
+// record it, or the alert needs a decision every sweep.
+func TestSweepOverAlertsRecordsAFindingThatDedupsAgainstAJiraKey(t *testing.T) {
+	t.Parallel()
+	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
+	h.findingIssue(t, "PROJ-5", forge.IssueOpen, "dependency alert 1 filing 1")
+	tip := h.sweep(t, alertIntent(t, "decide", "1"))
+	if want := filedAt("PROJ-5", 1); tip.State.AlertDispositions["1"] != want {
+		t.Fatalf("alert 1 = %+v, want %+v", tip.State.AlertDispositions["1"], want)
+	}
+	if got := h.due(t, tip); got != chore.NoAlertDecision {
+		t.Errorf("Due after the dedup-skipped filing = %v, want %v", got, chore.NoAlertDecision)
+	}
+}
+
 // A finding whose alerts are tracked by different issues must record each
 // alert under the issue that covers it, not all under the first.
 func TestSweepOverAlertsRecordsEachAlertUnderTheIssueCoveringIt(t *testing.T) {

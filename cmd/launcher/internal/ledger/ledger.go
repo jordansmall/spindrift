@@ -61,7 +61,7 @@ const (
 // 0083).
 type AlertDisposition struct {
 	State   AlertState `json:"state"`
-	Issue   string     `json:"issue,omitempty"`   // the finding issue number, when filed
+	Issue   string     `json:"issue,omitempty"`   // the finding issue number or key, when filed
 	FixPR   string     `json:"fixPR,omitempty"`   // the forge's Fix PR number, when deferred
 	Filings int        `json:"filings,omitempty"` // times filed; a second filing is the alert's last resurface
 }
