@@ -1878,6 +1878,7 @@ in
       inherit (pkgs.lib) assertMsg;
       expected = [
         "apps"
+        "boxRecipes"
         "image"
         "internals"
         "packages"

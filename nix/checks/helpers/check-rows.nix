@@ -61,6 +61,11 @@
     dependsOn = "Consumer";
     attrs = 3;
   };
+  box-recipes = {
+    guards = "A Harness's boxRecipes keys and derivation paths match the non-empty *_DRV keys of the Launcher input.";
+    dependsOn = "Box";
+    attrs = 3;
+  };
   builtins-compat = {
     guards = "The shared pure-builtins primitives behave identically, since the prompt and renderer libraries all build on them.";
     dependsOn = "CI";

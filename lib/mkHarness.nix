@@ -2083,6 +2083,26 @@ else
       spindrift
       ;
 
+    # The derivations behind the Launcher input's *_DRV keys, named the same,
+    # with their string context intact (the input strings discard it) so a
+    # caller's build result can depend on them and keep them alive. The table
+    # spans every runner family; the row's own non-empty artifacts select from
+    # it, so a new runner family needs no edit here. Not gated on isLinux like
+    # `packages`: they stay unbuilt derivations everywhere.
+    boxRecipes = lib.filterAttrs (k: _: runArtifacts.${k} != "") (
+      builtins.intersectAttrs runArtifacts {
+        IMAGE_DRV = image;
+        CONNECTOR_SANDBOX_IMAGE_DRV = connectorSandboxImage;
+        AGENT_FILES_DRV = agentFiles;
+        AGENT_ENV_DRV = agentEnv;
+        PASSWD_FILE_DRV = passwdFile;
+        GROUP_FILE_DRV = groupFile;
+        SYSCALL_FILTER_DRV = syscallFilter;
+        CONNECTOR_HOST_DRV = connectorHostLinuxBin;
+        NIX_CONFIG_FILE_DRV = nixConfigFile;
+      }
+    );
+
     # Outputs checks and fixtures need that are not part of the versioned
     # Consumer contract (ADR 0010, scoped to image/spindrift/packages/apps,
     # issue #2529). The four completion and manpage outputs are also reachable
