@@ -12112,9 +12112,12 @@ unescaped inline `#` or `;`; it has no `${NAME?}` form) and aborts when
 armed and a git-tracked yarn v1 lockfile exists (a `yarn.lock` headed
 `# yarn lockfile v1`, workspace-nested ones included; never berry's), `box`
 exports the fixed `ecosystem.InertPlaceholder` value for every name the
-tracked root `.npmrc` references that the Box env leaves unset. A name that is
-set, even to the empty string, is never overridden. The exports reach every Agent
-command, and the bind summary names them:
+tracked root `.npmrc` references in a credential key (`_authToken`, `_auth`,
+`_password` or `username`, bare or after a `//host/path/:` scope) that the Box
+env leaves unset. A reference in any other key (say
+`cache=${XDG_CACHE_HOME}/npm`) is left for yarn to abort on, naming the
+variable. A name that is set, even to the empty string, is never overridden.
+The exports reach every Agent command, and the bind summary names them:
 
 ```
 ==> exporting inert placeholders for unset .npmrc variables NPM_TOKEN (yarn lockfile yarn.lock); the registry proxy supplies the real credential
