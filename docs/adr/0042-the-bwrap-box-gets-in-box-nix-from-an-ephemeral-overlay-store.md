@@ -527,7 +527,8 @@ Box never blocks a sibling's readiness. `launcher build` takes neither the
 realize lock nor the write-if-absent path: it still replaces the snapshot.
 (Amended by issue #6101: `launcher build` now takes the same realize lock and
 the same write-if-absent path, so it never renames over a snapshot a running
-Box may mount.)
+Box may mount.) (Amended by issue #8468: the run launcher also holds the
+per-generation lock shared, for its own life.)
 
 After a cold prepare the run path reclaims stale generations under the same
 exclusive-flock liveness probe as `launcher build`. That departs from OCI,
@@ -773,3 +774,23 @@ pids pair, which covers any Box's set too, and names the Connector
 sandbox caps on failure. The #3273 amendment's pids-only host therefore
 reports the row red: its Boxes are contained, but its Connector sandboxes
 are not.
+
+## Amendment (issue #8468): a run launcher holds its generation's lock for its life
+
+A generation was protected from reclaim only while a Box ran on it. Between
+Boxes, a sibling launcher's `build` or cold readiness could remove the
+snapshot, GC roots and closure artifacts an idle launcher's next Box needed,
+so that Box started on a generation it had to rebuild.
+
+The run adapter (`New`, not `NewBuild`) now takes the generation's shared lock
+at construction, or after a cold readiness on a fresh checkout whose snapshot
+root did not exist, and holds it until the launcher's bootstrap cleanup
+releases it. The per-Box and per-prepare takes stay. Reclaim's exclusive probe
+therefore skips any generation a live launcher holds, and removes it at the
+first `build` or cold readiness after its last launcher exits; flock releases
+on process death, so a killed launcher frees it. The flat generation-less path
+still takes no lock. Retiring a legacy flat snapshot needs that lock
+exclusively, so the launcher retires its own generation's flat snapshot just
+before taking the lifetime lock, the same retire-then-lock order a Box uses.
+If a sibling Box holds the generation, the retire fails and the hold waits
+until a later `Run` retires the flat snapshot.
