@@ -1,9 +1,13 @@
 package git
 
 import (
+	"context"
+	"errors"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"spindrift.dev/launcher/internal/forge/forgetest"
 	"spindrift.dev/launcher/internal/testutil"
@@ -97,4 +101,46 @@ func gitIdentity(t *testing.T) {
 	t.Setenv("GIT_AUTHOR_EMAIL", "bot@example.com")
 	t.Setenv("GIT_COMMITTER_NAME", "Test Bot")
 	t.Setenv("GIT_COMMITTER_EMAIL", "bot@example.com")
+}
+
+// Serial: it puts a git shim on PATH via t.Setenv and shrinks a package var.
+func TestSeedMirror_FetchIsBoundedAndKillsTheWholeProcessGroup(t *testing.T) {
+	gitIdentity(t)
+	fx := forgetest.NewGitRepoFixture(t, "main")
+	old := seedTimeout
+	seedTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { seedTimeout = old })
+
+	// The shim's fetch leaves a transport-like child holding the output pipe,
+	// then blocks, as a stalled ssh fetch would.
+	pidFile := filepath.Join(t.TempDir(), "child.pid")
+	installGitShim(t, "fetch", "sleep 120 & echo $! > "+pidFile+"; wait")
+	t.Cleanup(func() {
+		if pid := testutil.RecordedPid(pidFile); pid > 0 {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
+
+	done := make(chan error, 1)
+	go func() { done <- SeedMirror(fx.Bare, "main", filepath.Join(t.TempDir(), "mirror.git")) }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.HasPrefix(err.Error(), "fetch ") || !strings.Contains(err.Error(), "timed out after 200ms") {
+			t.Fatalf("error = %v, want one naming the fetch step and the timeout's duration", err)
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("error = %v, want errors.Is(err, context.DeadlineExceeded)", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a stalled mirror fetch was never bounded")
+	}
+	pid := testutil.RecordedPid(pidFile)
+	if pid == 0 {
+		t.Fatal("the shim's fetch child never recorded its pid")
+	}
+	for deadline := time.Now().Add(5 * time.Second); !testutil.PidGone(pid); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("fetch child %d outlived the fetch's deadline", pid)
+		}
+	}
 }
