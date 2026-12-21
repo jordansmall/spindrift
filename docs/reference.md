@@ -4831,13 +4831,16 @@ description and a regen.
   the forge, so the Connector never sees the bundle, git or the credential.
   Core pushes a branch it built itself, relays the Box's outbox bundle and
   reads the bundle's commit subjects, each in its own clone of the URL it
-  derives from the row's Git remote, with its own credential. The relay and the
-  subjects are offered whenever the Connector declares `forge.draftPRs`, since
-  Settle reads a relay as "the Box handed off a bundle". Only the draft-PR
-  create crosses the Connector, as `forge.openPR`. A create that fails adopts
-  the branch's open PR, if there is one, as not created: adopt is the result a
-  retried hand-off needs, so no forge-specific status code or error class
-  stands for it.
+  derives from the row's Git remote, with its own credential. Each of those
+  clones gives up after 5 minutes with an error that names the timeout and its
+  duration, and takes its transport (`ssh`) down with it, so Settle's relay
+  retry moves on to its next attempt. The relay's trailing force-push has its
+  own 5-minute bound. The relay and the subjects are offered whenever the
+  Connector declares `forge.draftPRs`, since Settle reads a relay as "the Box
+  handed off a bundle". Only the draft-PR create crosses the Connector, as
+  `forge.openPR`. A create that fails adopts the branch's open PR, if there is
+  one, as not created: adopt is the result a retried hand-off needs, so no
+  forge-specific status code or error class stands for it.
   Without `forge.draftPRs` the forge cannot host-mediate, and Settle blocks a
   read-only hand-off as it does for a native PR forge without bundle relay.
 
