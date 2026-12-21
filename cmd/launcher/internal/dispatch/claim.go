@@ -73,6 +73,27 @@ func ClaimMarkerPresent(pwd, number string) (bool, error) {
 	return true, nil
 }
 
+// ClaimMarkerTime reads the claim time stamped into number's marker. A marker
+// without one reads as the zero time.
+func ClaimMarkerTime(pwd, number string) (time.Time, error) {
+	b, err := os.ReadFile(issueClaimMarkerPath(pwd, number))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read claim marker: %w", err)
+	}
+	var m claimMarker
+	if err := json.Unmarshal(b, &m); err != nil {
+		return time.Time{}, fmt.Errorf("parse claim marker: %w", err)
+	}
+	if m.ClaimTime == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, m.ClaimTime)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("parse claim time %q: %w", m.ClaimTime, err)
+	}
+	return t, nil
+}
+
 type claimMarker struct {
 	Kind      string `json:"kind"`
 	RecordID  string `json:"record_id"`

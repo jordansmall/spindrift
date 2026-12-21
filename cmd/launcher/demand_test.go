@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -77,7 +78,7 @@ func TestDemandReport_CountsReadyIssuesPerKind(t *testing.T) {
 	research.SetIssue(forge.Issue{Number: "3", Labels: []string{"agent-research"}})
 
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
 
 	if code != int(exitcode.DemandAnswered) {
 		t.Fatalf("code = %d, want 0; stderr = %q", code, stderr.String())
@@ -91,7 +92,7 @@ func TestDemandReport_CountsReadyIssuesPerKind(t *testing.T) {
 func TestDemandReport_EmptyQueueAnswersZero(t *testing.T) {
 	work, research := demandFakes()
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("code = %d, want 0", code)
 	}
@@ -121,7 +122,7 @@ func TestDemandReport_ErrorsClassify(t *testing.T) {
 			work, research := demandFakes()
 			work.ListIssuesErr = tt.err
 			var stdout, stderr bytes.Buffer
-			code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+			code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
 
 			if code != int(tt.wantCode) {
 				t.Fatalf("code = %d, want %d", code, tt.wantCode)
@@ -144,7 +145,7 @@ func TestDemandReport_ResearchFailureFailsTheRecord(t *testing.T) {
 	work, research := demandFakes()
 	research.ListIssuesErr = forge.ErrAuthFailure
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
 	if code != int(exitcode.DemandTracker) {
 		t.Fatalf("code = %d, want %d", code, exitcode.DemandTracker)
 	}
@@ -213,7 +214,7 @@ func (x *queueRecoverFixture) recoverDemandContext() readContext {
 
 func (x *queueRecoverFixture) recoverReady(t *testing.T) int {
 	t.Helper()
-	n, err := recoverReady(x.recoverDemandContext(), x.dir)
+	n, err := recoverReady(x.recoverDemandContext(), x.dir, false)
 	if err != nil {
 		t.Fatalf("recoverReady: %v", err)
 	}
@@ -291,7 +292,7 @@ func TestRecoverReady_PRLessForgeCountsZero(t *testing.T) {
 	x.addFailed(t, "1", "ready")
 	rc := x.recoverDemandContext()
 	rc.capabilities.PRForge = nil
-	n, err := recoverReady(rc, x.dir)
+	n, err := recoverReady(rc, x.dir, false)
 	if err != nil || n != 0 {
 		t.Errorf("recoverReady = %d, %v, want 0, nil", n, err)
 	}
@@ -301,12 +302,12 @@ func TestRecoverReady_ReadFailuresReturnTheError(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "1", "ready")
 	x.fc.OpenPRForBranchErr = errors.New("forge: boom")
-	if _, err := recoverReady(x.recoverDemandContext(), x.dir); err == nil {
+	if _, err := recoverReady(x.recoverDemandContext(), x.dir, false); err == nil {
 		t.Error("recoverReady with a failing PR lookup returned no error")
 	}
 	x = newQueueRecoverFixture(t)
 	x.fc.ListIssuesErr = forge.ErrRateLimit
-	if _, err := recoverReady(x.recoverDemandContext(), x.dir); !errors.Is(err, forge.ErrRateLimit) {
+	if _, err := recoverReady(x.recoverDemandContext(), x.dir, false); !errors.Is(err, forge.ErrRateLimit) {
 		t.Errorf("err = %v, want the rate limit", err)
 	}
 }
@@ -316,7 +317,7 @@ func TestDemandReport_RecoverCountReachesTheRecord(t *testing.T) {
 	x.addFailed(t, "1", "ready")
 	research := demandFakeContext(forge.NewFake(forge.ResearchDispatchLabels()), dispatchkind.Research)
 	var stdout, stderr bytes.Buffer
-	code := demandReport(x.recoverDemandContext(), research, x.dir, noSandboxFailure, &stdout, &stderr)
+	code := demandReport(x.recoverDemandContext(), research, x.dir, false, noSandboxFailure, &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
 	}
@@ -355,7 +356,7 @@ func TestDemandReport_DepsOfRateLimitFailsRecord(t *testing.T) {
 	work.IssueErrByNum = map[string]error{"1": &forge.RateLimitError{Reset: time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)}}
 
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
 
 	if code != int(exitcode.DemandRateLimited) {
 		t.Fatalf("code = %d, want %d; stdout = %q", code, exitcode.DemandRateLimited, stdout.String())
@@ -385,7 +386,7 @@ func TestDemandReport_RouteReadRateLimitFailsRecord(t *testing.T) {
 	wc.issueTracker = rateLimitedRoute{work}
 
 	var stdout, stderr bytes.Buffer
-	code := demandReport(wc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+	code := demandReport(wc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
 
 	if code != int(exitcode.DemandRateLimited) {
 		t.Fatalf("code = %d, want %d; stdout = %q", code, exitcode.DemandRateLimited, stdout.String())
@@ -424,7 +425,7 @@ func TestDemandReport_ParentReadFailures(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			var code int
 			if leaked := captureStdout(t, func() {
-				code = demandReport(wc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+				code = demandReport(wc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
 			}); leaked != "" {
 				t.Errorf("demandReport wrote to os.Stdout: %q", leaked)
 			}
@@ -544,7 +545,7 @@ func TestDemandReport_ResearchCountsABlockedCandidate(t *testing.T) {
 	research.NativeDeps = map[string][]string{"3": {"9"}}
 
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
 
 	if code != 0 {
 		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
@@ -587,7 +588,7 @@ func TestDemandReport_InProgressLockProbeNeverBlocksOrHolds(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	done := make(chan int, 1)
 	go func() {
-		done <- demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), pwd, noSandboxFailure, &stdout, &stderr)
+		done <- demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), pwd, false, noSandboxFailure, &stdout, &stderr)
 	}()
 	select {
 	case code := <-done:
@@ -624,7 +625,7 @@ func TestDemandReport_InProgressListFailureFailsTheRecord(t *testing.T) {
 	rc := demandFakeContext(work, dispatchkind.Work)
 	rc.issueTracker = failInProgressTracker{work, &forge.RateLimitError{}}
 	var stdout, stderr bytes.Buffer
-	code := demandReport(rc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+	code := demandReport(rc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
 	if code != int(exitcode.DemandRateLimited) {
 		t.Fatalf("code = %d, want %d; stderr = %q", code, exitcode.DemandRateLimited, stderr.String())
 	}
@@ -640,7 +641,7 @@ func TestDemandReport_InProgressMarkerKindDoesNotFilter(t *testing.T) {
 	work.SetIssue(forge.Issue{Number: "7", Labels: []string{testDispatchLabels.InProgress}})
 	writeClaimMarkerFile(t, pwd, "7") // kind "work"; the research kind has no #7 in progress
 	var stdout, stderr bytes.Buffer
-	if code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), pwd, noSandboxFailure, &stdout, &stderr); code != 0 {
+	if code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), pwd, false, noSandboxFailure, &stdout, &stderr); code != 0 {
 		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
 	}
 	var rec demandRecord
@@ -652,5 +653,108 @@ func TestDemandReport_InProgressMarkerKindDoesNotFilter(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), `"research":{"ready":0,"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}}`) {
 		t.Errorf("research groups not empty arrays: %s", stdout.String())
+	}
+}
+
+// strandedRecoverReady is recoverReady with stranded issues counted.
+func (x *queueRecoverFixture) strandedRecoverReady(t *testing.T) int {
+	t.Helper()
+	n, err := recoverReady(x.recoverDemandContext(), x.dir, true)
+	if err != nil {
+		t.Fatalf("recoverReady: %v", err)
+	}
+	return n
+}
+
+func (x *queueRecoverFixture) addInProgress(num string) {
+	x.fc.SetIssue(forge.Issue{Number: num, Labels: []string{x.c.InProgressLabel}})
+}
+
+func TestRecoverReady_IncludeStrandedCountsMarkedFreeInProgress(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addFailed(t, "1", "ready")
+	x.addInProgress("2")
+	writeClaimMarkerFile(t, x.dir, "2")
+	if got := x.recoverReady(t); got != 1 {
+		t.Errorf("recoverReady without the flag = %d, want 1 (the stranded issue is not counted)", got)
+	}
+	if got := x.strandedRecoverReady(t); got != 2 {
+		t.Errorf("recoverReady with the flag = %d, want 2 (the failed issue and the stranded one)", got)
+	}
+}
+
+func TestRecoverReady_IncludeStrandedSkipsHeldLockAndUnmarked(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addInProgress("3")
+	writeClaimMarkerFile(t, x.dir, "3")
+	release, err := dispatch.ClaimIssue(x.dir, "3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	x.addInProgress("4") // no marker: a live recover claim or an unclaimed issue
+	if got := x.strandedRecoverReady(t); got != 0 {
+		t.Errorf("recoverReady = %d, want 0 (held lock and unmarked never count)", got)
+	}
+}
+
+func TestRecoverReady_IncludeStrandedCountsAnIssueOnce(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addInProgress("5")
+	writeClaimMarkerFile(t, x.dir, "5")
+	if label := recoverTriggerLabel(); label != "" {
+		x.fc.SetIssue(forge.Issue{Number: "5", Labels: []string{x.c.InProgressLabel, label}})
+	}
+	if got := x.strandedRecoverReady(t); got != 1 {
+		t.Errorf("recoverReady = %d, want 1", got)
+	}
+}
+
+func TestStrandedIssues_OldestClaimFirstTrackerOrderBreaksTies(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	stamp := func(num string, claimed time.Time) {
+		t.Helper()
+		b := fmt.Sprintf(`{"kind":"work","claim_time":%q}`, claimed.Format(time.RFC3339Nano))
+		if err := os.WriteFile(filepath.Join(dispatch.HostLogDirFor(x.dir), "issue-"+num+".claim"), []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for _, n := range []string{"1", "2", "3", "4"} {
+		x.addInProgress(n)
+	}
+	writeClaimMarkerFile(t, x.dir, "1") // no claim_time: sorts first
+	stamp("2", base.Add(time.Hour))
+	stamp("3", base)
+	stamp("4", base)
+	got, err := strandedIssues(x.recoverDemandContext(), x.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"1", "3", "4", "2"}; !slices.Equal(got, want) {
+		t.Errorf("strandedIssues = %v, want %v", got, want)
+	}
+}
+
+func TestMainRun_Demand_IncludeStrandedIsAccepted(t *testing.T) {
+	setFullyLocalEnv(t)
+	setArtifact(t, "RUNTIME", "echo")
+	t.Chdir(t.TempDir())
+
+	var stdout, stderr bytes.Buffer
+	code := mainRunKnobsAsFlags(t, []string{"demand", "--include-stranded"}, &stdout, &stderr)
+	if code != int(exitcode.DemandAnswered) {
+		t.Fatalf("code = %d, want %d; stderr = %q", code, exitcode.DemandAnswered, stderr.String())
+	}
+	if rec := decodeOneRecord(t, stdout.String()); rec.Error != nil || rec.Kinds == nil {
+		t.Errorf("record = %+v, want kinds and no error", rec)
+	}
+}
+
+func TestMainRun_Demand_UnknownArgAlongsideIncludeStrandedIsConfigError(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := mainRunT(t, []string{"demand", "--include-stranded", "42"}, &stdout, &stderr)
+	if code != int(exitcode.DemandConfigInvalid) {
+		t.Fatalf("code = %d, want %d; stderr = %q", code, exitcode.DemandConfigInvalid, stderr.String())
 	}
 }

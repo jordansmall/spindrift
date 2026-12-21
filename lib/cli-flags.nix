@@ -124,6 +124,12 @@
     arg = "dimension";
   }
   {
+    flag = "include-stranded";
+    doc = "count stranded in-progress issues (a claim marker, a free lock) in the recover count; argv-only, the daemon never passes it";
+    verb = "demand";
+    arg = null;
+  }
+  {
     flag = "help";
     doc = "show usage and exit";
     verb = null;
