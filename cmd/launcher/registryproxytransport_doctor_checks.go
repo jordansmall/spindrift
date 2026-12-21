@@ -22,6 +22,7 @@ var registryProxyTransportFn = func(c config) (registrymanifest.Endpoint, error)
 	if err != nil {
 		return registrymanifest.Endpoint{}, err
 	}
+	defer closeRunner(r)
 	endpoint, _, err := r.RegistryProxyTransport()
 	return endpoint, err
 }

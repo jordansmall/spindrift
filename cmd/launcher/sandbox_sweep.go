@@ -24,5 +24,6 @@ func sweepOrphanedSandboxes(c config, stderr io.Writer) {
 		fmt.Fprintf(stderr, "warning: reaping orphaned Connector sandboxes: %v\n", err)
 		return
 	}
+	defer closeRunner(r)
 	sandbox.ReapOrphans(r, stderr)
 }
