@@ -6,9 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/outcome"
+	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/runner"
 )
 
@@ -142,6 +144,8 @@ func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold b
 			}
 			fmt.Fprintf(os.Stdout, "    .. #%s: rate limit; holding until %s\n",
 				d.number, cls.ResetAt.UTC().Format("15:04 UTC"))
+			// The re-dispatch's repeated box record marks the end of the wait.
+			report.LimitWait(*cls.ResetAt)
 			d.sleepOrKilled(wait)
 			prevWasHold = true
 			prevRedispatched = true
@@ -160,6 +164,10 @@ func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold b
 		backoff := d.cfg.Policy.Backoff(d.clock).Duration(transientCount)
 		fmt.Fprintf(os.Stdout, "    .. #%s: transient (%s); retry %d/%d in %s\n",
 			d.number, cls.Reason, transientCount, d.cfg.Policy.Max, backoff)
+		if cls.Reason == driver.RateLimit {
+			// A Driver that reports no reset still waits a backoff.
+			report.LimitWait(time.Time{})
+		}
 		d.sleepOrKilled(backoff)
 	}
 }
