@@ -35,6 +35,10 @@ const (
 	// gateGreen is confirmed green CI. The caller (selfHeal) swaps
 	// agent-complete once the landing path settles.
 	gateGreen
+	// gateConflict is a PR with no checks that confirmed conflicts with its
+	// base, so its rollup would never leave NONE. Only selfHealGate's wait asks
+	// for it.
+	gateConflict
 )
 
 func (g gateResult) String() string {
@@ -45,6 +49,8 @@ func (g gateResult) String() string {
 		return "red-retry"
 	case gateTerminal:
 		return "terminal"
+	case gateConflict:
+		return "conflict"
 	default:
 		return "unknown"
 	}

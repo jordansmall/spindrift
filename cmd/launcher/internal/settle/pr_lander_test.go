@@ -73,6 +73,7 @@ type prCase struct {
 	result    *dispatch.Result // the Box outcome Settle is handed; default a ready outcome on testPR
 	shape     prShape
 	tracker   backend.Descriptor // the tracker row Settle reasons about; zero when the row doesn't care
+	forgeRow  backend.Descriptor // the forge row Settle reasons about; the GitHub row when zero
 	mergeMode string             // default immediate
 	guard     string             // MERGE_GUARD_PATHS
 	labels    []string           // the issue's labels going in; default agent-in-progress
@@ -355,6 +356,7 @@ func TestSettle_PRLander(t *testing.T) {
 	cases = append(cases, unreviewedCases()...)
 	cases = append(cases, ciWaitCases()...)
 	cases = append(cases, ciStateCases()...)
+	cases = append(cases, ciConflictCases()...)
 	cases = append(cases, flakeLanderCases()...)
 
 	for _, tc := range cases {
@@ -438,6 +440,9 @@ func TestSettle_PRLander(t *testing.T) {
 			}
 			s := newTestSettle(c, tracker, cf)
 			s.cfg.Capabilities.TrackerDescriptor = tc.tracker
+			if tc.forgeRow.Name != "" {
+				s.cfg.Capabilities.ForgeDescriptor = tc.forgeRow
+			}
 			// Recover settles at RecoverGen and takes no Begin, so a stop marks that generation.
 			gen := RecoverGen
 			if tc.entry == entrySettle {
