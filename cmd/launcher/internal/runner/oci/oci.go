@@ -147,12 +147,21 @@ func (a *ociAdapter) imagePresent(image string) bool {
 	return inspect.Run() == nil
 }
 
-// IsReady reports whether the OCI image is already loaded, without building it.
+// IsReady reports whether the Box image and the Connector sandbox image are
+// already loaded, without building them. An unset sandbox tag is skipped, as
+// bwrap skips an unset artifact path.
 func (a *ociAdapter) IsReady() error {
-	if a.imagePresent(a.boxImg.tag) {
-		return nil
+	if !a.imagePresent(a.boxImg.tag) {
+		return absentImageErr(a.boxImg.tag)
 	}
-	return errors.New("image absent; run `spindrift build`")
+	if a.sandboxImg.tag != "" && !a.imagePresent(a.sandboxImg.tag) {
+		return absentImageErr(a.sandboxImg.tag)
+	}
+	return nil
+}
+
+func absentImageErr(tag string) error {
+	return fmt.Errorf("image absent (%s); run `spindrift build`", tag)
 }
 
 // lockImage acquires the per-image realize lock (issue #3632) and returns a

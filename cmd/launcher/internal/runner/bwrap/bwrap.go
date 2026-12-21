@@ -325,12 +325,17 @@ func (a *bwrapAdapter) EnsureReady() error {
 	return nil
 }
 
-// IsReady checks that a nix-in-box snapshot (written by `launcher build` or
-// EnsureReady) is present when the Consumer's nixInBox knob is on (ADR 0042).
-// Scoped to that one gap (issue #2664): buildArgs conditions no other mount on
-// absence, so without this a missing snapshot surfaces only as a raw bwrap
-// overlay mount failure.
+// IsReady checks, with nixInBox on or off, that every baked artifact path and
+// connector-host exist, and with nixInBox on that a nix-in-box snapshot
+// (written by `launcher build` or EnsureReady) is present (ADR 0042). Without
+// it a missing path surfaces only as a raw bwrap mount failure (issue #2664).
 func (a *bwrapAdapter) IsReady() error {
+	if p := firstMissing(a.prepare.artifactPaths()...); p != "" {
+		return fmt.Errorf("%s is absent; run `spindrift build` first", p)
+	}
+	if p := firstMissing(a.connectorHost); p != "" {
+		return fmt.Errorf("the Connector sandbox (connector-host %s) is absent; run `spindrift build` to make it ready", p)
+	}
 	if a.nixConfigFile == "" {
 		return nil
 	}
@@ -1872,17 +1877,30 @@ func (a *bwrapBuildAdapter) publishSnapshot() error {
 	return err
 }
 
-// generationReady reports whether every realized store path exists and, with a
-// nix-config drv, the snapshot for the host DB's current version is a file. A
-// host DB that moved past the newest snapshot is cold (issue #6072).
-func (a *bwrapBuildAdapter) generationReady() bool {
-	for _, p := range []string{a.agentFiles, a.agentEnv, a.passwdFile, a.groupFile, a.nixConfigFile, a.syscallFilterPath} {
+// artifactPaths are the realized store paths a Box binds; an unset one is "".
+func (a *bwrapBuildAdapter) artifactPaths() []string {
+	return []string{a.agentFiles, a.agentEnv, a.passwdFile, a.groupFile, a.nixConfigFile, a.syscallFilterPath}
+}
+
+// firstMissing returns the first set path that does not exist, or "".
+func firstMissing(paths ...string) string {
+	for _, p := range paths {
 		if p == "" {
 			continue
 		}
 		if _, err := os.Stat(p); err != nil {
-			return false
+			return p
 		}
+	}
+	return ""
+}
+
+// generationReady reports whether every realized store path exists and, with a
+// nix-config drv, the snapshot for the host DB's current version is a file. A
+// host DB that moved past the newest snapshot is cold (issue #6072).
+func (a *bwrapBuildAdapter) generationReady() bool {
+	if firstMissing(a.artifactPaths()...) != "" {
+		return false
 	}
 	if a.nixConfigFileDrv == "" {
 		return true
