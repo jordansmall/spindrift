@@ -10,9 +10,15 @@ import (
 	"testing"
 	"time"
 
+	"spindrift.dev/launcher/internal/driver"
+	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/registrymanifest"
+	"spindrift.dev/launcher/internal/report"
+	"spindrift.dev/launcher/internal/retry"
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/seamtest"
+	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/testutil"
 )
 
@@ -535,5 +541,51 @@ func TestDispatchWave_MalformedOutcomeOnOneIssueDoesNotMaskAnothersVerification(
 		if got := containsLabel(iss.Labels, c.FailedLabel); got != wantFailed {
 			t.Errorf("issue %s carries %q = %v, want %v; labels=%v", num, c.FailedLabel, got, wantFailed, iss.Labels)
 		}
+	}
+}
+
+// TestDispatchWave_LimitNeverClearsSettlesLimitExhausted pins #8460: an initial
+// pass whose Driver limit never clears exhausts the hold cap and settles the
+// issue failed with a "limit-exhausted: " note, not a bare box-failed.
+func TestDispatchWave_LimitNeverClearsSettlesLimitExhausted(t *testing.T) {
+	read := testutil.InstallPipeReporter(t)
+	c := baseConfig()
+	c.MaxParallel = 1
+	label := "agent-trigger"
+
+	fc := forge.NewFake(dispatchLabels(c, label))
+	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{label}})
+
+	// Every attempt logs a rate-limit error whose reset is already past, so the
+	// hold sleeps zero (the no-sleep clock) and the limit never clears.
+	past := time.Unix(0, 0)
+	fr := runner.NewFake()
+	fr.RunErr = boxErr
+	fr.WriteToOutput = []byte(seamtest.Line(driverkit.Event{Kind: driverkit.KindError, Text: "rate_limit", ResetAt: &past}))
+	tune := func(s *driverkit.Strategy) {
+		s.TransientPatterns = append(s.TransientPatterns, driverkit.Pattern{Substr: "rate_limit", Reason: driver.RateLimit})
+	}
+
+	f := testFactoryWith(t, tempLogDir(t), fr, tune, retry.NoSleepClock())
+	s := newSettle(fc, fc)
+	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
+	tally := &settle.Tally{}
+
+	testutil.CaptureStderr(t, func() {
+		dispatchWave(c, fc, fc, f, s, []Issue{{Number: "1", Title: "first"}}, OriginDiscovered, claimer, &Session{Tally: tally})
+	})
+	wantBoxFailed(t, tally)
+
+	var settled []report.Record
+	for _, rec := range read() {
+		if rec.Event == report.EventSettled {
+			settled = append(settled, rec)
+		}
+	}
+	if len(settled) != 1 {
+		t.Fatalf("got %d settled records, want 1: %+v", len(settled), settled)
+	}
+	if note := settled[0].Note; !strings.HasPrefix(note, "limit-exhausted: ") {
+		t.Errorf("settled note = %q, want a limit-exhausted: prefix", note)
 	}
 }
