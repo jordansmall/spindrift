@@ -1321,15 +1321,31 @@ func recoverByNumber(c config, it forge.IssueTracker, cf forge.CodeForge, caps f
 	// in flight.
 	stopCh, abortCh, stopCleanup := installStopSignal()
 	defer stopCleanup()
-	return recoverIssue(stopCh, abortCh, false, c, it, cf, caps, pwd, f, s, terminated, issueNum, stdout, stderr)
+	return recoverIssue(stopCh, abortCh, recoverHandRun, c, it, cf, caps, pwd, f, s, terminated, issueNum, stdout, stderr)
 }
+
+// recoverMode is which of recover's callers drives recoverIssue.
+type recoverMode int
+
+const (
+	// recoverHandRun is `recover <n>`: recoverIssue claims the per-issue lock
+	// itself and releases it before gate.Settle.
+	recoverHandRun recoverMode = iota
+	// recoverQueueFailed is queue mode's agent-failed sweep: strict, and it
+	// claims and releases the lock like recoverHandRun.
+	recoverQueueFailed
+	// recoverLockHeld is recoverLabeled's path: the caller already holds
+	// the per-issue lock, so it outlives gate.Settle and recoverLabeled's park.
+	recoverLockHeld
+)
 
 // recoverIssue is recover's one path for a single issue, shared by
 // `recover <n>` and queue mode. The caller owns the one signal install, so a
 // signal that fired earlier, even during queue mode's eligibility reads, still
 // wins. Queue mode also refuses a non-landable issue with errRecoverIneligible
 // and takes it off agent-failed itself, since no workflow claimed it first.
-func recoverIssue(stopCh, abortCh <-chan struct{}, queue bool, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
+func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
+	queue, lockHeld := mode == recoverQueueFailed, mode == recoverLockHeld
 	reaper := f.AsReaper()
 	// Read before the gate is built, but a fetch failure is only acted on after
 	// the first checkpoint below, so a pending stop still wins over it.
@@ -1373,18 +1389,20 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, queue bool, c config, it forg
 	// A live Dispatch for this issue, in any process sharing pwd, holds this
 	// claim from Run through Close, i.e. through its owner's settle, so
 	// recover must not settle it too (issues #3885, #4364).
-	release, claimErr := dispatch.ClaimIssue(pwd, iss.number)
-	if claimErr != nil {
-		if errors.Is(claimErr, dispatch.ErrIssueClaimed) {
-			fmt.Fprintf(stdout, "    #%s  status=skipped  note=another launcher process still owns this issue (Box live or run settling)\n", issueNum)
-			if queue {
-				return errRecoverIneligible
+	if !lockHeld {
+		release, claimErr := dispatch.ClaimIssue(pwd, iss.number)
+		if claimErr != nil {
+			if errors.Is(claimErr, dispatch.ErrIssueClaimed) {
+				fmt.Fprintf(stdout, "    #%s  status=skipped  note=another launcher process still owns this issue (Box live or run settling)\n", issueNum)
+				if queue {
+					return errRecoverIneligible
+				}
+				return nil
 			}
-			return nil
+			return failBeforeLabelClaim(fmt.Errorf("issue %s: claim: %w", issueNum, claimErr))
 		}
-		return failBeforeLabelClaim(fmt.Errorf("issue %s: claim: %w", issueNum, claimErr))
+		defer release()
 	}
-	defer release()
 	branch := forge.AgentBranchName(c.BranchPrefix, iss.number)
 	backoff := retry.LinearBackoff{Unit: time.Duration(c.TransientBackoffSecs) * time.Second, Clock: retry.RealClock()}
 	// transientRetryMax counts retries everywhere else, so the first attempt
