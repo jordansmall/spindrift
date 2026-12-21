@@ -13,6 +13,7 @@ import (
 
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/driver"
+	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/flock"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/hostop"
@@ -82,8 +83,9 @@ func ClaimLateMergeSweep(root string, now time.Time) (ok bool, err error) {
 // A Record with no primary log or claim time is skipped, as is a PR URL that
 // is not absolute http(s), since the forge client takes it as an argument. A
 // per-Record failure warns and moves on, except a rate limit, which ends the
-// sweep. mc, when non-nil, fills the merge commit. Records are ingested through
-// drivers.
+// sweep. A log the store cannot decode warns once and the rest still upgrade;
+// any other store error fails the sweep. mc, when non-nil, fills the merge
+// commit. Records are ingested through drivers.
 func LateMerges(root string, drivers *driver.Set, pr forge.PRForge, mc forge.MergeCommitReader, now time.Time, warn io.Writer) (merged []string, err error) {
 	// No log directory means nothing to upgrade; opening the store would
 	// create an empty one.
@@ -99,7 +101,8 @@ func LateMerges(root string, drivers *driver.Set, pr forge.PRForge, mc forge.Mer
 			err = closeErr
 		}
 	}()
-	if _, err := store.Ingest(); err != nil {
+	warned := map[string]bool{}
+	if _, err := store.Ingest(); skipUnreadable(warn, warned, err) != nil {
 		return nil, err
 	}
 	recs, err := store.Records()
@@ -148,11 +151,39 @@ func LateMerges(root string, drivers *driver.Set, pr forge.PRForge, mc forge.Mer
 	}
 	ingestErr := stopErr
 	for _, path := range appended {
-		if _, err := store.IngestChain(filepath.Base(path)); err != nil {
+		if _, err := store.IngestChain(filepath.Base(path)); skipUnreadable(warn, warned, err) != nil {
 			ingestErr = errors.Join(ingestErr, err)
 		}
 	}
 	return merged, ingestErr
+}
+
+// skipUnreadable names each distinct message once for an ingest error made
+// only of dispatchrecord.ErrUnreadableLog entries (the store skipped those logs
+// and ingested the rest) and returns nil; any other error, including one that
+// mixes in a store failure, is returned unchanged with no warning. warned
+// carries the messages already named, since the chain re-ingest can meet a log
+// the full one skipped.
+func skipUnreadable(warn io.Writer, warned map[string]bool, err error) error {
+	if err == nil {
+		return nil
+	}
+	errs := []error{err}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		errs = joined.Unwrap()
+	}
+	for _, e := range errs {
+		if !errors.Is(e, dispatchrecord.ErrUnreadableLog) {
+			return err
+		}
+	}
+	for _, e := range errs {
+		if msg := driverkit.SpaceLine(e.Error()); !warned[msg] {
+			warned[msg] = true
+			fmt.Fprintf(warn, "    ?? skipping unreadable log: %s\n", msg)
+		}
+	}
+	return nil
 }
 
 // primaryLog returns the path of the log the Record's dispatch_start stamp

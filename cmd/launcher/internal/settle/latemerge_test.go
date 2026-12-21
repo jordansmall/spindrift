@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,12 +57,27 @@ func writeLogAt(t *testing.T, root, key string, ts time.Time, state, reason, prU
 
 func storedRecordsByID(t *testing.T, root string) map[string]dispatchrecord.Record {
 	t.Helper()
+	return storedRecordsFiltered(t, root, func(err error) error { return err })
+}
+
+// storedRecordsSkippingUnreadable is storedRecordsByID that also accepts the
+// Ingest error for logs the store could not decode, by the rule LateMerges
+// applies.
+func storedRecordsSkippingUnreadable(t *testing.T, root string) map[string]dispatchrecord.Record {
+	t.Helper()
+	return storedRecordsFiltered(t, root, func(err error) error {
+		return skipUnreadable(io.Discard, map[string]bool{}, err)
+	})
+}
+
+func storedRecordsFiltered(t *testing.T, root string, ingestErr func(error) error) map[string]dispatchrecord.Record {
+	t.Helper()
 	store, err := dispatchrecord.Open(root, testDrivers)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if _, err := store.Ingest(); err != nil {
+	if _, err := store.Ingest(); ingestErr(err) != nil {
 		t.Fatal(err)
 	}
 	recs, err := store.Records()
@@ -132,6 +148,147 @@ func TestLateMerges(t *testing.T) {
 	after, _ := os.Stat(pathA)
 	if len(merged) != 0 || after.Size() != before.Size() {
 		t.Fatalf("second run merged %v, size %d -> %d; want no-op", merged, before.Size(), after.Size())
+	}
+}
+
+// nameUnknownDriver rewrites the log at path to stamp a Driver this Harness
+// does not carry, so the store cannot decode it.
+func nameUnknownDriver(t *testing.T, path string) {
+	t.Helper()
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := strings.Replace(string(body), `"host_token"`, `"driver":"no-such-driver","host_token"`, 1)
+	if named == string(body) {
+		t.Fatal("fixture did not gain a driver")
+	}
+	if err := os.WriteFile(path, []byte(named), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A log the store cannot decode (here, one naming a Driver this Harness does
+// not carry) is warned about once, by name, and does not stop the Records that
+// could be read from upgrading.
+func TestLateMerges_SkipsUndecodableLog(t *testing.T) {
+	root := t.TempDir()
+	fc := forge.NewFake()
+	const prGood, prBad = "https://x/pull/1", "https://x/pull/2"
+	idGood, _ := writeSettledLog(t, root, "1", dispatchrecord.ReasonAutoMergeEnqueued, prGood)
+	_, badPath := writeSettledLog(t, root, "2", dispatchrecord.ReasonAutoMergeEnqueued, prBad)
+	nameUnknownDriver(t, badPath)
+	fc.SetPRState(prGood, forge.PRMerged)
+	fc.SetPRState(prBad, forge.PRMerged)
+
+	var w bytes.Buffer
+	merged, err := LateMerges(root, testDrivers, fc, fc, lateMergeNow, &w)
+	if err != nil {
+		t.Fatalf("LateMerges = %v, want the unreadable log to be a warning", err)
+	}
+	if len(merged) != 1 || merged[0] != idGood {
+		t.Fatalf("merged = %v, want [%s]", merged, idGood)
+	}
+	if n := strings.Count(w.String(), filepath.Base(badPath)); n != 1 {
+		t.Fatalf("warnings = %q, want the bad log named once, got %d", w.String(), n)
+	}
+	if r := storedRecordsSkippingUnreadable(t, root)[idGood]; r.Reason != dispatchrecord.ReasonMerged {
+		t.Fatalf("good Record reason = %q, want merged", r.Reason)
+	}
+}
+
+// An upgraded Record's chain holds a satellite the store cannot decode, so the
+// full ingest and the post-upgrade chain re-ingest both meet it; it is still
+// named once.
+func TestLateMerges_UnreadableChainSatelliteWarnsOnce(t *testing.T) {
+	root := t.TempDir()
+	fc := forge.NewFake()
+	const prGood = "https://x/pull/1"
+	idGood, _ := writeSettledLog(t, root, "1", dispatchrecord.ReasonAutoMergeEnqueued, prGood)
+	_, satPath := writeSettledLog(t, root, "1-fix-1", dispatchrecord.ReasonAutoMergeEnqueued, prGood)
+	nameUnknownDriver(t, satPath)
+	fc.SetPRState(prGood, forge.PRMerged)
+
+	var w bytes.Buffer
+	merged, err := LateMerges(root, testDrivers, fc, fc, lateMergeNow, &w)
+	if err != nil {
+		t.Fatalf("LateMerges = %v, want the unreadable satellite to be a warning", err)
+	}
+	if len(merged) != 1 || merged[0] != idGood {
+		t.Fatalf("merged = %v, want [%s]", merged, idGood)
+	}
+	if n := strings.Count(w.String(), filepath.Base(satPath)); n != 1 {
+		t.Fatalf("warnings = %q, want the satellite named once, got %d", w.String(), n)
+	}
+	if r := storedRecordsSkippingUnreadable(t, root)[idGood]; r.Reason != dispatchrecord.ReasonMerged {
+		t.Fatalf("good Record reason = %q, want merged", r.Reason)
+	}
+}
+
+// A store failure at the full ingest fails the sweep; only unreadable logs are
+// warnings. The log dir turned into a regular file makes os.ReadDir fail with
+// ENOTDIR after the store has opened.
+func TestLateMerges_IngestStoreErrorFails(t *testing.T) {
+	root := t.TempDir()
+	dir := hostpaths.LogDir(root)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store, err := dispatchrecord.Open(root, testDrivers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LateMerges(root, testDrivers, forge.NewFake(), forge.NewFake(), lateMergeNow, &bytes.Buffer{}); err == nil {
+		t.Fatal("LateMerges = nil, want the ingest failure")
+	}
+}
+
+// swapLogDirOnSecondPRState turns the log dir into a regular file on its
+// second PRState call, after the first Record's append has landed.
+type swapLogDirOnSecondPRState struct {
+	*forge.Fake
+	t     *testing.T
+	root  string
+	calls int
+}
+
+func (f *swapLogDirOnSecondPRState) PRState(url string) (forge.PRState, error) {
+	f.calls++
+	if f.calls == 2 {
+		dir := hostpaths.LogDir(f.root)
+		if err := os.RemoveAll(dir); err != nil {
+			f.t.Fatal(err)
+		}
+		if err := os.WriteFile(dir, nil, 0o644); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	return f.Fake.PRState(url)
+}
+
+// A store failure at the post-upgrade chain re-ingest fails the sweep, not
+// only one at the full ingest: the log dir turns into a regular file after the
+// first append, so that chain's ReadDir fails with ENOTDIR.
+func TestLateMerges_ChainIngestStoreErrorFails(t *testing.T) {
+	root := t.TempDir()
+	fc := forge.NewFake()
+	const prA, prB = "https://x/pull/1", "https://x/pull/2"
+	writeSettledLog(t, root, "1", dispatchrecord.ReasonAutoMergeEnqueued, prA)
+	writeSettledLog(t, root, "2", dispatchrecord.ReasonAutoMergeEnqueued, prB)
+	fc.SetPRState(prA, forge.PRMerged)
+	fc.SetPRState(prB, forge.PRMerged)
+	pr := &swapLogDirOnSecondPRState{Fake: fc, t: t, root: root}
+	if _, err := LateMerges(root, testDrivers, pr, fc, lateMergeNow, &bytes.Buffer{}); err == nil {
+		t.Fatal("LateMerges = nil, want the chain re-ingest failure")
 	}
 }
 
@@ -371,5 +528,22 @@ func TestLateMerges_FillsMergeCommit(t *testing.T) {
 	}
 	if !strings.Contains(w.String(), "boom") || strings.Count(w.String(), "??") != 1 {
 		t.Fatalf("warnings = %q, want one naming the read failure", w.String())
+	}
+}
+
+func TestSkipUnreadable_OnlyUnreadableLogsAreWarnings(t *testing.T) {
+	var w bytes.Buffer
+	storeErr := errors.New("disk full")
+	if got := skipUnreadable(&w, map[string]bool{}, storeErr); got != storeErr || w.Len() != 0 {
+		t.Fatalf("skipUnreadable(store error) = %v, warned %q; want the error back, no warning", got, w.String())
+	}
+	unreadable := fmt.Errorf("%w: a.log", dispatchrecord.ErrUnreadableLog)
+	if got := skipUnreadable(&w, map[string]bool{}, unreadable); got != nil || !strings.Contains(w.String(), "a.log") {
+		t.Fatalf("skipUnreadable(unreadable) = %v, warned %q; want nil and a warning naming the log", got, w.String())
+	}
+	w.Reset()
+	mixed := errors.Join(fmt.Errorf("%w: b.log", dispatchrecord.ErrUnreadableLog), storeErr)
+	if got := skipUnreadable(&w, map[string]bool{}, mixed); got != mixed || w.Len() != 0 {
+		t.Fatalf("skipUnreadable(mixed) = %v, warned %q; want the error back, no warning", got, w.String())
 	}
 }
