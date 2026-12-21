@@ -10,19 +10,23 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkind"
+	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/flock"
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/forge/forgetest"
 	"spindrift.dev/launcher/internal/forge/local"
 	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/hostpaths"
 	"spindrift.dev/launcher/internal/lockeddir"
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/runner/bwrap"
 	"spindrift.dev/launcher/internal/testutil"
 )
 
@@ -821,10 +825,16 @@ func TestMainRun_DispatchNoBuild_ImageAbsentFailsFastNamingBuild(t *testing.T) {
 	setArtifact(t, "RUNNER_KIND", "oci")
 	t.Chdir(checkout)
 
+	trackerBuilt := 0
+	beforeLocalTracker(t, func() { trackerBuilt++ })
+
 	var stdout, stderr bytes.Buffer
 	code := mainRunKnobsAsFlags(t, []string{"dispatch", "--no-build"}, &stdout, &stderr)
-	if code == 0 {
-		t.Errorf("exit code = 0, want non-zero")
+	if code != int(exitcode.BoxAbsent) {
+		t.Errorf("exit code = %d, want %d (box-absent)", code, int(exitcode.BoxAbsent))
+	}
+	if trackerBuilt != 0 {
+		t.Errorf("tracker built %d times before the readiness check, want 0", trackerBuilt)
 	}
 	if stdout.Len() != 0 {
 		t.Errorf("stdout = %q, want empty", stdout.String())
@@ -1411,4 +1421,88 @@ func writeSandboxArchive(t *testing.T, configHex string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// Under --no-build the readiness probe's generation lock outlives it until the
+// real runner is built, so a concurrent build cannot reclaim the checked
+// snapshot while the Connectors load and the network gates run.
+func TestBootstrap_NoBuild_HoldsGenerationLockAcrossGates(t *testing.T) {
+	baked := t.TempDir()
+	host := filepath.Join(baked, "bin", "connector-host")
+	if err := os.MkdirAll(filepath.Dir(host), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(host, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setMinimalLocalBootstrapEnv(t, filepath.Join(t.TempDir(), "accum.git"))
+	setArtifact(t, "CONNECTOR_HOST", baked)
+	setArtifact(t, "IMAGE_TAG", "gen-held")
+	for key, p := range writeBakedArtifacts(t, baked) {
+		setArtifact(t, key, p)
+	}
+	t.Chdir(mustSeedableCheckout(t))
+	pwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(bwrap.NixVarSnapshotRoot(pwd), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lockPath := bwrap.SnapshotLockPath(bwrap.NixVarSnapshotDir(pwd, "gen-held"))
+
+	var lockErr error
+	probed := false
+	beforeLocalTracker(t, func() {
+		probed = true
+		lf, err := os.OpenFile(lockPath, os.O_RDWR, 0)
+		if err != nil {
+			lockErr = err
+			return
+		}
+		defer lf.Close()
+		lockErr = syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	})
+
+	lc, err := bootstrap(driverRuntime(t), io.Discard, false, dispatchkind.Work, false)
+	if lc != nil && lc.cleanup != nil {
+		lc.cleanup()
+	}
+	if !probed {
+		t.Fatalf("tracker never built; bootstrap() = %v", err)
+	}
+	if !errors.Is(lockErr, syscall.EWOULDBLOCK) {
+		t.Errorf("exclusive lock attempt during newGatedContext = %v, want EWOULDBLOCK (probe lock held)", lockErr)
+	}
+}
+
+// beforeLocalTracker runs hook each time the local backend builds its issue
+// tracker, for the test's lifetime.
+func beforeLocalTracker(t *testing.T, hook func()) {
+	t.Helper()
+	ss := backendkit.Strategies()
+	for i := range ss {
+		if ss[i].Name == "local" && ss[i].NewIssueTracker != nil {
+			build := ss[i].NewIssueTracker
+			ss[i].NewIssueTracker = func(sh backendkit.Shared, l backendkit.Lookup) (forge.IssueTracker, error) {
+				hook()
+				return build(sh, l)
+			}
+		}
+	}
+	t.Cleanup(backendkit.ReplaceRegistryForTest(ss))
+}
+
+// writeBakedArtifacts writes the empty baked-artifact files a bwrap Box's
+// readiness check stats under dir and returns their artifact key to path.
+func writeBakedArtifacts(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	artifacts := map[string]string{}
+	for key, name := range map[string]string{"SYSCALL_FILTER": "syscall-filter.bpf", "AGENT_FILES": "agent-files", "AGENT_ENV": "agent-env", "PASSWD_FILE": "passwd", "GROUP_FILE": "group"} {
+		artifacts[key] = filepath.Join(dir, name)
+		if err := os.WriteFile(artifacts[key], nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return artifacts
 }

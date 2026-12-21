@@ -63,10 +63,11 @@ type launchContext struct {
 }
 
 // bootstrap wires the prologue shared by recover, dispatch, research and
-// butler. ensureReady picks EnsureReady() over IsReady() (--no-build); kind
-// selects labels, blocker handling and Settle (ADR 0022); selfContained is
-// research's no-repo sub-mode (issue #2202). A defer releases the
-// accumulation lock, the one thing an early error return can leak.
+// butler. ensureReady picks EnsureReady() over an up-front IsReady()
+// (--no-build); kind selects labels, blocker handling and Settle (ADR 0022);
+// selfContained is research's no-repo sub-mode (issue #2202). Defers release what
+// an early error return would leak: the probe runner's generation lock, the
+// accumulation lock, the credentials and the real runner.
 func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureReady bool, kind *dispatchkind.Descriptor, selfContained bool) (lc *launchContext, err error) {
 	pwd, err := os.Getwd()
 	if err != nil {
@@ -96,6 +97,21 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 	// .spindrift/logs before anything reads or creates a log path this run.
 	if err := migrateLegacyLogsInCheckout(pwd); err != nil {
 		return nil, err
+	}
+	// Ahead of the first Connector load, so an absent Box exits 8 with no
+	// tracker call. seedConfig already carries everything IsReady reads. The
+	// probe keeps its generation lock until the real runner is built, so a
+	// concurrent build cannot reclaim the checked snapshot in between.
+	var probe runner.Runner
+	defer func() { closeRunner(probe) }()
+	if !ensureReady {
+		probe, err = runnerForKind(seedConfig, runnerConfig(seedConfig), pwd)
+		if err != nil {
+			return nil, err
+		}
+		if readyErr := probe.IsReady(); readyErr != nil {
+			return nil, fmt.Errorf("%w: %w", errBoxAbsent, readyErr)
+		}
 	}
 	accumLock, err := seedAccumulationRepoIfHostSeeded(seedConfig, pwd)
 	if err != nil {
@@ -149,6 +165,8 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 	if err != nil {
 		return nil, err
 	}
+	closeRunner(probe)
+	probe = nil
 	defer func() {
 		if err != nil {
 			closeRunner(r)
@@ -158,8 +176,6 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 		if err := r.EnsureReady(); err != nil {
 			return nil, err
 		}
-	} else if err := r.IsReady(); err != nil {
-		return nil, err
 	}
 
 	lw := localloop.Wire(localloopConfig(c), gc.issueTracker)

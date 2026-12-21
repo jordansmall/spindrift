@@ -429,8 +429,11 @@ func TestSeamConnectorSandboxReapsOrphans(t *testing.T) {
 				// The sweep needs no image, so it lands even though the launcher
 				// then refuses to start without one.
 				res.WantExit(t, int(exitcode.BoxAbsent))
-				if out := res.Stdout + res.Stderr; !strings.Contains(out, imageAbsentRefusal) {
-					t.Errorf("output lacks the image-absent refusal %q:\n%s", imageAbsentRefusal, out)
+				out := res.Stdout + res.Stderr
+				for _, want := range imageAbsentRefusal {
+					if !strings.Contains(out, want) {
+						t.Errorf("output lacks the image-absent refusal %q:\n%s", want, out)
+					}
 				}
 			} else {
 				res.WantExit(t, 0)
@@ -450,9 +453,10 @@ func TestSeamConnectorSandboxReapsOrphans(t *testing.T) {
 	}
 }
 
-// imageAbsentRefusal is the readiness error the OCI runner returns when the Box
-// image is not loaded, including its `spindrift build` hint.
-const imageAbsentRefusal = "run `spindrift build`"
+// imageAbsentRefusal holds both parts of the OCI runner's readiness error for an
+// unloaded Box image: "image absent (<tag>)" names the image, since the hint
+// alone matches any absent-Box refusal.
+var imageAbsentRefusal = []string{"image absent (", "run `spindrift build`"}
 
 // stageOrphan is the name of a sandbox a hard-killed launcher left behind (its
 // owner pid is dead) and the names a reap must leave alone: a sandbox whose
@@ -620,14 +624,8 @@ func bwrapSandboxArtifacts(t *testing.T, host string) map[string]string {
 	if err := os.Symlink(host, filepath.Join(pkg, "bin", "connector-host")); err != nil {
 		t.Fatal(err)
 	}
-	baked := t.TempDir()
-	artifacts := map[string]string{"CONNECTOR_HOST": pkg}
-	for key, name := range map[string]string{"SYSCALL_FILTER": "syscall-filter.bpf", "AGENT_FILES": "agent-files", "AGENT_ENV": "agent-env", "PASSWD_FILE": "passwd", "GROUP_FILE": "group"} {
-		artifacts[key] = filepath.Join(baked, name)
-		if err := os.WriteFile(artifacts[key], nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	artifacts := writeBakedArtifacts(t, t.TempDir())
+	artifacts["CONNECTOR_HOST"] = pkg
 	return artifacts
 }
 

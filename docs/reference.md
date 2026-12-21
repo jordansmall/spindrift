@@ -629,8 +629,9 @@ flake. Two Harness settings make `build` evaluate it:
 A run under `--no-build` (`dispatch`, `research`, `butler` and `security`)
 builds and loads nothing: it refuses an absent Connector sandbox,
 as it does an absent Box, with an error that points at `spindrift build`.
-Without `--no-build`, a run still realizes an absent sandbox on its first
-Connector load, as a fallback.
+An absent Box or Connector sandbox exits 8 (`box-absent`) before anything
+touches the tracker. Without `--no-build`, a run still realizes an absent
+sandbox on its first Connector load, as a fallback.
 
 ---
 
