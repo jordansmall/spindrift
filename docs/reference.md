@@ -27,7 +27,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift demand`               | print one JSON record of how many issues each kind would take now, then exit — see [`spindrift demand` exit codes](#spindrift-demand-exit-codes) |
 | `spindrift build`                | realize/load the agent image (or store closures) without running any agent      |
 | `spindrift recover <issue>`      | re-run the merge gate for one issue (adopt a stranded `agent-in-progress`, or land a parked relay) |
-| `spindrift recover`              | with no issue, first adopt the oldest open issue labeled `agent-recover-trigger` (the label also works without the workflow; see [Daemon](#daemon)), else land one `agent-failed` issue whose outbox holds a `seam.bundle` from a run that self-reported `status=ready` (from its land pass, if it ran a review loop), has no open PR, has a free host claim, and is outside its backoff and under `MAX_RECOVER_ATTEMPTS` for that bundle; exits 2 when none qualifies, 7 on an operator stop; `github`/`forgejo` only, refused on `local` (ADR 0039) |
+| `spindrift recover`              | with no issue, first adopt the oldest open issue labeled `agent-recover-trigger` (the label also works without the workflow; see [Daemon](#daemon)), else land one `agent-failed` issue whose outbox holds a `seam.bundle` from a run that self-reported `status=ready` (from its land pass, if it ran a review loop), has no open PR, has a free host claim, and is outside its backoff and under `MAX_RECOVER_ATTEMPTS` for that bundle; exits 2 when none qualifies, 7 on an operator stop; `github`/`forgejo` only, refused on `local` (ADR 0039); `--include-stranded` (queue mode only, refused beside an issue number) also adopts stranded `agent-in-progress` issues, the oldest claim first, after the trigger-label issues and before the `agent-failed` ones |
 | `spindrift doctor`               | run the preflight checks a dispatch depends on — see [`spindrift doctor` checks](#spindrift-doctor-checks) |
 | `spindrift reconcile`            | bookkeeping sweep: on any PR-capable Code Forge, record a late merge for each Dispatch Record whose PR was left open at settle and has merged since (see [Stats](#stats)); on a local tracker, also close issues whose recorded `landing` PR merged and reset an orphaned `InProgress` issue to `Dispatchable` (ADR 0029). Also auto-invoked at the end of a `dispatch` run that names no issues (under the daemon, the daemon sweeps instead) — see [`reconcile`: late merges and closing a local issue](#reconcile-late-merges-and-closing-a-local-issue) |
 | `spindrift late-merges`          | record a late merge for each Dispatch Record whose PR was left open at settle and has merged since (see [Stats](#stats)), then exit; throttled to one sweep per 15 minutes across processes sharing the directory, on the same stamp as the end-of-run sweep and the Daemon's, so a throttled run exits 0 having done nothing. Exits non-zero only when the sweep could not run; a failed run still takes the throttle window, so a retry within it exits 0 without sweeping. Unlike `reconcile`, it is throttled and does no local-tracker bookkeeping |
@@ -385,7 +385,9 @@ Each `ready` is how many issues a run started now would take:
 - `recover`: issues wearing the recover trigger label whose lock is free, plus
   agent-failed issues that pass `queue recover`'s strict check, have no open
   PR and are past their attempt backoff, each counted once. A forge without
-  pull requests counts 0.
+  pull requests counts 0. With `--include-stranded`, the `marked_free` issues
+  below (in progress, claim marker present, lock free) count too, matching what
+  `spindrift recover --include-stranded` would adopt.
 
 The `work` kind also says why candidates are not ready, in two fields that
 are always present (`held` is `[]`, never `null`, when nothing is held):
@@ -420,8 +422,11 @@ has a marker and a held lock, a live launcher in this directory;
 `marked_free` has a marker and a free lock, a dead claim. Each group is `[]`
 when empty, never `null`. The lock probe is non-blocking and released at once
 for a free lock, so a recover pass trying that issue's lock in that instant sees
-it held and skips it for that pass. Recover claims the lock but writes no marker, so an issue a
-live recover holds reads as `unmarked`; `recover` itself has no `in_progress`.
+it held and skips it for that pass. A hand-run `recover <n>` and a
+trigger-label recover claim the lock but write no marker, so an issue either
+holds reads as `unmarked`; a stranded issue adopted by `recover
+--include-stranded` writes a marker, so it reads as `marked_locked` while the
+run lives. `recover` itself has no `in_progress`.
 
 Tracker-call cost, one run, rate limits counted in calls:
 
@@ -7194,8 +7199,12 @@ within a breaking series.
 
 A [Daemon](#daemon) child that runs the wave engine or continuous dispatch
 takes the same lock and writes the same marker. Recover still claims before it
-locks and writes no marker, so an issue recover moved to `agent-in-progress`
-carries none, and a recover child that dies after its claim leaves none behind.
+locks and, on the hand-run and trigger-label paths, writes no marker, so an
+issue recover moved to `agent-in-progress` carries none, and a recover child
+that dies after its claim leaves none behind. A stranded issue adopted by
+`recover --include-stranded` is the exception: it takes the lock and writes a
+fresh marker before the `recover` report record, and removes the marker before
+the lock drops when the run ends.
 
 ### Label lifecycle
 
@@ -9634,6 +9643,18 @@ pass reported ready and whose later pass crashed still qualifies, while
 one whose implement pass reported a premature ready and whose review or
 land pass then crashed does not (issue #5973). A land pass reached by a
 cap still counts as reviewed.
+
+`spindrift recover --include-stranded` (argv only: the daemon never passes it,
+and it is refused beside an issue number) widens the queue walk. The order is
+the trigger-label issues, then stranded issues (`agent-in-progress`, a claim
+marker in this working directory, per-issue lock free; see
+[`spindrift demand`](#spindrift-demand-exit-codes)'s `marked_free`), oldest
+marker `claim_time` first, then the `agent-failed` issues. An adopted stranded
+issue takes the lock and writes a fresh claim marker, then runs the same
+lock-held recover path as the trigger label; when nothing lands, the issue is
+parked `agent-failed` with a comment. It covers the work route only: a research
+issue stranded in progress is neither counted nor adopted, since recover lands
+PRs.
 
 Queue mode keeps a per-issue attempt record beside the issue's log
 (`.spindrift/logs/issue-<n>.recover.json`): the failure count, the last

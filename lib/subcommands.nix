@@ -46,8 +46,8 @@
   }
   {
     name = "demand";
-    usage = "";
-    doc = "print one JSON record of how many issues each kind would take now, then exit";
+    usage = "[--include-stranded]";
+    doc = "print one JSON record of how many issues each kind would take now, then exit; --include-stranded also counts stranded agent-in-progress issues in the recover count";
   }
   {
     name = "build";
@@ -56,8 +56,8 @@
   }
   {
     name = "recover";
-    usage = "[issue]";
-    doc = "run the merge gate for one issue; with none, recover one eligible agent-failed issue";
+    usage = "[issue | --include-stranded]";
+    doc = "run the merge gate for one issue; with none, recover one eligible agent-failed issue; --include-stranded (no issue) also adopts stranded agent-in-progress issues";
     dynamicIssueCompletion = true;
   }
   {
