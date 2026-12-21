@@ -1160,9 +1160,11 @@ _Avoid_: monitor, console, UI, status page.
 **Published surface**:
 Data spindrift writes for readers outside its own process tree and promises
 to keep readable: the status file, the [[Events file]], `daemon status`, and
-`stats --json` (ADR 0074). Each carries a schema integer and is pinned by a
-fixture its producer writes; anything else spindrift writes is internal,
-however readable.
+`stats --json` (ADR 0074), and the report pipe of a dispatch child with its
+exit codes (ADR 0084). Each record stream carries a schema integer and is
+pinned by a fixture its producer writes; the exit codes are a table in
+[Dispatch exit codes](docs/reference.md#dispatch-exit-codes) instead.
+Anything else spindrift writes is internal, however readable.
 _Avoid_: API (that names code), output, artifact, public data.
 
 **Reconcile**:
