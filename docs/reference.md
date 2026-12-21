@@ -317,7 +317,7 @@ builds no runner, and claims nothing. Standard output holds exactly one JSON
 record and a newline; stderr may carry the error text.
 
 ```json
-{"v":1,"kinds":{"work":{"ready":3,"held_on_route":0,"held":[]},"research":{"ready":1},"recover":{"ready":0}},"error":null}
+{"v":1,"kinds":{"work":{"ready":3,"held_on_route":0,"held":[],"in_progress":{"unmarked":["12"],"marked_locked":["14"],"marked_free":["15"]}},"research":{"ready":1,"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}},"recover":{"ready":0}},"error":null}
 ```
 
 On failure `kinds` is absent and `error` is `{"class", "message"}`, with
@@ -383,10 +383,23 @@ are always present (`held` is `[]`, never `null`, when nothing is held):
   blockers first. A candidate is in `held` or counted here, never both, and
   never in `ready`.
 
-`research` and `recover` carry `ready` alone: research ignores blockers.
+`research` has no `held` fields: research ignores blockers.
+
+`work` and `research` also carry `in_progress`, an object of three arrays of
+issue numbers: the in-progress issues on the Issue route, split by this
+working directory's claim marker and per-issue lock. `unmarked` has no
+marker here (another host, or a claim another directory holds); `marked_locked`
+has a marker and a held lock, a live launcher in this directory;
+`marked_free` has a marker and a free lock, a dead claim. Each group is `[]`
+when empty, never `null`. The lock probe is non-blocking and released at once
+for a free lock, so a recover pass trying that issue's lock in that instant sees
+it held and skips it for that pass. Recover claims the lock but writes no marker, so an issue a
+live recover holds reads as `unmarked`; `recover` itself has no `in_progress`.
 
 Tracker-call cost, one run, rate limits counted in calls:
 
+- Per issue kind, one in-progress listing for `in_progress`; the marker and
+  lock probes are local files, no tracker call.
 - Per kind, one dispatchable listing, then one dependency read per candidate
   (at most 100; a tracker that lists bodies and has no native dependency
   read makes none, one without them reads the issue).
