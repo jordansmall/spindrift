@@ -1682,3 +1682,17 @@ func TestLedgerTiers_ShippedRowRefs(t *testing.T) {
 		t.Errorf("ledger tier refs = %v, want %v", got, want)
 	}
 }
+
+// The search-path row renders at Required tier only when asked, with the
+// runtime prerequisite's remedy beneath it.
+func TestRun_RuntimeRequiredRendersRequiredRow(t *testing.T) {
+	var buf bytes.Buffer
+	f := forge.NewFake()
+	f.ProbeRepo = "owner/repo"
+	c := Config{Runtime: "podman", RuntimeRequired: true, RuntimeProbe: func() (any, error) { return nil, errors.New("podman: not on PATH") }}
+	_ = Run(f, f, c, NewReporter(&buf, true), bufio.NewScanner(strings.NewReader("")), false, nil)
+	out := buf.String()
+	if !strings.Contains(out, "runtime: podman: not on PATH") || !strings.Contains(out, "remedy:") || strings.Contains(out, "not on PATH — does not fail this check") {
+		t.Errorf("report = %q, want a Required runtime row with a remedy", out)
+	}
+}

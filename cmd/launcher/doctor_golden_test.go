@@ -44,7 +44,7 @@ func TestRunDoctor_HealthyReport_Golden(t *testing.T) {
 	f, c := healthyGoldenFixture()
 
 	var buf bytes.Buffer
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, nil); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, nil); err != nil {
 		t.Fatalf("runDoctor() unexpected error: %v", err)
 	}
 
@@ -85,7 +85,7 @@ func TestRunDoctor_ReadOnlyForgejo_Golden(t *testing.T) {
 func assertDoctorGolden(t *testing.T, f *forge.Fake, c config, goldenPath string) {
 	t.Helper()
 	var buf bytes.Buffer
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, nil); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, nil); err != nil {
 		t.Fatalf("runDoctor() unexpected error: %v", err)
 	}
 	want, err := os.ReadFile(goldenPath)
@@ -104,7 +104,7 @@ func TestRunDoctor_HealthyReport_Quiet_PrintsNothing(t *testing.T) {
 	f, c := healthyGoldenFixture()
 
 	var buf bytes.Buffer
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, false), &buf, strings.NewReader(""), false, nil); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, false), &buf, strings.NewReader(""), false, false, nil); err != nil {
 		t.Fatalf("runDoctor() unexpected error: %v", err)
 	}
 	if got := buf.String(); got != "" {

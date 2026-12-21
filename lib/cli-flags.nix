@@ -71,6 +71,18 @@
     arg = null;
   }
   {
+    flag = "require-runtime";
+    doc = "make doctor fail (exit 2) unless the runtime is on PATH and can start a sandbox";
+    verb = "doctor";
+    arg = null;
+  }
+  {
+    flag = "require-cgroup-delegation";
+    doc = "make doctor fail (exit 2) unless a cgroup subtree is delegated to the bwrap runner; no effect on the oci runner";
+    verb = "doctor";
+    arg = null;
+  }
+  {
     flag = "chore";
     doc = "sweep only the named butler Chore instead of the first due one";
     verb = "butler";

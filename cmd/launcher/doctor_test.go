@@ -457,7 +457,7 @@ func TestDoctorGateRegistryReport_FailingGate_ErrorPropagatesAndPriorGatesReport
 
 	var buf bytes.Buffer
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("runDoctor() error = %v, want %v", err, wantErr)
@@ -499,7 +499,7 @@ func TestDoctorGateRegistryReport_CollectAll_ReportsEveryFailingNonNetworkGate(t
 
 	var buf bytes.Buffer
 	_, report := doctorCheckSets(c)
-	_ = runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	_ = runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 
 	if !strings.Contains(buf.String(), "MISSING: first: "+firstErr.Error()) {
 		t.Errorf("runDoctor() output = %q, want it to report the first failing gate's MISSING line", buf.String())
@@ -738,7 +738,7 @@ func TestRunDoctor_ReportsRecoverKind(t *testing.T) {
 
 			var buf bytes.Buffer
 			// The error is ignored: only the printed row matters here.
-			_ = runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, nil)
+			_ = runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, nil)
 			if !strings.Contains(buf.String(), tc.want) {
 				t.Errorf("runDoctor() output = %q, want it to contain %q", buf.String(), tc.want)
 			}
@@ -825,7 +825,7 @@ func TestRunDoctor_ReportsRecoverKindForThirdPartyForge(t *testing.T) {
 	c.CodeForge, c.MaxRecoverAttempts = "fixture", 3
 
 	var buf bytes.Buffer
-	_ = runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, nil)
+	_ = runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, nil)
 	want := "ok: recover kind: on — CODE_FORGE=fixture relays the Box's outbox bundle\n"
 	if !strings.Contains(buf.String(), want) {
 		t.Errorf("runDoctor() output = %q, want it to contain %q", buf.String(), want)

@@ -4410,7 +4410,7 @@ func TestRunDoctor_WiresDoctorReportChecksIntoOutput(t *testing.T) {
 
 	var buf bytes.Buffer
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err) // extraChecks are informational-only, never fail Run
 	}
 	out := buf.String()
@@ -4460,7 +4460,7 @@ func TestRunDoctor_WiresBwrapCapabilityChecksIntoOutput(t *testing.T) {
 
 	var buf bytes.Buffer
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err) // extraChecks are informational-only, never fail Run
 	}
 	out := buf.String()
@@ -4477,7 +4477,7 @@ func TestDoctor_Success(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if !strings.Contains(buf.String(), "owner/repo") {
@@ -4498,7 +4498,7 @@ func TestDoctor_ReportsEachSeamsOwnSlug(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(it, cf, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(it, cf, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := buf.String()
@@ -4517,7 +4517,7 @@ func TestDoctor_AuthFailure(t *testing.T) {
 	var buf bytes.Buffer
 	c := config{}
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -4536,7 +4536,7 @@ func TestDoctor_AuthFailure_NotDoublyReported(t *testing.T) {
 	var buf bytes.Buffer
 	c := config{}
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -4555,7 +4555,7 @@ func TestDoctor_AuthFailure_Jira(t *testing.T) {
 	var buf bytes.Buffer
 	c := config{Knobs: inputdoc.Knobs{IssueTracker: "jira"}}
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -4571,7 +4571,7 @@ func TestDoctor_RepoNotFound(t *testing.T) {
 	var buf bytes.Buffer
 	c := config{}
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -4590,7 +4590,7 @@ func TestDoctor_AuthFailure_Forgejo(t *testing.T) {
 	var buf bytes.Buffer
 	c := config{Knobs: inputdoc.Knobs{IssueTracker: "forgejo"}}
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -4611,7 +4611,7 @@ func TestDoctor_RepoNotFound_Forgejo(t *testing.T) {
 	var buf bytes.Buffer
 	c := config{Knobs: inputdoc.Knobs{IssueTracker: "forgejo"}}
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -4634,7 +4634,7 @@ func TestDoctor_AuthFailure_Local(t *testing.T) {
 	var buf bytes.Buffer
 	c := config{Knobs: inputdoc.Knobs{IssueTracker: "local"}}
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -4694,7 +4694,7 @@ func TestDoctor_RuntimeRow_OnPath_PrintsOk(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := buf.String()
@@ -4716,7 +4716,7 @@ func TestDoctor_RuntimeRow_AbsentFromPATH_PrintsAdvisoryNotFatal(t *testing.T) {
 
 	var buf bytes.Buffer
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := buf.String()
@@ -4740,7 +4740,7 @@ func TestDoctor_RuntimeRow_Unset_PrintsAdvisorySkipped(t *testing.T) {
 
 	var buf bytes.Buffer
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := buf.String()
@@ -4762,7 +4762,7 @@ func TestDoctor_RuntimeRow_ReportedExactlyOnce(t *testing.T) {
 
 	var buf bytes.Buffer
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := buf.String()
@@ -4783,7 +4783,7 @@ func TestDoctor_LabelsAllPresent(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := buf.String()
@@ -4817,7 +4817,7 @@ func TestDoctor_ReportsRecoverableCount(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := buf.String()
@@ -4846,7 +4846,7 @@ func TestDoctor_RecoverableCount_ZeroWhenLabelUnmapped(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := buf.String()
@@ -4869,7 +4869,7 @@ func TestDoctor_AllLabelsPresent_PrintsSuccess(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := buf.String()
@@ -4886,7 +4886,7 @@ func TestDoctor_LabelsSomeMissing(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err == nil {
 		t.Fatal("expected non-zero exit for missing labels, got nil")
 	}
@@ -4904,7 +4904,7 @@ func TestDoctor_LabelsAllMissing(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err == nil {
 		t.Fatal("expected non-zero exit for all-missing labels, got nil")
 	}
@@ -4925,7 +4925,7 @@ func TestDoctor_NoTTY_ResearchLabelsMissing_ExitZero(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err != nil {
 		t.Fatalf("missing research labels must not fail doctor, got: %v", err)
 	}
@@ -4952,7 +4952,7 @@ func TestDoctor_NoTTY_NoPrompt(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err == nil {
 		t.Fatal("expected non-zero exit for missing labels, got nil")
 	}
@@ -4972,7 +4972,7 @@ func TestDoctor_TTY_Decline(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("n\n"), true, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("n\n"), true, false, report)
 	if err == nil {
 		t.Fatal("expected non-zero exit on decline, got nil")
 	}
@@ -5000,7 +5000,7 @@ func TestDoctor_TTY_Decline_PromptShowsTierBreakdown(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("n\n"), true, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("n\n"), true, false, report)
 	if err == nil {
 		t.Fatal("expected non-zero exit on decline, got nil")
 	}
@@ -5038,7 +5038,7 @@ func TestDoctor_TTY_Decline_PromptOmitsConsequenceWhenNoRequiredMissing(t *testi
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("n\n"), true, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("n\n"), true, false, report)
 	if err != nil {
 		t.Fatalf("missing advisory labels alone must not fail doctor, got: %v", err)
 	}
@@ -5069,7 +5069,7 @@ func TestDoctor_TTY_Confirm(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, false, report)
 	if err != nil {
 		t.Fatalf("unexpected error after confirm: %v", err)
 	}
@@ -5121,7 +5121,7 @@ func runTTYVerbose(f *forge.Fake, input string, verbose bool) (string, error) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, verbose), &buf, strings.NewReader(input), true, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, verbose), &buf, strings.NewReader(input), true, false, report)
 	return buf.String(), err
 }
 
@@ -5287,7 +5287,7 @@ func TestDoctor_TTY_Confirm_ResearchLabels(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, false, report)
 	if err != nil {
 		t.Fatalf("unexpected error after confirm: %v", err)
 	}
@@ -5364,7 +5364,7 @@ func TestDoctor_TTY_Confirm_RenamedLifecycleLabel_UsesCorrectMeta(t *testing.T) 
 
 			var buf bytes.Buffer
 			_, report := doctorCheckSets(cfg)
-			err := runDoctor(f, f, cfg, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, report)
+			err := runDoctor(f, f, cfg, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, false, report)
 			if err != nil {
 				t.Fatalf("unexpected error after confirm: %v", err)
 			}
@@ -5403,7 +5403,7 @@ func TestDoctor_TTY_Confirm_ResearchStillMissing_Advisory(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, false, report)
 	if err != nil {
 		t.Fatalf("research labels still missing after creation must not fail doctor, got: %v", err)
 	}
@@ -5439,7 +5439,7 @@ func TestDoctor_NoTTY_PriorityLabelsMissing_ExitZero(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err != nil {
 		t.Fatalf("missing priority labels must not fail doctor, got: %v", err)
 	}
@@ -5479,7 +5479,7 @@ func TestDoctor_TTY_Confirm_PriorityLabels(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, false, report)
 	if err != nil {
 		t.Fatalf("unexpected error after confirm: %v", err)
 	}
@@ -5517,7 +5517,7 @@ func TestDoctor_TTY_Confirm_PriorityStillMissing_Advisory(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, false, report)
 	if err != nil {
 		t.Fatalf("priority labels still missing after creation must not fail doctor, got: %v", err)
 	}
@@ -5553,7 +5553,7 @@ func TestDoctor_NoTTY_AmbiguousLabelMissing_ExitZero(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if err != nil {
 		t.Fatalf("missing ambiguous-spec label must not fail doctor, got: %v", err)
 	}
@@ -5603,7 +5603,7 @@ func TestDoctor_TTY_Confirm_AmbiguousLabel(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, false, report)
 	if err != nil {
 		t.Fatalf("unexpected error after confirm: %v", err)
 	}
@@ -5642,7 +5642,7 @@ func TestDoctor_TTY_Confirm_AmbiguousStillMissing_Advisory(t *testing.T) {
 	var buf bytes.Buffer
 	c := defaultLabelConfig()
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader("y\n"), true, false, report)
 	if err != nil {
 		t.Fatalf("ambiguous-spec label still missing after creation must not fail doctor, got: %v", err)
 	}

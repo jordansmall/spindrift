@@ -277,6 +277,12 @@ type Config struct {
 	// have no runner family.
 	RuntimeProbe func() (any, error)
 
+	// RuntimeRequired makes the Runtime row Required: a failing probe renders
+	// as a failing check row with the runtime prerequisite's remedy, not the
+	// advisory "does not fail this check" line. Run's own return is unchanged;
+	// the caller joins RuntimeCheck(c)'s failure into its config error.
+	RuntimeRequired bool
+
 	// MergePolicy is the configured post-green merge policy (immediate|auto|manual,
 	// MERGE_MODE). The branch-protection row is Required under immediate/auto,
 	// which have no human merge gate, and Advisory under manual.
@@ -449,6 +455,8 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 	// Runtime row, advisory and never fatal. Rationale on Config.Runtime.
 	if c.Runtime == "" {
 		rep.Finding(Advisory, "RUNTIME not set — skipping runtime check")
+	} else if c.RuntimeRequired {
+		rep.Results(RunChecks([]Check{RuntimeCheck(c)}))
 	} else if _, rerr := runtimeProbe(c)(); rerr != nil {
 		rep.Finding(Advisory, "runtime %q not ready: %v — does not fail this check", c.Runtime, rerr)
 	} else {
@@ -659,6 +667,14 @@ func runtimeProbe(c Config) func() (any, error) {
 		return c.RuntimeProbe
 	}
 	return runner.RuntimePrerequisite(c.Runtime).Probe
+}
+
+// RuntimeCheck is the Runtime row as a Required Check: the runtime
+// prerequisite's remedy and success message over c's probe.
+func RuntimeCheck(c Config) Check {
+	p := runner.RuntimePrerequisite(c.Runtime)
+	p.Probe = runtimeProbe(c)
+	return PrerequisiteCheck(p)
 }
 
 // adrRef formats a kind row's ADR number as the citation a report line carries.

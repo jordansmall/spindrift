@@ -224,7 +224,7 @@ func TestGateRegistry_EnforceOrderEqualsReportOrder(t *testing.T) {
 
 	var reportBuf bytes.Buffer
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&reportBuf, true), &reportBuf, strings.NewReader(""), false, report); err != nil {
+	if err := runDoctor(f, f, c, doctor.NewReporter(&reportBuf, true), &reportBuf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("runDoctor() unexpected error: %v", err)
 	}
 	// doctor.Run's extra rows (doctorCheckSets' report half), label and runtime

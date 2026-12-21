@@ -35,6 +35,10 @@ func doctorFlagArgs(args []string) (opts doctorOptions, badArg string, ok bool) 
 		switch {
 		case a == "--verbose" || a == "-v":
 			opts.verbose = true
+		case a == requireRuntimeDoctorFlag:
+			opts.requireRuntime = true
+		case a == requireCgroupDelegationDoctorFlag:
+			opts.requireCgroupDelegation = true
 		case kindForDoctorFlag(a) != nil:
 			opts.selected = append(opts.selected, a)
 		default:
