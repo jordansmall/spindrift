@@ -2244,6 +2244,42 @@ func failConfig(verb string, dispatchCode int, err error, stdout, stderr io.Writ
 	return configErrorCode(verb, dispatchCode)
 }
 
+// failInternal reports a failure of the process itself, found after the verb is
+// known but before its handler runs: err on stderr and exit 1, plus demand's
+// internal record on stdout, since demand's caller never reads stderr.
+func failInternal(verb string, err error, stdout, stderr io.Writer) int {
+	if verb == "demand" {
+		return writeDemandFailure(demandInternalError{err}, stdout, stderr)
+	}
+	fmt.Fprintf(stderr, "%s\n", err)
+	return int(exitcode.Failed)
+}
+
+// failArgs reports argv that fails to parse: err on stderr and exit 1, except
+// for demand, whose caller reads only its stdout record. Doctor keeps exit 1
+// here, unlike its other config errors. The verb is read from the tokens ahead
+// of the one that broke parsing, since parsing never got to name it: a flag
+// ahead of the verb that fails to parse prints no record.
+func failArgs(argv []string, err error, stdout, stderr io.Writer) int {
+	_, rest, _ := extractInputFlag(argv)
+	sc, _ := scanFlags(rest)
+	if verbSoFar(sc.remaining) == "demand" {
+		return writeDemandFailure(demandConfigError{err}, stdout, stderr)
+	}
+	fmt.Fprintf(stderr, "%s\n", err)
+	return int(exitcode.Failed)
+}
+
+// verbExit is the exit code for a handler's result. demand is exempt from
+// sandboxVerdict: its codes are exitcode.Demand's, and it vets the sandbox
+// itself before it writes its record.
+func verbExit(verb string, code int, connectors *connectorruntime.Runtime, stderr io.Writer) int {
+	if verb == "demand" {
+		return code
+	}
+	return sandboxVerdict(code, connectors, stderr)
+}
+
 // preDispatchVerb is the verb argv names, found without acting on any of it,
 // for the ambient-knob check that runs before mainRun parses anything. argv
 // that mainRun treats as help (decided by mainRunIntercepts, at any position),
@@ -2304,15 +2340,14 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
+	origArgv := argv
 	inputPath, argv, err := extractInputFlag(argv)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
-		return 1
+		return failArgs(origArgv, err, stdout, stderr)
 	}
 	args, schemaArgs, err := parseFlags(argv)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
-		return 1
+		return failArgs(origArgv, err, stdout, stderr)
 	}
 	if len(args) == 0 {
 		// Bare `spindrift` prints help rather than silently dispatching (issue
@@ -2335,8 +2370,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		if errors.Is(err, inputdoc.ErrConfigInvalid) {
 			return failConfig(verb, int(exitcode.ConfigInvalid), err, stdout, stderr)
 		}
-		fmt.Fprintf(stderr, "%s\n", err)
-		return 1
+		return failInternal(verb, err, stdout, stderr)
 	}
 	rows, err := driverrows.Parse(resolved.Drivers)
 	if err != nil {
@@ -2351,18 +2385,15 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	// be set through the document alone. The fallback runs first: it exports a
 	// core secret the row sources then read, so the template runs once.
 	if err := applySecretCmdFallback(); err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
-		return 1
+		return failInternal(verb, err, stdout, stderr)
 	}
 	in, err := connectorInput()
 	if err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
-		return 1
+		return failInternal(verb, err, stdout, stderr)
 	}
 	connectors, err := newConnectorRuntime(in, connectorsetup.Options{Interactive: isInteractiveTTY()})
 	if err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
-		return 1
+		return failInternal(verb, err, stdout, stderr)
 	}
 	defer func() { _ = connectors.Close() }()
 	_, driverWarning := resolveDriver()
@@ -2379,7 +2410,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		return sandboxVerdict(cmdLateMergeSweep(connectors, stdout, stderr), connectors, stderr)
 	}
 	if handler, ok := verbHandlers[verb]; ok {
-		return sandboxVerdict(handler(connectors, rest, stdout, stderr), connectors, stderr)
+		return verbExit(verb, handler(connectors, rest, stdout, stderr), connectors, stderr)
 	}
 	// Unrecognized subcommand prints help rather than dispatching (issue #555).
 	fmt.Fprintf(stderr, "unknown subcommand: %s\n\n", verb)
@@ -2390,7 +2421,8 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 // sandboxVerdict fails a run that ended well (it dispatched, or found nothing
 // to dispatch) but whose Connector sandbox did not start. A load site is free
 // to swallow that error (a probe falls to its next answer), so the run's
-// result is not left to them.
+// result is not left to them. It reads the code as an exitcode.Dispatch, so a
+// verb with another table (see verbExit) is not passed through it.
 func sandboxVerdict(code int, connectors *connectorruntime.Runtime, stderr io.Writer) int {
 	switch exitcode.Dispatch(code) {
 	case exitcode.Dispatched, exitcode.QueueEmpty, exitcode.NoneDispatchable:

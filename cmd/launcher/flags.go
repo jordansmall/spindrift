@@ -79,6 +79,7 @@ func parseIssuePositionals(args []string) issueArgs {
 // extractInputFlag pulls "--input <path>", the Launcher input document's
 // store path, out of args (ADR 0020). It is not a schema knob, so it never reaches
 // inputdoc.Resolve's flag tier. An invocation with no document leaves args alone.
+// On error remaining holds the tokens read so far, which failArgs relies on.
 func extractInputFlag(args []string) (path string, remaining []string, err error) {
 	for i := 0; i < len(args); i++ {
 		if args[i] != "--input" {
@@ -86,7 +87,7 @@ func extractInputFlag(args []string) (path string, remaining []string, err error
 			continue
 		}
 		if i+1 >= len(args) {
-			return "", nil, fmt.Errorf("flag --input requires a value")
+			return "", remaining, fmt.Errorf("flag --input requires a value")
 		}
 		path = args[i+1]
 		i++
@@ -238,7 +239,8 @@ type flagScan struct {
 // scanFlags splits args into verb arguments, schema-flag tokens and the
 // secret --*-file/--*-cmd values, without acting on any of them. It touches
 // nothing outside its return value (no environment, files, commands or package
-// state), so preDispatchVerb can ask which verb an invocation names.
+// state), so preDispatchVerb can ask which verb an invocation names. A failed
+// scan still carries the remaining tokens read before the error.
 func scanFlags(args []string) (flagScan, error) {
 	byFileFlag := make(map[string]*inputdoc.SecretKnob, len(inputdoc.SecretKnobs))
 	byCmdFlag := make(map[string]*inputdoc.SecretKnob, len(inputdoc.SecretKnobs))
@@ -280,7 +282,7 @@ func scanFlags(args []string) (flagScan, error) {
 			i++
 			if f.flag == "secret-cmd" {
 				if i >= len(args) {
-					return flagScan{}, fmt.Errorf("flag --secret-cmd requires a command")
+					return flagScan{remaining: sc.remaining}, fmt.Errorf("flag --secret-cmd requires a command")
 				}
 				sc.secretCmdTemplate = args[i]
 				i++
@@ -313,7 +315,7 @@ func scanFlags(args []string) (flagScan, error) {
 		if knob, ok := byFileFlag[arg]; ok {
 			i++
 			if i >= len(args) {
-				return flagScan{}, fmt.Errorf("flag %s requires a path", arg)
+				return flagScan{remaining: sc.remaining}, fmt.Errorf("flag %s requires a path", arg)
 			}
 			sc.filePaths[knob.Env] = args[i]
 			i++
@@ -322,13 +324,13 @@ func scanFlags(args []string) (flagScan, error) {
 		if knob, ok := byCmdFlag[arg]; ok {
 			i++
 			if i >= len(args) {
-				return flagScan{}, fmt.Errorf("flag %s requires a command", arg)
+				return flagScan{remaining: sc.remaining}, fmt.Errorf("flag %s requires a command", arg)
 			}
 			sc.cmdStrings[knob.Env] = args[i]
 			i++
 			continue
 		}
-		return flagScan{}, fmt.Errorf("unknown flag: %s", arg)
+		return flagScan{remaining: sc.remaining}, fmt.Errorf("unknown flag: %s", arg)
 	}
 	return sc, nil
 }

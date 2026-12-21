@@ -58,14 +58,23 @@ type demandConfigError struct{ err error }
 func (e demandConfigError) Error() string { return e.err.Error() }
 func (e demandConfigError) Unwrap() error { return e.err }
 
+// demandInternalError marks a failure of the process itself, neither its input
+// nor a read, so classifyDemand reports the internal class.
+type demandInternalError struct{ err error }
+
+func (e demandInternalError) Error() string { return e.err.Error() }
+func (e demandInternalError) Unwrap() error { return e.err }
+
 // classifyDemand is the one place an error becomes a failure record and exit
-// code. Any read failure that is neither a configuration problem nor a rate
-// limit, authentication included, is the tracker class.
+// code. Any read failure that is neither an internal failure, a configuration
+// problem nor a rate limit, authentication included, is the tracker class.
 func classifyDemand(err error) (demandError, exitcode.Demand) {
 	code := exitcode.DemandTracker
 	var reset string
 	var rl *forge.RateLimitError
 	switch {
+	case errors.As(err, new(demandInternalError)):
+		code = exitcode.DemandInternal
 	case errors.As(err, new(demandConfigError)):
 		code = exitcode.DemandConfigInvalid
 	case errors.Is(err, forge.ErrRateLimit):
@@ -78,7 +87,7 @@ func classifyDemand(err error) (demandError, exitcode.Demand) {
 }
 
 // writeDemand prints rec as the one line of stdout; a failure to encode is the
-// internal class, which has no record to carry it.
+// internal class, and the only failure with no record to carry it.
 func writeDemand(rec demandRecord, code exitcode.Demand, stdout, stderr io.Writer) int {
 	line, err := json.Marshal(rec)
 	if err != nil {
@@ -110,8 +119,15 @@ func readyCount(rc readContext) (int, error) {
 		return 0, err
 	}
 	cfg := wavesConfig(rc.config)
-	cfg.SeedScopeOf = localloop.SeedScopeResolver(rc.issueTracker, rc.capabilities)
-	return waves.CountReady(cfg, rc.issueTracker, rc.codeForge, batch, nil)
+	// The quiet resolver: SeedScopeResolver prints a failed parent read to
+	// stdout, ahead of the record.
+	var parentRateLimit func() error
+	cfg.SeedScopeOf, parentRateLimit = localloop.QuietSeedScopeResolver(rc.issueTracker, rc.capabilities)
+	n, err := waves.CountReady(cfg, rc.issueTracker, rc.codeForge, batch, nil)
+	if err == nil {
+		err = parentRateLimit()
+	}
+	return n, err
 }
 
 // errRecoverEligible is the no-op Begin's return: settle.Recover hands Begin's
@@ -223,16 +239,25 @@ func failedRecoverable(c config, cf forge.CodeForge, s *settle.Settle, pwd, num 
 // demandReport answers from the already-built per-kind contexts (pwd holds the
 // recover count's locks, bundles and logs), prints the
 // record, and returns the exit code. The first failing read fails the record.
-func demandReport(work, research readContext, pwd string, stdout, stderr io.Writer) int {
+// A load site may swallow a Connector sandbox start failure and answer from
+// its fallback, so sandboxFailure is consulted after the reads and, when set,
+// fails the record as internal rather than letting a success record stand.
+func demandReport(work, research readContext, pwd string, sandboxFailure func() error, stdout, stderr io.Writer) int {
 	var kinds demandKinds
-	var err error
-	if kinds.Work.Ready, err = readyCount(work); err != nil {
-		return writeDemandFailure(err, stdout, stderr)
+	err := func() (err error) {
+		if kinds.Work.Ready, err = readyCount(work); err != nil {
+			return err
+		}
+		if kinds.Research.Ready, err = readyCount(research); err != nil {
+			return err
+		}
+		kinds.Recover.Ready, err = recoverReady(work, pwd)
+		return err
+	}()
+	if sf := sandboxFailure(); sf != nil {
+		err = demandInternalError{sf}
 	}
-	if kinds.Research.Ready, err = readyCount(research); err != nil {
-		return writeDemandFailure(err, stdout, stderr)
-	}
-	if kinds.Recover.Ready, err = recoverReady(work, pwd); err != nil {
+	if err != nil {
 		return writeDemandFailure(err, stdout, stderr)
 	}
 	return writeDemand(demandRecord{V: demandRecordVersion, Kinds: &kinds}, exitcode.DemandAnswered, stdout, stderr)
@@ -271,8 +296,7 @@ func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind *dis
 	}
 	pwd, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintf(stderr, "demand: %s\n", err)
-		return int(exitcode.DemandInternal)
+		return writeDemandFailure(demandInternalError{fmt.Errorf("working directory: %w", err)}, stdout, stderr)
 	}
-	return demandReport(work, research, pwd, stdout, stderr)
+	return demandReport(work, research, pwd, connectors.SandboxFailure, stdout, stderr)
 }

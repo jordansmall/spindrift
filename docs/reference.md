@@ -323,7 +323,9 @@ On failure `kinds` is absent and `error` is `{"class", "message"}`, with
 `class` one of `rate_limited`, `tracker`, `config`, or `internal`, plus an
 RFC 3339 `reset` when the forge reported when a rate limit lifts. A broken
 `--input` document, ambient knob, or driver or backend row fails the same way,
-as a `config` record on stdout. An argument is a `config` error.
+as a `config` record on stdout. An argument after the verb is a `config`
+error; a flag ahead of the verb that fails to parse prints no record and exits
+1.
 
 | exit | constant | event label | meaning |
 |------|----------|---------|-------------|
