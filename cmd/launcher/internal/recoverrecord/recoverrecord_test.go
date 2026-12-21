@@ -268,3 +268,36 @@ func TestStrandedRecordAndBundleRecordDoNotClobberEachOther(t *testing.T) {
 		t.Errorf("bundle record = %+v, want Count 1", got)
 	}
 }
+
+// Clearing the release record leaves the bundle's record alone, and clearing
+// one that is already gone is not an error.
+func TestClearStrandedRemovesOnlyTheReleaseRecord(t *testing.T) {
+	pwd := t.TempDir()
+	if err := os.MkdirAll(hostpaths.LogDir(pwd), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stranded := LoadStranded(pwd, "7")
+	stranded.Count = 2
+	if err := stranded.Save(); err != nil {
+		t.Fatal(err)
+	}
+	bundle := Load(pwd, "7", "abc")
+	bundle.Count = 1
+	if err := bundle.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ClearStranded(pwd, "7"); err != nil {
+		t.Fatalf("ClearStranded: %v", err)
+	}
+	if err := ClearStranded(pwd, "7"); err != nil {
+		t.Fatalf("second ClearStranded: %v", err)
+	}
+
+	if got := LoadStranded(pwd, "7"); got.Count != 0 {
+		t.Errorf("stranded record = %+v, want none", got)
+	}
+	if got := Load(pwd, "7", "abc"); got.Count != 1 {
+		t.Errorf("bundle record = %+v, want Count 1 kept", got)
+	}
+}

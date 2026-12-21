@@ -55,6 +55,14 @@ func StrandedPath(pwd, num string) string {
 	return filepath.Join(hostpaths.LogDir(pwd), "issue-"+num+".stranded.json")
 }
 
+// ClearStranded removes num's release record; none is not an error.
+func ClearStranded(pwd, num string) error {
+	if err := os.Remove(StrandedPath(pwd, num)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // BundleID identifies num's current outbox bundle by content hash.
 func BundleID(pwd, num string) (string, error) {
 	data, err := os.ReadFile(filepath.Join(hostpaths.OutboxDir(pwd, num), seambundle.FileName))

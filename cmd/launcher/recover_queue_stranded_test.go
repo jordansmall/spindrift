@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -535,6 +536,143 @@ func TestRecoverQueueScan_RepeatedlyStrandedIssueIsBackedOff(t *testing.T) {
 	}
 	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 2 {
 		t.Errorf("attempt record = %+v, want Count 2 after the second release", rec)
+	}
+}
+
+// failRelease fails the InProgress->Dispatchable transition a release makes.
+type failRelease struct {
+	forge.IssueTracker
+}
+
+func (w failRelease) TransitionState(num string, from, to forge.DispatchState) error {
+	if from == forge.InProgress && to == forge.Dispatchable {
+		return errors.New("transition: boom")
+	}
+	return w.IssueTracker.TransitionState(num, from, to)
+}
+
+// One transient forge error on the release must not spend a strand: the next
+// scan would bump again for the same launcher death and park one strand early.
+func TestRecoverQueueScan_FailedReleaseDoesNotSpendAStrand(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addStranded(t, "42")
+	x.seedStrandedRecord(t, "42")
+	prior := recoverrecord.LoadStranded(x.dir, "42")
+	x.tracker = failRelease{IssueTracker: x.fc}
+
+	if code, out := x.runStranded(t); code == 0 {
+		t.Fatalf("exit = %d, stdout %q, want the failed release surfaced", code, out)
+	}
+
+	got := recoverrecord.LoadStranded(x.dir, "42")
+	if got.Count != prior.Count || !got.Last.Equal(prior.Last) {
+		t.Errorf("stranded record = %+v, want the prior %+v restored", got, prior)
+	}
+}
+
+// With no earlier record, a failed release must leave none on disk rather than
+// a zero-count file.
+func TestRecoverQueueScan_FirstStrandFailedReleaseLeavesNoRecord(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addStranded(t, "42")
+	x.tracker = failRelease{IssueTracker: x.fc}
+
+	if code, out := x.runStranded(t); code == 0 {
+		t.Fatalf("exit = %d, stdout %q, want the failed release surfaced", code, out)
+	}
+
+	if _, err := os.Stat(recoverrecord.StrandedPath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("stranded record stat err = %v, want none after a failed first release", err)
+	}
+}
+
+// failPark fails the InProgress->Failed transition a park makes.
+type failPark struct {
+	forge.IssueTracker
+}
+
+func (w failPark) TransitionState(num string, from, to forge.DispatchState) error {
+	if from == forge.InProgress && to == forge.Failed {
+		return errors.New("transition: boom")
+	}
+	return w.IssueTracker.TransitionState(num, from, to)
+}
+
+// One transient forge error on the park must not spend a strand either: the
+// next scan would bump past the cap and the comment would name MAX+1 runs.
+func TestRecoverQueueScan_FailedParkDoesNotSpendAStrand(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	max := x.c.MaxRecoverAttempts
+	x.addStranded(t, "42")
+	prior := recoverrecord.LoadStranded(x.dir, "42")
+	prior.Count, prior.Last = max-1, time.Now().Add(-time.Hour)
+	if err := prior.Save(); err != nil {
+		t.Fatal(err)
+	}
+	x.tracker = failPark{IssueTracker: x.fc}
+
+	if code, out := x.runStranded(t); code == 0 {
+		t.Fatalf("exit = %d, stdout %q, want the failed park surfaced", code, out)
+	}
+	got := recoverrecord.LoadStranded(x.dir, "42")
+	if got.Count != prior.Count || !got.Last.Equal(prior.Last) {
+		t.Fatalf("stranded record = %+v, want the prior %+v restored", got, prior)
+	}
+
+	x.tracker = x.fc
+	x.addStranded(t, "42") // still stranded for the next scan
+	if code, out := x.runStranded(t); code != 0 || !strings.Contains(out, "#42  status=failed") {
+		t.Fatalf("retry exit = %d, stdout %q, want 0 and status=failed", code, out)
+	}
+	body := x.fc.CommentCalls[len(x.fc.CommentCalls)-1].Body
+	if want := fmt.Sprintf("on %d consecutive runs", max); !strings.Contains(body, want) {
+		t.Errorf("park comment %q lacks %q", body, want)
+	}
+}
+
+// A launcher that keeps dying on the same issue would loop release, dispatch,
+// strand forever; the MAX_RECOVER_ATTEMPTS-th strand parks it on agent-failed
+// for a human instead, under the default backoff unit.
+func TestRecoverQueueScan_RepeatedlyStrandedIssueIsParkedAtTheCap(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.c.TransientBackoffSecs = loadConfig(nil).TransientBackoffSecs
+	for strand := 1; strand < x.c.MaxRecoverAttempts; strand++ {
+		x.addStranded(t, "42")
+		if code, out := x.runStranded(t); code != 0 {
+			t.Fatalf("strand %d exit = %d, stdout %q, want 0", strand, code, out)
+		}
+		if labels := x.labels(t, "42"); !slices.Contains(labels, x.c.Label) || slices.Contains(labels, x.c.FailedLabel) {
+			t.Fatalf("strand %d labels = %v, want released to %q", strand, labels, x.c.Label)
+		}
+		rec := recoverrecord.LoadStranded(x.dir, "42")
+		rec.Last = time.Now().Add(-time.Hour)
+		if err := rec.Save(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	releases := len(x.fc.CommentCalls)
+
+	x.addStranded(t, "42")
+	code, out := x.runStranded(t)
+
+	if code != 0 || !strings.Contains(out, "#42  status=failed") {
+		t.Fatalf("final strand exit = %d, stdout %q, want 0 and status=failed", code, out)
+	}
+	labels := x.labels(t, "42")
+	if !slices.Contains(labels, x.c.FailedLabel) || slices.Contains(labels, x.c.Label) || slices.Contains(labels, x.c.InProgressLabel) {
+		t.Errorf("labels = %v, want parked on %q only", labels, x.c.FailedLabel)
+	}
+	if len(x.fc.CommentCalls) != releases+1 {
+		t.Fatalf("comments = %+v, want exactly one park comment after %d release comments", x.fc.CommentCalls, releases)
+	}
+	body := x.fc.CommentCalls[releases].Body
+	for _, want := range []string{"parked", "launcher stopped before settling", strconv.Itoa(x.c.MaxRecoverAttempts), x.c.Label} {
+		if !strings.Contains(body, want) {
+			t.Errorf("park comment %q lacks %q", body, want)
+		}
+	}
+	if _, err := os.Stat(recoverrecord.StrandedPath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("stranded record stat err = %v, want it removed once parked", err)
 	}
 }
 
