@@ -19,6 +19,7 @@ import (
 	"spindrift.dev/launcher/internal/registryprobe"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/runner/runnertest"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 // inspectJSONStdout builds `inspect --format={{json .}}` stdout: Id, Created
@@ -2775,6 +2776,7 @@ func TestContainerReapable(t *testing.T) {
 // image.
 func TestEnsureReady_ImageAbsentFallsBackToContainerBuild(t *testing.T) {
 	redirectImageLockDir(t)
+	checkout := gitCheckout(t)
 	cliScript, _ := runnertest.NewFakeCLI(t,
 		runnertest.Call{Exit: 1}, // image inspect: absent (outside the lock)
 		runnertest.Call{Exit: 1}, // image inspect: still absent (re-probe under the lock)
@@ -2799,7 +2801,7 @@ func TestEnsureReady_ImageAbsentFallsBackToContainerBuild(t *testing.T) {
 		cli:             cliScript,
 		nixBuilderImage: "docker.io/nixos/nix:latest", // unpinned, so the warning fires
 		nixVolume:       "spindrift-nix",
-		pwd:             "/work",
+		pwd:             checkout,
 	}
 
 	// The supply-chain warning goes straight to stderr, so capture it there.
@@ -2927,7 +2929,7 @@ func TestEnsureReady_ContainerFallback_RunArgvAndStagingDir(t *testing.T) {
 	)
 	runnertest.StubExec(t, &execCommand, runnertest.Call{Exit: 1, Stderr: "error: a Linux system is required to build a Linux derivation"})
 
-	pwd := t.TempDir()
+	pwd := gitCheckout(t)
 	pinned := "docker.io/nixos/nix@sha256:0123456789abcdef"
 	a := &ociAdapter{
 		boxImg:          imageSpec{tag: "spindrift:abc123", drv: "/nix/store/fake.drv", flakeAttr: ".#packages.aarch64-linux.agent-image"},
@@ -2997,7 +2999,7 @@ func TestEnsureReady_ContainerBuildFails_NoLoad(t *testing.T) {
 		cli:             cliScript,
 		nixBuilderImage: "docker.io/nixos/nix@sha256:0123456789abcdef",
 		nixVolume:       "spindrift-nix",
-		pwd:             t.TempDir(),
+		pwd:             gitCheckout(t),
 	}
 
 	err := a.EnsureReady()
@@ -3234,4 +3236,13 @@ func TestNew_BuilderFallbackSwitch(t *testing.T) {
 			}
 		})
 	}
+}
+
+// gitCheckout returns a fresh git checkout, the only working directory the
+// builder-container fallback accepts.
+func gitCheckout(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	testutil.GitRun(t, dir, "init")
+	return dir
 }

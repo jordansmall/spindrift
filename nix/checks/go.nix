@@ -408,7 +408,7 @@ let
       "signalsocket"
       "signalwire"
       "terminate"
-      "testutil/repopath"
+      "testutil"
       "unixsocket"
       "usage"
     ]
