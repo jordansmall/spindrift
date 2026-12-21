@@ -439,6 +439,7 @@ func TestMainRun_Preview_StripsFlagsBeforeIssueID(t *testing.T) {
 func TestMainRun_Preview_WritesReportToInjectedStdout(t *testing.T) {
 	setFullyLocalEnv(t)
 	setArtifact(t, "RUNTIME", "echo")
+	t.Chdir(checkoutDir(t))
 	writeLocalReadyIssue(t, resolvedKnob("LOCAL_ISSUES_DIR"), "42", "ready-for-agent")
 
 	var stdout, stderr bytes.Buffer
@@ -505,6 +506,7 @@ func TestMainRun_NonNumericAndMixedIssueIDs_HitSelectivePath(t *testing.T) {
 			setup: func(t *testing.T) string {
 				setFullyLocalEnv(t)
 				setArtifact(t, "RUNTIME", "echo")
+				t.Chdir(checkoutDir(t))
 				return resolvedKnob("LOCAL_ISSUES_DIR")
 			},
 			wantMsgSuffix: "proof the selective-list preview path was taken with this exact ID",

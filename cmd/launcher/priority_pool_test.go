@@ -92,7 +92,7 @@ func TestDispatch_PriorityOrdersWholePoolBeforeTheCandidateCut(t *testing.T) {
 			} else {
 				c.MaxJobs = 1
 			}
-			dir := tempLogDir(t)
+			dir := tempCheckoutLogDir(t)
 			fc := forge.NewFake(testDispatchLabels)
 			tr := &emptiesAfterFirstRun{IssueTracker: seedPriorityPool(t, 100, 50, tc.withHigh)}
 			fr := runner.NewFake()

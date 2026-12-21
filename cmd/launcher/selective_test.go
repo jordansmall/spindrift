@@ -314,7 +314,7 @@ func TestPreviewIssues_WithList_ShowsAnnotations(t *testing.T) {
 		Body: "## Blocked by\n- #99\n"})
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, []string{"15", "99"}, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, []string{"15", "99"}, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -345,7 +345,7 @@ func TestPreviewIssues_WithList_DepsOfCheckFailure_AnnotatesDistinctly(t *testin
 	it := failDepsOf{Fake: fc, num: "12"}
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, it, it, capsFor(it, it), &buf, []string{"12", "15"}, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, it, it, capsFor(it, it), &buf, []string{"12", "15"}, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -369,7 +369,7 @@ func TestPreviewIssues_WithList_ShowsEviction(t *testing.T) {
 	fc.SetIssue(forge.Issue{Number: "200", State: "OPEN", Labels: []string{}})
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, []string{"15"}, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, []string{"15"}, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -388,7 +388,7 @@ func TestPreviewIssues_WithList_ShowsUnlabeledWarning(t *testing.T) {
 	fc.SetIssue(forge.Issue{Number: "15", Title: "unlabeled", Labels: []string{}})
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, []string{"15"}, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, []string{"15"}, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -414,7 +414,7 @@ func TestPreviewIssues_WithList_NoMutatingCalls(t *testing.T) {
 	fc.SetIssue(forge.Issue{Number: "15", Title: "second", Labels: []string{c.Label}})
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, []string{"12", "15"}, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, []string{"12", "15"}, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -1095,7 +1095,7 @@ func TestPreviewIssues_WithList_ShowsOffRouteWarning(t *testing.T) {
 	c.RepoSlug = "owner/repo"
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, []string{"12", "15"}, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, []string{"12", "15"}, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 	out := buf.String()

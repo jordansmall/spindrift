@@ -295,7 +295,7 @@ func TestRunExitCode_ContinuousDispatch_EmptyQueue_ReturnsExitCode2(t *testing.T
 	c.Label = "ready-for-agent"
 	c.ContinuousDispatch = true
 	c.MaxParallel = 1
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 	fc := forge.NewFake()
 	lc := &launchContext{
 		config:       c,
@@ -320,7 +320,7 @@ func TestRun_ContinuousDispatch_StartupQueryError_Propagates(t *testing.T) {
 	c.Label = "ready-for-agent"
 	c.ContinuousDispatch = true
 	c.MaxParallel = 1
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 	fc := forge.NewFake()
 	fc.ListIssuesErr = boxErr
 	lc := &launchContext{
@@ -350,7 +350,7 @@ func TestRunExitCode_ContinuousDispatch_AllBlocked_ReturnsExitCode3(t *testing.T
 	c.Label = "ready-for-agent"
 	c.ContinuousDispatch = true
 	c.MaxParallel = 1
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{
 		Number: "1",
@@ -382,7 +382,7 @@ func TestRunExitCode_ContinuousDispatch_Fresh_DispatchesAndReturns0(t *testing.T
 	c.ContinuousDispatch = true
 	c.MaxParallel = 1
 	c.runnerKind = "bwrap"
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{c.Label}})
@@ -415,7 +415,7 @@ func TestRunExitCode_ContinuousDispatch_QueriesTrackerOnceBeforeFirstDispatch(t 
 	c.ContinuousDispatch = true
 	c.MaxParallel = 1
 	c.runnerKind = "bwrap"
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{c.Label}})
@@ -453,7 +453,7 @@ func TestRunExitCode_ContinuousDispatch_RefillAnnouncesOnlyNewIssue(t *testing.T
 	c.ContinuousDispatch = true
 	c.MaxParallel = 1
 	c.runnerKind = "bwrap"
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{c.Label}})
@@ -781,7 +781,7 @@ func TestRunExitCode_ContinuousDispatch_DepsOfCheckFailure_HoldsIssueNotDispatch
 	c.ContinuousDispatch = true
 	c.MaxParallel = 2
 	c.runnerKind = "bwrap"
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{c.Label}})
@@ -823,7 +823,7 @@ func TestRunExitCode_ContinuousDispatch_AllHeld_NamesHeldIssue(t *testing.T) {
 	c.ContinuousDispatch = true
 	c.MaxParallel = 1
 	c.runnerKind = "bwrap"
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{Number: "42", Labels: []string{c.Label, "agent-research-in-progress"}})
@@ -865,7 +865,7 @@ func TestRunExitCode_ContinuousDispatch_RefillDoesNotRepeatHeldAnnouncement(t *t
 	c.ContinuousDispatch = true
 	c.MaxParallel = 1
 	c.runnerKind = "bwrap"
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{c.Label}})

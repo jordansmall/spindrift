@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -220,5 +221,26 @@ func TestRunContinuousDispatch_StoreClosure_StaleClosure_HotSwapsThenReachesEmpt
 	}
 	if calls := realizeFake.CallsCopy(); len(calls) != 1 {
 		t.Errorf("realizeFake.CallsCopy() = %v, want exactly one synchronous RealizeSync call (the hot-swap's own realize)", calls)
+	}
+}
+
+func TestRunContinuousDispatch_NonCheckoutErrors(t *testing.T) {
+	c := baseConfig()
+	c.ContinuousDispatch = true
+	c.IssueTracker = "local"
+	c.CodeForge = "local"
+	dir := tempLogDir(t)
+	it := forge.NewFake(testDispatchLabels)
+	f := testFactory(t, dir, runner.NewFake())
+
+	err := runContinuousDispatch(c, it, it, dir, f, settle.NewFake(), terminate.NewRegistry(), &freshness.Fake{}, freshness.NewRealizerFake(), fakeLiveness{}, io.Discard, io.Discard)
+	if err == nil {
+		t.Fatal("runContinuousDispatch in a non-checkout returned nil; want an error")
+	}
+	if !strings.Contains(err.Error(), "freshness probe needs a git checkout") || !strings.Contains(err.Error(), dir) {
+		t.Errorf("error = %q; want it to say the freshness probe needs a git checkout and name %q", err, dir)
+	}
+	if len(it.TransitionStateCalls) != 0 {
+		t.Errorf("TransitionState calls = %d; want 0 before the gate", len(it.TransitionStateCalls))
 	}
 }

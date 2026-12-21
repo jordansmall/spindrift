@@ -76,7 +76,7 @@ func TestRunExitCode_ContinuousDispatch_SignalledStop_WinsOverEmptyQueue(t *test
 	c.Label = "ready-for-agent"
 	c.ContinuousDispatch = true
 	c.MaxParallel = 1
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 	fc := forge.NewFake(testDispatchLabels) // no open issues
 	lc := &launchContext{
 		config:       c,
@@ -104,7 +104,7 @@ func TestRunExitCode_ContinuousDispatch_SignalledStop_WinsOverAllBlocked(t *test
 	c.Label = "ready-for-agent"
 	c.ContinuousDispatch = true
 	c.MaxParallel = 1
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{
 		Number: "1",
@@ -140,7 +140,7 @@ func TestRunExitCode_ContinuousDispatch_SignalledAbort_ExitsSameCodeAsStop(t *te
 	c.Label = "ready-for-agent"
 	c.ContinuousDispatch = true
 	c.MaxParallel = 1
-	dir := tempLogDir(t)
+	dir := tempCheckoutLogDir(t)
 	fc := forge.NewFake(testDispatchLabels) // no open issues
 	lc := &launchContext{
 		config:       c,

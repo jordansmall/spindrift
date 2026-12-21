@@ -413,3 +413,12 @@ func useLauncherRows(t *testing.T, doc string) {
 	}
 	launcherBackendRows = rows
 }
+
+// tempCheckoutLogDir is tempLogDir that is also the top of a git checkout, for
+// continuous-dispatch tests, which refuse a pwd the freshness probe cannot use.
+func tempCheckoutLogDir(t *testing.T) string {
+	t.Helper()
+	dir := tempLogDir(t)
+	testutil.GitRun(t, dir, "init")
+	return dir
+}

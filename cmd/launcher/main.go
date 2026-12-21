@@ -33,6 +33,7 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/forge/local"
 	"spindrift.dev/launcher/internal/freshness"
+	"spindrift.dev/launcher/internal/gitexec"
 	_ "spindrift.dev/launcher/internal/hostbundle" // registers the built-in Records digests the butler sweep renders
 	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/inputdoc"
@@ -1724,12 +1725,30 @@ func continuousDispatchErr(err, firstQueryErr error) error {
 	return err
 }
 
+// requireCheckout fails when pwd is not the top of a git checkout. The
+// freshness Probe reports a non-repo as Applicable:false rather than an error,
+// which would let a verb that depends on its verdict (preview, continuous
+// dispatch's every-refill probe) carry on as if it had been checked.
+func requireCheckout(pwd, what string) error {
+	top, err := gitexec.IsCheckoutTop(pwd)
+	if err != nil {
+		return err
+	}
+	if !top {
+		return fmt.Errorf("%s needs a git checkout as its working directory, but %s is not the top of one", what, pwd)
+	}
+	return nil
+}
+
 // runContinuousDispatch is the entry point for CONTINUOUS_DISPATCH, the opt-in
 // slot-refill mode (#527). There is no empty-queue precheck: the discover
 // closure's first call is the only query a continuous run makes before its
 // first dispatch (#1645). eval and realize are injected so tests substitute
 // fakes rather than shelling out to nix (#2679).
 func runContinuousDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, pwd string, f *dispatch.Factory, s settle.Settler, terminated *terminate.Registry, eval freshness.Evaluator, realize freshness.Realizer, lp reconcile.LivenessProbe, stdout, stderr io.Writer) error {
+	if err := requireCheckout(pwd, "continuous dispatch's freshness probe"); err != nil {
+		return err
+	}
 	// Resolved fresh rather than threaded in (issue #2946): unlike run's
 	// lc.capabilities, this argument list carries no aggregate context.
 	fs, _ := forgeStrategy(c.CodeForge)
