@@ -7,6 +7,7 @@ import (
 
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/dispatch"
+	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/retry"
 	"spindrift.dev/launcher/internal/runner"
@@ -111,7 +112,19 @@ func fakePending(fc *forge.Fake, c Config, edges map[string][]string, failed map
 // tests where nothing dispatches pass nil for f and s (issue #2940).
 func testFactory(t *testing.T, dir string, r runner.Runner) *dispatch.Factory {
 	t.Helper()
-	drivers := seamtest.Drivers(seamtest.Strategy())
+	return testFactoryWith(t, dir, r, nil, dispatch.RealClock())
+}
+
+// testFactoryWith is testFactory with the fake Driver's Strategy adjusted by
+// tune (nil keeps it) and an injectable clock, for a test that fakes a
+// classification without really sleeping.
+func testFactoryWith(t *testing.T, dir string, r runner.Runner, tune func(*driverkit.Strategy), clock dispatch.Clock) *dispatch.Factory {
+	t.Helper()
+	s := seamtest.Strategy()
+	if tune != nil {
+		tune(&s)
+	}
+	drivers := seamtest.Drivers(s)
 	drv, err := drivers.New("")
 	if err != nil {
 		t.Fatalf("drivers.New: %v", err)
@@ -119,7 +132,7 @@ func testFactory(t *testing.T, dir string, r runner.Runner) *dispatch.Factory {
 	f, err := dispatch.NewFactory(dispatch.Config{
 		Policy:  retry.Policy{Max: 3, Unit: 0, Jitter: 0},
 		Drivers: drivers,
-	}, dir, r, drv, dispatch.RealClock())
+	}, dir, r, drv, clock)
 	if err != nil {
 		t.Fatalf("dispatch.NewFactory: %v", err)
 	}
