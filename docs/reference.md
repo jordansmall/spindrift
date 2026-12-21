@@ -5827,7 +5827,7 @@ row to also say "(its `--flag` is accepted but inert)" (issue #3855).
 | `MERGE_POLL_INTERVAL`  | `30`    | `branches`         | seconds between CI-status polls in the merge gate. Not a rate-limit lever: the gate issues one strictly-serialized, single-point GraphQL query at a time, only while a PR is actively mid-landing, bounded by `MERGE_POLL_TIMEOUT` — it never bursts. The cadence-sensitive pollers are the *continuous refill* ticker (runs for the launcher's whole lifetime and bursts outside its ticker), whose 3-minute cadence is fixed with no knob to slow it, and, under the [daemon](#daemon), each tracker's Demand probe, which re-probes an empty queue on an interval `DAEMON_PROBE_INTERVAL` overrides (`DAEMON_IDLE_FLOOR` / `DAEMON_IDLE_CAP` govern the jam gate and exit-driven kinds instead). The interval is also reused as four fixed-call-count delays (the `SUCCESS` confirm re-poll, the `3 ×` check-registration window, the merge-blocked-by-checks retry, and the fix-pass no-op confirm), so raising it stretches every landing for zero rate-limit benefit (issue #3249) |
 | `MERGE_POLL_TIMEOUT`   | `3600`  | `branches`         | seconds to wait for CI green before abandoning the merge — at the default, a merge that rides out the full deadline can outlive an installation token's ~1h lifetime when `GH_TOKEN_REFRESH_FILE` is unset (see [GitHub App installation token](#github-app-installation-token-recommended)) |
 | `OVERLAP_GATE`         | `defer` | `concurrency`      | declared `## Touches` overlap policy: `defer` (hold a Dispatchable issue whose declared touch-set intersects an in-progress issue's, retrying once the collider completes) or `off` (disable the check — see [Declared touch-set overlap](#declared-touch-set-overlap)) |
-| `TRANSIENT_RETRY_MAX`  | `3`     | `selfHealing`      | retries for transient box exits (529/network backoff; consecutive 429 holds); also bounds the retries of a host-side bundle relay for a read-only Box (issue #4649) and of the host-side draft PR create after it (issue #5146); once the `status=ready` landing relay or a fix-pass relay exhausts them the issue parks `agent-failed` (issues #4651, #6074), while the conflict-resolve relay never parks |
+| `TRANSIENT_RETRY_MAX`  | `3`     | `selfHealing`      | retries for transient box exits (529/network backoff; consecutive 429 holds; a run whose holds run out settles with a `limit-exhausted:` note); also bounds the retries of a host-side bundle relay for a read-only Box (issue #4649) and of the host-side draft PR create after it (issue #5146); once the `status=ready` landing relay or a fix-pass relay exhausts them the issue parks `agent-failed` (issues #4651, #6074), while the conflict-resolve relay never parks |
 | `TRANSIENT_BACKOFF_SECS` | `30`  | `selfHealing`      | base linear backoff per transient retry; also the backoff between host-side bundle relay retries for a read-only Box (issue #4649) and between draft PR create retries (issue #5146) |
 | `HOLD_JITTER_SECS`     | `5`     | `selfHealing`      | jitter added to a 429 hold-until-reset before re-dispatch |
 | `DEV_SHELL_NAME`       | `default` | `sandbox`        | which devShell to enter; set `ci` to use a lean headless shell distinct from the interactive `default` |
@@ -11499,7 +11499,11 @@ so a tokened log it settles (an older `spindrift recover`, say) reads
   (a merge `verifyMerged`'s reads contradicted; a read that keeps failing never
   produces it), `no-pr`
   (`status=merged` named a branch with no PR to verify), `box-failed` (the Box
-  failed before settle), `research-failed`, `chore-failed`,
+  failed before settle; a run that gave up on a model-account limit keeps this
+  reason, or `fix-failed` on a fix pass, with a note starting
+  `limit-exhausted:`, as `budget-exhausted` carries a `budget-exhausted:`
+  note), `research-failed`, `chore-failed` (a Chore that gave up on a
+  model-account limit carries the same `limit-exhausted:` note),
   `ledger-finish-failed`, `stopped`, `unreviewed` (the review loop
   stopped before its land pass finished, so nothing landed: a `status=ready`
   from another pass, or a signal-killed `CODE_FORGE=local` run with no
