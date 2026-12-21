@@ -165,6 +165,9 @@ type sandboxRigOpts struct {
 	// noBundle leaves a lone Box's outbox empty, so the launcher's bundle relay
 	// fails with no bundle found, a failure it does not retry.
 	noBundle bool
+	// runIssues names the issue each run in runs answers, so every Box gets its
+	// own issue's bundle. Without it only a lone run gets one, #7's.
+	runIssues []int
 }
 
 // newSandboxRig builds a work dispatch of o.issues on runtime's fakes. The rig
@@ -227,10 +230,17 @@ func newSandboxRig(t *testing.T, runtime string, o sandboxRigOpts) sandboxRig {
 		}
 		// The bundle is #7's work, written into #7's outbox. A second Box
 		// scripted beside the first would rewrite it there while #7's settle
-		// relays it, and a torn read costs that relay a 35s retry.
-		if len(runs) == 1 && !o.noBundle {
+		// relays it, and a torn read costs that relay a 35s retry; runIssues
+		// gives each Box its own issue's outbox instead.
+		issue := 7
+		if i < len(o.runIssues) {
+			issue = o.runIssues[i]
+		} else if len(runs) != 1 {
+			continue
+		}
+		if !o.noBundle {
 			runs[i].Files = map[string]string{
-				filepath.Join(hostpaths.OutboxDir(workDir, "7"), seambundle.FileName): seamBundle(t, bare),
+				filepath.Join(hostpaths.OutboxDir(workDir, strconv.Itoa(issue)), seambundle.FileName): seamBundleFor(t, bare, issue),
 			}
 		}
 	}
