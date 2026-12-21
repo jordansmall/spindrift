@@ -8,8 +8,6 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
-	"syscall"
-	"time"
 
 	"spindrift.dev/launcher/internal/connectorcall"
 	"spindrift.dev/launcher/internal/connectorhost"
@@ -227,40 +225,25 @@ func (p *pushOnly) DeleteBranch(branch, base string) error {
 	return p.call(context.Background(), "forge.deleteBranch", branchParams{p.target, branch}, nil)
 }
 
-// relayCloneTimeout bounds one relay clone, matching the git forge's
-// defaultCloneTimeout, so a stalled transport fails the attempt for the relay
-// retry instead of hanging it.
-var relayCloneTimeout = 5 * time.Minute
-
-// relayCloneWaitDelay bounds how long a killed clone waits on a pipe a
-// grandchild still holds, matching the git forge's gitOutputWaitDelay.
-const relayCloneWaitDelay = time.Second
+// cloneTimeout bounds one host-side clone (a relay clone or the mirror seed),
+// so a stalled transport fails the attempt for the caller's retry instead of
+// hanging it. A var so tests can shrink it.
+var cloneTimeout = gitexec.CloneTimeout
 
 // cloneInto is a `git clone` step in core's git over the validated clone URL;
 // the credential rides the environment, never the URL, and the error carries
-// only redacted output. A positive timeout bounds the clone and kills its whole
-// process group, so a transport child (ssh) cannot outlive it; zero leaves it
-// unbounded. That group is its own, so a terminal Ctrl-C no longer reaches the
-// clone and a launcher that dies mid-clone leaves it to finish on its own.
-func (p *pushOnly) cloneInto(op, shapeFlag string, timeout time.Duration) func(dir string) error {
+// only redacted output. The clone is bounded by cloneTimeout and killed with
+// its whole process group, so a transport child (ssh) cannot outlive it. That
+// group is its own, so a terminal Ctrl-C no longer reaches the clone and a
+// launcher that dies mid-clone leaves it to finish on its own.
+func (p *pushOnly) cloneInto(op, shapeFlag string) func(dir string) error {
 	return func(dir string) error {
-		ctx := context.Background()
-		var cancel context.CancelFunc = func() {}
-		if timeout > 0 {
-			ctx, cancel = context.WithTimeout(ctx, timeout)
-		}
-		defer cancel()
-		cmd := exec.CommandContext(ctx, "git", "clone", shapeFlag, p.cloneURL, dir)
-		if timeout > 0 {
-			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-			cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-			// A descendant that escaped the group must not hold the output pipe open.
-			cmd.WaitDelay = relayCloneWaitDelay
-		}
-		out, err := p.cred.Apply(cmd, p.cloneURL).CombinedOutput()
+		out, err := gitexec.RunBounded(cloneTimeout, func(ctx context.Context) *exec.Cmd {
+			return p.cred.Apply(exec.CommandContext(ctx, "git", "clone", shapeFlag, p.cloneURL, dir), p.cloneURL)
+		})
 		if err != nil {
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return fmt.Errorf("connector forge: %s: git clone %s: timed out after %s: %w", op, forge.RedactURLCredentials(p.cloneURL), timeout, ctx.Err())
+			if errors.Is(err, context.DeadlineExceeded) {
+				return fmt.Errorf("connector forge: %s: git clone %s: %w", op, forge.RedactURLCredentials(p.cloneURL), err)
 			}
 			return fmt.Errorf("connector forge: %s: git clone %s: %w%s", op, forge.RedactURLCredentials(p.cloneURL), p.cred.Explain(err, out, p.cloneURL), forge.RedactedOutputTail(out))
 		}
@@ -270,13 +253,13 @@ func (p *pushOnly) cloneInto(op, shapeFlag string, timeout time.Duration) func(d
 
 // relayClone is the clone step bundlerelay's helpers take.
 func (p *pushOnly) relayClone(op string) func(dir string) error {
-	return p.cloneInto(op, "--no-single-branch", relayCloneTimeout)
+	return p.cloneInto(op, "--no-single-branch")
 }
 
 // SeedMirror clones the repo bare into dir for a credential-less Box,
 // whatever the Box kind: the caller decides when a mirror is wanted.
 func (p *pushOnly) SeedMirror(dir string) error {
-	return p.cloneInto("seed mirror", "--bare", 0)(dir)
+	return p.cloneInto("seed mirror", "--bare")(dir)
 }
 
 var _ forge.MirrorSeeder = (*pushOnly)(nil)
