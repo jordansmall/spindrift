@@ -924,7 +924,9 @@ not a flavor of `Failed`). "Stranded" is a different set ([[Stranded]]).
 An issue in progress on the work route whose claim marker is present in this
 working directory and whose per-issue lock is free (`demand`'s `marked_free`
 group): its launcher died before settling. Unlike [[Recoverable]], which
-settled with work to land, it never settled at all.
+settled with work to land, it never settled at all. With nothing to salvage,
+recover releases it back to dispatchable (Settle reason `released`) rather than
+parking it failed.
 `spindrift recover --include-stranded` adopts it, and
 `spindrift demand --include-stranded` counts it.
 
@@ -1322,7 +1324,8 @@ The class of a terminal Settle decision, recorded on the
 belongs to exactly one lifecycle state, so naming the reason names the
 state. `off-script` and `handoff-blocked` are in-progress reasons: a
 Settlement carries them but no op records them, and the issue stays in
-progress.
+progress. `released` is the one dispatchable reason (recover handing back a
+stranded issue).
 _Avoid_: cause, status (that is the Box's self-report).
 
 **Lander**:

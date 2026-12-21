@@ -27,7 +27,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift demand`               | print one JSON record of how many issues each kind would take now, then exit — see [`spindrift demand` exit codes](#spindrift-demand-exit-codes) |
 | `spindrift build`                | realize/load the agent image and the Connector sandbox (or store closures and `connector-host`) without running any agent |
 | `spindrift recover <issue>`      | re-run the merge gate for one issue (adopt a stranded `agent-in-progress`, or land a parked relay) |
-| `spindrift recover`              | with no issue, first adopt the oldest open issue labeled `agent-recover-trigger` (the label also works without the workflow; see [Daemon](#daemon)), else land one `agent-failed` issue whose outbox holds a `seam.bundle` from a run that self-reported `status=ready` (from its land pass, if it ran a review loop), has no open PR, has a free host claim, and is outside its backoff and under `MAX_RECOVER_ATTEMPTS` for that bundle; exits 2 when none qualifies, 7 on an operator stop; `github`/`forgejo` only, refused on `local` (ADR 0039); `--include-stranded` (queue mode only, refused beside an issue number) also adopts stranded `agent-in-progress` issues, the oldest claim first, after the trigger-label issues and before the `agent-failed` ones |
+| `spindrift recover`              | with no issue, first adopt the oldest open issue labeled `agent-recover-trigger` (the label also works without the workflow; see [Daemon](#daemon)), else land one `agent-failed` issue whose outbox holds a `seam.bundle` from a run that self-reported `status=ready` (from its land pass, if it ran a review loop), has no open PR, has a free host claim, and is outside its backoff and under `MAX_RECOVER_ATTEMPTS` for that bundle; exits 2 when none qualifies, 7 on an operator stop; `github`/`forgejo` only, refused on `local` (ADR 0039); `--include-stranded` (queue mode only, refused beside an issue number) also adopts stranded `agent-in-progress` issues, the oldest claim first (releasing one with nothing to salvage back to dispatchable), after the trigger-label issues and before the `agent-failed` ones |
 | `spindrift doctor`               | run the preflight checks a dispatch depends on — see [`spindrift doctor` checks](#spindrift-doctor-checks) |
 | `spindrift reconcile`            | bookkeeping sweep: on any PR-capable Code Forge, record a late merge for each Dispatch Record whose PR was left open at settle and has merged since (see [Stats](#stats)); on a local tracker, also close issues whose recorded `landing` PR merged and reset an orphaned `InProgress` issue to `Dispatchable` (ADR 0029). Also auto-invoked at the end of a `dispatch` run that names no issues (under the daemon, the daemon sweeps instead) — see [`reconcile`: late merges and closing a local issue](#reconcile-late-merges-and-closing-a-local-issue) |
 | `spindrift late-merges`          | record a late merge for each Dispatch Record whose PR was left open at settle and has merged since (see [Stats](#stats)), then exit; throttled to one sweep per 15 minutes across processes sharing the directory, on the same stamp as the end-of-run sweep and the Daemon's, so a throttled run exits 0 having done nothing. Exits non-zero only when the sweep could not run; a failed run still takes the throttle window, so a retry within it exits 0 without sweeping. Unlike `reconcile`, it is throttled and does no local-tracker bookkeeping |
@@ -400,7 +400,8 @@ Each `ready` is how many issues a run started now would take:
   PR and are past their attempt backoff, each counted once. A forge without
   pull requests counts 0. With `--include-stranded`, the `marked_free` issues
   below (in progress, claim marker present, lock free) count too, matching what
-  `spindrift recover --include-stranded` would adopt.
+  `spindrift recover --include-stranded` would adopt. A stranded issue still
+  backing off after a release is not counted.
 
 The `work` kind also says why candidates are not ready, in two fields that
 are always present (`held` is `[]`, never `null`, when nothing is held):
@@ -9706,10 +9707,16 @@ marker in this working directory, per-issue lock free; see
 [`spindrift demand`](#spindrift-demand-exit-codes)'s `marked_free`), oldest
 marker `claim_time` first, then the `agent-failed` issues. An adopted stranded
 issue takes the lock and writes a fresh claim marker, then runs the same
-lock-held recover path as the trigger label; when nothing lands, the issue is
-parked `agent-failed` with a comment. It covers the work route only: a research
-issue stranded in progress is neither counted nor adopted, since recover lands
-PRs.
+lock-held recover path as the trigger label, but more strictly: an open PR goes
+through the merge gate, and a bundle is relayed only with a success self-report
+(not unreviewed). With neither, the issue settles `released`: it moves from
+`agent-in-progress` back to dispatchable with a comment saying its launcher
+stopped; one that was `agent-complete` before the claim gets that back
+instead (`recover-declined`). A stranded issue still inside the release
+backoff is neither adopted nor counted. Trigger-label and `agent-failed` issues
+still park `agent-failed` when nothing lands. It covers the work route only: a
+research issue stranded in progress is neither counted nor adopted, since
+recover lands PRs.
 
 Queue mode keeps a per-issue attempt record beside the issue's log
 (`.spindrift/logs/issue-<n>.recover.json`): the failure count, the last
@@ -9720,8 +9727,10 @@ reaches `MAX_RECOVER_ATTEMPTS` (default 3) posts one comment saying
 auto-recover gave up, naming the last failure's cause (kept from an
 earlier attempt when the last failure has none; generic wording only when no
 cause was ever recorded, as for a record written before the cause was kept)
-and `spindrift recover <n>`; earlier failures post none. A new bundle (a new Box
-run) starts the count over, and a queue-mode attempt that opens the PR removes
+and `spindrift recover <n>`; earlier failures post none. A release (see
+`--include-stranded` above) bumps its own count instead, in
+`issue-<n>.stranded.json`, and its backoff gates stranded adoption. A new
+bundle (a new Box run) starts the count over, and a queue-mode attempt that opens the PR removes
 the record, whether or not the PR then merges. Once the give-up comment posts
 and the record saves, queue mode never picks the issue again for that bundle,
 even if `MAX_RECOVER_ATTEMPTS` is later raised. If the comment fails to post, a
