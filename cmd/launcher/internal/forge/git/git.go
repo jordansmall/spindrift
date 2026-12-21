@@ -18,7 +18,7 @@ import (
 // defaultCloneTimeout bounds cloneToTemp's clone. A hung remote that accepts
 // the connection but never completes the handshake would otherwise block
 // forever, since git applies no timeout of its own.
-const defaultCloneTimeout = 5 * time.Minute
+const defaultCloneTimeout = gitexec.CloneTimeout
 
 // defaultOpTimeout bounds every git subprocess run after the initial clone,
 // guarding against the same hung remote. It shares defaultCloneTimeout's value
@@ -27,7 +27,7 @@ const defaultCloneTimeout = 5 * time.Minute
 const defaultOpTimeout = defaultCloneTimeout
 
 // gitOutputWaitDelay bounds Cmd.WaitDelay for every git call that captures
-// output (clone, Merge, Rebase, BranchExists, Probe). A hook's grandchild or a
+// output (Merge, Rebase, BranchExists, Probe). A hook's grandchild or a
 // transport child such as an ssh ControlMaster can hold the output pipe open
 // after git exits, and a killed git's child can hold it past the context
 // deadline; without WaitDelay, Run blocks until that child exits. ErrWaitDelay
@@ -108,15 +108,14 @@ func validateGitRef(ref string) error {
 // cloneInto clones remoteURL into the existing empty directory dir, bounded by
 // timeout.
 func cloneInto(remoteURL string, cred gitexec.Credential, dir string, timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	cloneCmd := exec.CommandContext(ctx, "git", append(append([]string{"clone"}, gitexec.NoAutoMaintenance("--config")...), remoteURL, dir)...)
-	cloneCmd.WaitDelay = gitOutputWaitDelay
-	if out, err := cred.Apply(cloneCmd, remoteURL).CombinedOutput(); err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return fmt.Errorf("git clone %s: timed out after %s: %w", forge.RedactURLCredentials(remoteURL), timeout, ctx.Err())
+	out, err := gitexec.RunBounded(timeout, func(ctx context.Context) *exec.Cmd {
+		return cred.Apply(exec.CommandContext(ctx, "git", append(append([]string{"clone"}, gitexec.NoAutoMaintenance("--config")...), remoteURL, dir)...), remoteURL)
+	})
+	if err != nil {
+		if !errors.Is(err, context.DeadlineExceeded) {
+			err = cred.Explain(err, out, remoteURL)
 		}
-		return fmt.Errorf("git clone %s: %w", forge.RedactURLCredentials(remoteURL), cred.Explain(err, out, remoteURL))
+		return fmt.Errorf("git clone %s: %w", forge.RedactURLCredentials(remoteURL), err)
 	}
 	return nil
 }
