@@ -716,20 +716,24 @@ func docImageTag(doc *inputdoc.Document) string {
 
 // seamBundle writes a one-commit bundle of the agent branch cut from bare's
 // main, the code-out a read-only Box leaves in its outbox, and returns its path.
-func seamBundle(t *testing.T, bare string) string {
+func seamBundle(t *testing.T, bare string) string { return seamBundleFor(t, bare, 7) }
+
+// seamBundleFor is seamBundle on issue's agent branch.
+func seamBundleFor(t *testing.T, bare string, issue int) string {
 	t.Helper()
+	branch := "agent/issue-" + strconv.Itoa(issue)
 	root := t.TempDir()
 	env := append(os.Environ(), "GIT_AUTHOR_NAME=seam", "GIT_AUTHOR_EMAIL=seam@example.com",
 		"GIT_COMMITTER_NAME=seam", "GIT_COMMITTER_EMAIL=seam@example.com")
 	work := root + "/work"
 	seamGit(t, env, "", "clone", "-q", bare, work)
-	seamGit(t, env, work, "checkout", "-q", "-b", "agent/issue-7")
+	seamGit(t, env, work, "checkout", "-q", "-b", branch)
 	if err := os.WriteFile(work+"/change.txt", []byte("seam\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	seamGit(t, env, work, "add", "change.txt")
 	seamGit(t, env, work, "commit", "-q", "-m", "seam change")
 	path := root + "/" + seambundle.FileName
-	seamGit(t, env, work, "bundle", "create", "-q", path, "origin/main..agent/issue-7")
+	seamGit(t, env, work, "bundle", "create", "-q", path, "origin/main.."+branch)
 	return path
 }
