@@ -8,6 +8,15 @@
       "ready": 0
     },
     "work": {
+      "held": [
+        {
+          "blocker": "2",
+          "error": "issue 2 not found",
+          "issue": "1",
+          "state": "unreadable"
+        }
+      ],
+      "held_on_route": 0,
       "ready": 0
     }
   },

@@ -1,0 +1,23 @@
+{
+  "error": null,
+  "kinds": {
+    "recover": {
+      "ready": 0
+    },
+    "research": {
+      "ready": 0
+    },
+    "work": {
+      "held": [
+        {
+          "blocker": "acme/x#4",
+          "issue": "1",
+          "state": "open"
+        }
+      ],
+      "held_on_route": 0,
+      "ready": 0
+    }
+  },
+  "v": 1
+}

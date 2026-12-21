@@ -1,4 +1,5 @@
-{"v":1,"kinds":{"work":{"ready":3},"research":{"ready":1},"recover":{"ready":0}},"error":null}
+{"v":1,"kinds":{"work":{"ready":3,"held_on_route":0,"held":[]},"research":{"ready":1},"recover":{"ready":0}},"error":null}
+{"v":1,"kinds":{"work":{"ready":1,"held_on_route":2,"held":[{"issue":"20","blocker":"acme/x#4","state":"open"},{"issue":"21","blocker":"33","state":"unreadable","error":"read issue 33: 502 bad gateway"}]},"research":{"ready":1},"recover":{"ready":0}},"error":null}
 {"v":1,"error":{"class":"rate_limited","message":"forge rate limited: API rate limit exceeded","reset":"2030-01-02T03:04:05Z"}}
 {"v":1,"error":{"class":"rate_limited","message":"forge rate limited: API rate limit exceeded"}}
 {"v":1,"error":{"class":"tracker","message":"list issues: 502 bad gateway"}}

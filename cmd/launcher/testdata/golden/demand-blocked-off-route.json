@@ -8,6 +8,14 @@
       "ready": 0
     },
     "work": {
+      "held": [
+        {
+          "blocker": "2",
+          "issue": "1",
+          "state": "open"
+        }
+      ],
+      "held_on_route": 0,
       "ready": 0
     }
   },

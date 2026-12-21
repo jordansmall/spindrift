@@ -34,13 +34,38 @@ type demandRecord struct {
 }
 
 type demandKinds struct {
-	Work     demandCount `json:"work"`
+	Work     demandWork  `json:"work"`
 	Research demandCount `json:"research"`
 	Recover  demandCount `json:"recover"`
 }
 
 type demandCount struct {
 	Ready int `json:"ready"`
+}
+
+// demandWork is the work kind's count: Ready plus the candidates blockers hold.
+// Held and HeldOnRoute always print, Held as [] when empty, so a reader never
+// tells a zero from an absent field.
+type demandWork struct {
+	Ready       int          `json:"ready"`
+	HeldOnRoute int          `json:"held_on_route"`
+	Held        []demandHeld `json:"held"`
+}
+
+// demandHeld's State wire values.
+const (
+	heldOpen       = "open"
+	heldUnreadable = "unreadable"
+)
+
+// demandHeld is one candidate held by a blocker this launcher's runs never
+// work. State is "open" or "unreadable"; Error carries the lookup error of an
+// unreadable one.
+type demandHeld struct {
+	Issue   string `json:"issue"`
+	Blocker string `json:"blocker"`
+	State   string `json:"state"`
+	Error   string `json:"error,omitempty"`
 }
 
 // demandError is the failure half of the record; Class comes from the
@@ -106,28 +131,56 @@ func writeDemandFailure(err error, stdout, stderr io.Writer) int {
 	return writeDemand(demandRecord{V: demandRecordVersion, Error: &de}, code, stdout, stderr)
 }
 
-// readyCount is how many issues rc's kind would take now: continuous
-// dispatch's own pending query, so demand and dispatch cannot disagree on what
-// is ready. It prints nothing.
-func readyCount(rc readContext) (int, error) {
+// readDemand is how many issues rc's kind would take now, with the work kind's
+// held classification: continuous dispatch's own pending query, so demand and
+// dispatch cannot disagree on what is ready. It prints nothing. Research
+// ignores blockers (IgnoreBlockers), so it holds nothing and pays no route read.
+func readDemand(rc readContext) (waves.DemandCount, error) {
 	issues, _, err := queryOpenIssues(rc.config, rc.issueTracker)
 	if err != nil {
-		return 0, err
+		return waves.DemandCount{}, err
 	}
 	batch, err := readinessFor(rc.issueTracker, issues)
 	if err != nil {
-		return 0, err
+		return waves.DemandCount{}, err
 	}
 	cfg := wavesConfig(rc.config)
 	// The quiet resolver: SeedScopeResolver prints a failed parent read to
 	// stdout, ahead of the record.
 	var parentRateLimit func() error
 	cfg.SeedScopeOf, parentRateLimit = localloop.QuietSeedScopeResolver(rc.issueTracker, rc.capabilities)
-	n, err := waves.CountReady(cfg, rc.issueTracker, rc.codeForge, batch, nil)
+	d, err := waves.CountDemand(cfg, rc.issueTracker, rc.codeForge, batch, nil)
 	if err == nil {
 		err = parentRateLimit()
 	}
-	return n, err
+	return d, err
+}
+
+// workDemand is the work kind's record: readDemand's answer, the held list
+// empty rather than nil. A rate limit anywhere in it is the error, never a
+// shorter Held.
+func workDemand(rc readContext) (demandWork, error) {
+	d, err := readDemand(rc)
+	if err != nil {
+		return demandWork{}, err
+	}
+	w := demandWork{Ready: d.Ready, HeldOnRoute: d.HeldOnRoute, Held: make([]demandHeld, 0, len(d.Held))}
+	for _, h := range d.Held {
+		e := demandHeld{Issue: h.Issue, Blocker: h.Blocker}
+		switch h.State {
+		case waves.BlockerOffRoute:
+			e.State = heldOpen
+		case waves.BlockerUnreadable:
+			e.State = heldUnreadable
+			if h.Err != nil {
+				e.Error = h.Err.Error()
+			}
+		default:
+			return demandWork{}, fmt.Errorf("demand: #%s held by %s in unexpected blocker state %d", h.Issue, h.Blocker, h.State)
+		}
+		w.Held = append(w.Held, e)
+	}
+	return w, nil
 }
 
 // errRecoverEligible is the no-op Begin's return: settle.Recover hands Begin's
@@ -245,12 +298,14 @@ func failedRecoverable(c config, cf forge.CodeForge, s *settle.Settle, pwd, num 
 func demandReport(work, research readContext, pwd string, sandboxFailure func() error, stdout, stderr io.Writer) int {
 	var kinds demandKinds
 	err := func() (err error) {
-		if kinds.Work.Ready, err = readyCount(work); err != nil {
+		if kinds.Work, err = workDemand(work); err != nil {
 			return err
 		}
-		if kinds.Research.Ready, err = readyCount(research); err != nil {
+		var rd waves.DemandCount
+		if rd, err = readDemand(research); err != nil {
 			return err
 		}
+		kinds.Research.Ready = rd.Ready
 		kinds.Recover.Ready, err = recoverReady(work, pwd)
 		return err
 	}()
