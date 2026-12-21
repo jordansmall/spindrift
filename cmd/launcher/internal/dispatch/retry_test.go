@@ -18,6 +18,7 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/passmanifest"
+	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/retry"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/testutil"
@@ -959,6 +960,89 @@ func TestDispatchWithRetry_RateLimitWithoutResetAtUsesBackoff(t *testing.T) {
 	}
 	if sleeps[0] != 15*time.Second {
 		t.Errorf("sleep duration: got %v, want 15s (backoff, not hold)", sleeps[0])
+	}
+}
+
+// boxAndLimitWaitEvents keeps only the box and limit_wait records, the pair
+// whose order marks a wait's start and end.
+func boxAndLimitWaitEvents(recs []report.Record) (events []string, waits []report.Record) {
+	for _, r := range recs {
+		switch r.Event {
+		case report.EventBox:
+			events = append(events, r.Event)
+		case report.EventLimitWait:
+			events = append(events, r.Event)
+			waits = append(waits, r)
+		}
+	}
+	return events, waits
+}
+
+// A hold announces limit_wait carrying the full reset date and zone, and the
+// re-dispatch's repeated box record ends the wait.
+func TestDispatchWithRetry_HoldEmitsLimitWaitWithResetAt(t *testing.T) {
+	read := testutil.InstallPipeReporter(t)
+	fixedNow := time.Unix(1_000_000, 0).UTC()
+	zone := time.FixedZone("UTC+5", 5*60*60)
+	resetAt := fixedNow.Add(2 * time.Hour).In(zone)
+
+	fr := runner.NewFake()
+	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
+		return driver.Classification{Class: driver.Transient, Reason: driver.RateLimit, ResetAt: &resetAt}, nil
+	}}
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(3, 0, 0), fr, drv, fakeClock(fixedNow, &sleeps))
+	writeOutcomeOnFinalCall(fr, []error{boxErr, nil}, nonceLine(d, "SPINDRIFT_OUTCOME issue=1 landing=https://github.com/o/r/pull/1 status=ready note=ok"))
+
+	d.Run()
+
+	events, waits := boxAndLimitWaitEvents(read())
+	if want := []string{"box", "limit_wait", "box"}; !reflect.DeepEqual(events, want) {
+		t.Fatalf("events: got %v, want %v", events, want)
+	}
+	if want := "1970-01-12T15:46:40Z"; waits[0].ResetAt != want {
+		t.Errorf("reset_at: got %q, want %q", waits[0].ResetAt, want)
+	}
+}
+
+// A rate limit with no known reset falls to the transient backoff and still
+// announces limit_wait, without reset_at.
+func TestDispatchWithRetry_RateLimitWithoutResetAtEmitsLimitWait(t *testing.T) {
+	read := testutil.InstallPipeReporter(t)
+	fr := runner.NewFake()
+	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
+		return driver.Classification{Class: driver.Transient, Reason: driver.RateLimit}, nil
+	}}
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(3, 15, 0), fr, drv, fakeClock(time.Time{}, &sleeps))
+	writeOutcomeOnFinalCall(fr, []error{boxErr, nil}, nonceLine(d, "SPINDRIFT_OUTCOME issue=1 landing=https://github.com/o/r/pull/1 status=ready note=ok"))
+
+	d.Run()
+
+	events, waits := boxAndLimitWaitEvents(read())
+	if want := []string{"box", "limit_wait", "box"}; !reflect.DeepEqual(events, want) {
+		t.Fatalf("events: got %v, want %v", events, want)
+	}
+	if waits[0].ResetAt != "" {
+		t.Errorf("reset_at: got %q, want empty", waits[0].ResetAt)
+	}
+}
+
+// Only a rate limit is a limit wait: other transient backoffs stay silent.
+func TestDispatchWithRetry_OverloadedBackoffEmitsNoLimitWait(t *testing.T) {
+	read := testutil.InstallPipeReporter(t)
+	fr := runner.NewFake()
+	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
+		return driver.Classification{Class: driver.Transient, Reason: driver.Overloaded}, nil
+	}}
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(3, 15, 0), fr, drv, fakeClock(time.Time{}, &sleeps))
+	writeOutcomeOnFinalCall(fr, []error{boxErr, nil}, nonceLine(d, "SPINDRIFT_OUTCOME issue=1 landing=https://github.com/o/r/pull/1 status=ready note=ok"))
+
+	d.Run()
+
+	if _, waits := boxAndLimitWaitEvents(read()); len(waits) != 0 {
+		t.Fatalf("overloaded backoff emitted limit_wait: %+v", waits)
 	}
 }
 
