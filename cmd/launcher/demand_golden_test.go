@@ -108,7 +108,13 @@ func TestDemandReport_GoldenQueuesAgreeWithDispatch(t *testing.T) {
 			s := stageDemandQueue(t, name)
 			research := demandFakeContext(forge.NewFake(forge.ResearchDispatchLabels()), dispatchkind.Research)
 			var stdout, stderr bytes.Buffer
-			if code := demandReport(s.workContext(), research, s.dir, &stdout, &stderr); code != 0 {
+			// In production the record goes to os.Stdout, so a readiness path
+			// that prints there would corrupt it without touching the buffer.
+			var code int
+			if leaked := captureStdout(t, func() { code = demandReport(s.workContext(), research, s.dir, noSandboxFailure, &stdout, &stderr) }); leaked != "" {
+				t.Errorf("demandReport wrote to os.Stdout: %q", leaked)
+			}
+			if code != 0 {
 				t.Fatalf("code = %d; stderr = %q", code, stderr.String())
 			}
 			rec := decodeOneRecord(t, stdout.String())

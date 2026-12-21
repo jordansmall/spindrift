@@ -4,12 +4,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"spindrift.dev/launcher/internal/connectorruntime"
+	"spindrift.dev/launcher/internal/connectorsandbox"
+	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
+	"spindrift.dev/launcher/internal/connectorsetup"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/exitcode"
@@ -63,7 +68,7 @@ func TestDemandReport_CountsReadyIssuesPerKind(t *testing.T) {
 	research.SetIssue(forge.Issue{Number: "3", Labels: []string{"agent-research"}})
 
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
 
 	if code != int(exitcode.DemandAnswered) {
 		t.Fatalf("code = %d, want 0; stderr = %q", code, stderr.String())
@@ -77,7 +82,7 @@ func TestDemandReport_CountsReadyIssuesPerKind(t *testing.T) {
 func TestDemandReport_EmptyQueueAnswersZero(t *testing.T) {
 	work, research := demandFakes()
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("code = %d, want 0", code)
 	}
@@ -107,7 +112,7 @@ func TestDemandReport_ErrorsClassify(t *testing.T) {
 			work, research := demandFakes()
 			work.ListIssuesErr = tt.err
 			var stdout, stderr bytes.Buffer
-			code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), &stdout, &stderr)
+			code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
 
 			if code != int(tt.wantCode) {
 				t.Fatalf("code = %d, want %d", code, tt.wantCode)
@@ -130,7 +135,7 @@ func TestDemandReport_ResearchFailureFailsTheRecord(t *testing.T) {
 	work, research := demandFakes()
 	research.ListIssuesErr = forge.ErrAuthFailure
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
 	if code != int(exitcode.DemandTracker) {
 		t.Fatalf("code = %d, want %d", code, exitcode.DemandTracker)
 	}
@@ -173,6 +178,21 @@ func TestMainRun_Demand_ExtraArgumentIsConfigError(t *testing.T) {
 	}
 	if rec := decodeOneRecord(t, stdout.String()); rec.Error == nil || rec.Error.Class != "config" {
 		t.Errorf("record = %+v, want a config error", rec)
+	}
+}
+
+func TestMainRun_Demand_UnparseableFlagIsConfigError(t *testing.T) {
+	for _, argv := range [][]string{{"demand", "--input"}, {"demand", "--bogus"}} {
+		t.Run(strings.Join(argv, " "), func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := mainRunT(t, argv, &stdout, &stderr)
+			if code != int(exitcode.DemandConfigInvalid) {
+				t.Fatalf("code = %d, want %d; stderr = %q", code, exitcode.DemandConfigInvalid, stderr.String())
+			}
+			if rec := decodeOneRecord(t, stdout.String()); rec.Kinds != nil || rec.Error == nil || rec.Error.Class != "config" {
+				t.Errorf("record = %+v, want a config error with no kinds", rec)
+			}
+		})
 	}
 }
 
@@ -287,11 +307,211 @@ func TestDemandReport_RecoverCountReachesTheRecord(t *testing.T) {
 	x.addFailed(t, "1", "ready")
 	research := demandFakeContext(forge.NewFake(forge.ResearchDispatchLabels()), dispatchkind.Research)
 	var stdout, stderr bytes.Buffer
-	code := demandReport(x.recoverDemandContext(), research, x.dir, &stdout, &stderr)
+	code := demandReport(x.recoverDemandContext(), research, x.dir, noSandboxFailure, &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
 	}
 	if rec := decodeOneRecord(t, stdout.String()); rec.Kinds == nil || rec.Kinds.Recover.Ready != 1 {
 		t.Errorf("record = %+v, want recover ready 1", rec)
+	}
+}
+
+func TestClassifyDemand_InternalAndConfigAreTheirOwnClasses(t *testing.T) {
+	tests := []struct {
+		name      string
+		err       error
+		wantCode  exitcode.Demand
+		wantClass string
+	}{
+		{"internal", demandInternalError{errors.New("getwd failed")}, exitcode.DemandInternal, "internal"},
+		{"wrapped internal", fmt.Errorf("outer: %w", demandInternalError{errors.New("getwd failed")}), exitcode.DemandInternal, "internal"},
+		{"config", demandConfigError{errors.New("bad flag")}, exitcode.DemandConfigInvalid, "config"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			de, code := classifyDemand(tt.err)
+			if code != tt.wantCode || de.Class != tt.wantClass || de.Message != tt.err.Error() {
+				t.Errorf("classifyDemand = %+v, %d; want class %q, code %d, message %q", de, code, tt.wantClass, tt.wantCode, tt.err)
+			}
+		})
+	}
+}
+
+// A rate limit on a candidate's DepsOf read leaves it held as a Failed issue in
+// dispatch; demand must not report that as a zero count.
+func TestDemandReport_DepsOfRateLimitFailsRecord(t *testing.T) {
+	work, research := demandFakes()
+	work.SetIssue(forge.Issue{Number: "1", Labels: []string{"ready-for-agent"}})
+	// An empty listed body makes the body-grammar fallback read the issue.
+	work.IssueErrByNum = map[string]error{"1": &forge.RateLimitError{Reset: time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)}}
+
+	var stdout, stderr bytes.Buffer
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+
+	if code != int(exitcode.DemandRateLimited) {
+		t.Fatalf("code = %d, want %d; stdout = %q", code, exitcode.DemandRateLimited, stdout.String())
+	}
+	rec := decodeOneRecord(t, stdout.String())
+	if rec.Kinds != nil || rec.Error == nil || rec.Error.Class != "rate_limited" || rec.Error.Reset != "2030-01-02T03:04:05Z" {
+		t.Errorf("record = %+v, want a rate_limited error with its reset", rec)
+	}
+}
+
+// Under a seed-branch containment capability every candidate's parent is read;
+// the failed read must neither print to stdout nor hide a rate limit.
+func TestDemandReport_ParentReadFailures(t *testing.T) {
+	tests := []struct {
+		name      string
+		err       error
+		wantCode  exitcode.Demand
+		wantReady int
+	}{
+		{"rate limit fails the record", &forge.RateLimitError{}, exitcode.DemandRateLimited, 0},
+		{"other failure falls back to the own slug", errors.New("boom"), exitcode.DemandAnswered, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			work, research := demandFakes()
+			work.SetIssue(forge.Issue{Number: "1", Body: "no blockers", Labels: []string{"ready-for-agent"}})
+			// The listed body spares DepsOf an Issue read, so only the parent lookup fails.
+			work.IssueErrByNum = map[string]error{"1": tt.err}
+			wc := demandFakeContext(work, dispatchkind.Work)
+			wc.codeForge = work.AsLocal()
+			wc.capabilities = capsFor(work, wc.codeForge)
+			if wc.capabilities.LandingContainmentQuery == nil {
+				t.Fatal("fake lacks LandingContainmentQuery; the test would not reach the parent read")
+			}
+
+			var stdout, stderr bytes.Buffer
+			var code int
+			if leaked := captureStdout(t, func() {
+				code = demandReport(wc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+			}); leaked != "" {
+				t.Errorf("demandReport wrote to os.Stdout: %q", leaked)
+			}
+			if code != int(tt.wantCode) {
+				t.Fatalf("code = %d, want %d; stdout = %q", code, tt.wantCode, stdout.String())
+			}
+			rec := decodeOneRecord(t, stdout.String())
+			if tt.wantCode == exitcode.DemandAnswered {
+				if rec.Kinds == nil || rec.Kinds.Work.Ready != tt.wantReady {
+					t.Errorf("record = %+v, want work ready %d", rec, tt.wantReady)
+				}
+			} else if rec.Error == nil || rec.Error.Class != "rate_limited" {
+				t.Errorf("record = %+v, want a rate_limited error", rec)
+			}
+		})
+	}
+}
+
+func noSandboxFailure() error { return nil }
+
+// erroringSandbox is the in-process engine reporting a start failure, as a
+// sandbox whose runner did not start does after a load site swallowed it.
+type erroringSandbox struct {
+	connectorsandbox.Loader
+	err error
+}
+
+func (s erroringSandbox) Err() error { return s.err }
+
+// The whole success path: argv through mainRun, verbHandlers, cmdDemand and
+// newDemandContext over a real local tracker.
+func TestMainRun_Demand_CountsReadyIssuesFromTheTracker(t *testing.T) {
+	setFullyLocalEnv(t)
+	setArtifact(t, "RUNTIME", "echo")
+	writeLocalReadyIssue(t, resolvedKnob("LOCAL_ISSUES_DIR"), "42", "ready-for-agent")
+	t.Chdir(t.TempDir())
+
+	var stdout, stderr bytes.Buffer
+	code := mainRunKnobsAsFlags(t, []string{"demand"}, &stdout, &stderr)
+	if code != int(exitcode.DemandAnswered) {
+		t.Fatalf("code = %d, want %d; stderr = %q", code, exitcode.DemandAnswered, stderr.String())
+	}
+	rec := decodeOneRecord(t, stdout.String())
+	if rec.Error != nil || rec.Kinds == nil || rec.Kinds.Work.Ready != 1 {
+		t.Errorf("record = %+v, want work.ready = 1 and no error", rec)
+	}
+}
+
+// Every failure once the verb is known is one internal record, including those
+// before the handler runs.
+func TestMainRun_Demand_RuntimeBuildFailureIsOneInternalRecord(t *testing.T) {
+	prev := newConnectorRuntime
+	t.Cleanup(func() { newConnectorRuntime = prev })
+	newConnectorRuntime = func(connectorsetup.Input, connectorsetup.Options) (*connectorruntime.Runtime, error) {
+		return nil, errors.New("connector will not load")
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := mainRunT(t, []string{"demand"}, &stdout, &stderr)
+	if code != int(exitcode.DemandInternal) {
+		t.Fatalf("code = %d, want %d; stderr = %q", code, exitcode.DemandInternal, stderr.String())
+	}
+	rec := decodeOneRecord(t, stdout.String())
+	if rec.Kinds != nil || rec.Error == nil || rec.Error.Class != "internal" || !strings.Contains(rec.Error.Message, "will not load") {
+		t.Errorf("record = %+v, want an internal error naming the cause", rec)
+	}
+}
+
+// Another verb keeps its stderr line and exit 1, with nothing on stdout.
+func TestMainRun_RuntimeBuildFailureLeavesOtherVerbsOnStderr(t *testing.T) {
+	prev := newConnectorRuntime
+	t.Cleanup(func() { newConnectorRuntime = prev })
+	newConnectorRuntime = func(connectorsetup.Input, connectorsetup.Options) (*connectorruntime.Runtime, error) {
+		return nil, errors.New("connector will not load")
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := mainRunT(t, []string{"stats", "--root", t.TempDir()}, &stdout, &stderr)
+	if code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "will not load") {
+		t.Errorf("code = %d, stdout = %q, stderr = %q, want 1, empty, the cause", code, stdout.String(), stderr.String())
+	}
+}
+
+// A swallowed sandbox start failure under an otherwise answering demand is one
+// internal failure record, not a success record followed by exit 1.
+func TestMainRun_Demand_SwallowedSandboxFailureIsOneInternalRecord(t *testing.T) {
+	setFullyLocalEnv(t)
+	setArtifact(t, "RUNTIME", "echo")
+	t.Chdir(t.TempDir())
+	prev := newConnectorRuntime
+	t.Cleanup(func() { newConnectorRuntime = prev })
+	newConnectorRuntime = func(in connectorsetup.Input, opts connectorsetup.Options) (*connectorruntime.Runtime, error) {
+		opts.Sandbox = erroringSandbox{connectorsandboxtest.InProcess(), connectorsandbox.ErrConnectorSandboxStart}
+		return prev(in, opts)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := mainRunKnobsAsFlags(t, []string{"demand"}, &stdout, &stderr)
+	if code != int(exitcode.DemandInternal) {
+		t.Fatalf("code = %d, want %d; stderr = %q", code, exitcode.DemandInternal, stderr.String())
+	}
+	rec := decodeOneRecord(t, stdout.String())
+	if rec.Kinds != nil || rec.Error == nil || rec.Error.Class != "internal" {
+		t.Errorf("record = %+v, want an internal error and no kinds", rec)
+	}
+}
+
+// Research dispatch ignores blocker edges, so a research candidate blocked by
+// an open issue is still counted, where the same shape under work is not.
+func TestDemandReport_ResearchCountsABlockedCandidate(t *testing.T) {
+	work, research := demandFakes()
+	work.SetIssue(forge.Issue{Number: "1", Labels: []string{"ready-for-agent"}})
+	work.SetIssue(forge.Issue{Number: "9", State: "OPEN"})
+	work.NativeDeps = map[string][]string{"1": {"9"}}
+	research.SetIssue(forge.Issue{Number: "3", Labels: []string{"agent-research"}})
+	research.SetIssue(forge.Issue{Number: "9", State: "OPEN"})
+	research.NativeDeps = map[string][]string{"3": {"9"}}
+
+	var stdout, stderr bytes.Buffer
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
+	}
+	rec := decodeOneRecord(t, stdout.String())
+	if rec.Kinds == nil || rec.Kinds.Research.Ready != 1 || rec.Kinds.Work.Ready != 0 {
+		t.Errorf("record = %+v, want research ready 1 (blocker ignored), work ready 0", rec)
 	}
 }

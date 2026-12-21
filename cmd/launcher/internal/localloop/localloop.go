@@ -53,12 +53,21 @@ func Wire(cfg Config, it forge.IssueTracker) *Wired {
 // frontmatter, sanitized, or from its own slug when that is unset (issue
 // #1734). A failed lookup logs rather than falling back silently.
 func ResolveParent(it forge.IssueTracker, num string) local.SanitizedParent {
-	iss, err := it.Issue(num)
+	p, err := resolveParent(it, num)
 	if err != nil {
 		fmt.Printf("!! localloop: resolving issue %s's parent: %v; falling back to its own slug\n", num, err)
-		return local.ResolveParent(num, "")
 	}
-	return local.ResolveParent(num, iss.Parent)
+	return p
+}
+
+// resolveParent is ResolveParent's lookup: the own-slug fallback comes with the
+// error that forced it.
+func resolveParent(it forge.IssueTracker, num string) (local.SanitizedParent, error) {
+	iss, err := it.Issue(num)
+	if err != nil {
+		return local.ResolveParent(num, ""), err
+	}
+	return local.ResolveParent(num, iss.Parent), nil
 }
 
 // SeedScopeOf resolves num to the opaque forge.SeedScope its blocker gate is
@@ -90,6 +99,25 @@ func SeedScopeResolver(it forge.IssueTracker, caps forge.Capabilities) func(stri
 		return nil
 	}
 	return func(num string) forge.SeedScope { return SeedScopeOf(it, num) }
+}
+
+// QuietSeedScopeResolver is SeedScopeResolver for a caller whose stdout is a
+// machine record: a failed parent lookup falls back to the own slug and prints
+// nothing. The second func returns the first forge.ErrRateLimit a lookup met,
+// since the fallback would otherwise hide a rate-limited tracker as a count.
+func QuietSeedScopeResolver(it forge.IssueTracker, caps forge.Capabilities) (func(string) forge.SeedScope, func() error) {
+	if caps.LandingContainmentQuery == nil {
+		return nil, func() error { return nil }
+	}
+	var first error
+	resolve := func(num string) forge.SeedScope {
+		p, err := resolveParent(it, num)
+		if first == nil && errors.Is(err, forge.ErrRateLimit) {
+			first = err
+		}
+		return seedScopeFor(p)
+	}
+	return resolve, func() error { return first }
 }
 
 // ResolveParent resolves num's own Integration-branch key through w's

@@ -1,0 +1,6 @@
+{"v":1,"kinds":{"work":{"ready":3},"research":{"ready":1},"recover":{"ready":0}},"error":null}
+{"v":1,"error":{"class":"rate_limited","message":"forge rate limited: API rate limit exceeded","reset":"2030-01-02T03:04:05Z"}}
+{"v":1,"error":{"class":"rate_limited","message":"forge rate limited: API rate limit exceeded"}}
+{"v":1,"error":{"class":"tracker","message":"list issues: 502 bad gateway"}}
+{"v":1,"error":{"class":"config","message":"demand takes no arguments"}}
+{"v":1,"error":{"class":"internal","message":"working directory: getwd failed"}}

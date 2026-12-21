@@ -1790,3 +1790,34 @@ func TestWire_ComposedLoop_AlreadyResolvedClosesIssue(t *testing.T) {
 		t.Errorf("Surface output = %q, must not report %s as surfaced -- it never landed a bundle", out.String(), parent)
 	}
 }
+
+func TestQuietSeedScopeResolver(t *testing.T) {
+	caps := forge.Capabilities{LandingContainmentQuery: forge.NewFake().AsLocal().(forge.LandingContainmentQuery)}
+	t.Run("no containment query has no resolver", func(t *testing.T) {
+		resolve, rateLimited := localloop.QuietSeedScopeResolver(forge.NewFake(), forge.Capabilities{})
+		if resolve != nil || rateLimited() != nil {
+			t.Error("want a nil resolver and no rate limit")
+		}
+	})
+	t.Run("a failed read prints nothing and falls back", func(t *testing.T) {
+		fc := forge.NewFake()
+		fc.IssueErrByNum = map[string]error{"1": errors.New("boom")}
+		resolve, rateLimited := localloop.QuietSeedScopeResolver(fc, caps)
+		var scope forge.SeedScope
+		if out := captureStdout(t, func() { scope = resolve("1") }); out != "" {
+			t.Errorf("wrote to stdout: %q", out)
+		}
+		if scope != localloop.SeedScopeOf(fc, "1") || rateLimited() != nil {
+			t.Errorf("scope = %v, rateLimited = %v, want the own-slug scope and no rate limit", scope, rateLimited())
+		}
+	})
+	t.Run("a rate-limited read is reported", func(t *testing.T) {
+		fc := forge.NewFake()
+		fc.IssueErrByNum = map[string]error{"1": &forge.RateLimitError{}}
+		resolve, rateLimited := localloop.QuietSeedScopeResolver(fc, caps)
+		resolve("1")
+		if !errors.Is(rateLimited(), forge.ErrRateLimit) {
+			t.Errorf("rateLimited = %v, want forge.ErrRateLimit", rateLimited())
+		}
+	})
+}
