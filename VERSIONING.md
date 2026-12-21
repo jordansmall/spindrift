@@ -14,7 +14,7 @@ require a version bump per the policy below.
 
 | Surface | What is versioned |
 |---|---|
-| **CLI verbs** | `spindrift dispatch`, `spindrift build`, `spindrift preview`, `spindrift doctor`, `spindrift demand` — verb names, flag names, exit codes |
+| **CLI verbs** | `spindrift dispatch`, `spindrift build`, `spindrift preview`, `spindrift doctor`, `spindrift demand`, `spindrift late-merges` — verb names, flag names, exit codes |
 | **Report pipe** | The records a `spindrift dispatch` child writes on `SPINDRIFT_REPORT_FD` (ADR 0084), and the hand-down itself (the variable name `SPINDRIFT_REPORT_FD`, and its rule that it names an inherited pipe descriptor): record types `box`, `settled`, `not_due`, `model`, `ci_wait` and `image_build` with their fields; the `v` marker on every line (an integer, currently 1, bumped only on a rename, removal, type change or changed meaning, never on an added field or record type); the 4096-byte line limit; and the fixture `dashboard/testdata/report-pipe/records.jsonl`. Readers ignore fields and record types they do not know. The dispatch exit codes (see **CLI verbs**) are part of this surface |
 | **Demand record** | The one JSON object `spindrift demand` prints on stdout (ADR 0074): its field names, types and meaning, marked by the integer `v`, which bumps only on a rename, removal, type change or changed meaning (additions never bump; readers ignore unknown fields). Fixture: `contracts/demand/records.jsonl` |
 | **Flake options** | `perSystem.spindrift.*` and all named parameters of `mkHarness`, including `hostNixpkgs` |

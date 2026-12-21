@@ -71,6 +71,11 @@
     doc = "bookkeeping sweep: record PRs merged after settle for stats; on a local tracker, also close issues whose recorded landing PR merged";
   }
   {
+    name = "late-merges";
+    usage = "";
+    doc = "record PRs merged after settle for stats, at most once per 15 minutes across processes sharing the directory; exits non-zero only when the sweep could not run";
+  }
+  {
     name = "stats";
     usage = "[--json] [--reingest] [--root <dir>]... [--since <time>] [--kind <kind>] [--include-inferred=false] [--by <dimension>[,<dimension>...]]";
     doc = "summarise Dispatch cost per pass role from the logs under .spindrift (notional API-equivalent USD), across one or more --root checkouts; --json emits one Dispatch Record per line";
