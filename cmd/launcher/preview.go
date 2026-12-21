@@ -22,6 +22,9 @@ func previewIssues(c config, it forge.IssueTracker, cf forge.CodeForge, caps for
 	if err != nil {
 		return err
 	}
+	if err := requireCheckout(pwd, "preview"); err != nil {
+		return err
+	}
 	res := freshness.Probe(freshness.ProbeSpec{
 		Artifact:           art,
 		Pwd:                pwd,

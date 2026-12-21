@@ -22,7 +22,7 @@ func TestPreviewIssues_ListsIssuesAndRepo(t *testing.T) {
 	fc.SetIssue(forge.Issue{Number: "20", Title: "second issue", Labels: []string{c.Label}})
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -53,7 +53,7 @@ func TestPreviewIssues_PrintsMergeMode(t *testing.T) {
 	fc := forge.NewFake()
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -74,7 +74,7 @@ func TestPreviewIssues_FullyLocal_OmitsBareRepoLine(t *testing.T) {
 	fc := forge.NewFake()
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -133,7 +133,7 @@ func TestPreviewIssues_EmptyQueue(t *testing.T) {
 	fc := forge.NewFake()
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -154,7 +154,7 @@ func TestPreviewIssues_EmptyQueue_NamesCrossFamilyHeldIssue(t *testing.T) {
 	fc.SetIssue(forge.Issue{Number: "42", Labels: []string{c.Label, "agent-research-in-progress"}})
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -182,7 +182,7 @@ func TestPreviewIssues_NamesHeldIssueAlongsideDispatchable(t *testing.T) {
 	fc.SetIssue(forge.Issue{Number: "42", Labels: []string{c.Label, "agent-research-in-progress"}})
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -193,8 +193,9 @@ func TestPreviewIssues_NamesHeldIssueAlongsideDispatchable(t *testing.T) {
 }
 
 // Probe does not branch on the runner family, so a store-closure and an OCI
-// image artifact reach the same not-a-git-repository path when pwd is not a
-// checkout. c.runtime is "podman" here but nothing in this path reads it.
+// image artifact reach the same not-applicable path when pwd is a checkout
+// with no origin remote. c.runtime is "podman" here but nothing in this path
+// reads it.
 func TestPreviewIssues_PrintsFreshnessLine(t *testing.T) {
 	c := baseConfig()
 	c.RepoSlug = "owner/repo"
@@ -204,7 +205,7 @@ func TestPreviewIssues_PrintsFreshnessLine(t *testing.T) {
 	fc := forge.NewFake()
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -212,8 +213,8 @@ func TestPreviewIssues_PrintsFreshnessLine(t *testing.T) {
 	if !strings.Contains(out, "freshness:") {
 		t.Errorf("output missing freshness line; got:\n%s", out)
 	}
-	if !strings.Contains(out, "is not a git repository") {
-		t.Errorf("output missing the not-a-git-repository not-applicable message; got:\n%s", out)
+	if !strings.Contains(out, "freshness cannot be checked here") {
+		t.Errorf("output missing the not-applicable message; got:\n%s", out)
 	}
 }
 
@@ -261,7 +262,7 @@ func TestPreviewIssues_PrintsLauncherCurrencyLine(t *testing.T) {
 	fc := forge.NewFake()
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -285,7 +286,7 @@ func TestPreviewIssues_PrintsLauncherCurrencyPlaceholderWhenUnset(t *testing.T) 
 	fc := forge.NewFake()
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -309,7 +310,7 @@ func TestPreviewIssues_BareAnnotatesBlockers(t *testing.T) {
 		Body: "## Blocked by\n- #99\n"})
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -347,7 +348,7 @@ func TestPreviewIssues_MixedBatchAnnotatesEachSource(t *testing.T) {
 	fc.NativeDeps = map[string][]string{"10": {"50"}}
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -373,7 +374,7 @@ func TestPreviewIssues_DepsOfCheckFailure_AnnotatesDistinctly(t *testing.T) {
 	it := failDepsOf{Fake: fc, num: "12"}
 
 	var buf bytes.Buffer
-	if err := previewIssues(c, it, it, capsFor(it, it), &buf, nil, t.TempDir(), nil); err != nil {
+	if err := previewIssues(c, it, it, capsFor(it, it), &buf, nil, checkoutDir(t), nil); err != nil {
 		t.Fatalf("previewIssues: %v", err)
 	}
 
@@ -394,8 +395,26 @@ func TestPreviewIssues_UnknownBoxArtifactIsAnError(t *testing.T) {
 	fc := forge.NewFake()
 
 	var buf bytes.Buffer
-	err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, t.TempDir(), nil)
+	err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, checkoutDir(t), nil)
 	if err == nil || !strings.Contains(err.Error(), "bogus") {
 		t.Fatalf("previewIssues err = %v, want an error naming the unknown artifact", err)
+	}
+}
+
+func TestPreviewIssues_NonCheckoutErrors(t *testing.T) {
+	c := baseConfig()
+	fc := forge.NewFake(testDispatchLabels)
+	dir := t.TempDir()
+
+	var buf bytes.Buffer
+	err := previewIssues(c, fc, fc, capsFor(fc, fc), &buf, nil, dir, nil)
+	if err == nil {
+		t.Fatal("previewIssues in a non-checkout returned nil; want an error")
+	}
+	if !strings.Contains(err.Error(), "preview needs a git checkout") || !strings.Contains(err.Error(), dir) {
+		t.Errorf("error = %q; want it to say preview needs a git checkout and name %q", err, dir)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("previewIssues wrote output before the gate: %q", buf.String())
 	}
 }
