@@ -4870,7 +4870,10 @@ description and a regen.
   clones gives up after 5 minutes with an error that names the timeout and its
   duration, and takes its transport (`ssh`) down with it, so Settle's relay
   retry moves on to its next attempt. The relay's trailing force-push has its
-  own 5-minute bound. The relay and the subjects are offered whenever the
+  own 5-minute bound. The read-only Box's mirror seed clones under the same
+  5-minute bound, on this path and on GitHub, and so does GitHub's rebase
+  sync: an overrun fails the Pass as a failed mirror seed, or reaches Settle
+  as a failed sync. The relay and the subjects are offered whenever the
   Connector declares `forge.draftPRs`, since Settle reads a relay as "the Box
   handed off a bundle". Only the draft-PR create crosses the Connector, as
   `forge.openPR`. A create that fails adopts the branch's open PR, if there is
@@ -9624,7 +9627,8 @@ Pass's Box exits. The Box clones `/repo`, so the clone takes
 no forge URL, and a private repo works. The clone keeps
 a credential-free `forge` remote beside `origin` (the mount), made the push
 default, and the read-only guard points its pushurl at a decoy. A failed fetch fails the Pass (`seed mirror: host-side
-fetch of the <forge> Target repo: ...`) before the Box starts. `local`
+fetch of the <forge> Target repo: ...`) before the Box starts, and so does a
+fetch still running after 5 minutes, which is killed with its transport. `local`
 already worked this way, its Accumulation repo being the mirror, and so does
 the `git` forge, over one mirror re-seeded per Pass.
 
