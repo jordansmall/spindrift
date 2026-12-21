@@ -21,7 +21,7 @@
 [
   {
     flag = "no-build";
-    doc = "fail fast if the image is absent instead of building; pair with 'spindrift build' for split build/run flows";
+    doc = "fail fast if the Box or the Connector sandbox is absent instead of building it; pair with 'spindrift build' for split build/run flows";
     verb = null;
     arg = null;
   }

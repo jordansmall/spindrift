@@ -4,7 +4,7 @@ package main
 // cliFlags is the non-schema flag table derived from lib/cli-flags.nix.
 // Regenerate with `nix run .#regen` after editing lib/cli-flags.nix.
 var cliFlags = []cliFlag{
-	{flag: "no-build", arg: "", short: "", doc: "fail fast if the image is absent instead of building; pair with 'spindrift build' for split build/run flows", intercepted: false},
+	{flag: "no-build", arg: "", short: "", doc: "fail fast if the Box or the Connector sandbox is absent instead of building it; pair with 'spindrift build' for split build/run flows", intercepted: false},
 	{flag: "yes", arg: "", short: "", doc: "skip confirmation prompt when dispatching unlabeled or off-route issues (alias: --force)", intercepted: false},
 	{flag: "force", arg: "", short: "", doc: "skip confirmation prompt when dispatching unlabeled or off-route issues (alias: --yes)", intercepted: false},
 	{flag: "self-contained", arg: "", short: "", doc: "research only: review the issue from its body and comments alone, cloning no Target repo and needing no REPO_SLUG or GH_TOKEN", intercepted: false},

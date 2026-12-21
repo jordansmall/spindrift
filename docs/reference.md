@@ -15,7 +15,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift dispatch`             | launch one container per `ready-for-agent` issue, in dependency waves; exits with a distinct exit code (6) before claiming any issue if the required config-check tier fails, rather than silently marking issues agent-failed (issue #2568) |
 | `spindrift dispatch 42 57`       | dispatch exactly these issues, bypassing the label/barrier gates                |
 | `spindrift dispatch my-slug`     | same, for a local-tracker slug ID — see [Local issue tracker](#local-issue-tracker-issue_trackerlocal) |
-| `spindrift dispatch --no-build`  | fail fast if the image is absent instead of building it first (split build/run) |
+| `spindrift dispatch --no-build`  | fail fast if the Box or the Connector sandbox is absent instead of building it first (split build/run) |
 | `spindrift dispatch --yes`       | skip the confirmation prompt when dispatching unlabeled or off-route issues (alias `--force`)|
 | `spindrift dispatch --continuous`| **deprecated**, superseded by [Daemon](#daemon) (issue #3547) — run dispatch as a continuous slot-refill loop; bare-flag alias for the `--continuous-dispatch` bool |
 | `spindrift research`             | advise-only research dispatch: launch one container per `agent-research` issue, post a verdict comment, apply the terminal label — see [Research dispatch](#research-dispatch) |
@@ -25,7 +25,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift security [--source <name>]` | one-shot sweep of the first due Security source (`SECURITY_SOURCES` order), or only the one named — claims the source's Ledger, runs one advise-only Box over its forge alerts, files findings; refuses naming `SECURITY_SOURCES` when it lists none (ADR 0083) — see [Security kind](#security-kind) |
 | `spindrift preview [issue...]`   | dry run: show what `dispatch` would pick up, and the wave ordering               |
 | `spindrift demand`               | print one JSON record of how many issues each kind would take now, then exit — see [`spindrift demand` exit codes](#spindrift-demand-exit-codes) |
-| `spindrift build`                | realize/load the agent image (or store closures) without running any agent      |
+| `spindrift build`                | realize/load the agent image and the Connector sandbox (or store closures and `connector-host`) without running any agent |
 | `spindrift recover <issue>`      | re-run the merge gate for one issue (adopt a stranded `agent-in-progress`, or land a parked relay) |
 | `spindrift recover`              | with no issue, first adopt the oldest open issue labeled `agent-recover-trigger` (the label also works without the workflow; see [Daemon](#daemon)), else land one `agent-failed` issue whose outbox holds a `seam.bundle` from a run that self-reported `status=ready` (from its land pass, if it ran a review loop), has no open PR, has a free host claim, and is outside its backoff and under `MAX_RECOVER_ATTEMPTS` for that bundle; exits 2 when none qualifies, 7 on an operator stop; `github`/`forgejo` only, refused on `local` (ADR 0039); `--include-stranded` (queue mode only, refused beside an issue number) also adopts stranded `agent-in-progress` issues, the oldest claim first, after the trigger-label issues and before the `agent-failed` ones |
 | `spindrift doctor`               | run the preflight checks a dispatch depends on — see [`spindrift doctor` checks](#spindrift-doctor-checks) |
@@ -597,6 +597,39 @@ a loaded image tagged `spindrift:<hash>` (`spindrift-<driver>:<hash>` for a
 non-`claude` Driver), ready for `spindrift dispatch`. If the host has neither a
 Linux builder nor a container runtime, `spindrift build` exits with
 instructions.
+
+`spindrift build` makes two things ready, each of which a later run would
+otherwise find absent:
+
+- **The Box.** On OCI, the agent image, realized and loaded into the runtime.
+  On bwrap, the agent store closures, realized with no image to load.
+- **The Connector sandbox** ([Connector sandbox](#connector-sandbox)). On OCI,
+  the sandbox image, realized and loaded when the runtime does not hold it. On
+  bwrap, `connector-host`, realized when its store path is absent.
+
+Realizing a derivation the input document already names does not evaluate the
+flake. Two Harness settings make `build` evaluate it:
+
+- **The builder-container fallback** (OCI; `builderFallback`, on by default).
+  Only when `nix build` on the host fails for want of a Linux builder, `build`
+  builds the flake attribute inside a `nixBuilderImage` container instead
+  (this covers the Box image and the Connector sandbox image alike; see
+  [Building on macOS](#building-on-macos)). `builderFallback = false` turns it
+  off. A genuine derivation error never triggers it. bwrap has no such
+  fallback.
+- **The bwrap host prebuild** (bwrap; `BWRAP_HOST_PREBUILD`,
+  `infra.nix.hostPrebuild`, off by default). With it set and nix in the Box,
+  `build` also builds that flake attribute on the host, pinned to the
+  launcher's own rev (see the `BWRAP_HOST_PREBUILD` passage under
+  [Daemon](#daemon)), but only when it is preparing a cold generation: it
+  skips while a Box holds the checkout and when the generation's marker already
+  records that rev. It is best-effort: a failure only warns.
+
+A run under `--no-build` (`dispatch`, `research`, `butler` and `security`)
+builds and loads nothing: it refuses an absent Connector sandbox,
+as it does an absent Box, with an error that points at `spindrift build`.
+Without `--no-build`, a run still realizes an absent sandbox on its first
+Connector load, as a fallback.
 
 ---
 
@@ -4995,7 +5028,9 @@ knob: `CONNECTOR_SANDBOX` and the flake option `infra.connector.sandbox` were
 removed (issue #7022), and a leftover setting fails preflight like any removed
 knob. Each credential-holding Connector gets a sandbox of its own (issue
 #7550): the Connector runtime starts one per backend row, lazily on that row's
-first load, and reuses it across the row's Targets and reloads. Token
+first load, and reuses it across the row's Targets and reloads. `spindrift
+build` readies the sandbox's image (or `connector-host`) up front, so a
+`--no-build` run finds it present. Token
 introspection loads the row under the token it inspects, so that load gets a
 sandbox of its own too. Driver Connectors, which make no Host call, share one
 sandbox. A command that loads no Connector starts none. A process with no
