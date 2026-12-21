@@ -706,3 +706,45 @@ func TestRecoverQueueScan_StrandedRedPRRunsFixPass(t *testing.T) {
 		t.Errorf("Merged = %q, want no merge of a red PR", x.fc.Merged)
 	}
 }
+
+// seedStrandedRecord leaves num a count from an earlier launcher death, due for
+// another adoption.
+func (x *queueRecoverFixture) seedStrandedRecord(t *testing.T, num string) {
+	t.Helper()
+	rec := recoverrecord.LoadStranded(x.dir, num)
+	rec.Count, rec.Last = 1, time.Now().Add(-time.Hour)
+	if err := rec.Save(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A live launcher settling an adopted issue ends the run of launcher deaths the
+// stranded record counts, so a later death starts at one, not at the cap.
+func TestRecoverQueueScan_StrandedAdoptionThatLandsClearsTheStrandedRecord(t *testing.T) {
+	cases := map[string]func(x *queueRecoverFixture, t *testing.T){
+		"open PR": func(x *queueRecoverFixture, t *testing.T) { x.openPR("42", false) },
+		"relayed bundle": func(x *queueRecoverFixture, t *testing.T) {
+			x.seedBundle(t, "42")
+			x.seedReport(t, "42", forge.AgentBranchName(x.c.BranchPrefix, "42"), "ready")
+		},
+	}
+	for name, seed := range cases {
+		t.Run(name, func(t *testing.T) {
+			x := newQueueRecoverFixture(t)
+			x.addStranded(t, "42")
+			seed(x, t)
+			x.seedStrandedRecord(t, "42")
+
+			if code, out := x.runStranded(t); code != 0 {
+				t.Fatalf("exit = %d, stdout %q, want 0", code, out)
+			}
+
+			if !x.complete(t, "42") {
+				t.Fatalf("labels = %v, want %q: the adoption should have landed", x.labels(t, "42"), x.c.CompleteLabel)
+			}
+			if _, err := os.Stat(recoverrecord.StrandedPath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("stranded record stat err = %v, want it removed once settled", err)
+			}
+		})
+	}
+}

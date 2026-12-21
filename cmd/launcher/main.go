@@ -907,6 +907,7 @@ func settleConfig(c config, lw *localloop.Wired, cf forge.CodeForge, caps forge.
 		PreflightStaleBase: c.PreflightStaleBase,
 		OutboxDir:          lw.OutboxDir,
 		LogPath:            primaryLogPath,
+		ClearStranded:      clearStrandedRecord,
 		CodeForgeForIssue: func(num string) forge.CodeForge {
 			if !caps.ForgeDescriptor.HostMediatedRemote {
 				return cf
@@ -964,6 +965,7 @@ func wavesConfig(c config) waves.Config {
 		BranchPrefix:   c.BranchPrefix,
 		IgnoreBlockers: c.kind().AdviseOnly,
 		Verb:           c.kind().Verb,
+		ClearStranded:  clearStrandedRecord,
 		// The same tuning dispatch's exit-retry path and settleConfig thread
 		// (issue #2866, #2928), here reaching RunContinuous's rate-limited
 		// re-discover loop. RunContinuous fills Clock.
@@ -2533,6 +2535,16 @@ func primaryLogPath(num string) string {
 		return ""
 	}
 	return dispatch.LogPathFor(pwd, num)
+}
+
+// clearStrandedRecord drops num's stranded-launcher count, reading os.Getwd at
+// call time like primaryLogPath.
+func clearStrandedRecord(num string) error {
+	pwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	return recoverrecord.ClearStranded(pwd, num)
 }
 
 // recoverSettled is a recover terminal settle that holds no Dispatcher: it

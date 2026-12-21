@@ -24,11 +24,8 @@ import (
 // propagating the error, and returns the Settlement it recorded. note is the
 // call site's most specific reason, or "". Unlike settle.Settle's method of
 // the same name it always settles d's Record directly rather than latching.
-func transitionState(d dispatch.Dispatcher, it forge.IssueTracker, num string, v settle.Verdict, note string) settle.Settlement {
-	v, note, err := settle.Transition(it, num, forge.InProgress, v, note)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "    ?? #%s: could not transition to state %s: %v\n", num, v.State(), err)
-	}
+func transitionState(d dispatch.Dispatcher, it forge.IssueTracker, num string, v settle.Verdict, note string, clearStranded func(num string) error) settle.Settlement {
+	v, note = settle.TransitionLive(it, num, v, note, clearStranded)
 	// Records even on a failed write (issue #3627): the record is what the
 	// host decided, not whether the tracker write landed.
 	return settle.SettledBy(d, dispatchkey.Issue(num), v, note)
@@ -150,7 +147,7 @@ func dispatchWave(cfg Config, it forge.IssueTracker, cf forge.CodeForge, f *disp
 					func(result dispatch.Result) struct{} {
 						fmt.Printf("    !! #%s FAILED (.spindrift/logs/issue-%s.log)\n", iss.Number, iss.Number)
 						result.ReportFailureReason(iss.Number)
-						session.record(iss.Number, transitionState(d, it, iss.Number, settle.ForReason(dispatchrecord.ReasonBoxFailed), result.FailureNote()))
+						session.record(iss.Number, transitionState(d, it, iss.Number, settle.ForReason(dispatchrecord.ReasonBoxFailed), result.FailureNote(), cfg.ClearStranded))
 						return struct{}{}
 					},
 					func(result dispatch.Result) struct{} {

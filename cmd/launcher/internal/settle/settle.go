@@ -76,6 +76,11 @@ type Config struct {
 	// append.
 	LogPath func(num string) string
 
+	// ClearStranded drops num's stranded-launcher count once a live launcher
+	// settles it, so only consecutive launcher deaths count toward the recover
+	// cap. Nil disables it.
+	ClearStranded func(num string) error
+
 	// CodeForgeForIssue resolves num's own CodeForge for the parent-sensitive
 	// landing calls (ADR 0033, issue #1734): under CODE_FORGE=local each issue
 	// may key its Integration branch off a different parent, so RelayBundle,
