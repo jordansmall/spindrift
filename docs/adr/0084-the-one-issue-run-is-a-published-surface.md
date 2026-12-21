@@ -80,12 +80,15 @@ unknown records on the Daemon's side.
    `report.MaxLine`. The writer clips `note`, the only unbounded field, to
    fit, ending a cut reason with `…`; a reader never has to buffer more.
 
-7. **A producer-written fixture.** `dashboard/testdata/report-pipe/records.jsonl`
-   is written by the report package's own writer, one line of every shape
-   it can produce, and a test fails if a record type is missing from it. The
-   Daemon's tests read it back through the real parser. It moves to the
-   top-level `contracts/` directory with the other fixtures when ADR 0074
-   §5 lands.
+7. **A producer-written fixture.**
+   `dashboard/testdata/report-pipe/records.jsonl` is written by the report
+   package's own writer, one line of every shape it can produce, and a test
+   fails if a record type is missing from it. The Daemon's tests read it
+   back through the real parser. (Amended by issue #8459: a record the
+   Daemon's parser drops, `limit_wait`, lives instead in
+   `daemon-ignored.jsonl` beside it, and the missing-type test reads both
+   files.) It moves to the top-level `contracts/` directory with the other
+   fixtures when ADR 0074 §5 lands.
 
 8. **A bump is a breaking change**, with ADR 0074 §6's cost: the `!` marker,
    a minor release while pre-1.0, and a MIGRATING.md entry.

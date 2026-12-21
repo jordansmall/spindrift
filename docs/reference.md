@@ -15206,6 +15206,18 @@ sends the pair, and a warm one clears almost at once. The daemon rejects
 any other `state`, publishes a running build on the slot's status entry
 (`image_build_since`), and emits each record as an `image_build` event.
 
+A `limit_wait` record is
+`{"v":1,"event":"limit_wait","reset_at":"<RFC 3339>"}`, and names no `issue`
+or `chore`. The retry loop every Driver shares sends one each time a run
+starts waiting out a model-account rate or usage limit, just before it
+sleeps. `reset_at` is the full reset instant, date included, in UTC (`Z`),
+and is omitted when the Driver reported a rate limit without a reset time
+and the run waits a transient backoff. The run sleeps in its own process,
+and the repeated `box` record of the Box it runs next marks the end of the
+wait (a run killed mid-wait sends that `box` before it stops, and runs
+nothing); a run that exhausts its waits sends no further `limit_wait`. The
+Daemon's reader ignores the record.
+
 **The report pipe is a Published surface (ADR 0084).** Beyond the Daemon, an
 outside program that runs `spindrift dispatch` or `spindrift research` for
 one issue as a child (a caller built and released separately, whose child
@@ -15237,9 +15249,9 @@ Lines; the contract is:
   The Daemon's reader ignores `v`, since its children run the Daemon's own
   build and so never write one newer than it; any other reader that meets
   one newer than it was built for must not interpret the record.
-- **Record types.** `box`, `settled`, `not_due`, `model`, `ci_wait` and
-  `image_build`, with the fields described above. A reader ignores fields and
-  record types it does not know.
+- **Record types.** `box`, `settled`, `not_due`, `model`, `ci_wait`,
+  `image_build` and `limit_wait`, with the fields described above. A reader
+  ignores fields and record types it does not know.
 - **The claim.** The first `box` record is the claim: it names the issue (or,
   for a butler child, the Chore) the child took and the Pass log its first Box
   writes. A `recover` run starts no Box, so the `box` record with phase
@@ -15260,10 +15272,12 @@ Lines; the contract is:
   with `…`.
 - **Exit codes.** The child's exit status is part of the contract, and its
   table is [Dispatch exit codes](#dispatch-exit-codes).
-- **Fixture.** `dashboard/testdata/report-pipe/records.jsonl` is written by the
-  producer (`go test ./internal/report -run TestReportPipeFixture`, rewritten
-  by `nix run .#regen-goldens`) and holds one line of every record shape; the
-  Daemon's reader tests parse it back.
+- **Fixture.** `dashboard/testdata/report-pipe/records.jsonl` and
+  `daemon-ignored.jsonl` beside it are written by the producer
+  (`go test ./internal/report -run TestReportPipeFixture`, rewritten by
+  `nix run .#regen-goldens`) and together hold one line of every record
+  shape. The Daemon's reader tests parse every `records.jsonl` line back and
+  drop every `daemon-ignored.jsonl` line (`limit_wait`).
 
 What stays internal: the child marking the descriptor close-on-exec, how the
 Daemon wires it (fd 3 via `ExtraFiles`), the Pass log and Child log contents,
