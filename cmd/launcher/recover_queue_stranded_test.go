@@ -146,11 +146,12 @@ func nextPrefix(last string) []string {
 	return all[:slices.Index(all, last)+1]
 }
 
-// Every issue demand --include-stranded counts is one recover takes.
+// Every issue demand --include-stranded counts is one recover takes, across
+// each failed-issue ineligibility failedRecoverable mirrors from recoverIssue.
 func TestRecoverQueueScan_TakesExactlyWhatDemandCounts(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.seedThreeKinds(t)
-	// Ineligible either way: no bundle, and a held lock.
+	// Ineligible either way: no bundle, and a stranded issue's held lock.
 	x.fc.SetIssue(forge.Issue{Number: "44", Labels: []string{x.c.FailedLabel}})
 	x.addStranded(t, "45")
 	release, err := dispatch.ClaimIssue(x.dir, "45")
@@ -158,6 +159,26 @@ func TestRecoverQueueScan_TakesExactlyWhatDemandCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
+	// Bundled failed issues, each ineligible for one reason.
+	x.addFailed(t, "46", "ready")
+	// Open PR, at its own URL: #43's recovery creates and merges testReconcilePR.
+	x.openPRAt("46", "https://example.test/pr/46")
+	// A backoff no test run can outlast keeps #47 waiting.
+	x.c.TransientBackoffSecs = 3600
+	x.addFailed(t, "47", "ready")
+	x.seedRecord(t, "47", recoverrecord.Record{Count: 1, Last: time.Now()}) // backing off
+	x.addFailed(t, "48", "ready")
+	x.seedRecord(t, "48", recoverrecord.Record{Count: 1, GaveUp: true}) // gave up
+	x.addFailed(t, "49", "ready")
+	x.seedRecord(t, "49", recoverrecord.Record{Count: x.c.MaxRecoverAttempts}) // exhausted, give-up unposted
+	x.addFailed(t, "50", "")                                                   // no self-report
+	x.addFailed(t, "51", "ready")
+	// Held lock: #45's stranded claim never reaches the failed path's lock check.
+	releaseFailed, err := dispatch.ClaimIssue(x.dir, "51")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseFailed()
 
 	counted, err := recoverReady(readContext{config: x.c, issueTracker: x.tracker, codeForge: x.cf, capabilities: capsFor(x.tracker, x.cf)}, x.dir, true)
 	if err != nil {
@@ -177,6 +198,15 @@ func TestRecoverQueueScan_TakesExactlyWhatDemandCounts(t *testing.T) {
 	}
 	if counted != 3 || taken != counted {
 		t.Errorf("demand counted %d, recover took %d, want both 3", counted, taken)
+	}
+	var done []string
+	for n := 41; n <= 51; n++ {
+		if num := strconv.Itoa(n); x.complete(t, num) {
+			done = append(done, num)
+		}
+	}
+	if want := []string{"41", "42", "43"}; !slices.Equal(done, want) {
+		t.Errorf("completed = %v, want %v", done, want)
 	}
 }
 
