@@ -117,7 +117,10 @@ func TestBwrapRun_NixInBoxOffLeavesExistingRootsAlone(t *testing.T) {
 	const gen = "gen-a"
 	pwd := t.TempDir()
 	nixCalls := stubExec(t, nil)
-	mkGCRootDir(t, NixGCRootsRoot(pwd), gen)
+	dir := mkGCRootDir(t, NixGCRootsRoot(pwd), gen)
+	if err := os.Symlink("/nix/store/aaa-agent-files", filepath.Join(dir, artifactRootLink(0))); err != nil {
+		t.Fatal(err)
+	}
 	a := rerootAdapter(pwd, gen, "")
 	if err := os.MkdirAll(a.nixVarSnapshotRoot, 0o755); err != nil {
 		t.Fatal(err)
@@ -219,4 +222,96 @@ func TestBwrapReRootIfReclaimed_StatErrorWarnsAndSkips(t *testing.T) {
 	if !strings.Contains(string(out), "warning") {
 		t.Errorf("output = %q, want a stat-error warning", out)
 	}
+}
+
+// A build's connector-host rooting can recreate a generation dir a concurrent
+// reclaim just removed, holding only that link: the dir existing must not read
+// as the Box's own roots existing.
+func TestBwrapReRootIfReclaimed_DirHoldingOnlyConnectorHostReRoots(t *testing.T) {
+	const gen = "gen-a"
+	pwd := t.TempDir()
+	nixCalls := stubExec(t, nil)
+	a := rerootAdapter(pwd, gen, "")
+	genDir := mkGCRootDir(t, a.nixGCRootsRoot, gen)
+	if err := os.Symlink("/nix/store/hhh-connector-host", filepath.Join(genDir, connectorHostRootLink)); err != nil {
+		t.Fatal(err)
+	}
+
+	a.reRootIfReclaimed(runner.Box{Name: "agent-issue-1"})
+
+	want := wantOutLinkCalls(genDir,
+		"/nix/store/aaa-agent-files", "/nix/store/bbb-agent-env",
+		"/nix/store/ccc-passwd", "/nix/store/ddd-group", "/nix/store/fff-filter.bpf")
+	if got := outLinkCalls(*nixCalls); !slices.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("out-link calls = %v, want %v", got, want)
+	}
+}
+
+// Re-registering also re-roots connector-host, but never builds it: an absent
+// store path is left for the next build.
+func TestBwrapReRootIfReclaimed_ReRootsConnectorHostOnlyWhenPresent(t *testing.T) {
+	const gen = "gen-a"
+	present := filepath.Join(t.TempDir(), "connector-host")
+	if err := os.Mkdir(present, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, host string
+		want       bool
+	}{
+		{"present", present, true},
+		{"absent", filepath.Join(t.TempDir(), "gone"), false},
+		{"unset", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nixCalls := stubExec(t, nil)
+			a := rerootAdapter(t.TempDir(), gen, "")
+			a.connectorHost = tc.host
+			a.reRootIfReclaimed(runner.Box{Name: "agent-issue-1"})
+
+			link := filepath.Join(a.nixGCRootsRoot, gen, connectorHostRootLink)
+			var rooted bool
+			for _, c := range outLinkCalls(*nixCalls) {
+				if slices.Contains(c, link) {
+					rooted = true
+					if c[len(c)-1] != tc.host {
+						t.Errorf("connector-host rooted as %q, want %q", c[len(c)-1], tc.host)
+					}
+				}
+			}
+			if rooted != tc.want {
+				t.Errorf("connector-host rooted = %v, want %v (calls %v)", rooted, tc.want, *nixCalls)
+			}
+		})
+	}
+}
+
+// ensureRunSnapshot's recreate branch re-registers a reclaimed generation's
+// roots, connector-host among them when its store path already exists.
+func TestEnsureRunSnapshot_ReRootsConnectorHostWhenPresent(t *testing.T) {
+	const gen = "gen-a"
+	host := filepath.Join(t.TempDir(), "connector-host")
+	if err := os.Mkdir(host, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fakeVacuumInto(t, "true", "recreated", 0, nil)
+	nixCalls := stubExec(t, nil)
+	a := rerootAdapter(t.TempDir(), gen, "/nix/store/eee-nix.conf")
+	a.connectorHost = host
+
+	runnertest.CaptureStdoutDuring(t, func() {
+		_, lf, err := a.ensureRunSnapshot(runner.Box{Name: "agent-issue-1"}, filepath.Join(t.TempDir(), "gen"))
+		UnlockSnapshot(lf)
+		if err != nil {
+			t.Fatalf("ensureRunSnapshot: %v", err)
+		}
+	})
+
+	link := filepath.Join(a.nixGCRootsRoot, gen, connectorHostRootLink)
+	for _, c := range outLinkCalls(*nixCalls) {
+		if slices.Contains(c, link) {
+			return
+		}
+	}
+	t.Errorf("connector-host link %s not rooted (calls %v)", link, *nixCalls)
 }

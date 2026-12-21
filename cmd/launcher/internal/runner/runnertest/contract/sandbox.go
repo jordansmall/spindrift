@@ -99,6 +99,34 @@ func SandboxLifecycle(t *testing.T, h SandboxHarness) {
 	})
 }
 
+// SandboxPrepareHarness builds the family's build-time Connector sandbox
+// preparation (runner.Strategy.EnsureConnectorSandbox) over a sandbox that is
+// not ready yet.
+type SandboxPrepareHarness interface {
+	// Unready returns prepare, the family's hook run against a document whose
+	// Connector sandbox is absent, and ready, which reports whether the sandbox
+	// can now start without realizing anything.
+	Unready(t *testing.T) (prepare func() error, ready func() bool)
+}
+
+// SandboxPrepare asserts the hook makes an absent Connector sandbox ready, and
+// stays a no-op once it is.
+func SandboxPrepare(t *testing.T, h SandboxPrepareHarness) {
+	prepare, ready := h.Unready(t)
+	if ready() {
+		t.Fatal("the harness's sandbox is ready before the hook ran")
+	}
+	if err := prepare(); err != nil {
+		t.Fatalf("prepare: %v", err)
+	}
+	if !ready() {
+		t.Fatal("the Connector sandbox is not ready after the hook ran")
+	}
+	if err := prepare(); err != nil {
+		t.Errorf("prepare of a ready sandbox: %v, want nil", err)
+	}
+}
+
 // OrphanHarness is a SandboxHarness that can also model a restarted Launcher.
 type OrphanHarness interface {
 	SandboxHarness

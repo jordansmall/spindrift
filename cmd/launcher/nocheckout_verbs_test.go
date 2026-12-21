@@ -247,6 +247,7 @@ func TestVerbsRunInANonCheckoutDirectory(t *testing.T) {
 				t.Setenv("FORGEJO_TOKEN", "test-token")
 				t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "test-oauth-token")
 				setRunner(t, "podman", "oci")
+				setArtifact(t, "CONNECTOR_SANDBOX_IMAGE_TAG", "spindrift-connector-sandbox:test")
 				t.Chdir(plain)
 
 				var stdout, stderr bytes.Buffer

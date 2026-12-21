@@ -67,6 +67,14 @@ var Strategy = runner.Strategy{
 	Prerequisites: func(cfg runner.Config, _ inputdoc.Artifacts, l runner.KnobLookup) []runner.Prerequisite {
 		return Prerequisites(cfg, l)
 	},
+	EnsureConnectorSandbox: func(cfg runner.Config, art inputdoc.Artifacts, l runner.KnobLookup, pwd string) error {
+		a, err := newAdapter(cfg, ociPart(art), l, pwd)
+		if err != nil {
+			return err
+		}
+		_, err = a.ensureSandboxImage()
+		return err
+	},
 	RawNetworkKnobs: RawNetworkKnobs,
 }
 
@@ -90,6 +98,14 @@ func ociPart(art inputdoc.Artifacts) inputdoc.OCIArtifacts {
 // build mounts as /workspace, a per-invocation dependency passed separately
 // from cfg.
 func New(cfg runner.Config, art inputdoc.OCIArtifacts, l runner.KnobLookup, pwd string) (runner.Runner, error) {
+	a, err := newAdapter(cfg, art, l, pwd)
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func newAdapter(cfg runner.Config, art inputdoc.OCIArtifacts, l runner.KnobLookup, pwd string) (*ociAdapter, error) {
 	k, err := ReadKnobs(l)
 	if err != nil {
 		return nil, err

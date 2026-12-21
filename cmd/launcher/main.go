@@ -696,13 +696,15 @@ func runnerForKind(c config, rc runner.Config, pwd string) (runner.Runner, error
 }
 
 // buildRunnerForKind is runnerForKind's `launcher build` counterpart, using
-// the family's NewBuild constructor.
-func buildRunnerForKind(c config, rc runner.Config, pwd string) (runner.Runner, error) {
+// the family's NewBuild constructor. It also returns the Strategy, whose
+// EnsureConnectorSandbox hook build calls after EnsureReady.
+func buildRunnerForKind(c config, rc runner.Config, pwd string) (runner.Strategy, runner.Runner, error) {
 	s, err := runner.Lookup(c.runnerKind)
 	if err != nil {
-		return nil, err
+		return runner.Strategy{}, nil, err
 	}
-	return s.NewBuild(rc, c.artifacts, c.knobLookup, pwd)
+	r, err := s.NewBuild(rc, c.artifacts, c.knobLookup, pwd)
+	return s, r, err
 }
 
 // localBaseBranchResolver returns resolveBoxEnvVar, except that under
@@ -986,7 +988,8 @@ func toWaveIssues(issues []issue) []waves.Issue {
 	return out
 }
 
-// build realizes the sandbox image or store closures without running any agent.
+// build realizes the sandbox image or store closures, and makes the Connector
+// sandbox ready, without running any agent.
 func build(connectors *connectorruntime.Runtime) error {
 	c := loadConfig(connectors)
 	if c.runtime == "" {
@@ -997,11 +1000,17 @@ func build(connectors *connectorruntime.Runtime) error {
 		return err
 	}
 	rc := runnerConfig(c)
-	r, err := buildRunnerForKind(c, rc, pwd)
+	s, r, err := buildRunnerForKind(c, rc, pwd)
 	if err != nil {
 		return err
 	}
-	return r.EnsureReady()
+	if err := r.EnsureReady(); err != nil {
+		return err
+	}
+	if s.EnsureConnectorSandbox == nil {
+		return nil
+	}
+	return s.EnsureConnectorSandbox(rc, c.artifacts, c.knobLookup, pwd)
 }
 
 // checkAutoMergePreflight verifies that the repo allows the forge's native

@@ -26,7 +26,10 @@ func TestRunnerForKind_And_BuildRunnerForKind(t *testing.T) {
 		pick func(config, runner.Config, string) (runner.Runner, error)
 	}{
 		{name: "runnerForKind", pick: runnerForKind},
-		{name: "buildRunnerForKind", pick: buildRunnerForKind},
+		{name: "buildRunnerForKind", pick: func(c config, rc runner.Config, pwd string) (runner.Runner, error) {
+			_, r, err := buildRunnerForKind(c, rc, pwd)
+			return r, err
+		}},
 	}
 
 	for _, sel := range selectors {

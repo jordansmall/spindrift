@@ -274,8 +274,9 @@ func TestRegisterGenerationRoot_OneFailedPathDoesNotUnrootTheRest(t *testing.T) 
 	if got := outLinkCalls(*calls); !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("out-link calls = %v, want %v (every path attempted after a failure)", got, want)
 	}
-	if strings.Count(out, "warning") != 1 || !strings.Contains(out, "/nix/store/bad") {
-		t.Errorf("stdout = %q, want exactly one warning naming /nix/store/bad", out)
+	badLink := filepath.Join(root, "gen-a", artifactRootLink(1))
+	if strings.Count(out, "warning") != 1 || !strings.Contains(out, badLink) {
+		t.Errorf("stdout = %q, want exactly one warning naming %s", out, badLink)
 	}
 }
 

@@ -36,6 +36,12 @@ type Strategy struct {
 	// 0069 decision 2). art holds the startup-config artifacts a hot-swapped
 	// Box still mounts, which the family must keep alive alongside closure.
 	PrepareHotSwap func(art inputdoc.Artifacts, pwd, closure string) error
+	// EnsureConnectorSandbox makes the Connector sandbox ready to start, so a
+	// build leaves nothing for a later run to realize: oci loads the sandbox
+	// image when absent, bwrap realizes connector-host when absent. It is not
+	// part of Runner.EnsureReady, which dispatch also calls, so only build
+	// pays for the sandbox. nil means the family has none.
+	EnsureConnectorSandbox func(cfg Config, art inputdoc.Artifacts, l KnobLookup, pwd string) error
 	// RawNetworkKnobs returns the env names of the family's raw network knobs
 	// set in l, read through the family's own reader; core refuses a non-open
 	// NETWORK_MODE beside any of them. nil means the family has none.
