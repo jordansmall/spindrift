@@ -136,7 +136,9 @@ func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold b
 			if holdCount >= d.cfg.Policy.Max {
 				fmt.Fprintf(os.Stdout, "    !! #%s: hold cap exhausted (%d consecutive no-progress hold(s))\n",
 					d.number, d.cfg.Policy.Max)
-				return Failed(Result{})
+				return Failed(Result{Err: fmt.Errorf(
+					"%w: model-account limit still in force after %d hold(s)",
+					ErrLimitExhausted, holdCount)})
 			}
 			wait := cls.ResetAt.Sub(d.clock.Now()) + d.cfg.Policy.Jitter
 			if wait < 0 {
