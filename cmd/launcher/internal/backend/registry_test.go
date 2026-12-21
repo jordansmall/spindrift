@@ -37,7 +37,8 @@ func TestByName(t *testing.T) {
 // straight off the registry rows: the read-only pair (issue #2526),
 // RelayCapable on the forge axis and HostPostingCapable on the tracker axis,
 // PRReviewCapable (issue #8151, ADR 0080 proposed in #8149), and
-// PRReviewBotCapable (issue #8197, ADR 0082).
+// PRReviewBotCapable (issue #8197, ADR 0082), and DraftMergeableReliable
+// (issue #8533).
 func TestCapabilityBits(t *testing.T) {
 	relayCases := []struct {
 		name string
@@ -89,6 +90,24 @@ func TestCapabilityBits(t *testing.T) {
 		t.Run("PRReviewBotCapable/"+tc.name, func(t *testing.T) {
 			if got := tc.desc.PRReviewBotCapable; got != tc.want {
 				t.Fatalf("%s.PRReviewBotCapable = %v, want %v", tc.name, got, tc.want)
+			}
+		})
+	}
+
+	draftMergeableCases := []struct {
+		name string
+		desc Descriptor
+		want bool
+	}{
+		{"github", GitHub, true},
+		{"forgejo", Forgejo, false},
+		{"local", Local, false},
+		{"git", Git, false},
+	}
+	for _, tc := range draftMergeableCases {
+		t.Run("DraftMergeableReliable/"+tc.name, func(t *testing.T) {
+			if got := tc.desc.DraftMergeableReliable; got != tc.want {
+				t.Fatalf("%s.DraftMergeableReliable = %v, want %v", tc.name, got, tc.want)
 			}
 		})
 	}

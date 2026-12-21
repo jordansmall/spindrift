@@ -1819,6 +1819,12 @@ rec {
           "(ADR 0082, issue #8197)."
         ] (optional "prReviewBotCapable" "PRReviewBotCapable" false))
         (typed "bool" [
+          "DraftMergeableReliable is true for a CODE_FORGE backend whose mergeability"
+          "reading on a draft PR reports a genuine base conflict; Forgejo reports every"
+          "draft unmergeable, so settle acts on a draft's CONFLICTING only where this"
+          "holds (issue #8533)."
+        ] (optional "draftMergeableReliable" "DraftMergeableReliable" false))
+        (typed "bool" [
           "LabelRegistry is true for an ISSUE_TRACKER backend whose labels are"
           "registered objects that ListLabels and CreateLabel manage, so a doctor"
           "preflight can require one and create it when missing. local and jira"
