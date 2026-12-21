@@ -23,7 +23,7 @@ func TestDoctor_ReadOnly_NeitherRequiresNorNamesBoxToken(t *testing.T) {
 
 	var buf bytes.Buffer
 	_, report := doctorCheckSets(c)
-	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, report)
+	err := runDoctor(f, f, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, report)
 	if out := buf.String(); strings.Contains(out, "BOX_GH_TOKEN") || strings.Contains(out, "read-only-token") {
 		t.Errorf("doctor output names the Box token: %q", out)
 	}

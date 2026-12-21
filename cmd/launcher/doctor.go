@@ -16,6 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/runner"
 )
 
 // cmdDoctor is the `doctor` subcommand. It probes each forge seam through its
@@ -46,6 +47,36 @@ type doctorOptions struct {
 	interactive bool
 	verbose     bool
 	selected    []string // preflight flags of the kinds to make Required, as doctorFlagArgs parsed them
+
+	requireRuntime          bool // --require-runtime
+	requireCgroupDelegation bool // --require-cgroup-delegation
+}
+
+// promotedPrerequisites names the runner rows the require flags make Required.
+// The search-path row is not among them: doctor.Run renders it itself.
+func (o doctorOptions) promotedPrerequisites() []string {
+	var names []string
+	if o.requireRuntime {
+		names = append(names, runner.RuntimeStartPrerequisiteName)
+	}
+	if o.requireCgroupDelegation {
+		names = append(names, cgroupDelegationPrerequisiteName)
+	}
+	return names
+}
+
+// promotedChecks returns copies of the checks named in names, at Required
+// tier. The runner rows stay Advisory in Prerequisites() (a daemon preflight
+// must not fail on them), so only the doctor flags promote them.
+func promotedChecks(checks []doctor.Check, names []string) []doctor.Check {
+	var out []doctor.Check
+	for _, ch := range checks {
+		if slices.Contains(names, ch.Name) {
+			ch.Tier = doctor.Required
+			out = append(out, ch)
+		}
+	}
+	return out
 }
 
 // selects reports whether flag, a kind row's Preflight flag, was passed;
@@ -76,6 +107,13 @@ var doctorKinds = dispatchkind.All
 const (
 	butlerDoctorFlag   = "--butler"
 	researchDoctorFlag = "--research"
+
+	requireRuntimeDoctorFlag          = "--require-runtime"
+	requireCgroupDelegationDoctorFlag = "--require-cgroup-delegation"
+
+	// cgroupDelegationPrerequisiteName is the bwrap family's doctor-only row
+	// --require-cgroup-delegation promotes; the oci family has none.
+	cgroupDelegationPrerequisiteName = "bwrap-cgroup-delegation"
 )
 
 // kindForDoctorFlag returns the row whose Preflight axis declares flag, or nil
@@ -200,8 +238,12 @@ func doctorReport(rc readContext, stdout, stderr io.Writer, stdin io.Reader, opt
 	if configErr != nil {
 		fmt.Fprintf(stderr, "%s\n", configErr)
 	}
+	reportChecks := v.reportChecks
+	for _, p := range promotedChecks(reportChecks, opts.promotedPrerequisites()) {
+		reportChecks = replaceCheckByName(reportChecks, p.Name, p)
+	}
 	rep := doctor.NewReporter(stdout, opts.verbose)
-	runErr := runDoctor(rc.issueTracker, rc.codeForge, rc.config, rep, rep.AdvisoryWriter(), stdin, opts.interactive, slices.Concat(v.reportChecks, securitySourceChecks(rc)), requiredLabels(opts, rc)...)
+	runErr := runDoctor(rc.issueTracker, rc.codeForge, rc.config, rep, rep.AdvisoryWriter(), stdin, opts.interactive, opts.requireRuntime, slices.Concat(reportChecks, securitySourceChecks(rc)), requiredLabels(opts, rc)...)
 	if runErr != nil {
 		fmt.Fprintf(stderr, "%s\n", runErr)
 	}
@@ -209,9 +251,20 @@ func doctorReport(rc readContext, stdout, stderr io.Writer, stdin io.Reader, opt
 }
 
 // doctorConfigErr is v.configErr plus each selected Ledger-keyed kind's own
-// config checks.
+// config checks and each require flag's promoted rows (issue #8467), so a
+// failing one exits 2 like any Required doctor-only row (issue #3544). The
+// probes are memoized, so judging them here costs doctor.Run no second probe.
 func doctorConfigErr(rc readContext, v readValidation, opts doctorOptions) error {
 	configErr := v.configErr
+	promoted := promotedChecks(v.reportChecks, opts.promotedPrerequisites())
+	if opts.requireRuntime && rc.config.runtime != "" {
+		promoted = append(promoted, doctor.RuntimeCheck(doctor.Config{Runtime: rc.config.runtime, RuntimeProbe: runtimePrerequisiteProbe(rc.config)}))
+	}
+	for _, r := range doctor.RunChecks(promoted) {
+		if doctor.Blocking(r) {
+			configErr = errors.Join(configErr, doctor.WithRemedy(r))
+		}
+	}
 	for _, d := range doctorKinds {
 		if !d.Keying.LedgerKeyed() || !opts.selects(d.Preflight.Flag(true)) {
 			continue
@@ -270,7 +323,7 @@ func doctorExitCodeFor(configErr, runErr error) int {
 // distinct from the rep report stream; `spindrift doctor` passes rep's
 // AdvisoryWriter() so a passing gate's prose (e.g. the Connector write
 // gate's WARNING: line) obeys the same quiet gate as an advisory row (#3777).
-func runDoctor(it forge.IssueTracker, cf forge.CodeForge, c config, rep *doctor.Reporter, checkW io.Writer, stdin io.Reader, interactive bool, extraChecks []doctor.Check, requiredLabels ...string) error {
+func runDoctor(it forge.IssueTracker, cf forge.CodeForge, c config, rep *doctor.Reporter, checkW io.Writer, stdin io.Reader, interactive, runtimeRequired bool, extraChecks []doctor.Check, requiredLabels ...string) error {
 	row, _ := trackerStrategy(c.IssueTracker)
 	if err := doctor.Run(it, cf, doctor.Config{
 		IssueTracker:     c.IssueTracker,
@@ -286,6 +339,7 @@ func runDoctor(it forge.IssueTracker, cf forge.CodeForge, c config, rep *doctor.
 		CompleteLabel:    c.CompleteLabel,
 		Runtime:          c.runtime,
 		RuntimeProbe:     runtimePrerequisiteProbe(c),
+		RuntimeRequired:  runtimeRequired,
 		MergePolicy:      c.MergeMode,
 		BaseBranch:       c.BaseBranch,
 		RepoSlug:         c.RepoSlug,

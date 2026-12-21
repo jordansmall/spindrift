@@ -12,6 +12,8 @@ var cliFlags = []cliFlag{
 	{flag: "butler", verbs: []string{"doctor"}, arg: "", short: "", doc: "make doctor also validate the butler config (exit 2 on failure) and require the butler labels (exit 4 if missing)", intercepted: false},
 	{flag: "research", verbs: []string{"doctor"}, arg: "", short: "", doc: "make doctor also require the research labels (exit 4 if missing); the daemon preflight passes it only when the research kind is explicitly selected", intercepted: false},
 	{flag: "security", verbs: []string{"doctor"}, arg: "", short: "", doc: "make doctor also require the security labels (exit 4 if missing); the daemon preflight passes it whenever the security kind is drawn", intercepted: false},
+	{flag: "require-runtime", verbs: []string{"doctor"}, arg: "", short: "", doc: "make doctor fail (exit 2) unless the runtime is on PATH and can start a sandbox", intercepted: false},
+	{flag: "require-cgroup-delegation", verbs: []string{"doctor"}, arg: "", short: "", doc: "make doctor fail (exit 2) unless a cgroup subtree is delegated to the bwrap runner; no effect on the oci runner", intercepted: false},
 	{flag: "chore", verbs: []string{"butler"}, arg: "name", short: "", doc: "sweep only the named butler Chore instead of the first due one", intercepted: false},
 	{flag: "source", verbs: []string{"security"}, arg: "name", short: "", doc: "sweep only the named Security source instead of the first due one", intercepted: false},
 	{flag: "json", verbs: []string{"stats"}, arg: "", short: "", doc: "emit one Dispatch Record per line as JSON instead of the summary table", intercepted: false},
