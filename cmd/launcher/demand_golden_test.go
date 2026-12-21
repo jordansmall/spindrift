@@ -5,10 +5,12 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"spindrift.dev/launcher/internal/daemon"
+	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/golden"
@@ -25,6 +27,8 @@ type demandStage struct {
 	tracker forge.IssueTracker
 	cf      forge.CodeForge
 	dir     string
+	// research is the research kind's tracker; nil means an empty one.
+	research *forge.Fake
 }
 
 // demandRouteLabel is the Issue route the route-blocker queues are staged under.
@@ -69,7 +73,39 @@ func stageDemandQueue(t *testing.T, name string) demandStage {
 	case "other-family-held":
 		fc.SetIssue(ready("1", forge.ResearchDispatchLabels().InProgress))
 	}
-	return demandStage{c: c, tracker: fc, cf: fc, dir: tempLogDir(t)}
+	dir := tempLogDir(t)
+	if name != "in-progress" {
+		return demandStage{c: c, tracker: fc, cf: fc, dir: dir}
+	}
+	// One issue per group per kind: x2 is unmarked, x4 is marked with its lock
+	// held (a live launcher), x5 is marked with a free lock (a dead claim). Work
+	// runs under a route; #19 is marked and in progress but off it, so it must
+	// stay out of every group.
+	fc.Route = forge.Route{{Kind: forge.RouteKindLabel, Value: demandRouteLabel}}
+	fc.SetIssue(forge.Issue{Number: "19", Labels: []string{dispatchLabels(c).InProgress}})
+	writeClaimMarkerFile(t, dir, "19")
+	research := forge.NewFake(forge.ResearchDispatchLabels())
+	for _, k := range []struct {
+		fc     *forge.Fake
+		labels []string
+		base   int
+	}{
+		{fc, []string{dispatchLabels(c).InProgress, demandRouteLabel}, 10},
+		{research, []string{forge.ResearchDispatchLabels().InProgress}, 20},
+	} {
+		for _, off := range []int{2, 4, 5} {
+			k.fc.SetIssue(forge.Issue{Number: strconv.Itoa(k.base + off), Labels: k.labels})
+		}
+		for _, off := range []int{4, 5} {
+			writeClaimMarkerFile(t, dir, strconv.Itoa(k.base+off))
+		}
+		release, err := dispatch.ClaimIssue(dir, strconv.Itoa(k.base+4))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(release)
+	}
+	return demandStage{c: c, tracker: fc, cf: fc, dir: dir, research: research}
 }
 
 func (s demandStage) workContext() readContext {
@@ -102,7 +138,7 @@ func oneIssueConfig(t *testing.T, s demandStage) config {
 // The record's work count is whether a one-issue dispatch run takes an issue,
 // for each queue shape, and a blocked queue's readiness reasons stay off stdout.
 func TestDemandReport_GoldenQueuesAgreeWithDispatch(t *testing.T) {
-	for _, name := range []string{"ready", "blocked-on-route", "blocked-off-route", "blocked-cross-repo", "unreadable-blocker", "other-family-held", "recover"} {
+	for _, name := range []string{"ready", "blocked-on-route", "blocked-off-route", "blocked-cross-repo", "unreadable-blocker", "other-family-held", "in-progress", "recover"} {
 		t.Run(name, func(t *testing.T) {
 			// Absolute: the recover stage chdirs into its temp dir.
 			goldenPath, err := filepath.Abs(filepath.Join("testdata", "golden", "demand-"+name+".json"))
@@ -110,7 +146,11 @@ func TestDemandReport_GoldenQueuesAgreeWithDispatch(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := stageDemandQueue(t, name)
-			research := demandFakeContext(forge.NewFake(forge.ResearchDispatchLabels()), dispatchkind.Research)
+			rf := s.research
+			if rf == nil {
+				rf = forge.NewFake(forge.ResearchDispatchLabels())
+			}
+			research := demandFakeContext(rf, dispatchkind.Research)
 			var stdout, stderr bytes.Buffer
 			// In production the record goes to os.Stdout, so a readiness path
 			// that prints there would corrupt it without touching the buffer.

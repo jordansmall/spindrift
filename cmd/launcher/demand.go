@@ -34,9 +34,25 @@ type demandRecord struct {
 }
 
 type demandKinds struct {
-	Work     demandWork  `json:"work"`
-	Research demandCount `json:"research"`
-	Recover  demandCount `json:"recover"`
+	Work     demandWork      `json:"work"`
+	Research demandIssueKind `json:"research"`
+	Recover  demandCount     `json:"recover"`
+}
+
+// demandIssueKind is an issue-backed kind's entry: what it would take, and
+// what it already has in progress.
+type demandIssueKind struct {
+	Ready      int              `json:"ready"`
+	InProgress demandInProgress `json:"in_progress"`
+}
+
+// demandInProgress splits the Issue route's in-progress issues by whether this
+// working directory holds a claim marker for them and, if so, whether a live
+// launcher holds the per-issue lock. Groups are never nil so they encode as [].
+type demandInProgress struct {
+	Unmarked     []string `json:"unmarked"`
+	MarkedLocked []string `json:"marked_locked"`
+	MarkedFree   []string `json:"marked_free"`
 }
 
 type demandCount struct {
@@ -47,9 +63,10 @@ type demandCount struct {
 // Held and HeldOnRoute always print, Held as [] when empty, so a reader never
 // tells a zero from an absent field.
 type demandWork struct {
-	Ready       int          `json:"ready"`
-	HeldOnRoute int          `json:"held_on_route"`
-	Held        []demandHeld `json:"held"`
+	Ready       int              `json:"ready"`
+	HeldOnRoute int              `json:"held_on_route"`
+	Held        []demandHeld     `json:"held"`
+	InProgress  demandInProgress `json:"in_progress"`
 }
 
 // demandHeld's State wire values.
@@ -207,7 +224,7 @@ func recoverReady(work readContext, pwd string) (int, error) {
 		for _, li := range labeled {
 			free, err := lockFree(pwd, li.Number)
 			if err != nil {
-				return 0, err
+				return 0, fmt.Errorf("recover: %w", err)
 			}
 			counted[li.Number] = free
 		}
@@ -248,10 +265,41 @@ func lockFree(pwd, num string) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, demandInternalError{fmt.Errorf("recover: #%s: claim: %w", num, err)}
+		return false, demandInternalError{fmt.Errorf("#%s: claim lock: %w", num, err)}
 	}
 	release()
 	return true, nil
+}
+
+// inProgressGroups classifies rc's in-progress issues, in tracker order. The
+// marker's kind is ignored: the lock is per number across kinds. Recover claims
+// a lock but writes no marker, so a live recover claim lands in Unmarked.
+func inProgressGroups(rc readContext, pwd string) (demandInProgress, error) {
+	g := demandInProgress{Unmarked: []string{}, MarkedLocked: []string{}, MarkedFree: []string{}}
+	issues, err := rc.issueTracker.ListIssues(forge.InProgress)
+	if err != nil {
+		return g, fmt.Errorf("list %s issues: %w", rc.config.InProgressLabel, err)
+	}
+	for _, iss := range issues {
+		marked, err := dispatch.ClaimMarkerPresent(pwd, iss.Number)
+		if err != nil {
+			return g, demandInternalError{fmt.Errorf("#%s: %w", iss.Number, err)}
+		}
+		if !marked {
+			g.Unmarked = append(g.Unmarked, iss.Number)
+			continue
+		}
+		free, err := lockFree(pwd, iss.Number)
+		if err != nil {
+			return g, err
+		}
+		if free {
+			g.MarkedFree = append(g.MarkedFree, iss.Number)
+		} else {
+			g.MarkedLocked = append(g.MarkedLocked, iss.Number)
+		}
+	}
+	return g, nil
 }
 
 // failedRecoverable mirrors recoverIssue's queue-mode eligibility for num, in
@@ -259,8 +307,12 @@ func lockFree(pwd, num string) (bool, error) {
 // attempt record, then settle's strict check with a Begin that only reports
 // reaching it.
 func failedRecoverable(c config, cf forge.CodeForge, s *settle.Settle, pwd, num string) (bool, error) {
-	if free, err := lockFree(pwd, num); err != nil || !free {
-		return false, err
+	free, err := lockFree(pwd, num)
+	if err != nil {
+		return false, fmt.Errorf("recover: %w", err)
+	}
+	if !free {
+		return false, nil
 	}
 	res, err := forge.ResolveOpenPR(cf, forge.AgentBranchName(c.BranchPrefix, num))
 	if err != nil {
@@ -301,11 +353,17 @@ func demandReport(work, research readContext, pwd string, sandboxFailure func() 
 		if kinds.Work, err = workDemand(work); err != nil {
 			return err
 		}
+		if kinds.Work.InProgress, err = inProgressGroups(work, pwd); err != nil {
+			return err
+		}
 		var rd waves.DemandCount
 		if rd, err = readDemand(research); err != nil {
 			return err
 		}
 		kinds.Research.Ready = rd.Ready
+		if kinds.Research.InProgress, err = inProgressGroups(research, pwd); err != nil {
+			return err
+		}
 		kinds.Recover.Ready, err = recoverReady(work, pwd)
 		return err
 	}()
