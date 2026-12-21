@@ -13430,10 +13430,12 @@ write: a launcher that finds it held prints a waiting line, re-checks
 for the snapshot once it holds the lock, and skips the VACUUM when a
 sibling already wrote it. It is deliberately not the per-generation
 `<generation>.lock`, which a running Box holds shared for its whole
-lifetime, so a running Box never blocks a sibling's readiness. `launcher
-build` takes the same realize lock and writes the snapshot only if absent
-(issue #6101). With `BWRAP_HOST_PREBUILD` (`infra.nix.hostPrebuild`, off by
-default) set and nix in the Box, a cold preparation also builds that flake
+lifetime and a run launcher holds shared from construction (or from the end
+of a cold readiness on a fresh checkout) until its bootstrap cleanup, so a
+running Box never blocks a sibling's readiness. `launcher build` takes the
+same realize lock and writes the snapshot only if absent (issue #6101).
+With `BWRAP_HOST_PREBUILD` (`infra.nix.hostPrebuild`, off by default) set
+and nix in the Box, a cold preparation also builds that flake
 attribute on the host, pinned to the rev the launcher was built from (the rev a
 Daemon pinned; never HEAD), under the generation lock before writing the
 snapshot, so every Box of the generation starts with those outputs valid. It
@@ -13451,9 +13453,12 @@ warns and the Box still dispatches (issue #5851, [ADR
 
 After a cold prepare the run path reclaims stale snapshot generations
 exactly as `launcher build` does: a non-blocking exclusive probe on each
-generation's lock, so never a generation a Box holds (including a Box whose
-launcher survived a Daemon in-place restart), and never on the legacy flat
-generation-less path. It also sweeps superseded versions inside every
+generation's lock, so never a generation a Box or a live run launcher holds
+(including a Box whose launcher survived a Daemon in-place restart), and never
+on the legacy flat generation-less path. A generation a launcher held is
+reclaimed at the first `build` or cold readiness after its last launcher exits;
+a killed launcher frees it, since flock releases on process death (issue
+#8468). It also sweeps superseded versions inside every
 surviving generation, keeping the host DB's current version and removing the
 others only under an exclusive non-blocking probe on their own `db-<V>.lock`.
 The warm path does not reclaim generations, but `Run` sweeps superseded
@@ -13467,9 +13472,11 @@ re-registering the GC roots if reclaim dropped them. It holds the generation's
 shared lock and the version's shared lock for the Box's life, so reclaim cannot
 remove either before the Box exits. If the version probe fails, it reuses the
 newest existing `db-<V>` snapshot. A pre-#6072 flat snapshot is never mounted:
-the build and `Run` remove it once no Box holds the generation's lock, and
-refuse to write a version beside one that is still held, since an older
-launcher's Box may mount it. `--no-build` prepares nothing: any existing version
+the build, `Run`, and a run launcher about to take its lifetime lock remove it
+once nothing holds the generation's lock (a launcher that cannot defers its
+hold until a later `Run` retires it), and refuse to write a version beside one
+that is still held, since an older launcher's Box may mount it. `--no-build`
+prepares nothing: any existing version
 (or a pre-#6072 flat `<generation>/nix/db/db.sqlite`) passes, `Run` refreshes
 it, and it fails with `nix store snapshot not found at ...; run "launcher
 build" first` when there is none.
