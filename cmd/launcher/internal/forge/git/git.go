@@ -138,15 +138,14 @@ func cloneToTemp(remoteURL string, cred gitexec.Credential, prefix string, timeo
 	return dir, gitIn, cleanup, nil
 }
 
-// runGit runs git against gitIn's clone, bounded by g.opTimeout, and reports a
-// timeout distinctly from any other git failure.
+// runGit runs git against gitIn's clone via gitexec.RunBounded, which bounds it
+// by g.opTimeout and reports a timeout distinctly from any other failure.
 func (g *gitClient) runGit(gitIn func(ctx context.Context, args ...string) *exec.Cmd, args ...string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), g.opTimeout)
-	defer cancel()
-	if err := gitIn(ctx, args...).Run(); err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return fmt.Errorf("git %s: timed out after %s: %w", strings.Join(args, " "), g.opTimeout, ctx.Err())
-		}
+	_, err := gitexec.RunBounded(g.opTimeout, func(ctx context.Context) *exec.Cmd {
+		return gitIn(ctx, args...)
+	})
+	// ErrWaitDelay means git exited 0 with a descendant still holding the pipe.
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	return nil
