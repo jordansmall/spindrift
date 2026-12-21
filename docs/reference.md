@@ -568,8 +568,9 @@ with a Linux builder configured) it realizes the image directly. On a stock Mac
 — no Linux builder — it transparently falls back to building the image inside an
 **ephemeral Nix container** on the same runtime it already requires, keeping a
 named `/nix` volume so rebuilds stay incremental. Either way the result is
-`spindrift:latest`, loaded and ready for `spindrift dispatch`. If the host has
-neither a Linux builder nor a container runtime, `spindrift build` exits with
+a loaded image tagged `spindrift:<hash>` (`spindrift-<driver>:<hash>` for a
+non-`claude` Driver), ready for `spindrift dispatch`. If the host has neither a
+Linux builder nor a container runtime, `spindrift build` exits with
 instructions.
 
 ---
@@ -13356,10 +13357,10 @@ acquire is recorded in the event stream as well as on stderr: a `halt`
 event whose `reason` is prefixed `instance-lock:`, and the daemon exits 1.
 
 **Image realize lock.** `EnsureReady` (`cmd/launcher/internal/runner/oci/oci.go`)
-takes its own lock around the realize/load/re-tag it does whenever the
+takes its own lock around the realize/load/tag it does whenever the
 configured image is absent (issue #3632): without it, concurrent Dispatch
 children sharing a host — a daemon's own pool very much included — each
-independently realize, load and re-tag the same absent image at once,
+independently realize, load and tag the same absent image at once,
 turning one build into as many concurrent builds as `MAX_PARALLEL`
 allows. The lock sits outside any checkout, at
 `<os.TempDir()>/spindrift-image-<sha256(image)[:16]>.lock`
