@@ -538,3 +538,35 @@ func sandboxArtifactsWithArchive(t *testing.T) inputdoc.OCIArtifacts {
 	art.ConnectorSandboxImageArchive = inputdoc.ValueOf(writeImageArchive(t, testConfigHex))
 	return art
 }
+
+// ociSandboxPrepareHarness runs the Strategy hook over a fake runtime whose
+// image store gains the sandbox image once `load` has run.
+type ociSandboxPrepareHarness struct{}
+
+func (ociSandboxPrepareHarness) Unready(t *testing.T) (func() error, func() bool) {
+	redirectImageLockDir(t)
+	script, dir := runnertest.NewFakeCLIBySubcommand(t, map[string]runnertest.Call{
+		"image": imageAfterLoad(), "load": {Shell: "touch loaded", Stdout: loadedStdout}, "tag": {},
+	})
+	nixScript, _ := runnertest.NewFakeCLI(t, runnertest.Call{})
+	orig := execCommand
+	t.Cleanup(func() { execCommand = orig })
+	execCommand = func(_ string, args ...string) *exec.Cmd { return exec.Command(nixScript, args...) }
+	art := sandboxArtifactsWithArchive(t)
+	prepare := func() error {
+		return Strategy.EnsureConnectorSandbox(runner.Config{Runtime: script}, inputdoc.Artifacts{OCI: &art}, runnertest.Lookup(nil), "")
+	}
+	ready := func() bool { _, err := os.Stat(filepath.Join(dir, "loaded")); return err == nil }
+	return prepare, ready
+}
+
+func TestOCI_EnsureConnectorSandbox(t *testing.T) {
+	contract.SandboxPrepare(t, ociSandboxPrepareHarness{})
+}
+
+func TestEnsureConnectorSandbox_NoImageInDocumentFailsClosed(t *testing.T) {
+	err := Strategy.EnsureConnectorSandbox(runner.Config{Runtime: "podman"}, inputdoc.Artifacts{}, runnertest.Lookup(nil), "")
+	if err == nil {
+		t.Fatal("EnsureConnectorSandbox with no sandbox image: got nil, want an error")
+	}
+}

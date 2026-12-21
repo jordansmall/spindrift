@@ -195,21 +195,41 @@ func registerGenerationRoot(rootsRoot, generation string, storePaths []string) {
 	if len(paths) == 0 {
 		return
 	}
-	genDir := filepath.Join(rootsRoot, generation)
-	if err := os.MkdirAll(genDir, 0o755); err != nil {
-		fmt.Printf("==> bwrap runner: warning: could not create GC-root dir %s for generation %s (%v); its store paths are not protected from garbage collection\n", genDir, generation, err)
+	genDir, ok := generationRootsDir(rootsRoot, generation)
+	if !ok {
 		return
 	}
 	for i, p := range paths {
-		link := filepath.Join(genDir, fmt.Sprintf("artifact-%d", i))
-		cmd := execCommand("nix", "build", "--out-link", link, "--", p)
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
-			fmt.Printf("==> bwrap runner: warning: could not register GC root for %s in generation %s (%v); it is not protected from garbage collection\n", p, generation, err)
-		}
+		outLinkRoot(filepath.Join(genDir, artifactRootLink(i)), generation, p)
 	}
 }
+
+// generationRootsDir creates and returns the GC-root dir of generation; false
+// (after a warning) when it cannot be made.
+func generationRootsDir(rootsRoot, generation string) (string, bool) {
+	genDir := filepath.Join(rootsRoot, generation)
+	if err := os.MkdirAll(genDir, 0o755); err != nil {
+		fmt.Printf("==> bwrap runner: warning: could not create GC-root dir %s for generation %s (%v); its store paths are not protected from garbage collection\n", genDir, generation, err)
+		return "", false
+	}
+	return genDir, true
+}
+
+// outLinkRoot roots storePath through an indirect --out-link at link, warning
+// rather than failing. The warning names link, not storePath: nix's own stderr
+// already names the path, and CodeQL reads the passwd file's path as a secret.
+func outLinkRoot(link, generation, storePath string) {
+	cmd := execCommand("nix", "build", "--out-link", link, "--", storePath)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		fmt.Printf("==> bwrap runner: warning: could not register GC root %s in generation %s (%v); its store path is not protected from garbage collection\n", link, generation, err)
+	}
+}
+
+// connectorHostRootLink names connector-host's root beside the artifact-<i>
+// links, which index only the Box's mounted artifacts.
+const connectorHostRootLink = "connector-host"
 
 // registerMountedArtifactRoots roots everything a Box on generation mounts:
 // closureSide (the build path's per-file artifacts, or the hot-swap path's
@@ -713,3 +733,9 @@ func retireFlatSnapshot(genDir string) {
 	}
 	fmt.Printf("==> bwrap runner: removed pre-#6072 flat nix-var snapshot %s; versioned snapshots replace it\n", flat)
 }
+
+// artifactRootLink names the i-th mounted artifact's root in a generation's
+// roots dir. reRootIfReclaimed probes artifactRootLink(0): registerGenerationRoot
+// indexes the non-empty paths from 0, so any registration that rooted
+// something wrote artifact-0.
+func artifactRootLink(i int) string { return fmt.Sprintf("artifact-%d", i) }

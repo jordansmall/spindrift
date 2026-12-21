@@ -179,6 +179,17 @@ var Strategy = runner.Strategy{
 		}
 		return NewBuild(cfg, bwrapPart(art), pwd, k.BwrapHostPrebuild), nil
 	},
+	EnsureConnectorSandbox: func(cfg runner.Config, art inputdoc.Artifacts, l runner.KnobLookup, pwd string) error {
+		a, err := newAdapter(cfg, bwrapPart(art), l, pwd)
+		if err != nil {
+			return err
+		}
+		if err := a.ensureConnectorHost(); err != nil {
+			return err
+		}
+		a.rootConnectorHost()
+		return nil
+	},
 	Prerequisites: func(cfg runner.Config, art inputdoc.Artifacts, l runner.KnobLookup) []runner.Prerequisite {
 		return Prerequisites(cfg, bwrapPart(art), l)
 	},
@@ -203,6 +214,14 @@ func bwrapPart(art inputdoc.Artifacts) inputdoc.BwrapArtifacts {
 // own network namespace with egress via a hardened pasta helper (ADR 0042),
 // matching rootless podman.
 func New(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.KnobLookup, pwd string) (runner.Runner, error) {
+	a, err := newAdapter(cfg, art, l, pwd)
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func newAdapter(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.KnobLookup, pwd string) (*bwrapAdapter, error) {
 	k, err := ReadKnobs(l)
 	if err != nil {
 		return nil, err
@@ -444,16 +463,18 @@ func boxGeneration(box runner.Box) string {
 	return runner.SafePathComponent(box.ClosureGeneration.Generation)
 }
 
-// reRootIfReclaimed re-registers box's GC roots when none exist. A concurrent
-// build's reclaim can drop them between this generation's build and Run taking
-// its lock; Run holds the shared lock here, so reclaim cannot drop them again.
+// reRootIfReclaimed re-registers box's GC roots when its artifact roots are
+// gone. A concurrent build's reclaim can drop them between this generation's
+// build and Run taking its lock; Run holds the shared lock here, so reclaim
+// cannot drop them again. The dir alone proves nothing: rooting connector-host
+// can recreate it holding only that link.
 // Best-effort like the build: an older launcher's generation has no roots dir.
 func (a *bwrapAdapter) reRootIfReclaimed(box runner.Box) {
 	gen := a.generationFor(box)
 	if gen == "" || a.nixGCRootsRoot == "" {
 		return
 	}
-	_, err := os.Stat(filepath.Join(a.nixGCRootsRoot, gen))
+	_, err := os.Lstat(filepath.Join(a.nixGCRootsRoot, gen, artifactRootLink(0)))
 	if err == nil {
 		return
 	}
@@ -463,6 +484,18 @@ func (a *bwrapAdapter) reRootIfReclaimed(box runner.Box) {
 	}
 	fmt.Printf("==> bwrap runner: GC roots for generation %s missing (reclaimed by a concurrent build?); re-registering\n", gen)
 	registerMountedArtifactRoots(a.nixGCRootsRoot, gen, []string{a.agentFilesFor(box), a.agentEnvFor(box)}, a.passwdFile, a.groupFile, a.syscallFilterPath)
+	a.reRootConnectorHost(gen)
+}
+
+// reRootConnectorHost roots connector-host under gen only when its store path
+// already exists: re-rooting must never trigger a build.
+func (a *bwrapAdapter) reRootConnectorHost(gen string) {
+	if a.connectorHost == "" {
+		return
+	}
+	if _, err := os.Stat(a.connectorHost); err == nil {
+		a.rootConnectorHostAt(gen)
+	}
 }
 
 // buildArgs constructs the bwrap arguments for box; pasta is never part of
@@ -1219,7 +1252,9 @@ func (a *bwrapAdapter) ensureRunSnapshot(box runner.Box, genDir string) (string,
 		if g := box.ClosureGeneration; boxGeneration(box) != "" && g.AgentFiles != "" {
 			closureSide = []string{filepath.Dir(g.AgentFiles)}
 		}
-		registerMountedArtifactRoots(a.nixGCRootsRoot, a.generationFor(box), closureSide, a.passwdFile, a.groupFile, a.syscallFilterPath)
+		gen := a.generationFor(box)
+		registerMountedArtifactRoots(a.nixGCRootsRoot, gen, closureSide, a.passwdFile, a.groupFile, a.syscallFilterPath)
+		a.reRootConnectorHost(gen)
 	}
 	dir, lf, err := prepareSnapshotVersion(genDir)
 	if err != nil {
@@ -1814,11 +1849,7 @@ func (a *bwrapBuildAdapter) publishSnapshot() error {
 		// probe would drop this generation's roots (and, with nix-in-box,
 		// RemoveAll the snapshot mid-VACUUM, #2680). Failing to lock must never
 		// fail the build.
-		lf, lockErr := LockSnapshotShared(a.nixVarSnapshotDir)
-		if lockErr != nil {
-			fmt.Printf("==> bwrap runner: warning: could not acquire generation lock %s (%v); a concurrent build cannot detect this generation is mid-write\n", SnapshotLockPath(a.nixVarSnapshotDir), lockErr)
-		}
-		defer UnlockSnapshot(lf)
+		defer UnlockSnapshot(lockGenerationShared(a.nixVarSnapshotDir))
 	}
 	// Registered while the lock, if taken, is held: a concurrent build's
 	// reclaim must not drop this generation before its roots exist.
@@ -2123,6 +2154,54 @@ func (a *bwrapBuildAdapter) RegistryProxyTransport() (registrymanifest.Endpoint,
 // errNoConnectorSandbox is the build adapter's answer: it launches nothing.
 var errNoConnectorSandbox = errors.New("the bwrap build adapter cannot start a Connector sandbox")
 
+// ensureConnectorHost realizes connector-host from its derivation when its
+// store path is absent.
+func (a *bwrapAdapter) ensureConnectorHost() error {
+	if a.connectorHost == "" {
+		return errors.New("no connector-host in the input document")
+	}
+	if _, err := os.Stat(a.connectorHost); err == nil {
+		return nil
+	}
+	if a.connectorHostDrv == "" {
+		return fmt.Errorf("connector-host %s is absent and the input document has no derivation to build it", a.connectorHost)
+	}
+	return a.prepare.realize("connector-host", a.connectorHostDrv)
+}
+
+// lockGenerationShared takes the generation's shared lock, so a concurrent
+// build's reclaim cannot drop its roots; the caller defers UnlockSnapshot.
+// Failing to lock must never fail the build, and a nil handle unlocks safely.
+func lockGenerationShared(snapshotDir string) *os.File {
+	lf, err := LockSnapshotShared(snapshotDir)
+	if err != nil {
+		fmt.Printf("==> bwrap runner: warning: could not acquire generation lock %s (%v); a concurrent build cannot detect this generation is mid-write\n", SnapshotLockPath(snapshotDir), err)
+	}
+	return lf
+}
+
+// rootConnectorHost keeps connector-host live across a host garbage collection
+// between `spindrift build` and a --no-build run, which refuses once it is
+// gone; the Box's mounted artifacts are rooted separately. Best-effort, under
+// the generation's shared lock so a concurrent build's reclaim cannot drop the
+// link.
+func (a *bwrapAdapter) rootConnectorHost() {
+	if a.generation == "" || a.nixGCRootsRoot == "" {
+		return
+	}
+	if err := os.MkdirAll(a.nixVarSnapshotRoot, 0o755); err == nil {
+		defer UnlockSnapshot(lockGenerationShared(a.nixVarSnapshotDir))
+	}
+	a.rootConnectorHostAt(a.generation)
+}
+
+// rootConnectorHostAt is the lock-free link write both rooting paths share.
+func (a *bwrapAdapter) rootConnectorHostAt(gen string) {
+	if genDir, ok := generationRootsDir(a.nixGCRootsRoot, gen); ok {
+		outLinkRoot(filepath.Join(genDir, connectorHostRootLink), gen, a.connectorHost)
+	}
+}
+
 // StartConnectorSandbox starts connector-host alone under bwrap, tracked and
 // cgrouped like a Box so Kill(name) and ListRunning see it. It fails closed on
 // anything that would weaken isolation: a missing connector-host or syscall
@@ -2130,22 +2209,14 @@ var errNoConnectorSandbox = errors.New("the bwrap build adapter cannot start a C
 // gets no network whatever the Box's mode is. A Kill that lands while it
 // provisions returns runner.ErrKilled, the killed process already reaped.
 func (a *bwrapAdapter) StartConnectorSandbox(name string) (runner.ConnectorSandbox, error) {
-	if a.connectorHost == "" {
-		return runner.ConnectorSandbox{}, errors.New("no connector-host in the input document")
-	}
 	if a.syscallFilterPath == "" {
 		return runner.ConnectorSandbox{}, errors.New("no syscall filter in the input document; refusing to start an unfiltered Connector sandbox")
 	}
 	if a.alreadyRunning(name) {
 		return runner.ConnectorSandbox{}, runner.ErrAlreadyRunning
 	}
-	if _, err := os.Stat(a.connectorHost); err != nil {
-		if a.connectorHostDrv == "" {
-			return runner.ConnectorSandbox{}, fmt.Errorf("connector-host %s is absent and the input document has no derivation to build it", a.connectorHost)
-		}
-		if err := a.prepare.realize("connector-host", a.connectorHostDrv); err != nil {
-			return runner.ConnectorSandbox{}, err
-		}
+	if err := a.ensureConnectorHost(); err != nil {
+		return runner.ConnectorSandbox{}, err
 	}
 	filter, err := os.Open(a.syscallFilterPath)
 	if err != nil {

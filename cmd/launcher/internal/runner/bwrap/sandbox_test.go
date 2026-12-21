@@ -476,3 +476,77 @@ func TestStartConnectorSandbox_BusyCgroupWarnsOnceAndWaitReturns(t *testing.T) {
 		t.Errorf("cgroup tree = %v, want the busy dir left behind", entries)
 	}
 }
+
+// bwrapSandboxPrepareHarness runs the Strategy hook over a connector-host store
+// path that a stubbed `nix build` creates.
+type bwrapSandboxPrepareHarness struct{}
+
+func (bwrapSandboxPrepareHarness) Unready(t *testing.T) (func() error, func() bool) {
+	host := filepath.Join(t.TempDir(), "connector-host")
+	orig := execCommand
+	t.Cleanup(func() { execCommand = orig })
+	execCommand = func(name string, args ...string) *exec.Cmd {
+		if slices.Contains(args, "--out-link") {
+			return exec.Command("true") // GC-root registration, asserted by its own test
+		}
+		if name != "nix" || !slices.Contains(args, "/nix/store/aaa-connector-host.drv^*") {
+			t.Errorf("execCommand(%s %v), want a nix build of the connector-host drv", name, args)
+		}
+		return exec.Command("mkdir", "-p", host)
+	}
+	art := inputdoc.BwrapArtifacts{
+		ImageTag:         inputdoc.ValueOf("spindrift:test"),
+		ConnectorHost:    inputdoc.ValueOf(host),
+		ConnectorHostDrv: inputdoc.ValueOf("/nix/store/aaa-connector-host.drv"),
+	}
+	prepare := func() error {
+		return Strategy.EnsureConnectorSandbox(runner.Config{}, inputdoc.Artifacts{Bwrap: &art}, runnertest.Lookup(nil), t.TempDir())
+	}
+	ready := func() bool { _, err := os.Stat(host); return err == nil }
+	return prepare, ready
+}
+
+func TestBwrap_EnsureConnectorSandbox(t *testing.T) {
+	contract.SandboxPrepare(t, bwrapSandboxPrepareHarness{})
+}
+
+func TestEnsureConnectorSandbox_FailsWithoutHostOrDrv(t *testing.T) {
+	for label, art := range map[string]inputdoc.BwrapArtifacts{
+		"no connector-host in the document": {},
+		"host absent and no drv":            {ConnectorHost: inputdoc.ValueOf(filepath.Join(t.TempDir(), "absent"))},
+	} {
+		t.Run(label, func(t *testing.T) {
+			err := Strategy.EnsureConnectorSandbox(runner.Config{}, inputdoc.Artifacts{Bwrap: &art}, runnertest.Lookup(nil), t.TempDir())
+			if err == nil {
+				t.Fatal("EnsureConnectorSandbox = nil, want an error")
+			}
+		})
+	}
+}
+
+// The hook roots connector-host under the generation's GC-root dir, beside but
+// not over the Box's artifact-<i> links, so a host GC between `build` and a
+// --no-build run cannot collect it.
+func TestEnsureConnectorSandbox_RootsConnectorHost(t *testing.T) {
+	host := filepath.Join(t.TempDir(), "connector-host")
+	calls := stubExecWith(t, func(name string, args []string) *exec.Cmd {
+		if slices.Contains(args, "--no-link") {
+			return exec.Command("mkdir", "-p", host)
+		}
+		return nil
+	})
+	art := inputdoc.BwrapArtifacts{
+		ImageTag:         inputdoc.ValueOf("spindrift:test"),
+		ConnectorHost:    inputdoc.ValueOf(host),
+		ConnectorHostDrv: inputdoc.ValueOf("/nix/store/aaa-connector-host.drv"),
+	}
+	pwd := t.TempDir()
+	if err := Strategy.EnsureConnectorSandbox(runner.Config{}, inputdoc.Artifacts{Bwrap: &art}, runnertest.Lookup(nil), pwd); err != nil {
+		t.Fatalf("EnsureConnectorSandbox: %v", err)
+	}
+	genDir := filepath.Join(NixGCRootsRoot(pwd), ClosureGeneration("spindrift:test"))
+	want := [][]string{{"nix", "build", "--out-link", filepath.Join(genDir, "connector-host"), "--", host}}
+	if got := outLinkCalls(*calls); !slices.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("out-link calls = %v, want %v", got, want)
+	}
+}

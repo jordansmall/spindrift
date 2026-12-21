@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
 	"errors"
 	"fmt"
@@ -1330,4 +1331,84 @@ func TestCloseRunner_ClosesAnIoCloserRunnerAndToleratesOthers(t *testing.T) {
 		t.Errorf("Close calls = %d, want 1", cr.closed)
 	}
 	closeRunner(struct{ runner.Runner }{}) // no io.Closer: must not panic
+}
+
+// `build` realizes the Connector sandbox image as well as the Box image
+// (issue #8464): with the Box image present and the sandbox image absent, it
+// loads the sandbox archive and exits 0.
+func TestMainRun_Build_LoadsAbsentConnectorSandboxImage(t *testing.T) {
+	bin, logs := t.TempDir(), t.TempDir()
+	configHex := strings.Repeat("c", 64)
+	podman := `#!/bin/sh
+echo "$*" >>` + filepath.Join(logs, "podman") + `
+case "$1 $2" in
+"image inspect")
+	case "$*" in
+	*connector-sandbox*)
+		[ -e ` + filepath.Join(logs, "loaded") + ` ] && { echo sha256:abc; exit 0; }
+		exit 1;;
+	esac;;
+esac
+[ "$1" = load ] && { cat >/dev/null; touch ` + filepath.Join(logs, "loaded") + `; echo "Loaded image ID: sha256:` + configHex + `"; }
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(bin, "podman"), []byte(podman), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "nix"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TMPDIR", t.TempDir()) // the image realize lock lives under os.TempDir
+	checkout := mustSeedableCheckout(t)
+
+	setMinimalLocalBootstrapEnv(t, filepath.Join(t.TempDir(), "accum.git"))
+	setRunner(t, "podman", "oci")
+	setArtifact(t, "CONNECTOR_SANDBOX_IMAGE_TAG", "spindrift-connector-sandbox:test")
+	setArtifact(t, "CONNECTOR_SANDBOX_IMAGE_ARCHIVE", writeSandboxArchive(t, configHex))
+	t.Chdir(checkout)
+
+	var stdout, stderr bytes.Buffer
+	code := mainRunKnobsAsFlags(t, []string{"build"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0; stderr=%s", code, stderr.String())
+	}
+	log, _ := os.ReadFile(filepath.Join(logs, "podman"))
+	var loaded bool
+	for _, line := range strings.Split(string(log), "\n") {
+		loaded = loaded || line == "load"
+	}
+	if !loaded {
+		t.Errorf("podman argv = %q, want a `load` of the sandbox image", log)
+	}
+}
+
+// writeSandboxArchive writes a minimal docker-archive image whose config
+// digest is configHex, enough for the loader to strip its tags.
+func writeSandboxArchive(t *testing.T, configHex string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "sandbox.tar")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := tar.NewWriter(f)
+	for _, e := range []struct{ name, body string }{
+		{configHex + ".json", `{"architecture":"amd64"}`},
+		{"manifest.json", `[{"Config":"` + configHex + `.json","RepoTags":["spindrift-connector-sandbox:latest"],"Layers":[]}]`},
+	} {
+		if err := tw.WriteHeader(&tar.Header{Name: e.name, Mode: 0o644, Size: int64(len(e.body))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(e.body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
