@@ -36,7 +36,10 @@ type Record struct {
 	Key   dispatchkey.Key
 	Phase string
 	State string
-	Note  string
+	// Outcome is a recover run's settled disposition (OutcomeLanded,
+	// OutcomeReleased, OutcomeParked); empty on every other record.
+	Outcome Outcome
+	Note    string
 	// PassLog is a box record's Pass log: the file that pass writes, relative
 	// to the checkout. Empty on every other event, and on a recover box, which
 	// runs no Box.
@@ -115,10 +118,11 @@ type recordWire struct {
 	Chore string `json:"chore,omitempty"`
 	// KeyKind names the Ledger-keyed kind owning Chore; empty reads as the default
 	// Ledger kind.
-	KeyKind string `json:"key_kind,omitempty"`
-	Phase   string `json:"phase,omitempty"`
-	State   string `json:"state,omitempty"`
-	Note    string `json:"note,omitempty"`
+	KeyKind string  `json:"key_kind,omitempty"`
+	Phase   string  `json:"phase,omitempty"`
+	State   string  `json:"state,omitempty"`
+	Outcome Outcome `json:"outcome,omitempty"`
+	Note    string  `json:"note,omitempty"`
 
 	PassLog  string `json:"pass_log,omitempty"`
 	RecordID string `json:"record_id,omitempty"`
@@ -133,7 +137,7 @@ type recordWire struct {
 
 func (r Record) MarshalJSON() ([]byte, error) {
 	issue, chore := r.Key.Fields()
-	return json.Marshal(recordWire{V: recordVersion, Event: r.Event, Issue: issue, Chore: chore, KeyKind: r.Key.Kind(), Phase: r.Phase, State: r.State, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.wire(), ResetAt: r.ResetAt, Model: r.Model, ModelRole: r.ModelRole})
+	return json.Marshal(recordWire{V: recordVersion, Event: r.Event, Issue: issue, Chore: chore, KeyKind: r.Key.Kind(), Phase: r.Phase, State: r.State, Outcome: r.Outcome, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.wire(), ResetAt: r.ResetAt, Model: r.Model, ModelRole: r.ModelRole})
 }
 
 // UnmarshalJSON leaves Key zero, without error, when neither issue nor chore
@@ -160,7 +164,7 @@ func (r *Record) UnmarshalJSON(data []byte) error {
 			return err
 		}
 	}
-	*r = Record{Event: w.Event, Key: key, Phase: w.Phase, State: w.State, Note: w.Note, PassLog: w.PassLog, RecordID: w.RecordID, PRURL: w.PRURL, RunURL: w.RunURL, NextDue: nd, ResetAt: w.ResetAt, Model: w.Model, ModelRole: w.ModelRole}
+	*r = Record{Event: w.Event, Key: key, Phase: w.Phase, State: w.State, Outcome: w.Outcome, Note: w.Note, PassLog: w.PassLog, RecordID: w.RecordID, PRURL: w.PRURL, RunURL: w.RunURL, NextDue: nd, ResetAt: w.ResetAt, Model: w.Model, ModelRole: w.ModelRole}
 	return nil
 }
 
@@ -312,6 +316,24 @@ func (r *Reporter) Box(key dispatchkey.Key, phase, passLog, recordID string) {
 // state settles, "" when none was minted.
 func (r *Reporter) Settled(key dispatchkey.Key, state, note, prURL, recordID string) {
 	r.emit(Record{Event: EventSettled, Key: key, State: state, Note: note, PRURL: prURL, RecordID: recordID})
+}
+
+// Outcome is how a recover run's settled record reads. OutcomeLanded covers
+// any complete settle: a merged PR, a green PR left open under manual merge,
+// or a recover-declined issue that was already complete. OutcomeReleased is a
+// stranded issue released back to dispatchable; OutcomeParked is any other end.
+type Outcome string
+
+const (
+	OutcomeLanded   Outcome = "landed"
+	OutcomeReleased Outcome = "released"
+	OutcomeParked   Outcome = "parked"
+)
+
+// RecoverSettled is Settled for a recover run, the only settled record that
+// carries an outcome (issue #8463).
+func (r *Reporter) RecoverSettled(key dispatchkey.Key, outcome Outcome, state, note, prURL, recordID string) {
+	r.emit(Record{Event: EventSettled, Key: key, State: state, Outcome: outcome, Note: note, PRURL: prURL, RecordID: recordID})
 }
 
 // NotDue records that key's Chore is not due, and when it will be. A zero
