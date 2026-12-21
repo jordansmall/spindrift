@@ -1,0 +1,30 @@
+=== no flag
+exit: 0
+--- stdout ---
+advisory: runtime-start: nerdctl info: fake-runtime stdout: user namespaces are barred
+fake-runtime stderr: setting up uid map: Permission denied
+  remedy: start the container runtime (its daemon, or `podman machine start`) or fix its rootless setup (newuidmap, /etc/subuid, /etc/subgid) so `nerdctl info` succeeds
+ok: runtime "rancher" found on PATH
+--- stderr ---
+
+=== --require-runtime
+exit: 2
+--- stdout ---
+MISSING: runtime-start: nerdctl info: fake-runtime stdout: user namespaces are barred
+fake-runtime stderr: setting up uid map: Permission denied
+  remedy: start the container runtime (its daemon, or `podman machine start`) or fix its rootless setup (newuidmap, /etc/subuid, /etc/subgid) so `nerdctl info` succeeds
+ok: runtime "rancher" found on PATH
+--- stderr ---
+nerdctl info: fake-runtime stdout: user namespaces are barred
+fake-runtime stderr: setting up uid map: Permission denied
+  remedy: start the container runtime (its daemon, or `podman machine start`) or fix its rootless setup (newuidmap, /etc/subuid, /etc/subgid) so `nerdctl info` succeeds
+
+=== --require-cgroup-delegation
+exit: 0
+--- stdout ---
+advisory: runtime-start: nerdctl info: fake-runtime stdout: user namespaces are barred
+fake-runtime stderr: setting up uid map: Permission denied
+  remedy: start the container runtime (its daemon, or `podman machine start`) or fix its rootless setup (newuidmap, /etc/subuid, /etc/subgid) so `nerdctl info` succeeds
+ok: runtime "rancher" found on PATH
+--- stderr ---
+
