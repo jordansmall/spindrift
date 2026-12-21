@@ -13,6 +13,9 @@ import (
 	"spindrift.dev/launcher/internal/gitexec"
 )
 
+// seedTimeout bounds each git step of SeedMirror; a var so a test can shrink it.
+var seedTimeout = gitexec.CloneTimeout
+
 // SeedMirror makes dir a bare mirror of every branch on remoteURL, HEAD at
 // baseBranch: the per-Pass mirror a read-only Box clones from (issue #6898),
 // because that Box holds no credential for the remote. All heads, not just the
@@ -23,13 +26,13 @@ func SeedMirror(remoteURL, baseBranch, dir string) error {
 	cleanURL, cred := gitexec.SplitCredential(remoteURL)
 	redacted := forge.RedactURLCredentials(cleanURL)
 
-	ctx, cancel := context.WithTimeout(context.Background(), defaultCloneTimeout)
-	defer cancel()
 	run := func(step string, args ...string) error {
-		cmd := cred.Apply(exec.CommandContext(ctx, "git", args...), cleanURL)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return fmt.Errorf("%s: timed out after %s: %w", step, defaultCloneTimeout, ctx.Err())
+		out, err := gitexec.RunBounded(seedTimeout, func(ctx context.Context) *exec.Cmd {
+			return cred.Apply(exec.CommandContext(ctx, "git", args...), cleanURL)
+		})
+		if err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				return fmt.Errorf("%s: %w", step, err)
 			}
 			return fmt.Errorf("%s: %w: %s", step, cred.Explain(err, out, redacted), strings.TrimSpace(string(out)))
 		}
