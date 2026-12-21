@@ -781,3 +781,56 @@ func TestMainRun_Demand_IncludeStrandedSpellings(t *testing.T) {
 		})
 	}
 }
+
+// The Connector runtime is built before the verb parses its own args, so
+// mainRun reads --no-build off them itself, ahead of the verb or after it, but
+// only for a verb that honours it: recover and build ignore the flag.
+func TestMainRun_NoBuildReachesTheConnectorInput(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		argv []string
+		want bool
+	}{
+		{"absent", []string{"dispatch"}, false},
+		{"after the verb", []string{"dispatch", "--no-build"}, true},
+		{"before the verb", []string{"--no-build", "dispatch"}, true},
+		{"a verb that ignores it, recover", []string{"recover", "--no-build"}, false},
+		{"a verb that builds regardless, build", []string{"build", "--no-build"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prev := newConnectorRuntime
+			t.Cleanup(func() { newConnectorRuntime = prev })
+			var got *connectorsetup.Input
+			newConnectorRuntime = func(in connectorsetup.Input, _ connectorsetup.Options) (*connectorruntime.Runtime, error) {
+				got = &in
+				return nil, errors.New("stop here")
+			}
+			var stdout, stderr bytes.Buffer
+			mainRunT(t, tc.argv, &stdout, &stderr)
+			if got == nil || got.NoBuild != tc.want {
+				t.Errorf("Input = %+v, want NoBuild=%v", got, tc.want)
+			}
+		})
+	}
+}
+
+// verbHonoursNoBuild reads the registered usage text, so a synopsis edit that
+// drops --no-build would silently stop the forward to the Connector runtime.
+// Pin the verbs whose own parser acts on the flag, and those that ignore it.
+func TestVerbHonoursNoBuild(t *testing.T) {
+	for verb, want := range map[string]bool{
+		"dispatch": true,
+		"research": true,
+		"butler":   true,
+		"security": true,
+		"preview":  false,
+		"demand":   false,
+		"build":    false,
+		"recover":  false,
+		"unknown":  false,
+	} {
+		if got := verbHonoursNoBuild(verb); got != want {
+			t.Errorf("verbHonoursNoBuild(%q) = %v, want %v", verb, got, want)
+		}
+	}
+}

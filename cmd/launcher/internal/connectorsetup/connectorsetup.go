@@ -27,8 +27,11 @@ type Input struct {
 	Dir        string
 	RunnerKind string
 	Runtime    string
-	Artifacts  inputdoc.Artifacts
-	Knobs      runner.KnobLookup
+	// NoBuild is --no-build, so the lazy Connector sandbox refuses to build what
+	// is absent.
+	NoBuild   bool
+	Artifacts inputdoc.Artifacts
+	Knobs     runner.KnobLookup
 	// Forge and Tracker are this run's CODE_FORGE and ISSUE_TRACKER; a row
 	// neither names is not read, so "" reads none.
 	Forge, Tracker string
@@ -95,7 +98,7 @@ func New(in Input, opts Options) (*connectorruntime.Runtime, error) {
 
 	l := opts.Sandbox
 	if l == nil {
-		l = sandbox.ForKind(in.RunnerKind, runner.Config{Runtime: in.Runtime}, in.Artifacts, in.Knobs, in.Dir)
+		l = sandbox.ForKind(in.RunnerKind, runner.Config{Runtime: in.Runtime, NoBuild: in.NoBuild}, in.Artifacts, in.Knobs, in.Dir)
 	}
 	rt := connectorruntime.New(in.Rows, sourced.Rows, l)
 	rt.UseDriverRows(in.Drivers)

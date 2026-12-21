@@ -750,3 +750,12 @@ func printHelpFull(w io.Writer) {
 		fmt.Fprintln(w, "spindrift-{name}'; only tried for a secret this run actually needs.")
 	}
 }
+
+// verbHonoursNoBuild reports whether verb's registered synopsis takes
+// --no-build, so mainRun forwards the flag to the Connector runtime only for a
+// verb that also acts on it at bootstrap.
+func verbHonoursNoBuild(verb string) bool {
+	return slices.ContainsFunc(subcommandRegistry, func(e subcommandEntry) bool {
+		return e.name == verb && strings.Contains(e.usage, "--no-build")
+	})
+}

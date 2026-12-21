@@ -222,6 +222,47 @@ func init() {
 	})
 }
 
+const cfgKind = "cfg-setup-test"
+
+var seenCfg atomic.Pointer[runner.Config]
+
+func init() {
+	runner.Register(runner.Strategy{
+		Name: cfgKind,
+		New: func(c runner.Config, _ inputdoc.Artifacts, _ runner.KnobLookup, _ string) (runner.Runner, error) {
+			seenCfg.Store(&c)
+			return runner.NewFake(), nil
+		},
+	})
+}
+
+func TestNoBuildReachesTheLazySandboxRunnerConfig(t *testing.T) {
+	for _, noBuild := range []bool{false, true} {
+		t.Run(strconv.FormatBool(noBuild), func(t *testing.T) {
+			seenCfg.Store(nil)
+			rows := useRow(t, nil)
+			in := input(rows, map[string]string{credEnv: "tok"})
+			in.RunnerKind, in.Runtime, in.NoBuild = cfgKind, "podman", noBuild
+			rt, err := connectorsetup.New(in, connectorsetup.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rt.Close()
+			// The Fake refuses the start, but only after the runner is built.
+			if _, err := rt.Load(context.Background(), []byte("not wasm")); err == nil {
+				t.Fatal("load succeeded, want the Fake's refusal")
+			}
+			got := seenCfg.Load()
+			if got == nil {
+				t.Fatal("the lazy sandbox never built its runner")
+			}
+			if got.NoBuild != noBuild || got.Runtime != "podman" {
+				t.Errorf("runner Config = %+v, want NoBuild=%v Runtime=podman", *got, noBuild)
+			}
+		})
+	}
+}
+
 func TestStartsNoSandboxWhenNothingLoads(t *testing.T) {
 	rows := useRow(t, nil)
 	in := input(rows, map[string]string{credEnv: "tok"})
