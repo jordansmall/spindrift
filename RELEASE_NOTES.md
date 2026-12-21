@@ -11,6 +11,69 @@ the previous [breaking series](VERSIONING.md#breaking-series-and-a-shared-workin
 
 ---
 
+## 0.40.0 — 2026-12-21
+
+Groundwork for driving spindrift from another program: a demand count,
+recovery for stranded issues, up-front readiness checks and a versioned
+report pipe.
+
+No breaking changes.
+
+- **`spindrift demand` says how much work is waiting.** It prints one JSON
+  record of how many issues the work and research kinds would take if a
+  run started now, and how many `recover` would pick up, then exits
+  without claiming or locking anything. It also splits in-progress issues
+  by whether a live launcher holds them, and lists candidates held by a
+  blocker this launcher will never work, such as one in another repo. The
+  record and its exit codes are versioned, so a script can rely on them.
+- **Stranded issues can be recovered.** A launcher that died before
+  settling used to leave its issue on `agent-in-progress` until someone
+  noticed. Each claim now leaves a marker beside the per-issue lock, and
+  `spindrift recover --include-stranded` adopts those issues, oldest
+  first. An open PR or a finished bundle goes through the usual merge or
+  relay. With nothing to salvage, the issue goes back up for dispatch
+  with a comment saying why, and it waits longer each time this happens.
+  The Daemon doesn't pass the flag, so nothing changes unless you do.
+- **`--no-build` checks the whole Box before it starts.** It now checks
+  every Box artifact and the Connector sandbox before touching the
+  tracker, refuses to build a missing sandbox, and exits with a new code,
+  8, so a wrapper can tell "build first" from any other failure. If yours
+  treated exit 1 as that case, look for 8 instead. `spindrift build` now
+  readies the Connector sandbox too. Doctor's new `--require-runtime` and
+  `--require-cgroup-delegation` flags make it fail when this host can't
+  actually start a Box.
+- **Late merges on your own schedule.** `spindrift late-merges` runs the
+  late-merge sweep and exits, and `SPINDRIFT_SKIP_LATE_MERGE_SWEEP=1`
+  stops each dispatch run from sweeping again at the end. The sweep now
+  reaches back from the last sweep that succeeded, so a working directory
+  left idle for more than 14 days no longer misses merges, and one Pass
+  log it can't read no longer stalls the whole sweep.
+- **A richer report pipe.** Every record now carries a version marker. A
+  new `limit_wait` record says when a run is waiting out a model-account
+  limit, with the reset time when it's known, so a waiting run can be
+  told apart from a stuck one. A recover run's settled record says whether
+  the issue landed, was released or was parked. A fix pass that runs out
+  of limit retries now says `limit-exhausted` in its note.
+- **Building a Consumer's Harness from outside.** The flake module
+  publishes each Driver's Harness arguments, and a Harness returns the
+  derivations its Box and Connector sandbox come from. `mkHarness` takes
+  `hostNixpkgs`, which keeps a Consumer's overlays off the launcher and
+  other host programs, and `builderFallback = false`, which stops the OCI
+  builder container from mounting the working directory. Helpers list
+  the settings each runner family ignores and the credentials a Driver
+  needs.
+- **Fewer hangs, races and silent typos.** Host-side clones give up after
+  five minutes, so a stalled SSH connection can't hold a settle run or a
+  Daemon slot. Two OCI Boxes loading the same Driver's image at once no
+  longer tag each other's image, and a running bwrap launcher keeps its
+  snapshot even when a newer build lands. Started from a directory that
+  isn't a git checkout, `preview` and continuous dispatch now refuse, and
+  doctor no longer reads an unrelated parent checkout's registries. A
+  typo in a backend row or in `byName` next to an explicit roster now
+  fails evaluation instead of being ignored.
+
+---
+
 ## 0.39.2 — 2026-12-20
 
 A fix release: PR rebases respect the branch a PR targets, Daemon children
