@@ -268,7 +268,7 @@ func TestRecoverQueueScan_StrandedWithNothingToSalvageIsReleased(t *testing.T) {
 	if len(x.fc.CommentCalls) != 1 || !strings.Contains(x.fc.CommentCalls[0].Body, "released this issue") || !strings.Contains(x.fc.CommentCalls[0].Body, "launcher stopped") {
 		t.Errorf("comments = %+v, want one saying the issue was released after its launcher stopped", x.fc.CommentCalls)
 	}
-	requireRecoverSettled(t, path, "dispatchable", "released", read())
+	requireRecoverSettled(t, path, "dispatchable", "released", report.OutcomeReleased, read())
 	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 1 || rec.Last.IsZero() {
 		t.Errorf("attempt record = %+v, want Count 1 and a stamped Last", rec)
 	}

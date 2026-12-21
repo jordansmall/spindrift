@@ -58,8 +58,8 @@ func settledLogOps(t *testing.T, path string) []hostop.DispatchSettled {
 }
 
 // requireRecoverSettled asserts the log gained exactly one dispatch_settled
-// and the last settled report carries the stamp's record_id.
-func requireRecoverSettled(t *testing.T, path, state, reason string, recs []report.Record) {
+// and the last settled report carries the stamp's record_id and outcome.
+func requireRecoverSettled(t *testing.T, path, state, reason string, outcome report.Outcome, recs []report.Record) {
 	t.Helper()
 	ops := settledLogOps(t, path)
 	if len(ops) != 1 || ops[0].RecordID != recoverRecordID || ops[0].State != state || ops[0].Reason != reason {
@@ -71,8 +71,8 @@ func requireRecoverSettled(t *testing.T, path, state, reason string, recs []repo
 			settled = append(settled, r)
 		}
 	}
-	if len(settled) != 1 || settled[0].RecordID != recoverRecordID || settled[0].State != state {
-		t.Fatalf("settled reports = %+v, want one carrying record_id %s", settled, recoverRecordID)
+	if len(settled) != 1 || settled[0].RecordID != recoverRecordID || settled[0].State != state || settled[0].Outcome != outcome {
+		t.Fatalf("settled reports = %+v, want one carrying record_id %s and outcome %q", settled, recoverRecordID, outcome)
 	}
 }
 
@@ -90,7 +90,7 @@ func TestParkQueueFailure_AppendsSettled(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	requireRecoverSettled(t, path, "failed", "relay-failed", read())
+	requireRecoverSettled(t, path, "failed", "relay-failed", report.OutcomeParked, read())
 }
 
 func TestRecoverQueueOne_StoppedAfterClaimAppendsSettled(t *testing.T) {
@@ -105,7 +105,7 @@ func TestRecoverQueueOne_StoppedAfterClaimAppendsSettled(t *testing.T) {
 		t.Fatalf("exit = %d, want %d", code, int(exitcode.SignalledStop))
 	}
 
-	requireRecoverSettled(t, path, "failed", "stopped", read())
+	requireRecoverSettled(t, path, "failed", "stopped", report.OutcomeParked, read())
 }
 
 // A recover that lands the prior Dispatch's work settles through the work
@@ -131,8 +131,8 @@ func TestRecoverQueueOne_LandedAppendsSettledFromStamp(t *testing.T) {
 			settled = append(settled, r)
 		}
 	}
-	if len(settled) != 1 || settled[0].RecordID != recoverRecordID {
-		t.Fatalf("settled reports = %+v, want one carrying record_id %s", settled, recoverRecordID)
+	if len(settled) != 1 || settled[0].RecordID != recoverRecordID || settled[0].Outcome != report.OutcomeLanded {
+		t.Fatalf("settled reports = %+v, want one carrying record_id %s and outcome %q", settled, recoverRecordID, report.OutcomeLanded)
 	}
 }
 
@@ -150,7 +150,7 @@ func TestRecoverFailed_DeclinedAppendsSettled(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	requireRecoverSettled(t, path, "complete", "recover-declined", read())
+	requireRecoverSettled(t, path, "complete", "recover-declined", report.OutcomeLanded, read())
 }
 
 // JIRA_LIFECYCLE=status (issue #6353): a refused park comments on the card and
@@ -171,7 +171,7 @@ func TestParkQueueFailure_RefusedParkCommentsAndSettlesDistinctReason(t *testing
 		_ = parkQueueFailure(x.c, x.fc, "42", recoverrecord.Load(x.dir, "42", id), errors.New("boom"), time.Now(), io.Discard, io.Discard)
 	})
 
-	requireRecoverSettled(t, path, "failed", "transition-refused", read())
+	requireRecoverSettled(t, path, "failed", "transition-refused", report.OutcomeParked, read())
 	if len(x.fc.CommentCalls) != 1 || !strings.Contains(x.fc.CommentCalls[0].Body, "could not move") {
 		t.Errorf("comments = %+v, want one naming the refusal", x.fc.CommentCalls)
 	}
@@ -222,7 +222,7 @@ func TestRecoverQueueOne_RefusedRestoreCommentsAndSettlesDistinctReason(t *testi
 		x.runOn(t, refuseRestore{x.fc}, x.cf, capsFor(x.tracker, x.cf))
 	})
 
-	requireRecoverSettled(t, path, "failed", "transition-refused", read())
+	requireRecoverSettled(t, path, "failed", "transition-refused", report.OutcomeParked, read())
 	if len(x.fc.CommentCalls) != 1 || !strings.Contains(x.fc.CommentCalls[0].Body, "could not move") {
 		t.Errorf("comments = %+v, want one naming the refusal", x.fc.CommentCalls)
 	}

@@ -173,6 +173,9 @@ type Settle struct {
 	// reportKey is the key num's report records go out under when it is not
 	// dispatchkey.Issue(num). Guarded by settledMu.
 	reportKey map[string]dispatchkey.Key
+	// recovering holds the issues a Recover run is settling, so flushSettled
+	// reports an outcome on theirs alone (issue #8463). Guarded by settledMu.
+	recovering map[string]struct{}
 }
 
 // Registry returns the termination registry this Settle's checkpoints read:

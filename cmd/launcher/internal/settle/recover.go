@@ -59,6 +59,12 @@ func (s *Settle) Recover(in RecoverInput) (Settlement, error) {
 	if err != nil {
 		return Settlement{}, err
 	}
+	s.settledMu.Lock()
+	if s.recovering == nil {
+		s.recovering = make(map[string]struct{})
+	}
+	s.recovering[in.Num] = struct{}{}
+	s.settledMu.Unlock()
 	if in.OpenPR != "" {
 		return s.settleAdopted(d, in.Num, RecoverGen, in.OpenPR), nil
 	}
