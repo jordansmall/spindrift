@@ -18,6 +18,7 @@ import (
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
 	"spindrift.dev/launcher/internal/dispatch"
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 	"spindrift.dev/launcher/internal/driver/drivertest"
@@ -186,6 +187,12 @@ func captureStdout(t *testing.T, fn func()) string {
 // newDriver(c)'s production default. r may be nil for tests that never
 // exercise a Fix or Run call.
 func testFactory(t *testing.T, dir string, r runner.Runner) *dispatch.Factory {
+	return testFactoryOfKind(t, dir, r, dispatchkind.Work)
+}
+
+// testFactoryOfKind is testFactory under a Dispatch kind, so a run that reads
+// the factory's kind (DISPATCH_KIND) is the kind under test.
+func testFactoryOfKind(t *testing.T, dir string, r runner.Runner, kind *dispatchkind.Descriptor) *dispatch.Factory {
 	t.Helper()
 	drivers := sharedDriverSet(t)
 	drv, err := drivers.New("")
@@ -195,6 +202,7 @@ func testFactory(t *testing.T, dir string, r runner.Runner) *dispatch.Factory {
 	f, err := dispatch.NewFactory(dispatch.Config{
 		Policy:  retry.Policy{Max: 3, Unit: 0, Jitter: 0},
 		Drivers: drivers,
+		Kind:    kind.Name,
 	}, dir, r, drv, dispatch.RealClock())
 	if err != nil {
 		t.Fatalf("dispatch.NewFactory: %v", err)
