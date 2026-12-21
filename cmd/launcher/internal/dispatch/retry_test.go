@@ -790,6 +790,34 @@ func TestDispatchWithRetry_ConsecutiveHoldsConsumeCapAndFail(t *testing.T) {
 	}
 }
 
+// An exhausted hold cap on a fix pass fails with a distinguishable
+// limit-exhausted note (issue #8460). The initial pass is pinned at the waves
+// seam, which reaches the same retry loop.
+func TestDispatchWithRetry_FixHoldCapExhaustionCarriesLimitExhaustedNote(t *testing.T) {
+	fixedNow := time.Unix(1_000_000, 0).UTC()
+	resetAt := fixedNow.Add(30 * time.Minute)
+
+	fr := runner.NewFake()
+	fr.RunErr = boxErr
+	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
+		return driver.Classification{Class: driver.Transient, Reason: driver.RateLimit, ResetAt: &resetAt}, nil
+	}}
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(3, 0, 0), fr, drv, fakeClock(fixedNow, &sleeps))
+
+	result := d.Fix(1, "ci failure detail")
+
+	if result.ok() {
+		t.Fatal("Fix succeeded, want a limit-exhausted failure")
+	}
+	if !errors.Is(result.result.Err, ErrLimitExhausted) {
+		t.Errorf("Err: got %v, want ErrLimitExhausted", result.result.Err)
+	}
+	if note := result.result.FailureNote(); !strings.HasPrefix(note, "limit-exhausted: ") {
+		t.Errorf("FailureNote: got %q, want limit-exhausted: prefix", note)
+	}
+}
+
 // The hold and rate-limit status lines reach stdout (issue #1847, matching
 // #1829's precedent for the announce line).
 func TestDispatchWithRetry_ConsecutiveHoldsEmitToStdoutWithoutOverride(t *testing.T) {

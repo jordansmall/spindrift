@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -107,11 +108,16 @@ type Result struct {
 
 	// Err is the error once() returned on a Terminal classification whose log
 	// came back empty, meaning the box never launched (issue #3119), or the
-	// last pre-dispatch failure once its retry cap ran out (issue #5444). Nil
-	// for every other failed path: those settled on a genuine outcome or
-	// already printed their own explanation.
+	// last pre-dispatch failure once its retry cap ran out (issue #5444), or
+	// an ErrLimitExhausted wrap once consecutive holds on a model-account
+	// limit ran out (issue #8460). Nil for every other failed path: those
+	// settled on a genuine outcome or already printed their own explanation.
 	Err error
 }
+
+// ErrLimitExhausted is the sentinel behind the "limit-exhausted: <detail>"
+// note, in the manner of the "budget-exhausted:" note.
+var ErrLimitExhausted = errors.New("limit-exhausted")
 
 // Disposition is what Run and Fix return: a Result payload tagged as skipped,
 // failed or succeeded. It is opaque on purpose: Route is the only way to the
@@ -175,9 +181,9 @@ func Route[T any](d Disposition, onSkip func() T, onFailure func(Result) T, onSu
 }
 
 // ReportFailureReason prints r.Err, if set, on stderr next to the terse
-// failure line a caller already printed. r.Err is only ever set for a box that
-// never launched (retry.go, issues #3119 and #5444), so this is a no-op
-// elsewhere.
+// failure line a caller already printed. r.Err is set only for a box that
+// never launched (issues #3119 and #5444) or a hold cap that ran out
+// (ErrLimitExhausted, issue #8460), so this is a no-op elsewhere.
 func (r Result) ReportFailureReason(num string) {
 	if r.Err != nil {
 		fmt.Fprintf(os.Stderr, "    ?? #%s: %v\n", num, r.Err)
