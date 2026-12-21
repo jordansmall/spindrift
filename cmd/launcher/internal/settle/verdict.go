@@ -22,7 +22,7 @@ type Verdict struct {
 // transition-refused): that is a programmer error, not a runtime condition.
 func ForReason(reason string) Verdict {
 	state := dispatchrecord.ReasonState(reason)
-	for _, s := range []forge.DispatchState{forge.Complete, forge.Failed, forge.Recoverable, forge.Ambiguous, forge.InProgress} {
+	for _, s := range []forge.DispatchState{forge.Complete, forge.Failed, forge.Recoverable, forge.Ambiguous, forge.InProgress, forge.Dispatchable} {
 		if s.String() == state {
 			return Verdict{s, reason}
 		}

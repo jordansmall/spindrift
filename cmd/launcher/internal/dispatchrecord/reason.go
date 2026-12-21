@@ -54,6 +54,9 @@ const (
 	// In progress: never recorded; the Dispatch did not settle.
 	ReasonOffScript      = "off-script"
 	ReasonHandoffBlocked = "handoff-blocked"
+
+	// Dispatchable: recover released a stranded issue it had nothing to salvage from.
+	ReasonReleased = "released"
 )
 
 // UnreviewedNote is why a run is not trusted (ReasonUnreviewed): its review
@@ -66,11 +69,12 @@ const UnreviewedNote = "the review loop stopped before its land pass finished, s
 // spelling a Record carries, so State can also hold AnyState, which no forge
 // state names; reason_forge_test.go pins each against forge's.
 const (
-	StateComplete    = "complete"
-	StateFailed      = "failed"
-	StateAmbiguous   = "ambiguous"
-	StateRecoverable = "recoverable"
-	StateInProgress  = "in-progress"
+	StateComplete     = "complete"
+	StateFailed       = "failed"
+	StateAmbiguous    = "ambiguous"
+	StateRecoverable  = "recoverable"
+	StateInProgress   = "in-progress"
+	StateDispatchable = "dispatchable"
 )
 
 // AnyState is the State of a reason that can accompany any terminal state.
@@ -155,6 +159,8 @@ var reasons = []ReasonRow{
 	// It replaces the path's own reason; the state is still the host's
 	// decision.
 	{Name: ReasonTransitionRefused, State: AnyState, Gloss: "the tracker's workflow offered no transition to the mapped status"},
+
+	{Name: ReasonReleased, State: StateDispatchable, Gloss: "recover adopted a stranded issue with no open PR and no relayable bundle, and released it back to dispatchable"},
 
 	{Name: ReasonOffScript, State: StateInProgress, Banner: StateInProgress, Gloss: "the Box printed a status outside the outcome grammar; the issue stays in progress"},
 	{Name: ReasonHandoffBlocked, State: StateInProgress, Banner: ReasonMergeBlocked, Gloss: "relaying the blocked hand-off or opening its draft PR failed with nothing for recover to land; the issue stays in progress"},
