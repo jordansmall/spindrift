@@ -138,11 +138,18 @@ func (f *Factory) Cleanup() {
 
 // SetAgentGeneration overrides the agent-closure generation every Box launched
 // afterward binds (issue #2682, the store-closure staleness hot-swap). A nil
-// gen restores the runner adapter's own startup-baked default.
+// gen restores the runner adapter's own startup-baked default. A runner that
+// holds a lifetime lock on its generation is moved onto gen too.
 func (f *Factory) SetAgentGeneration(gen *runner.AgentGeneration) {
 	f.genMu.Lock()
 	defer f.genMu.Unlock()
 	f.agentGeneration = gen
+	// Under genMu so two swaps cannot leave the hold on a different generation
+	// than the stored one; it may wait out a reclaim's brief exclusive lock,
+	// stalling New meanwhile.
+	if h, ok := f.runner.(runner.GenerationHolder); ok {
+		h.HoldAgentGeneration(gen)
+	}
 }
 
 // AgentGeneration returns the agent-closure generation this Factory carries,
