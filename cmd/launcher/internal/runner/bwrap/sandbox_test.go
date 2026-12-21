@@ -524,6 +524,40 @@ func TestEnsureConnectorSandbox_FailsWithoutHostOrDrv(t *testing.T) {
 	}
 }
 
+// bwrapSandboxNoBuildHarness starts the sandbox with NoBuild over an absent
+// connector-host; any nix build is recorded.
+type bwrapSandboxNoBuildHarness struct{}
+
+func (bwrapSandboxNoBuildHarness) Unbuilt(t *testing.T) (func() error, func() bool) {
+	host := filepath.Join(t.TempDir(), "connector-host")
+	var realized bool
+	orig := execCommand
+	t.Cleanup(func() { execCommand = orig })
+	execCommand = func(string, ...string) *exec.Cmd {
+		realized = true
+		return exec.Command("true")
+	}
+	art := inputdoc.BwrapArtifacts{
+		ImageTag:         inputdoc.ValueOf("spindrift:test"),
+		SyscallFilter:    inputdoc.ValueOf(filepath.Join(t.TempDir(), "seccomp.bpf")),
+		ConnectorHost:    inputdoc.ValueOf(host),
+		ConnectorHostDrv: inputdoc.ValueOf("/nix/store/aaa-connector-host.drv"),
+	}
+	start := func() error {
+		r, err := New(runner.Config{NoBuild: true}, art, runnertest.Lookup(nil), t.TempDir())
+		if err != nil {
+			return err
+		}
+		_, err = r.StartConnectorSandbox(runner.ConnectorSandboxPrefix + "nobuild")
+		return err
+	}
+	return start, func() bool { return realized }
+}
+
+func TestBwrap_SandboxNoBuild(t *testing.T) {
+	contract.SandboxNoBuild(t, bwrapSandboxNoBuildHarness{})
+}
+
 // The hook roots connector-host under the generation's GC-root dir, beside but
 // not over the Box's artifact-<i> links, so a host GC between `build` and a
 // --no-build run cannot collect it.

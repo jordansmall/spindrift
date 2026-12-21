@@ -82,6 +82,8 @@ type bwrapAdapter struct {
 	// it cold; it shares the build adapter's steps rather than duplicating them.
 	prepare bwrapBuildAdapter
 
+	noBuild bool // --no-build: an absent connector-host is an error, not a realize
+
 	agentFiles    string // baked nix store path for agent files (/agent/…)
 	agentEnv      string // baked nix store path for the agent env (PATH, SSL, …)
 	passwdFile    string // baked nix store path for /etc/passwd
@@ -229,6 +231,7 @@ func newAdapter(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.KnobLoo
 	generation := ClosureGeneration(art.ImageTag.String())
 	a := &bwrapAdapter{
 		prepare:            newBuildAdapter(cfg, art, pwd, k.BwrapHostPrebuild),
+		noBuild:            cfg.NoBuild,
 		agentFiles:         art.AgentFiles.String(),
 		agentEnv:           art.AgentEnv.String(),
 		passwdFile:         art.PasswdFile.String(),
@@ -2162,6 +2165,9 @@ func (a *bwrapAdapter) ensureConnectorHost() error {
 	}
 	if _, err := os.Stat(a.connectorHost); err == nil {
 		return nil
+	}
+	if a.noBuild {
+		return fmt.Errorf("the Connector sandbox (connector-host %s) is absent and --no-build forbids building it; run `spindrift build` to make it ready", a.connectorHost)
 	}
 	if a.connectorHostDrv == "" {
 		return fmt.Errorf("connector-host %s is absent and the input document has no derivation to build it", a.connectorHost)

@@ -63,4 +63,10 @@ type Config struct {
 	// the rev a daemon child was pinned to, which the bwrap host pre-build
 	// resolves rather than trusting pwd's HEAD.
 	Revision string
+
+	// NoBuild is --no-build: the run must not realize or load what it finds
+	// absent. The Box needs no help from this field: bootstrap checks it
+	// with IsReady instead of calling EnsureReady. The Connector sandbox
+	// starts lazily, after the Box is ready, so only it reads NoBuild.
+	NoBuild bool
 }

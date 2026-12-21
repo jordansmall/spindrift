@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,6 +125,33 @@ func SandboxPrepare(t *testing.T, h SandboxPrepareHarness) {
 	}
 	if err := prepare(); err != nil {
 		t.Errorf("prepare of a ready sandbox: %v, want nil", err)
+	}
+}
+
+// SandboxNoBuildHarness builds a Connector sandbox start under --no-build over
+// a sandbox that is not ready.
+type SandboxNoBuildHarness interface {
+	// Unbuilt returns start, StartConnectorSandbox on a Runner configured with
+	// NoBuild whose Connector sandbox is absent, and built, which reports
+	// whether anything has since been realized or loaded.
+	Unbuilt(t *testing.T) (start func() error, built func() bool)
+}
+
+// SandboxNoBuild asserts a start under --no-build with the sandbox absent
+// fails, naming --no-build and `spindrift build`, and realizes or loads nothing.
+func SandboxNoBuild(t *testing.T, h SandboxNoBuildHarness) {
+	start, built := h.Unbuilt(t)
+	err := start()
+	if err == nil {
+		t.Fatal("StartConnectorSandbox under --no-build with the sandbox absent: got nil, want an error")
+	}
+	for _, want := range []string{"--no-build", "spindrift build"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %q", err, want)
+		}
+	}
+	if built() {
+		t.Error("--no-build realized or loaded the Connector sandbox")
 	}
 }
 

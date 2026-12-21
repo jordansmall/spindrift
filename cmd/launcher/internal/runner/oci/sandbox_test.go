@@ -570,3 +570,41 @@ func TestEnsureConnectorSandbox_NoImageInDocumentFailsClosed(t *testing.T) {
 		t.Fatal("EnsureConnectorSandbox with no sandbox image: got nil, want an error")
 	}
 }
+
+// ociSandboxNoBuildHarness starts the sandbox with NoBuild over a fake runtime
+// whose image store never holds it; any `load`, or a host `nix build` realize,
+// leaves a marker.
+type ociSandboxNoBuildHarness struct{}
+
+func (ociSandboxNoBuildHarness) Unbuilt(t *testing.T) (func() error, func() bool) {
+	redirectImageLockDir(t)
+	script, dir := runnertest.NewFakeCLIBySubcommand(t, map[string]runnertest.Call{
+		"image": imageAfterLoad(), "load": {Shell: "touch loaded"}, "tag": {},
+	})
+	nixScript, nixDir := runnertest.NewFakeCLI(t, runnertest.Call{Shell: "touch realized"})
+	orig := execCommand
+	t.Cleanup(func() { execCommand = orig })
+	execCommand = func(_ string, args ...string) *exec.Cmd { return exec.Command(nixScript, args...) }
+	art := sandboxArtifacts()
+	start := func() error {
+		r, err := New(runner.Config{Runtime: script, NoBuild: true}, art, runnertest.Lookup(nil), "")
+		if err != nil {
+			return err
+		}
+		_, err = r.StartConnectorSandbox(runner.ConnectorSandboxPrefix + "nobuild")
+		return err
+	}
+	built := func() bool {
+		for _, marker := range []string{filepath.Join(dir, "loaded"), filepath.Join(nixDir, "realized")} {
+			if _, err := os.Stat(marker); err == nil {
+				return true
+			}
+		}
+		return false
+	}
+	return start, built
+}
+
+func TestOCI_SandboxNoBuild(t *testing.T) {
+	contract.SandboxNoBuild(t, ociSandboxNoBuildHarness{})
+}
