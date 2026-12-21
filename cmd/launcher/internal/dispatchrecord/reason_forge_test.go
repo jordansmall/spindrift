@@ -18,6 +18,7 @@ func TestStateConstsMatchForge(t *testing.T) {
 		{dispatchrecord.StateAmbiguous, forge.Ambiguous},
 		{dispatchrecord.StateRecoverable, forge.Recoverable},
 		{dispatchrecord.StateInProgress, forge.InProgress},
+		{dispatchrecord.StateDispatchable, forge.Dispatchable},
 	} {
 		if c.got != c.want.String() {
 			t.Errorf("state const %q != forge %s", c.got, c.want)

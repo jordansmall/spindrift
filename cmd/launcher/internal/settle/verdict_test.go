@@ -65,3 +65,9 @@ func TestSettledPanicsOnInProgressVerdict(t *testing.T) {
 		}()
 	}
 }
+
+func TestForReasonReleasedIsDispatchable(t *testing.T) {
+	if got := ForReason(dispatchrecord.ReasonReleased).State(); got != forge.Dispatchable {
+		t.Errorf("ForReason(released).State() = %s, want %s", got, forge.Dispatchable)
+	}
+}
