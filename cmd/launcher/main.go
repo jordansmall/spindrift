@@ -2451,6 +2451,9 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return failInternal(verb, err, stdout, stderr)
 	}
+	// The runtime is built before the verb parses its own args, so read the
+	// bare --no-build token here, for the verbs that act on it.
+	in.NoBuild = verbHonoursNoBuild(verb) && slices.Contains(rest, "--no-build")
 	connectors, err := newConnectorRuntime(in, connectorsetup.Options{Interactive: isInteractiveTTY()})
 	if err != nil {
 		return failInternal(verb, err, stdout, stderr)
