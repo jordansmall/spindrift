@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,7 +36,7 @@ func TestTransitionState_NoteReported(t *testing.T) {
 	d.LogPathResult = path
 	d.RecordIDResult = "work:42@x"
 
-	transitionState(d, fc, "42", settle.ForReason(dispatchrecord.ReasonBoxFailed), "box never launched: boom")
+	transitionState(d, fc, "42", settle.ForReason(dispatchrecord.ReasonBoxFailed), "box never launched: boom", nil)
 
 	recs := read()
 	if len(recs) != 1 {
@@ -77,7 +78,7 @@ func TestTransitionState_WarnsWithTrackerError(t *testing.T) {
 	d := dispatch.NewFake()
 
 	got := testutil.CaptureStderr(t, func() {
-		transitionState(d, fc, "42", settle.ForReason(dispatchrecord.ReasonBoxFailed), "")
+		transitionState(d, fc, "42", settle.ForReason(dispatchrecord.ReasonBoxFailed), "", nil)
 	})
 
 	if want := "    ?? #42: could not transition to state failed: boom\n"; !strings.Contains(got, want) {
@@ -103,7 +104,7 @@ func TestTransitionState_Refused_CommentsAndSettlesDistinctReason(t *testing.T) 
 	d.RecordIDResult = "work:42@x"
 
 	testutil.CaptureStderr(t, func() {
-		transitionState(d, fc, "42", settle.ForReason(dispatchrecord.ReasonBoxFailed), "box crashed")
+		transitionState(d, fc, "42", settle.ForReason(dispatchrecord.ReasonBoxFailed), "box crashed", nil)
 	})
 
 	if len(fc.CommentCalls) != 1 || fc.CommentCalls[0].Num != "42" || !strings.Contains(fc.CommentCalls[0].Body, `"Blocked"`) {
@@ -125,5 +126,36 @@ func TestTransitionState_Refused_CommentsAndSettlesDistinctReason(t *testing.T) 
 	}
 	if n := settled[0].Note; !strings.Contains(n, "box crashed") || !strings.Contains(n, dispatchrecord.ReasonBoxFailed) {
 		t.Errorf("note = %q, want the displaced reason and note kept", n)
+	}
+}
+
+// A Box failure is a live launcher settling the issue, so it drops the
+// stranded-launcher count; a refused tracker write leaves the issue in
+// progress, so the count survives.
+func TestTransitionState_ClearsStrandedAfterSuccessfulTransition(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		err        error
+		wantClears []string
+	}{
+		{"transitioned", nil, []string{"42"}},
+		{"tracker write failed", fmt.Errorf("boom"), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.InstallPipeReporter(t)
+			fc := forge.NewFake(testDispatchLabels)
+			fc.SetIssue(forge.Issue{Number: "42", Labels: []string{"agent-in-progress"}})
+			fc.TransitionStateErr = tc.err
+			var cleared []string
+			clearFn := func(num string) error { cleared = append(cleared, num); return nil }
+
+			testutil.CaptureStderr(t, func() {
+				transitionState(dispatch.NewFake(), fc, "42", settle.ForReason(dispatchrecord.ReasonBoxFailed), "", clearFn)
+			})
+
+			if !slices.Equal(cleared, tc.wantClears) {
+				t.Errorf("ClearStranded calls = %v, want %v", cleared, tc.wantClears)
+			}
+		})
 	}
 }
