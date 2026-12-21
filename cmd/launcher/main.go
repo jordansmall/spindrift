@@ -2154,7 +2154,9 @@ var verbHandlers = map[string]verbHandler{
 		}
 		return cmdRecover(lc, parsed.remaining[0], stdout, stderr)
 	},
-	"demand": cmdDemand,
+	"demand": func(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
+		return cmdDemand(connectors, dispatchkind.Work, dispatchkind.Research, args, stdout, stderr)
+	},
 	"preview": func(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
 		// remaining is the issue-ID list, unfiltered (issue #3054, #3055).
 		// Unlike dispatch and recover, preview ignores --self-contained rather
