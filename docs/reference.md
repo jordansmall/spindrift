@@ -15366,6 +15366,11 @@ Lines; the contract is:
   Dispatch and never as a second claim.
 - **The outcome.** `settled` is the outcome, carrying the terminal `state`
   and the settling `note`, plus `pr_url` and `record_id` where they apply.
+  A recover run's `settled` also carries `outcome`: `landed` (the issue
+  settled complete: a merged PR, a green PR left open under manual merge, or
+  a declined recover restoring an issue already complete), `released`
+  (recover released a stranded issue back to dispatchable) or `parked` (any
+  other end). A dispatch run's `settled` carries no `outcome`.
   A child that dies before settling sends none; its exit code is then the
   only outcome.
 - **Line limit.** A line is at most 4096 bytes, newline included
