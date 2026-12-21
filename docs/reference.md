@@ -9172,7 +9172,12 @@ Under the [daemon](#daemon) the pool's children (each a `dispatch` naming no
 issues) skip the sweep, though they still run the local-tracker issue
 bookkeeping: the daemon sweeps itself, beside its pool and holding no slot,
 under the same lock, so one sweep covers the whole pool instead of each child
-asking the Code Forge about every candidate Record in the 14-day window. A
+asking the Code Forge about every candidate Record in the 14-day window. Any run
+with `SPINDRIFT_SKIP_LATE_MERGE_SWEEP` set to `1` in its environment skips the
+end-of-run sweep the same way, still running the local-tracker issue
+bookkeeping; a caller that sets it sweeps on its own schedule with `spindrift
+late-merges`. It is a plain environment variable, not a configuration knob, and
+any other value leaves the sweep on. A
 daemon sweep failure, rate limit included, only warns in the daemon's log. On
 GitHub, a rate-limited Code Forge ends the sweep at the first rate-limit error:
 the `reconcile` verb then exits non-zero, a `dispatch` run only warns.
@@ -13114,8 +13119,9 @@ nothing while looking healthy is worse than a daemon that refuses to start.
 **Late-merge sweep.** The daemon runs the
 [late-merge sweep](#reconcile-late-merges-and-closing-a-local-issue) itself
 rather than leaving it to its pool children, which skip it
-(`SPINDRIFT_DAEMON_POOL_CHILD`, set by `ChildCommand`). A background sweeper
-beside the pool (`cmd/launcher/internal/daemon/latemergesweep.go`) runs it as
+(`SPINDRIFT_DAEMON_POOL_CHILD`, set by `ChildCommand`);
+`SPINDRIFT_SKIP_LATE_MERGE_SWEEP=1` gives any other run the same skip. A
+background sweeper beside the pool (`cmd/launcher/internal/daemon/latemergesweep.go`) runs it as
 soon as a slot first resolves a revision, then every 15 minutes, pinned to the
 newest revision a slot resolved. The persistent stamp in
 `.spindrift/late-merge-sweep.lock`, not the sweeper's timer, keeps sweeps at

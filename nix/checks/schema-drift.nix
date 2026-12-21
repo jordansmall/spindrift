@@ -1250,6 +1250,8 @@ in
         "GOTOOLCHAIN"
         # An operator's yarn berry whitelist, extended by the yarn Strategy (issue #6408).
         "YARN_UNSAFE_HTTP_WHITELIST"
+        # Operator-set "1" skips a dispatch run's end-of-run late-merge sweep; not a schema knob, as the resolver rejects any non-secret schema row's env name set in the environment (issue #8455).
+        "SPINDRIFT_SKIP_LATE_MERGE_SWEEP"
         # Launcher-internal plumbing, never set by an operator.
         "SPINDRIFT_REPORT_FD" # report FD handed to a child
         "SPINDRIFT_DAEMON_PROGRAM" # daemon wrapper's own program path
