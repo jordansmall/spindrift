@@ -31,16 +31,26 @@ var rootlessPodmanFn = func() bool {
 	return runtime.GOOS == "linux" && os.Geteuid() != 0
 }
 
-// runtimeStartArgv is the cheapest command that proves the runtime can start a
-// sandbox without any Box image: `podman unshare true` exercises rootless
-// podman's user-namespace setup, which `podman info` does not; every other
-// case needs a reachable daemon or machine, which `<cli> info` proves.
-func runtimeStartArgv(rt string) []string {
+// runtimeStartProbe returns the cheapest command that proves the runtime can
+// start a sandbox without any Box image, and the remedy for the failure it can
+// see. `podman unshare true` exercises rootless podman's user-namespace setup,
+// which `podman info` does not; every other case needs a reachable daemon or
+// machine, which `<cli> info` proves.
+func runtimeStartProbe(rt string) (argv []string, remedy string) {
 	cli := runner.BinaryFor(rt)
-	if cli == cliPodman && rootlessPodmanFn() {
-		return []string{cli, "unshare", "true"}
+	var fix string
+	switch {
+	case cli == cliPodman && rootlessPodmanFn():
+		argv = []string{cli, "unshare", "true"}
+		fix = "fix podman's rootless setup (newuidmap, /etc/subuid, /etc/subgid)"
+	case cli == cliPodman:
+		argv = []string{cli, "info"}
+		fix = "start the podman service or `podman machine start`"
+	default:
+		argv = []string{cli, "info"}
+		fix = "start the container runtime's daemon"
 	}
-	return []string{cli, "info"}
+	return argv, fmt.Sprintf("%s so `%s` succeeds", fix, strings.Join(argv, " "))
 }
 
 // memoryLimitMiB converts a podman/docker-style limit string to MiB via
@@ -89,6 +99,7 @@ func podmanMachineMemoryRemedy(memoryLimit string, maxParallel int) string {
 // `nix build`; #712 took down the whole VM). docker and rancher use no podman
 // machine, so their Probe reports not applicable.
 func Prerequisites(cfg runner.Config, _ runner.KnobLookup) []runner.Prerequisite {
+	startArgv, startRemedy := runtimeStartProbe(cfg.Runtime)
 	return []runner.Prerequisite{runner.RuntimePrerequisite(cfg.Runtime), {
 		Name:     podmanMachineMemoryCheckName,
 		Launch:   runner.DoctorOnly,
@@ -135,9 +146,9 @@ func Prerequisites(cfg runner.Config, _ runner.KnobLookup) []runner.Prerequisite
 		// Box image present.
 		Name:   runner.RuntimeStartPrerequisiteName,
 		Launch: runner.DoctorOnly,
-		Remedy: fmt.Sprintf("start the container runtime (its daemon, or `podman machine start`) or fix its rootless setup (newuidmap, /etc/subuid, /etc/subgid) so `%s` succeeds", strings.Join(runtimeStartArgv(cfg.Runtime), " ")),
+		Remedy: startRemedy,
 		Probe: func() (any, error) {
-			return nil, runner.RunRuntimeStartProbe(runtimeStartArgv(cfg.Runtime)...)
+			return nil, runner.RunRuntimeStartProbe(startArgv...)
 		},
 	}}
 }
