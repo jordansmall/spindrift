@@ -2150,6 +2150,9 @@ var verbHandlers = map[string]verbHandler{
 	"reconcile": func(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
 		return cmdReconcile(connectors, stdout, stderr)
 	},
+	"late-merges": func(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
+		return cmdLateMergeSweep(connectors, stdout, stderr)
+	},
 	"recover": func(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
 		// noBuild and yes are dispatch/research knobs recover has no use for.
 		// remaining is used unfiltered, since recover's non-numeric IDs must

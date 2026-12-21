@@ -928,6 +928,90 @@ func TestMainRun_LateMergeSweepVerbDispatchesAndFailsOnBadConfig(t *testing.T) {
 	}
 }
 
+// The public late-merges verb is a verbHandlers row, not the hidden daemon
+// verb's pre-table dispatch, and shares its read-context failure mapping.
+func TestMainRun_LateMergesVerbDispatchesAndFailsOnBadConfig(t *testing.T) {
+	setMinimalLocalBootstrapEnv(t, filepath.Join(t.TempDir(), "accum.git"))
+	t.Chdir(t.TempDir())
+
+	var stdout, stderr bytes.Buffer
+	code := mainRunT(t, []string{"--issue-tracker", "no-such-tracker", "late-merges"}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("mainRun code = %d, want 1; stderr=%s", code, stderr.String())
+	}
+	if strings.Contains(stderr.String(), "unknown subcommand") {
+		t.Errorf("stderr = %q, want the verb dispatched", stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "no-such-tracker") {
+		t.Errorf("stderr = %q, want the bad tracker named", stderr.String())
+	}
+}
+
+// With a log directory the verb claims the shared stamp and exits 0 when
+// nothing needs upgrading; a repeat inside the interval is a throttled no-op
+// that also exits 0.
+func TestMainRun_LateMergesVerbClaimsStampAndExitsZero(t *testing.T) {
+	setMinimalLocalBootstrapEnv(t, filepath.Join(t.TempDir(), "accum.git"))
+	root := t.TempDir()
+	if err := os.MkdirAll(hostpaths.LogDir(root), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+
+	for i := range 2 {
+		var stdout, stderr bytes.Buffer
+		if code := mainRunT(t, []string{"late-merges"}, &stdout, &stderr); code != 0 {
+			t.Fatalf("run %d: mainRun code = %d, want 0; stderr=%s", i, code, stderr.String())
+		}
+	}
+	if _, err := os.Stat(hostpaths.LateMergeSweepLock(root)); err != nil {
+		t.Errorf("sweep stamp: %v, want the verb to claim it", err)
+	}
+}
+
+// The verb exits non-zero when the sweep could not run, here an unreadable
+// dispatch-record store.
+func TestMainRun_LateMergesVerbExitsNonZeroOnUnreadableStore(t *testing.T) {
+	setMinimalLocalBootstrapEnv(t, filepath.Join(t.TempDir(), "accum.git"))
+	root := t.TempDir()
+	if err := os.MkdirAll(hostpaths.LogDir(root), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(hostpaths.DispatchRecordsDB(root), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+
+	var stdout, stderr bytes.Buffer
+	if code := mainRunT(t, []string{"late-merges"}, &stdout, &stderr); code == 0 {
+		t.Fatalf("mainRun code = 0, want non-zero; stderr=%s", stderr.String())
+	}
+}
+
+// The verb's sweep upgrades a late-merged Record and claims the shared stamp,
+// so the next dispatch's end-of-run sweep is a no-op.
+func TestSweepLateMergesThrottled_UpgradesLateMergeAndSharesStamp(t *testing.T) {
+	root, idA, f, c := lateMergeFixture(t)
+	counter := &askedPRForge{PRForge: f}
+	caps := testCapabilities(t, c, f, f)
+	caps.PRForge = counter
+
+	var buf bytes.Buffer
+	if err := sweepLateMergesThrottled(caps, c.connectors.Drivers(), root, &buf); err != nil {
+		t.Fatalf("sweepLateMergesThrottled: %v", err)
+	}
+	if !strings.Contains(buf.String(), "recorded 1 late merge(s): "+idA) {
+		t.Fatalf("output = %q, want one late merge naming %s", buf.String(), idA)
+	}
+	swept := counter.calls
+	if err := reconcileAfterDispatch(c, f, f, fakeLiveness{}, caps, root, &buf); err != nil {
+		t.Fatalf("reconcileAfterDispatch: %v", err)
+	}
+	if counter.calls != swept {
+		t.Errorf("end-of-run sweep made %d PRState call(s) after the verb's, want 0", counter.calls-swept)
+	}
+}
+
 func TestInPoolChild(t *testing.T) {
 	t.Setenv(daemon.PoolChildEnv, "")
 	if daemon.InPoolChild() {

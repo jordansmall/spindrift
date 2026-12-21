@@ -85,8 +85,9 @@ func reconcileIssues(c config, it forge.IssueTracker, cf forge.CodeForge, lp rec
 }
 
 // sweepLateMergesThrottled is the one throttled late-merge sweep, shared by
-// reconcileAfterDispatch (outside the daemon) and the hidden daemon-run
-// __late-merge-sweep verb: it claims the sweep for this
+// reconcileAfterDispatch (outside the daemon), the public late-merges verb and
+// the hidden daemon-run __late-merge-sweep verb (both verbs run
+// cmdLateMergeSweep): it claims the sweep for this
 // settle.LateMergeSweepInterval across processes sharing pwd and records
 // late merges only when the claim is won.
 func sweepLateMergesThrottled(caps forge.Capabilities, drivers *driver.Set, pwd string, w io.Writer) error {
@@ -169,10 +170,11 @@ func withRepoReadContext(connectors *connectorruntime.Runtime, stderr io.Writer,
 	return 0
 }
 
-// cmdLateMergeSweep is the hidden daemon.LateMergeSweepVerb the daemon execs
-// for the late-merge sweep, which pool children skip (issue #7342). Like
-// cmdReconcile it needs only the read context; it shares the throttle with
-// reconcileAfterDispatch, so a stray extra invocation is cheap.
+// cmdLateMergeSweep backs both the public `late-merges` verb and the hidden
+// daemon.LateMergeSweepVerb the daemon execs for the late-merge sweep, which
+// pool children skip (issue #7342). Like cmdReconcile it needs only the read
+// context; it shares the throttle with reconcileAfterDispatch, so a stray
+// extra invocation is cheap.
 func cmdLateMergeSweep(connectors *connectorruntime.Runtime, stdout, stderr io.Writer) int {
 	return withRepoReadContext(connectors, stderr, func(rc readContext, pwd string) error {
 		return sweepLateMergesThrottled(rc.capabilities, connectors.Drivers(), pwd, stdout)
