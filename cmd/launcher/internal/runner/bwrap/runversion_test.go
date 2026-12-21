@@ -49,6 +49,21 @@ func newRefusalAdapter(t *testing.T, genDir, payload string) (*bwrapAdapter, str
 // probe stub (so a test can make it fail) and the payload the VACUUM writes.
 func startFakeBoxWith(t *testing.T, genDir, name, payload string, probe func() (string, error)) (*bwrapAdapter, chan error, []string) {
 	t.Helper()
+	a := &bwrapAdapter{
+		agentFiles:        "/fake/agent",
+		agentEnv:          "/fake/env",
+		bakedPrefetch:     "echo ok",
+		nixConfigFile:     "/fake/nix.conf",
+		nixVarSnapshotDir: genDir,
+	}
+	done, argv := runFakeBoxOn(t, a, name, payload, probe)
+	return a, done, argv
+}
+
+// runFakeBoxOn is startFakeBoxWith for a caller-built adapter, such as one from
+// New: it needs agentFiles, agentEnv, bakedPrefetch and nixConfigFile set.
+func runFakeBoxOn(t *testing.T, a *bwrapAdapter, name, payload string, probe func() (string, error)) (chan error, []string) {
+	t.Helper()
 	dir := t.TempDir()
 	argsFile := filepath.Join(dir, "argv")
 	script := filepath.Join(dir, "fake-bwrap")
@@ -62,13 +77,6 @@ func startFakeBoxWith(t *testing.T, genDir, name, payload string, probe func() (
 	fakeVacuumInto(t, script, payload, 0, nil)
 	stubHostVersion(t, probe)
 
-	a := &bwrapAdapter{
-		agentFiles:        "/fake/agent",
-		agentEnv:          "/fake/env",
-		bakedPrefetch:     "echo ok",
-		nixConfigFile:     "/fake/nix.conf",
-		nixVarSnapshotDir: genDir,
-	}
 	done := make(chan error, 1)
 	go func() { done <- a.Run(runner.Box{Name: name, Env: map[string]string{}}) }()
 
@@ -77,7 +85,7 @@ func startFakeBoxWith(t *testing.T, genDir, name, payload string, probe func() (
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		if b, err := os.ReadFile(argsFile); err == nil && a.tracked(name) {
-			return a, done, strings.Split(strings.TrimSpace(string(b)), "\n")
+			return done, strings.Split(strings.TrimSpace(string(b)), "\n")
 		} else if time.Now().After(deadline) {
 			t.Fatal("fake bwrap never ran")
 		}
