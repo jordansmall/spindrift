@@ -35,7 +35,7 @@ func TestOCIEnsureReady_SiblingRealisedReportsNothing(t *testing.T) {
 func TestOCIEnsureReady_ColdBuildReportsStartedBeforeNixThenFinished(t *testing.T) {
 	redirectImageLockDir(t)
 	drain := runnertest.InstallImageBuildPipe(t)
-	cli, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 1}, runnertest.Call{Exit: 1}, runnertest.Call{}, runnertest.Call{})
+	cli, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 1}, runnertest.Call{Exit: 1}, runnertest.Call{Stdout: loadedStdout}, runnertest.Call{})
 	nixScript, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	orig := execCommand
 	t.Cleanup(func() { execCommand = orig })
@@ -45,7 +45,7 @@ func TestOCIEnsureReady_ColdBuildReportsStartedBeforeNixThenFinished(t *testing.
 		return exec.Command(nixScript, args...)
 	}
 	a := &ociAdapter{
-		boxImg: imageSpec{tag: "spindrift:abc123", drv: "/nix/store/fake.drv", archive: "/tmp/spindrift-image.tar"},
+		boxImg: imageSpec{tag: "spindrift:abc123", drv: "/nix/store/fake.drv", archive: writeImageArchive(t, testConfigHex)},
 		cli:    cli,
 	}
 

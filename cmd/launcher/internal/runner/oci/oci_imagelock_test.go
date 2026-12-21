@@ -149,10 +149,10 @@ func testLockHeldByAnother(t *testing.T, probe runnertest.Call) {
 func TestEnsureReady_LockUncontended_StillRunsHostBuild(t *testing.T) {
 	redirectImageLockDir(t)
 	cliScript, cliDir := runnertest.NewFakeCLI(t,
-		runnertest.Call{Exit: 1}, // image inspect: absent (outside the lock)
-		runnertest.Call{Exit: 1}, // image inspect: still absent (re-probe under the lock)
-		runnertest.Call{},        // load
-		runnertest.Call{},        // tag
+		runnertest.Call{Exit: 1},              // image inspect: absent (outside the lock)
+		runnertest.Call{Exit: 1},              // image inspect: still absent (re-probe under the lock)
+		runnertest.Call{Stdout: loadedStdout}, // load
+		runnertest.Call{},                     // tag
 	)
 
 	nixScript, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
@@ -165,7 +165,7 @@ func TestEnsureReady_LockUncontended_StillRunsHostBuild(t *testing.T) {
 	t.Cleanup(func() { execCommand = origExec })
 
 	a := &ociAdapter{
-		boxImg: imageSpec{tag: "spindrift:abc123", drv: "/nix/store/fake.drv", archive: "/tmp/spindrift-image.tar"},
+		boxImg: imageSpec{tag: "spindrift:abc123", drv: "/nix/store/fake.drv", archive: writeImageArchive(t, testConfigHex)},
 		cli:    cliScript,
 	}
 
@@ -192,10 +192,10 @@ func TestEnsureReady_LockAcquireFails_ContinuesUnlockedWithWarning(t *testing.T)
 	t.Cleanup(func() { imageLockDir = orig })
 
 	cliScript, cliDir := runnertest.NewFakeCLI(t,
-		runnertest.Call{Exit: 1}, // image inspect: absent (outside the lock)
-		runnertest.Call{Exit: 1}, // image inspect: still absent (re-probe, despite the failed acquire)
-		runnertest.Call{},        // load
-		runnertest.Call{},        // tag
+		runnertest.Call{Exit: 1},              // image inspect: absent (outside the lock)
+		runnertest.Call{Exit: 1},              // image inspect: still absent (re-probe, despite the failed acquire)
+		runnertest.Call{Stdout: loadedStdout}, // load
+		runnertest.Call{},                     // tag
 	)
 
 	nixScript, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
@@ -206,7 +206,7 @@ func TestEnsureReady_LockAcquireFails_ContinuesUnlockedWithWarning(t *testing.T)
 	t.Cleanup(func() { execCommand = origExec })
 
 	a := &ociAdapter{
-		boxImg: imageSpec{tag: "spindrift:abc123", drv: "/nix/store/fake.drv", archive: "/tmp/spindrift-image.tar"},
+		boxImg: imageSpec{tag: "spindrift:abc123", drv: "/nix/store/fake.drv", archive: writeImageArchive(t, testConfigHex)},
 		cli:    cliScript,
 	}
 
@@ -221,5 +221,42 @@ func TestEnsureReady_LockAcquireFails_ContinuesUnlockedWithWarning(t *testing.T)
 	}
 	if got := runnertest.CallCount(t, cliDir); got != 4 {
 		t.Errorf("fake CLI callCount = %d, want 4 (two inspects, load, tag) — the build must still proceed unlocked", got)
+	}
+}
+
+// Two Boxes with one Driver load different images at once, and both archives
+// name themselves spindrift:latest. Each final tag must name its own image,
+// even though both loads finish before either tag runs.
+func TestEnsureReady_ConcurrentLoadsOfOneDriver_EachTagNamesItsOwnImage(t *testing.T) {
+	redirectImageLockDir(t)
+	cli, state := newStatefulRuntime(t, 2)
+
+	origExec := execCommand
+	execCommand = func(string, ...string) *exec.Cmd { return exec.Command("true") }
+	t.Cleanup(func() { execCommand = origExec })
+
+	idA, idB := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	adapters := map[string]*ociAdapter{
+		"spindrift:aaa": {cli: cli, boxImg: imageSpec{tag: "spindrift:aaa", drv: "/nix/store/a.drv", archive: writeImageArchive(t, idA)}},
+		"spindrift:bbb": {cli: cli, boxImg: imageSpec{tag: "spindrift:bbb", drv: "/nix/store/b.drv", archive: writeImageArchive(t, idB)}},
+	}
+
+	errs := make(chan error, len(adapters))
+	runnertest.CaptureStdoutDuring(t, func() {
+		for _, a := range adapters {
+			go func() { errs <- a.EnsureReady() }()
+		}
+		for range adapters {
+			if err := <-errs; err != nil {
+				t.Errorf("EnsureReady: %v", err)
+			}
+		}
+	})
+
+	if got, want := storedImageID(state, "spindrift:aaa"), "sha256:"+idA; got != want {
+		t.Errorf("spindrift:aaa names %q, want %q", got, want)
+	}
+	if got, want := storedImageID(state, "spindrift:bbb"), "sha256:"+idB; got != want {
+		t.Errorf("spindrift:bbb names %q, want %q", got, want)
 	}
 }

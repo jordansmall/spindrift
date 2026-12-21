@@ -17,7 +17,6 @@ import (
 	"syscall"
 	"time"
 
-	"spindrift.dev/launcher/internal/freshness"
 	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/panicguard"
@@ -330,23 +329,37 @@ func isRuntimeUnusableError(stderr string) bool {
 func (a *ociAdapter) loadImage(img imageSpec, archive string) error {
 	out, image := img.out(), img.tag
 	fmt.Fprintf(out, "==> loading %s from %s\n", img.label(), archive)
-	load := exec.Command(a.cli, "load", "-i", archive)
-	load.Stdout = out
+	// Every archive names itself "<repo>:latest", shared by every Box of one
+	// Driver, so loading it as-is and re-tagging that name could tag a sibling's
+	// image. Load it untagged and tag the ID the runtime reports instead.
+	src, err := untaggedArchive(archive)
+	if err != nil {
+		return fmt.Errorf("load failed: open archive: %w", err)
+	}
+	// os/exec does not close a non-File Stdin; closing unblocks the writer
+	// goroutine (and its open file) if the CLI exits before reading it all.
+	defer src.Close()
+	var loaded bytes.Buffer
+	load := exec.Command(a.cli, "load")
+	load.Stdin = src
+	load.Stdout = io.MultiWriter(out, &loaded)
 	load.Stderr = os.Stderr
 	if err := load.Run(); err != nil {
 		return fmt.Errorf("load failed: %w", err)
 	}
-	// buildLayeredImage names the archive "<repo>:latest" where repo matches
-	// image's own repo, so re-tag from that derived source rather than a
-	// hardcoded "spindrift:latest", which misses a driver-scoped archive.
-	sourceTag := freshness.ImageRepo(image) + ":latest"
-	tag := exec.Command(a.cli, "tag", sourceTag, image)
+	id, err := loadedImageID(loaded.String())
+	if err != nil {
+		return fmt.Errorf("load failed: read image ID: %w", err)
+	}
+	// The image is untagged until here, so a host-side dangling-image prune in
+	// this window can delete it and the tag then fails loudly.
+	tag := exec.Command(a.cli, "tag", id, image)
 	tag.Stdout = out
 	tag.Stderr = os.Stderr
 	if err := tag.Run(); err != nil {
 		return fmt.Errorf("tag failed: %w", err)
 	}
-	fmt.Fprintf(out, "==> done: %s + %s\n", sourceTag, image)
+	fmt.Fprintf(out, "==> done: %s + %s\n", id, image)
 	return nil
 }
 
