@@ -16,6 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/runner/runnertest"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 const (
@@ -81,6 +82,7 @@ func hostCalls(calls [][]string) [][]string {
 func prebuildAdapter(t *testing.T, generation, revision string) (*bwrapBuildAdapter, string) {
 	t.Helper()
 	a, pwd := rootedAdapter(t, generation)
+	testutil.GitRun(t, pwd, "init")
 	a.hostPrebuild = "checks-inbox"
 	a.revision = revision
 	return a, pwd
@@ -308,6 +310,40 @@ func TestBwrapBuildEnsureReady_HostPrebuildUnscopedGenerationUsesNoLinkAndNoMark
 	}
 	if _, err := os.Stat(filepath.Join(pwd, ".spindrift", "nix-gcroots")); !os.IsNotExist(err) {
 		t.Errorf("roots dir stat = %v, want not-exist for an unscoped generation", err)
+	}
+}
+
+// A plain directory has no revision to pin, so the pre-build is skipped before
+// any git or nix call names it.
+func TestBwrapBuildEnsureReady_HostPrebuildSkippedOutsideCheckout(t *testing.T) {
+	calls := stubExecWith(t, prebuildFake(false))
+	a, _ := rootedAdapter(t, "gen-a")
+	a.hostPrebuild = "checks-inbox"
+	a.revision = prebuildShort
+
+	out := warnsAndSkipsPrebuild(t, a, calls)
+
+	if !strings.Contains(out, "not a git checkout") {
+		t.Errorf("output %q does not say the working directory is not a git checkout", out)
+	}
+	if got := hostCalls(*calls); got != nil {
+		t.Errorf("host calls %v outside a checkout, want none", got)
+	}
+}
+
+// With no git the probe cannot tell a plain directory from a checkout, so the
+// pre-build is skipped with a warning that says so rather than "not a checkout".
+func TestBwrapBuildEnsureReady_HostPrebuildSkippedWhenGitMissing(t *testing.T) {
+	calls := stubExecWith(t, prebuildFake(false))
+	a, _ := rootedAdapter(t, "gen-a")
+	a.hostPrebuild = "checks-inbox"
+	a.revision = prebuildShort
+	pathWithoutGit(t)
+
+	out := warnsAndSkipsPrebuild(t, a, calls)
+
+	if !strings.Contains(out, "could not tell whether") {
+		t.Errorf("output %q does not say git could not be consulted", out)
 	}
 }
 
@@ -740,4 +776,21 @@ func TestBwrapRun_KillBetweenLockAndHandOffReturnsErrKilled(t *testing.T) {
 	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Errorf("exclusive probe after Run returned = %v, want released", err)
 	}
+}
+
+// pathWithoutGit points PATH at a directory holding only the coreutils the
+// exec fakes shell out to, so git alone is unresolvable.
+func pathWithoutGit(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, tool := range []string{"true", "printf", "sh"} {
+		p, err := exec.LookPath(tool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(p, filepath.Join(dir, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
 }

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/flock"
+	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/registrymanifest"
 	"spindrift.dev/launcher/internal/report"
@@ -1578,6 +1579,16 @@ const prebuildMarker = "prebuild.rev"
 // registration: a failure only costs the Box a slower first nix build.
 func (a *bwrapBuildAdapter) prebuildOnHost() {
 	if a.hostPrebuild == "" {
+		return
+	}
+	// A rev to pin needs a checkout; skip before any git or nix call names pwd.
+	top, err := gitexec.IsCheckoutTop(a.pwd)
+	if err != nil {
+		fmt.Printf("==> bwrap runner: warning: could not tell whether %s is a git checkout (%v); skipping the host pre-build of %s\n", a.pwd, err, a.hostPrebuild)
+		return
+	}
+	if !top {
+		fmt.Printf("==> bwrap runner: warning: working directory %s is not a git checkout; skipping the host pre-build of %s\n", a.pwd, a.hostPrebuild)
 		return
 	}
 	if err := a.runHostPrebuild(); err != nil {

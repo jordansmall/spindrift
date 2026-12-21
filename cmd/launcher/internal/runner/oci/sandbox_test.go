@@ -222,11 +222,12 @@ func stubHostNix(t *testing.T, stderr string) string {
 // container, as the Box image does, building the sandbox flake attr.
 func TestStartConnectorSandbox_NoBuilderFallsBackToContainerBuild(t *testing.T) {
 	redirectImageLockDir(t)
+	checkout := gitCheckout(t)
 	nixDir := stubHostNix(t, "error: a Linux system is required to build a Linux derivation")
 	script, dir := runnertest.NewFakeCLIBySubcommand(t, map[string]runnertest.Call{
 		"image": imageAfterLoad(), "load": {Shell: "touch loaded"}, "tag": {}, "run": {},
 	})
-	r, err := New(runner.Config{Runtime: script}, sandboxArtifacts(), runnertest.Lookup(nil), "/work")
+	r, err := New(runner.Config{Runtime: script}, sandboxArtifacts(), runnertest.Lookup(nil), checkout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -480,5 +481,52 @@ func TestRealizeImage_FallbackOffMissingBuilder_ReturnsNixError(t *testing.T) {
 				t.Errorf("output %q announces a builder container with the fallback off", out)
 			}
 		})
+	}
+}
+
+// A host without git cannot tell whether the working directory is a checkout,
+// and the refusal must still carry Nix's own failure text.
+func TestStartConnectorSandbox_NoBuilderGitMissingKeepsNixError(t *testing.T) {
+	redirectImageLockDir(t)
+	checkout := gitCheckout(t)
+	stubHostNix(t, "error: a Linux system is required to build a Linux derivation")
+	script, _ := runnertest.NewFakeCLIBySubcommand(t, map[string]runnertest.Call{"image": {Exit: 1}})
+	r, err := New(runner.Config{Runtime: script}, sandboxArtifacts(), runnertest.Lookup(nil), checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+
+	_, err = r.StartConnectorSandbox(runner.ConnectorSandboxPrefix + "nogit")
+
+	if err == nil || !strings.Contains(err.Error(), "could not check the working directory") || !errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("error = %v, want the probe failure wrapping exec.ErrNotFound", err)
+	}
+	if !strings.Contains(err.Error(), "exit status 1") {
+		t.Errorf("error = %v, want it to carry the nix build failure", err)
+	}
+}
+
+// The builder container mounts the working directory and builds from its
+// flake, so outside a checkout the fallback refuses and names why rather than
+// mounting an arbitrary directory.
+func TestStartConnectorSandbox_NoBuilderOutsideCheckoutRefusesContainerBuild(t *testing.T) {
+	redirectImageLockDir(t)
+	stubHostNix(t, "error: a Linux system is required to build a Linux derivation")
+	script, dir := runnertest.NewFakeCLIBySubcommand(t, map[string]runnertest.Call{"image": {Exit: 1}})
+	r, err := New(runner.Config{Runtime: script}, sandboxArtifacts(), runnertest.Lookup(nil), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = r.StartConnectorSandbox(runner.ConnectorSandboxPrefix + "plaindir")
+
+	if err == nil || !strings.Contains(err.Error(), "not a git checkout") {
+		t.Fatalf("error = %v, want one saying the working directory is not a git checkout", err)
+	}
+	for i := 0; i < runnertest.CallCount(t, dir); i++ {
+		if argv := runnertest.ReadCall(t, dir, i); argv[0] == "run" {
+			t.Errorf("runtime call %v, want no builder container outside a checkout", argv)
+		}
 	}
 }

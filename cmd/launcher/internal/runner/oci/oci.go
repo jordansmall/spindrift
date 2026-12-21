@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/freshness"
+	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/panicguard"
 	"spindrift.dev/launcher/internal/registrymanifest"
@@ -250,6 +251,13 @@ func (a *ociAdapter) realizeImage(img imageSpec) error {
 	}
 
 	if _, err := exec.LookPath(a.cli); err == nil {
+		top, err := gitexec.IsCheckoutTop(a.pwd)
+		if err != nil {
+			return fmt.Errorf("nix build of the %s failed with no Linux builder (%v), and the container fallback could not check the working directory: %w", img.label(), nixErr, err)
+		}
+		if !top {
+			return fmt.Errorf("nix build of the %s failed with no Linux builder, and the container fallback cannot run: working directory %s is not a git checkout, so there is no flake to mount and build from: %w", img.label(), a.pwd, nixErr)
+		}
 		return a.buildInContainer(img)
 	}
 
