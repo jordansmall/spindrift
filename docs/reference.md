@@ -6489,7 +6489,9 @@ mirror, with no userinfo in its
 `seam.bundle` to the outbox, and prints `landing=agent/issue-N
 status=ready`; the launcher clones the remote, imports the bundle, and
 force-pushes the agent branch, then applies `MERGE_MODE` exactly as above
-(`immediate` pushes it onto the target branch, `manual` leaves it). There is
+(`immediate` pushes it onto the target branch, `manual` leaves it). The
+host-side clone gives up after 5 minutes with an error that names the timeout
+and its duration, and takes its transport (`ssh`) down with it. There is
 no PR to open, so `git` is bundle-relay-capable but not `outboxRelayCapable`,
 and the daemon's `recover` kind stays off for it. A `GH_TOKEN` is optional here when the Issue
 Tracker is not GitHub, since the Box has no other credential to carry. See
