@@ -25,15 +25,18 @@ func TestDemandRecordFixture(t *testing.T) {
 	reset := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	var stdout, stderr bytes.Buffer
 
+	none := demandInProgress{Unmarked: []string{}, MarkedLocked: []string{}, MarkedFree: []string{}}
 	for _, work := range []demandWork{
-		{Ready: 3, Held: []demandHeld{}},
+		{Ready: 3, Held: []demandHeld{}, InProgress: demandInProgress{
+			Unmarked: []string{"12"}, MarkedLocked: []string{"14"}, MarkedFree: []string{"15"},
+		}},
 		{Ready: 1, HeldOnRoute: 2, Held: []demandHeld{
 			{Issue: "20", Blocker: "acme/x#4", State: "open"},
 			{Issue: "21", Blocker: "33", State: "unreadable", Error: "read issue 33: 502 bad gateway"},
-		}},
+		}, InProgress: none},
 	} {
 		code := writeDemand(demandRecord{V: demandRecordVersion, Kinds: &demandKinds{
-			Work: work, Research: demandCount{Ready: 1},
+			Work: work, Research: demandIssueKind{Ready: 1, InProgress: none},
 		}}, exitcode.DemandAnswered, &stdout, &stderr)
 		if code != int(exitcode.DemandAnswered) {
 			t.Fatalf("answered: exit code = %d", code)

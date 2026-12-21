@@ -5,6 +5,11 @@
       "ready": 0
     },
     "research": {
+      "in_progress": {
+        "marked_free": [],
+        "marked_locked": [],
+        "unmarked": []
+      },
       "ready": 0
     },
     "work": {
@@ -16,6 +21,11 @@
         }
       ],
       "held_on_route": 0,
+      "in_progress": {
+        "marked_free": [],
+        "marked_locked": [],
+        "unmarked": []
+      },
       "ready": 0
     }
   },

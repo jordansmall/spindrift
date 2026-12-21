@@ -82,7 +82,7 @@ func TestDemandReport_CountsReadyIssuesPerKind(t *testing.T) {
 	if code != int(exitcode.DemandAnswered) {
 		t.Fatalf("code = %d, want 0; stderr = %q", code, stderr.String())
 	}
-	want := `{"v":1,"kinds":{"work":{"ready":2,"held_on_route":0,"held":[]},"research":{"ready":1},"recover":{"ready":0}},"error":null}` + "\n"
+	want := `{"v":1,"kinds":{"work":{"ready":2,"held_on_route":0,"held":[],"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}},"research":{"ready":1,"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}},"recover":{"ready":0}},"error":null}` + "\n"
 	if stdout.String() != want {
 		t.Errorf("stdout = %q, want %q", stdout.String(), want)
 	}
@@ -552,5 +552,105 @@ func TestDemandReport_ResearchCountsABlockedCandidate(t *testing.T) {
 	rec := decodeOneRecord(t, stdout.String())
 	if rec.Kinds == nil || rec.Kinds.Research.Ready != 1 || rec.Kinds.Work.Ready != 0 {
 		t.Errorf("record = %+v, want research ready 1 (blocker ignored), work ready 0", rec)
+	}
+}
+
+// writeClaimMarkerFile drops a claim marker for num under pwd, as a launcher
+// that claimed num would.
+func writeClaimMarkerFile(t *testing.T, pwd, num string) {
+	t.Helper()
+	dir := dispatch.HostLogDirFor(pwd)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "issue-"+num+".claim"), []byte(`{"kind":"work"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The in-progress lock probe must neither block on a held lock nor leave a free
+// one held after the report.
+func TestDemandReport_InProgressLockProbeNeverBlocksOrHolds(t *testing.T) {
+	pwd := t.TempDir()
+	work, research := demandFakes()
+	work.SetIssue(forge.Issue{Number: "14", Labels: []string{testDispatchLabels.InProgress}})
+	work.SetIssue(forge.Issue{Number: "15", Labels: []string{testDispatchLabels.InProgress}})
+	for _, n := range []string{"14", "15"} {
+		writeClaimMarkerFile(t, pwd, n)
+	}
+	release, err := dispatch.ClaimIssue(pwd, "14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+
+	var stdout, stderr bytes.Buffer
+	done := make(chan int, 1)
+	go func() {
+		done <- demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), pwd, noSandboxFailure, &stdout, &stderr)
+	}()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("code = %d; stderr = %q", code, stderr.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("demandReport blocked on a held lock")
+	}
+
+	release15, err := dispatch.ClaimIssue(pwd, "15")
+	if err != nil {
+		t.Fatalf("lock for #15 still held after demandReport: %v", err)
+	}
+	release15()
+}
+
+// failInProgressTracker fails only the in-progress listing, so the ready count
+// before it succeeds.
+type failInProgressTracker struct {
+	*forge.Fake
+	err error
+}
+
+func (f failInProgressTracker) ListIssues(state forge.DispatchState) ([]forge.Issue, error) {
+	if state == forge.InProgress {
+		return nil, f.err
+	}
+	return f.Fake.ListIssues(state)
+}
+
+func TestDemandReport_InProgressListFailureFailsTheRecord(t *testing.T) {
+	work, research := demandFakes()
+	rc := demandFakeContext(work, dispatchkind.Work)
+	rc.issueTracker = failInProgressTracker{work, &forge.RateLimitError{}}
+	var stdout, stderr bytes.Buffer
+	code := demandReport(rc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+	if code != int(exitcode.DemandRateLimited) {
+		t.Fatalf("code = %d, want %d; stderr = %q", code, exitcode.DemandRateLimited, stderr.String())
+	}
+	rec := decodeOneRecord(t, stdout.String())
+	if rec.Kinds != nil || rec.Error == nil || rec.Error.Class != "rate_limited" {
+		t.Errorf("record = %+v, want a rate_limited error and no kinds", rec)
+	}
+}
+
+func TestDemandReport_InProgressMarkerKindDoesNotFilter(t *testing.T) {
+	pwd := t.TempDir()
+	work, research := demandFakes()
+	work.SetIssue(forge.Issue{Number: "7", Labels: []string{testDispatchLabels.InProgress}})
+	writeClaimMarkerFile(t, pwd, "7") // kind "work"; the research kind has no #7 in progress
+	var stdout, stderr bytes.Buffer
+	if code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), pwd, noSandboxFailure, &stdout, &stderr); code != 0 {
+		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
+	}
+	var rec demandRecord
+	if err := json.Unmarshal(stdout.Bytes(), &rec); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.Kinds.Work.InProgress.MarkedFree; len(got) != 1 || got[0] != "7" {
+		t.Errorf("work marked_free = %v, want [7]", got)
+	}
+	if !strings.Contains(stdout.String(), `"research":{"ready":0,"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}}`) {
+		t.Errorf("research groups not empty arrays: %s", stdout.String())
 	}
 }

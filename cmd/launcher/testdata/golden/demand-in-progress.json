@@ -1,0 +1,39 @@
+{
+  "error": null,
+  "kinds": {
+    "recover": {
+      "ready": 0
+    },
+    "research": {
+      "in_progress": {
+        "marked_free": [
+          "25"
+        ],
+        "marked_locked": [
+          "24"
+        ],
+        "unmarked": [
+          "22"
+        ]
+      },
+      "ready": 0
+    },
+    "work": {
+      "held": [],
+      "held_on_route": 0,
+      "in_progress": {
+        "marked_free": [
+          "15"
+        ],
+        "marked_locked": [
+          "14"
+        ],
+        "unmarked": [
+          "12"
+        ]
+      },
+      "ready": 0
+    }
+  },
+  "v": 1
+}
