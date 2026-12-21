@@ -18,6 +18,7 @@ import (
 
 	"spindrift.dev/launcher/internal/connectorsandbox/sandbox"
 	"spindrift.dev/launcher/internal/dispatch"
+	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/fixturebuild"
 	"spindrift.dev/launcher/internal/hostpaths"
 	"spindrift.dev/launcher/internal/runner"
@@ -427,9 +428,7 @@ func TestSeamConnectorSandboxReapsOrphans(t *testing.T) {
 			if imageAbsent {
 				// The sweep needs no image, so it lands even though the launcher
 				// then refuses to start without one.
-				if res.ExitCode == 0 {
-					t.Fatalf("exit code = 0 with the image absent; want non-zero\nstderr:\n%s", res.Stderr)
-				}
+				res.WantExit(t, int(exitcode.BoxAbsent))
 				if out := res.Stdout + res.Stderr; !strings.Contains(out, imageAbsentRefusal) {
 					t.Errorf("output lacks the image-absent refusal %q:\n%s", imageAbsentRefusal, out)
 				}
@@ -452,8 +451,8 @@ func TestSeamConnectorSandboxReapsOrphans(t *testing.T) {
 }
 
 // imageAbsentRefusal is the readiness error the OCI runner returns when the Box
-// image is not loaded.
-const imageAbsentRefusal = "image absent; run `spindrift build`"
+// image is not loaded, including its `spindrift build` hint.
+const imageAbsentRefusal = "run `spindrift build`"
 
 // stageOrphan is the name of a sandbox a hard-killed launcher left behind (its
 // owner pid is dead) and the names a reap must leave alone: a sandbox whose
@@ -607,10 +606,11 @@ func sandboxDoc(t *testing.T, docPath string, row map[string]any, mode sandboxMo
 	return scratch
 }
 
-// bwrapSandboxArtifacts points the bwrap fixture's connector-host and syscall
-// filter at local files. The fixture names absent sentinel store paths, in a
-// Box as in CI, and a missing connector-host sends the launcher to `nix build`
-// its sentinel drv.
+// bwrapSandboxArtifacts points the bwrap fixture's baked artifacts and
+// connector-host at local paths. The fixture names absent sentinel store
+// paths, in a Box as in CI; --no-build refuses a Box whose artifact is absent
+// (exit 8), and a missing connector-host sends the launcher to `nix build` its
+// sentinel drv.
 func bwrapSandboxArtifacts(t *testing.T, host string) map[string]string {
 	t.Helper()
 	pkg := t.TempDir()
@@ -620,11 +620,15 @@ func bwrapSandboxArtifacts(t *testing.T, host string) map[string]string {
 	if err := os.Symlink(host, filepath.Join(pkg, "bin", "connector-host")); err != nil {
 		t.Fatal(err)
 	}
-	filter := filepath.Join(t.TempDir(), "syscall-filter.bpf")
-	if err := os.WriteFile(filter, nil, 0o644); err != nil {
-		t.Fatal(err)
+	baked := t.TempDir()
+	artifacts := map[string]string{"CONNECTOR_HOST": pkg}
+	for key, name := range map[string]string{"SYSCALL_FILTER": "syscall-filter.bpf", "AGENT_FILES": "agent-files", "AGENT_ENV": "agent-env", "PASSWD_FILE": "passwd", "GROUP_FILE": "group"} {
+		artifacts[key] = filepath.Join(baked, name)
+		if err := os.WriteFile(artifacts[key], nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return map[string]string{"CONNECTOR_HOST": pkg, "SYSCALL_FILTER": filter}
+	return artifacts
 }
 
 // TestSeamConnectorSandboxTotals runs a work dispatch under a routed

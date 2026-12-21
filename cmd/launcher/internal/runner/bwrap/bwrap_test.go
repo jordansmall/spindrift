@@ -4564,3 +4564,19 @@ func TestBwrapRemoveLeftoverCgroup(t *testing.T) {
 		})
 	}
 }
+
+// An absent connector-host under --no-build names the Connector sandbox and
+// points at `spindrift build`, as docs/reference.md promises (issue #8465).
+func TestBwrapIsReady_AbsentConnectorHostPointsAtSpindriftBuild(t *testing.T) {
+	absent := filepath.Join(t.TempDir(), "connector-host")
+	a := &bwrapAdapter{connectorHost: absent}
+	err := a.IsReady()
+	if err == nil {
+		t.Fatal("IsReady with absent connector-host: want error, got nil")
+	}
+	for _, want := range []string{"Connector sandbox", absent, "spindrift build"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("IsReady error %q: want it to contain %q", err.Error(), want)
+		}
+	}
+}

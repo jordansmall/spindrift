@@ -155,6 +155,25 @@ func SandboxNoBuild(t *testing.T, h SandboxNoBuildHarness) {
 	}
 }
 
+// ReadinessHarness builds a Runner over a Box and a Connector sandbox that are
+// each present or absent.
+type ReadinessHarness interface {
+	Runner(t *testing.T, boxPresent, sandboxPresent bool) runner.Runner
+}
+
+// Readiness asserts IsReady, which never builds, passes only when both the Box
+// and the Connector sandbox are present.
+func Readiness(t *testing.T, h ReadinessHarness) {
+	for _, box := range []bool{true, false} {
+		for _, sandbox := range []bool{true, false} {
+			err := h.Runner(t, box, sandbox).IsReady()
+			if want := box && sandbox; (err == nil) != want {
+				t.Errorf("IsReady with box present=%v, sandbox present=%v: got %v, want ready=%v", box, sandbox, err, want)
+			}
+		}
+	}
+}
+
 // OrphanHarness is a SandboxHarness that can also model a restarted Launcher.
 type OrphanHarness interface {
 	SandboxHarness

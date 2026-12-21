@@ -66,7 +66,8 @@ type Config struct {
 
 	// NoBuild is --no-build: the run must not realize or load what it finds
 	// absent. The Box needs no help from this field: bootstrap checks it
-	// with IsReady instead of calling EnsureReady. The Connector sandbox
-	// starts lazily, after the Box is ready, so only it reads NoBuild.
+	// with IsReady instead of calling EnsureReady, and checks the Connector
+	// sandbox up front the same way. The sandbox's own start still reads
+	// NoBuild, so an absence appearing after that check is refused, not built.
 	NoBuild bool
 }

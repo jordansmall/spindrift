@@ -130,9 +130,10 @@ type Runner interface {
 	EnsureReady() error
 
 	// IsReady reports whether the sandbox is usable right now, without
-	// building. bwrap returns nil unless nixInBox is on and no usable store
-	// snapshot exists; OCI errors when the image is absent. bwrap's
-	// missing-snapshot errors and OCI's absent-image error carry a build hint.
+	// building. bwrap errors on a missing artifact path or connector-host, and
+	// with nixInBox on also on a missing store snapshot; OCI errors when the
+	// Box image or the Connector sandbox image is absent. Each error carries a
+	// build hint.
 	IsReady() error
 
 	// Run dispatches box and blocks until it exits; a non-zero exit is an

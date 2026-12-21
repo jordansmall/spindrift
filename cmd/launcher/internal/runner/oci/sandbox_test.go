@@ -608,3 +608,28 @@ func (ociSandboxNoBuildHarness) Unbuilt(t *testing.T) (func() error, func() bool
 func TestOCI_SandboxNoBuild(t *testing.T) {
 	contract.SandboxNoBuild(t, ociSandboxNoBuildHarness{})
 }
+
+// ociReadinessHarness answers `image inspect` by whether the inspected tag
+// (the last argument) is one of the present images.
+type ociReadinessHarness struct{}
+
+func (ociReadinessHarness) Runner(t *testing.T, boxPresent, sandboxPresent bool) runner.Runner {
+	var shell strings.Builder
+	shell.WriteString("for a; do tag=$a; done\n")
+	for tag, present := range map[string]bool{"spindrift:test": boxPresent, sandboxTag: sandboxPresent} {
+		if present {
+			fmt.Fprintf(&shell, "[ \"$tag\" = %q ] && exit 0\n", tag)
+		}
+	}
+	shell.WriteString("exit 1")
+	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Shell: shell.String()})
+	r, err := New(runner.Config{Runtime: script, NoBuild: true}, sandboxArtifacts(), runnertest.Lookup(nil), "")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return r
+}
+
+func TestOCI_Readiness(t *testing.T) {
+	contract.Readiness(t, ociReadinessHarness{})
+}

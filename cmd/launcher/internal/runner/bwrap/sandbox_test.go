@@ -584,3 +584,80 @@ func TestEnsureConnectorSandbox_RootsConnectorHost(t *testing.T) {
 		t.Errorf("out-link calls = %v, want %v", got, want)
 	}
 }
+
+// bwrapReadinessHarness leaves Nix in the Box off, so the artifact paths and
+// connector-host are all that readiness can see.
+type bwrapReadinessHarness struct{}
+
+func (bwrapReadinessHarness) Runner(t *testing.T, boxPresent, sandboxPresent bool) runner.Runner {
+	store := t.TempDir()
+	return newReadinessRunner(t, inputdoc.BwrapArtifacts{
+		ImageTag:      inputdoc.ValueOf("spindrift:test"),
+		AgentFiles:    readinessPath(t, store, "agent-files", boxPresent),
+		ConnectorHost: readinessPath(t, store, "connector-host", sandboxPresent),
+	})
+}
+
+func newReadinessRunner(t *testing.T, art inputdoc.BwrapArtifacts) runner.Runner {
+	r, err := New(runner.Config{NoBuild: true}, art, runnertest.Lookup(nil), t.TempDir())
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return r
+}
+
+// readinessPath returns a Value naming store/name, creating the file only if
+// present.
+func readinessPath(t *testing.T, store, name string, present bool) inputdoc.Value {
+	p := filepath.Join(store, name)
+	if present {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return inputdoc.ValueOf(p)
+}
+
+func TestBwrap_Readiness(t *testing.T) {
+	contract.Readiness(t, bwrapReadinessHarness{})
+}
+
+// TestBwrap_IsReady_NamesEachArtifactPath pins that every artifactPaths()
+// entry counts as a Box path: the contract kit toggles only AgentFiles.
+func TestBwrap_IsReady_NamesEachArtifactPath(t *testing.T) {
+	names := []string{"agent-files", "agent-env", "passwd", "group", "syscall-filter", "nix-config"}
+	build := func(t *testing.T, absent string) (inputdoc.BwrapArtifacts, string) {
+		store := t.TempDir()
+		p := func(name string) inputdoc.Value { return readinessPath(t, store, name, name != absent) }
+		art := inputdoc.BwrapArtifacts{
+			ImageTag:      inputdoc.ValueOf("spindrift:test"),
+			AgentFiles:    p("agent-files"),
+			AgentEnv:      p("agent-env"),
+			PasswdFile:    p("passwd"),
+			GroupFile:     p("group"),
+			SyscallFilter: p("syscall-filter"),
+			ConnectorHost: p("connector-host"),
+		}
+		// Left unset unless under test: a set nix-config also demands a
+		// nix-in-box snapshot, which this test does not build.
+		if absent == "nix-config" {
+			art.NixConfigFile = p("nix-config")
+		}
+		return art, filepath.Join(store, absent)
+	}
+	for _, name := range names {
+		t.Run(name+" absent", func(t *testing.T) {
+			art, want := build(t, name)
+			err := newReadinessRunner(t, art).IsReady()
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("IsReady() = %v, want an error naming %s", err, want)
+			}
+		})
+	}
+	t.Run("all present", func(t *testing.T) {
+		art, _ := build(t, "")
+		if err := newReadinessRunner(t, art).IsReady(); err != nil {
+			t.Errorf("IsReady() = %v, want nil", err)
+		}
+	})
+}
