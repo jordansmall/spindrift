@@ -159,13 +159,16 @@ type bwrapAdapter struct {
 	// distinct generations.
 	prefetchFallbackLogged map[string]struct{}
 
-	// generationLock is a shared flock on this launcher's generation, held from
+	// generationLock is a shared flock on the held generation, held from
 	// construction until Close so a newer build's reclaim cannot take the
 	// snapshot between Boxes, when no per-Box lock is held. flock releases on
 	// process death, so a killed launcher needs no cleanup. generationMu guards
-	// it: concurrent Runs retry the hold and Close drops it.
-	generationMu   sync.Mutex
-	generationLock *os.File
+	// it: concurrent Runs retry the hold, Close drops it and HoldAgentGeneration
+	// moves it. swappedGeneration is the hot-swapped generation the hold
+	// follows, nil while it is on the baked one.
+	generationMu      sync.Mutex
+	generationLock    *os.File
+	swappedGeneration *runner.AgentGeneration
 }
 
 // Strategy is the bwrap family's entry in the runner registry.
@@ -255,17 +258,24 @@ func newAdapter(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.KnobLoo
 	return a, nil
 }
 
-// holdGeneration takes generationLock unless already held. It skips the flat
-// path (no generation, no lock: ADR 0042) and a root that does not exist yet,
-// creating no root because New also runs from doctor, sweep and reconcile; the
-// cold EnsureReady retries once the root exists. With nixInBox on it first
-// retires a flat snapshot, for those callers too, and holds off while one
-// survives, since the hold would block that retire; Run retries. A failure
-// warns and carries on.
+// holdGeneration takes generationLock on the hot-swapped generation when there
+// is one, else the baked one, unless already held. It skips the flat path (no
+// generation, no lock: ADR 0042) and a root that does not exist yet, creating
+// no root because New also runs from doctor, sweep and reconcile; the cold
+// EnsureReady retries once the root exists. With nixInBox on it first retires a
+// flat snapshot, for those callers too, and holds off while one survives, since
+// the hold would block that retire; Run retries. A failure warns and carries
+// on.
 func (a *bwrapAdapter) holdGeneration() {
 	a.generationMu.Lock()
 	defer a.generationMu.Unlock()
-	if a.generationLock != nil || a.generation == "" {
+	a.holdGenerationLocked()
+}
+
+// holdGenerationLocked is holdGeneration with generationMu held.
+func (a *bwrapAdapter) holdGenerationLocked() {
+	gen := a.generationOf(a.swappedGeneration)
+	if a.generationLock != nil || gen == "" {
 		return
 	}
 	if _, err := os.Stat(a.nixVarSnapshotRoot); err != nil {
@@ -274,22 +284,44 @@ func (a *bwrapAdapter) holdGeneration() {
 		}
 		return
 	}
+	dir := a.snapshotDirOf(gen)
 	if a.nixConfigFile != "" {
 		// Retire needs the exclusive lock this hold would otherwise block for life.
-		retireFlatSnapshot(a.nixVarSnapshotDir)
+		retireFlatSnapshot(dir)
 		// A survivor (most often a sibling's Box holding the generation): our
 		// own lock would block every later retire in this process, so wait for
 		// Run's retry.
-		if _, err := os.Lstat(flatSnapshotPath(a.nixVarSnapshotDir)); err == nil {
+		if _, err := os.Lstat(flatSnapshotPath(dir)); err == nil {
 			return
 		}
 	}
-	lf, err := LockSnapshotShared(a.nixVarSnapshotDir)
+	lf, err := LockSnapshotShared(dir)
 	if err != nil {
-		fmt.Printf("==> bwrap runner: warning: could not hold generation lock for %s (%v); reclaim may sweep this generation between Boxes\n", a.generation, err)
+		fmt.Printf("==> bwrap runner: warning: could not hold generation lock for %s (%v); reclaim may sweep this generation between Boxes\n", gen, err)
 		return
 	}
 	a.generationLock = lf
+}
+
+var _ runner.GenerationHolder = (*bwrapAdapter)(nil)
+
+// HoldAgentGeneration moves the lifetime hold to gen after a store-closure
+// hot-swap; nil restores the baked generation. Taking the new hold before
+// dropping the old leaves no gap only when the new hold succeeds. When it
+// defers or fails the launcher holds nothing until Run's retry, and Boxes still
+// on the old generation keep their per-Box lock.
+func (a *bwrapAdapter) HoldAgentGeneration(gen *runner.AgentGeneration) {
+	a.generationMu.Lock()
+	defer a.generationMu.Unlock()
+	before := a.generationOf(a.swappedGeneration)
+	a.swappedGeneration = gen
+	if a.generationOf(a.swappedGeneration) == before {
+		return
+	}
+	old := a.generationLock
+	a.generationLock = nil
+	a.holdGenerationLocked()
+	UnlockSnapshot(old)
 }
 
 // Close releases the launcher's generation lock; it is idempotent.
@@ -446,7 +478,13 @@ func (a *bwrapAdapter) prefetchFor(box runner.Box) string {
 // ensureRunSnapshot resolves (issue #6072). An empty or unsafe Generation falls
 // back to the baked dir: "" would resolve to the root and ".." escape it.
 func (a *bwrapAdapter) snapshotDirFor(box runner.Box) string {
-	if gen := a.generationFor(box); gen != "" {
+	return a.snapshotDirOf(a.generationFor(box))
+}
+
+// snapshotDirOf is the snapshot dir for a resolved generation; the lifetime
+// hold shares it with snapshotDirFor.
+func (a *bwrapAdapter) snapshotDirOf(gen string) string {
+	if gen != "" {
 		return filepath.Join(a.nixVarSnapshotRoot, gen)
 	}
 	return a.nixVarSnapshotDir
@@ -454,21 +492,28 @@ func (a *bwrapAdapter) snapshotDirFor(box runner.Box) string {
 
 // generationFor is the generation box launches under: its own override, else
 // the adapter's baked one (empty on the flat path). The snapshot dir, Run's
-// lock gate and root re-registration all key off it, so they cannot drift.
+// lock gate and root re-registration key off it, so they cannot drift. The
+// launcher's lifetime hold shares only generationOf: it follows the swapped-in
+// generation, which a Box dispatched before the swap must not pull back.
 func (a *bwrapAdapter) generationFor(box runner.Box) string {
-	if gen := boxGeneration(box); gen != "" {
+	return a.generationOf(box.ClosureGeneration)
+}
+
+// generationOf is override's safe generation, else the adapter's baked one.
+func (a *bwrapAdapter) generationOf(override *runner.AgentGeneration) string {
+	if gen := safeGeneration(override); gen != "" {
 		return gen
 	}
 	return a.generation
 }
 
-// boxGeneration is box's safe per-launch generation override, empty when it
-// has none.
-func boxGeneration(box runner.Box) string {
-	if box.ClosureGeneration == nil {
+// safeGeneration is gen's generation name, or "" when gen is nil or the name is
+// unsafe as a path component, so callers fall back to the baked generation.
+func safeGeneration(gen *runner.AgentGeneration) string {
+	if gen == nil {
 		return ""
 	}
-	return runner.SafePathComponent(box.ClosureGeneration.Generation)
+	return runner.SafePathComponent(gen.Generation)
 }
 
 // reRootIfReclaimed re-registers box's GC roots when its artifact roots are
@@ -1139,9 +1184,9 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 	if genDir != "" && (a.nixConfigFile != "" || a.generationFor(box) != "") {
 		if a.nixConfigFile != "" {
 			retireFlatSnapshot(genDir)
-			// Retry the lifetime hold New deferred behind a surviving flat
-			// snapshot of the launcher's own generation, before the per-Box
-			// lock below, which would block that retire when genDir is it.
+			// Retry the lifetime hold New or a hot-swap deferred behind a
+			// surviving flat snapshot, before the per-Box lock below, which
+			// would block that retire when genDir is the held generation.
 			a.holdGeneration()
 		}
 		lf, lockErr := LockSnapshotShared(genDir)
@@ -1257,7 +1302,7 @@ func (a *bwrapAdapter) ensureRunSnapshot(box runner.Box, genDir string) (string,
 		// Root the closure itself, as SnapshotGeneration does, so both writers keep
 		// one root set per generation. NewAgentGeneration makes AgentFiles a child
 		// of the closure.
-		if g := box.ClosureGeneration; boxGeneration(box) != "" && g.AgentFiles != "" {
+		if g := box.ClosureGeneration; safeGeneration(g) != "" && g.AgentFiles != "" {
 			closureSide = []string{filepath.Dir(g.AgentFiles)}
 		}
 		gen := a.generationFor(box)
