@@ -60,6 +60,10 @@ func stageDemandQueue(t *testing.T, name string) demandStage {
 		blocked(forge.Issue{Number: "2", Labels: []string{demandRouteLabel}})
 	case "blocked-off-route":
 		blocked(forge.Issue{Number: "2"})
+	case "blocked-cross-repo":
+		blocked(forge.Issue{})
+		fc.NativeDeps = map[string][]string{"1": {"acme/x#4"}}
+		fc.Foreign = map[string]forge.Issue{"acme/x#4": {Number: "4", State: forge.IssueOpen}}
 	case "unreadable-blocker":
 		blocked(forge.Issue{}) // #2 is never staged, so reading it fails
 	case "other-family-held":
@@ -98,7 +102,7 @@ func oneIssueConfig(t *testing.T, s demandStage) config {
 // The record's work count is whether a one-issue dispatch run takes an issue,
 // for each queue shape, and a blocked queue's readiness reasons stay off stdout.
 func TestDemandReport_GoldenQueuesAgreeWithDispatch(t *testing.T) {
-	for _, name := range []string{"ready", "blocked-on-route", "blocked-off-route", "unreadable-blocker", "other-family-held", "recover"} {
+	for _, name := range []string{"ready", "blocked-on-route", "blocked-off-route", "blocked-cross-repo", "unreadable-blocker", "other-family-held", "recover"} {
 		t.Run(name, func(t *testing.T) {
 			// Absolute: the recover stage chdirs into its temp dir.
 			goldenPath, err := filepath.Abs(filepath.Join("testdata", "golden", "demand-"+name+".json"))

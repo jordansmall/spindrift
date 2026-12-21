@@ -37,7 +37,16 @@ func demandFakes() (work, research *forge.Fake) {
 type demandWire struct {
 	V     int `json:"v"`
 	Kinds *struct {
-		Work     struct{ Ready int } `json:"work"`
+		Work struct {
+			Ready       int `json:"ready"`
+			HeldOnRoute int `json:"held_on_route"`
+			Held        []struct {
+				Issue   string `json:"issue"`
+				Blocker string `json:"blocker"`
+				State   string `json:"state"`
+				Error   string `json:"error"`
+			} `json:"held"`
+		} `json:"work"`
 		Research struct{ Ready int } `json:"research"`
 		Recover  struct{ Ready int } `json:"recover"`
 	} `json:"kinds"`
@@ -73,7 +82,7 @@ func TestDemandReport_CountsReadyIssuesPerKind(t *testing.T) {
 	if code != int(exitcode.DemandAnswered) {
 		t.Fatalf("code = %d, want 0; stderr = %q", code, stderr.String())
 	}
-	want := `{"v":1,"kinds":{"work":{"ready":2},"research":{"ready":1},"recover":{"ready":0}},"error":null}` + "\n"
+	want := `{"v":1,"kinds":{"work":{"ready":2,"held_on_route":0,"held":[]},"research":{"ready":1},"recover":{"ready":0}},"error":null}` + "\n"
 	if stdout.String() != want {
 		t.Errorf("stdout = %q, want %q", stdout.String(), want)
 	}
@@ -347,6 +356,36 @@ func TestDemandReport_DepsOfRateLimitFailsRecord(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
+
+	if code != int(exitcode.DemandRateLimited) {
+		t.Fatalf("code = %d, want %d; stdout = %q", code, exitcode.DemandRateLimited, stdout.String())
+	}
+	rec := decodeOneRecord(t, stdout.String())
+	if rec.Kinds != nil || rec.Error == nil || rec.Error.Class != "rate_limited" || rec.Error.Reset != "2030-01-02T03:04:05Z" {
+		t.Errorf("record = %+v, want a rate_limited error with its reset", rec)
+	}
+}
+
+// rateLimitedRoute is a tracker whose route read is rate limited, the one read
+// a held same-tracker blocker pays beyond dispatch's own.
+type rateLimitedRoute struct{ *forge.Fake }
+
+func (rateLimitedRoute) MatchesRoute(string) (bool, error) {
+	return false, &forge.RateLimitError{Reset: time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)}
+}
+
+// A rate limit on a held blocker's route read must fail the record, never leave
+// the candidate out of a shortened held list.
+func TestDemandReport_RouteReadRateLimitFailsRecord(t *testing.T) {
+	work, research := demandFakes()
+	work.SetIssue(forge.Issue{Number: "1", Labels: []string{"ready-for-agent"}})
+	work.SetIssue(forge.Issue{Number: "2"})
+	work.NativeDeps = map[string][]string{"1": {"2"}}
+	wc := demandFakeContext(work, dispatchkind.Work)
+	wc.issueTracker = rateLimitedRoute{work}
+
+	var stdout, stderr bytes.Buffer
+	code := demandReport(wc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), noSandboxFailure, &stdout, &stderr)
 
 	if code != int(exitcode.DemandRateLimited) {
 		t.Fatalf("code = %d, want %d; stdout = %q", code, exitcode.DemandRateLimited, stdout.String())
