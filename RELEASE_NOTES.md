@@ -6,6 +6,8 @@ that runs headless coding agents in disposable per-issue containers (the "Box").
 For a detailed view of every change, see [`CHANGELOG.md`](CHANGELOG.md).
 Anything tagged **⚠ Breaking** may need a change on your end when you upgrade,
 depending on how you use spindrift; it won't affect everyone.
+A breaking release also says whether its working directory can be shared with
+the previous [breaking series](VERSIONING.md#breaking-series-and-a-shared-working-directory).
 
 ---
 

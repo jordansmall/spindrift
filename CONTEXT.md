@@ -772,6 +772,12 @@ outcome line's `issue=` field. The report record, [[Daemon]] event,
 slot flight, and Box env builder all carry it.
 _Avoid_: issue number (for a butler run), Dispatch ID, subject.
 
+**Breaking series**:
+The run of releases that may not break the public contract against each
+other: pre-1.0, releases sharing a minor; from 1.0, releases sharing a major.
+Builds in one series can share a working directory (VERSIONING.md).
+_Avoid_: compatibility window, release line.
+
 **Dispatch Record**:
 The durable stored row for one [[Dispatch]] (ADR 0061): who claimed what
 and when, what ran (revision, model per role, template hashes, knob
