@@ -758,3 +758,26 @@ func TestMainRun_Demand_UnknownArgAlongsideIncludeStrandedIsConfigError(t *testi
 		t.Fatalf("code = %d, want %d; stderr = %q", code, exitcode.DemandConfigInvalid, stderr.String())
 	}
 }
+
+func TestMainRun_Demand_IncludeStrandedSpellings(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want exitcode.Demand
+	}{
+		{"repeated", []string{"demand", "--include-stranded", "--include-stranded"}, exitcode.DemandAnswered},
+		{"with a value", []string{"demand", "--include-stranded=true"}, exitcode.DemandConfigInvalid},
+		{"repeated beside a value", []string{"demand", "--include-stranded", "--include-stranded=false"}, exitcode.DemandConfigInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setFullyLocalEnv(t)
+			setArtifact(t, "RUNTIME", "echo")
+			t.Chdir(t.TempDir())
+			var stdout, stderr bytes.Buffer
+			code := mainRunKnobsAsFlags(t, tc.args, &stdout, &stderr)
+			if code != int(tc.want) {
+				t.Fatalf("code = %d, want %d; stderr = %q", code, tc.want, stderr.String())
+			}
+		})
+	}
+}

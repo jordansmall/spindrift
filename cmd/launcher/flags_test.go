@@ -2262,8 +2262,8 @@ func TestPrintHelpFull_RendersEveryCliFlagRow(t *testing.T) {
 			t.Errorf("full help has no line carrying --%s and its doc %q", f.flag, f.doc)
 			continue
 		}
-		if f.verb != "" && !strings.Contains(line, f.verb+" subcommand") {
-			t.Errorf("--%s line %q missing its %q verb note", f.flag, line, f.verb)
+		if verbs := strings.Join(f.verbs, " or "); verbs != "" && !strings.Contains(line, verbs+" subcommand") {
+			t.Errorf("--%s line %q missing its %q verb note", f.flag, line, verbs)
 		}
 	}
 }
@@ -2389,8 +2389,8 @@ func TestParseFlags_HonoursEveryCliFlag(t *testing.T) {
 	for _, f := range cliFlags {
 		t.Run(f.flag, func(t *testing.T) {
 			var args []string
-			if f.verb != "" {
-				args = append(args, f.verb)
+			if f.verbs != nil {
+				args = append(args, f.verbs[0])
 			} else {
 				args = append(args, "dispatch")
 			}
@@ -2461,16 +2461,18 @@ func TestCliFlags_ShortFormsMatchVerbParsers(t *testing.T) {
 			continue
 		}
 		t.Run(f.flag, func(t *testing.T) {
-			if f.verb == "" {
+			if f.verbs == nil {
 				t.Fatalf("cliFlags row %q has short %q but no verb: only mainRun-intercepted rows may carry a global short form", f.flag, f.short)
 			}
-			parse, ok := shortParsers[f.verb]
-			if !ok {
-				t.Fatalf("cliFlags row %q has short %q on verb %q, which has no entry in shortParsers: add its flag parser there", f.flag, f.short, f.verb)
-			}
-			long, short := parse([]string{"--" + f.flag}), parse([]string{"-" + f.short})
-			if long != short {
-				t.Errorf("-%s parses as %s, but --%s parses as %s", f.short, short, f.flag, long)
+			for _, verb := range f.verbs {
+				parse, ok := shortParsers[verb]
+				if !ok {
+					t.Fatalf("cliFlags row %q has short %q on verb %q, which has no entry in shortParsers: add its flag parser there", f.flag, f.short, verb)
+				}
+				long, short := parse([]string{"--" + f.flag}), parse([]string{"-" + f.short})
+				if long != short {
+					t.Errorf("verb %s: -%s parses as %s, but --%s parses as %s", verb, f.short, short, f.flag, long)
+				}
 			}
 		})
 	}
@@ -3075,4 +3077,61 @@ func TestParseFlags_RecordsSecretKnobCmds(t *testing.T) {
 			t.Errorf("secretKnobCmds = %v, want empty on the second call", secretKnobCmds)
 		}
 	})
+}
+
+func TestParseRecoverArgs_IncludeStranded(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		wantFlag  bool
+		wantRest  []string
+		wantError bool
+	}{
+		{"queue mode", []string{"--include-stranded"}, true, nil, false},
+		{"absent", nil, false, nil, false},
+		{"issue number", []string{"42"}, false, []string{"42"}, false},
+		{"with an issue number", []string{"42", "--include-stranded"}, false, nil, true},
+		{"value false", []string{"--include-stranded=false"}, false, nil, true},
+		{"value true", []string{"--include-stranded=true"}, false, nil, true},
+		{"repeated", []string{"--include-stranded", "--include-stranded"}, true, nil, false},
+		{"repeated beside a value", []string{"--include-stranded", "--include-stranded=true"}, false, nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parsed, includeStranded, err := parseRecoverArgs(tc.args)
+			if (err != nil) != tc.wantError {
+				t.Fatalf("err = %v, want error %v", err, tc.wantError)
+			}
+			if err != nil {
+				return
+			}
+			if includeStranded != tc.wantFlag || !slices.Equal(parsed.remaining, tc.wantRest) {
+				t.Errorf("includeStranded = %v, remaining = %v, want %v, %v", includeStranded, parsed.remaining, tc.wantFlag, tc.wantRest)
+			}
+		})
+	}
+}
+
+// --include-stranded is scoped to the demand and recover verbs; every other
+// verb, and the flag ahead of its verb, rejects it as unknown.
+func TestScanFlags_IncludeStrandedVerbScoped(t *testing.T) {
+	for _, verb := range []string{"demand", "recover"} {
+		args := []string{verb, "--include-stranded"}
+		sc, err := scanFlags(args)
+		if err != nil || !slices.Equal(sc.remaining, args) {
+			t.Errorf("scanFlags(%v): remaining = %v, err = %v, want the flag left for %s", args, sc.remaining, err, verb)
+		}
+	}
+	for _, args := range [][]string{
+		{"dispatch", "--include-stranded"},
+		{"research", "--include-stranded"},
+		{"preview", "--include-stranded"},
+		{"build", "--include-stranded"},
+		{"reconcile", "--include-stranded"},
+		{"late-merges", "--include-stranded"},
+		{"--include-stranded", "demand"},
+	} {
+		if _, err := scanFlags(args); err == nil || !strings.Contains(err.Error(), "unknown flag: --include-stranded") {
+			t.Errorf("scanFlags(%v) err = %v, want unknown flag: --include-stranded", args, err)
+		}
+	}
 }
