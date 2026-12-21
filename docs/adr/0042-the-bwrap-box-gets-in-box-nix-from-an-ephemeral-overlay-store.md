@@ -528,7 +528,8 @@ realize lock nor the write-if-absent path: it still replaces the snapshot.
 (Amended by issue #6101: `launcher build` now takes the same realize lock and
 the same write-if-absent path, so it never renames over a snapshot a running
 Box may mount.) (Amended by issue #8468: the run launcher also holds the
-per-generation lock shared, for its own life.)
+per-generation lock shared, for its own life.) (Amended by issue #8511: a
+store-closure hot-swap moves that hold to the swapped-in generation.)
 
 After a cold prepare the run path reclaims stale generations under the same
 exclusive-flock liveness probe as `launcher build`. That departs from OCI,

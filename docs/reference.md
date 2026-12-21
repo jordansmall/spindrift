@@ -13531,9 +13531,11 @@ for the snapshot once it holds the lock, and skips the VACUUM when a
 sibling already wrote it. It is deliberately not the per-generation
 `<generation>.lock`, which a running Box holds shared for its whole
 lifetime and a run launcher holds shared from construction (or from the end
-of a cold readiness on a fresh checkout) until its bootstrap cleanup, so a
-running Box never blocks a sibling's readiness. `launcher build` takes the
-same realize lock and writes the snapshot only if absent (issue #6101).
+of a cold readiness on a fresh checkout) until its bootstrap cleanup (a
+store-closure hot-swap moves that hold to the swapped-in generation, issue
+#8511), so a running Box never blocks a sibling's readiness. `launcher
+build` takes the same realize lock and writes the snapshot only if absent
+(issue #6101).
 With `BWRAP_HOST_PREBUILD` (`infra.nix.hostPrebuild`, off by default) set
 and nix in the Box, a cold preparation also builds that flake
 attribute on the host, pinned to the rev the launcher was built from (the rev a
