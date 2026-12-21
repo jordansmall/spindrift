@@ -582,3 +582,25 @@ func TestInternalSeam_LatchUnrecorded_KeepsTerminalLatch(t *testing.T) {
 		t.Errorf("latch = %+v, want the terminal ci-red latch kept", got)
 	}
 }
+
+// flushSettled clears the recovering mark, so a later settle of the same issue
+// on the same Settle reports no outcome (issue #8463).
+// Internal seam: the recovering mark is internal state; Settle exposes only the record it flushes.
+func TestInternalSeam_FlushSettled_ClearsRecoveringMark(t *testing.T) {
+	readRecords := testutil.InstallPipeReporter(t)
+
+	fc := forge.NewFake()
+	fc.SetIssue(forge.Issue{Number: "9", Labels: []string{"agent-in-progress"}})
+	s := New(Config{}, fc, fc)
+
+	s.recovering = map[string]struct{}{"9": {}}
+	s.transitionState("9", ForReason(dispatchrecord.ReasonCIRed), "")
+	s.flushSettled(&dispatch.Fake{}, "9")
+	s.transitionState("9", ForReason(dispatchrecord.ReasonCIRed), "")
+	s.flushSettled(&dispatch.Fake{}, "9")
+
+	recs := readRecords()
+	if len(recs) != 2 || recs[0].Outcome != report.OutcomeParked || recs[1].Outcome != "" {
+		t.Fatalf("records = %+v, want a parked outcome on the first flush alone", recs)
+	}
+}

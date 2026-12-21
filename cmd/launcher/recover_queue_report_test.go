@@ -42,7 +42,7 @@ func TestRecoverQueueOne_ReportsBoxCIWaitThenSettledComplete(t *testing.T) {
 	if got[1].Event != report.EventCIWait || got[1].Key != key || got[1].PRURL == "" || got[1].PRURL != got[2].PRURL {
 		t.Errorf("second record = %+v, want ci_wait for #42 naming the settled PR %q", got[1], got[2].PRURL)
 	}
-	if got[2].Event != report.EventSettled || got[2].Key != key || got[2].State != forge.Complete.String() {
+	if got[2].Event != report.EventSettled || got[2].Key != key || got[2].State != forge.Complete.String() || got[2].Outcome != report.OutcomeLanded {
 		t.Errorf("third record = %+v, want settled(%s) for #42", got[2], forge.Complete)
 	}
 }

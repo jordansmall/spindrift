@@ -313,9 +313,11 @@ func (s *Settle) flushSettled(d dispatch.Dispatcher, num string) Settlement {
 	rec, ok := s.settledLatch[num]
 	pr := s.prLatch[num]
 	_, owned := s.reportKey[num]
+	_, recovering := s.recovering[num]
 	delete(s.settledLatch, num)
 	delete(s.prLatch, num)
 	delete(s.reportKey, num)
+	delete(s.recovering, num)
 	s.settledMu.Unlock()
 	if !ok {
 		return Settlement{}
@@ -336,7 +338,7 @@ func (s *Settle) flushSettled(d dispatch.Dispatcher, num string) Settlement {
 	if d == nil {
 		// A nil Dispatcher has no Record, so nothing is appended: the primary
 		// log's stamp may name an unrelated one.
-		return Settled(dispatchkey.Issue(num), "", rec.verdict, ds, nil)
+		return settled(dispatchkey.Issue(num), "", rec.verdict, ds, nil, recovering)
 	}
 	ds.RecordID = d.RecordID()
 	var path string
@@ -345,7 +347,7 @@ func (s *Settle) flushSettled(d dispatch.Dispatcher, num string) Settlement {
 	}
 	// An adopt's Dispatcher never Ran: it carries the prior Record's ID when a
 	// fix or conflict pass adopted it, else none and the stamp supplies it.
-	return SettledPrior(dispatchkey.Issue(num), path, rec.verdict, ds, d.Drivers())
+	return settledPrior(dispatchkey.Issue(num), path, rec.verdict, ds, d.Drivers(), recovering)
 }
 
 // Settled is the single terminal-record emitter for every settle path (only
@@ -354,6 +356,12 @@ func (s *Settle) flushSettled(d dispatch.Dispatcher, num string) Settlement {
 // Record store, then reports it. Best-effort; see
 // dispatchrecord.AppendSettled for what gates the append.
 func Settled(key dispatchkey.Key, logPath string, v Verdict, ds hostop.DispatchSettled, drivers *driver.Set) Settlement {
+	return settled(key, logPath, v, ds, drivers, false)
+}
+
+// settled is Settled, its report carrying an outcome when recovering: only a
+// recover run's settled record does (issue #8463).
+func settled(key dispatchkey.Key, logPath string, v Verdict, ds hostop.DispatchSettled, drivers *driver.Set, recovering bool) Settlement {
 	if v.reason == "" {
 		panic("settle: Settled needs a Verdict from ForReason, not the zero value")
 	}
@@ -362,21 +370,43 @@ func Settled(key dispatchkey.Key, logPath string, v Verdict, ds hostop.DispatchS
 	}
 	ds.State, ds.Reason = v.State().String(), v.Reason()
 	dispatchrecord.RecordSettled(os.Stderr, key.String(), logPath, ds, drivers)
-	report.Settled(key, ds.State, ds.Note, ds.PRURL, ds.RecordID)
+	if recovering {
+		report.RecoverSettled(key, recoverOutcome(v), ds.State, ds.Note, ds.PRURL, ds.RecordID)
+	} else {
+		report.Settled(key, ds.State, ds.Note, ds.PRURL, ds.RecordID)
+	}
 	return Settlement{Verdict: v, PRURL: ds.PRURL, Note: ds.Note}
 }
 
-// SettledPrior is Settled for a Dispatch that never Ran and so minted no
+// recoverOutcome is how a recover run's settled record reads. Released goes
+// first by reason because a release is dispatchable, not complete.
+func recoverOutcome(v Verdict) report.Outcome {
+	switch {
+	case v.Reason() == dispatchrecord.ReasonReleased:
+		return report.OutcomeReleased
+	case v.State() == forge.Complete:
+		return report.OutcomeLanded
+	}
+	return report.OutcomeParked
+}
+
+// RecoverSettled is settledPrior for a recover run's terminal settle, whose
+// report carries the outcome (issue #8463).
+func RecoverSettled(key dispatchkey.Key, logPath string, v Verdict, ds hostop.DispatchSettled, drivers *driver.Set) Settlement {
+	return settledPrior(key, logPath, v, ds, drivers, true)
+}
+
+// settledPrior is Settled for a Dispatch that never Ran and so minted no
 // Record ID (recover's, an adopt's): the Record it settles is the prior
 // Dispatch's, so a ds with no RecordID takes the one stamped at the head of
 // logPath. Use it only where that prior Record is genuinely the target.
-func SettledPrior(key dispatchkey.Key, logPath string, v Verdict, ds hostop.DispatchSettled, drivers *driver.Set) Settlement {
+func settledPrior(key dispatchkey.Key, logPath string, v Verdict, ds hostop.DispatchSettled, drivers *driver.Set, recovering bool) Settlement {
 	if ds.RecordID == "" && logPath != "" {
 		if s, ok := dispatchrecord.ReadStamp(logPath); ok {
 			ds.RecordID = s.RecordID
 		}
 	}
-	return Settled(key, logPath, v, ds, drivers)
+	return settled(key, logPath, v, ds, drivers, recovering)
 }
 
 // SettledBy settles d's own Record: the terminal state of a Dispatch that was

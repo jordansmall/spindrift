@@ -246,6 +246,9 @@ func TestRecoverOpenPR_FixPassContinuesPriorRecord(t *testing.T) {
 		if rec.Event == report.EventSettled && rec.RecordID != prior {
 			t.Errorf("settled report record_id = %q, want %q", rec.RecordID, prior)
 		}
+		if rec.Event == report.EventSettled && rec.Outcome != report.OutcomeLanded {
+			t.Errorf("settled report outcome = %q, want %q", rec.Outcome, report.OutcomeLanded)
+		}
 	}
 }
 
@@ -297,6 +300,9 @@ func settleSeamComplete(t *testing.T, root, num string) (report.Record, string) 
 	}
 	if len(settled) != 1 {
 		t.Fatalf("settled reports = %+v, want exactly one", settled)
+	}
+	if got := settled[0].Outcome; got != "" {
+		t.Errorf("dispatch settled outcome = %q, want none", got)
 	}
 	return settled[0], stderr
 }

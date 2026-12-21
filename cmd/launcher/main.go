@@ -2535,7 +2535,7 @@ func primaryLogPath(num string) string {
 
 // recoverSettled is a recover terminal settle that holds no Dispatcher: it
 // settles the prior work Dispatch's Record, so the empty RecordID makes
-// settle.SettledPrior read the ID from the primary log's dispatch_start stamp.
+// settle.RecoverSettled read the ID from the primary log's dispatch_start stamp.
 func recoverSettled(c config, num string, v settle.Verdict, note string) {
-	settle.SettledPrior(dispatchkey.Issue(num), primaryLogPath(num), v, hostop.DispatchSettled{Note: note}, c.connectors.Drivers())
+	settle.RecoverSettled(dispatchkey.Issue(num), primaryLogPath(num), v, hostop.DispatchSettled{Note: note}, c.connectors.Drivers())
 }

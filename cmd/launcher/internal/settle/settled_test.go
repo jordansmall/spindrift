@@ -56,7 +56,7 @@ func startLine(recordID, hostToken string) string {
 }
 
 // A Dispatch that never Ran (recover's, an adopt's) has no Record ID of its
-// own; SettledPrior takes it from the stamp of the prior Dispatch's log, and
+// own; settledPrior takes it from the stamp of the prior Dispatch's log, and
 // the report carries the same ID.
 func TestSettledPrior_FillsRecordIDFromLogStamp(t *testing.T) {
 	readRecords := testutil.InstallPipeReporter(t)
@@ -65,7 +65,7 @@ func TestSettledPrior_FillsRecordIDFromLogStamp(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	SettledPrior(dispatchkey.Issue("7"), path, ForReason(dispatchrecord.ReasonMerged), hostop.DispatchSettled{PRURL: "https://x/pr/1"}, testDrivers)
+	settledPrior(dispatchkey.Issue("7"), path, ForReason(dispatchrecord.ReasonMerged), hostop.DispatchSettled{PRURL: "https://x/pr/1"}, testDrivers, false)
 
 	recs := logRecords(t, path)
 	if len(recs) != 1 || recs[0].ID != "work:7@x" || recs[0].Outcome != "complete" || recs[0].PRURL != "https://x/pr/1" ||
@@ -164,7 +164,7 @@ func TestSettled_UnstampedLogSettlesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	SettledPrior(dispatchkey.Issue("7"), path, ForReason(dispatchrecord.ReasonBoxFailed), hostop.DispatchSettled{}, testDrivers)
+	settledPrior(dispatchkey.Issue("7"), path, ForReason(dispatchrecord.ReasonBoxFailed), hostop.DispatchSettled{}, testDrivers, false)
 
 	if recs := logRecords(t, path); len(recs) != 0 {
 		t.Fatalf("stored records = %+v, want none", recs)
@@ -191,7 +191,7 @@ func TestSettled_EchoesStampHostToken(t *testing.T) {
 					ds.RecordID = "work:7@x"
 					Settled(dispatchkey.Issue("7"), path, v, ds, testDrivers)
 				} else {
-					SettledPrior(dispatchkey.Issue("7"), path, v, ds, testDrivers)
+					settledPrior(dispatchkey.Issue("7"), path, v, ds, testDrivers, false)
 				}
 
 				recs := logRecords(t, path)
@@ -203,7 +203,7 @@ func TestSettled_EchoesStampHostToken(t *testing.T) {
 	}
 }
 
-// A real stamp carries the whole knob set and can pass 4 KiB; SettledPrior must
+// A real stamp carries the whole knob set and can pass 4 KiB; settledPrior must
 // still read its Record ID from the head of the log.
 func TestSettledPrior_ReadsStampLongerThanAReadBuffer(t *testing.T) {
 	testutil.InstallPipeReporter(t)
@@ -219,9 +219,44 @@ func TestSettledPrior_ReadsStampLongerThanAReadBuffer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	SettledPrior(dispatchkey.Issue("7"), path, ForReason(dispatchrecord.ReasonMerged), hostop.DispatchSettled{}, testDrivers)
+	settledPrior(dispatchkey.Issue("7"), path, ForReason(dispatchrecord.ReasonMerged), hostop.DispatchSettled{}, testDrivers, false)
 
 	if recs := logRecords(t, path); len(recs) != 1 || recs[0].ID != "work:7@x" || recs[0].OutcomeSource != dispatchrecord.OutcomeSourceSettled {
 		t.Fatalf("stored records = %+v, want one settled under the stamp's Record ID", recs)
+	}
+}
+
+// Only a recover run's settled report carries an outcome (issue #8463): a
+// release is read from its reason, not its dispatchable state, and every other
+// complete state is landed, whether the PR merged or was left open.
+func TestRecoverOutcome(t *testing.T) {
+	for _, tc := range []struct {
+		reason string
+		want   report.Outcome
+	}{
+		{dispatchrecord.ReasonMerged, report.OutcomeLanded},
+		{dispatchrecord.ReasonManual, report.OutcomeLanded},
+		{dispatchrecord.ReasonReleased, report.OutcomeReleased},
+		{dispatchrecord.ReasonBoxFailed, report.OutcomeParked},
+	} {
+		if got := recoverOutcome(ForReason(tc.reason)); got != tc.want {
+			t.Errorf("recoverOutcome(%s) = %q, want %q", tc.reason, got, tc.want)
+		}
+	}
+}
+
+func TestRecoverSettled_ReportCarriesOutcomeAndSettledDoesNot(t *testing.T) {
+	readRecords := testutil.InstallPipeReporter(t)
+	path := rootLogPath(t, "issue-7.log")
+	if err := os.WriteFile(path, []byte(startLine("work:7@x", "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	RecoverSettled(dispatchkey.Issue("7"), path, ForReason(dispatchrecord.ReasonReleased), hostop.DispatchSettled{}, testDrivers)
+	Settled(dispatchkey.Issue("7"), path, ForReason(dispatchrecord.ReasonReleased), hostop.DispatchSettled{}, testDrivers)
+
+	reports := readRecords()
+	if len(reports) != 2 || reports[0].Outcome != report.OutcomeReleased || reports[0].RecordID != "work:7@x" || reports[1].Outcome != "" {
+		t.Errorf("reports = %+v, want a released outcome on the recover run's alone", reports)
 	}
 }
