@@ -513,10 +513,16 @@ func (s prLander) fixPass(d dispatch.Dispatcher, num string, gen uint64, pr stri
 		},
 		func(result dispatch.Result) fixStop {
 			RecordSettleWarnings(d, num, fmt.Sprintf("fix pass %d: ", attempt+1), result)
-			s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusFixFailed, Detail: fmt.Sprintf("!! fix pass %d exited non-zero — aborting self-heal", attempt+1)})
-			result.ReportFailureReason(num)
-			s.it.Comment(num, fmt.Sprintf("fix pass %d exited non-zero — aborting self-heal", attempt+1))
+			comment := fmt.Sprintf("fix pass %d exited non-zero — aborting self-heal", attempt+1)
 			note := fmt.Sprintf("fix-failed: fix pass %d exited non-zero", attempt+1)
+			// Gate on the sentinel, not any Err: a launch failure's text is not a limit signal.
+			if errors.Is(result.Err, dispatch.ErrLimitExhausted) {
+				note = result.FailureNote()
+				comment = fmt.Sprintf("fix pass %d gave up: %s — aborting self-heal", attempt+1, note)
+			}
+			s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusFixFailed, Detail: "!! " + comment})
+			result.ReportFailureReason(num)
+			s.it.Comment(num, comment)
 			s.transitionState(num, ForReason(dispatchrecord.ReasonFixFailed), note)
 			return fixStop{landing: landingFailed, note: note, stop: true}
 		},

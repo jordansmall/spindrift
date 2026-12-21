@@ -207,6 +207,16 @@ func fixCases() []prCase {
 			wantStderr: []string{"    ?? #1: box never launched: registry proxy dial failed\n"},
 		},
 		{
+			name: "a fix pass that gave up on a model-account limit keeps fix-failed but notes limit-exhausted", maxFix: 3, checks: reds,
+			wantStatuses: []Status{detailOnly, detailOnly, StatusFixFailed, StatusFailed},
+			scriptDispatcher: func(d *dispatch.Fake, _ *forge.Fake) {
+				d.FixResult = dispatch.Failed(dispatch.Result{Err: fmt.Errorf("%w: test detail", dispatch.ErrLimitExhausted)})
+			},
+			want:         settledAs(dispatchrecord.ReasonFixFailed, "limit-exhausted: test detail"),
+			wantPRClosed: true, wantLabels: failed, wantNoLabels: complete, wantFixes: 1,
+			wantComments: []string{"fix pass 1 gave up: limit-exhausted: test detail — aborting self-heal"},
+		},
+		{
 			name: "a fix pass skipped for a live run abandons", maxFix: 3, checks: reds,
 			wantStatuses:     []Status{detailOnly, detailOnly, StatusAlreadyInFlight},
 			scriptDispatcher: func(d *dispatch.Fake, _ *forge.Fake) { d.FixResult = dispatch.Skipped() },
