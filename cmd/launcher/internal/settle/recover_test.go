@@ -2,6 +2,7 @@ package settle
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -109,7 +110,9 @@ func TestRecover_UnreviewedOpenPRWithoutSuccessReportAdopts(t *testing.T) {
 
 // With no PR to adopt, an unreviewed run is declined whether or not the
 // self-report is a success: push-only treats a bundle alone as evidence, which
-// an unreviewed run must not be (issues #5973, #5984).
+// an unreviewed run must not be (issues #5973, #5984). Strict does not turn the
+// decline into a silent skip: the caller decides that, since a stranded issue
+// must be parked for triage rather than released (issue #8462).
 func TestRecover_UnreviewedWithoutPRDeclinesBeforeBegin(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -120,24 +123,25 @@ func TestRecover_UnreviewedWithoutPRDeclinesBeforeBegin(t *testing.T) {
 		{"no-report-fix-last", outcome.Resolved{}, fixLastPasses()},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			e := newRecoverEnv(t, true)
-			st, err := e.s.Recover(e.in("", tc.resolved, tc.passes, false))
-			want := Settlement{Verdict: ForReason(dispatchrecord.ReasonUnreviewed), Note: dispatchrecord.UnreviewedNote}
-			if err != nil || st != want {
-				t.Fatalf("Recover = %+v, %v; want %+v, nil", st, err, want)
-			}
-			if e.begins != 0 {
-				t.Errorf("Begin called %d times, want 0", e.begins)
-			}
-			e.assertSettledNothing(t)
-		})
+		for _, strict := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/strict=%t", tc.name, strict), func(t *testing.T) {
+				e := newRecoverEnv(t, true)
+				st, err := e.s.Recover(e.in("", tc.resolved, tc.passes, strict))
+				want := Settlement{Verdict: ForReason(dispatchrecord.ReasonUnreviewed), Note: dispatchrecord.UnreviewedNote}
+				if err != nil || st != want {
+					t.Fatalf("Recover = %+v, %v; want %+v, nil", st, err, want)
+				}
+				if e.begins != 0 {
+					t.Errorf("Begin called %d times, want 0", e.begins)
+				}
+				e.assertSettledNothing(t)
+			})
+		}
 	}
 }
 
 // Queue mode (Strict) only takes a branch with a bundle in the outbox and a
-// success self-report, and skips an unreviewed one silently: settle already
-// commented on the issue, so a decline here would repeat every daemon sweep.
+// success self-report.
 func TestRecover_StrictDeclinesIneligibleBeforeBegin(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -150,7 +154,6 @@ func TestRecover_StrictDeclinesIneligibleBeforeBegin(t *testing.T) {
 		// Issue #2981: only status=ready is a success; the bare word never was.
 		{"bare-success-word", true, outcome.Resolved{SelfReportFound: true, SelfReport: outcome.SelfReport{Status: "success"}}, nil},
 		{"blocked-report", true, outcome.Resolved{SelfReportFound: true, SelfReport: outcome.SelfReport{Status: outcome.StatusBlocked}}, nil},
-		{"unreviewed", true, readyReport(), implementReadyPasses()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

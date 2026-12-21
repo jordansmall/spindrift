@@ -22,6 +22,7 @@ type RecoverInput struct {
 	Passes   []passmanifest.Entry
 	// Strict is queue mode's eligibility: a relayed branch needs a bundle in
 	// the outbox and a success self-report, else Recover declines before Begin.
+	// An unreviewed run is settled as such first, Strict or not.
 	Strict bool
 	// Begin claims the issue and starts its Dispatch once Recover commits to
 	// landing. Its error is returned unchanged.
@@ -44,16 +45,15 @@ const RecoverGen uint64 = 0
 //   - the landing's Settlement, zero when a stop abandoned it.
 func (s *Settle) Recover(in RecoverInput) (Settlement, error) {
 	sit := s.situationFor(in.Num, in.OpenPR != "", dispatch.Result{Resolved: in.Resolved, Passes: in.Passes})
-	// Queue mode skips an unreviewed run silently: settle already commented, so
-	// a decline here would repeat on every daemon sweep.
-	if in.Strict && in.OpenPR == "" && (!sit.BundlePresent || !sit.SelfReportSuccess || sit.Unreviewed) {
-		return Settlement{}, ErrNothingToRecover
-	}
 	// An open PR does not vouch for the run (issue #5973), but a run without a
 	// success self-report has no stale ready to judge and is left to the adopt
-	// arm's merge gate.
+	// arm's merge gate. Ahead of the Strict decline so a caller that releases
+	// an ineligible issue (issue #8462) cannot discard unreviewed work.
 	if sit.Unreviewed && (in.OpenPR == "" || sit.SelfReportSuccess) {
 		return Settlement{Verdict: ForReason(dispatchrecord.ReasonUnreviewed), Note: dispatchrecord.UnreviewedNote}, nil
+	}
+	if in.Strict && in.OpenPR == "" && (!sit.BundlePresent || !sit.SelfReportSuccess) {
+		return Settlement{}, ErrNothingToRecover
 	}
 	d, err := in.Begin()
 	if err != nil {

@@ -240,3 +240,31 @@ func TestEligible_InFlight(t *testing.T) {
 		})
 	}
 }
+
+// A release's attempt count and a failed landing's share an issue but not a
+// file: saving either must not reset the other.
+func TestStrandedRecordAndBundleRecordDoNotClobberEachOther(t *testing.T) {
+	pwd := t.TempDir()
+	if err := os.MkdirAll(hostpaths.LogDir(pwd), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	stranded := LoadStranded(pwd, "7")
+	stranded.Count = 2
+	stranded.Last = now
+	if err := stranded.Save(); err != nil {
+		t.Fatal(err)
+	}
+	bundle := Load(pwd, "7", "abc")
+	bundle.Count = 1
+	if err := bundle.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := LoadStranded(pwd, "7"); got.Count != 2 || !got.Last.Equal(now) {
+		t.Errorf("stranded record = %+v, want Count 2 and Last %v", got, now)
+	}
+	if got := Load(pwd, "7", "abc"); got.Count != 1 {
+		t.Errorf("bundle record = %+v, want Count 1", got)
+	}
+}

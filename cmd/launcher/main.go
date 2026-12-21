@@ -1347,6 +1347,10 @@ const (
 	// recoverLockHeld is recoverLabeled's path: the caller already holds
 	// the per-issue lock, so it outlives gate.Settle and recoverLabeled's park.
 	recoverLockHeld
+	// recoverStrandedHeld is recoverStranded's path: the caller holds the lock
+	// like recoverLockHeld, but the strict queue eligibility applies and an
+	// issue with nothing to salvage is released rather than parked.
+	recoverStrandedHeld
 )
 
 // recoverIssue is recover's one path for a single issue, shared by
@@ -1355,7 +1359,8 @@ const (
 // wins. Queue mode also refuses a non-landable issue with errRecoverIneligible
 // and takes it off agent-failed itself, since no workflow claimed it first.
 func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
-	queue, lockHeld := mode == recoverQueueFailed, mode == recoverLockHeld
+	queue, lockHeld := mode == recoverQueueFailed, mode == recoverLockHeld || mode == recoverStrandedHeld
+	strict := queue || mode == recoverStrandedHeld
 	reaper := f.AsReaper()
 	// Read before the gate is built, but a fetch failure is only acted on after
 	// the first checkpoint below, so a pending stop still wins over it.
@@ -1538,7 +1543,7 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 	}
 	// Attempted even with no self-report at all, since for the local push-only
 	// shape a bundle sitting in the outbox is evidence enough (issue #2378).
-	in := settle.RecoverInput{Num: iss.number, Resolved: resolved, Passes: passes, Strict: queue, Begin: begin}
+	in := settle.RecoverInput{Num: iss.number, Resolved: resolved, Passes: passes, Strict: strict, Begin: begin}
 	if res.Found {
 		in.OpenPR = res.URL
 	}
@@ -1547,6 +1552,12 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 		// Begin never produced a Dispatch: Recover declined, or Begin refused.
 		switch {
 		case st.Reason() == dispatchrecord.ReasonUnreviewed:
+			if queue && in.OpenPR == "" {
+				// Skipped silently: settle already commented, so a decline
+				// would repeat on every daemon sweep. Other modes park it
+				// for triage rather than release or discard the work.
+				return errRecoverIneligible
+			}
 			// Allowed, not Signalled: only it latches a stop that closed since
 			// the first checkpoint.
 			if !gate.Allowed(iss.number) {
@@ -1554,6 +1565,15 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 			}
 			return declineUnreviewed()
 		case errors.Is(err, settle.ErrNothingToRecover):
+			if mode == recoverStrandedHeld {
+				// Same stop re-check as the Unreviewed case.
+				if !gate.Allowed(iss.number) {
+					return waves.ErrSignalledStop
+				}
+				// Strict declined, so there is nothing to salvage; recoverClaimed
+				// releases the issue unless it was complete before the claim.
+				return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: %w", issueNum, errNothingToSalvage), stdout, stderr)
+			}
 			// Queue mode skips silently: an ineligible issue would otherwise
 			// repeat a skip line on every daemon sweep.
 			return errRecoverIneligible

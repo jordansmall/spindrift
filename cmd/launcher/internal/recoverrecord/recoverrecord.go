@@ -48,6 +48,13 @@ func Path(pwd, num string) string {
 	return filepath.Join(hostpaths.LogDir(pwd), "issue-"+num+".recover.json")
 }
 
+// StrandedPath is where num's release record lives, apart from Path so a
+// release's backoff and a failed landing's attempt count never overwrite each
+// other.
+func StrandedPath(pwd, num string) string {
+	return filepath.Join(hostpaths.LogDir(pwd), "issue-"+num+".stranded.json")
+}
+
 // BundleID identifies num's current outbox bundle by content hash.
 func BundleID(pwd, num string) (string, error) {
 	data, err := os.ReadFile(filepath.Join(hostpaths.OutboxDir(pwd, num), seambundle.FileName))
@@ -62,7 +69,16 @@ func BundleID(pwd, num string) (string, error) {
 // bundle, as no attempts yet, so a damaged file can only cost a retry, never
 // wedge the issue.
 func Load(pwd, num, bundle string) Record {
-	path := Path(pwd, num)
+	return load(Path(pwd, num), bundle)
+}
+
+// LoadStranded loads num's release record, which carries no bundle: a released
+// issue had nothing to salvage and may have no outbox bundle to identify.
+func LoadStranded(pwd, num string) Record {
+	return load(StrandedPath(pwd, num), "")
+}
+
+func load(path, bundle string) Record {
 	fresh := Record{Bundle: bundle, path: path}
 	data, err := os.ReadFile(path)
 	if err != nil {

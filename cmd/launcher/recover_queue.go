@@ -24,6 +24,12 @@ import (
 // landable and the scan should move on; it may have posted a give-up comment.
 var errRecoverIneligible = errors.New("recover: issue not eligible for queue recovery")
 
+// errNothingToSalvage is recoverIssue's verdict that strict declined an issue
+// before Begin ran: no open PR and no bundle with a success self-report. It lets
+// recoverStranded release the issue rather than park it. A relay that began and
+// then opened nothing is not this: that issue has work to retry.
+var errNothingToSalvage = errors.New("no open PR and no bundle with a success self-report")
+
 // recoverQueueOne is recoverQueueScan with includeStranded=false, kept so the
 // existing recover tests can call it; production calls recoverQueueScan.
 func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, stdout, stderr io.Writer) error {
@@ -151,7 +157,7 @@ func recoverLabeled(stopCh, abortCh <-chan struct{}, label string, c config, it 
 	} else if err != nil {
 		return fmt.Errorf("recover: claim #%s: %w", num, err)
 	}
-	return recoverClaimed(stopCh, abortCh, "re-label `"+label+"`", c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
+	return recoverClaimed(stopCh, abortCh, recoverLockHeld, "re-label `"+label+"`", c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
 }
 
 // skipOwned reports that num's lock is held by another launcher process.
@@ -163,7 +169,8 @@ func skipOwned(stdout io.Writer, num string) {
 // before settling, leaving a claim marker and a free lock. It takes the lock and
 // writes a fresh marker, as a live Dispatch would, so the recover record is
 // never seen against an issue with no owner; the marker is removed before the
-// lock drops. The issue is already agent-in-progress, so no label moves.
+// lock drops. The issue is already agent-in-progress, so no label moves unless
+// there is nothing to salvage, when it is released to dispatchable.
 // errRecoverIneligible means another process took the lock first, or settled
 // the issue after the stranded set was read.
 func recoverStranded(stopCh, abortCh <-chan struct{}, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, num string, stdout, stderr io.Writer) error {
@@ -185,17 +192,20 @@ func recoverStranded(stopCh, abortCh <-chan struct{}, c config, it forge.IssueTr
 	if !slices.ContainsFunc(inProgress, func(i forge.Issue) bool { return i.Number == num }) {
 		return errRecoverIneligible
 	}
-	return recoverClaimed(stopCh, abortCh, "run `spindrift recover "+num+"`", c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
+	return recoverClaimed(stopCh, abortCh, recoverStrandedHeld, "run `spindrift recover "+num+"`", c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
 }
 
 // recoverClaimed is the tail both adopt paths share, entered with num's lock
 // held and the issue on agent-in-progress: it reports the recover record,
-// runs recoverIssue, and parks an issue recoverIssue left on agent-in-progress
-// with a comment whose retryHint names how to try recover again.
-func recoverClaimed(stopCh, abortCh <-chan struct{}, retryHint string, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, num string, stdout, stderr io.Writer) error {
+// runs recoverIssue in mode, and settles an issue recoverIssue left on
+// agent-in-progress. One with nothing to salvage is released to dispatchable
+// when mode is recoverStrandedHeld (its launcher died, the work did not fail)
+// and parked otherwise, with a comment whose retryHint names how to try
+// recover again.
+func recoverClaimed(stopCh, abortCh <-chan struct{}, mode recoverMode, retryHint string, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, num string, stdout, stderr io.Writer) error {
 	report.Box(dispatchkey.Issue(num), report.PhaseRecover, "", "")
 
-	err := recoverIssue(stopCh, abortCh, recoverLockHeld, c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
+	err := recoverIssue(stopCh, abortCh, mode, c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
 	if err == nil {
 		return nil
 	}
@@ -211,7 +221,10 @@ func recoverClaimed(stopCh, abortCh <-chan struct{}, retryHint string, c config,
 		}
 		return nil
 	}
-	cause := "no open PR on " + forge.AgentBranchName(c.BranchPrefix, num) + " and no relayed bundle to adopt"
+	if mode == recoverStrandedHeld && !stopped && errors.Is(err, errNothingToSalvage) {
+		return releaseStranded(c, it, pwd, num, stdout, stderr)
+	}
+	cause := noPRCause(c, num)
 	reason := dispatchrecord.ReasonRelayFailed
 	if stopped {
 		cause, reason = "stopped before recover finished", dispatchrecord.ReasonStopped
@@ -235,6 +248,39 @@ func recoverClaimed(stopCh, abortCh <-chan struct{}, retryHint string, c config,
 	return nil
 }
 
+// noPRCause is recoverClaimed's default park cause for an issue with no PR to
+// adopt.
+func noPRCause(c config, num string) string {
+	return "no open PR on " + forge.AgentBranchName(c.BranchPrefix, num) + " and no relayed bundle to adopt"
+}
+
+// releaseStranded hands a stranded issue with nothing to salvage back to
+// dispatchable. The attempt record is bumped first so a release never happens
+// without the backoff; a failed save leaves the issue in progress for the next
+// scan.
+func releaseStranded(c config, it forge.IssueTracker, pwd, num string, stdout, stderr io.Writer) error {
+	// Not noPRCause: a bundle may sit in the outbox without the success
+	// self-report the strict gate needs.
+	cause := "no open PR on " + forge.AgentBranchName(c.BranchPrefix, num) + " and no bundle with a success self-report to relay"
+	rec := recoverrecord.LoadStranded(pwd, num)
+	rec.Count++
+	rec.Last = time.Now()
+	if err := rec.Save(); err != nil {
+		return fmt.Errorf("recover: release #%s: %w", num, err)
+	}
+	v, note, err := settle.Transition(it, num, forge.InProgress, settle.ForReason(dispatchrecord.ReasonReleased), cause)
+	recoverSettled(c, num, v, note)
+	if err != nil {
+		return fmt.Errorf("recover: release #%s: %w", num, err)
+	}
+	fmt.Fprintf(stdout, "    #%s  status=released  note=%s\n", num, cause)
+	comment := fmt.Sprintf("↩️ `spindrift recover` released this issue: its launcher stopped before settling, with %s. It is back to dispatchable, so the next dispatch picks it up.", cause)
+	if commentErr := it.Comment(num, comment); commentErr != nil {
+		fmt.Fprintf(stderr, "    ?? #%s: could not post recover release comment: %v\n", num, commentErr)
+	}
+	return nil
+}
+
 // finishQueueSettle records queue mode's settle verdict: a landed issue's
 // attempt record is cleared, a failed one is parked. It returns only the
 // record/park error; the caller records the verdict before honouring a drain
@@ -242,8 +288,10 @@ func recoverClaimed(stopCh, abortCh <-chan struct{}, retryHint string, c config,
 // settle on in-progress (#4679).
 func finishQueueSettle(c config, it forge.IssueTracker, pwd, num string, rec recoverrecord.Record, settled bool, settleErr error, stdout, stderr io.Writer) error {
 	if settled {
-		if err := os.Remove(recoverrecord.Path(pwd, num)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			fmt.Fprintf(stderr, "    ?? #%s: remove recover attempts: %v\n", num, err)
+		for _, path := range []string{recoverrecord.Path(pwd, num), recoverrecord.StrandedPath(pwd, num)} {
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				fmt.Fprintf(stderr, "    ?? #%s: remove recover attempts: %v\n", num, err)
+			}
 		}
 	} else if err := parkQueueFailure(c, it, num, rec, settleErr, time.Now(), stdout, stderr); err != nil {
 		return err
