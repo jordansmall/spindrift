@@ -76,6 +76,34 @@ func parseIssuePositionals(args []string) issueArgs {
 	return parsed
 }
 
+// extractIncludeStranded pulls every --include-stranded out of args, so a
+// repeat is harmless. scanFlags lets the --flag=value spelling through, so it is
+// rejected here.
+func extractIncludeStranded(args []string) (rest []string, set bool, err error) {
+	for _, a := range args {
+		if strings.HasPrefix(a, "--include-stranded=") {
+			return nil, false, fmt.Errorf("flag --include-stranded takes no value, got %q", a)
+		}
+	}
+	rest = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--include-stranded" })
+	return rest, len(rest) != len(args), nil
+}
+
+// parseRecoverArgs is parseIssuePositionals for recover, which also takes
+// --include-stranded. The flag is queue-mode only, so it is refused beside an
+// issue number.
+func parseRecoverArgs(args []string) (parsed issueArgs, includeStranded bool, err error) {
+	rest, includeStranded, err := extractIncludeStranded(args)
+	if err != nil {
+		return issueArgs{}, false, err
+	}
+	parsed = parseIssuePositionals(rest)
+	if includeStranded && len(parsed.remaining) > 0 {
+		return issueArgs{}, false, errors.New("flag --include-stranded is only valid for recover without an issue number")
+	}
+	return parsed, includeStranded, nil
+}
+
 // extractInputFlag pulls "--input <path>", the Launcher input document's
 // store path, out of args (ADR 0020). It is not a schema knob, so it never reaches
 // inputdoc.Resolve's flag tier. An invocation with no document leaves args alone.
@@ -198,14 +226,15 @@ func verbSoFar(remaining []string) string {
 }
 
 // cliFlag is one row of the non-schema flag table generated from
-// lib/cli-flags.nix. verb restricts the flag to follow that verb; arg means it
-// consumes the next token as its value; short is the -x form; doc is its help
-// line. intercepted rows are acted on by mainRun before parseFlags (which
-// rejects them), so any parser-side consumer of cliFlags must skip them as
-// lookupCliFlag does; help lists them all, like the man page.
+// lib/cli-flags.nix. verbs restricts the flag to follow one of those verbs (nil
+// = any); arg means it consumes the next token as its value; short is the -x
+// form; doc is its help line. intercepted rows are acted on by mainRun before
+// parseFlags (which rejects them), so any parser-side consumer of cliFlags must
+// skip them as lookupCliFlag does; help lists them all, like the man page.
 type cliFlag struct {
-	flag, verb, arg, short, doc string
-	intercepted                 bool
+	flag, arg, short, doc string
+	verbs                 []string
+	intercepted           bool
 }
 
 // lookupCliFlag returns the cliFlags row matching arg that is valid after the
@@ -217,10 +246,10 @@ func lookupCliFlag(arg string, remaining []string) *cliFlag {
 		if f.intercepted {
 			continue
 		}
-		if arg == "--"+f.flag && (f.verb == "" || verbSoFar(remaining) == f.verb) {
+		if arg == "--"+f.flag && (f.verbs == nil || slices.Contains(f.verbs, verbSoFar(remaining))) {
 			return f
 		}
-		if f.verb != "" && strings.HasPrefix(arg, "--"+f.flag+"=") && verbSoFar(remaining) == f.verb {
+		if f.verbs != nil && strings.HasPrefix(arg, "--"+f.flag+"=") && slices.Contains(f.verbs, verbSoFar(remaining)) {
 			return f
 		}
 	}
@@ -639,8 +668,8 @@ func printCliFlags(w io.Writer) {
 	fmt.Fprintln(w, "Command flags:")
 	for i, f := range cliFlags {
 		line := fmt.Sprintf("  %-*s  %s.", width, cols[i], f.doc)
-		if f.verb != "" {
-			line += " Valid only after the " + f.verb + " subcommand."
+		if f.verbs != nil {
+			line += " Valid only after the " + strings.Join(f.verbs, " or ") + " subcommand."
 		}
 		fmt.Fprintln(w, line)
 	}

@@ -440,9 +440,12 @@ func newDemandContext(connectors *connectorruntime.Runtime, kind *dispatchkind.D
 // names, not operator knobs, so an unconfigured research kind is simply a count
 // of zero, never an error.
 func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind *dispatchkind.Descriptor, args []string, stdout, stderr io.Writer) int {
-	includeStranded := slices.Equal(args, []string{"--include-stranded"})
-	if len(args) > 0 && !includeStranded {
-		return writeDemandFailure(demandConfigError{fmt.Errorf("demand takes only --include-stranded, got %q", args)}, stdout, stderr)
+	rest, includeStranded, err := extractIncludeStranded(args)
+	if err == nil && len(rest) > 0 {
+		err = fmt.Errorf("demand takes only --include-stranded, got %q", rest)
+	}
+	if err != nil {
+		return writeDemandFailure(demandConfigError{err}, stdout, stderr)
 	}
 	work, err := newDemandContext(connectors, workKind)
 	if err != nil {

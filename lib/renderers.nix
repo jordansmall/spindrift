@@ -185,6 +185,27 @@ rec {
   inherit hasShort;
   # A cliFlags row's man-page short alias (", \\-x"), or "" without one.
   manShortToken = r: if hasShort r then ", \\-${r.short}" else "";
+  # A cliFlags row's `verb` (null, a string, or a list) as a list of verbs.
+  cliFlagVerbs =
+    r:
+    if r.verb == null then
+      [ ]
+    else if builtins.isList r.verb then
+      r.verb
+    else
+      [ r.verb ];
+  # The help/man text's "Valid only after the X or Y subcommand." sentence for a
+  # verb-scoped row, or "" for a row valid anywhere. printCliFlags in
+  # cmd/launcher/flags.go builds the same sentence; keep the two in step.
+  cliFlagVerbSentence =
+    r:
+    let
+      vs = cliFlagVerbs r;
+    in
+    if vs == [ ] then
+      ""
+    else
+      " Valid only after the ${builtins.concatStringsSep " or " vs} subcommand.";
   # Env var name -> flag name (e.g. MAX_PARALLEL -> max-parallel).
   toKebab = env: toLower (builtins.replaceStrings [ "_" ] [ "-" ] env);
 
@@ -2510,11 +2531,18 @@ rec {
     flags:
     let
       orEmpty = v: if v == null then "" else v;
+      # Verb-less rows leave the field nil.
+      verbsField =
+        e:
+        let
+          vs = cliFlagVerbs e;
+        in
+        if vs == [ ] then "" else "verbs: []string{${renderGoStringSlice vs}}, ";
       boolStr = b: if b then "true" else "false";
       rows = concatStrings (
         map (
           e:
-          "\t{flag: \"${e.flag}\", verb: \"${orEmpty e.verb}\", arg: \"${orEmpty e.arg}\", short: \"${orEmpty (e.short or null)}\", doc: ${builtins.toJSON e.doc}, intercepted: ${
+          "\t{flag: \"${e.flag}\", ${verbsField e}arg: \"${orEmpty e.arg}\", short: \"${orEmpty (e.short or null)}\", doc: ${builtins.toJSON e.doc}, intercepted: ${
             boolStr (e.intercepted or false)
           }},\n"
         ) flags
@@ -3761,7 +3789,7 @@ rec {
         r:
         let
           argToken = if r.arg == null then "" else " \\fI${esc r.arg}\\fR";
-          verbSentence = if r.verb == null then "" else " Valid only after the ${r.verb} subcommand.";
+          verbSentence = cliFlagVerbSentence r;
           # Long form first, then the short alias, like optionBlock's canonical-then-aliases order.
           shortToken = manShortToken r;
         in

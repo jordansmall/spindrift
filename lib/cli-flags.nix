@@ -1,7 +1,8 @@
 # Launcher-recognised CLI flags that are not schema knobs (those live in
 # lib/env-schema.nix). One row per flag: `flag` (name without the leading --),
-# `doc`, `verb` (the parser accepts the flag only after this verb; null =
-# anywhere) and `arg` (placeholder when the flag takes a value; null = boolean).
+# `doc`, `verb` (the parser accepts the flag only after this verb, or after any
+# verb in a list of verbs; null = anywhere) and `arg` (placeholder when the flag
+# takes a value; null = boolean).
 # Two optional fields, defaulted where read: `short` (single-letter short form
 # without the dash, e.g. "h"; absent/null = none) and `intercepted` (bool,
 # default false: mainRun acts on the flag before parseFlags runs, so parseFlags
@@ -125,8 +126,11 @@
   }
   {
     flag = "include-stranded";
-    doc = "count stranded in-progress issues (a claim marker, a free lock) in the recover count; argv-only, the daemon never passes it";
-    verb = "demand";
+    doc = "treat stranded in-progress issues (a claim marker, a free lock) as recoverable, for demand and queue-mode recover only (recover adopts them after the trigger label and before the agent-failed sweep); argv-only, the daemon never passes it";
+    verb = [
+      "demand"
+      "recover"
+    ];
     arg = null;
   }
   {

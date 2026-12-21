@@ -591,7 +591,7 @@ func TestStats_MissingGitWarnsButNonCheckoutStaysQuiet(t *testing.T) {
 func TestStats_ByDimensionsDocumented(t *testing.T) {
 	var flagDoc string
 	for _, f := range cliFlags {
-		if f.verb == "stats" && f.flag == "by" {
+		if slices.Equal(f.verbs, []string{"stats"}) && f.flag == "by" {
 			flagDoc = f.doc
 		}
 	}

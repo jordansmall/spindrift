@@ -1394,7 +1394,7 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 		release, claimErr := dispatch.ClaimIssue(pwd, iss.number)
 		if claimErr != nil {
 			if errors.Is(claimErr, dispatch.ErrIssueClaimed) {
-				fmt.Fprintf(stdout, "    #%s  status=skipped  note=another launcher process still owns this issue (Box live or run settling)\n", issueNum)
+				skipOwned(stdout, issueNum)
 				if queue {
 					return errRecoverIneligible
 				}
@@ -2019,13 +2019,20 @@ func cmdRecover(lc *launchContext, issueNum string, stdout, stderr io.Writer) in
 	return int(exitcode.Failed)
 }
 
-// cmdRecoverQueue is `recover` with no issue number: recover one eligible
-// agent-failed issue off the queue. Exit codes follow exitCodeFor (0 attempted,
-// 2 none eligible, 7 operator stop); an empty queue and a stop are verdicts,
-// not failures, so neither prints to stderr.
+// cmdRecoverQueue is cmdRecoverQueueScan with includeStranded=false, kept so
+// the existing recover tests can call it; production calls cmdRecoverQueueScan.
 func cmdRecoverQueue(lc *launchContext, stdout, stderr io.Writer) int {
+	return cmdRecoverQueueScan(lc, false, stdout, stderr)
+}
+
+// cmdRecoverQueueScan is `recover` with no issue number: one queue-mode pass
+// that attempts at most one issue, and also adopts stranded in-progress issues
+// when includeStranded. Exit codes follow exitCodeFor (0 attempted, 2 none
+// eligible, 7 operator stop); an empty queue and a stop are verdicts, not
+// failures, so neither prints to stderr.
+func cmdRecoverQueueScan(lc *launchContext, includeStranded bool, stdout, stderr io.Writer) int {
 	defer lc.cleanup()
-	err := recoverQueueOne(lc.config, lc.issueTracker, lc.codeForge, lc.capabilities, lc.pwd, lc.factory, lc.merge, lc.terminated, stdout, stderr)
+	err := recoverQueueScan(lc.config, lc.issueTracker, lc.codeForge, lc.capabilities, lc.pwd, lc.factory, lc.merge, lc.terminated, includeStranded, stdout, stderr)
 	code := exitCodeFor(err)
 	if code == int(exitcode.Failed) && err != nil {
 		fmt.Fprintf(stderr, "%s\n", err)
@@ -2176,7 +2183,11 @@ var verbHandlers = map[string]verbHandler{
 		// noBuild and yes are dispatch/research knobs recover has no use for.
 		// remaining is used unfiltered, since recover's non-numeric IDs must
 		// survive; see parseIssuePositionals in flags.go.
-		parsed := parseIssuePositionals(args)
+		parsed, includeStranded, err := parseRecoverArgs(args)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
 		if parsed.selfContained {
 			fmt.Fprintln(stderr, "flag --self-contained is only valid for the research subcommand")
 			return 1
@@ -2190,7 +2201,7 @@ var verbHandlers = map[string]verbHandler{
 			return 1
 		}
 		if len(parsed.remaining) < 1 {
-			return cmdRecoverQueue(lc, stdout, stderr)
+			return cmdRecoverQueueScan(lc, includeStranded, stdout, stderr)
 		}
 		return cmdRecover(lc, parsed.remaining[0], stdout, stderr)
 	},

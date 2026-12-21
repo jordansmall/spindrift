@@ -24,9 +24,16 @@ import (
 // landable and the scan should move on; it may have posted a give-up comment.
 var errRecoverIneligible = errors.New("recover: issue not eligible for queue recovery")
 
-// recoverQueueOne is `spindrift recover` with no issue number: it first recovers
-// the oldest issue labeled with the recover trigger label (recoverLabeled), then
-// walks the agent-failed issues and lands the first one carrying the evidence a
+// recoverQueueOne is recoverQueueScan with includeStranded=false, kept so the
+// existing recover tests can call it; production calls recoverQueueScan.
+func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, stdout, stderr io.Writer) error {
+	return recoverQueueScan(c, it, cf, caps, pwd, f, s, terminated, false, stdout, stderr)
+}
+
+// recoverQueueScan is `spindrift recover` with no issue number: it first recovers
+// the oldest issue labeled with the recover trigger label (recoverLabeled), then,
+// with includeStranded, the oldest stranded in-progress issue (recoverStranded),
+// then walks the agent-failed issues and lands the first one carrying the evidence a
 // hand-run recover trusts, through recoverIssue's relayed-branch arm, doing in process
 // the label work agent-recover.yml does around a manual recover. At most one
 // issue is attempted. It returns errQueueEmpty when none qualified and
@@ -36,7 +43,7 @@ var errRecoverIneligible = errors.New("recover: issue not eligible for queue rec
 // tracker or forge outage during the scan is an error, never "nothing
 // eligible", as is a failed restore or park that would strand the issue on
 // agent-in-progress.
-func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, stdout, stderr io.Writer) error {
+func recoverQueueScan(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, includeStranded bool, stdout, stderr io.Writer) error {
 	if caps.PRForge == nil {
 		return errors.New("recover: queue mode needs a PR-shaped Code Forge (github or forgejo); a CODE_FORGE=local Recoverable issue stays manual, run `spindrift recover <n>` (ADR 0039)")
 	}
@@ -61,6 +68,22 @@ func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps f
 				return waves.ErrSignalledStop
 			}
 			err := recoverLabeled(stopCh, abortCh, label, c, it, cf, caps, pwd, f, s, terminated, li.Number, stdout, stderr)
+			if errors.Is(err, errRecoverIneligible) {
+				continue
+			}
+			return err
+		}
+	}
+	if includeStranded {
+		stranded, err := strandedIssues(readContext{config: c, issueTracker: it, codeForge: cf, capabilities: caps}, pwd)
+		if err != nil {
+			return fmt.Errorf("recover: %w", err)
+		}
+		for _, num := range stranded {
+			if waves.SignalledStopAlready(stopCh, abortCh) {
+				return waves.ErrSignalledStop
+			}
+			err := recoverStranded(stopCh, abortCh, c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
 			if errors.Is(err, errRecoverIneligible) {
 				continue
 			}
@@ -104,7 +127,7 @@ func recoverLabeled(stopCh, abortCh <-chan struct{}, label string, c config, it 
 	// can claim the issue in between.
 	release, err := dispatch.ClaimIssue(pwd, num)
 	if errors.Is(err, dispatch.ErrIssueClaimed) {
-		fmt.Fprintf(stdout, "    #%s  status=skipped  note=another launcher process still owns this issue (Box live or run settling)\n", num)
+		skipOwned(stdout, num)
 		return errRecoverIneligible
 	}
 	if err != nil {
@@ -128,9 +151,51 @@ func recoverLabeled(stopCh, abortCh <-chan struct{}, label string, c config, it 
 	} else if err != nil {
 		return fmt.Errorf("recover: claim #%s: %w", num, err)
 	}
+	return recoverClaimed(stopCh, abortCh, "re-label `"+label+"`", c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
+}
+
+// skipOwned reports that num's lock is held by another launcher process.
+func skipOwned(stdout io.Writer, num string) {
+	fmt.Fprintf(stdout, "    #%s  status=skipped  note=another launcher process still owns this issue (Box live or run settling)\n", num)
+}
+
+// recoverStranded adopts one stranded in-progress issue: its launcher died
+// before settling, leaving a claim marker and a free lock. It takes the lock and
+// writes a fresh marker, as a live Dispatch would, so the recover record is
+// never seen against an issue with no owner; the marker is removed before the
+// lock drops. The issue is already agent-in-progress, so no label moves.
+// errRecoverIneligible means another process took the lock first, or settled
+// the issue after the stranded set was read.
+func recoverStranded(stopCh, abortCh <-chan struct{}, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, num string, stdout, stderr io.Writer) error {
+	claim, err := f.Claim(num)
+	if errors.Is(err, dispatch.ErrIssueClaimed) {
+		skipOwned(stdout, num)
+		return errRecoverIneligible
+	}
+	if err != nil {
+		return fmt.Errorf("recover: claim #%s: %w", num, err)
+	}
+	defer claim.Release()
+	// The stranded set predates the claim; only now, with the lock held, can
+	// nothing settle num underneath us.
+	inProgress, err := it.ListIssues(forge.InProgress)
+	if err != nil {
+		return fmt.Errorf("recover: re-list %s issues for #%s: %w", c.InProgressLabel, num, err)
+	}
+	if !slices.ContainsFunc(inProgress, func(i forge.Issue) bool { return i.Number == num }) {
+		return errRecoverIneligible
+	}
+	return recoverClaimed(stopCh, abortCh, "run `spindrift recover "+num+"`", c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
+}
+
+// recoverClaimed is the tail both adopt paths share, entered with num's lock
+// held and the issue on agent-in-progress: it reports the recover record,
+// runs recoverIssue, and parks an issue recoverIssue left on agent-in-progress
+// with a comment whose retryHint names how to try recover again.
+func recoverClaimed(stopCh, abortCh <-chan struct{}, retryHint string, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, num string, stdout, stderr io.Writer) error {
 	report.Box(dispatchkey.Issue(num), report.PhaseRecover, "", "")
 
-	err = recoverIssue(stopCh, abortCh, recoverLockHeld, c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
+	err := recoverIssue(stopCh, abortCh, recoverLockHeld, c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
 	if err == nil {
 		return nil
 	}
@@ -159,8 +224,8 @@ func recoverLabeled(stopCh, abortCh <-chan struct{}, label string, c config, it 
 		return fmt.Errorf("recover: park #%s on %s: %w", num, c.FailedLabel, parkErr)
 	}
 	fmt.Fprintf(stdout, "    #%s  status=failed  note=%s\n", num, cause)
-	comment := fmt.Sprintf("⚠️ `spindrift recover` did not land `%s`: %s. Parked to `%s`; re-label `%s` to try recover again, or `%s` to re-dispatch from scratch.",
-		forge.AgentBranchName(c.BranchPrefix, num), cause, c.FailedLabel, label, c.Label)
+	comment := fmt.Sprintf("⚠️ `spindrift recover` did not land `%s`: %s. Parked to `%s`; %s to try recover again, or `%s` to re-dispatch from scratch.",
+		forge.AgentBranchName(c.BranchPrefix, num), cause, c.FailedLabel, retryHint, c.Label)
 	if commentErr := it.Comment(num, comment); commentErr != nil {
 		fmt.Fprintf(stderr, "    ?? #%s: could not post recover park comment: %v\n", num, commentErr)
 	}
