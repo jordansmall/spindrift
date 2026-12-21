@@ -196,3 +196,30 @@ func TestFactoryClaim_KilledLeavesMarker(t *testing.T) {
 	}
 	release()
 }
+
+func TestClaimMarkerPresent_TracksClaimLifecycle(t *testing.T) {
+	dir := tempLogDir(t)
+	present := func() bool {
+		t.Helper()
+		ok, err := ClaimMarkerPresent(dir, "7")
+		if err != nil {
+			t.Fatalf("ClaimMarkerPresent: %v", err)
+		}
+		return ok
+	}
+	if present() {
+		t.Fatal("present before any claim")
+	}
+	f := newMarkerFactory(t, dir, runner.NewFake(), retryConfig(1, 0, 0))
+	c, err := f.Claim("7")
+	if err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+	if !present() {
+		t.Fatal("absent while claimed")
+	}
+	c.Release()
+	if present() {
+		t.Fatal("present after Release")
+	}
+}

@@ -60,6 +60,19 @@ func issueClaimMarkerPath(pwd, number string) string {
 	return filepath.Join(HostLogDirFor(pwd), "issue-"+number+".claim")
 }
 
+// ClaimMarkerPresent reports whether a claim marker exists for number. The
+// marker path is keyed by number alone, so any kind's marker counts.
+func ClaimMarkerPresent(pwd, number string) (bool, error) {
+	_, err := os.Stat(issueClaimMarkerPath(pwd, number))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("stat claim marker: %w", err)
+	}
+	return true, nil
+}
+
 type claimMarker struct {
 	Kind      string `json:"kind"`
 	RecordID  string `json:"record_id"`
