@@ -2,6 +2,7 @@ package bwrap
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"spindrift.dev/launcher/internal/inputdoc"
@@ -15,7 +16,18 @@ var (
 	validateOverlayFn          = ValidateOverlay
 	validatePastaFn            = ValidatePasta
 	validateCgroupDelegationFn = ValidateCgroupDelegation
+	validateRuntimeStartFn     = ValidateRuntimeStart
+
+	// readAppArmorRestrictUserns reads Ubuntu 24.04's sysctl gating
+	// unprivileged user namespaces, so a test need not own the host's.
+	readAppArmorRestrictUserns = func() ([]byte, error) {
+		return os.ReadFile("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+	}
 )
+
+// RuntimeStartRemedy is the fix when bwrap cannot start a sandbox on a host
+// whose AppArmor does not restrict unprivileged user namespaces.
+const RuntimeStartRemedy = "ensure bwrap is installed and the host allows unprivileged user namespaces (e.g. the unprivileged_userns_clone sysctl on some distros)"
 
 // Prerequisites declares the runtime check and the three bwrap-capability
 // checks, in report order (issue #2671). The two LaunchGate rows are also
@@ -42,6 +54,11 @@ func Prerequisites(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.Knob
 	networkRemedy := "make pasta (the passt project) available on PATH and able to bring up a working network namespace on this host"
 	if !networkAdvisory {
 		networkRemedy += ", or " + hostNetOptOut
+	}
+
+	startRemedy := RuntimeStartRemedy
+	if v, err := readAppArmorRestrictUserns(); err == nil && strings.TrimSpace(string(v)) == "1" {
+		startRemedy = "this host's AppArmor restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns=1, the Ubuntu 24.04 default): install an AppArmor profile granting bwrap the userns permission, or run sysctl kernel.apparmor_restrict_unprivileged_userns=0"
 	}
 
 	return []runner.Prerequisite{
@@ -91,6 +108,16 @@ func Prerequisites(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.Knob
 					return nil, fmt.Errorf("%w; Connector sandboxes need %s delegated to enforce their fixed caps (%s processes, %s memory)", err, strings.Join(want, " and "), runner.SandboxPidsLimit, runner.SandboxMemoryLimit)
 				}
 				return nil, nil
+			},
+		},
+		{
+			// Advisory proof that bwrap can start a sandbox at all, with no
+			// Box image or /nix/store needed.
+			Name:   runner.RuntimeStartPrerequisiteName,
+			Launch: runner.DoctorOnly,
+			Remedy: startRemedy,
+			Probe: func() (any, error) {
+				return nil, validateRuntimeStartFn()
 			},
 		},
 	}

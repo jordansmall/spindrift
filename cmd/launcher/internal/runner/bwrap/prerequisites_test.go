@@ -27,11 +27,15 @@ func prereq(t *testing.T, cfg runner.Config, art inputdoc.BwrapArtifacts, knobs 
 	return runner.Prerequisite{}
 }
 
-// stubValidators swaps the three seams and restores them on cleanup.
+// stubValidators swaps the three seams and restores them on cleanup. It also
+// passes the runtime-start probe, so a render never starts a real sandbox.
 func stubValidators(t *testing.T, overlay, pasta func() error, cgroup func([]string) error) {
 	t.Helper()
-	o, p, c := validateOverlayFn, validatePastaFn, validateCgroupDelegationFn
-	t.Cleanup(func() { validateOverlayFn, validatePastaFn, validateCgroupDelegationFn = o, p, c })
+	o, p, c, s := validateOverlayFn, validatePastaFn, validateCgroupDelegationFn, validateRuntimeStartFn
+	t.Cleanup(func() {
+		validateOverlayFn, validatePastaFn, validateCgroupDelegationFn, validateRuntimeStartFn = o, p, c, s
+	})
+	validateRuntimeStartFn = func() error { return nil }
 	if overlay != nil {
 		validateOverlayFn = overlay
 	}
@@ -56,14 +60,14 @@ func render(cfg runner.Config, art inputdoc.BwrapArtifacts) string {
 }
 
 func TestStrategyDeclaresPrerequisites(t *testing.T) {
-	if got := Strategy.PrerequisitesFor(runner.Config{}, inputdoc.Artifacts{}, runnertest.Lookup(nil)); len(got) != 4 {
-		t.Errorf("Strategy.PrerequisitesFor returned %d rows, want 4", len(got))
+	if got := Strategy.PrerequisitesFor(runner.Config{}, inputdoc.Artifacts{}, runnertest.Lookup(nil)); len(got) != 5 {
+		t.Errorf("Strategy.PrerequisitesFor returned %d rows, want 5", len(got))
 	}
 }
 
 func TestPrerequisites_ReturnsRowsInOrder(t *testing.T) {
 	got := Prerequisites(runner.Config{}, inputdoc.BwrapArtifacts{}, runnertest.Lookup(nil))
-	want := []string{"runtime", "bwrap-overlay-support", "bwrap-network-isolation", "bwrap-cgroup-delegation"}
+	want := []string{"runtime", "bwrap-overlay-support", "bwrap-network-isolation", "bwrap-cgroup-delegation", runner.RuntimeStartPrerequisiteName}
 	if len(got) != len(want) {
 		t.Fatalf("returned %d rows, want %d", len(got), len(want))
 	}
@@ -182,7 +186,7 @@ func TestPrerequisites_RenderOkWhenPassing(t *testing.T) {
 		func() error { return nil },
 		func([]string) error { return nil })
 	out := render(runner.Config{}, inputdoc.BwrapArtifacts{})
-	for _, name := range []string{"bwrap-overlay-support", "bwrap-network-isolation", "bwrap-cgroup-delegation"} {
+	for _, name := range []string{"bwrap-overlay-support", "bwrap-network-isolation", "bwrap-cgroup-delegation", runner.RuntimeStartPrerequisiteName} {
 		if !strings.Contains(out, "ok: "+name) {
 			t.Errorf("want ok: framing for %s, got:\n%s", name, out)
 		}
@@ -438,4 +442,78 @@ func overlayArt(writable bool, conf string) inputdoc.BwrapArtifacts {
 		a.NixConfigFile = inputdoc.ValueOf(conf)
 	}
 	return a
+}
+
+func TestPrerequisites_RuntimeStartAdvisoryDoctorOnly(t *testing.T) {
+	for _, cfg := range []runner.Config{
+		{},
+		{PidsLimit: "256", MemoryLimit: "1g", NetworkMode: runner.NetworkModeOpen},
+	} {
+		p := prereq(t, cfg, overlayArt(true, "x"), nil, runner.RuntimeStartPrerequisiteName)
+		if p.Required || p.Launch != runner.DoctorOnly {
+			t.Errorf("runtime-start for %+v = Required %v Launch %v, want advisory DoctorOnly", cfg, p.Required, p.Launch)
+		}
+	}
+}
+
+func TestRuntimeStartProbe_StartsTrivialSandboxWithBoxFlags(t *testing.T) {
+	dir := runnertest.PinFakeCLI(t, "bwrap", runnertest.Call{})
+	if _, err := prereq(t, runner.Config{}, inputdoc.BwrapArtifacts{}, nil, runner.RuntimeStartPrerequisiteName).Probe(); err != nil {
+		t.Fatalf("Probe() = %v, want nil", err)
+	}
+	want := []string{
+		"--ro-bind", "/", "/",
+		"--unshare-user", "--uid", "1000", "--gid", "1000",
+		"--unshare-pid", "--unshare-ipc", "--unshare-uts", "--die-with-parent",
+		"--", "true",
+	}
+	if got := runnertest.ReadCall(t, dir, 0); !reflect.DeepEqual(got, want) {
+		t.Errorf("bwrap argv = %q, want %q", got, want)
+	}
+}
+
+func TestRuntimeStartProbe_FailureCarriesCombinedOutputVerbatim(t *testing.T) {
+	runnertest.PinFakeCLI(t, "bwrap", runnertest.Call{Exit: 1, Stdout: "out line\n", Stderr: "bwrap: setting up uid map: Permission denied\n"})
+	_, err := prereq(t, runner.Config{}, inputdoc.BwrapArtifacts{}, nil, runner.RuntimeStartPrerequisiteName).Probe()
+	if err == nil {
+		t.Fatal("Probe() = nil, want the failure")
+	}
+	for _, want := range []string{"bwrap --ro-bind / /", "out line", "bwrap: setting up uid map: Permission denied"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Probe() = %q, missing %q", err, want)
+		}
+	}
+}
+
+func TestRuntimeStartProbe_MissingBwrapFailsCleanly(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	_, err := prereq(t, runner.Config{}, inputdoc.BwrapArtifacts{}, nil, runner.RuntimeStartPrerequisiteName).Probe()
+	if err == nil || !strings.Contains(err.Error(), "executable file not found") {
+		t.Errorf("Probe() = %v, want the exec not-found error", err)
+	}
+}
+
+func TestRuntimeStartRemedy_NamesAppArmorWhenRestricted(t *testing.T) {
+	for _, tc := range []struct {
+		sysctl string
+		err    error
+		want   bool
+	}{
+		{"1\n", nil, true},
+		{"0\n", nil, false},
+		{"", os.ErrNotExist, false},
+	} {
+		t.Run(fmt.Sprintf("sysctl=%q err=%v", tc.sysctl, tc.err), func(t *testing.T) {
+			orig := readAppArmorRestrictUserns
+			t.Cleanup(func() { readAppArmorRestrictUserns = orig })
+			readAppArmorRestrictUserns = func() ([]byte, error) { return []byte(tc.sysctl), tc.err }
+			remedy := prereq(t, runner.Config{}, inputdoc.BwrapArtifacts{}, nil, runner.RuntimeStartPrerequisiteName).Remedy
+			if got := strings.Contains(remedy, "apparmor_restrict_unprivileged_userns"); got != tc.want {
+				t.Errorf("remedy %q names AppArmor = %v, want %v", remedy, got, tc.want)
+			}
+			if remedy == "" {
+				t.Error("empty remedy")
+			}
+		})
+	}
 }

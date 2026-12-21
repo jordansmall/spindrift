@@ -87,7 +87,7 @@ func TestRunnerPrerequisites_UnregisteredKindYieldsNil(t *testing.T) {
 func TestRunnerPrerequisites_RegisteredFamiliesDeclareTheirRows(t *testing.T) {
 	bwrapCfg := minimalValidConfig()
 	bwrapCfg.runnerKind = runner.KindBwrap
-	want := []string{"runtime", "bwrap-overlay-support", "bwrap-network-isolation", "bwrap-cgroup-delegation"}
+	want := []string{"runtime", "bwrap-overlay-support", "bwrap-network-isolation", "bwrap-cgroup-delegation", "runtime-start"}
 	if got := prerequisiteNames(runnerPrerequisites(bwrapCfg)); !reflect.DeepEqual(got, want) {
 		t.Errorf("bwrap prerequisites = %v, want %v", got, want)
 	}
@@ -95,8 +95,8 @@ func TestRunnerPrerequisites_RegisteredFamiliesDeclareTheirRows(t *testing.T) {
 		c := minimalValidConfig()
 		c.runnerKind = runner.KindOCI
 		c.runtime = rt
-		if got := prerequisiteNames(runnerPrerequisites(c)); !reflect.DeepEqual(got, []string{"runtime", "podman-machine-memory"}) {
-			t.Errorf("oci/%s prerequisites = %v, want [runtime podman-machine-memory]", rt, got)
+		if got := prerequisiteNames(runnerPrerequisites(c)); !reflect.DeepEqual(got, []string{"runtime", "podman-machine-memory", "runtime-start"}) {
+			t.Errorf("oci/%s prerequisites = %v, want [runtime podman-machine-memory runtime-start]", rt, got)
 		}
 	}
 }

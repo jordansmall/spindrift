@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidateRuntime_Empty(t *testing.T) {
@@ -67,5 +68,20 @@ func TestValidateRuntimeWithLookup_RancherLooksUpNerdctl(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "Rancher Desktop") {
 		t.Errorf("error = %q, want it to mention Rancher Desktop", err.Error())
+	}
+}
+
+func TestRunRuntimeStartProbe_TimeoutAfterOutputSaysSoAndKeepsOutput(t *testing.T) {
+	orig := runtimeStartTimeout
+	t.Cleanup(func() { runtimeStartTimeout = orig })
+	runtimeStartTimeout = 200 * time.Millisecond
+	err := RunRuntimeStartProbe("sh", "-c", "echo partial output; exec sleep 30")
+	if err == nil {
+		t.Fatal("RunRuntimeStartProbe() = nil, want the timeout failure")
+	}
+	for _, want := range []string{"partial output", "timed out after 200ms"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("RunRuntimeStartProbe() = %q, missing %q", err, want)
+		}
 	}
 }

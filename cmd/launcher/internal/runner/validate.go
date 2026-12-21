@@ -1,8 +1,11 @@
 package runner
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
+	"strings"
+	"time"
 )
 
 // ValidateRuntime checks that runtime ("podman", "docker", "rancher", or
@@ -51,4 +54,35 @@ func RuntimePrerequisite(runtime string) Prerequisite {
 			return fmt.Sprintf("runtime %q found on PATH", runtime)
 		},
 	}
+}
+
+// RuntimeStartPrerequisiteName is the Name of each family's advisory row
+// proving the runtime can start a sandbox on this host, with no Box image.
+const RuntimeStartPrerequisiteName = "runtime-start"
+
+// runtimeStartTimeout bounds a start probe so a wedged daemon cannot hang
+// doctor. A var so a test can shrink it.
+var runtimeStartTimeout = 30 * time.Second
+
+// RunRuntimeStartProbe runs argv and, on failure, returns an error carrying
+// the probe's combined output verbatim, so the runtime's own diagnosis (an
+// AppArmor denial, a missing newuidmap) reaches the operator unparaphrased.
+// A missing binary has no output and reports the exec error instead.
+func RunRuntimeStartProbe(argv ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), runtimeStartTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	detail := strings.TrimSpace(string(out))
+	if detail == "" {
+		detail = err.Error()
+	}
+	if ctx.Err() == context.DeadlineExceeded {
+		detail += fmt.Sprintf(" (timed out after %s)", runtimeStartTimeout)
+	}
+	return fmt.Errorf("%s: %s", strings.Join(argv, " "), detail)
 }
