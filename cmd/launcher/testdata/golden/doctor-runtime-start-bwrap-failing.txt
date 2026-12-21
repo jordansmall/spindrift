@@ -1,0 +1,33 @@
+=== no flag
+exit: 0
+--- stdout ---
+ok: bwrap-cgroup-delegation
+advisory: runtime-start: bwrap --ro-bind / / --unshare-user --uid 1000 --gid 1000 --unshare-pid --unshare-ipc --unshare-uts --die-with-parent -- true: fake-runtime stdout: user namespaces are barred
+fake-runtime stderr: setting up uid map: Permission denied
+  remedy: ensure bwrap is installed and the host allows unprivileged user namespaces (e.g. the unprivileged_userns_clone sysctl on some distros)
+ok: runtime "bwrap" found on PATH
+--- stderr ---
+
+=== --require-runtime
+exit: 2
+--- stdout ---
+ok: bwrap-cgroup-delegation
+MISSING: runtime-start: bwrap --ro-bind / / --unshare-user --uid 1000 --gid 1000 --unshare-pid --unshare-ipc --unshare-uts --die-with-parent -- true: fake-runtime stdout: user namespaces are barred
+fake-runtime stderr: setting up uid map: Permission denied
+  remedy: ensure bwrap is installed and the host allows unprivileged user namespaces (e.g. the unprivileged_userns_clone sysctl on some distros)
+ok: runtime "bwrap" found on PATH
+--- stderr ---
+bwrap --ro-bind / / --unshare-user --uid 1000 --gid 1000 --unshare-pid --unshare-ipc --unshare-uts --die-with-parent -- true: fake-runtime stdout: user namespaces are barred
+fake-runtime stderr: setting up uid map: Permission denied
+  remedy: ensure bwrap is installed and the host allows unprivileged user namespaces (e.g. the unprivileged_userns_clone sysctl on some distros)
+
+=== --require-cgroup-delegation
+exit: 0
+--- stdout ---
+ok: bwrap-cgroup-delegation
+advisory: runtime-start: bwrap --ro-bind / / --unshare-user --uid 1000 --gid 1000 --unshare-pid --unshare-ipc --unshare-uts --die-with-parent -- true: fake-runtime stdout: user namespaces are barred
+fake-runtime stderr: setting up uid map: Permission denied
+  remedy: ensure bwrap is installed and the host allows unprivileged user namespaces (e.g. the unprivileged_userns_clone sysctl on some distros)
+ok: runtime "bwrap" found on PATH
+--- stderr ---
+

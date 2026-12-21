@@ -1,0 +1,24 @@
+=== no flag
+exit: 0
+--- stdout ---
+ok: bwrap-cgroup-delegation
+ok: runtime-start
+ok: runtime "bwrap" found on PATH
+--- stderr ---
+
+=== --require-runtime
+exit: 0
+--- stdout ---
+ok: bwrap-cgroup-delegation
+ok: runtime-start
+ok: runtime "bwrap" found on PATH
+--- stderr ---
+
+=== --require-cgroup-delegation
+exit: 0
+--- stdout ---
+ok: bwrap-cgroup-delegation
+ok: runtime-start
+ok: runtime "bwrap" found on PATH
+--- stderr ---
+

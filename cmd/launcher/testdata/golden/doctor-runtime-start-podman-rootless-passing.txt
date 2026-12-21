@@ -1,0 +1,21 @@
+=== no flag
+exit: 0
+--- stdout ---
+ok: runtime-start
+ok: runtime "podman" found on PATH
+--- stderr ---
+
+=== --require-runtime
+exit: 0
+--- stdout ---
+ok: runtime-start
+ok: runtime "podman" found on PATH
+--- stderr ---
+
+=== --require-cgroup-delegation
+exit: 0
+--- stdout ---
+ok: runtime-start
+ok: runtime "podman" found on PATH
+--- stderr ---
+
