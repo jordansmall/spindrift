@@ -1,6 +1,7 @@
 package github
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -28,15 +29,34 @@ type coreGit struct {
 	cred     gitexec.Credential
 }
 
+// cloneTimeout bounds one host-side clone; a var so tests can shrink it.
+var cloneTimeout = gitexec.CloneTimeout
+
+// boundedClone runs git clone with args over the validated clone URL, the
+// credential on the environment. A stalled clone is killed with its whole
+// process group; its error is plain, so settle reads it as a failed sync, not
+// a retryable push.
+func (g *coreGit) boundedClone(op string, args []string) error {
+	out, err := gitexec.RunBounded(cloneTimeout, func(ctx context.Context) *exec.Cmd {
+		return g.cred.Apply(exec.CommandContext(ctx, "git", args...), g.cloneURL)
+	})
+	if err == nil {
+		return nil
+	}
+	url := forge.RedactURLCredentials(g.cloneURL)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("github: %s: git clone %s: %w", op, url, err)
+	}
+	text := forge.RedactURLCredentials(strings.TrimSpace(string(out)))
+	return fmt.Errorf("github: %s: git clone %s: %w: %s", op, url, g.cred.Explain(err, out, g.cloneURL), text)
+}
+
 // clone is the clone step syncBranch takes: core's git, the credential on the
 // environment, never the URL, argv or the clone's config.
 func (g *coreGit) clone(dir string) error {
 	args := append([]string{"clone"}, gitexec.NoAutoMaintenance("--config")...)
 	args = append(args, "--no-single-branch", g.cloneURL, dir)
-	if out, err := runRedacted(g.cred.Apply(exec.Command("git", args...), g.cloneURL)); err != nil {
-		return fmt.Errorf("github: rebase: git clone %s: %w: %s", forge.RedactURLCredentials(g.cloneURL), g.cred.Explain(err, []byte(out), g.cloneURL), out)
-	}
-	return nil
+	return g.boundedClone("rebase", args)
 }
 
 // Rebase syncs head onto core's base branch, which RebasePRHead checks against
@@ -55,10 +75,7 @@ func (g *coreGit) Rebase(head string) error {
 // pins are command-scope, so nothing persists into a repo the Box mounts.
 func (g *coreGit) seedMirror(dir string) error {
 	args := append(gitexec.NoAutoMaintenance("-c"), "clone", "--bare", g.cloneURL, dir)
-	if out, err := runRedacted(g.cred.Apply(exec.Command("git", args...), g.cloneURL)); err != nil {
-		return fmt.Errorf("github: seed mirror: git clone %s: %w: %s", forge.RedactURLCredentials(g.cloneURL), g.cred.Explain(err, []byte(out), g.cloneURL), out)
-	}
-	return nil
+	return g.boundedClone("seed mirror", args)
 }
 
 // forgeWrite runs fn over the Connector's full Code Forge, with core's own git
