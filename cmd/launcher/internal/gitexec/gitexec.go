@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 )
 
 // Cmd builds a git command from gitArgs (leading options like -c
@@ -78,4 +80,20 @@ func OutputErr(prefix string, err error, format string, args ...any) error {
 		return fmt.Errorf("%s: %s: %w: %s", prefix, msg, err, bytes.TrimSpace(exitErr.Stderr))
 	}
 	return fmt.Errorf("%s: %s: %w", prefix, msg, err)
+}
+
+// IsCheckoutTop reports whether dir is the top of its own git checkout. A dir
+// that is merely not a checkout is ordinary; a missing git is not, and would
+// otherwise pass for "not a checkout" everywhere, so it is an error.
+func IsCheckoutTop(dir string) (bool, error) {
+	out, err := Cmd(nil, "-C", dir, "rev-parse", "--show-toplevel").Output()
+	if errors.Is(err, exec.ErrNotFound) {
+		return false, err
+	}
+	if err != nil {
+		return false, nil
+	}
+	top, errTop := filepath.EvalSymlinks(strings.TrimSpace(string(out)))
+	want, errDir := filepath.EvalSymlinks(dir)
+	return errTop == nil && errDir == nil && top == want, nil
 }
