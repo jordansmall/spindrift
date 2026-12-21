@@ -317,7 +317,7 @@ builds no runner, and claims nothing. Standard output holds exactly one JSON
 record and a newline; stderr may carry the error text.
 
 ```json
-{"v":1,"kinds":{"work":{"ready":3},"research":{"ready":1},"recover":{"ready":0}},"error":null}
+{"v":1,"kinds":{"work":{"ready":3,"held_on_route":0,"held":[]},"research":{"ready":1},"recover":{"ready":0}},"error":null}
 ```
 
 On failure `kinds` is absent and `error` is `{"class", "message"}`, with
@@ -360,6 +360,31 @@ Each `ready` is how many issues a run started now would take:
   PR and are past their attempt backoff, each counted once. A forge without
   pull requests counts 0.
 
+The `work` kind also says why candidates are not ready, in two fields that
+are always present (`held` is `[]`, never `null`, when nothing is held):
+
+```json
+"held_on_route":2,
+"held":[{"issue":"20","blocker":"acme/x#4","state":"open"},
+        {"issue":"21","blocker":"33","state":"unreadable","error":"…"}]
+```
+
+- `held`: for each candidate held by a blocker this launcher's runs will never
+  work, one entry per such blocker: that is a cross-repo blocker, or a
+  same-tracker blocker outside the Issue route. `issue` is the candidate,
+  `blocker` the blocker's reference as the issue names it, and `state` is
+  `open` (the blocker is still open, or an open agent PR stands for it) or `unreadable` (the read
+  failed, or its route could not be read), with `error` carrying the lookup
+  error. A cross-repo blocker resolves closed-only through a read-only session
+  ([ADR 0078](adr/0078-a-cross-repo-blocker-resolves-closed-only-through-a-read-only-session.md)),
+  so an open one holds, and nothing here writes to that repository.
+- `held_on_route`: the number of candidates whose every unresolved blocker is
+  on this launcher's own route, so this launcher's own runs work those
+  blockers first. A candidate is in `held` or counted here, never both, and
+  never in `ready`.
+
+`research` and `recover` carry `ready` alone: research ignores blockers.
+
 Tracker-call cost, one run, rate limits counted in calls:
 
 - Per kind, one dispatchable listing, then one dependency read per candidate
@@ -368,6 +393,9 @@ Tracker-call cost, one run, rate limits counted in calls:
 - Per declared blocker of a work candidate: a PR lookup for its agent branch
   (plus a PR state read when one exists) and an issue read; none for
   research.
+- Work only, per held same-tracker blocker, when the tracker declares an Issue
+  route: one route read to place it on or off the route (a cross-repo blocker
+  pays none beyond its own read).
 - Work only, with the overlap gate on: one in-progress listing, then per
   in-progress issue one issue read and one open-PR files lookup, then one
   issue read per candidate.
@@ -378,7 +406,8 @@ Tracker-call cost, one run, rate limits counted in calls:
   issue's lock to probe it, a local file operation.
 
 The first rate-limited read fails the record as `rate_limited`, with `reset`
-when the forge reports one.
+when the forge reports one; a rate limit during blocker evaluation, route
+reads included, fails the record too and never shortens `held`.
 
 ### `spindrift doctor` exit codes
 
