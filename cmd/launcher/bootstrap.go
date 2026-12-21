@@ -30,6 +30,11 @@ import (
 // bootstrap never rewrites validate's message, so its text reaches stderr intact.
 var errConfigInvalid = errors.New("config invalid")
 
+// errBoxAbsent marks a `--no-build` start that found its Box or Connector
+// sandbox absent, so a caller can tell it from any other bootstrap failure via
+// errors.Is.
+var errBoxAbsent = errors.New("box absent")
+
 // launchContext bundles the wiring every top-level dispatch entry point shares,
 // including the independently wired IssueTracker and CodeForge (ADR 0013).
 // bootstrap is the only place that constructs one; tests build it directly with

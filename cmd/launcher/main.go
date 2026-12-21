@@ -2134,13 +2134,15 @@ func exitCodeFor(err error) int {
 // bootstrapExitCode translates a bootstrap error into an exitcode.Dispatch
 // code: ConfigInvalid when it wraps errConfigInvalid, so a caller can tell a
 // config-validation failure from any other bootstrap failure (issue #2568),
-// Failed otherwise.
+// BoxAbsent when it wraps errBoxAbsent, Failed otherwise.
 func bootstrapExitCode(err error) int {
 	switch {
 	case err == nil:
 		return int(exitcode.Dispatched)
 	case errors.Is(err, errConfigInvalid):
 		return int(exitcode.ConfigInvalid)
+	case errors.Is(err, errBoxAbsent):
+		return int(exitcode.BoxAbsent)
 	default:
 		return int(exitcode.Failed)
 	}
