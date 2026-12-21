@@ -144,6 +144,11 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		if err != nil {
+			closeRunner(r)
+		}
+	}()
 	if ensureReady {
 		if err := r.EnsureReady(); err != nil {
 			return nil, err
@@ -179,6 +184,7 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 		terminated:   terminated,
 		cleanup: func() {
 			f.Cleanup()
+			closeRunner(r)
 			removeScratchMirrors()
 			releaseCredentials()
 			// Held for the whole run rather than only the seed, so a
@@ -190,6 +196,15 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 			}
 		},
 	}, nil
+}
+
+// closeRunner releases what a runner holds for the launcher's lifetime (the
+// bwrap runner's shared generation lock); runners holding nothing do not
+// implement io.Closer. An OS exit releases it anyway, so the error is ignored.
+func closeRunner(r runner.Runner) {
+	if c, ok := r.(io.Closer); ok {
+		_ = c.Close()
+	}
 }
 
 // settler is the Settler the generic waves path (work and research dispatch)

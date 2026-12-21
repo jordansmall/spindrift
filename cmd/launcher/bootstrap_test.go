@@ -1315,3 +1315,19 @@ func TestMigrateLegacyLogsInCheckout(t *testing.T) {
 		}
 	})
 }
+
+type closableRunner struct {
+	runner.Runner
+	closed int
+}
+
+func (c *closableRunner) Close() error { c.closed++; return nil }
+
+func TestCloseRunner_ClosesAnIoCloserRunnerAndToleratesOthers(t *testing.T) {
+	cr := &closableRunner{}
+	closeRunner(cr)
+	if cr.closed != 1 {
+		t.Errorf("Close calls = %d, want 1", cr.closed)
+	}
+	closeRunner(struct{ runner.Runner }{}) // no io.Closer: must not panic
+}
