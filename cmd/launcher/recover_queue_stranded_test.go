@@ -463,3 +463,46 @@ func TestRecoverStranded_IssueSettledBeforeClaimIsSkipped(t *testing.T) {
 	}
 	release()
 }
+
+// A released issue is dispatchable, so a launcher that dies on it again strands
+// it again; that second strand waits out the backoff instead of looping through
+// release.
+func TestRecoverQueueScan_RepeatedlyStrandedIssueIsBackedOff(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.c.TransientBackoffSecs = 3600
+	x.addStranded(t, "42")
+	if code, out := x.runStranded(t); code != 0 {
+		t.Fatalf("first run exit = %d, stdout %q, want 0", code, out)
+	}
+	x.addStranded(t, "42") // the re-dispatched launcher died again
+	comments := len(x.fc.CommentCalls)
+
+	if code, out := x.runStranded(t); code != 2 {
+		t.Fatalf("second run exit = %d, stdout %q, want 2 (queue empty)", code, out)
+	}
+
+	if !slices.Contains(x.labels(t, "42"), x.c.InProgressLabel) || len(x.fc.CommentCalls) != comments {
+		t.Errorf("labels = %v, comments = %d, want #42 left in progress and no second release", x.labels(t, "42"), len(x.fc.CommentCalls))
+	}
+	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 1 {
+		t.Errorf("attempt record = %+v, want Count 1", rec)
+	}
+	if n, err := recoverReady(x.recoverDemandContext(), x.dir, true); err != nil || n != 0 {
+		t.Errorf("demand counted %d (err %v), want 0 while backing off", n, err)
+	}
+
+	rec := recoverrecord.LoadStranded(x.dir, "42")
+	rec.Last = time.Now().Add(-2 * time.Hour)
+	if err := rec.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := recoverReady(x.recoverDemandContext(), x.dir, true); err != nil || n != 1 {
+		t.Errorf("demand counted %d (err %v), want 1 once the backoff elapsed", n, err)
+	}
+	if code, out := x.runStranded(t); code != 0 {
+		t.Fatalf("third run exit = %d, stdout %q, want 0", code, out)
+	}
+	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 2 {
+		t.Errorf("attempt record = %+v, want Count 2 after the second release", rec)
+	}
+}
