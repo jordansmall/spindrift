@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"time"
 
 	"spindrift.dev/launcher/internal/connectorruntime"
@@ -208,9 +209,10 @@ var errRecoverEligible = errors.New("recover eligible")
 // recoverReady is how many issues queue-mode recover would take now, read-only:
 // issues wearing the recover trigger label whose lock is free, plus agent-failed
 // issues that pass recover's strict eligibility check, have no open PR, and
-// whose attempt backoff is due. An issue is counted once. A forge without PRs
-// is 0: queue-mode recover refuses it outright.
-func recoverReady(work readContext, pwd string) (int, error) {
+// whose attempt backoff is due, plus, with includeStranded, the stranded
+// in-progress issues. An issue is counted once. A forge without PRs is 0:
+// queue-mode recover refuses it outright.
+func recoverReady(work readContext, pwd string, includeStranded bool) (int, error) {
 	c, caps := work.config, work.capabilities
 	if caps.PRForge == nil {
 		return 0, nil
@@ -248,6 +250,17 @@ func recoverReady(work readContext, pwd string) (int, error) {
 		}
 		counted[fi.Number] = ok
 	}
+	if includeStranded {
+		stranded, err := strandedIssues(work, pwd)
+		if err != nil {
+			return 0, fmt.Errorf("recover: %w", err)
+		}
+		for _, num := range stranded {
+			if _, seen := counted[num]; !seen {
+				counted[num] = true
+			}
+		}
+	}
 	n := 0
 	for _, ok := range counted {
 		if ok {
@@ -272,8 +285,8 @@ func lockFree(pwd, num string) (bool, error) {
 }
 
 // inProgressGroups classifies rc's in-progress issues, in tracker order. The
-// marker's kind is ignored: the lock is per number across kinds. Recover claims
-// a lock but writes no marker, so a live recover claim lands in Unmarked.
+// marker's kind is ignored: the lock is per number across kinds. A claim that
+// holds a lock but has written no marker lands in Unmarked.
 func inProgressGroups(rc readContext, pwd string) (demandInProgress, error) {
 	g := demandInProgress{Unmarked: []string{}, MarkedLocked: []string{}, MarkedFree: []string{}}
 	issues, err := rc.issueTracker.ListIssues(forge.InProgress)
@@ -300,6 +313,37 @@ func inProgressGroups(rc readContext, pwd string) (demandInProgress, error) {
 		}
 	}
 	return g, nil
+}
+
+// strandedIssues is rc's MarkedFree in-progress group, oldest claim first with
+// tracker order breaking ties: issues whose launcher died before settling.
+func strandedIssues(rc readContext, pwd string) ([]string, error) {
+	g, err := inProgressGroups(rc, pwd)
+	if err != nil {
+		return nil, err
+	}
+	type entry struct {
+		num     string
+		claimed time.Time
+	}
+	entries := make([]entry, 0, len(g.MarkedFree))
+	for _, num := range g.MarkedFree {
+		t, err := dispatch.ClaimMarkerTime(pwd, num)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // settled between the classification and this read
+		}
+		if err != nil {
+			return nil, demandInternalError{fmt.Errorf("#%s: %w", num, err)}
+		}
+		entries = append(entries, entry{num, t})
+	}
+	// A marker without a claim time reads as the zero time and so sorts first.
+	slices.SortStableFunc(entries, func(a, b entry) int { return a.claimed.Compare(b.claimed) })
+	nums := make([]string, len(entries))
+	for i, e := range entries {
+		nums[i] = e.num
+	}
+	return nums, nil
 }
 
 // failedRecoverable mirrors recoverIssue's queue-mode eligibility for num, in
@@ -347,7 +391,7 @@ func failedRecoverable(c config, cf forge.CodeForge, s *settle.Settle, pwd, num 
 // A load site may swallow a Connector sandbox start failure and answer from
 // its fallback, so sandboxFailure is consulted after the reads and, when set,
 // fails the record as internal rather than letting a success record stand.
-func demandReport(work, research readContext, pwd string, sandboxFailure func() error, stdout, stderr io.Writer) int {
+func demandReport(work, research readContext, pwd string, includeStranded bool, sandboxFailure func() error, stdout, stderr io.Writer) int {
 	var kinds demandKinds
 	err := func() (err error) {
 		if kinds.Work, err = workDemand(work); err != nil {
@@ -364,7 +408,7 @@ func demandReport(work, research readContext, pwd string, sandboxFailure func() 
 		if kinds.Research.InProgress, err = inProgressGroups(research, pwd); err != nil {
 			return err
 		}
-		kinds.Recover.Ready, err = recoverReady(work, pwd)
+		kinds.Recover.Ready, err = recoverReady(work, pwd, includeStranded)
 		return err
 	}()
 	if sf := sandboxFailure(); sf != nil {
@@ -396,8 +440,9 @@ func newDemandContext(connectors *connectorruntime.Runtime, kind *dispatchkind.D
 // names, not operator knobs, so an unconfigured research kind is simply a count
 // of zero, never an error.
 func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind *dispatchkind.Descriptor, args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 {
-		return writeDemandFailure(demandConfigError{fmt.Errorf("demand takes no arguments, got %q", args)}, stdout, stderr)
+	includeStranded := slices.Equal(args, []string{"--include-stranded"})
+	if len(args) > 0 && !includeStranded {
+		return writeDemandFailure(demandConfigError{fmt.Errorf("demand takes only --include-stranded, got %q", args)}, stdout, stderr)
 	}
 	work, err := newDemandContext(connectors, workKind)
 	if err != nil {
@@ -411,5 +456,5 @@ func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind *dis
 	if err != nil {
 		return writeDemandFailure(demandInternalError{fmt.Errorf("working directory: %w", err)}, stdout, stderr)
 	}
-	return demandReport(work, research, pwd, connectors.SandboxFailure, stdout, stderr)
+	return demandReport(work, research, pwd, includeStranded, connectors.SandboxFailure, stdout, stderr)
 }

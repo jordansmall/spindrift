@@ -223,3 +223,37 @@ func TestClaimMarkerPresent_TracksClaimLifecycle(t *testing.T) {
 		t.Fatal("present after Release")
 	}
 }
+
+func TestClaimMarkerTime(t *testing.T) {
+	pwd := t.TempDir()
+	if err := os.MkdirAll(HostLogDirFor(pwd), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stamped := time.Date(2026, 3, 4, 5, 6, 7, 8, time.UTC)
+	if err := writeClaimMarker(issueClaimMarkerPath(pwd, "1"), claimMarker{Kind: "work", ClaimTime: stamped.Format(time.RFC3339Nano)}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ClaimMarkerTime(pwd, "1"); err != nil || !got.Equal(stamped) {
+		t.Errorf("ClaimMarkerTime = %v, %v, want %v", got, err, stamped)
+	}
+
+	// A marker with no claim_time (a fixture, or an older launcher) is the zero
+	// time, not an error.
+	if err := writeClaimMarker(issueClaimMarkerPath(pwd, "2"), claimMarker{Kind: "work"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ClaimMarkerTime(pwd, "2"); err != nil || !got.IsZero() {
+		t.Errorf("ClaimMarkerTime of an unstamped marker = %v, %v, want zero, nil", got, err)
+	}
+
+	if _, err := ClaimMarkerTime(pwd, "3"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("ClaimMarkerTime of an absent marker err = %v, want ErrNotExist", err)
+	}
+
+	if err := os.WriteFile(issueClaimMarkerPath(pwd, "4"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ClaimMarkerTime(pwd, "4"); err == nil {
+		t.Error("ClaimMarkerTime of a corrupt marker returned no error")
+	}
+}

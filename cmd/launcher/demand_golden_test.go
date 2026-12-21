@@ -155,7 +155,9 @@ func TestDemandReport_GoldenQueuesAgreeWithDispatch(t *testing.T) {
 			// In production the record goes to os.Stdout, so a readiness path
 			// that prints there would corrupt it without touching the buffer.
 			var code int
-			if leaked := captureStdout(t, func() { code = demandReport(s.workContext(), research, s.dir, noSandboxFailure, &stdout, &stderr) }); leaked != "" {
+			if leaked := captureStdout(t, func() {
+				code = demandReport(s.workContext(), research, s.dir, false, noSandboxFailure, &stdout, &stderr)
+			}); leaked != "" {
 				t.Errorf("demandReport wrote to os.Stdout: %q", leaked)
 			}
 			if code != 0 {
