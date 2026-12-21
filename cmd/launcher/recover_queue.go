@@ -75,7 +75,7 @@ func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps f
 		if waves.SignalledStopAlready(stopCh, abortCh) {
 			return waves.ErrSignalledStop
 		}
-		err := recoverIssue(stopCh, abortCh, true, c, it, cf, caps, pwd, f, s, terminated, fi.Number, stdout, stderr)
+		err := recoverIssue(stopCh, abortCh, recoverQueueFailed, c, it, cf, caps, pwd, f, s, terminated, fi.Number, stdout, stderr)
 		if errors.Is(err, errRecoverIneligible) {
 			continue
 		}
@@ -99,10 +99,9 @@ func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps f
 // the issue and the label stays for the next scan; a stop returns
 // waves.ErrSignalledStop.
 func recoverLabeled(stopCh, abortCh <-chan struct{}, label string, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, num string, stdout, stderr io.Writer) error {
-	// A probe, not the hold: recoverIssue takes this same claim itself, so it
-	// is released at once. A process claiming in the gap makes recoverIssue
-	// skip the issue after the label is already cleared; tolerated, the
-	// operator re-labels.
+	// Held through the run, handed to recoverIssue as recoverLockHeld: the
+	// recover record and the label moves all happen under it, so no process
+	// can claim the issue in between.
 	release, err := dispatch.ClaimIssue(pwd, num)
 	if errors.Is(err, dispatch.ErrIssueClaimed) {
 		fmt.Fprintf(stdout, "    #%s  status=skipped  note=another launcher process still owns this issue (Box live or run settling)\n", num)
@@ -111,7 +110,7 @@ func recoverLabeled(stopCh, abortCh <-chan struct{}, label string, c config, it 
 	if err != nil {
 		return fmt.Errorf("recover: claim #%s: %w", num, err)
 	}
-	release()
+	defer release()
 
 	if err := caps.IssueUnlabeler.RemoveLabels(num, []string{label}); err != nil {
 		return fmt.Errorf("recover: clear %s on #%s: %w", label, num, err)
@@ -131,7 +130,7 @@ func recoverLabeled(stopCh, abortCh <-chan struct{}, label string, c config, it 
 	}
 	report.Box(dispatchkey.Issue(num), report.PhaseRecover, "", "")
 
-	err = recoverIssue(stopCh, abortCh, false, c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
+	err = recoverIssue(stopCh, abortCh, recoverLockHeld, c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
 	if err == nil {
 		return nil
 	}

@@ -1078,7 +1078,7 @@ func TestRecoverIssue_HandRunWorkflowPermissionNoteCarriesRemedy(t *testing.T) {
 	var out strings.Builder
 
 	ws := testNewSettle(x.c, x.tracker, testWired(x.tracker), x.cf)
-	err := recoverIssue(stopCh, abortCh, false, x.c, x.tracker, x.cf, capsFor(x.tracker, x.cf), x.dir, testFactory(t, x.dir, nil), ws, ws.Registry(), "42", &out, io.Discard)
+	err := recoverIssue(stopCh, abortCh, recoverHandRun, x.c, x.tracker, x.cf, capsFor(x.tracker, x.cf), x.dir, testFactory(t, x.dir, nil), ws, ws.Registry(), "42", &out, io.Discard)
 
 	if err == nil {
 		t.Fatal("recoverIssue succeeded, want a failure")
