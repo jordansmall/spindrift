@@ -37,6 +37,7 @@ type ociAdapter struct {
 	noBuilderFallback bool      // inverted: a literal that never sets it keeps the fallback on
 	nixVolume         string    // named volume for /nix (incremental rebuilds)
 	pwd               string    // $PWD; container-fallback mounts this as /workspace
+	noBuild           bool      // --no-build: an absent sandbox image is an error, not a load
 	// mountParams passes host-mount facts from Config to BuildMountSpecs
 	// unmodified. DriverSessionCacheDir is ADR 0009; the CODE_FORGE=local
 	// mount specs are issue #1697.
@@ -127,6 +128,7 @@ func newAdapter(cfg runner.Config, art inputdoc.OCIArtifacts, l runner.KnobLooku
 		noBuilderFallback: fallbackSet && !builderFallback,
 		nixVolume:         art.NixVolume.String(),
 		pwd:               pwd,
+		noBuild:           cfg.NoBuild,
 		mountParams:       cfg.MountParams,
 		network:           cfg.OCINetwork(k.PodmanNetwork, noHostLoopbackNetwork(runner.BinaryFor(cfg.Runtime))),
 		pidsLimit:         cfg.PidsLimit,
@@ -669,6 +671,9 @@ func (a *ociAdapter) ensureSandboxImage() (string, error) {
 	}
 	if id, err := a.sandboxImageID(); err == nil {
 		return id, nil
+	}
+	if a.noBuild {
+		return "", fmt.Errorf("the Connector sandbox image %s is absent and --no-build forbids building it; run `spindrift build` to make it ready", a.sandboxImg.tag)
 	}
 	if err := a.realizeImage(a.sandboxImg); err != nil {
 		return "", err
