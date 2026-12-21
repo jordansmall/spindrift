@@ -50,6 +50,7 @@ const (
 
 	StatusConflictUnconfirmed   Status = "conflict-unconfirmed"
 	StatusHandoffConflict       Status = "handoff-conflict"
+	StatusConflictBeforeCI      Status = "conflict-before-ci"
 	StatusConflictResolve       Status = "conflict-resolve"
 	StatusConflictResolveFailed Status = "conflict-resolve-failed"
 	StatusMarkDraftFailed       Status = "mark-draft-failed"

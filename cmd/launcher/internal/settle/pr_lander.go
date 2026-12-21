@@ -89,6 +89,10 @@ var errLandingNeverGreen = errors.New("settle: force-pushed head never went gree
 // timeout or API error.
 var errForcePushRed = fmt.Errorf("%w: CI went red", errLandingNeverGreen)
 
+// errConflictUnresolved marks a PR that conflicted before CI ran and whose
+// conflict response ended without a green head, so the draft is failed.
+var errConflictUnresolved = errors.New("settle: conflict before CI left unresolved")
+
 // heldAfterResolveError carries a hold raised after a conflict-resolve Box
 // rewrote the head (issue #8321). It deliberately does not wrap
 // errLandingNeverGreen: the head is green, a human just takes it from here.
@@ -159,15 +163,84 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 		rerun = rerunState{head: rerun.head, just: true, neverStarted: true}
 		return true, fixStop{}
 	}
+	// settleErr answers an error from the conflict response or the merge mode.
+	// A fixStop with stop false means the gate loop continues: a fix pass or a
+	// never-started CI re-run ran. beforeCI marks the pre-CI conflict response,
+	// whose never-green draft an error no other arm answers fails rather than
+	// hands off as merge-blocked.
+	settleErr := func(err error, beforeCI bool, postHoldComment func()) fixStop {
+		if errors.Is(err, errAbandoned) {
+			return fixStop{stop: true, landing: landingFailed, err: errAbandoned}
+		}
+		// The force-push reset the head's checks and they came back red:
+		// the same fix pass as a pre-merge red, drawing the same budget.
+		if errors.Is(err, errForcePushRed) {
+			forcePushFixes = 0
+			forcePushed = true
+			// Check for a Reclaim before the re-run (which comments) or the
+			// fix pass.
+			if s.terminated(num, gen) {
+				return fixStop{stop: true, landing: landingFailed, err: errAbandoned}
+			}
+			if handled, fs := neverStartedOnce(); handled {
+				return fs
+			}
+			if attempt >= s.cfg.MaxFixAttempts {
+				landing, note, err := s.failForcePushedHead(num, pr, err, s.fixBudgetNote(attempt, forcePushFixes))
+				return fixStop{stop: true, landing: landing, note: note, err: err}
+			}
+			s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusPostForcePushRed})
+			return fixOnce()
+		}
+		if errors.Is(err, errLandingNeverGreen) {
+			landing, note, err := s.failForcePushedHead(num, pr, err, "")
+			return fixStop{stop: true, landing: landing, note: note, err: err}
+		}
+		if errors.Is(err, errRestoreReadyFailed) {
+			landing, note, err := s.failMarkReady(num, gen, pr, err)
+			return fixStop{stop: true, landing: landing, note: note, err: err}
+		}
+		if beforeCI {
+			landing, note, err := s.failForcePushedHead(num, pr, fmt.Errorf("%w: %w", errConflictUnresolved, err), "")
+			return fixStop{stop: true, landing: landing, note: note, err: err}
+		}
+		s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusMergeBlocked, Detail: fmt.Sprintf("!! %v", err)})
+		s.it.Comment(num, fmt.Sprintf("merge blocked after green CI: %v", err))
+		postHoldComment()
+		landing, cErr := s.completeLanding(num, gen, landingManual, dispatchrecord.ReasonMergeBlocked)
+		return fixStop{stop: true, landing: landing, err: cErr}
+	}
+	// A forge builds no merge ref for a PR that conflicts with its base, so
+	// such a PR's rollup stays NONE for the whole wait. The probe reads
+	// mergeability on a draft, so only a forge whose DraftMergeableReliable
+	// axis holds can run it (Forgejo reads a draft as unmergeable).
+	probeConflict := s.cfg.MergeMode == "immediate" && s.cfg.Capabilities.ForgeDescriptor.DraftMergeableReliable
 	for {
 		// A never-started re-run follows a red that already proved the checks
 		// registered, so it needs no registration evidence again.
-		obs, gateReason := s.gateToGreen(num, gen, pr, gateOpts{requireRegistration: requireRegistration && attempt == 0 && !rerun.neverStarted, afterRerun: rerun.just})
+		obs, gateReason := s.gateToGreen(num, gen, pr, gateOpts{requireRegistration: requireRegistration && attempt == 0 && !rerun.neverStarted, afterRerun: rerun.just, probeConflict: probeConflict})
 		// A Reclaim mark already released num back to Dispatchable, so no
 		// arm past this point may commit tracker state or dispatch further
 		// work for num (issue #3523).
 		if errors.Is(obs.err, errAbandoned) {
 			return landingFailed, "", errAbandoned
+		}
+		if obs.outcome == gateConflict {
+			if s.terminated(num, gen) {
+				return landingFailed, "", errAbandoned
+			}
+			s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusConflictBeforeCI})
+			conflictErr := fmt.Errorf("%w: %w", forge.ErrMergeConflict, errConflictBeforeCI)
+			if _, err := s.respondToConflict(num, gen, pr, d, s.cfForNum(num), conflictErr, &rebaseBudget{}, false /* wasReady */); err != nil {
+				if fs := settleErr(err, true, func() {}); fs.stop {
+					return fs.landing, fs.note, fs.err
+				}
+				continue
+			}
+			// The response left the head green and ready. It rewrote the head, so an
+			// earlier re-run's flake evidence no longer applies.
+			obs.outcome = gateGreen
+			rerun = rerunState{}
 		}
 		switch obs.outcome {
 		case gateGreen:
@@ -209,45 +282,10 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 				held, holdReason, postHoldComment, err = true, lateHold.reason, lateHold.comment, nil
 			}
 			if err != nil {
-				if errors.Is(err, errAbandoned) {
-					return landingFailed, "", errAbandoned
+				if fs := settleErr(err, false, postHoldComment); fs.stop {
+					return fs.landing, fs.note, fs.err
 				}
-				// The force-push reset the head's checks and they came back red:
-				// the same fix pass as a pre-merge red, drawing the same budget.
-				if errors.Is(err, errForcePushRed) {
-					forcePushFixes = 0
-					forcePushed = true
-					// Check for a Reclaim before the re-run (which comments) or the
-					// fix pass.
-					if s.terminated(num, gen) {
-						return landingFailed, "", errAbandoned
-					}
-					if handled, fs := neverStartedOnce(); handled {
-						if fs.stop {
-							return fs.landing, fs.note, fs.err
-						}
-						continue
-					}
-					if attempt >= s.cfg.MaxFixAttempts {
-						return s.failForcePushedHead(num, pr, err, s.fixBudgetNote(attempt, forcePushFixes))
-					}
-					s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusPostForcePushRed})
-					if fs := fixOnce(); fs.stop {
-						return fs.landing, fs.note, fs.err
-					}
-					continue
-				}
-				if errors.Is(err, errLandingNeverGreen) {
-					return s.failForcePushedHead(num, pr, err, "")
-				}
-				if errors.Is(err, errRestoreReadyFailed) {
-					return s.failMarkReady(num, gen, pr, err)
-				}
-				s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusMergeBlocked, Detail: fmt.Sprintf("!! %v", err)})
-				s.it.Comment(num, fmt.Sprintf("merge blocked after green CI: %v", err))
-				postHoldComment()
-				landing, err := s.completeLanding(num, gen, landingManual, dispatchrecord.ReasonMergeBlocked)
-				return landing, "", err
+				continue
 			}
 			if held {
 				postHoldComment()
@@ -381,12 +419,13 @@ func (s prLander) noteCIRerun(num, pr, msg string) {
 	s.it.Comment(num, msg)
 }
 
-// failForcePushedHead settles a head that never reached green, force-pushed
-// or still holding a never-started check after its CI re-runs: Failed with
+// failForcePushedHead settles a head that never reached green: force-pushed,
+// still holding a never-started check after its CI re-runs, or a draft whose
+// pre-CI conflict response ended unresolved. It is Failed with
 // dispatchrecord.ReasonLandingFailed, since no green PR exists at the current
 // head. budgetNote is fixBudgetNote's text for a red head, empty for a
-// timeout, a conflict-resolve or relay failure, or a never-started check,
-// which no fix pass answers.
+// timeout, a conflict-resolve or relay failure, a never-started check, or an
+// unresolved pre-CI conflict, which no fix pass answers.
 func (s prLander) failForcePushedHead(num, pr string, err error, budgetNote string) (landingResult, string, error) {
 	s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusLandingFailed, Detail: fmt.Sprintf("!! %v", err)})
 	s.it.Comment(num, fmt.Sprintf("landing failed: %v%s — no green PR exists at the current head", err, budgetNote))
@@ -608,7 +647,14 @@ func (s prLander) fixPass(d dispatch.Dispatcher, num string, gen uint64, pr stri
 type gateOpts struct {
 	requireRegistration bool
 	afterRerun          bool
+	// probeConflict reads mergeability while the rollup is NONE and ends the
+	// wait as gateConflict on a confirmed conflict.
+	probeConflict bool
 }
+
+// errConflictBeforeCI is the checkState closure's signal, through the I/O-free
+// watch.poll, that a PR with no checks is confirmed conflicting.
+var errConflictBeforeCI = errors.New("PR conflicts with its base before CI ran")
 
 // gateToGreen polls CheckState until confirmed SUCCESS, terminal failure, or
 // MergePollTimeout, swapping no labels: it re-runs mid-landing, so the caller
@@ -652,10 +698,17 @@ func (s prLander) gateToGreen(num string, gen uint64, pr string, opts gateOpts) 
 			return state, err
 		}
 	}
+	if opts.probeConflict {
+		checkState = s.probeConflictWhileNone(num, pr, checkState)
+	}
 	obs := w.poll(
 		func() bool { return s.terminated(num, gen) },
 		checkState,
 	)
+	if errors.Is(obs.err, errConflictBeforeCI) {
+		obs.outcome, obs.err = gateConflict, nil
+		return obs, ""
+	}
 
 	switch obs.outcome {
 	case gateGreen, gateRedRetry:
@@ -683,6 +736,37 @@ func (s prLander) gateToGreen(num string, gen uint64, pr string, opts gateOpts) 
 		return obs, gateTerminalReasonRegistration(deadline)
 	}
 	return obs, gateTerminalReason(nil, deadline)
+}
+
+// probeConflictWhileNone wraps checkState so a NONE rollup also reads
+// mergeability, failing with errConflictBeforeCI on the second consecutive
+// CONFLICTING reading. One reading can be a stale snapshot, so the conflict
+// must repeat a poll later, as in resolveBeforeHandOff. UNKNOWN, MERGEABLE, a
+// read error or any other rollup breaks the streak; a read error only logs.
+func (s prLander) probeConflictWhileNone(num, pr string, checkState func() (forge.RollupState, error)) func() (forge.RollupState, error) {
+	conflicting := 0
+	return func() (forge.RollupState, error) {
+		state, err := checkState()
+		if err != nil {
+			return state, err
+		}
+		if state != forge.StateNone {
+			conflicting = 0
+			return state, nil
+		}
+		m, mErr := s.pr.Mergeable(pr)
+		if mErr != nil {
+			s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusMergeableCheckError, Detail: fmt.Sprintf("!! %v", mErr)})
+		}
+		if mErr != nil || m != forge.MergeableConflicting {
+			conflicting = 0
+			return state, nil
+		}
+		if conflicting++; conflicting >= 2 {
+			return state, errConflictBeforeCI
+		}
+		return state, nil
+	}
 }
 
 // mergeGuardHit returns the PR's changed files that hit a MergeGuardPaths glob.
@@ -839,18 +923,20 @@ func (s prLander) resolveBeforeHandOff(num string, gen uint64, pr string, d disp
 	}
 	s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusHandoffConflict})
 	conflictErr := fmt.Errorf("%w: PR conflicts with its base", forge.ErrMergeConflict)
-	_, err := s.respondToConflict(num, gen, pr, d, s.cfForNum(num), conflictErr, &rebaseBudget{})
+	_, err := s.respondToConflict(num, gen, pr, d, s.cfForNum(num), conflictErr, &rebaseBudget{}, true /* wasReady */)
 	return err
 }
 
-// respondToConflict answers a genuine merge conflict on a green PR: demote it
-// to draft (issue #1863) as a visible not-mergeable signal, rebase it
-// (retrying a transient push failure), fall back to a conflict-resolve
-// dispatch when the rebase conflicts, and wait for the force-pushed head to go
-// green. budget is shared across the caller's own calls. An error path that never ran a resolve restores ready first, returning
-// errRestoreReadyFailed if that fails. resolved means a resolve ran, so the
-// caller's next conflict is a stale snapshot of this one and must not rebase.
-func (s prLander) respondToConflict(num string, gen uint64, pr string, d dispatch.Dispatcher, cf forge.CodeForge, conflictErr error, budget *rebaseBudget) (resolved bool, err error) {
+// respondToConflict answers a genuine merge conflict on a green PR, or on a
+// draft that conflicted before CI ran: demote a ready PR to draft (issue
+// #1863) as a visible not-mergeable signal, rebase it (retrying a transient
+// push failure), fall back to a conflict-resolve dispatch when the rebase
+// conflicts, and wait for the force-pushed head to go green. budget is shared across the caller's
+// own calls. When wasReady, an error path that never ran a resolve restores
+// ready first, returning errRestoreReadyFailed if that fails. resolved means a
+// resolve ran, so the caller's next conflict is a stale snapshot of this one
+// and must not rebase.
+func (s prLander) respondToConflict(num string, gen uint64, pr string, d dispatch.Dispatcher, cf forge.CodeForge, conflictErr error, budget *rebaseBudget, wasReady bool) (resolved bool, err error) {
 	// Best-effort.
 	if mdErr := s.pr.MarkDraft(pr); mdErr != nil {
 		s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusMarkDraftFailed, Detail: fmt.Sprintf("!! %v", mdErr)})
@@ -867,9 +953,10 @@ func (s prLander) respondToConflict(num string, gen uint64, pr string, d dispatc
 		}
 	}
 	resolved, err = s.rebaseOnConflict(num, pr, cf, conflictErr, budget, resolve)
-	if err != nil && !resolveRan {
+	if err != nil && !resolveRan && wasReady {
 		// This call pushed nothing, so its demotion is its only change, and a
-		// merge-blocked hand-off must not leave a draft (issue #7224).
+		// merge-blocked hand-off must not leave a draft (issue #7224). A
+		// pre-CI caller passes false: its PR was a draft that never went green.
 		if rrErr := s.restoreReady(num, gen, pr); rrErr != nil {
 			return false, rrErr
 		}
@@ -946,7 +1033,7 @@ func (s prLander) mergeImmediate(num string, gen uint64, pr string, d dispatch.D
 			s.clock.Sleep(time.Duration(s.cfg.MergePollInterval) * time.Second)
 			return nil
 		}
-		resolved, rErr := s.respondToConflict(num, gen, pr, d, cf, conflictErr, &budget)
+		resolved, rErr := s.respondToConflict(num, gen, pr, d, cf, conflictErr, &budget, true /* wasReady */)
 		skipRebase = resolved
 		if rErr == nil && resolved {
 			return s.holdAfterResolve(num, pr)
