@@ -101,16 +101,22 @@ func sweepLateMergesThrottled(caps forge.Capabilities, drivers *driver.Set, pwd 
 	return err
 }
 
+// skipLateMergeSweepEnv is the operator-set switch that makes a dispatch run
+// skip its end-of-run late-merge sweep. It is not a schema knob: the inputdoc
+// resolver rejects any non-secret schema row's env name set in the environment.
+const skipLateMergeSweepEnv = "SPINDRIFT_SKIP_LATE_MERGE_SWEEP"
+
 // reconcileAfterDispatch runs the sweep at the end of a dispatch run (ADR
-// 0029). Unlike the standalone verb, it stays silent for a tracker that is
+// 0029). Unlike the `reconcile` verb, it stays silent for a tracker that is
 // not in-box-unreachable unless a late merge was recorded, and late-merge
 // recording is best-effort: a failure only warns. The late-merge sweep is
 // throttled to one per settle.LateMergeSweepInterval across processes sharing
-// pwd; the verb's is not. A daemon pool child skips
-// the sweep (the daemon runs it outside the pool's slots, issue #7342) but
-// still runs the local-tracker issue bookkeeping.
+// pwd; `reconcile`'s is not. A daemon pool child skips
+// the sweep (the daemon runs it outside the pool's slots, issue #7342), as does
+// a run with SPINDRIFT_SKIP_LATE_MERGE_SWEEP=1 (a caller sweeping via the
+// late-merges verb); both still run the local-tracker issue bookkeeping.
 func reconcileAfterDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, lp reconcile.LivenessProbe, caps forge.Capabilities, pwd string, w io.Writer) error {
-	if !daemon.InPoolChild() {
+	if !daemon.InPoolChild() && os.Getenv(skipLateMergeSweepEnv) != "1" {
 		if err := sweepLateMergesThrottled(caps, c.connectors.Drivers(), pwd, w); err != nil {
 			fmt.Fprintf(w, "    ?? late merges: %v\n", err)
 		}

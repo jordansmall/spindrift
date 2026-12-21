@@ -779,6 +779,59 @@ func TestReconcileAfterDispatch_PoolChildSkipsSweepButKeepsIssueBookkeeping(t *t
 	assertIssueClosed(t, f, "42")
 }
 
+// A caller that sweeps on its own schedule (via `spindrift late-merges`) sets
+// the skip variable to keep the run's end-of-run sweep off the forge; only the
+// value "1" counts.
+func TestReconcileAfterDispatch_SkipVarSkipsSweepButKeepsIssueBookkeeping(t *testing.T) {
+	t.Setenv(skipLateMergeSweepEnv, "1")
+	root, f, c := brokenStatsFixture(t)
+	caps := testCapabilities(t, c, f, f)
+
+	var buf bytes.Buffer
+	if err := reconcileAfterDispatch(c, f, f, fakeLiveness{}, caps, root, &buf); err != nil {
+		t.Fatalf("reconcileAfterDispatch: %v", err)
+	}
+	if strings.Contains(buf.String(), "late merges") {
+		t.Errorf("skip variable ran the sweep: %q", buf.String())
+	}
+	if _, err := os.Stat(hostpaths.LateMergeSweepLock(root)); !os.IsNotExist(err) {
+		t.Errorf("sweep stamp written despite the skip variable (stat err = %v)", err)
+	}
+	assertIssueClosed(t, f, "42")
+}
+
+func TestReconcileAfterDispatch_SkipVarMakesNoPRStateCall(t *testing.T) {
+	t.Setenv(skipLateMergeSweepEnv, "1")
+	root, _, f, c := lateMergeFixture(t)
+	counter := &askedPRForge{PRForge: f}
+	caps := testCapabilities(t, c, f, f)
+	caps.PRForge = counter
+
+	var buf bytes.Buffer
+	if err := reconcileAfterDispatch(c, f, f, fakeLiveness{}, caps, root, &buf); err != nil {
+		t.Fatalf("reconcileAfterDispatch: %v", err)
+	}
+	if counter.calls != 0 {
+		t.Errorf("skip variable set: %d PRState call(s), want 0", counter.calls)
+	}
+}
+
+func TestReconcileAfterDispatch_SkipVarOtherValueStillSweeps(t *testing.T) {
+	t.Setenv(skipLateMergeSweepEnv, "0")
+	root, _, f, c := lateMergeFixture(t)
+	counter := &askedPRForge{PRForge: f}
+	caps := testCapabilities(t, c, f, f)
+	caps.PRForge = counter
+
+	var buf bytes.Buffer
+	if err := reconcileAfterDispatch(c, f, f, fakeLiveness{}, caps, root, &buf); err != nil {
+		t.Fatalf("reconcileAfterDispatch: %v", err)
+	}
+	if counter.calls == 0 {
+		t.Error("skip variable \"0\" suppressed the sweep, want only \"1\" to")
+	}
+}
+
 // The hidden __late-merge-sweep verb shares this helper: the first call inside
 // the interval sweeps, the next is throttled off the forge.
 func TestSweepLateMergesThrottled_ClaimsOncePerInterval(t *testing.T) {
