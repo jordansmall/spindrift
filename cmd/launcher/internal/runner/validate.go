@@ -60,6 +60,12 @@ func RuntimePrerequisite(runtime string) Prerequisite {
 // proving the runtime can start a sandbox on this host, with no Box image.
 const RuntimeStartPrerequisiteName = "runtime-start"
 
+// CgroupDelegationPrerequisiteName is the Name of the bwrap family's
+// doctor-only row that `doctor --require-cgroup-delegation` promotes. It lives
+// here, not in the bwrap package, so the launcher can name it without
+// importing a family.
+const CgroupDelegationPrerequisiteName = "bwrap-cgroup-delegation"
+
 // runtimeStartTimeout bounds a start probe so a wedged daemon cannot hang
 // doctor. A var so a test can shrink it.
 var runtimeStartTimeout = 30 * time.Second

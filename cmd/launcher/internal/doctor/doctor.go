@@ -452,7 +452,8 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 	// return an error.
 	rep.Results(RunChecks(extraChecks))
 
-	// Runtime row, advisory and never fatal. Rationale on Config.Runtime.
+	// Runtime row: advisory and never fatal unless RuntimeRequired. Rationale on
+	// Config.Runtime.
 	if c.Runtime == "" {
 		rep.Finding(Advisory, "RUNTIME not set — skipping runtime check")
 	} else if c.RuntimeRequired {

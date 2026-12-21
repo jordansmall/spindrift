@@ -96,7 +96,7 @@ func Prerequisites(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.Knob
 			},
 		},
 		{
-			Name:   "bwrap-cgroup-delegation",
+			Name:   runner.CgroupDelegationPrerequisiteName,
 			Launch: runner.DoctorOnly,
 			Remedy: "delegate a writable cgroup v2 subtree with the memory and pids controllers to this process (ADR 0042) -- without it, bwrap continues without PIDS_LIMIT/MEMORY_LIMIT enforcement and without the Connector sandbox caps",
 			Probe: func() (any, error) {
