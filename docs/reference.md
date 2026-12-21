@@ -10622,7 +10622,7 @@ queue) and prints why on stderr, e.g. `interval not elapsed` or `nothing to
 scan`, per candidate Chore.
 
 When the whole run ends not due, it also writes one `not_due` record per
-not-due Chore to the daemon's report pipe, `{"event":"not_due","chore":"<name>","next_due":"<instant>"}`
+not-due Chore to the daemon's report pipe, `{"v":1,"event":"not_due","chore":"<name>","next_due":"<instant>"}`
 (issue #4581). `next_due` is when that Chore's blocking reason lifts: for an
 interval not yet elapsed, its last done commit plus its `BUTLER_EVERY`
 interval; for a live claim, the moment the claim goes stale
@@ -14892,14 +14892,16 @@ fragility this event stream replaced. Instead the daemon opens a pipe per
 child before it starts one, hands the write end down as the child's first
 extra descriptor (`exec.Cmd.ExtraFiles`' first entry, which always lands at
 fd 3), and names that same descriptor in the child's environment as
-`SPINDRIFT_REPORT_FD` (`cmd/launcher/internal/report`). This is daemon-to-child
-plumbing, not a knob: no operator sets it, it appears in no knob table above,
-and a launcher run by hand sees it unset and writes
-nothing — the reporting package is silent unless a daemon put a pipe there
-first. The child checks by `fstat` that the descriptor really does name a
-pipe and refuses — one line to stderr, no crash — if it names anything
-else; `FromEnv` accepts any `S_IFIFO` descriptor, so this catches a
-misconfigured fd pointing at a file or socket, not a fd spoofed as a pipe.
+`SPINDRIFT_REPORT_FD` (`cmd/launcher/internal/report`). This is not an
+operator knob: no knob table above lists it. The Daemon sets it for its
+children, and an outside caller running a one-issue `spindrift dispatch` may
+set it the same way (see the Published-surface paragraph below). A launcher
+run by hand without it writes nothing — the reporting package is silent
+unless its parent put a pipe there. The child checks by `fstat` that the
+descriptor really does name a pipe and refuses — one line to stderr, no
+crash — if it names anything else; `FromEnv` accepts any `S_IFIFO`
+descriptor, so this catches a misconfigured fd pointing at a file or
+socket, not a fd spoofed as a pipe.
 The child never opens the descriptor itself — it inherits it via
 `exec.Cmd.ExtraFiles` — but `mainRun` marks it close-on-exec at the top of
 the function, before this process spawns its first Box, runtime, or
@@ -14914,8 +14916,10 @@ with no error, and a malformed line is reported once to stderr and skipped
 rather than aborting the read loop — so a child built from a newer source
 tree than its daemon, reporting an event type the daemon doesn't recognise
 yet, degrades to silently dropping that one record rather than crashing the
-daemon's read loop (in practice the two are built from one source tree and
-change atomically, so this is a safety margin, not an expected occurrence).
+daemon's read loop (the Daemon's own children are built from its source
+tree, so for them this is a safety margin; an outside caller's child shares
+no tree, which is why the record shape is a [Published surface](#daemon)
+with a version, below).
 One record is one line, and a line is bounded: the reader will not buffer
 past `report.MaxLine` bytes (newline included) before discarding a line, so
 the writer clips the record's only unbounded field, `note`, to fit — a
@@ -14928,7 +14932,7 @@ The doctor preflight (**Startup preflight**, above) gets neither the
 variable nor the descriptor — it dispatches nothing and settles no issue,
 so it has nothing to report.
 A `box` record is
-`{"event":"box","issue":"<N>","phase":"<phase>","pass_log":"<path>"}`,
+`{"v":1,"event":"box","issue":"<N>","phase":"<phase>","pass_log":"<path>"}`,
 with `chore` in place of `issue` for a butler child. `pass_log` is the
 Pass log that Box writes, relative to the checkout: `.spindrift/logs/`
 then `issue-<N>.log` for the initial pass, `issue-<N>-fix-<K>.log` for
@@ -14949,7 +14953,7 @@ the daemon copies it onto the `settled` event unchanged (issue #4718). It
 also carries `record_id`, which the daemon copies unchanged and which the
 research, butler, recover, and failed-Box paths omit.
 A `model` record is
-`{"event":"model","issue":"<N>","model":"<id>","model_role":"<role>"}`, with
+`{"v":1,"event":"model","issue":"<N>","model":"<id>","model_role":"<role>"}`, with
 `chore` in place of `issue` for a butler child. `model` is the exact model id
 behind the Box's messages and is required: the daemon's reader rejects a
 record without one. `model_role` names the role speaking (a worker, a
@@ -14958,7 +14962,7 @@ driver the launcher sends one whenever the Box's active (role, model) pair
 changes, never once per message. Under the opencode driver it sends one,
 with no `model_role`, whenever a `step_finish` event names a different model
 id from the last one sent.
-A `ci_wait` record is `{"event":"ci_wait","issue":"<N>","pr_url":"<url>"}`
+A `ci_wait` record is `{"v":1,"event":"ci_wait","issue":"<N>","pr_url":"<url>"}`
 plus an optional `"run_url":"<url>"`, the CI run once the host has found it.
 Settle sends one each time it enters a CI wait, with no `run_url`, and sends
 another with the same `pr_url` when the run URL first appears, changes or
@@ -14970,7 +14974,7 @@ so its slot shows the pill. The patch PR sends no `settled` record of its own,
 since the Chore already sent its one before the patch PRs are adopted, so the
 slot keeps the last patch PR's `ci_wait` until the child exits (or a later
 `box` or `settled` record on the slot clears it).
-An `image_build` record is `{"event":"image_build","state":"started"}` or
+An `image_build` record is `{"v":1,"event":"image_build","state":"started"}` or
 the same with `"state":"finished"`, and names no `issue` or `chore`: the
 child sends it from bootstrap, before it has claimed anything. The OCI
 runner sends `started` just before it runs `nix build` on a cold image, and
@@ -14984,6 +14988,58 @@ generation sends neither. `launcher build` always realises, so it always
 sends the pair, and a warm one clears almost at once. The daemon rejects
 any other `state`, publishes a running build on the slot's status entry
 (`image_build_since`), and emits each record as an `image_build` event.
+
+**The report pipe is a Published surface (ADR 0084).** Beyond the Daemon, an
+outside program that runs `spindrift dispatch` for one issue as a child (a
+caller built and released separately, whose child can be newer or older than
+the reader) may read the report pipe and the child's exit code, and both are
+versioned contracts. The pipe is JSON Lines; the contract is:
+
+- **Hand-down.** The caller opens a pipe, passes its write end to the child
+  as an inherited descriptor, and names that descriptor's number in the
+  child's environment as `SPINDRIFT_REPORT_FD`. Any descriptor number works.
+  The descriptor must be a pipe: the child checks it with `fstat` and, on
+  anything else or an unparsable value, writes one line to stderr and
+  reports nothing. With the variable unset the child reports nothing. The
+  variable's name and these rules are part of the contract.
+- **Version.** Every record's first field is `"v"`, currently `1`. It bumps
+  only on a rename, a removal, a type change or a changed meaning of an
+  existing field or record type, never on an added field or record type, and
+  a bump is a breaking change in the sense of [VERSIONING.md](../VERSIONING.md).
+  The Daemon's reader ignores `v`, since its children run the Daemon's own
+  build and so never write one newer than it; any other reader that meets
+  one newer than it was built for must not interpret the record.
+- **Record types.** `box`, `settled`, `not_due`, `model`, `ci_wait` and
+  `image_build`, with the fields described above. A reader ignores fields and
+  record types it does not know.
+- **The claim.** The first `box` record is the claim: it names the issue (or,
+  for a butler child, the Chore) the child took and the Pass log its first Box
+  writes. A `recover` run starts no Box, so the `box` record with phase
+  `recover` is its claim.
+- **Repeats.** `box` is sent again for each later Box of the same Dispatch:
+  a retry, a fix pass (`fix-pass-N`) and a conflict-resolve. A retry re-sends
+  the same record unchanged, with the same `phase` and `pass_log`; a fix pass
+  and a conflict-resolve each carry their own `phase` and `pass_log`. Every
+  repeat keeps the same `record_id`. Only the first `box` is the claim, so a
+  reader treats a repeat, even an identical one, as a later Box of the same
+  Dispatch and never as a second claim.
+- **The outcome.** `settled` is the outcome, carrying the terminal `state`
+  and the settling `note`, plus `pr_url` and `record_id` where they apply.
+  A child that dies before settling sends none; its exit code is then the
+  only outcome.
+- **Line limit.** A line is at most 4096 bytes, newline included
+  (`report.MaxLine`); the writer clips `note` to fit, ending a cut reason
+  with `…`.
+- **Exit codes.** The child's exit status is part of the contract, and its
+  table is [Dispatch exit codes](#dispatch-exit-codes).
+- **Fixture.** `dashboard/testdata/report-pipe/records.jsonl` is written by the
+  producer (`go test ./internal/report -run TestReportPipeFixture`, rewritten
+  by `nix run .#regen-goldens`) and holds one line of every record shape; the
+  Daemon's reader tests parse it back.
+
+What stays internal: the child marking the descriptor close-on-exec, how the
+Daemon wires it (fd 3 via `ExtraFiles`), the Pass log and Child log contents,
+and the Outcome line.
 
 **What this first cut doesn't do.** The instance lock, the queryable status
 file (issue #3545, above), the self-change halt (issue #3543, above) and
