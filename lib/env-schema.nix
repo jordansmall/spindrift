@@ -804,7 +804,7 @@ withRowKnobs {
     env = "MAX_RECOVER_ATTEMPTS";
     group = "dispatch";
     default = 3;
-    doc = "queue-mode `spindrift recover` (no issue number) attempts per agent-failed issue and outbox bundle before it gives up with one comment; between attempts the issue waits TRANSIENT_BACKOFF_SECS times its attempt count; a hand-run `spindrift recover <n>` ignores the bound";
+    doc = "queue-mode `spindrift recover` (no issue number) gives up with one comment after this many attempts per agent-failed issue and outbox bundle; `--include-stranded` parks an issue on agent-failed with one comment on its strand that reaches this count, releasing each earlier strand; between attempts or releases the issue waits TRANSIENT_BACKOFF_SECS times its count; a hand-run `spindrift recover <n>` ignores the bound";
     flakeOption = true;
     legacySettingsExempt = true;
     intKind = "positive";
