@@ -284,7 +284,7 @@ func deriveHostRootedPathSets(c config, hostRootedHosts []string, rows []ecosyst
 
 	repoDir, err := registryRouteDriftRepoDirFn()
 	if err != nil || repoDir == "" || !checkoutIsTargetRepo(repoDir, c) {
-		return nil, fmt.Errorf("registry proxy: host-rooted route(s) %s need a Target-repo checkout to derive their enforced path-set, and none is available here; run inside a checkout of the Target repo", strings.Join(hostRootedHosts, ", "))
+		return nil, fmt.Errorf("registry proxy: host-rooted route(s) %s need a Target-repo checkout to derive their enforced path-set, and none is available here; run at the top of a checkout of the Target repo", strings.Join(hostRootedHosts, ", "))
 	}
 
 	sets, err := registrypathset.Derive(repoDir, rows)

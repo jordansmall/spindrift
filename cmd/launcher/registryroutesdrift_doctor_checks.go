@@ -4,27 +4,33 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/ecosystem"
+	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/registrydiscover"
 	"spindrift.dev/launcher/internal/registrypathset"
 	"spindrift.dev/launcher/internal/registryroutes"
 )
 
-// registryRouteDriftRepoDirFn resolves the git checkout root enclosing the
-// launcher's working directory, or "" when none is found. Callers must confirm
-// the candidate with checkoutIsTargetRepo; requiring a real checkout matters
-// because registrydiscover.Extract returns (nil, nil, nil) both for a
-// config-less directory and for a checkout that declares no registries.
+// registryRouteDriftRepoDirFn returns the launcher's working directory when it
+// is the top of a git checkout, else "". It deliberately does not walk up to an
+// ancestor checkout: a plain directory under an unrelated checkout is not the
+// Target repo. Callers must confirm the candidate with checkoutIsTargetRepo;
+// requiring a real checkout matters because registrydiscover.Extract returns
+// (nil, nil, nil) both for a config-less directory and for a checkout that
+// declares no registries.
 var registryRouteDriftRepoDirFn = func() (string, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return "", err
 	}
-	return gitCheckoutRoot(cwd), nil
+	top, err := gitexec.IsCheckoutTop(cwd)
+	if err != nil || !top {
+		return "", err
+	}
+	return cwd, nil
 }
 
 // registryRouteDriftOriginRemoteFn returns root's "origin" remote URL, or ""
@@ -50,23 +56,6 @@ func checkoutIsTargetRepo(root string, c config) bool {
 	}
 	row, ok := forgeStrategy(c.CodeForge)
 	return ok && row.RemoteMatch != nil && row.RemoteMatch(backendShared(c), c.knobLookup, remote)
-}
-
-// gitCheckoutRoot walks up from dir to the directory holding a ".git" entry,
-// or "" if the walk reaches the filesystem root. A successful os.Stat is
-// enough: a plain checkout has a ".git" directory and a worktree has a ".git"
-// file, and either one marks dir as inside a checkout.
-func gitCheckoutRoot(dir string) string {
-	for {
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
 }
 
 // targetRepoSource names where the Target repo's committed config is read

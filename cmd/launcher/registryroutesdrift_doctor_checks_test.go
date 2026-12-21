@@ -18,38 +18,45 @@ import (
 // path or declares a real ecosystem's route block.
 var driftRows = []ecosystem.Strategy{synthetic.Strategy}
 
-// The check runs on the tempdir itself, not on a parent: t.TempDir() lives
-// outside any git checkout, so no walk up can find a ".git" entry.
-func TestGitCheckoutRoot_NoGitAnywhere(t *testing.T) {
+// checkoutDir is a fresh git checkout with no commits or remote, enough for the
+// verbs that gate on a checkout before probing freshness.
+func checkoutDir(t *testing.T) string {
+	t.Helper()
 	dir := t.TempDir()
-	if got := gitCheckoutRoot(dir); got != "" {
-		t.Errorf("gitCheckoutRoot(%q) = %q, want \"\"", dir, got)
+	testutil.GitRun(t, dir, "init")
+	return dir
+}
+
+func TestRegistryRouteDriftRepoDir_CheckoutTopIsItself(t *testing.T) {
+	root := checkoutDir(t)
+	t.Chdir(root)
+	got, err := registryRouteDriftRepoDirFn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, _ := os.Getwd(); got != want {
+		t.Errorf("repo dir = %q, want %q", got, want)
 	}
 }
 
-func TestGitCheckoutRoot_DirWithGitIsItself(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if got := gitCheckoutRoot(dir); got != dir {
-		t.Errorf("gitCheckoutRoot(%q) = %q, want %q", dir, got, dir)
-	}
-}
-
-// Doctor run from a subdirectory of a checkout must still read the whole
-// checkout, so the lookup walks up to the ".git" entry.
-func TestGitCheckoutRoot_NestedSubdirWalksUpToRoot(t *testing.T) {
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	nested := filepath.Join(root, "a", "b", "c")
+// Stopping at the working directory is the point: a subdirectory of a checkout
+// is not the Target repo's top, so no drift check runs against the ancestor.
+func TestRegistryRouteDriftRepoDir_SubdirOfCheckoutIsEmpty(t *testing.T) {
+	root := checkoutDir(t)
+	nested := filepath.Join(root, "a", "b")
 	if err := os.MkdirAll(nested, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got := gitCheckoutRoot(nested); got != root {
-		t.Errorf("gitCheckoutRoot(%q) = %q, want %q", nested, got, root)
+	t.Chdir(nested)
+	if got, err := registryRouteDriftRepoDirFn(); err != nil || got != "" {
+		t.Errorf("repo dir = %q, %v; want \"\", nil", got, err)
+	}
+}
+
+func TestRegistryRouteDriftRepoDir_NonCheckoutIsEmpty(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if got, err := registryRouteDriftRepoDirFn(); err != nil || got != "" {
+		t.Errorf("repo dir = %q, %v; want \"\", nil", got, err)
 	}
 }
 
@@ -220,7 +227,7 @@ credential = { env = "SPINDRIFT_TEST_REGISTRY_ROUTE_DRIFT_NO_CHECKOUT" }
 }
 
 // The seam resolves no checkout without error (repoDir == ""), as when
-// gitCheckoutRoot's walk reaches the filesystem root. That differs from a
+// the working directory is not a checkout's top. That differs from a
 // resolve error, but both must suppress the row.
 func TestRegistryRouteDriftCheckForRoutes_EmptyRepoDirReturnsNil(t *testing.T) {
 	orig := registryRouteDriftRepoDirFn
@@ -379,8 +386,7 @@ credential = { env = "SPINDRIFT_TEST_REGISTRY_ROUTE_DRIFT_UNCOVERED_PATH_SILENT"
 // report the enclosing checkout's (e.g. the Consumer flake's) drift as the
 // Target repo's.
 func TestRegistryRouteDriftCheckForRoutes_NonTargetCheckoutReturnsNil(t *testing.T) {
-	repoDir := t.TempDir()
-	testutil.GitRun(t, repoDir, "init")
+	repoDir := checkoutDir(t)
 	testutil.GitRun(t, repoDir, "remote", "add", "origin", "git@github.com:other/elsewhere.git")
 	writeSyntheticRegistries(t, repoDir, "reg = https://uncovered.example.com/\n")
 	withDriftRepoDir(t, repoDir)
@@ -510,8 +516,7 @@ credential = { env = "SPINDRIFT_TEST_REGISTRY_ROUTE_DRIFT_WIRING" }
 // actual `git remote get-url origin` seam.
 func newGitCheckoutWithRemote(t *testing.T, remoteURL string) string {
 	t.Helper()
-	dir := t.TempDir()
-	testutil.GitRun(t, dir, "init")
+	dir := checkoutDir(t)
 	if remoteURL != "" {
 		testutil.GitRun(t, dir, "remote", "add", "origin", remoteURL)
 	}
