@@ -255,3 +255,103 @@ func TestNew_RetireBlockedBySiblingTakesNoLifetimeLockUntilRetired(t *testing.T)
 		t.Fatal("lifetime lock not taken by Run once the flat snapshot was retired")
 	}
 }
+
+const swappedClosure = "/nix/store/def456-agent-closure"
+
+// newSwappedLauncher builds a launcher over lifetimeGen (A) and seeds a second
+// generation (B) a store-closure hot-swap would prepare; it returns both dirs.
+func newSwappedLauncher(t *testing.T, pwd string) (a *bwrapAdapter, dirA, dirB string) {
+	t.Helper()
+	a, dirA = newLifetimeLauncher(t, pwd)
+	dirB = NixVarSnapshotDir(pwd, ClosureGeneration(swappedClosure))
+	seedSnapshot(t, versionedDBPath(dirB), "gen")
+	return a, dirA, dirB
+}
+
+// After a store-closure hot-swap the lifetime hold follows the Boxes to the
+// swapped generation: a newer build's reclaim must keep it between Boxes and
+// no longer find the baked generation pinned.
+func TestHoldAgentGeneration_MovesHoldToSwappedGeneration(t *testing.T) {
+	pwd := t.TempDir()
+	a, dirA, dirB := newSwappedLauncher(t, pwd)
+
+	gen := runner.NewAgentGeneration(swappedClosure)
+	a.HoldAgentGeneration(&gen)
+
+	if !exclusiveLockBlocked(t, dirB) {
+		t.Error("swapped generation lock free after HoldAgentGeneration, want it held")
+	}
+	if exclusiveLockBlocked(t, dirA) {
+		t.Error("baked generation lock still held after the swap, want it released")
+	}
+	assertReclaim(t, pwd, dirB, "swapped generation", true)
+	assertReclaim(t, pwd, dirA, "baked generation", false)
+
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	assertReclaim(t, pwd, dirB, "closed launcher's swapped generation", false)
+}
+
+// A nil generation restores the baked one, as Factory.SetAgentGeneration(nil)
+// does for Boxes; repeating the current generation keeps the same lock.
+func TestHoldAgentGeneration_NilRestoresBakedAndSameIsNoop(t *testing.T) {
+	pwd := t.TempDir()
+	a, dirA, dirB := newSwappedLauncher(t, pwd)
+
+	gen := runner.NewAgentGeneration(swappedClosure)
+	a.HoldAgentGeneration(&gen)
+	held := a.generationLock
+	a.HoldAgentGeneration(&gen)
+	if a.generationLock != held {
+		t.Error("repeated HoldAgentGeneration replaced the lock, want a no-op")
+	}
+
+	a.HoldAgentGeneration(nil)
+	if !exclusiveLockBlocked(t, dirA) {
+		t.Error("baked generation lock free after nil, want it held")
+	}
+	if exclusiveLockBlocked(t, dirB) {
+		t.Error("swapped generation lock still held after nil, want it released")
+	}
+}
+
+// A swapped generation whose flat snapshot a sibling's Box still holds defers
+// its hold, yet the baked lock is dropped at once. Run's retry must land on the
+// held generation, not the dispatching Box's.
+func TestHoldAgentGeneration_DeferredBehindFlatSnapshotLandsOnSwappedGenerationInRun(t *testing.T) {
+	stubHostVersion(t, func() (string, error) { return "1", nil })
+	pwd := t.TempDir()
+	dirA := NixVarSnapshotDir(pwd, lifetimeGen)
+	seedSnapshot(t, versionedDBPath(dirA), "gen")
+	a := newLauncher(t, pwd, writeNixConf(t))
+	dirB := NixVarSnapshotDir(pwd, ClosureGeneration(swappedClosure))
+	seedSnapshot(t, versionedDBPath(dirB), "gen")
+	seedSnapshotDir(t, flatSnapshotPath(dirB), "flat")
+	sibling := lockShared(t, SnapshotLockPath(dirB))
+
+	gen := runner.NewAgentGeneration(swappedClosure)
+	a.HoldAgentGeneration(&gen)
+
+	if a.generationLock != nil {
+		t.Fatal("lifetime lock taken while the swapped flat snapshot could not be retired")
+	}
+	assertExists(t, flatSnapshotPath(dirB), true)
+	if exclusiveLockBlocked(t, dirA) {
+		t.Error("baked generation lock still held while the swapped hold is deferred")
+	}
+
+	sibling.Close()
+	primeForRun(t, a)
+	done, _ := runFakeBoxOn(t, a, "agent-issue-deferred", "v1", func() (string, error) { return "1", nil })
+	killFakeBox(t, a, done, "agent-issue-deferred")
+	assertExists(t, flatSnapshotPath(dirB), false)
+	if a.generationLock == nil || !exclusiveLockBlocked(t, dirB) {
+		t.Error("swapped generation not held by Run once its flat snapshot was retired")
+	}
+	if exclusiveLockBlocked(t, dirA) {
+		t.Error("baked generation held after Run, want only the swapped one")
+	}
+	assertReclaim(t, pwd, dirB, "swapped generation", true)
+	assertReclaim(t, pwd, dirA, "baked generation", false)
+}
