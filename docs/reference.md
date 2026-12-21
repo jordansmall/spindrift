@@ -168,14 +168,27 @@ row.
 
 **Runner-specific rows**
 
+- `runtime-start`, advisory, for every runner kind: proves the runtime can
+  start a sandbox with no Box image. It runs `bwrap` with the launcher's
+  namespace flags and `true`; `podman unshare true` for rootless podman
+  (Linux, non-root); `podman info` for rootful podman or podman on a
+  non-Linux host; `docker info`; or `nerdctl info` for rancher. A failure
+  prints the probe's combined output and a `remedy:` line, and bwrap on a
+  host with `kernel.apparmor_restrict_unprivileged_userns=1` (the Ubuntu
+  24.04 default) gets an AppArmor remedy. `--require-runtime` makes it, and
+  the `runtime` search-path row, Required; `--require-cgroup-delegation`
+  does the same for `bwrap-cgroup-delegation` (a no-op on OCI runners). A
+  failing promoted row exits 2. The daemon's preflight passes neither flag.
 - When the configured runner kind (`RUNNER_KIND`) is bwrap, three
   capability checks — `bwrap-overlay-support`, `bwrap-network-isolation`,
   `bwrap-cgroup-delegation` — each Tier mirroring the real launch-time gate
   for the current config, reporting Required vs Advisory severity for
   operator visibility (these rows are informational only and never affect
-  `spindrift doctor`'s exit code), except `bwrap-cgroup-delegation`, which
-  is always Advisory since bwrap degrades gracefully without cgroup
-  delegation (ADR 0042, issue #2671). `bwrap-network-isolation` does not
+  `spindrift doctor`'s exit code unless `--require-cgroup-delegation`
+  promotes `bwrap-cgroup-delegation`), except `bwrap-cgroup-delegation`, which
+  is Advisory since bwrap degrades gracefully without cgroup delegation
+  (ADR 0042, issue #2671) unless `--require-cgroup-delegation` promotes
+  it. `bwrap-network-isolation` does not
   stop at finding `pasta` on PATH: it starts pasta with the exact hardened
   flags a Box launch uses and checks, inside the resulting namespace, for an
   UP non-loopback interface with an IPv4 address carrying an IPv4 default
@@ -498,7 +511,7 @@ each other, so the collision is not a conflict to resolve.
 |------|----------|---------|-------------|
 | 0    | `exitcode.DoctorHealthy` | `doctor-healthy` | healthy — required checks passed; advisory findings (missing research/priority/ambiguous-spec/butler/security labels unless promoted by `--research`/`--butler`/`--security`, runtime not ready, etc.) are allowed, and their rows print only under `--verbose`/`-v` — except the advisory labels re-listed above the interactive create-label prompt and the still-missing-after-creation lines, which print either way (see [`spindrift doctor` checks](#spindrift-doctor-checks)) |
 | 1    | `exitcode.DoctorUnclassified` | `doctor-unclassified` | reserved for internal/unclassified errors |
-| 2    | `exitcode.DoctorConfigInvalid` | `doctor-config-invalid` | configuration invalid — a non-secret knob set in `doctor`'s environment (every other verb exits 6 on it), an `--input` document that cannot be read or parsed (other verbs exit 1), or the same required-knob/driver/cross-knob validation `dispatch` gates on, minus runtime readiness (advisory here, per exit 0 above, even though `dispatch` itself still requires it before launching a Box); also fires when `podman-machine-memory` fails (the podman machine is undersized for `MEMORY_LIMIT` × `MAX_PARALLEL`, issue #3544), since that row is classified alongside the required-knob checks |
+| 2    | `exitcode.DoctorConfigInvalid` | `doctor-config-invalid` | configuration invalid — a non-secret knob set in `doctor`'s environment (every other verb exits 6 on it), an `--input` document that cannot be read or parsed (other verbs exit 1), or the same required-knob/driver/cross-knob validation `dispatch` gates on, minus runtime readiness (advisory here, per exit 0 above, even though `dispatch` itself still requires it before launching a Box); also fires when `podman-machine-memory` fails (the podman machine is undersized for `MEMORY_LIMIT` × `MAX_PARALLEL`, issue #3544) or a row promoted by `--require-runtime`/`--require-cgroup-delegation` fails, since that row is classified alongside the required-knob checks |
 | 3    | `exitcode.DoctorConnectivity` | `doctor-connectivity` | auth or connectivity — the issue tracker or code forge could not be reached, or a Required label's create call failed (the work tier, or a tier promoted by `--butler`/`--research`/`--security`; an advisory-tier label create failure does not fail the check and still exits 0; its row prints only under `--verbose`/`-v`) |
 | 4    | `exitcode.DoctorRequiredLabelsMissing` | `doctor-required-labels-missing` | required checks failed or declined — one or more required labels are missing and were not created (the four triage labels, plus any label the run requires: the `--butler`/`--research`/`--security` tiers, or `agent-review-finding` on a read-only Filer deployment), whether declined at the interactive prompt, missing in non-interactive (CI) mode, or still missing after a create attempt (`r` creates only the required labels, so it exits 0 once they exist) |
 
@@ -534,6 +547,13 @@ budgets; failures exit 2) and promotes `agent-security-finding` from advisory
 to Required, exit 4 when missing. An empty `SECURITY_SOURCES` fails the checks,
 like an empty `BUTLER_CHORES` under `--butler`. The daemon passes it whenever
 the security kind is drawn.
+
+The optional `--require-runtime` flag promotes the `runtime` search-path row
+and the `runtime-start` row from advisory to Required, and
+`--require-cgroup-delegation` does the same for `bwrap-cgroup-delegation` (a
+no-op on OCI runners); a failing promoted row exits 2, like any other
+Required doctor-only row. Neither changes exit codes when absent, and the
+daemon's preflight passes neither.
 
 Every runtime knob is also a `--flag`. Precedence is **flag > flake `settings`
 > baked default** (ADR 0020): nix renders the resolved `settings` values (plus
