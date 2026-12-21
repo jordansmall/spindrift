@@ -316,7 +316,9 @@ func inProgressGroups(rc readContext, pwd string) (demandInProgress, error) {
 }
 
 // strandedIssues is rc's MarkedFree in-progress group, oldest claim first with
-// tracker order breaking ties: issues whose launcher died before settling.
+// tracker order breaking ties: issues whose launcher died before settling. One
+// still backing off after a release is left out, so a launcher that keeps dying
+// on an issue does not loop it through release.
 func strandedIssues(rc readContext, pwd string) ([]string, error) {
 	g, err := inProgressGroups(rc, pwd)
 	if err != nil {
@@ -327,7 +329,12 @@ func strandedIssues(rc readContext, pwd string) ([]string, error) {
 		claimed time.Time
 	}
 	entries := make([]entry, 0, len(g.MarkedFree))
+	unit := time.Duration(rc.config.TransientBackoffSecs) * time.Second
+	now := time.Now()
 	for _, num := range g.MarkedFree {
+		if recoverrecord.LoadStranded(pwd, num).BackingOff(now, unit) {
+			continue
+		}
 		t, err := dispatch.ClaimMarkerTime(pwd, num)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // settled between the classification and this read
