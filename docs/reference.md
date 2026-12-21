@@ -15091,10 +15091,11 @@ any other `state`, publishes a running build on the slot's status entry
 (`image_build_since`), and emits each record as an `image_build` event.
 
 **The report pipe is a Published surface (ADR 0084).** Beyond the Daemon, an
-outside program that runs `spindrift dispatch` for one issue as a child (a
-caller built and released separately, whose child can be newer or older than
-the reader) may read the report pipe and the child's exit code, and both are
-versioned contracts. The pipe is JSON Lines; the contract is:
+outside program that runs `spindrift dispatch` or `spindrift research` for
+one issue as a child (a caller built and released separately, whose child
+can be newer or older than the reader) may read the report pipe and the
+child's exit code, and both are versioned contracts. The pipe is JSON
+Lines; the contract is:
 
 - **Hand-down.** The caller opens a pipe, passes its write end to the child
   as an inherited descriptor, and names that descriptor's number in the
@@ -15103,6 +15104,16 @@ versioned contracts. The pipe is JSON Lines; the contract is:
   anything else or an unparsable value, writes one line to stderr and
   reports nothing. With the variable unset the child reports nothing. The
   variable's name and these rules are part of the contract.
+- **Argv.** The child is `spindrift dispatch` (or `research`) with
+  `--max-jobs 1 --max-parallel 1 --continuous-dispatch=0`, run with
+  `SPINDRIFT_REPORT_FD` set. All three flags are required: the two limits
+  alone do not keep the run off the continuous path, so a Consumer that
+  enables continuous dispatch would refill the slot issue after issue and
+  could return the stale-image or host-tainted exit code. Spell the third
+  flag exactly `--continuous-dispatch=0`. A bare `--continuous-dispatch`
+  and the space-separated `--continuous-dispatch 0` both turn it on, and
+  in the second the `0` is a stray positional argument that the child
+  reads as an issue ID.
 - **Version.** Every record's first field is `"v"`, currently `1`. It bumps
   only on a rename, a removal, a type change or a changed meaning of an
   existing field or record type, never on an added field or record type, and
