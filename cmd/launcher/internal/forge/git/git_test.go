@@ -652,31 +652,39 @@ func TestGitClient_Merge_TimesOutOnHangingMerge(t *testing.T) {
 	}
 }
 
-// A hook's backgrounded grandchild inherits git's output pipe and outlives git;
-// Merge must not wait on it, and git's own exit 0 still means the merge landed.
+// A backgrounded grandchild inherits git's output pipe and outlives git; Merge
+// must not wait on it, and git's own exit 0 still means the step landed. The
+// subcommands reach different call sites: merge has its own WaitDelay, while
+// fetch and push go through runGit.
+//
+// Serial: it puts a git shim on PATH via t.Setenv.
 func TestGitClient_Merge_SucceedsWhenGrandchildHoldsOutputPipe(t *testing.T) {
-	bare := newBareRemoteWithBranches(t)
-	// The grandchild outlives the ceiling below by a wide margin: Merge's own
-	// clone, fetch, WaitDelay, and push take seconds on a loaded CI builder.
-	installGitShim(t, "merge", "sleep 60 &")
-	g := NewGitClient(bare, "main", "Test Bot", "bot@example.com")
+	for _, sub := range []string{"merge", "fetch", "push"} {
+		t.Run(sub, func(t *testing.T) {
+			bare := newBareRemoteWithBranches(t)
+			// The grandchild outlives the ceiling below by a wide margin: Merge's own
+			// clone, fetch, WaitDelay, and push take seconds on a loaded CI builder.
+			installGitShim(t, sub, "sleep 60 &")
+			g := NewGitClient(bare, "main", "Test Bot", "bot@example.com")
 
-	start := time.Now()
-	err := g.Merge("agent/issue-1")
-	elapsed := time.Since(start)
+			start := time.Now()
+			err := g.Merge("agent/issue-1")
+			elapsed := time.Since(start)
 
-	if err != nil {
-		t.Fatalf("Merge: %v", err)
-	}
-	if elapsed > 30*time.Second {
-		t.Fatalf("Merge took %s to return, want it not to wait on a grandchild holding the output pipe", elapsed)
-	}
+			if err != nil {
+				t.Fatalf("Merge: %v", err)
+			}
+			if elapsed > 30*time.Second {
+				t.Fatalf("Merge took %s to return, want it not to wait on a grandchild holding the output pipe", elapsed)
+			}
 
-	verify := t.TempDir()
-	testutil.GitRun(t, "", "clone", bare, verify)
-	testutil.GitRun(t, verify, "checkout", "main")
-	if _, err := os.Stat(filepath.Join(verify, "feature.txt")); err != nil {
-		t.Errorf("main does not contain feature.txt after Merge: %v", err)
+			verify := t.TempDir()
+			testutil.GitRun(t, "", "clone", bare, verify)
+			testutil.GitRun(t, verify, "checkout", "main")
+			if _, err := os.Stat(filepath.Join(verify, "feature.txt")); err != nil {
+				t.Errorf("main does not contain feature.txt after Merge: %v", err)
+			}
+		})
 	}
 }
 
