@@ -1,0 +1,15 @@
+{
+  "error": null,
+  "kinds": {
+    "recover": {
+      "ready": 2
+    },
+    "research": {
+      "ready": 0
+    },
+    "work": {
+      "ready": 0
+    }
+  },
+  "v": 1
+}
