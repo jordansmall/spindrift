@@ -918,7 +918,15 @@ unauthenticated signal nor lost to the `Failed` triage queue. [[Reconcile]]
 skips it, so it is never silently re-dispatched; `spindrift recover` is what
 lands it. The operator's action becomes *recover*, not *restart*.
 _Avoid_: stranded, salvageable, failed-recoverable (it is a state of its own,
-not a flavor of `Failed`).
+not a flavor of `Failed`). "Stranded" is a different set ([[Stranded]]).
+
+**Stranded**:
+An issue in progress on the work route whose claim marker is present in this
+working directory and whose per-issue lock is free (`demand`'s `marked_free`
+group): its launcher died before settling. Unlike [[Recoverable]], which
+settled with work to land, it never settled at all.
+`spindrift recover --include-stranded` adopts it, and
+`spindrift demand --include-stranded` counts it.
 
 **Research dispatch**:
 A Dispatch whose Agent (the "researcher") reviews a posted issue from inside
