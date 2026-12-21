@@ -2,10 +2,10 @@ package connectorforge
 
 import "time"
 
-// SetRelayCloneTimeout shrinks the relay clone deadline for the external test
+// SetCloneTimeout shrinks the clone deadline for the external test
 // package and returns the restore.
-func SetRelayCloneTimeout(d time.Duration) (restore func()) {
-	old := relayCloneTimeout
-	relayCloneTimeout = d
-	return func() { relayCloneTimeout = old }
+func SetCloneTimeout(d time.Duration) (restore func()) {
+	old := cloneTimeout
+	cloneTimeout = d
+	return func() { cloneTimeout = old }
 }
