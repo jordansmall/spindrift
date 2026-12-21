@@ -6559,6 +6559,7 @@ func TestBootstrapExitCode(t *testing.T) {
 	}{
 		{"nil", nil, 0},
 		{"wrapped errConfigInvalid", fmt.Errorf("%w: %w", errConfigInvalid, errors.New("REPO_SLUG is required")), int(exitcode.ConfigInvalid)},
+		{"wrapped errBoxAbsent", fmt.Errorf("--no-build: %w", errBoxAbsent), int(exitcode.BoxAbsent)},
 		{"other error", errors.New("boom"), 1},
 	}
 	for _, tc := range cases {

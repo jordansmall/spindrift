@@ -12804,6 +12804,7 @@ happens next (the table lives in `cmd/launcher/internal/exitcode`):
 | 5    | `exitcode.HostTainted` | `host-tainted` | the loaded image is stale in a way no rebuild converges (host-tainted: a host-system derivation reached the image graph, so the same base tip stays stale after a rebuild against it) |
 | 6    | `exitcode.ConfigInvalid` | `config-invalid` | bootstrap rejected the config — e.g. a missing required setting, or flags that cannot combine |
 | 7    | `exitcode.SignalledStop` | `signalled-stop` | an operator asked the run to stop — the one-shot dispatch wave, selective dispatch, research, and the `recover` gate all share this same two-stage latch, not just `CONTINUOUS_DISPATCH` mode. On one signal the launcher stopped claiming new issues, let in-flight Boxes finish and settle, ran its normal teardown, and exited; on a second signal it instead reaped every in-flight Box and released their issues back to the dispatchable pool before exiting. Both are the same code deliberately — each means "you asked me to stop" |
+| 8    | `exitcode.BoxAbsent` | `box-absent` | a `--no-build` start found the Box or its Connector sandbox absent, before any tracker call |
 
 Exit 4's own rebuild cost differs by which dimension is stale. When the image
 dimension is stale, the launcher has already kicked a background `nix build`
@@ -14378,6 +14379,7 @@ degenerates to the old single-timer in-place wait.
 | 5    | host-tainted | halt the pool |
 | 6    | config-invalid | halt the pool |
 | 7    | signalled stop | halt the pool once the operator's Stop latch is already closed; while Stop is still open, an unrecognised operator-external signal instead backs this slot off (see **Failures** below) |
+| 8    | box-absent | back this slot off alone, as for an unrecognised code (the daemon never passes `--no-build`, so it does not see this in practice) |
 | anything else | unrecognised (an unclassified exit code, a `StartChild`/`Wait` seam error, or a `ResolveTip` error — a fetch failure or a self-build evaluation failure, carrying different reasons — all land here) | back this slot off alone for `FailureBackoff` and refill it — see **Failures** below |
 
 **Failures.** An unclassified failure — an exit code `Interpret`

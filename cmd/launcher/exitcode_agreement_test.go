@@ -33,6 +33,7 @@ var dispatchProducers = map[exitcode.Dispatch]func() int{
 		return bootstrapExitCode(fmt.Errorf("%w: %w", errConfigInvalid, errors.New("REPO_SLUG is required")))
 	},
 	exitcode.SignalledStop: func() int { return exitCodeFor(fmt.Errorf("drain: %w", waves.ErrSignalledStop)) },
+	exitcode.BoxAbsent:     func() int { return bootstrapExitCode(fmt.Errorf("--no-build: %w", errBoxAbsent)) },
 }
 
 // haltClassFor is the daemon halt class each exitcode.Halt must surface as.

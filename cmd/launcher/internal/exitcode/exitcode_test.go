@@ -19,7 +19,7 @@ func TestDispatchTableIsIndexedByCode(t *testing.T) {
 		}
 		seen[r.Outcome] = true
 	}
-	if want := int(SignalledStop) + 1; len(DispatchTable) != want {
+	if want := int(BoxAbsent) + 1; len(DispatchTable) != want {
 		t.Errorf("DispatchTable has %d rows, want %d", len(DispatchTable), want)
 	}
 }
@@ -34,6 +34,7 @@ func TestDispatchTableNamesMatchConsts(t *testing.T) {
 		HostTainted:      "HostTainted",
 		ConfigInvalid:    "ConfigInvalid",
 		SignalledStop:    "SignalledStop",
+		BoxAbsent:        "BoxAbsent",
 	}
 	if len(want) != len(DispatchTable) {
 		t.Fatalf("name map has %d entries, table has %d rows", len(want), len(DispatchTable))

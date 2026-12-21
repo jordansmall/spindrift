@@ -56,6 +56,10 @@ const (
 	HostTainted
 	ConfigInvalid
 	SignalledStop
+	// BoxAbsent means a `--no-build` start found its Box or Connector sandbox
+	// absent. The Daemon never passes `--no-build`, so the row exists only
+	// because the table is shared.
+	BoxAbsent
 )
 
 // DispatchRow is one dispatch exit code's meaning. Action and Halt ride the
@@ -88,6 +92,7 @@ var DispatchTable = []DispatchRow{
 	{Code: HostTainted, Name: "HostTainted", Outcome: "host-tainted", Action: HaltPool, Halt: HaltHostTainted},
 	{Code: ConfigInvalid, Name: "ConfigInvalid", Outcome: "config-invalid", Action: HaltPool, Halt: HaltConfigInvalid},
 	{Code: SignalledStop, Name: "SignalledStop", Outcome: "signalled-stop", Action: HaltPool, Halt: HaltSignalled, StopGated: true},
+	{Code: BoxAbsent, Name: "BoxAbsent", Outcome: "box-absent", Action: Backoff},
 }
 
 // LookupDispatch returns the row for code. An unrecognised code is the Failed
