@@ -2,6 +2,7 @@ package oci
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -252,13 +253,83 @@ func TestPrerequisites_SuccessMsgFormatsFromArgument(t *testing.T) {
 
 func TestPrerequisites_DeclaresRuntimeFirst(t *testing.T) {
 	got := Prerequisites(podmanCfg("5g", 1), runnertest.Lookup(nil))
-	if len(got) != 2 {
-		t.Fatalf("returned %d rows, want 2", len(got))
+	if len(got) != 3 {
+		t.Fatalf("returned %d rows, want 3", len(got))
 	}
 	if got[0].Name != runner.RuntimePrerequisiteName || got[0].Launch != runner.LaunchWithConfig || !got[0].Required {
 		t.Errorf("[0] = %+v, want the Required LaunchWithConfig runtime row", got[0])
 	}
 	if got[1].Name != podmanMachineMemoryCheckName {
 		t.Errorf("[1].Name = %q, want %q", got[1].Name, podmanMachineMemoryCheckName)
+	}
+}
+
+func runtimeStartPrereq(t *testing.T, rt string) runner.Prerequisite {
+	t.Helper()
+	for _, p := range Prerequisites(runner.Config{Runtime: rt}, runnertest.Lookup(nil)) {
+		if p.Name == runner.RuntimeStartPrerequisiteName {
+			return p
+		}
+	}
+	t.Fatalf("no %s row for runtime %q", runner.RuntimeStartPrerequisiteName, rt)
+	return runner.Prerequisite{}
+}
+
+func stubRootlessPodman(t *testing.T, rootless bool) {
+	t.Helper()
+	orig := rootlessPodmanFn
+	t.Cleanup(func() { rootlessPodmanFn = orig })
+	rootlessPodmanFn = func() bool { return rootless }
+}
+
+func TestPrerequisites_RuntimeStartNeverRequired(t *testing.T) {
+	for _, rt := range []string{"podman", "docker", "rancher"} {
+		if p := runtimeStartPrereq(t, rt); p.Required || p.Launch != runner.DoctorOnly || p.Remedy == "" {
+			t.Errorf("%s runtime-start = %+v, want advisory DoctorOnly with a remedy", rt, p)
+		}
+	}
+}
+
+// Each runtime's probe runs the cheapest command that proves a start, and a
+// failure carries the runtime's combined output verbatim.
+func TestRuntimeStartProbe_ArgvAndVerbatimFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, runtime, cli string
+		rootless           bool
+		want               []string
+	}{
+		{"rootless podman", "podman", "podman", true, []string{"unshare", "true"}},
+		{"rootful podman", "podman", "podman", false, []string{"info"}},
+		{"docker", "docker", "docker", true, []string{"info"}},
+		{"rancher", "rancher", "nerdctl", true, []string{"info"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubRootlessPodman(t, tc.rootless)
+			dir := runnertest.PinFakeCLI(t, tc.cli, runnertest.Call{}, runnertest.Call{Exit: 125, Stdout: "partial out\n", Stderr: "Error: cannot find newuidmap\n"})
+			p := runtimeStartPrereq(t, tc.runtime)
+			if _, err := p.Probe(); err != nil {
+				t.Fatalf("passing Probe() = %v, want nil", err)
+			}
+			if got := runnertest.ReadCall(t, dir, 0); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("argv = %q, want %q", got, tc.want)
+			}
+			_, err := p.Probe()
+			if err == nil {
+				t.Fatal("failing Probe() = nil, want the failure")
+			}
+			for _, want := range []string{tc.cli + " " + strings.Join(tc.want, " "), "partial out", "Error: cannot find newuidmap"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("Probe() = %q, missing %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+func TestRuntimeStartProbe_MissingCLIFailsCleanly(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	_, err := runtimeStartPrereq(t, "docker").Probe()
+	if err == nil || !strings.Contains(err.Error(), "executable file not found") {
+		t.Errorf("Probe() = %v, want the exec not-found error", err)
 	}
 }

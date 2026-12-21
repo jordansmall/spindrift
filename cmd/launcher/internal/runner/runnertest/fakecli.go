@@ -137,3 +137,17 @@ func StubExec(t *testing.T, seam *func(string, ...string) *exec.Cmd, call Call) 
 		return exec.Command(script, args...)
 	}
 }
+
+// PinFakeCLI installs a fake CLI that replays calls as the executable name at
+// the front of PATH for the test, and returns its recording dir. The rest of
+// PATH stays so the fake's own shell prelude finds ls and wc.
+func PinFakeCLI(t *testing.T, name string, calls ...Call) (dir string) {
+	t.Helper()
+	script, dir := NewFakeCLI(t, calls...)
+	bin := t.TempDir()
+	if err := os.Symlink(script, filepath.Join(bin, name)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return dir
+}

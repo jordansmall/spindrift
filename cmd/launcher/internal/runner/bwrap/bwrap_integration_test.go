@@ -1098,3 +1098,13 @@ func TestBwrapIntegration_InterceptBoxResolvesRouteHostToLoopbackAndBinds443(t *
 		t.Errorf("%s = %q, want the image roots followed by the Box CA certificate", runner.TrustBundleTarget, bundle)
 	}
 }
+
+// A host that passes requireRealBwrapProc can create the user, pid, ipc and
+// uts namespaces, so the runtime-start probe, which asks only for the Box's
+// namespace flags over a read-only root, must start there too.
+func TestBwrapIntegration_RuntimeStartProbeStartsRealSandbox(t *testing.T) {
+	requireRealBwrapProc(t)
+	if err := ValidateRuntimeStart(); err != nil {
+		t.Fatalf("ValidateRuntimeStart() = %v, want nil", err)
+	}
+}

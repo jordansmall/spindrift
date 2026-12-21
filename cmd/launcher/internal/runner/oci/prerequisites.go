@@ -2,6 +2,9 @@ package oci
 
 import (
 	"fmt"
+	"os"
+	"runtime"
+	"strings"
 
 	"spindrift.dev/launcher/internal/runner"
 )
@@ -20,6 +23,25 @@ const vmOverheadMiB = 512
 // podmanMachineMemoryFn is a seam so a test can substitute a distinguishable
 // fake instead of shelling out to a real podman machine (issue #3537).
 var podmanMachineMemoryFn = PodmanMachineMemoryMiB
+
+// rootlessPodmanFn reports whether podman here runs its own user namespace
+// (Linux, not root), a seam so a test can pick either branch. Elsewhere podman
+// is a remote client to a machine, which does not support `podman unshare`.
+var rootlessPodmanFn = func() bool {
+	return runtime.GOOS == "linux" && os.Geteuid() != 0
+}
+
+// runtimeStartArgv is the cheapest command that proves the runtime can start a
+// sandbox without any Box image: `podman unshare true` exercises rootless
+// podman's user-namespace setup, which `podman info` does not; every other
+// case needs a reachable daemon or machine, which `<cli> info` proves.
+func runtimeStartArgv(rt string) []string {
+	cli := runner.BinaryFor(rt)
+	if cli == cliPodman && rootlessPodmanFn() {
+		return []string{cli, "unshare", "true"}
+	}
+	return []string{cli, "info"}
+}
 
 // memoryLimitMiB converts a podman/docker-style limit string to MiB via
 // runner.MemoryLimitToBytes, so this doctor-side sizing check and the
@@ -107,6 +129,15 @@ func Prerequisites(cfg runner.Config, _ runner.KnobLookup) []runner.Prerequisite
 				return podmanMachineMemoryCheckName
 			}
 			return fmt.Sprintf("%s (%s)", podmanMachineMemoryCheckName, s)
+		},
+	}, {
+		// Advisory proof that the runtime can start a sandbox at all, with no
+		// Box image present.
+		Name:   runner.RuntimeStartPrerequisiteName,
+		Launch: runner.DoctorOnly,
+		Remedy: fmt.Sprintf("start the container runtime (its daemon, or `podman machine start`) or fix its rootless setup (newuidmap, /etc/subuid, /etc/subgid) so `%s` succeeds", strings.Join(runtimeStartArgv(cfg.Runtime), " ")),
+		Probe: func() (any, error) {
+			return nil, runner.RunRuntimeStartProbe(runtimeStartArgv(cfg.Runtime)...)
 		},
 	}}
 }

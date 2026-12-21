@@ -29,6 +29,11 @@ import (
 // the wrapped program), sqlite3, the overlay-validate probe, and host nix.
 var execCommand = exec.Command
 
+// boxUnshareFlags are the namespace flags every Box passes, shared with the
+// runtime-start probe so the probe cannot drift from what a Box asks of bwrap.
+var boxUnshareFlags = []string{"--unshare-user", "--uid", "1000", "--gid", "1000",
+	"--unshare-pid", "--unshare-ipc", "--unshare-uts", "--die-with-parent"}
+
 // statResolvConf is the test seam for buildArgs' "does the host have
 // /etc/resolv.conf to bind" check, so the resolv.conf-bind assertions do not
 // depend on the test machine having that file (some nix build sandboxes do not).
@@ -554,8 +559,7 @@ func (a *bwrapAdapter) buildArgs(etcDir string, box runner.Box, nixVarLower stri
 	// PR_SET_PDEATHSIG kills the whole sandbox when bwrap's immediate OS parent
 	// dies (issue #2669): the launcher on the direct-exec chain, but only pasta
 	// on the pasta chain (see setDeathSignal's call site in Run).
-	unshareFlags := []string{"--unshare-user", "--uid", "1000", "--gid", "1000",
-		"--unshare-pid", "--unshare-ipc", "--unshare-uts", "--die-with-parent"}
+	unshareFlags := slices.Clone(boxUnshareFlags)
 	// bwrap unshares net itself only for networkMode=none. Otherwise pasta
 	// creates and configures the namespace, and bwrap must inherit it rather
 	// than unshare a second, empty one (issue #2666).

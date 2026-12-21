@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"spindrift.dev/launcher/internal/runner"
 )
 
 // hostNetOptOut is the shared tail of every refusal that offers
@@ -181,4 +183,12 @@ func ValidateCgroupDelegation(controllers []string) error {
 	// The answer is settled above, so removing the probe dir is best-effort.
 	_ = os.Remove(dir)
 	return nil
+}
+
+// ValidateRuntimeStart starts a trivial sandbox with the namespace flags a Box
+// passes and no image, so a host that bars them fails here with bwrap's own
+// message rather than deep in a launch.
+func ValidateRuntimeStart() error {
+	argv := append(append([]string{"bwrap", "--ro-bind", "/", "/"}, boxUnshareFlags...), "--", "true")
+	return runner.RunRuntimeStartProbe(argv...)
 }

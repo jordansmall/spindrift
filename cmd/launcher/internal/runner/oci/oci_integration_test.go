@@ -219,3 +219,12 @@ func TestOCIIntegration_InterceptRendersHostsFloorAndBundle(t *testing.T) {
 		t.Errorf("route host line = %q, want it mapped to 127.0.0.1", line)
 	}
 }
+
+// The runtime-start row must pass wherever requireRealOCI found a reachable
+// runtime, with no Box image present.
+func TestOCIIntegration_RuntimeStartProbeStartsRealRuntime(t *testing.T) {
+	cli := requireRealOCI(t)
+	if _, err := runtimeStartPrereq(t, cli).Probe(); err != nil {
+		t.Fatalf("runtime-start Probe() = %v, want nil", err)
+	}
+}
