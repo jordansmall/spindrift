@@ -9177,21 +9177,34 @@ bookkeeping silently. On a local tracker, a `dispatch` run that names no issues
 on the command line also runs that bookkeeping as its final step, so the common
 loop (dispatch → immediate-merge → issue closes) needs no extra command.
 
-On every tracker, reconcile first records late merges when the Code Forge
-has PRs (`github`, `forgejo`): for each Dispatch Record claimed in the last
-14 days and settled `complete` with its PR left open (`manual`,
-`auto-merge-enqueued`, `merge-guard-hit`, `tuning-provenance`,
-`merge-guard-check-error`, `merge-blocked`) whose PR has merged since, it
-appends a second `dispatch_settled` with reason `merged` and the note
-`merged after settling <reason>` to the Record's primary log, then prints `reconcile: recorded N
-late merge(s): <record ids>`. The 14-day window bounds the Code Forge calls
-each sweep makes: a Record claimed more than 14 days before a sweep runs, or
-with no claim time (an older log without a claim stamp), is not checked, so a
-merge no sweep observed within 14 days of the claim stays uncounted. A PR
-closed unmerged, a Record whose primary log is gone, and a PR URL that is not an
-absolute `http(s)` URL are left as stored. A butler patch PR (ADR 0057)
-settles without a Dispatch Record, so its later merge is never recorded. A
-late-merge failure never skips the issue bookkeeping below: `spindrift
+On every tracker, reconcile first records late merges when the Code Forge has
+PRs (`github`, `forgejo`): for each Dispatch Record claimed in the last 14 days
+(or since 14 days before the last successful sweep) and settled `complete` with
+its PR left open (`manual`, `auto-merge-enqueued`, `merge-guard-hit`,
+`tuning-provenance`, `merge-guard-check-error`, `merge-blocked`) whose PR has
+merged since, it appends a second `dispatch_settled` with reason `merged` and
+the note `merged after settling <reason>` to the Record's primary log, then
+prints `reconcile: recorded N late merge(s): <record ids>`. The 14-day window
+bounds the Code Forge calls each sweep makes: it reaches back 14 days from now,
+or from the last sweep that ran to completion when that is earlier, so a working
+directory idle longer than 14 days still checks every Record that sweep would
+have. A Record claimed before the window opens, or with no claim time (an older
+log without a claim stamp), is not checked, so a merge no sweep observed while
+the Record was in its window stays uncounted. A sweep that stopped on a rate
+limit or a store error does not count. The time of the last sweep that ran to
+completion is stamped in `.spindrift/late-merge-sweep.success`, beside the
+throttle lock, which advances at claim time and so says nothing about success;
+a missing, unreadable, or future stamp leaves the plain 14 days. A sweep that
+returns no error stamps the time it ran, except that when a Record's PR-state
+read or its append failed, the stamp is held at no later than that Record's
+claim time plus 14 days, so the next sweep's window still reaches it. The hold
+applies only to a Record claimed less than 28 days before the sweep, so a Record
+that fails every time drops out 28 days after its claim. A failed stamp write
+only warns: the sweep itself still succeeds. A PR closed unmerged, a Record
+whose primary log is gone, and a PR URL that is not an absolute `http(s)` URL
+are left as stored. A butler patch PR (ADR 0057) settles without a Dispatch
+Record, so its later merge is never recorded. A late-merge failure never skips
+the issue bookkeeping below: `spindrift
 reconcile` still runs it, then exits non-zero. A `dispatch` run that names
 no issues on the command line (one-shot, continuous, or a single
 `ISSUE_NUMBER`) records late merges as its final step too, silently unless
@@ -9202,7 +9215,7 @@ Under the [daemon](#daemon) the pool's children (each a `dispatch` naming no
 issues) skip the sweep, though they still run the local-tracker issue
 bookkeeping: the daemon sweeps itself, beside its pool and holding no slot,
 under the same lock, so one sweep covers the whole pool instead of each child
-asking the Code Forge about every candidate Record in the 14-day window. Any run
+asking the Code Forge about every candidate Record in the window. Any run
 with `SPINDRIFT_SKIP_LATE_MERGE_SWEEP` set to `1` in its environment skips the
 end-of-run sweep the same way, still running the local-tracker issue
 bookkeeping; a caller that sets it sweeps on its own schedule with `spindrift
@@ -13158,11 +13171,13 @@ soon as a slot first resolves a revision, then every 15 minutes, pinned to the
 newest revision a slot resolved. The persistent stamp in
 `.spindrift/late-merge-sweep.lock`, not the sweeper's timer, keeps sweeps at
 least 15 minutes apart, so a daemon restart never sweeps twice; the restart
-does reset the timer, so one gap can stretch to nearly 30 minutes. A pool halt
-(Ctrl-C included, since the sweep runs in its own process group) starts no new
-sweep but lets a running one finish, as it lets a child drain; a hard abort
-kills it, and so does an in-place restart, which waits for it to exit before
-exec'ing its successor. A sweep killed after claiming the stamp loses that
+does reset the timer, so one gap can stretch to nearly 30 minutes. A separate
+stamp, `.spindrift/late-merge-sweep.success`, written only by a sweep that
+completes, sets how far back the next one looks. A pool halt (Ctrl-C included,
+since the sweep runs in its own process group) starts no new sweep but lets a
+running one finish, as it lets a child drain; a hard abort kills it, and so
+does an in-place restart, which waits for it to exit before exec'ing its
+successor. A sweep killed after claiming the stamp loses that
 interval. Children the restart adopts from an older image predate the
 pool-child marker, so they may still sweep at the end of their dispatch; the
 shared stamp keeps that to at most one sweep per interval. The sweep holds no
