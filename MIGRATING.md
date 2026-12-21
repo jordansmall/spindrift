@@ -1,5 +1,14 @@
 # Migration Guide
 
+## An absent Box under `dispatch --no-build` now exits 8, not 1 (issue #8465)
+
+A `spindrift dispatch --no-build` run (and `research`, `butler`, `security`)
+that finds its Box, or its Connector sandbox, absent now exits 8
+(`box-absent`) instead of 1, before anything touches the tracker. A wrapper
+script branching on exit 1 to detect an unbuilt Box needs to check for 8
+instead. The error also names the Connector sandbox when that is what is
+missing, and points at `spindrift build`.
+
 ## A mistyped `byName` or backend row key now fails evaluation (issue #8442)
 
 Two inputs that `mkHarness` used to accept silently now fail evaluation with
