@@ -10,9 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/recoverrecord"
 )
 
 // demandFakeContext is a readContext over fc for kind, as newReadContext would
@@ -61,7 +63,7 @@ func TestDemandReport_CountsReadyIssuesPerKind(t *testing.T) {
 	research.SetIssue(forge.Issue{Number: "3", Labels: []string{"agent-research"}})
 
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), &stdout, &stderr)
 
 	if code != int(exitcode.DemandAnswered) {
 		t.Fatalf("code = %d, want 0; stderr = %q", code, stderr.String())
@@ -75,7 +77,7 @@ func TestDemandReport_CountsReadyIssuesPerKind(t *testing.T) {
 func TestDemandReport_EmptyQueueAnswersZero(t *testing.T) {
 	work, research := demandFakes()
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("code = %d, want 0", code)
 	}
@@ -105,7 +107,7 @@ func TestDemandReport_ErrorsClassify(t *testing.T) {
 			work, research := demandFakes()
 			work.ListIssuesErr = tt.err
 			var stdout, stderr bytes.Buffer
-			code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), &stdout, &stderr)
+			code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), &stdout, &stderr)
 
 			if code != int(tt.wantCode) {
 				t.Fatalf("code = %d, want %d", code, tt.wantCode)
@@ -128,7 +130,7 @@ func TestDemandReport_ResearchFailureFailsTheRecord(t *testing.T) {
 	work, research := demandFakes()
 	research.ListIssuesErr = forge.ErrAuthFailure
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), &stdout, &stderr)
 	if code != int(exitcode.DemandTracker) {
 		t.Fatalf("code = %d, want %d", code, exitcode.DemandTracker)
 	}
@@ -171,5 +173,125 @@ func TestMainRun_Demand_ExtraArgumentIsConfigError(t *testing.T) {
 	}
 	if rec := decodeOneRecord(t, stdout.String()); rec.Error == nil || rec.Error.Class != "config" {
 		t.Errorf("record = %+v, want a config error", rec)
+	}
+}
+
+// recoverDemandContext is x's work context with the capabilities queue-mode
+// recover reads, so recoverReady sees what recoverQueueOne would.
+func (x *queueRecoverFixture) recoverDemandContext() readContext {
+	return readContext{config: x.c, issueTracker: x.tracker, codeForge: x.cf, capabilities: capsFor(x.tracker, x.cf)}
+}
+
+func (x *queueRecoverFixture) recoverReady(t *testing.T) int {
+	t.Helper()
+	n, err := recoverReady(x.recoverDemandContext(), x.dir)
+	if err != nil {
+		t.Fatalf("recoverReady: %v", err)
+	}
+	return n
+}
+
+func TestRecoverReady_FailedIssueWithBundleAndReportCounts(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addFailed(t, "1", "ready")
+	x.addFailed(t, "2", "ready")
+	if got := x.recoverReady(t); got != 2 {
+		t.Errorf("recoverReady = %d, want 2", got)
+	}
+	x.assertUntouched(t)
+	if got := x.claimed(); len(got) != 0 {
+		t.Errorf("claimed = %v, want none: demand is read-only", got)
+	}
+}
+
+func TestRecoverReady_IneligibleFailedIssuesAreNotCounted(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.c.TransientBackoffSecs = 60
+	x.addFailed(t, "1", "ready") // eligible
+	x.addFailed(t, "2", "")      // bundle but no self-report
+	x.fc.SetIssue(forge.Issue{Number: "3", Labels: []string{x.c.FailedLabel}})
+	x.seedReport(t, "3", forge.AgentBranchName(x.c.BranchPrefix, "3"), "ready") // report but no bundle
+	x.addFailed(t, "4", "ready")
+	x.fc.SetPR(forge.AgentBranchName(x.c.BranchPrefix, "4"), forge.PR{URL: testReconcilePR}) // open PR
+	x.addFailed(t, "5", "ready")
+	x.seedRecord(t, "5", recoverrecord.Record{Count: 1, Last: time.Now()}) // backing off
+	x.addFailed(t, "6", "ready")
+	x.seedRecord(t, "6", recoverrecord.Record{Count: x.c.MaxRecoverAttempts, GaveUp: true}) // gave up
+	x.addFailed(t, "7", "ready")
+	release, err := dispatch.ClaimIssue(x.dir, "7") // a live run holds the lock
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+
+	if got := x.recoverReady(t); got != 1 {
+		t.Errorf("recoverReady = %d, want 1 (only #1)", got)
+	}
+}
+
+func TestRecoverReady_BackoffThatHasElapsedCounts(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addFailed(t, "1", "ready")
+	x.seedRecord(t, "1", recoverrecord.Record{Count: 1, Last: time.Now().Add(-time.Hour)})
+	x.c.TransientBackoffSecs = 1
+	if got := x.recoverReady(t); got != 1 {
+		t.Errorf("recoverReady = %d, want 1", got)
+	}
+}
+
+func TestRecoverReady_TriggerLabelledIssueCountsWhenLockIsFree(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addLabeled("1")
+	x.addLabeled("2")
+	release, err := dispatch.ClaimIssue(x.dir, "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	// Also failed and eligible: one issue, counted once.
+	x.addFailed(t, "3", "ready")
+	x.addLabeled("3", x.c.FailedLabel)
+
+	if got := x.recoverReady(t); got != 2 {
+		t.Errorf("recoverReady = %d, want 2 (#1 and #3 once)", got)
+	}
+}
+
+func TestRecoverReady_PRLessForgeCountsZero(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addFailed(t, "1", "ready")
+	rc := x.recoverDemandContext()
+	rc.capabilities.PRForge = nil
+	n, err := recoverReady(rc, x.dir)
+	if err != nil || n != 0 {
+		t.Errorf("recoverReady = %d, %v, want 0, nil", n, err)
+	}
+}
+
+func TestRecoverReady_ReadFailuresReturnTheError(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addFailed(t, "1", "ready")
+	x.fc.OpenPRForBranchErr = errors.New("forge: boom")
+	if _, err := recoverReady(x.recoverDemandContext(), x.dir); err == nil {
+		t.Error("recoverReady with a failing PR lookup returned no error")
+	}
+	x = newQueueRecoverFixture(t)
+	x.fc.ListIssuesErr = forge.ErrRateLimit
+	if _, err := recoverReady(x.recoverDemandContext(), x.dir); !errors.Is(err, forge.ErrRateLimit) {
+		t.Errorf("err = %v, want the rate limit", err)
+	}
+}
+
+func TestDemandReport_RecoverCountReachesTheRecord(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addFailed(t, "1", "ready")
+	research := demandFakeContext(forge.NewFake(forge.ResearchDispatchLabels()), dispatchkind.Research)
+	var stdout, stderr bytes.Buffer
+	code := demandReport(x.recoverDemandContext(), research, x.dir, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
+	}
+	if rec := decodeOneRecord(t, stdout.String()); rec.Kinds == nil || rec.Kinds.Recover.Ready != 1 {
+		t.Errorf("record = %+v, want recover ready 1", rec)
 	}
 }

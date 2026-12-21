@@ -5,13 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"time"
 
 	"spindrift.dev/launcher/internal/connectorruntime"
+	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/localloop"
+	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/waves"
 )
 
@@ -109,15 +114,116 @@ func readyCount(rc readContext) (int, error) {
 	return waves.CountReady(cfg, rc.issueTracker, rc.codeForge, batch, nil)
 }
 
-// recoverReady is how many agent-failed issues `recover` would take now. It
-// is a stub until the recover count is built.
-func recoverReady(work readContext) (int, error) {
-	return 0, nil
+// errRecoverEligible is the no-op Begin's return: settle.Recover hands Begin's
+// error back unchanged, so reaching it proves the strict eligibility check
+// passed without claiming anything.
+var errRecoverEligible = errors.New("recover eligible")
+
+// recoverReady is how many issues queue-mode recover would take now, read-only:
+// issues wearing the recover trigger label whose lock is free, plus agent-failed
+// issues that pass recover's strict eligibility check, have no open PR, and
+// whose attempt backoff is due. An issue is counted once. A forge without PRs
+// is 0: queue-mode recover refuses it outright.
+func recoverReady(work readContext, pwd string) (int, error) {
+	c, caps := work.config, work.capabilities
+	if caps.PRForge == nil {
+		return 0, nil
+	}
+	counted := map[string]bool{}
+	if label := recoverTriggerLabel(); label != "" && caps.LabeledBacklogLister != nil && caps.IssueUnlabeler != nil {
+		labeled, err := caps.LabeledBacklogLister.ListIssuesWithLabels(forge.IssueOpen, []string{label})
+		if err != nil {
+			return 0, fmt.Errorf("recover: list %s issues: %w", label, err)
+		}
+		for _, li := range labeled {
+			free, err := lockFree(pwd, li.Number)
+			if err != nil {
+				return 0, err
+			}
+			counted[li.Number] = free
+		}
+	}
+	failed, err := work.issueTracker.ListIssues(forge.Failed)
+	if err != nil {
+		return 0, fmt.Errorf("recover: list %s issues: %w", c.FailedLabel, err)
+	}
+	// Settle's own config, as recover builds it, so the eligibility check is
+	// the one recover applies; the outbox is read from pwd, not the cwd.
+	sc := settleConfig(c, localloop.Wire(localloopConfig(c), work.issueTracker), work.codeForge, caps)
+	sc.OutboxDir = func(num string) string { return dispatch.OutboxDirFor(pwd, num) }
+	s := settle.New(sc, work.issueTracker, work.codeForge)
+	for _, fi := range failed {
+		if _, seen := counted[fi.Number]; seen {
+			continue
+		}
+		ok, err := failedRecoverable(c, work.codeForge, s, pwd, fi.Number)
+		if err != nil {
+			return 0, err
+		}
+		counted[fi.Number] = ok
+	}
+	n := 0
+	for _, ok := range counted {
+		if ok {
+			n++
+		}
+	}
+	return n, nil
 }
 
-// demandReport answers from the already-built per-kind contexts, prints the
+// lockFree reports whether no live Dispatch holds num's claim, releasing it at
+// once when it is free.
+func lockFree(pwd, num string) (bool, error) {
+	release, err := dispatch.ClaimIssue(pwd, num)
+	if errors.Is(err, dispatch.ErrIssueClaimed) {
+		return false, nil
+	}
+	if err != nil {
+		return false, demandInternalError{fmt.Errorf("recover: #%s: claim: %w", num, err)}
+	}
+	release()
+	return true, nil
+}
+
+// failedRecoverable mirrors recoverIssue's queue-mode eligibility for num, in
+// its order, without claiming or writing: a free lock, no open PR, a due
+// attempt record, then settle's strict check with a Begin that only reports
+// reaching it.
+func failedRecoverable(c config, cf forge.CodeForge, s *settle.Settle, pwd, num string) (bool, error) {
+	if free, err := lockFree(pwd, num); err != nil || !free {
+		return false, err
+	}
+	res, err := forge.ResolveOpenPR(cf, forge.AgentBranchName(c.BranchPrefix, num))
+	if err != nil {
+		return false, fmt.Errorf("recover: #%s: resolve PR: %w", num, err)
+	}
+	if res.Found {
+		return false, nil
+	}
+	bundleID, err := recoverrecord.BundleID(pwd, num)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil // no bundle: the strict check would decline it too
+	}
+	if err != nil {
+		return false, demandInternalError{fmt.Errorf("recover: #%s: identify bundle: %w", num, err)}
+	}
+	rec := recoverrecord.Load(pwd, num, bundleID)
+	if !rec.Due(time.Now(), c.MaxRecoverAttempts, time.Duration(c.TransientBackoffSecs)*time.Second) || rec.Exhausted(c.MaxRecoverAttempts) {
+		return false, nil
+	}
+	// Errors are ignored as recoverIssue logs and continues: an unparseable
+	// report must stay adoptable.
+	resolved, _ := dispatch.ResolveFromLogs(pwd, num, "")
+	passes, _ := dispatch.ReadPasses(pwd, num)
+	_, err = s.Recover(settle.RecoverInput{Num: num, Resolved: resolved, Passes: passes, Strict: true,
+		Begin: func() (dispatch.Dispatcher, error) { return nil, errRecoverEligible }})
+	return errors.Is(err, errRecoverEligible), nil
+}
+
+// demandReport answers from the already-built per-kind contexts (pwd holds the
+// recover count's locks, bundles and logs), prints the
 // record, and returns the exit code. The first failing read fails the record.
-func demandReport(work, research readContext, stdout, stderr io.Writer) int {
+func demandReport(work, research readContext, pwd string, stdout, stderr io.Writer) int {
 	var kinds demandKinds
 	var err error
 	if kinds.Work.Ready, err = readyCount(work); err != nil {
@@ -126,7 +232,7 @@ func demandReport(work, research readContext, stdout, stderr io.Writer) int {
 	if kinds.Research.Ready, err = readyCount(research); err != nil {
 		return writeDemandFailure(err, stdout, stderr)
 	}
-	if kinds.Recover.Ready, err = recoverReady(work); err != nil {
+	if kinds.Recover.Ready, err = recoverReady(work, pwd); err != nil {
 		return writeDemandFailure(err, stdout, stderr)
 	}
 	return writeDemand(demandRecord{V: demandRecordVersion, Kinds: &kinds}, exitcode.DemandAnswered, stdout, stderr)
@@ -147,20 +253,26 @@ func newDemandContext(connectors *connectorruntime.Runtime, kind *dispatchkind.D
 }
 
 // cmdDemand is the `demand` verb: one JSON record on stdout of how many issues
-// each kind would take now, with no lock, Record store, runner, or claim. The
-// research family's labels are fixed names, not operator knobs, so an
-// unconfigured research kind is simply a count of zero, never an error.
-func cmdDemand(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
+// each kind would take now, with no Record store, runner, or claim held past
+// the recover count's lock probes. The research family's labels are fixed
+// names, not operator knobs, so an unconfigured research kind is simply a count
+// of zero, never an error.
+func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind *dispatchkind.Descriptor, args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		return writeDemandFailure(demandConfigError{fmt.Errorf("demand takes no arguments, got %q", args)}, stdout, stderr)
 	}
-	work, err := newDemandContext(connectors, dispatchkind.Work)
+	work, err := newDemandContext(connectors, workKind)
 	if err != nil {
 		return writeDemandFailure(err, stdout, stderr)
 	}
-	research, err := newDemandContext(connectors, dispatchkind.Research)
+	research, err := newDemandContext(connectors, researchKind)
 	if err != nil {
 		return writeDemandFailure(err, stdout, stderr)
 	}
-	return demandReport(work, research, stdout, stderr)
+	pwd, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintf(stderr, "demand: %s\n", err)
+		return int(exitcode.DemandInternal)
+	}
+	return demandReport(work, research, pwd, stdout, stderr)
 }
