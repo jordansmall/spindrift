@@ -3,7 +3,7 @@ exit: 0
 --- stdout ---
 advisory: runtime-start: podman info: fake-runtime stdout: user namespaces are barred
 fake-runtime stderr: setting up uid map: Permission denied
-  remedy: start the container runtime (its daemon, or `podman machine start`) or fix its rootless setup (newuidmap, /etc/subuid, /etc/subgid) so `podman info` succeeds
+  remedy: start the podman service or `podman machine start` so `podman info` succeeds
 ok: runtime "podman" found on PATH
 --- stderr ---
 
@@ -12,19 +12,19 @@ exit: 2
 --- stdout ---
 MISSING: runtime-start: podman info: fake-runtime stdout: user namespaces are barred
 fake-runtime stderr: setting up uid map: Permission denied
-  remedy: start the container runtime (its daemon, or `podman machine start`) or fix its rootless setup (newuidmap, /etc/subuid, /etc/subgid) so `podman info` succeeds
+  remedy: start the podman service or `podman machine start` so `podman info` succeeds
 ok: runtime "podman" found on PATH
 --- stderr ---
 podman info: fake-runtime stdout: user namespaces are barred
 fake-runtime stderr: setting up uid map: Permission denied
-  remedy: start the container runtime (its daemon, or `podman machine start`) or fix its rootless setup (newuidmap, /etc/subuid, /etc/subgid) so `podman info` succeeds
+  remedy: start the podman service or `podman machine start` so `podman info` succeeds
 
 === --require-cgroup-delegation
 exit: 0
 --- stdout ---
 advisory: runtime-start: podman info: fake-runtime stdout: user namespaces are barred
 fake-runtime stderr: setting up uid map: Permission denied
-  remedy: start the container runtime (its daemon, or `podman machine start`) or fix its rootless setup (newuidmap, /etc/subuid, /etc/subgid) so `podman info` succeeds
+  remedy: start the podman service or `podman machine start` so `podman info` succeeds
 ok: runtime "podman" found on PATH
 --- stderr ---
 
