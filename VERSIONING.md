@@ -75,6 +75,41 @@ spindrift is pre-1.0. While the major version is `0`:
 
 The first `1.0.0` release freezes the contract under full semver guarantees.
 
+## Breaking series and a shared working directory
+
+A **breaking series** is the run of releases that may not break the public
+contract against each other: pre-1.0, the releases sharing a minor (`0.39.0`,
+`0.39.1`, ...); from 1.0, the releases sharing a major.
+
+Within one breaking series, builds can share a working directory (`.spindrift/`
+under one root):
+
+- A launcher can finish a dispatch beside a newer build running in the same
+  directory.
+- A newer build reads what an older build wrote there: Pass logs, claim
+  markers, the outbox, per-issue locks, late-merge state, and bwrap snapshots.
+
+Pass log contents stay internal under [ADR
+0074](docs/adr/0074-published-surfaces-carry-a-schema-integer-and-a-producer-written-fixture.md);
+the promise is between builds in a series, not to outside readers of those
+files. A seam test in `cmd/launcher` that runs two builds in one directory
+backs part of it: the claim, lock, demand and late-merge path. It runs under
+podman, so bwrap snapshots are not exercised.
+
+The Dispatch Record store is outside the promise. An older build that meets a
+newer store schema refuses to open it. For a work dispatch, that refusal only
+fails its end-of-run sweep, which is already a warning. Set
+[`SPINDRIFT_SKIP_LATE_MERGE_SWEEP=1`](docs/reference.md#reconcile-late-merges-and-closing-a-local-issue)
+on the older build to skip the sweep, and sweep from the newer build with
+`spindrift late-merges`. A butler Chore that reads Records fails outright, and
+the skip does not help it, so run the butler from the newer build.
+
+Across breaking series nothing is promised: run everything on one root from the
+same build, unless the release notes say otherwise.
+
+A breaking release's notes (`RELEASE_NOTES.md`) state whether its working
+directory can be shared with the previous series.
+
 ## Cutting a release
 
 Release-please opens a release PR whenever qualifying commits land on `main`.

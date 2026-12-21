@@ -7254,7 +7254,7 @@ it too. Release removes the marker before it drops the lock.
 A marker means a launcher in this working directory claimed the issue. A
 marker with a free lock means that launcher died after claiming, which is how
 a stranded claim is told apart from a live one. The marker's meaning is stable
-within a breaking series.
+within a [breaking series](../VERSIONING.md#breaking-series-and-a-shared-working-directory).
 
 A [Daemon](#daemon) child that runs the wave engine or continuous dispatch
 takes the same lock and writes the same marker. Recover still claims before it
