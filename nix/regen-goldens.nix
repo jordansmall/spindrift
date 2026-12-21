@@ -50,8 +50,8 @@ pkgs.writeShellApplication {
 
     # The vendor tree has to sit inside the module, and the invoking checkout
     # has none, so run the test from a copy of the module. The tests read
-    # ../../templates, ../../docs, and ../../dashboard relative to the module,
-    # so those three are symlinks back into the checkout. So are the module's
+    # ../../templates, ../../docs, ../../dashboard and ../../contracts relative to the module,
+    # so those four are symlinks back into the checkout. So are the module's
     # own testdata/golden, the promptassembly goldens
     # (internal/promptassembly/testdata/prompt-assembly-golden), each Digest corpus
     # (internal/*/testdata/digest, plus the digestkit's own testdata/corpus),
@@ -67,6 +67,7 @@ pkgs.writeShellApplication {
     # The whole dashboard dir, not its contract fixture: TestContractFixture
     # RemoveAlls that fixture, which would delete a symlink to it, not the files.
     ln -s "$root/dashboard" "$scratch/src/dashboard"
+    ln -s "$root/contracts" "$scratch/src/contracts"
     rm -rf "$scratch/src/cmd/launcher/testdata/golden"
     ln -s "$root/cmd/launcher/testdata/golden" "$scratch/src/cmd/launcher/testdata/golden"
     golden_dir=internal/promptassembly/testdata/prompt-assembly-golden
@@ -155,6 +156,7 @@ pkgs.writeShellApplication {
     (cd "$scratch/src/connectors/jira" && SPINDRIFT_BACKEND_CONNECTOR_ROUTES=${pkgs.lib.escapeShellArg (builtins.toJSON jira.routes)} GOFLAGS=-mod=mod GOPROXY=off go test -count=1 -run '^TestToWikiMarkup_Goldens$' .)
     go test -count=1 -run '^TestContractFixture$' ./internal/daemon
     go test -count=1 -run '^TestReportPipeFixture$' ./internal/report
+    go test -count=1 -run '^(TestDemandRecordFixture|TestDemandReport_GoldenQueuesAgreeWithDispatch)$' .
     # Rewrites the generated spans in docs/reference.md (the docs link above).
     go test -count=1 -run '^TestReferenceDocs_GeneratedSpans$' ./internal/driver/bundle
   '';
