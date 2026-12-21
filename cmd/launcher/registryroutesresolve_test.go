@@ -385,6 +385,32 @@ match-host = "host.example.com"
 	}
 }
 
+// The production seam stops at the working directory, so a launch from a
+// subdirectory of a matching checkout still fails closed, and the error says
+// the top of the checkout is what is needed.
+func TestBuildRegistryProxyRoutes_HostRooted_SubdirOfCheckout_FailsClosed(t *testing.T) {
+	root := checkoutDir(t)
+	testutil.WriteFixture(t, root, synthetic.Strategy.InTreeConfigPath, "main = https://host.example.com/index\n")
+	nested := filepath.Join(root, "sub", "dir")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(nested)
+	withDriftMatchingRemote(t)
+
+	path := writeRoutesFile(t, `
+[[routes]]
+match-host = "host.example.com"
+`)
+
+	c := minimalValidConfig()
+	c.RegistryProxyRoutesFile = path
+	_, _, err := buildRegistryProxyRoutes(c, resolveRows)
+	if err == nil || !strings.Contains(err.Error(), "none is available here") || !strings.Contains(err.Error(), "top of a checkout") {
+		t.Errorf("buildRegistryProxyRoutes() error = %v, want the no-checkout error naming the top of a checkout", err)
+	}
+}
+
 func withDriftOriginRemote(t *testing.T, remote string) {
 	t.Helper()
 	orig := registryRouteDriftOriginRemoteFn
