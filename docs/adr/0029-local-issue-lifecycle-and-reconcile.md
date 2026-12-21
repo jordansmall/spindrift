@@ -177,6 +177,17 @@ left open, whose PR has since merged, gets a second `dispatch_settled` (reason
 `merged`), so `spindrift stats` counts the landing. It stays observational and
 never lands code.
 
+(Amended by issue #8457: the window is not fixed at the last 14 days. It
+reaches back 14 days from the last successful sweep's stamp, kept in
+`.spindrift/late-merge-sweep.success`, when that is earlier, so a working
+directory idle longer than 14 days still checks the Records that sweep would
+have. A sweep that returns no error stamps the time it ran, except that a
+Record claimed less than 28 days before the sweep, whose PR-state read or log
+append failed, holds the stamp at no later than its claim time plus 14 days, so
+the Record stays in the next sweep's window. A Record that fails every time
+therefore drops out 28 days after its claim. A rate-limit stop or store error
+leaves the stamp unchanged, and a failed stamp write only warns.)
+
 The end-of-`dispatch` sweep and the daemon's sweep are throttled, to one per 15
 minutes (`settle.LateMergeSweepInterval`) per working directory, claimed through
 `.spindrift/late-merge-sweep.lock`; a failed claim or sweep only warns. (Amended
