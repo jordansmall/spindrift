@@ -39,6 +39,32 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `man spindrift`                  | the manual page (installed alongside the binary on your PATH)                    |
 | `spindrift --version`            | installed version and revision                                                  |
 
+### Running outside a git checkout
+
+The launcher's working directory may be a plain directory: no git checkout and
+no `harness.env`. `dispatch`, `research`, `recover`, `build`, `doctor`,
+`demand`, `late-merges` and a `--no-build` start all run there on the `github`,
+`forgejo` and `git` Code Forges, provided the Launcher input (the input
+document or knobs) reaches the launcher from outside the directory. The
+Target repo comes from the Code Forge, so the working directory never needs to
+hold it. On macOS with `podman` the directory must sit under `$HOME`, the only
+path the podman machine shares into its VM by default (see [Building on
+macOS](#building-on-macos)).
+
+What a plain directory gives up:
+
+- `preview` and continuous dispatch (its freshness probe) fail with an error
+  saying they need a git checkout.
+- The `bwrap` runner's host prebuild is skipped with a warning.
+- The OCI builder-container fallback (`builderFallback`) refuses with an
+  error, since it mounts the working directory and builds its flake.
+- `doctor`'s `registry-route-drift` row, and registry route resolution at
+  launch, read the working directory only when it is itself the top of a
+  checkout; they never walk up to an ancestor checkout.
+- The legacy top-level `logs/` move into `.spindrift/logs` runs only at the
+  top of a git checkout; elsewhere a `logs` directory is left alone.
+- `CODE_FORGE=local` in a plain directory is unsupported.
+
 ### `spindrift doctor` checks
 
 The checks `spindrift doctor` runs, grouped by what it probes. It also
@@ -10262,6 +10288,10 @@ case for you:
   you already need — just run it from your Consumer flake's directory.
   Set `builderFallback = false` in your `mkHarness` call to skip this container:
   with no Linux builder, the launcher then returns Nix's own error instead.
+  The container mounts the working directory, so it must be a git checkout
+  (see [Running outside a git checkout](#running-outside-a-git-checkout)), and
+  under `podman` it must sit under `$HOME`: the podman machine shares only
+  `$HOME` into its VM by default.
 - **Faster with a real Linux builder** (skips the container round-trip):
   - **nix-darwin**: enable `nix.linux-builder.enable = true;` (a small Linux VM
     nix uses automatically). `spindrift build` then realizes the image directly.
