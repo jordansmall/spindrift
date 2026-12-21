@@ -2623,51 +2623,37 @@ func TestKill_RemovalFailureOnExistingContainer_ReturnsError(t *testing.T) {
 	}
 }
 
-// loadImage issues `load -i <archive>` followed by `tag spindrift:latest
-// <image>`, in that order.
-func TestLoadImage_InvokesLoadThenTag(t *testing.T) {
+// loadImage feeds the archive to a bare `load` on stdin and tags the image ID
+// that load reports, never a shared "<repo>:latest" name.
+func TestLoadImage_LoadsUntaggedThenTagsReportedID(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t,
-		runnertest.Call{},
-		runnertest.Call{},
-	)
-	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:abc123"}}
-
-	if err := a.loadImage(a.boxImg, "/tmp/spindrift-image.tar"); err != nil {
-		t.Fatalf("loadImage: %v", err)
-	}
-
-	load := runnertest.ReadCall(t, dir, 0)
-	want := []string{"load", "-i", "/tmp/spindrift-image.tar"}
-	if strings.Join(load, " ") != strings.Join(want, " ") {
-		t.Errorf("load call: got %v, want %v", load, want)
-	}
-
-	tag := runnertest.ReadCall(t, dir, 1)
-	want = []string{"tag", "spindrift:latest", "spindrift:abc123"}
-	if strings.Join(tag, " ") != strings.Join(want, " ") {
-		t.Errorf("tag call: got %v, want %v", tag, want)
-	}
-}
-
-// loadImage re-tags from "<repo>:latest" where repo is derived from the
-// adapter's own image tag, not a hardcoded "spindrift:latest", so a
-// driver-scoped archive (an opencode image loads as
-// "spindrift-opencode:latest") is found by the re-tag (#262).
-func TestLoadImage_DriverScopedRepo_TagsFromMatchingSourceTag(t *testing.T) {
-	script, dir := runnertest.NewFakeCLI(t,
-		runnertest.Call{},
+		runnertest.Call{Stdout: loadedStdout},
 		runnertest.Call{},
 	)
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift-opencode:abc123"}}
 
-	if err := a.loadImage(a.boxImg, "/tmp/spindrift-opencode-image.tar"); err != nil {
+	if err := a.loadImage(a.boxImg, writeImageArchive(t, testConfigHex)); err != nil {
 		t.Fatalf("loadImage: %v", err)
 	}
 
-	tag := runnertest.ReadCall(t, dir, 1)
-	want := []string{"tag", "spindrift-opencode:latest", "spindrift-opencode:abc123"}
-	if strings.Join(tag, " ") != strings.Join(want, " ") {
-		t.Errorf("tag call: got %v, want %v", tag, want)
+	if got, want := runnertest.ReadCall(t, dir, 0), []string{"load"}; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("load call: got %v, want %v", got, want)
+	}
+	if got, want := runnertest.ReadCall(t, dir, 1), []string{"tag", "sha256:" + testConfigHex, "spindrift-opencode:abc123"}; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("tag call: got %v, want %v", got, want)
+	}
+}
+
+// A load that reports no image ID fails rather than guessing a name to tag.
+func TestLoadImage_NoReportedIDFailsWithoutTagging(t *testing.T) {
+	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{})
+	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:abc123"}}
+
+	if err := a.loadImage(a.boxImg, writeImageArchive(t, testConfigHex)); err == nil {
+		t.Fatal("loadImage: got nil, want an error for a load reporting no image ID")
+	}
+	if got := runnertest.CallCount(t, dir); got != 1 {
+		t.Errorf("CLI callCount = %d, want 1 (load only, no tag)", got)
 	}
 }
 
@@ -2778,11 +2764,11 @@ func TestEnsureReady_ImageAbsentFallsBackToContainerBuild(t *testing.T) {
 	redirectImageLockDir(t)
 	checkout := gitCheckout(t)
 	cliScript, _ := runnertest.NewFakeCLI(t,
-		runnertest.Call{Exit: 1}, // image inspect: absent (outside the lock)
-		runnertest.Call{Exit: 1}, // image inspect: still absent (re-probe under the lock)
-		runnertest.Call{},        // run (container build)
-		runnertest.Call{},        // load
-		runnertest.Call{},        // tag
+		runnertest.Call{Exit: 1},                     // image inspect: absent (outside the lock)
+		runnertest.Call{Exit: 1},                     // image inspect: still absent (re-probe under the lock)
+		runnertest.Call{Shell: stageArchiveShell(t)}, // run (container build)
+		runnertest.Call{Stdout: loadedStdout},        // load
+		runnertest.Call{},                            // tag
 	)
 
 	// nix build is invoked directly (not through the cli field); stub it on
@@ -2885,15 +2871,15 @@ func TestIsReady_InspectsConfiguredImageTag(t *testing.T) {
 func TestEnsureReady_HostBuild_AnnouncesAndLoadsArchive(t *testing.T) {
 	redirectImageLockDir(t)
 	cliScript, cliDir := runnertest.NewFakeCLI(t,
-		runnertest.Call{Exit: 1}, // image inspect: absent
-		runnertest.Call{Exit: 1}, // image inspect: absent under the lock
-		runnertest.Call{},        // load
-		runnertest.Call{},        // tag
+		runnertest.Call{Exit: 1},              // image inspect: absent
+		runnertest.Call{Exit: 1},              // image inspect: absent under the lock
+		runnertest.Call{Stdout: loadedStdout}, // load
+		runnertest.Call{},                     // tag
 	)
 	runnertest.StubExec(t, &execCommand, runnertest.Call{Exit: 0})
 
 	a := &ociAdapter{
-		boxImg: imageSpec{tag: "spindrift:abc123", drv: "/nix/store/fake.drv", archive: "/tmp/spindrift-image.tar"},
+		boxImg: imageSpec{tag: "spindrift:abc123", drv: "/nix/store/fake.drv", archive: writeImageArchive(t, testConfigHex)},
 		cli:    cliScript,
 	}
 
@@ -2909,7 +2895,7 @@ func TestEnsureReady_HostBuild_AnnouncesAndLoadsArchive(t *testing.T) {
 	if got := strings.Join(runnertest.ReadCall(t, cliDir, 0), " "); got != "image inspect spindrift:abc123" {
 		t.Errorf("inspect argv = %q", got)
 	}
-	if got, want := strings.Join(runnertest.ReadCall(t, cliDir, 2), " "), "load -i /tmp/spindrift-image.tar"; got != want {
+	if got, want := strings.Join(runnertest.ReadCall(t, cliDir, 2), " "), "load"; got != want {
 		t.Errorf("load argv = %q, want %q", got, want)
 	}
 }
@@ -2921,11 +2907,11 @@ func TestEnsureReady_HostBuild_AnnouncesAndLoadsArchive(t *testing.T) {
 func TestEnsureReady_ContainerFallback_RunArgvAndStagingDir(t *testing.T) {
 	redirectImageLockDir(t)
 	cliScript, cliDir := runnertest.NewFakeCLI(t,
-		runnertest.Call{Exit: 1}, // image inspect: absent
-		runnertest.Call{Exit: 1}, // image inspect: absent under the lock
-		runnertest.Call{},        // run (container build)
-		runnertest.Call{},        // load
-		runnertest.Call{},        // tag
+		runnertest.Call{Exit: 1},                     // image inspect: absent
+		runnertest.Call{Exit: 1},                     // image inspect: absent under the lock
+		runnertest.Call{Shell: stageArchiveShell(t)}, // run (container build)
+		runnertest.Call{Stdout: loadedStdout},        // load
+		runnertest.Call{},                            // tag
 	)
 	runnertest.StubExec(t, &execCommand, runnertest.Call{Exit: 1, Stderr: "error: a Linux system is required to build a Linux derivation"})
 
@@ -2979,7 +2965,7 @@ func TestEnsureReady_ContainerFallback_RunArgvAndStagingDir(t *testing.T) {
 	if _, err := os.Stat(tmpDir); !os.IsNotExist(err) {
 		t.Errorf("staging dir %q should be removed after the build; stat err = %v", tmpDir, err)
 	}
-	if got, want := strings.Join(runnertest.ReadCall(t, cliDir, 3), " "), "load -i "+filepath.Join(tmpDir, "image.tar"); got != want {
+	if got, want := strings.Join(runnertest.ReadCall(t, cliDir, 3), " "), "load"; got != want {
 		t.Errorf("load argv = %q, want %q", got, want)
 	}
 }

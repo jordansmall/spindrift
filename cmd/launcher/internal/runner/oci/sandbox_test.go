@@ -158,14 +158,14 @@ func serveHostMode() {
 func TestStartConnectorSandbox_LoadsAbsentImage(t *testing.T) {
 	redirectImageLockDir(t)
 	script, dir := runnertest.NewFakeCLIBySubcommand(t, map[string]runnertest.Call{
-		"image": imageAfterLoad(), "load": {Shell: "touch loaded"}, "tag": {}, "run": {},
+		"image": imageAfterLoad(), "load": {Shell: "touch loaded", Stdout: loadedStdout}, "tag": {}, "run": {},
 	})
 	nixScript, nixDir := runnertest.NewFakeCLI(t, runnertest.Call{})
 	orig := execCommand
 	t.Cleanup(func() { execCommand = orig })
 	execCommand = func(_ string, args ...string) *exec.Cmd { return exec.Command(nixScript, args...) }
 
-	r, err := New(runner.Config{Runtime: script}, sandboxArtifacts(), runnertest.Lookup(nil), "")
+	r, err := New(runner.Config{Runtime: script}, sandboxArtifactsWithArchive(t), runnertest.Lookup(nil), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,8 +186,8 @@ func TestStartConnectorSandbox_LoadsAbsentImage(t *testing.T) {
 	want := []string{
 		"image inspect --format {{.Id}} " + sandboxTag,
 		"image inspect " + sandboxTag, // re-probe under the realize lock
-		"load -i /nix/store/sandbox-archive",
-		"tag spindrift-connector-sandbox:latest " + sandboxTag,
+		"load",
+		"tag sha256:" + testConfigHex + " " + sandboxTag,
 		"image inspect --format {{.Id}} " + sandboxTag,
 	}
 	for i, w := range want {
@@ -225,7 +225,7 @@ func TestStartConnectorSandbox_NoBuilderFallsBackToContainerBuild(t *testing.T) 
 	checkout := gitCheckout(t)
 	nixDir := stubHostNix(t, "error: a Linux system is required to build a Linux derivation")
 	script, dir := runnertest.NewFakeCLIBySubcommand(t, map[string]runnertest.Call{
-		"image": imageAfterLoad(), "load": {Shell: "touch loaded"}, "tag": {}, "run": {},
+		"image": imageAfterLoad(), "load": {Shell: "touch loaded", Stdout: loadedStdout}, "tag": {}, "run": {Shell: stageArchiveShell(t)},
 	})
 	r, err := New(runner.Config{Runtime: script}, sandboxArtifacts(), runnertest.Lookup(nil), checkout)
 	if err != nil {
@@ -261,10 +261,10 @@ func TestStartConnectorSandbox_NoBuilderFallsBackToContainerBuild(t *testing.T) 
 	if !strings.Contains(sh, "build '"+sandboxFlakeAttr+"'") || strings.Contains(sh, "agent-image") {
 		t.Errorf("container build command = %q, want a build of only %s", sh, sandboxFlakeAttr)
 	}
-	if len(load) != 3 || load[1] != "-i" || !strings.HasSuffix(load[2], "/image.tar") {
-		t.Errorf("load argv = %v, want `load -i <tmp>/image.tar`", load)
+	if !slices.Equal(load, []string{"load"}) {
+		t.Errorf("load argv = %v, want a bare `load`", load)
 	}
-	if want := []string{"tag", "spindrift-connector-sandbox:latest", sandboxTag}; !slices.Equal(tag, want) {
+	if want := []string{"tag", "sha256:" + testConfigHex, sandboxTag}; !slices.Equal(tag, want) {
 		t.Errorf("tag argv = %v, want %v", tag, want)
 	}
 }
@@ -411,9 +411,9 @@ func TestStartConnectorSandbox_ImageMissingAfterRealizeFails(t *testing.T) {
 	t.Cleanup(func() { execCommand = orig })
 	execCommand = func(_ string, args ...string) *exec.Cmd { return exec.Command(nixScript, args...) }
 	script, dir := runnertest.NewFakeCLIBySubcommand(t, map[string]runnertest.Call{
-		"image": {Exit: 1}, "load": {}, "tag": {}, "run": {},
+		"image": {Exit: 1}, "load": {Stdout: loadedStdout}, "tag": {}, "run": {},
 	})
-	r, err := New(runner.Config{Runtime: script}, sandboxArtifacts(), runnertest.Lookup(nil), "")
+	r, err := New(runner.Config{Runtime: script}, sandboxArtifactsWithArchive(t), runnertest.Lookup(nil), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -529,4 +529,12 @@ func TestStartConnectorSandbox_NoBuilderOutsideCheckoutRefusesContainerBuild(t *
 			t.Errorf("runtime call %v, want no builder container outside a checkout", argv)
 		}
 	}
+}
+
+// sandboxArtifactsWithArchive is sandboxArtifacts with a loadable image archive,
+// for tests where the sandbox image really reaches `load`.
+func sandboxArtifactsWithArchive(t *testing.T) inputdoc.OCIArtifacts {
+	art := sandboxArtifacts()
+	art.ConnectorSandboxImageArchive = inputdoc.ValueOf(writeImageArchive(t, testConfigHex))
+	return art
 }
