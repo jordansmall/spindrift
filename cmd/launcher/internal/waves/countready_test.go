@@ -3,6 +3,7 @@ package waves
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"spindrift.dev/launcher/internal/forge"
@@ -170,5 +171,116 @@ func TestCountReady_IgnoreBlockersIgnoresDependencyRateLimit(t *testing.T) {
 
 	if err != nil || got != 1 {
 		t.Errorf("CountReady = %d, %v; want 1, nil", got, err)
+	}
+}
+
+// demandFixture is a Fake whose issue route is label "orders", with #1..#3
+// dispatchable candidates and the given blocker issues.
+func demandFixture(t *testing.T, edges map[string][]string, blockers ...forge.Issue) (Config, *forge.Fake, Batch) {
+	t.Helper()
+	c := baseConfig()
+	fc := forge.NewFake(dispatchLabels(c, "agent-trigger"))
+	fc.Route = forge.Route{{Kind: forge.RouteKindLabel, Value: "orders"}}
+	var issues []Issue
+	for _, n := range []string{"1", "2", "3"} {
+		fc.SetIssue(forge.Issue{Number: n, Labels: []string{"agent-trigger"}})
+		issues = append(issues, Issue{Number: n})
+	}
+	for _, b := range blockers {
+		fc.SetIssue(b)
+	}
+	return c, fc, Batch{Issues: issues, Edges: edges}
+}
+
+func TestCountDemand_ClassifiesHeldCandidates(t *testing.T) {
+	c, fc, batch := demandFixture(t,
+		map[string][]string{
+			"1": {"acme/x#4"},
+			"2": {"20", "21"}, // on-route then off-route: listed by the off-route one only
+			"3": {"22"},
+		},
+		forge.Issue{Number: "20", State: forge.IssueOpen, Labels: []string{"orders"}},
+		forge.Issue{Number: "21", State: forge.IssueOpen},
+		forge.Issue{Number: "22", State: forge.IssueOpen, Labels: []string{"orders"}},
+	)
+	fc.Foreign = map[string]forge.Issue{"acme/x#4": {Number: "4", State: forge.IssueOpen}}
+
+	var d DemandCount
+	var err error
+	out := testutil.CaptureStdout(t, func() { d, err = CountDemand(c, fc, fc, batch, nil) })
+
+	want := []HeldBlocker{
+		{Issue: "1", Blocker: "acme/x#4", State: BlockerOffRoute},
+		{Issue: "2", Blocker: "21", State: BlockerOffRoute},
+	}
+	if err != nil || d.Ready != 0 || d.HeldOnRoute != 1 || !slices.Equal(d.Held, want) {
+		t.Errorf("CountDemand = %+v, %v; want ready 0, held %+v, on-route 1", d, err, want)
+	}
+	if out != "" {
+		t.Errorf("CountDemand wrote to stdout: %q", out)
+	}
+}
+
+func TestCountDemand_UnreadableBlockerCarriesItsError(t *testing.T) {
+	c, fc, batch := demandFixture(t, map[string][]string{"1": {"acme/x#4"}, "2": {"9"}})
+	boom := errors.New("boom")
+	fc.ForeignErr = map[string]error{"acme/x#4": boom}
+	fc.IssueErrByNum = map[string]error{"9": boom}
+
+	d, err := CountDemand(c, fc, fc, batch, nil)
+
+	if err != nil || d.Ready != 1 || d.HeldOnRoute != 0 || len(d.Held) != 2 {
+		t.Fatalf("CountDemand = %+v, %v; want ready 1, two held", d, err)
+	}
+	for i, ref := range []string{"acme/x#4", "9"} {
+		if h := d.Held[i]; h.Blocker != ref || h.State != BlockerUnreadable || !errors.Is(h.Err, boom) {
+			t.Errorf("Held[%d] = %+v; want unreadable %s carrying boom", i, h, ref)
+		}
+	}
+}
+
+func TestCountDemand_LeavesTransientCandidatesOut(t *testing.T) {
+	c, fc, batch := demandFixture(t, map[string][]string{"1": {"20"}, "2": {"20"}})
+	fc.SetIssue(forge.Issue{Number: "20", State: forge.IssueOpen})
+	batch.Failed = map[string]bool{"1": true}
+
+	d, err := CountDemand(c, fc, fc, batch, map[string]bool{"2": true})
+
+	if err != nil || d.Ready != 1 || d.HeldOnRoute != 0 || len(d.Held) != 0 {
+		t.Errorf("CountDemand = %+v, %v; want only #3 ready (#1 DepsOf-failed, #2 claimed)", d, err)
+	}
+
+	c.IgnoreBlockers = true
+	if d, err = CountDemand(c, fc, fc, batch, nil); err != nil || d.Ready != 3 || len(d.Held) != 0 {
+		t.Errorf("IgnoreBlockers: CountDemand = %+v, %v; want 3 ready, nothing held", d, err)
+	}
+}
+
+// rateLimitedRoute fails every route read with a rate limit.
+type rateLimitedRoute struct{ *forge.Fake }
+
+func (rateLimitedRoute) MatchesRoute(string) (bool, error) {
+	return false, fmt.Errorf("route: %w", forge.ErrRateLimit)
+}
+
+func TestCountDemand_RouteReadRateLimitIsTheError(t *testing.T) {
+	c, fc, batch := demandFixture(t, map[string][]string{"1": {"20"}},
+		forge.Issue{Number: "20", State: forge.IssueOpen, Labels: []string{"orders"}})
+
+	if _, err := CountDemand(c, rateLimitedRoute{fc}, fc, batch, nil); !errors.Is(err, forge.ErrRateLimit) {
+		t.Errorf("CountDemand err = %v, want one matching forge.ErrRateLimit", err)
+	}
+}
+
+// CountReady stays route-free: continuous dispatch's pending count must not pay
+// a MatchesRoute read per held blocker.
+func TestCountReady_ReadsNoRoute(t *testing.T) {
+	c, fc, batch := demandFixture(t, map[string][]string{"1": {"20"}},
+		forge.Issue{Number: "20", State: forge.IssueOpen, Labels: []string{"orders"}})
+
+	got, err := CountReady(c, rateLimitedRoute{fc}, fc, batch, nil)
+
+	if err != nil || got != 2 {
+		t.Errorf("CountReady = %d, %v; want 2, nil", got, err)
 	}
 }
