@@ -20,6 +20,7 @@ import (
 	"spindrift.dev/launcher/internal/passmanifest"
 	"spindrift.dev/launcher/internal/recoverrecord"
 	"spindrift.dev/launcher/internal/report"
+	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/testutil"
 )
 
@@ -504,5 +505,36 @@ func TestRecoverQueueScan_RepeatedlyStrandedIssueIsBackedOff(t *testing.T) {
 	}
 	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 2 {
 		t.Errorf("attempt record = %+v, want Count 2 after the second release", rec)
+	}
+}
+
+// An adopted issue whose PR is red goes through the merge gate's fix pass, run
+// by the factory's runner like any other.
+func TestRecoverQueueScan_StrandedRedPRRunsFixPass(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addStranded(t, "42")
+	x.openPR("42", false)
+	x.fc.SetCheckStates(testReconcilePR, []forge.RollupState{forge.StateFailure})
+
+	var fixPasses []string
+	fr := runner.NewFake()
+	fr.RunFunc = func(box runner.Box) error {
+		if box.Issue == "42" && box.Env["FIX_PASS"] != "" && box.Env["FIX_PASS"] != "0" {
+			fixPasses = append(fixPasses, box.Env["FIX_PASS"])
+		}
+		return nil
+	}
+	ws := testNewSettle(x.c, x.tracker, testWired(x.tracker), x.cf)
+	var out strings.Builder
+	err := recoverQueueScan(x.c, x.tracker, x.cf, capsFor(x.tracker, x.cf), x.dir, testFactory(t, x.dir, fr), ws, ws.Registry(), true, &out, io.Discard)
+
+	if err != nil {
+		t.Fatalf("err = %v, stdout %q", err, out.String())
+	}
+	if len(fixPasses) == 0 {
+		t.Errorf("no fix pass ran for the red stranded PR; stdout %q", out.String())
+	}
+	if x.fc.Merged != "" {
+		t.Errorf("Merged = %q, want no merge of a red PR", x.fc.Merged)
 	}
 }
