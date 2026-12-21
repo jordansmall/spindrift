@@ -87,3 +87,27 @@ func TestParseRecord_ReportPipeTolerance(t *testing.T) {
 		t.Errorf("Daemon ignores v: rec %+v, ok %v, err %v; want a parsed box", rec, ok, err)
 	}
 }
+
+// daemonIgnoredFixture holds the records the writer emits that the Daemon's
+// reader drops, kept out of reportPipeFixture so every line there must parse.
+const daemonIgnoredFixture = "../../../../dashboard/testdata/report-pipe/daemon-ignored.jsonl"
+
+// TestParseRecord_DaemonIgnoredFixture pins that the Daemon drops each writer
+// record it does not read (limit_wait) without error.
+func TestParseRecord_DaemonIgnoredFixture(t *testing.T) {
+	data, err := os.ReadFile(daemonIgnoredFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for line := range strings.Lines(string(data)) {
+		n++
+		line = strings.TrimSuffix(line, "\n")
+		if rec, ok, err := ParseRecord(line, KindOf(dispatchkind.Default)); ok || err != nil {
+			t.Errorf("line %d: ParseRecord(%s) = %+v, ok %v, err %v; want dropped without error", n, line, rec, ok, err)
+		}
+	}
+	if n == 0 {
+		t.Error("fixture is empty")
+	}
+}

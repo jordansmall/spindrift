@@ -27,48 +27,62 @@ import (
 // contract fixture, whose file-set guard rejects any added file.
 const reportPipeFixture = "../../../../dashboard/testdata/report-pipe/records.jsonl"
 
+// daemonIgnoredFixture holds the writer's records the Daemon's reader drops
+// (limit_wait), so the Daemon's own fixture test, which needs every line of
+// reportPipeFixture to parse, stays whole.
+const daemonIgnoredFixture = "../../../../dashboard/testdata/report-pipe/daemon-ignored.jsonl"
+
 // TestReportPipeFixture is the producer-written fixture for the report pipe's
 // Published surface (ADR 0084): the real Reporter writes one of every record
-// type over a real pipe and the bytes are held equal to the committed file.
-// `nix run .#regen-goldens` rewrites it.
+// type over a real pipe and the bytes are held equal to the committed files.
+// `nix run .#regen-goldens` rewrites them.
 func TestReportPipeFixture(t *testing.T) {
-	produced := renderReportPipeFixture(t)
-	if golden.Update() {
-		if err := os.MkdirAll(filepath.Dir(reportPipeFixture), 0o755); err != nil {
-			t.Fatal(err)
+	for _, f := range []struct {
+		path     string
+		produced []byte
+	}{
+		{reportPipeFixture, renderReportPipeFixture(t)},
+		{daemonIgnoredFixture, renderDaemonIgnoredFixture(t)},
+	} {
+		if golden.Update() {
+			if err := os.MkdirAll(filepath.Dir(f.path), 0o755); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	if err := golden.CompareOrUpdateText(reportPipeFixture, produced, golden.Update()); err != nil {
-		t.Fatalf("%v (UPDATE_GOLDENS=1 regenerates)", err)
+		if err := golden.CompareOrUpdateText(f.path, f.produced, golden.Update()); err != nil {
+			t.Fatalf("%v (UPDATE_GOLDENS=1 regenerates)", err)
+		}
 	}
 }
 
-// TestReportPipeFixture_CoversWriterRecordTypes holds the committed fixture's
+// TestReportPipeFixture_CoversWriterRecordTypes holds the committed fixtures'
 // event set equal to the one the writer's source emits (writerRecordEvents), so
 // a record type added to the writer without a fixture line, or a stale fixture
 // line, fails here; the Daemon's reader drops unknown events silently, so
 // nothing else would.
 func TestReportPipeFixture_CoversWriterRecordTypes(t *testing.T) {
-	data, err := os.ReadFile(reportPipeFixture)
-	if err != nil {
-		t.Fatalf("%v (UPDATE_GOLDENS=1 regenerates)", err)
-	}
 	seen := map[string]bool{}
-	for i, line := range slices.Collect(strings.Lines(string(data))) {
-		if len(line) > MaxLine {
-			t.Errorf("line %d is %d bytes, want at most MaxLine %d, newline included", i+1, len(line), MaxLine)
+	for _, path := range []string{reportPipeFixture, daemonIgnoredFixture} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("%v (UPDATE_GOLDENS=1 regenerates)", err)
 		}
-		var f struct {
-			V     *int   `json:"v"`
-			Event string `json:"event"`
+		for i, line := range slices.Collect(strings.Lines(string(data))) {
+			if len(line) > MaxLine {
+				t.Errorf("%s line %d is %d bytes, want at most MaxLine %d, newline included", path, i+1, len(line), MaxLine)
+			}
+			var f struct {
+				V     *int   `json:"v"`
+				Event string `json:"event"`
+			}
+			if err := json.Unmarshal([]byte(line), &f); err != nil {
+				t.Fatalf("%s line %d: %v", path, i+1, err)
+			}
+			if f.V == nil || *f.V != 1 {
+				t.Errorf(`%s line %d: "v" = %v, want 1`, path, i+1, f.V)
+			}
+			seen[f.Event] = true
 		}
-		if err := json.Unmarshal([]byte(line), &f); err != nil {
-			t.Fatalf("line %d: %v", i+1, err)
-		}
-		if f.V == nil || *f.V != 1 {
-			t.Errorf(`line %d: "v" = %v, want 1`, i+1, f.V)
-		}
-		seen[f.Event] = true
 	}
 	var got []string
 	for ev := range seen {
@@ -156,6 +170,23 @@ func emitEventName(t *testing.T, pos token.Position, call *ast.CallExpr) string 
 
 func renderReportPipeFixture(t *testing.T) []byte {
 	t.Helper()
+	return renderOverPipe(t, writeFixtureRecords)
+}
+
+// renderDaemonIgnoredFixture is the records the writer emits that the Daemon's
+// reader drops, written by the real Reporter over a real pipe.
+func renderDaemonIgnoredFixture(t *testing.T) []byte {
+	t.Helper()
+	return renderOverPipe(t, func(rep *Reporter) {
+		rep.LimitWait(time.Date(2026, 3, 14, 14, 30, 0, 0, time.FixedZone("UTC+2", 2*60*60)))
+		rep.LimitWait(time.Time{})
+	})
+}
+
+// renderOverPipe returns the bytes write sends through a Reporter on a real
+// pipe.
+func renderOverPipe(t *testing.T, write func(*Reporter)) []byte {
+	t.Helper()
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -167,7 +198,17 @@ func renderReportPipeFixture(t *testing.T) []byte {
 	if rep == nil {
 		t.Fatalf("FromEnv returned nil: %s", stderr.String())
 	}
+	write(rep)
+	w.Close()
 
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func writeFixtureRecords(rep *Reporter) {
 	issue := dispatchkey.Issue("4242")
 	const rid = "work:4242@2026-03-14T09:26:53.000Z"
 	const pr = "https://github.com/example/repo/pull/77"
@@ -187,11 +228,4 @@ func renderReportPipeFixture(t *testing.T) []byte {
 	rep.NotDue(butler, NextDue{At: time.Date(2026, 3, 14, 12, 0, 0, 1, time.UTC)})
 	rep.NotDue(butler, NextDue{OnTipMove: true})
 	rep.Settled(dispatchkey.LedgerChore(dispatchkind.Security, "audit"), "failed", "audit found no actionable class", "", "")
-	w.Close()
-
-	out, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
 }

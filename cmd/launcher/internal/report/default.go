@@ -2,6 +2,7 @@ package report
 
 import (
 	"sync/atomic"
+	"time"
 
 	"spindrift.dev/launcher/internal/dispatchkey"
 )
@@ -52,4 +53,9 @@ func CIWait(key dispatchkey.Key, prURL, runURL string) {
 // ImageBuild forwards to Default().ImageBuild.
 func ImageBuild(state ImageBuildState) {
 	Default().ImageBuild(state)
+}
+
+// LimitWait forwards to Default().LimitWait.
+func LimitWait(resetAt time.Time) {
+	Default().LimitWait(resetAt)
 }
