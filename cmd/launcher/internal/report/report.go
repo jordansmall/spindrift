@@ -56,6 +56,9 @@ type Record struct {
 	// NextDue is a not_due record's answer, parsed off the wire by
 	// UnmarshalJSON; zero on every other event.
 	NextDue NextDue
+	// ResetAt is a limit_wait record's reset instant as the wire's RFC 3339
+	// string, empty when the reset is unknown. Empty on every other event.
+	ResetAt string
 	// Model and ModelRole are a model record's fields: the exact model id now
 	// behind the Box's messages and the role speaking (empty when the driver
 	// cannot name one). Empty on every other event.
@@ -122,6 +125,7 @@ type recordWire struct {
 	PRURL    string `json:"pr_url,omitempty"`
 	RunURL   string `json:"run_url,omitempty"`
 	NextDue  string `json:"next_due,omitempty"`
+	ResetAt  string `json:"reset_at,omitempty"`
 
 	Model     string `json:"model,omitempty"`
 	ModelRole string `json:"model_role,omitempty"`
@@ -129,7 +133,7 @@ type recordWire struct {
 
 func (r Record) MarshalJSON() ([]byte, error) {
 	issue, chore := r.Key.Fields()
-	return json.Marshal(recordWire{V: recordVersion, Event: r.Event, Issue: issue, Chore: chore, KeyKind: r.Key.Kind(), Phase: r.Phase, State: r.State, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.wire(), Model: r.Model, ModelRole: r.ModelRole})
+	return json.Marshal(recordWire{V: recordVersion, Event: r.Event, Issue: issue, Chore: chore, KeyKind: r.Key.Kind(), Phase: r.Phase, State: r.State, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.wire(), ResetAt: r.ResetAt, Model: r.Model, ModelRole: r.ModelRole})
 }
 
 // UnmarshalJSON leaves Key zero, without error, when neither issue nor chore
@@ -156,12 +160,13 @@ func (r *Record) UnmarshalJSON(data []byte) error {
 			return err
 		}
 	}
-	*r = Record{Event: w.Event, Key: key, Phase: w.Phase, State: w.State, Note: w.Note, PassLog: w.PassLog, RecordID: w.RecordID, PRURL: w.PRURL, RunURL: w.RunURL, NextDue: nd, Model: w.Model, ModelRole: w.ModelRole}
+	*r = Record{Event: w.Event, Key: key, Phase: w.Phase, State: w.State, Note: w.Note, PassLog: w.PassLog, RecordID: w.RecordID, PRURL: w.PRURL, RunURL: w.RunURL, NextDue: nd, ResetAt: w.ResetAt, Model: w.Model, ModelRole: w.ModelRole}
 	return nil
 }
 
-// EventBox, EventSettled, EventNotDue, EventModel, EventCIWait and
-// EventImageBuild are the Record.Event values this package ever writes.
+// EventBox, EventSettled, EventNotDue, EventModel, EventCIWait,
+// EventImageBuild and EventLimitWait are the Record.Event values this package
+// ever writes.
 // Every reader uses these names, so a typo is a compile error rather than a
 // silent parse miss (issue #3627).
 const (
@@ -174,6 +179,11 @@ const (
 	// EventImageBuild is keyless: the Box image builds in bootstrap, before any
 	// dispatch key exists, so the record carries only a State.
 	EventImageBuild = "image_build"
+
+	// EventLimitWait is keyless like EventImageBuild. The Daemon's reader does
+	// not read it: it is a child's note that a run is waiting out a
+	// model-account limit.
+	EventLimitWait = "limit_wait"
 )
 
 // The names below are the events the Daemon itself writes to the Events file,
@@ -332,6 +342,18 @@ func (r *Reporter) CIWait(key dispatchkey.Key, prURL, runURL string) {
 // or ImageBuildFinished). Keyless: see EventImageBuild.
 func (r *Reporter) ImageBuild(state ImageBuildState) {
 	r.emit(Record{Event: EventImageBuild, State: string(state)})
+}
+
+// LimitWait records that a run started waiting out a model-account limit; the
+// next repeated box record marks its end. A zero resetAt means the reset is
+// unknown and reset_at is omitted; otherwise it is written in UTC. Keyless: see
+// EventLimitWait.
+func (r *Reporter) LimitWait(resetAt time.Time) {
+	var wire string
+	if !resetAt.IsZero() {
+		wire = resetAt.UTC().Format(time.RFC3339Nano)
+	}
+	r.emit(Record{Event: EventLimitWait, ResetAt: wire})
 }
 
 // emit swallows write failures: a broken report pipe must never fail a
