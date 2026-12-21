@@ -19,6 +19,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/driver/driverkit"
+	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/recordstats"
 )
 
@@ -155,7 +156,7 @@ func statsRootRecords(root string, drivers *driver.Set, reingest, fillRevisions 
 	}
 	// Only a root that is itself a Target clone can answer for its merge
 	// commits; any other root leaves them unfilled.
-	if top, err := isCheckoutTop(root); err != nil {
+	if top, err := gitexec.IsCheckoutTop(root); err != nil {
 		warnEach(stderr, "not filling reverts or churn", err)
 	} else if top {
 		if err := store.FillMaturity(root, statsNow()); err != nil {

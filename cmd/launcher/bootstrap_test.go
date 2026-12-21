@@ -13,6 +13,7 @@ import (
 
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backendkit"
+	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/flock"
 	"spindrift.dev/launcher/internal/forge/forgetest"
@@ -1270,4 +1271,47 @@ func TestSweepOrphanedLockedDirs_RemovesOrphanScratchMirrorKeepsLive(t *testing.
 			t.Errorf("live %s was swept: %v", p, err)
 		}
 	}
+}
+
+func TestMigrateLegacyLogsInCheckout(t *testing.T) {
+	seed := func(t *testing.T, dir string) string {
+		t.Helper()
+		legacy := filepath.Join(dir, "logs")
+		if err := os.Mkdir(legacy, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(legacy, "a.log"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return legacy
+	}
+
+	t.Run("checkout top moves logs", func(t *testing.T) {
+		repo := t.TempDir()
+		testutil.GitRun(t, repo, "init")
+		legacy := seed(t, repo)
+		if err := migrateLegacyLogsInCheckout(repo); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(dispatch.HostLogDirFor(repo), "a.log")); err != nil {
+			t.Errorf("log not moved: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(legacy, "a.log")); !os.IsNotExist(err) {
+			t.Errorf("legacy log still present: %v", err)
+		}
+	})
+
+	t.Run("plain directory leaves logs", func(t *testing.T) {
+		dir := t.TempDir()
+		legacy := seed(t, dir)
+		if err := migrateLegacyLogsInCheckout(dir); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(legacy, "a.log")); err != nil {
+			t.Errorf("logs touched: %v", err)
+		}
+		if _, err := os.Stat(dispatch.HostLogDirFor(dir)); !os.IsNotExist(err) {
+			t.Errorf("destination created: %v", err)
+		}
+	})
 }

@@ -2,17 +2,16 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"spindrift.dev/launcher/internal/daemon"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/dispatchrecord"
+	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/report"
 )
 
@@ -21,7 +20,7 @@ import (
 // keeps a scratch directory inside some other repo from borrowing that repo's
 // events.
 func checkoutEvents(root string, stderr io.Writer) []daemon.Event {
-	top, err := isCheckoutTop(root)
+	top, err := gitexec.IsCheckoutTop(root)
 	if err != nil {
 		warnEach(stderr, "not reading daemon events", err)
 		return nil
@@ -41,23 +40,6 @@ func checkoutEvents(root string, stderr io.Writer) []daemon.Event {
 		return nil
 	}
 	return events
-}
-
-// isCheckoutTop reports whether root is the top of its own git checkout. A
-// root that is merely not a checkout is ordinary; a missing git is not, and
-// would otherwise pass for "not a checkout" on every root, so it is an error.
-func isCheckoutTop(root string) (bool, error) {
-	top, err := gitOutput(root, "rev-parse", "--show-toplevel")
-	if errors.Is(err, exec.ErrNotFound) {
-		return false, err
-	}
-	return err == nil && sameDir(top, root), nil
-}
-
-func sameDir(a, b string) bool {
-	ra, errA := filepath.EvalSymlinks(a)
-	rb, errB := filepath.EvalSymlinks(b)
-	return errA == nil && errB == nil && ra == rb
 }
 
 // fillInferredRevisions sets Revision on each inferred Record (whose log

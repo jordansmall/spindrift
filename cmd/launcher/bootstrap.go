@@ -89,7 +89,7 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 
 	// One-time relocation (issue #2138): fold a legacy top-level logs/ into
 	// .spindrift/logs before anything reads or creates a log path this run.
-	if err := dispatch.MigrateLegacyLogDir(pwd); err != nil {
+	if err := migrateLegacyLogsInCheckout(pwd); err != nil {
 		return nil, err
 	}
 	accumLock, err := seedAccumulationRepoIfHostSeeded(seedConfig, pwd)
@@ -358,4 +358,15 @@ func seedMirrorHook(c config, pwd string, seeder forge.MirrorSeeder) func() (str
 		}
 		return dir, func() { _ = os.RemoveAll(tmp) }, nil
 	}
+}
+
+// migrateLegacyLogsInCheckout runs the legacy logs/ move only when pwd is the
+// top of a git checkout: elsewhere a logs/ directory is the user's own. A
+// missing git is returned, as the seed and gates after this need git anyway.
+func migrateLegacyLogsInCheckout(pwd string) error {
+	top, err := gitexec.IsCheckoutTop(pwd)
+	if err != nil || !top {
+		return err
+	}
+	return dispatch.MigrateLegacyLogDir(pwd)
 }

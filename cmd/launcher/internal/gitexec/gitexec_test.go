@@ -2,7 +2,9 @@ package gitexec
 
 import (
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -155,5 +157,34 @@ func TestHasBranch(t *testing.T) {
 	}
 	if got, err := HasBranch(t.TempDir(), "main"); err == nil || got {
 		t.Errorf("HasBranch in a non-repo = %v, %v, want false and an error", got, err)
+	}
+}
+
+func TestIsCheckoutTop(t *testing.T) {
+	repo := t.TempDir()
+	testutil.GitRun(t, repo, "init")
+	sub := filepath.Join(repo, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		dir  string
+		want bool
+	}{
+		"checkout top":    {repo, true},
+		"checkout subdir": {sub, false},
+		"plain directory": {t.TempDir(), false},
+	} {
+		got, err := IsCheckoutTop(tc.dir)
+		if err != nil || got != tc.want {
+			t.Errorf("%s: IsCheckoutTop = %v, %v; want %v, nil", name, got, err, tc.want)
+		}
+	}
+}
+
+func TestIsCheckoutTop_MissingGitIsError(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if _, err := IsCheckoutTop(t.TempDir()); !errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("err = %v, want exec.ErrNotFound", err)
 	}
 }
