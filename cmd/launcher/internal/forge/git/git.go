@@ -26,12 +26,11 @@ const defaultCloneTimeout = gitexec.CloneTimeout
 // diverge them deliberately.
 const defaultOpTimeout = defaultCloneTimeout
 
-// gitOutputWaitDelay bounds Cmd.WaitDelay for every git call that captures
-// output (Merge, Rebase, BranchExists, Probe). A hook's grandchild or a
-// transport child such as an ssh ControlMaster can hold the output pipe open
-// after git exits, and a killed git's child can hold it past the context
-// deadline; without WaitDelay, Run blocks until that child exits. ErrWaitDelay
-// means git itself exited 0.
+// gitOutputWaitDelay bounds Cmd.WaitDelay for the git calls that capture output
+// directly (Merge's local merge and Rebase's local rebase). A hook's
+// grandchild can hold the output pipe open after git exits, and a killed git's
+// child can hold it past the context deadline; without WaitDelay, Run blocks
+// until that child exits. ErrWaitDelay means git itself exited 0.
 const gitOutputWaitDelay = time.Second
 
 // gitClient is the push-only Code Forge adapter for a plain git remote
@@ -270,19 +269,16 @@ func (g *gitClient) BranchExists(branch string) (bool, error) {
 	if err := validateGitRef(branch); err != nil {
 		return false, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), g.opTimeout)
-	defer cancel()
 	want := "refs/heads/" + branch
-	var out, stderr bytes.Buffer
-	cmd := g.cred.Apply(exec.CommandContext(ctx, "git", "ls-remote", "--exit-code", "--heads", g.remoteURL, want), g.remoteURL)
-	cmd.Stdout = &out
-	cmd.Stderr = &stderr
-	cmd.WaitDelay = gitOutputWaitDelay
-	err := cmd.Run()
+	out, err := gitexec.RunBounded(g.opTimeout, func(ctx context.Context) *exec.Cmd {
+		return g.cred.Apply(exec.CommandContext(ctx, "git", "ls-remote", "--exit-code", "--heads", g.remoteURL, want), g.remoteURL)
+	})
 	// Reading out after ErrWaitDelay can lose pipe-buffered bytes; that fails
-	// closed to "absent", and ls-remote's output here is a single line.
+	// closed to "absent", and ls-remote's output here is a single line. out is
+	// combined with stderr, but a match is the whole text after the tab, so a
+	// stray stderr line never matches.
 	if err == nil || errors.Is(err, exec.ErrWaitDelay) {
-		for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 			if _, ref, ok := strings.Cut(line, "\t"); ok && ref == want {
 				return true, nil
 			}
@@ -293,21 +289,20 @@ func (g *gitClient) BranchExists(branch string) (bool, error) {
 	if errors.As(err, &exitErr) && exitErr.ExitCode() == 2 {
 		return false, nil
 	}
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return false, fmt.Errorf("git ls-remote %s: timed out after %s: %w", branch, g.opTimeout, ctx.Err())
+	if errors.Is(err, context.DeadlineExceeded) {
+		return false, fmt.Errorf("git ls-remote %s: %w", branch, err)
 	}
-	return false, fmt.Errorf("git ls-remote %s: %w", branch, g.cred.Explain(err, stderr.Bytes(), g.remoteURL))
+	return false, fmt.Errorf("git ls-remote %s: %w", branch, g.cred.Explain(err, out, g.remoteURL))
 }
 
 // Probe checks that the configured remote is reachable.
 func (g *gitClient) Probe() (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), g.opTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "ls-remote", g.remoteURL)
-	cmd.WaitDelay = gitOutputWaitDelay
-	if out, err := g.cred.Apply(cmd, g.remoteURL).CombinedOutput(); err != nil {
+	out, err := gitexec.RunBounded(g.opTimeout, func(ctx context.Context) *exec.Cmd {
+		return g.cred.Apply(exec.CommandContext(ctx, "git", "ls-remote", g.remoteURL), g.remoteURL)
+	})
+	if err != nil {
 		clean := forge.RedactURLCredentials(g.remoteURL)
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		if errors.Is(err, context.DeadlineExceeded) {
 			return "", fmt.Errorf("%w: timed out after %s: %s", forge.ErrRepoNotFound, g.opTimeout, clean)
 		}
 		if explained := g.cred.Explain(err, out, clean); explained != err {
