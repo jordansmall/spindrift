@@ -81,7 +81,7 @@ func nextReady(cfg Config, it forge.IssueTracker, cf forge.CodeForge, checkOverl
 		}
 	}
 	for _, iss := range issues {
-		ready, line, reasons, _ := issueReadiness(cfg, it, cf, checkOverlap, iss, edges, depsOfFailed)
+		ready, line, reasons, _, _ := issueReadiness(cfg, it, cf, checkOverlap, iss, edges, depsOfFailed, nil)
 		for _, r := range reasons {
 			fmt.Printf("    .. %s\n", r)
 		}
@@ -114,29 +114,44 @@ func pruneAbsent(m map[string]string, issues []Issue) {
 // issueReadiness is nextReady's classification as a pure query, with no
 // printing or dedup (the stale-drain heldBack count reuses it, #2678). line
 // is what nextReady would print for a not-ready result, and reasons are the
-// per-blocker lines it prints for every issue it evaluates. err is the first
-// forge.ErrRateLimit a blocker read met.
-func issueReadiness(cfg Config, it forge.IssueTracker, cf forge.CodeForge, checkOverlap func(string) (string, bool), iss Issue, edges map[string][]string, depsOfFailed map[string]bool) (ready bool, line string, reasons []string, err error) {
-	var unready []string
+// per-blocker lines it prints for every issue it evaluates. holds are the
+// unsatisfied blocker edges of an issue held by them (nil for a ready, deferred
+// or DepsOf-failed one). route classifies each held same-tracker blocker; nil
+// (dispatch) reads no route and pays no MatchesRoute read.
+// err is the first forge.ErrRateLimit a read met.
+func issueReadiness(cfg Config, it forge.IssueTracker, cf forge.CodeForge, checkOverlap func(string) (string, bool), iss Issue, edges map[string][]string, depsOfFailed map[string]bool, route forge.RouteMatcher) (ready bool, line string, reasons []string, holds []HeldBlocker, err error) {
 	if !cfg.IgnoreBlockers {
 		// Resolved per call rather than threaded in (issue #2946): caps never
 		// varies within one Dispatch or RunContinuous invocation.
 		caps := forge.ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{})
-		unready, reasons, err = evalBlockers(it, caps, cfg.BranchPrefix, iss.Number, edges, cfg.SeedScopeOf)
+		holds, reasons, err = evalBlockers(it, caps, cfg.BranchPrefix, iss.Number, edges, cfg.SeedScopeOf, route)
 	}
 	switch {
 	case !cfg.IgnoreBlockers && depsOfFailed[iss.Number]:
 		// Own DepsOf call failed (#752, #1103): edges[iss.Number] is not a
 		// confirmed zero-blocker result. Hold; the next refill retries.
-		return false, fmt.Sprintf("    ~~ #%s blocker check failed; will retry\n", iss.Number), reasons, err
-	case len(unready) > 0:
-		return false, fmt.Sprintf("    ~~ #%s blocked by %s; skipping\n", iss.Number, joinBlockers(unready)), reasons, err
+		return false, fmt.Sprintf("    ~~ #%s blocker check failed; will retry\n", iss.Number), reasons, nil, err
+	case len(holds) > 0:
+		return false, fmt.Sprintf("    ~~ #%s blocked by %s; skipping\n", iss.Number, joinBlockers(blockerRefs(holds))), reasons, holds, err
 	default:
 		if collider, overlapped := checkOverlap(iss.Number); overlapped {
-			return false, fmt.Sprintf("    ~~ #%s touches overlap in-progress #%s; deferring\n", iss.Number, collider), reasons, err
+			return false, fmt.Sprintf("    ~~ #%s touches overlap in-progress #%s; deferring\n", iss.Number, collider), reasons, nil, err
 		}
-		return true, "", reasons, err
+		return true, "", reasons, nil, err
 	}
+}
+
+// DemandCount is CountDemand's answer over one Batch.
+type DemandCount struct {
+	// Ready is CountReady's count.
+	Ready int
+	// Held lists, for each candidate held by a blocker this launcher's runs never
+	// work (cross-repo, off the Issue route, or unreadable), one entry per such
+	// blocker, batch order across candidates and edge order within one.
+	Held []HeldBlocker
+	// HeldOnRoute counts candidates whose every unresolved blocker is on this
+	// launcher's Issue route. A candidate is in Held or here, never both.
+	HeldOnRoute int
 }
 
 // CountReady counts issues in batch that issueReadiness calls ready, minus
@@ -145,22 +160,48 @@ func issueReadiness(cfg Config, it forge.IssueTracker, cf forge.CodeForge, check
 // error is the first forge.ErrRateLimit any read met (except batch.RateLimit
 // under cfg.IgnoreBlockers, which skips the dependency read), with the count
 // still the best available. Only an unresolved blocker edge excludes an issue
-// durably; a touch overlap or a failed DepsOf check is transient.
+// durably; a touch overlap or a failed DepsOf check is transient. It reads no
+// route, so continuous dispatch's pending count pays no MatchesRoute read.
 func CountReady(cfg Config, it forge.IssueTracker, cf forge.CodeForge, batch Batch, claimed map[string]bool) (int, error) {
+	d, err := countDemand(cfg, it, cf, batch, claimed, nil)
+	return d.Ready, err
+}
+
+// CountDemand is CountReady's count plus the held classification of the
+// candidates that count leaves out for an unresolved blocker edge, reading each
+// held same-tracker blocker's route. A non-nil error (the first
+// forge.ErrRateLimit any read met, a route read included) means the whole answer
+// is unreliable: callers fail rather than report a short Held.
+func CountDemand(cfg Config, it forge.IssueTracker, cf forge.CodeForge, batch Batch, claimed map[string]bool) (DemandCount, error) {
+	route := forge.ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{}).RouteMatcher
+	return countDemand(cfg, it, cf, batch, claimed, route)
+}
+
+func countDemand(cfg Config, it forge.IssueTracker, cf forge.CodeForge, batch Batch, claimed map[string]bool, route forge.RouteMatcher) (DemandCount, error) {
 	var rl firstRateLimit
 	if !cfg.IgnoreBlockers {
 		rl.see(batch.RateLimit)
 	}
 	_, checkOverlap := overlapCheck(cfg, it, cf, &rl)
-	n := 0
+	var d DemandCount
 	for _, iss := range dropClaimed(batch.Issues, claimed) {
-		ready, _, _, err := issueReadiness(cfg, it, cf, checkOverlap, iss, batch.Edges, batch.Failed)
+		ready, _, _, holds, err := issueReadiness(cfg, it, cf, checkOverlap, iss, batch.Edges, batch.Failed, route)
 		rl.see(err)
 		if ready {
-			n++
+			d.Ready++
+			continue
+		}
+		before := len(d.Held)
+		for _, h := range holds {
+			if h.State != BlockerOnRoute {
+				d.Held = append(d.Held, h)
+			}
+		}
+		if len(holds) > 0 && len(d.Held) == before {
+			d.HeldOnRoute++
 		}
 	}
-	return n, rl.err
+	return d, rl.err
 }
 
 // dropClaimed filters a refill's discover result against the in-run claimed

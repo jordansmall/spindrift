@@ -408,34 +408,55 @@ func containsLabel(labels []string, target string) bool {
 	return false
 }
 
-// unreadyBlockers is evalBlockers, printing each reason as a "    .. " line.
+// HeldBlocker is one unsatisfied blocker edge of a candidate. Blocker is the raw
+// ref as the edges map holds it ("33", "acme/x#4"); State is never BlockerReady,
+// and Err is the failed lookup behind a BlockerUnreadable one.
+type HeldBlocker struct {
+	Issue   string
+	Blocker string
+	State   BlockerState
+	Err     error
+}
+
+// blockerRefs is the Blocker of each of hs, in order.
+func blockerRefs(hs []HeldBlocker) []string {
+	refs := make([]string, len(hs))
+	for i, h := range hs {
+		refs[i] = h.Blocker
+	}
+	return refs
+}
+
+// unreadyBlockers is evalBlockers, printing each reason as a "    .. " line. It
+// passes no route matcher: dispatch has no use for the route split.
 func unreadyBlockers(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, num string, edges map[string][]string, scopeOf func(num string) forge.SeedScope) []string {
-	unready, reasons, _ := evalBlockers(it, caps, branchPrefix, num, edges, scopeOf)
+	unready, reasons, _ := evalBlockers(it, caps, branchPrefix, num, edges, scopeOf, nil)
 	for _, r := range reasons {
 		fmt.Printf("    .. %s\n", r)
 	}
-	return unready
+	return blockerRefs(unready)
 }
 
 // evalBlockers is a pure query: num's declared blockers that are not yet
 // satisfied, in edge order, and the printable reason for each blocker it
 // evaluated. A nil scopeOf yields a zero scope, which skips the seed-branch
 // containment check, so an IntegrationRef-landed blocker stays unready (#2130).
-// The error is the first forge.ErrRateLimit any read met.
-func evalBlockers(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, num string, edges map[string][]string, scopeOf func(num string) forge.SeedScope) (unready, reasons []string, err error) {
+// A nil route marks every held same-tracker blocker BlockerOnRoute and reads no
+// route. The error is the first forge.ErrRateLimit any read met.
+func evalBlockers(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, num string, edges map[string][]string, scopeOf func(num string) forge.SeedScope, route forge.RouteMatcher) (unready []HeldBlocker, reasons []string, err error) {
 	var scope forge.SeedScope
 	if scopeOf != nil {
 		scope = scopeOf(num)
 	}
 	var rl firstRateLimit
 	for _, dep := range edges[num] {
-		v, e := evaluateBlocker(it, caps, branchPrefix, dep, scope, nil)
+		v, e := evaluateBlocker(it, caps, branchPrefix, dep, scope, route)
 		rl.see(e)
 		if r := v.printable(); r != "" {
 			reasons = append(reasons, r)
 		}
 		if v.State != BlockerReady {
-			unready = append(unready, dep)
+			unready = append(unready, HeldBlocker{Issue: num, Blocker: dep, State: v.State, Err: v.Err})
 		}
 	}
 	return unready, reasons, rl.err
