@@ -313,8 +313,9 @@ func UnlockSnapshot(lf *os.File) {
 // For a nixInBox Consumer it writes the nix-var snapshot for the host DB's
 // current version (ADR 0043, issues #2682, #6072), so the copy happens here
 // rather than in Run's recreate; an existing db.sqlite is not re-vacuumed, as
-// a live Box may be reading it. It never reclaims: an idle Dispatch holds no
-// flock on a generation it will launch against again.
+// a live Box may be reading it. It never reclaims; the launcher's lifetime hold
+// normally covers this generation between Boxes once swapped in; a deferred or
+// failed hold leaves it unheld until Run retries (issue #8511).
 //
 // It always GC-roots what a Box on the swapped generation mounts, even when
 // db.sqlite already exists, so a re-swap onto a generation still roots it

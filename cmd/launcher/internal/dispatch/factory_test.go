@@ -68,6 +68,38 @@ func TestFactory_SetAgentGenerationThenGet(t *testing.T) {
 	}
 }
 
+// holdingFake is a runner that, like the bwrap adapter, holds the generation a
+// swap installs.
+type holdingFake struct {
+	*runner.Fake
+	held []*runner.AgentGeneration
+}
+
+func (h *holdingFake) HoldAgentGeneration(gen *runner.AgentGeneration) {
+	h.held = append(h.held, gen)
+}
+
+// Pins issue #8511: the bwrap runner's lifetime lock must follow the swap, so
+// the Factory forwards every generation it stores, nil included.
+func TestFactory_SetAgentGenerationForwardsToHoldingRunner(t *testing.T) {
+	dir := tempLogDir(t)
+
+	hr := &holdingFake{Fake: runner.NewFake()}
+	f, err := NewFactory(Config{}, dir, hr, fakeDriver{}, RealClock())
+	if err != nil {
+		t.Fatalf("NewFactory: %v", err)
+	}
+	defer f.Cleanup()
+
+	gen := runner.NewAgentGeneration("/nix/store/jkl-agent-files")
+	f.SetAgentGeneration(&gen)
+	f.SetAgentGeneration(nil)
+
+	if len(hr.held) != 2 || hr.held[0] != &gen || hr.held[1] != nil {
+		t.Errorf("HoldAgentGeneration calls: want [&gen nil], got %v", hr.held)
+	}
+}
+
 // A hot-swap has to be able to land after dispatching already started.
 func TestFactory_SetAgentGenerationAfterNewStillApplies(t *testing.T) {
 	dir := tempLogDir(t)
