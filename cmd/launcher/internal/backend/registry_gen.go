@@ -70,6 +70,11 @@ type Descriptor struct {
 	// tell automated reviewers apart, which PR_REVIEW_BOT_FEEDBACK requires
 	// (ADR 0082, issue #8197).
 	PRReviewBotCapable bool
+	// DraftMergeableReliable is true for a CODE_FORGE backend whose mergeability
+	// reading on a draft PR reports a genuine base conflict; Forgejo reports every
+	// draft unmergeable, so settle acts on a draft's CONFLICTING only where this
+	// holds (issue #8533).
+	DraftMergeableReliable bool
 	// LabelRegistry is true for an ISSUE_TRACKER backend whose labels are
 	// registered objects that ListLabels and CreateLabel manage, so a doctor
 	// preflight can require one and create it when missing. local and jira
@@ -113,21 +118,22 @@ type Descriptor struct {
 
 // GitHub is the descriptor for the "github" backend.
 var GitHub = Descriptor{
-	Name:               "github",
-	DisplayName:        "GitHub",
-	ValidAsTracker:     true,
-	ValidAsCodeForge:   true,
-	ConnectorOnly:      true,
-	TokenEnvVar:        "GH_TOKEN",
-	OutboxRelayCapable: true,
-	RelayCapable:       true,
-	HostPostingCapable: true,
-	PRReviewCapable:    true,
-	PRReviewBotCapable: true,
-	LabelRegistry:      true,
-	IssuesWearLabels:   true,
-	Quickstart:         &QuickstartBlock{Hosts: []string{"github.com"}, Axes: []string{"tracker", "forge"}},
-	RouteKinds:         []string{"label"},
+	Name:                   "github",
+	DisplayName:            "GitHub",
+	ValidAsTracker:         true,
+	ValidAsCodeForge:       true,
+	ConnectorOnly:          true,
+	TokenEnvVar:            "GH_TOKEN",
+	OutboxRelayCapable:     true,
+	RelayCapable:           true,
+	HostPostingCapable:     true,
+	PRReviewCapable:        true,
+	PRReviewBotCapable:     true,
+	DraftMergeableReliable: true,
+	LabelRegistry:          true,
+	IssuesWearLabels:       true,
+	Quickstart:             &QuickstartBlock{Hosts: []string{"github.com"}, Axes: []string{"tracker", "forge"}},
+	RouteKinds:             []string{"label"},
 }
 
 // Git is the descriptor for the "git" backend.
