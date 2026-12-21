@@ -67,7 +67,7 @@ func TestStrategyDeclaresPrerequisites(t *testing.T) {
 
 func TestPrerequisites_ReturnsRowsInOrder(t *testing.T) {
 	got := Prerequisites(runner.Config{}, inputdoc.BwrapArtifacts{}, runnertest.Lookup(nil))
-	want := []string{"runtime", "bwrap-overlay-support", "bwrap-network-isolation", "bwrap-cgroup-delegation", runner.RuntimeStartPrerequisiteName}
+	want := []string{"runtime", "bwrap-overlay-support", "bwrap-network-isolation", runner.CgroupDelegationPrerequisiteName, runner.RuntimeStartPrerequisiteName}
 	if len(got) != len(want) {
 		t.Fatalf("returned %d rows, want %d", len(got), len(want))
 	}
@@ -186,7 +186,7 @@ func TestPrerequisites_RenderOkWhenPassing(t *testing.T) {
 		func() error { return nil },
 		func([]string) error { return nil })
 	out := render(runner.Config{}, inputdoc.BwrapArtifacts{})
-	for _, name := range []string{"bwrap-overlay-support", "bwrap-network-isolation", "bwrap-cgroup-delegation", runner.RuntimeStartPrerequisiteName} {
+	for _, name := range []string{"bwrap-overlay-support", "bwrap-network-isolation", runner.CgroupDelegationPrerequisiteName, runner.RuntimeStartPrerequisiteName} {
 		if !strings.Contains(out, "ok: "+name) {
 			t.Errorf("want ok: framing for %s, got:\n%s", name, out)
 		}

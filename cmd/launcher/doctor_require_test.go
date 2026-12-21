@@ -33,7 +33,7 @@ func requireRows(t *testing.T, runtimeErr, startErr, cgroupErr error) config {
 		Prerequisites: func(runner.Config, inputdoc.Artifacts, runner.KnobLookup) []runner.Prerequisite {
 			return []runner.Prerequisite{
 				{Name: runner.RuntimePrerequisiteName, Launch: runner.LaunchWithConfig, Required: true, Remedy: "install the runtime", Probe: probe(runtimeErr)},
-				{Name: "bwrap-cgroup-delegation", Launch: runner.DoctorOnly, Remedy: "delegate a cgroup", Probe: probe(cgroupErr)},
+				{Name: runner.CgroupDelegationPrerequisiteName, Launch: runner.DoctorOnly, Remedy: "delegate a cgroup", Probe: probe(cgroupErr)},
 				{Name: runner.RuntimeStartPrerequisiteName, Launch: runner.DoctorOnly, Remedy: "fix the start", Probe: probe(startErr)},
 			}
 		},

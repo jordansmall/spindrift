@@ -60,7 +60,7 @@ func (o doctorOptions) promotedPrerequisites() []string {
 		names = append(names, runner.RuntimeStartPrerequisiteName)
 	}
 	if o.requireCgroupDelegation {
-		names = append(names, cgroupDelegationPrerequisiteName)
+		names = append(names, runner.CgroupDelegationPrerequisiteName)
 	}
 	return names
 }
@@ -110,10 +110,6 @@ const (
 
 	requireRuntimeDoctorFlag          = "--require-runtime"
 	requireCgroupDelegationDoctorFlag = "--require-cgroup-delegation"
-
-	// cgroupDelegationPrerequisiteName is the bwrap family's doctor-only row
-	// --require-cgroup-delegation promotes; the oci family has none.
-	cgroupDelegationPrerequisiteName = "bwrap-cgroup-delegation"
 )
 
 // kindForDoctorFlag returns the row whose Preflight axis declares flag, or nil
