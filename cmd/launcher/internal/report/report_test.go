@@ -426,6 +426,42 @@ func TestEmit_ShortRecordUnchanged(t *testing.T) {
 	}
 }
 
+// TestRecoverSettled_CarriesOutcome pins that only a recover run's settled
+// record carries an outcome on the wire, and that it decodes back.
+func TestRecoverSettled_CarriesOutcome(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	rep := &Reporter{fd: int(w.Fd())}
+	rep.RecoverSettled(dispatchkey.Issue("123"), OutcomeLanded, "complete", "landed clean", "", "")
+	rep.Settled(dispatchkey.Issue("124"), "complete", "landed clean", "", "")
+	w.Close()
+
+	got, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("ReadAll: %v", err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(got), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("got %d lines, want 2: %q", len(lines), got)
+	}
+	wantRecover := `{"v":1,"event":"settled","issue":"123","state":"complete","outcome":"landed","note":"landed clean"}`
+	if lines[0] != wantRecover {
+		t.Errorf("recover line = %q, want %q", lines[0], wantRecover)
+	}
+	if strings.Contains(lines[1], `"outcome"`) {
+		t.Errorf("dispatch settled line carries outcome: %q", lines[1])
+	}
+	var rec Record
+	if err := json.Unmarshal([]byte(lines[0]), &rec); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if rec.Outcome != OutcomeLanded {
+		t.Errorf("decoded Outcome = %q, want %q", rec.Outcome, OutcomeLanded)
+	}
+}
+
 // TestClip_LastRuneOverflowKeepsAllButOne probes the top of the search range,
 // the one input where the maximal prefix is every rune but the last: the note
 // ends in a `<`, which escapes to six bytes, so dropping just that rune buys

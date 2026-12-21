@@ -6,6 +6,7 @@
 {"v":1,"event":"ci_wait","issue":"4242","pr_url":"https://github.com/example/repo/pull/77"}
 {"v":1,"event":"ci_wait","issue":"4242","pr_url":"https://github.com/example/repo/pull/77","run_url":"https://github.com/example/repo/actions/runs/9001"}
 {"v":1,"event":"settled","issue":"4242","state":"complete","note":"merged after one fix pass","record_id":"work:4242@2026-03-14T09:26:53.000Z","pr_url":"https://github.com/example/repo/pull/77"}
+{"v":1,"event":"settled","issue":"4244","state":"dispatchable","outcome":"released","note":"released: no PR and no fix to salvage"}
 {"v":1,"event":"image_build","state":"started"}
 {"v":1,"event":"image_build","state":"finished"}
 {"v":1,"event":"box","chore":"tidy","phase":"initial","pass_log":".spindrift/logs/chore-tidy.log","record_id":"butler:tidy@2026-03-14T09:30:00.000Z"}

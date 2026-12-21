@@ -59,3 +59,8 @@ func ImageBuild(state ImageBuildState) {
 func LimitWait(resetAt time.Time) {
 	Default().LimitWait(resetAt)
 }
+
+// RecoverSettled forwards to Default().RecoverSettled.
+func RecoverSettled(key dispatchkey.Key, outcome Outcome, state, note, prURL, recordID string) {
+	Default().RecoverSettled(key, outcome, state, note, prURL, recordID)
+}

@@ -220,6 +220,7 @@ func writeFixtureRecords(rep *Reporter) {
 	rep.CIWait(issue, pr, "")
 	rep.CIWait(issue, pr, "https://github.com/example/repo/actions/runs/9001")
 	rep.Settled(issue, "complete", "merged after one fix pass", pr, rid)
+	rep.RecoverSettled(dispatchkey.Issue("4244"), OutcomeReleased, "dispatchable", "released: no PR and no fix to salvage", "", "")
 	rep.ImageBuild(ImageBuildStarted)
 	rep.ImageBuild(ImageBuildFinished)
 

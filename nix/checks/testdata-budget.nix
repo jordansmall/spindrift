@@ -4,7 +4,7 @@
 # its link size, as git counts its blob.
 { pkgs, ... }:
 let
-  budget = 6175094;
+  budget = 6175226;
 in
 {
   testdata-budget = pkgs.runCommand "testdata-budget" { } ''
