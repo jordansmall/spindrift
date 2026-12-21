@@ -1,5 +1,9 @@
 # Published surfaces carry a schema integer and a producer-written fixture
 
+> **Amended by [ADR 0084](0084-the-one-issue-run-is-a-published-surface.md):**
+> a dispatch child's report pipe records join the Published-surface table and
+> are no longer listed as internal.
+
 Status: proposed
 
 ## Context
@@ -48,6 +52,7 @@ reader depends on one by accident.
    | Events file and the Daemon's stdout stream | JSON Lines, one event each | `v` on every line (exists) |
    | `spindrift daemon status` | one JSON object | top-level `schema` (new) |
    | `spindrift stats --json`, with or without `--by` | JSON Lines, one Record each | `v` on every line (new) |
+   | The report pipe of a dispatch child | JSON Lines, one record each | `v` on every line (new) |
 
    A log's location is published through these surfaces, never through a
    naming scheme: `child_start.child_log` and `box.pass_log` in the Events
@@ -89,7 +94,9 @@ reader depends on one by accident.
 7. **Internal, named so nobody guesses.** VERSIONING.md lists these as
    internal even though an outside tool can read them: the Dispatch Record
    store's schema; Pass log and Child log names and contents, including
-   `spindrift_op` lines; the child-to-Daemon report pipe (ADR 0053); the
+   `spindrift_op` lines; the child-to-Daemon report pipe's close-on-exec
+   and the Daemon's fd 3 wiring (ADR 0053; its records and the
+   `SPINDRIFT_REPORT_FD` hand-down are published, ADR 0084); the
    Outcome line and its sibling markers, which are the Box's protocol with
    the host; the Launcher input document (ADR 0020), whose keys are the
    env names already versioned; the Ledger; the lock file, the outbox and
@@ -143,6 +150,6 @@ reader depends on one by accident.
   other three gain tables, and the fixtures keep them honest.
 - Recovering an outcome-less run from the `spindrift_op` lines in a Pass
   log stays an operator's tool, not a contract.
-- Pass log naming, the Record store and the report pipe stay free to
-  change, so a tool built on them breaks without notice, as an override
-  prompt directory does today.
+- Pass log naming, the Record store and the report pipe's close-on-exec
+  and fd 3 wiring stay free to change, so a tool built on them breaks
+  without notice, as an override prompt directory does today.

@@ -1,5 +1,13 @@
 # Child run records cross the seam over a private report pipe
 
+> **Amended by [ADR 0084](0084-the-one-issue-run-is-a-published-surface.md):**
+> an outside caller reads the pipe too and shares no source tree with its
+> child, so the record shape now changes only under a version rule, a `"v"`
+> on every record, rather than atomically. ADR 0084 also publishes the
+> hand-down, the `SPINDRIFT_REPORT_FD` variable name and its pipe-only rule,
+> so an outside caller sets it too, and the body's "not an operator knob"
+> below no longer means no caller outside the Daemon sets it.
+
 The daemon needs two facts about a running child: which issue it claimed,
 and what became of that issue once the child settled it. It got the first
 by regex-scanning the child's own stdout for the human announce line
@@ -64,6 +72,7 @@ started it. (Amended by
 [ADR 0063](0063-the-daemon-prebuilds-its-successor-and-can-restart-in-place-keeping-its-children.md):
 an in-place restart carries the pipe's read end across `exec` to a newer
 image, so an inherited child can be *older* than the daemon reading it, and
-record decoding must stay readable across that gap.) A `settled` record now gives an issue's terminal state and
-settling note a place to live past the run that produced them, closing the
-gap that motivated this change in the first place.
+record decoding must stay readable across that gap.) A `settled` record now
+gives an issue's terminal state and settling note a place to live past the
+run that produced them, closing the gap that motivated this change in the
+first place.
