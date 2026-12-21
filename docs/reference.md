@@ -311,7 +311,8 @@ evaluation before doctor runs); see
 ### `spindrift demand` exit codes
 
 `spindrift demand` answers how many issues each dispatch kind would take
-right now, then exits. It is read-only: it takes no lock, writes no Record,
+right now, then exits. It is read-only: it holds no lock (it probes a recover
+candidate's per-issue lock and releases it at once), writes no Record,
 builds no runner, and claims nothing. Standard output holds exactly one JSON
 record and a newline; stderr may carry the error text.
 
@@ -325,7 +326,8 @@ RFC 3339 `reset` when the forge reported when a rate limit lifts. A broken
 `--input` document, ambient knob, or driver or backend row fails the same way,
 as a `config` record on stdout. An argument after the verb is a `config`
 error; a flag ahead of the verb that fails to parse prints no record and exits
-1.
+1. A Connector that will not load, or a Connector sandbox that did not start,
+is an `internal` record.
 
 | exit | constant | event label | meaning |
 |------|----------|---------|-------------|
@@ -334,6 +336,49 @@ error; a flag ahead of the verb that fails to parse prints no record and exits
 | 2    | `exitcode.DemandConfigInvalid` | `demand-config-invalid` | configuration invalid (`config`) |
 | 3    | `exitcode.DemandTracker` | `demand-tracker` | issue tracker or code forge failure, authentication included (`tracker`) |
 | 4    | `exitcode.DemandRateLimited` | `demand-rate-limited` | rate limited (`rate_limited`) |
+
+### `spindrift demand` counts and cost
+
+The record is a [Published surface](../VERSIONING.md#public-contract): `v` is
+an integer bumped only by a rename, removal, type change or changed meaning
+of a field, and a reader ignores fields it does not know. Its producer-written
+fixture, one line per shape the writer prints, is
+`contracts/demand/records.jsonl`. Standard output holds the record and
+nothing else: the readiness reads print no skip or blocker line, so a
+caller can parse the whole stream.
+
+Each `ready` is how many issues a run started now would take:
+
+- `work` and `research`: the dispatchable issues for the kind's label, after
+  the Issue route narrowing, minus any carrying the other family's
+  in-progress label, ordered by priority and cut to the first
+  `forge.ResultPageLimit` (100) candidates, then those continuous dispatch's
+  pending count calls ready: no unresolved blocker and no touch overlap with
+  an in-progress issue. Research ignores blockers and the overlap gate.
+- `recover`: issues wearing the recover trigger label whose lock is free, plus
+  agent-failed issues that pass `queue recover`'s strict check, have no open
+  PR and are past their attempt backoff, each counted once. A forge without
+  pull requests counts 0.
+
+Tracker-call cost, one run, rate limits counted in calls:
+
+- Per kind, one dispatchable listing, then one dependency read per candidate
+  (at most 100; a tracker that lists bodies and has no native dependency
+  read makes none, one without them reads the issue).
+- Per declared blocker of a work candidate: a PR lookup for its agent branch
+  (plus a PR state read when one exists) and an issue read; none for
+  research.
+- Work only, with the overlap gate on: one in-progress listing, then per
+  in-progress issue one issue read and one open-PR files lookup, then one
+  issue read per candidate.
+- Work only, under `CODE_FORGE=local`: one issue read per candidate, to look up
+  its parent for the seed scope its blockers are checked against.
+- `recover`: one trigger-label listing and one failed listing, then per
+  lock-free failed issue one open-PR lookup. It claims and releases each
+  issue's lock to probe it, a local file operation.
+
+The first rate-limited read fails the record as `rate_limited`, with `reset`
+when the forge reports one.
 
 ### `spindrift doctor` exit codes
 

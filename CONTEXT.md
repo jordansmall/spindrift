@@ -1096,7 +1096,8 @@ local, a zero-row search or an approximate count on jira); for the butler,
 the instant its next [[Chore]] is due, reported by its last child. Advisory
 only: the child still discovers and claims, and `Ready` counts labelled
 candidates, not dispatchable ones — blockers and overlap still surface as a
-jam.
+jam. `spindrift demand`'s `ready` differs: it counts dispatchable issues, after
+blockers and overlap.
 _Avoid_: queue depth, backlog, pending.
 
 **Start budget**:

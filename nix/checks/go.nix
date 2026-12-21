@@ -594,8 +594,8 @@ let
     };
   # go test guards config-parsing regressions (#112). docs/, .github/,
   # .forgejo/, templates/, agent/, README.md (if present), lib/
-  # and dashboard/testdata/{contract,report-pipe} are copied beside
-  # cmd/launcher, mirroring the repo layout, so the tests resolve their
+  # dashboard/testdata/{contract,report-pipe} and contracts/demand are copied
+  # beside cmd/launcher, mirroring the repo layout, so the tests resolve their
   # relative paths (#611, #1985, #2038, #2507, #2566, #2741, #2743, #3988).
   # forge's tests shell out to git; the RUNTIME=bwrap tests LookPath "bwrap"
   # (#2441), and bubblewrap is Linux-only.
@@ -615,6 +615,8 @@ let
     mkdir -p src/dashboard/testdata
     cp -r ${../../dashboard/testdata/contract} src/dashboard/testdata/contract
     cp -r ${../../dashboard/testdata/report-pipe} src/dashboard/testdata/report-pipe
+    mkdir -p src/contracts
+    cp -r ${../../contracts/demand} src/contracts/demand
     # Skipped only when docs-edit-isolation removes README.md from the root;
     # a real deletion still fails go test via collectMarkdownDocs in
     # cmd/launcher/main_test.go.
