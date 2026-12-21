@@ -44,6 +44,13 @@ func LateMergeSweepLock(pwd string) string {
 	return filepath.Join(pwd, ".spindrift", "late-merge-sweep.lock")
 }
 
+// LateMergeSweepSuccess holds the RFC3339 time of the last late-merge sweep
+// that ran to completion. Unlike LateMergeSweepLock's claim-time stamp, a
+// failed or rate-limited sweep never advances it.
+func LateMergeSweepSuccess(pwd string) string {
+	return filepath.Join(pwd, ".spindrift", "late-merge-sweep.success")
+}
+
 // RootOfLogDir is the inverse of LogDir: the pwd whose LogDir is dir, with ok
 // false when dir is no root's log directory.
 func RootOfLogDir(dir string) (root string, ok bool) {

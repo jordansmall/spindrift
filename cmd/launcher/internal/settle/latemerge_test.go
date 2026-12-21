@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,11 +21,14 @@ import (
 	"spindrift.dev/launcher/internal/seamtest"
 )
 
+// day is the unit the late-merge tests count windows in.
+const day = 24 * time.Hour
+
 // lateMergeClaim is the claim time writeSettledLog stamps; lateMergeNow is a
 // clock a day later, inside LateMergeWindow.
 var (
 	lateMergeClaim = time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
-	lateMergeNow   = lateMergeClaim.Add(24 * time.Hour)
+	lateMergeNow   = lateMergeClaim.Add(day)
 )
 
 // writeSettledLog writes issue-<key>.log: a stamp, one pass, then a
@@ -545,5 +549,208 @@ func TestSkipUnreadable_OnlyUnreadableLogsAreWarnings(t *testing.T) {
 	mixed := errors.Join(fmt.Errorf("%w: b.log", dispatchrecord.ErrUnreadableLog), storeErr)
 	if got := skipUnreadable(&w, map[string]bool{}, mixed); got != mixed || w.Len() != 0 {
 		t.Fatalf("skipUnreadable(mixed) = %v, warned %q; want the error back, no warning", got, w.String())
+	}
+}
+
+func TestLateMerges_SuccessStampWidensWindow(t *testing.T) {
+	old := lateMergeNow.Add(-30 * day)
+	for _, tc := range []struct {
+		name  string
+		stamp string // written verbatim; "-" writes none
+		want  bool
+	}{
+		{"no stamp keeps the fixed window", "-", false},
+		{"stamp reaches back a window from the last sweep", lateMergeNow.Add(-25 * day).Format(time.RFC3339), true},
+		{"unparseable stamp is ignored", "garbage", false},
+		{"future stamp is ignored", lateMergeNow.Add(48 * time.Hour).Format(time.RFC3339), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fc := forge.NewFake()
+			const pr = "https://x/pull/9"
+			fc.SetPRState(pr, forge.PRMerged)
+			id, _ := writeLogAt(t, root, "9", old, "complete", dispatchrecord.ReasonManual, pr)
+			if tc.stamp != "-" {
+				writeSweepStamp(t, root, tc.stamp)
+			}
+			merged, err := LateMerges(root, testDrivers, fc, fc, lateMergeNow, &bytes.Buffer{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(merged) == 1 && merged[0] == id; got != tc.want {
+				t.Fatalf("merged = %v, want upgraded=%v", merged, tc.want)
+			}
+		})
+	}
+}
+
+func TestLateMerges_WritesSuccessStampOnlyOnSuccess(t *testing.T) {
+	root := t.TempDir()
+	fake := forge.NewFake()
+	const pr = "https://x/pull/1"
+	writeSettledLog(t, root, "1", dispatchrecord.ReasonManual, pr)
+	fake.SetPRState(pr, forge.PRMerged)
+	stampPath := hostpaths.LateMergeSweepSuccess(root)
+
+	fake.PRStateErr = &forge.RateLimitError{Err: errors.New("HTTP 403")}
+	if _, err := LateMerges(root, testDrivers, fake, nil, lateMergeNow, &bytes.Buffer{}); !errors.Is(err, forge.ErrRateLimit) {
+		t.Fatalf("err = %v, want rate limit", err)
+	}
+	if _, err := os.Stat(stampPath); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("stamp after a rate-limited sweep: %v, want none", err)
+	}
+
+	prior := lateMergeNow.Add(-time.Hour).Format(time.RFC3339)
+	writeSweepStamp(t, root, prior)
+	if _, err := LateMerges(root, testDrivers, fake, nil, lateMergeNow, &bytes.Buffer{}); !errors.Is(err, forge.ErrRateLimit) {
+		t.Fatalf("err = %v, want rate limit", err)
+	}
+	if got, _ := os.ReadFile(stampPath); string(got) != prior {
+		t.Fatalf("stamp after a failed sweep = %q, want unchanged %q", got, prior)
+	}
+
+	fake.PRStateErr = nil
+	if _, err := LateMerges(root, testDrivers, fake, nil, lateMergeNow, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(stampPath); string(got) != lateMergeNow.UTC().Format(time.RFC3339) {
+		t.Fatalf("stamp after a good sweep = %q, want now", got)
+	}
+}
+
+// heldClaimFixture is a Record claimed 25 days before lateMergeNow, in reach of
+// a sweep only through a stamp 30 days old.
+func heldClaimFixture(t *testing.T) (root, id, path string, claim time.Time) {
+	t.Helper()
+	root = t.TempDir()
+	claim = lateMergeNow.Add(-25 * day)
+	id, path = writeLogAt(t, root, "9", claim, "complete", dispatchrecord.ReasonManual, "https://x/pull/9")
+	old := lateMergeNow.Add(-30 * day).Format(time.RFC3339)
+	writeSweepStamp(t, root, old)
+	return root, id, path, claim
+}
+
+func TestLateMerges_FailedCheckHoldsStampAtClaim(t *testing.T) {
+	root, id, _, claim := heldClaimFixture(t)
+	fake := forge.NewFake()
+	fake.SetPRState("https://x/pull/9", forge.PRMerged)
+	fake.PRStateErr = errors.New("HTTP 503")
+
+	merged, err := LateMerges(root, testDrivers, fake, nil, lateMergeNow, &bytes.Buffer{})
+	if err != nil || len(merged) != 0 {
+		t.Fatalf("merged, err = %v, %v; want none, nil", merged, err)
+	}
+	want := claim.Add(LateMergeWindow).UTC().Format(time.RFC3339)
+	if got, _ := os.ReadFile(hostpaths.LateMergeSweepSuccess(root)); string(got) != want {
+		t.Fatalf("stamp = %q, want claim+window %q, not now", got, want)
+	}
+
+	fake.PRStateErr = nil
+	merged, err = LateMerges(root, testDrivers, fake, nil, lateMergeNow.Add(time.Hour), &bytes.Buffer{})
+	if err != nil || len(merged) != 1 || merged[0] != id {
+		t.Fatalf("retry merged, err = %v, %v; want [%s], nil", merged, err, id)
+	}
+}
+
+func TestLateMerges_FailedAppendHoldsStampAtClaim(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores a read-only log")
+	}
+	root, _, path, claim := heldClaimFixture(t)
+	fake := forge.NewFake()
+	fake.SetPRState("https://x/pull/9", forge.PRMerged)
+	storedRecordsByID(t, root)
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatal(err)
+	}
+
+	merged, err := LateMerges(root, testDrivers, fake, nil, lateMergeNow, &bytes.Buffer{})
+	if err != nil || len(merged) != 0 {
+		t.Fatalf("merged, err = %v, %v; want none, nil", merged, err)
+	}
+	want := claim.Add(LateMergeWindow).UTC().Format(time.RFC3339)
+	if got, _ := os.ReadFile(hostpaths.LateMergeSweepSuccess(root)); string(got) != want {
+		t.Fatalf("stamp = %q, want claim+window %q, not now", got, want)
+	}
+}
+
+func TestLateMerges_StampWriteFailureWarnsButSweepSucceeds(t *testing.T) {
+	root := t.TempDir()
+	fake := forge.NewFake()
+	const pr = "https://x/pull/1"
+	id, _ := writeSettledLog(t, root, "1", dispatchrecord.ReasonManual, pr)
+	fake.SetPRState(pr, forge.PRMerged)
+	// A directory at the stamp path makes the final rename fail.
+	if err := os.Mkdir(hostpaths.LateMergeSweepSuccess(root), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var w bytes.Buffer
+	merged, err := LateMerges(root, testDrivers, fake, nil, lateMergeNow, &w)
+	if err != nil || len(merged) != 1 || merged[0] != id {
+		t.Fatalf("merged, err = %v, %v; want [%s], nil", merged, err, id)
+	}
+	if !strings.Contains(w.String(), "?? ") || !strings.Contains(w.String(), "late-merge sweep stamp") {
+		t.Fatalf("warnings = %q, want one naming the stamp", w.String())
+	}
+}
+
+func TestLateMerges_RepeatedFailureHoldsOnlyWithinHoldLimit(t *testing.T) {
+	root := t.TempDir()
+	claim := lateMergeNow.Add(-90 * day)
+	const pr = "https://x/pull/9"
+	writeLogAt(t, root, "9", claim, "complete", dispatchrecord.ReasonManual, pr)
+	stampPath := hostpaths.LateMergeSweepSuccess(root)
+	writeSweepStamp(t, root, claim.Add(10*day).Format(time.RFC3339))
+	fake := forge.NewFake()
+	fake.PRStateErr = errors.New("HTTP 404")
+	sweep := func(at time.Time) (stamp string, asked bool) {
+		t.Helper()
+		var w bytes.Buffer
+		if _, err := LateMerges(root, testDrivers, fake, nil, at, &w); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := os.ReadFile(stampPath)
+		return string(got), strings.Contains(w.String(), "could not read state")
+	}
+	held := claim.Add(LateMergeWindow).UTC().Format(time.RFC3339)
+
+	for _, d := range []time.Duration{15 * day, 20 * day, 27 * day} {
+		if got, asked := sweep(claim.Add(d)); got != held || !asked {
+			t.Fatalf("sweep at claim+%v: stamp = %q asked = %v, want %q held and asked", d, got, asked, held)
+		}
+	}
+	past := claim.Add(2*LateMergeWindow + day)
+	if got, asked := sweep(past); got != past.UTC().Format(time.RFC3339) || !asked {
+		t.Fatalf("sweep past the hold limit: stamp = %q asked = %v, want now and asked", got, asked)
+	}
+	if got, asked := sweep(past.Add(time.Hour)); asked {
+		t.Fatalf("sweep after the stamp advanced still asked the forge (stamp %q)", got)
+	}
+}
+
+func TestLateMerges_YoungerFailureHoldsWhenOlderIsPastHoldLimit(t *testing.T) {
+	root := t.TempDir()
+	young := lateMergeNow.Add(-20 * day)
+	writeLogAt(t, root, "1", lateMergeNow.Add(-30*day), "complete", dispatchrecord.ReasonManual, "https://x/pull/1")
+	writeLogAt(t, root, "2", young, "complete", dispatchrecord.ReasonManual, "https://x/pull/2")
+	writeSweepStamp(t, root, lateMergeNow.Add(-40*day).Format(time.RFC3339))
+	fake := forge.NewFake()
+	fake.PRStateErr = errors.New("HTTP 404")
+
+	if _, err := LateMerges(root, testDrivers, fake, nil, lateMergeNow, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	want := young.Add(LateMergeWindow).UTC().Format(time.RFC3339)
+	if got, _ := os.ReadFile(hostpaths.LateMergeSweepSuccess(root)); string(got) != want {
+		t.Fatalf("stamp = %q, want the younger claim+window %q", got, want)
+	}
+}
+
+// writeSweepStamp writes stamp verbatim as the late-merge success stamp.
+func writeSweepStamp(t *testing.T, root, stamp string) {
+	t.Helper()
+	if err := os.WriteFile(hostpaths.LateMergeSweepSuccess(root), []byte(stamp), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
