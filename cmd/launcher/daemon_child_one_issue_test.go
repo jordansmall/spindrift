@@ -19,8 +19,23 @@ import (
 // child drain the queue: the continuous path ignores --max-jobs, so the child
 // argv itself has to switch it off.
 func TestDaemonChild_ContinuousInput_TakesExactlyOneIssue(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		kind *dispatchkind.Descriptor
+	}{
+		{"dispatch", dispatchkind.Work},
+		{"research", dispatchkind.Research},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			takesExactlyOneIssue(t, tc.kind)
+		})
+	}
+}
+
+func takesExactlyOneIssue(t *testing.T, kind *dispatchkind.Descriptor) {
+	labels := forge.FamilyLabels(kind.Labels, testDispatchLabels)
 	cmd, err := daemon.ChildCommand(daemon.ChildSpec{
-		RepoPath: "/repo", AppAttr: ".#", Revision: strings.Repeat("a", 40), Kind: daemon.KindOf(dispatchkind.Work),
+		RepoPath: "/repo", AppAttr: ".#", Revision: strings.Repeat("a", 40), Kind: daemon.KindOf(kind),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -30,9 +45,14 @@ func TestDaemonChild_ContinuousInput_TakesExactlyOneIssue(t *testing.T) {
 		t.Fatalf("argv %v has no -- separator", cmd.Argv)
 	}
 	launcherArgv := cmd.Argv[i+1:]
-	_, schemaArgs, err := parseFlags(launcherArgv)
+	// The contract argv is Published (ADR 0084); ChildCommand must match it.
+	contractArgv := []string{string(daemon.KindOf(kind)), "--max-jobs", "1", "--max-parallel", "1", "--continuous-dispatch=0"}
+	if !slices.Equal(launcherArgv, contractArgv) {
+		t.Fatalf("ChildCommand launcher argv = %v, want the Published contract argv %v", launcherArgv, contractArgv)
+	}
+	_, schemaArgs, err := parseFlags(contractArgv)
 	if err != nil {
-		t.Fatalf("parseFlags(%v): %v", launcherArgv, err)
+		t.Fatalf("parseFlags(%v): %v", contractArgv, err)
 	}
 	doc := &inputdoc.Document{Settings: map[string]string{"CONTINUOUS_DISPATCH": "1"}}
 	resolved, err := inputdoc.Resolve(schemaArgs, doc, nil)
@@ -42,9 +62,10 @@ func TestDaemonChild_ContinuousInput_TakesExactlyOneIssue(t *testing.T) {
 
 	c := baseConfig()
 	c.Knobs = resolved.Knobs
-	c.Label = "ready-for-agent"
+	c.dispatchKind = kind
+	c.Label = labels.Dispatchable
 	dir := tempLogDir(t)
-	fc := forge.NewFake(testDispatchLabels)
+	fc := forge.NewFake(labels)
 	for _, n := range []string{"1", "2", "3"} {
 		fc.SetIssue(forge.Issue{Number: n, Labels: []string{c.Label}})
 	}
@@ -54,7 +75,7 @@ func TestDaemonChild_ContinuousInput_TakesExactlyOneIssue(t *testing.T) {
 		pwd:          dir,
 		issueTracker: fc,
 		codeForge:    fc,
-		factory:      testFactory(t, dir, fr),
+		factory:      testFactoryOfKind(t, dir, fr, kind),
 		merge:        settle.NewFake(),
 		terminated:   terminate.NewRegistry(),
 	}
