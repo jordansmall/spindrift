@@ -14,8 +14,13 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/dispatch"
+	"spindrift.dev/launcher/internal/dispatchrecord"
+	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/passmanifest"
+	"spindrift.dev/launcher/internal/recoverrecord"
 	"spindrift.dev/launcher/internal/report"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 // runStranded is run with --include-stranded.
@@ -242,30 +247,180 @@ func TestRecoverQueueScan_RecoverRecordWrittenUnderLockAndMarker(t *testing.T) {
 	}
 }
 
-// A stranded issue is parked off agent-in-progress when recover cannot land it,
-// and the bare `spindrift recover` the comment could suggest would not retake
-// it: queue mode only takes agent-failed issues with a bundle, which this one
-// lacks. The hand-run form with the issue number is the retry that works.
-func TestRecoverQueueScan_StrandedParkCommentNamesHandRunRecover(t *testing.T) {
+// A stranded issue with nothing to salvage is released to dispatchable, not
+// parked: its launcher died, the work did not fail. The attempt record is
+// bumped so the release is backed off.
+func TestRecoverQueueScan_StrandedWithNothingToSalvageIsReleased(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addStranded(t, "42")
+	path := stampPrimaryLog(t, x.dir, "42")
+	read := testutil.InstallPipeReporter(t)
 
 	if code, out := x.runStranded(t); code != 0 {
 		t.Fatalf("exit = %d, stdout %q, want 0", code, out)
 	}
 
-	if !slices.Contains(x.labels(t, "42"), x.c.FailedLabel) || slices.Contains(x.labels(t, "42"), x.c.InProgressLabel) {
-		t.Errorf("labels = %v, want parked to %q and off %q", x.labels(t, "42"), x.c.FailedLabel, x.c.InProgressLabel)
+	labels := x.labels(t, "42")
+	if !slices.Contains(labels, x.c.Label) || slices.Contains(labels, x.c.InProgressLabel) || slices.Contains(labels, x.c.FailedLabel) {
+		t.Errorf("labels = %v, want released to %q and off %q and %q", labels, x.c.Label, x.c.InProgressLabel, x.c.FailedLabel)
+	}
+	if len(x.fc.CommentCalls) != 1 || !strings.Contains(x.fc.CommentCalls[0].Body, "released this issue") || !strings.Contains(x.fc.CommentCalls[0].Body, "launcher stopped") {
+		t.Errorf("comments = %+v, want one saying the issue was released after its launcher stopped", x.fc.CommentCalls)
+	}
+	requireRecoverSettled(t, path, "dispatchable", "released", read())
+	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 1 || rec.Last.IsZero() {
+		t.Errorf("attempt record = %+v, want Count 1 and a stamped Last", rec)
+	}
+}
+
+// A bundle without a genuine success self-report is not worth relaying: the
+// strict gate releases the issue instead.
+func TestRecoverQueueScan_StrandedBundleWithoutSuccessReportIsReleased(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addStranded(t, "42")
+	x.seedBundle(t, "42")
+
+	if code, out := x.runStranded(t); code != 0 {
+		t.Fatalf("exit = %d, stdout %q, want 0", code, out)
+	}
+
+	if labels := x.labels(t, "42"); !slices.Contains(labels, x.c.Label) || slices.Contains(labels, x.c.InProgressLabel) {
+		t.Errorf("labels = %v, want released to %q", labels, x.c.Label)
+	}
+	if len(x.fc.RelayBundleCalls) != 0 {
+		t.Errorf("relay calls = %+v, want none", x.fc.RelayBundleCalls)
+	}
+	if len(x.fc.CommentCalls) != 1 || strings.Contains(x.fc.CommentCalls[0].Body, "no relayed bundle") {
+		t.Errorf("comments = %+v, want one that does not claim there was no bundle", x.fc.CommentCalls)
+	}
+	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 1 {
+		t.Errorf("attempt record = %+v, want Count 1", rec)
+	}
+}
+
+// A stop that closes after the first checkpoint, here during the open-PR
+// lookup, parks the stranded issue as stopped rather than releasing it.
+func TestRecoverQueueScan_StrandedStopAfterFirstCheckpointIsParkedNotReleased(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addStranded(t, "42")
+	stop := withControlledStop(t)
+	x.fc.On("OpenPRForBranch", func(int) { stop() })
+
+	code, _ := x.runStranded(t)
+
+	if code != int(exitcode.SignalledStop) {
+		t.Errorf("exit = %d, want %d", code, int(exitcode.SignalledStop))
+	}
+	labels := x.labels(t, "42")
+	if !slices.Contains(labels, x.c.FailedLabel) || slices.Contains(labels, x.c.Label) {
+		t.Errorf("labels = %v, want parked on %q and not released to %q", labels, x.c.FailedLabel, x.c.Label)
+	}
+	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 0 {
+		t.Errorf("attempt record = %+v, want Count 0", rec)
+	}
+}
+
+func TestRecoverQueueScan_StrandedBundleWithSuccessReportIsRelayed(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addStranded(t, "42")
+	x.seedBundle(t, "42")
+	x.seedReport(t, "42", forge.AgentBranchName(x.c.BranchPrefix, "42"), "ready")
+
+	if code, out := x.runStranded(t); code != 0 {
+		t.Fatalf("exit = %d, stdout %q, want 0", code, out)
+	}
+
+	if len(x.fc.RelayBundleCalls) != 1 || !x.complete(t, "42") {
+		t.Errorf("relay calls = %+v, labels = %v, want the bundle relayed and %q set", x.fc.RelayBundleCalls, x.labels(t, "42"), x.c.CompleteLabel)
+	}
+}
+
+// noDraftForge is a PR-shaped, relay-capable Code Forge that cannot open a
+// draft PR, so a relay on it opens nothing without error.
+type noDraftForge struct {
+	forge.CodeForge
+	forge.PRForge
+	forge.BundleRelay
+}
+
+// A relay that opens nothing without error (here a forge with no DraftPRCreator)
+// is a failed relay, not nothing to salvage: the bundle carried a success
+// report, so the issue is parked for a retry, never released to be redispatched
+// over its work (issue #8462).
+func TestRecoverQueueScan_StrandedRelayThatOpensNothingIsParkedNotReleased(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addStranded(t, "42")
+	x.seedBundle(t, "42")
+	x.seedReport(t, "42", forge.AgentBranchName(x.c.BranchPrefix, "42"), "ready")
+	gh := x.fc.AsGithub()
+	x.cf = noDraftForge{CodeForge: gh, PRForge: gh.(forge.PRForge), BundleRelay: gh.(forge.BundleRelay)}
+	caps := capsFor(x.tracker, x.cf)
+	ws := testNewSettle(x.c, x.tracker, testWired(x.tracker), x.cf)
+
+	err := recoverQueueScan(x.c, x.tracker, x.cf, caps, x.dir, testFactory(t, x.dir, nil), ws, ws.Registry(), true, io.Discard, io.Discard)
+	if code := exitCodeFor(err); code != 0 {
+		t.Fatalf("exit = %d, err %v, want 0", code, err)
+	}
+
+	labels := x.labels(t, "42")
+	if !slices.Contains(labels, x.c.FailedLabel) || slices.Contains(labels, x.c.Label) || slices.Contains(labels, x.c.InProgressLabel) {
+		t.Errorf("labels = %v, want parked on %q and not released to %q", labels, x.c.FailedLabel, x.c.Label)
 	}
 	if len(x.fc.CommentCalls) != 1 {
 		t.Fatalf("comments = %+v, want one park comment", x.fc.CommentCalls)
 	}
-	body := x.fc.CommentCalls[0].Body
-	if !strings.Contains(body, "run `spindrift recover 42` to try recover again") {
+	if body := x.fc.CommentCalls[0].Body; !strings.Contains(body, "run `spindrift recover 42` to try recover again") {
 		t.Errorf("comment %q does not name the hand-run `spindrift recover 42`", body)
 	}
-	if strings.Contains(body, "run `spindrift recover` to") {
-		t.Errorf("comment %q suggests the bare queue-mode recover, which would not retake this issue", body)
+	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 0 {
+		t.Errorf("attempt record = %+v, want Count 0", rec)
+	}
+}
+
+// A stranded issue whose review loop stopped before its land pass has unreviewed
+// work, not nothing to salvage: it is parked for triage, never released to be
+// redispatched over it (issue #8462).
+func TestRecoverQueueScan_StrandedUnreviewedBundleIsParkedNotReleased(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addStranded(t, "42")
+	x.seedBundle(t, "42")
+	x.seedReport(t, "42", forge.AgentBranchName(x.c.BranchPrefix, "42"), "ready")
+	x.seedManifest(t, "42",
+		passmanifest.Entry{Pass: 1, Kind: "implement", OutcomeFound: true},
+		passmanifest.Entry{Pass: 2, Kind: "review"},
+	)
+
+	_, out := x.runStranded(t)
+
+	labels := x.labels(t, "42")
+	if !slices.Contains(labels, x.c.FailedLabel) || slices.Contains(labels, x.c.Label) || slices.Contains(labels, x.c.InProgressLabel) {
+		t.Errorf("labels = %v, want parked on %q and not released to %q", labels, x.c.FailedLabel, x.c.Label)
+	}
+	if !strings.Contains(out, dispatchrecord.UnreviewedNote+"; needs human triage") {
+		t.Errorf("stdout = %q, want the needs-human-triage note", out)
+	}
+	if len(x.fc.RelayBundleCalls) != 0 || x.fc.Merged != "" {
+		t.Errorf("relays = %+v, Merged = %q, want nothing landed", x.fc.RelayBundleCalls, x.fc.Merged)
+	}
+	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 0 {
+		t.Errorf("attempt record = %+v, want Count 0", rec)
+	}
+}
+
+// An issue that was complete before the launcher claimed it gets that state
+// back, not a release to dispatchable that would redo finished work.
+func TestRecoverQueueScan_StrandedPriorCompleteRestoredNotReleased(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.addStranded(t, "42")
+	x.fc.PriorClaimStates = map[string]forge.DispatchState{"42": forge.Complete}
+
+	if code, out := x.runStranded(t); code != 0 {
+		t.Fatalf("exit = %d, stdout %q, want 0", code, out)
+	}
+
+	labels := x.labels(t, "42")
+	if !slices.Contains(labels, x.c.CompleteLabel) || slices.Contains(labels, x.c.Label) {
+		t.Errorf("labels = %v, want %q restored and %q not set", labels, x.c.CompleteLabel, x.c.Label)
 	}
 }
 
