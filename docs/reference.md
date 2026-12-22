@@ -2235,10 +2235,11 @@ in proportion to the log's size. The heartbeat keeps the real shape (role
 headers, phase tags, tool counts, the coordinator's header after each
 subagent) over fewer lines.
 
-The real opencode cases, captured on v1.18.35, pin `LastMessageText`'s
-grouping by `part.messageID`: their result goldens hold only the last
-message's text, and `TestDecode_CorpusLines` fails if any real text event
-lacks a `messageID` (issue #5389).
+The real opencode cases, captured on v1.18.35, pin the Driver's result read
+(`ResultText` under the `LastMessage` strategy) to group by `part.messageID`:
+their result goldens hold only the last message's text, and
+`TestDecode_CorpusLines` fails if any real text event lacks a `messageID`
+(issue #5389).
 
 To add a log, scrub a raw capture, then review it by hand. The scrubber
 redacts credential-shaped strings, emails, host home paths (anything under
