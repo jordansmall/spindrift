@@ -363,7 +363,7 @@ func TestVerifyDiffMatchesGit_RefusesReviewerAttacks(t *testing.T) {
 	}
 	for name, diff := range tests {
 		t.Run(name, func(t *testing.T) {
-			if err := verifyDiffMatchesGit(nil, bare, diff, entries); err == nil {
+			if err := verifyDiffMatchesGit(bare, diff, entries); err == nil {
 				t.Fatal("verifyDiffMatchesGit: got nil error, want one")
 			}
 		})
@@ -382,7 +382,7 @@ func TestVerifyDiffMatchesGit_AcceptsMatchingModification(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseUnifiedDiff: %v", err)
 	}
-	if err := verifyDiffMatchesGit(nil, bare, diff, entries); err != nil {
+	if err := verifyDiffMatchesGit(bare, diff, entries); err != nil {
 		t.Fatalf("verifyDiffMatchesGit: %v, want nil", err)
 	}
 }
@@ -433,7 +433,7 @@ func TestVerifyDiffMatchesGit_AgreesWithParserOnHunkShape(t *testing.T) {
 				t.Fatalf("entries = %+v, want single entry with Change %q", entries, tc.wantChange)
 			}
 
-			err = verifyDiffMatchesGit(nil, bare, tc.diff, entries)
+			err = verifyDiffMatchesGit(bare, tc.diff, entries)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatal("verifyDiffMatchesGit: got nil error, want one")
@@ -484,7 +484,7 @@ func TestFetchTree_CredentialAuthenticatesCleanURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchTree: %v", err)
 	}
-	if err := fetchBranchTip(tree.Credential, tree.GitArgs, tree.Repo, tree.URL, "main"); err != nil {
+	if err := fetchBranchTip(tree.Credential, tree.Repo, tree.URL, "main"); err != nil {
 		t.Fatalf("re-fetch via the returned GitTree: %v", err)
 	}
 	wantOut, err := exec.Command("git", "-C", bareDir, "rev-parse", "refs/heads/main").Output()
@@ -532,7 +532,7 @@ func TestGitTreeRefetchReadsCredentialSourceAtEachFetch(t *testing.T) {
 		t.Fatalf("FetchTreeFrom: %v", err)
 	}
 	token = "rotated-away-token"
-	if err := fetchBranchTip(tree.Credential, tree.GitArgs, tree.Repo, tree.URL, "main"); err == nil {
+	if err := fetchBranchTip(tree.Credential, tree.Repo, tree.URL, "main"); err == nil {
 		t.Fatal("re-fetch after rotating to a rejected token succeeded, want the new token presented")
 	}
 	if !remote.Presented("rotated-away-token") {
