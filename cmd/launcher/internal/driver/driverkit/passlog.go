@@ -54,8 +54,13 @@ func (l *Log) Each(fn func(Event)) {
 	}
 }
 
-// Rebased returns the Log with each KindResult rebased by base, in event order,
-// as RebaseResults does a decoder's. The receiver and base are left untouched.
+// Rebased returns the Log with every KindResult carrying a SessionID reporting
+// its session-cumulative cost, API time and per-model output as the increment
+// since the session's previous result, in event order (issue #6706). It starts
+// from its own clone of base, which seeds the sessions earlier logs already
+// reported. A result with no SessionID or with NoTotals passes through
+// untouched, as does a session's first result when base has none of it. The
+// receiver and base are left untouched.
 func (l *Log) Rebased(base SessionBaselines) *Log {
 	seen := base.clone()
 	out := &Log{path: l.path, oversized: l.oversized, lines: make([]decodedLine, len(l.lines))}

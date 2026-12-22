@@ -40,7 +40,7 @@ func (c SessionCumulative) restartedBy(cur SessionCumulative) bool {
 
 // observe rebases ev in place and records its raw figures as the session's new
 // baseline. It is the one place the reset and nil-ModelOutput rules live, shared
-// by RebaseResults and SessionBaselinesAfter.
+// by Log.Rebased and baselinesAfter.
 func (b SessionBaselines) observe(ev *Event) {
 	if ev.Kind != KindResult || ev.SessionID == "" || ev.NoTotals {
 		return
@@ -69,38 +69,9 @@ func (b SessionBaselines) observe(ev *Event) {
 	b[ev.SessionID] = cur
 }
 
-// RebaseResults wraps the decoder factory so every KindResult with a SessionID
-// reports its session-cumulative cost, API time and per-model output as the
-// increment since the session's previous result, in event order (issue #6706).
-// Each decoder starts from its own clone of base, which seeds the sessions
-// earlier logs already reported; base itself is never written. A result with no
-// SessionID or with NoTotals passes through untouched, as does a session's
-// first result when base has none of it.
-func RebaseResults(newDecoder func() Decoder, base SessionBaselines) func() Decoder {
-	return func() Decoder {
-		decode := newDecoder()
-		seen := base.clone()
-		return func(line string) []Event {
-			evs := decode(line)
-			for i := range evs {
-				seen.observe(&evs[i])
-			}
-			return evs
-		}
-	}
-}
-
-// SessionBaselinesAfter returns base advanced by the log at path: a clone of
-// base updated with the last raw cumulative figures of each session the log's
-// results report. A missing log is a clone of base.
-func SessionBaselinesAfter(path string, newDecoder func() Decoder, base SessionBaselines) (SessionBaselines, error) {
-	l, err := DecodeLog(path, newDecoder)
-	if err != nil {
-		return nil, err
-	}
-	return l.baselinesAfter(base), nil
-}
-
+// baselinesAfter returns base advanced by the log: a clone of base updated with
+// the last raw cumulative figures of each session the log's results report. A
+// missing log is a clone of base.
 func (l *Log) baselinesAfter(base SessionBaselines) SessionBaselines {
 	after := base.clone()
 	l.Each(func(ev Event) { after.observe(&ev) })

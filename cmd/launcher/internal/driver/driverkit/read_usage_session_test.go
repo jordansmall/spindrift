@@ -9,11 +9,11 @@ import (
 )
 
 func byAgentOf(nd func() Decoder) func(string) ([]usage.AgentUsage, error) {
-	return func(path string) ([]usage.AgentUsage, error) { return UsageByAgent(path, nd, PerCallTotals) }
+	return func(path string) ([]usage.AgentUsage, error) { return usageByAgentAt(path, nd, PerCallTotals) }
 }
 
 func sessionByAgentOf(nd func() Decoder) func(string) ([]usage.AgentUsage, error) {
-	return func(path string) ([]usage.AgentUsage, error) { return UsageByAgent(path, nd, SessionTotals) }
+	return func(path string) ([]usage.AgentUsage, error) { return usageByAgentAt(path, nd, SessionTotals) }
 }
 
 func resultEv(ts int64, durationMs int64, tok Tokens) Event {
@@ -23,7 +23,7 @@ func resultEv(ts int64, durationMs int64, tok Tokens) Event {
 func sessionReport(t *testing.T, evs ...Event) usage.Report {
 	t.Helper()
 	path, nd := evLines(t, evs...)
-	r, err := ExtractUsage(path, nd, SessionTotals, byModelOf(nd), sessionByAgentOf(nd))
+	r, err := extractUsageAt(path, nd, SessionTotals, byModelOf(nd), sessionByAgentOf(nd))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,9 +125,9 @@ func TestSessionTotalsSynthesizesMainLoopRow(t *testing.T) {
 	}
 }
 
-func TestExtractUsageByAgentErrorDegrades(t *testing.T) {
+func TestLogExtractUsageByAgentErrorDegrades(t *testing.T) {
 	path, nd := evLines(t, usageEv("m", "a", 1, Tokens{Input: 7}))
-	r, err := ExtractUsage(path, nd, PerCallTotals, byModelOf(nd), func(string) ([]usage.AgentUsage, error) { return nil, io.ErrUnexpectedEOF })
+	r, err := extractUsageAt(path, nd, PerCallTotals, byModelOf(nd), func(string) ([]usage.AgentUsage, error) { return nil, io.ErrUnexpectedEOF })
 	if err != nil || !r.Found || r.Totals.InputTokens != 7 || r.SummedByAgent != nil || r.SummedByModel == nil {
 		t.Errorf("report = %+v, err = %v", r, err)
 	}
@@ -184,7 +184,7 @@ func TestSessionTotalsSubagentResidual(t *testing.T) {
 	t.Run("PerCallTotals ignores ModelOutput", func(t *testing.T) {
 		ev := withModels(usageEv("a", "m", 1, Tokens{Output: 7}), map[string]int{"m": 900})
 		path, nd := evLines(t, ev)
-		r, err := ExtractUsage(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
+		r, err := extractUsageAt(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
 		if err != nil || r.Totals.OutputTokens != 7 || len(r.SummedByAgent) != 1 {
 			t.Errorf("report = %+v, err = %v", r, err)
 		}

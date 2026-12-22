@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestResultText(t *testing.T) {
+func TestLogResultText(t *testing.T) {
 	results := func(texts ...string) func() Decoder {
 		return func() Decoder {
 			return func(line string) []Event {
@@ -20,23 +20,23 @@ func TestResultText(t *testing.T) {
 		}
 	}
 	t.Run("missing log is empty", func(t *testing.T) {
-		got, err := ResultText(filepath.Join(t.TempDir(), "absent.log"), results("a", "b"))
+		got, err := resultTextAt(filepath.Join(t.TempDir(), "absent.log"), results("a", "b"))
 		if err != nil || got != "" {
-			t.Errorf("ResultText(missing) = %q, %v; want \"\", nil", got, err)
+			t.Errorf("resultTextAt(missing) = %q, %v; want \"\", nil", got, err)
 		}
 	})
 	t.Run("every result, one per line, non-result events and empty values dropped", func(t *testing.T) {
 		path := writeClassifyLog(t, "r1", "noise", "r2", "r1")
-		got, err := ResultText(path, results("one", "two"))
+		got, err := resultTextAt(path, results("one", "two"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if want := "one\ntwo\none\n"; got != want {
-			t.Errorf("ResultText = %q, want %q", got, want)
+			t.Errorf("resultTextAt = %q, want %q", got, want)
 		}
 		path = writeClassifyLog(t, "r1", "r2")
-		if got, _ := ResultText(path, results("", "x")); got != "x\n" {
-			t.Errorf("ResultText with empty result = %q, want %q", got, "x\n")
+		if got, _ := resultTextAt(path, results("", "x")); got != "x\n" {
+			t.Errorf("resultTextAt with empty result = %q, want %q", got, "x\n")
 		}
 	})
 }

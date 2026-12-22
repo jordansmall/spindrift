@@ -10,20 +10,22 @@ func sessResult(session string, cost float64, apiMs int64, out map[string]int) E
 	return Event{Kind: KindResult, SessionID: session, DurationAPIMs: apiMs, ModelOutput: out, Tokens: Tokens{CostUSD: cost}}
 }
 
-// rebased runs evs through RebaseResults and returns the results it yields.
+// rebased runs evs through Log.Rebased and returns the events it yields.
 func rebased(t *testing.T, base SessionBaselines, evs ...Event) []Event {
 	t.Helper()
 	path, nd := evLines(t, evs...)
-	var got []Event
-	if err := scanEvents(path, RebaseResults(nd, base), func(ev Event) { got = append(got, ev) }); err != nil {
+	l, err := DecodeLog(path, nd)
+	if err != nil {
 		t.Fatal(err)
 	}
+	var got []Event
+	l.Rebased(base).Each(func(ev Event) { got = append(got, ev) })
 	return got
 }
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
-func TestRebaseResultsSameSessionBecomesDelta(t *testing.T) {
+func TestLogRebasedSameSessionBecomesDelta(t *testing.T) {
 	got := rebased(t, nil,
 		sessResult("s1", 1.0, 100, map[string]int{"main": 50, "sub": 10}),
 		sessResult("s1", 1.5, 130, map[string]int{"main": 80, "sub": 10, "new": 5}),
@@ -37,7 +39,7 @@ func TestRebaseResultsSameSessionBecomesDelta(t *testing.T) {
 	}
 }
 
-func TestRebaseResultsDistinctSessionsUntouched(t *testing.T) {
+func TestLogRebasedDistinctSessionsUntouched(t *testing.T) {
 	got := rebased(t, nil,
 		sessResult("s1", 1.0, 100, map[string]int{"m": 50}),
 		sessResult("s2", 0.2, 20, map[string]int{"m": 5}),
@@ -52,7 +54,7 @@ func TestRebaseResultsDistinctSessionsUntouched(t *testing.T) {
 	}
 }
 
-func TestRebaseResultsSeededFromBase(t *testing.T) {
+func TestLogRebasedSeededFromBase(t *testing.T) {
 	base := SessionBaselines{"s1": {CostUSD: 1, DurationAPIMs: 100, ModelOutput: map[string]int{"m": 40}}}
 	got := rebased(t, base, sessResult("s1", 1.25, 160, map[string]int{"m": 70}))
 	if !near(got[0].Tokens.CostUSD, 0.25) || got[0].DurationAPIMs != 60 || got[0].ModelOutput["m"] != 30 {
@@ -63,7 +65,7 @@ func TestRebaseResultsSeededFromBase(t *testing.T) {
 	}
 }
 
-func TestRebaseResultsCounterResetTakesFigures(t *testing.T) {
+func TestLogRebasedCounterResetTakesFigures(t *testing.T) {
 	for name, second := range map[string]Event{
 		"cost":   sessResult("s1", 0.5, 300, map[string]int{"m": 90}),
 		"api":    sessResult("s1", 2, 50, map[string]int{"m": 90}),
@@ -76,7 +78,7 @@ func TestRebaseResultsCounterResetTakesFigures(t *testing.T) {
 	}
 }
 
-func TestRebaseResultsNilModelOutputStaysNilAndKeepsBaseline(t *testing.T) {
+func TestLogRebasedNilModelOutputStaysNilAndKeepsBaseline(t *testing.T) {
 	got := rebased(t, nil,
 		sessResult("s1", 1, 100, map[string]int{"m": 50}),
 		sessResult("s1", 2, 200, nil),
@@ -90,7 +92,7 @@ func TestRebaseResultsNilModelOutputStaysNilAndKeepsBaseline(t *testing.T) {
 	}
 }
 
-func TestRebaseResultsSkipsNoTotals(t *testing.T) {
+func TestLogRebasedSkipsNoTotals(t *testing.T) {
 	bad := sessResult("s1", 9, 9, nil)
 	bad.NoTotals = true
 	got := rebased(t, nil, bad, sessResult("s1", 1, 10, nil))
@@ -99,14 +101,18 @@ func TestRebaseResultsSkipsNoTotals(t *testing.T) {
 	}
 }
 
-func TestRebaseResultsFactoryClonesBase(t *testing.T) {
+func TestLogRebasedClonesBase(t *testing.T) {
 	base := SessionBaselines{"s1": {CostUSD: 1}}
-	nd := RebaseResults(func() Decoder {
-		return func(string) []Event { return []Event{sessResult("s1", 2, 0, nil)} }
-	}, base)
+	path, nd := evLines(t, sessResult("s1", 2, 0, nil))
+	l, err := DecodeLog(path, nd)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
-		if got := nd()("x")[0].Tokens.CostUSD; got != 1 {
-			t.Errorf("scan saw cost %v, want 1 (each scan restarts from base)", got)
+		var got float64
+		l.Rebased(base).Each(func(ev Event) { got = ev.Tokens.CostUSD })
+		if got != 1 {
+			t.Errorf("scan saw cost %v, want 1 (each Rebased restarts from base)", got)
 		}
 	}
 	if base["s1"].CostUSD != 1 {
@@ -114,14 +120,14 @@ func TestRebaseResultsFactoryClonesBase(t *testing.T) {
 	}
 }
 
-func TestSessionBaselinesAfterRecordsLastRawFigures(t *testing.T) {
+func TestLogBaselinesAfterRecordsLastRawFigures(t *testing.T) {
 	path, nd := evLines(t,
 		sessResult("s1", 1, 100, map[string]int{"m": 50}),
 		sessResult("s1", 1.5, 130, map[string]int{"m": 80}),
 		sessResult("s2", 0.2, 20, nil),
 	)
 	base := SessionBaselines{"s0": {CostUSD: 7}}
-	got, err := SessionBaselinesAfter(path, nd, base)
+	got, err := baselinesAfterAt(path, nd, base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,9 +144,9 @@ func TestSessionBaselinesAfterRecordsLastRawFigures(t *testing.T) {
 	}
 }
 
-func TestSessionBaselinesAfterMissingLogClonesBase(t *testing.T) {
+func TestLogBaselinesAfterMissingLogClonesBase(t *testing.T) {
 	base := SessionBaselines{"s1": {CostUSD: 1, ModelOutput: map[string]int{"m": 2}}}
-	got, err := SessionBaselinesAfter(missingLog(t), func() Decoder { return nil }, base)
+	got, err := baselinesAfterAt(missingLog(t), func() Decoder { return nil }, base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +161,7 @@ func TestSessionBaselinesAfterMissingLogClonesBase(t *testing.T) {
 
 // A model one result leaves out keeps its earlier baseline, so it is not
 // booked at its full cumulative figure when a later result lists it again.
-func TestRebaseResultsKeepsBaselineOfModelAbsentFromAResult(t *testing.T) {
+func TestLogRebasedKeepsBaselineOfModelAbsentFromAResult(t *testing.T) {
 	got := rebased(t, nil,
 		sessResult("s1", 1.0, 100, map[string]int{"opus": 50, "haiku": 20}),
 		sessResult("s1", 1.5, 130, map[string]int{"opus": 80}),

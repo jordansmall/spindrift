@@ -6,11 +6,11 @@ import "io"
 type ResultReader int
 
 const (
-	// ResultEvents reads every KindResult event (ResultText), for a CLI that
-	// reports its result as its own event. It is the zero value.
+	// ResultEvents reads every KindResult event ((*Log).resultText), for a
+	// CLI that reports its result as its own event. It is the zero value.
 	ResultEvents ResultReader = iota
-	// LastMessage reads the last assistant message (LastMessageText), for a CLI
-	// whose result is its final message's prose.
+	// LastMessage reads the last assistant message ((*Log).lastMessageText),
+	// for a CLI whose result is its final message's prose.
 	LastMessage
 )
 
