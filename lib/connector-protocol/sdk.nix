@@ -151,7 +151,7 @@ in
           doc = ''
             SessionID names the CLI session a KindResult belongs to. A decoder sets
             it only when the CLI reports Tokens.CostUSD, DurationAPIMs and ModelOutput
-            cumulatively for that session, carried through a resume: RebaseResults then
+            cumulatively for that session, carried through a resume: core then
             hands the readers those three as per-query increments. A decoder whose
             results are already per query leaves it "".
           '';
