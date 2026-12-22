@@ -37,7 +37,7 @@ type PassTally struct {
 	// usage events observed; empty when its per-call usage events carry none.
 	Efforts []string
 	// Agents is the segment's per-agent breakdown, keyed, deduped and sorted as
-	// UsageByAgent does the whole log, so rows summed across segments are its
+	// usageByAgent does the whole log, so rows summed across segments are its
 	// rows. Under SessionTotals the main-loop row's OutputTokens is the
 	// segment's output less its subagent residual, and a non-zero
 	// usage.SubagentsAgent row holds that residual. Nil when the segment saw no
@@ -46,7 +46,7 @@ type PassTally struct {
 	// Results is each result's text in order: one per result whose totals
 	// decoded under SessionTotals (a NoTotals result contributes nothing), and
 	// under PerCallTotals the segment's last assistant message (see
-	// LastMessageText) once it saw a usage or result event.
+	// lastMessageText) once it saw a usage or result event.
 	Results []string
 	// Written is the content of the last write-tool call to the tracked path
 	// whose tool result succeeded; Wrote reports there was one.

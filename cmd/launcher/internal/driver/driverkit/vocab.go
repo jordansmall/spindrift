@@ -3,10 +3,10 @@
 // Pass-log line into canonical Events (Event, Kind; see event.go), and the
 // readers are written once here over those events, so a reader never learns a
 // CLI's grammar: Classify (transient classification), the heartbeat writer,
-// usage (ExtractUsage and its per-model and per-agent forms), RenderTranscript,
-// the result text (ResultText, LastMessageText), and ReadPasses (Dispatch
-// Record ingestion). The low-level helpers they share live here too, so no
-// Driver strategy mirrors its own copy.
+// usage (Driver.ExtractUsage and its per-model and per-agent breakdowns),
+// RenderTranscript, the result text (Driver.ResultText), and ReadPasses
+// (Dispatch Record ingestion). The low-level helpers they share live here
+// too, so no Driver strategy mirrors its own copy.
 //
 // It is the shared leaf under the Driver seam's host-side half: every Driver
 // Strategy, the parent driver package, and the orchestrator import it, and it

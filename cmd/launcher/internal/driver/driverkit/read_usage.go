@@ -8,11 +8,11 @@ import (
 	"spindrift.dev/launcher/internal/usage"
 )
 
-// UsageByModel returns per-model breakdowns from the KindUsage events in the
-// log at path, or (nil, nil) when the log is absent. Each event is one call's
-// own usage, so they sum, deduped by non-empty MessageID: claude-code re-emits
-// a multi-block message once per block with identical usage. The result
-// event's own usage header covers one call only and is ignored (issue #2078).
+// usageByModel returns per-model breakdowns from the KindUsage events in the
+// log. Each event is one call's own usage, so they sum, deduped by non-empty
+// MessageID: claude-code re-emits a multi-block message once per block with
+// identical usage. The result event's own usage header covers one call only and
+// is ignored (issue #2078).
 // A usage event naming no model lands under usage.UnknownModel. Rows are keyed
 // by exact model id, ordered by family rank then id, or by id alone when
 // family (the Driver's heartbeat hook) is nil.
@@ -23,14 +23,6 @@ import (
 // result carries per-model figures, every row is OutputUnavailable, as is a
 // row no result names (`<synthetic>`, unknown); a model only a result names
 // gets a row of its own.
-func UsageByModel(path string, newDecoder func() Decoder, family ModelFamily, src TotalsSource) ([]usage.ModelUsage, error) {
-	l, err := DecodeLog(path, newDecoder)
-	if err != nil {
-		return nil, err
-	}
-	return l.usageByModel(family, src), nil
-}
-
 func (l *Log) usageByModel(family ModelFamily, src TotalsSource) []usage.ModelUsage {
 	buckets := make(map[string]*usage.ModelUsage)
 	seenIDs := make(map[string]bool)
@@ -117,7 +109,7 @@ const (
 	// is the only ground truth for output tokens, cost, turns and durations
 	// (claude), and per-call KindUsage events feed the breakdowns only. A
 	// result's cost, API time and per-model output are session-cumulative, so
-	// the readers must be fed through RebaseResults first.
+	// the readers must be fed through Log.Rebased first.
 	SessionTotals
 )
 
@@ -135,7 +127,7 @@ func (s EventSpan) DurationMs() int64 { return s.Latest - s.Earliest }
 // span, and whether the log carries any totals at all; a missing log, or one
 // with none, reports found=false and no error. It also returns the subagent
 // residual already folded into u.OutputTokens (always 0 under PerCallTotals),
-// so ExtractUsage can tell it from the main loop's output.
+// so extractUsage can tell it from the main loop's output.
 func sumTotals(l *Log, src TotalsSource) (usage.Usage, EventSpan, bool, int) {
 	if src == SessionTotals {
 		return sumSession(l)
@@ -265,20 +257,11 @@ func addTokens(u *usage.Usage, t Tokens) {
 	u.TotalCostUSD += t.CostUSD
 }
 
-// UsageByAgent returns per-agent breakdowns from the KindUsage events in the
-// log at path, or (nil, nil) when the log is absent. A non-empty MessageID
-// counts once. An InSubagent event's row is its Role; any other is the main
-// loop (usage.MainLoopAgent, not ImplementorRole) whatever pass Role it
-// carries. Under SessionTotals OutputTokens stay 0 for ExtractUsage to patch
-// from the session totals.
-func UsageByAgent(path string, newDecoder func() Decoder, src TotalsSource) ([]usage.AgentUsage, error) {
-	l, err := DecodeLog(path, newDecoder)
-	if err != nil {
-		return nil, err
-	}
-	return l.usageByAgent(src), nil
-}
-
+// usageByAgent returns per-agent breakdowns from the KindUsage events in the
+// log. A non-empty MessageID counts once. An InSubagent event's row is its
+// Role; any other is the main loop (usage.MainLoopAgent, not ImplementorRole)
+// whatever pass Role it carries. Under SessionTotals OutputTokens stay 0 for
+// extractUsage to patch from the session totals.
 func (l *Log) usageByAgent(src TotalsSource) []usage.AgentUsage {
 	agents := make(map[string]*usage.AgentUsage)
 	seenIDs := make(map[string]bool)
@@ -292,7 +275,7 @@ func (l *Log) usageByAgent(src TotalsSource) []usage.AgentUsage {
 }
 
 // addAgentCall books one already-deduped KindUsage event onto its agent's row
-// in agents, creating it: the keying and per-call arithmetic UsageByAgent and
+// in agents, creating it: the keying and per-call arithmetic usageByAgent and
 // ReadPasses share.
 func addAgentCall(agents map[string]*usage.AgentUsage, ev Event, src TotalsSource) {
 	name := usage.MainLoopAgent
@@ -313,35 +296,18 @@ func addAgentCall(agents map[string]*usage.AgentUsage, ev Event, src TotalsSourc
 	a.CacheCreationInputTokens += ev.Tokens.CacheWrite5m + ev.Tokens.CacheWrite1h
 }
 
-// ExtractUsage returns the totals of the log at logPath (see sumTotals) with
-// its per-model and per-agent breakdowns as one usage.Report; Found is false
-// when the log has no totals or is absent.
+// extractUsage returns the totals of the log (see sumTotals) with its
+// per-model and per-agent breakdowns as one usage.Report; Found is false when
+// the log has no totals or is absent.
 //
-// byModel and byAgent supply the breakdowns, normally UsageByModel and
-// UsageByAgent; a test passes its own to fail one. An error degrades only that
-// section to nil with a stderr WARNING, not the totals (issue #674).
+// byModel and byAgent supply the breakdowns, so a test can fail one. An error
+// degrades only that section to nil with a stderr WARNING, not the totals
+// (issue #674).
 //
 // Under SessionTotals the main-loop row takes the results' usage.output_tokens
 // and subagent output beyond it lands on a usage.SubagentsAgent row. A run
 // whose main-loop lines were all over SkipOversized's 4 MiB arrives with
 // subagent rows only, so the main row is then synthesized and prepended.
-func ExtractUsage(
-	logPath string,
-	newDecoder func() Decoder,
-	src TotalsSource,
-	byModel func(path string) ([]usage.ModelUsage, error),
-	byAgent func(path string) ([]usage.AgentUsage, error),
-) (usage.Report, error) {
-	l, err := DecodeLog(logPath, newDecoder)
-	if err != nil {
-		return usage.Report{}, err
-	}
-	return l.extractUsage(src,
-		func() ([]usage.ModelUsage, error) { return byModel(logPath) },
-		func() ([]usage.AgentUsage, error) { return byAgent(logPath) },
-	), nil
-}
-
 func (l *Log) extractUsage(
 	src TotalsSource,
 	byModel func() ([]usage.ModelUsage, error),

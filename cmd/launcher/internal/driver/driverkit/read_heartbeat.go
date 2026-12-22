@@ -46,7 +46,7 @@ type HeartbeatWriter struct {
 type modelChange struct{ model, role string }
 
 // ModelFamily maps a model id to its family label and the family's rank. The
-// heartbeat groups by label; UsageByModel orders rows by rank, then exact id.
+// heartbeat groups by label; usageByModel orders rows by rank, then exact id.
 type ModelFamily func(model string) (label string, rank int)
 
 // HeartbeatTracking opts a HeartbeatWriter into phase and count lines. Every

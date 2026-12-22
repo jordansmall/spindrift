@@ -149,7 +149,7 @@ func TestClassifyUsesFreshDecoderPerScan(t *testing.T) {
 	}
 }
 
-func TestLastMessageText(t *testing.T) {
+func TestLogLastMessageText(t *testing.T) {
 	txt := func(id, s string) Event { return Event{Kind: KindText, MessageID: id, Text: s} }
 	tests := []struct {
 		name string
@@ -169,13 +169,13 @@ func TestLastMessageText(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			path, nd := evLines(t, tc.evs...)
-			got, err := LastMessageText(path, nd)
+			got, err := lastMessageTextAt(path, nd)
 			if err != nil || got != tc.want {
 				t.Errorf("got %q, %v; want %q", got, err, tc.want)
 			}
 		})
 	}
-	if got, err := LastMessageText(missingLog(t), fakeDecoder(nil)); got != "" || err != nil {
+	if got, err := lastMessageTextAt(missingLog(t), fakeDecoder(nil)); got != "" || err != nil {
 		t.Errorf("missing log: %q, %v", got, err)
 	}
 }
@@ -256,14 +256,14 @@ func usageEv(id, model string, ts int64, tok Tokens) Event {
 	return Event{Kind: KindUsage, MessageID: id, Model: model, Timestamp: ts, Tokens: tok}
 }
 
-func TestExtractUsageSumsEveryEventAndSpans(t *testing.T) {
+func TestLogExtractUsageSumsEveryEventAndSpans(t *testing.T) {
 	path, nd := evLines(t,
 		Event{Kind: KindStart, Timestamp: 1000},
 		Event{Kind: KindStart, Timestamp: 1500},
 		usageEv("m1", "a", 2000, Tokens{Input: 1, Output: 2, CacheRead: 3, CacheWrite5m: 4, CostUSD: 0.5}),
 		usageEv("m1", "a", 3000, Tokens{Input: 10, Output: 20, CacheRead: 30, CacheWrite5m: 40, CacheWrite1h: 5, CostUSD: 0.25}),
 	)
-	r, err := ExtractUsage(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
+	r, err := extractUsageAt(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestExtractUsageSumsEveryEventAndSpans(t *testing.T) {
 	}
 }
 
-func TestExtractUsageSummedByAgent(t *testing.T) {
+func TestLogExtractUsageSummedByAgent(t *testing.T) {
 	roleEv := func(role, id string, tok Tokens) Event {
 		ev := usageEv(id, "m", 1, tok)
 		ev.Role, ev.InSubagent = role, role != ""
@@ -303,7 +303,7 @@ func TestExtractUsageSummedByAgent(t *testing.T) {
 		roleEv("auditor", "a1", Tokens{Input: 55, Output: 50}), // ties scout on 105: name breaks it
 		roleEv("tiny", "x1", Tokens{Input: 1}),
 	)
-	r, err := ExtractUsage(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
+	r, err := extractUsageAt(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,15 +318,15 @@ func TestExtractUsageSummedByAgent(t *testing.T) {
 	}
 	// A subagent outweighing the main loop still sorts after it.
 	path, nd = evLines(t, roleEv("scout", "s1", Tokens{Input: 999}), roleEv("", "t1", Tokens{Input: 1}))
-	r, _ = ExtractUsage(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
+	r, _ = extractUsageAt(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
 	if len(r.SummedByAgent) != 2 || r.SummedByAgent[0].Agent != usage.MainLoopAgent {
 		t.Errorf("main loop must sort first: %+v", r.SummedByAgent)
 	}
 }
 
-func TestExtractUsageNoTimestampLeavesSpanUnset(t *testing.T) {
+func TestLogExtractUsageNoTimestampLeavesSpanUnset(t *testing.T) {
 	path, nd := evLines(t, usageEv("", "", 0, Tokens{Input: 1}))
-	r, _ := ExtractUsage(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
+	r, _ := extractUsageAt(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
 	if !r.Found || r.Totals.DurationMs != 0 || r.HasEventSpan || r.EarliestEventMs != 0 || r.LatestEventMs != 0 {
 		t.Errorf("report = %+v", r)
 	}
@@ -334,33 +334,33 @@ func TestExtractUsageNoTimestampLeavesSpanUnset(t *testing.T) {
 
 // The epoch guard: a stamped earlier event must not let an unstamped last
 // usage report a negative or raw-epoch span.
-func TestExtractUsageUnstampedUsageAfterStampedEventLeavesSpanUnset(t *testing.T) {
+func TestLogExtractUsageUnstampedUsageAfterStampedEventLeavesSpanUnset(t *testing.T) {
 	path, nd := evLines(t, Event{Kind: KindModel, Timestamp: 1000}, usageEv("", "", 0, Tokens{Input: 1}))
-	r, _ := ExtractUsage(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
+	r, _ := extractUsageAt(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
 	if !r.Found || r.Totals.DurationMs != 0 || r.HasEventSpan || r.EarliestEventMs != 0 || r.LatestEventMs != 0 {
 		t.Errorf("report = %+v", r)
 	}
 }
 
-func TestExtractUsageNotFound(t *testing.T) {
+func TestLogExtractUsageNotFound(t *testing.T) {
 	path, nd := evLines(t, Event{Kind: KindStart, Timestamp: 1}, Event{Kind: KindText})
-	if r, err := ExtractUsage(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd)); err != nil || r.Found {
+	if r, err := extractUsageAt(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd)); err != nil || r.Found {
 		t.Errorf("no usage events: %+v, %v", r, err)
 	}
-	if r, err := ExtractUsage(missingLog(t), fakeDecoder(nil), PerCallTotals, byModelOf(fakeDecoder(nil)), byAgentOf(fakeDecoder(nil))); err != nil || r.Found {
+	if r, err := extractUsageAt(missingLog(t), fakeDecoder(nil), PerCallTotals, byModelOf(fakeDecoder(nil)), byAgentOf(fakeDecoder(nil))); err != nil || r.Found {
 		t.Errorf("missing log: %+v, %v", r, err)
 	}
 }
 
-func TestExtractUsageByModelErrorDegrades(t *testing.T) {
+func TestLogExtractUsageByModelErrorDegrades(t *testing.T) {
 	path, nd := evLines(t, usageEv("m", "a", 1, Tokens{Input: 7}))
-	r, err := ExtractUsage(path, nd, PerCallTotals, func(string) ([]usage.ModelUsage, error) { return nil, io.ErrUnexpectedEOF }, byAgentOf(nd))
+	r, err := extractUsageAt(path, nd, PerCallTotals, func(string) ([]usage.ModelUsage, error) { return nil, io.ErrUnexpectedEOF }, byAgentOf(nd))
 	if err != nil || !r.Found || r.Totals.InputTokens != 7 || r.SummedByModel != nil {
 		t.Errorf("report = %+v, err = %v", r, err)
 	}
 }
 
-func TestUsageByModel(t *testing.T) {
+func TestLogUsageByModel(t *testing.T) {
 	path, nd := evLines(t,
 		usageEv("m1", "zeta", 1, Tokens{Input: 1, Output: 1}),
 		usageEv("m1", "zeta", 2, Tokens{Input: 100}),
@@ -369,7 +369,7 @@ func TestUsageByModel(t *testing.T) {
 		usageEv("m2", "alpha", 5, Tokens{Output: 9}),
 		Event{Kind: KindModel, Model: "ignored"},
 	)
-	got, err := UsageByModel(path, nd, nil, PerCallTotals)
+	got, err := usageByModelAt(path, nd, nil, PerCallTotals)
 	want := []usage.ModelUsage{
 		{Model: "alpha", OutputTokens: 9},
 		{Model: usage.UnknownModel, UncachedInputTokens: 5, CacheWrite1hTokens: 6},
@@ -378,14 +378,14 @@ func TestUsageByModel(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
 	}
-	if got, err := UsageByModel(missingLog(t), fakeDecoder(nil), nil, PerCallTotals); got != nil || err != nil {
+	if got, err := usageByModelAt(missingLog(t), fakeDecoder(nil), nil, PerCallTotals); got != nil || err != nil {
 		t.Errorf("missing log: %v, %v", got, err)
 	}
 }
 
-// TestUsageByModelFamilyOrder pins that a Driver's family hook orders the rows
+// TestLogUsageByModelFamilyOrder pins that a Driver's family hook orders the rows
 // by rank, ties by exact id, and that rows stay keyed by exact id.
-func TestUsageByModelFamilyOrder(t *testing.T) {
+func TestLogUsageByModelFamilyOrder(t *testing.T) {
 	path, nd := evLines(t,
 		usageEv("a", "b-2", 1, Tokens{Input: 1}),
 		usageEv("b", "a-9", 2, Tokens{Input: 1}),
@@ -400,7 +400,7 @@ func TestUsageByModelFamilyOrder(t *testing.T) {
 		}
 		return m, 3
 	}
-	got, err := UsageByModel(path, nd, family, PerCallTotals)
+	got, err := usageByModelAt(path, nd, family, PerCallTotals)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -497,7 +497,7 @@ func TestHeartbeatWriterCallbackRunsOutsideLock(t *testing.T) {
 }
 
 func byModelOf(nd func() Decoder) func(string) ([]usage.ModelUsage, error) {
-	return func(path string) ([]usage.ModelUsage, error) { return UsageByModel(path, nd, nil, PerCallTotals) }
+	return func(path string) ([]usage.ModelUsage, error) { return usageByModelAt(path, nd, nil, PerCallTotals) }
 }
 
 func TestHeartbeatWriterRendersHostOp(t *testing.T) {
@@ -746,17 +746,17 @@ func TestHeartbeatWriterHeaderCarriesEffortOnModelStaysBare(t *testing.T) {
 
 func modelOutEv(out map[string]int) Event { return Event{Kind: KindResult, ModelOutput: out} }
 
-// TestUsageByModelSessionOutputFromResults pins that under SessionTotals the
+// TestLogUsageByModelSessionOutputFromResults pins that under SessionTotals the
 // output column comes from the results' per-model figures, never from the
 // per-call placeholder (issue #6269).
-func TestUsageByModelSessionOutputFromResults(t *testing.T) {
+func TestLogUsageByModelSessionOutputFromResults(t *testing.T) {
 	path, nd := evLines(t,
 		usageEv("m1", "a", 1, Tokens{Input: 1, Output: 3}),
 		usageEv("m2", "b", 2, Tokens{Input: 2, Output: 4}),
 		modelOutEv(map[string]int{"a": 100, "c": 7}),
 		modelOutEv(map[string]int{"a": 20}),
 	)
-	got, err := UsageByModel(path, nd, nil, SessionTotals)
+	got, err := usageByModelAt(path, nd, nil, SessionTotals)
 	want := []usage.ModelUsage{
 		{Model: "a", UncachedInputTokens: 1, OutputTokens: 120},
 		{Model: "b", UncachedInputTokens: 2, OutputUnavailable: true},
@@ -767,7 +767,7 @@ func TestUsageByModelSessionOutputFromResults(t *testing.T) {
 	}
 }
 
-func TestUsageByModelSessionIncompleteIsUnavailable(t *testing.T) {
+func TestLogUsageByModelSessionIncompleteIsUnavailable(t *testing.T) {
 	for name, results := range map[string][]Event{
 		"no result":         nil,
 		"empty modelUsage":  {modelOutEv(map[string]int{"a": 5}), modelOutEv(nil)},
@@ -776,7 +776,7 @@ func TestUsageByModelSessionIncompleteIsUnavailable(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			evs := append([]Event{usageEv("m1", "a", 1, Tokens{Input: 1, Output: 3})}, results...)
 			path, nd := evLines(t, evs...)
-			got, err := UsageByModel(path, nd, nil, SessionTotals)
+			got, err := usageByModelAt(path, nd, nil, SessionTotals)
 			want := []usage.ModelUsage{{Model: "a", UncachedInputTokens: 1, OutputUnavailable: true}}
 			if err != nil || !reflect.DeepEqual(got, want) {
 				t.Errorf("got %+v, %v; want %+v", got, err, want)
@@ -787,7 +787,7 @@ func TestUsageByModelSessionIncompleteIsUnavailable(t *testing.T) {
 
 // A NoTotals result is skipped entirely: its output is not summed, and an
 // empty one does not force every row unavailable.
-func TestUsageByModelSessionSkipsNoTotalsResults(t *testing.T) {
+func TestLogUsageByModelSessionSkipsNoTotalsResults(t *testing.T) {
 	noTotals := func(out map[string]int) Event { e := modelOutEv(out); e.NoTotals = true; return e }
 	path, nd := evLines(t,
 		usageEv("m1", "a", 1, Tokens{Input: 1, Output: 3}),
@@ -795,19 +795,19 @@ func TestUsageByModelSessionSkipsNoTotalsResults(t *testing.T) {
 		noTotals(map[string]int{"a": 100, "c": 7}),
 		noTotals(nil),
 	)
-	got, err := UsageByModel(path, nd, nil, SessionTotals)
+	got, err := usageByModelAt(path, nd, nil, SessionTotals)
 	want := []usage.ModelUsage{{Model: "a", UncachedInputTokens: 1, OutputTokens: 5}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
 	}
 }
 
-func TestUsageByModelPerCallIgnoresResultOutput(t *testing.T) {
+func TestLogUsageByModelPerCallIgnoresResultOutput(t *testing.T) {
 	path, nd := evLines(t,
 		usageEv("m1", "a", 1, Tokens{Output: 3}),
 		modelOutEv(map[string]int{"a": 100, "c": 7}),
 	)
-	got, err := UsageByModel(path, nd, nil, PerCallTotals)
+	got, err := usageByModelAt(path, nd, nil, PerCallTotals)
 	want := []usage.ModelUsage{{Model: "a", OutputTokens: 3}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
@@ -816,13 +816,13 @@ func TestUsageByModelPerCallIgnoresResultOutput(t *testing.T) {
 
 // An all-attempts-errored run has no KindStart; the first stamped event of any
 // kind anchors the span (issue #6271).
-func TestExtractUsageAnchorsOnEarliestEventWithoutStart(t *testing.T) {
+func TestLogExtractUsageAnchorsOnEarliestEventWithoutStart(t *testing.T) {
 	path, nd := evLines(t,
 		Event{Kind: KindModel, Timestamp: 1000},
 		Event{Kind: KindError, Timestamp: 1050},
 		usageEv("", "", 1200, Tokens{Input: 1}),
 	)
-	r, _ := ExtractUsage(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
+	r, _ := extractUsageAt(path, nd, PerCallTotals, byModelOf(nd), byAgentOf(nd))
 	if !r.Found || r.Totals.DurationMs != 200 || !r.HasEventSpan || r.EarliestEventMs != 1000 || r.LatestEventMs != 1200 {
 		t.Errorf("report = %+v", r)
 	}

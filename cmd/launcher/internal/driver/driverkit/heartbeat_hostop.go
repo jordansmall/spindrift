@@ -53,7 +53,7 @@ func FormatSpindriftOp(issue string, op hostop.SpindriftOp) string {
 			u.APICalls, u.UncachedInputTokens, u.OutputTokens, u.CacheReadInputTokens, u.CacheCreationInputTokens)
 		if len(u.Agents) > 0 {
 			// Render in the payload's given order (main loop first, then
-			// costliest subagent per UsageByAgent, with the (subagents) row last
+			// costliest subagent per usageByAgent, with the (subagents) row last
 			// whatever its cost); do not re-sort.
 			parts := make([]string, len(u.Agents))
 			for i, a := range u.Agents {
