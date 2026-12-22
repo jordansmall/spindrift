@@ -61,7 +61,6 @@ type GitTree struct {
 	// Credential authenticates the re-fetch from URL, read at each one; URL
 	// itself carries none.
 	Credential gitexec.CredentialSource
-	GitArgs    []string
 	Name       string
 	Email      string
 }
@@ -97,31 +96,31 @@ func (g GitTree) TrackedFiles(commit string) ([]string, error) {
 // already-initialized bare repo at scratch, once at construction, and returns
 // a Tree over it -- the scan checkout a hosted Ledger shares with its Ledger
 // backend (issue #3995). cred (zero for none) authenticates every fetch; url's
-// credentials never reach an error string. The returned GitTree carries url,
-// cred and gitArgs, so a later CommitPatch re-fetches.
-func FetchTree(scratch, url, branch string, cred gitexec.Credential, gitArgs ...string) (GitTree, error) {
-	return FetchTreeFrom(scratch, url, branch, gitexec.StaticCredential(cred), gitArgs...)
+// credentials never reach an error string. The returned GitTree carries url and
+// cred, so a later CommitPatch re-fetches.
+func FetchTree(scratch, url, branch string, cred gitexec.Credential) (GitTree, error) {
+	return FetchTreeFrom(scratch, url, branch, gitexec.StaticCredential(cred))
 }
 
 // FetchTreeFrom is FetchTree with a credential read at each fetch instead of
 // fixed at construction.
-func FetchTreeFrom(scratch, url, branch string, cred gitexec.CredentialSource, gitArgs ...string) (GitTree, error) {
-	if err := fetchBranchTip(cred, gitArgs, scratch, url, branch); err != nil {
+func FetchTreeFrom(scratch, url, branch string, cred gitexec.CredentialSource) (GitTree, error) {
+	if err := fetchBranchTip(cred, scratch, url, branch); err != nil {
 		return GitTree{}, err
 	}
-	return GitTree{Repo: scratch, URL: url, Credential: cred, GitArgs: gitArgs}, nil
+	return GitTree{Repo: scratch, URL: url, Credential: cred}, nil
 }
 
 // fetchBranchTip shallow-fetches branch's current tip from url into repo,
 // force-updating repo's local refs/heads/<branch>, so "the current base head"
 // always means "just fetched" (issue #4074).
-func fetchBranchTip(src gitexec.CredentialSource, gitArgs []string, repo, url, branch string) error {
+func fetchBranchTip(src gitexec.CredentialSource, repo, url, branch string) error {
 	cred, err := src.Get()
 	if err != nil {
 		return fmt.Errorf("butler: fetch branch %s from %s: %w", branch, forge.RedactURLCredentials(url), err)
 	}
 	ref := "refs/heads/" + branch
-	cmd := cred.Apply(gitexec.Cmd(gitArgs, "-C", repo, "fetch", "--depth=1", "-q", url, "+"+ref+":"+ref), url)
+	cmd := cred.Apply(gitexec.Cmd(nil, "-C", repo, "fetch", "--depth=1", "-q", url, "+"+ref+":"+ref), url)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("butler: fetch branch %s from %s: %w: %s", branch, forge.RedactURLCredentials(url), cred.Explain(err, out, url), forge.RedactURLCredentials(string(out)))
 	}
@@ -141,7 +140,7 @@ func (g GitTree) CommitPatch(branch string, scanned ScannedCommit, diff, message
 	if err != nil {
 		return PatchCommit{}, fmt.Errorf("butler: CommitPatch: diff does not parse: %w", err)
 	}
-	if err := verifyDiffMatchesGit(g.GitArgs, g.Repo, diff, entries); err != nil {
+	if err := verifyDiffMatchesGit(g.Repo, diff, entries); err != nil {
 		return PatchCommit{}, err
 	}
 
@@ -156,7 +155,7 @@ func (g GitTree) CommitPatch(branch string, scanned ScannedCommit, diff, message
 
 	run := func(extraEnv []string, stdin string, args ...string) (string, error) {
 		full := append([]string{"-C", g.Repo}, args...)
-		cmd := gitexec.Cmd(g.GitArgs, full...)
+		cmd := gitexec.Cmd(nil, full...)
 		cmd.Env = append(cmd.Env, extraEnv...)
 		if stdin != "" {
 			cmd.Stdin = strings.NewReader(stdin)
@@ -173,7 +172,7 @@ func (g GitTree) CommitPatch(branch string, scanned ScannedCommit, diff, message
 	}
 
 	if g.URL != "" {
-		if err := fetchBranchTip(g.Credential, g.GitArgs, g.Repo, g.URL, branch); err != nil {
+		if err := fetchBranchTip(g.Credential, g.Repo, g.URL, branch); err != nil {
 			return PatchCommit{}, err
 		}
 	}
@@ -215,13 +214,13 @@ func (g GitTree) CommitPatch(branch string, scanned ScannedCommit, diff, message
 // +/- counts, and no create/delete/rename/copy/mode summary line. The gates
 // decide on our parser's entries; this keeps a parser gap from letting git
 // apply something they never saw.
-func verifyDiffMatchesGit(gitArgs []string, repo, diff string, entries []signalwire.DiffFile) error {
+func verifyDiffMatchesGit(repo, diff string, entries []signalwire.DiffFile) error {
 	want := make([]string, len(entries))
 	for i, f := range entries {
 		want[i] = fmt.Sprintf("%d\t%d\t%s", f.Added, f.Removed, f.Path)
 	}
 
-	cmd := gitexec.Cmd(gitArgs, "-C", repo, "apply", "--numstat", "--summary", "-")
+	cmd := gitexec.Cmd(nil, "-C", repo, "apply", "--numstat", "--summary", "-")
 	cmd.Stdin = strings.NewReader(diff)
 	out, err := cmd.Output()
 	if err != nil {
