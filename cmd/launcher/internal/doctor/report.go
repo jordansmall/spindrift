@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -127,25 +128,15 @@ func (r *Reporter) Results(results []Result) {
 			r.Success("%s", res.Check.Name)
 			continue
 		}
-		if errors.Is(res.Err, backendkit.ErrUnsupported) {
-			r.Unsupported("%s (%s)", res.Check.Name, UnsupportedReason(res.Err))
+		outcome, msg, tier := classify(res)
+		switch outcome {
+		case OutcomeUnsupported:
+			r.Unsupported("%s (%s)", res.Check.Name, msg)
 			continue
-		}
-		if errors.Is(res.Err, ErrPending) {
-			msg := strings.TrimSuffix(res.Err.Error(), ": "+ErrPending.Error())
+		case OutcomePending:
 			r.Pending("%s: %s", res.Check.Name, msg)
 			r.remedyLine(res.Check.Remedy, msg)
 			continue
-		}
-		// An indeterminate probe demotes the row's tier for rendering
-		// only; the Check's own Tier is left alone.
-		tier := res.Check.Tier
-		msg := res.Err.Error()
-		if errors.Is(res.Err, ErrDegraded) {
-			tier = Advisory
-			// Strips the sentinel only where every call site puts it:
-			// wrapped last in the chain.
-			msg = strings.TrimSuffix(msg, ": "+ErrDegraded.Error())
 		}
 		// visible gates both lines together: a suppressed row must not
 		// leave its remedy printed underneath nothing (issue #3777).
@@ -161,4 +152,101 @@ func (r *Reporter) Results(results []Result) {
 // which every call site wraps last.
 func UnsupportedReason(err error) string {
 	return strings.TrimSuffix(err.Error(), ": "+backendkit.ErrUnsupported.Error())
+}
+
+// RuntimeResultVersion is the "v" of the document WriteRuntimeResult writes. A
+// consumer pins it; bump it only on a rename, removal, type change, or changed
+// meaning of an existing field, never on an added one.
+const RuntimeResultVersion = 1
+
+// Outcome is how a Result reads in the Runtime-only JSON document.
+type Outcome string
+
+// Row outcomes in the Runtime-only JSON document.
+const (
+	OutcomePass        Outcome = "pass"
+	OutcomeFail        Outcome = "fail"
+	OutcomeAdvisory    Outcome = "advisory"
+	OutcomePending     Outcome = "pending"
+	OutcomeUnsupported Outcome = "unsupported"
+)
+
+// RuntimeOutcomes lists every Outcome a RuntimeRow can carry.
+func RuntimeOutcomes() []Outcome {
+	return []Outcome{OutcomePass, OutcomeFail, OutcomeAdvisory, OutcomePending, OutcomeUnsupported}
+}
+
+// classify is the one place a failed Result is sorted, shared by
+// Reporter.Results and RuntimeResultOf so the text and the JSON cannot drift.
+// It returns the outcome, the error text with any sentinel trimmed (the reason,
+// for an unsupported row), and the tier Results renders the row at: the
+// Check's own Tier, demoted to Advisory by ErrDegraded. The outcome follows
+// Blocking, not that tier. res.Err must be non-nil.
+func classify(res Result) (Outcome, string, Tier) {
+	msg := res.Err.Error()
+	switch {
+	case errors.Is(res.Err, backendkit.ErrUnsupported):
+		return OutcomeUnsupported, UnsupportedReason(res.Err), res.Check.Tier
+	case errors.Is(res.Err, ErrPending):
+		return OutcomePending, strings.TrimSuffix(msg, ": "+ErrPending.Error()), res.Check.Tier
+	case errors.Is(res.Err, ErrDegraded):
+		// Strips the sentinel only where every call site puts it: wrapped
+		// last in the chain.
+		return OutcomeAdvisory, strings.TrimSuffix(msg, ": "+ErrDegraded.Error()), Advisory
+	case Blocking(res):
+		return OutcomeFail, msg, res.Check.Tier
+	}
+	return OutcomeAdvisory, msg, res.Check.Tier
+}
+
+// RuntimeRow is one Result in the Runtime-only JSON document. Every field is
+// always present: Output and Remedy are "" when there is nothing to say.
+type RuntimeRow struct {
+	Name    string  `json:"name"`
+	Outcome Outcome `json:"outcome"`
+	Output  string  `json:"output"`
+	Remedy  string  `json:"remedy"`
+}
+
+// RuntimeResult is the one JSON document `doctor --runtime-only` writes. Pass is
+// true when no row is Blocking.
+type RuntimeResult struct {
+	V    int          `json:"v"`
+	Pass bool         `json:"pass"`
+	Rows []RuntimeRow `json:"rows"`
+}
+
+// RuntimeResultOf builds the document for results. Unlike Reporter.Results it
+// lists every row whatever the verbosity. Output is the success line on a pass
+// and the failure text on a failure; for an unsupported row it is the bare
+// reason, without the name and parentheses Results wraps around it.
+func RuntimeResultOf(results []Result) RuntimeResult {
+	doc := RuntimeResult{V: RuntimeResultVersion, Pass: true, Rows: make([]RuntimeRow, 0, len(results))}
+	for _, res := range results {
+		row := RuntimeRow{Name: res.Check.Name, Outcome: OutcomePass}
+		if res.Err == nil {
+			if res.Check.SuccessMsg != nil {
+				row.Output = res.Check.SuccessMsg(res.Output)
+			}
+		} else {
+			var msg string
+			row.Outcome, msg, _ = classify(res)
+			row.Output = msg
+			if row.Outcome != OutcomeUnsupported {
+				row.Remedy = remedySuffix(res.Check.Remedy, msg)
+			}
+			if row.Outcome == OutcomeFail {
+				doc.Pass = false
+			}
+		}
+		doc.Rows = append(doc.Rows, row)
+	}
+	return doc
+}
+
+// WriteRuntimeResult writes doc as one JSON line.
+func WriteRuntimeResult(w io.Writer, doc RuntimeResult) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	return enc.Encode(doc)
 }

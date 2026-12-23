@@ -380,11 +380,13 @@ func trackerTokenHint(c config, s backendkit.Strategy) string {
 
 // doctorRuntimeOnlyReport is `doctor --runtime-only`: the runner rows alone,
 // from a plain config, so it needs no credential and builds no Issue Tracker
-// or Code Forge client. Its exit is exitcode.RuntimeCheck: pass iff no row
-// blocks. runtime and runtime-start are always Required here, and a missing
-// RUNTIME or an unregistered RUNNER_KIND fails rather than leaving nothing to
-// check. A LaunchGate row keeps the Tier the launch gate gives it for c, so it
-// blocks here exactly when the launch would refuse (issue #8540).
+// or Code Forge client. It writes one doctor.RuntimeResult JSON line to
+// stdout, every row listed whatever --verbose says. Its exit is
+// exitcode.RuntimeCheck: pass iff no row blocks. runtime and runtime-start
+// are always Required here, and a missing RUNTIME or an unregistered
+// RUNNER_KIND fails rather than leaving nothing to check. A LaunchGate row
+// keeps the Tier the launch gate gives it for c, so it blocks here exactly
+// when the launch would refuse (issue #8540).
 func doctorRuntimeOnlyReport(c config, opts doctorOptions, stdout io.Writer) int {
 	rt := doctor.RuntimeCheck(doctor.Config{Runtime: c.runtime, RuntimeProbe: runtimePrerequisiteProbe(c)})
 	if c.runtime == "" {
@@ -402,12 +404,13 @@ func doctorRuntimeOnlyReport(c config, opts doctorOptions, stdout io.Writer) int
 		checks = replaceCheckByName(checks, p.Name, p)
 	}
 
-	results := doctor.RunChecks(checks)
-	doctor.NewReporter(stdout, opts.verbose).Results(results)
-	for _, r := range results {
-		if doctor.Blocking(r) {
-			return int(exitcode.RuntimeCheckFailed)
-		}
+	doc := doctor.RuntimeResultOf(doctor.RunChecks(checks))
+	if err := doctor.WriteRuntimeResult(stdout, doc); err != nil {
+		fmt.Fprintf(os.Stderr, "doctor --runtime-only: write result: %v\n", err)
+		return int(exitcode.RuntimeCheckFailed)
+	}
+	if !doc.Pass {
+		return int(exitcode.RuntimeCheckFailed)
 	}
 	return int(exitcode.RuntimeCheckPassed)
 }
