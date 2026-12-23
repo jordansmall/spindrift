@@ -556,6 +556,33 @@ no-op on OCI runners); a failing promoted row exits 2, like any other
 Required doctor-only row. Neither changes exit codes when absent, and the
 daemon's preflight passes neither.
 
+**Runtime-only form.** `spindrift doctor --runtime-only` (issue #8539) asks one
+question: can this host run a Box? It checks only the runner rows: `runtime`,
+`runtime-start`, `podman-machine-memory`, and, on a bwrap runner, the three
+`bwrap-*` capability rows. Every row it runs counts except the bwrap
+capability rows, which print but stay informational: `bwrap-cgroup-delegation`
+counts only with `--require-cgroup-delegation`, and `bwrap-overlay-support` and
+`bwrap-network-isolation` never change the exit code (issue #8540 will make them
+count). A missing `RUNTIME` fails `runtime`, `runtime-start` is always
+Required, and an unregistered `RUNNER_KIND` fails a `runner-kind` row.
+
+It builds no Issue Tracker or Code Forge client and no Connector runtime, runs
+no tracker, forge, label, route, git identity, credential or Secret row, and
+resolves no credential, so it never runs `SECRET_CMD`, a `<KNOB>_CMD`, or a
+`--*-cmd` flag; an `--input` document with no credential is enough. Unlike a
+plain `doctor`, it does not stop orphaned Connector sandboxes. It cannot be
+combined with a kind's preflight flag (a usage error, exit 1).
+`--verbose`, `--require-runtime` (redundant, since the runtime rows already
+count) and `--require-cgroup-delegation` compose with it. The daemon's
+preflight never passes it, and its output is text.
+
+It has its own exit codes, separate from the doctor table above:
+
+| exit | constant | meaning |
+|------|----------|---------|
+| 0    | `exitcode.RuntimeCheckPassed` | every counting runner row passed |
+| 1    | `exitcode.RuntimeCheckFailed` | a counting row failed, or the run failed before any row could be judged (an invalid `--input` document, or a usage error) |
+
 Every runtime knob is also a `--flag`. Precedence is **flag > flake `settings`
 > baked default** (ADR 0020): nix renders the resolved `settings` values (plus
 image/agent-file artifacts, and any Connector Driver rows) into one Launcher
