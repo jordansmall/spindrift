@@ -157,6 +157,7 @@ pkgs.writeShellApplication {
     go test -count=1 -run '^TestContractFixture$' ./internal/daemon
     go test -count=1 -run '^TestReportPipeFixture$' ./internal/report
     go test -count=1 -run '^(TestDemandRecordFixture|TestDemandReport_GoldenQueuesAgreeWithDispatch)$' .
+    go test -count=1 -run '^TestDoctorRuntimeOnlyResultFixture$' .
     # Rewrites the generated spans in docs/reference.md (the docs link above).
     go test -count=1 -run '^TestReferenceDocs_GeneratedSpans$' ./internal/driver/bundle
   '';
