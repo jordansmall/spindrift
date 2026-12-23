@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectorsetup"
+	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/runner"
@@ -22,16 +24,41 @@ func runtimeOnlyConfig(kind, rt string) config {
 	return config{runnerKind: kind, runtime: rt}
 }
 
+// runtimeOnlyDoc decodes the one JSON document the Runtime-only form writes.
+func runtimeOnlyDoc(t *testing.T, out string) doctor.RuntimeResult {
+	t.Helper()
+	var doc doctor.RuntimeResult
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("stdout is not one JSON document: %v\n%s", err, out)
+	}
+	return doc
+}
+
+func runtimeOnlyRow(t *testing.T, doc doctor.RuntimeResult, name string) doctor.RuntimeRow {
+	t.Helper()
+	for _, r := range doc.Rows {
+		if r.Name == name {
+			return r
+		}
+	}
+	t.Fatalf("row %q missing from %+v", name, doc.Rows)
+	return doctor.RuntimeRow{}
+}
+
 func TestDoctorRuntimeOnlyReport_PassesAgainstFakeRuntime(t *testing.T) {
 	hermeticRunnerRows(t, runner.KindBwrap)
 	runnertest.PinFakeCLI(t, "bwrap", runnertest.Call{})
 	var out strings.Builder
-	got := doctorRuntimeOnlyReport(runtimeOnlyConfig(runner.KindBwrap, "bwrap"), doctorOptions{verbose: true}, &out)
+	got := doctorRuntimeOnlyReport(runtimeOnlyConfig(runner.KindBwrap, "bwrap"), doctorOptions{}, &out)
 	if got != int(exitcode.RuntimeCheckPassed) {
 		t.Fatalf("exit = %d, want %d; stdout:\n%s", got, exitcode.RuntimeCheckPassed, out.String())
 	}
-	if !strings.Contains(out.String(), "ok: runtime-start") {
-		t.Errorf("runtime-start row missing from stdout:\n%s", out.String())
+	doc := runtimeOnlyDoc(t, out.String())
+	if !doc.Pass || doc.V != doctor.RuntimeResultVersion {
+		t.Errorf("doc = %+v, want pass at v%d", doc, doctor.RuntimeResultVersion)
+	}
+	if row := runtimeOnlyRow(t, doc, "runtime-start"); row.Outcome != doctor.OutcomePass {
+		t.Errorf("runtime-start = %+v, want pass listed even without --verbose", row)
 	}
 }
 
@@ -43,14 +70,20 @@ func TestDoctorRuntimeOnlyReport_FailingRuntimeStartFailsWithOutputAndRemedy(t *
 	if got != int(exitcode.RuntimeCheckFailed) {
 		t.Fatalf("exit = %d, want %d; stdout:\n%s", got, exitcode.RuntimeCheckFailed, out.String())
 	}
+	doc := runtimeOnlyDoc(t, out.String())
+	if doc.Pass {
+		t.Error("pass = true, want false")
+	}
+	row := runtimeOnlyRow(t, doc, "runtime-start")
+	if row.Outcome != doctor.OutcomeFail || row.Remedy == "" {
+		t.Errorf("runtime-start = %+v, want a fail row with a remedy", row)
+	}
 	for _, want := range []string{
-		"MISSING: runtime-start",
 		"fake-runtime stdout: user namespaces are barred",
 		"fake-runtime stderr: setting up uid map: Permission denied",
-		"  remedy: ",
 	} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("stdout lacks %q:\n%s", want, out.String())
+		if !strings.Contains(row.Output, want) {
+			t.Errorf("output lacks %q:\n%s", want, row.Output)
 		}
 	}
 }
@@ -168,10 +201,9 @@ func TestDoctorRuntimeOnlyReport_LaunchGateRowsCountWhenTheBoxNeedsThem(t *testi
 			if got != int(exitcode.RuntimeCheckFailed) {
 				t.Fatalf("exit = %d, want fail; stdout:\n%s", got, out.String())
 			}
-			for _, want := range []string{"MISSING: " + tc.row, "probe failed: " + tc.row, "  remedy: ", tc.wantRemedy} {
-				if !strings.Contains(out.String(), want) {
-					t.Errorf("stdout lacks %q:\n%s", want, out.String())
-				}
+			row := runtimeOnlyRow(t, runtimeOnlyDoc(t, out.String()), tc.row)
+			if row.Outcome != doctor.OutcomeFail || !strings.Contains(row.Output, "probe failed: "+tc.row) || !strings.Contains(row.Remedy, tc.wantRemedy) {
+				t.Errorf("%s = %+v, want a fail row with the probe's output and a remedy containing %q", tc.row, row, tc.wantRemedy)
 			}
 		})
 	}
@@ -239,6 +271,9 @@ func TestMainRun_DoctorRuntimeOnly_NeedsNoCredentialAndRunsNoSecretCommand(t *te
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("a secret command ran under --runtime-only")
 	}
+	if doc := runtimeOnlyDoc(t, stdout); !doc.Pass {
+		t.Errorf("doc = %+v, want pass", doc)
+	}
 }
 
 func TestMainRun_DoctorRuntimeOnly_RejectsUnknownArg(t *testing.T) {
@@ -285,5 +320,18 @@ func TestRuntimeOnlyDoctor(t *testing.T) {
 		if got := runtimeOnlyDoctor(tc.args); got != tc.want {
 			t.Errorf("runtimeOnlyDoctor(%v) = %v, want %v", tc.args, got, tc.want)
 		}
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("write refused") }
+
+func TestDoctorRuntimeOnlyReport_FailsWhenTheResultCannotBeWritten(t *testing.T) {
+	hermeticRunnerRows(t, runner.KindBwrap)
+	runnertest.PinFakeCLI(t, "bwrap", runnertest.Call{})
+	got := doctorRuntimeOnlyReport(runtimeOnlyConfig(runner.KindBwrap, "bwrap"), doctorOptions{}, failingWriter{})
+	if got != int(exitcode.RuntimeCheckFailed) {
+		t.Fatalf("exit = %d, want %d on a passing runtime whose result cannot be written", got, exitcode.RuntimeCheckFailed)
 	}
 }
