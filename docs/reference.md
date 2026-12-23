@@ -577,11 +577,46 @@ resolves no credential, so it never runs `SECRET_CMD`, a `<KNOB>_CMD`, or a
 `--*-cmd` flag; an `--input` document with no credential is enough. Unlike a
 plain `doctor`, it does not stop orphaned Connector sandboxes. It cannot be
 combined with a kind's preflight flag (a usage error, exit 1).
-`--verbose`, `--require-runtime` (redundant, since the runtime rows already
-count) and `--require-cgroup-delegation` compose with it. The daemon's
-preflight never passes it, and its output is text.
+`--require-runtime` (redundant, since the runtime rows already count) and
+`--require-cgroup-delegation` compose with it. `--verbose` is accepted but
+changes nothing, since every row is listed. The daemon's preflight never
+passes it.
 
-It has its own exit codes, separate from the doctor table above:
+Standard output holds one JSON line and nothing else, so a caller can parse
+the whole stream:
+
+```json
+{"v":1,"pass":false,"rows":[{"name":"runtime","outcome":"pass","output":"runtime \"bwrap\" found on PATH","remedy":""},{"name":"runtime-start","outcome":"fail","output":"...","remedy":"..."}]}
+```
+
+The document is a [Published surface](../VERSIONING.md#public-contract): `v`
+is an integer bumped only by a rename, removal, type change or changed
+meaning of a field, and a reader ignores fields it does not know. Its
+producer-written fixture is
+`contracts/doctor-runtime-only/records.jsonl`: a passing run, a passing run
+with an advisory row, a failing run, and a line over synthetic rows carrying
+one row of every outcome.
+
+- `pass` is true exactly when no counting row failed, which is exit 0.
+- `rows` lists every runner row in run order, as an array that is never
+  null. Every row carries all four keys.
+- `outcome` is `pass`; `fail`, a counting row that failed and the only
+  outcome that makes `pass` false; `advisory`, a failure that does not count,
+  such as a bwrap capability row; `pending`; or `unsupported`.
+- `output` is, on a pass, the row's success line exactly as plain `doctor`
+  prints it after `ok: ` (empty when the check has none); for `unsupported`,
+  the bare reason, without the `<name> (` and `)` plain `doctor` wraps around
+  it; and otherwise the row's failure text exactly as plain `doctor` prints it
+  after `<name>: `.
+- `remedy` is the row's remedy line, empty when there is none or it only
+  repeats `output`, and always empty for `unsupported`.
+
+A run that fails before any row is judged (an invalid `--input` document, or
+a usage error) writes no document: the error goes to standard error and the
+exit code is 1.
+
+Its exit codes are separate from the doctor table above and are part of the
+same Published surface as the document:
 
 | exit | constant | meaning |
 |------|----------|---------|
