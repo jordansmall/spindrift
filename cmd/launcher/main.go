@@ -2198,10 +2198,8 @@ var verbHandlers = map[string]verbHandler{
 		return cmdBuild(connectors, stderr)
 	},
 	"doctor": func(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
-		opts, bad, ok := doctorFlagArgs(args)
+		opts, ok := parseDoctorFlags(args, stderr)
 		if !ok {
-			fmt.Fprintf(stderr, "unrecognized argument: %s\n", bad)
-			fmt.Fprintln(stderr, subcommandUsage("doctor"))
 			return 1
 		}
 		return cmdDoctor(connectors, opts, stdout, stderr)
@@ -2394,7 +2392,15 @@ var newConnectorRuntime = connectorsetup.New
 // mainRun parses argv and dispatches to the selected subcommand, returning the
 // process exit code. stdout and stderr are injected so tests can assert on
 // help and error output without touching the real process streams.
-func mainRun(argv []string, stdout, stderr io.Writer) int {
+func mainRun(argv []string, stdout, stderr io.Writer) (code int) {
+	// The Runtime-only form's exit is pass/fail and nothing else (issue
+	// #8539), so a failure before any runner row ran folds into it too.
+	runtimeOnly := runtimeOnlyDoctor(argv)
+	defer func() {
+		if runtimeOnly && code != 0 {
+			code = int(exitcode.RuntimeCheckFailed)
+		}
+	}()
 	// Installed before any subcommand handler runs, so SPINDRIFT_REPORT_FD is
 	// close-on-exec before this process spawns its first Box, runtime, or
 	// subprocess (issue #3627).
@@ -2465,6 +2471,15 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		return failConfig(verb, int(exitcode.ConfigInvalid), err, stdout, stderr)
 	}
 	launcherInput, launcherDriverRows, launcherBackendRows = resolved, rows, backends
+	if runtimeOnly {
+		// Ahead of the secret fallback and the Connector runtime: both resolve
+		// credentials, which this form must not.
+		opts, ok := parseDoctorFlags(rest, stderr)
+		if !ok {
+			return 1
+		}
+		return doctorRuntimeOnlyReport(loadConfig(nil), opts, stdout)
+	}
 	// Both run after launcherInput is in place: CODE_FORGE and ISSUE_TRACKER may
 	// be set through the document alone. The fallback runs first: it exports a
 	// core secret the row sources then read, so the template runs once.

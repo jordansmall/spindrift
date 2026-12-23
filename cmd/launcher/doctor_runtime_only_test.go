@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"spindrift.dev/launcher/internal/connectorruntime"
+	"spindrift.dev/launcher/internal/connectorsetup"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/runner"
@@ -129,6 +134,91 @@ func TestDoctorFlagArgs_RuntimeOnly(t *testing.T) {
 	for _, kindFlag := range []string{butlerDoctorFlag, researchDoctorFlag, "--security"} {
 		if _, bad, ok := doctorFlagArgs([]string{"--runtime-only", kindFlag}); ok || bad != kindFlag {
 			t.Errorf("--runtime-only %s = (%q, %v), want usage error naming %s", kindFlag, bad, ok, kindFlag)
+		}
+	}
+}
+
+// runtimeOnlyMainRun drives mainRun as `doctor --runtime-only` against a fake
+// bwrap, with every credential path armed to leave a marker file and the
+// Connector runtime stubbed to fail the test if built.
+func runtimeOnlyMainRun(t *testing.T, argv []string) (code int, marker string, stdout, stderr string) {
+	t.Helper()
+	hermeticRunnerRows(t, runner.KindBwrap)
+	runnertest.PinFakeCLI(t, "bwrap", runnertest.Call{})
+	setRunner(t, "bwrap", runner.KindBwrap)
+
+	marker = filepath.Join(t.TempDir(), "secret-cmd-ran")
+	leaveMarker := "touch " + marker + "; echo secret"
+	t.Setenv("SECRET_CMD", leaveMarker)
+	t.Setenv("GH_TOKEN_CMD", leaveMarker)
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
+
+	prev := newConnectorRuntime
+	t.Cleanup(func() { newConnectorRuntime = prev })
+	newConnectorRuntime = func(connectorsetup.Input, connectorsetup.Options) (*connectorruntime.Runtime, error) {
+		t.Error("newConnectorRuntime called: the Runtime-only form builds no Connector runtime")
+		return nil, errors.New("unexpected")
+	}
+
+	var out, errb bytes.Buffer
+	code = mainRunT(t, argv, &out, &errb)
+	return code, marker, out.String(), errb.String()
+}
+
+func TestMainRun_DoctorRuntimeOnly_NeedsNoCredentialAndRunsNoSecretCommand(t *testing.T) {
+	code, marker, stdout, stderr := runtimeOnlyMainRun(t, []string{"doctor", "--runtime-only"})
+	if code != int(exitcode.RuntimeCheckPassed) {
+		t.Fatalf("exit = %d, want %d; stdout:\n%s\nstderr:\n%s", code, exitcode.RuntimeCheckPassed, stdout, stderr)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("a secret command ran under --runtime-only")
+	}
+}
+
+func TestMainRun_DoctorRuntimeOnly_RejectsUnknownArg(t *testing.T) {
+	code, _, _, stderr := runtimeOnlyMainRun(t, []string{"doctor", "--runtime-only", "extra"})
+	if code != int(exitcode.RuntimeCheckFailed) {
+		t.Errorf("exit = %d, want %d", code, exitcode.RuntimeCheckFailed)
+	}
+	if !strings.Contains(stderr, "unrecognized argument: extra") {
+		t.Errorf("stderr lacks the unrecognized-argument line:\n%s", stderr)
+	}
+}
+
+// The form's exit says only whether the runner rows passed, so a failure before
+// any row ran folds into RuntimeCheckFailed where plain doctor keeps its own
+// config-invalid code.
+func TestMainRun_DoctorRuntimeOnly_PreVerbFailureExitsRuntimeCheckFailed(t *testing.T) {
+	t.Setenv("MAX_JOBS", "5")
+	for _, tc := range []struct {
+		argv []string
+		want int
+	}{
+		{[]string{"doctor", "--runtime-only"}, int(exitcode.RuntimeCheckFailed)},
+		{[]string{"doctor"}, int(exitcode.DoctorConfigInvalid)},
+	} {
+		var stdout, stderr bytes.Buffer
+		if got := mainRunT(t, tc.argv, &stdout, &stderr); got != tc.want {
+			t.Errorf("mainRun(%v) = %d, want %d", tc.argv, got, tc.want)
+		}
+	}
+}
+
+func TestRuntimeOnlyDoctor(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"doctor", "--runtime-only"}, true},
+		{[]string{"--input", "x", "doctor", "--runtime-only"}, true},
+		{[]string{"doctor", "--verbose", "--runtime-only"}, true},
+		{[]string{"doctor"}, false},
+		{[]string{"dispatch", "--runtime-only"}, false},
+		{[]string{"--runtime-only"}, false},
+	} {
+		if got := runtimeOnlyDoctor(tc.args); got != tc.want {
+			t.Errorf("runtimeOnlyDoctor(%v) = %v, want %v", tc.args, got, tc.want)
 		}
 	}
 }
