@@ -559,12 +559,17 @@ daemon's preflight passes neither.
 **Runtime-only form.** `spindrift doctor --runtime-only` (issue #8539) asks one
 question: can this host run a Box? It checks only the runner rows: `runtime`,
 `runtime-start`, `podman-machine-memory`, and, on a bwrap runner, the three
-`bwrap-*` capability rows. Every row it runs counts except the bwrap
-capability rows, which print but stay informational: `bwrap-cgroup-delegation`
-counts only with `--require-cgroup-delegation`, and `bwrap-overlay-support` and
-`bwrap-network-isolation` never change the exit code (issue #8540 will make them
-count). A missing `RUNTIME` fails `runtime`, `runtime-start` is always
-Required, and an unregistered `RUNNER_KIND` fails a `runner-kind` row.
+`bwrap-*` capability rows. A row counts when its failure would stop a launch
+of this configuration (issue #8540): `runtime`, `runtime-start` and
+`podman-machine-memory` always count, `bwrap-network-isolation` counts when the
+Box runs `pasta` (every network mode but `host` and `none`, plus a `host` Box
+that `BWRAP_UNSHARE_NET` isolates), and `bwrap-overlay-support` counts when the
+Box needs a writable store (`nixStoreWritable` with a baked `nix.conf`).
+Otherwise those two print but stay informational, as they always do in plain
+`doctor`.
+`bwrap-cgroup-delegation` counts only with `--require-cgroup-delegation`. A
+missing `RUNTIME` fails `runtime`, `runtime-start` is always Required, and an
+unregistered `RUNNER_KIND` fails a `runner-kind` row.
 
 It builds no Issue Tracker or Code Forge client and no Connector runtime, runs
 no tracker, forge, label, route, git identity, credential or Secret row, and
