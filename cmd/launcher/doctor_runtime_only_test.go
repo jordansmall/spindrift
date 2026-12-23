@@ -63,11 +63,18 @@ func stubRunnerRows(t *testing.T, ps ...runner.Prerequisite) {
 		t.Fatal(err)
 	}
 	real.Prerequisites = func(runner.Config, inputdoc.Artifacts, runner.KnobLookup) []runner.Prerequisite { return ps }
+	pinRunnerStrategy(t, runner.KindBwrap, real)
+}
+
+// pinRunnerStrategy makes lookupRunnerStrategy return s for kind until the test
+// ends.
+func pinRunnerStrategy(t *testing.T, kind string, s runner.Strategy) {
+	t.Helper()
 	orig := lookupRunnerStrategy
 	t.Cleanup(func() { lookupRunnerStrategy = orig })
 	lookupRunnerStrategy = func(k string) (runner.Strategy, error) {
-		if k == runner.KindBwrap {
-			return real, nil
+		if k == kind {
+			return s, nil
 		}
 		return orig(k)
 	}
@@ -98,17 +105,75 @@ func TestDoctorRuntimeOnlyReport_CgroupDelegationFailsOnlyWhenRequired(t *testin
 	}
 }
 
-func TestDoctorRuntimeOnlyReport_LaunchGateRowsAreInformational(t *testing.T) {
-	runnertest.PinFakeCLI(t, "bwrap", runnertest.Call{})
-	stubRunnerRows(t, runner.Prerequisite{
-		Name:     "bwrap-network-isolation",
-		Launch:   runner.LaunchGate,
-		Required: true,
-		Probe:    func() (any, error) { return nil, errors.New("no pasta") },
-	})
-	var out strings.Builder
-	if got := doctorRuntimeOnlyReport(runtimeOnlyConfig(runner.KindBwrap, "bwrap"), doctorOptions{}, &out); got != int(exitcode.RuntimeCheckPassed) {
-		t.Errorf("exit = %d, want pass; stdout:\n%s", got, out.String())
+// failRealRow installs the real bwrap rows with only the named row's Probe
+// failing and every other row's passing, so the host's pasta, overlay and
+// cgroups never decide the result and Required stays what the launch gate
+// computes for the config.
+func failRealRow(t *testing.T, name string) {
+	t.Helper()
+	real, err := runner.Lookup(runner.KindBwrap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapped := real
+	wrapped.Prerequisites = func(cfg runner.Config, art inputdoc.Artifacts, l runner.KnobLookup) []runner.Prerequisite {
+		ps := real.PrerequisitesFor(cfg, art, l)
+		for i := range ps {
+			switch ps[i].Name {
+			case name:
+				ps[i].Probe = func() (any, error) { return nil, errors.New("probe failed: " + name) }
+			case runner.RuntimePrerequisiteName, runner.RuntimeStartPrerequisiteName:
+			default:
+				ps[i].Probe = func() (any, error) { return nil, nil }
+			}
+		}
+		return ps
+	}
+	pinRunnerStrategy(t, runner.KindBwrap, wrapped)
+}
+
+func TestDoctorRuntimeOnlyReport_LaunchGateRowsCountWhenTheBoxNeedsThem(t *testing.T) {
+	writableStore := &inputdoc.BwrapArtifacts{
+		NixStoreWritable: inputdoc.FlagOf(true),
+		NixConfigFile:    inputdoc.ValueOf("/fake/nix.conf"),
+	}
+	for _, tc := range []struct {
+		name       string
+		row        string
+		mode       runner.NetworkMode
+		bwrap      *inputdoc.BwrapArtifacts
+		wantFail   bool
+		wantRemedy string
+	}{
+		{"pasta under the default network mode", "bwrap-network-isolation", "", nil, true, ", or pass --network-mode host"},
+		{"pasta under network mode open", "bwrap-network-isolation", runner.NetworkModeOpen, nil, true, ", or pass --network-mode host"},
+		{"pasta under network mode host", "bwrap-network-isolation", runner.NetworkModeHost, nil, false, ""},
+		{"overlay with a writable store", "bwrap-overlay-support", runner.NetworkModeHost, writableStore, true, "unset nixStoreWritable, or "},
+		{"overlay without a writable store", "bwrap-overlay-support", runner.NetworkModeHost, nil, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runnertest.PinFakeCLI(t, "bwrap", runnertest.Call{})
+			failRealRow(t, tc.row)
+			c := runtimeOnlyConfig(runner.KindBwrap, "bwrap")
+			c.NetworkMode = string(tc.mode)
+			c.artifacts = inputdoc.Artifacts{Bwrap: tc.bwrap}
+			var out strings.Builder
+			got := doctorRuntimeOnlyReport(c, doctorOptions{}, &out)
+			if !tc.wantFail {
+				if got != int(exitcode.RuntimeCheckPassed) {
+					t.Errorf("exit = %d, want pass; stdout:\n%s", got, out.String())
+				}
+				return
+			}
+			if got != int(exitcode.RuntimeCheckFailed) {
+				t.Fatalf("exit = %d, want fail; stdout:\n%s", got, out.String())
+			}
+			for _, want := range []string{"MISSING: " + tc.row, "probe failed: " + tc.row, "  remedy: ", tc.wantRemedy} {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("stdout lacks %q:\n%s", want, out.String())
+				}
+			}
+		})
 	}
 }
 

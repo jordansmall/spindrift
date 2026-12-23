@@ -52,14 +52,7 @@ func hermeticRunnerRows(t *testing.T, kind string) {
 		}
 		return ps
 	}
-	orig := lookupRunnerStrategy
-	t.Cleanup(func() { lookupRunnerStrategy = orig })
-	lookupRunnerStrategy = func(k string) (runner.Strategy, error) {
-		if k == kind {
-			return wrapped, nil
-		}
-		return orig(k)
-	}
+	pinRunnerStrategy(t, kind, wrapped)
 }
 
 var (

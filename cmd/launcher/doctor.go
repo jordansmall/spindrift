@@ -383,7 +383,8 @@ func trackerTokenHint(c config, s backendkit.Strategy) string {
 // or Code Forge client. Its exit is exitcode.RuntimeCheck: pass iff no row
 // blocks. runtime and runtime-start are always Required here, and a missing
 // RUNTIME or an unregistered RUNNER_KIND fails rather than leaving nothing to
-// check. A LaunchGate row stays Advisory until it counts here (issue #8540).
+// check. A LaunchGate row keeps the Tier the launch gate gives it for c, so it
+// blocks here exactly when the launch would refuse (issue #8540).
 func doctorRuntimeOnlyReport(c config, opts doctorOptions, stdout io.Writer) int {
 	rt := doctor.RuntimeCheck(doctor.Config{Runtime: c.runtime, RuntimeProbe: runtimePrerequisiteProbe(c)})
 	if c.runtime == "" {
@@ -393,19 +394,10 @@ func doctorRuntimeOnlyReport(c config, opts doctorOptions, stdout io.Writer) int
 	if _, err := lookupRunnerStrategy(c.runnerKind); err != nil {
 		checks = append(checks, doctor.Check{Name: runnerKindCheckName, Tier: doctor.Required, Probe: func() (any, error) { return nil, err }})
 	}
-	classify, report := prerequisiteChecks(c)
-	doctorOnly := make([]string, len(classify))
-	for i, ch := range classify {
-		doctorOnly[i] = ch.Name
-	}
+	_, report := prerequisiteChecks(c)
 	opts.requireRuntime = true
 	promote := opts.promotedPrerequisites()
-	for _, ch := range report {
-		if !slices.Contains(doctorOnly, ch.Name) {
-			ch.Tier = doctor.Advisory
-		}
-		checks = append(checks, ch)
-	}
+	checks = append(checks, report...)
 	for _, p := range promotedChecks(checks, promote) {
 		checks = replaceCheckByName(checks, p.Name, p)
 	}
