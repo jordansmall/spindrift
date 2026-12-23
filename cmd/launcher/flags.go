@@ -39,11 +39,18 @@ func doctorFlagArgs(args []string) (opts doctorOptions, badArg string, ok bool) 
 			opts.requireRuntime = true
 		case a == requireCgroupDelegationDoctorFlag:
 			opts.requireCgroupDelegation = true
+		case a == runtimeOnlyDoctorFlag:
+			opts.runtimeOnly = true
 		case kindForDoctorFlag(a) != nil:
 			opts.selected = append(opts.selected, a)
 		default:
 			return doctorOptions{}, a, false
 		}
+	}
+	// The Runtime-only form checks no kind's tracker or labels, so a kind
+	// preflight flag beside it has nothing to select.
+	if opts.runtimeOnly && len(opts.selected) > 0 {
+		return doctorOptions{}, opts.selected[0], false
 	}
 	return opts, "", true
 }

@@ -180,6 +180,16 @@ func LookupDoctor(code int) (DoctorRow, bool) {
 	return DoctorTable[code], true
 }
 
+// RuntimeCheck is a `doctor --runtime-only` process's exit code: whether the
+// runner rows passed, and nothing else (issue #8539). It is no DoctorTable row
+// because the Daemon's preflight reads that table.
+type RuntimeCheck int
+
+const (
+	RuntimeCheckPassed RuntimeCheck = iota
+	RuntimeCheckFailed
+)
+
 // Demand is a `demand` process's exit code.
 type Demand int
 
