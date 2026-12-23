@@ -50,6 +50,7 @@ type doctorOptions struct {
 
 	requireRuntime          bool // --require-runtime
 	requireCgroupDelegation bool // --require-cgroup-delegation
+	runtimeOnly             bool // --runtime-only
 }
 
 // promotedPrerequisites names the runner rows the require flags make Required.
@@ -110,6 +111,9 @@ const (
 
 	requireRuntimeDoctorFlag          = "--require-runtime"
 	requireCgroupDelegationDoctorFlag = "--require-cgroup-delegation"
+	runtimeOnlyDoctorFlag             = "--runtime-only"
+
+	runnerKindCheckName = "runner-kind"
 )
 
 // kindForDoctorFlag returns the row whose Preflight axis declares flag, or nil
@@ -372,4 +376,46 @@ func trackerTokenHint(c config, s backendkit.Strategy) string {
 	}
 	r, _ := c.connectors.Row(s.Name)
 	return r.CredentialEnv
+}
+
+// doctorRuntimeOnlyReport is `doctor --runtime-only`: the runner rows alone,
+// from a plain config, so it needs no credential and builds no Issue Tracker
+// or Code Forge client. Its exit is exitcode.RuntimeCheck: pass iff no row
+// blocks. runtime and runtime-start are always Required here, and a missing
+// RUNTIME or an unregistered RUNNER_KIND fails rather than leaving nothing to
+// check. A LaunchGate row stays Advisory until it counts here (issue #8540).
+func doctorRuntimeOnlyReport(c config, opts doctorOptions, stdout io.Writer) int {
+	rt := doctor.RuntimeCheck(doctor.Config{Runtime: c.runtime, RuntimeProbe: runtimePrerequisiteProbe(c)})
+	if c.runtime == "" {
+		rt.Probe = func() (any, error) { return nil, errors.New("RUNTIME is not set") }
+	}
+	checks := []doctor.Check{rt}
+	if _, err := lookupRunnerStrategy(c.runnerKind); err != nil {
+		checks = append(checks, doctor.Check{Name: runnerKindCheckName, Tier: doctor.Required, Probe: func() (any, error) { return nil, err }})
+	}
+	classify, report := prerequisiteChecks(c)
+	doctorOnly := make([]string, len(classify))
+	for i, ch := range classify {
+		doctorOnly[i] = ch.Name
+	}
+	opts.requireRuntime = true
+	promote := opts.promotedPrerequisites()
+	for _, ch := range report {
+		if !slices.Contains(doctorOnly, ch.Name) {
+			ch.Tier = doctor.Advisory
+		}
+		checks = append(checks, ch)
+	}
+	for _, p := range promotedChecks(checks, promote) {
+		checks = replaceCheckByName(checks, p.Name, p)
+	}
+
+	results := doctor.RunChecks(checks)
+	doctor.NewReporter(stdout, opts.verbose).Results(results)
+	for _, r := range results {
+		if doctor.Blocking(r) {
+			return int(exitcode.RuntimeCheckFailed)
+		}
+	}
+	return int(exitcode.RuntimeCheckPassed)
 }
