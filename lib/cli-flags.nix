@@ -84,7 +84,7 @@
   }
   {
     flag = "runtime-only";
-    doc = "check only the runner rows (runtime, runtime-start, the bwrap capability rows, podman-machine-memory): no tracker, forge, label or credential row, no client built; exit 0 if they pass, 1 if not; cannot combine with a kind's preflight flag";
+    doc = "check only the runner rows (runtime, runtime-start, the bwrap capability rows, podman-machine-memory): no tracker, forge, label or credential row, no client built; prints one JSON result on stdout; exit 0 if they pass, 1 if not; cannot combine with a kind's preflight flag";
     verb = "doctor";
     arg = null;
   }
