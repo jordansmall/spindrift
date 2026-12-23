@@ -55,6 +55,17 @@ func doctorFlagArgs(args []string) (opts doctorOptions, badArg string, ok bool) 
 	return opts, "", true
 }
 
+// parseDoctorFlags is doctorFlagArgs with the usage error printed to stderr
+// when ok is false.
+func parseDoctorFlags(args []string, stderr io.Writer) (doctorOptions, bool) {
+	opts, bad, ok := doctorFlagArgs(args)
+	if !ok {
+		fmt.Fprintf(stderr, "unrecognized argument: %s\n", bad)
+		fmt.Fprintln(stderr, subcommandUsage("doctor"))
+	}
+	return opts, ok
+}
+
 // issueArgs is parseIssuePositionals's result. A struct rather than four
 // return values because three of them are same-typed bools, which Go cannot
 // catch swapped at a call site (issue #3060).
@@ -375,6 +386,16 @@ func scanFlags(args []string) (flagScan, error) {
 	return sc, nil
 }
 
+// runtimeOnlyDoctor reports whether args name `doctor --runtime-only`. The one
+// predicate parseFlags and mainRun both read, so the form's credential-free
+// path cannot split between them.
+func runtimeOnlyDoctor(args []string) bool {
+	_, args, _ = extractInputFlag(args)
+	sc, _ := scanFlags(args)
+	verb, rest := splitVerb(sc.remaining)
+	return verb == "doctor" && slices.Contains(rest, runtimeOnlyDoctorFlag)
+}
+
 // parseFlags splits args into the verb arguments and the schema-flag tokens.
 // Schema flags never reach the environment: they are returned in order for
 // inputdoc.Resolve, which ranks them over the document and schema default
@@ -398,6 +419,11 @@ func parseFlags(args []string) (remaining, schemaArgs []string, err error) {
 	// Before any --*-cmd runs, so a malformed flag never executes a secret command.
 	if err := inputdoc.CheckSchemaFlags(schemaArgs); err != nil {
 		return nil, nil, err
+	}
+
+	// The Runtime-only form resolves no credential, so no secret command runs.
+	if runtimeOnlyDoctor(args) {
+		return remaining, schemaArgs, nil
 	}
 
 	for i := range inputdoc.SecretKnobs {
