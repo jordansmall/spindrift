@@ -6962,11 +6962,26 @@ spends the extra pass. A gate that does fire emits its own
 the pass manifest with that same kind, its own verdict, and its own usage,
 which still adds to cumulative usage but is not charged against
 `--max-slices`. An `APPROVE` verdict settles the run exactly
-as it would have without the gate; `BLOCK` appends a corrective
-`status=blocked` outcome line, carrying the findings as its note, to the
-land pass's stream log, where box's outcome scan reads it in
-place of the ready line, and the finding is posted to the tracker for a
-human to triage, never a further fix lap. The delta review writes its own
+as it would have without the gate. `BLOCK` runs no further fix lap; it
+drops the post-approval land delta: the orchestrator resets the branch to
+the reviewed-commit anchor, rebased onto the base the land pass already
+rebased onto, before the bundle is cut, and appends a corrective
+`status=ready` outcome line to the land pass's stream log, where box's
+outcome scan reads it in place of the land pass's own ready line. Its
+note says the delta was dropped and the approved commit landed, then
+quotes the findings, bounded at 1500 runes as the blocked note is. The
+manifest's `delta-review` entry records `approved_commit_landed`. Settle
+accepts that ready, posts the note to the tracker for a human to triage,
+then opens the PR and applies the merge mode as for any approved run.
+The PR body opens with a notice that the land pass's changes were
+dropped, naming the dropped land delta in place of the usual land-delta
+line. The orchestrator appends a corrective `status=blocked` outcome instead,
+naming the reason in its note, whenever the approved commit cannot land,
+for example when the review loop never approved a commit (a cap, not an
+`APPROVE`, committed the run to the land pass), the reviewed-commit
+anchor is missing, rebasing it onto the base conflicts, or the anchor
+equals the land head; settle then posts that note, with the findings, to
+the tracker. No setting turns the fallback off. The delta review writes its own
 log, so an `APPROVE` leaves the land pass's outcome in the stream log
 untouched. A pass that produces no verdict at all fails open and settles
 too, so a malfunctioning gate can never strand a branch the review pass
