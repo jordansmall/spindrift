@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"spindrift.dev/launcher/internal/dispatch"
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/recoverrecord"
@@ -1495,10 +1496,29 @@ func (l labeledTracker) ListIssuesWithLabels(_ forge.IssueState, labels []string
 // addLabeled seeds an issue wearing the recover trigger plus extra labels.
 func (x *queueRecoverFixture) addLabeled(num string, extra ...string) {
 	x.tracker = labeledTracker{x.fc}
-	x.fc.SetIssue(forge.Issue{Number: num, Labels: append([]string{recoverTrigger}, extra...)})
+	x.fc.SetIssue(forge.Issue{Number: num, Labels: append([]string{queueTrigger}, extra...)})
 }
 
-const recoverTrigger = "agent-recover-trigger"
+// queueTrigger is the queue-mode trigger, read from the kind's axis;
+// workflowTrigger is the Actions-only label queue mode must ignore.
+var queueTrigger = dispatchkind.Recover.TriggerLabel
+
+const workflowTrigger = "agent-recover-trigger"
+
+func TestRecoverQueueOne_IgnoresTheWorkflowTriggerLabel(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.tracker = labeledTracker{x.fc}
+	x.fc.SetIssue(forge.Issue{Number: "42", Labels: []string{workflowTrigger, x.c.InProgressLabel}})
+	x.openPR("42", false)
+
+	if code, _ := x.run(t); code != 2 {
+		t.Fatalf("exit = %d, want 2 (nothing to pick)", code)
+	}
+	x.assertUntouched(t)
+	if got := x.labels(t, "42"); !slices.Contains(got, workflowTrigger) {
+		t.Errorf("labels = %v, want %q left for the workflow", got, workflowTrigger)
+	}
+}
 
 func (x *queueRecoverFixture) openPR(num string, draft bool) {
 	x.fc.SetPR(forge.AgentBranchName(x.c.BranchPrefix, num), forge.PR{URL: testReconcilePR})
@@ -1519,7 +1539,7 @@ func TestRecoverQueueOne_LabeledInProgressIssueAdoptsDraftPR(t *testing.T) {
 		t.Errorf("Merged = %q, want the draft PR adopted and merged", x.fc.Merged)
 	}
 	got := x.labels(t, "42")
-	if slices.Contains(got, recoverTrigger) || slices.Contains(got, x.c.InProgressLabel) || !slices.Contains(got, x.c.CompleteLabel) {
+	if slices.Contains(got, queueTrigger) || slices.Contains(got, x.c.InProgressLabel) || !slices.Contains(got, x.c.CompleteLabel) {
 		t.Errorf("labels = %v, want trigger and in-progress gone, %q set", got, x.c.CompleteLabel)
 	}
 }
@@ -1538,7 +1558,7 @@ func TestRecoverQueueOne_LabeledInProgressIssueAdoptsReadyPR(t *testing.T) {
 		t.Errorf("Merged = %q, want the ready PR adopted and merged", x.fc.Merged)
 	}
 	got := x.labels(t, "42")
-	if slices.Contains(got, recoverTrigger) || slices.Contains(got, x.c.InProgressLabel) || !slices.Contains(got, x.c.CompleteLabel) {
+	if slices.Contains(got, queueTrigger) || slices.Contains(got, x.c.InProgressLabel) || !slices.Contains(got, x.c.CompleteLabel) {
 		t.Errorf("labels = %v, want trigger and in-progress gone, %q set", got, x.c.CompleteLabel)
 	}
 }
@@ -1554,7 +1574,7 @@ func TestRecoverQueueOne_LabeledClaimIsSelfClearing(t *testing.T) {
 		t.Fatalf("transitions = %v, want 42 claimed onto InProgress first", calls)
 	}
 	got := x.labels(t, "42")
-	for _, gone := range []string{recoverTrigger, x.c.Label, x.c.FailedLabel} {
+	for _, gone := range []string{queueTrigger, x.c.Label, x.c.FailedLabel} {
 		if slices.Contains(got, gone) {
 			t.Errorf("labels = %v, want %q stripped by the claim", got, gone)
 		}
@@ -1575,14 +1595,14 @@ func TestRecoverQueueOne_LabeledWithNothingToAdoptParksAgentFailed(t *testing.T)
 		t.Errorf("exit = %d, want 0 (an issue was attempted)", code)
 	}
 	got := x.labels(t, "42")
-	if !slices.Contains(got, x.c.FailedLabel) || slices.Contains(got, x.c.InProgressLabel) || slices.Contains(got, recoverTrigger) {
+	if !slices.Contains(got, x.c.FailedLabel) || slices.Contains(got, x.c.InProgressLabel) || slices.Contains(got, queueTrigger) {
 		t.Errorf("labels = %v, want parked on %q with in-progress and trigger gone", got, x.c.FailedLabel)
 	}
 	bodies := x.fc.CommentBodies("42")
 	if len(bodies) != 1 {
 		t.Fatalf("comments = %v, want exactly one", bodies)
 	}
-	for _, want := range []string{"did not land", "no open PR", recoverTrigger, x.c.Label, forge.AgentBranchName(x.c.BranchPrefix, "42")} {
+	for _, want := range []string{"did not land", "no open PR", "`" + queueTrigger + "`", x.c.Label, forge.AgentBranchName(x.c.BranchPrefix, "42")} {
 		if !strings.Contains(bodies[0], want) {
 			t.Errorf("comment = %q, want it to mention %q", bodies[0], want)
 		}
@@ -1618,7 +1638,7 @@ func TestRecoverQueueOne_LabeledClaimFailureKeepsSettledLabel(t *testing.T) {
 		t.Errorf("exit = %d, want %d", code, int(exitcode.Failed))
 	}
 	got := x.labels(t, "42")
-	if slices.Contains(got, recoverTrigger) || !slices.Contains(got, x.c.FailedLabel) {
+	if slices.Contains(got, queueTrigger) || !slices.Contains(got, x.c.FailedLabel) {
 		t.Errorf("labels = %v, want trigger gone and %q kept", got, x.c.FailedLabel)
 	}
 }
@@ -1666,7 +1686,7 @@ func TestRecoverQueueOne_LabeledStopParksWithComment(t *testing.T) {
 		t.Errorf("labels = %v, want parked on %q", got, x.c.FailedLabel)
 	}
 	bodies := x.fc.CommentBodies("42")
-	if len(bodies) != 1 || !strings.Contains(bodies[0], "stopped before recover finished") || !strings.Contains(bodies[0], recoverTrigger) {
+	if len(bodies) != 1 || !strings.Contains(bodies[0], "stopped before recover finished") || !strings.Contains(bodies[0], "`"+queueTrigger+"`") {
 		t.Errorf("comments = %v, want one naming the stop and the trigger", bodies)
 	}
 }
@@ -1707,7 +1727,7 @@ func TestRecoverQueueOne_LabeledIssueWithHeldClaimKeepsItsTrigger(t *testing.T) 
 		t.Errorf("output = %q, want a skipped line", out)
 	}
 	x.assertUntouched(t)
-	if got := x.labels(t, "42"); !slices.Contains(got, recoverTrigger) {
+	if got := x.labels(t, "42"); !slices.Contains(got, queueTrigger) {
 		t.Errorf("labels = %v, want the trigger left for the next scan", got)
 	}
 }
