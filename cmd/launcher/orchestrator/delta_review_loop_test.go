@@ -386,6 +386,14 @@ func TestRunDeltaReviewGateFiresAndBlocks(t *testing.T) {
 	if !strings.Contains(strings.ToLower(parsed.Note), "delta review") {
 		t.Errorf("corrective outcome Note = %q, want it to mention the delta review", parsed.Note)
 	}
+	// The fixture repo has no origin/<base> ref, so the approved commit cannot
+	// land and the BLOCK stays a human-triage stop (issue #8549).
+	if !strings.Contains(parsed.Note, "could not land: could not resolve the base branch") {
+		t.Errorf("corrective outcome Note = %q, want it to name why the approved commit could not land", parsed.Note)
+	}
+	if passmanifest.ApprovedCommitLanded(manifest) {
+		t.Errorf("manifest = %+v, want no ApprovedCommitLanded entry", manifest)
+	}
 }
 
 // TestRunDeltaReviewGateFiresOnGateWorkDeclarationDespiteConfinedDelta pins
@@ -512,6 +520,56 @@ exit 0
 	}
 	if got, want := manifest[9].Kind, passmachine.KindDeltaReview.ManifestKind(); got != want {
 		t.Errorf("manifest[9].Kind = %q, want %q", got, want)
+	}
+}
+
+// TestRunDeltaReviewGateCapLandBlockDoesNotLandRejectedCommit: when the round
+// cap, not an APPROVE, commits the run to the land pass, the reviewed-commit
+// anchor is a commit the reviewer BLOCKED, so a delta-review BLOCK must stay a
+// human-triage stop instead of landing it (issue #8549).
+func TestRunDeltaReviewGateCapLandBlockDoesNotLandRejectedCommit(t *testing.T) {
+	repo := chdirToFreshGitRepo(t)
+	gitOutputT(t, repo, "update-ref", "refs/remotes/origin/main", gitOutputT(t, repo, "rev-parse", "HEAD"))
+	t.Setenv("BASE_BRANCH", "main")
+	f := newDeltaReviewLoopFixture(t)
+	blockLine := streamJSONOutcomeLine("VERDICT: BLOCK\\n\\n## Blocking\\n- run.go:1 -- bug\\n\\n## Non-blocking\\n- none")
+	outcomeLine := streamJSONFinalResult(deltaReviewLandOutcomeLine)
+	body := `: > "$DRIVER_LOG_PATH"
+n=$(wc -l < "` + f.callLog + `")
+case "$n" in
+  2|4|6|8|10) ` + teeStreamJSONStep(blockLine) + ` ;;
+  9) printf 'landed content\n' > landed-file.txt && git add landed-file.txt && git commit -m "land" >/dev/null && ` + teeStreamJSONStep(outcomeLine) + ` ;;
+esac
+exit 0
+`
+	writeFakeDriverExec(t, f.dir, f.callLog, body)
+	t.Setenv("PATH", f.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	cfg := f.config(defaultMaxSlices)
+	cfg.maxReviewRounds = defaultMaxReviewRounds
+	var stdout bytes.Buffer
+	if _, err := run(cfg, &stdout); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	if got := f.callCount(t); got != 10 {
+		t.Fatalf("driver-exec invocation count = %d, want 10", got)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "landed-file.txt")); err != nil {
+		t.Errorf("landed-file.txt stat err = %v, want the land head left in place", err)
+	}
+	parsed, err := outcome.Parse(f.finalOutcomeLine(t))
+	if err != nil {
+		t.Fatalf("outcome.Parse: %v", err)
+	}
+	if parsed.Status != outcome.StatusBlocked {
+		t.Errorf("final outcome Status = %q, want %q", parsed.Status, outcome.StatusBlocked)
+	}
+	if !strings.Contains(parsed.Note, "the review loop never approved a commit") {
+		t.Errorf("final outcome Note = %q, want it to name the never-approved reason", parsed.Note)
+	}
+	if passmanifest.ApprovedCommitLanded(f.readManifest(t)) {
+		t.Error("manifest records ApprovedCommitLanded, want none")
 	}
 }
 
@@ -675,5 +733,159 @@ exit 0
 	}
 	if got := f.finalOutcomeLine(t); got != landLine {
 		t.Errorf("log's final outcome = %q, want the land pass's %q", got, landLine)
+	}
+}
+
+const deltaReviewBlockFindings = "landed-file.txt:1 -- undeclared change"
+
+// runDeltaReviewBlock runs the fake-driver loop with a delta-review BLOCK, with
+// landPrelude (shell, may be empty) run in the land pass before it commits.
+func runDeltaReviewBlock(t *testing.T, f deltaReviewLoopFixture, landPrelude string) bytes.Buffer {
+	t.Helper()
+	deltaBlock := teeStreamJSONStep(streamJSONOutcomeLine("VERDICT: BLOCK\\n\\n## Blocking\\n- " + deltaReviewBlockFindings + "\\n\\n## Non-blocking\\n- none"))
+	body := deltaReviewFakeDriverBody(f.callLog, "none", "", "", deltaBlock)
+	if landPrelude != "" {
+		body = strings.Replace(body, "  5) ", "  5) "+landPrelude+" && ", 1)
+	}
+	writeFakeDriverExec(t, f.dir, f.callLog, body)
+	t.Setenv("PATH", f.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	var stdout bytes.Buffer
+	if _, err := run(f.config(10), &stdout); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	return stdout
+}
+
+// TestRunDeltaReviewGateBlockLandsApprovedCommit pins issue #8549: a delta-review
+// BLOCK drops the land pass's post-approval commit and the run settles ready on
+// the approved commit, with the reviewer's findings in the note.
+func TestRunDeltaReviewGateBlockLandsApprovedCommit(t *testing.T) {
+	repo := chdirToFreshGitRepo(t)
+	anchor := gitOutputT(t, repo, "rev-parse", "HEAD")
+	gitOutputT(t, repo, "update-ref", "refs/remotes/origin/main", anchor)
+	t.Setenv("BASE_BRANCH", "main")
+	f := newDeltaReviewLoopFixture(t)
+
+	stdout := runDeltaReviewBlock(t, f, "")
+
+	if got := gitOutputT(t, repo, "rev-parse", "HEAD"); got != anchor {
+		t.Errorf("HEAD = %s, want the approved commit %s", got, anchor)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "landed-file.txt")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("landed-file.txt stat err = %v, want it dropped with the land delta", err)
+	}
+
+	parsed, err := outcome.Parse(f.finalOutcomeLine(t))
+	if err != nil {
+		t.Fatalf("outcome.Parse: %v", err)
+	}
+	if parsed.Status != outcome.StatusReady {
+		t.Errorf("final outcome Status = %q, want %q", parsed.Status, outcome.StatusReady)
+	}
+	if parsed.Issue != "7" || parsed.Landing != "agent/issue-7" {
+		t.Errorf("final outcome Issue/Landing = %q/%q, want the land pass's own", parsed.Issue, parsed.Landing)
+	}
+	for _, want := range []string{"dropped", anchor[:12], "landed-file.txt:1"} {
+		if !strings.Contains(parsed.Note, want) {
+			t.Errorf("final outcome Note = %q, want it to contain %q", parsed.Note, want)
+		}
+	}
+
+	manifest := f.readManifest(t)
+	last := manifest[len(manifest)-1]
+	if last.Kind != passmachine.KindDeltaReview.ManifestKind() || last.Verdict != "BLOCK" || !last.ApprovedCommitLanded {
+		t.Errorf("last manifest entry = %+v, want a delta-review BLOCK with ApprovedCommitLanded", last)
+	}
+	if passmanifest.UnreviewedReady(manifest) {
+		t.Error("UnreviewedReady = true, want the fallback's ready accepted")
+	}
+
+	var reason string
+	for _, op := range decodeSpindriftOps(t, stdout.String()) {
+		if op.Op == "decision" {
+			reason = op.Reason
+		}
+	}
+	if !strings.Contains(reason, "lands the approved commit") {
+		t.Errorf("final decision reason = %q, want the landed-approved reason", reason)
+	}
+}
+
+// TestRunDeltaReviewGateBlockLandsRebasedApprovedCommitOnMovedBase: the base
+// moved after the approved commit was reviewed, so the landed head is a genuine
+// rebase of the anchor, with the base change and the approved change but not
+// the land delta.
+func TestRunDeltaReviewGateBlockLandsRebasedApprovedCommitOnMovedBase(t *testing.T) {
+	repo := chdirToFreshGitRepo(t)
+	parent := gitOutputT(t, repo, "rev-parse", "HEAD")
+	writeCommit(t, repo, "approved-file.txt", "approved\n", "approved edit")
+	anchor := gitOutputT(t, repo, "rev-parse", "HEAD")
+	gitOutputT(t, repo, "checkout", "-q", "--detach", parent)
+	writeCommit(t, repo, "base-new.txt", "base\n", "base advance")
+	gitOutputT(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+	gitOutputT(t, repo, "checkout", "-q", "-")
+	t.Setenv("BASE_BRANCH", "main")
+	f := newDeltaReviewLoopFixture(t)
+
+	runDeltaReviewBlock(t, f, "git reset --hard -q origin/main")
+
+	head := gitOutputT(t, repo, "rev-parse", "HEAD")
+	if head == anchor {
+		t.Errorf("HEAD = anchor %s, want a rebased copy of it", anchor)
+	}
+	if got := gitOutputT(t, repo, "merge-base", "HEAD", "origin/main"); got != gitOutputT(t, repo, "rev-parse", "origin/main") {
+		t.Errorf("merge-base = %s, want the moved base", got)
+	}
+	for name, wantPresent := range map[string]bool{"approved-file.txt": true, "base-new.txt": true, "landed-file.txt": false} {
+		if _, err := os.Stat(filepath.Join(repo, name)); (err == nil) != wantPresent {
+			t.Errorf("%s present = %v, want %v", name, err == nil, wantPresent)
+		}
+	}
+}
+
+// TestRunDeltaReviewGateBlockStaysBlockedWhenApprovedCommitConflicts: the
+// approved commit cannot rebase onto the base the land pass moved to, so the
+// BLOCK stays a human-triage stop and HEAD stays at the land head.
+func TestRunDeltaReviewGateBlockStaysBlockedWhenApprovedCommitConflicts(t *testing.T) {
+	repo := chdirToFreshGitRepo(t)
+	writeCommit(t, repo, "shared.txt", "one\n", "shared")
+	base := gitOutputT(t, repo, "rev-parse", "HEAD")
+	writeCommit(t, repo, "shared.txt", "approved\n", "approved edit")
+	// The base moves on with a conflicting edit; the land pass's first step
+	// stands in for it rebasing onto that base, so the anchor (the approved
+	// edit, recorded at the review passes) is not an ancestor of the land head.
+	gitOutputT(t, repo, "checkout", "-q", "--detach", base)
+	writeCommit(t, repo, "shared.txt", "base\n", "base edit")
+	gitOutputT(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+	gitOutputT(t, repo, "checkout", "-q", "-")
+	t.Setenv("BASE_BRANCH", "main")
+	f := newDeltaReviewLoopFixture(t)
+
+	runDeltaReviewBlock(t, f, "git reset --hard -q origin/main")
+
+	landHead := gitOutputT(t, repo, "rev-parse", "HEAD")
+	if got := gitOutputT(t, repo, "log", "-1", "--format=%s"); got != "land" {
+		t.Fatalf("HEAD subject = %q (%s), want the land commit restored", got, landHead)
+	}
+	if got := gitOutputT(t, repo, "status", "--porcelain"); got != "" {
+		t.Errorf("worktree not clean after the failed fallback: %q", got)
+	}
+
+	parsed, err := outcome.Parse(f.finalOutcomeLine(t))
+	if err != nil {
+		t.Fatalf("outcome.Parse: %v", err)
+	}
+	if parsed.Status != outcome.StatusBlocked {
+		t.Errorf("final outcome Status = %q, want %q", parsed.Status, outcome.StatusBlocked)
+	}
+	for _, want := range []string{"could not land", "rebasing the approved commit", "landed-file.txt:1"} {
+		if !strings.Contains(parsed.Note, want) {
+			t.Errorf("final outcome Note = %q, want it to contain %q", parsed.Note, want)
+		}
+	}
+	for _, e := range f.readManifest(t) {
+		if e.ApprovedCommitLanded {
+			t.Errorf("manifest entry %+v has ApprovedCommitLanded, want none", e)
+		}
 	}
 }

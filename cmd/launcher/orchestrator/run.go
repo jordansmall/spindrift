@@ -130,6 +130,10 @@ type passOutcome struct {
 	// non-nil: an unknown delta (Known: false) is still a value applyDecision
 	// must emit, never a silently dropped one.
 	landDelta *landdelta.Delta
+	// approvedCommitLanded marks a delta-review pass whose BLOCK dropped the
+	// land delta and landed the approved commit (issue #8549); applyDecision
+	// copies it onto the manifest entry.
+	approvedCommitLanded bool
 }
 
 // landPhase converts state.TerminalLand's persisted bool into the machine's
@@ -179,6 +183,7 @@ func applyDecision(stateFile string, state *runstate.RunState, stdout io.Writer,
 		RejectedOutcomeReason: out.rejectedReason,
 		Usage:                 out.usage,
 		LandDelta:             out.landDelta,
+		ApprovedCommitLanded:  out.approvedCommitLanded,
 	})
 	passmanifest.Write(manifestPath, *manifest)
 	fmt.Fprint(stdout, hostop.EncodeSpindriftOp(hostop.SpindriftOp{Op: hostop.OpDecision, Decision: decisionStr, Reason: d.Reason}))
@@ -343,14 +348,9 @@ func recordReviewedCommitAnchor(state *runstate.RunState) {
 		fmt.Fprintln(os.Stderr, "orchestrator: get repo root for reviewed-commit anchor:", err)
 		return
 	}
-	headOut, err := runGitIn(repoRoot, "rev-parse", "HEAD")
+	head, err := gitRevParse(repoRoot, "HEAD")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "orchestrator: rev-parse HEAD for reviewed-commit anchor:", err, strings.TrimSpace(headOut))
-		return
-	}
-	head := strings.TrimSpace(headOut)
-	if !seedblock.ValidReviewedCommitAnchor(head) {
-		fmt.Fprintln(os.Stderr, "orchestrator: rev-parse HEAD for reviewed-commit anchor: unexpected output:", head)
+		fmt.Fprintln(os.Stderr, "orchestrator: reviewed-commit anchor:", err)
 		return
 	}
 	state.ReviewedCommitAnchor = head
@@ -788,34 +788,60 @@ func runDeltaReviewGate(cfg config, state *runstate.RunState, passLandDelta *lan
 	*findingsLogRounds++
 	findingsRoundLog.appendFresh(&state.FindingsLogPath, *findingsLogRounds, fmt.Sprintf("## Round %d (verdict: %s)", *findingsLogRounds, deltaVerdict), deltaFindings, stdout)
 
-	applyDecision(cfg.stateFile, state, stdout, passOutcome{
-		verdict:       passmachine.Verdict(deltaVerdict),
-		emitVerdictOp: deltaVerdict != "",
-		usage:         deltaUsageTotals,
+	// The git reset runs before applyDecision because Transition, inside it,
+	// needs the result to pick between the two BLOCK stops.
+	// Only an APPROVE makes the anchor an approved commit: after a cap-forced
+	// land pass the anchor is the commit the last review round BLOCKED, and
+	// state.LastVerdict (which the delta pass never writes) is that round's.
+	var landedHead, fallbackReason string
+	verdict := passmachine.Verdict(deltaVerdict)
+	if verdict == passmachine.VerdictBlock {
+		if passmachine.Verdict(state.LastVerdict) != passmachine.VerdictApprove {
+			fallbackReason = "the review loop never approved a commit"
+		} else if repoRoot, err := os.Getwd(); err != nil {
+			fmt.Fprintln(os.Stderr, "orchestrator: get repo root for approved-commit fallback:", err)
+			fallbackReason = "could not locate the repository root"
+		} else {
+			landedHead, fallbackReason = landApprovedCommit(repoRoot, state.ReviewedCommitAnchor, os.Getenv("BASE_BRANCH"))
+		}
+	}
+	landed := landedHead != ""
+
+	d := applyDecision(cfg.stateFile, state, stdout, passOutcome{
+		verdict:              verdict,
+		emitVerdictOp:        deltaVerdict != "",
+		usage:                deltaUsageTotals,
+		approvedCommitLanded: landed,
 	}, passmachine.Input{
-		PassJustExecuted: passmachine.KindDeltaReview,
-		Verdict:          passmachine.Verdict(deltaVerdict),
-		Pass:             pass,
-		Caps:             passmachine.Caps{MaxSlices: cfg.maxSlices, MaxReviewRounds: cfg.maxReviewRounds, MaxBudgetTokens: cfg.maxBudgetTokens, MaxBudgetUSD: cfg.maxBudgetUSD},
+		PassJustExecuted:     passmachine.KindDeltaReview,
+		Verdict:              verdict,
+		ApprovedCommitLanded: landed,
+		Pass:                 pass,
+		Caps:                 passmachine.Caps{MaxSlices: cfg.maxSlices, MaxReviewRounds: cfg.maxReviewRounds, MaxBudgetTokens: cfg.maxBudgetTokens, MaxBudgetUSD: cfg.maxBudgetUSD},
 	}, cfg.manifestPath, manifest)
 
 	// A BLOCK contradicts the land pass's status=ready, so append a corrective
-	// status=blocked result event to its log for box's last-match-wins scan
-	// (outcome.ExtractOutcomeLine). Not echoed to stdout: box prints the
-	// extracted line itself. Issue and Landing carry over verbatim.
-	if passmachine.Verdict(deltaVerdict) == passmachine.VerdictBlock {
-		blocked := landOutcome
-		blocked.Status = outcome.StatusBlocked
-		blocked.Note = deltaReviewBlockNote(deltaFindings)
-		// The appended event changes the log's result text after the decode
-		// the file came from, so the Box must decode the log itself.
-		if err := cfg.clearResultText(); err != nil {
-			return err
-		}
-		return appendResultEvent(cfg.drivers, cfg.logPath, cfg.driver, blocked.Line())
+	// result event to its log for box's last-match-wins scan
+	// (outcome.ExtractOutcomeLine): status=ready again when the approved commit
+	// landed in place of the land delta, status=blocked otherwise. Not echoed
+	// to stdout: box prints the extracted line itself. Issue and Landing carry
+	// over verbatim.
+	corrective := landOutcome
+	switch d.Stop {
+	case passmachine.StopDeltaReviewLandedApproved:
+		corrective.Note = deltaReviewNote("bounded delta review blocked the post-approval land delta, so it was dropped and the approved commit "+shortSHA(state.ReviewedCommitAnchor)+" landed (rebased as "+shortSHA(landedHead)+") onto the base", deltaFindings)
+	case passmachine.StopDeltaReviewBlocked:
+		corrective.Status = outcome.StatusBlocked
+		corrective.Note = deltaReviewNote("bounded delta review blocked the landing (the approved commit could not land: "+fallbackReason+")", deltaFindings)
+	default:
+		return nil
 	}
-
-	return nil
+	// The appended event changes the log's result text after the decode
+	// the file came from, so the Box must decode the log itself.
+	if err := cfg.clearResultText(); err != nil {
+		return err
+	}
+	return appendResultEvent(cfg.drivers, cfg.logPath, cfg.driver, corrective.Line())
 }
 
 // seedPromptFromState composes a fresh prompt carrying promptFile's content
@@ -902,9 +928,11 @@ func seedDeltaReviewPrompt(promptFile string, state runstate.RunState, delta lan
 	}
 	b.WriteString(seedblock.ThreadDispositions(state))
 	b.WriteString("### This verdict is terminal\n\n")
-	b.WriteString("BLOCK stops the run here for human triage; APPROVE settles it. Either way\n")
-	b.WriteString("there is no further fix lap -- do not write findings addressed to a future\n")
-	b.WriteString("implementor pass, since none will run.\n\n")
+	b.WriteString("BLOCK drops everything the land pass changed after the approval and lands the\n")
+	b.WriteString("approved commit instead (the run stops for human triage when that cannot\n")
+	b.WriteString("land, or when the review loop never approved one); APPROVE settles it. Either\n")
+	b.WriteString("way there is no further fix lap -- do not\n")
+	b.WriteString("write findings addressed to a future implementor pass, since none will run.\n\n")
 
 	f, err := os.CreateTemp("", "orchestrator-seeded-delta-review-prompt-*.txt")
 	if err != nil {
@@ -917,18 +945,25 @@ func seedDeltaReviewPrompt(promptFile string, state runstate.RunState, delta lan
 	return f.Name(), nil
 }
 
-// deltaReviewNoteMaxRunes bounds deltaReviewBlockNote (issue #3246):
+// deltaReviewNoteMaxRunes bounds deltaReviewNote (issue #3246):
 // outcome.Outcome.Note runs to end of line, so an unbounded reviewer message
 // would otherwise produce one pathological line.
 const deltaReviewNoteMaxRunes = 1500
 
-// deltaReviewBlockNote turns the delta-review pass's multi-line findings into
-// the single line outcome.Outcome.Note can carry. strings.Fields collapses
-// every whitespace run so an embedded newline can never split the line that
-// box's last-match-wins scan depends on, and truncation counts runes,
-// never bytes, so it cannot split a multi-byte rune.
-func deltaReviewBlockNote(findings string) string {
-	prefix := "bounded delta review blocked the landing"
+// shortSHA is the first 12 characters of a commit SHA, for outcome notes.
+func shortSHA(sha string) string {
+	if len(sha) > 12 {
+		return sha[:12]
+	}
+	return sha
+}
+
+// deltaReviewNote appends the delta-review pass's multi-line findings to
+// prefix as the single line outcome.Outcome.Note can carry. strings.Fields
+// collapses every whitespace run so an embedded newline can never split the
+// line that box's last-match-wins scan depends on, and truncation counts
+// runes, never bytes, so it cannot split a multi-byte rune.
+func deltaReviewNote(prefix, findings string) string {
 	collapsed := strings.Join(strings.Fields(findings), " ")
 	if collapsed == "" {
 		return prefix

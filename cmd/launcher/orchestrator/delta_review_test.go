@@ -14,56 +14,52 @@ import (
 	"spindrift.dev/launcher/internal/runstate"
 )
 
-// deltaReviewBlockNote must return a sentence even for empty findings, so
-// the outcome line still says why the run stopped.
-func TestDeltaReviewBlockNoteEmptyFindings(t *testing.T) {
-	got := deltaReviewBlockNote("")
-	if got == "" {
-		t.Fatal("deltaReviewBlockNote(\"\") = \"\", want a non-empty sentence")
-	}
-	if strings.ContainsAny(got, "\n\r") {
-		t.Errorf("deltaReviewBlockNote(\"\") = %q, want a single line", got)
+// deltaReviewNote returns the bare prefix for blank findings, so the outcome
+// line still says why the run stopped, with no dangling separator.
+func TestDeltaReviewNoteEmptyFindings(t *testing.T) {
+	if got := deltaReviewNote("prefix", " \n\t "); got != "prefix" {
+		t.Errorf("deltaReviewNote(blank findings) = %q, want the bare prefix", got)
 	}
 }
 
 // outcome.Outcome.Line's grammar is line-oriented, so an embedded newline
 // would corrupt the outcome line.
-func TestDeltaReviewBlockNoteCollapsesMultilineFindings(t *testing.T) {
+func TestDeltaReviewNoteCollapsesMultilineFindings(t *testing.T) {
 	findings := "VERDICT: BLOCK\n\n## Blocking\n- run.go:42 -- missing nil check\n\tsecond line"
-	got := deltaReviewBlockNote(findings)
+	got := deltaReviewNote("prefix", findings)
 	if strings.ContainsAny(got, "\n\r\t") {
-		t.Errorf("deltaReviewBlockNote(%q) = %q, want no raw whitespace runs", findings, got)
+		t.Errorf("deltaReviewNote(%q) = %q, want no raw whitespace runs", findings, got)
 	}
 	for _, want := range []string{"VERDICT: BLOCK", "run.go:42", "missing nil check", "second line"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("deltaReviewBlockNote(%q) = %q, want it to contain %q", findings, got, want)
+			t.Errorf("deltaReviewNote(%q) = %q, want it to contain %q", findings, got, want)
 		}
 	}
 }
 
 // A byte-index truncation of a message ending in non-ASCII text would cut
 // the last character into invalid UTF-8.
-func TestDeltaReviewBlockNoteTruncatesLongInputOnRuneBoundary(t *testing.T) {
+func TestDeltaReviewNoteTruncatesLongInputOnRuneBoundary(t *testing.T) {
 	// 猫 is a 3-byte rune, so repeating it past the cap catches a truncation
 	// that cuts mid-rune.
 	findings := strings.Repeat("猫", 2000)
-	got := deltaReviewBlockNote(findings)
+	got := deltaReviewNote("prefix", findings)
 
 	if !utf8.ValidString(got) {
-		t.Fatalf("deltaReviewBlockNote produced invalid UTF-8: %q", got)
+		t.Fatalf("deltaReviewNote produced invalid UTF-8: %q", got)
 	}
 	if n := utf8.RuneCountInString(got); n > deltaReviewNoteMaxRunes {
-		t.Errorf("deltaReviewBlockNote rune count = %d, want <= %d", n, deltaReviewNoteMaxRunes)
+		t.Errorf("deltaReviewNote rune count = %d, want <= %d", n, deltaReviewNoteMaxRunes)
 	}
 	if !strings.HasSuffix(got, "…") {
-		t.Errorf("deltaReviewBlockNote(long input) = %q, want a trailing ellipsis marking truncation", got)
+		t.Errorf("deltaReviewNote(long input) = %q, want a trailing ellipsis marking truncation", got)
 	}
 }
 
-func TestDeltaReviewBlockNoteShortInputUntruncated(t *testing.T) {
-	got := deltaReviewBlockNote("VERDICT: BLOCK\n\n## Blocking\n- run.go:1 -- nit")
+func TestDeltaReviewNoteShortInputUntruncated(t *testing.T) {
+	got := deltaReviewNote("prefix", "VERDICT: BLOCK\n\n## Blocking\n- run.go:1 -- nit")
 	if strings.HasSuffix(got, "…") {
-		t.Errorf("deltaReviewBlockNote(short input) = %q, want no truncation marker", got)
+		t.Errorf("deltaReviewNote(short input) = %q, want no truncation marker", got)
 	}
 }
 
@@ -168,7 +164,7 @@ func TestSeedDeltaReviewPromptFencesFindingsAndStatesTerminal(t *testing.T) {
 	if !strings.Contains(gotStr, promptfence.Block(state.ReviewFindings)) {
 		t.Errorf("seeded delta review prompt = %q, want the fenced findings block", gotStr)
 	}
-	for _, want := range []string{"BLOCK stops the run", "APPROVE settles it"} {
+	for _, want := range []string{"BLOCK drops everything the land pass changed", "lands the\napproved commit", "APPROVE settles it"} {
 		if !strings.Contains(gotStr, want) {
 			t.Errorf("seeded delta review prompt = %q, want it to name both terminal verdicts (missing %q)", gotStr, want)
 		}
