@@ -175,3 +175,28 @@ attrs() { printf '.#checks.x86_64-linux.%s\n' "$@"; }
   run --separate-stderr bash "$CI_PARTITION_SH" x86_64-linux main . extra
   [ "$status" -eq 2 ]
 }
+
+@test "one worker records each check's eval seconds when CI_EVAL_CHECK_TIMES is set" {
+  times="$BATS_TEST_TMPDIR/times.tsv"
+  CI_PARTITION_WORKERS=1 CI_EVAL_CHECK_TIMES="$times" run --separate-stderr bash "$CI_PARTITION_SH" x86_64-linux main
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(attrs decoy-fetch decoy-stream plain-a plain-b)" ]
+  [ "$(wc -l <"$times")" -eq 5 ]
+  run ! grep -vE '^[0-9]+(\.[0-9]+)?'$'\t''[a-z-]+$' "$times"
+  # The first row is not recorded; see stamp() in ci-partition-checks.sh.
+  [ "$(cut -f2 "$times" | sort)" = "$(printf '%s\n' decoy-fetch decoy-stream image-transitive plain-a plain-b)" ]
+}
+
+@test "an unwritable CI_EVAL_CHECK_TIMES path does not fail the script or change the partition" {
+  CI_PARTITION_WORKERS=1 CI_EVAL_CHECK_TIMES=/nonexistent/dir/t.tsv run --separate-stderr bash "$CI_PARTITION_SH" x86_64-linux main
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(attrs decoy-fetch decoy-stream plain-a plain-b)" ]
+}
+
+@test "more than one worker records nothing, and the partition is unchanged" {
+  times="$BATS_TEST_TMPDIR/times.tsv"
+  CI_PARTITION_WORKERS=2 CI_EVAL_CHECK_TIMES="$times" run --separate-stderr bash "$CI_PARTITION_SH" x86_64-linux image
+  [ "$status" -eq 0 ]
+  [ ! -e "$times" ]
+  [ "$output" = "$(attrs image-direct image-transitive)" ]
+}
