@@ -27,7 +27,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift demand`               | print one JSON record of how many issues each kind would take now, then exit — see [`spindrift demand` exit codes](#spindrift-demand-exit-codes) |
 | `spindrift build`                | realize/load the agent image and the Connector sandbox (or store closures and `connector-host`) without running any agent |
 | `spindrift recover <issue>`      | re-run the merge gate for one issue (adopt a stranded `agent-in-progress`, or land a parked relay) |
-| `spindrift recover`              | with no issue, first adopt the oldest open issue labeled `agent-recover-trigger` (the label also works without the workflow; see [Daemon](#daemon)), else land one `agent-failed` issue whose outbox holds a `seam.bundle` from a run that self-reported `status=ready` (from its land pass, if it ran a review loop), has no open PR, has a free host claim, and is outside its backoff and under `MAX_RECOVER_ATTEMPTS` for that bundle; exits 2 when none qualifies, 7 on an operator stop; `github`/`forgejo` only, refused on `local` (ADR 0039); `--include-stranded` (queue mode only, refused beside an issue number) also adopts stranded `agent-in-progress` issues, the oldest claim first (releasing one with nothing to salvage back to dispatchable, or parking it on `agent-failed` on its `MAX_RECOVER_ATTEMPTS`th strand; a live launcher settling the issue clears its strand count), after the trigger-label issues and before the `agent-failed` ones |
+| `spindrift recover`              | with no issue, first adopt the oldest open issue labeled `agent-recover` (queue mode, no workflow needed; see [Daemon](#daemon)), else land one `agent-failed` issue whose outbox holds a `seam.bundle` from a run that self-reported `status=ready` (from its land pass, if it ran a review loop), has no open PR, has a free host claim, and is outside its backoff and under `MAX_RECOVER_ATTEMPTS` for that bundle; exits 2 when none qualifies, 7 on an operator stop; `github`/`forgejo` only, refused on `local` (ADR 0039); `--include-stranded` (queue mode only, refused beside an issue number) also adopts stranded `agent-in-progress` issues, the oldest claim first (releasing one with nothing to salvage back to dispatchable, or parking it on `agent-failed` on its `MAX_RECOVER_ATTEMPTS`th strand; a live launcher settling the issue clears its strand count), after the trigger-label issues and before the `agent-failed` ones |
 | `spindrift doctor`               | run the preflight checks a dispatch depends on — see [`spindrift doctor` checks](#spindrift-doctor-checks) |
 | `spindrift reconcile`            | bookkeeping sweep: on any PR-capable Code Forge, record a late merge for each Dispatch Record whose PR was left open at settle and has merged since (see [Stats](#stats)); on a local tracker, also close issues whose recorded `landing` PR merged and reset an orphaned `InProgress` issue to `Dispatchable` (ADR 0029). Also auto-invoked at the end of a `dispatch` run that names no issues (under the daemon, the daemon sweeps instead) — see [`reconcile`: late merges and closing a local issue](#reconcile-late-merges-and-closing-a-local-issue) |
 | `spindrift late-merges`          | record a late merge for each Dispatch Record whose PR was left open at settle and has merged since (see [Stats](#stats)), then exit; throttled to one sweep per 15 minutes across processes sharing the directory, on the same stamp as the end-of-run sweep and the Daemon's, so a throttled run exits 0 having done nothing. Exits non-zero only when the sweep could not run; a failed run still takes the throttle window, so a retry within it exits 0 without sweeping. Unlike `reconcile`, it is throttled and does no local-tracker bookkeeping |
@@ -117,7 +117,7 @@ sandbox](#connector-sandbox)); the sweep never changes its verdict.
   which relays the outbox bundle) or off, and when off, the `CODE_FORGE` and
   `BOX_FORGE_AND_ISSUE_ACCESS` in effect and that a stranded issue needs
   `spindrift recover <n>` (issue #4656); the daemon also picks up an
-  `agent-recover-trigger` label while the tracker can list by label.
+  `agent-recover` label while the tracker can list by label.
 - `security-source <name>`, one row per Security source in `SECURITY_SOURCES`,
   each probed once through the forge's alert read (ADR 0083). A Security
   source whose scanner is off renders `advisory:` and prints only under
@@ -155,11 +155,14 @@ row.
   a never-started check files none. It is deduplicated on check and test, so
   a repeat comments on the existing issue, and it never carries a dispatch
   label: a human promotes it to `ready-for-agent`.
-- `agent-recover-trigger`, advisory. Applying it asks the recover kind to
-  adopt an issue's open PR and run the merge gate; the claim clears it. The
-  daemon and a bare `spindrift recover` pick the label up too (see
-  [Daemon](#daemon)); with the workflow also installed, whichever removes the
-  label first runs the recover.
+- `agent-recover`, advisory. The queue-mode label: applying it asks the
+  daemon's recover kind, `spindrift demand`, or a bare `spindrift recover` to
+  adopt an issue's open PR and run the merge gate (see [Daemon](#daemon)); the
+  claim clears it, so one application is one recover run.
+- `agent-recover-trigger`, advisory. The Actions-workflow label: applying it
+  fires `agent-recover.yml` (GitHub and Forgejo), which claims the issue and
+  clears the label. Nothing on the host reads it, so it never competes with the
+  daemon for a claim.
 - When run interactively (TTY attached) and labels are missing, doctor
   offers to create them, with the prompt itself stating the
   required/advisory tier counts and what declining each means (the answers
@@ -7371,7 +7374,7 @@ ready-for-agent ──dispatch──▶ agent-in-progress ───landing settl
 - **`agent-trigger` is the CI entry point.** Applying it fires one CI dispatch
   run (`.github/workflows/agent-dispatch.yml`), whose claim swaps
   `agent-trigger` and `ready-for-agent` for `agent-in-progress` (it also strips
-  any stale `agent-recover-trigger`, `agent-complete`, `agent-failed`, or
+  any stale `agent-recover`, `agent-recover-trigger`, `agent-complete`, `agent-failed`, or
   `agent-ambiguous-spec`). `agent-ambiguous-spec` means the pre-implement gate
   halted on a contradictory spec and posted questions: resolve them, then
   re-apply `agent-trigger` to retry (see [Create the ambiguous-spec
@@ -7573,10 +7576,10 @@ ready-for-agent ──dispatch──▶ agent-in-progress ───landing settl
   carries no liveness signal — it cannot tell an issue a crashed launcher
   stranded apart from one a live runner (another Box, or an overlapping local
   run) is actively committing to right now. `spindrift dispatch` never adopts
-  on the strength of the label alone. The unstick is the
-  `agent-recover-trigger` label (`agent-recover.yml` → `spindrift recover
-  <n>`, or the daemon's `recover` kind and a bare `spindrift recover`, which
-  pick the labeled issue up without the workflow): an operator's explicit
+  on the strength of the label alone. The unstick is a recover
+  label (`agent-recover-trigger` fires `agent-recover.yml` → `spindrift recover
+  <n>`; `agent-recover` is picked up by the daemon's `recover` kind and a bare
+  `spindrift recover`, without the workflow): an operator's explicit
   assertion that the issue is no longer owned by a live runner, re-running
   the merge gate on its open PR
   (draft or not). The one unlabeled automatic path is the
@@ -9138,17 +9141,25 @@ offers to create it, but treats it as advisory: a missing
 gh label create agent-flake-finding --repo owner/repo --color 006b75 --description "Filed from a CI check that failed then passed on a re-run at the same head"
 ```
 
-#### Create the recover trigger label on the Target repo
+#### Create the recover labels on the Target repo
 
-The `agent-recover-trigger` label is a single fixed trigger label: applying it
-asks the recover kind (`agent-recover.yml`, the daemon, or a bare `spindrift
-recover`) to adopt the issue's open PR and run the merge gate, and the claim
-clears it. `spindrift doctor` checks and, in interactive mode, offers to create
-it, but treats it as advisory: a missing `agent-recover-trigger` label never
-fails the check. To create it manually:
+Two labels ask for a recover, each with its own consumer. Applying
+`agent-recover` is queue mode: the daemon's recover kind, `spindrift demand`
+(which counts an open `agent-recover` issue with a free lock as recover
+demand) and a bare `spindrift recover` adopt the issue's open PR and run the
+merge gate. Applying `agent-recover-trigger` fires the Actions recover
+workflows (`agent-recover.yml`) to do the same. Queue mode ignores
+`agent-recover-trigger`, and nothing on the host reads it, so the workflow's
+claim has no competitor. Every claim strips both labels, so one application is
+one recover run; with nothing to adopt, the queue-mode claim parks the issue at
+`agent-failed` with a comment telling the operator to re-apply `agent-recover`.
+`spindrift doctor` checks and, in interactive mode, offers to create each, but
+treats both as advisory: a missing label never fails the check unless you list
+it in `requiredLabels`. To create them manually:
 
 ```sh
-gh label create agent-recover-trigger --repo owner/repo --color 5ebeff --description "Recover this issue: adopt its open PR and run the merge gate"
+gh label create agent-recover --repo owner/repo --color 5ebeff --description "Recover this issue: adopt its open PR and run the merge gate"
+gh label create agent-recover-trigger --repo owner/repo --color 7057ff --description "Fire the recover workflow: adopt this issue's open PR and run the merge gate"
 ```
 
 #### Configuring the research verdict vocabulary (`RESEARCH_VERDICTS`)
@@ -9233,10 +9244,9 @@ explicit, opt-in operator action:
 - **An open PR already exists (draft or not)** — label the issue
   `agent-recover-trigger`. `agent-recover.yml` claims it and runs
   `spindrift recover <n>`, driving that PR through the same adopt-and-gate
-  path (flipping a draft to ready before re-running the merge gate). A
-  running daemon or a bare `spindrift recover` does the same; with the
-  workflow also installed, whichever removes the label first runs it and the
-  other skips.
+  path (flipping a draft to ready before re-running the merge gate). Labeling
+  it `agent-recover` instead does the same through a running daemon or a bare
+  `spindrift recover`, with no workflow; the two labels never compete.
 - **No PR was opened yet** — there is nothing to adopt. Move it back to
   `ready-for-agent` to re-dispatch (or to `agent-failed` to park it).
 
@@ -13254,7 +13264,7 @@ Consumer beside `apps.default` (`lib/mkHarness.nix`), it's run as `nix run
 selecting which Dispatch kinds it draws from: `dispatch` restricts it to
 work, `research` restricts it to advise-only research, `butler` restricts it
 to Chore upkeep (ADR 0056, issue #3878), `recover` restricts it to
-re-landing stranded outbox bundles and adopting `agent-recover-trigger`-labeled
+re-landing stranded outbox bundles and adopting `agent-recover`-labeled
 issues (issue #4656), and omitting the argument
 (the default, issue #3541) draws from every kind off the single pool
 described under **Pool** below — except the butler, which the bare default
@@ -14165,30 +14175,25 @@ about one child per cap.
 `recover` counts against `ISSUE_TRACKER`'s rate-limit pause like every probed
 kind: the outbox count never calls the tracker, but each child it starts does.
 
-**`agent-recover-trigger` pickup.** The daemon also counts open issues labeled
-`agent-recover-trigger` (the recover kind's `triggerLabel` axis) next to outbox
+**`agent-recover` pickup.** The daemon also counts open issues labeled
+`agent-recover` (the recover kind's `triggerLabel` axis) next to outbox
 bundles, so the label works without `agent-recover.yml`. That count lists the
 tracker by label, so it needs an `ISSUE_TRACKER` that can list by label and
 remove labels (`github`, `forgejo`); on `local` the daemon prints `daemon:
-kind recover: agent-recover-trigger pickup is off: <reason>` at startup and
+kind recover: agent-recover pickup is off: <reason>` at startup and
 counts outbox bundles only. The bare `spindrift recover`
 child, which you can also run by hand, tries the oldest labeled issue first.
-It clears `agent-recover-trigger`, claims the issue onto `agent-in-progress`
+It clears `agent-recover`, claims the issue onto `agent-in-progress`
 (stripping `ready-for-agent`, `agent-complete`, `agent-failed`,
 `agent-ambiguous-spec`), and adopts the open PR, draft or not, through the
 hand-run path and the merge gate. With nothing to adopt it parks the issue at
-`agent-failed` with a comment naming the reason and the next step; an issue
-another launcher process holds keeps its label and is skipped. A bare
-`agent-in-progress` is still never adopted.
+`agent-failed` with a comment naming the reason and telling the operator to
+re-apply `agent-recover`; an issue another launcher process holds keeps its
+label and is skipped. A bare `agent-in-progress` is still never adopted.
 
-`agent-recover.yml` and the daemon may both be active. On GitHub the
-workflow's take step deletes the label through REST, which fails with 404
-once the label is gone, so a workflow that loses the race skips. The daemon
-cannot detect a loss: its label removal succeeds when the label is already
-gone, so a workflow that removes it between the daemon child's list and its
-remove leaves both sides recovering. On Forgejo the workflow re-reads the
-labels just before its claim, a read-then-edit window like the launcher's
-claim check.
+`agent-recover.yml` and the daemon may both be active without racing: the
+workflow fires on `agent-recover-trigger`, the daemon and a bare `spindrift
+recover` read `agent-recover`, and each claim strips both labels.
 
 **Idle tier.** The butler sits outside the research/work preference above:
 while fewer than `RESEARCH_RESERVATION` research children are running, a
