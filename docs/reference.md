@@ -15472,6 +15472,16 @@ Lines; the contract is:
   Dispatch and never as a second claim.
 - **The outcome.** `settled` is the outcome, carrying the terminal `state`
   and the settling `note`, plus `pr_url` and `record_id` where they apply.
+  It also carries `reason`, the settle reason the Dispatch's
+  [Record](#stats) stores, spelled the same way and written for every
+  terminal settle, failed reasons such as `ci-red` included. It tells a PR
+  the Lander merged and verified (`merged`) from a `complete` that left the
+  PR open (`manual`, `auto-merge-enqueued`, `merge-guard-hit`,
+  `merge-guard-check-error`, `merge-blocked`, `tuning-provenance`). The
+  late-merge reconcile can later append `merged` to the Record over such a
+  settle without sending another `settled`, so a merge can supersede the
+  reason the report shows. It is added without a `v` bump; a reader that
+  does not know it ignores it.
   A recover run's `settled` also carries `outcome`: `landed` (the issue
   settled complete: a merged PR, a green PR left open under manual merge, or
   a declined recover restoring an issue already complete), `released`
