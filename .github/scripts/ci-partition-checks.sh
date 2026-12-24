@@ -11,6 +11,10 @@
 # env: CI_PARTITION_WORKERS sets the nix-eval-jobs worker count (default 2).
 #      CI_PARTITION_EXPECT_IMAGE names a file of installables (ci-image-set.sh's
 #      output); any difference from the closure's image set exits non-zero.
+#      CI_EVAL_CHECK_TIMES names a file to receive one `<seconds>\t<attr>` line
+#      per check but the first (default $RUNNER_TEMP/eval-check-times.tsv when
+#      set; otherwise nothing is recorded). Only recorded with one worker, and
+#      never gates.
 set -euo pipefail
 
 usage() {
@@ -27,11 +31,44 @@ case $set_name in image | main) ;; *) usage ;; esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+workers=${CI_PARTITION_WORKERS:-2}
+times_out=${CI_EVAL_CHECK_TIMES:-${RUNNER_TEMP:+$RUNNER_TEMP/eval-check-times.tsv}}
+
+# nix-eval-jobs flushes a row as each check finishes. With one worker the gap
+# between consecutive rows is that check's eval cost; with more, rows overlap
+# and a gap is not any one check's. The first row's gap would be startup plus
+# the attrset load, so it is not recorded.
+stamp() {
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    printf '%s\n' "$line"
+    # Timing is report-only (ADR 0077): a failed write must not fail the step.
+    { printf '%s\n' "$EPOCHREALTIME" >>"$tmp/stamps"; } 2>/dev/null || :
+  done
+}
+
 # 12288 MiB matches nix/gate.sh's per-worker ceiling: one worker reaches ~10 GB
 # over the whole check set; a lower ceiling forces restarts that re-pay
 # shared fixtures.
-nix-eval-jobs --flake "$flake#checks.$system" --workers "${CI_PARTITION_WORKERS:-2}" \
-  --max-memory-size 12288 >"$tmp/jobs"
+run_eval_jobs() {
+  nix-eval-jobs --flake "$flake#checks.$system" --workers "$workers" \
+    --max-memory-size 12288
+}
+
+if [ -n "$times_out" ] && [ "$workers" = 1 ]; then
+  run_eval_jobs | stamp >"$tmp/jobs"
+  # Reported, never gated (ADR 0077): a failure here must not fail the script.
+  # A short stamps file would pair gaps with the wrong checks: record nothing.
+  {
+    [ "$(wc -l <"$tmp/stamps")" -eq "$(wc -l <"$tmp/jobs")" ] &&
+      jq -r '.attr' "$tmp/jobs" | tail -n +2 >"$tmp/attrs" &&
+      awk 'NR > 1 { printf "%.2f\n", $1 - p } { p = $1 }' "$tmp/stamps" |
+      paste -d'\t' - "$tmp/attrs" >"$tmp/times" &&
+      cp "$tmp/times" "$times_out"
+  } 2>/dev/null || :
+else
+  run_eval_jobs >"$tmp/jobs"
+fi
 
 errors=$(jq -r 'select(has("error")) | "ci-partition-checks: eval error in \(.attr): \(.error)"' "$tmp/jobs")
 if [ -n "$errors" ]; then
