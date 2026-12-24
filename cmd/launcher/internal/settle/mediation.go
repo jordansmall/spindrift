@@ -143,9 +143,9 @@ func (m *Mediation) Open(num, branch string, result dispatch.Result, fallback Fa
 		}
 	}
 	body = closeOnlyOwnIssue(body, num, m.forgeRow, m.trackerRow)
-	// One append site for all three text sources (issue #3244), so none of
-	// them can silently lose the delta line.
-	body = appendLandDeltaSummary(body, result.Passes)
+	// One decoration site for all three text sources (issue #3244), so none of
+	// them can silently lose the delta line or the dropped-delta notice.
+	body = withLandDeltaContext(body, result.Passes)
 
 	url, created, err = m.dpc.CreateDraftPR(title, body, m.baseBranch, branch)
 	if err != nil {
@@ -157,11 +157,30 @@ func (m *Mediation) Open(num, branch string, result dispatch.Result, fallback Fa
 	return url, created, source, nil
 }
 
-// appendLandDeltaSummary appends passes' land-delta one-liner (issue #3244) to
-// body. A manifest from a Box built before that field existed carries no land
-// entry and must still produce a byte-identical PR body.
-func appendLandDeltaSummary(body string, passes []passmanifest.Entry) string {
+// droppedDeltaNotice leads the body of a PR opened after the bounded delta
+// review blocked the land pass's post-approval changes (issue #8549): the
+// body below it still comes from the land pass, which wrote it for changes
+// this PR no longer carries.
+const droppedDeltaNotice = "The bounded delta review blocked the land pass's post-approval changes, so they were dropped: this PR carries the approved commit rebased onto the base. The description below, written by the land pass, may mention changes this PR does not contain. The delta review's findings are in the run's outcome note, posted to the issue when possible."
+
+// withLandDeltaContext adds passes' land-delta context to body. Normally that
+// is the one-liner appended after it (issue #3244); when the delta review
+// blocked the delta and the approved commit landed instead (issue #8549), that
+// delta is not in the PR, so the line becomes part of a notice prepended to
+// body. A manifest from a Box built before either field existed adds nothing
+// and must still produce a byte-identical PR body.
+func withLandDeltaContext(body string, passes []passmanifest.Entry) string {
 	line := landDeltaLine(passes)
+	if passmanifest.ApprovedCommitLanded(passes) {
+		notice := droppedDeltaNotice
+		if line != "" {
+			notice += "\n\nDropped changes: " + line
+		}
+		if strings.TrimSpace(body) == "" {
+			return notice
+		}
+		return notice + "\n\n" + body
+	}
 	if line == "" {
 		return body
 	}
