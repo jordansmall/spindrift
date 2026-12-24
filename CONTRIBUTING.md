@@ -105,6 +105,12 @@ are not wanted, in a new test or an old one (ADR 0077):
   shares one file of cases instead of being compared with its twin.
 - **A prompt phrase pinned outside the Clause contract table.** A phrase a
   prompt must (or must not) say is one Clause contract, with its reason.
+- **A Source guard that reads source in the evaluator.** A check of a
+  structural property of the repo's own source text is cached only outside
+  Nix evaluation. Over Go it is a Go test in the owning package, reading
+  through Go's parser; over other text it is a build step that takes the files
+  as inputs. A check that reads one or two small files may stay
+  ([ADR 0085](docs/adr/0085-a-source-guard-runs-outside-the-evaluator.md)).
 
 A check helper is proven able to fail once, by one table of rejected inputs;
 a new call site of the helper adds no self-test.
