@@ -193,6 +193,29 @@ by label works again: `spindrift doctor` offers to create it (it is advisory,
 so a missing one never fails the check), or run `gh label create
 agent-recover-trigger`. The old `agent-recover` label can be deleted.
 
+## `agent-recover` is back as the queue-mode recover label (issue #8545)
+
+Issue #8274 moved every recover pickup to `agent-recover-trigger`. Two labels
+now ask for a recover, each with its own consumer:
+
+- `agent-recover` is queue mode again. The daemon's recover kind, `spindrift
+  demand` (which counts an open `agent-recover` issue with a free lock as
+  recover demand), a recover Child started by Katabatic, and a bare `spindrift
+  recover` pick it up. The claim clears it. With nothing to adopt, the issue
+  parks at `agent-failed` with a comment telling you to re-apply
+  `agent-recover`. Queue mode ignores `agent-recover-trigger`.
+- `agent-recover-trigger` fires only the Actions workflows
+  (`agent-recover.yml` on GitHub and Forgejo), and their park comment names it.
+  Nothing on the host picks it up.
+
+Every claim strips both labels. Keep the `agent-recover` label you created
+before #8274, or create it: `spindrift doctor` lists both as advisory and
+offers to create either, and a missing one fails only if you list it in
+`requiredLabels`. This supersedes the #8274 note that `agent-recover` can be
+deleted. Recovering an `agent-failed` issue from its outbox, `--include-stranded`
+adoption, the workflow file names, and the rule that `agent-in-progress` alone
+is never adopted are unchanged.
+
 ## Prompts frame automated reviewer comments as claims to verify (issue #8198)
 
 When the PR review text holds an `automated reviewer` comment, the prompts now

@@ -755,12 +755,14 @@ code through the Code Forge), `research` (lands a verdict and enrichment
 comments on the Issue Tracker; never touches the Code Forge), `butler`
 (sweeps one [[Chore]] and files findings; keyed by Chore, not issue), or
 `recover` (re-lands a finished work Box's stranded outbox bundle, or adopts an
-issue labeled `agent-recover-trigger`, through the
-work merge gate; keyed by issue; runs no Box; scheduled by the
-[[Daemon]], or run by hand as bare `spindrift recover`). Kinds share the
-canonical Dispatch lifecycle; on the `github` tracker each kind maps the
-states to its own label family. A fifth kind, `security` (ADR 0083), triages
-the forge's alerts, keyed by [[Security source]]: see [[Security kind]].
+issue labeled `agent-recover`, through the work merge gate; keyed by issue;
+runs no Box; scheduled by the [[Daemon]], or run by hand as bare
+`spindrift recover`). The separate `agent-recover-trigger` label only fires
+the Actions and Forgejo recover workflows, which name their issue; queue-mode
+recover ignores it. Kinds share the canonical Dispatch lifecycle; on the
+`github` tracker each kind maps the states to its own label family. A fifth
+kind, `security` (ADR 0083), triages the forge's alerts, keyed by
+[[Security source]]: see [[Security kind]].
 _Avoid_: mode, dispatch type, pipeline.
 
 **Dispatch key**:
