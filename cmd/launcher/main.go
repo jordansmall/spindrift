@@ -1323,7 +1323,7 @@ func logDiscoveryPoll(c config, issues []issue, first bool, seen map[string]bool
 // recoverByNumber resolves the open PR for issueNum, draft or not, and drives
 // it through the adopt-and-gate path: the only way an agent-in-progress issue
 // is adopted, reached by a hand-run `recover <n>` or by the operator's explicit
-// agent-recover-trigger label (recoverLabeled), never an automatic sweep
+// agent-recover label (recoverLabeled), never an automatic sweep
 // (#600). With no open PR it falls back to adopting a relayed finished branch
 // out of the outbox (issue #2225).
 func recoverByNumber(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
@@ -1675,7 +1675,7 @@ func run(lc *launchContext, stdout, stderr io.Writer) error {
 	// A bare agent-in-progress issue is never adopted automatically: with no
 	// liveness signal it is indistinguishable from one a live runner is
 	// committing to (#600). Only an explicit `spindrift recover <n>` or the
-	// agent-recover-trigger label adopts one.
+	// agent-recover label adopts one.
 	if resolveOrigin(c) == waves.OriginDiscovered && c.ContinuousDispatch {
 		return runContinuousDispatch(c, it, cf, pwd, f, s, terminated, runner.NixEvaluator{}, runner.NixRealizer{}, lp, stdout, stderr)
 	}

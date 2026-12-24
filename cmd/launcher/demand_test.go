@@ -287,6 +287,17 @@ func TestRecoverReady_TriggerLabelledIssueCountsWhenLockIsFree(t *testing.T) {
 	}
 }
 
+func TestRecoverReady_WorkflowTriggerLabelIsNotDemand(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.tracker = labeledTracker{x.fc}
+	x.fc.SetIssue(forge.Issue{Number: "1", Labels: []string{workflowTrigger}})
+	x.addLabeled("2")
+
+	if got := x.recoverReady(t); got != 1 {
+		t.Errorf("recoverReady = %d, want 1 (only #2, the %s issue)", got, queueTrigger)
+	}
+}
+
 func TestRecoverReady_PRLessForgeCountsZero(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "1", "ready")
