@@ -55,7 +55,7 @@ func TestParse_NoteWithSpacesAndEquals(t *testing.T) {
 	}
 }
 
-// Issue #1939: settle.postBlockedNoteComment posts Note as a public comment on
+// Issue #1939: settle.postNoteComment posts Note as a public comment on
 // status=blocked, and a Dispatch reuses one nonce across every retry, so a nonce
 // leaked into Note lets a comment author replay it against a later attempt.
 func TestParse_NoteExcludesTrailingNonceField(t *testing.T) {
