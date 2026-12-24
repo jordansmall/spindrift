@@ -124,8 +124,8 @@ func nixBuild(nix string, args ...string) (string, error) {
 
 // builtArtifact is <out>/<rel> of the nix-built flake package attr, for a test
 // artifact envVar did not name. An unavailable nix is an error, not a skip,
-// because no core test may skip the Connector seam (ADR 0067). Callers read
-// envVar themselves, by name, so launcher-env-coverage sees the read.
+// because no core test may skip the Connector seam (ADR 0067). builtArtifact's
+// callers read envVar themselves, by constant name, so the env guard checks it.
 func builtArtifact(envVar, hint, attr, rel string) (string, error) {
 	built, skip, err := ResolveBuild(envVar, hint, func(root string) []string {
 		return []string{root + "#" + attr}
@@ -170,8 +170,6 @@ var hostedWasm sync.Map // name -> func() (string, error)
 // per name per test binary.
 func HostedConnectorWasm(name string) (string, error) {
 	once, _ := hostedWasm.LoadOrStore(name, sync.OnceValues(func() (string, error) {
-		// Formatted, not concatenated: launcher-env-coverage scans Go source for
-		// env-name literals and must not mistake a prefix for a name.
 		envVar := fmt.Sprintf("SPINDRIFT_%s_CONNECTOR_WASM", strings.ToUpper(name))
 		if wasm := os.Getenv(envVar); wasm != "" {
 			return wasm, nil
