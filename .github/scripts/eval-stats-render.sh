@@ -108,6 +108,13 @@ jq -nr \
            + ($cur_probe.expiredSurfaces | map("`\(.)`") | join(", "))
          else "Expired removed/deprecated surfaces: none" end
        else "Expired removed/deprecated surfaces: n/a" end),
+      "",
+      # Report-only: seconds are wall-clock gaps between partition-step rows, so a
+      # figure also holds any shared fixture first forced and any build (IFD) triggered.
+      ([$cur_probe.costliestChecks | arrays[] | select(type == "object" and (.check | type) == "string" and (.seconds | num) != null)]
+       | if length > 0
+         then "Costliest checks to evaluate: " + (map("`\(.check)` \(.seconds | secs)") | join(", "))
+         else "Costliest checks to evaluate: n/a" end),
       # Per package, folded away: the list runs to hundreds of rows. The blank
       # lines let GitHub render Markdown inside <details>.
       if ($cur_probe.goLines | type) == "object" and ($cur_probe.goLines | length) > 0 then
