@@ -626,7 +626,7 @@ var transitionTestCases = []struct {
 
 	// These cases cover the delta-review pass (issue #3246).
 	{
-		name: "delta review: BLOCK stops outright, no fix lap",
+		name: "delta review: BLOCK with the approved commit unable to land stops outright, no fix lap",
 		in: Input{
 			PassJustExecuted: KindDeltaReview,
 			Verdict:          VerdictBlock,
@@ -635,6 +635,45 @@ var transitionTestCases = []struct {
 			Continue: false,
 			Reason:   "delta review blocked; the run stops with no further fix lap",
 			Stop:     StopDeltaReviewBlocked,
+		},
+	},
+	{
+		name: "delta review: BLOCK with the approved commit landed drops the delta and settles",
+		in: Input{
+			PassJustExecuted:     KindDeltaReview,
+			Verdict:              VerdictBlock,
+			ApprovedCommitLanded: true,
+		},
+		want: Decision{
+			Continue: false,
+			Reason:   "delta review blocked; the run drops the post-approval land delta and lands the approved commit",
+			Stop:     StopDeltaReviewLandedApproved,
+		},
+	},
+	{
+		name: "delta review: APPROVE ignores ApprovedCommitLanded",
+		in: Input{
+			PassJustExecuted:     KindDeltaReview,
+			Verdict:              VerdictApprove,
+			ApprovedCommitLanded: true,
+		},
+		want: Decision{
+			Continue: false,
+			Reason:   "delta review approved; the run settles as usual",
+			Stop:     StopDeltaReviewApproved,
+		},
+	},
+	{
+		name: "delta review: no verdict ignores ApprovedCommitLanded",
+		in: Input{
+			PassJustExecuted:     KindDeltaReview,
+			Verdict:              VerdictNone,
+			ApprovedCommitLanded: true,
+		},
+		want: Decision{
+			Continue: false,
+			Reason:   "delta review produced no verdict; the run settles as usual rather than blocking a landing the review pass already approved",
+			Stop:     StopDeltaReviewNoVerdict,
 		},
 	},
 	{
