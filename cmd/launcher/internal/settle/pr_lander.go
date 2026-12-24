@@ -214,7 +214,7 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num string, gen uint64, pr
 	// such a PR's rollup stays NONE for the whole wait. The probe reads
 	// mergeability on a draft, so only a forge whose DraftMergeableReliable
 	// axis holds can run it (Forgejo reads a draft as unmergeable).
-	probeConflict := s.cfg.MergeMode == "immediate" && s.cfg.Capabilities.ForgeDescriptor.DraftMergeableReliable
+	probeConflict := s.cfg.Capabilities.ForgeDescriptor.DraftMergeableReliable
 	for {
 		// A never-started re-run follows a red that already proved the checks
 		// registered, so it needs no registration evidence again.

@@ -337,6 +337,29 @@ func ciConflictCases() []prCase {
 	// Each of the NONE polls logs its failed read: a 5s timeout at a 1s interval
 	// polls at t=0..5, six times.
 	readFails.wantStatuses = append([]Status{detailOnly}, append(slices.Repeat([]Status{StatusMergeableCheckError}, 6), StatusGateTerminal, StatusFailed)...)
+	// The full slice expression caps flipOnly so no row's append can
+	// overwrite respond[3].
+	flipOnly := respond[:3:3]
+	for _, tc := range []struct {
+		mode   string
+		want   string
+		extra  []string
+		status Status
+	}{
+		{"manual", dispatchrecord.ReasonManual, nil, StatusAgentComplete},
+		{"auto", dispatchrecord.ReasonAutoMergeEnqueued, []string{"EnqueueAutoMerge:" + testPR}, StatusAutoMergeEnqueued},
+	} {
+		cases = append(cases, prCase{
+			name:      "a rollup that stays NONE is probed and the conflict rebased under " + tc.mode + " mode",
+			maxRebase: 3, mergeable: mergeable, mergeMode: tc.mode,
+			checks: []forge.RollupState{none, none, green, green, green, green},
+			setup:  reads(100, conflicting, conflicting),
+			want:   prSettlement(tc.want), wantLabels: complete, wantNoLabels: failed,
+			wantCalls:    append(flipOnly, tc.extra...),
+			wantStatuses: []Status{detailOnly, StatusConflictBeforeCI, StatusRebaseRetry, StatusPostForcePushWait, tc.status},
+			wantRebases:  1,
+		})
+	}
 	cases = append(cases,
 		readFails,
 		timesOut(prCase{
@@ -346,11 +369,6 @@ func ciConflictCases() []prCase {
 		timesOut(prCase{
 			name: "a conflicting reading separated by a non-NONE rollup does not act", maxRebase: 3, mergeable: mergeable,
 			checks: []forge.RollupState{none, forge.StatePending, none}, setup: reads(5, conflicting, conflicting),
-		}),
-		timesOut(prCase{
-			name: "a rollup that stays NONE is not probed outside immediate mode", maxRebase: 3, mergeable: conflicting, mergeMode: "manual",
-			checks: []forge.RollupState{none}, setup: timeout(5),
-			check: mergeableReads(0),
 		}),
 		timesOut(prCase{
 			name: "a rollup that stays NONE on a draft is not probed where the forge reports drafts unmergeable", maxRebase: 3,
