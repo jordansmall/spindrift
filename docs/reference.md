@@ -8232,18 +8232,19 @@ settles `merge-guard-check-error`. Either check alone holds the merge. See
 [Create the tuning-finding
 label](#create-the-tuning-finding-label-on-the-target-repo).
 
-**Conflict before CI under `immediate`.** GitHub builds no merge ref for a
-conflicting PR, so it runs no pull_request CI and a CI wait on one would time
-out as `ci-timeout` (issue #8533). Under `MERGE_MODE=immediate` on a forge whose
-row sets `draftMergeableReliable` (only `github` today), a wait whose rollup is
-still empty also reads the PR's mergeability; a conflicting answer repeated one
+**Conflict before CI.** GitHub builds no merge ref for a conflicting PR, so it
+runs no pull_request CI and a CI wait on one would time out as `ci-timeout`
+(issues #8533, #8534). On a forge whose row sets `draftMergeableReliable` (only
+`github` today), under every `MERGE_MODE`, a wait whose rollup is still empty
+also reads the PR's mergeability; a conflicting answer repeated one
 `MERGE_POLL_INTERVAL` later ends the wait (progress status `conflict-before-ci`)
-and gets the response an immediate merge gives a conflict, then the landing
-carries on as for a green PR. When no rebase can run (for example
+and gets the response an immediate merge gives a conflict: a host rebase,
+falling back to the conflict-resolve Box if the rebase conflicts. The landing
+then carries on as for a green PR, so `manual` leaves it for a human and `auto`
+enqueues its auto-merge. When no rebase can run (for example
 `MAX_REBASE_ATTEMPTS=0` or no dispatcher) the landing fails as `landing-failed`,
-with the PR left a draft. Other answers keep waiting until
-`MERGE_POLL_TIMEOUT`; `manual`, `auto` and every forge without the axis
-(Forgejo, git, local) never read it.
+with the PR left a draft. Other answers keep waiting until `MERGE_POLL_TIMEOUT`;
+a forge without the axis (Forgejo, git, local) never reads it.
 
 **Handed off conflict-free under `immediate`.** Under `MERGE_MODE=immediate`,
 once a green PR is flipped ready for a human (a path hit, the tuning hold, or
