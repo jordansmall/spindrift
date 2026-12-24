@@ -42,6 +42,10 @@ type Entry struct {
 	// non-land entry, always non-nil on a land entry: an unknown delta
 	// (Known: false) still counts as a value and is never dropped.
 	LandDelta *landdelta.Delta `json:"land_delta,omitempty"`
+	// ApprovedCommitLanded is set only on a delta-review entry whose BLOCK
+	// dropped the post-approval land delta and landed the approved commit
+	// instead (issue #8549). It tells that fallback from a plain approve.
+	ApprovedCommitLanded bool `json:"approved_commit_landed,omitempty"`
 	// RejectedOutcomeLine and RejectedOutcomeReason are the pass's last
 	// token-bearing outcome line the Box did not accept and why, set only on a
 	// pass with no accepted outcome. The line is model output, capped by its
@@ -157,6 +161,17 @@ func UnreviewedReady(entries []Entry) bool {
 		}
 	}
 	return true
+}
+
+// ApprovedCommitLanded reports whether any entry records the delta-review
+// fallback that landed the approved commit (issue #8549).
+func ApprovedCommitLanded(entries []Entry) bool {
+	for _, en := range entries {
+		if en.ApprovedCommitLanded {
+			return true
+		}
+	}
+	return false
 }
 
 // RejectedLastAttempt returns the rejected outcome line, and why it was

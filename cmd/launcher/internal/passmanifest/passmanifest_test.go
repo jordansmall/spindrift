@@ -398,6 +398,7 @@ func TestUnreviewedReady(t *testing.T) {
 		{"nudge resume after unreviewed implement ready", []Entry{e("implement", true), e("legacy", true)}, true},
 		{"land without outcome then legacy resume", []Entry{e("implement", true), e("review", false), e("land", false), e("legacy", true)}, false},
 		{"land outcome of any status counts as reported", []Entry{e("implement", true), e("review", false), e("land", true)}, false},
+		{"delta-review block that landed the approved commit", []Entry{e("implement", true), e("review", false), e("land", true), {Kind: "delta-review", Verdict: "BLOCK", ApprovedCommitLanded: true}}, false},
 		{"land ready then legacy host fix passes", []Entry{e("implement", true), e("review", false), e("land", true), e("legacy", true), e("legacy", true)}, false},
 	}
 	for _, tc := range tests {
@@ -441,5 +442,19 @@ func TestRejectedLastAttempt(t *testing.T) {
 				t.Errorf("reason = %q", reason)
 			}
 		})
+	}
+}
+
+func TestApprovedCommitLanded(t *testing.T) {
+	if ApprovedCommitLanded(nil) {
+		t.Error("ApprovedCommitLanded(nil) = true, want false")
+	}
+	plain := []Entry{{Kind: "land", OutcomeFound: true}, {Kind: "delta-review", Verdict: "BLOCK"}}
+	if ApprovedCommitLanded(plain) {
+		t.Error("ApprovedCommitLanded(plain block) = true, want false")
+	}
+	landed := []Entry{plain[0], {Kind: "delta-review", Verdict: "BLOCK", ApprovedCommitLanded: true}}
+	if !ApprovedCommitLanded(landed) {
+		t.Error("ApprovedCommitLanded(fallback entry) = false, want true")
 	}
 }
