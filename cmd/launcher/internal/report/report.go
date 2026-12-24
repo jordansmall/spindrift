@@ -36,6 +36,9 @@ type Record struct {
 	Key   dispatchkey.Key
 	Phase string
 	State string
+	// Reason is the Dispatch Record's settle reason (dispatchrecord.Reason*),
+	// spelled as stored; empty on every non-settled record.
+	Reason string
 	// Outcome is a recover run's settled disposition (OutcomeLanded,
 	// OutcomeReleased, OutcomeParked); empty on every other record.
 	Outcome Outcome
@@ -121,6 +124,7 @@ type recordWire struct {
 	KeyKind string  `json:"key_kind,omitempty"`
 	Phase   string  `json:"phase,omitempty"`
 	State   string  `json:"state,omitempty"`
+	Reason  string  `json:"reason,omitempty"`
 	Outcome Outcome `json:"outcome,omitempty"`
 	Note    string  `json:"note,omitempty"`
 
@@ -137,7 +141,7 @@ type recordWire struct {
 
 func (r Record) MarshalJSON() ([]byte, error) {
 	issue, chore := r.Key.Fields()
-	return json.Marshal(recordWire{V: recordVersion, Event: r.Event, Issue: issue, Chore: chore, KeyKind: r.Key.Kind(), Phase: r.Phase, State: r.State, Outcome: r.Outcome, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.wire(), ResetAt: r.ResetAt, Model: r.Model, ModelRole: r.ModelRole})
+	return json.Marshal(recordWire{V: recordVersion, Event: r.Event, Issue: issue, Chore: chore, KeyKind: r.Key.Kind(), Phase: r.Phase, State: r.State, Reason: r.Reason, Outcome: r.Outcome, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.wire(), ResetAt: r.ResetAt, Model: r.Model, ModelRole: r.ModelRole})
 }
 
 // UnmarshalJSON leaves Key zero, without error, when neither issue nor chore
@@ -164,7 +168,7 @@ func (r *Record) UnmarshalJSON(data []byte) error {
 			return err
 		}
 	}
-	*r = Record{Event: w.Event, Key: key, Phase: w.Phase, State: w.State, Outcome: w.Outcome, Note: w.Note, PassLog: w.PassLog, RecordID: w.RecordID, PRURL: w.PRURL, RunURL: w.RunURL, NextDue: nd, ResetAt: w.ResetAt, Model: w.Model, ModelRole: w.ModelRole}
+	*r = Record{Event: w.Event, Key: key, Phase: w.Phase, State: w.State, Reason: w.Reason, Outcome: w.Outcome, Note: w.Note, PassLog: w.PassLog, RecordID: w.RecordID, PRURL: w.PRURL, RunURL: w.RunURL, NextDue: nd, ResetAt: w.ResetAt, Model: w.Model, ModelRole: w.ModelRole}
 	return nil
 }
 
@@ -314,8 +318,8 @@ func (r *Reporter) Box(key dispatchkey.Key, phase, passLog, recordID string) {
 // vocabulary from the existing outcome/settle machinery. prURL is the PR the
 // Dispatch opened or adopted, "" when none; recordID is the Dispatch Record the
 // state settles, "" when none was minted.
-func (r *Reporter) Settled(key dispatchkey.Key, state, note, prURL, recordID string) {
-	r.emit(Record{Event: EventSettled, Key: key, State: state, Note: note, PRURL: prURL, RecordID: recordID})
+func (r *Reporter) Settled(key dispatchkey.Key, state, reason, note, prURL, recordID string) {
+	r.RecoverSettled(key, "", state, reason, note, prURL, recordID)
 }
 
 // Outcome is how a recover run's settled record reads. OutcomeLanded covers
@@ -332,8 +336,8 @@ const (
 
 // RecoverSettled is Settled for a recover run, the only settled record that
 // carries an outcome (issue #8463).
-func (r *Reporter) RecoverSettled(key dispatchkey.Key, outcome Outcome, state, note, prURL, recordID string) {
-	r.emit(Record{Event: EventSettled, Key: key, State: state, Outcome: outcome, Note: note, PRURL: prURL, RecordID: recordID})
+func (r *Reporter) RecoverSettled(key dispatchkey.Key, outcome Outcome, state, reason, note, prURL, recordID string) {
+	r.emit(Record{Event: EventSettled, Key: key, State: state, Reason: reason, Outcome: outcome, Note: note, PRURL: prURL, RecordID: recordID})
 }
 
 // NotDue records that key's Chore is not due, and when it will be. A zero

@@ -219,8 +219,8 @@ func writeFixtureRecords(rep *Reporter) {
 	rep.Model(issue, "claude-sonnet-5-5", "main")
 	rep.CIWait(issue, pr, "")
 	rep.CIWait(issue, pr, "https://github.com/example/repo/actions/runs/9001")
-	rep.Settled(issue, "complete", "merged after one fix pass", pr, rid)
-	rep.RecoverSettled(dispatchkey.Issue("4244"), OutcomeReleased, "dispatchable", "released: no PR and no fix to salvage", "", "")
+	rep.Settled(issue, "complete", "merged", "merged after one fix pass", pr, rid)
+	rep.RecoverSettled(dispatchkey.Issue("4244"), OutcomeReleased, "dispatchable", "released", "released: no PR and no fix to salvage", "", "")
 	rep.ImageBuild(ImageBuildStarted)
 	rep.ImageBuild(ImageBuildFinished)
 
@@ -228,5 +228,5 @@ func writeFixtureRecords(rep *Reporter) {
 	rep.Box(butler, PhaseInitial, ".spindrift/logs/chore-tidy.log", "butler:tidy@2026-03-14T09:30:00.000Z")
 	rep.NotDue(butler, NextDue{At: time.Date(2026, 3, 14, 12, 0, 0, 1, time.UTC)})
 	rep.NotDue(butler, NextDue{OnTipMove: true})
-	rep.Settled(dispatchkey.LedgerChore(dispatchkind.Security, "audit"), "failed", "audit found no actionable class", "", "")
+	rep.Settled(dispatchkey.LedgerChore(dispatchkind.Security, "audit"), "failed", "chore-failed", "audit found no actionable class", "", "")
 }

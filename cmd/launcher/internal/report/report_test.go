@@ -40,7 +40,7 @@ func TestFromEnv_RoundTrip(t *testing.T) {
 	}
 
 	rep.Box(dispatchkey.Issue("3627"), "initial", ".spindrift/logs/issue-3627.log", "work:3627@2026-05-01T08:00:00.000Z")
-	rep.Settled(dispatchkey.Issue("3627"), "merged", "landed clean", "", "")
+	rep.Settled(dispatchkey.Issue("3627"), "complete", "merged", "landed clean", "", "")
 	w.Close()
 
 	scanner := bufio.NewScanner(r)
@@ -62,7 +62,7 @@ func TestFromEnv_RoundTrip(t *testing.T) {
 	if recs[0] != wantBox {
 		t.Errorf("box record = %+v, want %+v", recs[0], wantBox)
 	}
-	wantSettled := Record{Event: "settled", Key: dispatchkey.Issue("3627"), State: "merged", Note: "landed clean"}
+	wantSettled := Record{Event: "settled", Key: dispatchkey.Issue("3627"), State: "complete", Reason: "merged", Note: "landed clean"}
 	if recs[1] != wantSettled {
 		t.Errorf("settled record = %+v, want %+v", recs[1], wantSettled)
 	}
@@ -88,7 +88,7 @@ func TestFromEnv_ChoreRoundTrip(t *testing.T) {
 	}
 
 	rep.Box(dispatchkey.Chore("bugs"), "initial", "", "")
-	rep.Settled(dispatchkey.Chore("bugs"), "complete", "2 filed", "", "")
+	rep.Settled(dispatchkey.Chore("bugs"), "complete", "findings-filed", "2 filed", "", "")
 	w.Close()
 
 	scanner := bufio.NewScanner(r)
@@ -112,7 +112,7 @@ func TestFromEnv_ChoreRoundTrip(t *testing.T) {
 	if recs[0] != wantBox {
 		t.Errorf("box record = %+v, want %+v", recs[0], wantBox)
 	}
-	wantSettled := Record{Event: "settled", Key: dispatchkey.Chore("bugs"), State: "complete", Note: "2 filed"}
+	wantSettled := Record{Event: "settled", Key: dispatchkey.Chore("bugs"), State: "complete", Reason: "findings-filed", Note: "2 filed"}
 	if recs[1] != wantSettled {
 		t.Errorf("settled record = %+v, want %+v", recs[1], wantSettled)
 	}
@@ -134,7 +134,7 @@ func TestFromEnv_Unset(t *testing.T) {
 	}
 	// Nil-receiver methods must be no-ops, not panics.
 	rep.Box(dispatchkey.Issue("1"), "initial", "", "")
-	rep.Settled(dispatchkey.Issue("1"), "merged", "", "", "")
+	rep.Settled(dispatchkey.Issue("1"), "complete", "merged", "", "", "")
 }
 
 func TestFromEnv_RegularFileRefused(t *testing.T) {
@@ -295,7 +295,7 @@ func TestSettled_LongNoteIsClippedToFitMaxLine(t *testing.T) {
 
 	rep := &Reporter{fd: int(w.Fd())}
 	note := strings.Repeat("a", 5000)
-	rep.Settled(dispatchkey.Issue("123"), "blocked", note, "", "")
+	rep.Settled(dispatchkey.Issue("123"), "blocked", "ci-red", note, "", "")
 	w.Close()
 
 	scanner := bufio.NewScanner(r)
@@ -413,14 +413,14 @@ func TestEmit_ShortRecordUnchanged(t *testing.T) {
 	t.Cleanup(func() { w.Close() })
 
 	rep := &Reporter{fd: int(w.Fd())}
-	rep.Settled(dispatchkey.Issue("123"), "merged", "landed clean", "", "")
+	rep.Settled(dispatchkey.Issue("123"), "complete", "manual", "landed clean", "", "")
 	w.Close()
 
 	got, err := io.ReadAll(r)
 	if err != nil {
 		t.Fatalf("ReadAll: %v", err)
 	}
-	want := `{"v":1,"event":"settled","issue":"123","state":"merged","note":"landed clean"}` + "\n"
+	want := `{"v":1,"event":"settled","issue":"123","state":"complete","reason":"manual","note":"landed clean"}` + "\n"
 	if string(got) != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -434,8 +434,8 @@ func TestRecoverSettled_CarriesOutcome(t *testing.T) {
 		t.Fatalf("os.Pipe: %v", err)
 	}
 	rep := &Reporter{fd: int(w.Fd())}
-	rep.RecoverSettled(dispatchkey.Issue("123"), OutcomeLanded, "complete", "landed clean", "", "")
-	rep.Settled(dispatchkey.Issue("124"), "complete", "landed clean", "", "")
+	rep.RecoverSettled(dispatchkey.Issue("123"), OutcomeLanded, "complete", "merged", "landed clean", "", "")
+	rep.Settled(dispatchkey.Issue("124"), "complete", "merged", "landed clean", "", "")
 	w.Close()
 
 	got, err := io.ReadAll(r)
@@ -446,7 +446,7 @@ func TestRecoverSettled_CarriesOutcome(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("got %d lines, want 2: %q", len(lines), got)
 	}
-	wantRecover := `{"v":1,"event":"settled","issue":"123","state":"complete","outcome":"landed","note":"landed clean"}`
+	wantRecover := `{"v":1,"event":"settled","issue":"123","state":"complete","reason":"merged","outcome":"landed","note":"landed clean"}`
 	if lines[0] != wantRecover {
 		t.Errorf("recover line = %q, want %q", lines[0], wantRecover)
 	}
@@ -456,6 +456,9 @@ func TestRecoverSettled_CarriesOutcome(t *testing.T) {
 	var rec Record
 	if err := json.Unmarshal([]byte(lines[0]), &rec); err != nil {
 		t.Fatalf("unmarshal: %v", err)
+	}
+	if rec.Reason != "merged" {
+		t.Errorf("decoded Reason = %q, want merged", rec.Reason)
 	}
 	if rec.Outcome != OutcomeLanded {
 		t.Errorf("decoded Outcome = %q, want %q", rec.Outcome, OutcomeLanded)
