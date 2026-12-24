@@ -163,9 +163,15 @@ const (
 	// decision it commits the run to a terminal land pass (issue #2694).
 	StopBudgetExceeded
 	// StopDeltaReviewBlocked fires on a BLOCK delta-review verdict (issue
-	// #3246): the run stops outright with no further fix lap, unlike a
+	// #3246) when the approved commit could not land (for example: the review
+	// loop never approved a commit, the anchor is missing, or rebasing it
+	// conflicts): the run stops outright with no further fix lap, unlike a
 	// KindReview BLOCK, which schedules KindFix.
 	StopDeltaReviewBlocked
+	// StopDeltaReviewLandedApproved fires on a BLOCK delta-review verdict
+	// whose post-approval land delta was dropped and the approved commit
+	// landed instead (issue #8549), so the run settles as ready.
+	StopDeltaReviewLandedApproved
 	// StopDeltaReviewApproved fires on an APPROVE delta-review verdict: the
 	// run settles as usual.
 	StopDeltaReviewApproved
@@ -253,6 +259,11 @@ type Input struct {
 	// CumulativeUSD is the cumulative USD cost so far. Meaningful only for
 	// KindReview's decision point (issue #2694).
 	CumulativeUSD float64
+	// ApprovedCommitLanded is meaningful only for KindDeltaReview on a BLOCK
+	// verdict: true when the orchestrator already reset the branch to the
+	// reviewed-commit anchor rebased onto the land pass's base (issue #8549).
+	// Transition is pure, so that git work happens before the call.
+	ApprovedCommitLanded bool
 }
 
 // Decision is Transition's result: whether to continue into another pass, and
@@ -453,10 +464,18 @@ func reviewTransition(in Input) Decision {
 // deltaReviewTransition is KindDeltaReview's decision (issue #3246). Every
 // branch returns Continue: false: the delta-review pass runs at most once,
 // capped only by the orchestrator's budget check, so there is nothing left to
-// schedule.
+// schedule. A BLOCK splits on whether the approved commit landed (issue
+// #8549): if so the run drops the delta and settles on it, else it stops.
 func deltaReviewTransition(in Input) Decision {
 	switch in.Verdict {
 	case VerdictBlock:
+		if in.ApprovedCommitLanded {
+			return Decision{
+				Continue: false,
+				Reason:   "delta review blocked; the run drops the post-approval land delta and lands the approved commit",
+				Stop:     StopDeltaReviewLandedApproved,
+			}
+		}
 		return Decision{
 			Continue: false,
 			Reason:   "delta review blocked; the run stops with no further fix lap",
