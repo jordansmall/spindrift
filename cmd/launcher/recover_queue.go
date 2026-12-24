@@ -122,11 +122,11 @@ func recoverQueueScan(c config, it forge.IssueTracker, cf forge.CodeForge, caps 
 // own RemoveLabels call, so one label application is at most one run; the
 // claim then strips the settled labels, or, for an issue stranded on
 // agent-in-progress (ErrAlreadyClaimed), they are stripped separately.
-// RemoveLabels is idempotent, so the daemon cannot see that agent-recover.yml
-// removed the label between this child's list and its remove; in that narrow
-// window both sides recover. errRecoverIneligible means another process owns
-// the issue and the label stays for the next scan; a stop returns
-// waves.ErrSignalledStop.
+// RemoveLabels is idempotent, so on an issue carrying both agent-recover and
+// agent-recover-trigger the daemon cannot see that agent-recover.yml claimed it
+// between this child's list and its remove; in that narrow window both sides
+// recover. errRecoverIneligible means another process owns the issue and the
+// label stays for the next scan; a stop returns waves.ErrSignalledStop.
 func recoverLabeled(stopCh, abortCh <-chan struct{}, label string, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, num string, stdout, stderr io.Writer) error {
 	// Held through the run, handed to recoverIssue as recoverLockHeld: the
 	// recover record and the label moves all happen under it, so no process
@@ -157,7 +157,7 @@ func recoverLabeled(stopCh, abortCh <-chan struct{}, label string, c config, it 
 	} else if err != nil {
 		return fmt.Errorf("recover: claim #%s: %w", num, err)
 	}
-	return recoverClaimed(stopCh, abortCh, recoverLockHeld, "re-label `"+label+"`", c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
+	return recoverClaimed(stopCh, abortCh, recoverLockHeld, "re-apply `"+label+"`", c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
 }
 
 // skipOwned reports that num's lock is held by another launcher process.
