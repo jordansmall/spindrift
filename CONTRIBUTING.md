@@ -67,7 +67,10 @@ Lix and CppNix (pinned through `flake.lock`'s nixpkgs), because core reads
 sources above `core/` (ADR 0073). The `ci-ok` job is the one required status
 check either way. The x86_64-linux leg also posts an eval-cost table (function
 calls, CPU time, heap, marginal instance cost) to its job summary, compared
-against the latest green `main` run; it is for review and never fails the run.
+against the latest green `main` run, and names the five checks that cost the
+most to evaluate (wall-clock time between the results of a one-worker
+evaluation, so it includes any build an evaluation triggers, and the first
+check evaluated is not timed); it is for review and never fails the run.
 For a self-time breakdown, label the PR `eval-profile` or dispatch
 `.github/workflows/eval-profile.yml`. **Before opening a PR,
 `nix flake check` must be green**, and new behavior needs a test — a bats case
