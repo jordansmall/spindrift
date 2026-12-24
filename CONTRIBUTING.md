@@ -317,9 +317,10 @@ and in the in-box `box` program; the only bash left is the generated shim that
 - **`lib/`** — the nix engine. `mkHarness.nix` (the function Consumers import),
   `flakeModule.nix` (the flake-parts option surface), `env-schema.nix` (the
   **source of truth** for every operator-facing `SPINDRIFT_*` knob, folding in
-  those a registry row owns via `row-knobs.nix`; the
-  `launcher-env-coverage` check fails if the launcher and the schema drift,
-  and internal non-knob env names sit on that check's own allowlist),
+  those a registry row owns via `row-knobs.nix`; the launcher's env-read
+  Source guard, `cmd/launcher/env_read_guard_test.go`, fails if the launcher
+  reads an env name that is no schema knob or Box env name, and internal
+  non-knob env names sit on that guard's own allow-list),
   `dispatch-kinds/default.nix` (the Dispatch kind descriptor rows — one row
   per kind, each in its own `dispatch-kinds/<name>.nix` file, rendered into
   `cmd/launcher/internal/dispatchkind/kinds_gen.go` by `renderers.nix`'s
