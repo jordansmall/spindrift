@@ -134,6 +134,9 @@ type passOutcome struct {
 	// land delta and landed the approved commit (issue #8549); applyDecision
 	// copies it onto the manifest entry.
 	approvedCommitLanded bool
+	// foldedFindings and deltaFindings are the findings texts the manifest
+	// entry carries when approvedCommitLanded; empty otherwise.
+	foldedFindings, deltaFindings string
 }
 
 // landPhase converts state.TerminalLand's persisted bool into the machine's
@@ -184,6 +187,8 @@ func applyDecision(stateFile string, state *runstate.RunState, stdout io.Writer,
 		Usage:                 out.usage,
 		LandDelta:             out.landDelta,
 		ApprovedCommitLanded:  out.approvedCommitLanded,
+		FoldedFindings:        out.foldedFindings,
+		DeltaFindings:         out.deltaFindings,
 	})
 	passmanifest.Write(manifestPath, *manifest)
 	fmt.Fprint(stdout, hostop.EncodeSpindriftOp(hostop.SpindriftOp{Op: hostop.OpDecision, Decision: decisionStr, Reason: d.Reason}))
@@ -784,6 +789,9 @@ func runDeltaReviewGate(cfg config, state *runstate.RunState, passLandDelta *lan
 	deltaAgentPayload := agentUsagePayload(deltaReport)
 	fmt.Fprint(stdout, hostop.EncodeSpindriftOp(hostop.SpindriftOp{Op: hostop.OpPassUsage, Pass: pc.display(), Role: passmachine.KindDeltaReview.String(), Usage: &deltaAgentPayload}))
 
+	// Read before the delta round is appended below, so its own findings stay out.
+	foldCandidates := foldCandidateFindings(state.FindingsLogPath, state.ReviewFindings)
+	nonBlockingUnion := nonBlockingFindingsUnion(foldCandidates)
 	state.ReviewFindings = deltaFindings
 	*findingsLogRounds++
 	findingsRoundLog.appendFresh(&state.FindingsLogPath, *findingsLogRounds, fmt.Sprintf("## Round %d (verdict: %s)", *findingsLogRounds, deltaVerdict), deltaFindings, stdout)
@@ -806,12 +814,18 @@ func runDeltaReviewGate(cfg config, state *runstate.RunState, passLandDelta *lan
 		}
 	}
 	landed := landedHead != ""
+	var foldedFindings, droppedDeltaFindings string
+	if landed {
+		foldedFindings, droppedDeltaFindings = nonBlockingUnion, deltaFindings
+	}
 
 	d := applyDecision(cfg.stateFile, state, stdout, passOutcome{
 		verdict:              verdict,
 		emitVerdictOp:        deltaVerdict != "",
 		usage:                deltaUsageTotals,
 		approvedCommitLanded: landed,
+		foldedFindings:       foldedFindings,
+		deltaFindings:        droppedDeltaFindings,
 	}, passmachine.Input{
 		PassJustExecuted:     passmachine.KindDeltaReview,
 		Verdict:              verdict,

@@ -46,6 +46,12 @@ type Entry struct {
 	// dropped the post-approval land delta and landed the approved commit
 	// instead (issue #8549). It tells that fallback from a plain approve.
 	ApprovedCommitLanded bool `json:"approved_commit_landed,omitempty"`
+	// FoldedFindings and DeltaFindings are set only alongside
+	// ApprovedCommitLanded: every review round's non-blocking findings from the
+	// findings log, which the dropped land pass triaged, and the delta review's
+	// findings, both whole. Box-authored model output, so untrusted.
+	FoldedFindings string `json:"folded_findings,omitempty"`
+	DeltaFindings  string `json:"delta_findings,omitempty"`
 	// RejectedOutcomeLine and RejectedOutcomeReason are the pass's last
 	// token-bearing outcome line the Box did not accept and why, set only on a
 	// pass with no accepted outcome. The line is model output, capped by its

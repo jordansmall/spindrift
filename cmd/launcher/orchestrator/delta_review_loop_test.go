@@ -738,12 +738,23 @@ exit 0
 
 const deltaReviewBlockFindings = "landed-file.txt:1 -- undeclared change"
 
+// deltaReviewFoldedNonBlocking is round 1's (the BLOCK round's) non-blocking
+// finding: only the findings log still holds it, and the land pass triages it.
+// deltaReviewLongTail pushes the delta findings past the 1500-rune outcome note
+// so only the manifest keeps it whole.
+const deltaReviewFoldedNonBlocking = "run.go:9 -- rename the helper"
+
+var deltaReviewLongTail = strings.Repeat("long-tail ", 300)
+
 // runDeltaReviewBlock runs the fake-driver loop with a delta-review BLOCK, with
 // landPrelude (shell, may be empty) run in the land pass before it commits.
 func runDeltaReviewBlock(t *testing.T, f deltaReviewLoopFixture, landPrelude string) bytes.Buffer {
 	t.Helper()
-	deltaBlock := teeStreamJSONStep(streamJSONOutcomeLine("VERDICT: BLOCK\\n\\n## Blocking\\n- " + deltaReviewBlockFindings + "\\n\\n## Non-blocking\\n- none"))
+	deltaBlock := teeStreamJSONStep(streamJSONOutcomeLine("VERDICT: BLOCK\\n\\n## Blocking\\n- " + deltaReviewBlockFindings + "\\n- " + strings.TrimSpace(deltaReviewLongTail) + "\\n\\n## Non-blocking\\n- none"))
 	body := deltaReviewFakeDriverBody(f.callLog, "none", "", "", deltaBlock)
+	// Round 1 BLOCKs carrying a non-blocking finding the fix pass leaves alone and
+	// round 2 APPROVEs with "none", so only the findings log still holds it.
+	body = strings.Replace(body, "run.go:1 -- bug\\n\\n## Non-blocking\\n- none", "run.go:1 -- bug\\n\\n## Non-blocking\\n- "+deltaReviewFoldedNonBlocking, 1)
 	if landPrelude != "" {
 		body = strings.Replace(body, "  5) ", "  5) "+landPrelude+" && ", 1)
 	}
@@ -795,6 +806,12 @@ func TestRunDeltaReviewGateBlockLandsApprovedCommit(t *testing.T) {
 	last := manifest[len(manifest)-1]
 	if last.Kind != passmachine.KindDeltaReview.ManifestKind() || last.Verdict != "BLOCK" || !last.ApprovedCommitLanded {
 		t.Errorf("last manifest entry = %+v, want a delta-review BLOCK with ApprovedCommitLanded", last)
+	}
+	if !strings.Contains(last.FoldedFindings, deltaReviewFoldedNonBlocking) || strings.Contains(last.FoldedFindings, deltaReviewBlockFindings) || strings.Contains(last.FoldedFindings, "VERDICT:") {
+		t.Errorf("FoldedFindings = %q, want the findings log's non-blocking union", last.FoldedFindings)
+	}
+	if !strings.Contains(last.DeltaFindings, deltaReviewBlockFindings) || !strings.Contains(last.DeltaFindings, strings.TrimSpace(deltaReviewLongTail)) {
+		t.Errorf("DeltaFindings = %q, want the delta review's findings in full", last.DeltaFindings)
 	}
 	if passmanifest.UnreviewedReady(manifest) {
 		t.Error("UnreviewedReady = true, want the fallback's ready accepted")
@@ -886,6 +903,9 @@ func TestRunDeltaReviewGateBlockStaysBlockedWhenApprovedCommitConflicts(t *testi
 	for _, e := range f.readManifest(t) {
 		if e.ApprovedCommitLanded {
 			t.Errorf("manifest entry %+v has ApprovedCommitLanded, want none", e)
+		}
+		if e.FoldedFindings != "" || e.DeltaFindings != "" {
+			t.Errorf("manifest entry %+v carries landed-fallback findings, want none", e)
 		}
 	}
 }

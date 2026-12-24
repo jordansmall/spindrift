@@ -174,3 +174,58 @@ func (rl roundLog) readAndAppendFresh(sourcePath string, statePath *string, logP
 	*round++
 	rl.appendFresh(logPath, *round, fmt.Sprintf("## Round %d", *round), trimmed, stdout)
 }
+
+// nonBlockingFindingsUnion returns every non-blank line of each "## Non-blocking"
+// section in a findings log (bullets, prose and continuation lines alike),
+// grouped under its "## Round N" header. The land pass triages this union
+// (seedblock.go), so a finding an earlier round raised and the approving round
+// dropped still counts. "- none" bullets are skipped and a round left with no
+// lines is omitted. Headerless text (a lone review message) yields its lines
+// ungrouped.
+func nonBlockingFindingsUnion(log string) string {
+	var groups []string
+	var header string
+	var bullets []string
+	inNonBlocking := false
+	flush := func() {
+		if len(bullets) == 0 {
+			return
+		}
+		group := strings.Join(bullets, "\n")
+		if header != "" {
+			group = header + ":\n" + group
+		}
+		groups = append(groups, group)
+		bullets = nil
+	}
+	for _, line := range strings.Split(log, "\n") {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(trimmed, "## Round "):
+			flush()
+			header = strings.TrimPrefix(trimmed, "## ")
+			inNonBlocking = false
+		case strings.HasPrefix(trimmed, "## "):
+			inNonBlocking = strings.EqualFold(trimmed, "## Non-blocking")
+		case inNonBlocking && trimmed != "" && !strings.EqualFold(trimmed, "- none"):
+			bullets = append(bullets, trimmed)
+		}
+	}
+	flush()
+	return strings.Join(groups, "\n\n")
+}
+
+// foldCandidateFindings returns the text whose non-blocking bullets the land
+// pass folds: the whole findings log, or lastRound when the log path is unset
+// or the file is absent, unreadable, or blank. A blank file is reachable
+// because appendRound sets the path before the append that can fail.
+func foldCandidateFindings(logPath, lastRound string) string {
+	if logPath == "" {
+		return lastRound
+	}
+	logText, err := os.ReadFile(logPath)
+	if err != nil || strings.TrimSpace(string(logText)) == "" {
+		return lastRound
+	}
+	return string(logText)
+}
