@@ -522,7 +522,7 @@
   schema-drift = {
     guards = "The schema sources, renderer output shapes and registry rows stay well-formed, with reject cases proving each guard fires.";
     dependsOn = "Consumer";
-    attrs = 59;
+    attrs = 58;
     docsLane = "Reads docs/reference.md to check its Advanced tuning table against the launcherIgnores axis and its default column against the schema defaults (issue #7953).";
   };
   scout-rationale-parity = {
