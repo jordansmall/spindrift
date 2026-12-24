@@ -125,8 +125,8 @@ func TestSettle_DroppedLandDelta_NoFilingWithoutFallback(t *testing.T) {
 	}
 }
 
-// A re-run of the same issue finds the first follow-up in the backlog by its
-// issue-scoped dedup term, so it files no second copy.
+// A re-settle of the same dropped findings finds the first follow-up in the
+// backlog by its findings-scoped dedup term, so it files no second copy.
 func TestSettle_DroppedLandDelta_RerunDedups(t *testing.T) {
 	result := droppedDeltaResult("ready", droppedDeltaPasses(true, "folded", "delta"))
 	first := forge.NewFake(testDispatchLabels)
@@ -137,7 +137,7 @@ func TestSettle_DroppedLandDelta_RerunDedups(t *testing.T) {
 
 	second := forge.NewFake(testDispatchLabels)
 	second.SetIssue(forge.Issue{Number: "91", Title: first.PostIssueCalls[0].Title, Body: first.PostIssueCalls[0].Body, Labels: first.PostIssueCalls[0].Labels})
-	stdout := settleDroppedDelta(t, second, droppedDeltaResult("ready", droppedDeltaPasses(true, "other folded", "other delta")))
+	stdout := settleDroppedDelta(t, second, droppedDeltaResult("ready", droppedDeltaPasses(true, "folded", "delta")))
 	if len(second.PostIssueCalls) != 0 {
 		t.Fatalf("re-run PostIssueCalls = %+v, want none", second.PostIssueCalls)
 	}
@@ -184,9 +184,12 @@ func TestDroppedLandDeltaIntent_EmptyFindingsAndFenceEscape(t *testing.T) {
 	}
 }
 
-// The labelled-backlog path indexes closed finding issues too, so a follow-up
-// the first run filed and a human since closed still suppresses a second copy.
-func TestSettle_DroppedLandDelta_RerunDedupsAgainstClosedFollowUp(t *testing.T) {
+// rerunDroppedDelta settles a first run that drops "folded"/"delta", treats the
+// follow-up it filed as closed, then settles a later run of the same issue that
+// drops the given findings. It returns the later run's forge and its
+// labelled-backlog lister.
+func rerunDroppedDelta(t *testing.T, folded, delta string) (*forge.Fake, *combinedBacklogListerFilerStub) {
+	t.Helper()
 	first := forge.NewFake(testDispatchLabels)
 	settleDroppedDelta(t, first, droppedDeltaResult("ready", droppedDeltaPasses(true, "folded", "delta")))
 	if len(first.PostIssueCalls) != 1 {
@@ -206,14 +209,34 @@ func TestSettle_DroppedLandDelta_RerunDedupsAgainstClosedFollowUp(t *testing.T) 
 		},
 	}
 	s := newTestSettle(baseConfig(), stub, second)
-	result := droppedDeltaResult("ready", droppedDeltaPasses(true, "other folded", "other delta"))
+	result := droppedDeltaResult("ready", droppedDeltaPasses(true, folded, delta))
 	captureStdout(t, func() { s.Settle(dispatch.NewFake(), "2019", 0, result) })
+	return second, stub
+}
 
+// The labelled-backlog path indexes closed finding issues too, so a follow-up
+// the first run filed and a human since closed still suppresses a second copy
+// of the same findings.
+func TestSettle_DroppedLandDelta_RerunDedupsAgainstClosedFollowUp(t *testing.T) {
+	second, stub := rerunDroppedDelta(t, "folded", "delta")
 	if stub.calls == 0 {
 		t.Error("the labelled backlog lister was never consulted")
 	}
 	if len(second.PostIssueCalls) != 0 {
 		t.Errorf("re-run PostIssueCalls = %+v, want none", second.PostIssueCalls)
+	}
+}
+
+// The dedup term is scoped to the dropped findings, so a later run of the same
+// issue that drops a different delta files its own follow-up even after the
+// first one closed.
+func TestSettle_DroppedLandDelta_DifferentFindingsFileOwnFollowUp(t *testing.T) {
+	second, stub := rerunDroppedDelta(t, "other folded", "other delta")
+	if stub.calls == 0 {
+		t.Error("the labelled backlog lister was never consulted")
+	}
+	if len(second.PostIssueCalls) != 1 {
+		t.Errorf("re-run PostIssueCalls = %+v, want its own follow-up", second.PostIssueCalls)
 	}
 }
 

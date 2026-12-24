@@ -1,6 +1,8 @@
 package settle
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -22,8 +24,9 @@ const droppedLandDeltaBodyBudget = signalwire.MaxBodyBytes - 5*1024
 // the delta review's findings would otherwise be lost (folded findings) or
 // survive only as the Outcome note's truncated cut (delta findings), so settle
 // files them as one finding issue. ok is false when no pass recorded the
-// fallback. Its dedup term is scoped to the issue, not the run, so a re-run of
-// the same issue finds the first filing in the backlog.
+// fallback. Its dedup term is scoped to the dropped findings, so a re-settle,
+// or any later run, that drops the same findings finds the first filing in the
+// backlog, while one that drops different findings files its own.
 func droppedLandDeltaIntent(num, branch string, gen uint64, landing string, passes []passmanifest.Entry) (raw string, ok bool) {
 	var entry passmanifest.Entry
 	for _, p := range passes {
@@ -51,12 +54,20 @@ func droppedLandDeltaIntent(num, branch string, gen uint64, landing string, pass
 		Title:      fmt.Sprintf("Re-apply the land delta dropped from #%s", num),
 		Body:       body,
 		Type:       "chore",
-		DedupTerms: []string{"land delta dropped from issue " + num},
+		DedupTerms: []string{fmt.Sprintf("land delta dropped from issue %s findings %s", num, findingsDigest(entry))},
 	})
 	if err != nil {
 		return "", false
 	}
 	return string(b), true
+}
+
+// findingsDigest is 12 lowercase hex chars (6 bytes) of a hash over the whole
+// manifest texts, not the clipped body, so the term stays stable however the
+// body is cut. Hex keeps the term clear of the "," and "--" dedup rejects.
+func findingsDigest(e passmanifest.Entry) string {
+	sum := sha256.Sum256([]byte(e.FoldedFindings + "\x00" + e.DeltaFindings))
+	return hex.EncodeToString(sum[:6])
 }
 
 // fitFindings cuts folded and delta to fit budget bytes together, naming the
