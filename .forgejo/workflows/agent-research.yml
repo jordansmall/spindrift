@@ -59,6 +59,7 @@ jobs:
       # an issue wearing a work lifecycle label keeps it through a research
       # claim, since the two kinds are disjoint and a research dispatch may
       # legitimately run alongside a work dispatch on the same issue.
+      # The exception is the agent-recover pair, stripped by every claim (#8545).
       - name: Claim the issue
         uses: ./.github/actions/forgejo-label-swap
         with:
@@ -70,6 +71,7 @@ jobs:
           remove-labels: >-
             agent-research-trigger agent-research agent-research-recommend
             agent-research-reject agent-research-unclear agent-research-failed
+            agent-recover agent-recover-trigger
 
       # Install Nix and build — plus the plumbing env (RUNTIME + tokens) written
       # to the job env and the bot identity surfaced as step outputs for the

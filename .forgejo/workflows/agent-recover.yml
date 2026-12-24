@@ -11,8 +11,8 @@ name: Agent recover
 # -> agent-failed. Those swaps read *from* agent-in-progress, so the claim step
 # normalises the issue onto agent-in-progress before recover runs. The claim
 # also clears agent-recover-trigger, so the label self-clears and will not
-# re-fire. The check step before the claim backs off when the daemon's recover
-# kind already took the label.
+# re-fire. The check step before the claim backs off when another runner
+# already removed the label.
 #
 # This is the Forgejo Actions mirror of .github/workflows/agent-recover.yml
 # (issue #1967): a single, non-expiring `FORGEJO_TOKEN` repository secret in
@@ -64,7 +64,7 @@ jobs:
           if jq -e 'any(.[]; .name == "agent-recover-trigger")' <<<"$labels" >/dev/null; then
             echo "held=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::agent-recover-trigger was already removed by another runner (the daemon's recover kind); skipping this run."
+            echo "::notice::agent-recover-trigger was already removed by another runner; skipping this run."
             echo "held=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -75,10 +75,13 @@ jobs:
       # agent-in-progress) have the state they expect: it strips every other
       # lifecycle label so the issue lands cleanly on agent-in-progress
       # regardless of prior state. Removing agent-recover-trigger self-clears
-      # the trigger (no re-fire); removing the terminal labels makes a
-      # retry-from-agent-failed / re-run-on-agent-complete start clean; removing
-      # ready-for-agent keeps a concurrent dispatch from grabbing it; removing
-      # agent-trigger drops a stale dispatch trigger that never fired.
+      # the trigger (no re-fire); removing agent-recover drops the queue-mode
+      # label so the daemon's recover kind (which reads agent-recover, not this
+      # workflow's trigger) cannot re-adopt the issue; removing the terminal
+      # labels makes a retry-from-agent-failed / re-run-on-agent-complete
+      # start clean; removing ready-for-agent keeps a concurrent dispatch from
+      # grabbing it; removing agent-trigger drops a stale dispatch trigger that
+      # never fired.
       - name: Claim the issue
         if: steps.held.outputs.held == 'true'
         uses: ./.github/actions/forgejo-label-swap
@@ -88,7 +91,7 @@ jobs:
           repo: ${{ github.repository }}
           issue-number: ${{ github.event.issue.number }}
           add-labels: agent-in-progress
-          remove-labels: agent-recover-trigger agent-failed agent-complete ready-for-agent agent-trigger agent-ambiguous-spec
+          remove-labels: agent-recover agent-recover-trigger agent-failed agent-complete ready-for-agent agent-trigger agent-ambiguous-spec
 
       # Install Nix and build — plus the plumbing env (RUNTIME + tokens) written
       # to the job env and the bot identity surfaced as step outputs for the

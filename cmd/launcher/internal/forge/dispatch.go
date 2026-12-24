@@ -3,6 +3,8 @@ package forge
 import (
 	"fmt"
 	"slices"
+
+	"spindrift.dev/launcher/internal/dispatchkind"
 )
 
 // DispatchState is the canonical state of an issue in the dispatch lifecycle.
@@ -136,8 +138,9 @@ func (d DispatchLabels) AlreadyClaimed(from, to DispatchState, labels []string) 
 // transitionRemoveLabels returns the labels a TransitionState(from, to)
 // call removes: from's label, plus on a claim (to == InProgress) any stale
 // Complete/Failed/Ambiguous label left by a prior run, matching the
-// claim-remove-labels set in .github/workflows/agent-dispatch.yml (#1985),
-// and on a landing (to == Complete) a stale Failed, since a local
+// claim-remove-labels set in .github/workflows/agent-dispatch.yml (#1985)
+// plus both recover hand-off labels (#8545), and on a landing
+// (to == Complete) a stale Failed, since a local
 // `spindrift recover` never re-claims an issue parked agent-failed (#4651).
 func (d DispatchLabels) transitionRemoveLabels(from, to DispatchState) []string {
 	seen := map[string]bool{}
@@ -153,11 +156,29 @@ func (d DispatchLabels) transitionRemoveLabels(from, to DispatchState) []string 
 		for _, l := range d.SettledLabels() {
 			add(l)
 		}
+		for _, l := range recoverLabels() {
+			add(l)
+		}
 	}
 	if to == Complete {
 		add(d.Failed)
 	}
 	return out
+}
+
+// recoverLabels returns every hand-off label a claim strips so none outlives
+// the run it started (#8545): each kind row's TriggerLabel (today only
+// recover's queue-mode agent-recover), then the Actions workflow trigger,
+// which has no Go source of its own. TestRecoverLabels_MatchDoctor pins the
+// result to doctor.RecoverLabelNames.
+func recoverLabels() []string {
+	var out []string
+	for _, k := range dispatchkind.All {
+		if k.TriggerLabel != "" {
+			out = append(out, k.TriggerLabel)
+		}
+	}
+	return append(out, "agent-recover-trigger")
 }
 
 // SettledLabels returns d's settled labels followed by every non-empty verdict
