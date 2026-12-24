@@ -232,30 +232,72 @@ let
   knobNames = map (k: k.env) (
     filter (k: !(k.secret or false)) (builtins.attrValues (import ../../lib/env-schema.nix))
   );
-  ciRoots = [
-    ../../.github/workflows
-    ../../.forgejo/workflows
+  # A build step over just the workflow and action files, so it re-runs only
+  # when one of them changes; the workflow text is never read at eval time.
+  ciSrc = pkgs.lib.fileset.toSource {
+    root = ../..;
+    fileset = pkgs.lib.fileset.unions [
+      (pkgs.lib.fileset.fileFilter (f: f.hasExt "yml" || f.hasExt "yaml") ../../.github/workflows)
+      (pkgs.lib.fileset.fileFilter (f: f.hasExt "yml" || f.hasExt "yaml") ../../.forgejo/workflows)
+      (pkgs.lib.fileset.fileFilter (
+        f: f.name == "action.yml" || f.name == "action.yaml"
+      ) ../../.github/actions)
+    ];
+  };
+  knobScanner = pkgs.writeText "knob-env-scan.awk" ''
+    BEGIN { while ((getline k < knobs) > 0) if (k != "") names[++n] = k }
+    {
+      for (i = 1; i <= n; i++) {
+        k = names[i]
+        if ($0 ~ ("^[[:space:]]*" k ":") \
+            || $0 ~ ("echo \"" k "=") \
+            || $0 ~ ("(^|[^A-Za-z0-9_])" k "=.*GITHUB_ENV")) {
+          printf "%s:%d: %s\n", FILENAME, FNR, k; hits++
+        }
+      }
+    }
+    END { exit (hits > 0) }
+  '';
+  # Fixture lines run against the fake knob, so the table needs no real knob
+  # and still proves the scanner can fail on each shape it guards.
+  fakeKnob = "SPINDRIFT_FAKE_KNOB";
+  knobRejects = [
+    {
+      slug = "env-key";
+      line = "  ${fakeKnob}: x";
+    }
+    {
+      slug = "echo-assignment";
+      line = "run: echo \"${fakeKnob}=1\"";
+    }
+    {
+      slug = "github-env-line";
+      line = "printf '%s\\n' ${fakeKnob}=1 >> \"$GITHUB_ENV\"";
+    }
+    {
+      slug = "github-env-line-start";
+      line = "${fakeKnob}=1 >> $GITHUB_ENV";
+    }
   ];
-  actionFiles = map (d: ../../.github/actions + "/${d}/action.yml") (
-    builtins.attrNames (builtins.readDir ../../.github/actions)
-  );
-  ciFiles =
-    concatMap (
-      root:
-      map (f: root + "/${f}") (filter (hasSuffix ".yml") (builtins.attrNames (builtins.readDir root)))
-    ) ciRoots
-    ++ actionFiles;
-  setsKnob =
-    knob: line:
-    builtins.match "[[:space:]]*${knob}:.*" line != null
-    || builtins.match ".*echo \"${knob}=.*" line != null
-    || builtins.match "(.*[^A-Za-z0-9_])?${knob}=.*GITHUB_ENV.*" line != null;
-  knobEnvHits = concatMap (
-    f:
-    concatMap (
-      line: map (knob: "${baseNameOf f}: ${knob}") (filter (knob: setsKnob knob line) knobNames)
-    ) (splitString "\n" (builtins.readFile f))
-  ) ciFiles;
+  knobAccepts = [
+    {
+      slug = "longer-name-key";
+      line = "  ${fakeKnob}_OTHER: x";
+    }
+    {
+      slug = "prefixed-name-github-env";
+      line = "X${fakeKnob}=1 >> $GITHUB_ENV";
+    }
+    {
+      slug = "plain-step-line";
+      line = "      - run: echo hello";
+    }
+  ];
+  fixtureScript =
+    dir: cases:
+    concatStringsSep "\n" (
+      map (c: "printf '%s\\n' ${pkgs.lib.escapeShellArg c.line} > ${dir}/${c.slug}.yml") cases
+    );
 in
 {
   agent-workflows-control-plane-wiring =
@@ -306,7 +348,35 @@ in
     pkgs.runCommand "agent-workflows-refresh-reread" { } "touch $out";
 
   agent-workflows-no-knob-env =
-    assert assertMsg (knobEnvHits == [ ])
-      "workflow or action file(s) set a non-secret schema knob (line heuristic: an `env:` key, `echo \"KNOB=`, or `KNOB=` on a $GITHUB_ENV line) — the launcher exits 6 on it (ADR 0020, #6623); pass a flag instead, or rename a plumbing variable: ${concatStringsSep ", " knobEnvHits}";
-    pkgs.runCommand "agent-workflows-no-knob-env" { } "touch $out";
+    assert assertMsg (knobNames != [ ])
+      "lib/env-schema.nix yields no non-secret knobs — the agent-workflows-no-knob-env scan would pass vacuously.";
+    pkgs.runCommand "agent-workflows-no-knob-env" { } ''
+      scan() { awk -v knobs="$1" -f ${knobScanner} "''${@:2}"; }
+
+      echo ${fakeKnob} > fake-knobs
+      mkdir reject accept
+      ${fixtureScript "reject" knobRejects}
+      ${fixtureScript "accept" knobAccepts}
+
+      # An always-reject or always-accept scanner would pass the real tree
+      # silently, so name every fixture it gets wrong at once.
+      wrong=""
+      for f in reject/*.yml; do
+        if scan fake-knobs "$f" > /dev/null; then wrong="$wrong accepted:$(basename "$f" .yml)"; fi
+      done
+      for f in accept/*.yml; do
+        if ! scan fake-knobs "$f" > /dev/null; then wrong="$wrong rejected:$(basename "$f" .yml)"; fi
+      done
+      [ -z "$wrong" ] || { echo "knob scanner misjudges fixture(s):$wrong" >&2; exit 1; }
+
+      work=$PWD
+      printf '%s\n' ${concatStringsSep " " (map pkgs.lib.escapeShellArg knobNames)} > knobs
+      cd ${ciSrc}
+      scan "$work/knobs" $(find .github .forgejo \( -name '*.yml' -o -name '*.yaml' \) | sort) > "$work/real.out" || {
+        echo "workflow or action file(s) set a non-secret schema knob (line heuristic: an \`env:\` key, \`echo \"KNOB=\`, or \`KNOB=\` on a \$GITHUB_ENV line) — the launcher exits 6 on it (ADR 0020, #6623); pass a flag instead, or rename a plumbing variable:" >&2
+        cat "$work/real.out" >&2
+        exit 1
+      }
+      touch $out
+    '';
 }
