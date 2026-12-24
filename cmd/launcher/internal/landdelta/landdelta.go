@@ -108,7 +108,7 @@ func Compute(dir, anchor, baseBranch string) Delta {
 
 	// anchor is not an ancestor of HEAD, so the branch was rebased. Compare
 	// each side's patch against its own base so base movement cancels out.
-	base, ok := resolveBaseRef(dir, baseBranch)
+	base, ok := ResolveBaseRef(dir, baseBranch)
 	if !ok {
 		return unknown("branch was rebased and the base ref could not be resolved")
 	}
@@ -160,10 +160,10 @@ func runGit(dir string, args ...string) (string, error) {
 	return string(out), err
 }
 
-// resolveBaseRef tries origin/$baseBranch, then $baseBranch, then origin/HEAD,
+// ResolveBaseRef tries origin/$baseBranch, then $baseBranch, then origin/HEAD,
 // returning the first that resolves to a commit in dir. An empty baseBranch
 // leaves only origin/HEAD.
-func resolveBaseRef(dir, baseBranch string) (string, bool) {
+func ResolveBaseRef(dir, baseBranch string) (string, bool) {
 	var candidates []string
 	if baseBranch != "" {
 		candidates = append(candidates, "origin/"+baseBranch, baseBranch)
