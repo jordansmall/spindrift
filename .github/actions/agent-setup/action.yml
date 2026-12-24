@@ -156,7 +156,14 @@ runs:
       shell: bash
       run: |
         remove_args=()
-        for label in ${{ inputs.claim-remove-labels }}; do
+        declare -A seen
+        # Every claim strips both recover hand-off labels (#8545), but no
+        # GitHub workflow's claim-remove-labels names agent-recover, and
+        # the ones that name agent-recover-trigger must not repeat it in
+        # one gh call.
+        for label in agent-recover agent-recover-trigger ${{ inputs.claim-remove-labels }}; do
+          [[ -n ${seen[$label]:-} ]] && continue
+          seen[$label]=1
           remove_args+=(--remove-label "$label")
         done
         gh issue edit "${{ inputs.issue-number }}" \

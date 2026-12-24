@@ -74,8 +74,9 @@ func TestDispatchLabels_Ambiguous_LabelAndAllLabels(t *testing.T) {
 }
 
 // A claim (to == InProgress) removes the from-state label plus the Complete,
-// Failed, and Ambiguous labels, deduplicated. connectortracker and forge.Fake
-// both call this one method, so the two cannot drift apart (#1985).
+// Failed, and Ambiguous labels and both recover hand-off labels, deduplicated.
+// connectortracker and forge.Fake both call this one method, so the two cannot
+// drift apart (#1985, #8545).
 func TestDispatchLabels_TransitionRemoveLabels_ClaimStripsStaleTerminals(t *testing.T) {
 	d := DispatchLabels{
 		Dispatchable: "ready-for-agent",
@@ -85,7 +86,7 @@ func TestDispatchLabels_TransitionRemoveLabels_ClaimStripsStaleTerminals(t *test
 		Ambiguous:    "agent-ambiguous-spec",
 	}
 	got := d.transitionRemoveLabels(Dispatchable, InProgress)
-	want := []string{"ready-for-agent", "agent-complete", "agent-failed", "agent-ambiguous-spec"}
+	want := []string{"ready-for-agent", "agent-complete", "agent-failed", "agent-ambiguous-spec", "agent-recover", "agent-recover-trigger"}
 	if len(got) != len(want) {
 		t.Fatalf("TransitionRemoveLabels = %v, want %v", got, want)
 	}
@@ -241,7 +242,7 @@ func TestTransitionRemoveLabels_ClaimStripsVerdictLabels(t *testing.T) {
 	v := ResearchVerdictLabels()
 	got := TransitionRemoveLabels(d, v, Dispatchable, InProgress)
 	want := []string{
-		"agent-research", "agent-research-failed",
+		"agent-research", "agent-research-failed", "agent-recover", "agent-recover-trigger",
 		"agent-research-recommend", "agent-research-reject", "agent-research-unclear",
 	}
 	if !slices.Equal(got, want) {
