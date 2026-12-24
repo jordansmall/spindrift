@@ -480,8 +480,8 @@ func TestDefaultIsWork(t *testing.T) {
 // TestTriggerLabelIsRecoverOnly guards TriggerLabel's recover-only scope
 // (issue #8273): only the recover kind takes one issue by an operator label.
 func TestTriggerLabelIsRecoverOnly(t *testing.T) {
-	if Recover.TriggerLabel != "agent-recover-trigger" {
-		t.Fatalf("Recover.TriggerLabel = %q, want agent-recover-trigger", Recover.TriggerLabel)
+	if Recover.TriggerLabel != "agent-recover" {
+		t.Fatalf("Recover.TriggerLabel = %q, want agent-recover", Recover.TriggerLabel)
 	}
 	for _, d := range []*Descriptor{Work, Research, Butler} {
 		if d.TriggerLabel != "" {

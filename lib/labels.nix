@@ -261,24 +261,37 @@ rec {
     }
   ];
 
-  # Operator hand-off to the recover kind (issue #8273): applying it asks for
-  # one issue's open PR to be adopted and run through the merge gate. The
-  # workflows and the daemon's recover kind both clear it on claim.
-  # dispatchkind.Recover.TriggerLabel reads this row, and doctor lists it
-  # as advisory, so its color must stay distinct from the other rows'.
+  # The two recover hand-off labels (issues #8273, #8274, #8545), each with its
+  # own consumers. agent-recover is the queue-mode label: applying it asks the
+  # host's recover kind (daemon, launcher Demand verb, Katabatic recover Child,
+  # bare `spindrift recover`) to adopt one issue's open PR and run the merge
+  # gate, and the claim clears it. agent-recover-trigger only fires the Actions
+  # recover workflows, which clear it on claim. dispatchkind.Recover.TriggerLabel
+  # reads the RecoverTrigger row (agent-recover). doctor lists both as
+  # advisory, so each color must stay distinct from the other rows'.
   recoverTrigger = [
     {
       role = "RecoverTrigger";
-      name = "agent-recover-trigger";
+      name = "agent-recover";
       color = "5ebeff";
       description = "Recover this issue: adopt its open PR and run the merge gate";
+    }
+    {
+      role = "RecoverWorkflowTrigger";
+      name = "agent-recover-trigger";
+      color = "7057ff";
+      description = "Fire the recover workflow: adopt this issue's open PR and run the merge gate";
     }
   ];
 
   # Fires a workflow dispatch run: the workflows write it and clear it on
-  # claim, and doctor never creates or colors it. agent-recover-trigger also
-  # fires the daemon's recover kind, but lives in recoverTrigger so doctor can
-  # create it. nix/checks/dispatch-labels.nix's requiredLabels sources this
-  # list rather than duplicating it.
-  triggerOnly = [ "agent-trigger" ] ++ map (r: r.name) recoverTrigger;
+  # claim, and doctor never creates or colors it. agent-recover-trigger fires
+  # only the recover workflows, but lives in recoverTrigger so doctor can
+  # create it; agent-recover is the queue-mode label, not a workflow trigger,
+  # so it stays out of this list. nix/checks/dispatch-labels.nix's
+  # requiredLabels sources this list rather than duplicating it.
+  triggerOnly = [
+    "agent-trigger"
+  ]
+  ++ map (r: r.name) (builtins.filter (r: r.role == "RecoverWorkflowTrigger") recoverTrigger);
 }

@@ -6,8 +6,8 @@
 # issues, so the host counts the eligible ones itself, leaving out those a
 # running daemon child holds. The count is an upper bound, so a child may
 # still exit 2 (nothing eligible). Demand also includes any open issue carrying
-# triggerLabel (issue #8273; agent-recover-trigger since #8274), which the claim
-# clears.
+# triggerLabel (issue #8273; agent-recover, the queue-mode label, since #8545),
+# which the claim clears.
 let
   labelRegistry = import ../labels.nix;
 in
@@ -21,7 +21,8 @@ rec {
   enablement = "EnabledByOutboxRelay";
   demandSource = "DemandHostOutbox";
   findingLabel = "agent-review-finding";
-  triggerLabel = (builtins.head labelRegistry.recoverTrigger).name;
+  triggerLabel =
+    (builtins.head (builtins.filter (r: r.role == "RecoverTrigger") labelRegistry.recoverTrigger)).name;
   contract = "ContractLanding";
   filerRelayGate = "FILER_FILE_RELAY_WORK";
   tracker = "TrackerWork";

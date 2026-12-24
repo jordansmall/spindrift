@@ -166,7 +166,7 @@ var (
 		DaemonPriority: PriorityFirst,
 		DemandSource:   DemandHostOutbox,
 		FindingLabel:   "agent-review-finding",
-		TriggerLabel:   "agent-recover-trigger",
+		TriggerLabel:   "agent-recover",
 		Contract:       ContractLanding,
 		FilerRelayGate: "FILER_FILE_RELAY_WORK",
 		Tracker:        TrackerWork,
