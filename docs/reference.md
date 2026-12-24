@@ -6970,9 +6970,25 @@ rebased onto, before the bundle is cut, and appends a corrective
 outcome scan reads it in place of the land pass's own ready line. Its
 note says the delta was dropped and the approved commit landed, then
 quotes the findings, bounded at 1500 runes as the blocked note is. The
-manifest's `delta-review` entry records `approved_commit_landed`. Settle
-accepts that ready, posts the note to the tracker for a human to triage,
-then opens the PR and applies the merge mode as for any approved run.
+manifest's `delta-review` entry records `approved_commit_landed`, the
+`folded_findings` (the union of every review round's non-blocking
+findings, which the land pass triaged, so it can include findings an
+earlier fix pass already resolved), and the delta review's own findings as
+`delta_findings`, both whole. Settle accepts that ready, posts the note to
+the tracker for a human to triage, then opens the PR and applies the merge
+mode as for any approved run. It also files one follow-up issue,
+"Re-apply the land delta dropped from #<num>", through the ordinary
+issue-intent filing: it links the originating issue, names the run's
+agent branch, generation, and landing, and holds both findings texts in
+full, cut with an explicit notice only if the body would overrun the
+tracker's body cap. The issue wears the settle's own finding label plus
+`chore`, so it joins normal triage and is not dispatched. It counts in
+the `filed` tally and dedups on an issue-scoped term, so a re-run of the
+same issue files no second copy. The term also matches a closed
+follow-up, so once the first one closes, a later re-dispatch of the same
+issue that drops another land delta files none, and its findings survive
+only in the Outcome note. A `BLOCK` that keeps the blocked outcome files
+no follow-up, since its findings stay in the blocked note.
 The PR body opens with a notice that the land pass's changes were
 dropped, naming the dropped land delta in place of the usual land-delta
 line. The orchestrator appends a corrective `status=blocked` outcome instead,
