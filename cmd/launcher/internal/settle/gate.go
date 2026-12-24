@@ -58,6 +58,15 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 	}
 
 	o := result.Resolved.Outcome
+	// The delta-review fallback's follow-up files through the same pass below,
+	// so it dedups and tallies as any land-pass finding. A blocked outcome
+	// landed nothing, and an unreviewed ready is rejected below, so both file none.
+	if o.Status == outcome.StatusReady && !passmanifest.UnreviewedReady(result.Passes) {
+		if raw, ok := droppedLandDeltaIntent(num, s.agentBranch(num), gen, o.Landing, result.Passes); ok {
+			result.IssueIntents = append(slices.Clone(result.IssueIntents), raw)
+			result.IssueIntentsFound = true
+		}
+	}
 	// Ahead of the status switch so findings file on every status (issue
 	// #2019); best-effort, so a filing failure never changes the landing.
 	filed := fileIssueIntentsDetailed(s.cfg.Progress, s.it, num, result, s.cfg.FindingLabel, "")
