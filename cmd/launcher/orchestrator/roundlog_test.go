@@ -476,3 +476,64 @@ func TestRoundLogReadAndAppendFreshSkipsRoundOnByteIdenticalRewrite(t *testing.T
 		t.Errorf("logPath = %q, want empty (no log file created for a byte-identical rewrite)", logPath)
 	}
 }
+
+func TestNonBlockingFindingsUnion(t *testing.T) {
+	log := "## Round 1 (verdict: BLOCK)\n\n## Blocking\n- a.go:1 -- bug\n\n## Non-blocking\n- N1 rename\n- N1b wrap\n\n## Probed\n- not a finding\n\n" +
+		"## Round 2 (verdict: BLOCK)\n\n## Blocking\n- b.go:2 -- bug\n\n## Non-blocking\n- none\n\n" +
+		"## Round 3 (verdict: APPROVE)\n\n## Blocking\n- none\n\n## Non-blocking\n- N3 comment\n\n"
+	want := "Round 1 (verdict: BLOCK):\n- N1 rename\n- N1b wrap\n\nRound 3 (verdict: APPROVE):\n- N3 comment"
+	if got := nonBlockingFindingsUnion(log); got != want {
+		t.Errorf("nonBlockingFindingsUnion = %q, want %q", got, want)
+	}
+}
+
+func TestNonBlockingFindingsUnionHeaderless(t *testing.T) {
+	msg := "## Blocking\n- none\n\n## Non-blocking\n- only one\n"
+	if got, want := nonBlockingFindingsUnion(msg), "- only one"; got != want {
+		t.Errorf("nonBlockingFindingsUnion = %q, want %q", got, want)
+	}
+}
+
+func TestNonBlockingFindingsUnionNone(t *testing.T) {
+	log := "## Round 1 (verdict: APPROVE)\n\n## Blocking\n- none\n\n## Non-blocking\n- none\n\n"
+	if got := nonBlockingFindingsUnion(log); got != "" {
+		t.Errorf("nonBlockingFindingsUnion = %q, want empty", got)
+	}
+}
+
+func TestNonBlockingFindingsUnionHeadingCaseInsensitive(t *testing.T) {
+	msg := "## Blocking\n- none\n\n## non-blocking\n- lower case\n"
+	if got, want := nonBlockingFindingsUnion(msg), "- lower case"; got != want {
+		t.Errorf("nonBlockingFindingsUnion = %q, want %q", got, want)
+	}
+}
+
+func TestFoldCandidateFindings(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	const lastRound = "last round message"
+	tests := []struct {
+		name    string
+		logPath string
+		want    string
+	}{
+		{"path unset", "", lastRound},
+		{"log absent", filepath.Join(dir, "absent.md"), lastRound},
+		{"log empty", write("empty.md", ""), lastRound},
+		{"log whitespace only", write("blank.md", " \n\t\n"), lastRound},
+		{"log with content", write("log.md", "## Round 1\n- x\n"), "## Round 1\n- x\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := foldCandidateFindings(tc.logPath, lastRound); got != tc.want {
+				t.Errorf("foldCandidateFindings = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
