@@ -6983,12 +6983,11 @@ agent branch, generation, and landing, and holds both findings texts in
 full, cut with an explicit notice only if the body would overrun the
 tracker's body cap. The issue wears the settle's own finding label plus
 `chore`, so it joins normal triage and is not dispatched. It counts in
-the `filed` tally and dedups on an issue-scoped term, so a re-run of the
-same issue files no second copy. The term also matches a closed
-follow-up, so once the first one closes, a later re-dispatch of the same
-issue that drops another land delta files none, and its findings survive
-only in the Outcome note. A `BLOCK` that keeps the blocked outcome files
-no follow-up, since its findings stay in the blocked note.
+the `filed` tally and dedups on a term scoped to the dropped findings, so
+a re-settle, or any later run, that drops the same findings files no second
+copy, open or closed, while one that drops different findings files its own
+follow-up. A `BLOCK` that keeps the blocked outcome files no follow-up,
+since its findings stay in the blocked note.
 The PR body opens with a notice that the land pass's changes were
 dropped, naming the dropped land delta in place of the usual land-delta
 line. The orchestrator appends a corrective `status=blocked` outcome instead,
