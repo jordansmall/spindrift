@@ -56,8 +56,40 @@ func TestInternalSeam_FlushSettled_EmitsLatchedRecordOnce(t *testing.T) {
 	if len(recs) != 1 {
 		t.Fatalf("records: got %d, want exactly 1: %+v", len(recs), recs)
 	}
-	if recs[0].Event != "settled" || recs[0].Key != dispatchkey.Issue("9") || recs[0].State != "failed" || recs[0].Note != "some reason" {
-		t.Errorf("record = %+v, want event=settled issue=9 state=failed note=%q", recs[0], "some reason")
+	if recs[0].Event != "settled" || recs[0].Key != dispatchkey.Issue("9") || recs[0].State != "failed" || recs[0].Reason != dispatchrecord.ReasonCIRed || recs[0].Note != "some reason" {
+		t.Errorf("record = %+v, want event=settled issue=9 state=failed reason=ci-red note=%q", recs[0], "some reason")
+	}
+}
+
+// A complete settle's report record names its reason: the state alone cannot
+// tell a merge from a PR left open for a human.
+// Internal seam: the reason is read off the emitted record after flushSettled pops the latch.
+func TestInternalSeam_FlushSettled_CompleteReportNamesReason(t *testing.T) {
+	for _, reason := range []string{
+		dispatchrecord.ReasonMerged,
+		dispatchrecord.ReasonManual,
+		dispatchrecord.ReasonAutoMergeEnqueued,
+		dispatchrecord.ReasonMergeGuardHit,
+		dispatchrecord.ReasonMergeGuardCheckError,
+	} {
+		t.Run(reason, func(t *testing.T) {
+			readRecords := testutil.InstallPipeReporter(t)
+
+			fc := forge.NewFake()
+			fc.SetIssue(forge.Issue{Number: "9", Labels: []string{"agent-in-progress"}})
+			s := New(Config{}, fc, fc)
+
+			s.transitionState("9", ForReason(reason), "a note distinct from the reason")
+			s.flushSettled(&dispatch.Fake{}, "9")
+
+			recs := readRecords()
+			if len(recs) != 1 {
+				t.Fatalf("records: got %d, want exactly 1: %+v", len(recs), recs)
+			}
+			if recs[0].State != "complete" || recs[0].Reason != reason {
+				t.Errorf("record = %+v, want state=complete reason=%s", recs[0], reason)
+			}
+		})
 	}
 }
 
@@ -196,7 +228,7 @@ func TestResearchSettle_Fail_CarriesNoteIntoSettledRecord(t *testing.T) {
 	if len(recs) != 1 {
 		t.Fatalf("records: got %d, want 1: %+v", len(recs), recs)
 	}
-	want := report.Record{Event: "settled", Key: dispatchkey.Issue("42"), State: "failed", Note: "no verdict outcome line"}
+	want := report.Record{Event: "settled", Key: dispatchkey.Issue("42"), State: "failed", Reason: dispatchrecord.ReasonResearchFailed, Note: "no verdict outcome line"}
 	if recs[0] != want {
 		t.Errorf("record = %+v, want %+v", recs[0], want)
 	}
@@ -222,7 +254,7 @@ func TestResearchSettle_Recommend_EmitsSettledRecordWithVerdictNote(t *testing.T
 	if len(recs) != 1 {
 		t.Fatalf("records: got %d, want 1: %+v", len(recs), recs)
 	}
-	want := report.Record{Event: "settled", Key: dispatchkey.Issue("42"), State: "complete", Note: "verdict recommend"}
+	want := report.Record{Event: "settled", Key: dispatchkey.Issue("42"), State: "complete", Reason: dispatchrecord.ReasonVerdict, Note: "verdict recommend"}
 	if recs[0] != want {
 		t.Errorf("record = %+v, want %+v", recs[0], want)
 	}

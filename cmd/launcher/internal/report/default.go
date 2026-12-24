@@ -31,8 +31,8 @@ func Box(key dispatchkey.Key, phase, passLog, recordID string) {
 }
 
 // Settled forwards to Default().Settled.
-func Settled(key dispatchkey.Key, state, note, prURL, recordID string) {
-	Default().Settled(key, state, note, prURL, recordID)
+func Settled(key dispatchkey.Key, state, reason, note, prURL, recordID string) {
+	Default().Settled(key, state, reason, note, prURL, recordID)
 }
 
 // NotDue forwards to Default().NotDue.
@@ -61,6 +61,6 @@ func LimitWait(resetAt time.Time) {
 }
 
 // RecoverSettled forwards to Default().RecoverSettled.
-func RecoverSettled(key dispatchkey.Key, outcome Outcome, state, note, prURL, recordID string) {
-	Default().RecoverSettled(key, outcome, state, note, prURL, recordID)
+func RecoverSettled(key dispatchkey.Key, outcome Outcome, state, reason, note, prURL, recordID string) {
+	Default().RecoverSettled(key, outcome, state, reason, note, prURL, recordID)
 }

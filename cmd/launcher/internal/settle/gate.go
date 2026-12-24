@@ -385,9 +385,9 @@ func settled(key dispatchkey.Key, logPath string, v Verdict, ds hostop.DispatchS
 	ds.State, ds.Reason = v.State().String(), v.Reason()
 	dispatchrecord.RecordSettled(os.Stderr, key.String(), logPath, ds, drivers)
 	if recovering {
-		report.RecoverSettled(key, recoverOutcome(v), ds.State, ds.Note, ds.PRURL, ds.RecordID)
+		report.RecoverSettled(key, recoverOutcome(v), ds.State, ds.Reason, ds.Note, ds.PRURL, ds.RecordID)
 	} else {
-		report.Settled(key, ds.State, ds.Note, ds.PRURL, ds.RecordID)
+		report.Settled(key, ds.State, ds.Reason, ds.Note, ds.PRURL, ds.RecordID)
 	}
 	return Settlement{Verdict: v, PRURL: ds.PRURL, Note: ds.Note}
 }
