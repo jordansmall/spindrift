@@ -1566,46 +1566,76 @@ func TestRun_AuthFailure_NoCredentialNamesNoVariable(t *testing.T) {
 	}
 }
 
-// agent-recover-trigger is advisory: a missing one is reported, never fails the
-// run, and is created with its registered color and description rather than the
-// gray fallback.
-func TestRun_RecoverLabel_AdvisoryAndCreatedWithMeta(t *testing.T) {
-	f := forge.NewFake()
-	f.ProbeRepo = "owner/repo"
-	f.Labels = slices.Concat(workLabelsOnly, ResearchLabelNames(),
+// agent-recover (queue-mode recover) and agent-recover-trigger (fires the
+// recover workflows) are two separate advisory labels: a missing one is
+// reported, never fails the run, and is created with its own registered color
+// and description rather than the gray fallback.
+func TestRun_RecoverLabels_AdvisoryAndCreatedWithMeta(t *testing.T) {
+	base := slices.Concat(workLabelsOnly, ResearchLabelNames(),
 		PriorityLabelNames(), AmbiguousLabelNames(), LedgerLabelNames(),
 		FlakeLabelNames())
-
-	var buf bytes.Buffer
-	err := Run(f, f, defaultDoctorConfig(), NewReporter(&buf, true), bufio.NewScanner(strings.NewReader("")), false, nil)
-	if err != nil {
-		t.Fatalf("Run: %v, want nil (agent-recover-trigger is advisory)", err)
+	if got, want := RecoverLabelNames(), []string{"agent-recover", "agent-recover-trigger"}; !slices.Equal(got, want) {
+		t.Fatalf("RecoverLabelNames() = %v, want %v", got, want)
 	}
-	if !strings.Contains(buf.String(), "advisory: label \"agent-recover-trigger\" missing") {
-		t.Errorf("want advisory row for agent-recover-trigger, got:\n%s", buf.String())
+	wantColor := map[string]string{"agent-recover": "5ebeff", "agent-recover-trigger": "7057ff"}
+
+	f := forge.NewFake()
+	f.ProbeRepo = "owner/repo"
+	f.Labels = base
+	var buf bytes.Buffer
+	if err := Run(f, f, defaultDoctorConfig(), NewReporter(&buf, true), bufio.NewScanner(strings.NewReader("")), false, nil); err != nil {
+		t.Fatalf("Run: %v, want nil (recover labels are advisory)", err)
+	}
+	for name := range wantColor {
+		if !strings.Contains(buf.String(), "advisory: label \""+name+"\" missing") {
+			t.Errorf("want advisory row for %s, got:\n%s", name, buf.String())
+		}
 	}
 
 	f = forge.NewFake()
 	f.ProbeRepo = "owner/repo"
 	f.RequireLabelsExist = true
-	f.Labels = slices.Concat(workLabelsOnly, ResearchLabelNames(),
-		PriorityLabelNames(), AmbiguousLabelNames(), LedgerLabelNames(),
-		FlakeLabelNames())
+	f.Labels = base
 	buf.Reset()
 	if err := Run(f, f, defaultDoctorConfig(), NewReporter(&buf, true), bufio.NewScanner(strings.NewReader("y\n")), true, nil); err != nil {
 		t.Fatalf("interactive Run: %v", err)
 	}
-	var found bool
+	descs := map[string]string{}
 	for _, c := range f.CreateLabelCalls {
-		if c.Name == "agent-recover-trigger" {
-			found = true
-			if c.Color != "5ebeff" || c.Description == "" {
-				t.Errorf("agent-recover-trigger created with %+v, want its registered metadata", c)
+		if color, ok := wantColor[c.Name]; ok {
+			if c.Color != color || c.Description == "" {
+				t.Errorf("%s created with %+v, want color %s and a registered description", c.Name, c, color)
 			}
+			descs[c.Name] = c.Description
 		}
 	}
-	if !found {
-		t.Errorf("agent-recover-trigger not created: %+v", f.CreateLabelCalls)
+	for name := range wantColor {
+		if descs[name] == "" {
+			t.Errorf("%s not created: %+v", name, f.CreateLabelCalls)
+		}
+	}
+	if descs["agent-recover"] == descs["agent-recover-trigger"] {
+		t.Errorf("both labels share description %q, want one each", descs["agent-recover"])
+	}
+}
+
+// A recover label the operator makes required fails the run when missing.
+func TestRun_RecoverLabel_RequiredFailsWhenMissing(t *testing.T) {
+	for _, label := range []string{"agent-recover", "agent-recover-trigger"} {
+		t.Run(label, func(t *testing.T) {
+			f := forge.NewFake()
+			f.ProbeRepo = "owner/repo"
+			f.Labels = slices.Concat(workLabelsOnly, ResearchLabelNames(),
+				PriorityLabelNames(), AmbiguousLabelNames(), LedgerLabelNames(),
+				FlakeLabelNames())
+			c := defaultDoctorConfig()
+			c.RequiredLabels = []string{label}
+			var buf bytes.Buffer
+			err := Run(f, f, c, NewReporter(&buf, true), bufio.NewScanner(strings.NewReader("")), false, nil)
+			if !errors.Is(err, ErrRequiredLabelsMissing) {
+				t.Fatalf("Run: want ErrRequiredLabelsMissing for required %s, got %v\n%s", label, err, buf.String())
+			}
+		})
 	}
 }
 

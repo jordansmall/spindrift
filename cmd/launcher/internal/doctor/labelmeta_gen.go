@@ -41,7 +41,8 @@ var TriageLabelMeta = map[string]LabelMeta{
 
 	"agent-flake-finding": LabelMeta{Description: "Filed from a CI check that failed then passed on a re-run at the same head", Color: "006b75"},
 
-	"agent-recover-trigger": LabelMeta{Description: "Recover this issue: adopt its open PR and run the merge gate", Color: "5ebeff"},
+	"agent-recover":         LabelMeta{Description: "Recover this issue: adopt its open PR and run the merge gate", Color: "5ebeff"},
+	"agent-recover-trigger": LabelMeta{Description: "Fire the recover workflow: adopt this issue's open PR and run the merge gate", Color: "7057ff"},
 }
 
 // FindingTypeLabels is the closed bug/enhancement/chore issue-intent

@@ -169,6 +169,7 @@ let
       ++ labels.securityFinding
       ++ labels.tuningFinding
       ++ labels.flakeFinding
+      ++ labels.recoverTrigger
     )
     ++ labels.triggerOnly;
   # The finding and patch labels the launcher's settle filers write, read from
@@ -629,8 +630,8 @@ let
       # against extractReturnStringSliceLabels going blind as much as against
       # assertHarnessWritesInRegistry itself. The shared `return []string{` marker
       # also matches FlakeLabelNames()'s untouched "agent-flake-finding" and
-      # RecoverLabelNames()'s "agent-recover-trigger", so the doctored source
-      # yields all three, in file order.
+      # RecoverLabelNames()'s two literals, so the doctored source
+      # yields all four, in file order.
       {
         name = "ambiguous-label-drift";
         description = "a synthetic doctor.go with AmbiguousLabelNames()'s agent-ambiguous-spec literal renamed to agent-unregistered-label";
@@ -645,6 +646,7 @@ let
           } == [
             "agent-unregistered-label"
             "agent-flake-finding"
+            "agent-recover"
             "agent-recover-trigger"
           ];
       }
@@ -668,6 +670,7 @@ let
               "agent-ambiguous-spec"
               "agent-unregistered-label"
               "agent-flake-finding"
+              "agent-recover"
               "agent-recover-trigger"
             ];
       }

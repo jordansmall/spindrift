@@ -154,11 +154,12 @@ func FlakeLabelNames() []string {
 	return []string{"agent-flake-finding"}
 }
 
-// RecoverLabelNames returns the single fixed recover trigger label, advisory:
-// the daemon's recover kind and agent-recover.yml pick an issue up by it, and
-// both clear it on claim.
+// RecoverLabelNames returns the two fixed recover labels, advisory:
+// agent-recover is picked up by queue-mode recover (the daemon's recover kind,
+// the Demand verb, and bare `spindrift recover`), and agent-recover-trigger
+// fires agent-recover.yml. Each is cleared on claim.
 func RecoverLabelNames() []string {
-	return []string{"agent-recover-trigger"}
+	return []string{"agent-recover", "agent-recover-trigger"}
 }
 
 // labelTier is one optional label family; each name is advisory unless
