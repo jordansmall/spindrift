@@ -908,9 +908,10 @@ func tailField(line, key string) string {
 
 // noteField is tailField("note") with a trailing " nonce=<value>" stripped off
 // (issue #1939): the grammar puts nonce after note's greedy tail, and
-// settle.postBlockedNoteComment posts the note publicly on status=blocked,
-// where a leaked nonce lets a comment author replay it against a later retry,
-// which reuses one nonce. Only a space-free <value> counts as the field.
+// settle.postNoteComment posts the note publicly on status=blocked and on a
+// ready that landed the approved commit, where a leaked nonce lets a comment
+// author replay it against a later retry, which reuses one nonce. Only a
+// space-free <value> counts as the field.
 func noteField(line string) string {
 	v := tailField(line, "note")
 	const marker = " nonce="

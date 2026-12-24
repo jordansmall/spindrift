@@ -91,7 +91,7 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 		if errors.Is(s.relayBlockedWork(num, gen, result), errAbandoned) {
 			return
 		}
-		s.postBlockedNoteComment(num, o.Note)
+		s.postNoteComment(num, noteKindBlocked, o.Note)
 		s.postUsageComment(num, d)
 	case outcome.StatusReady:
 		// A ready the land pass did not report is not trusted (issue #5973):
@@ -99,6 +99,11 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 		if passmanifest.UnreviewedReady(result.Passes) {
 			s.failUnreviewed(d, num, result)
 			return
+		}
+		// Posted before landingRef so a PR that cannot open, or an abandoned
+		// settle, still leaves the findings on the tracker.
+		if passmanifest.ApprovedCommitLanded(result.Passes) {
+			s.postNoteComment(num, noteKindDeltaFindings, o.Note)
 		}
 		pr, ok := s.lander.landingRef(d, num, gen, result)
 		if !ok {
@@ -454,15 +459,23 @@ func (s *Settle) keyFor(num string) dispatchkey.Key {
 	return dispatchkey.Issue(num)
 }
 
-// postBlockedNoteComment posts note host-side: the Box has no write token, so
-// its blocked note travels via the outcome note= field (issue #1917).
-// Best-effort, matching postUsageComment's log-but-don't-propagate contract.
-func (s *Settle) postBlockedNoteComment(num, note string) {
+// Note kinds name a host-posted note in postNoteComment's failure log.
+const (
+	noteKindBlocked       = "blocked-note"
+	noteKindDeltaFindings = "delta-review-findings"
+)
+
+// postNoteComment posts note host-side: the Box has no write token, so its
+// blocked note travels via the outcome note= field (issue #1917), as do the
+// delta-review findings of a ready that landed the approved commit (issue
+// #8549). kind names the note in the failure log. Best-effort, matching
+// postUsageComment's log-but-don't-propagate contract.
+func (s *Settle) postNoteComment(num, kind, note string) {
 	if note == "" {
 		return
 	}
 	if err := s.it.Comment(num, note); err != nil {
-		fmt.Fprintf(os.Stderr, "    ?? #%s: could not post blocked-note comment: %v\n", num, err)
+		fmt.Fprintf(os.Stderr, "    ?? #%s: could not post %s comment: %v\n", num, kind, err)
 	}
 }
 

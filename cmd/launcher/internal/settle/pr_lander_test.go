@@ -354,6 +354,7 @@ func TestSettle_PRLander(t *testing.T) {
 	cases = append(cases, entryCases()...)
 	cases = append(cases, shapeMatrixCases()...)
 	cases = append(cases, unreviewedCases()...)
+	cases = append(cases, deltaFallbackCases()...)
 	cases = append(cases, ciWaitCases()...)
 	cases = append(cases, ciStateCases()...)
 	cases = append(cases, ciConflictCases()...)
