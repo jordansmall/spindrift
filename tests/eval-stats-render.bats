@@ -216,6 +216,36 @@ setup() {
   [[ "$output" == *$'\nExpired removed/deprecated surfaces: n/a'* ]]
 }
 
+@test "the costliest-checks line lists names and seconds in order, n/a when the probe lacks the field or carries garbage" {
+  jq '.costliestChecks = [{"check": "a", "seconds": 24.6}, {"check": "b", "seconds": 3.1}]' \
+    "$FX/current.probe.json" >"$BATS_TEST_TMPDIR/cc.probe.json"
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$BATS_TEST_TMPDIR/cc.probe.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\nCostliest checks to evaluate: `a` 24.60s, `b` 3.10s'* ]]
+
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\nCostliest checks to evaluate: n/a'* ]]
+
+  for bad in '"oops"' 'null' '[]' '[{"check": "a"}, 7, {"seconds": 1}]'; do
+    jq --argjson v "$bad" '.costliestChecks = $v' "$FX/current.probe.json" >"$BATS_TEST_TMPDIR/bad.probe.json"
+    run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$BATS_TEST_TMPDIR/bad.probe.json"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *$'\nCostliest checks to evaluate: n/a'* ]]
+  done
+}
+
+@test "the costliest-checks line leaves the other lines unchanged" {
+  jq '.costliestChecks = [{"check": "c0", "seconds": 10}, {"check": "c1", "seconds": 9}]' \
+    "$FX/current.probe.json" >"$BATS_TEST_TMPDIR/cc2.probe.json"
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$BATS_TEST_TMPDIR/cc2.probe.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"\`c1\` 9.00s"* ]]
+  with=$(grep -v '^Costliest checks' <<<"$output")
+  run bash "$EVAL_STATS_RENDER_SH" "$FX/current.stats.json" "$FX/current.probe.json"
+  [ "$(grep -v '^Costliest checks' <<<"$output")" = "$with" ]
+}
+
 @test "a wrong argument count is a usage error" {
   run bash "$EVAL_STATS_RENDER_SH"
   [ "$status" -eq 2 ]
