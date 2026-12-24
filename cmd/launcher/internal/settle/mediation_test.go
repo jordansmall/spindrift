@@ -368,3 +368,66 @@ func TestMediation_Open_CreateDraftPRFailure(t *testing.T) {
 		t.Errorf("source = %v, want TextSourceUnknown on an error return", source)
 	}
 }
+
+// Issue #8549: after a delta-review BLOCK the land pass's post-approval
+// changes were dropped, so the body leads with a notice instead of the
+// land-delta suffix, and the land pass's own description stays below it.
+func TestMediation_Open_LandDelta_ApprovedCommitLanded(t *testing.T) {
+	const issNum = "1919"
+	const branch = "agent/issue-1919"
+
+	fc := forge.NewFake(testDispatchLabels)
+	fc.CreateDraftPRURL = "https://github.com/owner/repo/pull/1919"
+
+	m := newTestMediation(fc)
+	result := dispatch.Result{
+		PRIntent:      "feat: add widget\n\nAdds a widget.",
+		PRIntentFound: true,
+		Passes: []passmanifest.Entry{
+			{Pass: 1, Kind: "implement"},
+			{Pass: 2, Kind: "land", LandDelta: &landdelta.Delta{Known: false, Reason: "anchor\n\ncloses #999"}},
+			{Pass: 3, Kind: "delta-review", Verdict: "BLOCK", ApprovedCommitLanded: true},
+		},
+	}
+
+	if _, _, _, err := m.Open(issNum, branch, result, FallbackNone); err != nil {
+		t.Fatalf("Open returned error: %v", err)
+	}
+	call := fc.CreateDraftPRCalls[0]
+	if call.Title != "feat: add widget" {
+		t.Errorf("Title = %q, want the land pass's title unchanged", call.Title)
+	}
+	body := call.Body
+	if !strings.HasPrefix(body, "The bounded delta review blocked the land pass's post-approval changes, so they were dropped") {
+		t.Errorf("Body = %q, want it to start with the dropped-delta notice", body)
+	}
+	if !strings.HasSuffix(body, "Adds a widget.\n\nCloses #"+issNum) {
+		t.Errorf("Body = %q, want the land pass's description and closing reference kept after the notice", body)
+	}
+	if strings.Contains(body, "\n\npost-approval land delta:") {
+		t.Errorf("Body = %q, want no land-delta suffix on a fallback", body)
+	}
+	if !strings.Contains(body, "post-approval land delta: unknown (anchor") {
+		t.Errorf("Body = %q, want the dropped delta named in the notice", body)
+	}
+	if liveClosingRef(body, "999") {
+		t.Errorf("Body = %q, want the dropped delta's closing keyword defused", body)
+	}
+}
+
+// Issue #8549: a fallback with no recorded land delta still gets the notice,
+// and an empty body is just the notice.
+func TestWithLandDeltaContext_ApprovedCommitLanded_NoLandDelta(t *testing.T) {
+	passes := []passmanifest.Entry{{Pass: 1, Kind: "delta-review", ApprovedCommitLanded: true}}
+
+	got := withLandDeltaContext("Body.", passes)
+	if !strings.HasPrefix(got, "The bounded delta review blocked") || !strings.HasSuffix(got, "\n\nBody.") {
+		t.Errorf("body = %q, want notice then the original body", got)
+	}
+	if strings.Contains(got, "post-approval land delta") {
+		t.Errorf("body = %q, want no delta line when none was recorded", got)
+	}
+	if got := withLandDeltaContext(" \n", passes); got != droppedDeltaNotice {
+		t.Errorf("empty body = %q, want just the notice", got)
+	}
+}
