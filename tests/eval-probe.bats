@@ -23,6 +23,7 @@ esac
 FAKE
   chmod +x "$FAKE_BIN/nix"
   export NIX_LOG="$BATS_TEST_TMPDIR/nix.log"
+  unset RUNNER_TEMP CI_EVAL_CHECK_TIMES
   PATH="$FAKE_BIN:$PATH"
 }
 
@@ -91,5 +92,37 @@ make_line_repo() {
   GIT_CEILING_DIRECTORIES="$BATS_TEST_TMPDIR" run bash "$EVAL_PROBE_SH" "$BATS_TEST_TMPDIR/plain"
   [ "$status" -eq 0 ]
   [ "$(jq -c '[.goLines, .batsLines]' <<<"$output")" = '[null,null]' ]
+  [ "$(jq -r .marginalFunctionCalls <<<"$output")" = 750 ]
+}
+
+@test "costliestChecks names the five slowest checks, descending, with numeric seconds" {
+  printf '0.50\ta\n12.25\tb\n3.1\tc\n9\td\n0.01\te\n7.5\tf\n100.5\tg\n' >"$BATS_TEST_TMPDIR/times.tsv"
+  CI_EVAL_CHECK_TIMES="$BATS_TEST_TMPDIR/times.tsv" run bash "$EVAL_PROBE_SH" .
+  [ "$status" -eq 0 ]
+  [ "$(jq -c .costliestChecks <<<"$output")" = '[{"check":"g","seconds":100.5},{"check":"b","seconds":12.25},{"check":"d","seconds":9},{"check":"f","seconds":7.5},{"check":"c","seconds":3.1}]' ]
+}
+
+@test "costliestChecks reads RUNNER_TEMP/eval-check-times.tsv when CI_EVAL_CHECK_TIMES is unset" {
+  printf '2.5\tonly\n' >"$BATS_TEST_TMPDIR/eval-check-times.tsv"
+  RUNNER_TEMP="$BATS_TEST_TMPDIR" run bash "$EVAL_PROBE_SH" .
+  [ "$status" -eq 0 ]
+  [ "$(jq -c .costliestChecks <<<"$output")" = '[{"check":"only","seconds":2.5}]' ]
+}
+
+@test "costliestChecks is null for an unset, missing, empty or unparseable times file, and the other fields survive" {
+  run bash "$EVAL_PROBE_SH" .
+  [ "$status" -eq 0 ]
+  [ "$(jq -c .costliestChecks <<<"$output")" = null ]
+  CI_EVAL_CHECK_TIMES="$BATS_TEST_TMPDIR/absent.tsv" run bash "$EVAL_PROBE_SH" .
+  [ "$status" -eq 0 ]
+  [ "$(jq -c .costliestChecks <<<"$output")" = null ]
+  : >"$BATS_TEST_TMPDIR/empty.tsv"
+  CI_EVAL_CHECK_TIMES="$BATS_TEST_TMPDIR/empty.tsv" run bash "$EVAL_PROBE_SH" .
+  [ "$status" -eq 0 ]
+  [ "$(jq -c .costliestChecks <<<"$output")" = null ]
+  printf 'not a time\tx\nnonsense\n' >"$BATS_TEST_TMPDIR/bad.tsv"
+  CI_EVAL_CHECK_TIMES="$BATS_TEST_TMPDIR/bad.tsv" run bash "$EVAL_PROBE_SH" .
+  [ "$status" -eq 0 ]
+  [ "$(jq -c .costliestChecks <<<"$output")" = null ]
   [ "$(jq -r .marginalFunctionCalls <<<"$output")" = 750 ]
 }
