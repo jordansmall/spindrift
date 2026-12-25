@@ -185,12 +185,19 @@ in
     "transitionOutcome"
     "Moves the issue to the native status core's `mapping` names for `state`; core decides the fallback, the refusal and the label strip."
   )
-  (method "tracker.editLabels" "tracker.editLabels" (t.object {
-    inherit target;
-    number = t.string;
-    add = t.list t.string;
-    remove = t.list t.string;
-  }) done retryable "decode" "One edit that adds and removes the named labels.")
+  (method "tracker.editLabels" "tracker.editLabels"
+    (t.object {
+      inherit target;
+      number = t.string;
+      add = t.list t.string;
+      remove = t.list t.string;
+      carried = t.optional (t.nullable (t.list t.string));
+    })
+    done
+    retryable
+    "decode"
+    "One edit that adds and removes the named labels. `carried`, when set, is the labels the issue carries per a read the caller made after its own last write to the issue; null when the caller holds no such read."
+  )
   (method "tracker.comment" "tracker.comment"
     (t.object (
       {

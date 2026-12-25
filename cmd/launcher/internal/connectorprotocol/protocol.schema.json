@@ -2221,6 +2221,19 @@
             },
             "type": "array"
           },
+          "carried": {
+            "oneOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "number": {
             "type": "string"
           },

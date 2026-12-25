@@ -37,13 +37,13 @@ func init() {
 		MatchesRoute: matchesRoute,
 	})
 	tracker.RegisterWrites(tracker.Writer{
-		Transition:  trackerTransition,
-		EditLabels:  editLabels,
-		Comment:     issueComment,
-		FileIssue:   fileIssue,
-		CloseIssue:  closeIssue,
-		ListLabels:  listLabels,
-		CreateLabel: createLabel,
+		Transition:      trackerTransition,
+		EditLabelsKnown: editLabels,
+		Comment:         issueComment,
+		FileIssue:       fileIssue,
+		CloseIssue:      closeIssue,
+		ListLabels:      listLabels,
+		CreateLabel:     createLabel,
 	})
 	forge.Register(forge.Reader{
 		PRsForBranch: prsForBranch,

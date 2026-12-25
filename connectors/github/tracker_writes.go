@@ -37,14 +37,15 @@ func nonEmpty(names []string) []string {
 
 // editLabels adds then removes labels, skipping empty names. GitHub has no
 // single combined edit, so this is a REST POST for the adds, then the removals:
-// a REST read of the issue's labels, a GraphQL query for each carried label's
-// id and one mutation, or neither query nor mutation when no listed label is
-// carried. A failure after the add leaves the add applied.
+// a REST read of the issue's labels (unless known supplies them), a GraphQL
+// query for each carried label's id and one mutation, or neither query nor
+// mutation when no listed label is carried. A failure after the add leaves the
+// add applied.
 //
 // Removal rides GraphQL (as `gh issue edit --remove-label` does) because REST
 // removes by `DELETE .../labels/{name}`, and an escaped "/" in a name such as
 // agent/ready fails the host's canonical-path check.
-func editLabels(t tracker.Target, number string, add, remove []string) error {
+func editLabels(t tracker.Target, number string, add, remove, known []string) error {
 	base, err := numberPath(t, number)
 	if err != nil {
 		return err
@@ -55,7 +56,11 @@ func editLabels(t tracker.Target, number string, add, remove []string) error {
 			return err
 		}
 	}
-	return removeLabels(t, number, remove)
+	if known != nil {
+		// The caller's read predates the add, so the labels just added count as carried.
+		known = append(slices.Clone(known), names...)
+	}
+	return removeLabels(t, number, remove, known)
 }
 
 // issueVars is the owner/repo/number variable set every issue-node GraphQL
@@ -85,17 +90,23 @@ func errNoIssue(t tracker.Target, number string) error {
 // is already absent, the state asked for, and costs no lookup. A label the
 // repository lacks is likewise already absent. A missing issue is an error. The
 // carried set is read before the mutation, so a label added in between is kept.
-func removeLabels(t tracker.Target, number string, remove []string) error {
+// A non-nil known is the labels the issue is known to carry (the caller's
+// read plus any just added), and no read is made.
+func removeLabels(t tracker.Target, number string, remove, known []string) error {
 	names := nonEmpty(remove)
 	if len(names) == 0 {
 		return nil
 	}
-	cur, err := issue(t, number)
-	if err != nil {
-		return err
+	carried := known
+	if carried == nil {
+		cur, err := issue(t, number)
+		if err != nil {
+			return err
+		}
+		carried = cur.Labels
 	}
 	names = slices.DeleteFunc(names, func(n string) bool {
-		return !carries(cur.Labels, n)
+		return !carries(carried, n)
 	})
 	if len(names) == 0 {
 		return nil

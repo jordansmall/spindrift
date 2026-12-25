@@ -156,10 +156,11 @@ type (
 		Target Target `json:"target"`
 	}
 	editLabelsParams struct {
-		Target Target   `json:"target"`
-		Number string   `json:"number"`
-		Add    []string `json:"add"`
-		Remove []string `json:"remove"`
+		Target  Target   `json:"target"`
+		Number  string   `json:"number"`
+		Add     []string `json:"add"`
+		Remove  []string `json:"remove"`
+		Carried []string `json:"carried"`
 	}
 	createLabelParams struct {
 		Target      Target `json:"target"`

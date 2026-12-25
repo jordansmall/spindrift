@@ -20,6 +20,13 @@ type Writer struct {
 	// issue in one write.
 	EditLabels func(t Target, number string, add, remove []string) error
 
+	// EditLabelsKnown declares CapEditLabels like EditLabels and also receives
+	// known: the labels the caller already read the issue to carry (the wire's
+	// carried), taken after its own last write. nil means the caller holds no
+	// such read, so a Connector that needs the issue's labels reads them itself.
+	// Set at most one of EditLabels and EditLabelsKnown.
+	EditLabelsKnown func(t Target, number string, add, remove, known []string) error
+
 	// Comment declares CapComment. It posts r.Body on the issue and records the
 	// research marker when r.Research is set.
 	Comment func(t Target, number string, r CommentRequest) error
@@ -44,7 +51,8 @@ type Writer struct {
 }
 
 // RegisterWrites exports w as the Connector's tracker write primitives. Call
-// it from init(). It panics if CreateLabel is set without ListLabels.
+// it from init(). It panics if CreateLabel is set without ListLabels, or if both
+// EditLabels and EditLabelsKnown are set.
 func RegisterWrites(w Writer) {
 	caps, methods := writeHandlers(w)
 	connector.Register(caps...)
@@ -57,6 +65,9 @@ func RegisterWrites(w Writer) {
 func writeHandlers(w Writer) ([]string, map[string]method) {
 	if w.CreateLabel != nil && w.ListLabels == nil {
 		panic("tracker: Writer.CreateLabel requires Writer.ListLabels")
+	}
+	if w.EditLabels != nil && w.EditLabelsKnown != nil {
+		panic("tracker: set at most one of Writer.EditLabels and Writer.EditLabelsKnown")
 	}
 	// done runs a call with no result, answering an empty object, not null.
 	done := func(err error) (any, error) {
@@ -85,12 +96,15 @@ func writeHandlers(w Writer) ([]string, map[string]method) {
 			return res, nil
 		}
 	}
-	if w.EditLabels != nil {
+	if w.EditLabels != nil || w.EditLabelsKnown != nil {
 		caps = append(caps, CapEditLabels)
 		m[methodEditLabels] = func(params json.RawMessage) (any, error) {
 			var p editLabelsParams
 			if err := unmarshal(params, &p); err != nil {
 				return nil, err
+			}
+			if w.EditLabelsKnown != nil {
+				return done(w.EditLabelsKnown(p.Target, p.Number, p.Add, p.Remove, p.Carried))
 			}
 			return done(w.EditLabels(p.Target, p.Number, p.Add, p.Remove))
 		}

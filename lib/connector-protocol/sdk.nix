@@ -725,6 +725,7 @@ in
           "number"
           "add"
           "remove"
+          "carried"
         ];
       }
       {

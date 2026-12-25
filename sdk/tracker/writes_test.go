@@ -233,3 +233,56 @@ func TestIssueStatusEncodes(t *testing.T) {
 		t.Errorf("status = %v in %s", back["status"], b)
 	}
 }
+
+func TestEditLabelsKnownReceivesCarried(t *testing.T) {
+	for _, tc := range []struct {
+		name, extra string
+		want        []string
+	}{
+		{"absent", ``, nil},
+		{"null", `,"carried":null`, nil},
+		{"set", `,"carried":["b","d"]`, []string{"b", "d"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			caps, m := writeHandlers(Writer{EditLabelsKnown: func(tg Target, number string, add, remove, known []string) error {
+				called = true
+				if tg != wantTarget || number != "3" || !reflect.DeepEqual(add, []string{"a"}) || !reflect.DeepEqual(remove, []string{"b"}) {
+					t.Errorf("EditLabelsKnown(%v, %q, %v, %v)", tg, number, add, remove)
+				}
+				if !reflect.DeepEqual(known, tc.want) {
+					t.Errorf("known = %#v, want %#v", known, tc.want)
+				}
+				return nil
+			}})
+			if !reflect.DeepEqual(caps, []string{CapEditLabels}) {
+				t.Errorf("caps = %v", caps)
+			}
+			if got := call(t, m, "tracker.editLabels", `{`+target+`,"number":"3","add":["a"],"remove":["b"]`+tc.extra+`}`); got != `{}` {
+				t.Errorf("got %s, want {}", got)
+			}
+			if !called {
+				t.Error("EditLabelsKnown not called")
+			}
+		})
+	}
+}
+
+func TestEditLabelsIgnoresCarried(t *testing.T) {
+	_, m := writeHandlers(fakeWriter(t))
+	if got := call(t, m, "tracker.editLabels", `{`+target+`,"number":"3","add":["a"],"remove":["b","c"],"carried":["b"]}`); got != `{}` {
+		t.Errorf("got %s, want {}", got)
+	}
+}
+
+func TestEditLabelsAndKnownTogetherPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("no panic")
+		}
+	}()
+	writeHandlers(Writer{
+		EditLabels:      func(Target, string, []string, []string) error { return nil },
+		EditLabelsKnown: func(Target, string, []string, []string, []string) error { return nil },
+	})
+}

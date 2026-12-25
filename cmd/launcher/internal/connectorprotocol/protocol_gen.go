@@ -512,7 +512,7 @@ const (
 	MethodTrackerLabeled = "tracker.labeled"
 	// MethodTrackerTransition: Moves the issue to the native status core's `mapping` names for `state`; core decides the fallback, the refusal and the label strip.
 	MethodTrackerTransition = "tracker.transition"
-	// MethodTrackerEditLabels: One edit that adds and removes the named labels.
+	// MethodTrackerEditLabels: One edit that adds and removes the named labels. `carried`, when set, is the labels the issue carries per a read the caller made after its own last write to the issue; null when the caller holds no such read.
 	MethodTrackerEditLabels = "tracker.editLabels"
 	// MethodTrackerComment: Posts one comment: `body` is canonical Markdown without the research marker line, `research` says the comment carries it.
 	MethodTrackerComment = "tracker.comment"
@@ -689,7 +689,7 @@ var WireFields = map[string][]string{
 	"tracker.countInterval.params":   []string{},
 	"tracker.createLabel.params":     []string{"color", "description", "name", "target"},
 	"tracker.createMeta.params":      []string{"issueType", "target"},
-	"tracker.editLabels.params":      []string{"add", "number", "remove", "target"},
+	"tracker.editLabels.params":      []string{"add", "carried", "number", "remove", "target"},
 	"tracker.fileIssue.params":       []string{"body", "dedupMarker", "issueType", "labels", "route", "target", "title"},
 	"tracker.issue.params":           []string{"number", "target"},
 	"tracker.labeled.params":         []string{"cursor", "label", "limit", "route", "state", "target"},
