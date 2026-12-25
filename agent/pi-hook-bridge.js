@@ -16,17 +16,11 @@ const HOOKS_DIR = "/home/agent/.claude/hooks";
 // Baked by lib/drivers/pi.nix's agentFilesTemplate: roster entry -> agents its
 // subagent tool may spawn. An entry absent from it is unrestricted.
 const SPAWNS_FILE = "/home/agent/.pi/agent/spindrift-spawns.json";
-// Bounds a hung guard like lib/image.nix's guardBound and opencode-guards.js:
-// Claude's own hook timeout is non-blocking, so unbounded it would let the call run.
-const GUARD_TIMEOUT_MS = 10_000;
 // A model can repeat one tool call forever. The REPEAT_BLOCK_AT-th consecutive
 // identical call is refused, and the REPEAT_EXIT_AT_BLOCK-th refusal in a row
 // ends the pi process instead, since the refusals before it did not break the loop.
 const REPEAT_BLOCK_AT = 3;
 const REPEAT_EXIT_AT_BLOCK = 3;
-// The summary hook is a PostToolUse hook, which lib/image.nix leaves at
-// Claude's default timeout.
-const SUMMARY_TIMEOUT_MS = 60_000;
 
 // Generated from lib/bash-hooks.nix, which documents the run order, `tools` and
 // `rewrites`.
@@ -76,6 +70,15 @@ for (const { script, tools } of HOOKS) {
 // nix/checks/guard-runner-twin-parity.nix pins the timeouts, requireJq and
 // runHook; the rest rests on this comment.
 
+// Generated from agent/guard-runner.js.
+// BEGIN GENERATED GUARD RUNNER -- nix run .#regen -- DO NOT EDIT
+// Bounds a hung guard like lib/image.nix's guardBound: Claude's own hook
+// timeout is non-blocking, so unbounded it would let the call run.
+const GUARD_TIMEOUT_MS = 10_000;
+// The summary hook is a PostToolUse hook, which lib/image.nix leaves at
+// Claude's default timeout.
+const SUMMARY_TIMEOUT_MS = 60_000;
+
 // A guard without a working jq exits 0 and allows the call (see guardHook in
 // lib/image.nix), so a silent exit 0 is only trustworthy once jq has run.
 let jqWorks = false;
@@ -106,6 +109,7 @@ function runHook(script, toolName, args, timeout, onFailure = "") {
   }
   return parsed.hookSpecificOutput ?? {};
 }
+// END GENERATED GUARD RUNNER
 
 // A subagent child runs as its own pi process whose argv carries the prompt
 // file the subagent extension wrote for it (prompt-<name>.md). The env cannot
