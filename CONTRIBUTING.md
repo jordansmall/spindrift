@@ -348,7 +348,10 @@ and in the in-box `box` program; the only bash left is the generated shim that
   per skill drives every hand-mirrored consumer copy), `labels.nix` (the label registry — one row
   per label family/role, rendered into
   `cmd/launcher/internal/doctor/labelmeta_gen.go` by `renderers.nix`'s
-  `renderLabelRegistryGo`), `cli-flags.nix` (the non-schema CLI flag table
+  `renderLabelRegistryGo`), `daemon-events.nix` (the daemon event stream rows,
+  rendered by `renderers.nix` into `docs/reference.md`'s event table and
+  `cmd/launcher/internal/daemon/eventrows_gen_test.go`, guarded by
+  `regen-clean`), `cli-flags.nix` (the non-schema CLI flag table
   the parser, completions and man page all consume), `renderers.nix` (the schema → artifact
   render functions shared by the `regen-clean` check and
   `nix run .#regen`), and `agent-hooks.nix` (the baked claude/opencode/pi Bash

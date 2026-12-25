@@ -80,6 +80,7 @@ let
   defaultModelFixtureGo = renderers.renderDefaultModelFixtureGo defaultModelFixture;
   daemonKnobDefaultsGo = renderers.renderDaemonKnobDefaultsGo schema;
   daemonKnobEnvNamesGo = renderers.renderDaemonKnobEnvNamesGo schema;
+  daemonEventRowsGo = renderers.renderDaemonEventRowsGo (import ../lib/daemon-events.nix);
   legacySettingsSection = import ../lib/legacy-settings-section.nix;
   legacySettingsMappingDoc = renderers.renderLegacySettingsMappingDoc legacySettingsSection schema;
   promptAssemblyBoxEnv = import ../lib/promptassembly-boxenv.nix;
@@ -185,6 +186,7 @@ let
     (goFile "cmd/launcher/defaultmodels_gen_test.go" defaultModelFixtureGo)
     (goFile "cmd/launcher/internal/daemon/shippeddefaults_gen_test.go" daemonKnobDefaultsGo)
     (goFile "cmd/launcher/daemon/knobenvnames_gen_test.go" daemonKnobEnvNamesGo)
+    (goFile "cmd/launcher/internal/daemon/eventrows_gen_test.go" daemonEventRowsGo)
   ]
   ++ map documentedFactRow documentedFacts
   ++ [
