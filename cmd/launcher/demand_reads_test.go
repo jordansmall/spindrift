@@ -105,8 +105,8 @@ func newDemandReadsFixture(t *testing.T, extraBlocked int) demandReadsFixture {
 	}
 }
 
-// The counts below are today's, repeats included: the demand-read-once tickets
-// lower them, and the golden Demand record must not change when they do.
+// The in-progress list is read once per kind per run. The golden Demand record
+// must not change when the counts do.
 func TestDemandReportReadsFixtureGraph(t *testing.T) {
 	// Research is advise-only: it gates on no blocker, so its shared and chained
 	// blockers cost no issue read.
@@ -118,7 +118,7 @@ func TestDemandReportReadsFixtureGraph(t *testing.T) {
 	}
 	workBase := map[string]int{
 		"/tracker/listIssues?state=dispatchable": 1,
-		"/tracker/listIssues?state=in-progress":  2,
+		"/tracker/listIssues?state=in-progress":  1,
 		"/tracker/listIssues?state=failed":       1,
 		"/tracker/labeledIssues":                 1,
 		"/tracker/issue":                         12,
@@ -129,10 +129,6 @@ func TestDemandReportReadsFixtureGraph(t *testing.T) {
 		"/forge/prsForBranch?open=1":             4,
 		"/forge/files":                           2,
 	}
-	// Stranded issues add one in-progress list read.
-	withStranded := maps.Clone(workBase)
-	withStranded["/tracker/listIssues?state=in-progress"] = 3
-
 	run := func(t *testing.T, extraBlocked int, includeStranded bool) (stdout []byte, work, research map[string]int) {
 		t.Helper()
 		x := newDemandReadsFixture(t, extraBlocked)
@@ -152,10 +148,9 @@ func TestDemandReportReadsFixtureGraph(t *testing.T) {
 		name            string
 		includeStranded bool
 		golden          string
-		work            map[string]int
 	}{
-		{name: "without stranded", golden: "demand-reads.json", work: workBase},
-		{name: "with stranded", includeStranded: true, golden: "demand-reads-stranded.json", work: withStranded},
+		{name: "without stranded", golden: "demand-reads.json"},
+		{name: "with stranded", includeStranded: true, golden: "demand-reads-stranded.json"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stdout, work, gotResearch := run(t, 0, tc.includeStranded)
@@ -164,8 +159,8 @@ func TestDemandReportReadsFixtureGraph(t *testing.T) {
 			if err := golden.CompareOrUpdateJSON(goldenPath, stdout, golden.Update()); err != nil {
 				t.Error(err)
 			}
-			if !maps.Equal(work, tc.work) {
-				t.Errorf("work reads = %#v, want %#v", work, tc.work)
+			if !maps.Equal(work, workBase) {
+				t.Errorf("work reads = %#v, want %#v", work, workBase)
 			}
 			if !maps.Equal(gotResearch, research) {
 				t.Errorf("research reads = %#v, want %#v", gotResearch, research)
@@ -182,5 +177,34 @@ func TestDemandReportReadsFixtureGraph(t *testing.T) {
 				t.Errorf("issue reads = %d, want %d", got, want)
 			}
 		})
+	}
+}
+
+// A run builds its own memo: a second Demand run over the same Connectors reads
+// the in-progress list again, so one run's answer never stands in for the next.
+func TestDemandReportMemoDoesNotOutliveARun(t *testing.T) {
+	x := newDemandReadsFixture(t, 0)
+	workReads, stopWork := x.work.CountReads()
+	defer stopWork()
+	researchReads, stopResearch := x.research.CountReads()
+	defer stopResearch()
+
+	var records [2][]byte
+	for i := range records {
+		var out, stderr bytes.Buffer
+		if code := demandReport(x.workCtx, x.researchCtx, x.dir, true, noSandboxFailure, &out, &stderr); code != 0 {
+			t.Fatalf("run %d: code = %d; stderr = %q", i, code, stderr.String())
+		}
+		records[i] = out.Bytes()
+	}
+	if !bytes.Equal(records[0], records[1]) {
+		t.Errorf("records differ across runs:\n%s\n%s", records[0], records[1])
+	}
+	const key = "/tracker/listIssues?state=in-progress"
+	if got := workReads()[key]; got != 2 {
+		t.Errorf("work in-progress reads over two runs = %d, want 2", got)
+	}
+	if got := researchReads()[key]; got != 2 {
+		t.Errorf("research in-progress reads over two runs = %d, want 2", got)
 	}
 }

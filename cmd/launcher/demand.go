@@ -392,6 +392,13 @@ func failedRecoverable(c config, cf forge.CodeForge, s *settle.Settle, pwd, num 
 	return errors.Is(err, errRecoverEligible), nil
 }
 
+// withRunMemo returns rc with its issue tracker reading its in-progress list
+// through m.
+func (rc readContext) withRunMemo(m *forge.RunMemo) readContext {
+	rc.issueTracker = m.Tracker(rc.issueTracker, dispatchLabels(rc.config))
+	return rc
+}
+
 // demandReport answers from the already-built per-kind contexts (pwd holds the
 // recover count's locks, bundles and logs), prints the
 // record, and returns the exit code. The first failing read fails the record.
@@ -399,6 +406,9 @@ func failedRecoverable(c config, cf forge.CodeForge, s *settle.Settle, pwd, num 
 // its fallback, so sandboxFailure is consulted after the reads and, when set,
 // fails the record as internal rather than letting a success record stand.
 func demandReport(work, research readContext, pwd string, includeStranded bool, sandboxFailure func() error, stdout, stderr io.Writer) int {
+	// One memo per run: the overlap check and both in-progress reports share a list read.
+	memo := forge.NewRunMemo()
+	work, research = work.withRunMemo(memo), research.withRunMemo(memo)
 	var kinds demandKinds
 	err := func() (err error) {
 		if kinds.Work, err = workDemand(work); err != nil {
