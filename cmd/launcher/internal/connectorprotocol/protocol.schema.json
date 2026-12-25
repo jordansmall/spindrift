@@ -2552,6 +2552,41 @@
         "type": "object"
       }
     },
+    "tracker.pullRequest": {
+      "capability": "tracker.pullRequest",
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/$defs/trackerTarget"
+          }
+        },
+        "required": [
+          "number",
+          "target"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "properties": {
+          "state": {
+            "enum": [
+              "open",
+              "closed",
+              "merged"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      }
+    },
     "tracker.removedLabels": {
       "capability": "tracker.removedLabels",
       "params": {

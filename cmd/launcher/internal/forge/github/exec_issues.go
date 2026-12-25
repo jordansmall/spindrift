@@ -126,6 +126,7 @@ func (e *execClient) CompleteVerdict(num string, verdict forge.Verdict) error {
 
 var (
 	_ forge.NativeDepsReader   = (*execClient)(nil)
+	_ forge.PullRequestReader  = (*execClient)(nil)
 	_ forge.TargetRepoNamer    = (*execClient)(nil)
 	_ forge.TrackerHostNamer   = (*execClient)(nil)
 	_ forge.ForeignIssueReader = (*execClient)(nil)
@@ -159,6 +160,17 @@ func (e *execClient) NativeDepsOf(num string) ([]string, error) {
 		return nil, err
 	}
 	return e.nativeDeps(row, num)
+}
+
+// PullRequestState reads the state of the pull request served under issue
+// number num. A blocker ref names it only after Issue refused the number, so a
+// Connector without the read leaves that refusal standing.
+func (e *execClient) PullRequestState(num string) (forge.PRState, error) {
+	row, err := routeRow(e.connectors)
+	if err != nil {
+		return "", err
+	}
+	return e.pullRequestState(row, num)
 }
 
 // MatchesRoute reports whether issue num is in the client's Issue route, the

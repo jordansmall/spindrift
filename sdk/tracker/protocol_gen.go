@@ -14,6 +14,8 @@ const (
 	capBlocks = "tracker.blocks"
 	// capSubIssues: Serves tracker.subIssues (0.4.1, additive): an issue's native parent and that parent's other sub-issues as canonical issue records.
 	capSubIssues = "tracker.subIssues"
+	// capPullRequest: Serves tracker.pullRequest (0.4.1, additive): the state of a pull request served under an issue number.
+	capPullRequest = "tracker.pullRequest"
 	// capProbe: Serves tracker.probe: the HTTP status of one authenticated read.
 	capProbe = "tracker.probe"
 	// capStatuses: Serves tracker.statuses: every status in the project's workflows.
@@ -60,6 +62,8 @@ const (
 	methodBlocks = "tracker.blocks"
 	// methodSubIssues: The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns; a record in another repository is numbered `owner/repo#id`.
 	methodSubIssues = "tracker.subIssues"
+	// methodPullRequest: The state of the pull request served under issue number `number`: open, closed (without merging) or merged; an error when `number` is not a pull request. The host reads it only for a blocker ref whose tracker.issue read failed, so it resolves to that pull request's standing. Only the state crosses the wire, never the pull request's title or body.
+	methodPullRequest = "tracker.pullRequest"
 	// methodProbe: The HTTP status of one authenticated read; an error only when the request could not be sent.
 	methodProbe = "tracker.probe"
 	// methodStatuses: The name of every status in the project's workflows, and each one's category where the tracker reports it (`done` marks a terminal one).

@@ -78,6 +78,18 @@ in
     "subIssuesShape"
     "The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns; a record in another repository is numbered `owner/repo#id`."
   )
+  (method "tracker.pullRequest" "tracker.pullRequest" numbered
+    (t.open {
+      state = t.enum [
+        "open"
+        "closed"
+        "merged"
+      ];
+    })
+    retryable
+    "pullRequestState"
+    "The state of the pull request served under issue number `number`: open, closed (without merging) or merged; an error when `number` is not a pull request. The host reads it only for a blocker ref whose tracker.issue read failed, so it resolves to that pull request's standing. Only the state crosses the wire, never the pull request's title or body."
+  )
   (method "tracker.probe" "tracker.probe" targeted (t.open { status = t.integer; }) retryable
     "probeStatus"
     "The HTTP status of one authenticated read; an error only when the request could not be sent."

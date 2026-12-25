@@ -445,6 +445,10 @@ func (e *execClient) nativeDeps(row backendrows.Row, num string) ([]string, erro
 	return viaTrackerCap(e, row, connectortracker.CapNativeDeps, "read an issue's native dependencies", func(nr forge.NativeDepsReader) ([]string, error) { return nr.NativeDepsOf(num) })
 }
 
+func (e *execClient) pullRequestState(row backendrows.Row, num string) (forge.PRState, error) {
+	return viaTrackerCap(e, row, connectortracker.CapPullRequest, "read a pull request's state", func(pr forge.PullRequestReader) (forge.PRState, error) { return pr.PullRequestState(num) })
+}
+
 func (e *execClient) branchExists(row backendrows.Row, branch string) (bool, error) {
 	return viaForge(e, row, "check a branch", func(cf forge.CodeForge, _ forge.Capabilities) (bool, error) { return cf.BranchExists(branch) })
 }

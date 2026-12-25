@@ -35,6 +35,9 @@ type (
 	wireProbeStatus struct {
 		Status int `json:"status"`
 	}
+	wirePullRequest struct {
+		State string `json:"state"`
+	}
 	wireCount struct {
 		Count int `json:"count"`
 	}
@@ -48,6 +51,13 @@ type (
 		URL string `json:"url"`
 	}
 )
+
+// prStates maps tracker.pullRequest's wire states to the canonical ones.
+var prStates = map[string]forge.PRState{
+	"open":   forge.PROpen,
+	"closed": forge.PRClosed,
+	"merged": forge.PRMerged,
+}
 
 // probeStatusError is a refusal of the probe's HTTP status, which Probe returns
 // as is where a failed call is mapped to forge.ErrRepoNotFound.
@@ -165,6 +175,12 @@ func trackerChecks(t *reads) connectorcall.Checks {
 				if err := w.check(t.ids, singleRead); err != nil {
 					return err
 				}
+			}
+			return nil
+		}),
+		connectorprotocol.CheckPullRequestState: connectorcall.Typed(func(_ numberedParams, r *wirePullRequest) error {
+			if _, ok := prStates[r.State]; !ok {
+				return fmt.Errorf("%w: tracker.pullRequest answered state %q", ErrAnswer, r.State)
 			}
 			return nil
 		}),

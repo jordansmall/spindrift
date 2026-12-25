@@ -162,6 +162,13 @@ type Reader struct {
 	// nil advertises no "tracker.subIssues" capability.
 	SubIssues func(t Target, number string) (SubIssues, error)
 
+	// PullRequest is optional: it returns the state of the pull request served
+	// under issue number, "open", "closed" (without merging) or "merged", and
+	// errors when number is not a pull request. Only the state is returned, so
+	// a pull request's body never reaches core. Setting it advertises
+	// "tracker.pullRequest".
+	PullRequest func(t Target, number string) (state string, err error)
+
 	// Probe is optional: one authenticated read that checks the credential and
 	// that the tracker is reachable. It returns the HTTP status rather than
 	// failing on a non-2xx, so core decides what an auth failure is; err is for
@@ -356,6 +363,22 @@ func handlers(r Reader) ([]string, map[string]method) {
 			}
 			s.Siblings = sibs
 			return s, nil
+		}
+	}
+	if r.PullRequest != nil {
+		caps = append(caps, capPullRequest)
+		m[methodPullRequest] = func(params json.RawMessage) (any, error) {
+			t, n, err := numbered(params)
+			if err != nil {
+				return nil, err
+			}
+			state, err := r.PullRequest(t, n)
+			if err != nil {
+				return nil, err
+			}
+			return struct {
+				State string `json:"state"`
+			}{state}, nil
 		}
 	}
 	if r.Probe != nil {

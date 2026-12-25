@@ -30,6 +30,8 @@ const (
 	CapTrackerBlocks = "tracker.blocks"
 	// CapTrackerSubIssues: Serves tracker.subIssues (0.4.1, additive): an issue's native parent and that parent's other sub-issues as canonical issue records.
 	CapTrackerSubIssues = "tracker.subIssues"
+	// CapTrackerPullRequest: Serves tracker.pullRequest (0.4.1, additive): the state of a pull request served under an issue number.
+	CapTrackerPullRequest = "tracker.pullRequest"
 	// CapTrackerProbe: Serves tracker.probe: the HTTP status of one authenticated read.
 	CapTrackerProbe = "tracker.probe"
 	// CapTrackerStatuses: Serves tracker.statuses: every status in the project's workflows.
@@ -115,6 +117,7 @@ var Capabilities = map[string]Axis{
 	CapTrackerNativeDeps:     AxisTracker,
 	CapTrackerBlocks:         AxisTracker,
 	CapTrackerSubIssues:      AxisTracker,
+	CapTrackerPullRequest:    AxisTracker,
 	CapTrackerProbe:          AxisTracker,
 	CapTrackerStatuses:       AxisTracker,
 	CapTrackerCreateMeta:     AxisTracker,
@@ -375,6 +378,8 @@ const (
 	CheckProbeRepo = "probeRepo"
 	// CheckProbeStatus: connectortracker's body reads the status: 2xx proves the repository, 401 and 403 are an auth failure, 3xx means the repository likely moved (an error wrapping both forge.ErrRepoMoved and forge.ErrRepoNotFound), any other status means the repository is unreachable.
 	CheckProbeStatus = "probeStatus"
+	// CheckPullRequestState: connectortracker's body refuses a state other than open, closed and merged.
+	CheckPullRequestState = "pullRequestState"
 	// CheckResolveExitGuard: connectorhost.DriverStrategy refuses an answer that resolves a non-zero exit to 0.
 	CheckResolveExitGuard = "resolveExitGuard"
 	// CheckReviewShape: connectorforge's body refuses the whole forge.reviewThreads answer when a thread comment's author is empty or holds a control character or its createdAt is not RFC3339, when a review's author or state is empty or holds a control character or its submittedAt is non-empty and not RFC3339 (an empty one is allowed), or when a thread's id or path or a review's id is empty or holds a control character; the rendered review text puts these in code spans, a heading and Thread id lines, where a newline could forge structure.
@@ -487,6 +492,8 @@ const (
 	MethodTrackerBlocks = "tracker.blocks"
 	// MethodTrackerSubIssues: The issue's native parent, absent when it has none, and the parent's other native sub-issues in the API's order, none when there is no parent. Each is the issue record tracker.issue returns; a record in another repository is numbered `owner/repo#id`.
 	MethodTrackerSubIssues = "tracker.subIssues"
+	// MethodTrackerPullRequest: The state of the pull request served under issue number `number`: open, closed (without merging) or merged; an error when `number` is not a pull request. The host reads it only for a blocker ref whose tracker.issue read failed, so it resolves to that pull request's standing. Only the state crosses the wire, never the pull request's title or body.
+	MethodTrackerPullRequest = "tracker.pullRequest"
 	// MethodTrackerProbe: The HTTP status of one authenticated read; an error only when the request could not be sent.
 	MethodTrackerProbe = "tracker.probe"
 	// MethodTrackerStatuses: The name of every status in the project's workflows, and each one's category where the tracker reports it (`done` marks a terminal one).
@@ -589,6 +596,7 @@ var Methods = map[string]Method{
 	MethodTrackerNativeDeps:      {Name: MethodTrackerNativeDeps, Axis: AxisTracker, Capability: CapTrackerNativeDeps, Retry: Retry{Safe: true}, ResultCheck: CheckIdList},
 	MethodTrackerBlocks:          {Name: MethodTrackerBlocks, Axis: AxisTracker, Capability: CapTrackerBlocks, Retry: Retry{Safe: true}, ResultCheck: CheckIdList},
 	MethodTrackerSubIssues:       {Name: MethodTrackerSubIssues, Axis: AxisTracker, Capability: CapTrackerSubIssues, Retry: Retry{Safe: true}, ResultCheck: CheckSubIssuesShape},
+	MethodTrackerPullRequest:     {Name: MethodTrackerPullRequest, Axis: AxisTracker, Capability: CapTrackerPullRequest, Retry: Retry{Safe: true}, ResultCheck: CheckPullRequestState},
 	MethodTrackerProbe:           {Name: MethodTrackerProbe, Axis: AxisTracker, Capability: CapTrackerProbe, Retry: Retry{Safe: true}, ResultCheck: CheckProbeStatus},
 	MethodTrackerStatuses:        {Name: MethodTrackerStatuses, Axis: AxisTracker, Capability: CapTrackerStatuses, Retry: Retry{Safe: true}, ResultCheck: CheckDecode},
 	MethodTrackerCreateMeta:      {Name: MethodTrackerCreateMeta, Axis: AxisTracker, Capability: CapTrackerCreateMeta, Retry: Retry{Safe: true}, ResultCheck: CheckCreateMetaIssueType},
@@ -690,6 +698,7 @@ var WireFields = map[string][]string{
 	"tracker.matchesRoute.params":    []string{"number", "route", "target"},
 	"tracker.nativeDeps.params":      []string{"number", "target"},
 	"tracker.probe.params":           []string{"target"},
+	"tracker.pullRequest.params":     []string{"number", "target"},
 	"tracker.removedLabels.params":   []string{"number", "target"},
 	"tracker.searchIssues.params":    []string{"label", "limit", "state", "target", "text"},
 	"tracker.statuses.params":        []string{"target"},
@@ -717,6 +726,7 @@ var WireEnums = map[string][]string{
 	"securityAlert.kind":                []string{"code", "dependency"},
 	"securityAlert.severity":            []string{"", "critical", "high", "low", "medium"},
 	"tracker.labeled.params.state":      []string{"closed", "open"},
+	"tracker.pullRequest.result.state":  []string{"closed", "merged", "open"},
 	"tracker.searchIssues.params.state": []string{"closed", "open"},
 	"transitionResult.outcome":          []string{"moved", "unavailable", "unmapped"},
 }
