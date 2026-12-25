@@ -527,6 +527,33 @@ func TestCheckRunKeepsTheRollupWhenOnlyTheRunLinkFails(t *testing.T) {
 	}
 }
 
+// A Connector that sends ciRun in its forge.checks answer is read once per
+// poll; one that omits it (protocol 0.4.1) still gets the forge.ciRun read.
+func TestCheckRunReadsTheRunLinkFromTheRollupWhenTheConnectorSendsIt(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, checks, wantRun string
+		wantCalls             []string
+	}{
+		{"ciRun sent", `{"state":"PENDING","checks":[],"ciRun":"` + runURL + `"}`, runURL, []string{"forge.checks"}},
+		{"ciRun empty means no run yet", `{"state":"PENDING","checks":[],"ciRun":""}`, "", []string{"forge.checks"}},
+		{"ciRun foreign is dropped", `{"state":"PENDING","checks":[],"ciRun":"https://attacker.example/o/r/actions/runs/1"}`, "", []string{"forge.checks"}},
+		{"ciRun absent falls back", `{"state":"PENDING","checks":[]}`, runURL, []string{"forge.checks", "forge.ciRun"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newPRHarness(t, []string{capCIRun}, map[string]any{
+				"forge.checks": tc.checks, "forge.ciRun": `{"url":"` + runURL + `"}`})
+			state, url, err := h.caps.CIRunReporter.CheckRun(prURL7)
+			if err != nil || state != forge.StatePending || url != tc.wantRun {
+				t.Fatalf("CheckRun = (%q, %q, %v), want (PENDING, %q, nil)", state, url, err, tc.wantRun)
+			}
+			if !slices.Equal(h.calls, tc.wantCalls) {
+				t.Errorf("Connector calls = %v, want %v", h.calls, tc.wantCalls)
+			}
+		})
+	}
+}
+
 func TestCheckRunRollupFailureIsNotARunLinkFailure(t *testing.T) {
 	t.Parallel()
 	h := newPRHarness(t, []string{capCIRun}, map[string]any{
