@@ -501,9 +501,21 @@ as empty, which costs one full read and never fails the record; a failed save
 prints one line on stderr and changes neither the record nor the exit code.
 Deleting the file resets the cache.
 
-The file keeps every entry it ever stored: nothing bounds its size or evicts
-an entry yet, and two runs sharing a working directory can overwrite each
-other's saves (issue #8603). See
+A save keeps only the entries the run looked up or stored, so an issue that
+left the queue drops out on the next save, and runs in one working directory
+that look up different sets (for example with and without
+`--include-stranded`) evict each other's extra entries, so each switch costs
+those reads in full. The encoded file is bounded at 8 MiB: a save takes
+entries most recently used first and skips any that would push the file past
+the bound, so a large recent entry can be dropped while a smaller older one is
+kept. A probe that fails leaves the file as it was, since it saw only part of
+the queue. Two runs sharing a working directory never lock: the last writer
+wins, the file is always whole, and the loser's new answers just cost the next
+run a full read. Builds within one breaking series share the file: an unknown
+field is ignored and erased when that build next saves the entry, so a newer
+build later reads that entry with the field at its zero value: it costs that
+field, never a failure; an entry a build cannot decode is a miss, and a
+different file version is a miss that the next save overwrites. See
 [ADR 0086](adr/0086-demand-replays-unchanged-answers-from-a-launcher-side-cache.md).
 
 ### `spindrift doctor` exit codes
