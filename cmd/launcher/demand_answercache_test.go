@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -33,6 +34,7 @@ type answerBackend struct {
 	mu           sync.Mutex
 	issues       []int // open issues, each labelled ready-for-agent
 	noValidators bool
+	failing      bool // answer every GET 500
 	full, notMod int
 	conditional  int // requests that carried an If-None-Match
 }
@@ -49,12 +51,22 @@ func (b *answerBackend) setIssues(nums ...int) {
 	b.issues = nums
 }
 
+func (b *answerBackend) setFailing(v bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.failing = v
+}
+
 func newAnswerBackend(t *testing.T) *answerBackend {
 	t.Helper()
 	b := &answerBackend{issues: []int{42}}
 	b.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
 		defer b.mu.Unlock()
+		if b.failing {
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		}
 		body := []byte("[]")
 		switch {
 		case r.Method != http.MethodGet:
@@ -314,5 +326,106 @@ func TestMainRun_Demand_AnswerCacheStoresNothingWithoutValidators(t *testing.T) 
 	}
 	if err := json.Unmarshal(raw, &file); err != nil || len(file.Entries) != 0 {
 		t.Errorf("cache file = %s (err %v), want no entries", raw, err)
+	}
+}
+
+// cacheEntryKeys is the keys of the entries in the stored file.
+func cacheEntryKeys(t *testing.T, path string) map[string]bool {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Entries map[string]json.RawMessage `json:"entries"`
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatalf("cache file %s: %v", raw, err)
+	}
+	keys := map[string]bool{}
+	for k := range file.Entries {
+		keys[k] = true
+	}
+	return keys
+}
+
+// A file of another file version is a miss: the probe reads in full, answers
+// correctly, and its save leaves a file the following run replays from.
+func TestMainRun_Demand_AnswerCacheOtherFileVersionIsAMiss(t *testing.T) {
+	r := newAnswerCacheRun(t)
+	r.demand("--answer-cache")
+	full0, notMod0 := r.reads()
+	stored, err := os.ReadFile(r.cachePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := bytes.Replace(stored, []byte(`"version":1`), []byte(`"version":99`), 1)
+	if bytes.Equal(other, stored) {
+		t.Fatalf("cache file %s has no version 1 to replace", stored)
+	}
+	if err := os.WriteFile(r.cachePath(), other, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := r.demand("--answer-cache")
+	full1, notMod1 := r.reads()
+	if got := workReady(t, rec); got != 1 {
+		t.Errorf("work.ready = %d, want 1", got)
+	}
+	if full1 != full0 || notMod1 != notMod0 {
+		t.Errorf("other version: %d full, %d 304; want a cold run's %d full, %d 304", full1, notMod1, full0, notMod0)
+	}
+
+	r.demand("--answer-cache")
+	if full, notMod := r.reads(); full != 0 || notMod != full0+notMod0 {
+		t.Errorf("run after the overwrite: %d full, %d 304; want all %d replayed", full, notMod, full0+notMod0)
+	}
+}
+
+// An issue that left the queue drops out of the file on the next save: the run
+// looked up nothing for it, so its entry is not kept, while the issue still
+// queued keeps its entries.
+func TestMainRun_Demand_AnswerCacheDropsEntriesOfIssuesThatLeftTheQueue(t *testing.T) {
+	r := newAnswerCacheRun(t)
+	r.b.setIssues(42)
+	r.demand("--answer-cache")
+	stayer := cacheEntryKeys(t, r.cachePath())
+
+	r.b.setIssues(42, 43)
+	r.demand("--answer-cache")
+	if both := cacheEntryKeys(t, r.cachePath()); len(both) <= len(stayer) {
+		t.Fatalf("%d entries for issue 42 alone, %d with 43 queued; want 43 to add entries", len(stayer), len(both))
+	}
+
+	r.b.setIssues(42)
+	if got := workReady(t, r.demand("--answer-cache")); got != 1 {
+		t.Errorf("work.ready = %d, want 1", got)
+	}
+	if after := cacheEntryKeys(t, r.cachePath()); !maps.Equal(after, stayer) {
+		t.Errorf("after 43 left: %d entries, want exactly the %d issue 42 alone leaves", len(after), len(stayer))
+	}
+}
+
+// A probe that fails leaves the stored file exactly as it was: it saw only
+// part of the queue and must not evict the rest.
+func TestMainRun_Demand_AnswerCacheFailedProbeLeavesTheFileUntouched(t *testing.T) {
+	r := newAnswerCacheRun(t)
+	r.demand("--answer-cache")
+	stored, err := os.ReadFile(r.cachePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r.b.setFailing(true)
+	var stdout, stderr bytes.Buffer
+	if code := mainRunKnobsAsFlags(t, []string{"demand", "--answer-cache"}, &stdout, &stderr); code == int(exitcode.DemandAnswered) {
+		t.Fatalf("code = %d with a failing backend, want a failure; stdout = %q", code, stdout.String())
+	}
+	after, err := os.ReadFile(r.cachePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, stored) {
+		t.Errorf("cache file changed by a failed probe:\nbefore %s\nafter  %s", stored, after)
 	}
 }

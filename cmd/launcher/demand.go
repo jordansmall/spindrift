@@ -479,8 +479,10 @@ func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind *dis
 		return writeDemandFailure(err, stdout, stderr)
 	}
 	code := demandReport(work, research, pwd, includeStranded, connectors.SandboxFailure, stdout, stderr)
-	// A failed save costs only the next run's replays, never this answer.
-	if cache != nil {
+	// A failed probe saw only part of the queue, and a save keeps only what the
+	// run used, so saving would evict the rest. A failed save costs only the
+	// next run's replays, never this answer.
+	if cache != nil && code == int(exitcode.DemandAnswered) {
 		if err := cache.Save(); err != nil {
 			fmt.Fprintf(stderr, "demand: answer cache not saved: %v\n", err)
 		}
