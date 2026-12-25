@@ -83,6 +83,7 @@ type (
 	wireRollup struct {
 		State  string      `json:"state"`
 		Checks []wireCheck `json:"checks"`
+		CIRun  *string     `json:"ciRun,omitempty"`
 	}
 	branchParams struct {
 		Target Target `json:"target"`

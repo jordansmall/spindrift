@@ -4309,7 +4309,7 @@ generates the scaffold under two names and checks each.
 
 The protocol, not the SDK, is the contract between core and a Connector
 ([ADR 0073](adr/0073-backends-and-drivers-are-trust-no-one-wasm-connectors.md)).
-This is protocol version **0.4.1**. The host is
+This is protocol version **0.4.2**. The host is
 [`connectorhost`](../cmd/launcher/internal/connectorhost/connectorhost.go).
 
 The protocol is described once as data, in
@@ -4348,7 +4348,7 @@ description and a regen.
   bytes in the module's memory export named `memory`. The result is:
 
   ```json
-  {"protocolVersion": "0.4.1", "capabilities": []}
+  {"protocolVersion": "0.4.2", "capabilities": []}
   ```
 
   `capabilities` is an array of strings, `[]` when empty; both fields are
@@ -4824,7 +4824,7 @@ description and a regen.
   |---|---|---|
   | `forge.prsForBranch` | `{target, branch}` | `{prs}`, every PR whose head is `branch`, any state, newest first |
   | `forge.pr` | `{target, number}` | a PR |
-  | `forge.checks` | `{target, number}` | `{state, checks}`, the rollup of the PR's head commit |
+  | `forge.checks` | `{target, number}` | `{state, checks, ciRun}`, the rollup of the PR's head commit; `ciRun` (optional, from 0.4.2) is its CI run URL |
   | `forge.jobLog` | `{target, jobId, tail, errorLines}` | `{log}`, the last `tail` bytes of a job's log, preceded by the error lines of the head it cut, up to `errorLines` bytes (none when `errorLines` is absent or 0); optional |
 
   A PR is `{number, url, state, merged}`, plus, for a PR-capable forge,
@@ -4903,7 +4903,7 @@ description and a regen.
   | Capability | Methods | Without it |
   |---|---|---|
   | `forge.autoMerge` | `forge.autoMergeAllowed` (`{target}` → `{allowed}`), `forge.enqueueAutoMerge` (`{target, number}` → `{}`) | auto-merge reads as disallowed |
-  | `forge.ciRun` | `forge.ciRun` (`{target, number}` → `{url}`) | no CI run link |
+  | `forge.ciRun` | `forge.ciRun` (`{target, number}` → `{url}`), and from 0.4.2 the same URL as the `forge.checks` rollup's optional `ciRun`, which spares core the separate call | no CI run link |
   | `forge.branchProtection` | `forge.branchProtected` (`{target, branch}` → `{protected}`) | doctor's `branch-protection` row is not applicable |
   | `forge.ciRerun` | `forge.rerunFailedCI` (`{target, number}` → `{}`; runs once, a write) | a fix pass that pushes no commit ends `fix-no-op` without re-running CI, and a never-started check gets a fix pass like any red |
   | `forge.draftPRs` | `forge.openPR` (`{target, pr: {title, body, base, head, draft}}` → a PR) | no draft-PR creation, host-side branch push, bundle relay or commit subjects: the forge cannot host-mediate a read-only Box (see Host mediation) |
@@ -5014,7 +5014,11 @@ description and a regen.
   so core reads every author as non-bot. Within 0.4.1, giving a
   `forge.securityAlerts` alert its optional `code` block takes no bump either:
   an older Connector answers `kind: code` as not enabled and sends no code
-  alert, and nothing consumes the kind yet. Core
+  alert, and nothing consumes the kind yet. Protocol 0.4.2 gave a `forge.checks`
+  rollup an optional `ciRun`, the head commit's CI run URL as `forge.ciRun`
+  answers it, so core reads a merge-gate poll's check state and run link from
+  one call; an older Connector sends none, so core reads `forge.ciRun`
+  separately as before. Core
   accepts its current `0.y` and the one before it, so today 0.4.z and 0.3.z,
   except that a 0.3 Connector declaring a forge-axis or Driver-axis
   capability is refused at the handshake: the 0.4.0 forge axis dropped
@@ -5025,7 +5029,7 @@ description and a regen.
   runs only first-party Connectors' conformance: a third-party Connector has
   one `0.y` bump to move before core refuses it.
   Any other version is refused at load with
-  `connector protocol "<version>" is outside core's supported range 0.3.x to 0.4.x (core speaks 0.4.1); rebuild it against the current SDK or upgrade core to match`,
+  `connector protocol "<version>" is outside core's supported range 0.3.x to 0.4.x (core speaks 0.4.2); rebuild it against the current SDK or upgrade core to match`,
   naming the Connector's version, core's range and core's own version; a
   Connector loaded from a row is named `connector "<name>"`. The
   refused 0.3 forge or Driver Connector gets `connector "<name>" declares protocol "<version>" on the <axis> axis, which changed in 0.4.0: core needs 0.4.x; rebuild it against the current SDK`. A
