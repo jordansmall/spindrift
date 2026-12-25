@@ -536,6 +536,10 @@ type Network struct {
 	checkedBuilt *atomic.Bool
 	// Audit receives one entry per request; required.
 	Audit *AuditLog
+	// Answers, when set, lets a GET that carries no validator of its own be
+	// sent conditionally and a 304 to it replay the stored 200. Nil sends
+	// every request as the guest wrote it.
+	Answers *AnswerCache
 	// requestTimeout bounds one http_request; zero means httpRequestTimeout.
 	requestTimeout time.Duration
 }
@@ -608,8 +612,11 @@ type httpResult struct {
 func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (res httpResult, err error) {
 	entry := AuditEntry{Connector: n.Name}
 	var status int
+	// wire is the status the server sent, set only when a replayed answer
+	// differs from it, so the audit stays truthful.
+	var wire int
 	defer func() {
-		entry.Status = res.status
+		entry.Status = cmp.Or(wire, res.status)
 		switch {
 		case err == nil:
 			entry.Decision = DecisionSent
@@ -732,6 +739,21 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (res httpResu
 			return httpResult{}, sendFailed("authorize", aerr)
 		}
 	}
+	var cacheKey string
+	var stored cachedAnswer
+	var hit bool
+	if n.Answers != nil && in.Method == http.MethodGet && !matched.FollowRedirect &&
+		req.Header.Get("If-None-Match") == "" && req.Header.Get("If-Modified-Since") == "" {
+		cacheKey = answerKey(n.Name, req, entry.BodySHA256)
+		if stored, hit = n.Answers.get(cacheKey); hit {
+			if stored.ETag != "" {
+				req.Header.Set("If-None-Match", stored.ETag)
+			}
+			if stored.LastModified != "" {
+				req.Header.Set("If-Modified-Since", stored.LastModified)
+			}
+		}
+	}
 	entry.Headers = slices.Sorted(maps.Keys(req.Header))
 
 	resp, serr := n.send(req, matched.NamedByKnob, &entry)
@@ -823,10 +845,36 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (res httpResu
 	if rderr != nil {
 		return httpResult{status: status}, sendFailed("reading response", rderr)
 	}
+	header := matched.readable(resp.Header)
+	switch {
+	case hit && status == http.StatusNotModified:
+		// The guest sent no validator, so it expects the full answer. The
+		// header is cloned: the caller deletes from it, and the cache holds
+		// the stored map.
+		wire, status, data, header = status, http.StatusOK, stored.Body, maps.Clone(stored.Header)
+	case cacheKey != "" && status == http.StatusOK && len(data) <= maxBody && (header.Get("ETag") != "" || header.Get("Last-Modified") != ""):
+		n.Answers.put(cacheKey, cachedAnswer{ETag: header.Get("ETag"), LastModified: header.Get("Last-Modified"), Header: maps.Clone(header), Body: data})
+	}
+	// After the replay swap, so a stored body answers to this call's maxBody.
 	if len(data) > maxBody {
 		return httpResult{status: status}, fmt.Errorf("%w: connector %q: over %d bytes", ErrResponseTooLarge, n.Name, maxBody)
 	}
-	return httpResult{status: status, body: data, header: matched.readable(resp.Header), limit: limit}, nil
+	return httpResult{status: status, body: data, header: header, limit: limit}, nil
+}
+
+// answerKey digests what fixes one answer: the Connector, the credential as
+// Authorize attached it, and the request. Digests only, so the cache file
+// never holds the credential.
+func answerKey(name string, req *http.Request, bodySHA256 string) string {
+	cred := sha256.Sum256([]byte(req.Header.Get("Authorization")))
+	h := sha256.New()
+	fmt.Fprintf(h, "%q %x %s %s %s", name, cred, req.Method, req.URL.String(), bodySHA256)
+	for _, k := range slices.Sorted(maps.Keys(req.Header)) {
+		if k != "Authorization" {
+			fmt.Fprintf(h, " %q=%q", k, req.Header.Values(k))
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // send sends req through the caller's client, or the address-checked one where
