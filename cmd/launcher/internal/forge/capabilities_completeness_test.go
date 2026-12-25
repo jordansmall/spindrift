@@ -11,6 +11,11 @@ import (
 	"testing"
 )
 
+// notOptional names the interfaces scanOptionalInterfaceNames skips.
+var notOptional = map[string]bool{
+	"CodeForge": true, "IssueTracker": true, "Unwrapper": true, "CodeForgeUnwrapper": true, "capabilityDecorator": true,
+}
+
 // scanOptionalInterfaceNames returns the name of every top-level interface
 // declared in filename, excluding CodeForge and IssueTracker (mandatory for every
 // adapter) and Unwrapper and CodeForgeUnwrapper (the wrapper conventions As and AsCodeForge walk): none is an optional
@@ -36,7 +41,7 @@ func scanOptionalInterfaceNames(t *testing.T, filename string) []string {
 			if _, ok := ts.Type.(*ast.InterfaceType); !ok {
 				continue
 			}
-			if ts.Name.Name == "CodeForge" || ts.Name.Name == "IssueTracker" || ts.Name.Name == "Unwrapper" || ts.Name.Name == "CodeForgeUnwrapper" {
+			if notOptional[ts.Name.Name] {
 				continue
 			}
 			names = append(names, ts.Name.Name)

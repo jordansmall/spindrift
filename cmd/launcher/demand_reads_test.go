@@ -121,8 +121,8 @@ func TestDemandReportReadsFixtureGraph(t *testing.T) {
 		"/tracker/listIssues?state=in-progress":  1,
 		"/tracker/listIssues?state=failed":       1,
 		"/tracker/labeledIssues":                 1,
-		"/tracker/issue":                         12,
-		"/tracker/issue?for=route":               4,
+		"/tracker/issue":                         8,
+		"/tracker/issue?for=route":               3,
 		"/tracker/foreignIssue":                  1,
 		"/tracker/nativeDeps":                    7,
 		"/forge/prsForBranch":                    4,
@@ -168,12 +168,12 @@ func TestDemandReportReadsFixtureGraph(t *testing.T) {
 		})
 	}
 
-	// Shared blocker #5 is fetched once per issue it blocks, not once: each
-	// extra ready issue it blocks adds one issue read.
+	// Shared blocker #5 is fetched once however many issues it blocks: an
+	// extra ready issue it blocks adds no issue read.
 	for _, extra := range []int{1, 2} {
 		t.Run("shared blocker blocks "+strconv.Itoa(extra)+" more", func(t *testing.T) {
 			_, work, _ := run(t, extra, false)
-			if got, want := work["/tracker/issue"], workBase["/tracker/issue"]+extra; got != want {
+			if got, want := work["/tracker/issue"], workBase["/tracker/issue"]; got != want {
 				t.Errorf("issue reads = %d, want %d", got, want)
 			}
 		})

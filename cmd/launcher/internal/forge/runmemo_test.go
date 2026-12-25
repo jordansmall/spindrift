@@ -3,6 +3,7 @@ package forge
 import (
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 
 	"spindrift.dev/launcher/internal/backend"
@@ -187,5 +188,273 @@ func TestRunMemoTrackerKeepsOptionalCapabilitiesReachable(t *testing.T) {
 	}
 	if _, ok := As[LabeledBacklogLister](NewRunMemo().Tracker(NewFake(labels), labels)); ok {
 		t.Error("memo invented a LabeledBacklogLister the tracker lacks")
+	}
+}
+
+const (
+	readIssue   = "/tracker/issue"
+	readRoute   = "/tracker/issue?for=route"
+	readForeign = "/tracker/foreignIssue"
+	readDeps    = "/tracker/nativeDeps"
+	readPull    = "/tracker/pullRequest"
+)
+
+func memoObjectFake(labels DispatchLabels) *Fake {
+	f := memoFake(labels,
+		Issue{Number: "1", Labels: []string{"ready", "a"}},
+		Issue{Number: "2", Labels: []string{"ready"}})
+	f.Foreign = map[string]Issue{
+		"o/r#7": {Number: "7", Labels: []string{"x"}},
+		"o/r#8": {Number: "8"},
+	}
+	f.NativeDeps = map[string][]string{"1": {"2", "3"}, "2": {"3"}}
+	return f
+}
+
+func TestRunMemoReadsEachObjectOncePerRun(t *testing.T) {
+	labels := DispatchLabels{Dispatchable: "ready", InProgress: "wip"}
+	f := memoObjectFake(labels)
+	snapshot, stop := f.CountReads()
+	defer stop()
+	it := NewRunMemo().Tracker(f, labels)
+	rm, _ := As[RouteMatcher](it)
+	fr, _ := As[ForeignIssueReader](it)
+	nd, _ := As[NativeDepsReader](it)
+	if rm == nil || fr == nil || nd == nil {
+		t.Fatalf("capabilities lost through the memo: %v %v %v", rm, fr, nd)
+	}
+
+	for range 2 {
+		for _, n := range []string{"1", "2"} {
+			if got, err := it.Issue(n); err != nil || got.Number != n {
+				t.Fatalf("Issue(%s) = %+v, %v", n, got, err)
+			}
+			if ok, err := rm.MatchesRoute(n); err != nil || !ok {
+				t.Fatalf("MatchesRoute(%s) = %v, %v", n, ok, err)
+			}
+			if got, err := nd.NativeDepsOf(n); err != nil || len(got) == 0 {
+				t.Fatalf("NativeDepsOf(%s) = %v, %v", n, got, err)
+			}
+		}
+		for _, n := range []string{"7", "8"} {
+			if got, err := fr.ForeignIssue("o/r", n); err != nil || got.Number != n {
+				t.Fatalf("ForeignIssue(o/r, %s) = %+v, %v", n, got, err)
+			}
+		}
+	}
+	got := snapshot()
+	for _, path := range []string{readIssue, readRoute, readForeign, readDeps} {
+		if got[path] != 2 {
+			t.Errorf("reads of %s = %d, want 2: one per distinct object", path, got[path])
+		}
+	}
+}
+
+func TestRunMemoDoesNotCacheAnObjectReadError(t *testing.T) {
+	labels := DispatchLabels{Dispatchable: "ready", InProgress: "wip"}
+	f := memoObjectFake(labels)
+	snapshot, stop := f.CountReads()
+	defer stop()
+	it := NewRunMemo().Tracker(f, labels)
+	rm, _ := As[RouteMatcher](it)
+	fr, _ := As[ForeignIssueReader](it)
+	nd, _ := As[NativeDepsReader](it)
+
+	boom := errors.New("boom")
+	f.IssueErrByNum = map[string]error{"1": boom}
+	f.ForeignErr = map[string]error{"o/r#7": boom}
+	f.NativeDepsErr = map[string]error{"1": boom}
+	if _, err := it.Issue("1"); !errors.Is(err, boom) {
+		t.Errorf("Issue err = %v, want %v", err, boom)
+	}
+	if _, err := fr.ForeignIssue("o/r", "7"); !errors.Is(err, boom) {
+		t.Errorf("ForeignIssue err = %v, want %v", err, boom)
+	}
+	if _, err := nd.NativeDepsOf("1"); !errors.Is(err, boom) {
+		t.Errorf("NativeDepsOf err = %v, want %v", err, boom)
+	}
+	if _, err := rm.MatchesRoute("99"); err == nil {
+		t.Error("MatchesRoute of a missing issue succeeded")
+	}
+
+	f.IssueErrByNum, f.ForeignErr, f.NativeDepsErr = nil, nil, nil
+	f.SetIssue(Issue{Number: "99", Labels: []string{"ready"}})
+	for range 2 {
+		if _, err := it.Issue("1"); err != nil {
+			t.Errorf("Issue after the error: %v", err)
+		}
+		if _, err := fr.ForeignIssue("o/r", "7"); err != nil {
+			t.Errorf("ForeignIssue after the error: %v", err)
+		}
+		if _, err := nd.NativeDepsOf("1"); err != nil {
+			t.Errorf("NativeDepsOf after the error: %v", err)
+		}
+		if ok, err := rm.MatchesRoute("99"); err != nil || !ok {
+			t.Errorf("MatchesRoute after the error = %v, %v", ok, err)
+		}
+	}
+	got := snapshot()
+	for _, path := range []string{readIssue, readForeign, readDeps} {
+		if got[path] != 2 {
+			t.Errorf("reads of %s = %d, want 2: the failed read, then one that stuck", path, got[path])
+		}
+	}
+	if got[readRoute] != 2 {
+		t.Errorf("route reads = %d, want 2: the failed read, then one that stuck", got[readRoute])
+	}
+}
+
+func TestRunMemoObjectAnswersAreCopies(t *testing.T) {
+	labels := DispatchLabels{Dispatchable: "ready", InProgress: "wip"}
+	f := memoObjectFake(labels)
+	it := NewRunMemo().Tracker(f, labels)
+	fr, _ := As[ForeignIssueReader](it)
+	nd, _ := As[NativeDepsReader](it)
+
+	for range 2 {
+		is, _ := it.Issue("1")
+		is.Labels[0] = "mutated"
+		fi, _ := fr.ForeignIssue("o/r", "7")
+		fi.Labels[0] = "mutated"
+		ds, _ := nd.NativeDepsOf("1")
+		ds[0] = "mutated"
+	}
+	if is, _ := it.Issue("1"); !slices.Equal(is.Labels, []string{"ready", "a"}) {
+		t.Errorf("Issue labels = %v, want them untouched by a caller's mutation", is.Labels)
+	}
+	if fi, _ := fr.ForeignIssue("o/r", "7"); !slices.Equal(fi.Labels, []string{"x"}) {
+		t.Errorf("ForeignIssue labels = %v, want them untouched", fi.Labels)
+	}
+	if ds, _ := nd.NativeDepsOf("1"); !slices.Equal(ds, []string{"2", "3"}) {
+		t.Errorf("NativeDepsOf = %v, want it untouched", ds)
+	}
+}
+
+func TestRunMemoKeepsSameNumberedIssuesOfDifferentTrackersApart(t *testing.T) {
+	work := DispatchLabels{Dispatchable: "ready", InProgress: "wip"}
+	research := ResearchDispatchLabels()
+	wf := memoFake(work, Issue{Number: "1", Title: "work"})
+	rf := memoFake(research, Issue{Number: "1", Title: "research"})
+	memo := NewRunMemo()
+	for range 2 {
+		if is, _ := memo.Tracker(wf, work).Issue("1"); is.Title != "work" {
+			t.Errorf("work issue 1 = %q", is.Title)
+		}
+		if is, _ := memo.Tracker(rf, research).Issue("1"); is.Title != "research" {
+			t.Errorf("research issue 1 = %q", is.Title)
+		}
+	}
+}
+
+func TestRunMemoDoesNotInventObjectCapabilities(t *testing.T) {
+	labels := DispatchLabels{Dispatchable: "ready", InProgress: "wip"}
+	it := NewRunMemo().Tracker(NewFake(labels).AsIssueFiler(), labels)
+	if _, ok := As[RouteMatcher](it); ok {
+		t.Error("memo invented a RouteMatcher the tracker lacks")
+	}
+	if _, ok := As[ForeignIssueReader](it); ok {
+		t.Error("memo invented a ForeignIssueReader the tracker lacks")
+	}
+	if _, ok := As[NativeDepsReader](it); !ok {
+		t.Error("memo lost the NativeDepsReader the shape promotes")
+	}
+}
+
+func TestRunMemoObjectReadsAreRaceFree(t *testing.T) {
+	labels := DispatchLabels{Dispatchable: "ready", InProgress: "wip"}
+	it := NewRunMemo().Tracker(memoObjectFake(labels), labels)
+	nd, _ := As[NativeDepsReader](it)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for _, n := range []string{"1", "2"} {
+				_, _ = it.Issue(n)
+				_, _ = nd.NativeDepsOf(n)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestRunMemoReadsAPullRequestStateOncePerRun(t *testing.T) {
+	labels := DispatchLabels{Dispatchable: "ready", InProgress: "wip"}
+	f := memoObjectFake(labels)
+	f.PullRequests = map[string]PRState{"77": PRMerged, "78": PROpen}
+	snapshot, stop := f.CountReads()
+	defer stop()
+	it := NewRunMemo().Tracker(f, labels)
+	pr, _ := As[PullRequestReader](it)
+	if pr == nil {
+		t.Fatal("PullRequestReader lost through the memo")
+	}
+
+	for range 2 {
+		for num, want := range f.PullRequests {
+			if got, err := pr.PullRequestState(num); err != nil || got != want {
+				t.Fatalf("PullRequestState(%s) = %v, %v; want %v", num, got, err, want)
+			}
+		}
+	}
+	if got := snapshot()[readPull]; got != 2 {
+		t.Errorf("reads of %s = %d, want 2: one per distinct pull request", readPull, got)
+	}
+}
+
+func TestRunMemoDoesNotCacheAPullRequestStateError(t *testing.T) {
+	labels := DispatchLabels{Dispatchable: "ready", InProgress: "wip"}
+	f := memoObjectFake(labels)
+	f.PullRequests = map[string]PRState{"77": PRMerged}
+	snapshot, stop := f.CountReads()
+	defer stop()
+	it := NewRunMemo().Tracker(f, labels)
+	pr, _ := As[PullRequestReader](it)
+	if pr == nil {
+		t.Fatal("PullRequestReader lost through the memo")
+	}
+
+	boom := errors.New("boom")
+	f.PullRequestErr = map[string]error{"77": boom}
+	if _, err := pr.PullRequestState("77"); !errors.Is(err, boom) {
+		t.Errorf("PullRequestState err = %v, want %v", err, boom)
+	}
+	f.PullRequestErr = nil
+	for range 2 {
+		if got, err := pr.PullRequestState("77"); err != nil || got != PRMerged {
+			t.Errorf("PullRequestState after the error = %v, %v", got, err)
+		}
+	}
+	if got := snapshot()[readPull]; got != 2 {
+		t.Errorf("reads = %d, want 2: the failed read, then one that stuck", got)
+	}
+}
+
+func TestRunMemoAnswersIssueOfAKnownPullRequestWithoutReading(t *testing.T) {
+	labels := DispatchLabels{Dispatchable: "ready", InProgress: "wip"}
+	f := memoObjectFake(labels)
+	f.PullRequests = map[string]PRState{"77": PROpen}
+	snapshot, stop := f.CountReads()
+	defer stop()
+	it := NewRunMemo().Tracker(f, labels)
+	pr, _ := As[PullRequestReader](it)
+	if pr == nil {
+		t.Fatal("PullRequestReader lost through the memo")
+	}
+
+	// Before the pull request is known, Issue's refusal is read, not cached.
+	if _, err := it.Issue("77"); err == nil {
+		t.Fatal("Issue of a pull request succeeded")
+	}
+	if _, err := pr.PullRequestState("77"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := it.Issue("77"); err == nil {
+			t.Error("Issue of a known pull request succeeded")
+		}
+	}
+	if got := snapshot()[readIssue]; got != 1 {
+		t.Errorf("issue reads = %d, want 1: only the one before the pull request was known", got)
 	}
 }
