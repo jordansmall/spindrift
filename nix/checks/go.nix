@@ -1153,6 +1153,7 @@ backendGoTests
         SPINDRIFT_CONTRACT_GUARD_FULL_TREE=1 guard ./internal/forge TestEveryBackendRunsItsContracts
         SPINDRIFT_PROBE_GUARD_FULL_TREE=1 guard ./internal/forge TestNoCapabilityProbeOutsideResolver
         SPINDRIFT_HOSTPROFILE_GUARD_FULL_TREE=1 guard ./internal/hostprofile TestAdvisoryBoundaryHoldsOnRealTree
+        SPINDRIFT_EVENT_STREAM_GUARD_FULL_TREE=1 guard ./internal/daemon TestEventStreamGuard
         guard ./internal/seamtest TestNoNativeStrategyOutsideDrivers
         SPINDRIFT_ENGINE_GUARD_FULL_TREE=1 guard ./internal/seamtest TestNoProductionBinaryLoadsAConnectorInProcess
         guard ./quickstart TestQuickstartProbe_GoesThroughTheConnectorWithTheWizardsToken
