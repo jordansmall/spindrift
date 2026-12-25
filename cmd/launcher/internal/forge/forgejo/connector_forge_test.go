@@ -471,6 +471,7 @@ func TestConnectorTracker_ExposesTheNativeCapabilitySet(t *testing.T) {
 		"DemandCounter":        asOK[forge.DemandCounter](w.tr),
 		"LabeledBacklogLister": asOK[forge.LabeledBacklogLister](w.tr),
 		"IssueSearcher":        asOK[forge.IssueSearcher](w.tr),
+		"PullRequestReader":    asOK[forge.PullRequestReader](w.tr),
 		"LabeledTracker":       asOK[forge.LabeledTracker](w.tr),
 		"FullyPaginated":       asOK[forge.FullyPaginated](w.tr),
 	} {

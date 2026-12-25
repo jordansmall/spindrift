@@ -53,12 +53,13 @@ func (w trackerWriteHarness) FailNativeDeps(n string) { w.h.FailNativeDeps(n) }
 func (w trackerWriteHarness) SeedNativeDeps(n string, ids []string) {
 	w.h.SeedNativeDeps(n, ids)
 }
-func (w trackerWriteHarness) SeedParent(child, parent string)          { w.h.SeedParent(child, parent) }
-func (w trackerWriteHarness) SeedComments(n string, c []forge.Comment) { w.h.SeedComments(n, c) }
-func (trackerWriteHarness) KnownGaps() map[string]string               { return connectorGaps }
-func (trackerWriteHarness) IsolatesNativeFailure()                     {}
-func (trackerWriteHarness) IsPriorityCapable()                         {}
-func (trackerWriteHarness) IsListedBodyCapable()                       {}
+func (w trackerWriteHarness) SeedParent(child, parent string)           { w.h.SeedParent(child, parent) }
+func (w trackerWriteHarness) SeedComments(n string, c []forge.Comment)  { w.h.SeedComments(n, c) }
+func (w trackerWriteHarness) SeedPullRequest(n string, s forge.PRState) { w.h.SeedPullRequest(n, s) }
+func (trackerWriteHarness) KnownGaps() map[string]string                { return connectorGaps }
+func (trackerWriteHarness) IsolatesNativeFailure()                      {}
+func (trackerWriteHarness) IsPriorityCapable()                          {}
+func (trackerWriteHarness) IsListedBodyCapable()                        {}
 
 // SeedCommentTarget is a seeded issue, or one GitHub has no record of.
 func (w trackerWriteHarness) SeedCommentTarget(failing bool) string {

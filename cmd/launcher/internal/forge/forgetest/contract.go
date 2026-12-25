@@ -40,6 +40,14 @@ type SubIssueCapable interface {
 	SeedParent(child, parent string)
 }
 
+// PullRequestCapable is implemented by harnesses whose backend serves pull
+// requests under issue numbers (github, forgejo), so a blocker ref can name one.
+type PullRequestCapable interface {
+	// SeedPullRequest registers a pull request numbered num in state. It
+	// answers under the issue number space but is not an issue.
+	SeedPullRequest(num string, state forge.PRState)
+}
+
 // NativeFailureIsolatable is implemented by harnesses where a native lookup
 // failure can be exercised independent of body-content availability (issue
 // #1544 AC2). Jira's native lookup and its Issue body fetch share one request,
@@ -147,6 +155,7 @@ var readCases = []struct {
 	{"SubIssuesOf", testSubIssuesOf},
 	{"TouchesOf", testTouchesOf},
 	{"SearchIssues", testSearchIssues},
+	{"PullRequestState", testPullRequestState},
 }
 
 // RunTrackerContract runs the shared IssueTracker conformance suite against h,
@@ -1491,4 +1500,51 @@ func testPriorClaimState(t *testing.T, h Harness) {
 			}
 		})
 	}
+}
+
+// testPullRequestState checks that an adapter whose backend numbers pull
+// requests with issues answers a pull request's state through
+// forge.PullRequestReader while Issue still refuses the number, so a blocker
+// ref naming a merged pull request reads as satisfied and an open one as not.
+// A third adapter cannot drop the read without failing here.
+func testPullRequestState(t *testing.T, h Harness) {
+	pc, ok := h.(PullRequestCapable)
+	if !ok {
+		t.Skip("harness serves no pull requests under issue numbers")
+	}
+	tr := h.Tracker()
+	pr, ok := forge.As[forge.PullRequestReader](tr)
+	if !ok {
+		t.Fatal("adapter serves pull requests under issue numbers but does not implement forge.PullRequestReader")
+	}
+	for num, want := range map[string]forge.PRState{
+		id(h, "461"): forge.PRMerged,
+		id(h, "462"): forge.PRClosed,
+		id(h, "463"): forge.PROpen,
+	} {
+		pc.SeedPullRequest(num, want)
+		t.Run("State"+string(want), func(t *testing.T) {
+			if got, err := pr.PullRequestState(num); err != nil || got != want {
+				t.Errorf("PullRequestState(%s) = %q, %v, want %q", num, got, err, want)
+			}
+			if got, err := tr.Issue(num); err == nil {
+				t.Errorf("Issue(%s) of a pull request = %+v, nil error, want a refusal", num, got)
+			}
+		})
+	}
+
+	t.Run("NeitherIssueNorPullRequest", func(t *testing.T) {
+		missing := id(h, "469")
+		if got, err := pr.PullRequestState(missing); err == nil {
+			t.Errorf("PullRequestState(%s) = %q, nil error, want an error", missing, got)
+		}
+	})
+
+	t.Run("IssueIsNoPullRequest", func(t *testing.T) {
+		issue := id(h, "468")
+		h.SeedIssue(forge.Issue{Number: issue, Title: "plain issue"})
+		if got, err := pr.PullRequestState(issue); err == nil {
+			t.Errorf("PullRequestState(%s) of an issue = %q, nil error, want an error", issue, got)
+		}
+	})
 }

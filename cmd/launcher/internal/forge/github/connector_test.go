@@ -976,6 +976,7 @@ var (
 	_ forgetest.RouteCapable       = (*connectorHarness)(nil)
 	_ forgetest.CommentCapable     = (*connectorHarness)(nil)
 	_ forgetest.PRForgeReadHarness = (*connectorHarness)(nil)
+	_ forgetest.PullRequestCapable = (*connectorHarness)(nil)
 )
 
 // TestConnector_Contracts runs the shared contracts against the compiled
@@ -1228,6 +1229,17 @@ func (b *restBackend) search(w http.ResponseWriter, r *http.Request, reject func
 		}
 	}
 	writeJSON(w, map[string]any{"items": page(q, out)})
+}
+
+// SeedPullRequest scripts pull request num in state. GitHub numbers issues and
+// pull requests together, so the number also reads under /issues, marked as a
+// pull request, and the Connector's Issue read refuses it.
+func (h *connectorHarness) SeedPullRequest(num string, state forge.PRState) {
+	h.mutate(num, func(i *restIssue) { i.title, i.pull = "pull "+num, true })
+	h.mutatePR(num, func(p *restPR) {
+		p.merged = state == forge.PRMerged
+		p.closed = state == forge.PRClosed
+	})
 }
 
 func (h *connectorHarness) SeedBlocks(num string, ids []string) {

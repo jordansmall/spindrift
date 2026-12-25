@@ -37,6 +37,7 @@ var (
 	_ forgetest.CommentCapable           = trackerHarness{}
 	_ forgetest.IssueFilerHarness        = trackerHarness{}
 	_ forgetest.RouteCapable             = trackerHarness{}
+	_ forgetest.PullRequestCapable       = trackerHarness{}
 )
 
 func newTrackerHarness(t *testing.T) trackerHarness { return newTrackerHarnessWith(t, testLabels) }
