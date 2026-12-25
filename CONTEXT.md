@@ -1310,6 +1310,14 @@ where it runs, and how many checks it may hold. A check file without one is
 not part of the checkset. Decided 2026-12-01 (ADR 0077).
 _Avoid_: ledger (a [[Chore]]'s record), manifest, check metadata.
 
+**Source guard**:
+A check of a structural property of the repo's own source text: which names
+it reads, which literals it may contain, which files must agree. It runs in
+the toolchain that owns the source, or as a build step over the files it
+reads, and never in the evaluator. Decided 2026-12-24 (ADR 0085).
+_Avoid_: scan, lint, coverage check, parity check (two hand-kept copies
+compared; a fact needed twice is rendered instead).
+
 **Settle**:
 Driving a Dispatch from Box-exit to its terminal lifecycle state, whatever
 that takes: interpreting the Outcome line, watching CI, self-heal fix passes,
