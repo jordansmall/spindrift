@@ -54,6 +54,7 @@ func init() {
 		Comments:      comments,
 		NativeDeps:    nativeDeps,
 		SubIssues:     subIssues,
+		PullRequest:   pullRequest,
 		Count:         count,
 		CountInterval: time.Second,
 	})
@@ -266,4 +267,10 @@ func subIssues(_ tracker.Target, number string) (tracker.SubIssues, error) {
 		Parent:   &tracker.Issue{Number: "1000", Title: "parent", State: "open", Labels: []string{}},
 		Siblings: []tracker.Issue{{Number: "1001", Title: "sibling of " + number, State: "open", Labels: []string{}}},
 	}, nil
+}
+
+// pullRequest answers a fixed state: the backend has no pull request endpoint,
+// and conformance only checks the answer's shape against the schema.
+func pullRequest(tracker.Target, string) (string, error) {
+	return "merged", nil
 }

@@ -255,6 +255,9 @@ const (
 	// CapSubIssues: the Connector serves tracker.subIssues, an issue's native
 	// parent and that parent's other sub-issues.
 	CapSubIssues = "tracker.subIssues"
+	// CapPullRequest: the Connector serves tracker.pullRequest, the state of a
+	// pull request served under an issue number.
+	CapPullRequest = "tracker.pullRequest"
 	// CapComments: the Connector serves tracker.comments and attests that each
 	// comment's minimized and minimizedReason are faithful. forge.IssueText
 	// drops minimized comments on that flag, and some trackers (GitHub REST)
@@ -461,6 +464,24 @@ func (l blocksLayer) BlocksOf(num string) ([]forge.Dependency, error) {
 		return nil, err
 	}
 	return forge.WithSource(ids, forge.DepSourceNative), nil
+}
+
+// pullRequestLayer serves forge.PullRequestReader from the Connector. It exists
+// only when the Connector advertises CapPullRequest.
+type pullRequestLayer struct {
+	forge.IssueTracker
+	r *reads
+}
+
+func (l pullRequestLayer) Unwrap() forge.IssueTracker { return l.IssueTracker }
+
+// PullRequestState returns the state of the pull request served under num.
+func (l pullRequestLayer) PullRequestState(num string) (forge.PRState, error) {
+	var res wirePullRequest
+	if err := l.r.call(context.Background(), CapPullRequest, numberedParams{l.r.target, num}, &res); err != nil {
+		return "", err
+	}
+	return prStates[res.State], nil
 }
 
 // subIssuesLayer serves forge.SubIssueReader from the Connector. It exists only
@@ -829,6 +850,8 @@ var (
 	_ forge.BlockersLister         = blocksLayer{}
 	_ forge.Unwrapper              = subIssuesLayer{}
 	_ forge.SubIssueReader         = subIssuesLayer{}
+	_ forge.Unwrapper              = pullRequestLayer{}
+	_ forge.PullRequestReader      = pullRequestLayer{}
 	_ forge.Unwrapper              = probeLayer{}
 	_ forge.Unwrapper              = statusesLayer{}
 	_ forge.StatusMappingChecker   = statusesLayer{}
@@ -900,6 +923,9 @@ func newTracker(call guestCall, lifecycle Lifecycle, target Target, caps []strin
 	}
 	if slices.Contains(caps, CapSubIssues) {
 		it = subIssuesLayer{it, r}
+	}
+	if slices.Contains(caps, CapPullRequest) {
+		it = pullRequestLayer{it, r}
 	}
 	if slices.Contains(caps, CapProbe) {
 		it = probeLayer{it, r}

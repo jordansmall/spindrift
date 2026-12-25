@@ -65,7 +65,7 @@ func sampleParams(method, api, number string) (any, bool) {
 	case connectorprotocol.MethodTrackerListIssues:
 		return with(trackerTarget, map[string]any{"label": "ready-for-agent", "status": "", "limit": 10}), true
 	case connectorprotocol.MethodTrackerIssue, connectorprotocol.MethodTrackerComments,
-		connectorprotocol.MethodTrackerNativeDeps, connectorprotocol.MethodTrackerBlocks, connectorprotocol.MethodTrackerSubIssues,
+		connectorprotocol.MethodTrackerNativeDeps, connectorprotocol.MethodTrackerBlocks, connectorprotocol.MethodTrackerSubIssues, connectorprotocol.MethodTrackerPullRequest,
 		connectorprotocol.MethodTrackerRemovedLabels, connectorprotocol.MethodTrackerCloseIssue:
 		return with(trackerTarget, map[string]any{"number": number}), true
 	case connectorprotocol.MethodTrackerProbe, connectorprotocol.MethodTrackerStatuses,

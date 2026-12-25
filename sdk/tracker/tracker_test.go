@@ -678,3 +678,29 @@ func TestSubIssues(t *testing.T) {
 		}
 	}
 }
+
+func TestPullRequest(t *testing.T) {
+	r := fakeReader(t)
+	if caps, m := handlers(r); slices.Contains(caps, "tracker.pullRequest") || m["tracker.pullRequest"] != nil {
+		t.Fatalf("pullRequest served without its Reader field: %v", caps)
+	}
+	r.PullRequest = func(tg Target, number string) (string, error) {
+		if tg != wantTarget {
+			t.Errorf("PullRequest(%v, %q)", tg, number)
+		}
+		if number == "7" {
+			return "merged", nil
+		}
+		return "", errors.New("not a pull request: " + number)
+	}
+	caps, m := handlers(r)
+	if want := []string{"tracker", "tracker.comments", "tracker.pullRequest"}; !reflect.DeepEqual(caps, want) {
+		t.Fatalf("caps = %v, want %v", caps, want)
+	}
+	if got := call(t, m, "tracker.pullRequest", `{`+target+`,"number":"7"}`); got != `{"state":"merged"}` {
+		t.Errorf("number 7 = %s", got)
+	}
+	if _, err := m["tracker.pullRequest"](json.RawMessage(`{` + target + `,"number":"8"}`)); err == nil {
+		t.Error("a number that is no pull request answered")
+	}
+}

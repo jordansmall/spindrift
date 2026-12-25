@@ -29,6 +29,7 @@ let
         (entry "tracker.nativeDeps" "Serves tracker.nativeDeps: the issues a number is blocked on.")
         (entry "tracker.blocks" "Serves tracker.blocks: the issues a number blocks.")
         (entry "tracker.subIssues" "Serves tracker.subIssues (0.4.1, additive): an issue's native parent and that parent's other sub-issues as canonical issue records.")
+        (entry "tracker.pullRequest" "Serves tracker.pullRequest (0.4.1, additive): the state of a pull request served under an issue number.")
         (entry "tracker.probe" "Serves tracker.probe: the HTTP status of one authenticated read.")
         (entry "tracker.statuses" "Serves tracker.statuses: every status in the project's workflows.")
         (entry "tracker.createMeta" "Serves tracker.createMeta: the issue types and create fields.")
@@ -344,6 +345,7 @@ let
       issueAnswer = "connectortracker's body applies issueShape, then refuses an issue other than the one asked for.";
       subIssuesShape = "connectortracker's body applies issueShape's record checks to the parent and to each sibling: a number outside the Connector's id grammar, a state that is not open or closed, or an empty or control-character label name is refused. An owner/repo#id number naming another repository is kept qualified, and one qualified with the target's own repository becomes its local id.";
       commentShape = "connectorwire.Comment.Check, which connectortracker runs on every tracker.comments comment and reviewShape on every thread comment, refuses a comment whose author is empty or holds a control character, or whose createdAt is not RFC3339; an association outside forge.KnownAssociation's vocabulary is not refused: connectorwire.Comment.Core blanks it when it maps the comment.";
+      pullRequestState = "connectortracker's body refuses a state other than open, closed and merged.";
       idList = "connectortracker's body refuses an id outside the Connector's id grammar, except that an owner/repo#id id naming another repository is kept qualified for the waves to resolve. tracker.blocks is the exception: its dependents cannot be dispatched here, so such an id is warned about (forge.WarnCrossRepo) and dropped. An id qualified with the target's own repository becomes its local id, and a repeated id is dropped.";
       labeledPaging = "connectortracker's body applies issueShape to each issue of a page; the cross-page part lives in walkLabeled, which fails the label closed on a next cursor already returned or a page of only issues already read, and on a walk past labeledMaxPages or labeledMaxBytes keeps what it read and warns.";
       probeStatus = "connectortracker's body reads the status: 2xx proves the repository, 401 and 403 are an auth failure, 3xx means the repository likely moved (an error wrapping both forge.ErrRepoMoved and forge.ErrRepoNotFound), any other status means the repository is unreachable.";
