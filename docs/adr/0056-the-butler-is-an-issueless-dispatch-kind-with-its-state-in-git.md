@@ -221,9 +221,12 @@ descriptor from the rows. The descriptor is all data, so nothing is lost.
 - **The rows feed the Nix side.** `image.nix` and `mkHarness` map over the
   rows' prompt files. The Consumer `*Prompt` parameters stay versioned
   surface, and each feeds its row.
-- **The label check reads the rows.** `nix/checks/dispatch-labels.nix` takes
-  each kind's `findingLabel` and `patchLabel` from the rows instead of
-  extracting them from the generated Go, and
+- **The label check reads the rows.** `TestHarnessWrittenLabelsAreRegistered`
+  (`cmd/launcher/internal/doctor`) reads each kind's finding, patch and
+  trigger labels by calling the generated descriptors (`dispatchkind.All`, which
+  the drift check pins to the rows), not by scraping Go text
+  (Amended by issue #8570: it was `nix/checks/dispatch-labels.nix`, moved to a
+  Go test by ADR 0085), and
   `dispatch-kinds-filer-relay-gate` pins each row's `filerRelayGate` to a gate
   in the fragment registry.
 - **Statuses come from one place.** They are read from `prompt-contract.nix`.
