@@ -140,9 +140,9 @@
     docsLane = "Reads no docs, but scans every Connector's *.nix as text, which a comment-only edit can reach.";
   };
   connector-ownership = {
-    guards = "Every Connector subflake is its own release package and has its own CODEOWNERS entry.";
+    guards = "Every Connector has a version in the release-please manifest, and regen's renderers give a new Connector its release package and CODEOWNERS line.";
     dependsOn = "CI";
-    attrs = 2;
+    attrs = 1;
     docsLane = "Reads .release-please-manifest.json, which is on the docs allowlist.";
   };
   connector-record-run-recipes = {
