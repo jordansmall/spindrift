@@ -18,6 +18,7 @@ var (
 	_ NativeDepsReader = forgejoShapedIssueTracker{}
 	_ NativeDepsReader = seamListedIssueTracker{}
 	_ NativeDepsReader = fullyPaginatedIssueTracker{}
+	_ NativeDepsReader = labeledBacklogIssueTracker{}
 )
 
 // issueFilerTracker adds HostPostedIssueFiler to a Fake (issue #2028, issue
@@ -187,6 +188,29 @@ func (f *Fake) AsFullyPaginated() IssueTracker {
 }
 
 var _ FullyPaginated = fullyPaginatedIssueTracker{}
+
+// labeledBacklogIssueTracker adds LabeledBacklogLister to a Fake. It unwraps to
+// the Fake so As still finds the Fake's other capabilities (IssueUnlabeler
+// among them) behind it.
+type labeledBacklogIssueTracker struct {
+	IssueTracker
+	wrappedFake
+}
+
+func (l labeledBacklogIssueTracker) ListIssuesWithLabels(state IssueState, labels []string) ([]Issue, error) {
+	return l.f.listIssuesWithLabels(state, labels)
+}
+
+func (l labeledBacklogIssueTracker) Unwrap() IssueTracker { return l.f }
+
+// AsLabeledBacklogListed returns f wrapped so it satisfies IssueTracker plus
+// LabeledBacklogLister, whose reads cross their own Route.
+func (f *Fake) AsLabeledBacklogListed() IssueTracker {
+	return labeledBacklogIssueTracker{IssueTracker: f, wrappedFake: wrappedFake{f}}
+}
+
+var _ LabeledBacklogLister = labeledBacklogIssueTracker{}
+var _ Unwrapper = labeledBacklogIssueTracker{}
 
 // pushOnlyForge hides a Fake's PRForge methods so a type assertion against
 // PRForge reports absence. It is the bare push-only shape; AsGit adds the

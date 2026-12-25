@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -35,10 +36,12 @@ const (
 // The read paths, one per Route. Every read names one of these, so a call
 // cannot drift from the table below; reads answering from the same state share
 // one (PathChecks, pathPRsForBranch, pathListIssues), so its audit entry does
-// not tell them apart.
+// not tell them apart, except where a read adds a query to its path (the kind*
+// consts below): CountReads keys on it.
 const (
 	pathListIssues       = "/tracker/listIssues"
 	pathIssue            = "/tracker/issue"
+	pathLabeledIssues    = "/tracker/labeledIssues"
 	pathForeignIssue     = "/tracker/foreignIssue"
 	pathPullRequest      = "/tracker/pullRequest"
 	pathComments         = "/tracker/comments"
@@ -69,6 +72,20 @@ const (
 	pathReviewThreads    = "/forge/reviewThreads"
 	pathSecurityAlerts   = "/forge/securityAlerts"
 )
+
+// The read kinds that add a query to their path, so CountReads counts them
+// apart from the other reads on the same Route.
+const (
+	kindCountReady      = pathListIssues + "?count=ready"
+	kindSearchIssues    = pathListIssues + "?search=1"
+	kindMatchesRoute    = pathIssue + "?for=route"
+	kindOpenPRForBranch = pathPRsForBranch + "?open=1"
+)
+
+// kindListIssues is ListIssues's read of state.
+func kindListIssues(state DispatchState) string {
+	return pathListIssues + "?state=" + state.String()
+}
 
 // The write paths. A write has its own Route, so a read and a write on one path
 // (pathDraft, pathAutoMerge) are distinct; fakeWriteRoutes lists each method.
@@ -114,7 +131,7 @@ var fakeWriteRoutes = []struct{ method, path string }{
 var fakeRoutes = func() []connectorhost.Route {
 	var rs []connectorhost.Route
 	for _, p := range []string{
-		pathListIssues, pathIssue, pathForeignIssue, pathPullRequest, pathComments, pathNativeDeps, pathLabels,
+		pathListIssues, pathIssue, pathLabeledIssues, pathForeignIssue, pathPullRequest, pathComments, pathNativeDeps, pathLabels,
 		pathBlocks, pathSubIssues, pathAllIssues, pathTrackerProbe, pathPriorClaim,
 		pathPRsForBranch, pathPR, PathChecks, pathBranch, pathBranchProtected,
 		pathForgeProbe, pathLandingRef, pathIntegrationTip, pathLandingContained,
@@ -175,6 +192,57 @@ var (
 // observers are the test hooks watching a Fake's reads, keyed by its core. They
 // live outside core because TestCoreFieldShape pins core's fields.
 var observers sync.Map // *core -> func(connectorhost.AuditEntry)
+
+// CountReads counts, per read kind, every GET f sends through the Connector
+// until stop is called; snapshot returns a copy of the counts. A kind is the
+// audited path plus any query other than the call id, so reads that share a
+// Route but differ in a query (the kind* consts) count apart. It counts at the
+// crossing, whichever caller made it. An observer already watching f keeps
+// seeing every crossing, and stop puts it back, so nested watches stop in
+// reverse order.
+func (f *Fake) CountReads() (snapshot func() map[string]int, stop func()) {
+	var mu sync.Mutex
+	counts := map[string]int{}
+	stop = f.core.observe(func(e connectorhost.AuditEntry) {
+		if e.Method != http.MethodGet {
+			return
+		}
+		q, _ := url.ParseQuery(e.Query)
+		q.Del("call")
+		kind := e.Path
+		if len(q) > 0 {
+			kind += "?" + q.Encode()
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		counts[kind]++
+	})
+	snapshot = func() map[string]int {
+		mu.Lock()
+		defer mu.Unlock()
+		return maps.Clone(counts)
+	}
+	return snapshot, stop
+}
+
+// observe adds fn to the observers of c's crossings, after any already
+// watching, and returns the stop that restores them.
+func (c *core) observe(fn func(connectorhost.AuditEntry)) (stop func()) {
+	prev, had := observers.Load(c)
+	observers.Store(c, func(e connectorhost.AuditEntry) {
+		if had {
+			prev.(func(connectorhost.AuditEntry))(e)
+		}
+		fn(e)
+	})
+	return func() {
+		if had {
+			observers.Store(c, prev)
+		} else {
+			observers.Delete(c)
+		}
+	}
+}
 
 // fakeBackend is the scripted backend. It answers 401 without the host-attached
 // credential, so a read that skipped Authorize cannot succeed.
@@ -326,16 +394,17 @@ func loadFakeConnectorVia(load func(wasm []byte, n connectorhost.Network) (*conn
 	})
 }
 
-// read sends one GET for path through the Connector; see call.
-func (c *core) read(path string, out any, serve func() (any, error)) error {
-	return c.call(http.MethodGet, path, out, serve)
+// read sends one GET for target through the Connector; see call.
+func (c *core) read(target string, out any, serve func() (any, error)) error {
+	return c.call(http.MethodGet, target, out, serve)
 }
 
-// call sends one method request for path through the Connector, runs serve in
-// the backend, and decodes the answer into out (nil for a write with no result).
-// serve takes the Fake's lock itself, so the caller must not hold it. The call
-// fails unless the host audited it as sent on a declared Route.
-func (c *core) call(method, path string, out any, serve func() (any, error)) error {
+// call sends one method request for target (a path, plus a query for a kind*
+// read) through the Connector, runs serve in the backend, and decodes the answer
+// into out (nil for a write with no result). serve takes the Fake's lock itself,
+// so the caller must not hold it. The call fails unless the host audited it as
+// sent on a declared Route.
+func (c *core) call(method, target string, out any, serve func() (any, error)) error {
 	id := nextCallID.Add(1)
 	p := &pendingCall{serve: serve}
 	pending.Store(id, p)
@@ -345,8 +414,12 @@ func (c *core) call(method, path string, out any, serve func() (any, error)) err
 		Status int    `json:"status"`
 		Body   string `json:"body"`
 	}
+	sep := "?"
+	if strings.Contains(target, "?") {
+		sep = "&"
+	}
 	params := map[string]string{
-		"url":    "https://" + fakeHost + path + "?call=" + strconv.FormatUint(id, 10),
+		"url":    "https://" + fakeHost + target + sep + "call=" + strconv.FormatUint(id, 10),
 		"method": method,
 	}
 	conn := seam()
@@ -354,10 +427,10 @@ func (c *core) call(method, path string, out any, serve func() (any, error)) err
 		if conn.Err() != nil || errors.Is(err, connectorhost.ErrUnusable) {
 			retireSeam(conn)
 		}
-		return fmt.Errorf("fake connector %s %s: %w", method, path, err)
+		return fmt.Errorf("fake connector %s %s: %w", method, target, err)
 	}
 	if !p.audited || p.audit.Decision != connectorhost.DecisionSent || p.audit.Route == "" {
-		return fmt.Errorf("fake connector %s %s: not sent on a declared route: %+v", method, path, p.audit)
+		return fmt.Errorf("fake connector %s %s: not sent on a declared route: %+v", method, target, p.audit)
 	}
 	if o, ok := observers.Load(c); ok {
 		o.(func(connectorhost.AuditEntry))(p.audit)
@@ -366,7 +439,7 @@ func (c *core) call(method, path string, out any, serve func() (any, error)) err
 		return p.err
 	}
 	if got.Status != http.StatusOK {
-		return fmt.Errorf("fake connector %s %s: status %d: %s", method, path, got.Status, strings.TrimSpace(got.Body))
+		return fmt.Errorf("fake connector %s %s: status %d: %s", method, target, got.Status, strings.TrimSpace(got.Body))
 	}
 	if out == nil {
 		return nil

@@ -296,7 +296,7 @@ type openPRAnswer struct {
 func (pf *PRForgeFake) OpenPRForBranch(branch string) (PR, bool, error) {
 	pf.Fire("OpenPRForBranch")
 	var out openPRAnswer
-	err := pf.read(pathPRsForBranch, &out, func() (any, error) {
+	err := pf.read(kindOpenPRForBranch, &out, func() (any, error) {
 		pf.mu.Lock()
 		defer pf.mu.Unlock()
 		if err := popErr(&pf.OpenPRForBranchErrs, pf.OpenPRForBranchErr); err != nil {

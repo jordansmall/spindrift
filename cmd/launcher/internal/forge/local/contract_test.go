@@ -46,6 +46,7 @@ func (h *localHarness) SeedIssue(iss forge.Issue) {
 			Title:   iss.Title,
 			Labels:  iss.Labels,
 			Created: created.Format(time.RFC3339),
+			Closed:  iss.State == forge.IssueClosed,
 		},
 		body: iss.Body,
 	})

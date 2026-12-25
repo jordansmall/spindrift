@@ -113,6 +113,16 @@ func (h readOnlyHarness) SeedState(num string, state forge.DispatchState) {
 	h.f.SetIssue(iss)
 }
 
+// labeledFakeHarness serves the Fake through AsLabeledBacklogListed, the only
+// Fake shape that carries LabeledBacklogLister.
+type labeledFakeHarness struct{ *fakeHarness }
+
+func (h labeledFakeHarness) Tracker() forge.IssueTracker { return h.f.AsLabeledBacklogListed() }
+
+func TestFake_TrackerReadContract_LabeledBacklogShape(t *testing.T) {
+	forgetest.RunTrackerReadContract(t, labeledFakeHarness{newFakeHarness(testLabels)})
+}
+
 func TestFake_TrackerReadContract_NoWrites(t *testing.T) {
 	forgetest.RunTrackerReadContract(t, readOnlyHarness{fakeHarness: newFakeHarness(testLabels), t: t})
 }

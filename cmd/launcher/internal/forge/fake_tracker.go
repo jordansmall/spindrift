@@ -20,8 +20,8 @@ type IssueTrackerFake struct {
 	// Route narrows ListIssues and CountReady to issues carrying every label
 	// selector, and the AsIssueFiler and AsLocalIssueFiler wrappers stamp it
 	// onto the labels PostIssue records. Set it directly; nil is the whole
-	// scope. The fake has no ListIssuesWithLabels, so the findings dedup reads
-	// fall back to its unrouted ListOpenIssues.
+	// scope. A bare fake has no ListIssuesWithLabels (AsLabeledBacklogListed adds
+	// it), so the findings dedup reads fall back to its unrouted ListOpenIssues.
 	Route Route
 	// VerdictLabels maps a Verdict to the label CompleteVerdict writes. Set it
 	// directly: there is no constructor argument.
@@ -194,7 +194,7 @@ func (tf *IssueTrackerFake) CommentBodies(num string) []string {
 
 func (tf *IssueTrackerFake) ListIssues(state DispatchState) ([]Issue, error) {
 	var out []Issue
-	err := tf.read(pathListIssues, &out, func() (any, error) {
+	err := tf.read(kindListIssues(state), &out, func() (any, error) {
 		tf.mu.Lock()
 		defer tf.mu.Unlock()
 		tf.ListIssuesCalls = append(tf.ListIssuesCalls, state)
@@ -212,7 +212,7 @@ func (tf *IssueTrackerFake) ListIssues(state DispatchState) ([]Issue, error) {
 // asserts which states the dispatch loop listed.
 func (tf *IssueTrackerFake) CountReady(_ bool) (int, error) {
 	var n int
-	err := tf.read(pathListIssues, &n, func() (any, error) {
+	err := tf.read(kindCountReady, &n, func() (any, error) {
 		tf.mu.Lock()
 		defer tf.mu.Unlock()
 		if tf.ListIssuesErr != nil {
@@ -253,11 +253,7 @@ func (tf *IssueTrackerFake) listState(state DispatchState) []Issue {
 			}
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		ni, _ := strconv.Atoi(out[i].Number)
-		nj, _ := strconv.Atoi(out[j].Number)
-		return ni < nj
-	})
+	sortByNumber(out, false)
 	return out
 }
 
@@ -276,12 +272,35 @@ func (tf *IssueTrackerFake) ListOpenIssues() ([]Issue, error) {
 			iss.Priority = ResolvePriority(iss.Labels)
 			open = append(open, iss)
 		}
-		sort.Slice(open, func(i, j int) bool {
-			ni, _ := strconv.Atoi(open[i].Number)
-			nj, _ := strconv.Atoi(open[j].Number)
-			return ni < nj
-		})
+		sortByNumber(open, false)
 		return open, nil
+	})
+	return out, err
+}
+
+// listIssuesWithLabels returns the issues in state carrying at least one of
+// labels, newest (highest number) first, Body included. It stays lowercase so
+// a bare *IssueTrackerFake never satisfies LabeledBacklogLister; only
+// labeledBacklogIssueTracker promotes it to the exported name. Unlike listState
+// it ignores Route, as the real listers do.
+func (tf *IssueTrackerFake) listIssuesWithLabels(state IssueState, labels []string) ([]Issue, error) {
+	var out []Issue
+	err := tf.read(pathLabeledIssues, &out, func() (any, error) {
+		tf.mu.Lock()
+		defer tf.mu.Unlock()
+		var found []Issue
+		for _, iss := range tf.issues {
+			if (iss.State == IssueClosed) != (state == IssueClosed) {
+				continue
+			}
+			if !slices.ContainsFunc(iss.Labels, func(l string) bool { return slices.Contains(labels, l) }) {
+				continue
+			}
+			iss.Priority = ResolvePriority(iss.Labels)
+			found = append(found, iss)
+		}
+		sortByNumber(found, true)
+		return found, nil
 	})
 	return out, err
 }
@@ -299,11 +318,7 @@ func (tf *IssueTrackerFake) allIssues() ([]Issue, error) {
 			iss.Priority = ResolvePriority(iss.Labels)
 			all = append(all, iss)
 		}
-		sort.Slice(all, func(i, j int) bool {
-			ni, _ := strconv.Atoi(all[i].Number)
-			nj, _ := strconv.Atoi(all[j].Number)
-			return ni < nj
-		})
+		sortByNumber(all, false)
 		return all, nil
 	})
 	return out, err
@@ -451,8 +466,14 @@ type issueAnswer struct {
 // is not the public Issue read: it records no IssueCalls and consumes none of
 // the IssueErr scripting, which belongs to callers' own reads of the issue.
 func (tf *IssueTrackerFake) issueLabels(num string) ([]string, bool, error) {
+	return tf.issueLabelsAt(pathIssue, num)
+}
+
+// issueLabelsAt is issueLabels crossing as kind, so a caller can give its read
+// a kind of its own.
+func (tf *IssueTrackerFake) issueLabelsAt(kind, num string) ([]string, bool, error) {
 	var out issueAnswer
-	err := tf.read(pathIssue, &out, func() (any, error) {
+	err := tf.read(kind, &out, func() (any, error) {
 		tf.mu.Lock()
 		defer tf.mu.Unlock()
 		iss, ok := tf.issues[num]
@@ -577,11 +598,7 @@ func (tf *IssueTrackerFake) SubIssuesOf(num string) (SubIssues, error) {
 				res.Siblings = append(res.Siblings, c)
 			}
 		}
-		sort.Slice(res.Siblings, func(i, j int) bool {
-			ni, _ := strconv.Atoi(res.Siblings[i].Number)
-			nj, _ := strconv.Atoi(res.Siblings[j].Number)
-			return ni < nj
-		})
+		sortByNumber(res.Siblings, false)
 		return res, nil
 	})
 	return out, err
@@ -703,10 +720,10 @@ var _ IssueSearcher = (*IssueTrackerFake)(nil)
 // in the Connector path).
 func (tf *IssueTrackerFake) SearchIssues(text string, state IssueState, label string, limit int) ([]Issue, error) {
 	var out []Issue
-	// Reads through pathListIssues on purpose: an error injected for
+	// Reads on pathListIssues's Route on purpose: an error injected for
 	// list-issues also fails search. The state check sits inside the read so a
 	// Connector-backed fake still crosses the Connector first.
-	err := tf.read(pathListIssues, &out, func() (any, error) {
+	err := tf.read(kindSearchIssues, &out, func() (any, error) {
 		if state != IssueOpen && state != IssueClosed {
 			return nil, fmt.Errorf("fake tracker: unsupported issue state %q", state)
 		}
@@ -733,21 +750,18 @@ func (tf *IssueTrackerFake) searchIssues(text string, state IssueState, label st
 			out = append(out, iss)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		ni, _ := strconv.Atoi(out[i].Number)
-		nj, _ := strconv.Atoi(out[j].Number)
-		return ni > nj
-	})
+	sortByNumber(out, true)
 	if limit = max(limit, 0); len(out) > limit {
 		out = out[:limit]
 	}
 	return out
 }
 
-// MatchesRoute implements RouteMatcher. It reads the labels via issueLabels,
-// not Issue, so it records no IssueCalls.
+// MatchesRoute implements RouteMatcher. It reads the labels via issueLabelsAt,
+// not Issue, so it records no IssueCalls; its read carries a query so CountReads
+// tells it from an Issue read.
 func (tf *IssueTrackerFake) MatchesRoute(num string) (bool, error) {
-	labels, ok, err := tf.issueLabels(num)
+	labels, ok, err := tf.issueLabelsAt(kindMatchesRoute, num)
 	if err != nil {
 		return false, err
 	}
@@ -798,4 +812,17 @@ func (tf *IssueTrackerFake) PullRequestState(num string) (PRState, error) {
 		return st, nil
 	})
 	return out, err
+}
+
+// sortByNumber orders issues by their numeric Number, descending when newest
+// is set; a non-numeric Number counts as 0.
+func sortByNumber(issues []Issue, newest bool) {
+	sort.Slice(issues, func(i, j int) bool {
+		ni, _ := strconv.Atoi(issues[i].Number)
+		nj, _ := strconv.Atoi(issues[j].Number)
+		if newest {
+			return ni > nj
+		}
+		return ni < nj
+	})
 }
