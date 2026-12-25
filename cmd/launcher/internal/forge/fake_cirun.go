@@ -1,9 +1,6 @@
 package forge
 
-import (
-	"errors"
-	"sync"
-)
+import "sync"
 
 var _ CIRunReporter = (*RunURLFake)(nil)
 
@@ -43,33 +40,51 @@ func (f *RunURLFake) SetRunURLErrs(url string, errs []error) {
 	f.errsQ[url] = append([]error(nil), errs...)
 }
 
-// CheckRun is CheckState plus the next scripted run URL. A scripted lookup
-// failure after a successful CheckState returns the state, "" and an error
-// wrapping ErrRunLinkUnread, as the CIRunReporter contract requires. Any other
-// read failure (undeclared route, seam error) is returned as is.
+// checkRunAnswer is the /forge/checks answer CheckRun reads: the state and the
+// run URL together.
+type checkRunAnswer struct {
+	State RollupState `json:"state"`
+	Run   string      `json:"run"`
+}
+
+// CheckRun is CheckState plus the next scripted run URL, answered by one
+// /forge/checks read as the 0.4.2 rollup's ciRun is. A scripted lookup failure
+// after a successful state read returns the state, "" and an error wrapping
+// ErrRunLinkUnread, as the CIRunReporter contract requires (a 0.4.1 Connector's
+// separate forge.ciRun read failing). Any other read failure (undeclared route,
+// seam error) is returned as is.
 func (f *RunURLFake) CheckRun(url string) (RollupState, string, error) {
-	state, err := f.CheckState(url)
-	var run string
+	f.Fire("CheckState")
+	var got checkRunAnswer
 	var scripted error
-	rerr := f.read(pathRunURL, &run, func() (any, error) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		var next string
-		if q := f.urlsQ[url]; len(q) > 0 {
-			next, f.urlsQ[url] = q[0], q[1:]
+	err := f.read(PathChecks, &got, func() (any, error) {
+		var run string
+		run, scripted = f.nextRun(url)
+		state, err := f.nextCheck(url)
+		if err != nil {
+			return nil, err
 		}
-		if q := f.errsQ[url]; len(q) > 0 {
-			scripted, f.errsQ[url] = q[0], q[1:]
-		}
-		return next, scripted
+		return checkRunAnswer{state, run}, nil
 	})
 	switch {
 	case err != nil:
-		return state, run, errors.Join(err, rerr)
-	case scripted != nil && errors.Is(rerr, scripted):
-		return state, "", RunLinkUnread(rerr)
-	case rerr != nil:
-		return state, "", rerr
+		return StateNone, "", err
+	case scripted != nil:
+		return got.State, "", RunLinkUnread(scripted)
 	}
-	return state, run, nil
+	return got.State, got.Run, nil
+}
+
+// nextRun pops the next scripted run URL and lookup failure for url. Both
+// queues advance on every call, so they stay in step with the check states.
+func (f *RunURLFake) nextRun(url string) (run string, scripted error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if q := f.urlsQ[url]; len(q) > 0 {
+		run, f.urlsQ[url] = q[0], q[1:]
+	}
+	if q := f.errsQ[url]; len(q) > 0 {
+		scripted, f.errsQ[url] = q[0], q[1:]
+	}
+	return run, scripted
 }

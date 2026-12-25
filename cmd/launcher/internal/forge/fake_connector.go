@@ -34,7 +34,7 @@ const (
 
 // The read paths, one per Route. Every read names one of these, so a call
 // cannot drift from the table below; reads answering from the same state share
-// one (pathChecks, pathPRsForBranch, pathListIssues), so its audit entry does
+// one (PathChecks, pathPRsForBranch, pathListIssues), so its audit entry does
 // not tell them apart.
 const (
 	pathListIssues       = "/tracker/listIssues"
@@ -50,7 +50,7 @@ const (
 	pathPriorClaim       = "/tracker/priorClaim"
 	pathPRsForBranch     = "/forge/prsForBranch"
 	pathPR               = "/forge/pr"
-	pathChecks           = "/forge/checks"
+	PathChecks           = "/forge/checks"
 	pathBranch           = "/forge/branch"
 	pathBranchProtected  = "/forge/branchProtected"
 	pathForgeProbe       = "/forge/probe"
@@ -65,7 +65,6 @@ const (
 	pathHeadSHA          = "/forge/headSHA"
 	pathMergeCommit      = "/forge/mergeCommit"
 	pathAutoMerge        = "/forge/autoMerge"
-	pathRunURL           = "/forge/runURL"
 	pathReviewThreads    = "/forge/reviewThreads"
 	pathSecurityAlerts   = "/forge/securityAlerts"
 )
@@ -116,10 +115,10 @@ var fakeRoutes = func() []connectorhost.Route {
 	for _, p := range []string{
 		pathListIssues, pathIssue, pathForeignIssue, pathComments, pathNativeDeps, pathLabels,
 		pathBlocks, pathSubIssues, pathAllIssues, pathTrackerProbe, pathPriorClaim,
-		pathPRsForBranch, pathPR, pathChecks, pathBranch, pathBranchProtected,
+		pathPRsForBranch, pathPR, PathChecks, pathBranch, pathBranchProtected,
 		pathForgeProbe, pathLandingRef, pathIntegrationTip, pathLandingContained,
 		pathCommitSubjects, pathMergeable, pathNeedsUpdate, pathDraft, pathFiles,
-		pathHeadSHA, pathMergeCommit, pathAutoMerge, pathRunURL, pathReviewThreads, pathSecurityAlerts,
+		pathHeadSHA, pathMergeCommit, pathAutoMerge, pathReviewThreads, pathSecurityAlerts,
 	} {
 		rs = append(rs, connectorhost.Route{Method: http.MethodGet, Host: fakeHost, Path: p})
 	}

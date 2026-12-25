@@ -20,6 +20,7 @@ type prStore struct {
 	refused     map[string]bool
 	requests    int
 	merges      int
+	statusReads int
 }
 
 type pull struct {
@@ -75,6 +76,15 @@ func (b *Backend) MergeRequests() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.prs.merges
+}
+
+// StatusRequests is how many commit-status reads the backend has served. The
+// fixture reads the status once per forge.checks or forge.ciRun call, so this
+// counts the rollup reads the Connector made.
+func (b *Backend) StatusRequests() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.prs.statusReads
 }
 
 // RefuseHead makes the backend refuse to open a PR from head, as a forge
@@ -395,6 +405,7 @@ func (b *Backend) mergeLocked(w http.ResponseWriter, r *http.Request, p *pull) {
 }
 
 func (b *Backend) serveStatus(w http.ResponseWriter, r *http.Request, sha string) {
+	b.prs.statusReads++
 	for _, p := range b.prs.pulls {
 		if b.headSHA(p) != sha {
 			continue

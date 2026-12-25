@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/backend"
+	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkey"
 	"spindrift.dev/launcher/internal/dispatchrecord"
@@ -124,6 +125,7 @@ type prCase struct {
 	neverStartedErr error             // what the never-started-checks read returns
 	onRerun         func(*forge.Fake) // runs on the fake right after each CI re-run call
 	wantCIWaits     []string          // RunURL of each ci_wait record, in order; the records are unobserved when nil
+	wantChecksReads int               // /forge/checks requests the settle sends the forge (FailureDetail shares the route); unchecked when 0
 }
 
 // detailOnly is the Status of a step that carries only a detail: the
@@ -387,6 +389,10 @@ func TestSettle_PRLander(t *testing.T) {
 				runURLForge.SetRunURLs(testPR, tc.runURLs)
 				runURLForge.SetRunURLErrs(testPR, tc.runURLErrs)
 			}
+			var crossings func() []connectorhost.AuditEntry
+			if tc.wantChecksReads > 0 {
+				crossings = forge.ObserveCrossings(t, fc)
+			}
 			var readRecords func() []report.Record
 			if tc.wantCIWaits != nil {
 				readRecords = testutil.InstallPipeReporter(t)
@@ -538,6 +544,17 @@ func TestSettle_PRLander(t *testing.T) {
 			for _, w := range tc.wantNoStderr {
 				if strings.Contains(stderr, w) {
 					t.Errorf("stderr = %q, want it free of %q", stderr, w)
+				}
+			}
+			if crossings != nil {
+				n := 0
+				for _, a := range crossings() {
+					if a.Path == forge.PathChecks {
+						n++
+					}
+				}
+				if n != tc.wantChecksReads {
+					t.Errorf("checks requests = %d, want %d", n, tc.wantChecksReads)
 				}
 			}
 			if readRecords != nil {

@@ -49,7 +49,7 @@ func TestFakeSecurityAlertsErrorForFailsOnlyThatKind(t *testing.T) {
 
 func TestFakeSecurityAlertsCrossTheConnector(t *testing.T) {
 	f := NewFake()
-	crossings := observeCrossings(t, f)
+	crossings := ObserveCrossings(t, f)
 	if _, err := f.SecurityAlerts(AlertKindDependency); err != nil {
 		t.Fatal(err)
 	}
