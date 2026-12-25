@@ -85,7 +85,8 @@ func TestChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := forge.Rollup{State: "FAILURE", Checks: []forge.Check{
+	noRun := ""
+	want := forge.Rollup{State: "FAILURE", CIRun: &noRun, Checks: []forge.Check{
 		{Kind: "CheckRun", Name: "build", Conclusion: "FAILURE", Summary: "boom"},
 		{Kind: "CheckRun", Name: "lint"},
 		{Kind: "StatusContext", Name: "ci/legacy", Conclusion: "ERROR", Summary: "timed out"},
@@ -142,6 +143,9 @@ func TestChecksNoRollup(t *testing.T) {
 			}
 			if ro.State != "" || ro.Checks == nil || len(ro.Checks) != 0 {
 				t.Fatalf("rollup = %#v", ro)
+			}
+			if ro.CIRun == nil || *ro.CIRun != "" {
+				t.Fatalf("CIRun = %v, want a reported empty string", ro.CIRun)
 			}
 		})
 	}
@@ -310,7 +314,41 @@ func ciRunFor(t *testing.T, nodes string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertChecksReportsCIRun(t, got)
 	return got
+}
+
+// assertChecksReportsCIRun pins forge.checks' ciRun to what forge.ciRun answered
+// for the same stubbed rollup, so core can drop its second request.
+func assertChecksReportsCIRun(t *testing.T, want string) {
+	t.Helper()
+	ro, err := checks(ftgt, "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ro.CIRun == nil || *ro.CIRun != want {
+		t.Fatalf("checks CIRun = %v, want %q", ro.CIRun, want)
+	}
+}
+
+// A checks answer costs one rollup query, ciRun included: core reads the run
+// URL from it instead of asking forge.ciRun.
+func TestChecksSendsOneRollupQuery(t *testing.T) {
+	got := stub(t, map[string]connector.Response{
+		graphqlURL: ok(`{"data":{"repository":{"pullRequest":{"url":"https://github.com/o/r/pull/7","commits":{"nodes":[{"commit":{"statusCheckRollup":{
+			"state":"PENDING","contexts":{"nodes":[
+			{"__typename":"CheckRun","status":"IN_PROGRESS","detailsUrl":"https://github.com/o/r/actions/runs/1/job/10"}]}}}}]}}}}}`),
+	})
+	ro, err := checks(ftgt, "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 1 || (*got)[0].Method != "POST" || (*got)[0].URL != graphqlURL {
+		t.Fatalf("requests = %#v, want exactly one POST %s", *got, graphqlURL)
+	}
+	if want := "https://github.com/o/r/actions/runs/1"; ro.CIRun == nil || *ro.CIRun != want {
+		t.Fatalf("CIRun = %v, want %q", ro.CIRun, want)
+	}
 }
 
 func TestCIRunPrefersTheRunStillInFlight(t *testing.T) {
@@ -366,6 +404,7 @@ func TestCIRunWithoutRollupIsEmpty(t *testing.T) {
 	if err != nil || got != "" {
 		t.Fatalf("ciRun = %q, %v; want \"\", nil", got, err)
 	}
+	assertChecksReportsCIRun(t, "")
 }
 
 func TestCIRunIsEmptyWhenThePRReportsNoURL(t *testing.T) {
@@ -378,6 +417,7 @@ func TestCIRunIsEmptyWhenThePRReportsNoURL(t *testing.T) {
 	if err != nil || got != "" {
 		t.Fatalf("ciRun = %q, %v; want \"\", nil", got, err)
 	}
+	assertChecksReportsCIRun(t, "")
 }
 
 func TestRollupQueryAsksForCheckRunStatus(t *testing.T) {

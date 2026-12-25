@@ -214,11 +214,12 @@ func readRollup(t forge.Target, number string) (*rollup, string, error) {
 }
 
 func checks(t forge.Target, number string) (forge.Rollup, error) {
-	roll, _, err := readRollup(t, number)
+	roll, prURL, err := readRollup(t, number)
 	if err != nil {
 		return forge.Rollup{}, err
 	}
-	out := forge.Rollup{Checks: []forge.Check{}}
+	run := runURL(roll, prURL, t.Repo)
+	out := forge.Rollup{Checks: []forge.Check{}, CIRun: &run}
 	if roll == nil {
 		return out, nil
 	}
@@ -258,33 +259,41 @@ func hostOf(prURL string) string {
 	return ""
 }
 
-// ciRun is the URL of the head commit's Actions run: the first run with a
+// runURL is the URL of the head commit's Actions run: the first run with a
 // CheckRun still not COMPLETED, else the first run, so the link follows live
 // work rather than a finished sibling workflow. Only runs of the target repo on
 // the PR's own host count; "" when there is none, or when the PR reports no
 // URL. The /job/<id> segment is dropped so the URL stays stable as a run's jobs
 // register.
-func ciRun(t forge.Target, number string) (string, error) {
-	roll, prURL, err := readRollup(t, number)
-	if err != nil || roll == nil {
-		return "", err
+func runURL(roll *rollup, prURL, repo string) string {
+	if roll == nil {
+		return ""
 	}
 	host := hostOf(prURL)
 	var first string
 	for _, c := range roll.Contexts.Nodes {
-		m := runMatch(c, host, t.Repo)
+		m := runMatch(c, host, repo)
 		if m == nil {
 			continue
 		}
 		run := "https://" + m[1] + "/" + m[2] + m[3]
 		if c.Status != "COMPLETED" {
-			return run, nil
+			return run
 		}
 		if first == "" {
 			first = run
 		}
 	}
-	return first, nil
+	return first
+}
+
+// ciRun is forge.ciRun, kept for cores that predate the rollup's ciRun field.
+func ciRun(t forge.Target, number string) (string, error) {
+	roll, prURL, err := readRollup(t, number)
+	if err != nil {
+		return "", err
+	}
+	return runURL(roll, prURL, t.Repo), nil
 }
 
 // rerunConclusions are the CheckRun conclusions a re-run can cure.
