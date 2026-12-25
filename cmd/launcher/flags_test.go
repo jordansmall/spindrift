@@ -628,7 +628,7 @@ func TestPrintSubcommands_ExactOutput(t *testing.T) {
 		"  butler [--chore <name>] [--no-build]                                                                                                           one-shot butler sweep of the first due opted-in Chore (BUTLER_CHORES order), or only the one named by --chore, else no work: claims its Ledger, runs one read-only Box, and files findings; promotes a finding or opens a patch PR for it only through opt-in host-side gates (both off by default)\n" +
 		"  security [--source <name>] [--no-build]                                                                                                        one-shot security sweep of the first due opted-in source (SECURITY_SOURCES order), or only the one named by --source, else no work: claims its Ledger, runs one read-only Box that triages the source's forge alerts, and files findings; refuses when SECURITY_SOURCES is empty\n" +
 		"  preview [issue...]                                                                                                                             dry-run: show what dispatch would pick up, in order\n" +
-		"  demand [--include-stranded]                                                                                                                    print one JSON record of how many issues each kind would take now, then exit; --include-stranded also counts stranded agent-in-progress issues in the recover count\n" +
+		"  demand [--include-stranded] [--answer-cache]                                                                                                   print one JSON record of how many issues each kind would take now, then exit; --include-stranded also counts stranded agent-in-progress issues in the recover count; --answer-cache replays answers the tracker or forge says are unchanged, from .spindrift/demand-answer-cache.json\n" +
 		"  build                                                                                                                                          realize the agent image without running any agent\n" +
 		"  recover [issue | --include-stranded]                                                                                                           run the merge gate for one issue; with none, recover one eligible agent-failed issue; --include-stranded (no issue) also adopts stranded agent-in-progress issues\n" +
 		"  doctor [--verbose|-v] [--butler] [--research] [--security] [--require-runtime] [--require-cgroup-delegation] [--runtime-only]                  check configuration validity, forge credentials, repository connectivity, and label presence; distinct exit code per failure class (see docs/reference.md); also stops orphaned Connector sandboxes\n" +
@@ -3132,6 +3132,27 @@ func TestScanFlags_IncludeStrandedVerbScoped(t *testing.T) {
 	} {
 		if _, err := scanFlags(args); err == nil || !strings.Contains(err.Error(), "unknown flag: --include-stranded") {
 			t.Errorf("scanFlags(%v) err = %v, want unknown flag: --include-stranded", args, err)
+		}
+	}
+}
+
+// --answer-cache is scoped to the demand verb alone; every other verb, recover
+// included, and the flag ahead of its verb, rejects it as unknown.
+func TestScanFlags_AnswerCacheVerbScoped(t *testing.T) {
+	args := []string{"demand", "--answer-cache"}
+	sc, err := scanFlags(args)
+	if err != nil || !slices.Equal(sc.remaining, args) {
+		t.Errorf("scanFlags(%v): remaining = %v, err = %v, want the flag left for demand", args, sc.remaining, err)
+	}
+	for _, args := range [][]string{
+		{"dispatch", "--answer-cache"},
+		{"research", "--answer-cache"},
+		{"recover", "--answer-cache"},
+		{"preview", "--answer-cache"},
+		{"--answer-cache", "demand"},
+	} {
+		if _, err := scanFlags(args); err == nil || !strings.Contains(err.Error(), "unknown flag: --answer-cache") {
+			t.Errorf("scanFlags(%v) err = %v, want unknown flag: --answer-cache", args, err)
 		}
 	}
 }

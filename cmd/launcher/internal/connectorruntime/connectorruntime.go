@@ -74,6 +74,9 @@ type Runtime struct {
 	onClose []func() error
 	// drivers is the Drivers this runtime offers; UseDriverRows sets it.
 	drivers *driver.Set
+	// answers is the conditional-read cache every session's Network carries;
+	// UseAnswerCache sets it, and nil leaves reads unconditional.
+	answers *connectorhost.AnswerCache
 }
 
 type sessionKey struct {
@@ -136,6 +139,15 @@ func (r *Runtime) UseDriverRows(rows driverrows.Rows) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.drivers = rows.Hosted(r.Load)
+}
+
+// UseAnswerCache has every session this runtime opens afterwards load its
+// Connector with c, so its reads send validators and replay unchanged answers.
+// Call it before the first load; the caller saves c.
+func (r *Runtime) UseAnswerCache(c *connectorhost.AnswerCache) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.answers = c
 }
 
 // Drivers is the Drivers this runtime offers; a nil runtime, or one before
@@ -409,6 +421,7 @@ func (r *Runtime) session(row backendrows.Row, spec SessionSpec) (*session, erro
 	if !ok {
 		s = &session{rt: r, row: row, requires: spec.Requires, record: cmp.Or(spec.Record, row.Name), opts: spec.Options, backendNotes: spec.NotesOperations}
 		s.opts.Getenv = r.getenv(row)
+		s.opts.Answers = r.answers
 		r.sessions[key] = s
 	}
 	return s, nil

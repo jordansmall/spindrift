@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkind"
@@ -447,12 +448,27 @@ func newDemandContext(connectors *connectorruntime.Runtime, kind *dispatchkind.D
 // names, not operator knobs, so an unconfigured research kind is simply a count
 // of zero, never an error.
 func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind *dispatchkind.Descriptor, args []string, stdout, stderr io.Writer) int {
-	rest, includeStranded, err := extractIncludeStranded(args)
+	rest, includeStranded, err := extractBareFlag(args, "include-stranded")
+	var answerCache bool
+	if err == nil {
+		rest, answerCache, err = extractBareFlag(rest, "answer-cache")
+	}
 	if err == nil && len(rest) > 0 {
-		err = fmt.Errorf("demand takes only --include-stranded, got %q", rest)
+		err = fmt.Errorf("demand takes only --include-stranded and --answer-cache, got %q", rest)
 	}
 	if err != nil {
 		return writeDemandFailure(demandConfigError{err}, stdout, stderr)
+	}
+	pwd, err := os.Getwd()
+	if err != nil {
+		return writeDemandFailure(demandInternalError{fmt.Errorf("working directory: %w", err)}, stdout, stderr)
+	}
+	// The cache is loaded before the first read, so every Connector session the
+	// runtime opens for the sweep sends its validators.
+	var cache *connectorhost.AnswerCache
+	if answerCache {
+		cache = connectorhost.ReadAnswerCache(pwd)
+		connectors.UseAnswerCache(cache)
 	}
 	work, err := newDemandContext(connectors, workKind)
 	if err != nil {
@@ -462,9 +478,12 @@ func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind *dis
 	if err != nil {
 		return writeDemandFailure(err, stdout, stderr)
 	}
-	pwd, err := os.Getwd()
-	if err != nil {
-		return writeDemandFailure(demandInternalError{fmt.Errorf("working directory: %w", err)}, stdout, stderr)
+	code := demandReport(work, research, pwd, includeStranded, connectors.SandboxFailure, stdout, stderr)
+	// A failed save costs only the next run's replays, never this answer.
+	if cache != nil {
+		if err := cache.Save(); err != nil {
+			fmt.Fprintf(stderr, "demand: answer cache not saved: %v\n", err)
+		}
 	}
-	return demandReport(work, research, pwd, includeStranded, connectors.SandboxFailure, stdout, stderr)
+	return code
 }

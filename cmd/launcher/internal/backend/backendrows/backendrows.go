@@ -508,6 +508,9 @@ type Options struct {
 	// PublicForTest is connectorhost.Network.PublicForTest, for a test whose
 	// backend listens on a literal host; Load fails outside a test binary.
 	PublicForTest func(netip.Addr) bool
+	// Answers is connectorhost.Network.Answers: the persisted validators and
+	// answers behind conditional reads; nil leaves every read unconditional.
+	Answers *connectorhost.AnswerCache
 }
 
 // Authorizer returns the function that attaches the row's credential to an
@@ -556,6 +559,7 @@ func Load(ctx context.Context, row Row, o Options) (*connectorhost.Connector, er
 		Authorize:     row.Authorizer(getenv),
 		Client:        o.Client,
 		PublicForTest: o.PublicForTest,
+		Answers:       o.Answers,
 		Audit:         connectorhost.NewAuditLog(audit),
 	}
 	if o.Sandbox == nil {

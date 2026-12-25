@@ -152,6 +152,12 @@
     arg = null;
   }
   {
+    flag = "answer-cache";
+    doc = "keep conditional-request validators and answers in .spindrift/demand-answer-cache.json in the working directory, and replay an answer the tracker or forge says is unchanged; demand only; argv-only, the daemon never passes it";
+    verb = "demand";
+    arg = null;
+  }
+  {
     flag = "help";
     doc = "show usage and exit";
     verb = null;
