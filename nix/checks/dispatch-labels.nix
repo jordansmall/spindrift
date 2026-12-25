@@ -1,752 +1,300 @@
 # The agent workflows hand-maintain their label literals in YAML, so a rename in
 # lib/labels.nix could orphan a `gh issue edit --add-label` call unnoticed
-# (issue #460). The checks here guard both directions: registry to workflows,
-# and registry covers every label the harness writes or creates outside the
-# registry-derived path (issue #2528).
+# (issue #460). This is the registry -> workflows direction; the converse
+# (every label the harness writes is in the registry) is a Go test,
+# TestHarnessWrittenLabelsAreRegistered in cmd/launcher/internal/doctor.
+#
+# The workflow text is read in a build step, never at eval time (ADR 0085):
+# Nix passes the registry in as arguments and the fileset lists exactly the
+# files read, so the step re-runs only when one of them changes.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)
-    all
-    any
     assertMsg
     concatMap
     concatStringsSep
-    elem
-    filter
-    hasInfix
-    mapAttrs
-    replaceStrings
-    splitString
-    stringAsChars
-    unique
+    escapeShellArg
+    mapAttrsToList
     ;
   labels = import ../../lib/labels.nix;
-  lifecycleLabels = map (r: r.name) labels.work;
   # agent-trigger and agent-recover-trigger are dispatch trigger vocabulary, not
   # user-tunable knobs, so they have no lib/env-schema.nix entry and are
-  # anchored here against the two workflows' own
-  # `if: github.event.label.name == '...'` guards instead of a schema default.
-  triggerOnlyLabels = labels.triggerOnly;
-  # agent-research.yml is the one workflow that reads and writes the research
-  # vocabulary, so it must carry every literal too (issue #2528 AC1).
-  researchLabels = map (r: r.name) (labels.research ++ labels.researchVerdicts);
-  requiredLabels = lifecycleLabels ++ triggerOnlyLabels ++ researchLabels;
+  # anchored here against the workflows' own `if: github.event.label.name == '...'`
+  # guards instead of a schema default. Every research literal is required too, but
+  # only somewhere in each workflow set (GitHub and Forgejo), not necessarily in
+  # agent-research.yml alone.
+  requiredLabels =
+    map (r: r.name) (labels.work ++ labels.research ++ labels.researchVerdicts) ++ labels.triggerOnly;
+
   # The GitHub set and the Forgejo Actions mirror (issue #1967) must anchor the
-  # same vocabulary. Each set is checked independently so a label present only
-  # in the github set cannot mask its absence from the forgejo set.
-  workflowSets = {
-    github =
-      builtins.readFile ../../.github/workflows/agent-dispatch.yml
-      + builtins.readFile ../../.github/workflows/agent-recover.yml
-      + builtins.readFile ../../.github/workflows/agent-research.yml;
-    forgejo =
-      builtins.readFile ../../.forgejo/workflows/agent-dispatch.yml
-      + builtins.readFile ../../.forgejo/workflows/agent-recover.yml
-      + builtins.readFile ../../.forgejo/workflows/agent-research.yml;
+  # same vocabulary. Each set is scanned independently so a label present only
+  # in one cannot mask its absence from the other.
+  workflowDirs = {
+    github = ".github/workflows";
+    forgejo = ".forgejo/workflows";
   };
-  # Tokenizes a workflow source into exact label-shaped words by blanking every
-  # character outside [a-z0-9-]. A hasInfix substring check would pin
-  # `agent-research` vacuously: it is a prefix of five other required tokens, so
-  # any longer label still present keeps the check true even after the standalone
-  # trigger usage is renamed away. Exact token membership closes that gap.
-  tokenize =
-    src:
-    filter (s: s != "") (
-      splitString " " (stringAsChars (c: if builtins.match "[a-z0-9-]" c == null then " " else c) src)
-    );
-  # Takes workflowSets as a parameter so the reject table below can exercise
-  # this assertion path against a doctored set without touching the real
-  # workflow files.
-  assertLabelsPinned =
-    { requiredLabels, workflowSets }:
-    let
-      workflowTokens = mapAttrs (_: tokenize) workflowSets;
-      missingBySet = mapAttrs (_: toks: filter (l: !(elem l toks)) requiredLabels) workflowTokens;
-      offenders = filter (name: missingBySet.${name} != [ ]) (builtins.attrNames missingBySet);
-    in
-    assert assertMsg (offenders == [ ])
-      "agent-dispatch.yml/agent-recover.yml/agent-research.yml missing label literal(s) — schema rename, trigger-vocab rename, or research-label rename not propagated to the workflows: ${
-        concatStringsSep "; " (map (n: "${n}: ${concatStringsSep ", " missingBySet.${n}}") offenders)
-      }";
-    offenders;
-  # Pins each workflow's own `if:` label guard (issue #2528 AC3), per guard
-  # line: the literal reappears dozens of times per file, so a file-wide token
-  # check survives the guard pointing elsewhere. Any `if:` line mentioning
-  # `github.event.label.name` is a guard; one not shaped `== '<literal>'`
-  # yields null, so it fails rather than vanishing (issue #2641). A legitimate
-  # second label means widening the expectation to a list checked by
-  # membership. Block-scalar (`if: >-`) guards put the reference on a later
-  # line and are not seen.
-  triggerGuardLabels =
-    src:
-    map (
-      l:
-      let
-        literals = concatMap (m: if builtins.isList m then m else [ ]) (
-          builtins.split "github\\.event\\.label\\.name == '([^']*)'" l
-        );
-        # builtins.split alternates strings and match lists: n matches give 2n+1 elements.
-        references = (builtins.length (builtins.split "github\\.event\\.label\\.name" l) - 1) / 2;
-      in
-      literals ++ builtins.genList (_: null) (references - builtins.length literals)
-    ) (filter (l: hasInfix "if:" l && hasInfix "github.event.label.name" l) (splitString "\n" src));
-  triggerGuardExpectations = {
-    "github:agent-dispatch.yml" = "agent-trigger";
-    "github:agent-recover.yml" = "agent-recover-trigger";
-    "github:agent-research.yml" = "agent-research-trigger";
-    "forgejo:agent-dispatch.yml" = "agent-trigger";
-    "forgejo:agent-recover.yml" = "agent-recover-trigger";
-    "forgejo:agent-research.yml" = "agent-research-trigger";
-    # Not a dispatch trigger: the reject verdict is what fires the close, so
-    # this guard is pinned to a *verdict* label. Renaming the verdict without
-    # updating the workflow would leave rejected issues silently unclosed.
-    "github:agent-research-close.yml" = "agent-research-reject";
-    "forgejo:agent-research-close.yml" = "agent-research-reject";
+  setFiles = [
+    "agent-dispatch.yml"
+    "agent-recover.yml"
+    "agent-research.yml"
+  ];
+  # Each file's own `if:` label guard, pinned per guard line: the literal
+  # reappears dozens of times per file, so a file-wide token check survives the
+  # guard pointing elsewhere. agent-research-close.yml is not a dispatch
+  # trigger: the reject verdict is what fires the close, so its guard is pinned
+  # to a verdict label, and renaming the verdict without the workflow would
+  # leave rejected issues silently unclosed.
+  guardLabels = {
+    "agent-dispatch.yml" = "agent-trigger";
+    "agent-recover.yml" = "agent-recover-trigger";
+    "agent-research.yml" = "agent-research-trigger";
+    "agent-research-close.yml" = "agent-research-reject";
   };
-  realTriggerGuardSrcs = {
-    "github:agent-dispatch.yml" = builtins.readFile ../../.github/workflows/agent-dispatch.yml;
-    "github:agent-recover.yml" = builtins.readFile ../../.github/workflows/agent-recover.yml;
-    "github:agent-research.yml" = builtins.readFile ../../.github/workflows/agent-research.yml;
-    "forgejo:agent-dispatch.yml" = builtins.readFile ../../.forgejo/workflows/agent-dispatch.yml;
-    "forgejo:agent-recover.yml" = builtins.readFile ../../.forgejo/workflows/agent-recover.yml;
-    "forgejo:agent-research.yml" = builtins.readFile ../../.forgejo/workflows/agent-research.yml;
-    "github:agent-research-close.yml" =
-      builtins.readFile ../../.github/workflows/agent-research-close.yml;
-    "forgejo:agent-research-close.yml" =
-      builtins.readFile ../../.forgejo/workflows/agent-research-close.yml;
-  };
-  # Takes triggerGuardSrcs as a parameter so the reject table below can
-  # exercise this assertion path against a doctored source map without touching
-  # the real workflow files.
-  assertTriggerGuardsPinned =
-    triggerGuardSrcs:
-    let
-      foundByName = mapAttrs (
-        name: _: triggerGuardLabels triggerGuardSrcs.${name}
-      ) triggerGuardExpectations;
-      mismatches = filter (
-        name:
-        let
-          found = foundByName.${name};
-        in
-        found == [ ]
-        || any (labelsOnLine: any (l: l != triggerGuardExpectations.${name}) labelsOnLine) found
-      ) (builtins.attrNames triggerGuardExpectations);
-    in
-    assert assertMsg (mismatches == [ ])
-      "workflow label guard(s) don't match their expected label: ${
-        concatStringsSep "; " (
-          map (
-            name:
-            let
-              found = foundByName.${name};
-            in
-            "${name}: want ${builtins.toJSON triggerGuardExpectations.${name}}, but "
-            + (
-              if found == [ ] then
-                "no `if:` guard line mentioning github.event.label.name found"
-              else
-                "guard lines compare ${builtins.toJSON found} (one list per guard line; null = a label.name reference not compared to a quoted literal)"
-            )
-          ) mismatches
-        )
-      }";
-    mismatches;
-  # Every name lib/labels.nix's families carry, plus the trigger-only pair. This
-  # is the set label-registry-covers-harness-writes checks membership against.
-  allRegistryLabels =
-    map (r: r.name) (
-      labels.work
-      ++ labels.research
-      ++ labels.researchVerdicts
-      ++ labels.researchFinding
-      ++ labels.priority
-      ++ labels.ambiguous
-      ++ labels.recoverable
-      ++ labels.reviewFinding
-      ++ labels.butlerFinding
-      ++ labels.butlerPatch
-      ++ labels.securityFinding
-      ++ labels.tuningFinding
-      ++ labels.flakeFinding
-      ++ labels.recoverTrigger
-    )
-    ++ labels.triggerOnly;
-  # The finding and patch labels the launcher's settle filers write, read from
-  # the kind rows that render the dispatchkind descriptor (issues #3989, #4897,
-  # #5669) rather than scraped from the generated Go. Only the butler row sets
-  # a patchLabel and only the recover row a triggerLabel; the others omit them.
-  dispatchKinds = import ../../lib/dispatch-kinds;
-  kindRowSurface = kinds: {
-    src = "";
-    extract =
-      _:
-      concatMap (
-        k:
-        filter (l: l != "") [
-          (k.findingLabel or "")
-          (k.patchLabel or "")
-          (k.triggerLabel or "")
-        ]
-      ) kinds;
-  };
-  # The Chore catalog's finding labels (ADR 0062). doctor.LedgerLabelNames()
-  # derives its chore-row names from the catalog rather than a doctor.go
-  # literal, so the catalog is its own surface here.
-  choreCatalog = import ../../lib/chore-catalog.nix;
-  choreCatalogSurface = findingLabels: {
-    src = "";
-    extract = _: builtins.attrValues findingLabels;
-  };
-  # The surfaces that write or create a label literal outside the
-  # registry-derived TriageLabelMeta path (issues #2528, #2749). The source-file
-  # extracts pull literals from known syntactic positions, span-scanned so a
-  # reformat cannot hide them; the kind-row and catalog surfaces read the rows'
-  # label fields directly.
-  harnessSurfaces = {
-    "lib/dispatch-kinds" = kindRowSurface dispatchKinds;
-    "lib/chore-catalog.nix" = choreCatalogSurface choreCatalog.findingLabels;
-    "cmd/launcher/internal/doctor/doctor.go" = {
-      src = builtins.readFile ../../cmd/launcher/internal/doctor/doctor.go;
-      extract = extractDoctorLabels;
-    };
-  };
-  # doctor.go is all-or-nothing: either extractor coming back empty
-  # empties the surface rather than leaving the other half to pass alone.
-  extractDoctorLabels =
-    src:
-    let
-      researchLabels = extractResearchLabelNamesLiteral src;
-      sliceLabels = extractReturnStringSliceLabels src;
-    in
-    if researchLabels == [ ] || sliceLabels == [ ] then [ ] else researchLabels ++ sliceLabels;
-  # Shared span-scanned quote-split used by both Go label-literal extractors
-  # below: splits the whole source on the marker, not line by line, and takes
-  # everything up to the next quote in each following segment.
-  labelLiteralAfterMarker =
-    marker: src:
-    let
-      labelFromSegment =
-        segment:
-        let
-          quoteParts = splitString "\"" segment;
-        in
-        if builtins.length quoteParts < 2 then
-          [ ]
-        else
-          let
-            value = builtins.head quoteParts;
-          in
-          if builtins.match "[a-z0-9-]+" value != null then [ value ] else [ ];
-    in
-    concatMap labelFromSegment (builtins.tail (splitString marker src));
-  # Like labelLiteralAfterMarker, but for a Go `[]string{"a", "b"}` literal:
-  # every quoted item up to the closing brace. The span must open with a quote
-  # after optional whitespace, else (a named constant in the first slot, or an
-  # empty `{}`, deliberately) the whole extraction is [ ] and emptyOffenders
-  # fires. Past that quote, splitting on `"` puts items at even indices and
-  # separators at odd; a separator holding anything but whitespace and commas
-  # also yields [ ].
-  labelLiteralsInSpanAfterMarker =
-    marker: src:
-    let
-      labelsFromSegment =
-        segment:
-        let
-          opened = builtins.match "[ \t\n]*\"([^}]*)" (builtins.head (splitString "}" segment));
-          quoteParts = splitString "\"" (builtins.head opened);
-          at = builtins.elemAt quoteParts;
-          items = builtins.genList (i: at (2 * i)) ((builtins.length quoteParts + 1) / 2);
-          separators = builtins.genList (i: at (2 * i + 1)) (builtins.length quoteParts / 2);
-        in
-        if opened == null then
-          null
-        else if builtins.all (sep: builtins.match "[ \t\n,]*" sep != null) separators then
-          filter (value: builtins.match "[a-z0-9-]+" value != null) items
-        else
-          null;
-      perSegment = map labelsFromSegment (builtins.tail (splitString marker src));
-    in
-    if elem null perSegment then [ ] else concatMap (l: l) perSegment;
-  # doctor.go's ResearchLabelNamesFor() literal (ADR 0041). The marker is unique in
-  # that file: its other append(names, ...) calls have no quote after the comma.
-  extractResearchLabelNamesLiteral = labelLiteralAfterMarker ''append(names, "'';
-  # doctor.go's AmbiguousLabelNames() literal (issue #2817). This marker
-  # matches every `return []string{...}` span in doctor.go and cannot
-  # cross-match ResearchLabelNamesFor()'s
-  # `append(names, "...")` shape. Every literal in each span is extracted; a
-  # non-literal item in a span, first slot included, empties the whole result.
-  extractReturnStringSliceLabels = labelLiteralsInSpanAfterMarker "return []string{";
-  labelsWrittenBy = surface: unique (surface.extract surface.src);
-  # Checks emptyOffenders before registryOffenders: every surface writes at
-  # least one label today, so an empty extraction means the extractor's marker
-  # no longer matches the source (or the kind rows stopped carrying
-  # findingLabel/patchLabel), and a broken extractor must not pass vacuously.
-  assertHarnessWritesInRegistry =
-    { harnessSurfaces, registryLabels }:
-    let
-      extractedBySurface = mapAttrs (_: labelsWrittenBy) harnessSurfaces;
-      emptyOffenders = filter (name: extractedBySurface.${name} == [ ]) (
-        builtins.attrNames extractedBySurface
-      );
-    in
-    assert assertMsg (emptyOffenders == [ ])
-      "a harnessSurfaces extractor found zero label literal(s) for: ${concatStringsSep ", " emptyOffenders} — every known surface writes at least one label today, so an empty extraction means the extractor's marker/shape no longer matches the source (requoted, reformatted, or renamed), not that the surface stopped writing labels; fix the extractor in nix/checks/dispatch-labels.nix before trusting label-registry-covers-harness-writes again";
-    let
-      missingFromRegistryBySurface = mapAttrs (
-        _: labels: filter (l: !(elem l registryLabels)) labels
-      ) extractedBySurface;
-      registryOffenders = filter (name: missingFromRegistryBySurface.${name} != [ ]) (
-        builtins.attrNames missingFromRegistryBySurface
-      );
-    in
-    assert assertMsg (registryOffenders == [ ])
-      "a Harness surface writes/creates a label lib/labels.nix doesn't know about — add a row for it to the registry: ${
-        concatStringsSep "; " (
-          map (n: "${n}: ${concatStringsSep ", " missingFromRegistryBySurface.${n}}") registryOffenders
-        )
-      }";
-    registryOffenders;
-  # harnessSurfaces with one surface's source replaced.
-  withSurfaceSrc =
-    path: src:
-    harnessSurfaces
-    // {
-      ${path} = harnessSurfaces.${path} // {
-        inherit src;
-      };
-    };
-  # harnessSurfaces with the kind rows replaced.
-  withKindRows = kinds: harnessSurfaces // { "lib/dispatch-kinds" = kindRowSurface kinds; };
-  # harnessSurfaces with the Chore catalog's finding labels replaced.
-  withChoreLabels =
-    findingLabels: harnessSurfaces // { "lib/chore-catalog.nix" = choreCatalogSurface findingLabels; };
-  # Names of the rows `reject` fails to reject: tryEval sees only success or
-  # failure, never which throw fired, so a row passes on any throw and the
-  # accept case beside the table is the only proof the helper runs at all.
-  strays =
-    reject: rows:
-    map (r: "${r.name} (${r.description})") (filter (r: (builtins.tryEval (reject r)).success) rows);
-  # A row's optional `guard` proves its doctoring took effect. Assert it
-  # outside tryEval, where a failure would otherwise read as a rejection.
-  deadGuards = rows: map (r: r.name) (filter (r: !(r.guard or true)) rows);
+  guardExpectations = concatMap (
+    dir:
+    mapAttrsToList (file: label: {
+      inherit label;
+      path = "${dir}/${file}";
+    }) guardLabels
+  ) (builtins.attrValues workflowDirs);
+  setPaths = mapAttrsToList (set: dir: {
+    inherit set;
+    paths = map (f: "${dir}/${f}") setFiles;
+  }) workflowDirs;
 
-  # Issue #2641: each row doctors one guard shape the extractor could skip, so
-  # each must make assertTriggerGuardsPinned reject.
-  triggerGuardRejects =
-    map
-      (
-        r:
-        r
-        // {
-          guard = all (k: r.srcs.${k} != realTriggerGuardSrcs.${k}) (builtins.attrNames r.srcs);
-        }
+  ciSrc = pkgs.lib.fileset.toSource {
+    root = ../..;
+    fileset = pkgs.lib.fileset.unions (
+      map (p: ../.. + "/${p}") (
+        pkgs.lib.unique (map (e: e.path) guardExpectations ++ concatMap (s: s.paths) setPaths)
       )
-      [
-        # Reading only the first guard line would let it through.
-        {
-          name = "second-guard";
-          description = "a synthetic github agent-research.yml with a second guard line naming agent-study after the intact agent-research-trigger guard";
-          srcs."github:agent-research.yml" =
-            realTriggerGuardSrcs."github:agent-research.yml"
-            + "\n      if: github.event.label.name == 'agent-study'\n";
-        }
+    );
+  };
 
-        # Reading only the first literal on a line would let it through.
-        {
-          name = "same-line-guard";
-          description = "a synthetic github agent-research.yml whose guard line also names agent-study after agent-research-trigger";
-          srcs."github:agent-research.yml" =
-            replaceStrings
-              [ "if: github.event.label.name == 'agent-research-trigger'" ]
-              [
-                "if: github.event.label.name == 'agent-research-trigger' || github.event.label.name == 'agent-study'"
-              ]
-              realTriggerGuardSrcs."github:agent-research.yml";
-        }
-
-        # An `agent-*` label-shape filter would drop it and let the first guard carry the check.
-        {
-          name = "non-agent-label-guard";
-          description = "a synthetic github agent-research.yml with a second guard line naming ready-for-agent after the intact agent-research-trigger guard";
-          srcs."github:agent-research.yml" =
-            realTriggerGuardSrcs."github:agent-research.yml"
-            + "\n      if: github.event.label.name == 'ready-for-agent'\n";
-        }
-
-        # Same label-shape filter, same line.
-        {
-          name = "same-line-non-agent-label-guard";
-          description = "a synthetic github agent-dispatch.yml whose guard line also compares against ready-for-agent after agent-trigger";
-          srcs."github:agent-dispatch.yml" =
-            replaceStrings
-              [ "if: github.event.label.name == 'agent-trigger'" ]
-              [
-                "if: github.event.label.name == 'agent-trigger' || github.event.label.name == 'ready-for-agent'"
-              ]
-              realTriggerGuardSrcs."github:agent-dispatch.yml";
-        }
-
-        # A `!=` gate is no `== '<literal>'` comparison; a line filter keyed on the
-        # exact `==` text never sees it.
-        {
-          name = "negated-guard";
-          description = "a synthetic github agent-research.yml with a second guard line using != against agent-study after the intact agent-research-trigger guard";
-          srcs."github:agent-research.yml" =
-            realTriggerGuardSrcs."github:agent-research.yml"
-            + "\n      if: github.event.label.name != 'agent-study'\n";
-        }
-
-        # The literal pattern cannot parse it, so the intact literal must not carry
-        # the line.
-        {
-          name = "same-line-unparsed-guard";
-          description = "a synthetic github agent-dispatch.yml whose guard line also compares against ready-for-agent without spaces around ==";
-          srcs."github:agent-dispatch.yml" =
-            replaceStrings
-              [ "if: github.event.label.name == 'agent-trigger'" ]
-              [
-                "if: github.event.label.name == 'agent-trigger' || github.event.label.name=='ready-for-agent'"
-              ]
-              realTriggerGuardSrcs."github:agent-dispatch.yml";
-        }
-
-        # Issue #2528 AC3: a file-wide token check could not show this. Renaming
-        # only the guard line leaves dozens of bystander `agent-research`
-        # occurrences in the same file, so the token stays present regardless.
-        {
-          name = "renamed-research-trigger";
-          description = "a synthetic github agent-research.yml with the dispatch-trigger guard renamed from agent-research-trigger to agent-study";
-          srcs."github:agent-research.yml" =
-            replaceStrings
-              [ "if: github.event.label.name == 'agent-research-trigger'" ]
-              [ "if: github.event.label.name == 'agent-study'" ]
-              realTriggerGuardSrcs."github:agent-research.yml";
-        }
-      ];
-
-  # assertLabelsPinned rejects (issue #2528 AC3). The trigger-guard table
-  # doctors one `if:` line, which assertLabelsPinned's whole-file token scan
-  # never looks at; these doctor the workflow sets themselves.
-  labelsPinnedRejects = [
-    (
-      let
-        renamedGithub =
-          replaceStrings [ "agent-research-recommend" ] [ "agent-research-approved" ]
-            workflowSets.github;
-      in
-      {
-        name = "research-rename";
-        description = "a synthetic workflowSets.github with agent-research-recommend renamed to agent-research-approved";
-        args = {
-          inherit requiredLabels;
-          workflowSets = workflowSets // {
-            github = renamedGithub;
-          };
-        };
-        guard = renamedGithub != workflowSets.github;
-      }
-    )
-
-    # Proves the tokenize plus exact `elem` membership check rejects the
-    # substring-prefix drift class (issue #2528). The synthetic set carries
-    # several compound agent-research-* labels but never the standalone token,
-    # so a hasInfix check would wrongly pass where exact tokenization must
-    # reject.
+  # Blanks every character outside [a-z0-9-] and requires each label as an
+  # exact token. A substring check would pin `agent-research` vacuously: it is a
+  # prefix of other required labels, so any longer one still present keeps it
+  # true after the standalone trigger usage is renamed away.
+  tokenScanner = pkgs.writeText "label-tokens.awk" ''
+    BEGIN { n = split(labels, want, " ") }
     {
-      name = "tokenize-exact-match";
-      description = "a synthetic workflowSets containing only compound agent-research-* labels and never the standalone agent-research token";
-      args = {
-        requiredLabels = [ "agent-research" ];
-        workflowSets.github = ''
-          agent-research-recommend
-          agent-research-in-progress
-          agent-research-failed
-        '';
-      };
+      line = $0
+      gsub(/[^a-z0-9-]/, " ", line)
+      m = split(line, parts, " ")
+      for (i = 1; i <= m; i++) seen[parts[i]] = 1
+    }
+    END {
+      for (i = 1; i <= n; i++) if (!(want[i] in seen)) missing = missing " " want[i]
+      if (missing != "") printf "%s: missing label literal(s):%s\n", set, missing
+      exit (missing != "" ? 1 : 0)
+    }
+  '';
+  # Any `if:` line mentioning github.event.label.name is a guard. Every
+  # `== '<literal>'` on it must be the wanted label, and the reference count
+  # must equal the literal count, so a `!=` or an unspaced `==` fails instead of
+  # vanishing. Block-scalar (`if: >-`) guards put the reference on a later line
+  # and are not seen.
+  guardScanner = pkgs.writeText "label-guard.awk" ''
+    index($0, "if:") && index($0, "github.event.label.name") {
+      guards++
+      line = $0
+      refs = gsub(/github\.event\.label\.name/, "&", line)
+      lits = 0; bad = 0; rest = $0
+      while (match(rest, /github\.event\.label\.name == '[^']*'/)) {
+        lit = substr(rest, RSTART, RLENGTH)
+        sub(/^[^']*'/, "", lit); sub(/'$/, "", lit)
+        lits++
+        if (lit != want) bad = 1
+        rest = substr(rest, RSTART + RLENGTH)
+      }
+      if (bad || refs != lits) {
+        printf "%s:%d: guard must compare only to '%s': %s\n", FILENAME, FNR, want, $0
+        fail = 1
+      }
+    }
+    END {
+      if (!guards) {
+        printf "%s: no `if:` guard line mentioning github.event.label.name (want '%s')\n", FILENAME, want
+        fail = 1
+      }
+      exit (fail ? 1 : 0)
+    }
+  '';
+
+  intactGuard = "    if: github.event.label.name == 'agent-research-trigger'";
+  # Each row names the scanner, its argument (wanted guard label, or the
+  # required tokens), and the doctored text. Reject rows catch a scanner that
+  # always accepts; accept rows pin a legitimate shape, so a scanner that
+  # over-rejects fails on a named row rather than only on the real tree.
+  # Every row must be judged as written.
+  fixtures = [
+    # Reading only the first guard line or first literal on a line would let
+    # these through.
+    {
+      slug = "second-guard";
+      scanner = "guard";
+      arg = "agent-research-trigger";
+      text = ''
+        ${intactGuard}
+            if: github.event.label.name == 'agent-study'
+      '';
+    }
+    {
+      slug = "same-line-guard";
+      scanner = "guard";
+      arg = "agent-research-trigger";
+      text = "${intactGuard} || github.event.label.name == 'agent-study'";
+    }
+    # An `agent-*` label-shape filter would drop these and let the intact guard
+    # carry the check.
+    {
+      slug = "non-agent-label-guard";
+      scanner = "guard";
+      arg = "agent-research-trigger";
+      text = ''
+        ${intactGuard}
+            if: github.event.label.name == 'ready-for-agent'
+      '';
+    }
+    {
+      slug = "same-line-non-agent-label-guard";
+      scanner = "guard";
+      arg = "agent-trigger";
+      text = "    if: github.event.label.name == 'agent-trigger' || github.event.label.name == 'ready-for-agent'";
+    }
+    # A `!=` gate is no `== '<literal>'` comparison; a line filter keyed on the
+    # exact `==` text never sees it.
+    {
+      slug = "negated-guard";
+      scanner = "guard";
+      arg = "agent-research-trigger";
+      text = ''
+        ${intactGuard}
+            if: github.event.label.name != 'agent-study'
+      '';
+    }
+    # The literal pattern cannot parse it, so the intact literal must not carry
+    # the line.
+    {
+      slug = "same-line-unparsed-guard";
+      scanner = "guard";
+      arg = "agent-trigger";
+      text = "    if: github.event.label.name == 'agent-trigger' || github.event.label.name=='ready-for-agent'";
+    }
+    # A file-wide token check could not show this: bystander occurrences keep
+    # the token present after only the guard line is renamed.
+    {
+      slug = "renamed-research-trigger";
+      scanner = "guard";
+      arg = "agent-research-trigger";
+      text = ''
+        if: github.event.label.name == 'agent-study'
+        - run: gh issue edit --add-label agent-research-trigger
+      '';
+    }
+    {
+      slug = "no-guard-line";
+      scanner = "guard";
+      arg = "agent-research-trigger";
+      text = "    - run: gh issue edit --add-label agent-research-trigger";
+    }
+    {
+      slug = "research-rename";
+      scanner = "tokens";
+      arg = "agent-research-recommend";
+      text = "gh issue edit --add-label agent-research-approved";
+    }
+    # Only compound agent-research-* labels, never the standalone token: a
+    # substring check would wrongly pass where exact tokenization must reject.
+    {
+      slug = "tokenize-exact-match";
+      scanner = "tokens";
+      arg = "agent-research";
+      text = ''
+        agent-research-recommend
+        agent-research-in-progress
+        agent-research-failed
+      '';
+    }
+    {
+      slug = "intact-guard";
+      scanner = "guard";
+      arg = "agent-research-trigger";
+      text = intactGuard;
+      accept = true;
+    }
+    # Only `if:` lines are guards; a bystander reference is not.
+    {
+      slug = "non-if-reference";
+      scanner = "guard";
+      arg = "agent-research-trigger";
+      text = ''
+        ${intactGuard}
+              LABEL: ''${{ github.event.label.name }}
+      '';
+      accept = true;
+    }
+    {
+      slug = "exact-token-among-longer";
+      scanner = "tokens";
+      arg = "agent-research";
+      text = ''
+        agent-research-recommend
+        gh issue edit --add-label "agent-research"
+      '';
+      accept = true;
     }
   ];
-
-  doctorPath = "cmd/launcher/internal/doctor/doctor.go";
-  doctorSrc = harnessSurfaces.${doctorPath}.src;
-  # A doctor.go literal moved to a named constant must fail closed.
-  namedConstantRow =
-    {
-      name,
-      needle,
-      replacement,
-      what,
-    }:
-    let
-      doctoredSrc = replaceStrings [ needle ] [ replacement ] doctorSrc;
-    in
-    {
-      inherit name;
-      description = "a synthetic ${doctorPath} with ${what}";
-      args = {
-        harnessSurfaces = withSurfaceSrc doctorPath doctoredSrc;
-        registryLabels = allRegistryLabels;
-      };
-      guard = doctoredSrc != doctorSrc;
-    };
-
-  # Each row doctors one input assertHarnessWritesInRegistry reads, so each
-  # must make it reject.
-  registryRejects =
-    let
-      reviewFindingKinds = map (
-        k:
-        if (k.findingLabel or "") == "agent-review-finding" then
-          k // { findingLabel = "review-finding"; }
-        else
-          k
-      ) dispatchKinds;
-      patchLabelKinds = map (
-        k: if k ? patchLabel then k // { patchLabel = "agent-unregistered-label"; } else k
-      ) dispatchKinds;
-      researchFindingSrc =
-        replaceStrings [ ''"agent-research-finding"'' ] [ ''"agent-unregistered-label"'' ]
-          doctorSrc;
-      ambiguousSrc =
-        replaceStrings [ ''"agent-ambiguous-spec"'' ] [ ''"agent-unregistered-label"'' ]
-          doctorSrc;
-      # No span in doctor.go carries two literals today, so the multi-literal
-      # rows widen AmbiguousLabelNames()'s span.
-      ambiguousSpan = ''return []string{"agent-ambiguous-spec"}'';
-      secondItemSrc =
-        replaceStrings
-          [ ambiguousSpan ]
-          [ ''return []string{"agent-ambiguous-spec", "agent-unregistered-label"}'' ]
-          doctorSrc;
-      choreLabels = choreCatalog.findingLabels // {
-        tuning = "agent-unregistered-label";
-      };
-    in
-    [
-      # Proves a de-prefixed rename is caught (issue #2528). A shape-only filter
-      # would have discarded "review-finding" before the membership check, so the
-      # surface would extract [ ] and there would be nothing to reject: the
-      # fail-open gap this closes.
-      {
-        name = "de-prefixed-rename";
-        description = "a synthetic kind row with agent-review-finding de-prefixed to review-finding";
-        args = {
-          harnessSurfaces = withKindRows reviewFindingKinds;
-          registryLabels = allRegistryLabels;
-        };
-        guard = elem "review-finding" (labelsWrittenBy (kindRowSurface reviewFindingKinds));
-      }
-
-      # The Chore catalog's findingLabel, which doctor.LedgerLabelNames() reads
-      # in place of the doctor.go literal this surface used to see.
-      {
-        name = "chore-finding-label";
-        description = "a synthetic Chore catalog with the tuning row's findingLabel agent-unregistered-label";
-        args = {
-          harnessSurfaces = withChoreLabels choreLabels;
-          registryLabels = allRegistryLabels;
-        };
-        guard = elem "agent-unregistered-label" (labelsWrittenBy (choreCatalogSurface choreLabels));
-      }
-
-      # A catalog that stops carrying finding labels must fail through
-      # emptyOffenders rather than pass vacuously.
-      {
-        name = "no-chore-labels";
-        description = "a Chore catalog with no findingLabel";
-        args = {
-          harnessSurfaces = withChoreLabels { };
-          registryLabels = allRegistryLabels;
-        };
-      }
-
-      # The same for the butler row's patchLabel, the one axis a single row sets.
-      {
-        name = "patch-label";
-        description = "a synthetic butler row with patchLabel agent-unregistered-label";
-        args = {
-          harnessSurfaces = withKindRows patchLabelKinds;
-          registryLabels = allRegistryLabels;
-        };
-        guard = elem "agent-unregistered-label" (labelsWrittenBy (kindRowSurface patchLabelKinds));
-      }
-
-      # Rows that stop carrying any label (a renamed field, say) must fail through
-      # emptyOffenders rather than pass vacuously.
-      {
-        name = "no-row-labels";
-        description = "kind rows with no findingLabel or patchLabel";
-        args = {
-          harnessSurfaces = withKindRows (
-            map (
-              k:
-              removeAttrs k [
-                "findingLabel"
-                "patchLabel"
-                "triggerLabel"
-              ]
-            ) dispatchKinds
-          );
-          registryLabels = allRegistryLabels;
-        };
-      }
-
-      # Catches doctor.go's hand-written ResearchLabelNamesFor() literal drifting
-      # from lib/labels.nix's researchFinding row (issue #2749, ADR 0041). Without
-      # doctor.go as a surface, a rename on either side went undetected and
-      # metaFor() fell through to the gray no-description default instead of
-      # erroring. The converse is the next row.
-      {
-        name = "research-finding-drift";
-        description = "a synthetic doctor.go with ResearchLabelNamesFor()'s agent-research-finding literal renamed to agent-unregistered-label";
-        args = {
-          harnessSurfaces = withSurfaceSrc doctorPath researchFindingSrc;
-          registryLabels = allRegistryLabels;
-        };
-        guard =
-          labelsWrittenBy {
-            src = researchFindingSrc;
-            extract = extractResearchLabelNamesLiteral;
-          } == [ "agent-unregistered-label" ];
-      }
-
-      # The converse (issue #2749 AC3): the registry side is doctored instead, so
-      # doctor.go's still-correct literal is no longer a name in allRegistryLabels.
-      # Maps over allRegistryLabels rather than lib/labels.nix's raw rows because
-      # that list is what the assertion checks membership against.
-      {
-        name = "research-finding-registry-rename";
-        description = "a synthetic registry with agent-research-finding renamed to agent-research-note";
-        args = {
-          inherit harnessSurfaces;
-          registryLabels = map (
-            l: if l == "agent-research-finding" then "agent-research-note" else l
-          ) allRegistryLabels;
-        };
-      }
-
-      # Mirrors research-finding-drift for doctor.go's other literal,
-      # AmbiguousLabelNames()'s "agent-ambiguous-spec" (issue #2817). Guards
-      # against extractReturnStringSliceLabels going blind as much as against
-      # assertHarnessWritesInRegistry itself. The shared `return []string{` marker
-      # also matches FlakeLabelNames()'s untouched "agent-flake-finding" and
-      # RecoverLabelNames()'s two literals, so the doctored source
-      # yields all four, in file order.
-      {
-        name = "ambiguous-label-drift";
-        description = "a synthetic doctor.go with AmbiguousLabelNames()'s agent-ambiguous-spec literal renamed to agent-unregistered-label";
-        args = {
-          harnessSurfaces = withSurfaceSrc doctorPath ambiguousSrc;
-          registryLabels = allRegistryLabels;
-        };
-        guard =
-          labelsWrittenBy {
-            src = ambiguousSrc;
-            extract = extractReturnStringSliceLabels;
-          } == [
-            "agent-unregistered-label"
-            "agent-flake-finding"
-            "agent-recover"
-            "agent-recover-trigger"
-          ];
-      }
-
-      # A span with several literals: the extractor must see the second, not
-      # just the first (issue #4897).
-      {
-        name = "second-item-drift";
-        description = "a synthetic doctor.go whose AmbiguousLabelNames() span gains a second literal, agent-unregistered-label";
-        args = {
-          harnessSurfaces = withSurfaceSrc doctorPath secondItemSrc;
-          registryLabels = allRegistryLabels;
-        };
-        guard =
-          secondItemSrc != doctorSrc
-          &&
-            labelsWrittenBy {
-              src = secondItemSrc;
-              extract = extractReturnStringSliceLabels;
-            } == [
-              "agent-ambiguous-spec"
-              "agent-unregistered-label"
-              "agent-flake-finding"
-              "agent-recover"
-              "agent-recover-trigger"
-            ];
-      }
-
-      # A second item turning into a named constant fails closed even though
-      # the first literal still extracts (issue #4897).
-      (namedConstantRow {
-        name = "second-item-named-constant";
-        needle = ambiguousSpan;
-        replacement = ''return []string{"agent-ambiguous-spec", ambiguousExtraLabel}'';
-        what = "a named constant as the second item of AmbiguousLabelNames()'s span";
-      })
-
-      # A named constant as the sole item of a `return []string{...}` span fails
-      # closed rather than yielding no segment (issue #6146).
-      (namedConstantRow {
-        name = "ambiguous-named-constant";
-        needle = ''"agent-ambiguous-spec"'';
-        replacement = "ambiguousSpecLabel";
-        what = "AmbiguousLabelNames()'s agent-ambiguous-spec literal moved to a named constant";
-      })
-
-      # Same, for a named constant in the FIRST slot with literals after it
-      # (issue #6146).
-      (namedConstantRow {
-        name = "first-item-named-constant";
-        needle = ambiguousSpan;
-        replacement = ''return []string{ambiguousSpecLabel, "agent-ambiguous-spec"}'';
-        what = "a named constant as the first item of AmbiguousLabelNames()'s span, a literal after it";
-      })
-    ];
-
+  fixtureScript = concatStringsSep "\n" (
+    map (f: "printf '%s\\n' ${escapeShellArg f.text} > fx/${f.slug}.yml") fixtures
+  );
+  judgeScript = concatStringsSep "\n" (
+    map (
+      f:
+      "judge_fixture ${f.slug} ${f.scanner} ${escapeShellArg f.arg} ${
+        if f.accept or false then "accept" else "reject"
+      }"
+    ) fixtures
+  );
+  treeScript = concatStringsSep "\n" (
+    (map (
+      s:
+      "scan_tree tokens ${s.set} ${escapeShellArg (concatStringsSep " " requiredLabels)} ${concatStringsSep " " s.paths}"
+    ) setPaths)
+    ++ map (e: "scan_tree guard ${escapeShellArg e.label} ${e.path}") guardExpectations
+  );
 in
 {
-  # One accept plus one reject table per helper. Every doctored guard source
-  # must differ from the real one, or the row proves nothing.
-  dispatch-labels-trigger-guards-pinned =
-    let
-      stray = strays (r: assertTriggerGuardsPinned (realTriggerGuardSrcs // r.srcs)) triggerGuardRejects;
-      dead = deadGuards triggerGuardRejects;
-    in
-    assert (assertTriggerGuardsPinned realTriggerGuardSrcs) == [ ];
-    assert assertMsg (dead == [ ])
-      "a triggerGuardRejects row's doctoring is a no-op; update its replaceStrings needle, for: ${concatStringsSep ", " dead}";
-    assert assertMsg (stray == [ ])
-      "expected assertTriggerGuardsPinned to reject every row, but it evaluated successfully for: ${concatStringsSep ", " stray}";
-    pkgs.runCommand "dispatch-labels-trigger-guards-pinned" { } "touch $out";
-
   dispatch-labels-pinned-in-workflows =
-    let
-      stray = strays (r: assertLabelsPinned r.args) labelsPinnedRejects;
-      dead = deadGuards labelsPinnedRejects;
-    in
-    assert (assertLabelsPinned { inherit requiredLabels workflowSets; }) == [ ];
-    assert assertMsg (dead == [ ])
-      "a labelsPinnedRejects row's doctoring is a no-op; update its replaceStrings needle, for: ${concatStringsSep ", " dead}";
-    assert assertMsg (stray == [ ])
-      "expected assertLabelsPinned to reject every row, but it evaluated successfully for: ${concatStringsSep ", " stray}";
-    pkgs.runCommand "dispatch-labels-pinned-in-workflows" { } "touch $out";
+    assert assertMsg (requiredLabels != [ ] && guardExpectations != [ ])
+      "dispatch-labels has no required labels or no guard expectations — the scan would pass vacuously.";
+    pkgs.runCommand "dispatch-labels-pinned-in-workflows" { } ''
+      tokens() { awk -v set="$1" -v labels="$2" -f ${tokenScanner} "''${@:3}"; }
+      guard() { awk -v want="$1" -f ${guardScanner} "$2"; }
+      scan_fixture() { kind=$1; arg=$2; shift 2; if [ "$kind" = tokens ]; then tokens fixture "$arg" "$@"; else guard "$arg" "$@"; fi; }
 
-  # Asserts every label literal the harnessSurfaces above write is a name in
-  # lib/labels.nix (issues #2528, #2749). This is the check that would have
-  # failed before lib/labels.nix grew a reviewFinding row.
-  label-registry-covers-harness-writes =
-    let
-      stray = strays (r: assertHarnessWritesInRegistry r.args) registryRejects;
-      dead = deadGuards registryRejects;
-    in
-    assert
-      (assertHarnessWritesInRegistry {
-        inherit harnessSurfaces;
-        registryLabels = allRegistryLabels;
-      }) == [ ];
-    assert assertMsg (dead == [ ])
-      "a registryRejects row's doctoring is a no-op or its extractor no longer sees the doctored literal, for: ${concatStringsSep ", " dead}";
-    assert assertMsg (stray == [ ])
-      "expected assertHarnessWritesInRegistry to reject every row, but it evaluated successfully for: ${concatStringsSep ", " stray}";
-    pkgs.runCommand "label-registry-covers-harness-writes" { } "touch $out";
+      mkdir fx
+      ${fixtureScript}
+      wrong=""
+      judge_fixture() {
+        if scan_fixture "$2" "$3" "fx/$1.yml" > /dev/null; then verdict=accept; else verdict=reject; fi
+        [ "$verdict" = "$4" ] || wrong="$wrong $4-expected:$1"
+      }
+      ${judgeScript}
+      [ -z "$wrong" ] || { echo "label scanners misjudge fixture(s):$wrong" >&2; exit 1; }
+
+      work=$PWD
+      cd ${ciSrc}
+      failed=""
+      scan_tree() {
+        msg=$("$@") || { printf '%s\n' "$msg" >> "$work/scan_tree.out"; failed=1; }
+      }
+      ${treeScript}
+      [ -z "$failed" ] || {
+        echo "agent workflow label literal(s) disagree with lib/labels.nix — a schema, trigger-vocab, or research-label rename was not propagated to the workflows:" >&2
+        cat "$work/scan_tree.out" >&2
+        exit 1
+      }
+      touch $out
+    '';
 }

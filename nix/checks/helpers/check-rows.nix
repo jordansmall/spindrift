@@ -210,9 +210,9 @@
     attrs = 6;
   };
   dispatch-labels = {
-    guards = "The label literals hand-maintained in the agent workflows agree with the label registry in both directions.";
+    guards = "The label literals hand-maintained in the agent workflows agree with the label registry.";
     dependsOn = "CI";
-    attrs = 3;
+    attrs = 1;
   };
   docs-edit-isolation = {
     guards = "A docs-only edit rebuilds only the checks that read that doc.";
