@@ -24,7 +24,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift butler [--chore <name>]` | one-shot butler sweep of the first due enabled Chore (`BUTLER_CHORES` order), or only the one named — claims the Chore's Ledger, scans the next slice of the tree, runs one advise-only Box, files findings (the host, never the Box, may promote a finding to `ready-for-agent` or land it as a patch PR, ADR 0057; both opt-in, off while `BUTLER_MAX_PROMOTIONS_PER_DAY` / `BUTLER_MAX_PATCHES_PER_DAY` stay `0`), writes a done Ledger commit; exits "no work" (2) if none is due — `local`, `github`, or `forgejo` forge, see [Butler](#butler) |
 | `spindrift security [--source <name>]` | one-shot sweep of the first due Security source (`SECURITY_SOURCES` order), or only the one named — claims the source's Ledger, runs one advise-only Box over its forge alerts, files findings; refuses naming `SECURITY_SOURCES` when it lists none (ADR 0083) — see [Security kind](#security-kind) |
 | `spindrift preview [issue...]`   | dry run: show what `dispatch` would pick up, and the wave ordering               |
-| `spindrift demand`               | print one JSON record of how many issues each kind would take now, then exit — see [`spindrift demand` exit codes](#spindrift-demand-exit-codes) |
+| `spindrift demand [--include-stranded] [--answer-cache]` | print one JSON record of how many issues each kind would take now, then exit — see [`spindrift demand` exit codes](#spindrift-demand-exit-codes) |
 | `spindrift build`                | realize/load the agent image and the Connector sandbox (or store closures and `connector-host`) without running any agent |
 | `spindrift recover <issue>`      | re-run the merge gate for one issue (adopt a stranded `agent-in-progress`, or land a parked relay) |
 | `spindrift recover`              | with no issue, first adopt the oldest open issue labeled `agent-recover` (queue mode, no workflow needed; see [Daemon](#daemon)), else land one `agent-failed` issue whose outbox holds a `seam.bundle` from a run that self-reported `status=ready` (from its land pass, if it ran a review loop), has no open PR, has a free host claim, and is outside its backoff and under `MAX_RECOVER_ATTEMPTS` for that bundle; exits 2 when none qualifies, 7 on an operator stop; `github`/`forgejo` only, refused on `local` (ADR 0039); `--include-stranded` (queue mode only, refused beside an issue number) also adopts stranded `agent-in-progress` issues, the oldest claim first (releasing one with nothing to salvage back to dispatchable, or parking it on `agent-failed` on its `MAX_RECOVER_ATTEMPTS`th strand; a live launcher settling the issue clears its strand count), after the trigger-label issues and before the `agent-failed` ones |
@@ -470,6 +470,41 @@ Tracker-call cost, one run, rate limits counted in calls:
 The first rate-limited read fails the record as `rate_limited`, with `reset`
 when the forge reports one; a rate limit during blocker evaluation, route
 reads included, fails the record too and never shortens `held`.
+
+### `spindrift demand` answer cache
+
+`spindrift demand --answer-cache` keeps conditional-request validators (`ETag`,
+`Last-Modified`) and the answers they validate, so a read the tracker or forge
+says is unchanged is replayed instead of read in full. It is opt-in, and only
+`demand` accepts it: a run that claims an issue always reads fresh, and the
+daemon never passes it. The record, its `v` and its exit codes are the same
+with or without the flag.
+
+The launcher keeps the cache, in the place it sends a Connector's HTTP
+requests, so it covers every list, issue and dependency read `demand` makes
+and needs no change to a Connector. A GET that carries no validator of its
+own is sent with the stored one; on a `304` the Connector receives the stored
+`200`. A `200` that carries a validator is stored, and one that carries none
+stores nothing, so a tracker that sends no validators is read in full and the
+flag is safe for every tracker. A request that already carries
+`If-None-Match` or `If-Modified-Since` passes through untouched. The audit log
+records the wire status, so a replay reads as a `304`.
+
+The store is one versioned file,
+`<working-dir>/.spindrift/demand-answer-cache.json`, written whole and renamed
+into place with mode `0600`. An entry's key is a one-way digest of the
+Connector's name, the credential's identity (a digest of the `Authorization`
+value the Connector's row attached), the method, the URL, the other request
+headers and the body. The credential itself is never stored, and a different
+credential is a miss. A missing, unreadable, corrupt or wrong-version file loads
+as empty, which costs one full read and never fails the record; a failed save
+prints one line on stderr and changes neither the record nor the exit code.
+Deleting the file resets the cache.
+
+The file keeps every entry it ever stored: nothing bounds its size or evicts
+an entry yet, and two runs sharing a working directory can overwrite each
+other's saves (issue #8603). See
+[ADR 0086](adr/0086-demand-replays-unchanged-answers-from-a-launcher-side-cache.md).
 
 ### `spindrift doctor` exit codes
 
