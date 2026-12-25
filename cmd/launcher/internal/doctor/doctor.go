@@ -130,8 +130,8 @@ func ledgerLabelNamesFor(kinds []*dispatchkind.Descriptor) []string {
 
 // ledgerTiers is one advisory tier per ledger-keyed row, so a missing label is
 // reported under its own kind's name and ADR (ADR 0083). The names come from
-// the row axes, so nix/checks/dispatch-labels.nix covers them through the
-// kind-row surface, not a literal here.
+// the row axes; TestHarnessWrittenLabelsAreRegistered checks them against
+// the registry.
 func ledgerTiers(kinds []*dispatchkind.Descriptor) []labelTier {
 	var tiers []labelTier
 	for _, d := range kinds {
@@ -180,12 +180,8 @@ type tierResult struct {
 
 // advisoryTiers is the single place a tier's report metadata — noun, ref,
 // names, and print order — lives. A new tier still needs a row in
-// lib/labels.nix. nix/checks/dispatch-labels.nix only sees names written as a
-// `return []string{"..."}` literal here, and a non-literal item inside such a
-// span fails that check closed. Every such span in this file is scanned,
-// comments included, so prose quoting the marker must keep the quote after
-// its brace. Names sourced outside any such span (as priority's come from
-// forge) escape that extraction silently.
+// lib/labels.nix; TestHarnessWrittenLabelsAreRegistered checks every tier's
+// names against the registry.
 var advisoryTiers = slices.Concat(
 	[]labelTier{
 		{noun: "research", ref: "(ADR 0022 / ADR 0041)", names: func(c Config) []string { return ResearchLabelNamesFor(c.ResearchVerdicts) }},
