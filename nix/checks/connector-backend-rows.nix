@@ -1532,7 +1532,9 @@ in
           };
         };
       blanket = [ (goodRoute // { path = "/"; }) ];
-      grantProblem = (import ../../lib/connector-baseline.nix).grantProblem "the grant";
+      baseline = import ../../lib/connector-baseline.nix;
+      grantProblem = baseline.grantProblem "the grant";
+      baselineFile = "spindrift-connector-routes.json";
       # Each grant, then the substring its problem must carry.
       badGrants = [
         {
@@ -1599,6 +1601,31 @@ in
       in
       msg != null && has "the grant" msg && has b.why msg
     ) badGrants) "every bad grant must yield a problem naming the grant and the rule";
+    assert assertMsg (
+      baseline.entryProblem baselineFile "fixture" [ ] == null
+      && baseline.entryProblem baselineFile "fixture" { credentialEnv = "FIXTURE_TOKEN"; } == null
+    ) "control: a list entry and a well-formed object entry must draw no problem";
+    # `rowFields` throws, which `tryEval` cannot read, so the message is asserted
+    # on the pure `entryProblem` it throws and the refusal on `rowFields` itself.
+    assert assertMsg
+      (builtins.all
+        (
+          e:
+          let
+            msg = baseline.entryProblem baselineFile "fixture" e;
+          in
+          msg != null
+          && has baselineFile msg
+          && has "'fixture'" msg
+          && has "must be a list of Routes or an object" msg
+          && !(forces (baseline.rowFields baselineFile "fixture" e))
+        )
+        [
+          "x"
+          7
+        ]
+      )
+      "an entry that is neither a list nor an object must be refused, naming the file and the Connector";
     # One refused input per wiring point; the document below is the control.
     assert assertMsg (
       !(evaluates (withAccepted blanket))
