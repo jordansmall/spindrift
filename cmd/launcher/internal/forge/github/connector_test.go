@@ -177,6 +177,9 @@ type restBackend struct {
 	lists []listRead
 	// labelLookups is the name each label(name:) lookup asked for, in order.
 	labelLookups []string
+	// issueReads counts GETs of one issue, the read a label removal makes to
+	// learn what the issue carries.
+	issueReads int
 	// gitHandler, when set, answers the repository's clone URL path ahead of the
 	// connector-token gate: git authenticates with core's own credential.
 	gitHandler http.Handler
@@ -315,6 +318,7 @@ func (b *restBackend) serve(w http.ResponseWriter, r *http.Request) {
 		b.list(w, r)
 	case len(parts) == 1:
 		if i := b.find(parts[0]); i != nil {
+			b.issueReads++
 			writeJSON(w, wireIssue(i))
 			return
 		}
