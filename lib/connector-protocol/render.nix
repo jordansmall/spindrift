@@ -37,6 +37,8 @@ let
     toString
     ;
 
+  renderers = import ../renderers.nix;
+
   fail = msg: throw "lib/connector-protocol: ${msg}";
   axes = [
     "tracker"
@@ -1440,31 +1442,6 @@ let
     );
 
   # --- JSON Schema ----------------------------------------------------------
-  # builtins.toJSON is compact and has no pretty form, so print here: two-space
-  # indent, keys sorted (attrNames), so the file is byte-stable and diffable.
-  pretty =
-    depth: v:
-    let
-      pad = n: concat (genList (_: "  ") n);
-      inner = pad (depth + 1);
-    in
-    if isAttrs v then
-      if v == { } then
-        "{}"
-      else
-        "{\n"
-        + concatStringsSep ",\n" (
-          map (k: "${inner}${toJSON k}: ${pretty (depth + 1) v.${k}}") (attrNames v)
-        )
-        + "\n${pad depth}}"
-    else if isList v then
-      if v == [ ] then
-        "[]"
-      else
-        "[\n" + concatStringsSep ",\n" (map (x: inner + pretty (depth + 1) x) v) + "\n${pad depth}]"
-    else
-      toJSON v;
-
   renderSchema =
     description:
     let
@@ -1475,7 +1452,7 @@ let
         result = typeSchema desc.types "${m.name} result" m.result;
       };
     in
-    pretty 0 {
+    renderers.renderPrettyJson {
       "$schema" = "https://json-schema.org/draft/2020-12/schema";
       "$id" = "https://spindrift.dev/connector-protocol/${desc.version}/schema.json";
       title = "spindrift Connector protocol ${desc.version}";
@@ -1486,8 +1463,7 @@ let
           value = methodSchema m;
         }) desc.methods
       );
-    }
-    + "\n";
+    };
 
   # The admit-case table as two Go tests, one per host that must agree on it:
   # core's Network host and the SDK fake host (issue #7569). The data block is
