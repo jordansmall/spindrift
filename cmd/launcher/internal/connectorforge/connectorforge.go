@@ -308,10 +308,14 @@ func (t *reads) CheckState(prURL string) (forge.RollupState, error) {
 	if err != nil {
 		return "", err
 	}
+	return ro.rollupState(), nil
+}
+
+func (ro wireRollup) rollupState() forge.RollupState {
 	if ro.State == "" {
-		return forge.StateNone, nil
+		return forge.StateNone
 	}
-	return forge.RollupState(ro.State), nil
+	return forge.RollupState(ro.State)
 }
 
 // The failing sets match forge/github's (ci_rollup.go): a CheckRun

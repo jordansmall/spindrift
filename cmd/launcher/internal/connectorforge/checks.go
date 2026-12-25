@@ -108,7 +108,13 @@ func forgeChecks(p *pushOnly) connectorcall.Checks {
 		connectorprotocol.CheckPrShape:     t.prShapeBody,
 		connectorprotocol.CheckPrAnswer:    connectorcall.Typed(t.prAnswerBody),
 		connectorprotocol.CheckReviewShape: connectorcall.Typed(func(_ any, r *wireReviewThreads) error { return checkReviewShape(*r) }),
-		connectorprotocol.CheckRollupState: connectorcall.Typed(func(_ any, ro *wireRollup) error { return checkRollupState(*ro) }),
+		connectorprotocol.CheckRollupState: connectorcall.Typed(func(_ any, ro *wireRollup) error {
+			if ro.CIRun != nil {
+				link := t.ownRunLink(*ro.CIRun)
+				ro.CIRun = &link
+			}
+			return checkRollupState(*ro)
+		}),
 		connectorprotocol.CheckRunLink: connectorcall.Typed(func(_ any, r *wireRunLink) error {
 			r.URL = t.ownRunLink(r.URL)
 			return nil
