@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/connectorsandbox"
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
@@ -790,6 +791,54 @@ func TestMainRun_Demand_IncludeStrandedSpellings(t *testing.T) {
 				t.Fatalf("code = %d, want %d; stderr = %q", code, tc.want, stderr.String())
 			}
 		})
+	}
+}
+
+func TestMainRun_Demand_AnswerCacheSpellings(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want exitcode.Demand
+	}{
+		{"alone", []string{"demand", "--answer-cache"}, exitcode.DemandAnswered},
+		{"repeated", []string{"demand", "--answer-cache", "--answer-cache"}, exitcode.DemandAnswered},
+		{"beside include-stranded", []string{"demand", "--include-stranded", "--answer-cache"}, exitcode.DemandAnswered},
+		{"with a value", []string{"demand", "--answer-cache=true"}, exitcode.DemandConfigInvalid},
+		{"with a stray argument", []string{"demand", "--answer-cache", "42"}, exitcode.DemandConfigInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setFullyLocalEnv(t)
+			setArtifact(t, "RUNTIME", "echo")
+			t.Chdir(t.TempDir())
+			var stdout, stderr bytes.Buffer
+			code := mainRunKnobsAsFlags(t, tc.args, &stdout, &stderr)
+			if code != int(tc.want) {
+				t.Fatalf("code = %d, want %d; stderr = %q", code, tc.want, stderr.String())
+			}
+		})
+	}
+}
+
+// With --answer-cache, a local tracker (no HTTP to validate) still answers the
+// same record and saves the cache file.
+func TestMainRun_Demand_AnswerCacheWithLocalTracker(t *testing.T) {
+	setFullyLocalEnv(t)
+	setArtifact(t, "RUNTIME", "echo")
+	writeLocalReadyIssue(t, resolvedKnob("LOCAL_ISSUES_DIR"), "42", "ready-for-agent")
+	dir := t.TempDir()
+	t.Chdir(dir)
+	var stdout, stderr bytes.Buffer
+	code := mainRunKnobsAsFlags(t, []string{"demand", "--answer-cache"}, &stdout, &stderr)
+	if code != int(exitcode.DemandAnswered) {
+		t.Fatalf("code = %d, want %d; stderr = %q", code, exitcode.DemandAnswered, stderr.String())
+	}
+	rec := decodeOneRecord(t, stdout.String())
+	if rec.Error != nil || rec.Kinds == nil || rec.Kinds.Work.Ready != 1 {
+		t.Errorf("record = %+v, want work.ready = 1 and no error", rec)
+	}
+	path := connectorhost.AnswerCachePath(dir)
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("stat %s: %v, want the cache saved", path, err)
 	}
 }
 

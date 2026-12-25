@@ -46,8 +46,8 @@
   }
   {
     name = "demand";
-    usage = "[--include-stranded]";
-    doc = "print one JSON record of how many issues each kind would take now, then exit; --include-stranded also counts stranded agent-in-progress issues in the recover count";
+    usage = "[--include-stranded] [--answer-cache]";
+    doc = "print one JSON record of how many issues each kind would take now, then exit; --include-stranded also counts stranded agent-in-progress issues in the recover count; --answer-cache replays answers the tracker or forge says are unchanged, from .spindrift/demand-answer-cache.json";
   }
   {
     name = "build";

@@ -98,16 +98,16 @@ func parseIssuePositionals(args []string) issueArgs {
 	return parsed
 }
 
-// extractIncludeStranded pulls every --include-stranded out of args, so a
-// repeat is harmless. scanFlags lets the --flag=value spelling through, so it is
-// rejected here.
-func extractIncludeStranded(args []string) (rest []string, set bool, err error) {
+// extractBareFlag pulls every --name out of args, so a repeat is harmless.
+// scanFlags lets the --flag=value spelling through, so it is rejected here.
+func extractBareFlag(args []string, name string) (rest []string, set bool, err error) {
+	flag := "--" + name
 	for _, a := range args {
-		if strings.HasPrefix(a, "--include-stranded=") {
-			return nil, false, fmt.Errorf("flag --include-stranded takes no value, got %q", a)
+		if strings.HasPrefix(a, flag+"=") {
+			return nil, false, fmt.Errorf("flag %s takes no value, got %q", flag, a)
 		}
 	}
-	rest = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--include-stranded" })
+	rest = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == flag })
 	return rest, len(rest) != len(args), nil
 }
 
@@ -115,7 +115,7 @@ func extractIncludeStranded(args []string) (rest []string, set bool, err error) 
 // --include-stranded. The flag is queue-mode only, so it is refused beside an
 // issue number.
 func parseRecoverArgs(args []string) (parsed issueArgs, includeStranded bool, err error) {
-	rest, includeStranded, err := extractIncludeStranded(args)
+	rest, includeStranded, err := extractBareFlag(args, "include-stranded")
 	if err != nil {
 		return issueArgs{}, false, err
 	}
