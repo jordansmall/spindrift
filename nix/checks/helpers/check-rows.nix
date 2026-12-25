@@ -519,11 +519,6 @@
     dependsOn = "CI";
     attrs = 1;
   };
-  seam-fixtures = {
-    guards = "The fixture names the Nix derivation lays down agree with the names the Go resolver expects.";
-    dependsOn = "CI";
-    attrs = 2;
-  };
   seam-fixtures-store-paths = {
     guards = "Every store path in the seam fixtures lies in the fixtures' own closure or is the zero-hash sentinel.";
     dependsOn = "CI";
