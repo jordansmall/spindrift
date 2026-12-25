@@ -44,7 +44,7 @@ func TestLabeledLayerRefusesAStateTheScanDoesNotCover(t *testing.T) {
 	call, calls := stubGuest(t, nil)
 	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapLabeled})
 	l, _ := forge.As[forge.LabeledBacklogLister](tr)
-	if _, err := l.ListIssuesWithLabels(forge.IssueMerged, []string{"x"}); err == nil || len(*calls) != 0 {
+	if _, err := l.ListIssuesWithLabels(forge.IssueState("MERGED"), []string{"x"}); err == nil || len(*calls) != 0 {
 		t.Errorf("err = %v with %d calls; want a refusal before any call", err, len(*calls))
 	}
 }

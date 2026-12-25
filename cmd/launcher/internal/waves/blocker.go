@@ -200,8 +200,9 @@ const (
 	// BlockerOnRoute: held, on this tracker, inside this launcher's Issue route
 	// (every same-tracker blocker when the Connector has no route capability).
 	BlockerOnRoute
-	// BlockerOffRoute: held and open, but outside the route, or in another repo
-	// (never on this launcher's route).
+	// BlockerOffRoute: held and open, but outside the route, in another repo
+	// (never on this launcher's route), or an open pull request (not an issue,
+	// so never routed).
 	BlockerOffRoute
 	// BlockerUnreadable: a read failed or no read was possible, so the
 	// blocker's standing is unknown; Err carries the failure. It holds like any
@@ -221,8 +222,10 @@ type BlockerVerdict struct {
 	// quiet marks a verdict dispatch prints no line for (agent PR open or
 	// merged, or its state unreadable).
 	quiet bool
-	// issue is the fetched issue blockerStatus reuses for its failed-label
-	// check; nil when no tracker fetch settled the verdict.
+	// issue, when non-nil, tells blockerStatus not to re-read the blocker: the
+	// fetched issue its failed-label check reuses, or for a pull request blocker
+	// a label-free stub no fetch produced. Nil when no tracker fetch settled the
+	// verdict.
 	issue *forge.Issue
 }
 
@@ -237,9 +240,12 @@ func (r Readiness) Evaluate(it forge.IssueTracker, caps forge.Capabilities, bran
 }
 
 // blockerReady is Readiness.Ready's logic, plus the forge.Issue it fetched. fi
-// is nil when a merged or open PR, or a PRState error, settled readiness without
-// calling it.Issue (a closed-unmerged PR defers to the issue's state, #4893), so
-// blockerStatus can tell "no fetch happened" from "fetched and still open".
+// is nil when a merged or open agent PR, or a pr.PRState error, settled
+// readiness without calling it.Issue (a closed-unmerged PR defers to the issue's
+// state, #4893), or when it.Issue and its PullRequestReader.PullRequestState
+// fallback both failed, so blockerStatus can tell "no fetch happened" from
+// "fetched and still open". A blocker ref naming a pull request returns a
+// label-free stub instead.
 // A zero scope (no parent) keeps an IntegrationRef-landed blocker unready
 // (#2130). Dispatch has no use for the route split, so it passes no matcher and
 // pays no MatchesRoute read.
@@ -289,7 +295,7 @@ func evaluateBlocker(it forge.IssueTracker, caps forge.Capabilities, branchPrefi
 		}
 		return v
 	}
-	closedReason, mergedReason := "no discoverable PR", "no discoverable agent branch"
+	closedReason := "no discoverable PR"
 	if pr := caps.PRForge; pr != nil {
 		branch := forge.AgentBranchName(branchPrefix, dep)
 		prURL, found, err := pr.PRForBranch(branch)
@@ -312,12 +318,19 @@ func evaluateBlocker(it forge.IssueTracker, caps forge.Capabilities, branchPrefi
 				return held(BlockerVerdict{quiet: true}), rl.err
 			}
 			closedReason = "agent PR closed unmerged"
-			mergedReason = closedReason
 		}
 	}
 	issue, err := it.Issue(dep)
 	if err != nil {
 		note(err)
+		// A pull request fails tracker.issue, so ask for its state before
+		// calling the blocker unreadable; a rate limit would only spend another
+		// call.
+		if !errors.Is(err, forge.ErrRateLimit) {
+			if v, ok := pullRequestVerdict(caps, dep, label, note); ok {
+				return v, rl.err
+			}
+		}
 		return BlockerVerdict{
 			State:  BlockerUnreadable,
 			Reason: fmt.Sprintf("blocker %s could not be fetched: %v; holding", label, err),
@@ -327,8 +340,6 @@ func evaluateBlocker(it forge.IssueTracker, caps forge.Capabilities, branchPrefi
 	switch issue.State {
 	case forge.IssueClosed:
 		return BlockerVerdict{State: BlockerReady, Reason: fmt.Sprintf("blocker %s is closed (%s); treating as satisfied", label, closedReason), issue: &issue}, rl.err
-	case forge.IssueMerged:
-		return BlockerVerdict{State: BlockerReady, Reason: fmt.Sprintf("blocker %s is a merged PR (%s); treating as satisfied", label, mergedReason), issue: &issue}, rl.err
 	}
 	v := BlockerVerdict{issue: &issue}
 	if issue.Landing != "" {
@@ -496,4 +507,31 @@ func joinBlockers(deps []string) string {
 		labels[i] = forge.RefLabel(d)
 	}
 	return strings.Join(labels, ", ")
+}
+
+// pullRequestVerdict is the verdict for a blocker ref that names a pull request
+// rather than an issue; ok is false when caps cannot read pull requests or the
+// read failed, leaving the caller's issue error to speak. An open pull request
+// is BlockerOffRoute without a route read: MatchesRoute reads the number as an
+// issue, which a pull request is not. The label-free stub issue keeps
+// blockerStatus from re-reading the number or checking a failed label.
+func pullRequestVerdict(caps forge.Capabilities, dep, label string, note func(error)) (BlockerVerdict, bool) {
+	if caps.PullRequestReader == nil {
+		return BlockerVerdict{}, false
+	}
+	state, err := caps.PullRequestReader.PullRequestState(dep)
+	if err != nil {
+		note(err)
+		return BlockerVerdict{}, false
+	}
+	v := BlockerVerdict{issue: &forge.Issue{Number: dep}}
+	switch state {
+	case forge.PRMerged:
+		v.State, v.Reason = BlockerReady, fmt.Sprintf("blocker %s is a merged PR; treating as satisfied", label)
+	case forge.PRClosed:
+		v.State, v.Reason = BlockerReady, fmt.Sprintf("blocker %s is a PR closed unmerged; treating as satisfied", label)
+	default:
+		v.State, v.Reason = BlockerOffRoute, fmt.Sprintf("blocker %s is an open PR; holding", label)
+	}
+	return v, true
 }

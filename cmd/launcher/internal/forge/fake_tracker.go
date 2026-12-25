@@ -45,6 +45,12 @@ type IssueTrackerFake struct {
 	// state of a cross-repo blocker, or the error reading it.
 	Foreign    map[string]Issue
 	ForeignErr map[string]error
+	// PullRequests and PullRequestErr, keyed by number, script
+	// PullRequestState: the state of a pull request served under an issue
+	// number, or the error reading it. Issue refuses a number in PullRequests,
+	// as a Connector does.
+	PullRequests   map[string]PRState
+	PullRequestErr map[string]error
 
 	// IssueErrByNum, keyed by issue number, is returned by Issue for that
 	// number alone, scripting a failed raw issue read. Per-number, because one
@@ -314,6 +320,9 @@ func (tf *IssueTrackerFake) Issue(num string) (Issue, error) {
 		}
 		if err := popErr(&tf.IssueErrs, tf.IssueErr); err != nil {
 			return nil, err
+		}
+		if _, ok := tf.PullRequests[num]; ok {
+			return nil, fmt.Errorf("#%s is a pull request, not an issue", num)
 		}
 		iss, ok := tf.issues[num]
 		if !ok {
@@ -766,6 +775,27 @@ func (tf *IssueTrackerFake) ForeignIssue(repo, num string) (Issue, error) {
 			return nil, fmt.Errorf("issue %s not found", key)
 		}
 		return iss, nil
+	})
+	return out, err
+}
+
+var _ PullRequestReader = (*IssueTrackerFake)(nil)
+
+// PullRequestState returns the state PullRequests holds for num, or
+// PullRequestErr's error for it. A number in neither is not found.
+func (tf *IssueTrackerFake) PullRequestState(num string) (PRState, error) {
+	var out PRState
+	err := tf.read(pathPullRequest, &out, func() (any, error) {
+		tf.mu.Lock()
+		defer tf.mu.Unlock()
+		if err, ok := tf.PullRequestErr[num]; ok {
+			return nil, err
+		}
+		st, ok := tf.PullRequests[num]
+		if !ok {
+			return nil, fmt.Errorf("pull request %s not found", num)
+		}
+		return st, nil
 	})
 	return out, err
 }
