@@ -218,6 +218,12 @@ let
       beginMarker = "<!-- BEGIN GENERATED LEGACY SETTINGS MAPPING -- nix run .#regen -- DO NOT EDIT -->";
       endMarker = "<!-- END GENERATED LEGACY SETTINGS MAPPING -->";
     }
+    {
+      path = "VERSIONING.md";
+      content = renderers.renderChangelogSectionsDoc releaseConfig.settings.changelog-sections;
+      beginMarker = "<!-- BEGIN GENERATED CHANGELOG SECTIONS -- nix run .#regen -- DO NOT EDIT -->";
+      endMarker = "<!-- END GENERATED CHANGELOG SECTIONS -->";
+    }
     (goFile "cmd/launcher/internal/promptassembly/boxenv_gen.go" promptAssemblyBoxEnvFile)
     (goFile "cmd/launcher/removedknobs_gen.go" removedKnobsFile)
     (goFile "cmd/launcher/internal/promptassembly/removed_vars_gen.go" removedFragmentVarsFile)

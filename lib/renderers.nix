@@ -230,6 +230,12 @@ rec {
           );
       }
     );
+  # VERSIONING.md's commit type -> CHANGELOG section table, in list order
+  # (the order release-please renders the sections).
+  renderChangelogSectionsDoc =
+    sections:
+    "| Commit type | CHANGELOG section |\n|---|---|\n"
+    + concatStrings (map (s: "| `${s.type}` | ${escapeCell s.section} |\n") sections);
   # .github/CODEOWNERS: `*` first, since the last matching pattern wins.
   renderCodeowners =
     owner: names:
