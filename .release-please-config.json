@@ -1,27 +1,67 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-  "release-type": "simple",
   "bump-minor-pre-major": true,
   "bump-patch-for-minor-pre-major": true,
-  "commit-search-depth": 2000,
   "changelog-sections": [
-    { "type": "feat", "section": "Features" },
-    { "type": "fix", "section": "Bug Fixes" },
-    { "type": "perf", "section": "Performance Improvements" },
-    { "type": "security", "section": "Security" },
-    { "type": "revert", "section": "Reverts" },
-    { "type": "docs", "section": "Documentation" },
-    { "type": "refactor", "section": "Code Refactoring" },
-    { "type": "test", "section": "Tests" },
-    { "type": "build", "section": "Build System" },
-    { "type": "ci", "section": "Continuous Integration" },
-    { "type": "chore", "section": "Miscellaneous Chores" },
-    { "type": "style", "section": "Styles" },
-    { "type": "deps", "section": "Dependencies" }
+    {
+      "section": "Features",
+      "type": "feat"
+    },
+    {
+      "section": "Bug Fixes",
+      "type": "fix"
+    },
+    {
+      "section": "Performance Improvements",
+      "type": "perf"
+    },
+    {
+      "section": "Security",
+      "type": "security"
+    },
+    {
+      "section": "Reverts",
+      "type": "revert"
+    },
+    {
+      "section": "Documentation",
+      "type": "docs"
+    },
+    {
+      "section": "Code Refactoring",
+      "type": "refactor"
+    },
+    {
+      "section": "Tests",
+      "type": "test"
+    },
+    {
+      "section": "Build System",
+      "type": "build"
+    },
+    {
+      "section": "Continuous Integration",
+      "type": "ci"
+    },
+    {
+      "section": "Miscellaneous Chores",
+      "type": "chore"
+    },
+    {
+      "section": "Styles",
+      "type": "style"
+    },
+    {
+      "section": "Dependencies",
+      "type": "deps"
+    }
   ],
+  "commit-search-depth": 2000,
   "packages": {
     ".": {
-      "exclude-paths": ["connectors"]
+      "exclude-paths": [
+        "connectors"
+      ]
     },
     "connectors/claude": {
       "component": "claude"
@@ -41,5 +81,6 @@
     "connectors/pi": {
       "component": "pi"
     }
-  }
+  },
+  "release-type": "simple"
 }
