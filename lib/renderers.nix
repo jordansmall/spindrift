@@ -3275,6 +3275,11 @@ rec {
   # lib/fragment-paths.nix's axisSignals as one JSON document.
   renderAxisSignalsJson = rows: builtins.toJSON rows + "\n";
 
+  # seamtest/fixtures.json content (issue #8574): the seam fixture names as a
+  # JSON array, one name per line.
+  renderSeamFixtureNamesJson =
+    names: "[\n" + builtins.concatStringsSep ",\n" (map (n: "  " + builtins.toJSON n) names) + "\n]\n";
+
   # cmd/launcher/internal/promptassembly/boxenv_gen.go content (issue #2979): one
   # `Env{}` field assignment per lib/promptassembly-boxenv.nix row, read from the
   # Box's process environment. Emits unaligned Go; gofmt owns column alignment.
