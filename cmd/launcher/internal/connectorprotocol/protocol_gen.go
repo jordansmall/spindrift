@@ -7,7 +7,7 @@
 package connectorprotocol
 
 // Version is the protocol version.
-const Version = "0.4.1"
+const Version = "0.4.2"
 
 // Axis is a family of Connector: its name is the prefix of its methods.
 type Axis string
@@ -433,7 +433,7 @@ const (
 	MethodForgePrsForBranch = "forge.prsForBranch"
 	// MethodForgePr: One PR by number.
 	MethodForgePr = "forge.pr"
-	// MethodForgeChecks: The status-check rollup of the PR's head commit; an empty `state` means it has no checks.
+	// MethodForgeChecks: The status-check rollup of the PR's head commit, with its CI run URL when the Connector serves `forge.ciRun`; an empty `state` means it has no checks.
 	MethodForgeChecks = "forge.checks"
 	// MethodForgeJobLog: The last `tail` bytes of a job's log, preceded by the error lines of the head it cut, up to `errorLines` bytes; optional, and a failed read only costs failure detail its logs.
 	MethodForgeJobLog = "forge.jobLog"
@@ -666,7 +666,7 @@ var WireFields = map[string][]string{
 	"review":                         []string{"author", "body", "bot", "commitId", "dismissed", "id", "minimized", "minimizedReason", "state", "submittedAt"},
 	"reviewComment":                  []string{"association", "author", "body", "bot", "createdAt", "minimized", "minimizedReason", "researchMarker"},
 	"reviewThread":                   []string{"comments", "commitId", "diffHunk", "id", "line", "originalLine", "outdated", "path", "resolved"},
-	"rollup":                         []string{"checks", "state"},
+	"rollup":                         []string{"checks", "ciRun", "state"},
 	"route":                          []string{"kind", "value"},
 	"securityAlert":                  []string{"code", "createdAt", "dependency", "id", "kind", "severity", "url"},
 	"serverVersion":                  []string{"major", "version"},

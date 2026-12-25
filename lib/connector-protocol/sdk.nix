@@ -386,11 +386,18 @@ in
       doc = ''
         Rollup is a PR head commit's status-check rollup. State is the aggregate
         rollup state (for example "SUCCESS", "PENDING" or "FAILURE"), "" when the
-        commit has no checks.
+        commit has no checks. CIRun is the head commit's CI run URL, as forge.ciRun
+        answers it ("" when none yet); nil means not reported, which tells core to
+        read forge.ciRun separately (a Connector that omits it, any 0.4.1 one).
       '';
       fields = [
         "state"
         "checks"
+        (field "ciRun" {
+          go = "CIRun";
+          type = "*string";
+          omitempty = true;
+        })
       ];
     }
     {

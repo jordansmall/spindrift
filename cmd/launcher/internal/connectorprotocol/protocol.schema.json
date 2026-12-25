@@ -620,6 +620,9 @@
           },
           "type": "array"
         },
+        "ciRun": {
+          "type": "string"
+        },
         "state": {
           "enum": [
             "",
@@ -835,7 +838,7 @@
       "type": "object"
     }
   },
-  "$id": "https://spindrift.dev/connector-protocol/0.4.1/schema.json",
+  "$id": "https://spindrift.dev/connector-protocol/0.4.2/schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "methods": {
     "driver.decode": {
@@ -2736,5 +2739,5 @@
       }
     }
   },
-  "title": "spindrift Connector protocol 0.4.1"
+  "title": "spindrift Connector protocol 0.4.2"
 }

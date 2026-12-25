@@ -1,5 +1,16 @@
 # Migration Guide
 
+## `forge.checks` carries the CI run URL (issue #8595)
+
+Each merge-gate poll now makes one `forge.checks` call and takes both the
+rollup state and the CI run link from it, where it made `forge.checks` and
+`forge.ciRun`. No action is needed for a Consumer.
+
+Connector authors: protocol 0.4.2 adds an optional `ciRun` string on the
+`forge.checks` rollup, the head commit's CI run URL as `forge.ciRun` answers
+it. A Connector that does not send it keeps working: core reads `forge.ciRun`
+separately, as before.
+
 ## An absent Box under `dispatch --no-build` now exits 8, not 1 (issue #8465)
 
 A `spindrift dispatch --no-build` run (and `research`, `butler`, `security`)

@@ -42,7 +42,7 @@ const (
 	methodPrsForBranch = "forge.prsForBranch"
 	// methodPr: One PR by number.
 	methodPr = "forge.pr"
-	// methodChecks: The status-check rollup of the PR's head commit; an empty `state` means it has no checks.
+	// methodChecks: The status-check rollup of the PR's head commit, with its CI run URL when the Connector serves `forge.ciRun`; an empty `state` means it has no checks.
 	methodChecks = "forge.checks"
 	// methodJobLog: The last `tail` bytes of a job's log, preceded by the error lines of the head it cut, up to `errorLines` bytes; optional, and a failed read only costs failure detail its logs.
 	methodJobLog = "forge.jobLog"
@@ -193,10 +193,13 @@ type Review struct {
 
 // Rollup is a PR head commit's status-check rollup. State is the aggregate
 // rollup state (for example "SUCCESS", "PENDING" or "FAILURE"), "" when the
-// commit has no checks.
+// commit has no checks. CIRun is the head commit's CI run URL, as forge.ciRun
+// answers it ("" when none yet); nil means not reported, which tells core to
+// read forge.ciRun separately (a Connector that omits it, any 0.4.1 one).
 type Rollup struct {
 	State  string  `json:"state"`
 	Checks []Check `json:"checks"`
+	CIRun  *string `json:"ciRun,omitempty"`
 }
 
 // Grant is what a token may do on a repository, in core's canonical terms. A

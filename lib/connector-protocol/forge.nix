@@ -47,7 +47,7 @@ in
   }) retryable "prShape" "Every PR whose head is `branch`, any state, newest first.")
   (method "forge.pr" "forge" numbered (t.ref "pr") retryable "prAnswer" "One PR by number.")
   (method "forge.checks" "forge" numbered (t.ref "rollup") retryable "rollupState"
-    "The status-check rollup of the PR's head commit; an empty `state` means it has no checks."
+    "The status-check rollup of the PR's head commit, with its CI run URL when the Connector serves `forge.ciRun`; an empty `state` means it has no checks."
   )
   (
     (method "forge.jobLog" "forge"

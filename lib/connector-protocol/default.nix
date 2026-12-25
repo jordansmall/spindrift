@@ -5,7 +5,7 @@
 # admitCases table also renders two generated tests and the admit-rule table in
 # docs/reference.md.
 #
-# It describes protocol 0.4.1. Core's own hand-written constants stay as they
+# It describes protocol 0.4.2. Core's own hand-written constants stay as they
 # are, and agreement tests (the protocol_test.go and wirefields_test.go files
 # under cmd/launcher/internal) fail when one drifts from this file: if a value
 # differs, this description is wrong.
@@ -18,7 +18,7 @@ let
   entry = name: doc: { inherit name doc; };
   # The description refers to its own events (self), so it is a lazy fixpoint.
   self = {
-    version = "0.4.1";
+    version = "0.4.2";
 
     # Capability names a Connector advertises in its handshake, per axis. A
     # capability name is its axis, or the axis and a dot-separated suffix.
@@ -519,7 +519,8 @@ let
         neverStarted = t.optional t.boolean;
       };
       # A PR head commit's status-check rollup; state is "" when it has no
-      # checks.
+      # checks. ciRun is the head commit's CI run URL as forge.ciRun answers it
+      # ("" when none yet); a Connector that omits it (any 0.4.1 one) sends none.
       rollup = t.open {
         state = t.enum [
           ""
@@ -530,6 +531,7 @@ let
           "ERROR"
         ];
         checks = t.list (t.ref "check");
+        ciRun = t.optional t.string;
       };
       serverVersion = t.open {
         version = t.string;
