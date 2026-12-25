@@ -24,23 +24,35 @@ type capabilityDecorator interface {
 // wrap what As found. That lets it intercept a capability it cannot implement
 // itself without claiming it for a wrapped tracker that lacks it.
 func As[T any](it IssueTracker) (T, bool) {
+	return resolveCapability[T](it, func(it IssueTracker) (IssueTracker, bool) {
+		u, ok := it.(Unwrapper)
+		if !ok {
+			return nil, false
+		}
+		return u.Unwrap(), true
+	})
+}
+
+// resolveCapability is the walk As and AsCodeForge share: unwrap steps one
+// layer down, and a nil layer ends the walk.
+func resolveCapability[T, L any](layer L, unwrap func(L) (L, bool)) (T, bool) {
 	var decorators []capabilityDecorator
-	for it != nil {
-		if v, ok := it.(T); ok {
+	for any(layer) != nil {
+		if v, ok := any(layer).(T); ok {
 			// Innermost first, so each layer wraps the ones below it.
 			for i := len(decorators) - 1; i >= 0; i-- {
 				decorators[i].decorate(&v)
 			}
 			return v, true
 		}
-		if d, ok := it.(capabilityDecorator); ok {
+		if d, ok := any(layer).(capabilityDecorator); ok {
 			decorators = append(decorators, d)
 		}
-		u, ok := it.(Unwrapper)
+		next, ok := unwrap(layer)
 		if !ok {
 			break
 		}
-		it = u.Unwrap()
+		layer = next
 	}
 	var zero T
 	return zero, false
@@ -53,19 +65,14 @@ type CodeForgeUnwrapper interface {
 }
 
 // AsCodeForge returns the outermost layer of cf, following UnwrapCodeForge,
-// that implements T. Look up a CodeForge capability with it, never a bare type
-// assertion, for the reason As gives.
+// that implements T, with As's decorator hook. Look up a CodeForge capability
+// with it, never a bare type assertion, for the reason As gives.
 func AsCodeForge[T any](cf CodeForge) (T, bool) {
-	for cf != nil {
-		if v, ok := cf.(T); ok {
-			return v, true
-		}
+	return resolveCapability[T](cf, func(cf CodeForge) (CodeForge, bool) {
 		u, ok := cf.(CodeForgeUnwrapper)
 		if !ok {
-			break
+			return nil, false
 		}
-		cf = u.UnwrapCodeForge()
-	}
-	var zero T
-	return zero, false
+		return u.UnwrapCodeForge(), true
+	})
 }
