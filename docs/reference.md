@@ -8113,10 +8113,11 @@ check` and the in-box `nix run .#gate` (the same set as `nix build
 `launcher-go-seam-test`, which sets the variable to the built store path. The
 bats checks export the same variable and `tests/helper.bash` reads the
 contracts and preambles from it, so both suites test one set of bytes.
-`seam-fixtures-names-match-resolver` pins the Nix names against
-`cmd/launcher/internal/seamtest/fixtures.json`. There is no `code-comments`
-contract fixture: that policy was inlined into the prompts (#3505), so no
-rendered file exists to read.
+The fixture names come from `nix/seam-fixture-files.nix`, and `nix run .#regen`
+renders them into `cmd/launcher/internal/seamtest/fixtures.json` (regen-clean
+catches a stale list). There is no `code-comments` contract fixture: that
+policy was inlined into the prompts (#3505), so no rendered file exists to
+read.
 
 The `piseam` package (issue #5478) is a second kind of seam: it runs the
 locked `pi` binary against a stub OpenAI-compatible Provider and asserts the
