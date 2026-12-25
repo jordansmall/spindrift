@@ -1,6 +1,7 @@
 # The documentedFact registry (issue #2948, spec #2921): one row per generated
-# marker-delimited span whose content must stay byte-for-byte in sync with a Nix
-# source of truth. One shared list so each span's marker literals, host file, and
+# marker-delimited span whose content must stay byte-for-byte in sync with a
+# source of truth, a Nix value or, for the GUARD RUNNER rows, a tracked JS
+# fragment. One shared list so each span's marker literals, host file, and
 # renderer call are typed once: regen.nix splices each span in place, "regen is
 # clean" (nix/checks/regen-clean.nix) guards it, and baked-skills.nix looks rows
 # up by name.
@@ -34,6 +35,30 @@ let
   bashHooks = import ./bash-hooks.nix;
   connectorProtocol = import ./connector-protocol;
   connectorProtocolRender = import ./connector-protocol/render.nix;
+  # agent/guard-runner.js minus its header paragraph (up to the first blank line).
+  # Pinning both ends of the dropped paragraph catches a blank line added inside
+  # the header, which would otherwise splice the rest of it into both plugins.
+  guardRunnerJs =
+    let
+      paragraphs = lib.splitString "\n\n" (builtins.readFile ../agent/guard-runner.js);
+      header = builtins.head paragraphs;
+    in
+    assert lib.assertMsg
+      (
+        builtins.length paragraphs > 1
+        && lib.hasPrefix "// Source of the guard-runner code" header
+        && lib.hasSuffix "so it never loads on its own." header
+      )
+      "guardRunnerJs: agent/guard-runner.js must open with its whole header paragraph, then a blank line";
+    lib.concatStringsSep "\n\n" (builtins.tail paragraphs);
+  guardRunnerRow = name: docPath: {
+    inherit name docPath;
+    blockName = "GUARD RUNNER";
+    sourceDesc = "agent/guard-runner.js";
+    beginMarker = "// BEGIN GENERATED GUARD RUNNER -- nix run .#regen -- DO NOT EDIT\n";
+    endMarker = "// END GENERATED GUARD RUNNER";
+    generated = guardRunnerJs;
+  };
 in
 [
   {
@@ -228,6 +253,8 @@ in
     endMarker = "// END GENERATED PI HOOKS";
     generated = renderers.renderPiHooksJs bashHooks.piHooks;
   }
+  (guardRunnerRow "opencode-guards-runner-gen" "agent/opencode-guards.js")
+  (guardRunnerRow "pi-hook-bridge-runner-gen" "agent/pi-hook-bridge.js")
   {
     name = "opencode-guards-hook-order-doc";
     docPath = "docs/reference.md";
