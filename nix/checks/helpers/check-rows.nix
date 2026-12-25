@@ -72,10 +72,10 @@
     attrs = 22;
   };
   changelog = {
-    guards = "The release-please config declares every changelog section that VERSIONING.md documents.";
+    guards = "CHANGELOG.md carries no hand-inserted ## [Unreleased] heading, which release-please never emits.";
     dependsOn = "CI";
     attrs = 1;
-    docsLane = "Reads CHANGELOG.md, VERSIONING.md and .release-please-config.json to check the changelog-sections map against the documented headings.";
+    docsLane = "Reads CHANGELOG.md to check it carries no hand-inserted ## [Unreleased] heading.";
   };
   chore-catalog = {
     guards = "The built-in butler Chore catalog is well-formed and agrees with the Chore prompt files.";

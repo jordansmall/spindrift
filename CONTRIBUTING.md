@@ -604,11 +604,12 @@ Commits follow [Conventional Commits v1.0.0](https://www.conventionalcommits.org
 with hard-wrapped bodies — the type prefix isn't cosmetic: `CHANGELOG.md` and the
 version bump are generated from it by
 [release-please](https://github.com/googleapis/release-please), and the
-`release-please-changelog` check pins the type→section map. Use `security` for
-fixes with a security dimension so they surface in the notes. Cutting a release
-is a single human gate: merge the release PR release-please opens; it tags and
-publishes once the merged PR's notes pass the check below. Don't hand-tag or
-`gh release create`.
+type→section map lives in `lib/release-config.nix`'s `changelog-sections` list;
+`nix run .#regen` renders it into the release-please config and VERSIONING.md's
+table. Use `security` for fixes with a security dimension so they surface in
+the notes. Cutting a release is a single human gate: merge the release PR
+release-please opens; it tags and publishes once the merged PR's notes pass
+the check below. Don't hand-tag or `gh release create`.
 
 On every push to main a workflow escapes tag-like text in the release notes and
 checks that they name every component the manifest bumps; on a mismatch it
