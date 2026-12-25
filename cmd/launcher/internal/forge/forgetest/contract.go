@@ -156,6 +156,7 @@ var readCases = []struct {
 	{"TouchesOf", testTouchesOf},
 	{"SearchIssues", testSearchIssues},
 	{"PullRequestState", testPullRequestState},
+	{"LabeledBacklog", testLabeledBacklog},
 }
 
 // RunTrackerContract runs the shared IssueTracker conformance suite against h,
@@ -1206,6 +1207,7 @@ var knownGapPaths = map[string]bool{
 	"SearchIssues/Limit":                           true,
 	"SearchIssues/RejectsOtherStates":              true,
 	"SearchIssues/NegativeLimitMatchesNothing":     true,
+	"LabeledBacklog/NewestFirst":                   true,
 	"PriorClaimState/ReclaimedComplete":            true,
 	"PriorClaimState/ReclaimedFailed":              true,
 }
@@ -1545,6 +1547,98 @@ func testPullRequestState(t *testing.T, h Harness) {
 		h.SeedIssue(forge.Issue{Number: issue, Title: "plain issue"})
 		if got, err := pr.PullRequestState(issue); err == nil {
 			t.Errorf("PullRequestState(%s) of an issue = %q, nil error, want an error", issue, got)
+		}
+	})
+}
+
+// testLabeledBacklog checks that an adapter implementing
+// forge.LabeledBacklogLister lists the issues in a state carrying at least one
+// of the labels, newest first with Body populated and each issue once, keeps
+// open and closed apart, and returns nothing for no labels. Adapters without
+// the capability skip it. The closed leg runs only where the harness's
+// SeedIssue honours Issue.State.
+func testLabeledBacklog(t *testing.T, h Harness) {
+	tr := h.Tracker()
+	lister, ok := forge.As[forge.LabeledBacklogLister](tr)
+	if !ok {
+		t.Skip("adapter does not implement forge.LabeledBacklogLister")
+	}
+	const find, other = "zq-find", "zq-other"
+	oldest, mid, otherOnly, closed, both, unrelated := id(h, "721"), id(h, "722"), id(h, "723"), id(h, "724"), id(h, "725"), id(h, "726")
+	h.SeedIssue(forge.Issue{Number: oldest, Title: "backlog oldest", Body: "body " + oldest, Labels: []string{find}})
+	h.SeedIssue(forge.Issue{Number: mid, Title: "backlog mid", Body: "body " + mid, Labels: []string{find}})
+	h.SeedIssue(forge.Issue{Number: otherOnly, Title: "backlog other", Body: "body " + otherOnly, Labels: []string{other}})
+	h.SeedIssue(forge.Issue{Number: closed, Title: "backlog closed", Body: "body " + closed, State: forge.IssueClosed, Labels: []string{find}})
+	h.SeedIssue(forge.Issue{Number: both, Title: "backlog both", Body: "body " + both, Labels: []string{find, other}})
+	h.SeedIssue(forge.Issue{Number: unrelated, Title: "backlog unrelated", Labels: []string{"zq-unrelated"}})
+	seeded, err := tr.Issue(closed)
+	if err != nil {
+		t.Fatalf("Issue(%s): %v", closed, err)
+	}
+	seededClosed := seeded.State == forge.IssueClosed
+	ours := []string{oldest, mid, otherOnly, both, unrelated}
+	if seededClosed {
+		ours = append(ours, closed)
+	}
+
+	list := func(t *testing.T, state forge.IssueState, labels ...string) []forge.Issue {
+		t.Helper()
+		issues, err := lister.ListIssuesWithLabels(state, labels)
+		if err != nil {
+			t.Fatalf("ListIssuesWithLabels(%s, %v): %v", state, labels, err)
+		}
+		var got []forge.Issue
+		for _, iss := range issues {
+			if slices.Contains(ours, iss.Number) {
+				got = append(got, iss)
+			}
+		}
+		return got
+	}
+	sorted := func(s []string) []string { return slices.Sorted(slices.Values(s)) }
+
+	t.Run("OpenWithBody", func(t *testing.T) {
+		got := list(t, forge.IssueOpen, find)
+		if want := []string{both, mid, oldest}; !slices.Equal(sorted(numbers(got)), sorted(want)) {
+			t.Fatalf("open %q = %v, want %v in any order", find, numbers(got), want)
+		}
+		for _, iss := range got {
+			if want := "body " + iss.Number; iss.Body != want {
+				t.Errorf("issue %s Body = %q, want %q", iss.Number, iss.Body, want)
+			}
+		}
+	})
+
+	t.Run("AnyLabelOnceEach", func(t *testing.T) {
+		got := numbers(list(t, forge.IssueOpen, find, other))
+		if want := []string{both, otherOnly, mid, oldest}; !slices.Equal(sorted(got), sorted(want)) {
+			t.Fatalf("open %q = %v, want %v in any order", []string{find, other}, got, want)
+		}
+	})
+
+	t.Run("NewestFirst", func(t *testing.T) {
+		skipKnownGap(t, h, "LabeledBacklog/NewestFirst")
+		got := numbers(list(t, forge.IssueOpen, find, other))
+		if want := []string{both, otherOnly, mid, oldest}; !slices.Equal(got, want) {
+			t.Fatalf("open %q = %v, want %v", []string{find, other}, got, want)
+		}
+	})
+
+	t.Run("Closed", func(t *testing.T) {
+		if !seededClosed {
+			t.Skipf("harness SeedIssue does not honour Issue.State (Issue(%s).State = %q)", closed, seeded.State)
+		}
+		if got, want := numbers(list(t, forge.IssueClosed, find)), []string{closed}; !slices.Equal(got, want) {
+			t.Fatalf("closed %q = %v, want %v", find, got, want)
+		}
+		if got := numbers(list(t, forge.IssueOpen, find)); slices.Contains(got, closed) {
+			t.Fatalf("open %q = %v, includes closed issue %s", find, got, closed)
+		}
+	})
+
+	t.Run("NoLabels", func(t *testing.T) {
+		if got := list(t, forge.IssueOpen); len(got) != 0 {
+			t.Fatalf("open with no labels = %v, want none", numbers(got))
 		}
 	})
 }

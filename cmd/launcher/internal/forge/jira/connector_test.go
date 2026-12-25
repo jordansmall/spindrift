@@ -600,6 +600,7 @@ func (h *connectorHarness) KnownGaps() map[string]string {
 	gaps := map[string]string{
 		"LabelRegistry":                "jira has no label registry: CreateLabel registers nothing and ListLabels never names the created label",
 		"BlocksOf/ReverseOfNativeDeps": "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none; TestConnector_BlocksOfReturnsOutwardLinks seeds reverse links",
+		"LabeledBacklog/NewestFirst":   "the scripted backend ignores the JQL's order by created desc, and forge.MergeLabeledIssues sorts by strconv.Atoi, which reads every PROJ-N key as 0",
 	}
 	maps.Copy(gaps, h.knownGaps)
 	return gaps

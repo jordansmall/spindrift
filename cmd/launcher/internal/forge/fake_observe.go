@@ -13,12 +13,11 @@ import (
 func ObserveCrossings(t interface{ Cleanup(func()) }, f *Fake) func() []connectorhost.AuditEntry {
 	var mu sync.Mutex
 	var got []connectorhost.AuditEntry
-	observers.Store(f.core, func(e connectorhost.AuditEntry) {
+	t.Cleanup(f.core.observe(func(e connectorhost.AuditEntry) {
 		mu.Lock()
 		defer mu.Unlock()
 		got = append(got, e)
-	})
-	t.Cleanup(func() { observers.Delete(f.core) })
+	}))
 	return func() []connectorhost.AuditEntry {
 		mu.Lock()
 		defer mu.Unlock()

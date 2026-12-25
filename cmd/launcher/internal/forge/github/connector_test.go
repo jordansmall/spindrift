@@ -937,6 +937,7 @@ func (h *connectorHarness) mutate(num string, f func(*restIssue)) {
 func (h *connectorHarness) SeedIssue(iss forge.Issue) {
 	h.mutate(iss.Number, func(i *restIssue) {
 		i.title, i.body, i.labels = iss.Title, iss.Body, append([]string(nil), iss.Labels...)
+		i.closed = iss.State == forge.IssueClosed
 	})
 }
 

@@ -79,7 +79,7 @@ var (
 	// fakeConfig answer from configuration, with no state worth a fetch.
 	fakeConfig = setOf("ProbeInterval", "StateLabels", "WalksAllPages",
 		"On", "Fire", // On and Fire are fakehook.Hooks: test scripting, not state
-		"CommentBodies") // a read of the recorded CommentCalls, not of the backend
+		"CommentBodies", "CountReads", "Unwrap") // test hooks and a read of the recorded CommentCalls, not of the backend; Unwrap is shape plumbing only labeledBacklogIssueTracker has
 )
 
 func setOf(names ...string) map[string]bool {
