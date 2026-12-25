@@ -147,7 +147,9 @@ reader depends on one by accident.
   everywhere else. Normalizing it later is a bump.
 - `docs/reference.md` documents each surface's fields. The Events file
   table is already pinned to the emit sites by `event-stream-parity`; the
-  other three gain tables, and the fixtures keep them honest.
+  other three gain tables, and the fixtures keep them honest. (Superseded
+  by [ADR 0085](0085-a-source-guard-runs-outside-the-evaluator.md): the Go
+  Source guard `TestEventStreamGuard` and the generated table now pin it.)
 - Recovering an outcome-less run from the `spindrift_op` lines in a Pass
   log stays an operator's tool, not a contract.
 - Pass log naming, the Record store and the report pipe's close-on-exec

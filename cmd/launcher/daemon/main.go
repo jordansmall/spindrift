@@ -1124,7 +1124,7 @@ func handoffEvent(h daemon.Handoff) daemon.Event {
 		slots = append(slots, s.Slot)
 	}
 	// Literals, since the handoff's extra fields (FromPath, ToPath, Revision,
-	// Slots) are the ones the event-stream-parity check reads from it.
+	// Slots) are the ones TestEventStreamGuard (internal/daemon) reads from it.
 	if h.RolledBack {
 		return daemon.Event{Event: report.EventSelfUpdate, Phase: string(daemon.SelfUpdateRolledBack), Revision: h.Revision, Reason: h.Reason, FromPath: h.FromPath, ToPath: h.ToPath, Slots: slots}
 	}

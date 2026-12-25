@@ -278,12 +278,6 @@
     dependsOn = "CI";
     attrs = 1;
   };
-  event-stream-parity = {
-    guards = "The daemon event-stream table in the reference docs matches the events and fields the Go code emits.";
-    dependsOn = "Consumer";
-    attrs = 18;
-    docsLane = "Reads docs/reference.md's daemon event-stream table to compare it with the Go emit sites.";
-  };
   forge-cli-closure = {
     guards = "The agent environment is the same whichever backend is selected, and no backend's agent files reach a forge CLI or token.";
     dependsOn = "Box";
