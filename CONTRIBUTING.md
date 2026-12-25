@@ -357,7 +357,10 @@ and in the in-box `box` program; the only bash left is the generated shim that
   `regen-clean`), `cli-flags.nix` (the non-schema CLI flag table
   the parser, completions and man page all consume), `renderers.nix` (the schema → artifact
   render functions shared by the `regen-clean` check and
-  `nix run .#regen`), and `agent-hooks.nix` (the baked claude/opencode/pi Bash
+  `nix run .#regen`), `release-config.nix` (the release-please settings and
+  owner handle that regen renders, with `connectors/`, into
+  `.release-please-config.json` and `.github/CODEOWNERS`), and
+  `agent-hooks.nix` (the baked claude/opencode/pi Bash
   hook scripts, shebangs pinned to the store bash; shared by the image and the
   opencode-guards fixture). No language-specific tooling belongs here — the core
   is language-agnostic ([ADR 0003](docs/adr/0003-language-agnostic-core.md)).
@@ -641,30 +644,27 @@ scaffold, follow
 [Authoring a Connector](docs/reference.md#authoring-a-connector). It
 releases and is owned separately from core, so wire these besides the code:
 
-1. A release-please package: add
-   `"connectors/<name>": { "component": "<name>" }` under `packages` in
-   `.release-please-config.json`. It inherits the top-level settings; the
-   `component` gives it its own `<name>-v…` tag series, not the root's bare
-   `v…`.
+1. A release-please package and an owner: run `nix run .#regen`. It writes
+   `"connectors/<name>": { "component": "<name>" }` into
+   `.release-please-config.json` (the `component` gives the Connector its own
+   `<name>-v…` tag series, not the root's bare `v…`) and a
+   `/connectors/<name>/` line into `.github/CODEOWNERS`. Never hand-edit either
+   file.
 2. A starting version: add `"connectors/<name>": "0.1.0"` to
-   `.release-please-manifest.json`.
-3. An owner: add a `/connectors/<name>/ @owner...` line to
-   `.github/CODEOWNERS`, after the `*` line (the last matching pattern wins).
-   The check recognises only a `/connectors/<name>/` or `/connectors/<name>/**`
-   line as last to cover `*`, `connectors/`, or the Connector; it cannot see
-   an extension pattern like `*.nix @other`, so do not add one after it.
-4. A flake entry: add the directory to the list in `nix/connector-dirs.nix` so
+   `.release-please-manifest.json`. release-please owns that file, so regen
+   does not write it.
+3. A flake entry: add the directory to the list in `nix/connector-dirs.nix` so
    the root plain-imports its entry point. `nix/connector-fragments.nix` finds
    a Connector's prompt fragment folder through the same list.
-5. A conformance suite: set the subflake's `checks` to a
+4. A conformance suite: set the subflake's `checks` to a
    `core.lib.connectorChecks` call, which returns the per-system output, so
    CI's `connector` lane runs it. The `connector-checks-parity` check names any
    Connector without one.
 
 The root package's `exclude-paths` keeps a commit that touches only
-`connectors/` out of a core release. The `connector-ownership` check names any
-Connector missing its release-please package, manifest version, or CODEOWNERS
-line, or whose `component` is not its own name; it does not cover
+`connectors/` out of a core release. The `regen-clean` check fails when the
+generated config or CODEOWNERS is stale; the `connector-ownership` check names a
+Connector missing its manifest version. Neither covers
 `nix/connector-dirs.nix`.
 
 ## Reporting security issues

@@ -1875,8 +1875,8 @@ Then, in this order:
    (`cmd/launcher/internal/driver/descriptor_gen.go`) pick the row up.
 4. **Register the Connector.** Add `../connectors/<name>` to
    `nix/connector-dirs.nix`, which registers it for the root flake, and its
-   components to `.release-please-config.json` and
-   `.release-please-manifest.json`.
+   starting version to `.release-please-manifest.json` by hand;
+   `nix run .#regen` writes its package into `.release-please-config.json`.
 5. **Prove it.** Record real CLI output into
    `connectors/<name>/testdata/corpus/<case>/pass.jsonl`, scrubbed of private
    content, and add the six goldens beside it (see [Driver Pass-log
@@ -3002,7 +3002,8 @@ issue #6751. The worked example is the fixture Connector in
   The override is a `git+file` flake, so it sees tracked files only: `git add`
   a new core file before the first run that needs it.
 - **Release and ownership.** Each Connector is its own release-please package
-  with its own CODEOWNERS entry, enforced by the `connector-ownership` check.
+  with its own CODEOWNERS entry, both written by `nix run .#regen`; the
+  `connector-ownership` check enforces its manifest version.
   The "Adding a Connector" checklist in
   [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-connector) lists the pieces.
 
