@@ -13,15 +13,16 @@ import (
 
 // connectorCapabilities are what a forgejo Connector must advertise for either
 // axis, so none silently disappears: the session keeps the first opener's check,
-// so a forge-only forgejo Connector is refused at load. A missing one would
-// reach a nil layer, and a missing CapLabeled would degrade the finding dedup
-// to open issues.
+// so a forge-only forgejo Connector is refused at load. The first-party Connector
+// serves every method listed, so requiring them refuses a stale one rather than
+// degrading silently: a missing CapLabeled would degrade the finding dedup to
+// open issues, a missing CapPullRequest would leave a PR blocker unreadable.
 var connectorCapabilities = []string{
 	connectortracker.CapTransition, connectortracker.CapEditLabels, connectortracker.CapLabels,
 	connectortracker.CapComment, connectortracker.CapFileIssue, connectortracker.CapCloseIssue,
 	connectortracker.CapComments, connectortracker.CapNativeDeps, connectortracker.CapBlocks,
 	connectortracker.CapProbe, connectortracker.CapCount, connectortracker.CapLabeled,
-	connectortracker.CapSearchIssues,
+	connectortracker.CapSearchIssues, connectortracker.CapPullRequest,
 }
 
 // sessionSpec is the session both axes open, the same fields for each so a row

@@ -44,6 +44,12 @@ func (h *fakeHarness) SeedParent(child, parent string) {
 	}
 	h.f.SubIssueParents[child] = parent
 }
+func (h *fakeHarness) SeedPullRequest(num string, state forge.PRState) {
+	if h.f.PullRequests == nil {
+		h.f.PullRequests = map[string]forge.PRState{}
+	}
+	h.f.PullRequests[num] = state
+}
 func (h *fakeHarness) SeedComments(num string, comments []forge.Comment) {
 	if h.f.CommentsFor == nil {
 		h.f.CommentsFor = map[string][]forge.Comment{}

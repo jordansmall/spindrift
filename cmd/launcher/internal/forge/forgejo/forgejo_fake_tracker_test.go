@@ -90,6 +90,20 @@ func (f *fakeForgejo) SeedNativeDeps(num string, ids []string) {
 	f.trk.issues[atoi(num)].deps = ids
 }
 
+// SeedPullRequest scripts a pull request in state, merged or closed or open.
+func (f *fakeForgejo) SeedPullRequest(num string, state forge.PRState) {
+	f.seedPull(num, false)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.pulls[num]
+	switch state {
+	case forge.PRMerged:
+		p.State, p.Merged = "closed", true
+	case forge.PRClosed:
+		p.State = "closed"
+	}
+}
+
 func (f *fakeForgejo) FailNativeDeps(num string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -177,6 +191,12 @@ func (f *fakeForgejo) serveTracker(w http.ResponseWriter, r *http.Request) bool 
 		_, isPull := f.pulls[m[1]]
 		f.mu.Unlock()
 		if isPull && iss == nil {
+			// A pull request reads under its issue number too, marked as one;
+			// the other issue routes stay with the PR handlers.
+			if m[2] == "" && r.Method == http.MethodGet {
+				writeJSON(w, http.StatusOK, map[string]any{"number": atoi(m[1]), "pull_request": map[string]any{}})
+				return true
+			}
 			return false
 		}
 		if iss == nil {

@@ -105,17 +105,19 @@ var (
 	_ forgetest.PriorityCapable         = routedTrackerHarness{}
 	_ forgetest.CommentCapable          = routedTrackerHarness{}
 	_ forgetest.RouteCapable            = routedTrackerHarness{}
+	_ forgetest.PullRequestCapable      = routedTrackerHarness{}
 )
 
-func (p routedTrackerHarness) Tracker() forge.IssueTracker              { return p.tr }
-func (p routedTrackerHarness) SeedIssue(i forge.Issue)                  { p.h.SeedIssue(i) }
-func (p routedTrackerHarness) FailNativeDeps(n string)                  { p.h.FailNativeDeps(n) }
-func (p routedTrackerHarness) SeedNativeDeps(n string, ids []string)    { p.h.SeedNativeDeps(n, ids) }
-func (p routedTrackerHarness) SeedParent(child, parent string)          { p.h.SeedParent(child, parent) }
-func (p routedTrackerHarness) SeedComments(n string, c []forge.Comment) { p.h.SeedComments(n, c) }
-func (routedTrackerHarness) IsolatesNativeFailure()                     {}
-func (routedTrackerHarness) IsPriorityCapable()                         {}
-func (routedTrackerHarness) IsListedBodyCapable()                       {}
+func (p routedTrackerHarness) Tracker() forge.IssueTracker               { return p.tr }
+func (p routedTrackerHarness) SeedIssue(i forge.Issue)                   { p.h.SeedIssue(i) }
+func (p routedTrackerHarness) FailNativeDeps(n string)                   { p.h.FailNativeDeps(n) }
+func (p routedTrackerHarness) SeedNativeDeps(n string, ids []string)     { p.h.SeedNativeDeps(n, ids) }
+func (p routedTrackerHarness) SeedParent(child, parent string)           { p.h.SeedParent(child, parent) }
+func (p routedTrackerHarness) SeedComments(n string, c []forge.Comment)  { p.h.SeedComments(n, c) }
+func (p routedTrackerHarness) SeedPullRequest(n string, s forge.PRState) { p.h.SeedPullRequest(n, s) }
+func (routedTrackerHarness) IsolatesNativeFailure()                      {}
+func (routedTrackerHarness) IsPriorityCapable()                          {}
+func (routedTrackerHarness) IsListedBodyCapable()                        {}
 
 // RoutedTracker builds a second tracker over the same Shared, so the harness's
 // own tracker stays unrouted for the cases after Route.
@@ -139,13 +141,15 @@ func TestPlainRow_TrackerContract(t *testing.T) {
 
 	forgetest.RunTrackerContract(t, routedTrackerHarness{e})
 
-	// Five failures are recorded: the injected native-deps read, the verdicts
+	// Ten failures are recorded: the injected native-deps read, the verdicts
 	// the contract settles on two issues that are not in progress, the
-	// negative-limit search the Connector refuses, and the merged-state search
-	// the tracker refuses. The lost claim race it also drives is core policy
-	// and stays out of the log.
-	e.assertSplit(t, 5,
-		[]string{"GET /repos/" + connectorRepo + "/issues", "GET /repos/" + connectorRepo + "/issues/302/dependencies/blocked_by", "POST /graphql", "POST /repos/" + connectorRepo + "/issues"})
+	// negative-limit search the Connector refuses, the merged-state search
+	// the tracker refuses, the Issue read of each of the three pull requests
+	// the Connector refuses, and the pull request read of a number that is an
+	// issue and of one that is neither. The lost claim race it also drives is
+	// core policy and stays out of the log.
+	e.assertSplit(t, 10,
+		[]string{"GET /repos/" + connectorRepo + "/issues", "GET /repos/" + connectorRepo + "/issues/302/dependencies/blocked_by", "GET /repos/" + connectorRepo + "/pulls/", "POST /graphql", "POST /repos/" + connectorRepo + "/issues"})
 }
 
 // routedPRHarness is the PRForge contract's harness over a plain row: the
