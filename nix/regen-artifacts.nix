@@ -90,6 +90,9 @@ let
     import ../lib/removed-fragment-vars.nix
   );
   axisSignalsJson = renderers.renderAxisSignalsJson (import ../lib/fragment-paths.nix).axisSignals;
+  seamFixtureNamesJson = renderers.renderSeamFixtureNamesJson (
+    builtins.attrNames (import ./seam-fixture-files.nix (throw "seam fixture names read no values"))
+  );
   rowKnobReaders = import ../lib/row-knob-readers.nix;
   documentedFacts = import ../lib/documented-facts.nix { inherit lib; };
   inherit (import ../lib/documented-fact-shape.nix) checkRow;
@@ -218,6 +221,7 @@ let
     (goFile "cmd/launcher/removedknobs_gen.go" removedKnobsFile)
     (goFile "cmd/launcher/internal/promptassembly/removed_vars_gen.go" removedFragmentVarsFile)
     (whole "cmd/launcher/internal/promptassembly/testdata/axis-signals.json" axisSignalsJson)
+    (whole "cmd/launcher/internal/seamtest/fixtures.json" seamFixtureNamesJson)
     (whole "templates/default/prompts/fragments/comment-marker-line.md" (commentMarkerLine + "\n"))
     (whole "templates/default/prompts/fragments/issue-intent-marker-line.md" (
       issueIntentMarkerLine + "\n"

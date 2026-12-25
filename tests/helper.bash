@@ -18,7 +18,7 @@ if [ -n "${SPINDRIFT_SEAM_FIXTURES_DIR:-}" ]; then
   export OUTCOME_CONTRACT_FILE COMMS_CONTRACT_FILE CHECK_CONTRACT_FILE \
     RESEARCH_OUTCOME_CONTRACT_FILE DRIVER_PREAMBLE_FILE \
     AGENT_PATHS_PREAMBLE_FILE CLAUDE_SETTINGS_FILE
-  # The file names are duplicated from nix/seam-fixtures.nix; a rename there
+  # The file names are duplicated from nix/seam-fixture-files.nix; a rename there
   # must fail loudly here.
   for _f in "$OUTCOME_CONTRACT_FILE" "$COMMS_CONTRACT_FILE" \
     "$CHECK_CONTRACT_FILE" "$RESEARCH_OUTCOME_CONTRACT_FILE" \
