@@ -334,6 +334,12 @@ func checks(t forge.Target, number string) (forge.Rollup, error) {
 		}
 		out.Checks = append(out.Checks, check)
 	}
+	if mode != "minimal" {
+		// A Connector serving forge.ciRun sends the link in the rollup, read
+		// from the answer already in hand, so core makes no second call.
+		run := runLink(s)
+		out.CIRun = &run
+	}
 	return out, nil
 }
 
@@ -342,12 +348,16 @@ func ciRun(t forge.Target, number string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return runLink(s), nil
+}
+
+func runLink(s combinedStatus) string {
 	for _, c := range s.Statuses {
 		if c.TargetURL != "" {
-			return c.TargetURL, nil
+			return c.TargetURL
 		}
 	}
-	return "", nil
+	return ""
 }
 
 func jobLog(t forge.Target, jobID string) (string, error) {

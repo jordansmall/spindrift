@@ -7,30 +7,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 
 	"spindrift.dev/launcher/internal/connectorhost"
 )
-
-// observeCrossings records the host's audit entry for every call f sends
-// through the Connector, reads and writes alike, for the rest of the test.
-func observeCrossings(t *testing.T, f *Fake) func() []connectorhost.AuditEntry {
-	t.Helper()
-	var mu sync.Mutex
-	var got []connectorhost.AuditEntry
-	observers.Store(f.core, func(e connectorhost.AuditEntry) {
-		mu.Lock()
-		defer mu.Unlock()
-		got = append(got, e)
-	})
-	t.Cleanup(func() { observers.Delete(f.core) })
-	return func() []connectorhost.AuditEntry {
-		mu.Lock()
-		defer mu.Unlock()
-		return append([]connectorhost.AuditEntry(nil), got...)
-	}
-}
 
 func TestFakeTrackerReadKeepsScriptedErrorIdentity(t *testing.T) {
 	sentinel := errors.New("scripted")
@@ -196,7 +176,7 @@ func TestFakeCallsCrossTheConnector(t *testing.T) {
 					f.SetIssue(Issue{Number: "1", Title: "a", Labels: []string{"ready"}})
 					f.SetPR("b", PR{URL: "1"})
 				}
-				reads := observeCrossings(t, f)
+				reads := ObserveCrossings(t, f)
 				m := reflect.ValueOf(target).MethodByName(name)
 				args := make([]reflect.Value, m.Type().NumIn())
 				for j := range args {
@@ -314,7 +294,7 @@ func TestFakeProbeKeepsScriptedRepoAndErrorIdentity(t *testing.T) {
 func TestFakeCheckRunCrossesTheConnectorForStateAndRunURL(t *testing.T) {
 	const url = "u"
 	f := NewRunURLFake()
-	reads := observeCrossings(t, f.Fake)
+	reads := ObserveCrossings(t, f.Fake)
 	f.SetCheckStates(url, []RollupState{StateSuccess})
 	f.SetRunURLs(url, []string{"run-1"})
 	state, run, err := f.CheckRun(url)
@@ -325,8 +305,8 @@ func TestFakeCheckRunCrossesTheConnectorForStateAndRunURL(t *testing.T) {
 	for _, a := range reads() {
 		paths = append(paths, a.Path)
 	}
-	if len(paths) != 2 || paths[0] != "/forge/checks" || paths[1] != "/forge/runURL" {
-		t.Errorf("CheckRun crossed %v, want checks then runURL", paths)
+	if len(paths) != 1 || paths[0] != PathChecks {
+		t.Errorf("CheckRun crossed %v, want one checks read", paths)
 	}
 	if _, run, _ := f.CheckRun(url); run != "" {
 		t.Errorf("drained run URL = %q, want empty", run)
@@ -401,7 +381,7 @@ func TestFakeDeleteBranchCrossesTheConnectorAndKeepsScriptedState(t *testing.T) 
 	sentinel := errors.New("scripted")
 	f := NewFake()
 	f.SetBranchExists("b", true)
-	crossed := observeCrossings(t, f)
+	crossed := ObserveCrossings(t, f)
 	if err := f.DeleteBranch("b", "main"); err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +392,7 @@ func TestFakeDeleteBranchCrossesTheConnectorAndKeepsScriptedState(t *testing.T) 
 		t.Errorf("DeletedBranches = %v, want [b]", f.DeletedBranches)
 	}
 
-	refused := observeCrossings(t, f)
+	refused := ObserveCrossings(t, f)
 	for _, c := range [][2]string{{"main", "main"}, {"-x", "main"}, {"", "main"}} {
 		_ = f.DeleteBranch(c[0], c[1]) // the refusal itself is the contract's to assert
 	}
@@ -489,7 +469,7 @@ func routesOf(got []connectorhost.AuditEntry) []string {
 func TestFakeClaimCrossesTransitionThenEditLabels(t *testing.T) {
 	f := NewFake(DispatchLabels{Dispatchable: "ready", InProgress: "wip", Complete: "done", Failed: "failed"})
 	f.SetIssue(Issue{Number: "1", Labels: []string{"ready", "failed"}})
-	reads := observeCrossings(t, f)
+	reads := ObserveCrossings(t, f)
 	if err := f.TransitionState("1", Dispatchable, InProgress); err != nil {
 		t.Fatal(err)
 	}
@@ -506,7 +486,7 @@ func TestFakeClaimCrossesTransitionThenEditLabels(t *testing.T) {
 func TestFakeAlreadyClaimedSendsNoEditLabels(t *testing.T) {
 	f := NewFake(DispatchLabels{Dispatchable: "ready", InProgress: "wip"})
 	f.SetIssue(Issue{Number: "1", Labels: []string{"wip"}})
-	reads := observeCrossings(t, f)
+	reads := ObserveCrossings(t, f)
 	if err := f.TransitionState("1", Dispatchable, InProgress); !errors.Is(err, ErrAlreadyClaimed) {
 		t.Fatalf("err = %v, want ErrAlreadyClaimed", err)
 	}
@@ -526,7 +506,7 @@ func TestFakeCompleteVerdictCrossesReadThenEditLabels(t *testing.T) {
 	}
 	t.Run("in progress", func(t *testing.T) {
 		f := newFake("wip")
-		reads := observeCrossings(t, f)
+		reads := ObserveCrossings(t, f)
 		if err := f.CompleteVerdict("1", Recommend); err != nil {
 			t.Fatal(err)
 		}
@@ -537,7 +517,7 @@ func TestFakeCompleteVerdictCrossesReadThenEditLabels(t *testing.T) {
 	})
 	t.Run("not in progress", func(t *testing.T) {
 		f := newFake("ready")
-		reads := observeCrossings(t, f)
+		reads := ObserveCrossings(t, f)
 		if err := f.CompleteVerdict("1", Recommend); err == nil {
 			t.Fatal("want an error when the issue lacks the in-progress label")
 		}

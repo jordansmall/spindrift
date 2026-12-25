@@ -331,3 +331,56 @@ func TestSettle_MergeGuardHoldsOnMalformedFileListThroughConnectorForge(t *testi
 		})
 	}
 }
+
+// Each merge-gate poll through a Connector-backed PR forge is one forge.checks
+// call: a Connector that sends the run link with the rollup is not asked for it
+// again through forge.ciRun. The fixture reads the backend's commit status once
+// per Connector call, so the backend's status reads count the calls.
+func TestSettle_MergeGatePollMakesOneChecksCallThroughConnectorForge(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		states    []forge.RollupState
+		want      func(url string) Settlement
+		wantPolls int
+	}{
+		{
+			name: "pending then red ends ci-red", states: []forge.RollupState{forge.StatePending, forge.StateFailure},
+			want: func(url string) Settlement {
+				return Settlement{Verdict: ForReason(dispatchrecord.ReasonCIRed), PRURL: url, Note: "ci-red: still red after exhausting 0 fix pass(es)"}
+			},
+			wantPolls: 2,
+		},
+		{
+			name: "pending then green, confirming poll included, merges", states: []forge.RollupState{forge.StatePending, forge.StateSuccess, forge.StateSuccess},
+			want: func(url string) Settlement {
+				return Settlement{Verdict: ForReason(dispatchrecord.ReasonMerged), PRURL: url}
+			},
+			wantPolls: 3,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := connectorforgetest.NewPR(t)
+			url, outbox := h.SeedLandablePRWithBundle("1")
+			h.Backend.AddStatus(1, "ci", "pending", "", strings.TrimSuffix(url, "/pull/1")+"/actions/runs/9")
+			h.SeedCheckStates(url, tc.states)
+
+			fc := forge.NewFake(testDispatchLabels)
+			fc.SetIssue(forge.Issue{Number: "1", Labels: []string{"agent-in-progress"}})
+			cfg := baseConfig()
+			cfg.MergeMode = "immediate"
+			cfg.OutboxDir = func(string) string { return outbox }
+			cfg.Capabilities = h.Capabilities()
+			s := New(cfg, fc, h.CodeForge())
+
+			gen := s.term.Begin("1")
+			got := s.Settle(dispatch.NewFake(), "1", gen, settleReadyResult("1", handoffBranch))
+
+			if want := tc.want(url); got != want {
+				t.Errorf("Settle = %+v, want %+v", got, want)
+			}
+			if got := h.Backend.StatusRequests(); got != tc.wantPolls {
+				t.Errorf("backend served %d status reads, want %d: one forge.checks per poll and no forge.ciRun", got, tc.wantPolls)
+			}
+		})
+	}
+}

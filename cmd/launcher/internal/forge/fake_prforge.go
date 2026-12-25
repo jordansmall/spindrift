@@ -364,27 +364,31 @@ func (pf *PRForgeFake) PRState(url string) (PRState, error) {
 func (pf *PRForgeFake) CheckState(url string) (RollupState, error) {
 	pf.Fire("CheckState")
 	var s RollupState
-	err := pf.read(pathChecks, &s, func() (any, error) {
-		pf.mu.Lock()
-		defer pf.mu.Unlock()
-		if eq := pf.checkErrQ[url]; len(eq) > 0 {
-			entry := eq[0]
-			pf.checkErrQ[url] = eq[1:]
-			if entry != nil {
-				return nil, entry
-			}
-		}
-		q := pf.checkQ[url]
-		if len(q) == 0 {
-			return StateNone, nil
-		}
-		s := q[0]
-		pf.checkQ[url] = q[1:]
-		return s, nil
-	})
+	err := pf.read(PathChecks, &s, func() (any, error) { return pf.nextCheck(url) })
 	if err != nil {
 		return StateNone, err
 	}
+	return s, nil
+}
+
+// nextCheck is the served half of CheckState, shared with RunURLFake.CheckRun
+// so both answer a /forge/checks read from the same queues.
+func (pf *PRForgeFake) nextCheck(url string) (RollupState, error) {
+	pf.mu.Lock()
+	defer pf.mu.Unlock()
+	if eq := pf.checkErrQ[url]; len(eq) > 0 {
+		entry := eq[0]
+		pf.checkErrQ[url] = eq[1:]
+		if entry != nil {
+			return "", entry
+		}
+	}
+	q := pf.checkQ[url]
+	if len(q) == 0 {
+		return StateNone, nil
+	}
+	s := q[0]
+	pf.checkQ[url] = q[1:]
 	return s, nil
 }
 
@@ -431,7 +435,7 @@ func (pf *PRForgeFake) SetFailureDetail(url, detail string) {
 // checks yields no detail rather than an error.
 func (pf *PRForgeFake) FailureDetail(url string) (string, error) {
 	var detail string
-	err := pf.read(pathChecks, &detail, func() (any, error) {
+	err := pf.read(PathChecks, &detail, func() (any, error) {
 		pf.mu.Lock()
 		defer pf.mu.Unlock()
 		if pf.FailureDetailErr != nil {

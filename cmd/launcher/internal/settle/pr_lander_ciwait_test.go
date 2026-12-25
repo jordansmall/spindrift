@@ -3,6 +3,7 @@ package settle
 import (
 	"errors"
 
+	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/report"
 )
@@ -16,6 +17,7 @@ func ciWaitCases() []prCase {
 	errBadGateway, errForbidden := errors.New("forge.ciRun: status 502"), errors.New("forge.ciRun: status 403")
 	flipThenMerge := []string{"MarkReady:" + testPR, "Merge:" + testPR}
 	rebased := []string{"MarkReady:" + testPR, "Merge:" + testPR, "MarkDraft:" + testPR, "MarkReady:" + testPR, "Merge:" + testPR}
+	pending, failed := forge.StatePending, []string{"agent-failed"}
 	three := []forge.RollupState{forge.StatePending, forge.StatePending, forge.StatePending, forge.StateSuccess, forge.StateSuccess}
 	lookupFails := []error{nil, nil, errBadGateway, nil, nil}
 
@@ -79,6 +81,25 @@ func ciWaitCases() []prCase {
 			checks:       []forge.RollupState{forge.StatePending, green, green},
 			wantStatuses: []Status{detailOnly, StatusVerifiedMerged},
 			runURLs:      []string{"", "", ""}, runURLErrs: []error{errForbidden, errors.New("connection reset"), errBadGateway}, wantCIWaits: []string{""},
+		}),
+		// One /forge/checks request per poll, on a forge that reports the run
+		// link (the link rides the checks answer) and on one that does not.
+		{
+			name: "a pending then red run ends ci-red on one checks request per poll", maxFix: 0, checks: []forge.RollupState{pending, red},
+			runURLs: []string{"", runA}, wantCIWaits: []string{"", runA}, wantChecksReads: 2,
+			wantStatuses: []Status{detailOnly, StatusFailed},
+			wantPRClosed: true, want: settledAs(dispatchrecord.ReasonCIRed, "ci-red: still red after exhausting 0 fix pass(es)"),
+			wantLabels: failed, wantNoLabels: complete,
+		},
+		waits(prCase{
+			name: "a pending then green run, confirming poll included, makes one checks request per poll", checks: []forge.RollupState{pending, green, green},
+			runURLs: []string{"", runA, runA}, wantCIWaits: []string{"", runA}, wantChecksReads: 3,
+			wantStatuses: []Status{detailOnly, StatusVerifiedMerged},
+		}),
+		waits(prCase{
+			name: "a forge with no run reporter, as Forgejo, makes one checks request per poll", checks: []forge.RollupState{pending, green, green},
+			wantCIWaits: []string{""}, wantChecksReads: 3,
+			wantStatuses: []Status{detailOnly, StatusVerifiedMerged},
 		}),
 	}
 }
