@@ -322,3 +322,38 @@ func TestMatchesRouteRefusesWithoutARequest(t *testing.T) {
 		t.Error("bad number: no error")
 	}
 }
+
+func TestPullRequestState(t *testing.T) {
+	for name, tc := range map[string]struct{ body, want string }{
+		"merged":          {`{"number":7,"state":"closed","merged":true}`, "merged"},
+		"closed unmerged": {`{"number":7,"state":"closed","merged":false}`, "closed"},
+		"open":            {`{"number":7,"state":"open","merged":false}`, "open"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stub(t, map[string]connector.Response{repoAPI + "/pulls/7": ok(tc.body)})
+			got, err := pullRequest(ttgt, "7")
+			if err != nil || got != tc.want {
+				t.Fatalf("pullRequest = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestPullRequestNotAPullRequestIsAnError(t *testing.T) {
+	stub(t, map[string]connector.Response{})
+	if got, err := pullRequest(ttgt, "7"); err == nil {
+		t.Fatalf("pullRequest = %q, want an error for a 404", got)
+	}
+}
+
+func TestPullRequestRejectsBadNumber(t *testing.T) {
+	got := stub(t, map[string]connector.Response{})
+	for _, n := range []string{"", "0", "-1", "07", "1/../2", "x"} {
+		if _, err := pullRequest(ttgt, n); err == nil {
+			t.Fatalf("pullRequest(%q): want error", n)
+		}
+	}
+	if len(*got) != 0 {
+		t.Fatalf("requests = %v, want none", *got)
+	}
+}

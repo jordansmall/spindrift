@@ -47,6 +47,7 @@ func init() {
 		Issue:         issue,
 		Comments:      comments,
 		NativeDeps:    nativeDeps,
+		PullRequest:   pullRequest,
 		Blocks:        blocks,
 		Probe:         trackerProbe,
 		Count:         count,

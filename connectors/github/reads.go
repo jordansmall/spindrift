@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"spindrift.dev/sdk/connector"
+	"spindrift.dev/sdk/forge"
 	"spindrift.dev/sdk/tracker"
 )
 
@@ -256,6 +257,19 @@ func issue(t tracker.Target, number string) (tracker.Issue, error) {
 		return tracker.Issue{}, fmt.Errorf("#%s is a pull request, not an issue", number)
 	}
 	return raw.issue(), nil
+}
+
+// pullRequest is the state of pull request number: "merged" when it landed,
+// else GitHub's "open" or "closed". A number that is no pull request is a 404.
+func pullRequest(t tracker.Target, number string) (string, error) {
+	raw, err := readPR(forge.Target{API: t.API, Repo: t.Repo}, number)
+	if err != nil {
+		return "", err
+	}
+	if raw.MergedAt != nil {
+		return "merged", nil
+	}
+	return raw.State, nil
 }
 
 // matchesRoute reports whether issue number carries every route label. The

@@ -902,3 +902,38 @@ func TestSubIssuesOtherErrorsPropagate(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestPullRequestState(t *testing.T) {
+	for name, tc := range map[string]struct{ body, want string }{
+		"merged":          {`{"number":7,"state":"closed","merged_at":"2026-01-01T00:00:00Z"}`, "merged"},
+		"closed unmerged": {`{"number":7,"state":"closed","merged_at":null}`, "closed"},
+		"open":            {`{"number":7,"state":"open","merged_at":null}`, "open"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stub(t, map[string]connector.Response{"https://api.github.com/repos/o/r/pulls/7": ok(tc.body)})
+			got, err := pullRequest(tgt, "7")
+			if err != nil || got != tc.want {
+				t.Fatalf("pullRequest = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestPullRequestNotAPullRequestIsAnError(t *testing.T) {
+	stub(t, map[string]connector.Response{})
+	if got, err := pullRequest(tgt, "7"); err == nil {
+		t.Fatalf("pullRequest = %q, want an error for a 404", got)
+	}
+}
+
+func TestPullRequestRejectsBadNumber(t *testing.T) {
+	got := stub(t, map[string]connector.Response{})
+	for _, n := range []string{"", "0", "-1", "07", "1/../2", "x"} {
+		if _, err := pullRequest(tgt, n); err == nil {
+			t.Fatalf("pullRequest(%q): want error", n)
+		}
+	}
+	if len(*got) != 0 {
+		t.Fatalf("requests = %v, want none", *got)
+	}
+}

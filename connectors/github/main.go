@@ -17,11 +17,12 @@ func init() {
 		ListIssues: listIssues,
 		Issue:      issue,
 		// Comments rides GraphQL, the one API that reports minimized state.
-		Comments:   commentsOf,
-		NativeDeps: nativeDeps,
-		SubIssues:  subIssues,
-		Blocks:     blocks,
-		Search:     search,
+		Comments:    commentsOf,
+		NativeDeps:  nativeDeps,
+		PullRequest: pullRequest,
+		SubIssues:   subIssues,
+		Blocks:      blocks,
+		Search:      search,
 		// LabeledPage serves the finding dedup scan, which reads closed issues
 		// too, one REST page per call.
 		LabeledPage: labeledPage,
