@@ -282,6 +282,8 @@ func TestConnectorTransitionsLookUpOnlyCarriedLabels(t *testing.T) {
 		wantLabels  []string
 		wantLookups []string
 	}{
+		// A claim's own fresh check is its one read; a release or completion has
+		// none of its own, so the Connector reads for it.
 		{"claim", forge.Dispatchable, forge.InProgress,
 			[]string{"ready-for-agent", "agent-failed", "keep me"},
 			[]string{"agent-in-progress", "keep me"},
@@ -305,6 +307,12 @@ func TestConnectorTransitionsLookUpOnlyCarriedLabels(t *testing.T) {
 			if err := h.tr.TransitionState("940", c.from, c.to); err != nil {
 				t.Fatalf("TransitionState(%v, %v): %v", c.from, c.to, err)
 			}
+			h.backend.mu.Lock()
+			reads := h.backend.issueReads
+			h.backend.mu.Unlock()
+			if reads != 1 {
+				t.Errorf("issue reads = %d, want 1", reads)
+			}
 			iss, err := h.tr.Issue("940")
 			if err != nil {
 				t.Fatalf("Issue: %v", err)
@@ -320,5 +328,55 @@ func TestConnectorTransitionsLookUpOnlyCarriedLabels(t *testing.T) {
 				t.Errorf("label lookups = %v, want %v", lookups, c.wantLookups)
 			}
 		})
+	}
+}
+
+func TestConnectorCompleteVerdictMakesOnlyItsGuardRead(t *testing.T) {
+	h := newHarnessWith(t, connectorRepo, trackerWriteLifecycle, nil)
+	h.SeedIssue(forge.Issue{Number: "941", Title: "verdict", Labels: []string{"agent-in-progress", "keep me"}})
+	if err := h.tr.CompleteVerdict("941", "recommend"); err != nil {
+		t.Fatal(err)
+	}
+	h.backend.mu.Lock()
+	reads, lookups := h.backend.issueReads, h.backend.labelLookups
+	h.backend.mu.Unlock()
+	if reads != 1 {
+		t.Errorf("issue reads = %d, want the guard's one", reads)
+	}
+	if !slices.Equal(lookups, []string{"agent-in-progress"}) {
+		t.Errorf("label lookups = %v, want only agent-in-progress", lookups)
+	}
+	iss, err := h.tr.Issue("941")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := slices.Sorted(slices.Values(iss.Labels)), []string{"agent-research-recommend", "keep me"}; !slices.Equal(got, want) {
+		t.Errorf("labels = %v, want %v", got, want)
+	}
+}
+
+// A claim adds the in-progress label after its read, so a later removal that
+// reused that read would see no such label and leave it behind.
+func TestConnectorRemovesALabelAddedEarlierInTheRun(t *testing.T) {
+	h := newHarnessWith(t, connectorRepo, trackerWriteLifecycle, nil)
+	h.SeedIssue(forge.Issue{Number: "942", Title: "claimed", Labels: []string{"ready-for-agent", "keep me"}})
+	if err := h.tr.TransitionState("942", forge.Dispatchable, forge.InProgress); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.tr.TransitionState("942", forge.InProgress, forge.Complete); err != nil {
+		t.Fatal(err)
+	}
+	h.backend.mu.Lock()
+	reads := h.backend.issueReads
+	h.backend.mu.Unlock()
+	if reads != 2 {
+		t.Errorf("issue reads = %d, want the claim's check and the completion's fresh one", reads)
+	}
+	iss, err := h.tr.Issue("942")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := slices.Sorted(slices.Values(iss.Labels)), []string{"agent-complete", "keep me"}; !slices.Equal(got, want) {
+		t.Errorf("labels = %v, want %v", got, want)
 	}
 }
