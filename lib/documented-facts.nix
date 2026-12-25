@@ -18,6 +18,7 @@
 { lib }:
 let
   renderers = import ./renderers.nix;
+  daemonEvents = import ./daemon-events.nix;
   defaultModelFixture = import ./default-model-fixture.nix;
   schema = import ./env-schema.nix;
   structuralTemplateExamples = import ./structural-template-examples.nix { inherit lib; };
@@ -235,6 +236,15 @@ in
     beginMarker = "<!-- BEGIN GENERATED OPENCODE HOOK ORDER -- nix run .#regen -- DO NOT EDIT -->\n";
     endMarker = "<!-- END GENERATED OPENCODE HOOK ORDER -->";
     generated = renderers.renderOpencodeHookOrderDoc bashHooks.opencodeHooks;
+  }
+  {
+    name = "daemon-event-stream-table";
+    docPath = "docs/reference.md";
+    blockName = "DAEMON EVENT STREAM";
+    sourceDesc = "lib/daemon-events.nix";
+    beginMarker = "<!-- BEGIN GENERATED DAEMON EVENT STREAM -- nix run .#regen -- DO NOT EDIT -->\n";
+    endMarker = "<!-- END GENERATED DAEMON EVENT STREAM -->";
+    generated = renderers.renderDaemonEventsDoc daemonEvents;
   }
   {
     name = "connector-admit-cases-doc";
