@@ -20,6 +20,14 @@ type ForeignIssueReader interface {
 	ForeignIssue(repo, num string) (Issue, error)
 }
 
+// PullRequestReader is the optional IssueTracker capability for reading the
+// state of a pull request served under an issue number, so a blocker ref that
+// names a pull request resolves to its standing rather than failing
+// tracker.issue.
+type PullRequestReader interface {
+	PullRequestState(num string) (PRState, error)
+}
+
 // TargetRepoNamer is the optional IssueTracker capability naming the owner/repo
 // its issue numbers belong to. DepsOf uses it to tell a body ref into the Target
 // repo from one into another repo; a tracker without it names none, so every

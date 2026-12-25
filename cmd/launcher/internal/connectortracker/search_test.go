@@ -13,7 +13,7 @@ func TestSearchLayerRefusesAStateTheSearchDoesNotCover(t *testing.T) {
 	if !ok {
 		t.Fatal("IssueSearcher did not resolve with tracker.searchIssues")
 	}
-	if _, err := s.SearchIssues("x", forge.IssueMerged, "", 10); err == nil || len(*calls) != 0 {
+	if _, err := s.SearchIssues("x", forge.IssueState("MERGED"), "", 10); err == nil || len(*calls) != 0 {
 		t.Errorf("err = %v with %d calls; want a refusal before any call", err, len(*calls))
 	}
 }

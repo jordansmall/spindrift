@@ -62,6 +62,7 @@ type Capabilities struct {
 	TargetRepoNamer    TargetRepoNamer
 	TrackerHostNamer   TrackerHostNamer
 	ForeignIssueReader ForeignIssueReader
+	PullRequestReader  PullRequestReader
 
 	// CODE_FORGE and ISSUE_TRACKER select independently, so each knob keeps
 	// its own descriptor row.
@@ -132,6 +133,7 @@ func ResolveCapabilities(cf CodeForge, it IssueTracker, forgeDesc, trackerDesc b
 	c.TargetRepoNamer, _ = As[TargetRepoNamer](it)
 	c.TrackerHostNamer, _ = As[TrackerHostNamer](it)
 	c.ForeignIssueReader, _ = As[ForeignIssueReader](it)
+	c.PullRequestReader, _ = As[PullRequestReader](it)
 
 	c.ForgeDescriptor = forgeDesc
 	c.TrackerDescriptor = trackerDesc

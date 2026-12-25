@@ -1419,7 +1419,7 @@ func testSearchIssues(t *testing.T, h Harness) {
 		}
 	})
 	leg("RejectsOtherStates", func(t *testing.T) {
-		if got, err := s.SearchIssues("zqsearch", forge.IssueMerged, "", 10); err == nil {
+		if got, err := s.SearchIssues("zqsearch", forge.IssueState("MERGED"), "", 10); err == nil {
 			t.Fatalf("SearchIssues(MERGED) = %v, want an error", numbers(got))
 		}
 	})

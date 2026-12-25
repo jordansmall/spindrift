@@ -40,6 +40,7 @@ const (
 	pathListIssues       = "/tracker/listIssues"
 	pathIssue            = "/tracker/issue"
 	pathForeignIssue     = "/tracker/foreignIssue"
+	pathPullRequest      = "/tracker/pullRequest"
 	pathComments         = "/tracker/comments"
 	pathNativeDeps       = "/tracker/nativeDeps"
 	pathLabels           = "/tracker/labels"
@@ -114,7 +115,7 @@ var fakeWriteRoutes = []struct{ method, path string }{
 var fakeRoutes = func() []connectorhost.Route {
 	var rs []connectorhost.Route
 	for _, p := range []string{
-		pathListIssues, pathIssue, pathForeignIssue, pathComments, pathNativeDeps, pathLabels,
+		pathListIssues, pathIssue, pathForeignIssue, pathPullRequest, pathComments, pathNativeDeps, pathLabels,
 		pathBlocks, pathSubIssues, pathAllIssues, pathTrackerProbe, pathPriorClaim,
 		pathPRsForBranch, pathPR, pathChecks, pathBranch, pathBranchProtected,
 		pathForgeProbe, pathLandingRef, pathIntegrationTip, pathLandingContained,

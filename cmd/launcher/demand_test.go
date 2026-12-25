@@ -845,3 +845,44 @@ func TestVerbHonoursNoBuild(t *testing.T) {
 		}
 	}
 }
+
+// A blocker ref naming a pull request is read by its own state: merged
+// satisfies the candidate, open holds it as heldOpen, and neither reads as
+// unreadable (the tracker refuses a PR number as an issue). Closed without
+// merging is satisfied too.
+func TestDemandReport_PullRequestBlocker(t *testing.T) {
+	cases := []struct {
+		name      string
+		state     forge.PRState
+		wantReady int
+		wantHeld  int
+	}{
+		{name: "merged pull request counts as ready", state: forge.PRMerged, wantReady: 1},
+		{name: "open pull request holds as open", state: forge.PROpen, wantHeld: 1},
+		{name: "closed pull request counts as ready", state: forge.PRClosed, wantReady: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			work, research := demandFakes()
+			work.SetIssue(forge.Issue{Number: "1", Labels: []string{"ready-for-agent"}})
+			work.NativeDeps = map[string][]string{"1": {"85"}}
+			work.PullRequests = map[string]forge.PRState{"85": tc.state}
+
+			var stdout, stderr bytes.Buffer
+			code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
+
+			if code != 0 {
+				t.Fatalf("code = %d; stderr = %q", code, stderr.String())
+			}
+			rec := decodeOneRecord(t, stdout.String())
+			if rec.Kinds == nil || rec.Kinds.Work.Ready != tc.wantReady || len(rec.Kinds.Work.Held) != tc.wantHeld {
+				t.Fatalf("record = %+v, want ready %d, held %d", rec, tc.wantReady, tc.wantHeld)
+			}
+			for _, h := range rec.Kinds.Work.Held {
+				if h.Issue != "1" || h.Blocker != "85" || h.State != "open" || h.Error != "" {
+					t.Errorf("held = %+v, want issue 1 held by 85 in state open, no error", h)
+				}
+			}
+		})
+	}
+}

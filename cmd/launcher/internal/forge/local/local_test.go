@@ -446,8 +446,8 @@ func TestLocalTracker_ListIssuesWithLabels_MatchesAnyLabel(t *testing.T) {
 // silently match nothing.
 func TestLocalTracker_ListIssuesWithLabels_UnsupportedStateErrors(t *testing.T) {
 	lt := NewLocalTracker(t.TempDir(), testLabels)
-	if _, err := lt.ListIssuesWithLabels(forge.IssueMerged, []string{"agent-review-finding"}); err == nil {
-		t.Fatal("ListIssuesWithLabels(IssueMerged): want error, got nil")
+	if _, err := lt.ListIssuesWithLabels(forge.IssueState("MERGED"), []string{"agent-review-finding"}); err == nil {
+		t.Fatal("ListIssuesWithLabels(MERGED): want error, got nil")
 	}
 }
 

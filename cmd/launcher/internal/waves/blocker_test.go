@@ -583,17 +583,6 @@ func TestReadinessReady_LocalLandingBranchRefStaysHeld(t *testing.T) {
 	}
 }
 
-func TestReadinessReady_MergedIssueFallback(t *testing.T) {
-	fc := forge.NewFake()
-	// The blocker ref resolves to a PR number, so with no agent branch it falls
-	// back to it.Issue(ref), which returns MERGED for a merged PR.
-	fc.SetIssue(forge.Issue{Number: "99", State: "MERGED"})
-
-	if !(Readiness{}).Ready(fc, capsFor(fc, fc), "agent/issue-", "99", forge.SeedScope{}) {
-		t.Error("Readiness.Ready: want true for merged issue fallback, got false")
-	}
-}
-
 func TestReadinessReady_OpenIssueFallback(t *testing.T) {
 	fc := forge.NewFake()
 	// No PR registered, so it falls back to it.Issue(ref), which returns a
@@ -736,6 +725,35 @@ func TestReadinessStatus_OpenPRFailedLabelFetchesOnce(t *testing.T) {
 	}
 	if len(fc.IssueCalls) != 1 {
 		t.Errorf("IssueCalls = %v, want exactly 1", fc.IssueCalls)
+	}
+}
+
+// TestReadinessStatus_OpenPullRequestBlockerFetchesOnce: a blocker ref naming
+// an open pull request holds the dependent after the one failed tracker.issue
+// read; blockerStatus must not re-read it, and says what holds it.
+func TestReadinessStatus_OpenPullRequestBlockerFetchesOnce(t *testing.T) {
+	c := baseConfig()
+	fc := forge.NewFake()
+	fc.PullRequests = map[string]forge.PRState{"99": forge.PROpen}
+	edges := map[string][]string{"10": {"99"}}
+
+	var ready bool
+	var failed, unready []string
+	out := captureStdout(t, func() {
+		ready, failed, unready = (Readiness{Edges: edges}).Status(c, fc, capsFor(fc, fc), "10")
+	})
+
+	if ready || len(failed) != 0 || !reflect.DeepEqual(unready, []string{"99"}) {
+		t.Errorf("Status = ready=%v failed=%v unready=%v, want unready=[99] and no failed", ready, failed, unready)
+	}
+	if len(fc.IssueCalls) != 1 {
+		t.Errorf("IssueCalls = %v, want exactly 1", fc.IssueCalls)
+	}
+	if strings.Contains(out, "could not be fetched") {
+		t.Errorf("output reports a fetch failure for a pull request blocker: %q", out)
+	}
+	if !strings.Contains(out, "blocker #99 is an open PR; holding") {
+		t.Errorf("output = %q, want the open-PR reason", out)
 	}
 }
 
@@ -930,7 +948,7 @@ func TestReadinessStatus_ForeignBlocker(t *testing.T) {
 		wantNotice string
 	}{
 		{name: "closed", foreign: &forge.Issue{State: forge.IssueClosed}, wantReady: true, wantNotice: "blocker acme/lib#7 is closed"},
-		{name: "merged holds: closed-only", foreign: &forge.Issue{State: forge.IssueMerged}},
+		{name: "merged holds: closed-only", foreign: &forge.Issue{State: forge.IssueState("MERGED")}},
 		{name: "open holds despite merged agent PR", foreign: &forge.Issue{State: forge.IssueOpen}, wantNotice: ""},
 		{name: "open with the failed label is not a failed blocker", foreign: &forge.Issue{State: forge.IssueOpen, Labels: []string{"agent-failed"}}},
 		{name: "read error holds", foreignErr: errors.New("boom"), wantNotice: "unresolvable blocker acme/lib#7: boom; holding"},
@@ -1148,6 +1166,70 @@ func TestReadinessEvaluate_Verdicts(t *testing.T) {
 			want: BlockerUnreadable,
 		},
 		{
+			name: "merged pull request blocker is ready",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.PullRequests = map[string]forge.PRState{"99": forge.PRMerged}
+			},
+			dep:        "99",
+			want:       BlockerReady,
+			wantReason: "blocker #99 is a merged PR; treating as satisfied",
+		},
+		{
+			name: "pull request closed without merging is ready",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.PullRequests = map[string]forge.PRState{"99": forge.PRClosed}
+			},
+			dep:        "99",
+			want:       BlockerReady,
+			wantReason: "blocker #99 is a PR closed unmerged; treating as satisfied",
+		},
+		{
+			name: "open pull request blocker is off route and never reaches the matcher",
+			setup: func(fc *forge.Fake, caps *forge.Capabilities) {
+				fc.PullRequests = map[string]forge.PRState{"99": forge.PROpen}
+				caps.RouteMatcher = failingRoute{errors.New("route boom")}
+			},
+			dep:  "99",
+			want: BlockerOffRoute,
+		},
+		{
+			name: "open pull request blocker without a route matcher is off route",
+			setup: func(fc *forge.Fake, caps *forge.Capabilities) {
+				fc.PullRequests = map[string]forge.PRState{"99": forge.PROpen}
+				caps.RouteMatcher = nil
+			},
+			dep:  "99",
+			want: BlockerOffRoute,
+		},
+		{
+			name: "neither issue nor pull request is unreadable with the issue error",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.IssueErr = errors.New("issue boom")
+				fc.PullRequestErr = map[string]error{"99": errors.New("pr boom")}
+			},
+			dep:        "99",
+			want:       BlockerUnreadable,
+			wantReason: "blocker #99 could not be fetched: issue boom; holding",
+		},
+		{
+			name: "no pull request reader keeps the issue error",
+			setup: func(fc *forge.Fake, caps *forge.Capabilities) {
+				fc.PullRequests = map[string]forge.PRState{"99": forge.PRMerged}
+				caps.PullRequestReader = nil
+			},
+			dep:  "99",
+			want: BlockerUnreadable,
+		},
+		{
+			name: "rate-limited pull request read",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.PullRequestErr = map[string]error{"99": &forge.RateLimitError{}}
+			},
+			dep:     "99",
+			want:    BlockerUnreadable,
+			wantErr: true,
+		},
+		{
 			name: "Issue error is unreadable",
 			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
 				fc.IssueErr = errors.New("issue boom")
@@ -1161,6 +1243,16 @@ func TestReadinessEvaluate_Verdicts(t *testing.T) {
 			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
 				fc.SetPR(forge.AgentBranchName("agent/issue-", "99"), forge.PR{URL: prURL})
 				fc.PRStateErr = &forge.RateLimitError{}
+			},
+			dep:     "99",
+			want:    BlockerUnreadable,
+			wantErr: true,
+		},
+		{
+			name: "rate-limited Issue skips the pull request read",
+			setup: func(fc *forge.Fake, _ *forge.Capabilities) {
+				fc.IssueErr = &forge.RateLimitError{}
+				fc.PullRequests = map[string]forge.PRState{"99": forge.PRMerged}
 			},
 			dep:     "99",
 			want:    BlockerUnreadable,
