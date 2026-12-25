@@ -205,9 +205,9 @@ func TestHostileInputs(t *testing.T) {
 			_, err := trackerTransition(tgt, in, tracker.TransitionRequest{State: in})
 			return err
 		}},
-		{"tracker.editLabels number", func(in string) error { return editLabels(tgt, in, []string{"a"}, []string{"b"}) }},
-		{"tracker.editLabels add", func(in string) error { return editLabels(tgt, "1", []string{in}, nil) }},
-		{"tracker.editLabels remove", func(in string) error { return editLabels(tgt, "1", nil, []string{in}) }},
+		{"tracker.editLabels number", func(in string) error { return editLabels(tgt, in, []string{"a"}, []string{"b"}, nil) }},
+		{"tracker.editLabels add", func(in string) error { return editLabels(tgt, "1", []string{in}, nil, nil) }},
+		{"tracker.editLabels remove", func(in string) error { return editLabels(tgt, "1", nil, []string{in}, nil) }},
 		{"tracker.comment", func(in string) error { return issueComment(tgt, in, tracker.CommentRequest{Body: "b"}) }},
 		{"tracker.fileIssue labels", func(in string) error {
 			_, err := fileIssue(tgt, tracker.IssueRequest{Title: "t", Labels: []string{in}})

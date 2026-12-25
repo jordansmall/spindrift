@@ -68,7 +68,7 @@ func (l transitionLayer) TransitionState(num string, from, to forge.DispatchStat
 					stale = append(stale, label)
 				}
 			}
-			if err := l.r.editLabels(num, nil, stale); err != nil {
+			if err := l.r.editLabels(num, nil, stale, nil); err != nil {
 				return fmt.Errorf("tracker: issue %s: strip settled labels before claim: %w", num, err)
 			}
 		}
@@ -84,7 +84,7 @@ func (l transitionLayer) TransitionState(num string, from, to forge.DispatchStat
 	case transitionMoved:
 		// ListIssues matches a state by status or its fallback label, so a stale
 		// label must not survive; a cleanup failure must not undo the move.
-		if err := l.r.editLabels(num, nil, removals); err != nil {
+		if err := l.r.editLabels(num, nil, removals, nil); err != nil {
 			fmt.Fprintf(os.Stderr, "    ?? #%s: moved to %s but could not strip stale labels: %v\n", num, to, err)
 		}
 		return nil
@@ -101,7 +101,7 @@ func (l transitionLayer) TransitionState(num string, from, to forge.DispatchStat
 	if toLabel == "" {
 		return fmt.Errorf("tracker: no status mapping or fallback label configured for state %v", to)
 	}
-	return l.r.editLabels(num, []string{toLabel}, removals)
+	return l.r.editLabels(num, []string{toLabel}, removals, nil)
 }
 
 // mapping is the state-to-status table the Connector resolves a transition
@@ -148,13 +148,14 @@ func (l transitionLayer) CompleteVerdict(num string, verdict forge.Verdict) erro
 			return fmt.Errorf("tracker: issue %s: expected %q label, issue has %v", num, remove, iss.Labels)
 		}
 	}
-	return l.r.editLabels(num, []string{add}, []string{remove})
+	return l.r.editLabels(num, []string{add}, []string{remove}, nil)
 }
 
 // editLabels adds and removes labels in one call, dropping empty names and
-// skipping the call when nothing is left to do.
-func (r *reads) editLabels(num string, add, remove []string) error {
-	p := editLabelsParams{Target: r.target, Number: num, Add: []string{}, Remove: []string{}}
+// skipping the call when nothing is left to do. carried, when non-nil, is the
+// labels the issue carries per a read made after the last write to it.
+func (r *reads) editLabels(num string, add, remove, carried []string) error {
+	p := editLabelsParams{Target: r.target, Number: num, Add: []string{}, Remove: []string{}, Carried: carried}
 	for _, a := range add {
 		if a != "" {
 			p.Add = append(p.Add, a)
@@ -182,11 +183,11 @@ type labelAddLayer struct {
 func (l labelAddLayer) Unwrap() forge.IssueTracker { return l.IssueTracker }
 
 func (l labelAddLayer) AddLabels(num string, labels []string) error {
-	return l.r.editLabels(num, labels, nil)
+	return l.r.editLabels(num, labels, nil, nil)
 }
 
 func (l labelAddLayer) RemoveLabels(num string, labels []string) error {
-	return l.r.editLabels(num, nil, labels)
+	return l.r.editLabels(num, nil, labels, nil)
 }
 
 // labelsLayer serves the label registry from the Connector. It exists only when

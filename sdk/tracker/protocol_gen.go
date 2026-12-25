@@ -82,7 +82,7 @@ const (
 	methodLabeled = "tracker.labeled"
 	// methodTransition: Moves the issue to the native status core's `mapping` names for `state`; core decides the fallback, the refusal and the label strip.
 	methodTransition = "tracker.transition"
-	// methodEditLabels: One edit that adds and removes the named labels.
+	// methodEditLabels: One edit that adds and removes the named labels. `carried`, when set, is the labels the issue carries per a read the caller made after its own last write to the issue; null when the caller holds no such read.
 	methodEditLabels = "tracker.editLabels"
 	// methodComment: Posts one comment: `body` is canonical Markdown without the research marker line, `research` says the comment carries it.
 	methodComment = "tracker.comment"
@@ -236,10 +236,11 @@ type transitionParams struct {
 }
 
 type editLabelsParams struct {
-	Target Target   `json:"target"`
-	Number string   `json:"number"`
-	Add    []string `json:"add"`
-	Remove []string `json:"remove"`
+	Target  Target   `json:"target"`
+	Number  string   `json:"number"`
+	Add     []string `json:"add"`
+	Remove  []string `json:"remove"`
+	Carried []string `json:"carried"`
 }
 
 type commentParams struct {

@@ -4746,7 +4746,7 @@ description and a regen.
   | `tracker.searchIssues` (optional) | `{target, text, state, label, limit}`, `label` `""` for any | `{issues}`, in match order |
   | `tracker.labeled` (optional) | `{target, label, state, limit, cursor, route}`, `state` `open` or `closed`, `cursor` an opaque string, `""` for the first page | `{issues, next}`, `issues` carrying `label`, newest first, `closedAt` and `closedNotPlanned` filled for closed ones; `next` is the opaque cursor of the following page, `""` at the end. Core's finding dedup scan reads it, closed issues included: per label it repeats the call with `next` as `cursor` until `next` is empty, so a Connector that never sets `next` gets one call. A repeated `next`, or a page whose issues were all read already, fails that label closed, and a walk past core's page or byte bound keeps what it read and stops with a warning |
   | `tracker.transition` (optional) | `{target, number, state, mapping}`: `state` is the Dispatch state's canonical name (`dispatchable`, `in-progress`, `complete`, `failed`, `ambiguous`) and `mapping` is core's whole table, `{<state>: {status, resolution}}`, for every state that names a status; the Connector looks up `mapping[state]`, applies the rule that only `failed` and `ambiguous` may share a status (an error otherwise) and sends the resolution when it is non-empty | `{outcome, status, offered}`: `status` is the native status the Connector resolved `state` to (`""` when unmapped); `outcome` is `moved` (the native transition ran), `unavailable` (the workflow offers no transition to `status` from the issue's current status; `offered` names the statuses it does offer) or `unmapped` (`mapping` holds no non-empty status for `state`); an error for anything else, including a screen field the transition requires and the request does not fill |
-  | `tracker.editLabels` (optional) | `{target, number, add, remove}` | `{}`; one edit that adds and removes the named labels |
+  | `tracker.editLabels` (optional) | `{target, number, add, remove, carried?}`: `carried`, when not null, is the labels the issue carries per a read core made after its own last write to it (a claim's and a verdict completion's own reads); a Connector may trust it, plus the labels `add` puts on, in place of reading the issue, or ignore it | `{}`; one edit that adds and removes the named labels |
   | `tracker.comment` (optional) | `{target, number, body, research}`: `body` is canonical Markdown without the research marker line, and `research` says the comment carries that marker | `{}`; one comment, the marker kept where the tracker can report it as `researchMarker` |
   | `tracker.fileIssue` (optional) | `{target, title, body, labels, dedupMarker, issueType, route}`: `body` is canonical Markdown without the dedup marker line, `dedupMarker` that line verbatim (`""` for none), and `issueType` the type core files as | `{url}`, the new issue's browse URL; the marker kept where `tracker.issue` returns it as `dedupMarker` |
   | `tracker.closeIssue` (optional) | `{target, number}` | `{}`; closes the issue as completed, never as not planned; core calls it only on an open issue |
@@ -5021,7 +5021,9 @@ description and a regen.
   rollup an optional `ciRun`, the head commit's CI run URL as `forge.ciRun`
   answers it, so core reads a merge-gate poll's check state and run link from
   one call; an older Connector sends none, so core reads `forge.ciRun`
-  separately as before. Core
+  separately as before. Within 0.4.2, giving `tracker.editLabels` an optional
+  `carried` takes no bump either: an older Connector ignores it and reads the
+  issue itself as before. Core
   accepts its current `0.y` and the one before it, so today 0.4.z and 0.3.z,
   except that a 0.3 Connector declaring a forge-axis or Driver-axis
   capability is refused at the handshake: the 0.4.0 forge axis dropped
