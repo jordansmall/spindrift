@@ -183,6 +183,36 @@ let
 in
 rec {
   inherit hasShort;
+  # Pretty-prints a value as JSON (two-space indent, keys sorted, trailing
+  # newline); builtins.toJSON has no pretty form, so this stays byte-stable.
+  renderPrettyJson =
+    let
+      pretty =
+        depth: v:
+        let
+          pad = n: concatStrings (builtins.genList (_: "  ") n);
+          inner = pad (depth + 1);
+        in
+        if builtins.isAttrs v then
+          if v == { } then
+            "{}"
+          else
+            "{\n"
+            + builtins.concatStringsSep ",\n" (
+              map (k: "${inner}${builtins.toJSON k}: ${pretty (depth + 1) v.${k}}") (builtins.attrNames v)
+            )
+            + "\n${pad depth}}"
+        else if builtins.isList v then
+          if v == [ ] then
+            "[]"
+          else
+            "[\n"
+            + builtins.concatStringsSep ",\n" (map (x: inner + pretty (depth + 1) x) v)
+            + "\n${pad depth}]"
+        else
+          builtins.toJSON v;
+    in
+    v: pretty 0 v + "\n";
   # A cliFlags row's man-page short alias (", \\-x"), or "" without one.
   manShortToken = r: if hasShort r then ", \\-${r.short}" else "";
   # A cliFlags row's `verb` (null, a string, or a list) as a list of verbs.
