@@ -320,11 +320,6 @@
     dependsOn = "CI";
     attrs = 1;
   };
-  guard-runner-twin-parity = {
-    guards = "The code the opencode guard plugin and the pi hook bridge repeat verbatim stays identical.";
-    dependsOn = "Box";
-    attrs = 2;
-  };
   harness-linux = {
     guards = "The Linux-only agent-closure and bwrap packages the harness assembles hold their expected contents.";
     dependsOn = "Box";

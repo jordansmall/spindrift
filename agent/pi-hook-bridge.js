@@ -57,8 +57,7 @@ for (const { script, tools } of HOOKS) {
   }
 }
 
-// Twin: agent/opencode-guards.js repeats GUARD_TIMEOUT_MS and
-// SUMMARY_TIMEOUT_MS, requireJq, runHook, the HOOKS-loop decision handling
+// Twin: agent/opencode-guards.js repeats the HOOKS-loop decision handling
 // (deny, in-place rewrite, the "returned no rewrite" refusal) and the fail-open
 // summary call; a fix to one belongs in the other. Within these pieces they
 // differ on purpose only in CLAUDE_TOOLS (per-host argument names), when an
@@ -67,8 +66,6 @@ for (const { script, tools } of HOOKS) {
 // there a throw, and a rewrite that copies only `command` into output.args. A
 // hook that rewrites any key but `command` would take effect here and be
 // dropped there.
-// nix/checks/guard-runner-twin-parity.nix pins the timeouts, requireJq and
-// runHook; the rest rests on this comment.
 
 // Generated from agent/guard-runner.js.
 // BEGIN GENERATED GUARD RUNNER -- nix run .#regen -- DO NOT EDIT
