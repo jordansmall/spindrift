@@ -3,7 +3,9 @@ package forge
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
+	"sync/atomic"
 )
 
 // RunMemo holds the tracker reads one launcher run has already made, keyed by
@@ -17,11 +19,15 @@ type RunMemo struct {
 	mu    sync.Mutex
 	lists map[string][]Issue // issues carrying a label -> the list read
 
-	issues  objectCache[Issue]
-	routes  objectCache[bool]
-	foreign objectCache[Issue]
-	deps    objectCache[[]string]
-	pulls   objectCache[PRState] // issue-tracker PR states by number
+	issues          objectCache[Issue]
+	routes          objectCache[bool]
+	foreign         objectCache[Issue]
+	deps            objectCache[[]string]
+	trackerPRStates objectCache[PRState]
+
+	codeForges atomic.Int64 // CodeForge wrappers handed out, to scope each apart
+	prBranches objectCache[branchPR]
+	prStates   objectCache[PRState]
 }
 
 // NewRunMemo returns an empty memo for one run.
@@ -91,13 +97,13 @@ type memoTracker struct {
 
 func (t memoTracker) Unwrap() IssueTracker { return t.IssueTracker }
 
-// memoRead serves ref from c, or fetches uncached when the tracker has no
-// in-progress label to scope the key by (two such trackers would collide).
-func memoRead[V any](t memoTracker, c *objectCache[V], ref string, clone func(V) V, fetch func() (V, error)) (V, error) {
-	if t.inProgress == "" {
+// memoRead serves ref from c, or fetches uncached when there is no scope to
+// key by (two such trackers would collide).
+func memoRead[V any](scope string, c *objectCache[V], ref string, clone func(V) V, fetch func() (V, error)) (V, error) {
+	if scope == "" {
 		return fetch()
 	}
-	return c.read(objKey{t.inProgress, ref}, clone, fetch)
+	return c.read(objKey{scope, ref}, clone, fetch)
 }
 
 // memoHas reports whether c holds ref under scope, keyed as memoRead keys it.
@@ -109,10 +115,10 @@ func (t memoTracker) Issue(num string) (Issue, error) {
 	// The forgetest contract makes PullRequestState error for a plain issue, so
 	// a cached success proves num is a pull request, which Issue refuses:
 	// answer that without crossing again.
-	if memoHas(t.inProgress, &t.memo.pulls, num) {
+	if memoHas(t.inProgress, &t.memo.trackerPRStates, num) {
 		return Issue{}, fmt.Errorf("#%s is a pull request, not an issue", num)
 	}
-	return memoRead(t, &t.memo.issues, num, cloneIssue, func() (Issue, error) { return t.IssueTracker.Issue(num) })
+	return memoRead(t.inProgress, &t.memo.issues, num, cloneIssue, func() (Issue, error) { return t.IssueTracker.Issue(num) })
 }
 
 // decorate chooses by the pointer type p, never by the dynamic type of *p: a
@@ -136,7 +142,7 @@ type memoRouteMatcher struct {
 }
 
 func (r memoRouteMatcher) MatchesRoute(num string) (bool, error) {
-	return memoRead(r.t, &r.t.memo.routes, num, func(b bool) bool { return b },
+	return memoRead(r.t.inProgress, &r.t.memo.routes, num, identity,
 		func() (bool, error) { return r.RouteMatcher.MatchesRoute(num) })
 }
 
@@ -146,7 +152,7 @@ type memoForeignIssueReader struct {
 }
 
 func (r memoForeignIssueReader) ForeignIssue(repo, num string) (Issue, error) {
-	return memoRead(r.t, &r.t.memo.foreign, QualifiedRef(repo, num), cloneIssue,
+	return memoRead(r.t.inProgress, &r.t.memo.foreign, QualifiedRef(repo, num), cloneIssue,
 		func() (Issue, error) { return r.ForeignIssueReader.ForeignIssue(repo, num) })
 }
 
@@ -156,7 +162,7 @@ type memoNativeDepsReader struct {
 }
 
 func (r memoNativeDepsReader) NativeDepsOf(num string) ([]string, error) {
-	return memoRead(r.t, &r.t.memo.deps, num, slices.Clone[[]string],
+	return memoRead(r.t.inProgress, &r.t.memo.deps, num, slices.Clone[[]string],
 		func() ([]string, error) { return r.NativeDepsReader.NativeDepsOf(num) })
 }
 
@@ -166,7 +172,7 @@ type memoPullRequestReader struct {
 }
 
 func (r memoPullRequestReader) PullRequestState(num string) (PRState, error) {
-	return memoRead(r.t, &r.t.memo.pulls, num, func(s PRState) PRState { return s },
+	return memoRead(r.t.inProgress, &r.t.memo.trackerPRStates, num, identity,
 		func() (PRState, error) { return r.PullRequestReader.PullRequestState(num) })
 }
 
@@ -210,3 +216,60 @@ var (
 	_ Unwrapper           = memoTracker{}
 	_ capabilityDecorator = memoTracker{}
 )
+
+// CodeForge wraps cf so its PR lookups (PRForBranch, PRState) are served from
+// m. Every call gets its own scope: the work and research code forges may be
+// different repos, where one branch name or PR URL means different PRs, and the
+// wrapper cannot tell. Writes and every other read pass through.
+func (m *RunMemo) CodeForge(cf CodeForge) CodeForge {
+	return memoCodeForge{CodeForge: cf, memo: m, scope: strconv.FormatInt(m.codeForges.Add(1), 10)}
+}
+
+// branchPR is PRForBranch's answer; a branch with no PR is a success worth
+// keeping.
+type branchPR struct {
+	url   string
+	found bool
+}
+
+// memoCodeForge is memoTracker's counterpart: it implements UnwrapCodeForge so
+// capabilities resolve through it, and claims none itself.
+type memoCodeForge struct {
+	CodeForge
+	memo  *RunMemo
+	scope string
+}
+
+func (c memoCodeForge) UnwrapCodeForge() CodeForge { return c.CodeForge }
+
+func (c memoCodeForge) decorate(p any) {
+	if p, ok := p.(*PRForge); ok {
+		*p = memoPRForge{*p, c}
+	}
+}
+
+type memoPRForge struct {
+	PRForge
+	c memoCodeForge
+}
+
+func (p memoPRForge) PRForBranch(branch string) (string, bool, error) {
+	got, err := memoRead(p.c.scope, &p.c.memo.prBranches, branch, identity,
+		func() (branchPR, error) {
+			url, found, err := p.PRForge.PRForBranch(branch)
+			return branchPR{url, found}, err
+		})
+	return got.url, got.found, err
+}
+
+func (p memoPRForge) PRState(url string) (PRState, error) {
+	return memoRead(p.c.scope, &p.c.memo.prStates, url, identity,
+		func() (PRState, error) { return p.PRForge.PRState(url) })
+}
+
+var (
+	_ CodeForgeUnwrapper  = memoCodeForge{}
+	_ capabilityDecorator = memoCodeForge{}
+)
+
+func identity[V any](v V) V { return v }

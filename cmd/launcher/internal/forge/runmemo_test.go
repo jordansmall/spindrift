@@ -378,6 +378,107 @@ func TestRunMemoObjectReadsAreRaceFree(t *testing.T) {
 	wg.Wait()
 }
 
+const (
+	readPRsForBranch = "/forge/prsForBranch"
+	readPR           = "/forge/pr"
+)
+
+func memoPRFake() *Fake {
+	f := NewFake()
+	f.SetPR("agent/issue-1", PR{URL: "u1"})
+	return f
+}
+
+func TestRunMemoReadsEachPRObjectOncePerRun(t *testing.T) {
+	f := memoPRFake()
+	snapshot, stop := f.CountReads()
+	defer stop()
+	pr, ok := AsCodeForge[PRForge](NewRunMemo().CodeForge(f))
+	if !ok {
+		t.Fatal("PRForge lost through the memo")
+	}
+
+	for range 2 {
+		if url, found, err := pr.PRForBranch("agent/issue-1"); err != nil || !found || url != "u1" {
+			t.Fatalf("PRForBranch = %q, %v, %v", url, found, err)
+		}
+		if _, found, err := pr.PRForBranch("agent/issue-2"); err != nil || found {
+			t.Fatalf("PRForBranch of a branch with no PR = %v, %v", found, err)
+		}
+		if _, err := pr.PRState("u1"); err != nil {
+			t.Fatalf("PRState: %v", err)
+		}
+	}
+	got := snapshot()
+	if got[readPRsForBranch] != 2 || got[readPR] != 1 {
+		t.Errorf("reads = %v, want 2 branch lookups and 1 state read: one per distinct object, a no-PR answer included", got)
+	}
+}
+
+func TestRunMemoDoesNotCacheAPRReadError(t *testing.T) {
+	f := memoPRFake()
+	snapshot, stop := f.CountReads()
+	defer stop()
+	pr, _ := AsCodeForge[PRForge](NewRunMemo().CodeForge(f))
+
+	boom := errors.New("boom")
+	f.PRForBranchErrs = []error{boom}
+	f.PRStateErrs = []error{boom}
+	if _, _, err := pr.PRForBranch("agent/issue-1"); !errors.Is(err, boom) {
+		t.Errorf("PRForBranch err = %v, want %v", err, boom)
+	}
+	if _, err := pr.PRState("u1"); !errors.Is(err, boom) {
+		t.Errorf("PRState err = %v, want %v", err, boom)
+	}
+	for range 2 {
+		if _, found, err := pr.PRForBranch("agent/issue-1"); err != nil || !found {
+			t.Errorf("PRForBranch after the error = %v, %v", found, err)
+		}
+		if _, err := pr.PRState("u1"); err != nil {
+			t.Errorf("PRState after the error: %v", err)
+		}
+	}
+	got := snapshot()
+	if got[readPRsForBranch] != 2 || got[readPR] != 2 {
+		t.Errorf("reads = %v, want 2 each: the failed read, then one that stuck", got)
+	}
+}
+
+func TestRunMemoCodeForgeDoesNotInventAPRForge(t *testing.T) {
+	cf := NewRunMemo().CodeForge(NewFake().AsPushOnly())
+	if _, ok := AsCodeForge[PRForge](cf); ok {
+		t.Error("memo invented a PRForge the code forge lacks")
+	}
+	if _, err := cf.Probe(); err != nil {
+		t.Errorf("Probe through the memo: %v", err)
+	}
+}
+
+func TestRunMemoKeepsPRReadsOfDifferentCodeForgesApart(t *testing.T) {
+	a, b := NewFake(), NewFake()
+	a.SetPR("agent/issue-1", PR{URL: "ua"})
+	b.SetPR("agent/issue-1", PR{URL: "ub"})
+	memo := NewRunMemo()
+	pa, _ := AsCodeForge[PRForge](memo.CodeForge(a))
+	pb, _ := AsCodeForge[PRForge](memo.CodeForge(b))
+	for range 2 {
+		if url, _, _ := pa.PRForBranch("agent/issue-1"); url != "ua" {
+			t.Errorf("first forge PR = %q, want ua", url)
+		}
+		if url, _, _ := pb.PRForBranch("agent/issue-1"); url != "ub" {
+			t.Errorf("second forge PR = %q, want ub", url)
+		}
+	}
+}
+
+func TestRunMemoCodeForgeKeepsOtherCapabilitiesReachable(t *testing.T) {
+	cf := NewRunMemo().CodeForge(NewRunURLFake())
+	c := ResolveCodeForge(cf)
+	if c.PRForge == nil || c.CIRunReporter == nil {
+		t.Errorf("ResolveCodeForge through the memo = PRForge %v, CIRunReporter %v; want both", c.PRForge, c.CIRunReporter)
+	}
+}
+
 func TestRunMemoReadsAPullRequestStateOncePerRun(t *testing.T) {
 	labels := DispatchLabels{Dispatchable: "ready", InProgress: "wip"}
 	f := memoObjectFake(labels)

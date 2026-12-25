@@ -115,6 +115,28 @@ func (c capabilitySet) probedType(e ast.Expr) string {
 	return ""
 }
 
+// embeddedType names the capability a struct type embeds, directly or by
+// pointer, or "": a wrapper struct embedding one can be asserted to it unseen.
+func (c capabilitySet) embeddedType(e ast.Expr) string {
+	st, ok := e.(*ast.StructType)
+	if !ok {
+		return ""
+	}
+	for _, f := range st.Fields.List {
+		if len(f.Names) > 0 {
+			continue
+		}
+		ft := f.Type
+		if star, ok := ft.(*ast.StarExpr); ok {
+			ft = star.X
+		}
+		if name := c.probedType(ft); name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
 // capabilityProbeSites returns file:line for every probe of a CodeForge
 // capability in src: any AsCodeForge instantiation, a generic call
 // instantiated with a capability (whatever the function is named), a type
@@ -167,6 +189,8 @@ func capabilityProbeSites(t *testing.T, filename string, src any, caps capabilit
 		case *ast.TypeSpec:
 			if name := caps.probedType(n.Type); name != "" && !caps.types[n.Name.Name] && !ex.types[n.Name.Name] {
 				hit(n.Pos(), "type "+n.Name.Name+" names "+name)
+			} else if name := caps.embeddedType(n.Type); name != "" && !ex.types[n.Name.Name] {
+				hit(n.Pos(), "type "+n.Name.Name+" embeds "+name)
 			}
 		}
 		return true
@@ -195,6 +219,10 @@ var probeExemptions = map[string]string{
 // anywhere is still a probe of the capabilities it embeds.
 var declExemptions = map[string]map[string]bool{
 	"internal/butler/butler.go": {"PatchForge": true, "MergeReader": true},
+	"butler.go":                 {"hostPatchForge": true},
+	// memoPRForge decorates the PRForge AsCodeForge itself resolved, through
+	// the decorator hook: it is the resolver's own lookup, not a second probe.
+	"internal/forge/runmemo.go": {"memoPRForge": true},
 }
 
 // TestNoCapabilityProbeOutsideResolver fails when a CodeForge capability is
@@ -306,13 +334,18 @@ func TestCapabilityProbeDetector(t *testing.T) {
 		"anon-embedded-other":   {src: pre + "func f(x any) { _, _ = x.(interface{ forge.Issue }) }\n"},
 		"anon-unrelated":        {src: pre + "func f(x any) { _, _ = x.(interface{ Close() error }) }\n"},
 
-		"as-named-embed":     {src: pre + "type prish interface{ forge.PRForge }\nfunc f(cf forge.CodeForge) { _, _ = forge.AsCodeForge[prish](cf) }\n", want: 2},
-		"as-named-method":    {src: pre + "type prish interface{ OpenPRForBranch(string) (forge.PR, bool, error) }\nfunc f(cf forge.CodeForge) { _, _ = forge.AsCodeForge[prish](cf) }\n", want: 2},
-		"as-unrelated-local": {src: pre + "type local struct{}\nfunc f(cf forge.CodeForge) { _, _ = forge.AsCodeForge[local](cf) }\n", want: 1},
-		"named-embed":        {src: pre + "type prish interface{ forge.PRForge }\n", want: 1},
-		"named-method":       {src: pre + "type prish interface{ OpenPRForBranch(string) (forge.PR, bool, error) }\n", want: 1},
-		"named-unrelated":    {src: pre + "type closer interface{ Close() error }\n"},
-		"own-declaration":    {src: "package forge\ntype PRForge interface{ OpenPRForBranch(string) (PR, bool, error) }\n"},
+		"as-named-embed":      {src: pre + "type prish interface{ forge.PRForge }\nfunc f(cf forge.CodeForge) { _, _ = forge.AsCodeForge[prish](cf) }\n", want: 2},
+		"as-named-method":     {src: pre + "type prish interface{ OpenPRForBranch(string) (forge.PR, bool, error) }\nfunc f(cf forge.CodeForge) { _, _ = forge.AsCodeForge[prish](cf) }\n", want: 2},
+		"as-unrelated-local":  {src: pre + "type local struct{}\nfunc f(cf forge.CodeForge) { _, _ = forge.AsCodeForge[local](cf) }\n", want: 1},
+		"named-embed":         {src: pre + "type prish interface{ forge.PRForge }\n", want: 1},
+		"named-method":        {src: pre + "type prish interface{ OpenPRForBranch(string) (forge.PR, bool, error) }\n", want: 1},
+		"named-unrelated":     {src: pre + "type closer interface{ Close() error }\n"},
+		"struct-embed":        {src: pre + "type w struct{ forge.PRForge }\n", want: 1},
+		"struct-embed-ptr":    {src: pre + "type w struct{ *forge.PRForge }\n", want: 1},
+		"struct-embed-exempt": {src: pre + "type w struct{ forge.PRForge }\n", exemptTypes: map[string]bool{"w": true}},
+		"struct-named-field":  {src: pre + "type w struct{ pr forge.PRForge }\n"},
+		"struct-unrelated":    {src: pre + "type w struct{ forge.Issue }\n"},
+		"own-declaration":     {src: "package forge\ntype PRForge interface{ OpenPRForBranch(string) (PR, bool, error) }\n"},
 
 		"consumer-assertion":       {src: "package p\nimport \"spindrift.dev/launcher/internal/butler\"\nfunc f(cf CodeForge) { _, _ = cf.(butler.PatchForge) }\n", want: 1},
 		"consumer-bare-assertion":  {src: "package butler\nfunc f(cf CodeForge) { _, _ = cf.(PatchForge) }\n", want: 1},
