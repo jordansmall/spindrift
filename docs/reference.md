@@ -419,7 +419,7 @@ are always present (`held` is `[]`, never `null`, when nothing is held):
   work, one entry per such blocker: that is a cross-repo blocker, or a
   same-tracker blocker outside the Issue route. `issue` is the candidate,
   `blocker` the blocker's reference as the issue names it, and `state` is
-  `open` (the blocker is still open, or an open agent PR stands for it) or `unreadable` (the read
+  `open` (the blocker is still open, an open agent PR stands for it, or the ref names an open pull request) or `unreadable` (the read
   failed, or its route could not be read), with `error` carrying the lookup
   error. A cross-repo blocker resolves closed-only through a read-only session
   ([ADR 0078](adr/0078-a-cross-repo-blocker-resolves-closed-only-through-a-read-only-session.md)),
@@ -3339,7 +3339,7 @@ for; `acceptedRoutes = [ ]` is an entry accepting no routes.
 `connectors/github` is the github backend's tracker and forge read paths as a
 network Connector: it serves `tracker.listIssues`, `tracker.issue`,
 `tracker.nativeDeps`, `tracker.blocks`, `tracker.subIssues`,
-`tracker.searchIssues` and `tracker.labeled` over GitHub REST,
+`tracker.pullRequest`, `tracker.searchIssues` and `tracker.labeled` over GitHub REST,
 `tracker.comments` over GraphQL, and
 `forge.prsForBranch`, `forge.pr`, `forge.checks` and `forge.ciRun` over REST plus
 one GraphQL rollup query, through `http_request`;
@@ -3620,8 +3620,9 @@ them evaluates unchanged.
   dependencies. The tracker requires the Connector to advertise the writes
   `tracker.transition`, `tracker.editLabels`, `tracker.labels`,
   `tracker.comment`, `tracker.fileIssue` and `tracker.closeIssue`, and the reads
-  `tracker.comments`, `tracker.nativeDeps`, `tracker.blocks`, `tracker.probe`,
-  `tracker.count`, `tracker.labeled` and `tracker.searchIssues`; one missing
+  `tracker.comments`, `tracker.nativeDeps`, `tracker.blocks`,
+  `tracker.pullRequest`, `tracker.probe`, `tracker.count`, `tracker.labeled` and
+  `tracker.searchIssues`; one missing
   fails the build with `forgejo Connector lacks required capabilities: ...`.
   The Connector
   credential therefore covers issue writes as well as pull requests.
@@ -4701,7 +4702,8 @@ description and a regen.
 - **Tracker capabilities.** A tracker Connector advertises `"tracker"`,
   meaning it serves `tracker.listIssues` and `tracker.issue`, and optionally
   `"tracker.comments"`, `"tracker.nativeDeps"`, `"tracker.blocks"`,
-  `"tracker.subIssues"`, `"tracker.probe"`, `"tracker.statuses"`,
+  `"tracker.subIssues"`, `"tracker.pullRequest"`, `"tracker.probe"`,
+  `"tracker.statuses"`,
   `"tracker.createMeta"`,
   `"tracker.count"`, `"tracker.removedLabels"`, `"tracker.searchIssues"`,
   `"tracker.labeled"`, `"tracker.transition"`, `"tracker.editLabels"`,
@@ -4734,6 +4736,7 @@ description and a regen.
   | `tracker.nativeDeps` (optional) | `{target, number}` | `{ids}`, the issues `number` is blocked on, in the API's order |
   | `tracker.blocks` (optional) | `{target, number}` | `{ids}`, the issues `number` blocks, in the API's order |
   | `tracker.subIssues` (optional) | `{target, number}` | `{parent?, siblings}`: the issue's native parent as an issue record, absent when it has none, and that parent's other native sub-issues (not `number`) in the API's order; no parent answers no parent and an empty list, not an error. Only the github Connector serves it, from GitHub's native sub-issue link; a parent in another repository is numbered `owner/repo#N` and answers no siblings, and a sibling in another repository is numbered so too, the Route table admitting only the Target repo. Core reads it through `forge.SubIssuesOf`, which answers no parent and no siblings for a tracker without the capability, and renders it into the prompt's `## Parent and sibling issues` section (see the `ISSUE_TEXT` description under the dispatch flow) |
+  | `tracker.pullRequest` (optional) | `{target, number}` | `{state}`: `open`, `closed` (without merging) or `merged`, for a pull request on the Target repo; an error when `number` is not a pull request. Only the state crosses the wire, never the PR's title or body, so a pull request body cannot reach a prompt; `tracker.issue` still refuses a pull request. The github and forgejo Connectors serve it from `GET pulls/{n}`, and the forgejo tracker requires it. Core refuses any other state, and reads it for a same-repo blocker ref whose `tracker.issue` read failed: a merged or closed PR satisfies the blocker, an open one holds it |
   | `tracker.probe` (optional) | `{target}` | `{status}`, the HTTP status of one authenticated read; an error only when the request could not be sent |
   | `tracker.statuses` (optional) | `{target}` | `{statuses, categories}`: the name of every status in the project's workflows, and `categories` (optional, omitted when empty) mapping a status name to its category, `done` marking a terminal one |
   | `tracker.createMeta` (optional) | `{target, issueType}` | `{issueTypes, fields}`: every issue type the project offers, and the create fields (`{fieldId, name, required, hasDefaultValue}`) of `issueType`, none when it is not offered |
@@ -7749,6 +7752,18 @@ A third-party Connector is offered the same way through `-connector`; see
   is empty or unavailable (older GHES, missing token scope, API error); Jira
   has no such fallback.
 
+  A same-repo blocker ref that names a pull request rather than an issue
+  (`#N`, or a `/pull/N` URL on the Target repo) resolves by the pull request's
+  own state. `tracker.issue` refuses a pull request, so when that read fails
+  the launcher asks `tracker.pullRequest`, which answers only `open`, `closed`
+  or `merged`: a merged PR satisfies the dependent (`is a merged PR`), a PR
+  closed without merging satisfies it as a closed issue does, and an open PR
+  holds it as any open blocker does, with no route read, so `spindrift demand`
+  lists it held `open`. A tracker that does not serve `tracker.pullRequest`
+  (`jira`, `local`), or a number that is neither an issue nor a PR, leaves the
+  blocker unreadable with the `tracker.issue` error, and the dependent held.
+  The PR's title and body never reach a prompt.
+
   A cross-repo blocker is a real blocker, never read as a same-repo issue
   number. The `github` tracker accepts it as a `## Blocked by` bullet
   `owner/repo#N`, an issue or PR URL, or a Markdown link (judged by its URL's
@@ -7761,7 +7776,8 @@ A third-party Connector is offered the same way through `-connector`; see
   number. An inline `depends on other/repo#7` still yields nothing. The
   blocker is satisfied only when its issue is closed, and held while it is
   open; a PR ref (`/pull/N`) is read through the issues endpoint, so it
-  resolves by its closed state, with no merge check. This instance does not
+  resolves by its closed state, with no merge check (unlike a same-repo PR
+  ref above, which `tracker.pullRequest` reads). This instance does not
   dispatch the other repo, so the agent-PR lookup and the seed-branch check
   do not apply. The read uses the tracker's own credential, so a repo it
   cannot see holds the dependent, with an `unresolvable blocker
@@ -10587,7 +10603,8 @@ of a Dockerfile. The trade-offs:
   wins whenever it returns any relationships, body text is never merged in.
   The launcher dispatches in dependency waves from the resolved edges, holding
   a dependent until each blocker's agent PR merges or, with no open agent PR,
-  the blocker issue closes (see
+  the blocker issue closes (a same-repo ref naming a pull request is satisfied
+  once that PR merges or closes; see
   [`Readiness.Ready`](../cmd/launcher/internal/waves/blocker.go)); a blocker in
   another repo is satisfied only when its issue closes; a cycle aborts the run.
   Independent issues still run concurrently up to
