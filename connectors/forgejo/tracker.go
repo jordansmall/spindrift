@@ -76,6 +76,19 @@ func issue(t tracker.Target, number string) (tracker.Issue, error) {
 	return raw.issue(), nil
 }
 
+// pullRequest is the state of pull request number: "merged" when it landed,
+// else Forgejo's "open" or "closed". A number that is no pull request is a 404.
+func pullRequest(t tracker.Target, number string) (string, error) {
+	raw, err := readPR(forge.Target{API: t.API, Repo: t.Repo}, number)
+	if err != nil {
+		return "", err
+	}
+	if raw.Merged {
+		return "merged", nil
+	}
+	return raw.State, nil
+}
+
 // matchesRoute reports whether issue number carries every route label. The
 // route is validated before the read, so an unhonourable one costs no request.
 func matchesRoute(t tracker.Target, number string, route []tracker.Selector) (bool, error) {
