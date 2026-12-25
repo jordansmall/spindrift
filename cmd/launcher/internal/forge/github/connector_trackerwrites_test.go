@@ -268,3 +268,56 @@ func TestConnector_TransitionOfMissingIssueIsAnError(t *testing.T) {
 		t.Fatal("TransitionState of a missing issue = nil, want an error")
 	}
 }
+
+// A claim, a release and a completion each leave the issue with the labels they
+// always did, and look up a node id only for the labels the issue carries: the
+// claim's removal set names every settled, verdict and recover label, nearly
+// all of which an issue never holds.
+func TestConnectorTransitionsLookUpOnlyCarriedLabels(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		from, to    forge.DispatchState
+		labels      []string
+		wantLabels  []string
+		wantLookups []string
+	}{
+		{"claim", forge.Dispatchable, forge.InProgress,
+			[]string{"ready-for-agent", "agent-failed", "keep me"},
+			[]string{"agent-in-progress", "keep me"},
+			[]string{"agent-failed", "ready-for-agent"}},
+		{"release", forge.InProgress, forge.Dispatchable,
+			[]string{"agent-in-progress", "keep me"},
+			[]string{"keep me", "ready-for-agent"},
+			[]string{"agent-in-progress"}},
+		{"complete", forge.InProgress, forge.Complete,
+			[]string{"agent-in-progress", "keep me"},
+			[]string{"agent-complete", "keep me"},
+			[]string{"agent-in-progress"}},
+		{"release of an issue carrying none of the removals", forge.InProgress, forge.Dispatchable,
+			[]string{"keep me"},
+			[]string{"keep me", "ready-for-agent"},
+			nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarnessWith(t, connectorRepo, trackerWriteLifecycle, nil)
+			h.SeedIssue(forge.Issue{Number: "940", Title: c.name, Labels: c.labels})
+			if err := h.tr.TransitionState("940", c.from, c.to); err != nil {
+				t.Fatalf("TransitionState(%v, %v): %v", c.from, c.to, err)
+			}
+			iss, err := h.tr.Issue("940")
+			if err != nil {
+				t.Fatalf("Issue: %v", err)
+			}
+			got := slices.Sorted(slices.Values(iss.Labels))
+			if !slices.Equal(got, c.wantLabels) {
+				t.Errorf("labels = %v, want %v", got, c.wantLabels)
+			}
+			h.backend.mu.Lock()
+			lookups := slices.Sorted(slices.Values(h.backend.labelLookups))
+			h.backend.mu.Unlock()
+			if !slices.Equal(lookups, c.wantLookups) {
+				t.Errorf("label lookups = %v, want %v", lookups, c.wantLookups)
+			}
+		})
+	}
+}

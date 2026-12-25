@@ -175,6 +175,8 @@ type restBackend struct {
 	// clock stamps restIssue.updated; lists records each issues-list read.
 	clock int
 	lists []listRead
+	// labelLookups is the name each label(name:) lookup asked for, in order.
+	labelLookups []string
 	// gitHandler, when set, answers the repository's clone URL path ahead of the
 	// connector-token gate: git authenticates with core's own credential.
 	gitHandler http.Handler
@@ -507,6 +509,7 @@ func (b *restBackend) graphql(w http.ResponseWriter, r *http.Request, reject fun
 			Owner  string `json:"owner"`
 			Repo   string `json:"repo"`
 			Number int    `json:"number"`
+			Name   string `json:"name"`
 			ID     string `json:"id"`
 			After  string `json:"after"`
 			Thread string `json:"thread"`
@@ -522,6 +525,7 @@ func (b *restBackend) graphql(w http.ResponseWriter, r *http.Request, reject fun
 		b.removeLabels(w, raw, reject)
 		return
 	case strings.Contains(req.Query, "label(name:"):
+		b.labelLookups = append(b.labelLookups, req.Variables.Name)
 		b.labelIDs(w, raw, req.Variables.Owner+"/"+req.Variables.Repo, req.Variables.Number, reject)
 		return
 	case strings.Contains(req.Query, "viewer{"):
