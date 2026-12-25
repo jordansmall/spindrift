@@ -383,6 +383,38 @@ func TestClaimStripsSettledLabelsBeforeNativeClaim(t *testing.T) {
 	}
 }
 
+func TestClaimHandsItsReadToTheLabelSwap(t *testing.T) {
+	g := &writeGuest{transition: `{"outcome":"unmapped","offered":[]}`, issue: issueJSON("Open", "ready", "keep")}
+	lc := lifecycle(false)
+	lc.Statuses = nil
+	tr := writeTracker(t, g, lc, writeCaps)
+	if err := tr.TransitionState("7", forge.Dispatchable, forge.InProgress); err != nil {
+		t.Fatal(err)
+	}
+	e := g.edits()
+	if len(e) != 1 || !reflect.DeepEqual(strs(e[0].Params["carried"]), []string{"ready", "keep"}) {
+		t.Errorf("edits = %+v, want the one swap carrying the claim's read", e)
+	}
+}
+
+func TestClaimHandsItsReadToTheStripButNotToTheSwapAfterIt(t *testing.T) {
+	g := &writeGuest{transition: `{"outcome":"unavailable","offered":[]}`, issue: issueJSON("Open", "done", "ready")}
+	tr := writeTracker(t, g, lifecycle(false), writeCaps)
+	if err := tr.TransitionState("7", forge.Dispatchable, forge.InProgress); err != nil {
+		t.Fatal(err)
+	}
+	e := g.edits()
+	if len(e) != 2 {
+		t.Fatalf("edits = %+v, want the strip then the swap", e)
+	}
+	if got := strs(e[0].Params["carried"]); !reflect.DeepEqual(got, []string{"done", "ready"}) {
+		t.Errorf("strip carried = %v, want the claim's read: no write precedes it", got)
+	}
+	if e[1].Params["carried"] != nil {
+		t.Errorf("swap carried = %v, want null: the read predates the strip", e[1].Params["carried"])
+	}
+}
+
 func TestClaimSettledStripFailureFailsClaim(t *testing.T) {
 	g := &writeGuest{transition: `{"outcome":"moved","offered":[]}`, issue: issueJSON("Open", "done"), editErr: errors.New("boom")}
 	tr := writeTracker(t, g, lifecycle(false), writeCaps)
@@ -424,6 +456,17 @@ func TestCompleteVerdictSwapsInProgressLabel(t *testing.T) {
 	g.requireConforms(t)
 }
 
+func TestCompleteVerdictHandsItsGuardReadToTheEdit(t *testing.T) {
+	g := &writeGuest{issue: issueJSON("Open", "wip", "keep")}
+	tr := writeTracker(t, g, lifecycle(false), writeCaps)
+	if err := tr.CompleteVerdict("7", "recommend"); err != nil {
+		t.Fatal(err)
+	}
+	if e := g.edits(); len(e) != 1 || !reflect.DeepEqual(strs(e[0].Params["carried"]), []string{"wip", "keep"}) {
+		t.Errorf("edits = %+v, want the guard's read carried", e)
+	}
+}
+
 func TestCompleteVerdictGuardsMissingInProgressLabel(t *testing.T) {
 	g := &writeGuest{issue: issueJSON("Open", "other")}
 	tr := writeTracker(t, g, lifecycle(false), writeCaps)
@@ -456,6 +499,17 @@ func TestCompleteVerdictWithoutInProgressLabelSkipsRead(t *testing.T) {
 	}
 	if got := g.methods(); !reflect.DeepEqual(got, []string{CapEditLabels}) {
 		t.Errorf("calls = %v, want one label edit", got)
+	}
+}
+
+func TestCompleteVerdictWithoutAReadCarriesNothing(t *testing.T) {
+	g := &writeGuest{}
+	tr := writeTracker(t, g, lifecycle(true), writeCaps)
+	if err := tr.CompleteVerdict("7", "recommend"); err != nil {
+		t.Fatal(err)
+	}
+	if e := g.edits(); len(e) != 1 || e[0].Params["carried"] != nil {
+		t.Errorf("edits = %+v, want carried null", e)
 	}
 }
 

@@ -41,13 +41,19 @@ func (l transitionLayer) alreadyClaimedNative(status string, from forge.Dispatch
 //
 // A claim first reads num and returns forge.ErrAlreadyClaimed when the fallback
 // label or the native status already reads InProgress (#3887); the read-then-
-// write is not atomic. A native claim then strips settled labels and fails if
-// that strip does: nothing has moved yet, whereas a surviving settled label
-// makes shutdown.unsettled read the live Box as already settled (#4917). The
-// strip after a successful transition stays best-effort.
+// write is not atomic, and handing the read to the label swap stretches that
+// window over the transition and the add, so a label someone else adds in it is
+// left on. A native claim then strips settled labels and fails if that strip
+// does: nothing has moved yet, whereas a surviving settled label makes
+// shutdown.unsettled read the live Box as already settled (#4917). The strip
+// after a successful transition stays best-effort.
 func (l transitionLayer) TransitionState(num string, from, to forge.DispatchState) error {
 	lc := l.r.lifecycle
 	status := lc.Statuses[to]
+	// carried is the claim's read, handed to the fallback swap so the Connector
+	// need not read again; it stays nil on a native-status claim, whose strip
+	// may already have written.
+	var carried []string
 	if to == forge.InProgress {
 		iss, issueStatus, err := l.r.readIssue(num)
 		if err != nil {
@@ -61,14 +67,16 @@ func (l transitionLayer) TransitionState(num string, from, to forge.DispatchStat
 			}
 			return fmt.Errorf("tracker: issue %s: %w (%q)", num, forge.ErrAlreadyClaimed, held)
 		}
-		if status != "" {
+		if status == "" {
+			carried = iss.Labels
+		} else {
 			var stale []string
 			for _, label := range forge.SettledLabels(lc.Labels, lc.VerdictLabels) {
 				if slices.Contains(iss.Labels, label) {
 					stale = append(stale, label)
 				}
 			}
-			if err := l.r.editLabels(num, nil, stale, nil); err != nil {
+			if err := l.r.editLabels(num, nil, stale, iss.Labels); err != nil {
 				return fmt.Errorf("tracker: issue %s: strip settled labels before claim: %w", num, err)
 			}
 		}
@@ -101,7 +109,7 @@ func (l transitionLayer) TransitionState(num string, from, to forge.DispatchStat
 	if toLabel == "" {
 		return fmt.Errorf("tracker: no status mapping or fallback label configured for state %v", to)
 	}
-	return l.r.editLabels(num, []string{toLabel}, removals, nil)
+	return l.r.editLabels(num, []string{toLabel}, removals, carried)
 }
 
 // mapping is the state-to-status table the Connector resolves a transition
@@ -131,7 +139,8 @@ func (l transitionLayer) refuse(num string, refusal *forge.TransitionRefusedErro
 
 // CompleteVerdict swaps num's InProgress label for verdict's label, first
 // asserting the InProgress label is present as a double-dispatch guard (#701);
-// the check-then-edit has a TOCTOU window.
+// the check-then-edit has a TOCTOU window, widened by handing the read to the
+// swap.
 func (l transitionLayer) CompleteVerdict(num string, verdict forge.Verdict) error {
 	lc := l.r.lifecycle
 	add := lc.VerdictLabels.Label(verdict)
@@ -139,6 +148,7 @@ func (l transitionLayer) CompleteVerdict(num string, verdict forge.Verdict) erro
 		return fmt.Errorf("tracker: no label configured for verdict %v", verdict)
 	}
 	remove := lc.Labels.Label(forge.InProgress)
+	var carried []string
 	if remove != "" {
 		iss, _, err := l.r.readIssue(num)
 		if err != nil {
@@ -147,8 +157,9 @@ func (l transitionLayer) CompleteVerdict(num string, verdict forge.Verdict) erro
 		if !slices.Contains(iss.Labels, remove) {
 			return fmt.Errorf("tracker: issue %s: expected %q label, issue has %v", num, remove, iss.Labels)
 		}
+		carried = iss.Labels
 	}
-	return l.r.editLabels(num, []string{add}, []string{remove}, nil)
+	return l.r.editLabels(num, []string{add}, []string{remove}, carried)
 }
 
 // editLabels adds and removes labels in one call, dropping empty names and
