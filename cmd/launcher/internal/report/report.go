@@ -226,7 +226,7 @@ const (
 // Events is every event name the Daemon writes to the Events file: the relayed
 // child Record events that reach it (box, settled, model, image_build) plus the
 // Daemon's own. not_due and ci_wait are Record-only: they update a flight and
-// never reach the file. nix/checks/event-stream-parity.nix holds this equal to
+// never reach the file. TestEventStreamGuard (internal/daemon) holds this equal to
 // the emit sites. A fresh slice each call, so no caller can mutate shared
 // state.
 func Events() []string {
