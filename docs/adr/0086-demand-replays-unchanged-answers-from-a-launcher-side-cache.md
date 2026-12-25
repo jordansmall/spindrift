@@ -49,10 +49,22 @@ row's `Authorize` has attached a credential, so one place sees every read.
    issue reads fresh. The Demand record and its `v` are unchanged. The audit
    log records the wire status, so a replay reads as a `304`.
 
-6. **Bounding the file and overlapping runs are #8603's.** The file keeps
-   every entry it ever stored, and two runs in one working directory can
-   overwrite each other's saves. Eviction, a size bound and tolerance across
-   builds are decided there.
+6. **The file is bounded, kept by use, and shared without a lock (#8603).** A
+   save writes only the entries the run looked up or stored, taken most
+   recently used first and skipping any that would push the file past 8 MiB,
+   so a large recent entry can be dropped while a smaller older one is kept.
+   So an issue that left the queue drops out on the next save, and a probe
+   that fails saves nothing, since it saw only part of the queue. Two runs in
+   one working directory do not lock: a save never re-reads, writes a
+   temporary file and renames it, so the last writer wins and the file is
+   always whole. The loser's new answers cost the next run a full read, never
+   a wrong answer. Entries decode one by one and an unknown field loads and
+   is erased when that build next saves the entry, so builds within one
+   breaking series share the file and a newer build later reads that entry
+   with the field at its zero value: it costs that field, never a failure; an
+   entry a build cannot decode is a miss, and a different file version loads
+   empty and is overwritten by the next save.
+   The version stays 1 while fields are added as optional.
 
 ## Considered Options
 
@@ -66,6 +78,12 @@ row's `Authorize` has attached a credential, so one place sees every read.
 - **Key on the credential itself, or leave it out of the key.** Rejected: the
   first writes a secret to disk; the second lets one credential replay an
   answer another's permission read.
+- **Lock the file and merge on save (`flock`).** Rejected: a lost save only
+  costs the next run a full read, and a lock adds a failure mode to a probe
+  that must never fail on its cache.
+- **Bump the file version for each new field.** Rejected: a bump makes every
+  older build discard the file. Fields are added as optional within a
+  breaking series, and a build ignores what it does not know.
 
 ## Consequences
 
@@ -73,6 +91,6 @@ row's `Authorize` has attached a credential, so one place sees every read.
   Connector change and no new field in the record.
 - The cache file is a new local artifact under `.spindrift/`; deleting it
   resets the cache.
-- Until #8603 lands, the file only grows, and concurrent runs sharing a
-  working directory can lose each other's entries (a lost entry is one full
-  read, never a wrong answer).
+- The file is bounded by 8 MiB and by what the last successful run used.
+  Concurrent runs sharing a working directory can lose each other's entries
+  (a lost entry is one full read, never a wrong answer).
