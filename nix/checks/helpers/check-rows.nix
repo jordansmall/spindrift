@@ -77,11 +77,6 @@
     attrs = 1;
     docsLane = "Reads CHANGELOG.md, VERSIONING.md and .release-please-config.json to check the changelog-sections map against the documented headings.";
   };
-  check-hygiene-fragment-parity = {
-    guards = "The check-hygiene fallback fragment stays byte-identical to the vendored skill it mirrors.";
-    dependsOn = "Box";
-    attrs = 1;
-  };
   chore-catalog = {
     guards = "The built-in butler Chore catalog is well-formed and agrees with the Chore prompt files.";
     dependsOn = "Consumer";
