@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -109,13 +111,25 @@ func newDemandReadsFixture(t *testing.T, extraBlocked int) demandReadsFixture {
 // must not change when the counts do.
 func TestDemandReportReadsFixtureGraph(t *testing.T) {
 	// Research is advise-only: it gates on no blocker, so its shared and chained
-	// blockers cost no issue read.
+	// blockers cost no issue read: issue 1 is the unblocked candidate #35, and
+	// nativeDeps 4 the candidates #31 #32 #34 #35.
 	research := map[string]int{
 		"/tracker/listIssues?state=dispatchable": 1,
 		"/tracker/listIssues?state=in-progress":  1,
 		"/tracker/issue":                         1,
 		"/tracker/nativeDeps":                    4,
 	}
+	// A run reads each distinct object once, so each count below is the number
+	// of distinct objects of that kind:
+	//   issue 8: the unblocked candidates #9 and #3, the held blockers #5 and
+	//     #7, and the in-progress #11-#14 (overlap Touches); #3 is also #4's
+	//     blocker and still one read
+	//   route 3, prsForBranch 3: the distinct same-tracker blockers #5, #3, #7
+	//   foreignIssue 1: the cross-repo blocker acme/x#4
+	//   nativeDeps 7: the candidates #1 #2 #3 #4 #6 #8 #9
+	//   prsForBranch?open=1 4, files 2: the in-progress #11-#14 and the PRs of
+	//     #11 and #12; read once per distinct issue, so not memoized
+	// and each list is read once.
 	workBase := map[string]int{
 		"/tracker/listIssues?state=dispatchable": 1,
 		"/tracker/listIssues?state=in-progress":  1,
@@ -125,7 +139,7 @@ func TestDemandReportReadsFixtureGraph(t *testing.T) {
 		"/tracker/issue?for=route":               3,
 		"/tracker/foreignIssue":                  1,
 		"/tracker/nativeDeps":                    7,
-		"/forge/prsForBranch":                    4,
+		"/forge/prsForBranch":                    3,
 		"/forge/prsForBranch?open=1":             4,
 		"/forge/files":                           2,
 	}
@@ -168,15 +182,189 @@ func TestDemandReportReadsFixtureGraph(t *testing.T) {
 		})
 	}
 
-	// Shared blocker #5 is fetched once however many issues it blocks: an
-	// extra ready issue it blocks adds no issue read.
+	// Shared blocker #5 is read once however many issues it blocks: an extra
+	// ready issue it blocks adds a candidate's dependency read and nothing else.
 	for _, extra := range []int{1, 2} {
 		t.Run("shared blocker blocks "+strconv.Itoa(extra)+" more", func(t *testing.T) {
 			_, work, _ := run(t, extra, false)
-			if got, want := work["/tracker/issue"], workBase["/tracker/issue"]; got != want {
-				t.Errorf("issue reads = %d, want %d", got, want)
+			want := maps.Clone(workBase)
+			want["/tracker/nativeDeps"] += extra
+			if !maps.Equal(work, want) {
+				t.Errorf("work reads = %#v, want %#v", work, want)
 			}
 		})
+	}
+}
+
+// spyBranches records the branch of every PRForBranch lookup.
+type spyBranches struct {
+	*forge.Fake
+	branches *[]string
+}
+
+func (s spyBranches) PRForBranch(branch string) (string, bool, error) {
+	*s.branches = append(*s.branches, branch)
+	return s.Fake.PRForBranch(branch)
+}
+
+// Each distinct object is read once, not just in total: #3 is both a ready
+// candidate and #4's blocker, #5 blocks #1 and #2.
+func TestDemandReportReadsEachObjectOnce(t *testing.T) {
+	x := newDemandReadsFixture(t, 0)
+	var branches []string
+	x.workCtx.codeForge = spyBranches{x.work, &branches}
+	x.workCtx.capabilities = capsFor(x.workCtx.issueTracker, x.workCtx.codeForge)
+
+	var out, stderr bytes.Buffer
+	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSandboxFailure, &out, &stderr); code != 0 {
+		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
+	}
+	for _, tc := range []struct {
+		name      string
+		got, want []string
+	}{
+		{"issue", x.work.IssueCalls, []string{"11", "12", "13", "14", "3", "5", "7", "9"}},
+		{"nativeDeps", x.work.NativeDepsCalls, []string{"1", "2", "3", "4", "6", "8", "9"}},
+		{"PRForBranch", branches, []string{"3", "5", "7"}},
+	} {
+		if got := slices.Sorted(slices.Values(tc.got)); !slices.Equal(got, tc.want) {
+			t.Errorf("%s reads of %v, want each of %v once", tc.name, got, tc.want)
+		}
+	}
+}
+
+// failOnceIssue fails the first read of one issue with err and reads normally
+// after, counting the reads of that issue it saw.
+type failOnceIssue struct {
+	forge.IssueTracker
+	num   string
+	err   error
+	reads int
+}
+
+func (f *failOnceIssue) Unwrap() forge.IssueTracker { return f.IssueTracker }
+
+func (f *failOnceIssue) Issue(num string) (forge.Issue, error) {
+	if num == f.num {
+		f.reads++
+		if f.reads == 1 {
+			return forge.Issue{}, f.err
+		}
+	}
+	return f.IssueTracker.Issue(num)
+}
+
+// A failed read of the shared blocker #5 is not kept: the next issue it blocks
+// reads it again and gets the normal on-route hold, and the record is the one
+// the same reads give with no memo.
+func TestDemandReportDoesNotReuseAFailedRead(t *testing.T) {
+	failing := func(t *testing.T) (demandReadsFixture, *failOnceIssue) {
+		x := newDemandReadsFixture(t, 0)
+		f := &failOnceIssue{IssueTracker: x.workCtx.issueTracker, num: "5", err: errors.New("tracker unavailable")}
+		x.workCtx.issueTracker = f
+		x.workCtx.capabilities = capsFor(f, x.workCtx.codeForge)
+		return x, f
+	}
+
+	plain, _ := failing(t)
+	want, err := workDemand(plain.workCtx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	x, f := failing(t)
+	var out, stderr bytes.Buffer
+	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSandboxFailure, &out, &stderr); code != 0 {
+		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
+	}
+	got := decodeOneRecord(t, out.String()).Kinds.Work
+	if got.Ready != want.Ready || got.HeldOnRoute != want.HeldOnRoute {
+		t.Errorf("ready, held on route = %d, %d; want %d, %d as with no memo", got.Ready, got.HeldOnRoute, want.Ready, want.HeldOnRoute)
+	}
+	var held []demandHeld
+	for _, h := range got.Held {
+		held = append(held, demandHeld{Issue: h.Issue, Blocker: h.Blocker, State: h.State, Error: h.Error})
+	}
+	if !slices.Equal(held, want.Held) {
+		t.Errorf("held = %+v, want %+v as with no memo", held, want.Held)
+	}
+	unreadable := 0
+	for _, h := range held {
+		if h.Blocker == "5" && h.State == heldUnreadable {
+			unreadable++
+		}
+	}
+	if unreadable != 1 {
+		t.Errorf("unreadable holds on #5 = %d, want 1: the first reader only", unreadable)
+	}
+	if f.reads != 2 {
+		t.Errorf("reads of #5 = %d, want 2: the failed one, then one that stuck", f.reads)
+	}
+}
+
+// A cross-repo blocker shared by two candidates is read once and holds both the
+// way it holds one.
+func TestDemandReportReadsASharedCrossRepoBlockerOnce(t *testing.T) {
+	x := newDemandReadsFixture(t, 0)
+	x.work.SetIssue(forge.Issue{Number: "17", Labels: []string{testDispatchLabels.Dispatchable, demandRouteLabel}})
+	x.work.NativeDeps["17"] = []string{"acme/x#4"}
+	reads, stop := x.work.CountReads()
+	defer stop()
+
+	var out, stderr bytes.Buffer
+	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSandboxFailure, &out, &stderr); code != 0 {
+		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
+	}
+	if got := reads()["/tracker/foreignIssue"]; got != 1 {
+		t.Errorf("foreignIssue reads = %d, want 1", got)
+	}
+	w := decodeOneRecord(t, out.String()).Kinds.Work
+	held := map[string]string{}
+	for _, h := range w.Held {
+		if h.Blocker == "acme/x#4" {
+			held[h.Issue] = h.State
+		}
+	}
+	if want := map[string]string{"8": heldOpen, "17": heldOpen}; !maps.Equal(held, want) {
+		t.Errorf("holds on acme/x#4 = %v, want %v", held, want)
+	}
+	if w.HeldOnRoute != 3 {
+		t.Errorf("held on route = %d, want 3: the cross-repo holds are not on-route holds", w.HeldOnRoute)
+	}
+}
+
+// A pull-request blocker shared by two candidates costs one refused issue read
+// and one pull-request read however many issues it blocks: the first candidate
+// reads #77 as an issue, then as a pull request, and the second is answered
+// from what that proved. Both are held as on any open-PR blocker.
+func TestDemandReportReadsASharedPRBlockerOnce(t *testing.T) {
+	x := newDemandReadsFixture(t, 0)
+	for _, n := range []string{"17", "18"} {
+		x.work.SetIssue(forge.Issue{Number: n, Labels: []string{testDispatchLabels.Dispatchable, demandRouteLabel}})
+		x.work.NativeDeps[n] = []string{"77"}
+	}
+	x.work.PullRequests = map[string]forge.PRState{"77": forge.PROpen}
+	reads, stop := x.work.CountReads()
+	defer stop()
+
+	var out, stderr bytes.Buffer
+	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSandboxFailure, &out, &stderr); code != 0 {
+		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
+	}
+	if got := reads()["/tracker/pullRequest"]; got != 1 {
+		t.Errorf("pullRequest reads = %d, want 1", got)
+	}
+	if got := countOf(x.work.IssueCalls, "77"); got != 1 {
+		t.Errorf("issue reads of #77 = %d, want 1: the refused read before it was known a pull request", got)
+	}
+	held := map[string]string{}
+	for _, h := range decodeOneRecord(t, out.String()).Kinds.Work.Held {
+		if h.Blocker == "77" {
+			held[h.Issue] = h.State
+		}
+	}
+	if want := map[string]string{"17": heldOpen, "18": heldOpen}; !maps.Equal(held, want) {
+		t.Errorf("holds on #77 = %v, want %v", held, want)
 	}
 }
 
@@ -207,4 +395,13 @@ func TestDemandReportMemoDoesNotOutliveARun(t *testing.T) {
 	if got := researchReads()[key]; got != 2 {
 		t.Errorf("research in-progress reads over two runs = %d, want 2", got)
 	}
+}
+
+func countOf(xs []string, want string) (n int) {
+	for _, x := range xs {
+		if x == want {
+			n++
+		}
+	}
+	return n
 }
