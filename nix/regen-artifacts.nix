@@ -13,6 +13,7 @@
 let
   inherit (lib) escapeShellArg removeSuffix;
   renderers = import ../lib/renderers.nix;
+  releaseConfig = import ../lib/release-config.nix;
   schema = import ../lib/env-schema.nix;
   structuralOptionsDoc = import ../lib/structural-options-doc.nix;
   structuralPaths = import ../lib/structural-paths.nix;
@@ -222,6 +223,12 @@ let
     (goFile "cmd/launcher/internal/promptassembly/removed_vars_gen.go" removedFragmentVarsFile)
     (whole "cmd/launcher/internal/promptassembly/testdata/axis-signals.json" axisSignalsJson)
     (whole "cmd/launcher/internal/seamtest/fixtures.json" seamFixtureNamesJson)
+    (whole ".release-please-config.json" (
+      renderers.renderReleaseConfig releaseConfig.settings releaseConfig.connectors
+    ))
+    (whole ".github/CODEOWNERS" (
+      renderers.renderCodeowners releaseConfig.owner releaseConfig.connectors
+    ))
     (whole "templates/default/prompts/fragments/comment-marker-line.md" (commentMarkerLine + "\n"))
     (whole "templates/default/prompts/fragments/issue-intent-marker-line.md" (
       issueIntentMarkerLine + "\n"
