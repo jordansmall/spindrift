@@ -149,23 +149,32 @@ rec {
     else
       "mkHarness: third-party Connector '${name}' declares more than its entry in the accepted baseline (${file}):${builtins.concatStringsSep "" added}\n${acceptCommand}";
 
+  # Why `entry` of Connector `name` in `file` is no baseline entry, or null.
+  entryProblem =
+    file: name: entry:
+    let
+      what = "${file}: the entry for Connector '${name}'";
+    in
+    if builtins.isList entry then
+      null
+    else if builtins.isAttrs entry then
+      grantProblem what (removeAttrs entry [ "routes" ])
+    else
+      "${what} must be a list of Routes or an object";
+
   # The row fields for `entry` of Connector `name` in `file`.
   rowFields =
     file: name: entry:
-    if builtins.isList entry then
+    let
+      problem = entryProblem file name entry;
+    in
+    if problem != null then
+      throw problem
+    else if builtins.isList entry then
       { acceptedRoutes = entry; }
-    else if builtins.isAttrs entry then
-      let
-        grant = removeAttrs entry [ "routes" ];
-        problem = grantProblem "${file}: the entry for Connector '${name}'" grant;
-      in
-      if problem != null then
-        throw problem
-      else
-        {
-          acceptedRoutes = entry.routes or [ ];
-          acceptedGrant = grant;
-        }
     else
-      throw "${file}: the entry for Connector '${name}' must be a list of Routes or an object";
+      {
+        acceptedRoutes = entry.routes or [ ];
+        acceptedGrant = removeAttrs entry [ "routes" ];
+      };
 }
