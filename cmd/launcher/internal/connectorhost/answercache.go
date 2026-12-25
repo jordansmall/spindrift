@@ -6,12 +6,18 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 )
 
-// answerCacheVersion tags the on-disk payload shape. Bumping it on a field
-// change makes an old file load as empty rather than being misread.
+// answerCacheVersion tags the on-disk payload shape. Within one breaking series
+// a new field must be optional and additive, so an older or newer build still
+// reads the file; bump it only for a breaking shape change, which makes an old
+// file load as empty rather than being misread.
 const answerCacheVersion = 1
+
+// answerCacheMaxBytes bounds the encoded cache file.
+const answerCacheMaxBytes = 8 << 20
 
 // cachedAnswer is one stored answer: the validators a conditional request
 // echoes back, and the guest-readable response a 304 replays. Keys are one-way
@@ -23,9 +29,10 @@ type cachedAnswer struct {
 	Body         []byte      `json:"body,omitempty"`
 }
 
+// Entries stay raw so one undecodable entry is a miss, not a lost file.
 type answerCachePayload struct {
-	Version int                     `json:"version"`
-	Entries map[string]cachedAnswer `json:"entries"`
+	Version int                        `json:"version"`
+	Entries map[string]json.RawMessage `json:"entries"`
 }
 
 // AnswerCachePath is the cache file under pwd. The path is fixed so the
@@ -37,17 +44,28 @@ func AnswerCachePath(pwd string) string {
 // AnswerCache holds stored answers by opaque key and persists them as one
 // file under <pwd>/.spindrift/. It is safe for concurrent use.
 type AnswerCache struct {
-	path string // "" when pwd was "": the cache lives in memory only
+	path     string // "" when pwd was "": the cache lives in memory only
+	maxBytes int
 
 	mu      sync.Mutex
 	entries map[string]cachedAnswer
+	// lastUse maps each key get() hit or put() wrote this run to a monotonic
+	// sequence number; Save persists only those, so an entry nobody asked for
+	// this run (an issue that left the queue) ages out.
+	lastUse map[string]uint64
+	seq     uint64
 }
 
 // ReadAnswerCache reads the cache file under pwd. A missing, unreadable,
 // corrupt or wrong-version file yields an empty cache, never an error: the
-// cost is one full read, not a failed probe. pwd == "" disables persistence.
+// cost is one full read, not a failed probe. An entry that fails to decode is
+// skipped; the rest load. pwd == "" disables persistence.
 func ReadAnswerCache(pwd string) *AnswerCache {
-	c := &AnswerCache{entries: map[string]cachedAnswer{}}
+	c := &AnswerCache{
+		maxBytes: answerCacheMaxBytes,
+		entries:  map[string]cachedAnswer{},
+		lastUse:  map[string]uint64{},
+	}
 	if pwd == "" {
 		return c
 	}
@@ -57,10 +75,15 @@ func ReadAnswerCache(pwd string) *AnswerCache {
 		return c
 	}
 	var f answerCachePayload
-	if err := json.Unmarshal(b, &f); err != nil || f.Version != answerCacheVersion || f.Entries == nil {
+	if err := json.Unmarshal(b, &f); err != nil || f.Version != answerCacheVersion {
 		return c
 	}
-	c.entries = f.Entries
+	for k, raw := range f.Entries {
+		var a cachedAnswer
+		if json.Unmarshal(raw, &a) == nil {
+			c.entries[k] = a
+		}
+	}
 	return c
 }
 
@@ -68,6 +91,9 @@ func (c *AnswerCache) get(key string) (cachedAnswer, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	a, ok := c.entries[key]
+	if ok {
+		c.markUsed(key)
+	}
 	return a, ok
 }
 
@@ -75,17 +101,72 @@ func (c *AnswerCache) put(key string, a cachedAnswer) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.entries[key] = a
+	c.markUsed(key)
 }
 
-// Save writes the whole cache and replaces the file atomically. It is a no-op
-// when persistence is disabled.
+// markUsed records key as used this run, which is what lets Save keep it.
+// It requires c.mu.
+func (c *AnswerCache) markUsed(key string) {
+	c.seq++
+	c.lastUse[key] = c.seq
+}
+
+// encode returns the payload holding this run's used entries within maxBytes.
+// Entries are taken most recently used first and one that does not fit is
+// skipped, so a smaller older entry can still be kept after a larger recent
+// one is dropped. Sizes are summed from each entry's own encoding plus the
+// fixed envelope, so the bound holds for the bytes actually written.
+func (c *AnswerCache) encode() ([]byte, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	keys := make([]string, 0, len(c.lastUse))
+	for k := range c.lastUse {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return c.lastUse[keys[i]] > c.lastUse[keys[j]] })
+	envelope, err := json.Marshal(answerCachePayload{Version: answerCacheVersion, Entries: map[string]json.RawMessage{}})
+	if err != nil {
+		return nil, err
+	}
+	total := len(envelope)
+	kept := map[string]json.RawMessage{}
+	for _, k := range keys {
+		raw, err := json.Marshal(c.entries[k])
+		if err != nil {
+			return nil, err
+		}
+		kb, err := json.Marshal(k)
+		if err != nil {
+			return nil, err
+		}
+		cost := len(kb) + 1 + len(raw) // key, colon, value
+		if len(kept) > 0 {
+			cost++ // comma
+		}
+		if total+cost > c.maxBytes {
+			continue
+		}
+		total += cost
+		kept[k] = raw
+	}
+	b, err := json.Marshal(answerCachePayload{Version: answerCacheVersion, Entries: kept})
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > c.maxBytes {
+		return nil, fmt.Errorf("encoded cache is %d bytes, over the %d byte bound", len(b), c.maxBytes)
+	}
+	return b, nil
+}
+
+// Save writes the entries this run used, within the size bound, and replaces
+// the file atomically. It never re-reads the file: of two overlapping runs the
+// last writer wins. It is a no-op when persistence is disabled.
 func (c *AnswerCache) Save() error {
 	if c.path == "" {
 		return nil
 	}
-	c.mu.Lock()
-	b, err := json.Marshal(answerCachePayload{Version: answerCacheVersion, Entries: c.entries})
-	c.mu.Unlock()
+	b, err := c.encode()
 	if err != nil {
 		return fmt.Errorf("answer cache: marshaling cache: %w", err)
 	}

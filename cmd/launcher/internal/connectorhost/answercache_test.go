@@ -1,10 +1,12 @@
 package connectorhost
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 )
 
@@ -35,8 +37,9 @@ func TestAnswerCacheRoundTrip(t *testing.T) {
 
 func TestAnswerCacheBadFileIsEmpty(t *testing.T) {
 	for name, content := range map[string]string{
-		"wrong version": `{"version":99,"entries":{"k":{"etag":"x"}}}`,
-		"no version":    `{"entries":{"k":{"etag":"x"}}}`,
+		"wrong version":   `{"version":99,"entries":{"k":{"etag":"x"}}}`,
+		"no version":      `{"entries":{"k":{"etag":"x"}}}`,
+		"entries not map": `{"version":1,"entries":[1]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			pwd := t.TempDir()
@@ -112,5 +115,164 @@ func TestAnswerCacheEmptyPwdDisablesPersistence(t *testing.T) {
 	}
 	if err := c.Save(); err != nil {
 		t.Fatalf("Save with empty pwd: %v", err)
+	}
+}
+
+func writeCacheFile(t *testing.T, pwd, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(AnswerCachePath(pwd)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(AnswerCachePath(pwd), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func cacheKeys(c *AnswerCache) map[string]bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ks := map[string]bool{}
+	for k := range c.entries {
+		ks[k] = true
+	}
+	return ks
+}
+
+func TestAnswerCacheSaveStaysWithinMaxBytesDroppingLeastRecentlyUsed(t *testing.T) {
+	pwd := t.TempDir()
+	c := ReadAnswerCache(pwd)
+	c.maxBytes = 600
+	body := make([]byte, 100)
+	for i := 0; i < 10; i++ {
+		c.put(fmt.Sprintf("k%d", i), cachedAnswer{ETag: "e", Body: body})
+	}
+	// k0 becomes the most recently used, so it must outlive k1.
+	if _, ok := c.get("k0"); !ok {
+		t.Fatal("k0 missed")
+	}
+	if err := c.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	fi, err := os.Stat(AnswerCachePath(pwd))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() > int64(c.maxBytes) {
+		t.Fatalf("file is %d bytes, over the %d bound", fi.Size(), c.maxBytes)
+	}
+	got := cacheKeys(ReadAnswerCache(pwd))
+	if len(got) == 0 || len(got) == 10 {
+		t.Fatalf("saved %d entries, want some but not all", len(got))
+	}
+	if !got["k0"] || !got["k9"] || got["k1"] {
+		t.Fatalf("saved keys = %v, want k0 and k9 kept, k1 dropped", got)
+	}
+}
+
+func TestAnswerCacheSaveDropsAnEntryAloneOverTheBound(t *testing.T) {
+	pwd := t.TempDir()
+	c := ReadAnswerCache(pwd)
+	c.maxBytes = 300
+	c.put("small", cachedAnswer{ETag: "s"})
+	c.put("huge", cachedAnswer{Body: make([]byte, 1000)})
+	if err := c.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got := cacheKeys(ReadAnswerCache(pwd))
+	if want := map[string]bool{"small": true}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("saved keys = %v, want %v", got, want)
+	}
+}
+
+func TestAnswerCacheDefaultBoundKeepsTheFileWithin8MiB(t *testing.T) {
+	pwd := t.TempDir()
+	c := ReadAnswerCache(pwd)
+	body := make([]byte, 1<<20) // base64 on disk, so each entry is over 1 MiB
+	for i := 0; i < 10; i++ {
+		c.put(fmt.Sprintf("k%d", i), cachedAnswer{ETag: "e", Body: body})
+	}
+	if err := c.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	fi, err := os.Stat(AnswerCachePath(pwd))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() > 8<<20 {
+		t.Fatalf("file is %d bytes, over 8 MiB", fi.Size())
+	}
+	if got := cacheKeys(ReadAnswerCache(pwd)); len(got) == 0 || len(got) == 10 {
+		t.Fatalf("saved %d of 10 entries, want some but not all", len(got))
+	}
+}
+
+func TestAnswerCacheMalformedEntryIsAMissOthersLoad(t *testing.T) {
+	pwd := t.TempDir()
+	writeCacheFile(t, pwd, `{"version":1,"entries":{"bad":{"etag":"x","body":123},"good":{"etag":"g"}}}`)
+	c := ReadAnswerCache(pwd)
+	if _, ok := c.get("bad"); ok {
+		t.Fatal("malformed entry hit")
+	}
+	if a, ok := c.get("good"); !ok || a.ETag != "g" {
+		t.Fatalf("good entry = %+v, %v", a, ok)
+	}
+}
+
+func TestAnswerCacheLoadsFieldsANewerBuildAdded(t *testing.T) {
+	pwd := t.TempDir()
+	writeCacheFile(t, pwd, `{"version":1,"future":{"x":1},"entries":{"k":{"etag":"e","body":"aGk=","expires":"soon","extra":[1,2]}}}`)
+	a, ok := ReadAnswerCache(pwd).get("k")
+	if !ok || a.ETag != "e" || string(a.Body) != "hi" {
+		t.Fatalf("entry = %+v, %v; want known fields loaded", a, ok)
+	}
+}
+
+// The literal is frozen: a later build that changes the shape within version 1
+// must still read it.
+func TestAnswerCacheReadsAFileAnOlderBuildWrote(t *testing.T) {
+	pwd := t.TempDir()
+	writeCacheFile(t, pwd, `{"version":1,"entries":{"k":{"etag":"\"v1\"","lastModified":"Mon, 02 Jan 2006 15:04:05 GMT","header":{"Content-Type":["application/json"]},"body":"aGk="}}}`)
+	a, ok := ReadAnswerCache(pwd).get("k")
+	if !ok {
+		t.Fatal("entry missed")
+	}
+	want := cachedAnswer{
+		ETag:         `"v1"`,
+		LastModified: "Mon, 02 Jan 2006 15:04:05 GMT",
+		Header:       http.Header{"Content-Type": {"application/json"}},
+		Body:         []byte("hi"),
+	}
+	if !reflect.DeepEqual(a, want) {
+		t.Fatalf("entry = %+v, want %+v", a, want)
+	}
+}
+
+func TestAnswerCacheConcurrentSavesLeaveOneWritersFile(t *testing.T) {
+	pwd := t.TempDir()
+	const n = 16
+	caches := make([]*AnswerCache, n)
+	for i := range caches {
+		caches[i] = ReadAnswerCache(pwd)
+		caches[i].put(fmt.Sprintf("w%d", i), cachedAnswer{ETag: "e"})
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for _, c := range caches {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- c.Save()
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+	}
+	got := cacheKeys(ReadAnswerCache(pwd))
+	if len(got) != 1 {
+		t.Fatalf("keys = %v, want exactly one writer's set", got)
 	}
 }
