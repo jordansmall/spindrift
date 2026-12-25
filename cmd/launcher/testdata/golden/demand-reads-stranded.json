@@ -1,0 +1,51 @@
+{
+  "error": null,
+  "kinds": {
+    "recover": {
+      "ready": 3
+    },
+    "research": {
+      "in_progress": {
+        "marked_free": [
+          "21"
+        ],
+        "marked_locked": [
+          "22"
+        ],
+        "unmarked": [
+          "23"
+        ]
+      },
+      "ready": 4
+    },
+    "work": {
+      "held": [
+        {
+          "blocker": "7",
+          "issue": "6",
+          "state": "open"
+        },
+        {
+          "blocker": "acme/x#4",
+          "issue": "8",
+          "state": "open"
+        }
+      ],
+      "held_on_route": 3,
+      "in_progress": {
+        "marked_free": [
+          "11",
+          "14"
+        ],
+        "marked_locked": [
+          "12"
+        ],
+        "unmarked": [
+          "13"
+        ]
+      },
+      "ready": 2
+    }
+  },
+  "v": 1
+}
