@@ -163,6 +163,7 @@ explicit rather than relying on release-please's defaults — the defaults hide
 `security` and every type below `perf`, which would drop most of spindrift's
 history from the notes. Every type spindrift uses gets its own heading:
 
+<!-- BEGIN GENERATED CHANGELOG SECTIONS -- nix run .#regen -- DO NOT EDIT -->
 | Commit type | CHANGELOG section |
 |---|---|
 | `feat` | Features |
@@ -178,6 +179,7 @@ history from the notes. Every type spindrift uses gets its own heading:
 | `chore` | Miscellaneous Chores |
 | `style` | Styles |
 | `deps` | Dependencies |
+<!-- END GENERATED CHANGELOG SECTIONS -->
 
 Sections render in this order. Nothing is hidden — the changelog is a full
 record, not a curated highlight reel. This is independent of version bumping:
@@ -189,6 +191,7 @@ release (`## [x.y.z](...)`), `###` always marks one of the sections above
 (`### Features`, `### Bug Fixes`, ...). A `###` heading is never a release,
 even one that happens to read `[Unreleased]`.
 
-The map, and the requirement that each heading is documented in this table, are
-pinned by the `release-please-changelog` flake check (`nix/checks/changelog.nix`) — edit
-the map in one place and the check fails until the config and this table agree.
+The table is rendered by `nix run .#regen` from the `changelog-sections` list in
+`lib/release-config.nix`, which also writes `.release-please-config.json`. Edit
+the list there and run `nix run .#regen`; the regen drift check fails when
+either the config or this table is stale.
