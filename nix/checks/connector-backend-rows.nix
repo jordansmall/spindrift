@@ -104,22 +104,15 @@ let
     routes = [ (goodRoute // { host = "{base}"; }) ];
   };
   plain = mkHarness { };
-  # Shared by the two ISSUE_TRACKER selection checks (issue #7649), for the
-  # memory budget fixtureHarness names.
-  selectingTracker =
-    tracker: rows:
-    mkHarness {
-      backendRows = rows;
-      defaults.issueTracker = tracker;
-    };
   trackerForgeOnly = {
     fixture = row // {
       axes = [ "forge" ];
     };
   };
-  # Within its accepted baseline, so it runs as well as evaluates.
-  trackerSelected = selectingTracker "fixture" {
-    fixture = row // {
+  # Selected as ISSUE_TRACKER (issue #7649) within its accepted baseline, so it
+  # runs as well as evaluates.
+  trackerSelected = mkHarness {
+    backendRows.fixture = row // {
       acceptedRoutes = [ goodRoute ];
       acceptedGrant = {
         credentialEnv = "FIXTURE_TOKEN";
@@ -127,24 +120,17 @@ let
         axes = [ "tracker" ];
       };
     };
+    defaults.issueTracker = "fixture";
   };
-  trackerUnregistered = selectingTracker "nope" { fixture = row; };
-  trackerForgeOnlySelected = selectingTracker "fixture" trackerForgeOnly;
-  # Shared by the CODE_FORGE selection checks (issue #7650), for the same memory
-  # budget. The rows are built here, not in nix/fixtures/connector/data.nix,
-  # whose tracker row the first-party renders pin.
-  selectingForge =
-    forge: rows:
-    mkHarness {
-      backendRows = rows;
-      defaults.codeForge = forge;
-    };
+  # The rows are built here, not in nix/fixtures/connector/data.nix, whose
+  # tracker row the first-party renders pin.
   forgeRow = row // {
     axes = [ "forge" ];
     gitRemote = "https://git.fixture.test";
   };
-  forgeSelected = selectingForge "fixture" {
-    fixture = forgeRow // {
+  # The CODE_FORGE twin (issue #7650).
+  forgeSelected = mkHarness {
+    backendRows.fixture = forgeRow // {
       acceptedRoutes = [ goodRoute ];
       acceptedGrant = {
         credentialEnv = "FIXTURE_TOKEN";
@@ -153,10 +139,8 @@ let
         axes = [ "forge" ];
       };
     };
+    defaults.codeForge = "fixture";
   };
-  forgeNoRemote = selectingForge "fixture" { fixture = removeAttrs forgeRow [ "gitRemote" ]; };
-  forgeTrackerOnlySelected = selectingForge "fixture" { fixture = row; };
-  forgeUnregistered = selectingForge "nope" { fixture = forgeRow; };
   # Forces the validation chain without a build.
   evaluates =
     h: (builtins.tryEval (builtins.seq h.internals.runInputDocumentFile.drvPath true)).success;
@@ -531,124 +515,62 @@ in
     pkgs.runCommand "connector-backend-rows-route-table-errors-name-connector-and-route" { }
       "touch $out";
 
+  # One refused row per wiring point. The rule matrices are pinned on the pure
+  # validators (the Route table above, `row-problems` below), so a case here
+  # proves only that the Harness calls one, or hands it an input it computed.
   connector-backend-rows-mkharness-validates-rows =
+    let
+      withOwnFolder =
+        r:
+        mkHarness {
+          backendRows.fixture = r;
+          connectorFragments = [ (import ../fixtures/connector-fragments-rows.nix { name = "fixture"; }) ];
+        };
+    in
     assert assertMsg (evaluates fixtureHarness) "control: a well-formed row must evaluate";
-    assert assertMsg (
-      !(evaluates (withRoute (goodRoute // { path = "/"; })))
-    ) "a blanket-root route must fail evaluation";
-    assert assertMsg (evaluates (
-      withRoute (goodRoute // { requestHeaders = [ "X-Trace" ]; })
-    )) "control: a route declaring an ordinary request header must evaluate";
-    assert assertMsg (evaluates (
-      withRoute (
-        goodRoute
-        // {
-          method = "POST";
-          documents = {
-            a = "query{a}";
-          };
-        }
-      )
-    )) "control: a POST route declaring documents must evaluate";
     assert assertMsg (
       !(evaluates (withRows {
         git = row;
       }))
-    ) "a row replacing git must fail";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = removeAttrs row [ "module" ];
-      }))
-    ) "a row without a module must fail";
-    assert assertMsg (evaluates githubHarness)
-      "control: a first-party row naming its credentialEnv must evaluate";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          credentialKnob = "";
-        };
-      }))
-    ) "a row with an empty credentialKnob must fail";
-    assert assertMsg (evaluates (withRows {
-      fixture = row // {
-        credentialKnob = "fixtureToken";
-      };
-    })) "a row with a credentialKnob must evaluate";
-    assert assertMsg (evaluates basicHarness) "control: a basic row with an identityEnv must evaluate";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = removeAttrs basicRow [ "identityEnv" ];
-      }))
-    ) "a basic row without an identityEnv must fail";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          identityEnv = "FIXTURE_EMAIL";
-        };
-      }))
-    ) "an identityEnv on a bearer row must fail";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          credentialScheme = "digest";
-        };
-      }))
-    ) "an unknown credentialScheme must fail";
-    assert assertMsg (evaluates baseHarness) "control: a {base} route with a baseEnv must evaluate";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = removeAttrs baseRow [ "baseEnv" ];
-      }))
-    ) "a {base} route without a baseEnv must fail";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = baseRow // {
-          baseEnv = "";
-        };
-      }))
-    ) "an empty baseEnv must fail";
-    # A Code Forge row (github, forgejo) declares its Git remote, either
-    # `gitRemote` (a bare https origin) or `gitRemoteEnv`; other rows may omit it.
-    assert assertMsg (evaluates githubHarness)
-      "control: a forge row with a literal gitRemote must evaluate";
-    assert assertMsg (evaluates forgejoEnvHarness)
-      "control: a forge row with a gitRemoteEnv must evaluate";
-    assert assertMsg (
-      !(evaluates (withRows {
-        github = ghRow;
-      }))
-    ) "a forge row with no Git remote declaration must fail";
-    assert assertMsg (
-      !(evaluates (withRows {
-        github = ghRow // {
-          gitRemote = "https://github.com/o";
-        };
-      }))
-    ) "a gitRemote with a path must fail";
-    assert assertMsg (
-      !(evaluates (withRows {
-        github = ghRow // {
-          gitRemote = "https://github.com";
-          gitRemoteEnv = "GITHUB_URL";
-        };
-      }))
-    ) "both gitRemote and gitRemoteEnv must fail";
-    assert assertMsg (
-      !(evaluates (withRows {
-        forgejo = fjRow // {
-          gitRemoteEnv = "";
-        };
-      }))
-    ) "an empty gitRemoteEnv must fail";
-    # Checked whichever Driver the Harness selects, so a bad second row fails too.
+    ) "a row the row validator refuses must fail evaluation";
+    # The inputs the Harness computes for the row validator: every other row's
+    # variables, the core knobs' env names and the first-party names. Each row
+    # is well-formed but for the one rule that reads the input, down to
+    # shipping its fragments, or the fragment gate would refuse it instead.
     assert assertMsg (
       !(evaluates (withRows {
         fixture = row;
-        other = row // {
-          routes = [ (goodRoute // { path = "/"; }) ];
+        other = basicRow // {
+          identityEnv = "FIXTURE_TOKEN";
         };
       }))
-    ) "one bad row among good ones must fail evaluation";
+    ) "a third-party row deriving another row's identityEnv must fail evaluation";
+    assert assertMsg (
+      !(evaluates (withRows {
+        gh = row;
+      }))
+    ) "a third-party row named gh (GH_TOKEN, core knob ghToken) must fail evaluation";
+    assert assertMsg (
+      !(evaluates (withRows {
+        github = forgeRow;
+      }))
+    ) "a third-party row named after a first-party backend must fail evaluation";
+    assert assertMsg (
+      !(evaluates (withRoute (goodRoute // { path = "/"; })))
+    ) "a blanket-root route must fail evaluation";
+    # The folder ships either way, so the fragment gate must not read the
+    # row's axes before its facts are refused (the message is invisible here).
+    assert assertMsg (evaluates (
+      withOwnFolder row
+    )) "control: a row shipping its own folder must evaluate";
+    assert assertMsg (
+      !(builtins.any (r: evaluates (withOwnFolder r)) [
+        (removeAttrs row [ "axes" ])
+        (row // { axes = [ ]; })
+        (row // { axes = [ "trackers" ]; })
+        (removeAttrs row [ "displayName" ])
+      ])
+    ) "a row shipping its own folder with bad facts must fail evaluation";
     pkgs.runCommand "connector-backend-rows-mkharness-validates-rows" { } "touch $out";
 
   connector-backend-rows-reach-document =
@@ -691,7 +613,7 @@ in
       }
     ) "rows built from the batteries github, forgejo and jira modules must be first-party";
     assert assertMsg (
-      (mark { fixture = row; }) == { fixture = false; }
+      fixtureHarness.internals.backendFirstParty == { fixture = false; }
     ) "a row on the fixture wasm must be third-party";
     assert assertMsg
       (
@@ -705,191 +627,6 @@ in
       )
       "the name alone must grant no standing: a github-named fixture row and a forgejo-named github module are third-party";
     pkgs.runCommand "connector-backend-rows-first-party-mark-follows-wasm" { } "touch $out";
-
-  # Issue #7647: a third-party row declares `axes` and `displayName`, a
-  # first-party row refuses both (its facts stay in core's rows), and a
-  # third-party row never takes a first-party backend's name. A thrown message
-  # is invisible to tryEval, so the wording is pinned on the pure decisions.
-  connector-backend-rows-axes-and-display-name =
-    let
-      inherit (fixtures) hasAll;
-      factsRefusal =
-        r:
-        names.backendFactsError {
-          name = "fixture";
-          firstParty = false;
-          row = r;
-        };
-      firstPartyErr =
-        r:
-        names.backendFactsError {
-          name = "github";
-          firstParty = true;
-          row = r;
-        };
-      nameErr =
-        name:
-        names.firstPartyNameError {
-          inherit name firstPartyNames;
-          firstParty = false;
-        };
-      probe =
-        backend:
-        fixtures.connectorConsumerVia [
-          ../../lib/flakeModule.nix
-          (fixtures.rowAsData "probe" { inherit backend; })
-        ];
-      probeNamed =
-        n:
-        fixtures.connectorConsumerVia [
-          ../../lib/flakeModule.nix
-          (fixtures.rowAsData n { backend = row; })
-        ];
-      builds = c: forces c.apps.${system}.connectors-accept.program;
-      withOwnFolder =
-        r:
-        mkHarness {
-          backendRows.fixture = r;
-          connectorFragments = [ (import ../fixtures/connector-fragments-rows.nix { name = "fixture"; }) ];
-        };
-    in
-    assert assertMsg (evaluates fixtureHarness)
-      "control: a third-party row with axes and displayName must evaluate";
-    assert assertMsg (evaluates (
-      withOwnFolder row
-    )) "control: a row shipping its own folder must evaluate";
-    assert assertMsg (evaluates (withRows {
-      fixture = row // {
-        gitRemote = "https://git.fixture.test";
-        axes = [
-          "tracker"
-          "forge"
-        ];
-      };
-    })) "a row on both axes must evaluate";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = removeAttrs row [ "axes" ];
-      }))
-    ) "a third-party row without axes must fail evaluation";
-    # The folder ships either way, so the fragment gate must not read the
-    # row's axes before its facts are refused (the message is invisible here).
-    assert assertMsg (
-      !(builtins.any (r: evaluates (withOwnFolder r)) [
-        (removeAttrs row [ "axes" ])
-        (row // { axes = [ ]; })
-        (row // { axes = [ "trackers" ]; })
-        (removeAttrs row [ "displayName" ])
-      ])
-    ) "a row shipping its own folder with bad facts must fail evaluation";
-    assert assertMsg (evaluates jiraHarness) "control: a first-party row sets neither";
-    assert assertMsg (evaluates (withRows {
-      acme = row;
-    })) "control: the same row under a non-first-party name must evaluate";
-    assert assertMsg (builtins.all (
-      n:
-      !(evaluates (withRows {
-        ${n} = row;
-      }))
-    ) firstPartyNames) "a third-party row named after a first-party backend must fail evaluation";
-    assert assertMsg (hasAll (factsRefusal (removeAttrs row [ "axes" ])) [
-      "backendRows.fixture"
-      "`axes`"
-      "third-party"
-    ]) "the missing-axes refusal must name the row and the field";
-    assert assertMsg (hasAll (factsRefusal (removeAttrs row [ "displayName" ])) [
-      "backendRows.fixture"
-      "`displayName`"
-    ]) "the missing-displayName refusal must name the row and the field";
-    assert assertMsg (hasAll (factsRefusal (row // { axes = [ ]; })) [
-      "backendRows.fixture"
-      "`axes`"
-      "non-empty"
-    ]) "the empty-axes refusal must name the row and the field";
-    assert assertMsg (hasAll
-      (factsRefusal (
-        row
-        // {
-          axes = [
-            "tracker"
-            "driver"
-          ];
-        }
-      ))
-      [
-        "backendRows.fixture"
-        "`axes`"
-        "'driver'"
-      ]
-    ) "the unknown-axis refusal must name the row, the field and the axis";
-    assert assertMsg (hasAll
-      (factsRefusal (
-        row
-        // {
-          axes = [
-            "tracker"
-            "tracker"
-          ];
-        }
-      ))
-      [
-        "backendRows.fixture"
-        "`axes`"
-        "'tracker' twice"
-      ]
-    ) "the duplicate-axis refusal must name the row, the field and the axis";
-    assert assertMsg (hasAll (factsRefusal (row // { displayName = 1; })) [
-      "backendRows.fixture"
-      "`displayName`"
-      "non-empty string"
-    ]) "the bad-displayName refusal must name the row and the field";
-    assert assertMsg (factsRefusal row == null) "a well-formed third-party row must draw no refusal";
-    assert assertMsg (hasAll (firstPartyErr { axes = [ "forge" ]; }) [
-      "backendRows.github"
-      "first-party"
-      "`axes`"
-    ]) "a first-party row's axes refusal must name the row and the field";
-    assert assertMsg (hasAll (firstPartyErr { displayName = "GitHub"; }) [
-      "backendRows.github"
-      "first-party"
-      "`displayName`"
-    ]) "a first-party row's displayName refusal must name the row and the field";
-    assert assertMsg (
-      firstPartyErr { } == null
-    ) "a first-party row setting neither must draw no refusal";
-    assert assertMsg (builtins.all (
-      n:
-      hasAll (nameErr n) [
-        "backendRows.${n}"
-        "first-party ${n} Connector"
-        "ADR 0073"
-      ]
-    ) firstPartyNames) "the first-party-name refusal must name the row and the rule";
-    assert assertMsg (
-      names.firstPartyNameError {
-        name = "github";
-        firstParty = true;
-        inherit firstPartyNames;
-      } == null
-      && nameErr "fixture" == null
-    ) "only a non-first-party row on a first-party name is refused";
-    # The same values through the data registration path.
-    assert assertMsg (builds (
-      probe row
-    )) "control: backend data with axes and displayName must evaluate";
-    assert assertMsg (
-      !(builds (probe (removeAttrs row [ "axes" ])))
-    ) "backend data without axes must fail evaluation";
-    # A first-party name through the registration path: the data becomes its
-    # `spindrift.connectors.<name>` row, which the Consumer hands mkHarness as
-    # `backendRows`, where checkBackendRow refuses it.
-    assert assertMsg (builds (
-      probeNamed "acme"
-    )) "control: the same third-party data under a non-first-party name must evaluate";
-    assert assertMsg (builtins.all (
-      n: !(builds (probeNamed n))
-    ) firstPartyNames) "third-party data named after a first-party backend must fail evaluation";
-    pkgs.runCommand "connector-backend-rows-axes-and-display-name" { } "touch $out";
 
   # Issue #7560: a third-party row's credential variable is derived from its
   # row name, reaching the document through the existing `credentialEnv` field.
@@ -916,208 +653,10 @@ in
         touch $out
       '';
 
-  # Issue #7560: each hostile row fails evaluation, and the pure decision
-  # behind the refusal names the row and the rule (a thrown message is
-  # invisible to tryEval).
-  connector-backend-rows-credential-refusals =
-    let
-      decide =
-        {
-          name,
-          r,
-          firstParty ? false,
-          otherEnvs ? [ ],
-        }:
-        names.backendCredentialError {
-          inherit
-            name
-            firstParty
-            coreEnvs
-            otherEnvs
-            ;
-          row = r;
-        };
-      pinned =
-        args: subs:
-        let
-          msg = decide args;
-        in
-        msg != null && builtins.all (s: has s msg) ([ "mkHarness: backendRows.${args.name}" ] ++ subs);
-      forgejoRow = row // {
-        gitRemoteEnv = "FORGEJO_BASE_URL";
-      };
-    in
-    assert assertMsg (
-      decide {
-        name = "fixture";
-        r = row;
-      } == null
-    ) "control: a third-party row naming nothing must pass the decision";
-    assert assertMsg (
-      decide {
-        name = "github";
-        r = ghRow;
-        firstParty = true;
-      } == null
-    ) "control: a first-party row naming its credentialEnv must pass the decision";
-    # A third-party row naming a core knob's env as its credential.
-    assert assertMsg (pinned
-      {
-        name = "fixture";
-        r = row // {
-          credentialEnv = "GH_TOKEN";
-        };
-      }
-      [
-        "third-party"
-        "cannot name its own `credentialEnv`"
-        "`FIXTURE_TOKEN`"
-      ]
-    ) "the refusal must name the row, the rule and the derived name";
-    # A third-party row naming another row's variable.
-    assert assertMsg (pinned
-      {
-        name = "fixture";
-        r = row // {
-          credentialEnv = "OTHER_TOKEN";
-        };
-        otherEnvs = [
-          {
-            row = "other";
-            field = "credentialEnv";
-            env = "OTHER_TOKEN";
-          }
-        ];
-      }
-      [
-        "cannot name its own `credentialEnv`"
-        "`FIXTURE_TOKEN`"
-      ]
-    ) "the refusal must name the row and the rule, not the variable it tried to claim";
-    # A row name deriving something no shell can export.
-    assert assertMsg (pinned
-      {
-        name = "my.thing";
-        r = row;
-      }
-      [
-        "`MY.THING_TOKEN`"
-        "not a valid environment variable name"
-        "rename the row"
-      ]
-    ) "the refusal must name the row and the derived name";
-    assert assertMsg (
-      names.derivedCredentialClashError {
-        name = "widget";
-        derived = "WIDGET_TOKEN";
-        owner = null;
-      } == null
-    ) "control: no owning Connector must pass the clash decision";
-    assert assertMsg (
-      let
-        msg = names.derivedCredentialClashError {
-          name = "widget";
-          derived = "WIDGET_TOKEN";
-          owner = "acme";
-        };
-      in
-      msg != null
-      && builtins.all (s: has s msg) [
-        "'widget'"
-        "`WIDGET_TOKEN`"
-        "'acme'"
-        "rename the row"
-      ]
-    ) "the clash refusal must name the row, the derived name, the owner and the fix";
-    # A row claiming the mark in data.
-    assert assertMsg (pinned
-      {
-        name = "fixture";
-        r = row // {
-          firstParty = true;
-        };
-      }
-      [
-        "sets `firstParty`"
-        "no row may set it"
-      ]
-    ) "the refusal must name the row and the rule";
-    # A first-party row must name its own backend's credential.
-    assert assertMsg (pinned {
-      name = "github";
-      r = removeAttrs ghRow [ "credentialEnv" ];
-      firstParty = true;
-    } [ "must carry a non-empty string `credentialEnv`" ]) "the refusal must name the row and the rule";
-    # A derived name that is a core knob's env: a third-party row named for a
-    # core backend (forgejo, jira) would otherwise shadow that backend's token.
-    # `gh` is no first-party name, so its harness reject reaches this branch.
-    assert assertMsg (
-      !(evaluates (withRows {
-        gh = row;
-      }))
-    ) "a third-party row named gh (GH_TOKEN, core knob ghToken) must fail evaluation";
-    assert assertMsg (pinned
-      {
-        name = "gh";
-        r = row;
-      }
-      [
-        "`GH_TOKEN`"
-        "core knob `ghToken`"
-      ]
-    ) "the refusal must name the row, the derived name and the core knob";
-    assert assertMsg (pinned
-      {
-        name = "forgejo";
-        r = forgejoRow;
-      }
-      [
-        "`FORGEJO_TOKEN`"
-        "core knob `forgejoToken`"
-      ]
-    ) "the refusal must name the row, the derived name and the core knob";
-    assert assertMsg (pinned
-      {
-        name = "jira";
-        r = row;
-      }
-      [
-        "`JIRA_TOKEN`"
-        "core knob `jiraToken`"
-      ]
-    ) "the refusal must name the row, the derived name and the core knob";
-    # A derived name that is another row's variable.
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row;
-        basic = basicRow // {
-          identityEnv = "FIXTURE_TOKEN";
-        };
-      }))
-    ) "a third-party row deriving another row's identityEnv must fail evaluation";
-    assert assertMsg (pinned
-      {
-        name = "fixture";
-        r = row;
-        otherEnvs = [
-          {
-            row = "basic";
-            field = "identityEnv";
-            env = "FIXTURE_TOKEN";
-          }
-        ];
-      }
-      [
-        "`FIXTURE_TOKEN`"
-        "backendRows.basic's `identityEnv`"
-      ]
-    ) "the refusal must name the row, the derived name, the other row and its field";
-    pkgs.runCommand "connector-backend-rows-credential-refusals" { } "touch $out";
-
   # mkHarness refuses a row with the head of `backendRowProblems`, so each
-  # case pins that head (a thrown message is invisible to tryEval). The
-  # harness-level checks above keep one rejected row per validator path to
-  # prove the wiring; this matrix holds the rest.
+  # case pins that head (a thrown message is invisible to tryEval). This is
+  # the row validator's one rule matrix, its credential, facts and name
+  # decisions included; `mkharness-validates-rows` proves the wiring.
   connector-backend-rows-row-problems =
     let
       coreBackends = import ../../lib/backends/default.nix;
@@ -1238,6 +777,7 @@ in
             credentialEnv = "GH_TOKEN";
           };
           subs = [
+            "third-party"
             "cannot name its own `credentialEnv`"
             "`FIXTURE_TOKEN`"
           ];
@@ -1247,7 +787,10 @@ in
           args.r = row // {
             firstParty = true;
           };
-          subs = [ "sets `firstParty`" ];
+          subs = [
+            "sets `firstParty`"
+            "no row may set it"
+          ];
         }
         {
           why = "a first-party row setting firstParty";
@@ -1267,6 +810,7 @@ in
           subs = [
             "`MY.THING_TOKEN`"
             "not a valid environment variable name"
+            "rename the row"
           ];
         }
         {
@@ -1333,7 +877,10 @@ in
               "tracker"
             ];
           };
-          subs = [ "'tracker' twice" ];
+          subs = [
+            "`axes`"
+            "'tracker' twice"
+          ];
         }
         {
           why = "a third-party row without displayName";
@@ -1706,18 +1253,6 @@ in
             gitRemote = git;
           }
         );
-      # A third-party row named `rowName` (the fixture wasm) naming core knob
-      # `knob` as its credential: the name alone must grant no standing.
-      thirdPartyRow =
-        rowName: knob:
-        probeBackendRow rowName (
-          probeBackend
-          // {
-            credential = knob;
-            base = "probeBase";
-            gitRemote = "probeBase";
-          }
-        );
       probeBackendRow =
         rowName: backend:
         consumerWith [
@@ -1752,44 +1287,32 @@ in
       programOf = c: c.apps.${system}.connectors-accept.program;
       builds = c: (builtins.tryEval (builtins.seq (programOf c) true)).success;
     in
-    assert assertMsg (builds withRow) "control: the fixture Connector's row must evaluate";
+    # One refused Consumer per flake-module wiring point, each beside a control
+    # that differs by the refused value alone. `builds` cannot see why a row
+    # was refused, so the rules are pinned on the pure decisions below.
     assert assertMsg (builds (probe { })) "control: a secret host-only knob must be accepted";
-    # A third-party row names no credential at all (issue #7560): core derives
-    # it, so even its own secret knob, a missing knob or a core knob is refused.
+    # The knob validator's three call sites: the knob carrying a third-party
+    # row's derived variable, a first-party row's named credential (issue
+    # #7498), and a basic row's identity (issue #7501).
     assert assertMsg (
       !(builds (probe {
-        backend = probeBackend // {
-          credential = "probeToken";
+        knobs.probeToken = secretKnob // {
+          secret = false;
         };
       }))
-    ) "a third-party row naming its own credential knob must fail evaluation";
+    ) "a credential knob that is not secret must fail evaluation";
+    assert assertMsg (builds (
+      probeRow "github" "ghToken"
+    )) "control: a github row naming its own token must evaluate";
     assert assertMsg (
-      !(builds (probe {
-        backend = probeBackend // {
-          credential = "noSuchKnob";
-        };
-      }))
-    ) "a credential that is no knob of the Connector must fail evaluation";
+      !(builds (probeRow "github" "forgejoToken"))
+    ) "a github row naming the forgejo token must fail evaluation";
+    assert assertMsg (builds (
+      probeIdentityRow "jira" "jiraEmail"
+    )) "control: a jira row naming its own email as identity must evaluate";
     assert assertMsg (
-      !(builds (probe {
-        backend = probeBackend // {
-          credential = "ghToken";
-        };
-      }))
-    ) "a credential naming a core knob must fail evaluation";
-    # The point of issue #7560: registering under a core backend's name, with
-    # a module that is not the batteries build, buys no core token.
-    assert assertMsg (
-      !(builds (thirdPartyRow "github" "ghToken"))
-    ) "a third-party row named github must not name GH_TOKEN";
-    assert assertMsg (
-      !(builds (probeBackendRow "github" (firstParty "github" // { credential = null; })))
-    ) "a first-party row must name its credential";
-    # A third-party row with no knob of the derived env still evaluates; the
-    # credential then has no doctor-visible knob.
-    assert assertMsg (builds (probe {
-      knobs = removeAttrs probeKnobs [ "probeToken" ];
-    })) "a third-party row with no credential knob must evaluate";
+      !(builds (probeIdentityRow "jira" "jiraToken"))
+    ) "a jira row naming its token as identity must fail evaluation";
     # Another Connector's knob already carries the derived variable: the host
     # would hand that knob's value to this row's routes.
     assert assertMsg (
@@ -1810,46 +1333,37 @@ in
       })
       (fixtures.rowAsData "widget" { backend = probeBackend; })
     ])) "control: a distinct knob env on another Connector must evaluate";
-    # A row may name its own backend's core token (issue #7498). `probe` is
-    # no core backend, so a core knob stays refused there above.
-    assert assertMsg (builds (
-      probeRow "github" "ghToken"
-    )) "a github row naming its own token must evaluate";
-    assert assertMsg (builds (
-      probeRow "forgejo" "forgejoToken"
-    )) "a forgejo row naming its own token must evaluate";
-    assert assertMsg (builds (
-      probeRow "jira" "jiraToken"
-    )) "a jira row naming its own token must evaluate";
-    assert assertMsg (
-      !(builds (probeRow "github" "forgejoToken"))
-    ) "a github row naming the forgejo token must fail evaluation";
-    assert assertMsg (
-      !(builds (probeRow "github" "issueTracker"))
-    ) "a github row naming a non-token core knob must fail evaluation";
-    # A forge row declares its Git remote: a literal https origin or a known
-    # knob; the message naming the row is pinned on the pure decision below.
-    assert assertMsg (builds (
-      probeGitRow "github" "ghToken" "https://github.com"
-    )) "a forge row with a literal https origin must evaluate";
-    assert assertMsg (builds (
-      probeGitRow "forgejo" "forgejoToken" "probeBase"
-    )) "a forge row naming a knob must evaluate";
-    assert assertMsg (builds (
-      probeGitRow "jira" "jiraToken" null
-    )) "a non-forge row may omit gitRemote";
-    assert assertMsg (
-      !(builds (probeGitRow "github" "ghToken" null))
-    ) "a forge row with no gitRemote must fail evaluation";
+    # Its control is the github row naming its own token, above.
     assert assertMsg (
       !(builds (probeGitRow "github" "ghToken" "notAKnob"))
     ) "a gitRemote that is neither an origin nor a knob must fail evaluation";
     assert assertMsg (
-      !(builds (probeGitRow "github" "ghToken" "http://github.com"))
-    ) "an http gitRemote must fail evaluation";
+      !(builds (probe {
+        backend = basicBackend // {
+          base = "noSuchKnob";
+        };
+      }))
+    ) "a base that is no env-schema knob must fail evaluation";
+    assert assertMsg (builds (probe {
+      backend = basicBackend // {
+        base = "ghToken";
+      };
+    })) "a base may be any env-schema knob, core included";
     assert assertMsg (
-      !(builds (probeGitRow "github" "ghToken" "https://github.com/o"))
-    ) "a gitRemote origin with a path must fail evaluation";
+      !(builds (probe {
+        backend = removeAttrs probeBackend [ "routes" ] // {
+          route = [ goodRoute ];
+        };
+      }))
+    ) "a misspelled backend field must fail evaluation";
+    # The row reaches mkHarness, whose own checks then apply to it.
+    assert assertMsg (
+      !(builds (probe {
+        backend = probeBackend // {
+          routes = [ (goodRoute // { path = "/"; }) ];
+        };
+      }))
+    ) "a blanket-root route must fail evaluation";
     assert assertMsg (
       let
         err =
@@ -1877,22 +1391,9 @@ in
         err "github" "https://github.com/o"
         == "Connector 'github': backend gitRemote 'https://github.com/o' is not a bare https origin (`https://host[:port]`, no path, query or userinfo)"
     ) "a gitRemote refusal must name the Connector and the offending value";
-    # A basic row's identity may name its own backend's `identityEnvVar` knob
-    # (issue #7501), and no other core knob.
-    assert assertMsg (builds (
-      probeIdentityRow "jira" "jiraEmail"
-    )) "a jira row naming its own email as identity must evaluate";
-    assert assertMsg (
-      !(builds (probeIdentityRow "github" "ghToken"))
-    ) "a github row naming a core knob as identity must fail evaluation";
-    assert assertMsg (
-      !(builds (probeIdentityRow "jira" "jiraToken"))
-    ) "a jira row naming its token as identity must fail evaluation";
-    assert assertMsg (
-      !(builds (probeRow "jira" "jiraEmail"))
-    ) "a jira row naming its email as credential must fail evaluation";
-    # `builds` cannot see why a row was refused, so the refusal text is pinned
-    # on the pure decision, against the real core entries.
+    # Against the real core entries: a row may name its own backend's token
+    # knob as credential and its `identityEnvVar` knob as identity, and no
+    # other core knob.
     assert assertMsg
       (
         let
@@ -1922,115 +1423,61 @@ in
         && err "github" "forgejoToken" == notOwn "credential" "github" "forgejoToken"
         && err "github" "issueTracker" == notOwn "credential" "github" "issueTracker"
         && err "probe" "ghToken" == notOwn "credential" "probe" "ghToken"
+        && err "probe" "noSuchKnob" == notOwn "credential" "probe" "noSuchKnob"
         && errId "jira" "jiraEmail" == null
         && errId "jira" "jiraToken" == notOwn "identity" "jira" "jiraToken"
         && errId "github" "ghToken" == notOwn "identity" "github" "ghToken"
+        && errId "probe" "noSuchKnob" == notOwn "identity" "probe" "noSuchKnob"
         && err "jira" "jiraEmail" == notOwn "credential" "jira" "jiraEmail"
       )
       "only a core backend's own token knob (credential) or identity knob (identity) may be named by its row, and every other core knob is refused as such";
+    # A Connector's own knob: secret for a credential, host-only, with an env.
     assert assertMsg (
-      !(builds (probe {
-        knobs.probeToken = secretKnob // {
-          boxEnv = true;
-        };
-      }))
-    ) "a credential knob with boxEnv = true must fail evaluation";
-    assert assertMsg (
-      !(builds (probe {
-        knobs.probeToken = secretKnob // {
-          secret = false;
-        };
-      }))
-    ) "a credential knob that is not secret must fail evaluation";
-    assert assertMsg (
-      !(builds (probeBackendRow "gh" probeBackend))
-    ) "a third-party row whose derived credential variable is a core env var must fail evaluation";
-    assert assertMsg (
-      names.backendKnobError {
-        backends = coreBackends;
-        name = "probe";
-        field = "credential";
-        secret = true;
-        key = "probeToken";
-        ownKnob = removeAttrs secretKnob [ "env" ];
-        coreEntry = null;
-      } == "Connector 'probe': backend credential 'probeToken' has no `env`"
-    ) "a credential knob without an env var must be refused";
-    assert assertMsg (
-      !(builds (probe {
-        backend = probeBackend // {
-          routes = [ (goodRoute // { path = "/"; }) ];
-        };
-      }))
-    ) "a blanket-root route must fail evaluation";
-    assert assertMsg (
-      !(builds (probe {
-        backend = removeAttrs probeBackend [ "module" ];
-      }))
-    ) "a backend row without a module must fail evaluation";
-    assert assertMsg (
-      !(builds (probe {
-        backend = removeAttrs probeBackend [ "routes" ] // {
-          route = [ goodRoute ];
-        };
-      }))
-    ) "a misspelled backend field must fail evaluation";
-    assert assertMsg (builds (probe {
-      backend = basicBackend;
-    })) "control: a basic row must evaluate";
-    assert assertMsg (
-      !(builds (probe {
-        backend = removeAttrs basicBackend [ "identity" ];
-      }))
-    ) "a basic scheme without an identity must fail evaluation";
-    assert assertMsg (
-      !(builds (probe {
-        backend = probeBackend // {
-          identity = "probeEmail";
-        };
-      }))
-    ) "an identity on a bearer row must fail evaluation";
-    assert assertMsg (
-      !(builds (probe {
-        backend = basicBackend // {
-          identity = "noSuchKnob";
-        };
-      }))
-    ) "an identity that is no knob of the Connector must fail evaluation";
-    assert assertMsg (
-      !(builds (probe {
-        backend = basicBackend // {
-          identity = "ghToken";
-        };
-      }))
-    ) "an identity naming a core knob must fail evaluation";
-    assert assertMsg (
-      !(builds (probe {
-        knobs = probeKnobs // {
-          probeEmail = emailKnob // {
-            boxEnv = true;
+      let
+        own =
+          field: secret: ownKnob:
+          names.backendKnobError {
+            backends = coreBackends;
+            name = "probe";
+            key = "probeKnob";
+            inherit field secret ownKnob;
+            coreEntry = null;
           };
-        };
-        backend = basicBackend;
-      }))
-    ) "an identity knob with boxEnv = true must fail evaluation";
+        refused = field: why: "Connector 'probe': backend ${field} 'probeKnob' ${why}";
+      in
+      own "credential" true secretKnob == null
+      && own "identity" false emailKnob == null
+      &&
+        own "credential" true (secretKnob // { secret = false; })
+        == refused "credential" "is not a secret knob (`secret = true` required)"
+      &&
+        own "credential" true (secretKnob // { boxEnv = true; })
+        == refused "credential" "must be host-only (`boxEnv = false` required)"
+      &&
+        own "identity" false (emailKnob // { boxEnv = true; })
+        == refused "identity" "must be host-only (`boxEnv = false` required)"
+      && own "credential" true (removeAttrs secretKnob [ "env" ]) == refused "credential" "has no `env`"
+    ) "a Connector's own knob must be secret when it is the credential, host-only, and carry an env";
     assert assertMsg (
-      !(builds (probe {
-        backend = basicBackend // {
-          base = "noSuchKnob";
-        };
-      }))
-    ) "a base that is no env-schema knob must fail evaluation";
-    assert assertMsg (
-      !(builds (probe {
-        backend = removeAttrs basicBackend [ "base" ];
-      }))
-    ) "a {base} route without a base must fail evaluation";
-    assert assertMsg (builds (probe {
-      backend = basicBackend // {
-        base = "ghToken";
-      };
-    })) "a base may be any env-schema knob, core included";
+      names.derivedCredentialClashError {
+        name = "widget";
+        derived = "WIDGET_TOKEN";
+        owner = null;
+      } == null
+    ) "control: no owning Connector must pass the clash decision";
+    assert assertMsg (fixtures.hasAll
+      (names.derivedCredentialClashError {
+        name = "widget";
+        derived = "WIDGET_TOKEN";
+        owner = "acme";
+      })
+      [
+        "'widget'"
+        "`WIDGET_TOKEN`"
+        "'acme'"
+        "rename the row"
+      ]
+    ) "the clash refusal must name the row, the derived name, the owner and the fix";
     pkgs.runCommand "connector-backend-rows-data-forwards-row" { nativeBuildInputs = [ pkgs.jq ]; } ''
       ${fixtures.runInputDocOf (programOf withRow)}
       jq -e '.backends == [{
@@ -2075,7 +1522,6 @@ in
   # which refuses the run (issue #7564).
   connector-backend-rows-accepted-baseline =
     let
-      consumers = fixtures.baselineConsumers;
       programOf = c: c.apps.${system}.connectors-accept.program;
       builds = c: (builtins.tryEval (builtins.seq (programOf c) true)).success;
       withAccepted =
@@ -2086,70 +1532,77 @@ in
           };
         };
       blanket = [ (goodRoute // { path = "/"; }) ];
-    in
-    assert assertMsg (builds consumers.accepted) "control: a well-formed baseline must evaluate";
-    assert assertMsg (evaluates (withAccepted [ ])) "an empty accepted baseline must be allowed";
-    assert assertMsg (evaluates (withAccepted [ goodRoute ])) "a well-formed baseline must evaluate";
-    assert assertMsg (
-      !(evaluates (withAccepted blanket))
-    ) "a blanket-root accepted baseline must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withAccepted "x"))
-    ) "an accepted baseline that is not a list must fail evaluation";
-    assert assertMsg (
-      !(builds (fixtures.baselineConsumerAt ../fixtures/connector-routes/blanket))
-    ) "a blanket-root path in the baseline file must fail evaluation";
-    assert assertMsg (
-      !(builds (fixtures.baselineConsumerAt ../fixtures/connector-routes/list))
-    ) "a baseline file whose top level is not an object must fail evaluation";
-    assert assertMsg (
-      !(builds (fixtures.baselineConsumerAt ../fixtures/connector-routes/grant-badkey))
-    ) "a grant entry with an unknown key must fail evaluation";
-    assert assertMsg (
-      !(builds (fixtures.baselineConsumerAt ../fixtures/connector-routes/grant-badvalue))
-    ) "a grant entry with a non-string value must fail evaluation";
-    assert assertMsg (
-      !(builds (fixtures.baselineConsumerAt ../fixtures/connector-routes/grant-badscheme))
-    ) "a grant entry with an unknown credentialScheme must fail evaluation";
-    assert assertMsg (
-      !(builds (fixtures.baselineConsumerAt ../fixtures/connector-routes/grant-bothremotes))
-    ) "a grant entry with both gitRemote and gitRemoteEnv must fail evaluation";
-    assert assertMsg (evaluates (withRows {
-      fixture = row // {
-        acceptedGrant = {
+      grantProblem = (import ../../lib/connector-baseline.nix).grantProblem "the grant";
+      # Each grant, then the substring its problem must carry.
+      badGrants = [
+        {
+          grant = [ ];
+          why = "must be an object";
+        }
+        {
+          grant = {
+            credentialEnv = "FIXTURE_TOKEN";
+            tokenEnv = "X";
+          };
+          why = "unknown key(s) tokenEnv";
+        }
+        {
+          grant.credentialEnv = 7;
+          why = "must hold strings; credentialEnv is not";
+        }
+        {
+          grant.axes = "tracker";
+          why = "axes that are not a list of";
+        }
+        {
+          grant.axes = [ "filer" ];
+          why = "axes that are not a list of";
+        }
+        {
+          grant.credentialScheme = "Bearer";
+          why = "credentialScheme 'Bearer'";
+        }
+        {
+          grant = {
+            gitRemote = "https://fixture.test";
+            gitRemoteEnv = "FIXTURE_REMOTE";
+          };
+          why = "sets both gitRemote and gitRemoteEnv";
+        }
+      ];
+      goodGrants = [
+        { }
+        { credentialEnv = "FIXTURE_TOKEN"; }
+        {
           credentialEnv = "FIXTURE_TOKEN";
-        };
-      };
-    })) "a direct row may carry an acceptedGrant";
-    assert assertMsg (evaluates (withRows {
-      fixture = row // {
-        acceptedGrant = {
-          credentialEnv = "FIXTURE_TOKEN";
+          credentialScheme = "basic";
+          baseEnv = "FIXTURE_BASE_URL";
+          gitRemoteEnv = "FIXTURE_REMOTE";
           axes = [
             "tracker"
             "forge"
           ];
-        };
-      };
-    })) "a direct acceptedGrant may record axes";
+        }
+        {
+          credentialScheme = "";
+          gitRemote = "https://fixture.test";
+        }
+      ];
+    in
+    assert assertMsg (builtins.all (
+      g: grantProblem g == null
+    ) goodGrants) "control: a well-formed grant must draw no problem";
+    assert assertMsg (builtins.all (
+      b:
+      let
+        msg = grantProblem b.grant;
+      in
+      msg != null && has "the grant" msg && has b.why msg
+    ) badGrants) "every bad grant must yield a problem naming the grant and the rule";
+    # One refused input per wiring point; the document below is the control.
     assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          acceptedGrant = {
-            axes = "tracker";
-          };
-        };
-      }))
-    ) "a direct acceptedGrant whose axes are no list must fail evaluation";
-    assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          acceptedGrant = {
-            axes = [ "filer" ];
-          };
-        };
-      }))
-    ) "a direct acceptedGrant naming an unknown axis must fail evaluation";
+      !(evaluates (withAccepted blanket))
+    ) "a blanket-root accepted baseline must fail evaluation";
     assert assertMsg (
       !(evaluates (withRows {
         fixture = row // {
@@ -2160,14 +1613,9 @@ in
       }))
     ) "a direct acceptedGrant with an unknown key must fail evaluation";
     assert assertMsg (
-      !(evaluates (withRows {
-        fixture = row // {
-          acceptedGrant = {
-            credentialEnv = 7;
-          };
-        };
-      }))
-    ) "a direct acceptedGrant with a non-string value must fail evaluation";
+      !(builds (fixtures.baselineConsumerAt ../fixtures/connector-routes/list))
+    ) "a baseline file whose top level is not an object must fail evaluation";
+
     pkgs.runCommand "connector-backend-rows-accepted-baseline" { nativeBuildInputs = [ pkgs.jq ]; } ''
       jq -e '.backends[0] | .acceptedRoutes == [{method: "GET", host: "api.fixture.test", path: "/repos"}] and .acceptedGrant == {credentialEnv: "FIXTURE_TOKEN", credentialScheme: "bearer", baseEnv: "FIXTURE_BASE_URL", gitRemote: "https://fixture.test", axes: ["tracker"]}' ${fixtures.connectorBaselineDocs}/grant.json
       jq -e '.backends[0].acceptedGrant == {credentialEnv: "FIXTURE_TOKEN", credentialScheme: "bearer", baseEnv: "FIXTURE_BASE_URL", gitRemoteEnv: "FIXTURE_REMOTE", axes: ["tracker"]}' ${fixtures.connectorBaselineDocs}/grant-remoteenv.json
@@ -2630,36 +2078,6 @@ in
           };
         };
       };
-      schemeWidened = withRows {
-        fixture = row // {
-          credentialScheme = "basic";
-          identityEnv = "FIXTURE_EMAIL";
-          acceptedRoutes = [ goodRoute ];
-          acceptedGrant = grant;
-        };
-      };
-      axisWidened = withRows {
-        fixture = row // {
-          axes = [
-            "tracker"
-            "forge"
-          ];
-          # The added forge axis owes a Git remote; the grant already holds it,
-          # so the refusal is the axis alone.
-          gitRemote = forgeRow.gitRemote;
-          acceptedRoutes = [ goodRoute ];
-          acceptedGrant = grant // {
-            inherit (forgeRow) gitRemote;
-          };
-        };
-      };
-      axisWithin = withRows {
-        fixture = row // {
-          acceptedRoutes = [ goodRoute ];
-          acceptedGrant = grant;
-        };
-      };
-      flakeNoAxes = fixtures.baselineConsumers.grant-noaxes;
       messages = h: builtins.concatStringsSep "\n" h.internals.baselineRefusals;
       flakeWidened = fixtures.baselineConsumers.widened;
     in
@@ -2683,23 +2101,6 @@ in
     assert assertMsg (pkgs.lib.hasInfix "changed credential variable" (
       messages grantWidened
     )) "the refusal must name the widened grant";
-    assert assertMsg (pkgs.lib.hasInfix "changed authorization scheme basic (accepted: bearer)" (
-      messages schemeWidened
-    )) "the refusal must name the widened authorization scheme";
-    assert assertMsg (bothRun axisWithin) "control: a row inside its accepted axes must run";
-    assert assertMsg (
-      !(eitherRuns axisWidened)
-    ) "an axis beyond the accepted baseline must refuse the CLI and the daemon";
-    assert assertMsg (
-      accepts axisWidened && evaluates axisWidened
-    ) "connectors accept and the input document must still evaluate for an axis-refused Connector";
-    assert assertMsg (
-      pkgs.lib.hasInfix "added axis forge" (messages axisWidened)
-      && !(pkgs.lib.hasInfix "added axis tracker" (messages axisWidened))
-    ) "the refusal must name the added axis alone";
-    assert assertMsg (
-      !(forces flakeNoAxes.apps.${system}.default.program)
-    ) "a Consumer whose baseline file records no axes must refuse a Connector declaring one";
     assert assertMsg (
       !(forces flakeWidened.apps.${system}.default.program)
     ) "a Consumer whose baseline file is narrower than its Connector must refuse";
@@ -2708,27 +2109,17 @@ in
     ) "that Consumer must still evaluate connectors-accept";
     pkgs.runCommand "connector-backend-rows-third-party-beyond-baseline-refused" { } "touch $out";
 
+  # A Consumer with no baseline file: no key is no entry, never an empty one.
+  # The direct path's gate is `third-party-beyond-baseline-refused`'s, and the
+  # no-entry rule is pinned on the pure decision.
   connector-backend-rows-third-party-no-entry-refused =
     let
-      noEntry = fixtureHarness;
       fixtureConnector = (import ../fixtures/connector).lib.connector { core = import ../../core; };
       flakeNoEntry = fixtures.connectorConsumerVia [
         ../../lib/flakeModule.nix
         (fixtures.registerData fixtureConnector.data)
       ];
-      message = builtins.concatStringsSep "\n" noEntry.internals.baselineRefusals;
     in
-    assert assertMsg (
-      !(forces noEntry.apps.default.program)
-    ) "a third-party row with no baseline entry must refuse the CLI";
-    assert assertMsg (
-      !(forces noEntry.apps.daemon.program)
-    ) "a third-party row with no baseline entry must refuse the daemon";
-    assert assertMsg (forces noEntry.apps.connectors-accept.program)
-      "connectors accept must evaluate for a row with no entry";
-    assert assertMsg (
-      pkgs.lib.hasInfix "'fixture'" message && pkgs.lib.hasInfix "nix run .#connectors-accept" message
-    ) "the refusal must name the Connector and the accept command";
     assert assertMsg (
       !(forces flakeNoEntry.apps.${system}.default.program)
     ) "a Consumer with no baseline entry must refuse";
@@ -2753,23 +2144,14 @@ in
         credentialScheme = "bearer";
         axes = [ "tracker" ];
       };
-      within =
-        extra:
-        withRows {
-          fixture = row // extra;
+      within = withRows {
+        fixture = row // {
+          acceptedRoutes = [ goodRoute ];
+          acceptedGrant = grant;
         };
+      };
     in
-    assert assertMsg (bothRun (within {
-      acceptedRoutes = [ goodRoute ];
-      acceptedGrant = grant;
-    })) "a row equal to its baseline entry must run";
-    assert assertMsg (bothRun (within {
-      acceptedRoutes = [
-        goodRoute
-        (goodRoute // { path = "/other"; })
-      ];
-      acceptedGrant = grant;
-    })) "a row declaring less than its entry must run";
+    assert assertMsg (bothRun within) "a row equal to its baseline entry must run";
     assert assertMsg (
       forces fixtures.baselineConsumers.grant.apps.${system}.default.program
       && forces fixtures.baselineConsumers.grant.apps.${system}.daemon.program
@@ -2786,7 +2168,7 @@ in
           acceptedRoutes = [ ];
         };
       };
-      noEntry = withRows { github = firstParty; };
+      noEntry = githubHarness;
     in
     assert assertMsg (widened.internals.backendFirstParty.github
     ) "control: the batteries row is first-party";
@@ -2826,18 +2208,6 @@ in
     assert assertMsg (
       (names.thirdPartyTrackerRow "my-thing").trackerAxisRead == "MY_THING"
     ) "a hyphenated tracker name must derive its signal with an underscore";
-    assert assertMsg (
-      !(evaluates trackerUnregistered)
-    ) "an unregistered tracker name must fail evaluation";
-    assert assertMsg (
-      !(evaluates trackerForgeOnlySelected)
-    ) "a forge-only row selected as tracker must fail evaluation";
-    assert assertMsg (
-      !(evaluates (selectingTracker null { fixture = row; }))
-    ) "a null issueTracker must fail evaluation";
-    assert assertMsg (
-      !(evaluates (selectingTracker "github" { github = row; }))
-    ) "a third-party row on a first-party name must fail evaluation, not select it";
     assert assertMsg (hasAll (refusal "nope") [
       ''ISSUE_TRACKER="nope"''
       "valid: ${pkgs.lib.concatStringsSep ", " choices})"
@@ -2871,9 +2241,10 @@ in
       touch $out
     '';
 
-  # Issue #7649: the flake option accepts and refuses the same ISSUE_TRACKER
-  # names as the direct mkHarness path; mkHarness's choice check is the one
-  # decider, the option type only passes the string through.
+  # Issue #7649: the flake option passes a registered Connector's name through
+  # as ISSUE_TRACKER, where a core knob's option is an enum of its choices.
+  # mkHarness's choice check is the one decider of a refusal, on either path;
+  # `mkharness-direct-choices-guard` proves it is called.
   connector-backend-rows-tracker-selection-flake =
     let
       consumerWith = modules: fixtures.connectorConsumerVia ([ ../../lib/flakeModule.nix ] ++ modules);
@@ -2885,28 +2256,10 @@ in
         );
       flakeEvaluates =
         c: (builtins.tryEval (builtins.seq c.apps.${system}.connectors-accept.program true)).success;
-      both = tracker: rows: direct: {
-        flake = flakeEvaluates (selecting tracker rows);
-        direct = evaluates direct;
-      };
-      accepted = {
-        flake = true;
-        direct = true;
-      };
-      refused = {
-        flake = false;
-        direct = false;
-      };
     in
-    assert assertMsg (
-      both "fixture" { fixture = row; } trackerSelected == accepted
-    ) "the flake option and mkHarness must both accept a registered tracker-axis row";
-    assert assertMsg (
-      both "nope" { fixture = row; } trackerUnregistered == refused
-    ) "the flake option and mkHarness must both refuse an unregistered tracker name";
-    assert assertMsg (
-      both "fixture" trackerForgeOnly trackerForgeOnlySelected == refused
-    ) "the flake option and mkHarness must both refuse a forge-only row as tracker";
+    assert assertMsg (flakeEvaluates (
+      selecting "fixture" { fixture = row; }
+    )) "the flake option must accept a registered tracker-axis row";
     pkgs.runCommand "connector-backend-rows-tracker-selection-flake" { } "touch $out";
 
   # Issue #7650: CODE_FORGE selects a registered Connector row that declares the
@@ -2955,16 +2308,6 @@ in
     assert assertMsg (bothRun forgeSelected)
       "a forge-axis row within its accepted baseline must run as CODE_FORGE";
     assert assertMsg (evaluates bothAxes) "a row naming tracker and forge must be selectable as both";
-    assert assertMsg (
-      !(evaluates forgeNoRemote)
-    ) "a forge-axis row without a Git remote must fail evaluation";
-    assert assertMsg (
-      !(evaluates forgeTrackerOnlySelected)
-    ) "a tracker-only row selected as CODE_FORGE must fail evaluation";
-    assert assertMsg (!(evaluates forgeUnregistered)) "an unregistered forge name must fail evaluation";
-    assert assertMsg (
-      !(evaluates (selectingForge "github" { github = forgeRow; }))
-    ) "a third-party row on a first-party name must fail evaluation, not select it";
     assert assertMsg (hasAll (remoteError [ "forge" ]) [
       "Connector 'fixture'"
       "must declare `gitRemote`"
@@ -3008,8 +2351,7 @@ in
       touch $out
     '';
 
-  # Issue #7650: the flake option accepts and refuses the same CODE_FORGE names
-  # and the same missing Git remote as the direct mkHarness path.
+  # Issue #7650: the forge twin of the check above, for CODE_FORGE.
   connector-backend-rows-forge-selection-flake =
     let
       consumerWith = modules: fixtures.connectorConsumerVia ([ ../../lib/flakeModule.nix ] ++ modules);
@@ -3021,31 +2363,10 @@ in
         );
       flakeEvaluates =
         c: (builtins.tryEval (builtins.seq c.apps.${system}.connectors-accept.program true)).success;
-      both = forge: rows: direct: {
-        flake = flakeEvaluates (selecting forge rows);
-        direct = evaluates direct;
-      };
-      accepted = {
-        flake = true;
-        direct = true;
-      };
-      refused = {
-        flake = false;
-        direct = false;
-      };
     in
-    assert assertMsg (
-      both "fixture" { fixture = forgeRow; } forgeSelected == accepted
-    ) "the flake option and mkHarness must both accept a registered forge-axis row";
-    assert assertMsg (
-      both "nope" { fixture = forgeRow; } forgeUnregistered == refused
-    ) "the flake option and mkHarness must both refuse an unregistered forge name";
-    assert assertMsg (
-      both "fixture" { fixture = row; } forgeTrackerOnlySelected == refused
-    ) "the flake option and mkHarness must both refuse a tracker-only row as forge";
-    assert assertMsg (
-      both "fixture" { fixture = removeAttrs forgeRow [ "gitRemote" ]; } forgeNoRemote == refused
-    ) "the flake option and mkHarness must both refuse a forge-axis row without a Git remote";
+    assert assertMsg (flakeEvaluates (
+      selecting "fixture" { fixture = forgeRow; }
+    )) "the flake option must accept a registered forge-axis row";
     pkgs.runCommand "connector-backend-rows-forge-selection-flake" { } "touch $out";
 
   # Issue #7649 (AC 6): a guard, not a byte-identity proof (no pre-#7647
