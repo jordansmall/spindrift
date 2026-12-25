@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -32,17 +33,34 @@ func TestTrackerTransitionIsAlwaysUnmapped(t *testing.T) {
 	}
 }
 
-// labelFake answers the label add over REST and the GraphQL documents
-// editLabels sends, telling them apart by content. Each label lookup consumes
-// the next of lookups (the last repeats). The fake host refuses a GraphQL query
-// that is not a declared document.
-func labelFake(t *testing.T, lookups ...string) *[]connector.Request {
+// labelFake answers the label add and the issue read over REST and the GraphQL
+// documents editLabels sends, telling them apart by content. The issue carries
+// have, plus whatever an add POST names. Each label lookup consumes the next of
+// lookups (the last repeats). The fake host refuses a GraphQL query that is not
+// a declared document.
+func labelFake(t *testing.T, have []string, lookups ...string) *[]connector.Request {
 	t.Helper()
 	n := 0
+	have = slices.Clone(have)
 	return host.Serve(t, func(r connector.Request) (connector.Response, error) {
 		switch {
 		case r.URL == issuesURL+"/7/labels":
+			var b struct{ Labels []string }
+			if err := json.Unmarshal([]byte(r.Body), &b); err != nil {
+				t.Error(err)
+			}
+			have = append(have, b.Labels...)
 			return ok(`[]`), nil
+		case r.Method == "GET" && r.URL == issuesURL+"/7":
+			labels := []map[string]string{}
+			for _, l := range have {
+				labels = append(labels, map[string]string{"name": l})
+			}
+			body, err := json.Marshal(map[string]any{"number": 7, "labels": labels})
+			if err != nil {
+				t.Error(err)
+			}
+			return ok(string(body)), nil
 		case r.URL == graphqlURL && strings.Contains(r.Body, "removeLabelsFromLabelable"):
 			return ok(`{"data":{"removeLabelsFromLabelable":{"clientMutationId":null}}}`), nil
 		case r.URL == graphqlURL:
@@ -69,14 +87,14 @@ func gqlOf(t *testing.T, r connector.Request) gqlBody {
 }
 
 func TestEditLabelsAddsThenRemoves(t *testing.T) {
-	got := labelFake(t,
+	got := labelFake(t, []string{"needs fix", "a/b"},
 		`{"data":{"repository":{"issue":{"id":"I_7"},"label":{"id":"L_fix"}}}}`,
 		`{"data":{"repository":{"issue":{"id":"I_7"},"label":{"id":"L_ab"}}}}`)
 	if err := editLabels(tgt, "7", []string{"x", "y"}, []string{"needs fix", "a/b"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(*got) != 4 {
-		t.Fatalf("calls = %d, want 4: %+v", len(*got), *got)
+	if len(*got) != 5 {
+		t.Fatalf("calls = %d, want 5: %+v", len(*got), *got)
 	}
 	add := (*got)[0]
 	var body struct{ Labels []string }
@@ -84,7 +102,7 @@ func TestEditLabelsAddsThenRemoves(t *testing.T) {
 		t.Errorf("add call = %+v", add)
 	}
 	for i, name := range []string{"needs fix", "a/b"} {
-		q := (*got)[1+i]
+		q := (*got)[2+i]
 		if q.Method != "POST" || q.URL != graphqlURL {
 			t.Errorf("lookup call = %s %s", q.Method, q.URL)
 		}
@@ -93,7 +111,7 @@ func TestEditLabelsAddsThenRemoves(t *testing.T) {
 			t.Errorf("lookup %d = %+v, want the fixed document with vars %#v", i, g, wantVars)
 		}
 	}
-	m := (*got)[3]
+	m := (*got)[4]
 	if m.Method != "POST" || m.URL != graphqlURL {
 		t.Errorf("mutation call = %s %s", m.Method, m.URL)
 	}
@@ -104,31 +122,74 @@ func TestEditLabelsAddsThenRemoves(t *testing.T) {
 }
 
 func TestEditLabelsRemovesOneLabel(t *testing.T) {
-	got := labelFake(t, `{"data":{"repository":{"issue":{"id":"I_7"},"label":{"id":"L_x"}}}}`)
+	got := labelFake(t, []string{"x"}, `{"data":{"repository":{"issue":{"id":"I_7"},"label":{"id":"L_x"}}}}`)
 	if err := editLabels(tgt, "7", nil, []string{"x"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(*got) != 2 {
-		t.Fatalf("calls = %d, want lookup and mutation: %+v", len(*got), *got)
+	if len(*got) != 3 {
+		t.Fatalf("calls = %d, want read, lookup and mutation: %+v", len(*got), *got)
 	}
-	if g := gqlOf(t, (*got)[0]); g.Query != labelIDQuery || g.Variables["name"] != "x" {
+	if g := gqlOf(t, (*got)[1]); g.Query != labelIDQuery || g.Variables["name"] != "x" {
 		t.Errorf("lookup = %+v", g)
 	}
-	if g := gqlOf(t, (*got)[1]); g.Query != removeLabelsMutation || !reflect.DeepEqual(g.Variables["ids"], []any{"L_x"}) {
+	if g := gqlOf(t, (*got)[2]); g.Query != removeLabelsMutation || !reflect.DeepEqual(g.Variables["ids"], []any{"L_x"}) {
 		t.Errorf("mutation = %+v", g)
 	}
 }
 
 func TestEditLabelsRemoveOnlySkipsAdd(t *testing.T) {
-	got := labelFake(t, `{"data":{"repository":{"issue":{"id":"I_7"},"label":{"id":"L_x"}}}}`)
+	got := labelFake(t, []string{"x"}, `{"data":{"repository":{"issue":{"id":"I_7"},"label":{"id":"L_x"}}}}`)
 	if err := editLabels(tgt, "7", []string{""}, []string{"", "x"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(*got) != 2 || (*got)[0].URL != graphqlURL || (*got)[1].URL != graphqlURL {
-		t.Fatalf("calls = %+v, want the two GraphQL calls only", *got)
+	if len(*got) != 3 || (*got)[0].Method != "GET" || (*got)[1].URL != graphqlURL || (*got)[2].URL != graphqlURL {
+		t.Fatalf("calls = %+v, want the read and the two GraphQL calls only", *got)
 	}
-	if v := gqlOf(t, (*got)[0]).Variables; v["name"] != "x" {
+	if v := gqlOf(t, (*got)[1]).Variables; v["name"] != "x" {
 		t.Errorf("variables = %#v, want name=x", v)
+	}
+}
+
+func TestEditLabelsLooksUpOnlyCarriedLabels(t *testing.T) {
+	got := labelFake(t, []string{"Needs Fix", "keep"}, `{"data":{"repository":{"issue":{"id":"I_7"},"label":{"id":"L_fix"}}}}`)
+	if err := editLabels(tgt, "7", nil, []string{"needs fix", "never-had"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 3 {
+		t.Fatalf("calls = %d, want read, one lookup, mutation: %+v", len(*got), *got)
+	}
+	if g := gqlOf(t, (*got)[1]); g.Query != labelIDQuery || g.Variables["name"] != "needs fix" {
+		t.Errorf("lookup = %+v", g)
+	}
+	if g := gqlOf(t, (*got)[2]); g.Query != removeLabelsMutation || !reflect.DeepEqual(g.Variables["ids"], []any{"L_fix"}) {
+		t.Errorf("mutation = %+v", g)
+	}
+}
+
+func TestEditLabelsUncarriedOnlyMakesNoGraphQL(t *testing.T) {
+	got := labelFake(t, []string{"keep"}, `{"data":{"repository":{"issue":{"id":"I_7"},"label":{"id":"L"}}}}`)
+	if err := editLabels(tgt, "7", nil, []string{"never-had"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 1 || (*got)[0].Method != "GET" {
+		t.Errorf("calls = %+v, want only the issue read", *got)
+	}
+}
+
+func TestEditLabelsRemovesLabelAddedInTheSameEdit(t *testing.T) {
+	got := labelFake(t, nil, `{"data":{"repository":{"issue":{"id":"I_7"},"label":{"id":"L_x"}}}}`)
+	if err := editLabels(tgt, "7", []string{"x"}, []string{"x"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) == 0 {
+		t.Fatal("no calls made")
+	}
+	read := slices.IndexFunc(*got, func(r connector.Request) bool { return r.Method == "GET" })
+	if (*got)[0].URL != issuesURL+"/7/labels" || read < 1 {
+		t.Errorf("calls = %+v, want the add POST before the issue read", *got)
+	}
+	if last := gqlOf(t, (*got)[len(*got)-1]); last.Query != removeLabelsMutation || !reflect.DeepEqual(last.Variables["ids"], []any{"L_x"}) {
+		t.Errorf("last call = %+v, want the removal of x", last)
 	}
 }
 
@@ -140,7 +201,7 @@ func TestEditLabelsEmptyEditMakesNoCalls(t *testing.T) {
 }
 
 func TestEditLabelsAbsentLabelIsSkipped(t *testing.T) {
-	got := labelFake(t, `{"data":{"repository":{"issue":{"id":"I_7"},"label":null}}}`,
+	got := labelFake(t, []string{"gone", "y"}, `{"data":{"repository":{"issue":{"id":"I_7"},"label":null}}}`,
 		`{"data":{"repository":{"issue":{"id":"I_7"},"label":{"id":"L_y"}}}}`)
 	if err := editLabels(tgt, "7", nil, []string{"gone", "y"}); err != nil {
 		t.Fatal(err)
@@ -152,12 +213,12 @@ func TestEditLabelsAbsentLabelIsSkipped(t *testing.T) {
 }
 
 func TestEditLabelsAllAbsentSendsNoMutation(t *testing.T) {
-	got := labelFake(t, `{"data":{"repository":{"issue":{"id":"I_7"},"label":null}}}`)
+	got := labelFake(t, []string{"gone"}, `{"data":{"repository":{"issue":{"id":"I_7"},"label":null}}}`)
 	if err := editLabels(tgt, "7", nil, []string{"gone"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(*got) != 1 {
-		t.Errorf("calls = %d, want only the lookup", len(*got))
+	if len(*got) != 2 {
+		t.Errorf("calls = %d, want only the read and lookup", len(*got))
 	}
 }
 
@@ -167,21 +228,35 @@ func TestEditLabelsMissingIssueOrRepoFails(t *testing.T) {
 		"null repo":  `{"data":{"repository":null}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := labelFake(t, lookup)
+			got := labelFake(t, []string{"x"}, lookup)
 			err := editLabels(tgt, "7", nil, []string{"x"})
 			var ce *connector.Error
 			if !errors.As(err, &ce) || ce.Class != connector.NotFound {
 				t.Errorf("err = %v, want a not-found error", err)
 			}
-			if len(*got) != 1 {
-				t.Errorf("calls = %d, want only the lookup", len(*got))
+			if len(*got) != 2 {
+				t.Errorf("calls = %d, want only the read and lookup", len(*got))
 			}
 		})
 	}
 }
 
+func TestEditLabelsMissingIssueFailsAtTheRead(t *testing.T) {
+	got := host.Serve(t, func(connector.Request) (connector.Response, error) {
+		return connector.Response{Status: 404, Body: []byte("{}")}, nil
+	})
+	err := editLabels(tgt, "7", nil, []string{"x"})
+	var ce *connector.Error
+	if !errors.As(err, &ce) || ce.Class != connector.NotFound {
+		t.Errorf("err = %v, want a not-found error", err)
+	}
+	if len(*got) != 1 || (*got)[0].Method != "GET" {
+		t.Errorf("calls = %+v, want only the issue read", *got)
+	}
+}
+
 func TestEditLabelsFailsOnErrors(t *testing.T) {
-	labelFake(t, `{"errors":[{"message":"boom"}]}`)
+	labelFake(t, []string{"x"}, `{"errors":[{"message":"boom"}]}`)
 	if err := editLabels(tgt, "7", nil, []string{"x"}); err == nil {
 		t.Error("graphql errors on lookup: want error")
 	}
@@ -195,6 +270,9 @@ func TestEditLabelsFailsOnErrors(t *testing.T) {
 		t.Error("add 500: want error")
 	}
 	host.Serve(t, func(r connector.Request) (connector.Response, error) {
+		if r.Method == "GET" {
+			return ok(`{"number":7,"labels":[{"name":"x"}]}`), nil
+		}
 		if strings.Contains(r.Body, "removeLabelsFromLabelable") {
 			return ok(`{"errors":[{"message":"denied"}]}`), nil
 		}

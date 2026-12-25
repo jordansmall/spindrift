@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 
 	"spindrift.dev/sdk/connector"
@@ -35,9 +36,10 @@ func nonEmpty(names []string) []string {
 }
 
 // editLabels adds then removes labels, skipping empty names. GitHub has no
-// single combined edit, so this is three calls: a REST POST for the adds, then
-// a GraphQL query for the ids and a mutation for the removals. A failure after
-// the add leaves the add applied.
+// single combined edit, so this is a REST POST for the adds, then the removals:
+// a REST read of the issue's labels, a GraphQL query for each carried label's
+// id and one mutation, or neither query nor mutation when no listed label is
+// carried. A failure after the add leaves the add applied.
 //
 // Removal rides GraphQL (as `gh issue edit --remove-label` does) because REST
 // removes by `DELETE .../labels/{name}`, and an escaped "/" in a name such as
@@ -78,11 +80,23 @@ func errNoIssue(t tracker.Target, number string) error {
 	return connector.Errorf(connector.NotFound, "POST /graphql: no issue %s in %s", number, t.Repo)
 }
 
-// removeLabels resolves each label's node id, one fixed lookup per name, then
-// removes the labels in one mutation. A label the repository lacks is already
-// absent, the state asked for; a missing issue is an error.
+// removeLabels resolves the node id of each label the issue carries, one fixed
+// lookup per name, then removes them in one mutation. A label the issue lacks
+// is already absent, the state asked for, and costs no lookup. A label the
+// repository lacks is likewise already absent. A missing issue is an error. The
+// carried set is read before the mutation, so a label added in between is kept.
 func removeLabels(t tracker.Target, number string, remove []string) error {
 	names := nonEmpty(remove)
+	if len(names) == 0 {
+		return nil
+	}
+	cur, err := issue(t, number)
+	if err != nil {
+		return err
+	}
+	names = slices.DeleteFunc(names, func(n string) bool {
+		return !carries(cur.Labels, n)
+	})
 	if len(names) == 0 {
 		return nil
 	}
@@ -92,8 +106,8 @@ func removeLabels(t tracker.Target, number string, remove []string) error {
 	}
 	var issueID string
 	var ids []string
-	// N labels cost N+1 GraphQL requests: a fixed document cannot take a list
-	// of names to look up, so the rate-limit cost grows with the label count.
+	// N carried labels cost N+1 GraphQL requests: a fixed document cannot take a
+	// list of names to look up, so the rate-limit cost grows with the label count.
 	for _, name := range names {
 		// Names travel as variables, never interpolated into the document.
 		vars["name"] = name

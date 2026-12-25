@@ -587,11 +587,16 @@ func labeledPage(t tracker.Target, label string, route []tracker.Selector, state
 	return out, next, nil
 }
 
-// hasAll reports whether have carries every required label. GitHub treats label
-// names case-insensitively, as its routed labels= list query does.
+// carries reports whether have holds the named label. GitHub treats label names
+// case-insensitively, as its routed labels= list query does.
+func carries(have []string, name string) bool {
+	return slices.ContainsFunc(have, func(l string) bool { return strings.EqualFold(l, name) })
+}
+
+// hasAll reports whether have carries every required label.
 func hasAll(have, required []string) bool {
 	for _, r := range required {
-		if !slices.ContainsFunc(have, func(l string) bool { return strings.EqualFold(l, r) }) {
+		if !carries(have, r) {
 			return false
 		}
 	}
