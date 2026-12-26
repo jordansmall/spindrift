@@ -27,7 +27,8 @@ func selectiveListDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, 
 	stopCh, abortCh, stopCleanup := installStopSignal()
 	defer stopCleanup()
 
-	fetched, err := fetchSelectiveIssues(c, it, caps, nums)
+	sel, selCF, selCaps := selectionView(c, it, cf, caps)
+	fetched, err := fetchSelectiveIssues(c, sel, selCaps, nums)
 	if err != nil {
 		return signalledOr(stopCh, abortCh, err)
 	}
@@ -41,12 +42,12 @@ func selectiveListDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, 
 		}
 	}
 
-	readiness, err := waves.NewReadiness(it, toWaveIssues(issues))
+	readiness, err := waves.NewReadiness(sel, toWaveIssues(issues))
 	if err != nil {
 		return signalledOr(stopCh, abortCh, err)
 	}
 
-	issues, notices := evictUnmetBlockers(it, caps, c.BranchPrefix, readiness, issues)
+	issues, notices := evictUnmetBlockers(sel, selCaps, c.BranchPrefix, readiness, issues)
 	for _, n := range notices {
 		fmt.Fprintln(stdout, n)
 	}
@@ -60,6 +61,7 @@ func selectiveListDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, 
 	}
 
 	in := waves.NewInput(waves.OriginSelective, readiness, toWaveIssues(issues))
+	in.Tracker, in.CodeForge = sel, selCF
 	cfg := selectiveWavesConfig(c)
 	cfg.SeedScopeOf = localloop.SeedScopeResolver(it, caps)
 	cfg.Stop = stopCh

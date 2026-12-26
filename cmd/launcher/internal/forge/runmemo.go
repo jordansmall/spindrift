@@ -11,10 +11,11 @@ import (
 // RunMemo holds the tracker reads one launcher run has already made, keyed by
 // the object read, so a later step of the same run reuses the answer instead of
 // crossing to the tracker again. Only successes are kept. It sits above the
-// Connectors and serves every Issue Tracker alike. Build one per run and drop
-// it with the run: it is never a package global, so nothing it holds outlives
-// the run. Nothing invalidates an entry on a write, so it suits a run that only
-// reads.
+// Connectors and serves every Issue Tracker alike. Build one per read-only phase
+// (a run's Demand probe, or one dispatch selection pass) and drop it with that
+// phase: it is never a package global, so nothing it holds outlives the phase.
+// Nothing invalidates an entry on a write, so it must not serve a read that
+// follows a write.
 type RunMemo struct {
 	mu    sync.Mutex
 	lists map[string][]Issue // issues carrying a label -> the list read
