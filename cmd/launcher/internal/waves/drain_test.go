@@ -32,10 +32,10 @@ func TestDrainMaxJobs_SkipsBlockedDispatchesNext(t *testing.T) {
 	f := testFactory(t, dir, fr)
 	s := newSettle(fc, fc)
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
-	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+	if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 		{Number: "1", Title: "blocked issue"},
 		{Number: "2", Title: "unblocked issue"},
-	}, edges, nil, nil, OriginDiscovered, false, claimer, nil); err != nil {
+	}, Edges: edges}, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
@@ -77,10 +77,10 @@ func TestDrainMaxJobs_SkipsTouchOverlapDispatchesNext(t *testing.T) {
 	f := testFactory(t, dir, fr)
 	s := newSettle(fc, fc)
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
-	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+	if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 		{Number: "1", Title: "overlapping issue"},
 		{Number: "2", Title: "clean issue"},
-	}, map[string][]string{}, nil, nil, OriginDiscovered, false, claimer, nil); err != nil {
+	}, Edges: map[string][]string{}}, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
@@ -115,10 +115,10 @@ func TestDrainMaxJobs_HoldsDependentWhenBlockerFails(t *testing.T) {
 	s := newSettle(fc, fc)
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
 	out := testutil.CaptureStdout(t, func() {
-		if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+		if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 			{Number: "1", Title: "dependent"},
 			{Number: "2", Title: "unblocked"},
-		}, edges, nil, nil, OriginDiscovered, false, claimer, nil); err != nil {
+		}, Edges: edges}, claimer, nil); err != nil {
 			t.Fatalf("drainMaxJobs: %v", err)
 		}
 	})
@@ -168,10 +168,10 @@ func TestDrainMaxJobs_PriorityOrderDoesNotBypassBlocker(t *testing.T) {
 	out := testutil.CaptureStdout(t, func() {
 		// This order mirrors the priority sort: the Critical dependent (#2)
 		// ahead of its Low blocker (#1).
-		if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+		if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 			{Number: "2", Title: "dependent", Priority: forge.PriorityCritical},
 			{Number: "1", Title: "blocker", Priority: forge.PriorityLow},
-		}, edges, nil, nil, OriginDiscovered, false, claimer, nil); err != nil {
+		}, Edges: edges}, claimer, nil); err != nil {
 			t.Fatalf("drainMaxJobs: %v", err)
 		}
 	})
@@ -206,11 +206,11 @@ func TestDrainMaxJobs_MaxJobsCapHonored(t *testing.T) {
 	f := testFactory(t, dir, fr)
 	s := newSettle(fc, fc)
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
-	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+	if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 		{Number: "1", Title: "first"},
 		{Number: "2", Title: "second"},
 		{Number: "3", Title: "third"},
-	}, map[string][]string{}, nil, nil, OriginDiscovered, false, claimer, nil); err != nil {
+	}, Edges: map[string][]string{}}, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
@@ -244,11 +244,11 @@ func TestDrainMaxJobs_PrintsRemainingCountAfterCapNotFalselyBlocked(t *testing.T
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
 
 	out := testutil.CaptureStdout(t, func() {
-		if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+		if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 			{Number: "1", Title: "first"},
 			{Number: "2", Title: "second"},
 			{Number: "3", Title: "third"},
-		}, map[string][]string{}, nil, nil, OriginDiscovered, false, claimer, nil); err != nil {
+		}, Edges: map[string][]string{}}, claimer, nil); err != nil {
 			t.Fatalf("drainMaxJobs: %v", err)
 		}
 	})
@@ -280,11 +280,11 @@ func TestDrainMaxJobs_ZeroMeansUncapped(t *testing.T) {
 	f := testFactory(t, dir, fr)
 	s := newSettle(fc, fc)
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
-	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+	if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 		{Number: "1", Title: "first"},
 		{Number: "2", Title: "second"},
 		{Number: "3", Title: "third"},
-	}, map[string][]string{}, nil, nil, OriginDiscovered, false, claimer, nil); err != nil {
+	}, Edges: map[string][]string{}}, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
@@ -317,10 +317,10 @@ func TestDrainMaxJobs_PrintsRemainingCountAfterPartialWave(t *testing.T) {
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
 
 	out := testutil.CaptureStdout(t, func() {
-		if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+		if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 			{Number: "1", Title: "unblocked"},
 			{Number: "2", Title: "dependent"},
-		}, edges, nil, nil, OriginDiscovered, false, claimer, nil); err != nil {
+		}, Edges: edges}, claimer, nil); err != nil {
 			t.Fatalf("drainMaxJobs: %v", err)
 		}
 	})
@@ -356,9 +356,9 @@ func TestDrainMaxJobs_ReturnsErrOpenNoneDispatchable(t *testing.T) {
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
 	var err error
 	out := testutil.CaptureStdout(t, func() {
-		err = drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+		err = drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 			{Number: "1", Title: "blocked issue"},
-		}, edges, nil, nil, OriginDiscovered, false, claimer, nil)
+		}, Edges: edges}, claimer, nil)
 	})
 
 	if !errors.Is(err, ErrOpenNoneDispatchable) {
@@ -395,10 +395,10 @@ func TestDrainMaxJobs_Selective_PartialWave_PrintsRemainingAndRerunCommand(t *te
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
 
 	out := testutil.CaptureStdout(t, func() {
-		if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+		if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginSelective, Batch{Issues: []Issue{
 			{Number: "12", Title: "blocker"},
 			{Number: "15", Title: "dependent"},
-		}, edges, nil, nil, OriginSelective, false, claimer, nil); err != nil {
+		}, Edges: edges}, claimer, nil); err != nil {
 			t.Fatalf("drainMaxJobs: %v", err)
 		}
 	})
@@ -454,9 +454,9 @@ func TestDrainMaxJobs_Selective_ZeroSelected_ExitsWithRerunHint(t *testing.T) {
 
 	var runErr error
 	out := testutil.CaptureStdout(t, func() {
-		runErr = drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+		runErr = drainMaxJobs(c, fc, fc, dir, f, s, OriginSelective, Batch{Issues: []Issue{
 			{Number: "10", Title: "candidate"},
-		}, map[string][]string{}, nil, nil, OriginSelective, false, claimer, nil)
+		}, Edges: map[string][]string{}}, claimer, nil)
 	})
 
 	if !errors.Is(runErr, ErrOpenNoneDispatchable) {
@@ -494,9 +494,9 @@ func TestDrainMaxJobs_BlockedLineNamesBlockers(t *testing.T) {
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
 
 	out := testutil.CaptureStdout(t, func() {
-		err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+		err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 			{Number: "1", Title: "blocked issue"},
-		}, edges, nil, nil, OriginDiscovered, false, claimer, nil)
+		}, Edges: edges}, claimer, nil)
 		if !errors.Is(err, ErrOpenNoneDispatchable) {
 			t.Fatalf("drainMaxJobs: got %v, want ErrOpenNoneDispatchable", err)
 		}
@@ -534,9 +534,9 @@ func TestDrainMaxJobs_Issue1972_HeldAcrossBlockerRetries(t *testing.T) {
 	// ErrOpenNoneDispatchable here means the whole batch is held, not a
 	// failure.
 	for round := 1; round <= 2; round++ {
-		if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+		if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 			{Number: "1", Title: "dependent"},
-		}, edges, nil, nil, OriginDiscovered, false, claimer, nil); err != ErrOpenNoneDispatchable {
+		}, Edges: edges}, claimer, nil); err != ErrOpenNoneDispatchable {
 			t.Fatalf("round %d: drainMaxJobs: got %v, want ErrOpenNoneDispatchable", round, err)
 		}
 	}
@@ -554,9 +554,9 @@ func TestDrainMaxJobs_Issue1972_HeldAcrossBlockerRetries(t *testing.T) {
 
 	// Round 3: #3 recovers, so closing it satisfies the blocker.
 	fc.SetIssue(forge.Issue{Number: "3", Labels: []string{c.FailedLabel}, State: "CLOSED"})
-	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+	if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 		{Number: "1", Title: "dependent"},
-	}, edges, nil, nil, OriginDiscovered, false, claimer, nil); err != nil {
+	}, Edges: edges}, claimer, nil); err != nil {
 		t.Fatalf("round 3: drainMaxJobs: %v", err)
 	}
 	if len(fr.RunCalls) != 1 || fr.RunCalls[0].Issue != "1" {
@@ -587,9 +587,9 @@ func TestDrainMaxJobs_ClaimedIssue_MarkerAnnotatesSource(t *testing.T) {
 	f := testFactory(t, dir, fr)
 	s := newSettle(fc, fc)
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
-	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+	if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginClaimed, Batch{Issues: []Issue{
 		{Number: "1", Title: "claimed issue"},
-	}, edges, sources, nil, OriginClaimed, false, claimer, nil); err != nil {
+	}, Edges: edges, Sources: sources}, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
@@ -626,9 +626,9 @@ func TestDrainMaxJobs_ClaimedIssue_FailedBlockerDoesNotCascade(t *testing.T) {
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
 	// The claimed path writes the blocked marker and returns nil, not
 	// ErrOpenNoneDispatchable and not a cascade-fail.
-	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+	if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginClaimed, Batch{Issues: []Issue{
 		{Number: "1", Title: "claimed issue"},
-	}, edges, nil, nil, OriginClaimed, false, claimer, nil); err != nil {
+	}, Edges: edges}, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
@@ -667,10 +667,10 @@ func TestDrainMaxJobs_HoldsDepsOfCheckFailedIssue(t *testing.T) {
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
 
 	out := testutil.CaptureStdout(t, func() {
-		if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+		if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginDiscovered, Batch{Issues: []Issue{
 			{Number: "1", Title: "deps-of-failed issue"},
 			{Number: "2", Title: "clean issue"},
-		}, map[string][]string{}, nil, failed, OriginDiscovered, false, claimer, nil); err != nil {
+		}, Edges: map[string][]string{}, Failed: failed}, claimer, nil); err != nil {
 			t.Fatalf("drainMaxJobs: %v", err)
 		}
 	})
@@ -712,9 +712,9 @@ func TestDrainMaxJobs_ClaimedIssue_DepsOfFailedWritesTransientMarker(t *testing.
 	f := testFactory(t, dir, fr)
 	s := newSettle(fc, fc)
 	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
-	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+	if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginClaimed, Batch{Issues: []Issue{
 		{Number: "1", Title: "claimed issue"},
-	}, map[string][]string{}, nil, failed, OriginClaimed, false, claimer, nil); err != nil {
+	}, Edges: map[string][]string{}, Failed: failed}, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
@@ -747,9 +747,9 @@ func TestDrainMaxJobs_Claimed_OverlapDeferral_WritesBlockedMarker(t *testing.T) 
 	f := testFactory(t, dir, fr)
 	s := newSettle(fc, fc)
 	claimer := NewLabelClaimer(fc, "ready-for-agent", testInProgressLabel)
-	if err := drainMaxJobs(c, fc, fc, dir, f, s, []Issue{
+	if err := drainMaxJobs(c, fc, fc, dir, f, s, OriginClaimed, Batch{Issues: []Issue{
 		{Number: "10", Title: "claimed issue"},
-	}, nil, nil, nil, OriginClaimed, false, claimer, nil); err != nil {
+	}}, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 
@@ -802,9 +802,9 @@ func TestDrainMaxJobs_Claimed_OverlapDeferral_MarkerSurvivesRefetchFailure(t *te
 	f := testFactory(t, dir, fr)
 	s := newSettle(fc, fc)
 	claimer := NewLabelClaimer(fc, "ready-for-agent", testInProgressLabel)
-	if err := drainMaxJobs(c, it, fc, dir, f, s, []Issue{
+	if err := drainMaxJobs(c, it, fc, dir, f, s, OriginClaimed, Batch{Issues: []Issue{
 		{Number: "10", Title: "claimed issue"},
-	}, nil, nil, nil, OriginClaimed, false, claimer, nil); err != nil {
+	}}, claimer, nil); err != nil {
 		t.Fatalf("drainMaxJobs: %v", err)
 	}
 

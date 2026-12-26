@@ -65,8 +65,9 @@ type Issue struct {
 
 // Batch is discovery's sealed result: the candidate issues plus the blocker
 // graph resolved for them, kept together so the fields do not drift apart. It
-// is discovery-time data (what to dispatch and why it is ready), embedded in
-// Input and Plan; a Wave is launch-time scheduling (what launches together).
+// is discovery-time data (what to dispatch and why it is ready) plus the read
+// view discovery used, embedded in Input and Plan; a Wave is launch-time
+// scheduling (what launches together).
 type Batch struct {
 	Issues  []Issue
 	Edges   map[string][]string
@@ -88,6 +89,22 @@ type Batch struct {
 	// Every other batch is eager: resolved up front by NewReadiness and
 	// cycle-checked by NewPlan.
 	Lazy bool
+
+	// Tracker and CodeForge are the pair this batch was resolved through, so
+	// selection after discovery reads through them and one pass reads each
+	// object once. Nil means the engine's own (live) pair. Never used for a
+	// write or for a read that follows one.
+	Tracker   forge.IssueTracker
+	CodeForge forge.CodeForge
+}
+
+// selectionReaders returns the pair a selection pass should read through: the
+// batch's own view, or the live it and cf where the batch carries none.
+func (b Batch) selectionReaders(it forge.IssueTracker, cf forge.CodeForge) (forge.IssueTracker, forge.CodeForge) {
+	if b.Tracker == nil || b.CodeForge == nil {
+		return it, cf
+	}
+	return b.Tracker, b.CodeForge
 }
 
 // Input is what a caller supplies to NewPlan: an Origin plus an
@@ -97,8 +114,9 @@ type Input struct {
 	Batch
 }
 
-// NewInput is the sole production path for a dispatch Input, so a new Batch or
-// Input field reaches every call site instead of drifting across literals.
+// NewInput builds a dispatch Input's discovery fields, so a new one reaches
+// every call site instead of drifting across literals. The caller that chose
+// Lazy or a read view (Tracker, CodeForge) sets them after.
 func NewInput(origin Origin, readiness Readiness, issues []Issue) Input {
 	return Input{
 		Origin: origin,

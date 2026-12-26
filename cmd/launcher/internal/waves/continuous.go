@@ -432,7 +432,8 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 				return false
 			}
 		}
-		checkOverlap := waveOverlapCheck(cfg, it, cf)
+		selIt, selCF := batch.selectionReaders(it, cf)
+		checkOverlap := waveOverlapCheck(cfg, selIt, selCF)
 		unclaimed := dropClaimed(batch.Issues, claimed)
 		pruneAbsent(claimSkips, batch.Issues)
 		// A failed claim must not strand the free slot (#4892): walk on to the
@@ -440,7 +441,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 		var iss Issue
 		var c *dispatch.Claim
 		for {
-			next, ok := nextReady(cfg, it, cf, checkOverlap, unclaimed, batch.Edges, batch.Sources, batch.Failed, logged)
+			next, ok := nextReady(cfg, selIt, selCF, checkOverlap, unclaimed, batch.Edges, batch.Sources, batch.Failed, logged)
 			if !ok {
 				return false
 			}
