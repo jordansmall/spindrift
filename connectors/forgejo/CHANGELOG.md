@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.5](https://github.com/jordansmall/spindrift/compare/forgejo-v0.4.4...forgejo-v0.4.5) (2026-12-26)
+
+
+### Features
+
+* **connectors:** serve tracker.pullRequest from GitHub and Forgejo ([3f955d9](https://github.com/jordansmall/spindrift/commit/3f955d9e91f8b584f46f6c6afce217b5374b2c78)), closes [#8593](https://github.com/jordansmall/spindrift/issues/8593)
+* **protocol:** give the forge.checks rollup an optional ciRun ([0b4fbd9](https://github.com/jordansmall/spindrift/commit/0b4fbd94ab048499d14e70f7b9c51b9b1394526a)), closes [#8595](https://github.com/jordansmall/spindrift/issues/8595)
+
 ## [0.4.4](https://github.com/jordansmall/spindrift/compare/forgejo-v0.4.3...forgejo-v0.4.4) (2026-12-20)
 
 

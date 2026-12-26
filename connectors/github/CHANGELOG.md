@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.6.8](https://github.com/jordansmall/spindrift/compare/github-v0.6.7...github-v0.6.8) (2026-12-26)
+
+
+### Features
+
+* **connector:** let editLabels skip the issue read it can do without ([f0feacd](https://github.com/jordansmall/spindrift/commit/f0feacde672427000611edb2a3082049357122a4)), closes [#8597](https://github.com/jordansmall/spindrift/issues/8597)
+* **connectors:** serve tracker.pullRequest from GitHub and Forgejo ([3f955d9](https://github.com/jordansmall/spindrift/commit/3f955d9e91f8b584f46f6c6afce217b5374b2c78)), closes [#8593](https://github.com/jordansmall/spindrift/issues/8593)
+* **github:** send the CI run URL with every forge.checks answer ([6d661f6](https://github.com/jordansmall/spindrift/commit/6d661f64c2ad708f7e376c7dd34825b982634a3b)), closes [#8595](https://github.com/jordansmall/spindrift/issues/8595)
+* **protocol:** give the forge.checks rollup an optional ciRun ([0b4fbd9](https://github.com/jordansmall/spindrift/commit/0b4fbd94ab048499d14e70f7b9c51b9b1394526a)), closes [#8595](https://github.com/jordansmall/spindrift/issues/8595)
+
+
+### Performance Improvements
+
+* **github:** remove only the labels an issue carries ([a4c946e](https://github.com/jordansmall/spindrift/commit/a4c946e7216dd3c72478332b130f29c85ff967cf)), closes [#8596](https://github.com/jordansmall/spindrift/issues/8596)
+
+
+### Tests
+
+* **github:** pin the label lookups a claim, release and completion make ([b6abbe0](https://github.com/jordansmall/spindrift/commit/b6abbe026ad549994f33d3d59635743a916d6871)), closes [#8596](https://github.com/jordansmall/spindrift/issues/8596)
+
 ## [0.6.7](https://github.com/jordansmall/spindrift/compare/github-v0.6.6...github-v0.6.7) (2026-12-20)
 
 
