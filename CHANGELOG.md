@@ -1,5 +1,131 @@
 # Changelog
 
+## [0.40.1](https://github.com/jordansmall/spindrift/compare/v0.40.0...v0.40.1) (2026-12-26)
+
+
+### Features
+
+* **backend:** add the draftMergeableReliable forge axis ([e5e6573](https://github.com/jordansmall/spindrift/commit/e5e6573970c8cd9d58e15075b5bd0a2bfac2f0a1)), closes [#8533](https://github.com/jordansmall/spindrift/issues/8533)
+* **connector-protocol:** add the optional tracker.pullRequest read ([aa37913](https://github.com/jordansmall/spindrift/commit/aa3791359a91ac35f4165b65172f26ad7d442ff4)), closes [#8593](https://github.com/jordansmall/spindrift/issues/8593)
+* **connectorforge:** read a poll's run link from the checks answer ([897cc01](https://github.com/jordansmall/spindrift/commit/897cc011b2156264f82e48ee03c9c88a0bc9dfc4)), closes [#8595](https://github.com/jordansmall/spindrift/issues/8595)
+* **connectorhost:** add a persisted answer cache for conditional reads ([3a1e120](https://github.com/jordansmall/spindrift/commit/3a1e120c4f21d70fc41578346a955a3221b989c5)), closes [#8602](https://github.com/jordansmall/spindrift/issues/8602)
+* **connectorhost:** bound the answer cache and keep only used entries ([3df9f12](https://github.com/jordansmall/spindrift/commit/3df9f1292671b290e2de1f9af6a17d9abd58661f)), closes [#8603](https://github.com/jordansmall/spindrift/issues/8603)
+* **connectorhost:** send cached validators and replay unchanged answers ([e479858](https://github.com/jordansmall/spindrift/commit/e479858b1f0b4b17e20d6406ffdb7441f7ef6a5b)), closes [#8602](https://github.com/jordansmall/spindrift/issues/8602)
+* **connector:** let editLabels skip the issue read it can do without ([f0feacd](https://github.com/jordansmall/spindrift/commit/f0feacde672427000611edb2a3082049357122a4)), closes [#8597](https://github.com/jordansmall/spindrift/issues/8597)
+* **demand:** add an opt-in --answer-cache flag ([08eef44](https://github.com/jordansmall/spindrift/commit/08eef445f2068599f2af1940ce97522532575894)), closes [#8602](https://github.com/jordansmall/spindrift/issues/8602)
+* **dispatch:** read each object once per selection pass ([6feb6cb](https://github.com/jordansmall/spindrift/commit/6feb6cb7d79cdf941f67882103742fd9eeb4c5d1)), closes [#8601](https://github.com/jordansmall/spindrift/issues/8601)
+* **doctor:** add a Runtime-only report over the runner rows ([e5a71ad](https://github.com/jordansmall/spindrift/commit/e5a71adf305aab8e9800a51ec0383555b7896b3e)), closes [#8539](https://github.com/jordansmall/spindrift/issues/8539)
+* **doctor:** count launch-gate rows in the Runtime-only form ([e627200](https://github.com/jordansmall/spindrift/commit/e6272006203e38f6469914b521bbb6d6ba13f583)), closes [#8540](https://github.com/jordansmall/spindrift/issues/8540)
+* **doctor:** run --runtime-only before any credential is resolved ([acd6a5d](https://github.com/jordansmall/spindrift/commit/acd6a5de039e8ea19c202407e97d77cc77c372d5)), closes [#8539](https://github.com/jordansmall/spindrift/issues/8539)
+* **doctor:** write the Runtime-only result as one JSON document ([64c79c5](https://github.com/jordansmall/spindrift/commit/64c79c5d77dd55fb10ff7230deaec5fe6d05bc82)), closes [#8541](https://github.com/jordansmall/spindrift/issues/8541)
+* **forge:** add a per-run memo for the in-progress list ([dd45812](https://github.com/jordansmall/spindrift/commit/dd458120cf049035074d0c7e1067eeaaf8ae920a)), closes [#8599](https://github.com/jordansmall/spindrift/issues/8599)
+* **forge:** memoize a code forge's PR lookups per run ([26cdeac](https://github.com/jordansmall/spindrift/commit/26cdeac71211dee96f5c2c510b5abef21c2a1f61)), closes [#8600](https://github.com/jordansmall/spindrift/issues/8600)
+* **forge:** memoize a tracker's issue and capability reads per run ([c1f1102](https://github.com/jordansmall/spindrift/commit/c1f11025b752e57374385b5fd5343d1018a560f4)), closes [#8600](https://github.com/jordansmall/spindrift/issues/8600)
+* **labels:** split agent-recover from agent-recover-trigger ([de59ab5](https://github.com/jordansmall/spindrift/commit/de59ab5db662e3194b3322edfe23067bb5c6df70)), closes [#8545](https://github.com/jordansmall/spindrift/issues/8545)
+* **orchestrator:** add a helper that lands the approved commit ([0fca661](https://github.com/jordansmall/spindrift/commit/0fca661f1c1a8346c1df5a8a2c5d4b2ecbb9ba3a)), closes [#8549](https://github.com/jordansmall/spindrift/issues/8549)
+* **orchestrator:** land the approved commit when the delta review blocks ([0eb291f](https://github.com/jordansmall/spindrift/commit/0eb291fe856f2cf6748adf4b4762a518c0d6ac3d)), closes [#8549](https://github.com/jordansmall/spindrift/issues/8549)
+* **passmachine:** decide a delta-review BLOCK that landed the approved commit ([b53a0b4](https://github.com/jordansmall/spindrift/commit/b53a0b40473d55ecd3cdbe15eb3d66d7c05253ca)), closes [#8549](https://github.com/jordansmall/spindrift/issues/8549)
+* **passmanifest:** carry the dropped land delta's findings ([da38ec5](https://github.com/jordansmall/spindrift/commit/da38ec5514d6d593531b222eec40af6a811be8e3)), closes [#8550](https://github.com/jordansmall/spindrift/issues/8550)
+* **passmanifest:** record that the approved commit landed ([34233c8](https://github.com/jordansmall/spindrift/commit/34233c8ead57a6c72a45bfc706b48ea48a8803f7)), closes [#8549](https://github.com/jordansmall/spindrift/issues/8549)
+* **protocol:** give the forge.checks rollup an optional ciRun ([0b4fbd9](https://github.com/jordansmall/spindrift/commit/0b4fbd94ab048499d14e70f7b9c51b9b1394526a)), closes [#8595](https://github.com/jordansmall/spindrift/issues/8595)
+* **report:** name the settle reason on the settled record ([eaca948](https://github.com/jordansmall/spindrift/commit/eaca9483418c1e6ff5ca4d3de07d705963dfc066)), closes [#8551](https://github.com/jordansmall/spindrift/issues/8551)
+* **settle:** file the dropped land delta as a follow-up issue ([b440dd8](https://github.com/jordansmall/spindrift/commit/b440dd8ea70ac766704377245543b3510a12afd4)), closes [#8550](https://github.com/jordansmall/spindrift/issues/8550)
+* **settle:** flag a dropped land delta in the PR body ([25b5a77](https://github.com/jordansmall/spindrift/commit/25b5a7755d6becc5b34091838c65b547349b6386)), closes [#8549](https://github.com/jordansmall/spindrift/issues/8549)
+* **settle:** post the delta-review findings of a landed approved commit ([bc10736](https://github.com/jordansmall/spindrift/commit/bc10736bf3eb955f1fe25ae90fb9d776de97e093)), closes [#8549](https://github.com/jordansmall/spindrift/issues/8549)
+* **settle:** scope the dropped land delta dedup term to its findings ([021adfd](https://github.com/jordansmall/spindrift/commit/021adfdf8aba088703d190550278f0546a019e2a)), closes [#8557](https://github.com/jordansmall/spindrift/issues/8557)
+* **waves:** let selection read through its batch's own view ([2d9e0fd](https://github.com/jordansmall/spindrift/commit/2d9e0fdfcb83eeb3c68d25be79d565b898238822)), closes [#8601](https://github.com/jordansmall/spindrift/issues/8601)
+
+
+### Bug Fixes
+
+* **blockers:** read a pull request's state when a blocker ref names one ([973c35e](https://github.com/jordansmall/spindrift/commit/973c35e4c55aa4b1f0359d398b2534db020129bc)), closes [#8593](https://github.com/jordansmall/spindrift/issues/8593)
+* **claim:** strip both recover labels on every claim ([cca905e](https://github.com/jordansmall/spindrift/commit/cca905ebc9fc952aac4b88eaf3cc141b51a3e9b1)), closes [#8545](https://github.com/jordansmall/spindrift/issues/8545)
+* **demand:** leave the answer cache alone when a probe fails ([f54ea49](https://github.com/jordansmall/spindrift/commit/f54ea495589d438d228d61d5d50ce811d92159c3)), closes [#8603](https://github.com/jordansmall/spindrift/issues/8603)
+* **recover:** tell the operator to re-apply agent-recover ([ae43d18](https://github.com/jordansmall/spindrift/commit/ae43d18eac46d39db62d7511758a96894fe5a3bc)), closes [#8545](https://github.com/jordansmall/spindrift/issues/8545)
+* **settle:** probe a conflicting PR before CI in every merge mode ([badfc55](https://github.com/jordansmall/spindrift/commit/badfc559b3c4a984847b1e9aba0fcd582f87fcb0)), closes [#8534](https://github.com/jordansmall/spindrift/issues/8534)
+* **settle:** send a PR that conflicts before CI to conflict-resolve ([ff6b11c](https://github.com/jordansmall/spindrift/commit/ff6b11c148b969e7ac0a79d8355a134b3fb660c4)), closes [#8533](https://github.com/jordansmall/spindrift/issues/8533)
+
+
+### Performance Improvements
+
+* **demand:** read each blocker and issue once per Demand probe ([f83eab7](https://github.com/jordansmall/spindrift/commit/f83eab7fa6eab1102cf5a9bec55f72d2e29ed2ab)), closes [#8600](https://github.com/jordansmall/spindrift/issues/8600)
+* **demand:** read the in-progress list once per Demand run ([4b2a96e](https://github.com/jordansmall/spindrift/commit/4b2a96ecf6f894ad655864ce1360177f0b22b9a9)), closes [#8599](https://github.com/jordansmall/spindrift/issues/8599)
+* **tracker:** hand the claim and completion reads to the label swap ([168a7d4](https://github.com/jordansmall/spindrift/commit/168a7d4dcf2b28ad45d7552cdfdaf3af7dfbde69)), closes [#8597](https://github.com/jordansmall/spindrift/issues/8597)
+
+
+### Documentation
+
+* **adr:** add ADR 0085, a Source guard runs outside the evaluator ([0f746d6](https://github.com/jordansmall/spindrift/commit/0f746d69f1ae7004947412b09c3315036ba10494)), closes [#8561](https://github.com/jordansmall/spindrift/issues/8561)
+* **connector-protocol:** drop RebaseResults from the SessionID doc ([621485f](https://github.com/jordansmall/spindrift/commit/621485f1672a7980db5e51d320134258945ba74d)), closes [#8017](https://github.com/jordansmall/spindrift/issues/8017)
+* **contributing:** say regen wires a new Connector's release and owner ([91b2872](https://github.com/jordansmall/spindrift/commit/91b2872c7ff33d0565c38ecb03e7a78a19a5bdaa)), closes [#8575](https://github.com/jordansmall/spindrift/issues/8575)
+* **contributing:** say the eval summary names the costliest checks ([e526e25](https://github.com/jordansmall/spindrift/commit/e526e25e55840e6dbb5ece83e62cf9ebc5bba465)), closes [#8562](https://github.com/jordansmall/spindrift/issues/8562)
+* describe agent-recover and agent-recover-trigger separately ([8e19cde](https://github.com/jordansmall/spindrift/commit/8e19cde1f6e1e9e9a513079166f23dbbbf222e0e)), closes [#8545](https://github.com/jordansmall/spindrift/issues/8545)
+* record the demand answer cache in the reference and ADR 0086 ([ffb2a64](https://github.com/jordansmall/spindrift/commit/ffb2a64094baf6ce4a81f40efe600be9ef91745e)), closes [#8602](https://github.com/jordansmall/spindrift/issues/8602)
+* **reference:** describe doctor's Runtime-only form and its exit codes ([51a93e8](https://github.com/jordansmall/spindrift/commit/51a93e854015b25b52454868b5abb6b384be1f80)), closes [#8539](https://github.com/jordansmall/spindrift/issues/8539)
+* **reference:** describe landing the approved commit on a delta BLOCK ([a97f4d7](https://github.com/jordansmall/spindrift/commit/a97f4d712fa8e6561aab526863cc4704e962b354)), closes [#8549](https://github.com/jordansmall/spindrift/issues/8549)
+* **reference:** describe the conflict-before-CI response ([dda6afe](https://github.com/jordansmall/spindrift/commit/dda6afe9bb7cc529e10401d2a47877525714c2f0)), closes [#8533](https://github.com/jordansmall/spindrift/issues/8533)
+* **reference:** document reason on the settled record ([aef93ff](https://github.com/jordansmall/spindrift/commit/aef93ff30c053f43a62aa9b4b8154952c3b15b3f)), closes [#8551](https://github.com/jordansmall/spindrift/issues/8551)
+* **reference:** document the Runtime-only result as a Published surface ([a1ac341](https://github.com/jordansmall/spindrift/commit/a1ac341c6347e2527da2e807bbd24141b540c66e)), closes [#8541](https://github.com/jordansmall/spindrift/issues/8541)
+* **reference:** generate the daemon event table from Nix rows ([e25685b](https://github.com/jordansmall/spindrift/commit/e25685b6b9a52141a74974a07fbc3a37d18691ed)), closes [#8569](https://github.com/jordansmall/spindrift/issues/8569)
+* **reference:** list the rows the Runtime-only form counts ([af5874b](https://github.com/jordansmall/spindrift/commit/af5874b851c268ee2b517df7d40006a2e16e2ff9)), closes [#8540](https://github.com/jordansmall/spindrift/issues/8540)
+* **reference:** name the Driver's result read in the opencode corpus note ([dd1a58b](https://github.com/jordansmall/spindrift/commit/dd1a58b607c807b9d34c984755051f08c2a566dc)), closes [#8017](https://github.com/jordansmall/spindrift/issues/8017)
+* **reference:** say the conflict-before-CI probe runs in every mode ([175a9b7](https://github.com/jordansmall/spindrift/commit/175a9b73e3f88ddc6e538aa763563a223768b1e4)), closes [#8534](https://github.com/jordansmall/spindrift/issues/8534)
+* **reference:** say the dropped land delta dedups on its findings ([2bc8af6](https://github.com/jordansmall/spindrift/commit/2bc8af609cbad9a4d9a0c687a92a88b8721a1c46)), closes [#8557](https://github.com/jordansmall/spindrift/issues/8557)
+* **reference:** say what a blocker ref naming a pull request resolves to ([333abfd](https://github.com/jordansmall/spindrift/commit/333abfd284f329e8047647f8e70c75faa942403d)), closes [#8593](https://github.com/jordansmall/spindrift/issues/8593)
+* **reference:** say where a dropped land delta's findings go ([d7f0fd6](https://github.com/jordansmall/spindrift/commit/d7f0fd6ea69538a68e8e46e00c8f0a09bb214f24)), closes [#8550](https://github.com/jordansmall/spindrift/issues/8550)
+* state the answer cache bound and eviction rule ([cd2bc9c](https://github.com/jordansmall/spindrift/commit/cd2bc9cf3fe6e6cbf5a0673a3d56ce9b106ac712)), closes [#8603](https://github.com/jordansmall/spindrift/issues/8603)
+
+
+### Code Refactoring
+
+* **baseline:** name an entry's problem in a pure entryProblem ([b5f43ef](https://github.com/jordansmall/spindrift/commit/b5f43ef062760f00a3579a41636fdd266208c968)), closes [#8587](https://github.com/jordansmall/spindrift/issues/8587)
+* **butler:** drop the always-nil gitArgs on FetchTree and GitTree ([703feee](https://github.com/jordansmall/spindrift/commit/703feeeb1615a2bfe04be1bc2c0b0ea2a83e5489)), closes [#8263](https://github.com/jordansmall/spindrift/issues/8263)
+* **driverkit:** delete the dead package-level Pass-log readers ([ef946b1](https://github.com/jordansmall/spindrift/commit/ef946b142eba48288b160bea83d07a54dd74add2)), closes [#8017](https://github.com/jordansmall/spindrift/issues/8017)
+* **renderers:** share the pretty JSON printer ([bf1fae0](https://github.com/jordansmall/spindrift/commit/bf1fae090c11517a7d0555646407148edb7eeb22)), closes [#8575](https://github.com/jordansmall/spindrift/issues/8575)
+
+
+### Tests
+
+* **checks:** cover the refusal of a baseline entry of the wrong type ([7b59d0f](https://github.com/jordansmall/spindrift/commit/7b59d0f77d179cdad07e3f4f7a2ae327e41fab56)), closes [#8587](https://github.com/jordansmall/spindrift/issues/8587)
+* **checks:** drop the changelog-sections parity check ([7c1152a](https://github.com/jordansmall/spindrift/commit/7c1152ae4a16127130575941175e01df28eeb2a1)), closes [#8576](https://github.com/jordansmall/spindrift/issues/8576)
+* **checks:** drop the event-stream-parity Nix check ([2f36e4c](https://github.com/jordansmall/spindrift/commit/2f36e4cc0657bfd3f23cfae1fe50bc8f108266b4)), closes [#8569](https://github.com/jordansmall/spindrift/issues/8569)
+* **checks:** drop the guard runner twin parity check ([27bb0df](https://github.com/jordansmall/spindrift/commit/27bb0df4c1ab4342772f0582e0674dcb2651e30d)), closes [#8573](https://github.com/jordansmall/spindrift/issues/8573)
+* **checks:** drop the launcher-env-coverage Nix check ([34b843d](https://github.com/jordansmall/spindrift/commit/34b843d1701df4aa9626096fb445f286fa17a097)), closes [#8561](https://github.com/jordansmall/spindrift/issues/8561)
+* **checks:** drop the ownership comparisons regen replaces ([a11c172](https://github.com/jordansmall/spindrift/commit/a11c1720e581677966510711795f50601d08d7fc)), closes [#8575](https://github.com/jordansmall/spindrift/issues/8575)
+* **checks:** prove each Connector backend row validator once ([bd67a38](https://github.com/jordansmall/spindrift/commit/bd67a38939053dc7467f0116d4eb713962d2822b)), closes [#8564](https://github.com/jordansmall/spindrift/issues/8564)
+* **checks:** run the backend name guard as a build step ([d8bb71c](https://github.com/jordansmall/spindrift/commit/d8bb71c7c787ac7eb4fa1ec4cc9f5626c485ece7)), closes [#8571](https://github.com/jordansmall/spindrift/issues/8571)
+* **checks:** run the dispatch label guard as a build step ([a3565c5](https://github.com/jordansmall/spindrift/commit/a3565c5c0f0307d01c3af10897af324e94974f71)), closes [#8570](https://github.com/jordansmall/spindrift/issues/8570)
+* **checks:** run the workflow knob-env guard as a build step ([664c9af](https://github.com/jordansmall/spindrift/commit/664c9af1f17607560ee2eefde693e75abb24c54a)), closes [#8563](https://github.com/jordansmall/spindrift/issues/8563)
+* **demand:** pin the Demand record and its reads over a blocker graph ([e626488](https://github.com/jordansmall/spindrift/commit/e626488fb31bc253bec65c369db5d172e0c02295)), closes [#8598](https://github.com/jordansmall/spindrift/issues/8598)
+* **demand:** prove --answer-cache over HTTP through a real Connector ([f4a5e3a](https://github.com/jordansmall/spindrift/commit/f4a5e3a0dd73dd1e38facd7458db907fae4c2d52)), closes [#8602](https://github.com/jordansmall/spindrift/issues/8602)
+* **doctor:** hold harness-written labels to the registry in Go ([6b6e18b](https://github.com/jordansmall/spindrift/commit/6b6e18b482893d30c8f2a4b47b8efdd7874308d8)), closes [#8570](https://github.com/jordansmall/spindrift/issues/8570)
+* **doctor:** pin the Runtime-only result in a producer-written fixture ([8cbd646](https://github.com/jordansmall/spindrift/commit/8cbd64622d18f4503700600080d80fb36698c9cb)), closes [#8541](https://github.com/jordansmall/spindrift/issues/8541)
+* **forge:** count every read the fake Connector serves ([f2231a4](https://github.com/jordansmall/spindrift/commit/f2231a4a10012cf7836a5c8851246babbe71e18a)), closes [#8598](https://github.com/jordansmall/spindrift/issues/8598)
+* **forgetest:** hold the pull request read in the tracker contract ([318e130](https://github.com/jordansmall/spindrift/commit/318e13090bd815fe73999c4d997c87c0e6d801ba)), closes [#8593](https://github.com/jordansmall/spindrift/issues/8593)
+* **github:** pin the issue reads a claim and a completion make ([19f96d5](https://github.com/jordansmall/spindrift/commit/19f96d5e8143681ce0b94c280afe9f38408b9bf6)), closes [#8597](https://github.com/jordansmall/spindrift/issues/8597)
+* **github:** pin the label lookups a claim, release and completion make ([b6abbe0](https://github.com/jordansmall/spindrift/commit/b6abbe026ad549994f33d3d59635743a916d6871)), closes [#8596](https://github.com/jordansmall/spindrift/issues/8596)
+* **launcher:** guard env reads with a Go Source guard ([5709d87](https://github.com/jordansmall/spindrift/commit/5709d8724ea71414bcf5891eb1e26b883d8fa47d)), closes [#8561](https://github.com/jordansmall/spindrift/issues/8561)
+* **launcher:** guard the daemon event stream with a Go Source guard ([0b64f34](https://github.com/jordansmall/spindrift/commit/0b64f343afe490136f67ef5f8eeb6430bad145d6)), closes [#8569](https://github.com/jordansmall/spindrift/issues/8569)
+* **recover:** pin queue-mode recover to agent-recover ([554af3c](https://github.com/jordansmall/spindrift/commit/554af3c27980709a67a9679fc5d7f9bdf65c0d94)), closes [#8545](https://github.com/jordansmall/spindrift/issues/8545)
+* **settle:** pin one checks request per merge-gate poll ([f9cbd15](https://github.com/jordansmall/spindrift/commit/f9cbd151d919bf029f1ea94f91f999743a8bf33d)), closes [#8595](https://github.com/jordansmall/spindrift/issues/8595)
+
+
+### Continuous Integration
+
+* **eval-stats:** carry the five costliest checks in the eval probe ([45a0795](https://github.com/jordansmall/spindrift/commit/45a0795a79ce4bbb545d22401f03364a592702c5)), closes [#8562](https://github.com/jordansmall/spindrift/issues/8562)
+* **eval-stats:** name the five costliest checks in the summary ([59215b8](https://github.com/jordansmall/spindrift/commit/59215b8c5580b813250f7110b08aa22613248264)), closes [#8562](https://github.com/jordansmall/spindrift/issues/8562)
+* **eval-stats:** time each check as the partition step evaluates it ([d21a97e](https://github.com/jordansmall/spindrift/commit/d21a97e2652bb651f45cc596abb143360fb8658f)), closes [#8562](https://github.com/jordansmall/spindrift/issues/8562)
+
+
+### Miscellaneous Chores
+
+* **checks:** drop the seam fixture name-agreement check ([c5d6869](https://github.com/jordansmall/spindrift/commit/c5d6869f890cc7b7fbdafc10ba840d6b45476f9d)), closes [#8574](https://github.com/jordansmall/spindrift/issues/8574)
+* **regen:** generate the check-hygiene fragment from the vendored skill ([f8fdc55](https://github.com/jordansmall/spindrift/commit/f8fdc55898eec67a00c00d5fdd86972a935f503b)), closes [#8572](https://github.com/jordansmall/spindrift/issues/8572)
+* **regen:** generate the guard runner into both plugins ([3967141](https://github.com/jordansmall/spindrift/commit/39671415fb86896ff9b934c986099a52d8790d37)), closes [#8573](https://github.com/jordansmall/spindrift/issues/8573)
+* **regen:** generate the release config and CODEOWNERS ([06ff8d4](https://github.com/jordansmall/spindrift/commit/06ff8d4f68ae1564bcf1be5d5ea966c01a12a433)), closes [#8575](https://github.com/jordansmall/spindrift/issues/8575)
+* **regen:** render the seam fixture names from the fixture set ([273f976](https://github.com/jordansmall/spindrift/commit/273f976a3b8bc4774788b45b99d236b073a90446)), closes [#8574](https://github.com/jordansmall/spindrift/issues/8574)
+* **regen:** render VERSIONING.md's changelog section table ([1b0a392](https://github.com/jordansmall/spindrift/commit/1b0a39238d6e9b6421395e10e4e091ba57f1b5bc)), closes [#8576](https://github.com/jordansmall/spindrift/issues/8576)
+
 ## [0.40.0](https://github.com/jordansmall/spindrift/compare/v0.39.2...v0.40.0) (2026-12-21)
 
 
