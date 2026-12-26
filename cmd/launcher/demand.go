@@ -399,10 +399,22 @@ func failedRecoverable(c config, cf forge.CodeForge, s *settle.Settle, pwd, num 
 // original descriptors are carried over: it rebinds the same capabilities
 // rather than re-deriving them from a new handshake.
 func (rc readContext) withRunMemo(m *forge.RunMemo) readContext {
-	rc.issueTracker = m.Tracker(rc.issueTracker, dispatchLabels(rc.config))
-	rc.codeForge = m.CodeForge(rc.codeForge)
-	rc.capabilities = forge.ResolveCapabilities(rc.codeForge, rc.issueTracker, rc.capabilities.ForgeDescriptor, rc.capabilities.TrackerDescriptor)
+	rc.issueTracker, rc.codeForge, rc.capabilities = memoView(m, rc.config, rc.issueTracker, rc.codeForge, rc.capabilities)
 	return rc
+}
+
+// memoView returns the tracker, code forge and capabilities reading through m.
+func memoView(m *forge.RunMemo, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities) (forge.IssueTracker, forge.CodeForge, forge.Capabilities) {
+	it = m.Tracker(it, dispatchLabels(c))
+	cf = m.CodeForge(cf)
+	return it, cf, forge.ResolveCapabilities(cf, it, caps.ForgeDescriptor, caps.TrackerDescriptor)
+}
+
+// selectionView is memoView over a fresh memo: one dispatch selection pass
+// reads each distinct object once. It is never kept across passes or handed to
+// a claim, a settle, or any read that follows a write, which must see the change.
+func selectionView(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities) (forge.IssueTracker, forge.CodeForge, forge.Capabilities) {
+	return memoView(forge.NewRunMemo(), c, it, cf, caps)
 }
 
 // demandReport answers from the already-built per-kind contexts (pwd holds the

@@ -1686,7 +1686,8 @@ func run(lc *launchContext, stdout, stderr io.Writer) error {
 	stopCh, abortCh, stopCleanup := installStopSignal()
 	defer stopCleanup()
 
-	issues, held, origin, err := discoverIssues(c, it, stdout)
+	sel, selCF, _ := selectionView(c, it, cf, caps)
+	issues, held, origin, err := discoverIssues(c, sel, stdout)
 	if err != nil {
 		return signalledOr(stopCh, abortCh, err)
 	}
@@ -1712,10 +1713,11 @@ func run(lc *launchContext, stdout, stderr io.Writer) error {
 	cfg.SeedScopeOf = localloop.SeedScopeResolver(it, caps)
 	cfg.Stop = stopCh
 	cfg.Abort = abortCh
-	in, err := waves.NewDrainInput(cfg, it, origin, toWaveIssues(issues))
+	in, err := waves.NewDrainInput(cfg, sel, origin, toWaveIssues(issues))
 	if err != nil {
 		return signalledOr(stopCh, abortCh, err)
 	}
+	in.Tracker, in.CodeForge = sel, selCF
 	claimer := waves.NewLabelClaimer(it, c.Label, c.InProgressLabel)
 	tally := &settle.Tally{}
 	if err := waves.Dispatch(cfg, &waves.Session{Terminated: terminated, Tally: tally}, it, cf, pwd, f, s, in, claimer); err != nil {
@@ -1806,7 +1808,9 @@ func runContinuousDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, 
 	// No locking: every discover call runs under RunContinuous's mutex.
 	discover := func() (waves.Batch, error) {
 		wasFirst := firstQuery
-		issues, held, err := queryOpenIssues(c, it)
+		// Fresh per poll: a refill must see what the last wave changed.
+		sel, selCF, _ := selectionView(c, it, cf, caps)
+		issues, held, err := queryOpenIssues(c, sel)
 		if firstQuery {
 			firstQuery = false
 			firstQueryErr = err
@@ -1821,7 +1825,9 @@ func runContinuousDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, 
 		if err != nil {
 			return waves.Batch{}, err
 		}
-		return readinessFor(it, issues)
+		batch, err := readinessFor(sel, issues)
+		batch.Tracker, batch.CodeForge = sel, selCF
+		return batch, err
 	}
 	guard := freshness.NewGuard(pwd)
 	var staleResult freshness.Result
