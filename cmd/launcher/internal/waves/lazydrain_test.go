@@ -28,7 +28,7 @@ func lazyDrain(t *testing.T, c Config, fc *forge.Fake, fr *runner.Fake, origin O
 	s := newSettle(fc, fc)
 	claimer := NewLabelClaimer(fc, "agent-trigger", testInProgressLabel)
 	out = testutil.CaptureStdout(t, func() {
-		runErr = drainMaxJobs(c, fc, fc, dir, f, s, in.Issues, in.Edges, in.Sources, in.Failed, in.Origin, in.Lazy, claimer, nil)
+		runErr = drainMaxJobs(c, fc, fc, dir, f, s, in.Origin, in.Batch, claimer, nil)
 	})
 	return out, dir, runErr
 }

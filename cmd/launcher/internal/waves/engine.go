@@ -200,21 +200,23 @@ func printSelectiveRerunHint(cfg Config, held []Issue) {
 // cfg.MaxJobs == 0 is uncapped. Blocked issues are skipped rather than waited
 // on, so no slot goes to a dependency that hasn't merged yet. A lazy drain
 // (see Batch.Lazy) resolves blockers in this walk and cycle-checks what it read
-// before anything launches.
-func drainMaxJobs(cfg Config, it forge.IssueTracker, cf forge.CodeForge, pwd string, f *dispatch.Factory, s settle.Settler, issues []Issue, edges map[string][]string, sources Sources, depsOfFailed map[string]bool, origin Origin, lazy bool, claimer Claimer, session *Session) error {
-	checkOverlap := waveOverlapCheck(cfg, it, cf)
+// before anything launches. Selection reads go through the batch's own view
+// pair when it carries one, and through it and cf otherwise.
+func drainMaxJobs(cfg Config, it forge.IssueTracker, cf forge.CodeForge, pwd string, f *dispatch.Factory, s settle.Settler, origin Origin, b Batch, claimer Claimer, session *Session) error {
+	selIt, selCF := b.selectionReaders(it, cf)
+	checkOverlap := waveOverlapCheck(cfg, selIt, selCF)
 	// Resolved once per drain (#2946). Zero-value descriptors are fine: the
 	// blocker gate reads only PRForge and LandingContainmentQuery.
-	caps := forge.ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{})
+	caps := forge.ResolveCapabilities(selCF, selIt, backend.Descriptor{}, backend.Descriptor{})
 	var selected []Issue
 	// Kept so the claimed-path marker does not re-fetch the touch-set: a
 	// failed re-fetch fails open and would strand the claim.
 	deferredBy := map[string]string{}
-	resolved := Readiness{Edges: edges, Sources: sources, Failed: depsOfFailed}
+	resolved := Readiness{Edges: b.Edges, Sources: b.Sources, Failed: b.Failed}
 outer:
-	for _, iss := range issues {
-		if lazy {
-			deps, depsErr := forge.DepsOf(it, iss.Number)
+	for _, iss := range b.Issues {
+		if b.Lazy {
+			deps, depsErr := forge.DepsOf(selIt, iss.Number)
 			resolved.fold(iss.Number, deps, depsErr)
 		}
 		// A failed DepsOf looks like zero blockers in edges (#752, #1103), so
@@ -226,7 +228,7 @@ outer:
 		}
 		var unready []string
 		if !cfg.IgnoreBlockers {
-			unready = unreadyBlockers(it, caps, cfg.BranchPrefix, iss.Number, resolved.Edges, cfg.SeedScopeOf)
+			unready = unreadyBlockers(selIt, caps, cfg.BranchPrefix, iss.Number, resolved.Edges, cfg.SeedScopeOf)
 		}
 		switch {
 		// agent-failed is recoverable (the recover kind retries it), so a
@@ -246,16 +248,16 @@ outer:
 			}
 		}
 	}
-	if lazy {
-		if err := checkCycle(resolved.Edges, issues); err != nil {
+	if b.Lazy {
+		if err := checkCycle(resolved.Edges, b.Issues); err != nil {
 			return err
 		}
 	}
 	if len(selected) == 0 {
 		// The caller already claimed the issue, so a bare skip would strand it
 		// in-progress; the marker makes the pipeline release the claim.
-		if origin == OriginClaimed && len(issues) > 0 {
-			num := issues[0].Number
+		if origin == OriginClaimed && len(b.Issues) > 0 {
+			num := b.Issues[0].Number
 			if !cfg.IgnoreBlockers {
 				switch {
 				case resolved.Failed[num]:
@@ -266,7 +268,7 @@ outer:
 					}
 					fmt.Printf("==> #%s blocker check failed; wrote .spindrift/logs/%s for the pipeline to release the claim\n", num, blockedMarker)
 				default:
-					if blockers := unreadyBlockers(it, caps, cfg.BranchPrefix, num, resolved.Edges, cfg.SeedScopeOf); len(blockers) > 0 {
+					if blockers := unreadyBlockers(selIt, caps, cfg.BranchPrefix, num, resolved.Edges, cfg.SeedScopeOf); len(blockers) > 0 {
 						if err := writeBlockedMarker(pwd, blockers, resolved.Sources[num]); err != nil {
 							return err
 						}
@@ -284,7 +286,7 @@ outer:
 		}
 		// ErrOpenNoneDispatchable stops an unattended caller instead of letting
 		// it hot-loop over issues that are all still held.
-		held := heldIssues(issues, selected)
+		held := heldIssues(b.Issues, selected)
 		if len(held) > 0 {
 			if origin == OriginSelective {
 				printSelectiveRerunHint(cfg, held)
@@ -298,7 +300,7 @@ outer:
 	}
 	fmt.Printf("==> draining %d unblocked issue(s) (MAX_JOBS=%d)\n", len(selected), cfg.MaxJobs)
 	signalled := dispatchWave(cfg, it, cf, f, s, selected, origin, claimer, session)
-	if held := heldIssues(issues, selected); len(held) > 0 {
+	if held := heldIssues(b.Issues, selected); len(held) > 0 {
 		// A signalled stop still leaves this remainder for a later invocation
 		// (#3522); only the return value changes.
 		if origin == OriginSelective {
@@ -322,7 +324,7 @@ func run(cfg Config, session *Session, it forge.IssueTracker, cf forge.CodeForge
 	if err := os.MkdirAll(dispatch.HostLogDirFor(pwd), 0o755); err != nil {
 		return err
 	}
-	return drainMaxJobs(cfg, it, cf, pwd, f, s, plan.Issues, plan.Edges, plan.Sources, plan.Failed, plan.Origin, plan.Lazy, claimer, session)
+	return drainMaxJobs(cfg, it, cf, pwd, f, s, plan.Origin, plan.Batch, claimer, session)
 }
 
 // SignalledStopAlready is a non-blocking read of a stop/abort channel pair:

@@ -63,18 +63,29 @@ func dispatchLabels(cfg Config, label string) forge.DispatchLabels {
 // forgeQueue is a headless Queue over fc's dispatchable issues, claimed
 // through a real LabelClaimer.
 func forgeQueue(fc *forge.Fake, c Config, label, dir string) Queue {
+	return forgeQueueOver(fc, c, label, dir, NewLabelClaimer(fc, label, dispatchLabels(c, label).InProgress), false)
+}
+
+// forgeQueueOver is forgeQueue claiming through claimer; withView hands every
+// Discover a fresh memo view, as production does.
+func forgeQueueOver(fc *forge.Fake, c Config, label, dir string, claimer Claimer, withView bool) Queue {
+	labels := dispatchLabels(c, label)
 	discover := func() (Batch, error) {
 		raw, err := fc.ListIssues(forge.Dispatchable)
 		if err != nil {
 			return Batch{}, err
 		}
-		out := make([]Issue, len(raw))
-		for i, fi := range raw {
-			out[i] = Issue{Number: fi.Number, Title: fi.Title}
+		var b Batch
+		if withView {
+			b = memoView(fc, labels)
 		}
-		return Batch{Issues: out, Edges: map[string][]string{}}, nil
+		b.Edges = map[string][]string{}
+		for _, fi := range raw {
+			b.Issues = append(b.Issues, Issue{Number: fi.Number, Title: fi.Title})
+		}
+		return b, nil
 	}
-	return NewHeadlessQueue(discover, NewLabelClaimer(fc, label, dispatchLabels(c, label).InProgress), noopPending, dir)
+	return NewHeadlessQueue(discover, claimer, noopPending, dir)
 }
 
 func tempLogDir(tb testing.TB) string {
