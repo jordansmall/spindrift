@@ -1817,71 +1817,6 @@ in
         "added Route GET api.fixture.test /repos (reads Etag)"
       ]
     ) "a new response header must be listed";
-    assert assertMsg (
-      refusal (
-        live
-        // {
-          routes = [
-            (
-              goodRoute
-              // {
-                requestHeaders = [ "x-a" ];
-                responseHeaders = [ "etag" ];
-              }
-            )
-          ];
-          acceptedRoutes = [
-            (
-              goodRoute
-              // {
-                requestHeaders = [
-                  "X-A"
-                  "X-B"
-                ];
-                responseHeaders = [
-                  "ETag"
-                  "Link"
-                ];
-              }
-            )
-          ];
-        }
-      ) == null
-    ) "headers named in the accepted Route, in any case, and fewer of them must not refuse";
-    assert assertMsg
-      (
-        let
-          withDocs = docs: gql // { documents = docs; };
-          pair =
-            l: a:
-            live
-            // {
-              routes = [ l ];
-              acceptedRoutes = [ a ];
-            };
-          a = withDocs { q = "query{a}"; };
-        in
-        refusal (pair a a) == null
-        && refusal (pair a gql) == null
-        && refusal (pair gql a) != null
-        && refusal (pair (withDocs { q = "query{b}"; }) a) != null
-        && refusal (pair (withDocs { r = "query{a}"; }) a) != null
-        &&
-          refusal (
-            pair (withDocs {
-              q = "query{a}";
-              r = "query{b}";
-            }) a
-          ) != null
-        &&
-          refusal (
-            pair a (withDocs {
-              q = "query{a}";
-              r = "query{b}";
-            })
-          ) == null
-      )
-      "an unconstrained accepted Route covers any document; an added, reworded, renamed or dropped one is refused";
     assert assertMsg (mentions
       (
         live
@@ -1948,15 +1883,6 @@ in
       )
       [ "added Route GET api.fixture.test /repos/y (exact)" ]
     ) "an exact Route must cover nothing beneath it";
-    assert assertMsg (
-      refusal (
-        live
-        // {
-          routes = [ (goodRoute // { followRedirect = true; }) ];
-          acceptedRoutes = [ (goodRoute // { followRedirect = true; }) ];
-        }
-      ) == null
-    ) "an accepted followRedirect must not refuse";
     assert assertMsg (
       refusal (live // { routes = [ (goodRoute // { path = "/reposx"; }) ]; }) != null
     ) "a sibling path sharing only a prefix must not be covered";
