@@ -5064,7 +5064,9 @@ description and a regen.
   so core reads every author as non-bot. Within 0.4.1, giving a
   `forge.securityAlerts` alert its optional `code` block takes no bump either:
   an older Connector answers `kind: code` as not enabled and sends no code
-  alert, and nothing consumes the kind yet. Protocol 0.4.2 gave a `forge.checks`
+  alert, and the `code` Security source reads that answer as a scanner that
+  is off, so it reports nothing due and keeps its Ledger dispositions (see
+  [Security kind](#security-kind)). Protocol 0.4.2 gave a `forge.checks`
   rollup an optional `ciRun`, the head commit's CI run URL as `forge.ciRun`
   answers it, so core reads a merge-gate poll's check state and run link from
   one call; an older Connector sends none, so core reads `forge.ciRun`
