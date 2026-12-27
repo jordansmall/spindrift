@@ -3,6 +3,8 @@ package forge_test
 import (
 	"errors"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"spindrift.dev/launcher/internal/forge"
@@ -41,7 +43,7 @@ func TestMergeLabeledIssues_Dedup(t *testing.T) {
 		"a": {{Number: "1"}, {Number: "2"}},
 		"b": {{Number: "2"}, {Number: "3"}},
 	}
-	got, err := forge.MergeLabeledIssues("test", []string{"a", "b"}, func(label string) ([]forge.Issue, error) {
+	got, err := forge.MergeLabeledIssues("test", []string{"a", "b"}, decimalLess, func(label string) ([]forge.Issue, error) {
 		return calls[label], nil
 	})
 	if err != nil {
@@ -55,7 +57,7 @@ func TestMergeLabeledIssues_Dedup(t *testing.T) {
 }
 
 func TestMergeLabeledIssues_PartialFailure(t *testing.T) {
-	got, err := forge.MergeLabeledIssues("test", []string{"good", "bad"}, func(label string) ([]forge.Issue, error) {
+	got, err := forge.MergeLabeledIssues("test", []string{"good", "bad"}, decimalLess, func(label string) ([]forge.Issue, error) {
 		if label == "bad" {
 			return nil, errors.New("boom")
 		}
@@ -72,7 +74,7 @@ func TestMergeLabeledIssues_PartialFailure(t *testing.T) {
 func TestMergeLabeledIssues_AllFailed(t *testing.T) {
 	errA := errors.New("label a failed")
 	errB := errors.New("label b failed")
-	_, err := forge.MergeLabeledIssues("test", []string{"a", "b"}, func(label string) ([]forge.Issue, error) {
+	_, err := forge.MergeLabeledIssues("test", []string{"a", "b"}, decimalLess, func(label string) ([]forge.Issue, error) {
 		if label == "a" {
 			return nil, errA
 		}
@@ -91,7 +93,7 @@ func TestMergeLabeledIssues_AllFailed(t *testing.T) {
 
 func TestMergeLabeledIssues_EmptyLabels(t *testing.T) {
 	calls := 0
-	got, err := forge.MergeLabeledIssues("test", nil, func(label string) ([]forge.Issue, error) {
+	got, err := forge.MergeLabeledIssues("test", nil, decimalLess, func(label string) ([]forge.Issue, error) {
 		calls++
 		return nil, nil
 	})
@@ -112,7 +114,7 @@ func TestMergeLabeledIssues_NumericSort(t *testing.T) {
 		"a": {{Number: "2"}, {Number: "10"}},
 		"b": {{Number: "9"}, {Number: "11"}},
 	}
-	got, err := forge.MergeLabeledIssues("test", []string{"a", "b"}, func(label string) ([]forge.Issue, error) {
+	got, err := forge.MergeLabeledIssues("test", []string{"a", "b"}, decimalLess, func(label string) ([]forge.Issue, error) {
 		return calls[label], nil
 	})
 	if err != nil {
@@ -120,7 +122,36 @@ func TestMergeLabeledIssues_NumericSort(t *testing.T) {
 	}
 	want := []string{"11", "10", "9", "2"}
 	if nums := issueNumbers(got); !slices.Equal(nums, want) {
-		t.Fatalf("nums = %v, want %v (numeric, not lexical)", nums, want)
+		t.Fatalf("nums = %v, want %v (re-sorted by the caller's order, not concatenated)", nums, want)
+	}
+}
+
+// decimalLess orders decimal numbers numerically.
+func decimalLess(a, b string) bool {
+	ai, _ := strconv.Atoi(a)
+	bi, _ := strconv.Atoi(b)
+	return ai < bi
+}
+
+// projKeyLess orders PROJ-N keys by N.
+func projKeyLess(a, b string) bool {
+	return decimalLess(strings.TrimPrefix(a, "PROJ-"), strings.TrimPrefix(b, "PROJ-"))
+}
+
+func TestMergeLabeledIssues_CallerOrdersKeys(t *testing.T) {
+	calls := map[string][]forge.Issue{
+		"a": {{Number: "PROJ-4"}, {Number: "PROJ-2"}},
+		"b": {{Number: "PROJ-5"}, {Number: "PROJ-3"}, {Number: "PROJ-1"}},
+	}
+	got, err := forge.MergeLabeledIssues("test", []string{"a", "b"}, projKeyLess, func(label string) ([]forge.Issue, error) {
+		return calls[label], nil
+	})
+	if err != nil {
+		t.Fatalf("err = %v, want nil", err)
+	}
+	want := []string{"PROJ-5", "PROJ-4", "PROJ-3", "PROJ-2", "PROJ-1"}
+	if nums := issueNumbers(got); !slices.Equal(nums, want) {
+		t.Fatalf("nums = %v, want %v", nums, want)
 	}
 }
 
