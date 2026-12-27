@@ -5,6 +5,7 @@
 # naming the Connector, and a row the Go side would refuse fails here first.
 {
   pkgs,
+  corpusParity,
   fixtures,
   nixpkgs,
   system,
@@ -1682,6 +1683,21 @@ in
       touch $out
     '';
 
+  # Issue #8205: shares its cases with the Go test TestWidening_Corpus, so the Go
+  # Row.Widening and lib/connector-baseline.nix's `covers` cannot
+  # drift on which live Routes an accepted set leaves uncovered.
+  connector-backend-rows-widening-cases =
+    let
+      baseline = import ../../lib/connector-baseline.nix;
+    in
+    corpusParity {
+      name = "connector-backend-rows-widening-cases";
+      file = ../../cmd/launcher/internal/backend/backendrows/testdata/widening-cases.json;
+      subject = "lib/connector-baseline.nix's covers";
+      parse =
+        input: builtins.filter (l: !(builtins.any (a: baseline.covers l a) input.accepted)) input.live;
+    } (pkgs.runCommand "connector-backend-rows-widening-cases" { } "touch $out");
+
   # Issue #7564: the pure decision behind a third-party row's baseline
   # refusal (a thrown message is invisible to tryEval, so assert on it).
   connector-backend-rows-baseline-refusal-decision =
@@ -1914,26 +1930,6 @@ in
       )
       [ "(sends X-A, X-B) (reads Etag)" ]
     ) "headers must render canonicalised and sorted, as doctor does";
-    assert assertMsg (mentions (live // { acceptedRoutes = [ (goodRoute // { exact = true; }) ]; }) [
-      "added Route GET api.fixture.test /repos"
-    ]) "exact widened to a subtree must be listed";
-    assert assertMsg (
-      refusal (
-        live
-        // {
-          routes = [ (goodRoute // { exact = true; }) ];
-        }
-      ) == null
-    ) "a subtree Route must cover the same path exact";
-    assert assertMsg (
-      refusal (
-        live
-        // {
-          routes = [ (goodRoute // { exact = true; }) ];
-          acceptedRoutes = [ (goodRoute // { exact = true; }) ];
-        }
-      ) == null
-    ) "an exact Route must cover the same path exact";
     assert assertMsg (mentions
       (
         live

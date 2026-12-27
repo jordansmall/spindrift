@@ -3,7 +3,40 @@
 # dogfood's direct mkHarness rows both read the file through this, so the
 # equivalence check holds. A list entry is Routes only; an object entry also
 # records the Connector's whole grant, which doctor diffs beside the Routes.
+let
+  # Header names are ASCII and case-insensitive on the wire.
+  chars = s: builtins.genList (i: builtins.substring i 1 s) (builtins.stringLength s);
+  upperChars = chars "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  lowerChars = chars "abcdefghijklmnopqrstuvwxyz";
+  lower = map (builtins.replaceStrings upperChars lowerChars);
+  headersCovered =
+    a: l:
+    let
+      la = lower a;
+    in
+    builtins.all (h: builtins.elem h la) (lower l);
+  # Accepted documents null admits any body; a live Route with none is not covered.
+  documentsCovered =
+    a: l:
+    a == null || (l != null && builtins.all (n: a ? ${n} && a.${n} == l.${n}) (builtins.attrNames l));
+  covers =
+    l: a:
+    a.method == l.method
+    && a.host == l.host
+    && ((a.followRedirect or false) || !(l.followRedirect or false))
+    && headersCovered (a.requestHeaders or [ ]) (l.requestHeaders or [ ])
+    && headersCovered (a.responseHeaders or [ ]) (l.responseHeaders or [ ])
+    && documentsCovered (a.documents or null) (l.documents or null)
+    && (
+      if a.exact or false then
+        (l.exact or false) && a.path == l.path
+      else
+        a.path == l.path || (builtins.substring 0 (builtins.stringLength a.path + 1) l.path == "${a.path}/")
+    );
+in
 rec {
+  inherit covers;
+
   grantKeys = [
     "credentialEnv"
     "credentialScheme"
@@ -61,17 +94,6 @@ rec {
       file = "spindrift-connector-routes.json";
       accepted = row.acceptedRoutes;
       grant = row.acceptedGrant or { };
-      # Header names are ASCII and case-insensitive on the wire.
-      chars = s: builtins.genList (i: builtins.substring i 1 s) (builtins.stringLength s);
-      upperChars = chars "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-      lowerChars = chars "abcdefghijklmnopqrstuvwxyz";
-      lower = map (builtins.replaceStrings upperChars lowerChars);
-      headersCovered =
-        a: l:
-        let
-          la = lower a;
-        in
-        builtins.all (h: builtins.elem h la) (lower l);
       # Doctor's http.CanonicalHeaderKey: the first letter and each after a "-" upper, the rest lower.
       capitalise =
         w:
@@ -81,24 +103,6 @@ rec {
         n:
         builtins.concatStringsSep "-" (
           map capitalise (builtins.filter builtins.isString (builtins.split "-" n))
-        );
-      # Accepted documents null admits any body; a live Route with none is not covered.
-      documentsCovered =
-        a: l:
-        a == null || (l != null && builtins.all (n: a ? ${n} && a.${n} == l.${n}) (builtins.attrNames l));
-      covers =
-        l: a:
-        a.method == l.method
-        && a.host == l.host
-        && ((a.followRedirect or false) || !(l.followRedirect or false))
-        && headersCovered (a.requestHeaders or [ ]) (l.requestHeaders or [ ])
-        && headersCovered (a.responseHeaders or [ ]) (l.responseHeaders or [ ])
-        && documentsCovered (a.documents or null) (l.documents or null)
-        && (
-          if a.exact or false then
-            (l.exact or false) && a.path == l.path
-          else
-            a.path == l.path || (builtins.substring 0 (builtins.stringLength a.path + 1) l.path == "${a.path}/")
         );
       uncovered = builtins.filter (l: !(builtins.any (a: covers l a) accepted)) row.routes;
       names = ns: builtins.concatStringsSep ", " (builtins.sort builtins.lessThan (map canonical ns));
