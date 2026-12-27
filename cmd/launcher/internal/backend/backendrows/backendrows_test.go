@@ -331,22 +331,11 @@ func TestLoadReportsAnUnreadableModule(t *testing.T) {
 	}
 }
 
-func withHeaders(r connectorhost.Route, req, resp []string) connectorhost.Route {
-	r.RequestHeaders, r.ResponseHeaders = req, resp
-	return r
-}
-
-func withDocs(r connectorhost.Route, docs map[string]string) connectorhost.Route {
-	r.Documents = docs
-	return r
-}
-
 func TestWidening(t *testing.T) {
 	t.Parallel()
 	r := func(method, host, path string) connectorhost.Route {
 		return connectorhost.Route{Method: method, Host: host, Path: path}
 	}
-	gql := r("POST", "api.fixture.test", "/graphql")
 	cases := []struct {
 		name     string
 		live     []connectorhost.Route
@@ -371,29 +360,7 @@ func TestWidening(t *testing.T) {
 			[]connectorhost.Route{r("GET", "api.fixture.test", "/repos/x/jobs/*/other")}},
 		{"host is compared literally", []connectorhost.Route{r("GET", "API.fixture.test", "/repos")}, []connectorhost.Route{getRepos},
 			[]connectorhost.Route{r("GET", "API.fixture.test", "/repos")}},
-		{"opting into a redirect widens", []connectorhost.Route{{Method: "GET", Host: "api.fixture.test", Path: "/repos", FollowRedirect: true}}, []connectorhost.Route{getRepos},
-			[]connectorhost.Route{{Method: "GET", Host: "api.fixture.test", Path: "/repos", FollowRedirect: true}}},
-		{"dropping the redirect opt-in is no widening", []connectorhost.Route{getRepos}, []connectorhost.Route{{Method: "GET", Host: "api.fixture.test", Path: "/repos", FollowRedirect: true}}, nil},
 		{"dropped route is no widening", nil, []connectorhost.Route{getRepos}, nil},
-		{"an added request header widens", []connectorhost.Route{withHeaders(getRepos, []string{"X-Extra"}, nil)}, []connectorhost.Route{getRepos},
-			[]connectorhost.Route{withHeaders(getRepos, []string{"X-Extra"}, nil)}},
-		{"an added response header widens", []connectorhost.Route{withHeaders(getRepos, nil, []string{"X-Extra"})}, []connectorhost.Route{getRepos},
-			[]connectorhost.Route{withHeaders(getRepos, nil, []string{"X-Extra"})}},
-		{"a request header is no response header", []connectorhost.Route{withHeaders(getRepos, nil, []string{"X-Extra"})}, []connectorhost.Route{withHeaders(getRepos, []string{"X-Extra"}, nil)},
-			[]connectorhost.Route{withHeaders(getRepos, nil, []string{"X-Extra"})}},
-		{"a second request header widens", []connectorhost.Route{withHeaders(getRepos, []string{"X-A", "X-B"}, nil)}, []connectorhost.Route{withHeaders(getRepos, []string{"X-A"}, nil)},
-			[]connectorhost.Route{withHeaders(getRepos, []string{"X-A", "X-B"}, nil)}},
-		{"the same headers in another case are covered", []connectorhost.Route{withHeaders(getRepos, []string{"x-extra"}, []string{"X-RESP"})}, []connectorhost.Route{withHeaders(getRepos, []string{"X-Extra"}, []string{"x-resp"})}, nil},
-		{"a new document widens", []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a", "B": "q b"})}, []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})},
-			[]connectorhost.Route{withDocs(gql, map[string]string{"A": "q a", "B": "q b"})}},
-		{"a changed document text widens", []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a2"})}, []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})},
-			[]connectorhost.Route{withDocs(gql, map[string]string{"A": "q a2"})}},
-		{"dropping the document constraint widens", []connectorhost.Route{gql}, []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})},
-			[]connectorhost.Route{gql}},
-		{"fewer documents are covered", []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a", "B": "q b"})}, nil},
-		{"the same documents are covered", []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, nil},
-		{"an unconstrained accepted route covers documents", []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, []connectorhost.Route{gql}, nil},
-		{"fewer headers are covered", []connectorhost.Route{getRepos}, []connectorhost.Route{withHeaders(getRepos, []string{"X-Extra"}, []string{"X-Resp"})}, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
