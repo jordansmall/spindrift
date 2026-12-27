@@ -11,6 +11,53 @@ the previous [breaking series](VERSIONING.md#breaking-series-and-a-shared-workin
 
 ---
 
+## 0.40.1 — 2026-12-27
+
+Fewer reads against your tracker, a credential-free "can this host start a
+Box?" check, and a safer landing when the last review rejects late changes.
+
+No breaking changes.
+
+- **Fewer calls to your tracker and forge.** Each dispatch selection pass
+  and each `spindrift demand` run now reads an issue, blocker or PR once,
+  however many issues depend on it. Label swaps on GitHub skip an issue
+  read they didn't need. `spindrift demand --answer-cache` goes further:
+  it keeps answers in `.spindrift/demand-answer-cache.json` and asks the
+  server only for what changed, so re-probing an unchanged queue is
+  cheap. The file stays under 8 MiB, and only `demand` uses it; dispatch
+  and recover always read fresh.
+- **`doctor --runtime-only` for schedulers.** It runs just the runtime and
+  sandbox checks, resolves no credentials and touches no tracker or forge,
+  and prints one versioned JSON document with each check's outcome and
+  remedy. Plain `doctor` is unchanged.
+- **A blocked final review keeps the approved work.** When the review of a
+  land pass's late changes blocks, but the reviewer already approved an
+  earlier commit, spindrift now lands that approved commit instead of
+  failing the run. The PR body says the late changes were dropped, the
+  review findings get posted, and a follow-up issue carries the dropped
+  changes and why they were rejected.
+- **Conflicting PRs get rebased instead of timing out.** GitHub runs no CI
+  on a PR that already conflicts with its base, so spindrift used to wait
+  out the merge timeout and close it as a CI timeout. It now spots the
+  conflict early, rebases (sending it to conflict-resolve if needed) and
+  carries on as normal, in every merge mode.
+- **`agent-recover` works on the host again.** Since 0.38.2 the Daemon,
+  `spindrift demand` and a bare `spindrift recover` only picked up
+  `agent-recover-trigger`, so labeling an issue `agent-recover` did
+  nothing there. They read `agent-recover` again, and
+  `agent-recover-trigger` only starts the Actions recover workflow. Every
+  claim clears both labels, and doctor knows about both. If you switched to
+  `agent-recover-trigger` to recover on a host, switch back.
+- **Smaller fixes.** A blocker that points at a pull request now resolves:
+  a merged or closed PR clears it instead of holding the dependent issue
+  forever. A Jira backlog read across several labels comes back newest
+  first again, which duplicate detection relies on. The report pipe's
+  settled record now names the settle reason, so a merged PR and one left
+  open read differently. A Connector that fails to load can no longer
+  flood the error output.
+
+---
+
 ## 0.40.0 — 2026-12-21
 
 Groundwork for driving spindrift from another program: a demand count,
