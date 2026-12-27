@@ -665,8 +665,8 @@ releases and is owned separately from core, so wire these besides the code:
 The root package's `exclude-paths` keeps a commit that touches only
 `connectors/` out of a core release. The `regen-clean` check fails when the
 generated config or CODEOWNERS is stale; the `connector-ownership` check names a
-Connector missing its manifest version. Neither covers
-`nix/connector-dirs.nix`.
+Connector missing its manifest version, or a `connectors/<name>/` directory
+that `nix/connector-dirs.nix` does not list.
 
 ## Reporting security issues
 
