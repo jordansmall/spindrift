@@ -1601,10 +1601,33 @@ in
       in
       msg != null && has "the grant" msg && has b.why msg
     ) badGrants) "every bad grant must yield a problem naming the grant and the rule";
-    assert assertMsg (
-      baseline.entryProblem baselineFile "fixture" [ ] == null
-      && baseline.entryProblem baselineFile "fixture" { credentialEnv = "FIXTURE_TOKEN"; } == null
-    ) "control: a list entry and a well-formed object entry must draw no problem";
+    assert assertMsg
+      (
+        let
+          fields = baseline.rowFields baselineFile "fixture";
+          grant = {
+            credentialEnv = "FIXTURE_TOKEN";
+          };
+        in
+        fields [ goodRoute ] == {
+          acceptedRoutes = [ goodRoute ];
+        }
+        &&
+          fields [ ] == {
+            acceptedRoutes = [ ];
+          }
+        &&
+          fields (grant // { routes = [ goodRoute ]; }) == {
+            acceptedRoutes = [ goodRoute ];
+            acceptedGrant = grant;
+          }
+        &&
+          fields grant == {
+            acceptedRoutes = [ ];
+            acceptedGrant = grant;
+          }
+      )
+      "a list entry must give only acceptedRoutes; an object entry its routes (or none) and the rest as acceptedGrant";
     # `rowFields` throws, which `tryEval` cannot read, so the message is asserted
     # on the pure `entryProblem` it throws and the refusal on `rowFields` itself.
     assert assertMsg
@@ -1623,6 +1646,7 @@ in
         [
           "x"
           7
+          null
         ]
       )
       "an entry that is neither a list nor an object must be refused, naming the file and the Connector";
