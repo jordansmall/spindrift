@@ -774,7 +774,7 @@ func (l labeledLayer) ListIssuesWithLabels(state forge.IssueState, labels []stri
 		return nil, err
 	}
 	source := "connector tracker.labeled " + state.Wire()
-	return forge.MergeLabeledIssues("connector tracker", labels, func(label string) ([]forge.Issue, error) {
+	return forge.MergeLabeledIssues("connector tracker", labels, l.r.ids.less, func(label string) ([]forge.Issue, error) {
 		return l.walkLabeled(state, source, label)
 	})
 }

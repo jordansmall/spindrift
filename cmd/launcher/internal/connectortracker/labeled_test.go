@@ -58,6 +58,24 @@ func TestLabeledLayerFailsClosedOnABadIssueNumber(t *testing.T) {
 	}
 }
 
+func TestLabeledLayerOrdersProjectKeysNewestFirst(t *testing.T) {
+	call, _ := stubGuest(t, map[string]string{CapLabeled: `{"issues":[
+		{"number":"ENG-2","state":"open"},{"number":"ENG-10","state":"open"},{"number":"ENG-9","state":"open"}]}`})
+	tr := mustTracker(t, call, testLifecycle, testTarget, []string{CapLabeled, CapProjectKeyIDs})
+	l, _ := forge.As[forge.LabeledBacklogLister](tr)
+	got, err := l.ListIssuesWithLabels(forge.IssueOpen, []string{"x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nums []string
+	for _, is := range got {
+		nums = append(nums, is.Number)
+	}
+	if want := []string{"ENG-10", "ENG-9", "ENG-2"}; !slices.Equal(nums, want) {
+		t.Fatalf("numbers = %v; want %v, ordered by the project-key grammar", nums, want)
+	}
+}
+
 // pagedGuest answers tracker.labeled from the request's cursor: page returns
 // the reply JSON for it.
 func pagedGuest(t *testing.T, page func(cursor string) string) (func(context.Context, string, any, any) error, *[]recordedCall) {

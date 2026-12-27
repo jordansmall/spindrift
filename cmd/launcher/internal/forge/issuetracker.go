@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"sort"
-	"strconv"
 	"time"
 )
 
@@ -188,12 +187,13 @@ type IssueSearcher interface {
 }
 
 // MergeLabeledIssues calls fetch once per label, merges the results by
-// Number, and sorts them newest first. A failed label (missing from the
+// Number, and sorts them newest first by less (the caller's id order, oldest
+// first; forge does not parse keys itself). A failed label (missing from the
 // repo, or a transient rate limit) is logged and skipped so it cannot
 // discard what the other labels found; only a failure on every label is
 // returned, so a total outage still reaches the caller's fallback. source
 // prefixes the warning and error text (e.g. "gh issue list").
-func MergeLabeledIssues(source string, labels []string, fetch func(label string) ([]Issue, error)) ([]Issue, error) {
+func MergeLabeledIssues(source string, labels []string, less func(a, b string) bool, fetch func(label string) ([]Issue, error)) ([]Issue, error) {
 	seen := make(map[string]bool)
 	var issues []Issue
 	failures := 0
@@ -218,11 +218,7 @@ func MergeLabeledIssues(source string, labels []string, fetch func(label string)
 		return nil, fmt.Errorf("%s: all %d label(s) failed: %w", source, len(labels), lastErr)
 	}
 	// LabeledBacklogLister promises newest-first.
-	sort.Slice(issues, func(i, j int) bool {
-		ni, _ := strconv.Atoi(issues[i].Number)
-		nj, _ := strconv.Atoi(issues[j].Number)
-		return ni > nj
-	})
+	sort.SliceStable(issues, func(i, j int) bool { return less(issues[j].Number, issues[i].Number) })
 	return issues, nil
 }
 
