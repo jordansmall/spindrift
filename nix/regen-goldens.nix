@@ -141,10 +141,13 @@ pkgs.writeShellApplication {
     ${import ./checks/helpers/go-check-env.nix}
     ${import ./checks/helpers/hosted-connector-env.nix { inherit pkgs; }}
     export SPINDRIFT_SEAM_FIXTURES_DIR=${fixtures.seamFixtures}
+    export SPINDRIFT_CONNECTOR_FIXTURES_DIR=${fixtures.connectorWasm}
     export UPDATE_GOLDENS=1
 
     cd "$scratch/src/cmd/launcher"
     go test -count=1 -tags integration -run '^TestPromptAssemblyGoldens$' ./internal/promptassembly
+    # The demand goldens reach forge.Fake, whose fixturebuild.ConnectorDir
+    # otherwise runs `nix build` from a flake above the cwd; scratch has none.
     # Selects by name: a new statsGolden caller must end in Golden or start
     # with By, or update mode silently skips it (issue #4861). The By prefix
     # also matches TestStats_ByDimensionsDocumented, which reads ../../docs,
