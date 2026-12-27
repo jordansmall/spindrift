@@ -32,7 +32,7 @@ let
   mkFragmentParity = import ./helpers/mk-fragment-parity.nix { inherit pkgs fixtures; };
 
   # Shared parse-case-file machinery (awake-window, research-verdicts,
-  # issue-route); see helpers/mk-corpus-parity.nix.
+  # issue-route, connector-backend-rows); see helpers/mk-corpus-parity.nix.
   corpusParity = import ./helpers/mk-corpus-parity.nix { inherit (pkgs) lib; };
 
   # Checks over the full launcher tree (baked-skills.nix, go.nix's

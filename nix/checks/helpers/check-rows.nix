@@ -100,7 +100,7 @@
   connector-backend-rows = {
     guards = "A network Connector's backend row reaches the harness and launcher input, with its Route table validated at evaluation.";
     dependsOn = "Consumer";
-    attrs = 23;
+    attrs = 24;
   };
   connector-checks-any-name = {
     guards = "Connector conformance checks run for a Driver Connector of any name, the Driver Connector scaffold starts green, and the forge scaffold's starter test passes.";
