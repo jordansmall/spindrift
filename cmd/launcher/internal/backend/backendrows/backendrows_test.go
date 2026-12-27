@@ -341,11 +341,6 @@ func withDocs(r connectorhost.Route, docs map[string]string) connectorhost.Route
 	return r
 }
 
-func exact(r connectorhost.Route) connectorhost.Route {
-	r.Exact = true
-	return r
-}
-
 func TestWidening(t *testing.T) {
 	t.Parallel()
 	r := func(method, host, path string) connectorhost.Route {
@@ -398,13 +393,6 @@ func TestWidening(t *testing.T) {
 		{"fewer documents are covered", []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a", "B": "q b"})}, nil},
 		{"the same documents are covered", []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, nil},
 		{"an unconstrained accepted route covers documents", []connectorhost.Route{withDocs(gql, map[string]string{"A": "q a"})}, []connectorhost.Route{gql}, nil},
-		{"an exact accepted route no longer covers its subtree form", []connectorhost.Route{getRepos}, []connectorhost.Route{exact(getRepos)},
-			[]connectorhost.Route{getRepos}},
-		{"a subtree accepted route covers the same path exact", []connectorhost.Route{exact(getRepos)}, []connectorhost.Route{getRepos}, nil},
-		{"a subtree accepted route covers an exact route beneath it", []connectorhost.Route{exact(r("GET", "api.fixture.test", "/repos/x"))}, []connectorhost.Route{getRepos}, nil},
-		{"an exact accepted route covers the same path exact", []connectorhost.Route{exact(getRepos)}, []connectorhost.Route{exact(getRepos)}, nil},
-		{"an exact accepted route covers nothing beneath it", []connectorhost.Route{exact(r("GET", "api.fixture.test", "/repos/x"))}, []connectorhost.Route{exact(getRepos)},
-			[]connectorhost.Route{exact(r("GET", "api.fixture.test", "/repos/x"))}},
 		{"fewer headers are covered", []connectorhost.Route{getRepos}, []connectorhost.Route{withHeaders(getRepos, []string{"X-Extra"}, []string{"X-Resp"})}, nil},
 	}
 	for _, tc := range cases {
@@ -413,6 +401,43 @@ func TestWidening(t *testing.T) {
 			got := backendrows.Row{Routes: tc.live, AcceptedRoutes: tc.accepted}.Widening()
 			if fmt.Sprint(got) != fmt.Sprint(tc.want) {
 				t.Errorf("Widening() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestWidening_Corpus runs the case file shared with the corpusParity check
+// connector-backend-rows-widening-cases in nix/checks/connector-backend-rows.nix,
+// so Row.Widening and the Nix covers agree on every row. A nil result and an
+// empty want count as equal.
+func TestWidening_Corpus(t *testing.T) {
+	data, err := os.ReadFile("testdata/widening-cases.json")
+	if err != nil {
+		t.Fatalf("read corpus: %v", err)
+	}
+	var rows []struct {
+		Name  string `json:"name"`
+		Input struct {
+			Live     []connectorhost.Route `json:"live"`
+			Accepted []connectorhost.Route `json:"accepted"`
+		} `json:"input"`
+		Want  []connectorhost.Route `json:"want"`
+		Error string                `json:"error"`
+	}
+	if err := json.Unmarshal(data, &rows); err != nil {
+		t.Fatalf("decode corpus: %v", err)
+	}
+	if len(rows) == 0 {
+		t.Fatal("corpus is empty")
+	}
+	for _, c := range rows {
+		t.Run(c.Name, func(t *testing.T) {
+			if c.Error != "" {
+				t.Fatalf("corpus row %q sets error %q, but Widening cannot fail", c.Name, c.Error)
+			}
+			got := backendrows.Row{Routes: c.Input.Live, AcceptedRoutes: c.Input.Accepted}.Widening()
+			if len(got) != len(c.Want) || (len(got) > 0 && !reflect.DeepEqual(got, c.Want)) {
+				t.Errorf("Widening() = %v, want %v", got, c.Want)
 			}
 		})
 	}
