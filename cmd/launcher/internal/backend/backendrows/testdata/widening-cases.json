@@ -1,0 +1,7 @@
+[
+{"name":"an exact accepted route no longer covers its subtree form","input":{"live":[{"method":"GET","host":"api.fixture.test","path":"/repos"}],"accepted":[{"method":"GET","host":"api.fixture.test","path":"/repos","exact":true}]},"want":[{"method":"GET","host":"api.fixture.test","path":"/repos"}],"error":""},
+{"name":"a subtree accepted route covers the same path exact","input":{"live":[{"method":"GET","host":"api.fixture.test","path":"/repos","exact":true}],"accepted":[{"method":"GET","host":"api.fixture.test","path":"/repos"}]},"want":[],"error":""},
+{"name":"a subtree accepted route covers an exact route beneath it","input":{"live":[{"method":"GET","host":"api.fixture.test","path":"/repos/x","exact":true}],"accepted":[{"method":"GET","host":"api.fixture.test","path":"/repos"}]},"want":[],"error":""},
+{"name":"an exact accepted route covers the same path exact","input":{"live":[{"method":"GET","host":"api.fixture.test","path":"/repos","exact":true}],"accepted":[{"method":"GET","host":"api.fixture.test","path":"/repos","exact":true}]},"want":[],"error":""},
+{"name":"an exact accepted route covers nothing beneath it","input":{"live":[{"method":"GET","host":"api.fixture.test","path":"/repos/x","exact":true}],"accepted":[{"method":"GET","host":"api.fixture.test","path":"/repos","exact":true}]},"want":[{"method":"GET","host":"api.fixture.test","path":"/repos/x","exact":true}],"error":""}
+]
