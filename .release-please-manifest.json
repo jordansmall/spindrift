@@ -1,8 +1,8 @@
 {
-  ".": "0.40.0",
+  ".": "0.40.1",
   "connectors/claude": "0.4.3",
-  "connectors/forgejo": "0.4.4",
-  "connectors/github": "0.6.7",
+  "connectors/forgejo": "0.4.5",
+  "connectors/github": "0.6.8",
   "connectors/jira": "0.5.3",
   "connectors/opencode": "0.4.1",
   "connectors/pi": "0.4.1"
