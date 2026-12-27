@@ -451,6 +451,24 @@ func grow(pages int32) []byte {
 
 const goodHandshake = `{"protocolVersion":"0.4.0","capabilities":["a"]}`
 
+// assertCappedAndClean fails unless err's text is one printable line, marked
+// truncated and no longer than the cap plus prefixRoom.
+func assertCappedAndClean(t *testing.T, err error, prefixRoom int) {
+	t.Helper()
+	text := err.Error()
+	if i := strings.IndexFunc(text, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)
+	}); i >= 0 {
+		t.Fatalf("error holds a control character at byte %d: %q", i, text)
+	}
+	if !strings.HasSuffix(text, driverkit.CapMarker) {
+		t.Errorf("error is not marked truncated: %q", text)
+	}
+	if len(text) > connectorprotocol.MaxErrorText+prefixRoom {
+		t.Errorf("error is %d bytes, want at most %d", len(text), connectorprotocol.MaxErrorText+prefixRoom)
+	}
+}
+
 // wazero renders a trap's stack from the module's own function names, so a
 // hostile name must not reach the error as escape bytes or unbounded text.
 func TestTrapErrorTextIsCappedAndCleanOfGuestNames(t *testing.T) {
@@ -467,19 +485,8 @@ func TestTrapErrorTextIsCappedAndCleanOfGuestNames(t *testing.T) {
 			if !errors.Is(err, connectorhost.ErrHandshake) || !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want ErrHandshake and %v", err, tc.want)
 			}
-			text := err.Error()
-			if i := strings.IndexFunc(text, func(r rune) bool {
-				return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)
-			}); i >= 0 {
-				t.Fatalf("error holds a control character at byte %d: %q", i, text)
-			}
-			if !strings.HasSuffix(text, driverkit.CapMarker) {
-				t.Errorf("error is not marked truncated: %q", text)
-			}
 			// 200 of slack covers the prefixes the host and engine add around the capped message.
-			if len(text) > connectorprotocol.MaxErrorText+200 {
-				t.Errorf("error is %d bytes, want it capped near %d", len(text), connectorprotocol.MaxErrorText)
-			}
+			assertCappedAndClean(t, err, 200)
 		})
 }
 
@@ -560,6 +567,41 @@ func TestUnexportedMemoryIsRefusedWithoutPanic(t *testing.T) {
 	if !errors.Is(err, connectorhost.ErrHandshake) || !errors.Is(err, connectorhost.ErrExport) {
 		t.Fatalf("err = %v, want ErrHandshake and ErrExport", err)
 	}
+}
+
+// wazero's compile and link errors name the module and import a guest
+// declares, so the text carries guest-chosen names that must not reach the
+// error as escape bytes or unbounded text.
+func TestLoadErrorTextIsCappedAndCleanOfGuestNames(t *testing.T) {
+	hostile := "\x1b[2J" + strings.Repeat("A", 100000)
+	linkFail := wasmModule(nil, []byte{i64}, i64Const(0), true, [2]string{hostile, "f"})
+	// The import's type index follows its field name and kind byte; 5 is past the one type.
+	compileFail := bytes.Replace(linkFail, []byte("A\x01f\x00\x00"), []byte("A\x01f\x00\x05"), 1)
+	if bytes.Equal(compileFail, linkFail) {
+		t.Fatal("import entry not found")
+	}
+	// Each case's cap lives at its own phase, so each must name that phase.
+	phase := map[string]string{
+		"unresolved import":              "link: ",
+		"import type index out of range": "compile: ",
+	}
+	runCasesPerEngine(t, []handshakeCase{
+		{"unresolved import", linkFail, connectorhost.ErrHandshake},
+		{"import type index out of range", compileFail, connectorhost.ErrHandshake},
+	}, true, func(t *testing.T, ld loader, tc handshakeCase, _ time.Duration) {
+		c, err := ld(context.Background(), tc.wasm)
+		if c != nil {
+			_ = c.Close(context.Background())
+		}
+		if !errors.Is(err, tc.want) {
+			t.Fatalf("err = %v, want %v", err, tc.want)
+		}
+		if !strings.Contains(err.Error(), phase[tc.name]) {
+			t.Errorf("err = %q, want phase label %q", err, phase[tc.name])
+		}
+		// Room for ErrHandshake's wrap, the engine's "load: " and wazero's "compile: " (the longer label).
+		assertCappedAndClean(t, err, len(connectorhost.ErrHandshake.Error())+len(": ")+len("load: ")+len("compile: "))
+	})
 }
 
 // withTable inserts a table section (one funcref table with the given minimum)

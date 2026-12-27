@@ -136,7 +136,8 @@ func (e *wasmEngine) load(ctx context.Context, wasm []byte) error {
 	}
 	compiled, err := e.rt.CompileModule(ctx, wasm)
 	if err != nil {
-		return err
+		// wazero's compile text carries guest-chosen module and import names.
+		return fmt.Errorf("compile: %s", capText(err.Error()))
 	}
 	if e.mod, err = e.instantiate(ctx, compiled); err != nil {
 		return err
@@ -401,7 +402,12 @@ func (e *wasmEngine) instantiate(ctx context.Context, compiled wazero.CompiledMo
 	for k, v := range guestEnv {
 		mc = mc.WithEnv(k, v)
 	}
-	return e.rt.InstantiateModule(experimental.WithMemoryAllocator(ctx, e.memCap), compiled, mc)
+	mod, err := e.rt.InstantiateModule(experimental.WithMemoryAllocator(ctx, e.memCap), compiled, mc)
+	if err != nil {
+		// wazero's link text names the guest's unresolved import module.
+		return nil, fmt.Errorf("link: %s", capText(err.Error()))
+	}
+	return mod, nil
 }
 
 // hostModule, hostRequest and hostResponseHeader name the Host calls a network
