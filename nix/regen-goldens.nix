@@ -1,11 +1,16 @@
 # Update-mode regenerator for the Go-test goldens (issue #2951): prompt
 # assembly, `spindrift stats`, the Digest corpora (the digestkit's own and
-# each Chore's), the Ecosystem corpora, and the Jira wiki-markup goldens. It
-# runs the Go golden tests
+# each Chore's), the Ecosystem corpora, the Jira wiki-markup goldens, the
+# daemon contract and report pipe fixtures, the demand record and golden
+# queues, and the doctor runtime-only fixture. It runs the Go golden tests
 # (cmd/launcher/internal/promptassembly/golden_integration_test.go,
 # cmd/launcher/stats_test.go, cmd/launcher/stats_by_test.go,
 # cmd/launcher/stats_reverts_test.go, cmd/launcher/stats_churn_test.go,
 # cmd/launcher/internal/driver/bundle/referencedocs_test.go,
+# cmd/launcher/internal/daemon/contract_fixture_test.go,
+# cmd/launcher/internal/report/pipe_fixture_test.go,
+# cmd/launcher/demand_fixture_test.go, cmd/launcher/demand_golden_test.go,
+# cmd/launcher/doctor_runtime_only_fixture_test.go,
 # cmd/launcher/internal/ecosystem/<ecosystem>/corpus_test.go,
 # cmd/launcher/internal/ecosystemtest/ecosystemtest_test.go,
 # cmd/launcher/internal/digestkit/digestkit_test.go,
@@ -141,13 +146,13 @@ pkgs.writeShellApplication {
     ${import ./checks/helpers/go-check-env.nix}
     ${import ./checks/helpers/hosted-connector-env.nix { inherit pkgs; }}
     export SPINDRIFT_SEAM_FIXTURES_DIR=${fixtures.seamFixtures}
+    # The demand goldens reach forge.Fake, whose fixturebuild.ConnectorDir
+    # otherwise runs `nix build` from a flake above the cwd; scratch has none.
     export SPINDRIFT_CONNECTOR_FIXTURES_DIR=${fixtures.connectorWasm}
     export UPDATE_GOLDENS=1
 
     cd "$scratch/src/cmd/launcher"
     go test -count=1 -tags integration -run '^TestPromptAssemblyGoldens$' ./internal/promptassembly
-    # The demand goldens reach forge.Fake, whose fixturebuild.ConnectorDir
-    # otherwise runs `nix build` from a flake above the cwd; scratch has none.
     # Selects by name: a new statsGolden caller must end in Golden or start
     # with By, or update mode silently skips it (issue #4861). The By prefix
     # also matches TestStats_ByDimensionsDocumented, which reads ../../docs,
