@@ -4996,16 +4996,19 @@ description and a regen.
   derives from the row's Git remote, with its own credential. Each of those
   clones gives up after 5 minutes with an error that names the timeout and its
   duration, and takes its transport (`ssh`) down with it, so Settle's relay
-  retry moves on to its next attempt. The relay's trailing force-push has its
-  own 5-minute bound. The read-only Box's mirror seed clones under the same
-  5-minute bound, on this path and on GitHub, and so does GitHub's rebase
-  sync: an overrun fails the Pass as a failed mirror seed, or reaches Settle
-  as a failed sync. The relay and the subjects are offered whenever the
-  Connector declares `forge.draftPRs`, since Settle reads a relay as "the Box
-  handed off a bundle". Only the draft-PR create crosses the Connector, as
-  `forge.openPR`. A create that fails adopts the branch's open PR, if there is
-  one, as not created: adopt is the result a retried hand-off needs, so no
-  forge-specific status code or error class stands for it.
+  retry moves on to its next attempt. Three force pushes have the same 5-minute
+  bound: the relay's trailing push, the push of a pushed branch, and GitHub's
+  rebase sync push. An overrun is killed together with its transport and still
+  reports a transient push failure, so the retry holds. The read-only Box's
+  mirror seed clones under the same 5-minute bound, on this path and on GitHub,
+  and so does GitHub's rebase sync: an overrun fails the Pass as a failed
+  mirror seed, or reaches Settle as a failed sync. The relay and the subjects
+  are offered whenever the Connector declares `forge.draftPRs`, since Settle
+  reads a relay as "the Box handed off a bundle". Only the draft-PR create
+  crosses the Connector, as `forge.openPR`. A create that fails adopts the
+  branch's open PR, if there is one, as not created: adopt is the result a
+  retried hand-off needs, so no forge-specific status code or error class
+  stands for it.
   Without `forge.draftPRs` the forge cannot host-mediate, and Settle blocks a
   read-only hand-off as it does for a native PR forge without bundle relay.
 
@@ -6626,11 +6629,13 @@ status=ready`; the launcher clones the remote, imports the bundle, and
 force-pushes the agent branch, then applies `MERGE_MODE` exactly as above
 (`immediate` pushes it onto the target branch, `manual` leaves it). The
 host-side clone gives up after 5 minutes with an error that names the timeout
-and its duration, and takes its transport (`ssh`) down with it. There is
-no PR to open, so `git` is bundle-relay-capable but not `outboxRelayCapable`,
-and the daemon's `recover` kind stays off for it. A `GH_TOKEN` is optional here when the Issue
-Tracker is not GitHub, since the Box has no other credential to carry. See
-[Read-only Box](#read-only-box-box_forge_and_issue_accessread-only).
+and its duration, and takes its transport (`ssh`) down with it. The
+force push follows the forge's op timeout (5 minutes by default) and is
+killed together with its transport. There is no PR to open, so `git` is
+bundle-relay-capable but not `outboxRelayCapable`, and the daemon's `recover`
+kind stays off for it. A `GH_TOKEN` is optional here when the Issue Tracker
+is not GitHub, since the Box has no other credential to carry. See [Read-only
+Box](#read-only-box-box_forge_and_issue_accessread-only).
 
 ### In-box orchestrator
 
