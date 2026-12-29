@@ -33,13 +33,13 @@ func newGatedContext(connectors *connectorruntime.Runtime, w io.Writer, kind *di
 	// hoisted into one instance rather than one per call.
 	discardRep := doctor.NewDiscardReporter()
 	nonNetwork, network := splitGateRegistryByNetwork(gateRegistry)
-	if err := walkGateRegistry(nonNetwork, rc.config, w, discardRep, walkEnforce); err != nil {
+	if err := walkGateRegistry(nonNetwork, rc.config, rc.capabilities, w, discardRep, walkEnforce); err != nil {
 		return gatedContext{}, err
 	}
 	if err := checkRunnerLaunchPrerequisites(runnerPrerequisites(rc.config)); err != nil {
 		return gatedContext{}, err
 	}
-	if err := walkGateRegistry(network, rc.config, w, discardRep, walkEnforce); err != nil {
+	if err := walkGateRegistry(network, rc.config, rc.capabilities, w, discardRep, walkEnforce); err != nil {
 		return gatedContext{}, err
 	}
 	return gatedContext{readContext: rc}, nil

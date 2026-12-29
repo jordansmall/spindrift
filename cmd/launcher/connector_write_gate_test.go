@@ -69,7 +69,7 @@ func walkConnectorWriteGate(rt *connectorruntime.Runtime, c config, mode walkMod
 			gates = append(gates, g)
 		}
 	}
-	err := walkGateRegistry(gates, c, &buf, doctor.NewReporter(&buf, true), mode)
+	err := walkGateRegistry(gates, c, forge.Capabilities{}, &buf, doctor.NewReporter(&buf, true), mode)
 	return buf.String(), err
 }
 

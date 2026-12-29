@@ -243,7 +243,7 @@ func doctorReport(rc readContext, stdout, stderr io.Writer, stdin io.Reader, opt
 		reportChecks = replaceCheckByName(reportChecks, p.Name, p)
 	}
 	rep := doctor.NewReporter(stdout, opts.verbose)
-	runErr := runDoctor(rc.issueTracker, rc.codeForge, rc.config, rep, rep.AdvisoryWriter(), stdin, opts.interactive, opts.requireRuntime, slices.Concat(reportChecks, securitySourceChecks(rc)), requiredLabels(opts, rc)...)
+	runErr := runDoctor(rc.issueTracker, rc.codeForge, rc.capabilities, rc.config, rep, rep.AdvisoryWriter(), stdin, opts.interactive, opts.requireRuntime, slices.Concat(reportChecks, securitySourceChecks(rc)), requiredLabels(opts, rc)...)
 	if runErr != nil {
 		fmt.Fprintf(stderr, "%s\n", runErr)
 	}
@@ -323,7 +323,7 @@ func doctorExitCodeFor(configErr, runErr error) int {
 // distinct from the rep report stream; `spindrift doctor` passes rep's
 // AdvisoryWriter() so a passing gate's prose (e.g. the Connector write
 // gate's WARNING: line) obeys the same quiet gate as an advisory row (#3777).
-func runDoctor(it forge.IssueTracker, cf forge.CodeForge, c config, rep *doctor.Reporter, checkW io.Writer, stdin io.Reader, interactive, runtimeRequired bool, extraChecks []doctor.Check, requiredLabels ...string) error {
+func runDoctor(it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, c config, rep *doctor.Reporter, checkW io.Writer, stdin io.Reader, interactive, runtimeRequired bool, extraChecks []doctor.Check, requiredLabels ...string) error {
 	row, _ := trackerStrategy(c.IssueTracker)
 	if err := doctor.Run(it, cf, doctor.Config{
 		IssueTracker:     c.IssueTracker,
@@ -363,7 +363,7 @@ func runDoctor(it forge.IssueTracker, cf forge.CodeForge, c config, rep *doctor.
 	// splitGateRegistryByNetwork construction gatedContext enforces with, not
 	// gateRegistry's raw declaration order, so doctor cannot report a different
 	// set or order from what gatedContext enforces.
-	return walkSplitGateRegistry(gateRegistry, c, checkW, rep, walkReport)
+	return walkSplitGateRegistry(gateRegistry, c, caps, checkW, rep, walkReport)
 }
 
 // trackerTokenHint is the variable doctor names when the tracker rejects its

@@ -17,13 +17,13 @@ import (
 func TestWalkGateRegistry_CallsEveryGateInOrder(t *testing.T) {
 	var calls []string
 	registry := []launchGate{
-		{Name: "first", Check: func(config, io.Writer) error { calls = append(calls, "first"); return nil }},
-		{Name: "second", Check: func(config, io.Writer) error { calls = append(calls, "second"); return nil }},
-		{Name: "third", Check: func(config, io.Writer) error { calls = append(calls, "third"); return nil }},
+		{Name: "first", Check: func(config, forge.Capabilities, io.Writer) error { calls = append(calls, "first"); return nil }},
+		{Name: "second", Check: func(config, forge.Capabilities, io.Writer) error { calls = append(calls, "second"); return nil }},
+		{Name: "third", Check: func(config, forge.Capabilities, io.Writer) error { calls = append(calls, "third"); return nil }},
 	}
 
 	var buf bytes.Buffer
-	if err := walkGateRegistry(registry, config{}, &buf, doctor.NewReporter(&buf, true), walkEnforce); err != nil {
+	if err := walkGateRegistry(registry, config{}, forge.Capabilities{}, &buf, doctor.NewReporter(&buf, true), walkEnforce); err != nil {
 		t.Fatalf("walkGateRegistry() unexpected error: %v", err)
 	}
 
@@ -37,13 +37,13 @@ func TestWalkGateRegistry_StopsAtFirstFailure(t *testing.T) {
 	var calls []string
 	wantErr := errors.New("second gate failed")
 	registry := []launchGate{
-		{Name: "first", Check: func(config, io.Writer) error { calls = append(calls, "first"); return nil }},
-		{Name: "second", Check: func(config, io.Writer) error { calls = append(calls, "second"); return wantErr }},
-		{Name: "third", Check: func(config, io.Writer) error { calls = append(calls, "third"); return nil }},
+		{Name: "first", Check: func(config, forge.Capabilities, io.Writer) error { calls = append(calls, "first"); return nil }},
+		{Name: "second", Check: func(config, forge.Capabilities, io.Writer) error { calls = append(calls, "second"); return wantErr }},
+		{Name: "third", Check: func(config, forge.Capabilities, io.Writer) error { calls = append(calls, "third"); return nil }},
 	}
 
 	var buf bytes.Buffer
-	err := walkGateRegistry(registry, config{}, &buf, doctor.NewReporter(&buf, true), walkEnforce)
+	err := walkGateRegistry(registry, config{}, forge.Capabilities{}, &buf, doctor.NewReporter(&buf, true), walkEnforce)
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("walkGateRegistry() error = %v, want %v", err, wantErr)
 	}
@@ -60,17 +60,17 @@ func TestWalkGateRegistry_StopsAtFirstFailure(t *testing.T) {
 func TestWalkGateRegistry_SkipsInapplicableGateEntirely(t *testing.T) {
 	skippedCalled := false
 	registry := []launchGate{
-		{Name: "first", Check: func(config, io.Writer) error { return nil }},
+		{Name: "first", Check: func(config, forge.Capabilities, io.Writer) error { return nil }},
 		{
 			Name:       "skipped",
 			Applicable: func(config) bool { return false },
-			Check:      func(config, io.Writer) error { skippedCalled = true; return nil },
+			Check:      func(config, forge.Capabilities, io.Writer) error { skippedCalled = true; return nil },
 		},
-		{Name: "third", Check: func(config, io.Writer) error { return nil }},
+		{Name: "third", Check: func(config, forge.Capabilities, io.Writer) error { return nil }},
 	}
 
 	var buf bytes.Buffer
-	if err := walkGateRegistry(registry, config{}, &buf, doctor.NewReporter(&buf, true), walkEnforce); err != nil {
+	if err := walkGateRegistry(registry, config{}, forge.Capabilities{}, &buf, doctor.NewReporter(&buf, true), walkEnforce); err != nil {
 		t.Fatalf("walkGateRegistry() unexpected error: %v", err)
 	}
 
@@ -88,11 +88,11 @@ func TestWalkGateRegistry_SkipsInapplicableGateEntirely(t *testing.T) {
 func TestWalkGateRegistry_FailingGateWritesMissingReportLine(t *testing.T) {
 	wantErr := errors.New("first gate failed")
 	registry := []launchGate{
-		{Name: "first", Check: func(config, io.Writer) error { return wantErr }},
+		{Name: "first", Check: func(config, forge.Capabilities, io.Writer) error { return wantErr }},
 	}
 
 	var buf bytes.Buffer
-	err := walkGateRegistry(registry, config{}, &buf, doctor.NewReporter(&buf, true), walkEnforce)
+	err := walkGateRegistry(registry, config{}, forge.Capabilities{}, &buf, doctor.NewReporter(&buf, true), walkEnforce)
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("walkGateRegistry() error = %v, want %v", err, wantErr)
 	}
@@ -111,13 +111,13 @@ func TestWalkGateRegistry_CollectAllRunsEveryNonNetworkGateBeforeStopping(t *tes
 	secondErr := errors.New("second gate failed")
 	var firstCalled, secondCalled, thirdCalled bool
 	registry := []launchGate{
-		{Name: "first", Check: func(config, io.Writer) error { firstCalled = true; return firstErr }},
-		{Name: "second", Check: func(config, io.Writer) error { secondCalled = true; return secondErr }},
-		{Name: "third", Network: true, Check: func(config, io.Writer) error { thirdCalled = true; return nil }},
+		{Name: "first", Check: func(config, forge.Capabilities, io.Writer) error { firstCalled = true; return firstErr }},
+		{Name: "second", Check: func(config, forge.Capabilities, io.Writer) error { secondCalled = true; return secondErr }},
+		{Name: "third", Network: true, Check: func(config, forge.Capabilities, io.Writer) error { thirdCalled = true; return nil }},
 	}
 
 	var buf bytes.Buffer
-	err := walkGateRegistry(registry, config{}, &buf, doctor.NewReporter(&buf, true), walkReport)
+	err := walkGateRegistry(registry, config{}, forge.Capabilities{}, &buf, doctor.NewReporter(&buf, true), walkReport)
 
 	if !firstCalled || !secondCalled {
 		t.Fatalf("firstCalled=%v secondCalled=%v, want both non-network gates invoked despite the first failing", firstCalled, secondCalled)
@@ -148,13 +148,13 @@ func TestWalkGateRegistry_CollectAllStopsAtFailingNetworkGate(t *testing.T) {
 	networkErr := errors.New("network gate failed")
 	var afterCalled bool
 	registry := []launchGate{
-		{Name: "first", Check: func(config, io.Writer) error { return nil }},
-		{Name: "network", Network: true, Check: func(config, io.Writer) error { return networkErr }},
-		{Name: "after", Check: func(config, io.Writer) error { afterCalled = true; return nil }},
+		{Name: "first", Check: func(config, forge.Capabilities, io.Writer) error { return nil }},
+		{Name: "network", Network: true, Check: func(config, forge.Capabilities, io.Writer) error { return networkErr }},
+		{Name: "after", Check: func(config, forge.Capabilities, io.Writer) error { afterCalled = true; return nil }},
 	}
 
 	var buf bytes.Buffer
-	err := walkGateRegistry(registry, config{}, &buf, doctor.NewReporter(&buf, true), walkReport)
+	err := walkGateRegistry(registry, config{}, forge.Capabilities{}, &buf, doctor.NewReporter(&buf, true), walkReport)
 
 	if afterCalled {
 		t.Error("walkGateRegistry() invoked the gate after a failing network gate, want fail-fast resumed")
@@ -170,11 +170,11 @@ func TestWalkGateRegistry_CollectAllFalseSingleErrorTextUnchanged(t *testing.T) 
 	sentinel := errors.New("sentinel")
 	wrapped := fmt.Errorf("boom: %w", sentinel)
 	registry := []launchGate{
-		{Name: "only", Check: func(config, io.Writer) error { return wrapped }},
+		{Name: "only", Check: func(config, forge.Capabilities, io.Writer) error { return wrapped }},
 	}
 
 	var buf bytes.Buffer
-	got := walkGateRegistry(registry, config{}, &buf, doctor.NewReporter(&buf, true), walkEnforce)
+	got := walkGateRegistry(registry, config{}, forge.Capabilities{}, &buf, doctor.NewReporter(&buf, true), walkEnforce)
 
 	if got.Error() != "boom: sentinel" {
 		t.Fatalf("walkGateRegistry() error text = %q, want %q", got.Error(), "boom: sentinel")
@@ -192,8 +192,8 @@ func TestWalkGateRegistry_CollectAllFalseSingleErrorTextUnchanged(t *testing.T) 
 func TestGateRegistry_EnforceOrderEqualsReportOrder(t *testing.T) {
 	originalRegistry := gateRegistry
 	gateRegistry = append(append([]launchGate{}, originalRegistry...),
-		launchGate{Name: "zz-net", Network: true, Check: func(config, io.Writer) error { return nil }},
-		launchGate{Name: "zz-probe", Check: func(config, io.Writer) error { return nil }},
+		launchGate{Name: "zz-net", Network: true, Check: func(config, forge.Capabilities, io.Writer) error { return nil }},
+		launchGate{Name: "zz-probe", Check: func(config, forge.Capabilities, io.Writer) error { return nil }},
 	)
 	defer func() { gateRegistry = originalRegistry }()
 
@@ -224,7 +224,7 @@ func TestGateRegistry_EnforceOrderEqualsReportOrder(t *testing.T) {
 
 	var reportBuf bytes.Buffer
 	_, report := doctorCheckSets(c)
-	if err := runDoctor(f, f, c, doctor.NewReporter(&reportBuf, true), &reportBuf, strings.NewReader(""), false, false, report); err != nil {
+	if err := runDoctor(f, f, forge.Capabilities{}, c, doctor.NewReporter(&reportBuf, true), &reportBuf, strings.NewReader(""), false, false, report); err != nil {
 		t.Fatalf("runDoctor() unexpected error: %v", err)
 	}
 	// doctor.Run's extra rows (doctorCheckSets' report half), label and runtime

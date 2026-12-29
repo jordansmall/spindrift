@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"spindrift.dev/launcher/internal/doctor"
+	"spindrift.dev/launcher/internal/forge"
 )
 
 // launchGate is one entry in the ordered gate registry (issue #2942).
@@ -21,7 +22,7 @@ type launchGate struct {
 	// fails, walkGateRegistry stops even in walkReport mode, since a later
 	// probe is moot.
 	Network bool
-	Check   func(c config, w io.Writer) error
+	Check   func(c config, caps forge.Capabilities, w io.Writer) error
 }
 
 // walkMode selects what walkGateRegistry does with a failing gate.
@@ -40,19 +41,19 @@ const (
 // by checkRunnerLaunchPrerequisites and reported by doctor through
 // prerequisiteChecks, with richer dynamic Tier and remedy semantics.
 var gateRegistry = append([]launchGate{
-	{Name: "read-only-capability", Check: func(c config, _ io.Writer) error {
+	{Name: "read-only-capability", Check: func(c config, _ forge.Capabilities, _ io.Writer) error {
 		return checkReadOnlyCapabilityGate(c)
 	}},
-	{Name: "network-mode-runtime", Check: func(c config, _ io.Writer) error {
+	{Name: "network-mode-runtime", Check: func(c config, _ forge.Capabilities, _ io.Writer) error {
 		return checkNetworkModeRuntimeGate(c)
 	}},
-	{Name: "pr-review-feedback", Check: func(c config, _ io.Writer) error {
+	{Name: "pr-review-feedback", Check: func(c config, _ forge.Capabilities, _ io.Writer) error {
 		return checkPRReviewFeedbackGate(c)
 	}},
-	{Name: "pr-review-bot-feedback", Check: func(c config, _ io.Writer) error {
+	{Name: "pr-review-bot-feedback", Check: func(c config, _ forge.Capabilities, _ io.Writer) error {
 		return checkPRReviewBotFeedbackGate(c)
 	}},
-	{Name: "signal-carrier-network-mode", Check: func(c config, _ io.Writer) error {
+	{Name: "signal-carrier-network-mode", Check: func(c config, _ forge.Capabilities, _ io.Writer) error {
 		return checkSignalCarrierNetworkModeGate(c)
 	}},
 }, connectorWriteGate, forgejoVersionGate)
@@ -62,7 +63,9 @@ var connectorWriteGate = launchGate{
 	Name:       connectorWriteGateName,
 	Applicable: githubApplies,
 	Network:    true,
-	Check:      checkConnectorWriteGate,
+	Check: func(c config, _ forge.Capabilities, w io.Writer) error {
+		return checkConnectorWriteGate(c, w)
+	},
 }
 
 // splitGateRegistryByNetwork partitions registry into its non-network and
@@ -80,18 +83,19 @@ func splitGateRegistryByNetwork(registry []launchGate) (nonNetwork, network []la
 	return nonNetwork, network
 }
 
-// walkGateRegistry runs registry's gates against c in order. checkW goes to
+// walkGateRegistry runs registry's gates against c and caps (the resolved
+// capabilities each Check receives) in order. checkW goes to
 // each gate's own Check, so a gate's operator-facing output still reaches the
 // caller's real writer even when rep is discarding the generic ok and MISSING
 // lines (issue #2942 AC5). walkReport lets doctor enumerate every broken
 // non-network gate instead of stopping at the first.
-func walkGateRegistry(registry []launchGate, c config, checkW io.Writer, rep *doctor.Reporter, mode walkMode) error {
+func walkGateRegistry(registry []launchGate, c config, caps forge.Capabilities, checkW io.Writer, rep *doctor.Reporter, mode walkMode) error {
 	var errs []error
 	for _, g := range registry {
 		if g.Applicable != nil && !g.Applicable(c) {
 			continue
 		}
-		err := g.Check(c, checkW)
+		err := g.Check(c, caps, checkW)
 		if err != nil {
 			errs = append(errs, err)
 			rep.Finding(doctor.Required, "%s: %s", g.Name, err)
@@ -110,9 +114,9 @@ func walkGateRegistry(registry []launchGate, c config, checkW io.Writer, rep *do
 // newGatedContext uses to interleave the bwrap gates (gatedcontext.go), so
 // doctor's report order cannot diverge from enforcement's after a later edit
 // to registry.
-func walkSplitGateRegistry(registry []launchGate, c config, checkW io.Writer, rep *doctor.Reporter, mode walkMode) error {
+func walkSplitGateRegistry(registry []launchGate, c config, caps forge.Capabilities, checkW io.Writer, rep *doctor.Reporter, mode walkMode) error {
 	nonNetwork, network := splitGateRegistryByNetwork(registry)
-	errNonNetwork := walkGateRegistry(nonNetwork, c, checkW, rep, mode)
-	errNetwork := walkGateRegistry(network, c, checkW, rep, mode)
+	errNonNetwork := walkGateRegistry(nonNetwork, c, caps, checkW, rep, mode)
+	errNetwork := walkGateRegistry(network, c, caps, checkW, rep, mode)
 	return errors.Join(errNonNetwork, errNetwork)
 }
