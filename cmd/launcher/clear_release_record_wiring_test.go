@@ -6,25 +6,38 @@ import (
 	"path/filepath"
 	"testing"
 
+	"spindrift.dev/launcher/internal/dispatch"
+	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/forge"
-	"spindrift.dev/launcher/internal/localloop"
 	"spindrift.dev/launcher/internal/recovery/record"
+	"spindrift.dev/launcher/internal/settle"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
-// Both settle paths (a normal settle and a Box failure) must reach the real
-// release record, resolved against the working directory at call time.
-func TestClearReleaseRecordWiring_RemovesRealRecord(t *testing.T) {
-	fc := forge.NewFake()
-	c := minimalValidConfig()
-	clears := map[string]func(string) error{
-		"settleConfig": settleConfig(c, localloop.Wire(localloopConfig(c), fc), fc, forge.Capabilities{}).ClearReleaseRecord,
-		"wavesConfig":  wavesConfig(c).ClearReleaseRecord,
-	}
-	for name, clearFn := range clears {
+// A Box failure settled through either settler must reach the real release
+// record, resolved against the working directory at call time.
+func TestClearReleaseRecordWiring_BoxFailedRemovesRealRecord(t *testing.T) {
+	for name, strategy := range map[string]dispatchkind.Settle{
+		"merge":    dispatchkind.SettleMerge,
+		"research": dispatchkind.SettleVerdict,
+	} {
 		t.Run(name, func(t *testing.T) {
+			testutil.InstallPipeReporter(t)
+			fc := forge.NewFake(testDispatchLabels)
+			fc.SetIssue(forge.Issue{Number: "7", Labels: []string{testDispatchLabels.InProgress}})
+			merge, verdict, _, err := newSettlers(strategy, minimalValidConfig(), fc, testWired(fc), fc, forge.Capabilities{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var s settle.Settler = verdict
+			if merge != nil {
+				s = merge
+			}
+
 			dir := t.TempDir()
 			t.Chdir(dir)
-			if err := os.MkdirAll(filepath.Dir(record.ReleasePath(dir, "7")), 0o755); err != nil {
+			path := record.ReleasePath(dir, "7")
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			rec := record.LoadRelease(dir, "7")
@@ -32,14 +45,9 @@ func TestClearReleaseRecordWiring_RemovesRealRecord(t *testing.T) {
 			if err := rec.Save(); err != nil {
 				t.Fatal(err)
 			}
-			path := record.ReleasePath(dir, "7")
 
-			if clearFn == nil {
-				t.Fatal("ClearReleaseRecord unwired")
-			}
-			if err := clearFn("7"); err != nil {
-				t.Fatal(err)
-			}
+			testutil.CaptureStderr(t, func() { s.SettleBoxFailed(dispatch.NewFake(), "7", "boom") })
+
 			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("release record at %s survived: stat err = %v", path, err)
 			}

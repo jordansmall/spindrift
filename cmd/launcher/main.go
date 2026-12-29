@@ -947,7 +947,7 @@ func newSettlers(strategy dispatchkind.Settle, c config, it forge.IssueTracker, 
 		return s, nil, s.Registry(), nil
 	case dispatchkind.SettleVerdict:
 		vl := researchVerdictLabels(c)
-		return nil, settle.NewResearchSettle(it, vl, c.kind().FindingLabel), terminate.NewRegistry(), nil
+		return nil, settle.NewResearchSettle(it, vl, c.kind().FindingLabel).WithClearReleaseRecord(clearReleaseRecord), terminate.NewRegistry(), nil
 	default:
 		return nil, nil, nil, fmt.Errorf("no settler wired for settle strategy %d (kind %q)", strategy, c.kind().Name)
 	}
@@ -957,15 +957,14 @@ func newSettlers(strategy dispatchkind.Settle, c config, it forge.IssueTracker, 
 // needs.
 func wavesConfig(c config) waves.Config {
 	return waves.Config{
-		MaxParallel:        c.MaxParallel,
-		MaxJobs:            c.MaxJobs,
-		OverlapGate:        c.OverlapGate,
-		SettledLabels:      settledLabels(c),
-		FailedLabel:        c.FailedLabel,
-		BranchPrefix:       c.BranchPrefix,
-		IgnoreBlockers:     c.kind().AdviseOnly,
-		Verb:               c.kind().Verb,
-		ClearReleaseRecord: clearReleaseRecord,
+		MaxParallel:    c.MaxParallel,
+		MaxJobs:        c.MaxJobs,
+		OverlapGate:    c.OverlapGate,
+		SettledLabels:  settledLabels(c),
+		FailedLabel:    c.FailedLabel,
+		BranchPrefix:   c.BranchPrefix,
+		IgnoreBlockers: c.kind().AdviseOnly,
+		Verb:           c.kind().Verb,
 		// The same tuning dispatch's exit-retry path and settleConfig thread
 		// (issue #2866, #2928), here reaching RunContinuous's rate-limited
 		// re-discover loop. RunContinuous fills Clock.

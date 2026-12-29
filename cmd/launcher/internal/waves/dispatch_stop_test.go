@@ -307,6 +307,9 @@ func TestDispatch_AbortClosedWithBoxInFlight_ReclaimsNeitherFailsNorSettles(t *t
 	if len(s.SettleCalls) != 0 {
 		t.Fatalf("SettleCalls: got %+v, want none (abort abandons, never settles)", s.SettleCalls)
 	}
+	if len(s.BoxFailedCalls) != 0 {
+		t.Fatalf("BoxFailedCalls: got %+v, want none", s.BoxFailedCalls)
+	}
 }
 
 // TestDispatch_AbortClosedWithBoxInFlight_NilSession_ReclaimsNeitherFailsNorSettles
@@ -379,6 +382,9 @@ func TestDispatch_AbortClosedWithBoxInFlight_NilSession_ReclaimsNeitherFailsNorS
 	}
 	if len(s.SettleCalls) != 0 {
 		t.Fatalf("SettleCalls: got %+v, want none (abort abandons, never settles)", s.SettleCalls)
+	}
+	if len(s.BoxFailedCalls) != 0 {
+		t.Fatalf("BoxFailedCalls: got %+v, want none", s.BoxFailedCalls)
 	}
 }
 

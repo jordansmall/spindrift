@@ -194,11 +194,6 @@ type Config struct {
 	// CODE_FORGE=local; nil elsewhere, where PR/issue state alone decides.
 	SeedScopeOf func(num string) forge.SeedScope
 
-	// ClearReleaseRecord drops num's release record when a Box failure
-	// settles it, as settle.Config.ClearReleaseRecord does for a normal settle. Nil
-	// disables it.
-	ClearReleaseRecord func(num string) error
-
 	// pollInterval overrides RunContinuous's refill-poll defaultPollInterval
 	// when nonzero (#1637); tests only.
 	pollInterval time.Duration
