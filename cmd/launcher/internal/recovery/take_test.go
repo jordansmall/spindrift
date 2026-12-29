@@ -613,6 +613,12 @@ func TestTake_HoldsBackPlanningWarningsUntilTheClaimIsHeld(t *testing.T) {
 // left a bundle; ready adds the success self-report the strict gate needs.
 func (x *takeFixture) addStrandedBundle(num string, ready bool) {
 	x.addStranded(num, time.Now().Add(-time.Hour))
+	x.seedBundle(num, ready)
+}
+
+// seedBundle leaves num's Box bundle in the outbox, with a success self-report
+// when ready.
+func (x *takeFixture) seedBundle(num string, ready bool) {
 	outbox := dispatch.OutboxDirFor(x.pwd, num)
 	x.must(os.MkdirAll(outbox, 0o755))
 	x.must(os.WriteFile(filepath.Join(outbox, seambundle.FileName), []byte("bundle"), 0o644))
@@ -1296,5 +1302,201 @@ func TestTakeLabeled_RefusesWithoutAnUnlabelerOrATriggerLabel(t *testing.T) {
 				t.Errorf("labels = %v, transitions = %v, want nothing touched", got, x.fc.TransitionStateCalls)
 			}
 		})
+	}
+}
+
+// addNamed seeds an issue the agent-recover workflow already claimed: on
+// agent-in-progress, with no claim marker and no trigger label.
+func (x *takeFixture) addNamed(num string) {
+	x.fc.SetIssue(forge.Issue{Number: num, Labels: []string{labels.InProgress}})
+}
+
+func (x *takeFixture) takeNamed(num string) (recovery.Outcome, error) {
+	x.t.Helper()
+	return x.taker.Take(recovery.PlanNamed(num))
+}
+
+func (x *takeFixture) wroteNothing() bool {
+	return len(x.fc.TransitionStateCalls) == 0 && len(x.fc.CommentCalls) == 0 && len(x.settled) == 0
+}
+
+func TestTakeNamed_LandsAnOpenPRWithoutMovingLabels(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addNamed("42")
+	x.openPR("42")
+
+	out, err := x.takeNamed("42")
+
+	if err != nil || out.Result != recovery.Landed || out.Signalled {
+		t.Fatalf("take = %+v, %v; want Landed, not signalled", out, err)
+	}
+	if x.fc.Merged != draftPR {
+		t.Errorf("merged = %q, want the open PR %q", x.fc.Merged, draftPR)
+	}
+	if len(x.fc.TransitionStateCalls) != 1 || x.transitionsTo(forge.Complete) != 1 {
+		t.Errorf("transitions = %v, want only the settle's: the workflow already claimed", x.fc.TransitionStateCalls)
+	}
+}
+
+func TestTakeNamed_NoSelfReportIsAMissNotARelease(t *testing.T) {
+	x := newTakeFixture(t)
+	x.seedBundle("42", false)
+	x.addNamed("42")
+
+	out, err := x.takeNamed("42")
+
+	if err == nil || out.Miss != recovery.MissNoPR || out.Result == recovery.Released {
+		t.Fatalf("take = %+v, %v; want a no-PR miss: a hand-run is lenient, so strict's release never applies", out, err)
+	}
+	if got := x.labelsOf("42"); !slices.Equal(got, []string{labels.InProgress}) || !x.wroteNothing() {
+		t.Errorf("labels = %v, transitions=%v, want nothing moved", got, x.fc.TransitionStateCalls)
+	}
+}
+
+func TestTakeNamed_AMissIsReturnedAndParksNothing(t *testing.T) {
+	unreviewed := `[{"pass":1,"kind":"implement","outcome_found":true}]`
+	tests := []struct {
+		name     string
+		setup    func(x *takeFixture)
+		wantMiss recovery.Miss
+		wantErr  string
+	}{
+		{"nothing to land", func(*takeFixture) {}, recovery.MissNoPR, "issue 42: no open PR"},
+		{"unreviewed", func(x *takeFixture) {
+			x.seedBundle("42", true)
+			x.must(os.WriteFile(filepath.Join(dispatch.OutboxDirFor(x.pwd, "42"), passmanifest.FileName), []byte(unreviewed), 0o644))
+		}, recovery.MissUnreviewed, "issue 42: " + dispatchrecord.UnreviewedNote + "; needs human triage"},
+		{"relay failure", func(x *takeFixture) {
+			x.seedBundle("42", true)
+			x.fc.RelayBundleErr = errBoom
+		}, recovery.MissRelayFailed, "issue 42: relay bundle failed: " + errBoom.Error()},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			x := newTakeFixture(t)
+			x.addNamed("42")
+			tc.setup(x)
+
+			out, err := x.takeNamed("42")
+
+			if err == nil || !strings.HasPrefix(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want one starting %q", err, tc.wantErr)
+			}
+			if out.Miss != tc.wantMiss || out.Result != recovery.NotTaken {
+				t.Errorf("outcome = %+v, want Miss %v and no Result", out, tc.wantMiss)
+			}
+			if got := x.labelsOf("42"); !slices.Equal(got, []string{labels.InProgress}) {
+				t.Errorf("labels = %v, want untouched", got)
+			}
+			if !x.wroteNothing() {
+				t.Errorf("a hand-run miss wrote: transitions=%v comments=%v settled=%v", x.fc.TransitionStateCalls, x.fc.CommentCalls, x.settled)
+			}
+			if _, err := os.Stat(record.AttemptPath(x.pwd, "42")); err == nil {
+				t.Error("a hand-run miss wrote an attempt record")
+			}
+		})
+	}
+}
+
+func TestTakeNamed_AMissOnAnIssueThatWasCompleteRestoresComplete(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addNamed("42")
+	x.taker.PriorClaim = priorComplete{}
+
+	out, err := x.takeNamed("42")
+
+	if err != nil || out.Result != recovery.Declined || out.Miss != recovery.MissNoPR {
+		t.Fatalf("take = %+v, %v; want Declined after a no-PR miss", out, err)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Complete) || slices.Contains(got, labels.Failed) {
+		t.Errorf("labels = %v, want %q restored and not parked", got, labels.Complete)
+	}
+	if x.commentsOn("42", "declined") != 1 {
+		t.Errorf("comments = %+v, want the recover-declined comment", x.fc.CommentCalls)
+	}
+}
+
+func TestTakeNamed_AHeldLockIsNotTaken(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addNamed("42")
+	x.openPR("42")
+	release, err := dispatch.ClaimIssue(x.pwd, "42")
+	x.must(err)
+	defer release()
+
+	out, err := x.takeNamed("42")
+
+	if err != nil || out.Result != recovery.NotTaken || out.Reason != recovery.ReasonLockHeld {
+		t.Fatalf("take = %+v, %v; want NotTaken on a held lock", out, err)
+	}
+	if !x.wroteNothing() || x.fc.Merged != "" {
+		t.Errorf("a held lock still moved: transitions=%v comments=%v merged=%q", x.fc.TransitionStateCalls, x.fc.CommentCalls, x.fc.Merged)
+	}
+}
+
+func TestTakeNamed_StopBeforeTheTakeTouchesNothing(t *testing.T) {
+	for _, sig := range []string{"stop", "abort"} {
+		t.Run(sig, func(t *testing.T) {
+			x := newTakeFixture(t)
+			x.addNamed("42")
+			x.openPR("42")
+			if sig == "stop" {
+				close(x.stop)
+			} else {
+				close(x.abort)
+			}
+
+			out, err := x.takeNamed("42")
+
+			if err != nil || out.Result != recovery.Stopped || out.Cause != "" {
+				t.Fatalf("take = %+v, %v; want Stopped with no cause", out, err)
+			}
+			if got := x.labelsOf("42"); !slices.Equal(got, []string{labels.InProgress}) || !x.wroteNothing() {
+				t.Errorf("labels = %v, transitions=%v comments=%v, want nothing moved", got, x.fc.TransitionStateCalls, x.fc.CommentCalls)
+			}
+		})
+	}
+}
+
+func TestTakeNamed_AStopDuringAFailedLandingIsStoppedNotParked(t *testing.T) {
+	x := newTakeFixture(t)
+	x.seedBundle("42", true)
+	x.addNamed("42")
+	x.fc.RelayBundleErr = errBoom
+	x.stopDuring("RelayBundle")
+
+	out, err := x.takeNamed("42")
+
+	if err != nil || out.Result != recovery.Stopped || out.Cause != "" {
+		t.Fatalf("take = %+v, %v; want Stopped with no cause", out, err)
+	}
+	if !x.wroteNothing() {
+		t.Errorf("a stopped hand-run wrote: transitions=%v comments=%v", x.fc.TransitionStateCalls, x.fc.CommentCalls)
+	}
+}
+
+func TestTakeNamed_AStopDuringASuccessfulLandingLandsAndSignals(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addNamed("42")
+	x.openPR("42")
+	x.stopDuring("CheckState")
+
+	out, err := x.takeNamed("42")
+
+	if err != nil || out.Result != recovery.Landed || !out.Signalled {
+		t.Fatalf("take = %+v, %v; want Landed and Signalled", out, err)
+	}
+}
+
+func TestTakeNamed_AnAbortReclaimingTheLandingIsStopped(t *testing.T) {
+	x := newTakeFixture(t)
+	x.seedBundle("42", true)
+	x.addNamed("42")
+	x.abortDuring("RelayBundle", "42")
+
+	out, err := x.takeNamed("42")
+
+	if err != nil || out.Result != recovery.Stopped {
+		t.Fatalf("take = %+v, %v; want Stopped: the abort reclaimed the issue", out, err)
 	}
 }

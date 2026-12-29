@@ -39,7 +39,7 @@ const (
 	// Stranded take that stopped before its claim moved nothing and has no Cause;
 	// one that stopped later put the issue back on agent-failed as stopped, with
 	// the release record untouched, and says so by setting Cause: a status line
-	// is owed.
+	// is owed. A Named take parks nothing, so it never has a Cause.
 	Stopped
 	// Released means a stranded issue with nothing to salvage went back to
 	// dispatchable with its release record bumped; Cause is the status note.
@@ -97,7 +97,8 @@ const (
 // Outcome is what Take did. On an error return Warnings are still meaningful;
 // Result and Cause only when a Failed take's Result is Parked: the status line
 // is owed even though the park write or a record save failed. A Stranded take
-// sets Cause only once its write landed.
+// sets Cause only once its write landed. A Named take's miss is the error
+// itself, with Miss set (and MissErr, for MissRelayFailed) and no Result.
 type Outcome struct {
 	Result Result
 	Reason Reason // NotTaken only
@@ -152,8 +153,8 @@ type Taker struct {
 	Stop, Abort <-chan struct{}
 }
 
-// Take takes a Take plan from the Labeled or Stranded source, or a Failed plan
-// whose verdict is Take or GiveUpPending.
+// Take takes a Take plan from the Labeled, Stranded or Named source, or a
+// Failed plan whose verdict is Take or GiveUpPending.
 func (t Taker) Take(p Plan) (Outcome, error) {
 	if p.Verdict == Take {
 		switch p.Source {
@@ -161,6 +162,8 @@ func (t Taker) Take(p Plan) (Outcome, error) {
 			return t.takeStranded(p.Num)
 		case Labeled:
 			return t.takeLabeled(p.Num)
+		case Named:
+			return t.takeNamed(p.Num)
 		}
 	}
 	return t.takeFailed(p)
@@ -458,10 +461,8 @@ var errNothingToSalvage = errors.New("no open PR and no bundle with a success se
 
 // adoption is how takeClaimed differs by source.
 type adoption struct {
-	// strict applies strict eligibility, and releases an issue with nothing to
-	// salvage to dispatchable (its launcher died, the work did not fail) where
-	// otherwise it is parked.
-	strict bool
+	// source fixes the eligibility and miss policy: see settleMiss.
+	source Source
 	// retryHint names how to try recover again, for a park comment.
 	retryHint string
 }
@@ -499,7 +500,7 @@ func (t Taker) takeStranded(num string) (Outcome, error) {
 		out.Reason = ReasonNotInProgress
 		return out, nil
 	}
-	return t.takeClaimed(num, adoption{strict: true, retryHint: "run `spindrift recover " + num + "`"})
+	return t.takeClaimed(num, adoption{source: Stranded, retryHint: "run `spindrift recover " + num + "`"})
 }
 
 // takeLabeled adopts one issue the operator labeled with the recover trigger
@@ -550,7 +551,31 @@ func (t Taker) takeLabeled(num string) (Outcome, error) {
 	} else if err != nil {
 		return out, fmt.Errorf("recover: claim #%s: %w", num, err)
 	}
-	return t.takeClaimed(num, adoption{retryHint: "re-apply `" + trigger + "`"})
+	return t.takeClaimed(num, adoption{source: Labeled, retryHint: "re-apply `" + trigger + "`"})
+}
+
+// takeNamed adopts the issue of a hand-run (`spindrift recover <n>`), which
+// agent-recover.yml runs once its claim moved the issue to agent-in-progress.
+// It takes only the lock, writing no claim marker, and moves no label: the
+// workflow's claim already did. Eligibility is lenient. A miss is returned as
+// the error, for the workflow to park on, unless the issue was already
+// agent-complete before the claim, which is restored as Declined.
+func (t Taker) takeNamed(num string) (Outcome, error) {
+	var out Outcome
+	if t.signalled() {
+		out.Result = Stopped
+		return out, nil
+	}
+	release, err := dispatch.ClaimIssue(t.Pwd, num)
+	if errors.Is(err, dispatch.ErrIssueClaimed) {
+		out.Reason = ReasonLockHeld
+		return out, nil
+	}
+	if err != nil {
+		return out, t.declineOr(num, fmt.Errorf("issue %s: claim: %w", num, err), &out)
+	}
+	defer release()
+	return t.takeClaimed(num, adoption{source: Named})
 }
 
 // signalled reports, without blocking, whether a stop or an abort has fired. An
@@ -633,7 +658,7 @@ func (t Taker) adopt(num string, a adoption, out *Outcome) error {
 	}()
 	// Attempted even with no self-report at all, since for the local push-only
 	// shape a bundle sitting in the outbox is evidence enough (issue #2378).
-	in := settle.RecoverInput{Num: num, Resolved: resolved, Passes: passes, Strict: a.strict}
+	in := settle.RecoverInput{Num: num, Resolved: resolved, Passes: passes, Strict: a.source == Stranded}
 	if res.Found {
 		in.OpenPR = res.URL
 	}
@@ -648,7 +673,7 @@ func (t Taker) adopt(num string, a adoption, out *Outcome) error {
 		out.Miss = MissUnreviewed
 		return t.declineOr(num, fmt.Errorf("issue %s: %s; needs human triage", num, dispatchrecord.UnreviewedNote), out)
 	case settle.RecoverNothing:
-		if a.strict {
+		if a.source == Stranded {
 			if !gate.Allowed(num) {
 				return errStopped
 			}
@@ -742,11 +767,21 @@ func (t Taker) declineOr(num string, origErr error, out *Outcome) error {
 }
 
 // settleMiss handles an issue adopt left on agent-in-progress. One with nothing
-// to salvage is released when a.strict (its launcher died, the work did not
-// fail) and parked otherwise, with a comment whose retryHint names how to try
-// recover again. A stop parks it as stopped, with the release record untouched.
+// to salvage is released to dispatchable when the source is Stranded (strict
+// eligibility: its launcher died, the work did not fail) and parked otherwise,
+// with a comment whose retryHint names how to try recover again. A stop parks
+// it as stopped, with the release record untouched. A Named source does none of
+// that: a stop is Stopped with no Cause, and any other miss is returned as it
+// came.
 func (t Taker) settleMiss(num string, a adoption, err error, out *Outcome) error {
 	stopped := errors.Is(err, errStopped)
+	if a.source == Named {
+		if stopped {
+			out.Result = Stopped
+			return nil
+		}
+		return err
+	}
 	inProgress, listErr := t.Tracker.ListIssues(forge.InProgress)
 	if listErr != nil {
 		return fmt.Errorf("recover: re-list %s issues for #%s: %w", t.Config.InProgressLabel, num, listErr)
@@ -759,7 +794,7 @@ func (t Taker) settleMiss(num string, a adoption, err error, out *Outcome) error
 		}
 		return nil
 	}
-	if a.strict && !stopped && errors.Is(err, errNothingToSalvage) {
+	if a.source == Stranded && !stopped && errors.Is(err, errNothingToSalvage) {
 		return t.release(num, out)
 	}
 	cause := NormalizeCause(err.Error())

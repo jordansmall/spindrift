@@ -3,6 +3,7 @@
 // recover takes them and says, per issue, whether recover would take it and if
 // not why. The demand report counts the Take plans and the recover scan takes
 // the first, so the two cannot disagree about which issues are eligible.
+// PlanNamed makes the plan for the one issue a hand-run names.
 //
 // Planning writes nothing to the tracker or to any record and never prints. It
 // only takes, and at once drops, each issue's claim lock (creating the lock
@@ -26,7 +27,7 @@ import (
 )
 
 // Source is where a plan's issue came from, which also fixes the order Plans
-// yields them in.
+// yields them in (Named is never yielded: PlanNamed makes its plan).
 type Source int
 
 const (
@@ -37,6 +38,11 @@ const (
 	Stranded
 	// Failed wears the agent-failed label.
 	Failed
+	// Named is an issue an operator named for a hand-run (`spindrift recover
+	// <n>`), which agent-recover.yml runs once its claim moved the issue to
+	// agent-in-progress. It is lenient, holds only the claim lock (no marker),
+	// and parks nothing on a miss: the workflow does.
+	Named
 )
 
 // Verdict is what recover would do with an issue.
@@ -278,6 +284,12 @@ func failed(cfg Config, w World, seen map[string]bool) iter.Seq2[Plan, error] {
 			}
 		}
 	}
+}
+
+// PlanNamed is the plan for an issue an operator named for a hand-run. It reads
+// nothing: eligibility and the lock holder are properties of the Named source.
+func PlanNamed(num string) Plan {
+	return Plan{Num: num, Source: Named, Verdict: Take}
 }
 
 // planFailed is queue recover's checks on an agent-failed issue, in recover's
