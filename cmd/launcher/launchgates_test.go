@@ -333,3 +333,76 @@ func TestGateRegistry_NetworkGates(t *testing.T) {
 		t.Errorf("network gates = %v, want %v", got, want)
 	}
 }
+
+// Both real entry points hand every gate, network or not, the capabilities
+// their readContext resolved, so a gate can read a forge seam without
+// asserting for itself (issue #8662).
+func TestGateEntryPoints_HandGatesTheReadContextCapabilities(t *testing.T) {
+	var got []forge.Capabilities
+	observe := func(_ config, caps forge.Capabilities, _ io.Writer) error {
+		got = append(got, caps)
+		return nil
+	}
+	originalRegistry := gateRegistry
+	gateRegistry = []launchGate{
+		{Name: "plain", Check: observe},
+		{Name: "net", Network: true, Check: observe},
+	}
+	t.Cleanup(func() { gateRegistry = originalRegistry })
+
+	// requireObserved asserts both gates ran and saw want's PRForge, a seam
+	// the zero value lacks. DeepEqual spares a panic comparing a dynamic type
+	// that is not comparable.
+	requireObserved := func(t *testing.T, want forge.Capabilities) {
+		t.Helper()
+		if want.PRForge == nil {
+			t.Fatal("readContext capabilities hold no PRForge; the test cannot tell them from a zero value")
+		}
+		if len(got) != 2 {
+			t.Fatalf("gates observed %d capability sets, want 2 (non-network and network)", len(got))
+		}
+		for i, caps := range got {
+			if !reflect.DeepEqual(caps.PRForge, want.PRForge) {
+				t.Errorf("gate %d observed PRForge %T, want the readContext's %T", i, caps.PRForge, want.PRForge)
+			}
+		}
+	}
+
+	t.Run("newGatedContext", func(t *testing.T) {
+		got = nil
+		setKnob(t, "REPO_SLUG", "owner/repo")
+		t.Setenv("GH_TOKEN", "ghp_test")
+		setKnob(t, "GIT_USER_NAME", "bot")
+		setKnob(t, "GIT_USER_EMAIL", "bot@example.com")
+		t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "tok")
+		setKnob(t, "CODE_FORGE", "github")
+		setKnob(t, "ISSUE_TRACKER", "github")
+		setKnob(t, "BASE_BRANCH", "main")
+		setKnob(t, "MERGE_MODE", "manual")
+		setArtifact(t, "RUNTIME", "echo")
+		setKnob(t, "BOX_FORGE_AND_ISSUE_ACCESS", "read-only")
+
+		gc, err := newGatedContext(connectorRuntime(t), io.Discard, dispatchkind.Work, false)
+		if err != nil {
+			t.Fatalf("newGatedContext() unexpected error: %v", err)
+		}
+		requireObserved(t, gc.capabilities)
+	})
+
+	t.Run("doctorReport", func(t *testing.T) {
+		got = nil
+		f := forge.NewFake()
+		f.ProbeRepo = "owner/repo"
+		f.Labels = []string{"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"}
+		c := minimalValidConfig()
+		c.Label, c.InProgressLabel, c.FailedLabel, c.CompleteLabel =
+			"ready-for-agent", "agent-in-progress", "agent-failed", "agent-complete"
+		rc := doctorReadContext(c, f)
+
+		// The exit code reflects rows unrelated to the gates, so only the
+		// gates' observations are asserted.
+		var stdout, stderr bytes.Buffer
+		doctorReport(rc, &stdout, &stderr, strings.NewReader(""), doctorOptions{verbose: true})
+		requireObserved(t, rc.capabilities)
+	})
+}
