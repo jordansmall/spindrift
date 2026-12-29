@@ -65,7 +65,7 @@ func newFixture(t *testing.T) *fixture {
 		t: t, pwd: pwd, fc: fc,
 		cfg: recovery.Config{
 			BranchPrefix: prefix, TriggerLabel: trigger,
-			FailedLabel: labels.Failed, InProgressLabel: labels.InProgress,
+			FailedLabel: labels.Failed, InProgressLabel: labels.InProgress, DispatchLabel: labels.Dispatchable,
 			MaxAttempts: maxTry, BackoffUnit: unit, PRAttempts: 1, IncludeStranded: true,
 		},
 		w: recovery.World{

@@ -107,8 +107,11 @@ type Config struct {
 	TriggerLabel    string
 	FailedLabel     string
 	InProgressLabel string
-	MaxAttempts     int
-	BackoffUnit     time.Duration
+	// DispatchLabel is the dispatchable label; a take's park comment names it as
+	// the way to re-dispatch an issue from scratch.
+	DispatchLabel string
+	MaxAttempts   int
+	BackoffUnit   time.Duration
 	// PRAttempts is how many times the open-PR lookup is tried across transient
 	// failures; 1 tries once.
 	PRAttempts      int
