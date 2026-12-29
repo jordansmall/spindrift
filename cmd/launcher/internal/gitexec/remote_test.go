@@ -99,32 +99,70 @@ func TestRemoteFailureNamesOpAndRedactsCredentials(t *testing.T) {
 	const secret = "s3cr3t-token"
 	url := "https://oauth2:" + secret + "@127.0.0.1:1/none.git"
 	r := NewRemote("test", url, TokenCredential("oauth2", fixedToken(secret)), time.Minute)
-	for name, call := range map[string]func() error{
-		"clone": func() error { return r.Clone("fetch base", filepath.Join(t.TempDir(), "c"), ClonePlain) },
-		"bare":  func() error { return r.BareClone("fetch base", filepath.Join(t.TempDir(), "b")) },
+	for name, c := range map[string]struct {
+		op, verb string
+		call     func(op string) error
+	}{
+		"clone":     {"clone base", "clone", func(op string) error { return r.Clone(op, filepath.Join(t.TempDir(), "c"), ClonePlain) }},
+		"bare":      {"mirror base", "clone", func(op string) error { return r.BareClone(op, filepath.Join(t.TempDir(), "b")) }},
+		"fetch":     {"fetch base", "fetch", func(op string) error { return r.Fetch(op, localRepo(t), "+refs/heads/*:refs/heads/*") }},
+		"push":      {"push branch", "push", func(op string) error { return r.Push(op, localRepo(t), "HEAD:refs/heads/x") }},
+		"ls-remote": {"list branches", "ls-remote", func(op string) error { _, err := r.LsRemote(op, false); return err }},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := call()
-			if err == nil || !strings.HasPrefix(err.Error(), "test: fetch base: git clone ") {
+			err := c.call(c.op)
+			if err == nil || !strings.HasPrefix(err.Error(), "test: "+c.op+": git "+c.verb+" ") {
 				t.Fatalf("error = %v, want one naming the caller and op", err)
 			}
 			if strings.Contains(err.Error(), secret) {
 				t.Errorf("error leaks the token: %v", err)
 			}
+			var re *RemoteError
+			if !errors.As(err, &re) {
+				t.Fatalf("error = %T, want a *RemoteError", err)
+			}
+			var ee *exec.ExitError
+			if re.Err == nil || !errors.As(re.Err, &ee) || len(re.Output) == 0 {
+				t.Errorf("RemoteError Err = %v, Output = %q; want git's exit error and its output", re.Err, re.Output)
+			}
 		})
 	}
 }
 
+func TestRemoteRefreshMirrorFetchFailureNamesTheStepAndRedactsCredentials(t *testing.T) {
+	const secret = "s3cr3t-token"
+	r := NewRemote("test", "https://oauth2:"+secret+"@127.0.0.1:1/none.git", TokenCredential("oauth2", fixedToken(secret)), time.Minute)
+	err := r.RefreshMirror(filepath.Join(t.TempDir(), "m"), "main")
+	if want := "fetch " + RedactURLCredentials(r.url) + ": "; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Fatalf("error = %v, want prefix %q", err, want)
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Errorf("error leaks the token: %v", err)
+	}
+}
+
 // Serial: a git shim goes on PATH via t.Setenv.
-func TestRemoteCloneIsBoundedAndKillsTheWholeProcessGroup(t *testing.T) {
+func TestRemoteOperationsAreBoundedAndKillTheWholeProcessGroup(t *testing.T) {
 	const secret = "s3cr3t-token"
 	r := NewRemote("test", "https://oauth2:"+secret+"@example.invalid/r.git", TokenCredential("oauth2", fixedToken(secret)), 200*time.Millisecond)
-	cases := map[string]func(dir string) error{
-		"clone":      func(dir string) error { return r.Clone("stalled clone", dir, ClonePlain) },
-		"all":        func(dir string) error { return r.Clone("stalled clone", dir, CloneAllBranches) },
-		"bare clone": func(dir string) error { return r.BareClone("stalled clone", dir) },
+	// Made before the shim is on PATH, so the first git call RefreshMirror makes is the fetch.
+	mirror := filepath.Join(t.TempDir(), "m.git")
+	runGit(t, "", "init", "-q", "--bare", mirror)
+	// want is the text the deadline error must carry: the op label, or for
+	// RefreshMirror, which takes none, its step.
+	cases := map[string]struct {
+		want string
+		call func(dir string) error
+	}{
+		"clone":      {"stalled clone", func(dir string) error { return r.Clone("stalled clone", dir, ClonePlain) }},
+		"all":        {"stalled clone", func(dir string) error { return r.Clone("stalled clone", dir, CloneAllBranches) }},
+		"bare clone": {"stalled bare clone", func(dir string) error { return r.BareClone("stalled bare clone", dir) }},
+		"fetch":      {"stalled fetch", func(dir string) error { return r.Fetch("stalled fetch", dir, "+refs/heads/*:refs/heads/*") }},
+		"push":       {"stalled push", func(dir string) error { return r.Push("stalled push", dir, "HEAD:refs/heads/x") }},
+		"ls-remote":  {"stalled ls-remote", func(dir string) error { _, err := r.LsRemote("stalled ls-remote", false); return err }},
+		"mirror":     {"fetch ", func(string) error { return r.RefreshMirror(mirror, "main") }},
 	}
-	for name, call := range cases {
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			// The shim leaves a transport-like child holding the output pipe,
 			// then blocks, as a stalled ssh clone would.
@@ -142,10 +180,10 @@ func TestRemoteCloneIsBoundedAndKillsTheWholeProcessGroup(t *testing.T) {
 			})
 
 			done := make(chan error, 1)
-			go func() { done <- call(filepath.Join(t.TempDir(), "dest")) }()
+			go func() { done <- c.call(filepath.Join(t.TempDir(), "dest")) }()
 			select {
 			case err := <-done:
-				if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "stalled clone") {
+				if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), c.want) {
 					t.Fatalf("error = %v, want a deadline error naming the op", err)
 				}
 				if strings.Contains(err.Error(), secret) {
@@ -164,5 +202,85 @@ func TestRemoteCloneIsBoundedAndKillsTheWholeProcessGroup(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// localRepo returns a one-commit repository for a Fetch or Push to run in.
+func localRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-q", "-b", "main")
+	runGit(t, dir, "commit", "-q", "--allow-empty", "-m", "seed")
+	return dir
+}
+
+func TestRemoteRefreshMirrorMirrorsEveryBranchAndPointsHEADAtBase(t *testing.T) {
+	src := bareWithTwoBranches(t)
+	dir := filepath.Join(t.TempDir(), "mirror.git")
+	r := NewRemote("test", src, Credential{}, time.Minute)
+	// The second pass takes the refresh path on the existing mirror.
+	for pass := 0; pass < 2; pass++ {
+		if err := r.RefreshMirror(dir, "main"); err != nil {
+			t.Fatalf("pass %d: %v", pass, err)
+		}
+		for _, br := range []string{"main", "other"} {
+			runGit(t, dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+br)
+		}
+		if got := runGit(t, dir, "symbolic-ref", "HEAD"); got != "refs/heads/main" {
+			t.Errorf("pass %d: HEAD = %q, want refs/heads/main", pass, got)
+		}
+	}
+}
+
+func TestRemoteRefreshMirrorNamesAMissingBaseBranch(t *testing.T) {
+	src := bareWithTwoBranches(t)
+	err := NewRemote("test", src, Credential{}, time.Minute).RefreshMirror(filepath.Join(t.TempDir(), "m.git"), "nope")
+	if want := `base branch "nope" is not on the remote ` + src; err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+}
+
+func TestRemotePushFetchLsRemoteRoundTrip(t *testing.T) {
+	src := bareWithTwoBranches(t)
+	r := NewRemote("test", src, Credential{}, time.Minute)
+	dir := filepath.Join(t.TempDir(), "clone")
+	if err := r.Clone("clone", dir, ClonePlain); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "commit", "-q", "--allow-empty", "-m", "pushed")
+	head := runGit(t, dir, "rev-parse", "HEAD")
+	if err := r.Push("push", dir, "HEAD:refs/heads/pushed"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.LsRemote("ls", true, "refs/heads/pushed")
+	if err != nil || !strings.HasPrefix(string(out), head) {
+		t.Fatalf("ls-remote = %q, %v; want %s first", out, err, head)
+	}
+	if err := r.Fetch("fetch", dir, "pushed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := runGit(t, dir, "rev-parse", "FETCH_HEAD"); got != head {
+		t.Errorf("FETCH_HEAD = %s, want %s", got, head)
+	}
+}
+
+func TestRemoteLsRemoteReturnsOutputAndExitErrorOnFailure(t *testing.T) {
+	r := NewRemote("test", filepath.Join(t.TempDir(), "absent.git"), Credential{}, time.Minute)
+	out, err := r.LsRemote("ls", false)
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		t.Fatalf("error = %v, want one wrapping *exec.ExitError", err)
+	}
+	if len(out) == 0 {
+		t.Error("ls-remote returned no output on failure, want git's message")
+	}
+}
+
+func TestRemoteLsRemoteHeadsExitsTwoWhenNothingMatches(t *testing.T) {
+	r := NewRemote("test", bareWithTwoBranches(t), Credential{}, time.Minute)
+	_, err := r.LsRemote("ls", true, "refs/heads/absent")
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 2 {
+		t.Fatalf("error = %v, want a git exit status 2", err)
 	}
 }
