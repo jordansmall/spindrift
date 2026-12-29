@@ -293,3 +293,31 @@ func TestConnector_UndeclaredRepoMergeIsRefusedUnsentAndAudited(t *testing.T) {
 		t.Fatalf("refused audit entries = %+v, want one PUT for %s", refused, path)
 	}
 }
+
+var _ forgetest.MirrorSeedHarness = (*composedHostMediationHarness)(nil)
+
+func (h *composedHostMediationHarness) MirrorBase() string { return "main" }
+
+func (h *composedHostMediationHarness) BackingRepo() string { return h.backend.repo.Bare }
+
+func (h *composedHostMediationHarness) SeedBranch(branch string) {
+	h.backend.repo.SeedBranch(branch, "mirror")
+}
+
+func (h *composedHostMediationHarness) RefSHA(ref string) string {
+	return forgetest.RevParse(h.t, h.backend.repo.Bare, "refs/heads/"+ref)
+}
+
+// UnseedableCodeForge's clone URL names a closed backend outside the insteadOf
+// rewrite to the local repository, so the clone fails.
+func (h *composedHostMediationHarness) UnseedableCodeForge() (forge.CodeForge, string) {
+	h.t.Helper()
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	conn, _ := loadGithubConnector(h.t, srv.Listener.Addr().String(), connectorRepo, srv.Client(), &bytes.Buffer{})
+	srv.Close()
+	cf, _, err := composeForge(conn, srv.URL, connectorRepo)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return cf, gitSecret
+}
