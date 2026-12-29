@@ -105,9 +105,13 @@ func TestRemoteFailureNamesOpAndRedactsCredentials(t *testing.T) {
 	}{
 		"clone":     {"clone base", "clone", func(op string) error { return r.Clone(op, filepath.Join(t.TempDir(), "c"), ClonePlain) }},
 		"bare":      {"mirror base", "clone", func(op string) error { return r.BareClone(op, filepath.Join(t.TempDir(), "b")) }},
-		"fetch":     {"fetch base", "fetch", func(op string) error { return r.Fetch(op, localRepo(t), "+refs/heads/*:refs/heads/*") }},
+		"fetch":     {"fetch base", "fetch", func(op string) error { return r.Fetch(op, localRepo(t), "+refs/heads/*:refs/heads/*", FetchPlain) }},
+		"prune":     {"fetch base", "fetch", func(op string) error { return r.Fetch(op, localRepo(t), "+refs/heads/*:refs/heads/*", FetchPrune) }},
+		"shallow":   {"fetch base", "fetch", func(op string) error { return r.Fetch(op, localRepo(t), "+refs/heads/*:refs/heads/*", FetchShallow) }},
 		"push":      {"push branch", "push", func(op string) error { return r.Push(op, localRepo(t), "HEAD:refs/heads/x") }},
+		"lease":     {"push ledger", "push", func(op string) error { return r.PushLease(op, localRepo(t), "HEAD", "refs/heads/main", "") }},
 		"ls-remote": {"list branches", "ls-remote", func(op string) error { _, err := r.LsRemote(op, false); return err }},
+		"ref id":    {"check ref", "ls-remote", func(op string) error { _, err := r.RefID(op, "refs/heads/main"); return err }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := c.call(c.op)
@@ -157,10 +161,16 @@ func TestRemoteOperationsAreBoundedAndKillTheWholeProcessGroup(t *testing.T) {
 		"clone":      {"stalled clone", func(dir string) error { return r.Clone("stalled clone", dir, ClonePlain) }},
 		"all":        {"stalled clone", func(dir string) error { return r.Clone("stalled clone", dir, CloneAllBranches) }},
 		"bare clone": {"stalled bare clone", func(dir string) error { return r.BareClone("stalled bare clone", dir) }},
-		"fetch":      {"stalled fetch", func(dir string) error { return r.Fetch("stalled fetch", dir, "+refs/heads/*:refs/heads/*") }},
-		"push":       {"stalled push", func(dir string) error { return r.Push("stalled push", dir, "HEAD:refs/heads/x") }},
-		"ls-remote":  {"stalled ls-remote", func(dir string) error { _, err := r.LsRemote("stalled ls-remote", false); return err }},
-		"mirror":     {"fetch ", func(string) error { return r.RefreshMirror(mirror, "main") }},
+		"fetch":      {"stalled fetch", func(dir string) error { return r.Fetch("stalled fetch", dir, "+refs/heads/*:refs/heads/*", FetchPlain) }},
+		"prune":      {"stalled prune", func(dir string) error { return r.Fetch("stalled prune", dir, "+refs/heads/*:refs/heads/*", FetchPrune) }},
+		"shallow": {"stalled shallow", func(dir string) error {
+			return r.Fetch("stalled shallow", dir, "+refs/heads/*:refs/heads/*", FetchShallow)
+		}},
+		"push":      {"stalled push", func(dir string) error { return r.Push("stalled push", dir, "HEAD:refs/heads/x") }},
+		"lease":     {"stalled lease", func(dir string) error { return r.PushLease("stalled lease", dir, "HEAD", "refs/heads/main", "") }},
+		"ls-remote": {"stalled ls-remote", func(dir string) error { _, err := r.LsRemote("stalled ls-remote", false); return err }},
+		"ref id":    {"stalled ref id", func(string) error { _, err := r.RefID("stalled ref id", "refs/heads/main"); return err }},
+		"mirror":    {"fetch ", func(string) error { return r.RefreshMirror(mirror, "main") }},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -256,7 +266,7 @@ func TestRemotePushFetchLsRemoteRoundTrip(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(out), head) {
 		t.Fatalf("ls-remote = %q, %v; want %s first", out, err, head)
 	}
-	if err := r.Fetch("fetch", dir, "pushed"); err != nil {
+	if err := r.Fetch("fetch", dir, "pushed", FetchPlain); err != nil {
 		t.Fatal(err)
 	}
 	if got := runGit(t, dir, "rev-parse", "FETCH_HEAD"); got != head {
@@ -282,5 +292,126 @@ func TestRemoteLsRemoteHeadsExitsTwoWhenNothingMatches(t *testing.T) {
 	var ee *exec.ExitError
 	if !errors.As(err, &ee) || ee.ExitCode() != 2 {
 		t.Fatalf("error = %v, want a git exit status 2", err)
+	}
+}
+
+func TestRemoteFetchPruneMirrorsAndPrunes(t *testing.T) {
+	src := bareWithTwoBranches(t)
+	r := NewRemote("test", src, Credential{}, time.Minute)
+	dir := localRepo(t)
+	const spec = "+refs/heads/*:refs/mirror/*"
+	if err := r.Fetch("sync", dir, spec, FetchPrune); err != nil {
+		t.Fatal(err)
+	}
+	for _, br := range []string{"main", "other"} {
+		runGit(t, dir, "rev-parse", "--verify", "--quiet", "refs/mirror/"+br)
+	}
+	runGit(t, src, "branch", "-D", "other")
+	if err := r.Fetch("sync", dir, spec, FetchPrune); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "rev-parse", "--verify", "--quiet", "refs/mirror/main")
+	if got := runGit(t, dir, "for-each-ref", "refs/mirror/other"); got != "" {
+		t.Errorf("deleted ref survived the prune: %s", got)
+	}
+}
+
+func TestRemoteFetchShallowForceUpdatesTheRef(t *testing.T) {
+	src := bareWithTwoBranches(t)
+	r := NewRemote("test", src, Credential{}, time.Minute)
+	dir := localRepo(t)
+	const spec = "+refs/heads/other:refs/heads/other"
+	if err := r.Fetch("fetch", dir, spec, FetchShallow); err != nil {
+		t.Fatal(err)
+	}
+	if got := runGit(t, dir, "rev-parse", "--is-shallow-repository"); got != "true" {
+		t.Errorf("is-shallow = %q, want true", got)
+	}
+	// Move the remote ref sideways so the next fetch is not a fast-forward.
+	tree := runGit(t, src, "rev-parse", "main^{tree}")
+	moved := runGit(t, src, "commit-tree", "-m", "moved", tree)
+	runGit(t, src, "update-ref", "refs/heads/other", moved)
+	if err := r.Fetch("fetch", dir, spec, FetchShallow); err != nil {
+		t.Fatal(err)
+	}
+	if got := runGit(t, dir, "rev-parse", "refs/heads/other"); got != moved {
+		t.Errorf("other = %s, want %s", got, moved)
+	}
+}
+
+func TestRemoteRefIDReturnsTheIDOrEmpty(t *testing.T) {
+	src := bareWithTwoBranches(t)
+	r := NewRemote("test", src, Credential{}, time.Minute)
+	got, err := r.RefID("probe", "refs/heads/main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := runGit(t, src, "rev-parse", "refs/heads/main"); got != want {
+		t.Errorf("RefID = %q, want %q", got, want)
+	}
+	if got, err := r.RefID("probe", "refs/heads/absent"); err != nil || got != "" {
+		t.Errorf("RefID(absent) = %q, %v; want empty and no error", got, err)
+	}
+}
+
+func TestRemoteRefIDFailureCarriesStderr(t *testing.T) {
+	r := NewRemote("test", filepath.Join(t.TempDir(), "missing.git"), Credential{}, time.Minute)
+	_, err := r.RefID("probe", "refs/heads/main")
+	if err == nil || errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "does not appear to be a git repository") {
+		t.Fatalf("error = %v, want git's stderr in a non-deadline error", err)
+	}
+}
+
+func TestRemotePushLeaseHonoursTheExpectedOldValue(t *testing.T) {
+	src := bareWithTwoBranches(t)
+	r := NewRemote("test", src, Credential{}, time.Minute)
+	dir := localRepo(t)
+	first := runGit(t, dir, "rev-parse", "HEAD")
+	const ref = "refs/notes/ledger"
+
+	// Absent ref, old "": the lease holds.
+	if err := r.PushLease("push", dir, "HEAD", ref, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := runGit(t, src, "rev-parse", ref); got != first {
+		t.Fatalf("remote %s = %s, want %s", ref, got, first)
+	}
+	runGit(t, dir, "commit", "-q", "--allow-empty", "-m", "second")
+	second := runGit(t, dir, "rev-parse", "HEAD")
+	// A stale old value must not overwrite the ref, nor a "" claim on a present one.
+	for _, stale := range []string{"", second} {
+		err := r.PushLease("push", dir, "HEAD", ref, stale)
+		if err == nil || errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("PushLease(old=%q) = %v, want a lease rejection", stale, err)
+		}
+		if got := runGit(t, src, "rev-parse", ref); got != first {
+			t.Errorf("remote %s = %s after a rejected lease, want %s", ref, got, first)
+		}
+	}
+	if err := r.PushLease("push", dir, "HEAD", ref, first); err != nil {
+		t.Fatal(err)
+	}
+	if got := runGit(t, src, "rev-parse", ref); got != second {
+		t.Errorf("remote %s = %s, want %s", ref, got, second)
+	}
+}
+
+func TestRemoteWithGitArgsPrecedesEverySubcommand(t *testing.T) {
+	src := bareWithTwoBranches(t)
+	// The URL only resolves through the leading -c insteadOf rewrite.
+	r := NewRemote("test", "https://example.invalid/r.git", Credential{}, time.Minute).
+		WithGitArgs("-c", "url."+src+".insteadOf=https://example.invalid/r.git")
+	if got, err := r.RefID("probe", "refs/heads/main"); err != nil || got == "" {
+		t.Errorf("RefID = %q, %v; want the id through the rewritten URL", got, err)
+	}
+	dir := localRepo(t)
+	if err := r.Fetch("fetch", dir, "+refs/heads/main:refs/mirror/main", FetchPrune); err != nil {
+		t.Error(err)
+	}
+	if err := r.Clone("clone", filepath.Join(t.TempDir(), "c"), ClonePlain); err != nil {
+		t.Error(err)
+	}
+	if err := r.PushLease("push", dir, "HEAD", "refs/heads/pushed", ""); err != nil {
+		t.Error(err)
 	}
 }
