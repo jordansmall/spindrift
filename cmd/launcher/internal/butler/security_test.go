@@ -3,7 +3,6 @@ package butler
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"os/exec"
 	"slices"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"spindrift.dev/launcher/internal/ledger"
 	"spindrift.dev/launcher/internal/ledger/ledgertest"
 	"spindrift.dev/launcher/internal/report"
+	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/signalwire"
 	"spindrift.dev/launcher/internal/testutil"
 )
@@ -236,49 +236,6 @@ func TestSecurityTwoConcurrentSweepsCannotBothClaimTheSource(t *testing.T) {
 	}
 }
 
-// A Security finding is advise-only, but the hook's footer must still compose
-// with whatever the inner decoration carries rather than overwrite it.
-func TestSettleRunAlertsFooterKeepsThePromotionNote(t *testing.T) {
-	t.Parallel()
-	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
-	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	claim := claimButlerChore(t, backend, securitySource, start)
-	fc := forge.NewFake()
-	fc.PostIssueURL = "https://example.com/issues/707"
-	now := start.Add(time.Minute)
-	policy := promotion{enabled: true, classes: []string{"dependency-bump"}, maxFiles: 1, label: "ready-for-agent"}
-	s := newTestSettleRun(settleRun{
-		it:     fc.AsIssueFiler(),
-		ledger: backend,
-		chore:  securitySource,
-		claim:  claim,
-		scope:  chore.Scope{Head: "headsha"},
-		now:    func() time.Time { return now },
-		room:   chore.Room{Promotions: 1},
-		policy: policy,
-	})
-	s.hook = &alertsSettle{
-		chore: securitySource, kind: "dependency", out: io.Discard, ids: []string{"1"},
-		links:    map[string]string{"1": "https://forge.test/o/r/security/dependabot/1"},
-		filedNow: map[string]ledger.AlertDisposition{},
-	}
-
-	s.settle(dispatch.NewFake(), readyResult(`{"title":"bump","body":"b","dedupTerms":["a.go:X"],"class":"dependency-bump","concurrence":"agreed","cites":["1"]}`))
-
-	if len(fc.PostIssueCalls) != 1 {
-		t.Fatalf("want 1 PostIssue call, got %d", len(fc.PostIssueCalls))
-	}
-	body := fc.PostIssueCalls[0].Body
-	for _, want := range []string{"**Auto-promoted**", "https://forge.test/o/r/security/dependabot/1", "Security source"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("body missing %q:\n%s", want, body)
-		}
-	}
-	if strings.Contains(body, "butler's `") {
-		t.Errorf("body carries the butler's own lead instead of the hook's:\n%s", body)
-	}
-}
-
 func TestSecuritySweepLogsAnAlertWhoseURLIsLeftOutOfTheFooter(t *testing.T) {
 	t.Parallel()
 	fake := forge.NewFake()
@@ -475,5 +432,112 @@ func TestSecuritySweepPromotionNoteNamesTheSecurityKindAndSource(t *testing.T) {
 		if strings.Contains(body, banned) {
 			t.Errorf("a promoted Security finding names %q:\n%s", banned, body)
 		}
+	}
+}
+
+const (
+	securityFiledBody = "vulnerable in web/package.json\n\n" +
+		"Filed by the `dependency` Security source. Class: `dependency-bump`.\n\n" +
+		"Alerts:\n- https://forge.test/o/r/security/dependabot/1"
+	securityPromotionNote = "**Auto-promoted** to `ready-for-agent` by the `security` kind: class `dependency-bump` is on the `dependency` source's allow-list, it touches 1 file(s) (host limit 3), and the in-Box reviewer agreed: `agreed`"
+	securityDedupMarker   = "<!-- spindrift-dedup: dependency alert 1 filing 1 -->"
+)
+
+// sweepCriticalFinding files one promotable critical-alert finding with perDay
+// promotions a day and returns the one issue it filed.
+func sweepCriticalFinding(t *testing.T, perDay int) forge.PostIssueCall {
+	t.Helper()
+	return sweepCriticalFindingWrapped(t, perDay, nil)
+}
+
+// sweepCriticalFindingWrapped is sweepCriticalFinding with the Security hook
+// wrapped by wrap when it is non-nil.
+func sweepCriticalFindingWrapped(t *testing.T, perDay int, wrap func(scopeSettle) scopeSettle) forge.PostIssueCall {
+	t.Helper()
+	fake := forge.NewFake()
+	fake.SetSecurityAlerts(severeAlert("1", "critical"))
+	r := newSeveritySecurityRunner(t, fake, perDay, "", defaultSeverityPriorities)
+	r.wrapHook = wrap
+	sweepOneIntent(t, r, fake, promotableSecurityIntent(t, "dependency-bump", "web/package.json", "1"))
+	if len(fake.PostIssueCalls) != 1 {
+		t.Fatalf("PostIssueCalls = %d, want 1", len(fake.PostIssueCalls))
+	}
+	return fake.PostIssueCalls[0]
+}
+
+// A filed Security finding's body is the Box's body, the Security footer, any
+// promotion note, then the dedup marker; the priority label is host-derived.
+func TestSecuritySweepFilesTheSecurityFooterWithAndWithoutAPromotionNote(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		perDay int
+		want   string
+		labels []string
+	}{
+		{"no promotion note", 0, securityFiledBody + "\n\n" + securityDedupMarker, []string{"agent-security-finding", "chore", "agent-priority-critical"}},
+		{"promotion note", 1, securityFiledBody + "\n\n" + securityPromotionNote + "\n\n" + securityDedupMarker, []string{"agent-security-finding", "chore", "ready-for-agent", "agent-priority-critical"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			call := sweepCriticalFinding(t, tc.perDay)
+			if call.Body != tc.want {
+				t.Errorf("body = %q, want %q", call.Body, tc.want)
+			}
+			if !slices.Equal(call.Labels, tc.labels) {
+				t.Errorf("labels = %q, want %q", call.Labels, tc.labels)
+			}
+		})
+	}
+}
+
+// leadlessTrailing is the Security hook with no lead and a trailer: a shape no
+// production hook has, so the butler-footer fallback and the trailer's place in
+// the body are reachable only through it.
+type leadlessTrailing struct{ scopeSettle }
+
+const securityTestTrailer = "Trailer from the hook."
+
+func (leadlessTrailing) lead(settle.Finding) string    { return "" }
+func (leadlessTrailing) trailer(settle.Finding) string { return securityTestTrailer }
+
+// A hook with no lead files under the butler's footer, and its trailer follows
+// any promotion note, then the dedup marker.
+func TestSecuritySweepFilesAHookTrailerAfterTheButlerFooterAndAnyPromotionNote(t *testing.T) {
+	t.Parallel()
+	const boxBody = "vulnerable in web/package.json"
+	const butlerFooterText = "Filed by the butler's `dependency` Chore. Class: `dependency-bump`. Files: `web/package.json`."
+	for _, tc := range []struct {
+		name   string
+		perDay int
+		want   string
+	}{
+		{"no promotion note", 0, boxBody + "\n\n" + butlerFooterText + "\n\n" + securityTestTrailer + "\n\n" + securityDedupMarker},
+		{"promotion note", 1, boxBody + "\n\n" + butlerFooterText + "\n\n" + securityPromotionNote + "\n\n" + securityTestTrailer + "\n\n" + securityDedupMarker},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			call := sweepCriticalFindingWrapped(t, tc.perDay, func(s scopeSettle) scopeSettle { return leadlessTrailing{s} })
+			if call.Body != tc.want {
+				t.Errorf("body = %q, want %q", call.Body, tc.want)
+			}
+		})
+	}
+}
+
+// The source's lead stands in for the butler's footer rather than being
+// spliced over its wording, so rewording the butler's footer neither drops the
+// lead nor leaks the butler's text. Not parallel: it swaps a package var that
+// every other sweep reads.
+func TestSecurityFooterSurvivesAChangeToTheButlersFooterWording(t *testing.T) {
+	orig := butlerFooter
+	t.Cleanup(func() { butlerFooter = orig })
+	butlerFooter = func(choreName string, f settle.Finding) string {
+		return "Opened by the butler's reworded footer for " + choreName + "."
+	}
+	call := sweepCriticalFinding(t, 1)
+	want := securityFiledBody + "\n\n" + securityPromotionNote + "\n\n" + securityDedupMarker
+	if call.Body != want {
+		t.Errorf("body = %q, want %q", call.Body, want)
 	}
 }

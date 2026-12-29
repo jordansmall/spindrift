@@ -222,8 +222,18 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 			}
 		}
 
+		// A source's lead takes the butler footer's place: a Security finding
+		// must never name the butler.
+		footer := func(f settle.Finding) string {
+			if s.hook != nil {
+				if lead := s.hook.lead(f); lead != "" {
+					return lead
+				}
+			}
+			return butlerFooter(s.chore, f)
+		}
 		decorate := func(f settle.Finding) settle.Decoration {
-			backlink := butlerBacklink(s.chore, f)
+			backlink := footer(f)
 			dec := s.policy.decide(f, chore.Room{Promotions: remaining, Patches: patchesLeft})
 			if dec.patchSkip != "" {
 				fmt.Fprintf(s.out, "    #%s  status=patch-skipped  note=%s\n", num, dec.patchSkip)
@@ -295,9 +305,9 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 			inner := decorate
 			decorate = func(f settle.Finding) settle.Decoration {
 				dec := inner(f)
-				// The hook's footer replaces only the butler's lead; whatever
-				// the inner decoration appended (a promotion note) stays.
-				dec.Backlink = s.hook.backlink(f) + strings.TrimPrefix(dec.Backlink, butlerBacklink(s.chore, f))
+				if t := s.hook.trailer(f); t != "" {
+					dec.Backlink += "\n\n" + t
+				}
 				dec.ExtraLabels = append(dec.ExtraLabels, s.hook.labels(f)...)
 				prior := dec.OnFiled
 				dec.OnFiled = func(url string) {
