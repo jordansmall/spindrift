@@ -984,8 +984,13 @@ func TestRunContinuous_TerminatedIssueSkipsFailedTransitionAndSettle(t *testing.
 	fake.DiscoverReturn = Batch{Issues: []Issue{{Number: "1"}}, Edges: map[string][]string{}}
 	fresh := func() (bool, bool, string) { return true, true, "fresh" }
 
-	if err := RunContinuous(c, session, fc, fc, f, fakeSettle, fake, fresh); err != nil {
-		t.Fatalf("RunContinuous: got %v, want nil", err)
+	out := testutil.CaptureStdout(t, func() {
+		if err := RunContinuous(c, session, fc, fc, f, fakeSettle, fake, fresh); err != nil {
+			t.Fatalf("RunContinuous: got %v, want nil", err)
+		}
+	})
+	if !strings.Contains(out, "    ~~ #1 reclaimed; abandoning\n") {
+		t.Errorf("want the reclaimed line for #1; got output=%q", out)
 	}
 
 	for _, call := range fc.TransitionStateCalls {
@@ -1001,23 +1006,19 @@ func TestRunContinuous_TerminatedIssueSkipsFailedTransitionAndSettle(t *testing.
 	}
 }
 
-// TestRunContinuous_FailedBoxCallsBoxFailedHook verifies that when a Box exits
-// non-zero with no termination in play, RunContinuous calls Session.BoxFailed,
-// the optional observer hook (issue #705).
-func TestRunContinuous_FailedBoxCallsBoxFailedHook(t *testing.T) {
+// continuousOutcome runs RunContinuous over issue #1 with a settle.Fake,
+// returning its stdout, the Fake and the issues Session.BoxFailed was called
+// for.
+func continuousOutcome(t *testing.T, fr *runner.Fake) (string, *settle.Fake, []string) {
+	t.Helper()
 	c := baseConfig()
 	label := "agent-trigger"
 	c.MaxParallel = 1
 
 	fc := forge.NewFake(dispatchLabels(c, label))
 	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{label}})
-
-	fr := runner.NewFake()
-	fr.RunErr = boxErr
-
-	dir := tempLogDir(t)
-	f := testFactory(t, dir, fr)
-	fakeSettle := settle.NewFake()
+	f := testFactory(t, tempLogDir(t), fr)
+	fs := settle.NewFake()
 
 	fake := NewFakeQueue()
 	fake.DiscoverReturn = Batch{Issues: []Issue{{Number: "1"}}, Edges: map[string][]string{}}
@@ -1025,12 +1026,49 @@ func TestRunContinuous_FailedBoxCallsBoxFailedHook(t *testing.T) {
 
 	var failed []string
 	session := &Session{BoxFailed: func(num string, _ uint64) { failed = append(failed, num) }}
-	if err := RunContinuous(c, session, fc, fc, f, fakeSettle, fake, fresh); err != nil {
-		t.Fatalf("RunContinuous: got %v, want nil", err)
-	}
+	out := testutil.CaptureStdout(t, func() {
+		if err := RunContinuous(c, session, fc, fc, f, fs, fake, fresh); err != nil {
+			t.Fatalf("RunContinuous: got %v, want nil", err)
+		}
+	})
+	return out, fs, failed
+}
+
+// TestRunContinuous_FailedBoxCallsBoxFailedHook verifies that when a Box exits
+// non-zero with no termination in play, RunContinuous calls Session.BoxFailed,
+// the optional observer hook (issue #705).
+func TestRunContinuous_FailedBoxCallsBoxFailedHook(t *testing.T) {
+	fr := runner.NewFake()
+	fr.RunErr = boxErr
+	out, fakeSettle, failed := continuousOutcome(t, fr)
 
 	if len(failed) != 1 || failed[0] != "1" {
 		t.Errorf("BoxFailed calls = %v, want one call for #1", failed)
+	}
+	if !strings.Contains(out, "    !! #1 FAILED (.spindrift/logs/issue-1.log)\n") {
+		t.Errorf("want the FAILED line for #1; got output=%q", out)
+	}
+	if len(fakeSettle.BoxFailedCalls) != 1 || fakeSettle.BoxFailedCalls[0].Num != "1" {
+		t.Errorf("BoxFailedCalls: got %+v, want one for #1", fakeSettle.BoxFailedCalls)
+	}
+	if len(fakeSettle.SettleCalls) != 0 {
+		t.Errorf("SettleCalls: got %+v, want none", fakeSettle.SettleCalls)
+	}
+}
+
+// TestRunContinuous_DoneBoxSettlesAndPrintsDoneLine pins a clean Box exit: one
+// Settle of #1, the done line, and neither SettleBoxFailed nor BoxFailed.
+func TestRunContinuous_DoneBoxSettlesAndPrintsDoneLine(t *testing.T) {
+	out, fakeSettle, failed := continuousOutcome(t, runner.NewFake())
+
+	if !strings.Contains(out, "    <- #1 done  (.spindrift/logs/issue-1.log)\n") {
+		t.Errorf("want the done line for #1; got output=%q", out)
+	}
+	if len(fakeSettle.SettleCalls) != 1 || fakeSettle.SettleCalls[0].Num != "1" {
+		t.Errorf("SettleCalls: got %+v, want one for #1", fakeSettle.SettleCalls)
+	}
+	if len(fakeSettle.BoxFailedCalls) != 0 || len(failed) != 0 {
+		t.Errorf("BoxFailedCalls %+v, BoxFailed hook %v: want none", fakeSettle.BoxFailedCalls, failed)
 	}
 }
 
@@ -1088,8 +1126,8 @@ func TestRunContinuous_AlreadyInFlightSkipsWithoutFailedTransition(t *testing.T)
 	if len(fr.RunCalls) != 0 {
 		t.Errorf("runner.Run: want 0 calls when already running, got %d", len(fr.RunCalls))
 	}
-	if !strings.Contains(out, "#1") || !strings.Contains(out, "already in flight") {
-		t.Errorf("want a distinct 'already in flight' line naming #1; got output=%q", out)
+	if !strings.Contains(out, "    ~~ #1 already in flight; skipping (live run continues)\n") {
+		t.Errorf("want the skip line for #1; got output=%q", out)
 	}
 }
 
