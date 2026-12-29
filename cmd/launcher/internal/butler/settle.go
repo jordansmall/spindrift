@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"spindrift.dev/launcher/internal/chore"
@@ -225,28 +224,28 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 						// Spend the slot, push, and open the PR only after
 						// PostIssue succeeds: a failed post must not push a
 						// branch or open a PR for an issue that never landed.
-						OnFiled: func(url string) {
+						OnFiled: func(ref forge.IssueRef) {
 							// Either way the issue was filed wearing the patch
 							// label, so spend the slot; with no usable issue
 							// number there is no PR to open or issue to close.
-							if url == "" {
+							if ref.URL == "" {
 								fmt.Fprintf(s.out, "    #%s  status=patch-failed  !! filed, but the tracker returned an unusable URL: no issue number to open the patch PR against\n", num)
 								patchesLeft--
 								return
 							}
-							issueNum, err := issueNumberFromURL(url)
+							issueNum, err := patchIssueNumber(ref)
 							if err != nil {
 								fmt.Fprintf(s.out, "    #%s  status=patch-failed  !! %v\n", num, err)
 								patchesLeft--
 								return
 							}
 							head := forge.AgentBranchName(s.patch.branchPrefix, issueNum)
-							prURL, err := s.landPatch(num, pc, subject, head, f, url, issueNum)
+							prURL, err := s.landPatch(num, pc, subject, head, f, ref.URL, issueNum)
 							if err != nil {
 								fmt.Fprintf(s.out, "    #%s  status=patch-failed  !! %v\n", num, err)
 								if s.fallBackToPromote(num, issueNum, f, remaining) {
 									remaining--
-									promoted = append(promoted, url)
+									promoted = append(promoted, ref.URL)
 								}
 								return
 							}
@@ -259,13 +258,14 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 			if dec.kind != promote {
 				// Logged from OnFiled so only a finding that actually filed
 				// reports why it was not promoted.
-				return settle.Decoration{Backlink: backlink, ExtraLabels: s.extraLabels(), OnFiled: func(string) { s.logPromoteSkip(num, dec) }}
+				return settle.Decoration{Backlink: backlink, ExtraLabels: s.extraLabels(), OnFiled: func(forge.IssueRef) { s.logPromoteSkip(num, dec) }}
 			}
 			note := promotionNote(dispatchkind.LedgerOrDefault(s.kind), s.chore, f, s.policy, dec.files)
 			// Spend the slot only in OnFiled, after PostIssue succeeds, so a
 			// failed post frees it back to the rest of the sweep.
-			return settle.Decoration{Backlink: backlink + "\n\n" + note, ExtraLabels: s.extraLabels(dec.labels...), OnFiled: func(url string) {
+			return settle.Decoration{Backlink: backlink + "\n\n" + note, ExtraLabels: s.extraLabels(dec.labels...), OnFiled: func(ref forge.IssueRef) {
 				remaining--
+				url := ref.URL
 				if url == "" {
 					url = unusableFiledRef
 				}
@@ -280,11 +280,11 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 			}
 			dec.ExtraLabels = append(dec.ExtraLabels, s.hook.labels(f)...)
 			prior := dec.OnFiled
-			dec.OnFiled = func(url string) {
+			dec.OnFiled = func(ref forge.IssueRef) {
 				if prior != nil {
-					prior(url)
+					prior(ref)
 				}
-				s.hook.filed(f, url)
+				s.hook.filed(f, ref)
 			}
 			return dec
 		}
@@ -446,17 +446,16 @@ func promoteOnlyRoom(promotions int) chore.Room {
 	return chore.Room{Promotions: promotions}
 }
 
-// issueNumberFromURL returns url's trailing path segment, a filed issue's
-// number, for forge.AgentBranchName and IssueLabeler.AddLabels, neither of
-// which takes a URL. It errors when that segment is not a positive decimal
-// number: the local tracker's PostIssue returns "local:" + slug, which must
-// never become a branch name or a Closes reference (issue #4074).
-func issueNumberFromURL(url string) (string, error) {
-	tail := url[strings.LastIndex(url, "/")+1:]
-	if n, err := strconv.Atoi(tail); err != nil || n <= 0 {
-		return "", fmt.Errorf("issue url %q does not end in an issue number", url)
+// patchIssueNumber returns ref's ID for forge.AgentBranchName and
+// IssueLabeler.AddLabels. It errors when the ID is not a positive decimal
+// number: the local tracker's PostIssue returns no ID, and a Jira-style key
+// is no number, and neither may become a branch name or a Closes reference
+// (issue #4074).
+func patchIssueNumber(ref forge.IssueRef) (string, error) {
+	if n, err := strconv.Atoi(ref.ID); err != nil || n <= 0 {
+		return "", fmt.Errorf("filed issue %q has no positive issue number", ref.URL)
 	}
-	return tail, nil
+	return ref.ID, nil
 }
 
 // patchSubjectMaxLen is the /commit skill's own subject ceiling, applied

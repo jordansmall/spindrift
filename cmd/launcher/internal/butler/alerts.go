@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -294,38 +293,14 @@ func (a *alertsSettle) labels(f settle.Finding) []string {
 	return nil
 }
 
-func (a *alertsSettle) filed(f settle.Finding, issueURL string) {
-	issue := ""
-	if issueURL != "" {
-		// An unusable URL leaves the issue blank: the filing counts, but no
-		// later sweep can read the issue to resurface the alert.
-		var err error
-		if issue, err = issueRefFromURL(issueURL); err != nil {
-			fmt.Fprintf(a.out, "    ?? %s: recording alerts %q filed without an issue: %v\n", a.chore, f.Cites, err)
-		}
+// filed records the alert under the filed issue's ID. A reply without one
+// (the local tracker's, or an unusable URL) leaves the issue blank: the filing
+// counts, but no later sweep can read the issue to resurface the alert.
+func (a *alertsSettle) filed(f settle.Finding, ref forge.IssueRef) {
+	if ref.URL != "" && ref.ID == "" {
+		fmt.Fprintf(a.out, "    ?? %s: recording alerts %q filed without an issue: %q names no issue\n", a.chore, f.Cites, ref.URL)
 	}
-	a.record(f.Cites, issue)
-}
-
-// issueRefFromURL is the last path segment of a filed issue's URL: a number
-// on GitHub-style forges, a key like PROJ-5 on Jira. A host-less URL (the
-// local tracker's "local:<slug>") names no readable issue, and a stored slug
-// would read as a missing, hence closed, issue and falsely resurface. The
-// tail is trusted as an id only because connectortracker.filedIssue
-// validated the filed URL upstream.
-func issueRefFromURL(issueURL string) (string, error) {
-	u, err := url.Parse(issueURL)
-	if err != nil {
-		return "", fmt.Errorf("issue URL %q does not parse: %w", issueURL, err)
-	}
-	if u.Host == "" {
-		return "", fmt.Errorf("issue URL %q has no host to read an issue from", issueURL)
-	}
-	segs := strings.FieldsFunc(u.Path, func(r rune) bool { return r == '/' })
-	if len(segs) == 0 {
-		return "", fmt.Errorf("issue URL %q has no path to read an issue from", issueURL)
-	}
-	return segs[len(segs)-1], nil
+	a.record(f.Cites, ref.ID)
 }
 
 // record marks each of ids as filed under issue.
@@ -369,11 +344,10 @@ func (a *alertsSettle) dedup() settle.DedupPolicy {
 		// covering it or the alert needs a decision on every sweep. An alert
 		// covered by a same-run twin is already in filedNow under the twin's
 		// issue.
-		OnDuplicate: func(f settle.Finding, refByTerm map[string]string) {
+		OnDuplicate: func(f settle.Finding, refByTerm map[string]forge.IssueRef) {
 			for _, id := range f.Cites {
-				ref := refByTerm[a.dedupTerm(id)]
-				if issue, ok := strings.CutPrefix(ref, "#"); ok && issue != "" {
-					a.record([]string{id}, issue)
+				if ref := refByTerm[a.dedupTerm(id)]; ref.ID != "" {
+					a.record([]string{id}, ref.ID)
 				}
 			}
 		},

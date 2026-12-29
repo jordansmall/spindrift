@@ -173,17 +173,18 @@ func degradeIssueIntents(num string, result dispatch.Result, reason string) []fi
 // any ensureTypeLabel match, never the payload's own (issue #1949). A package
 // function, not a *Settle method, so ResearchSettle can call it (issue #2590).
 func fileIssueIntentsDetailed(progress Progress, it forge.IssueTracker, num string, result dispatch.Result, provenanceLabel, bodyBacklink string) []filedIntent {
-	return fileIssueIntentsDetailedFunc(progress, it, num, result, provenanceLabel, DedupPolicy{}, func(issueIntent) (string, []string, func(string)) { return bodyBacklink, nil, nil })
+	return fileIssueIntentsDetailedFunc(progress, it, num, result, provenanceLabel, DedupPolicy{}, func(issueIntent) (string, []string, func(forge.IssueRef)) { return bodyBacklink, nil, nil })
 }
 
 // fileIssueIntentsDetailedFunc is fileIssueIntentsDetailed's per-intent sibling
 // (issue #3875): decorate runs per intent, returning its backlink, extraLabels
 // appended after the provenance and type labels (e.g. the Butler's
 // auto-promotion "ready-for-agent", issue #3880), and onFiled, called with the
-// URL once the issue exists on the tracker, so a failed filing never burns the
-// Butler's per-run promotion room. An unusable-URL filing calls it with "": the
-// issue still wears extraLabels, so the callback must still commit its spend.
-func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num string, result dispatch.Result, provenanceLabel string, dedup DedupPolicy, decorate func(issueIntent) (bodyBacklink string, extraLabels []string, onFiled func(url string))) []filedIntent {
+// filed ref once the issue exists on the tracker, so a failed filing never
+// burns the Butler's per-run promotion room. An unusable-URL filing calls it
+// with the zero ref: the issue still wears extraLabels, so the callback must
+// still commit its spend.
+func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num string, result dispatch.Result, provenanceLabel string, dedup DedupPolicy, decorate func(issueIntent) (bodyBacklink string, extraLabels []string, onFiled func(ref forge.IssueRef))) []filedIntent {
 	if !result.IssueIntentsFound {
 		return nil
 	}
@@ -210,8 +211,8 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 	// dedupIndex grows as this run files, so duplicates within one payload
 	// dedup too; runKeys is that within-run subset, so line overlap never
 	// matches the backlog (issue #4108).
-	var dedupIndex map[string]string
-	runKeys := make(map[string]string)
+	var dedupIndex map[string]dedupRef
+	runKeys := make(map[string]dedupRef)
 	var out []filedIntent
 	for _, raw := range result.IssueIntents {
 		in, rej := parseIssueIntent(raw)
@@ -237,11 +238,11 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 		if ov.full {
 			// Every covering ref: per-site dedup lets several references
 			// jointly cover one intent.
-			ref := strings.Join(ov.refs, ", ")
+			ref := strings.Join(ov.labels, ", ")
 			progress.Step(Step{Key: num, Detail: fmt.Sprintf("skipped duplicate issue-intent: %q (already tracked: %s)", in.Title, ref)})
 			out = append(out, filedIntent{Title: in.Title, Skipped: true, DupRef: ref})
 			if dedup.OnDuplicate != nil {
-				refByTerm := make(map[string]string, len(terms))
+				refByTerm := make(map[string]forge.IssueRef, len(terms))
 				for _, t := range terms {
 					if k, ok := normalizeDedupTerm(t); ok {
 						if ref, ok := ov.refOf[k]; ok {
@@ -257,7 +258,7 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 		// covered keys are bracketed because both halves are lists: "site a,
 		// site b via #501, #502" would read as one four-item list.
 		if ov.partial() {
-			progress.Step(Step{Key: num, Detail: fmt.Sprintf("filing issue-intent %q despite partial dedup overlap (already tracked: [%s] via %s)", in.Title, strings.Join(ov.covered, ", "), strings.Join(ov.refs, ", "))})
+			progress.Step(Step{Key: num, Detail: fmt.Sprintf("filing issue-intent %q despite partial dedup overlap (already tracked: [%s] via %s)", in.Title, strings.Join(ov.covered, ", "), strings.Join(ov.labels, ", "))})
 		}
 		link, extraLabels, onFiled := decorate(in)
 		body := in.Body
@@ -294,11 +295,10 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 		ref, err := filer.PostIssue(in.Title, body, labels)
 		// Only a filed issue indexes its keys: a transient PostIssue error must
 		// not suppress a retry within this run, but an unusable URL means the
-		// tracker did file it, so a same-keyed intent must not file twice. %q
-		// keeps the ref newline-free, backing up markdownInlineText.
+		// tracker did file it, so a same-keyed intent must not file twice.
 		unusable := errors.Is(err, forge.ErrFiledUnusableURL)
 		if err == nil || unusable {
-			ref := fmt.Sprintf("this run's %q", in.Title)
+			ref := runRef(in.Title)
 			for k := range keys {
 				dedupIndex[k] = ref
 				runKeys[k] = ref
@@ -308,7 +308,7 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 		case unusable:
 			fmt.Fprintf(os.Stderr, "    ?? #%s: issue-intent %q was filed, but the tracker's reply is unusable: %v\n", num, in.Title, err)
 			if onFiled != nil {
-				onFiled("")
+				onFiled(forge.IssueRef{})
 			}
 			out = append(out, filedIntent{Title: in.Title, Unusable: true, Body: in.Body})
 		case err != nil:
@@ -316,7 +316,7 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 			out = append(out, filedIntent{Title: in.Title, Failed: true, Body: in.Body})
 		default:
 			if onFiled != nil {
-				onFiled(ref.URL)
+				onFiled(ref)
 			}
 			out = append(out, filedIntent{Title: in.Title, URL: ref.URL})
 		}

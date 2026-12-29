@@ -52,19 +52,19 @@ type prepared struct {
 // scopeSettle is a scope source's own part of settle, installed on the step by
 // its arm: the only way any source takes part in settle. validate vets the raw
 // findings before filing (an error fails the settle with the claim standing),
-// filed sees each finding that reached the tracker (url is "" when the
-// tracker's was unusable), dedup is the filing's dedup policy (its OnDuplicate
-// is how a skipped finding reaches the source), and finish adds the source's
-// state to the done commit. lead is a filed finding's footer when non-empty,
-// standing in for the butler's; trailer, when non-empty, follows any promotion
-// note. labels are host-derived labels added to the filed finding, never the
-// Box's.
+// filed sees each finding that reached the tracker (ref is zero when the
+// tracker's URL was unusable), dedup is the filing's dedup policy (its
+// OnDuplicate is how a skipped finding reaches the source), and finish adds
+// the source's state to the done commit. lead is a filed finding's footer
+// when non-empty, standing in for the butler's; trailer, when non-empty,
+// follows any promotion note. labels are host-derived labels added to the
+// filed finding, never the Box's.
 type scopeSettle interface {
 	validate(num string, raw []string) ([]string, []ledger.Drop, error)
 	lead(f settle.Finding) string
 	trailer(f settle.Finding) string
 	labels(f settle.Finding) []string
-	filed(f settle.Finding, url string)
+	filed(f settle.Finding, ref forge.IssueRef)
 	dedup() settle.DedupPolicy
 	finish(state *ledger.State)
 }
@@ -131,12 +131,12 @@ type treeSettle struct{}
 func (treeSettle) validate(_ string, raw []string) ([]string, []ledger.Drop, error) {
 	return raw, nil, nil
 }
-func (treeSettle) lead(settle.Finding) string     { return "" }
-func (treeSettle) trailer(settle.Finding) string  { return "" }
-func (treeSettle) labels(settle.Finding) []string { return nil }
-func (treeSettle) filed(settle.Finding, string)   {}
-func (treeSettle) dedup() settle.DedupPolicy      { return settle.DedupPolicy{} }
-func (treeSettle) finish(*ledger.State)           {}
+func (treeSettle) lead(settle.Finding) string           { return "" }
+func (treeSettle) trailer(settle.Finding) string        { return "" }
+func (treeSettle) labels(settle.Finding) []string       { return nil }
+func (treeSettle) filed(settle.Finding, forge.IssueRef) {}
+func (treeSettle) dedup() settle.DedupPolicy            { return settle.DedupPolicy{} }
+func (treeSettle) finish(*ledger.State)                 {}
 
 // recordsSource scopes a Chore to the Dispatch Records store (ADR 0062): it
 // owns the Record ID cursor, the settled-Records count that makes the Chore

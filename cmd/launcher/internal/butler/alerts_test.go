@@ -773,8 +773,8 @@ func TestSweepOverAlertsRecordsAFindingThatDedupsAgainstAnOpenIssue(t *testing.T
 	}
 }
 
-// A Jira backlog ref is "#PROJ-5", not "#<digits>": the ledger must still
-// record it, or the alert needs a decision every sweep.
+// A Jira backlog reference carries the key PROJ-5 as its ID: the ledger must
+// still record it, or the alert needs a decision every sweep.
 func TestSweepOverAlertsRecordsAFindingThatDedupsAgainstAJiraKey(t *testing.T) {
 	t.Parallel()
 	h := newAlertsHarness(t, 0, alertAt("1", 3*24*time.Hour, nil))
@@ -872,32 +872,6 @@ func TestSweepOverAlertsRecordsAJiraIssueKeyAndResurfacesWhenItCloses(t *testing
 	h.setIssue("PROJ-5", forge.IssueClosed)
 	if got := h.due(t, tip); got != chore.Due {
 		t.Errorf("Due after the Jira issue closed = %v, want %v", got, chore.Due)
-	}
-}
-
-func TestIssueRefFromURL(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		url     string
-		want    string
-		wantErr bool
-	}{
-		{url: "https://jira.test/browse/PROJ-5", want: "PROJ-5"},
-		{url: "https://jira.test/browse/PROJ-5/", want: "PROJ-5"},
-		{url: "https://forge.test/o/r/issues/41", want: "41"},
-		{url: "local:notanumber", wantErr: true},
-		{url: "https://jira.test/", wantErr: true},
-		{url: "https://jira.test/%zz", wantErr: true},
-		{url: "://bad", wantErr: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.url, func(t *testing.T) {
-			t.Parallel()
-			got, err := issueRefFromURL(tt.url)
-			if (err != nil) != tt.wantErr || got != tt.want {
-				t.Errorf("issueRefFromURL(%q) = %q, %v, want %q, error=%v", tt.url, got, err, tt.want, tt.wantErr)
-			}
-		})
 	}
 }
 

@@ -602,8 +602,8 @@ func TestFileIssueIntentsDetailed_UnusableFiledURLIndexesKeysAndRefusesRefiling(
 }
 
 // An unusable-URL filing exists on the tracker wearing its extra labels, so
-// onFiled still runs, with an empty URL, to commit the callback's spend.
-func TestFileIssueIntentsDetailedFunc_UnusableFilingCallsOnFiledWithEmptyURL(t *testing.T) {
+// onFiled still runs, with a zero ref, to commit the callback's spend.
+func TestFileIssueIntentsDetailedFunc_UnusableFilingCallsOnFiledWithZeroRef(t *testing.T) {
 	result := dispatch.Result{
 		IssueIntentsFound: true,
 		IssueIntents:      []string{`{"title":"first bug","body":"first body"}`},
@@ -611,17 +611,17 @@ func TestFileIssueIntentsDetailedFunc_UnusableFilingCallsOnFiledWithEmptyURL(t *
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueErr = fmt.Errorf("%w: url %q", forge.ErrFiledUnusableURL, "http://elsewhere/1")
 
-	var urls []string
-	decorate := func(issueIntent) (string, []string, func(string)) {
-		return "", nil, func(url string) { urls = append(urls, url) }
+	var refs []forge.IssueRef
+	decorate := func(issueIntent) (string, []string, func(forge.IssueRef)) {
+		return "", nil, func(ref forge.IssueRef) { refs = append(refs, ref) }
 	}
 	detailed := fileIssueIntentsDetailedFunc(StdoutProgress{}, fc.AsIssueFiler(), "1", result, "agent-review-finding", DedupPolicy{}, decorate)
 
 	if len(detailed) != 1 || !detailed[0].Unusable {
 		t.Fatalf("detailed = %+v, want one unusable", detailed)
 	}
-	if len(urls) != 1 || urls[0] != "" {
-		t.Errorf("onFiled urls = %q, want exactly one empty url", urls)
+	if len(refs) != 1 || refs[0] != (forge.IssueRef{}) {
+		t.Errorf("onFiled refs = %+v, want exactly one zero ref", refs)
 	}
 }
 
@@ -2047,18 +2047,18 @@ func TestFileIssueIntentsDetailedFunc_DedupPolicyOnDuplicateSeesASkippedFinding(
 		},
 	}
 	var gotTitles []string
-	var gotRefs []map[string]string
-	policy := DedupPolicy{OnDuplicate: func(f Finding, refs map[string]string) {
+	var gotRefs []map[string]forge.IssueRef
+	policy := DedupPolicy{OnDuplicate: func(f Finding, refs map[string]forge.IssueRef) {
 		gotTitles = append(gotTitles, f.Title)
 		gotRefs = append(gotRefs, refs)
 	}}
-	decorate := func(issueIntent) (string, []string, func(string)) { return "", nil, nil }
+	decorate := func(issueIntent) (string, []string, func(forge.IssueRef)) { return "", nil, nil }
 	captureStdout(t, func() {
 		fileIssueIntentsDetailedFunc(StdoutProgress{}, stub, "1", result, "agent-review-finding", policy, decorate)
 	})
 
-	if !slices.Equal(gotTitles, []string{"on site a"}) || len(gotRefs) != 1 || !maps.Equal(gotRefs[0], map[string]string{"site a": "#501"}) {
-		t.Errorf("OnDuplicate saw titles %q refs %v, want only %q covered by #501", gotTitles, gotRefs, "on site a")
+	if !slices.Equal(gotTitles, []string{"on site a"}) || len(gotRefs) != 1 || !maps.Equal(gotRefs[0], map[string]forge.IssueRef{"site a": {ID: "501"}}) {
+		t.Errorf("OnDuplicate saw titles %q refs %v, want only %q covered by issue 501", gotTitles, gotRefs, "on site a")
 	}
 }
 
