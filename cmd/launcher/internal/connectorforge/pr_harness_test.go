@@ -326,13 +326,13 @@ func TestEveryComposedForgeOffersTheMirrorSeed(t *testing.T) {
 		"push-only":  connectorforgetest.New(t).Capabilities(),
 	} {
 		if caps.MirrorSeeder == nil {
-			t.Errorf("%s: MirrorSeeder is nil, want core's bare clone offered", name)
+			t.Errorf("%s: MirrorSeeder is nil, want core's mirror refresh offered", name)
 		}
 	}
 }
 
 // Serial: gitCredentialLog puts a git shim on PATH via t.Setenv.
-func TestSeedMirrorClonesTheRepoBareWithCoresCredential(t *testing.T) {
+func TestSeedMirrorRefreshesTheRepoWithCoresCredential(t *testing.T) {
 	h := connectorforgetest.NewHostMediation(t)
 	seen := gitCredentialLog(t)
 	dir := filepath.Join(t.TempDir(), "mirror")
@@ -344,6 +344,9 @@ func TestSeedMirrorClonesTheRepoBareWithCoresCredential(t *testing.T) {
 	}
 	if got, want := forgetest.RevParse(t, dir, "refs/heads/main"), forgetest.RevParse(t, h.Repo.Bare, "refs/heads/main"); got != want {
 		t.Errorf("mirror main = %s, want %s", got, want)
+	}
+	if out, err := exec.Command("git", "-C", dir, "symbolic-ref", "HEAD").Output(); err != nil || strings.TrimSpace(string(out)) != "refs/heads/main" {
+		t.Errorf("mirror HEAD = (%q, %v), want refs/heads/main", out, err)
 	}
 	log, err := os.ReadFile(seen)
 	if err != nil || !strings.Contains(string(log), h.Credential.Username+":"+secretOf(t, h.Credential)) {

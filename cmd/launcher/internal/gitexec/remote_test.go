@@ -72,17 +72,18 @@ func TestRemoteCloneShapes(t *testing.T) {
 	}
 }
 
-func TestRemoteBareCloneLeavesNoPinsInConfig(t *testing.T) {
+func TestRemoteRefreshMirrorLeavesNoPinsInConfig(t *testing.T) {
 	src := bareWithTwoBranches(t)
 	dir := filepath.Join(t.TempDir(), "mirror.git")
-	if err := NewRemote("test", src, Credential{}, time.Minute).BareClone("seed mirror", dir); err != nil {
-		t.Fatal(err)
+	r := NewRemote("test", src, Credential{}, time.Minute)
+	// The second pass takes the refresh path on the existing mirror.
+	for pass := 0; pass < 2; pass++ {
+		if err := r.RefreshMirror(dir, "main"); err != nil {
+			t.Fatalf("pass %d: %v", pass, err)
+		}
 	}
 	if got := runGit(t, dir, "config", "--get", "core.bare"); got != "true" {
 		t.Errorf("core.bare = %q, want true", got)
-	}
-	for _, br := range []string{"main", "other"} {
-		runGit(t, dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+br)
 	}
 	cfg, err := os.ReadFile(filepath.Join(dir, "config"))
 	if err != nil {
@@ -104,7 +105,6 @@ func TestRemoteFailureNamesOpAndRedactsCredentials(t *testing.T) {
 		call     func(op string) error
 	}{
 		"clone":     {"clone base", "clone", func(op string) error { return r.Clone(op, filepath.Join(t.TempDir(), "c"), ClonePlain) }},
-		"bare":      {"mirror base", "clone", func(op string) error { return r.BareClone(op, filepath.Join(t.TempDir(), "b")) }},
 		"fetch":     {"fetch base", "fetch", func(op string) error { return r.Fetch(op, localRepo(t), "+refs/heads/*:refs/heads/*", FetchPlain) }},
 		"prune":     {"fetch base", "fetch", func(op string) error { return r.Fetch(op, localRepo(t), "+refs/heads/*:refs/heads/*", FetchPrune) }},
 		"shallow":   {"fetch base", "fetch", func(op string) error { return r.Fetch(op, localRepo(t), "+refs/heads/*:refs/heads/*", FetchShallow) }},
@@ -158,11 +158,10 @@ func TestRemoteOperationsAreBoundedAndKillTheWholeProcessGroup(t *testing.T) {
 		want string
 		call func(dir string) error
 	}{
-		"clone":      {"stalled clone", func(dir string) error { return r.Clone("stalled clone", dir, ClonePlain) }},
-		"all":        {"stalled clone", func(dir string) error { return r.Clone("stalled clone", dir, CloneAllBranches) }},
-		"bare clone": {"stalled bare clone", func(dir string) error { return r.BareClone("stalled bare clone", dir) }},
-		"fetch":      {"stalled fetch", func(dir string) error { return r.Fetch("stalled fetch", dir, "+refs/heads/*:refs/heads/*", FetchPlain) }},
-		"prune":      {"stalled prune", func(dir string) error { return r.Fetch("stalled prune", dir, "+refs/heads/*:refs/heads/*", FetchPrune) }},
+		"clone": {"stalled clone", func(dir string) error { return r.Clone("stalled clone", dir, ClonePlain) }},
+		"all":   {"stalled clone", func(dir string) error { return r.Clone("stalled clone", dir, CloneAllBranches) }},
+		"fetch": {"stalled fetch", func(dir string) error { return r.Fetch("stalled fetch", dir, "+refs/heads/*:refs/heads/*", FetchPlain) }},
+		"prune": {"stalled prune", func(dir string) error { return r.Fetch("stalled prune", dir, "+refs/heads/*:refs/heads/*", FetchPrune) }},
 		"shallow": {"stalled shallow", func(dir string) error {
 			return r.Fetch("stalled shallow", dir, "+refs/heads/*:refs/heads/*", FetchShallow)
 		}},

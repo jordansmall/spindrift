@@ -28,9 +28,10 @@ func Cmd(gitArgs []string, args ...string) *exec.Cmd {
 var noAutoMaintenance = [][2]string{{"gc.auto", "0"}, {"maintenance.auto", "false"}}
 
 // HasBranch reports whether dir holds refs/heads/<branch> resolving to a
-// commit. A bare clone never checks the base and `symbolic-ref` accepts a
-// missing one, so a missing base otherwise surfaces only as a failed checkout
-// inside the Box. A dir git cannot read is an error, not a missing branch.
+// commit. A fetch of every branch never checks the base and `symbolic-ref`
+// accepts a missing one, so a missing base otherwise surfaces only as a failed
+// checkout inside the Box. A dir git cannot read is an error, not a missing
+// branch.
 func HasBranch(dir, branch string) (bool, error) {
 	out, err := Cmd(nil, "-C", dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch+"^{commit}").CombinedOutput()
 	if err == nil {

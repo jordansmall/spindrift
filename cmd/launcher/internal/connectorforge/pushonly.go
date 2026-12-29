@@ -104,7 +104,7 @@ type Git struct {
 	// the PR URLs are pinned to from it and Target.Repo.
 	WebBase string
 	// Base is core's base branch. RebasePRHead refuses a PR whose Connector-reported
-	// base differs; unset disables the check.
+	// base differs, and SeedMirror requires it: unset fails every mirror seed.
 	Base string
 	// Note, when set, sees each guest call of the composed forge that fails
 	// after retries and classification, by method. Compose's own refusals are
@@ -128,8 +128,8 @@ type pushOnly struct {
 	clock  retry.Clock
 	target Target
 	git    forge.CodeForge
-	// remote carries core's own git: the clones (relayClone, SeedMirror) and the
-	// relay's force pushes, each bounded.
+	// remote carries core's own git, each call bounded: the relay's clones
+	// (relayClone) and force pushes, and the mirror seed (SeedMirror).
 	remote gitexec.Remote
 	// base is Git.Base.
 	base string
@@ -230,10 +230,11 @@ func (p *pushOnly) relayClone(op string) func(dir string) error {
 	return func(dir string) error { return p.remote.Clone(op, dir, gitexec.CloneAllBranches) }
 }
 
-// SeedMirror clones the repo bare into dir for a credential-less Box,
-// whatever the Box kind: the caller decides when a mirror is wanted.
+// SeedMirror makes dir a bare mirror of every branch of the repo, HEAD at the
+// base, for a credential-less Box, whatever the Box kind: the caller decides
+// when a mirror is wanted.
 func (p *pushOnly) SeedMirror(dir string) error {
-	return p.remote.BareClone("seed mirror", dir)
+	return p.remote.RefreshMirror(dir, p.base)
 }
 
 var _ forge.MirrorSeeder = (*pushOnly)(nil)

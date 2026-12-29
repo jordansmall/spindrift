@@ -360,8 +360,8 @@ func hasUnmergedPaths(gitIn func(args ...string) *exec.Cmd) bool {
 	return err == nil && len(bytes.TrimSpace(out)) > 0
 }
 
-// SeedMirror clones the target repo bare into dir, so the credential-less Box
-// clones dir instead of the forge.
+// SeedMirror makes dir a bare mirror of every branch of the target repo, HEAD
+// at the base, so the credential-less Box clones dir instead of the forge.
 func (e *execClient) SeedMirror(dir string) error {
 	row, err := routeRow(e.connectors)
 	if err != nil {

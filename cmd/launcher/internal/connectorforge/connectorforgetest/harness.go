@@ -351,7 +351,7 @@ func (h *base) GitRequests() []GitRequest {
 
 func (h *base) git() connectorforge.Git {
 	return connectorforge.Git{
-		Credential: h.Credential, WebBase: h.WebBase, Note: h.Note,
+		Credential: h.Credential, WebBase: h.WebBase, Base: "main", Note: h.Note,
 		Plumbing: func(u string, cred gitexec.Credential) forge.CodeForge {
 			h.mu.Lock()
 			h.plumbing = append(h.plumbing, PlumbingCall{u, cred})

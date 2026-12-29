@@ -76,18 +76,11 @@ func (r Remote) Clone(op, dir string, shape CloneShape) error {
 	return err
 }
 
-// BareClone mirrors the remote into dir as a bare repository. The pins are
-// command-scope (-c), so nothing is persisted into the mirror's config.
-func (r Remote) BareClone(op, dir string) error {
-	args := append(NoAutoMaintenance("-c"), "clone", "--bare", r.url, dir)
-	_, err := r.run(op, "clone", args)
-	return err
-}
-
 // RefreshMirror makes dir a bare mirror of every branch on the remote, HEAD at
 // baseBranch, initialising dir first when it holds no repository and pruning
 // branches the remote has dropped. Its errors name the failing step alone, with
-// no name/op prefix: the text its one caller has always reported.
+// no name/op prefix. The fetch pins auto gc and maintenance off at command
+// scope (-c), so nothing is persisted into the mirror's config.
 func (r Remote) RefreshMirror(dir, baseBranch string) error {
 	redacted := RedactURLCredentials(r.url)
 	if _, err := os.Stat(filepath.Join(dir, "HEAD")); os.IsNotExist(err) {

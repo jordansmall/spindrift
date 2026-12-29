@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 
 	"spindrift.dev/launcher/internal/backendkit"
@@ -324,18 +323,6 @@ func newScratchMirrorDir(pwd string) (string, error) {
 	return filepath.Join(d, "repo.git"), nil
 }
 
-// missingBaseError names the absent base branch and, when the mirror's HEAD
-// (the remote's default branch after a bare clone) is readable, that default.
-func missingBaseError(c config, dir string) error {
-	msg := fmt.Sprintf("base branch %q is not on the %s Target repo", c.BaseBranch, c.CodeForge)
-	if out, err := gitexec.Cmd(nil, "-C", dir, "symbolic-ref", "--short", "HEAD").Output(); err == nil {
-		if def := strings.TrimSpace(string(out)); def != "" {
-			msg += fmt.Sprintf(", whose default branch is %q", def)
-		}
-	}
-	return errors.New(msg)
-}
-
 // seedMirrorHook is dispatch.Config.SeedMirror: it prepares the dir mounted
 // read-only at /repo before each Pass, so a Box clones the base as it stands
 // now (issue #6896). In production nil only for a self-contained Box; a nil
@@ -344,8 +331,9 @@ func missingBaseError(c config, dir string) error {
 // (local, git) re-seeds one shared mirror via the forge Strategy's SeedMirror
 // (the Accumulation repo, else a per-process scratch dir) without taking the
 // Accumulation lock: bootstrap's flock holds it all run and a second open
-// would conflict. Otherwise the launcher fetches a fresh bare mirror with its
-// own credential through seeder, since the Box has none (issue #6897).
+// would conflict. Otherwise the launcher has seeder refresh a fresh mirror (every
+// branch, HEAD at the base, verified on the remote) with its own credential,
+// since the Box has none (issue #6897).
 func seedMirrorHook(c config, pwd string, seeder forge.MirrorSeeder) func() (string, func(), error) {
 	if hostSeedsMirror(c) {
 		row, _ := backendkit.ByName(c.CodeForge)
@@ -381,16 +369,6 @@ func seedMirrorHook(c config, pwd string, seeder forge.MirrorSeeder) func() (str
 		if err := seeder.SeedMirror(dir); err != nil {
 			_ = os.RemoveAll(tmp)
 			return "", nil, fmt.Errorf("host-side fetch of the %s Target repo: %w", c.CodeForge, err)
-		}
-		ok, err := gitexec.HasBranch(dir, c.BaseBranch)
-		if err != nil {
-			err = fmt.Errorf("could not verify base branch %q in the %s Target repo mirror: %w", c.BaseBranch, c.CodeForge, err)
-		} else if !ok {
-			err = missingBaseError(c, dir)
-		}
-		if err != nil {
-			_ = os.RemoveAll(tmp)
-			return "", nil, err
 		}
 		return dir, func() { _ = os.RemoveAll(tmp) }, nil
 	}

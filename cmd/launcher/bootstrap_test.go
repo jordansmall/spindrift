@@ -4,7 +4,6 @@ import (
 	"archive/tar"
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/backendkit"
@@ -1025,21 +1025,17 @@ func gitIdentity(t *testing.T) {
 }
 
 // stubSeeder fails with err and writes nothing, for the failure paths; success
-// paths use cloneSeeder over a real fixture.
+// paths use refreshSeeder over a real fixture.
 type stubSeeder struct{ err error }
 
 func (s stubSeeder) SeedMirror(string) error { return s.err }
 
-// cloneSeeder runs a real `git clone --bare` of src, like the github and
-// Connector seeders do.
-type cloneSeeder struct{ src string }
+// refreshSeeder refreshes a real mirror of src to HEAD at main through
+// gitexec.Remote, as the github and Connector seeders do.
+type refreshSeeder struct{ src string }
 
-func (s cloneSeeder) SeedMirror(dir string) error {
-	out, err := gitexec.Cmd(nil, "clone", "-q", "--bare", s.src, dir).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("git clone: %w: %s", err, out)
-	}
-	return nil
+func (s refreshSeeder) SeedMirror(dir string) error {
+	return gitexec.NewRemote("test", s.src, gitexec.Credential{}, time.Minute).RefreshMirror(dir, "main")
 }
 
 func hostFetchConfig(access string) config { return hostFetchConfigFor("github", access) }
@@ -1064,7 +1060,7 @@ func TestSeedMirrorHook_HostFetch_FreshDirPerPassRemovedOnRelease(t *testing.T) 
 	gitIdentity(t)
 	fx := forgetest.NewGitRepoFixture(t, "main")
 	pwd := t.TempDir()
-	hook := seedMirrorHook(hostFetchConfig("read-only"), pwd, cloneSeeder{src: fx.Bare})
+	hook := seedMirrorHook(hostFetchConfig("read-only"), pwd, refreshSeeder{src: fx.Bare})
 	if hook == nil {
 		t.Fatal("seedMirrorHook(github, read-only) = nil, want a per-Pass host-side fetch")
 	}
@@ -1111,7 +1107,7 @@ func TestSeedMirrorHook_HostFetch_DirMountsReadOnlyAtRepo(t *testing.T) {
 		t.Run(codeForge, func(t *testing.T) {
 			gitIdentity(t)
 			fx := forgetest.NewGitRepoFixture(t, "main")
-			hook := seedMirrorHook(hostFetchConfigFor(codeForge, "read-only"), t.TempDir(), cloneSeeder{src: fx.Bare})
+			hook := seedMirrorHook(hostFetchConfigFor(codeForge, "read-only"), t.TempDir(), refreshSeeder{src: fx.Bare})
 			if hook == nil {
 				t.Fatalf("seedMirrorHook(%s, read-only) = nil, want a per-Pass host-side fetch", codeForge)
 			}
@@ -1159,16 +1155,16 @@ func TestSeedMirrorHook_HostFetch_FailureNamesFetchAndLeavesNoDir(t *testing.T) 
 	}
 }
 
-// A bare clone succeeds on a base branch the remote lacks, which would only
-// fail as a checkout inside the Box; the host fails the Pass first, naming the
-// base and the remote's default branch.
+// The hook wraps a missing-base refresh failure with the forge, so the Pass
+// fails host-side rather than as a checkout inside the Box; the error still
+// carries the base and the remote's default branch.
 func TestSeedMirrorHook_HostFetch_MissingBaseNamesBaseAndDefaultAndLeavesNoDir(t *testing.T) {
 	gitIdentity(t)
 	fx := forgetest.NewGitRepoFixture(t, "master")
 	// The fixture bare's HEAD follows init.defaultBranch, not the pushed branch.
 	testutil.GitRun(t, fx.Bare, "symbolic-ref", "HEAD", "refs/heads/master")
 	pwd := t.TempDir()
-	hook := seedMirrorHook(hostFetchConfig("read-only"), pwd, cloneSeeder{src: fx.Bare})
+	hook := seedMirrorHook(hostFetchConfig("read-only"), pwd, refreshSeeder{src: fx.Bare})
 
 	dir, release, err := hook()
 	if err == nil {
@@ -1180,9 +1176,6 @@ func TestSeedMirrorHook_HostFetch_MissingBaseNamesBaseAndDefaultAndLeavesNoDir(t
 			t.Errorf("error %q does not contain %s", err, want)
 		}
 	}
-	if strings.Contains(err.Error(), "host-side fetch") {
-		t.Errorf("error %q blames the fetch, which succeeded", err)
-	}
 	if entries, _ := os.ReadDir(hostpaths.MirrorRoot(pwd)); len(entries) != 0 {
 		t.Errorf("%d entries left under .spindrift/mirror after a missing base", len(entries))
 	}
@@ -1191,7 +1184,7 @@ func TestSeedMirrorHook_HostFetch_MissingBaseNamesBaseAndDefaultAndLeavesNoDir(t
 func TestSeedMirrorHook_HostFetch_BaseOnRemoteSeeds(t *testing.T) {
 	gitIdentity(t)
 	fx := forgetest.NewGitRepoFixture(t, "main")
-	hook := seedMirrorHook(hostFetchConfig("read-only"), t.TempDir(), cloneSeeder{src: fx.Bare})
+	hook := seedMirrorHook(hostFetchConfig("read-only"), t.TempDir(), refreshSeeder{src: fx.Bare})
 
 	dir, release, err := hook()
 	if err != nil {
@@ -1202,30 +1195,6 @@ func TestSeedMirrorHook_HostFetch_BaseOnRemoteSeeds(t *testing.T) {
 		t.Errorf("HasBranch(%s, main) = %v, %v, want true, nil", dir, ok, err)
 	}
 }
-
-// A seeded dir git cannot read is a verification failure, not a missing base.
-func TestSeedMirrorHook_HostFetch_UnreadableMirrorIsVerifyErrorAndLeavesNoDir(t *testing.T) {
-	pwd := t.TempDir()
-	hook := seedMirrorHook(hostFetchConfig("read-only"), pwd, emptyDirSeeder{})
-
-	dir, release, err := hook()
-	if err == nil {
-		release()
-		t.Fatalf("seed = %q, want an error", dir)
-	}
-	if !strings.Contains(err.Error(), "could not verify base branch") || strings.Contains(err.Error(), "is not on") {
-		t.Errorf("error = %v, want a verification failure, not a missing-base claim", err)
-	}
-	if entries, _ := os.ReadDir(hostpaths.MirrorRoot(pwd)); len(entries) != 0 {
-		t.Errorf("%d entries left under .spindrift/mirror after a failed verification", len(entries))
-	}
-}
-
-// emptyDirSeeder leaves a plain directory where a mirror should be.
-type emptyDirSeeder struct{}
-
-func (emptyDirSeeder) SeedMirror(dir string) error { return os.MkdirAll(dir, 0o755) }
-
 func TestNewScratchMirrorDir_LocksBesideDirAndRemoveDropsBoth(t *testing.T) {
 	pwd := t.TempDir()
 	t.Cleanup(removeScratchMirrors)
