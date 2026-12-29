@@ -875,7 +875,7 @@ func quarantinePriorRunLogs(pwd, boxNamespace, number string, r runner.Runner) e
 
 // runLineageMarkerPath returns the sentinel file Run() drops right after its
 // quarantinePriorRunLogs call, so a caller that never went through Run()
-// (main.go's recoverIssue, adopting an open PR or settling a relayed branch)
+// (recovery's adopt, taking an open PR or settling a relayed branch)
 // can tell pass logs quarantined at the start of this logical run from ones no
 // Run() ever quarantined (issue #2575). It never matches AllAttemptLogPaths'
 // pattern.

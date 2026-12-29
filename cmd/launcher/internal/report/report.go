@@ -279,7 +279,7 @@ func ParseNextDue(s string) (NextDue, error) {
 
 // PhaseInitial, PhaseConflictResolve and PhaseRecover are the fixed Box.phase
 // values; a fix pass carries a number, so build it with PhaseFixPass.
-// PhaseRecover is queue-mode recover's claim: it runs no Box, so it announces
+// PhaseRecover is a recover take's claim: it runs no Box, so it announces
 // itself with this phase to give the daemon's flight its key.
 const (
 	PhaseInitial         = "initial"

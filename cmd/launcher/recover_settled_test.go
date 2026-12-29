@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -131,20 +132,40 @@ func TestRecoverQueueOne_LandedAppendsSettledFromStamp(t *testing.T) {
 	}
 }
 
-func TestRecoverFailed_DeclinedAppendsSettled(t *testing.T) {
+// recoverMissFixture is a hand-run recover on issue 42 that misses (no open PR,
+// nothing relayed), on an issue that was agent-complete before the workflow's
+// claim.
+func recoverMissFixture(t *testing.T) (config, *forge.Fake, string) {
+	t.Helper()
 	c := reconcileConfig()
+	c.connectors = driverRuntime(t)
 	fc := forge.NewFake(dispatchLabels(c))
 	fc.SetIssue(forge.Issue{Number: "42", Labels: []string{c.InProgressLabel}})
 	fc.PriorClaimStates = map[string]forge.DispatchState{"42": forge.Complete}
 	dir := tempLogDir(t)
 	t.Chdir(dir)
-	path := stampPrimaryLog(t, dir, "42")
-	read := testutil.InstallPipeReporter(t)
+	return c, fc, dir
+}
 
-	if err := recoverFailed(recoverConfig(t), fc, capsFor(fc, fc), "42", errors.New("no change"), io.Discard, io.Discard); err != nil {
+func TestRecoverByNumber_DeclinedAppendsSettled(t *testing.T) {
+	c, fc, dir := recoverMissFixture(t)
+	path := stampPrimaryLog(t, dir, "42")
+	// The prior Run left its lineage marker, so adopt does not quarantine the
+	// stamped log whose record the decline settles.
+	if err := os.WriteFile(filepath.Join(dispatch.HostLogDirFor(dir), "issue-42.run-lineage"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	read := testutil.InstallPipeReporter(t)
+	ws := testNewSettle(c, fc, testWired(fc), fc)
+
+	var stdout bytes.Buffer
+	if err := recoverByNumber(c, fc, fc, capsFor(fc, fc), dir, testFactory(t, dir, nil), ws, ws.Registry(), "42", &stdout, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
+	if want := "    #42  status=recover-declined  note=issue 42: no open PR\n"; !strings.Contains(stdout.String(), want) {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
 	requireRecoverSettled(t, path, "complete", "recover-declined", report.OutcomeLanded, read())
 }
 
@@ -171,21 +192,18 @@ func TestRecoverQueueOne_RefusedParkCommentsAndSettlesDistinctReason(t *testing.
 	}
 }
 
-func TestRecoverFailed_RefusedRestoreCommentsRefusal(t *testing.T) {
-	c := reconcileConfig()
-	fc := forge.NewFake(dispatchLabels(c))
-	fc.SetIssue(forge.Issue{Number: "42", Labels: []string{c.InProgressLabel}})
-	fc.PriorClaimStates = map[string]forge.DispatchState{"42": forge.Complete}
+func TestRecoverByNumber_RefusedRestoreCommentsRefusal(t *testing.T) {
+	c, fc, dir := recoverMissFixture(t)
 	fc.TransitionStateErr = &forge.TransitionRefusedError{Issue: "42", From: "In Progress", To: "Done"}
-	orig := errors.New("no change")
+	ws := testNewSettle(c, fc, testWired(fc), fc)
 
 	var got error
 	testutil.CaptureStderr(t, func() {
-		got = recoverFailed(recoverConfig(t), fc, capsFor(fc, fc), "42", orig, io.Discard, io.Discard)
+		got = recoverByNumber(c, fc, fc, capsFor(fc, fc), dir, testFactory(t, dir, nil), ws, ws.Registry(), "42", io.Discard, io.Discard)
 	})
 
-	if got != orig {
-		t.Errorf("err = %v, want the original failure", got)
+	if got == nil || got.Error() != "issue 42: no open PR" {
+		t.Errorf("err = %v, want the original miss", got)
 	}
 	if len(fc.CommentCalls) != 1 || !strings.Contains(fc.CommentCalls[0].Body, `"Done"`) {
 		t.Errorf("comments = %+v, want one naming the refusal", fc.CommentCalls)
@@ -220,11 +238,4 @@ func TestRecoverQueueOne_RefusedRestoreCommentsAndSettlesDistinctReason(t *testi
 	if len(x.fc.CommentCalls) != 1 || !strings.Contains(x.fc.CommentCalls[0].Body, "could not move") {
 		t.Errorf("comments = %+v, want one naming the refusal", x.fc.CommentCalls)
 	}
-}
-
-// recoverConfig is the config recover's terminal settle reads its Driver set from.
-func recoverConfig(t *testing.T) config {
-	c := baseConfig()
-	c.connectors = driverRuntime(t)
-	return c
 }

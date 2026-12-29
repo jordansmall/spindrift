@@ -75,7 +75,8 @@ func recoverQueueScan(c config, it forge.IssueTracker, cf forge.CodeForge, caps 
 	return errQueueEmpty
 }
 
-// newRecoveryTaker is the Taker the queue scan takes every plan through.
+// newRecoveryTaker is the Taker both recover verbs take every plan through: the
+// queue scan and the hand-run.
 func newRecoveryTaker(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, stopCh, abortCh <-chan struct{}) recovery.Taker {
 	// SettledLabels is unfiltered: a Failed claim strips every one, and adopt
 	// drops the ones the issue already wore, so any left is this run's own.
@@ -126,29 +127,7 @@ func recoveryConfig(c config) recovery.Config {
 // printed even when Take returned an error: the verdict they report had landed.
 func recoverTake(c config, taker recovery.Taker, p recovery.Plan, stdout, stderr io.Writer) error {
 	out, err := taker.Take(p)
-	for _, w := range out.Warnings {
-		fmt.Fprintf(stderr, "    ?? %s\n", w)
-	}
-	switch out.Miss {
-	case recovery.MissUnreviewed:
-		fmt.Fprintf(stdout, "    #%s  status=skipped  note=%s\n", p.Num, dispatchrecord.UnreviewedNote+"; needs human triage")
-	case recovery.MissRelayFailed:
-		note := out.MissErr.Error()
-		if errors.Is(out.MissErr, forge.ErrWorkflowPermissionDenied) {
-			note += "; " + forge.WorkflowPermissionRemedy(p.Num)
-		}
-		fmt.Fprintf(stdout, "    #%s  status=failed  note=%s\n", p.Num, note)
-	case recovery.MissNoPR:
-		fmt.Fprintf(stdout, "    #%s  status=skipped  note=no open PR on %s\n", p.Num, forge.AgentBranchName(c.BranchPrefix, p.Num))
-	}
-	switch {
-	case out.Result == recovery.Declined:
-		fmt.Fprintf(stdout, "    #%s  status=recover-declined  note=%v\n", p.Num, out.Cause)
-	case out.Result == recovery.Parked, out.Result == recovery.Stopped && out.Cause != "":
-		fmt.Fprintf(stdout, "    #%s  status=failed  note=%s\n", p.Num, out.Cause)
-	case out.Result == recovery.Released:
-		fmt.Fprintf(stdout, "    #%s  status=released  note=%s\n", p.Num, out.Cause)
-	}
+	renderOutcome(c, p.Num, out, stdout, stderr)
 	if err != nil {
 		return err
 	}
@@ -172,6 +151,36 @@ func recoverTake(c config, taker recovery.Taker, p recovery.Plan, stdout, stderr
 		return waves.ErrSignalledStop
 	}
 	return nil
+}
+
+// renderOutcome prints the lines every recover verb shares for a take's
+// outcome: its warnings, a missed landing, and the Declined, Parked, Stopped
+// and Released verdicts. Verb-specific lines (a NotTaken reason) and the exit
+// verdict stay with the caller.
+func renderOutcome(c config, num string, out recovery.Outcome, stdout, stderr io.Writer) {
+	for _, w := range out.Warnings {
+		fmt.Fprintf(stderr, "    ?? %s\n", w)
+	}
+	switch out.Miss {
+	case recovery.MissUnreviewed:
+		fmt.Fprintf(stdout, "    #%s  status=skipped  note=%s\n", num, dispatchrecord.UnreviewedNote+"; needs human triage")
+	case recovery.MissRelayFailed:
+		note := out.MissErr.Error()
+		if errors.Is(out.MissErr, forge.ErrWorkflowPermissionDenied) {
+			note += "; " + forge.WorkflowPermissionRemedy(num)
+		}
+		fmt.Fprintf(stdout, "    #%s  status=failed  note=%s\n", num, note)
+	case recovery.MissNoPR:
+		fmt.Fprintf(stdout, "    #%s  status=skipped  note=no open PR on %s\n", num, forge.AgentBranchName(c.BranchPrefix, num))
+	}
+	switch {
+	case out.Result == recovery.Declined:
+		fmt.Fprintf(stdout, "    #%s  status=recover-declined  note=%v\n", num, out.Cause)
+	case out.Result == recovery.Parked, out.Result == recovery.Stopped && out.Cause != "":
+		fmt.Fprintf(stdout, "    #%s  status=failed  note=%s\n", num, out.Cause)
+	case out.Result == recovery.Released:
+		fmt.Fprintf(stdout, "    #%s  status=released  note=%s\n", num, out.Cause)
+	}
 }
 
 // skipBackingOff reports that num is waiting out its retry backoff.

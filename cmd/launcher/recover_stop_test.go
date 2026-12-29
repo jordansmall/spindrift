@@ -265,7 +265,7 @@ func TestRecoverByNumber_IssueFetchFails_NoWatcherLeak(t *testing.T) {
 	c := reconcileConfig()
 	fc := forge.NewFake(dispatchLabels(c))
 	// No SetIssue for "42": it.Issue returns an error, forcing the
-	// early return recoverFailed goes through.
+	// early decline path the take goes through.
 	dir := tempLogDir(t)
 
 	runtime.GC()
@@ -349,7 +349,7 @@ func TestRecoverByNumber_AbortAfterAdoptSettled_NoReclaim(t *testing.T) {
 // TestRecoverByNumber_AbortAfterSettleRelayed_ExitsStopWithoutRecoverFailed
 // pins issue #4694: an abort landing after the relayed-branch settle finished,
 // which the watcher did not reclaim, must still exit as a stop and never reach
-// recoverFailed's agent-failed park.
+// the agent-failed park.
 func TestRecoverByNumber_AbortAfterSettleRelayed_ExitsStopWithoutRecoverFailed(t *testing.T) {
 	orig := installStopSignal
 	stopCh := make(chan struct{})
@@ -381,7 +381,7 @@ func TestRecoverByNumber_AbortAfterSettleRelayed_ExitsStopWithoutRecoverFailed(t
 		t.Fatalf("fc.Issue(42): %v", ierr)
 	}
 	if containsLabel(iss.Labels, c.FailedLabel) {
-		t.Errorf("issue #42 labels = %v, want no %q (recoverFailed must not run)", iss.Labels, c.FailedLabel)
+		t.Errorf("issue #42 labels = %v, want no %q (no park must run)", iss.Labels, c.FailedLabel)
 	}
 }
 

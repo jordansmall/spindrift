@@ -241,7 +241,7 @@ func lockAtBox(t *testing.T, dir, num string) (heldAtBox func() bool) {
 }
 
 // awaitOnIssue runs await before every it.Issue call: on the trigger-label
-// path the first is recoverIssue's, after the record is sent and before it
+// path the first is adopt's, after the record is sent and before it
 // could take the lock itself, so the probe's answer lands there.
 type awaitOnIssue struct {
 	forge.IssueTracker

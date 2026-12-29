@@ -35,8 +35,8 @@ type Event struct {
 	// UnmarshalJSON, issue #3988), never as "key" itself.
 	Key dispatchkey.Key `json:"-"`
 	// Phase is the box event's own field — "initial", "fix-pass-N",
-	// "conflict-resolve" or "recover" (report.PhaseRecover, queue-mode
-	// recover's claim) — carried straight from the child's report.Record
+	// "conflict-resolve" or "recover" (report.PhaseRecover, a recover
+	// take's claim) — carried straight from the child's report.Record
 	// (issue #3627); and the self_update event's, "built", "blocked" or
 	// "handoff" or "rolled-back" (issues #5012, #5016, #5017). No other event
 	// sets it.

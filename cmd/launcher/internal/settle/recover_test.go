@@ -231,8 +231,8 @@ func TestRecover_LenientNothingRelayedIsErrNothingRelayed(t *testing.T) {
 	e.assertSettledNothing(t)
 }
 
-// Both relay stages' errors survive for main's workflow-permission note and
-// recoverFailed to read, with the issue's labels left alone.
+// Both relay stages' errors survive for the verb's workflow-permission note
+// and recover's decline to read, with the issue's labels left alone.
 func TestRecover_RelayFailureErrorsSurvive(t *testing.T) {
 	t.Run("relay", func(t *testing.T) {
 		e := newRecoverEnv(t, false)
