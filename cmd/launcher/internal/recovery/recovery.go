@@ -90,6 +90,13 @@ type Plan struct {
 	Source   Source
 	Verdict  Verdict
 	Evidence Evidence
+	// decision is settle's ruling on a Failed plan that reached one. Its fields
+	// are unexported, and Evidence keeps no pass manifest, so a take carries the
+	// value rather than rebuilding it.
+	decision settle.RecoverDecision
+	// warnings are the evidence-read errors planning tolerated, for the taker
+	// to report.
+	warnings []string
 }
 
 // Config is the policy planning reads.
@@ -291,13 +298,20 @@ func planFailed(cfg Config, w World, num string) (Plan, error) {
 		p.Verdict, p.Evidence.OpenPRURL = OpenPR, res.URL
 		return p, nil
 	}
-	// Errors are dropped so an unparseable report stays adoptable, and an
-	// unreadable manifest just means no pass evidence; the taker re-reads and logs
-	// them.
-	resolved, _ := dispatch.ResolveFromLogs(w.Pwd, num, "")
-	passes, _ := dispatch.ReadPasses(w.Pwd, num)
+	// Errors don't fail the plan, so an unparseable report stays adoptable and
+	// an unreadable manifest just means no pass evidence; they are kept for the
+	// taker to report.
+	resolved, resolveErr := dispatch.ResolveFromLogs(w.Pwd, num, "")
+	passes, passesErr := dispatch.ReadPasses(w.Pwd, num)
+	if resolveErr != nil {
+		p.warnings = append(p.warnings, fmt.Sprintf("resolve pass logs: %v", resolveErr))
+	}
+	if passesErr != nil {
+		p.warnings = append(p.warnings, fmt.Sprintf("pass-manifest scan: %v", passesErr))
+	}
 	p.Evidence.Resolved = resolved
-	switch act := w.Settle.DecideRecover(settle.RecoverInput{Num: num, Resolved: resolved, Passes: passes, Strict: true}).Action; act {
+	dec := w.Settle.DecideRecover(settle.RecoverInput{Num: num, Resolved: resolved, Passes: passes, Strict: true})
+	switch act := dec.Action; act {
 	case settle.RecoverUnreviewed:
 		p.Verdict = Unreviewed
 		return p, nil
@@ -316,6 +330,7 @@ func planFailed(cfg Config, w World, num string) (Plan, error) {
 	if err != nil {
 		return p, fmt.Errorf("recover: %w", LocalError{fmt.Errorf("#%s: identify bundle: %w", num, err)})
 	}
+	p.decision = dec
 	rec := record.LoadAttempt(w.Pwd, num, bundleID)
 	p.Evidence.BundleID, p.Evidence.Attempt = bundleID, rec
 	p.Verdict = AttemptVerdict(rec, time.Now(), cfg.MaxAttempts, cfg.BackoffUnit)
