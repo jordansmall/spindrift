@@ -83,6 +83,8 @@ func newTakeFixture(t *testing.T) *takeFixture {
 		Config: x.cfg, Pwd: x.pwd, Tracker: x.fc, CodeForge: cf, Factory: f, Settle: s,
 		Terminated:    s.Registry(),
 		SettledLabels: []string{labels.Complete, labels.Failed},
+		Unlabeler:     x.fc,
+		ClaimStrips:   forge.TransitionRemoveLabels(labels, forge.VerdictLabels{}, forge.Dispatchable, forge.InProgress),
 		OnSettled: func(num string, v settle.Verdict, note string) {
 			x.settled = append(x.settled, settledCall{num, v, note})
 			settle.RecoverSettled(dispatchkey.Issue(num), "", v, hostop.DispatchSettled{Note: note}, drivers)
@@ -541,10 +543,17 @@ func TestTake_RefusesAPlanThatIsNotAFailedTake(t *testing.T) {
 	x.addLabeled("7")
 	x.addFailed("8")
 	x.attempts("8", 1, time.Now(), false)
+	// A Labeled plan is takeable now, so #7's is made one nobody takes.
+	plan7 := x.planFor("7")
+	plan7.Verdict = recovery.LockHeld
 
 	for _, num := range []string{"7", "8"} {
-		if _, err := x.taker.Take(x.planFor(num)); err == nil {
-			t.Errorf("#%s: Take accepted a plan that is not a Failed Take/GiveUpPending", num)
+		p := x.planFor(num)
+		if num == "7" {
+			p = plan7
+		}
+		if _, err := x.taker.Take(p); err == nil {
+			t.Errorf("#%s: Take accepted a plan that is not takeable", num)
 		}
 	}
 	if len(x.fc.TransitionStateCalls) != 0 {
@@ -1053,5 +1062,239 @@ func TestTakeStranded_AMissOnAnIssueThatWasCompleteRestoresComplete(t *testing.T
 	}
 	if len(x.settled) != 1 || x.settled[0].v.Reason() != dispatchrecord.ReasonRecoverDeclined {
 		t.Errorf("settled = %+v, want one recover-declined report", x.settled)
+	}
+}
+
+// addLabeledWith seeds a Labeled issue wearing the trigger plus extra labels.
+func (x *takeFixture) addLabeledWith(num string, extra ...string) {
+	x.fc.SetIssue(forge.Issue{Number: num, Labels: append([]string{trigger}, extra...)})
+}
+
+func (x *takeFixture) openPR(num string) {
+	x.fc.SetPR(prefix+num, forge.PR{URL: draftPR})
+	x.fc.SetDraft(draftPR, false)
+}
+
+func TestTakeLabeled_AStopDuringASuccessfulLandingLandsAndSignals(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addLabeledWith("42")
+	x.openPR("42")
+	p := x.planFor("42")
+	// adopt resolves the open PR before landing, so a stop on OpenPRForBranch
+	// would park the take before it lands; wait for the landing's poll of the checks.
+	x.stopDuring("CheckState")
+
+	out, err := x.taker.Take(p)
+
+	if err != nil || out.Result != recovery.Landed || !out.Signalled {
+		t.Fatalf("take = %+v, %v; want Landed and Signalled", out, err)
+	}
+	if x.fc.Merged != draftPR {
+		t.Errorf("merged = %q, want the open PR %q", x.fc.Merged, draftPR)
+	}
+	if got := x.labelsOf("42"); slices.Contains(got, trigger) {
+		t.Errorf("labels = %v, want %q stripped", got, trigger)
+	}
+}
+
+func TestTakeLabeled_LandsAnOpenPRAndClearsTheTriggerAndStaleLabels(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addLabeledWith("42", labels.Failed, labels.Dispatchable)
+	x.openPR("42")
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Landed || out.Signalled {
+		t.Errorf("outcome = %+v, want Landed, not signalled", out)
+	}
+	if x.fc.Merged != draftPR {
+		t.Errorf("merged = %q, want the open PR %q", x.fc.Merged, draftPR)
+	}
+	got := x.labelsOf("42")
+	for _, gone := range []string{trigger, labels.Failed, labels.Dispatchable} {
+		if slices.Contains(got, gone) {
+			t.Errorf("labels = %v, want %q stripped", got, gone)
+		}
+	}
+}
+
+func TestTakeLabeled_AnIssueAlreadyInProgressIsStillAdoptedWithItsStaleLabelsStripped(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addLabeledWith("42", labels.InProgress, labels.Complete, labels.Failed)
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Parked {
+		t.Errorf("outcome = %+v, want Parked: nothing to land", out)
+	}
+	got := x.labelsOf("42")
+	if slices.Contains(got, labels.Complete) || slices.Contains(got, trigger) {
+		t.Errorf("labels = %v, want %q and the trigger stripped", got, labels.Complete)
+	}
+	if !slices.Contains(got, labels.Failed) || slices.Contains(got, labels.InProgress) {
+		t.Errorf("labels = %v, want parked on %q only", got, labels.Failed)
+	}
+}
+
+func TestTakeLabeled_AFailedSettledLabelStripKeepsTheIssueInProgress(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addLabeledWith("42", labels.InProgress, labels.Complete)
+	x.openPR("42")
+	// The trigger removal precedes the claim; fail every later RemoveLabels.
+	x.fc.On("TransitionState", func(int) { x.fc.RemoveLabelsErr = errors.New("tracker: 502") })
+
+	_, err := x.take("42")
+
+	if err == nil || !strings.Contains(err.Error(), "clear settled labels") {
+		t.Fatalf("err = %v, want one wrapping \"clear settled labels\"", err)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.InProgress) {
+		t.Errorf("labels = %v, want %q kept", got, labels.InProgress)
+	}
+	if x.fc.Merged != "" {
+		t.Errorf("merged = %q, want nothing landed", x.fc.Merged)
+	}
+}
+
+func TestTakeLabeled_AFailedClaimKeepsTheSettledLabel(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addLabeledWith("42", labels.Failed)
+	x.fc.TransitionStateErr = errors.New("tracker: 502")
+
+	_, err := x.take("42")
+
+	if err == nil || !strings.Contains(err.Error(), "claim #42") {
+		t.Fatalf("err = %v, want a claim error", err)
+	}
+	if got := x.labelsOf("42"); slices.Contains(got, trigger) || !slices.Contains(got, labels.Failed) {
+		t.Errorf("labels = %v, want the trigger gone and %q kept", got, labels.Failed)
+	}
+}
+
+func TestTakeLabeled_AHeldLockIsNotTakenAndKeepsTheTrigger(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addLabeledWith("42", labels.InProgress)
+	x.openPR("42")
+	p := x.planFor("42")
+	release, err := dispatch.ClaimIssue(x.pwd, "42")
+	x.must(err)
+	defer release()
+
+	out, err := x.taker.Take(p)
+
+	if err != nil || out.Result != recovery.NotTaken || out.Reason != recovery.ReasonLockHeld {
+		t.Fatalf("take = %+v, %v; want NotTaken on a held lock", out, err)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, trigger) || len(x.fc.TransitionStateCalls) != 0 {
+		t.Errorf("labels = %v, transitions = %v, want the trigger left for the next scan", got, x.fc.TransitionStateCalls)
+	}
+}
+
+func TestTakeLabeled_NothingToLandParksWithTheTriggerAsRetryHint(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addLabeledWith("42", labels.InProgress)
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Parked || out.Miss != recovery.MissNoPR {
+		t.Errorf("outcome = %+v, want Parked after a no-PR miss", out)
+	}
+	got := x.labelsOf("42")
+	if !slices.Contains(got, labels.Failed) || slices.Contains(got, labels.InProgress) || slices.Contains(got, trigger) {
+		t.Errorf("labels = %v, want parked on %q with in-progress and trigger gone", got, labels.Failed)
+	}
+	bodies := x.fc.CommentBodies("42")
+	if len(bodies) != 1 {
+		t.Fatalf("comments = %v, want exactly one", bodies)
+	}
+	for _, want := range []string{"did not land", "no open PR", "re-apply `" + trigger + "` to try recover again, or `" + labels.Dispatchable + "`"} {
+		if !strings.Contains(bodies[0], want) {
+			t.Errorf("comment = %q, want it to mention %q", bodies[0], want)
+		}
+	}
+	if _, err := os.Stat(record.AttemptPath(x.pwd, "42")); err == nil {
+		t.Error("a Labeled park wrote an attempt record")
+	}
+}
+
+func TestTakeLabeled_StopBeforeTheTakeTouchesNothing(t *testing.T) {
+	for _, sig := range []string{"stop", "abort"} {
+		t.Run(sig, func(t *testing.T) {
+			x := newTakeFixture(t)
+			x.addLabeledWith("42", labels.InProgress)
+			p := x.planFor("42")
+			if sig == "stop" {
+				close(x.stop)
+			} else {
+				close(x.abort)
+			}
+
+			out, err := x.taker.Take(p)
+
+			if err != nil || out.Result != recovery.Stopped || out.Cause != "" {
+				t.Fatalf("take = %+v, %v; want Stopped with no cause", out, err)
+			}
+			if got := x.labelsOf("42"); !slices.Contains(got, trigger) || !slices.Contains(got, labels.InProgress) || len(got) != 2 {
+				t.Errorf("labels = %v, want untouched", got)
+			}
+			if len(x.fc.TransitionStateCalls) != 0 || len(x.fc.CommentCalls) != 0 {
+				t.Errorf("a stop before the take wrote: transitions=%v comments=%v", x.fc.TransitionStateCalls, x.fc.CommentCalls)
+			}
+		})
+	}
+}
+
+func TestTakeLabeled_StopOnTheClaimParksAsStoppedWithAComment(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addLabeledWith("42")
+	p := x.planFor("42")
+	x.fc.On("TransitionState", func(n int) {
+		if n == 1 {
+			close(x.stop)
+		}
+	})
+
+	out, err := x.taker.Take(p)
+
+	if err != nil || out.Result != recovery.Stopped || out.Cause != "stopped before recover finished" {
+		t.Fatalf("take = %+v, %v; want Stopped carrying the stopped cause", out, err)
+	}
+	got := x.labelsOf("42")
+	if !slices.Contains(got, labels.Failed) || slices.Contains(got, labels.InProgress) {
+		t.Errorf("labels = %v, want parked on %q", got, labels.Failed)
+	}
+	bodies := x.fc.CommentBodies("42")
+	if len(bodies) != 1 || !strings.Contains(bodies[0], "stopped before recover finished") || !strings.Contains(bodies[0], "`"+trigger+"`") {
+		t.Errorf("comments = %v, want one naming the stop and the trigger", bodies)
+	}
+}
+
+func TestTakeLabeled_RefusesWithoutAnUnlabelerOrATriggerLabel(t *testing.T) {
+	for name, mutate := range map[string]func(*recovery.Taker){
+		"no unlabeler":     func(tk *recovery.Taker) { tk.Unlabeler = nil },
+		"no trigger label": func(tk *recovery.Taker) { tk.Config.TriggerLabel = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := newTakeFixture(t)
+			x.addLabeledWith("42", labels.InProgress)
+			p := x.planFor("42")
+			mutate(&x.taker)
+
+			if _, err := x.taker.Take(p); err == nil {
+				t.Fatal("Take accepted a Labeled plan it cannot claim")
+			}
+			if got := x.labelsOf("42"); !slices.Contains(got, trigger) || len(x.fc.TransitionStateCalls) != 0 {
+				t.Errorf("labels = %v, transitions = %v, want nothing touched", got, x.fc.TransitionStateCalls)
+			}
+		})
 	}
 }
