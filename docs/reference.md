@@ -3481,7 +3481,10 @@ Its tracker write primitives are held to the tracker contract
 (`forgetest.RunHostPostedCommentContract`) and the issue-filer contract
 (`forgetest.RunIssueFilerContract`), which
 `cmd/launcher/internal/forge/github/connector_trackerwrites_test.go` runs
-against the compiled Connector behind the host.
+against the compiled Connector behind the host. `PostIssue` returns the filed
+issue's reference: a hosted tracker gives its https URL and the id it ends in
+(a number, or a key such as a Jira key), the local tracker its `local:<slug>`
+URL and no id.
 
 The host's checks follow the same rule (issue #6884). With a `github` backend
 row that is routed (under `github.com`), the

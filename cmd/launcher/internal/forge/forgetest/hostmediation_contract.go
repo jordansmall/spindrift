@@ -2,6 +2,7 @@ package forgetest
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -144,7 +145,9 @@ func RunHostPostedCommentContract(t *testing.T, ch HostPostedCommentHarness) {
 
 // RunIssueFilerContract runs only the host-posted issue-filing scenarios, for
 // a tracker-only adapter (Jira) that has no bundle relay or draft-PR seam to
-// drive RunHostMediationContract with.
+// drive RunHostMediationContract with. A hosted tracker must return the filed
+// issue's https URL and the id it ends in (a number, or a key such as a Jira
+// key); the local tracker its local:<slug> URL and no id.
 func RunIssueFilerContract(t *testing.T, ih IssueFilerHarness) {
 	t.Run("HostPostedIssueFiling", func(t *testing.T) { testHostPostedIssueFiling(t, ih) })
 	t.Run("HostPostedIssueFilingFails", func(t *testing.T) { testHostPostedIssueFilingFails(t, ih) })
@@ -343,7 +346,9 @@ func testHostPostedCommentFails(t *testing.T, h HostPostedCommentHarness) {
 }
 
 // testHostPostedIssueFiling covers the fourth host-mediated write channel
-// (issue #2018, ADR 0034).
+// (issue #2018, ADR 0034). The returned reference must name the filed issue: a
+// hosted tracker returns an https URL and the id that URL ends in, the local
+// tracker a host-less "local:<slug>" URL and no id.
 func testHostPostedIssueFiling(t *testing.T, ih IssueFilerHarness) {
 	f := mustHostPostedIssueFiler(t, ih)
 	title, body, labels := ih.SeedIssueFilerTarget(false)
@@ -352,11 +357,41 @@ func testHostPostedIssueFiling(t *testing.T, ih IssueFilerHarness) {
 	if err != nil {
 		t.Fatalf("PostIssue(%q, %q, %v): %v", title, body, labels, err)
 	}
+	assertIssueRef(t, ref)
+	if !ih.IssuePosted(title, body, labels) {
+		t.Fatalf("PostIssue(%q, %q, %v) reported success but was not recorded", title, body, labels)
+	}
+}
+
+// assertIssueRef checks the reference by the URL's own form, never the
+// backend's name: the local tracker's "local:<slug>" URL carries no id, any
+// other URL must be https and end in the id.
+func assertIssueRef(t testing.TB, ref forge.IssueRef) {
+	t.Helper()
 	if ref.URL == "" {
 		t.Fatal("PostIssue(...) returned an empty URL")
 	}
-	if !ih.IssuePosted(title, body, labels) {
-		t.Fatalf("PostIssue(%q, %q, %v) reported success but was not recorded", title, body, labels)
+	u, err := url.Parse(ref.URL)
+	if err != nil {
+		t.Fatalf("PostIssue(...) URL %q does not parse: %v", ref.URL, err)
+	}
+	if u.Scheme == forge.LocalIssueURLScheme {
+		if ref.ID != "" {
+			t.Errorf("PostIssue(...) ID = %q for local URL %q, want empty", ref.ID, ref.URL)
+		}
+		if u.Opaque == "" {
+			t.Errorf("PostIssue(...) local URL %q names no slug", ref.URL)
+		}
+		return
+	}
+	if u.Scheme != "https" || u.Host == "" {
+		t.Fatalf("PostIssue(...) URL %q is neither local nor an https URL with a host", ref.URL)
+	}
+	if ref.ID == "" || ref.ID == "." || ref.ID == ".." || strings.Contains(ref.ID, "/") {
+		t.Fatalf("PostIssue(...) ID = %q for URL %q, want a usable id", ref.ID, ref.URL)
+	}
+	if !strings.HasSuffix(u.Path, "/"+ref.ID) {
+		t.Errorf("PostIssue(...) ID = %q is not the last path segment of %q", ref.ID, ref.URL)
 	}
 }
 
