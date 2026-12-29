@@ -296,6 +296,9 @@ func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
+// butlerFooter is the footer settle files under; a var so a test can reword it.
+var butlerFooter = butlerBacklink
+
 // butlerBacklink renders the per-intent backlink appended to a filed
 // finding's body: which Chore filed it, the Box-claimed class if any
 // (issues #3870, #3880), and which files it concerns.

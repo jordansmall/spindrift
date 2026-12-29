@@ -255,10 +255,13 @@ func (a *alertsSettle) validate(num string, raw []string) ([]string, []ledger.Dr
 	return vetFindings(a.out, num, a.chore, raw, anchors, nil)
 }
 
-// backlink is a finding's footer: who filed it and a link to each alert it
+// trailer is empty: an alerts finding's footer is all lead.
+func (a *alertsSettle) trailer(settle.Finding) string { return "" }
+
+// lead is a finding's footer: who filed it and a link to each alert it
 // cites. It stands in for the butler's, which names the butler; a promotion
 // note, when the finding earns one, follows it.
-func (a *alertsSettle) backlink(f settle.Finding) string {
+func (a *alertsSettle) lead(f settle.Finding) string {
 	lead := fmt.Sprintf("Filed by the `%s` Security source.", a.chore)
 	if f.Class != "" {
 		lead += fmt.Sprintf(" Class: `%s`.", f.Class)
