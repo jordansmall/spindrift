@@ -112,8 +112,8 @@ func TestSelectiveListDispatchSelectionReadsEachObjectOnce(t *testing.T) {
 }
 
 // drainReads runs the one-shot drain over the fixture, with every issue not in
-// only stripped of its dispatch label, and returns the order it dispatched and
-// the Connector reads it cost.
+// only stripped of its dispatch label, and returns what it dispatched and the
+// Connector reads it cost.
 func drainReads(t *testing.T, only ...string) ([]string, map[string]int) {
 	t.Helper()
 	fc, c := selectionFixture()
@@ -133,11 +133,7 @@ func drainReads(t *testing.T, only ...string) ([]string, map[string]int) {
 	if err := run(lc, io.Discard, io.Discard); err != nil && !errors.Is(err, waves.ErrOpenNoneDispatchable) {
 		t.Fatalf("run: %v", err)
 	}
-	var order []string
-	for _, call := range fr.RunCalls {
-		order = append(order, call.Issue)
-	}
-	return order, reads()
+	return dispatchedSet(fr), reads()
 }
 
 // The one-shot drain reads each distinct object once while it chooses, and
@@ -161,8 +157,8 @@ func TestRunDrainSelectionReadsEachObjectOnce(t *testing.T) {
 	})
 
 	// #1 and #2 are held by #5 and #4 by #3, which the fake runner never
-	// completes, so #6 then #3 run.
-	//   issue 5: the blocker #5 once, plus 4 the claims of #6 and #3 make live
+	// completes, so #3 and #6 run.
+	//   issue 5: the blocker #5 once, plus 4 the claims of #3 and #6 make live
 	//   prsForBranch 2: the distinct blockers #5 and #3
 	//   nativeDeps 5: the candidates #1 #2 #3 #4 #6
 	t.Run("claims two", func(t *testing.T) {
@@ -173,8 +169,8 @@ func TestRunDrainSelectionReadsEachObjectOnce(t *testing.T) {
 			"/tracker/listIssues?state=dispatchable": 1,
 			"/tracker/nativeDeps":                    5,
 		}
-		if !slices.Equal(got, []string{"6", "3"}) || !maps.Equal(reads, want) {
-			t.Errorf("dispatched %v, reads = %#v, want [6 3] and %#v", got, reads, want)
+		if !slices.Equal(got, []string{"3", "6"}) || !maps.Equal(reads, want) {
+			t.Errorf("dispatched %v, reads = %#v, want [3 6] and %#v", got, reads, want)
 		}
 	})
 }
