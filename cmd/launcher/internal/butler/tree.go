@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"spindrift.dev/launcher/internal/dispatchkind"
-	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/signalwire"
 )
@@ -117,12 +116,12 @@ func FetchTreeFrom(scratch, url, branch string, cred gitexec.CredentialSource) (
 func fetchBranchTip(src gitexec.CredentialSource, repo, url, branch string) error {
 	cred, err := src.Get()
 	if err != nil {
-		return fmt.Errorf("butler: fetch branch %s from %s: %w", branch, forge.RedactURLCredentials(url), err)
+		return fmt.Errorf("butler: fetch branch %s from %s: %w", branch, gitexec.RedactURLCredentials(url), err)
 	}
 	ref := "refs/heads/" + branch
 	cmd := cred.Apply(gitexec.Cmd(nil, "-C", repo, "fetch", "--depth=1", "-q", url, "+"+ref+":"+ref), url)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("butler: fetch branch %s from %s: %w: %s", branch, forge.RedactURLCredentials(url), cred.Explain(err, out, url), forge.RedactURLCredentials(string(out)))
+		return fmt.Errorf("butler: fetch branch %s from %s: %w: %s", branch, gitexec.RedactURLCredentials(url), cred.Explain(err, out, url), gitexec.RedactURLCredentials(string(out)))
 	}
 	return nil
 }

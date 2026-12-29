@@ -343,7 +343,7 @@ func runRedacted(cmd *exec.Cmd) (string, error) {
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	err := cmd.Run()
-	return forge.RedactURLCredentials(strings.TrimSpace(buf.String())), err
+	return gitexec.RedactURLCredentials(strings.TrimSpace(buf.String())), err
 }
 
 // setCommitIdentity pins the configured committer name and email on the clone

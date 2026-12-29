@@ -172,7 +172,7 @@ func withoutUserinfo(rawURL string) string {
 	rest := rawURL[i+3:]
 	authority := rest
 	// Only "/" ends it: an unescaped password may hold "?" or "#", and
-	// forge.RedactURLCredentials ends the authority the same way.
+	// RedactURLCredentials ends the authority the same way.
 	if j := strings.IndexByte(rest, '/'); j >= 0 {
 		authority = rest[:j]
 	}

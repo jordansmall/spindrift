@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/dispatchkind"
-	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/gitexec"
 )
 
@@ -90,11 +89,11 @@ func NewRemoteFromKind(kind *dispatchkind.Descriptor, scratch, url string, cred 
 func (r Remote) sync() error {
 	cred, err := r.cred.Get()
 	if err != nil {
-		return fmt.Errorf("ledger: fetch %s: %w", forge.RedactURLCredentials(r.url), err)
+		return fmt.Errorf("ledger: fetch %s: %w", gitexec.RedactURLCredentials(r.url), err)
 	}
 	out, err := cred.Apply(gitexec.Cmd(r.gitArgs, "-C", r.repo, "fetch", "--prune", "-q", r.url, r.refspec()), r.url).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("ledger: fetch %s: %w: %s", forge.RedactURLCredentials(r.url), cred.Explain(err, out, r.url), forge.RedactURLCredentials(string(out)))
+		return fmt.Errorf("ledger: fetch %s: %w: %s", gitexec.RedactURLCredentials(r.url), cred.Explain(err, out, r.url), gitexec.RedactURLCredentials(string(out)))
 	}
 	return nil
 }
@@ -112,11 +111,11 @@ func (r Remote) History(chore string, since time.Time) ([]Entry, error) {
 func (r Remote) lsRemote(ref string) (string, error) {
 	cred, err := r.cred.Get()
 	if err != nil {
-		return "", fmt.Errorf("ledger: ls-remote %s %s: %w", forge.RedactURLCredentials(r.url), ref, err)
+		return "", fmt.Errorf("ledger: ls-remote %s %s: %w", gitexec.RedactURLCredentials(r.url), ref, err)
 	}
 	out, err := cred.Apply(gitexec.Cmd(r.gitArgs, "ls-remote", r.url, ref), r.url).Output()
 	if err != nil {
-		return "", fmt.Errorf("ledger: ls-remote %s %s: %w", forge.RedactURLCredentials(r.url), ref, cred.Explain(err, nil, r.url))
+		return "", fmt.Errorf("ledger: ls-remote %s %s: %w", gitexec.RedactURLCredentials(r.url), ref, cred.Explain(err, nil, r.url))
 	}
 	fields := strings.Fields(string(out))
 	if len(fields) == 0 {
@@ -147,7 +146,7 @@ func (r Remote) Append(chore, old string, s State, at time.Time) (string, error)
 	refspec := fmt.Sprintf("%s:%s", newCommit, ref)
 	cred, err := r.cred.Get()
 	if err != nil {
-		return "", fmt.Errorf("ledger: push %s %s: %w", forge.RedactURLCredentials(r.url), ref, err)
+		return "", fmt.Errorf("ledger: push %s %s: %w", gitexec.RedactURLCredentials(r.url), ref, err)
 	}
 	pushOut, err := cred.Apply(gitexec.Cmd(r.gitArgs, "-C", r.repo, "push", "-q", r.url, lease, refspec), r.url).CombinedOutput()
 	if err != nil {
@@ -169,7 +168,7 @@ func (r Remote) Append(chore, old string, s State, at time.Time) (string, error)
 		if cur != old {
 			return "", fmt.Errorf("%w: %s", ErrLostRace, ref)
 		}
-		return "", fmt.Errorf("ledger: push %s: %w: %s", ref, cred.Explain(err, pushOut, r.url), forge.RedactURLCredentials(string(pushOut)))
+		return "", fmt.Errorf("ledger: push %s: %w: %s", ref, cred.Explain(err, pushOut, r.url), gitexec.RedactURLCredentials(string(pushOut)))
 	}
 	return newCommit, nil
 }

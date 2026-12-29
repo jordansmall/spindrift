@@ -11,7 +11,7 @@ import (
 	"os/exec"
 
 	"spindrift.dev/launcher/internal/backendkit"
-	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/gitexec"
 )
 
 // Config is what the clone reads from the Box's environment.
@@ -98,7 +98,7 @@ func run(stdout, stderr io.Writer, dir, name string, args ...string) error {
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
 		// Args can carry a URL with userinfo, so redact before the error leaves.
-		return errors.New(forge.RedactURLCredentials(fmt.Sprintf("%s %v: %v", name, args, err)))
+		return errors.New(gitexec.RedactURLCredentials(fmt.Sprintf("%s %v: %v", name, args, err)))
 	}
 	return nil
 }

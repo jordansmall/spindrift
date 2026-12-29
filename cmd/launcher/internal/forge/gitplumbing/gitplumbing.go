@@ -124,7 +124,7 @@ func wrapForcePushError(err error, stderr string) error {
 	s := strings.TrimSpace(stderr)
 	suffix := ""
 	if s != "" {
-		suffix = ": " + forge.RedactURLCredentials(s)
+		suffix = ": " + gitexec.RedactURLCredentials(s)
 	}
 	var sentinel error
 	switch {
