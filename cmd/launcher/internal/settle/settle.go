@@ -126,8 +126,12 @@ type Settler interface {
 // settles through ResearchSettle instead.
 type MergeSettler interface {
 	Settler
-	// Recover is spindrift recover's single entry; see Settle.Recover.
+	// Recover is DecideRecover, Begin and LandRecover in one; see Settle.Recover.
 	Recover(in RecoverInput) (Settlement, error)
+	// DecideRecover is spindrift recover's read-only decision; see Settle.DecideRecover.
+	DecideRecover(in RecoverInput) RecoverDecision
+	// LandRecover lands a decision the caller claimed; see Settle.LandRecover.
+	LandRecover(d dispatch.Dispatcher, dec RecoverDecision) (Settlement, error)
 	// SettlePatch is the Butler patch gate's entry; see Settle.SettlePatch.
 	SettlePatch(owner dispatchkey.Key, num, prURL string) Settlement
 }

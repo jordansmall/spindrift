@@ -1,6 +1,7 @@
 package settle
 
 import (
+	"fmt"
 	"sync"
 
 	"spindrift.dev/launcher/internal/dispatch"
@@ -23,8 +24,8 @@ type SettlePatchCall struct {
 	Num, PRURL string
 }
 
-// RecoverCall records one Recover invocation that passed its pre-Begin
-// declines and whose Begin succeeded.
+// RecoverCall records one Recover or LandRecover invocation that passed its
+// pre-Begin declines and whose Begin succeeded.
 type RecoverCall struct {
 	Num, OpenPR string
 	Strict      bool
@@ -51,8 +52,12 @@ type Fake struct {
 	RecoverDecline Settlement
 	// RecoverNothing makes Recover return ErrNothingToRecover before Begin.
 	RecoverNothing bool
-	// RecoverErr is returned by Recover after a successful Begin.
+	// RecoverErr is returned by Recover after a successful Begin, and by
+	// LandRecover.
 	RecoverErr error
+	// RecoverAction overrides DecideRecover's Action; zero decides RecoverAdopt
+	// when the input has an open PR, else RecoverRelay.
+	RecoverAction RecoverAction
 }
 
 var _ Settler = (*Fake)(nil)
@@ -96,6 +101,33 @@ func (f *Fake) Recover(in RecoverInput) (Settlement, error) {
 	f.Fire("Recover")
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.RecoverCalls = append(f.RecoverCalls, RecoverCall{Num: in.Num, OpenPR: in.OpenPR, Strict: in.Strict, Resolved: in.Resolved, Passes: in.Passes})
+	return f.Settlement, f.RecoverErr
+}
+
+// DecideRecover returns the decision RecoverAction names, keeping in.
+func (f *Fake) DecideRecover(in RecoverInput) RecoverDecision {
+	act := f.RecoverAction
+	if act == 0 {
+		act = RecoverRelay
+		if in.OpenPR != "" {
+			act = RecoverAdopt
+		}
+	}
+	return RecoverDecision{Action: act, in: in}
+}
+
+// LandRecover fires the "LandRecover" hook, records the decision's input as a
+// RecoverCall, and returns Settlement and RecoverErr. Like Settle.LandRecover it
+// errors, firing and recording nothing, on a decision that is not landable.
+func (f *Fake) LandRecover(_ dispatch.Dispatcher, dec RecoverDecision) (Settlement, error) {
+	if dec.Action != RecoverAdopt && dec.Action != RecoverRelay {
+		return Settlement{}, fmt.Errorf("settle: recover #%s: decision %v is not landable", dec.in.Num, dec.Action)
+	}
+	f.Fire("LandRecover")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	in := dec.in
 	f.RecoverCalls = append(f.RecoverCalls, RecoverCall{Num: in.Num, OpenPR: in.OpenPR, Strict: in.Strict, Resolved: in.Resolved, Passes: in.Passes})
 	return f.Settlement, f.RecoverErr
 }

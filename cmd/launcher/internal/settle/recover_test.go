@@ -3,14 +3,18 @@ package settle
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"spindrift.dev/launcher/internal/dispatch"
-	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/passmanifest"
+	"spindrift.dev/launcher/internal/report"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 const (
@@ -18,17 +22,15 @@ const (
 	recoverPR  = "https://github.com/owner/repo/pull/2225"
 )
 
-var errRecoverBegin = errors.New("claim lost")
-
-// recoverEnv is a PR-forge Settle with a Begin that counts its calls.
+// recoverEnv is a PR-forge Settle whose issue has a stamped Pass log, so a
+// landing's settled record is observable.
 type recoverEnv struct {
-	fc     *forge.Fake
-	s      *Settle
-	c      Config
-	outbox string
-	begins int
-	beginE error
-	steps  *ProgressRecorder
+	fc      *forge.Fake
+	s       *Settle
+	c       Config
+	outbox  string
+	logPath string
+	steps   *ProgressRecorder
 }
 
 func newRecoverEnv(t *testing.T, bundle bool) *recoverEnv {
@@ -41,22 +43,26 @@ func newRecoverEnv(t *testing.T, bundle bool) *recoverEnv {
 	if bundle {
 		writeBundle(t, outbox)
 	}
+	logPath := rootLogPath(t, "issue-"+recoverNum+".log")
+	if err := os.WriteFile(logPath, []byte(startLine("work:"+recoverNum+"@x", "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	c := baseConfig()
 	c.OutboxDir = func(string) string { return outbox }
+	c.LogPath = func(string) string { return logPath }
 	c.BaseBranch = "main"
 	steps := &ProgressRecorder{}
 	c.Progress = steps
-	return &recoverEnv{fc: fc, c: c, outbox: outbox, steps: steps, s: newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())}
+	return &recoverEnv{fc: fc, c: c, outbox: outbox, logPath: logPath, steps: steps, s: newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())}
 }
 
 func (e *recoverEnv) in(openPR string, resolved outcome.Resolved, passes []passmanifest.Entry, strict bool) RecoverInput {
-	return RecoverInput{
-		Num: recoverNum, OpenPR: openPR, Resolved: resolved, Passes: passes, Strict: strict,
-		Begin: func() (dispatch.Dispatcher, error) {
-			e.begins++
-			return dispatch.NewFake(), e.beginE
-		},
-	}
+	return RecoverInput{Num: recoverNum, OpenPR: openPR, Resolved: resolved, Passes: passes, Strict: strict}
+}
+
+// land is the caller's side of a landable decision: LandRecover on a started Dispatcher.
+func (e *recoverEnv) land(dec RecoverDecision) (Settlement, error) {
+	return e.s.LandRecover(&dispatch.Fake{RecordIDResult: "work:" + recoverNum + "@x", DriversResult: testDrivers}, dec)
 }
 
 func readyReport() outcome.Resolved {
@@ -71,17 +77,22 @@ func (e *recoverEnv) assertSettledNothing(t *testing.T) {
 	}
 }
 
-// An open PR does not vouch for a run whose success self-report is stale
-// (issue #5973), so Recover declines it before it claims the issue.
-func TestRecover_UnreviewedOpenPRWithSuccessReportDeclinesBeforeBegin(t *testing.T) {
-	e := newRecoverEnv(t, true)
-	st, err := e.s.Recover(e.in(recoverPR, readyReport(), implementReadyPasses(), false))
-	want := Settlement{Verdict: ForReason(dispatchrecord.ReasonUnreviewed), Note: dispatchrecord.UnreviewedNote}
-	if err != nil || st != want {
-		t.Fatalf("Recover = %+v, %v; want %+v, nil", st, err, want)
+func (e *recoverEnv) logText(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(e.logPath)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if e.begins != 0 {
-		t.Errorf("Begin called %d times, want 0", e.begins)
+	return string(b)
+}
+
+// An open PR does not vouch for a run whose success self-report is stale
+// (issue #5973), so DecideRecover declines it before the caller claims.
+func TestDecideRecover_UnreviewedOpenPRWithSuccessReportDeclines(t *testing.T) {
+	e := newRecoverEnv(t, true)
+	dec := e.s.DecideRecover(e.in(recoverPR, readyReport(), implementReadyPasses(), false))
+	if dec.Action != RecoverUnreviewed {
+		t.Fatalf("Action = %d, want RecoverUnreviewed", dec.Action)
 	}
 	e.assertSettledNothing(t)
 }
@@ -93,12 +104,13 @@ func TestRecover_UnreviewedOpenPRWithoutSuccessReportAdopts(t *testing.T) {
 	// The adopt arm does not trust an immediate SUCCESS (issue #1652): a leading
 	// PENDING proves the run's own checks registered.
 	e.fc.SetCheckStates(recoverPR, []forge.RollupState{forge.StatePending, forge.StateSuccess, forge.StateSuccess})
-	st, err := e.s.Recover(e.in(recoverPR, outcome.Resolved{}, fixLastPasses(), false))
-	if err != nil {
-		t.Fatalf("Recover err = %v, want nil", err)
+	dec := e.s.DecideRecover(e.in(recoverPR, outcome.Resolved{}, fixLastPasses(), false))
+	if dec.Action != RecoverAdopt {
+		t.Fatalf("Action = %d, want RecoverAdopt", dec.Action)
 	}
-	if e.begins != 1 {
-		t.Errorf("Begin called %d times, want 1", e.begins)
+	st, err := e.land(dec)
+	if err != nil {
+		t.Fatalf("LandRecover err = %v, want nil", err)
 	}
 	if st.State() != forge.Complete || st.PRURL != recoverPR || e.fc.Merged != recoverPR {
 		t.Errorf("Settlement = %+v, merged %q; want the open PR adopted and merged", st, e.fc.Merged)
@@ -113,7 +125,7 @@ func TestRecover_UnreviewedOpenPRWithoutSuccessReportAdopts(t *testing.T) {
 // an unreviewed run must not be (issues #5973, #5984). Strict does not turn the
 // decline into a silent skip: the caller decides that, since a stranded issue
 // must be parked for triage rather than released (issue #8462).
-func TestRecover_UnreviewedWithoutPRDeclinesBeforeBegin(t *testing.T) {
+func TestDecideRecover_UnreviewedWithoutPRDeclines(t *testing.T) {
 	cases := []struct {
 		name     string
 		resolved outcome.Resolved
@@ -126,13 +138,9 @@ func TestRecover_UnreviewedWithoutPRDeclinesBeforeBegin(t *testing.T) {
 		for _, strict := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/strict=%t", tc.name, strict), func(t *testing.T) {
 				e := newRecoverEnv(t, true)
-				st, err := e.s.Recover(e.in("", tc.resolved, tc.passes, strict))
-				want := Settlement{Verdict: ForReason(dispatchrecord.ReasonUnreviewed), Note: dispatchrecord.UnreviewedNote}
-				if err != nil || st != want {
-					t.Fatalf("Recover = %+v, %v; want %+v, nil", st, err, want)
-				}
-				if e.begins != 0 {
-					t.Errorf("Begin called %d times, want 0", e.begins)
+				dec := e.s.DecideRecover(e.in("", tc.resolved, tc.passes, strict))
+				if dec.Action != RecoverUnreviewed {
+					t.Fatalf("Action = %d, want RecoverUnreviewed", dec.Action)
 				}
 				e.assertSettledNothing(t)
 			})
@@ -142,7 +150,7 @@ func TestRecover_UnreviewedWithoutPRDeclinesBeforeBegin(t *testing.T) {
 
 // Queue mode (Strict) only takes a branch with a bundle in the outbox and a
 // success self-report.
-func TestRecover_StrictDeclinesIneligibleBeforeBegin(t *testing.T) {
+func TestDecideRecover_StrictDeclinesIneligible(t *testing.T) {
 	cases := []struct {
 		name     string
 		bundle   bool
@@ -158,12 +166,9 @@ func TestRecover_StrictDeclinesIneligibleBeforeBegin(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newRecoverEnv(t, tc.bundle)
-			st, err := e.s.Recover(e.in("", tc.resolved, tc.passes, true))
-			if !errors.Is(err, ErrNothingToRecover) || st != (Settlement{}) {
-				t.Fatalf("Recover = %+v, %v; want zero, ErrNothingToRecover", st, err)
-			}
-			if e.begins != 0 {
-				t.Errorf("Begin called %d times, want 0", e.begins)
+			dec := e.s.DecideRecover(e.in("", tc.resolved, tc.passes, true))
+			if dec.Action != RecoverNothing {
+				t.Fatalf("Action = %d, want RecoverNothing", dec.Action)
 			}
 			e.assertSettledNothing(t)
 		})
@@ -172,35 +177,25 @@ func TestRecover_StrictDeclinesIneligibleBeforeBegin(t *testing.T) {
 
 func TestRecover_StrictWithBundleAndSuccessReportRelays(t *testing.T) {
 	e := newRecoverEnv(t, true)
-	st, err := e.s.Recover(e.in("", readyReport(), nil, true))
+	dec := e.s.DecideRecover(e.in("", readyReport(), nil, true))
+	if dec.Action != RecoverRelay {
+		t.Fatalf("Action = %d, want RecoverRelay", dec.Action)
+	}
+	st, err := e.land(dec)
 	if err != nil || st.State() != forge.Complete || st.PRURL != recoverPR {
-		t.Fatalf("Recover = %+v, %v; want complete naming %s", st, err, recoverPR)
+		t.Fatalf("LandRecover = %+v, %v; want complete naming %s", st, err, recoverPR)
 	}
-	if e.begins != 1 || e.fc.Merged != recoverPR {
-		t.Errorf("begins = %d, merged = %q; want 1, %s", e.begins, e.fc.Merged, recoverPR)
-	}
-}
-
-func TestRecover_BeginErrorReturnedUnchangedAndNothingSettled(t *testing.T) {
-	for _, openPR := range []string{"", recoverPR} {
-		t.Run("openPR="+openPR, func(t *testing.T) {
-			e := newRecoverEnv(t, true)
-			e.beginE = errRecoverBegin
-			st, err := e.s.Recover(e.in(openPR, readyReport(), nil, false))
-			if err != errRecoverBegin || st != (Settlement{}) {
-				t.Fatalf("Recover = %+v, %v; want zero, %v", st, err, errRecoverBegin)
-			}
-			e.assertSettledNothing(t)
-		})
+	if e.fc.Merged != recoverPR {
+		t.Errorf("merged = %q, want %s", e.fc.Merged, recoverPR)
 	}
 }
 
 // The relay lands at generation 0 and returns the landing's Settlement.
 func TestRecover_PRForgeRelayReturnsLandingSettlement(t *testing.T) {
 	e := newRecoverEnv(t, false)
-	st, err := e.s.Recover(e.in("", readyReport(), nil, false))
+	st, err := e.land(e.s.DecideRecover(e.in("", readyReport(), nil, false)))
 	if err != nil {
-		t.Fatalf("Recover err = %v, want nil", err)
+		t.Fatalf("LandRecover err = %v, want nil", err)
 	}
 	if st.State() != forge.Complete || st.PRURL != recoverPR {
 		t.Errorf("Settlement = %+v, want complete naming %s", st, recoverPR)
@@ -221,16 +216,17 @@ func TestRecover_PRForgeRelayReturnsLandingSettlement(t *testing.T) {
 	}
 }
 
-// A run with no success self-report has nothing to relay on a PR forge: the
-// claim is already taken by then, so Begin ran.
-func TestRecover_NothingRelayedAfterBeginIsErrNothingToRecover(t *testing.T) {
+// A lenient run with no bundle and no success self-report decides Relay, and
+// the landing has nothing to relay: the caller's claim is already taken.
+func TestRecover_LenientNothingRelayedIsErrNothingRelayed(t *testing.T) {
 	e := newRecoverEnv(t, false)
-	st, err := e.s.Recover(e.in("", outcome.Resolved{}, nil, false))
-	if !errors.Is(err, ErrNothingToRecover) || st != (Settlement{}) {
-		t.Fatalf("Recover = %+v, %v; want zero, ErrNothingToRecover", st, err)
+	dec := e.s.DecideRecover(e.in("", outcome.Resolved{}, nil, false))
+	if dec.Action != RecoverRelay {
+		t.Fatalf("Action = %d, want RecoverRelay", dec.Action)
 	}
-	if e.begins != 1 {
-		t.Errorf("Begin called %d times, want 1", e.begins)
+	st, err := e.land(dec)
+	if !errors.Is(err, ErrNothingRelayed) || st != (Settlement{}) {
+		t.Fatalf("LandRecover = %+v, %v; want zero, ErrNothingRelayed", st, err)
 	}
 	e.assertSettledNothing(t)
 }
@@ -241,24 +237,133 @@ func TestRecover_RelayFailureErrorsSurvive(t *testing.T) {
 	t.Run("relay", func(t *testing.T) {
 		e := newRecoverEnv(t, false)
 		e.fc.RelayBundleErr = errors.New("bundle missing")
-		_, err := e.s.Recover(e.in("", readyReport(), nil, false))
+		_, err := e.land(e.s.DecideRecover(e.in("", readyReport(), nil, false)))
 		if !errors.Is(err, errRelayBundle) || !errors.Is(err, e.fc.RelayBundleErr) {
-			t.Fatalf("Recover err = %v, want errRelayBundle wrapping %v", err, e.fc.RelayBundleErr)
+			t.Fatalf("LandRecover err = %v, want errRelayBundle wrapping %v", err, e.fc.RelayBundleErr)
 		}
 		assertRecoverFailureLeftIssueAlone(t, e)
 	})
 	t.Run("draft PR", func(t *testing.T) {
 		e := newRecoverEnv(t, false)
 		e.fc.CreateDraftPRErr = errors.New("create draft PR: 500")
-		_, err := e.s.Recover(e.in("", readyReport(), nil, false))
+		_, err := e.land(e.s.DecideRecover(e.in("", readyReport(), nil, false)))
 		if !errors.Is(err, errCreateDraftPR) || !errors.Is(err, e.fc.CreateDraftPRErr) {
-			t.Fatalf("Recover err = %v, want errCreateDraftPR wrapping %v", err, e.fc.CreateDraftPRErr)
+			t.Fatalf("LandRecover err = %v, want errCreateDraftPR wrapping %v", err, e.fc.CreateDraftPRErr)
 		}
 		if errors.Is(err, errRelayBundle) {
 			t.Errorf("err = %v must not name the relay stage", err)
 		}
 		assertRecoverFailureLeftIssueAlone(t, e)
 	})
+}
+
+// DecideRecover is read-only for every Action: no label move, comment, forge
+// write, report or Pass-log record, so a caller may decide, then release the
+// issue untouched (issue #8462).
+func TestDecideRecover_IsReadOnly(t *testing.T) {
+	cases := []struct {
+		name string
+		e    func(*testing.T) (*recoverEnv, RecoverInput)
+		want RecoverAction
+	}{
+		{"unreviewed", func(t *testing.T) (*recoverEnv, RecoverInput) {
+			e := newRecoverEnv(t, true)
+			return e, e.in("", readyReport(), implementReadyPasses(), false)
+		}, RecoverUnreviewed},
+		{"nothing", func(t *testing.T) (*recoverEnv, RecoverInput) {
+			e := newRecoverEnv(t, false)
+			return e, e.in("", readyReport(), nil, true)
+		}, RecoverNothing},
+		{"adopt", func(t *testing.T) (*recoverEnv, RecoverInput) {
+			e := newRecoverEnv(t, false)
+			return e, e.in(recoverPR, readyReport(), nil, false)
+		}, RecoverAdopt},
+		{"relay", func(t *testing.T) (*recoverEnv, RecoverInput) {
+			e := newRecoverEnv(t, true)
+			return e, e.in("", readyReport(), nil, false)
+		}, RecoverRelay},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			readRecords := testutil.InstallPipeReporter(t)
+			e, in := tc.e(t)
+			before := e.logText(t)
+			if dec := e.s.DecideRecover(in); dec.Action != tc.want {
+				t.Fatalf("Action = %d, want %d", dec.Action, tc.want)
+			}
+			e.assertSettledNothing(t)
+			if got := e.logText(t); got != before {
+				t.Errorf("Pass log changed:\n%s", got)
+			}
+			if reports := readRecords(); len(reports) != 0 {
+				t.Errorf("reports = %+v, want none", reports)
+			}
+			if len(e.s.recovering) != 0 {
+				t.Errorf("recovering latch = %v, want none", e.s.recovering)
+			}
+		})
+	}
+}
+
+// Landing a decision flushes the settled record at its return, as a recover
+// run's (issue #8463): the log gains its dispatch_settled op and one report
+// carries the landed outcome.
+func TestLandRecover_EmitsSettledRecordAtReturn(t *testing.T) {
+	cases := []struct {
+		name   string
+		openPR string
+		bundle bool
+	}{
+		{"adopt", recoverPR, false},
+		{"relay", "", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			readRecords := testutil.InstallPipeReporter(t)
+			e := newRecoverEnv(t, tc.bundle)
+			// An adopt does not trust an immediate SUCCESS (issue #1652).
+			e.fc.SetCheckStates(recoverPR, []forge.RollupState{forge.StatePending, forge.StateSuccess, forge.StateSuccess})
+			dec := e.s.DecideRecover(e.in(tc.openPR, readyReport(), nil, false))
+			if strings.Contains(e.logText(t), hostop.OpDispatchSettled) {
+				t.Fatal("settled record present before landing")
+			}
+			if _, err := e.land(dec); err != nil {
+				t.Fatalf("LandRecover err = %v", err)
+			}
+			if !strings.Contains(e.logText(t), hostop.OpDispatchSettled) {
+				t.Errorf("Pass log lacks %s after landing", hostop.OpDispatchSettled)
+			}
+			if reports := settledReports(readRecords()); len(reports) != 1 || reports[0].Outcome != report.OutcomeLanded {
+				t.Errorf("reports = %+v, want one landed outcome", reports)
+			}
+			if len(e.s.recovering) != 0 {
+				t.Errorf("recovering latch = %v, want it cleared by the flush", e.s.recovering)
+			}
+		})
+	}
+}
+
+// A decision that is not landable (the caller must not claim for it) errors
+// and touches nothing.
+func TestLandRecover_NonLandableDecisionErrorsAndTouchesNothing(t *testing.T) {
+	readRecords := testutil.InstallPipeReporter(t)
+	for _, act := range []RecoverAction{RecoverUnreviewed, RecoverNothing, 0} {
+		e := newRecoverEnv(t, true)
+		before := e.logText(t)
+		dec := e.s.DecideRecover(e.in("", readyReport(), nil, false))
+		dec.Action = act
+		st, err := e.land(dec)
+		if err == nil || st != (Settlement{}) {
+			t.Errorf("action %v: LandRecover = %+v, %v; want zero and an error", act, st, err)
+		}
+		e.assertSettledNothing(t)
+		if e.logText(t) != before || len(e.s.recovering) != 0 {
+			t.Errorf("action %v: log or latch touched", act)
+		}
+	}
+	if reports := readRecords(); len(reports) != 0 {
+		t.Errorf("reports = %+v, want none", reports)
+	}
 }
 
 func assertRecoverFailureLeftIssueAlone(t *testing.T, e *recoverEnv) {
@@ -271,4 +376,9 @@ func assertRecoverFailureLeftIssueAlone(t *testing.T, e *recoverEnv) {
 	if !containsLabel(iss.Labels, "agent-in-progress") || containsLabel(iss.Labels, "agent-failed") || containsLabel(iss.Labels, "agent-complete") {
 		t.Errorf("issue labels must stay untouched; labels=%v", iss.Labels)
 	}
+}
+
+// settledReports drops the landing's progress reports (ci_wait).
+func settledReports(rs []report.Record) []report.Record {
+	return slices.DeleteFunc(rs, func(r report.Record) bool { return r.Event != "settled" })
 }
