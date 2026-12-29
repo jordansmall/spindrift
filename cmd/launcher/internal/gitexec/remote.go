@@ -36,11 +36,11 @@ const (
 )
 
 // Remote is one network repository a host reads or writes: clone, mirror,
-// fetch, ls-remote and push. Every operation runs bounded (RunBounded) with the
-// credential applied through the environment, so a stalled transport cannot
-// hang the host and a token never reaches argv, the URL or a config file,
-// provided the caller's url carries no userinfo. Remote offers no way to run an
-// arbitrary command and no unbounded path.
+// fetch, ls-remote, push and force push. Every operation runs bounded
+// (RunBounded) with the credential applied through the environment, so a
+// stalled transport cannot hang the host and a token never reaches argv, the
+// URL or a config file, provided the caller's url carries no userinfo. Remote
+// offers no way to run an arbitrary command and no unbounded path.
 type Remote struct {
 	name    string
 	url     string
@@ -50,7 +50,8 @@ type Remote struct {
 }
 
 // NewRemote returns a Remote for url. name prefixes its errors (the caller's
-// own name, such as "github"); timeout bounds each operation, and a
+// own name, such as "github"); ForcePush errors carry no prefix, and the
+// caller adds its own. timeout bounds each operation, and a
 // non-positive timeout expires at once rather than meaning unbounded.
 func NewRemote(name, url string, cred Credential, timeout time.Duration) Remote {
 	return Remote{name: name, url: url, cred: cred, timeout: timeout}
@@ -71,7 +72,7 @@ func (r Remote) Clone(op, dir string, shape CloneShape) error {
 	if shape == CloneAllBranches {
 		args = append(args, "--no-single-branch")
 	}
-	_, err := r.run(op, "clone", append(args, r.url, dir), false)
+	_, err := r.run(op, "clone", append(args, r.url, dir))
 	return err
 }
 
@@ -79,7 +80,7 @@ func (r Remote) Clone(op, dir string, shape CloneShape) error {
 // command-scope (-c), so nothing is persisted into the mirror's config.
 func (r Remote) BareClone(op, dir string) error {
 	args := append(NoAutoMaintenance("-c"), "clone", "--bare", r.url, dir)
-	_, err := r.run(op, "clone", args, false)
+	_, err := r.run(op, "clone", args)
 	return err
 }
 
@@ -128,13 +129,13 @@ func (r Remote) Fetch(op, dir, refspec string, shape FetchShape) error {
 
 func (r Remote) fetch(op, dir string, flags []string, refspecs ...string) error {
 	args := append(append([]string{"fetch"}, flags...), r.url)
-	_, err := r.run(op, "fetch", GuardedArgs(dir, append(args, refspecs...)...), true)
+	_, err := r.run(op, "fetch", GuardedArgs(dir, append(args, refspecs...)...))
 	return err
 }
 
 // Push runs git push of refspecs to the remote from dir. It is never forced.
 func (r Remote) Push(op, dir string, refspecs ...string) error {
-	_, err := r.run(op, "push", GuardedArgs(dir, append([]string{"push", r.url}, refspecs...)...), true)
+	_, err := r.run(op, "push", GuardedArgs(dir, append([]string{"push", r.url}, refspecs...)...))
 	return err
 }
 
@@ -142,7 +143,7 @@ func (r Remote) Push(op, dir string, refspecs ...string) error {
 // remote's ref still holds old ("" meaning absent), so a concurrent writer's
 // move makes it fail rather than be overwritten.
 func (r Remote) PushLease(op, dir, src, ref, old string) error {
-	_, err := r.run(op, "push", GuardedArgs(dir, "push", r.url, "--force-with-lease="+ref+":"+old, src+":"+ref), true)
+	_, err := r.run(op, "push", GuardedArgs(dir, "push", r.url, "--force-with-lease="+ref+":"+old, src+":"+ref))
 	return err
 }
 
@@ -155,7 +156,25 @@ func (r Remote) LsRemote(op string, heads bool, patterns ...string) ([]byte, err
 	if heads {
 		args = append(args, "--exit-code", "--heads")
 	}
-	return r.run(op, "ls-remote", append(append(args, r.url), patterns...), true)
+	return r.run(op, "ls-remote", append(append(args, r.url), patterns...))
+}
+
+// ForcePush runs `git push --force-with-lease extraArgs...` in dir, with the
+// credential scoped to the Remote's url; the push target is whatever extraArgs
+// and dir's remotes name. An extraArg naming a program for git to run
+// (--receive-pack, --exec) is refused without running git. The returned output
+// is git's raw combined output, unredacted, so the caller can classify forge
+// stderr markers; the caller redacts it before embedding it in an error. An
+// overrun's error wraps context.DeadlineExceeded.
+func (r Remote) ForcePush(dir string, extraArgs ...string) ([]byte, error) {
+	for _, a := range extraArgs {
+		if strings.HasPrefix(a, "--receive-pack") || strings.HasPrefix(a, "--exec") {
+			return nil, fmt.Errorf("gitexec: ForcePush refuses %q: it names a program for git to run", a)
+		}
+	}
+	args := append([]string{"-C", dir, "push", "--force-with-lease"}, extraArgs...)
+	out, err := r.git(args)
+	return out, r.cred.Explain(err, out, r.url)
 }
 
 // RefID returns the object id the remote holds for ref, or "" when it holds
@@ -215,13 +234,9 @@ func (e *RemoteError) Cause() error {
 
 func (e *RemoteError) Unwrap() error { return e.Err }
 
-// run executes git bounded. tolerateWaitDelay treats exec.ErrWaitDelay as
-// success: git itself exited 0 and only a grandchild held the output pipe open.
-func (r Remote) run(op, verb string, args []string, tolerateWaitDelay bool) ([]byte, error) {
-	out, err := RunBounded(r.timeout, func(ctx context.Context) *exec.Cmd {
-		return r.command(ctx, args)
-	})
-	if err == nil || (tolerateWaitDelay && errors.Is(err, exec.ErrWaitDelay)) {
+func (r Remote) run(op, verb string, args []string) ([]byte, error) {
+	out, err := r.git(args)
+	if err == nil {
 		return out, nil
 	}
 	return out, r.fail(op, verb, err, out)
@@ -237,6 +252,23 @@ func (r Remote) command(ctx context.Context, args []string) *exec.Cmd {
 
 func (r Remote) fail(op, verb string, err error, out []byte) error {
 	return &RemoteError{name: r.name, op: op, verb: verb, url: r.url, cred: r.cred, Err: err, Output: out}
+}
+
+// git runs one bounded git command with the credential applied. It reports
+// success whenever git itself exited 0: a descendant (an ssh ControlPersist
+// master) holding the output pipe surfaces as ErrWaitDelay, or as a timeout
+// when the deadline lands inside RunBounded's WaitDelay window, and neither
+// says git failed.
+func (r Remote) git(args []string) ([]byte, error) {
+	var cmd *exec.Cmd
+	out, err := RunBounded(r.timeout, func(ctx context.Context) *exec.Cmd {
+		cmd = r.command(ctx, args)
+		return cmd
+	})
+	if err != nil && cmd.ProcessState != nil && cmd.ProcessState.Success() {
+		return out, nil
+	}
+	return out, err
 }
 
 // runLocalStep runs a git step that touches only the local mirror: bounded, but
