@@ -672,6 +672,7 @@ let
     "forge"
     "localloop"
     "reconcile"
+    "recovery"
     "runner"
     "seamtest"
     "settle"
