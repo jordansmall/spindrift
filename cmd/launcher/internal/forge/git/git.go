@@ -15,17 +15,6 @@ import (
 	"spindrift.dev/launcher/internal/gitexec"
 )
 
-// defaultCloneTimeout bounds cloneToTemp's clone. A hung remote that accepts
-// the connection but never completes the handshake would otherwise block
-// forever, since git applies no timeout of its own.
-const defaultCloneTimeout = gitexec.CloneTimeout
-
-// defaultOpTimeout bounds every git subprocess run after the initial clone,
-// guarding against the same hung remote. It shares defaultCloneTimeout's value
-// so the two don't drift apart; WithOpTimeout and WithCloneTimeout let a caller
-// diverge them deliberately.
-const defaultOpTimeout = defaultCloneTimeout
-
 // gitOutputWaitDelay bounds Cmd.WaitDelay for the git calls that capture output
 // directly (Merge's local merge and Rebase's local rebase). A hook's
 // grandchild can hold the output pipe open after git exits, and a killed git's
@@ -38,35 +27,29 @@ const gitOutputWaitDelay = time.Second
 // PR or CI concept, so it implements forge.CodeForge only, never PRForge, and
 // Merge/Rebase land code by pushing directly to the remote.
 type gitClient struct {
-	// remoteURL never carries userinfo: NewGitClient splits it into cred, which
-	// every git call presents out of band (gitexec.Credential.Apply).
-	remoteURL    string
-	cred         gitexec.Credential
-	baseBranch   string
-	userName     string
-	userEmail    string
-	cloneTimeout time.Duration
-	opTimeout    time.Duration
+	// remoteURL never carries userinfo: newGitClient splits it into cred, which
+	// Rebase's and RelayBundle's force pushes present out of band
+	// (gitexec.Credential.Apply); both run outside remote.
+	remoteURL  string
+	cred       gitexec.Credential
+	baseBranch string
+	userName   string
+	userEmail  string
+	// remote runs every clone, fetch, push and ls-remote but the force pushes
+	// above; built after the options apply, since WithCredential replaces cred.
+	remote gitexec.Remote
+	// timeout bounds each local git subprocess and the force push, not a whole
+	// Merge or Rebase, so a sequence of calls can take a small multiple of it
+	// in the worst case.
+	timeout time.Duration
 }
 
 // Option configures optional gitClient behavior.
 type Option func(*gitClient)
 
-// WithCloneTimeout overrides defaultCloneTimeout.
-func WithCloneTimeout(d time.Duration) Option {
-	return func(g *gitClient) { g.cloneTimeout = d }
-}
-
-// WithOpTimeout overrides defaultOpTimeout. The deadline applies per
-// subprocess, not to the whole Merge or Rebase call, so a sequence of several
-// calls can take a small multiple of it in the worst case.
-func WithOpTimeout(d time.Duration) Option {
-	return func(g *gitClient) { g.opTimeout = d }
-}
-
 // WithCredential sets the credential presented to the remote, for a caller
 // that holds the token apart from the URL. It overrides any credential
-// NewGitClient split out of a userinfo-bearing URL.
+// newGitClient split out of a userinfo-bearing URL.
 func WithCredential(cred gitexec.Credential) Option {
 	return func(g *gitClient) { g.cred = cred }
 }
@@ -77,19 +60,25 @@ func WithCredential(cred gitexec.Credential) Option {
 // because ambient host git config may be unset on a bare CI runner and a merge
 // commit needs a committer.
 func NewGitClient(remoteURL, baseBranch, userName, userEmail string, opts ...Option) forge.CodeForge {
+	return newGitClient(remoteURL, baseBranch, userName, userEmail, gitexec.CloneTimeout, opts...)
+}
+
+// newGitClient is NewGitClient with the per-subprocess bound exposed, so a test
+// can shrink it.
+func newGitClient(remoteURL, baseBranch, userName, userEmail string, timeout time.Duration, opts ...Option) *gitClient {
 	cleanURL, cred := gitexec.SplitCredential(remoteURL)
 	g := &gitClient{
-		remoteURL:    cleanURL,
-		cred:         cred,
-		baseBranch:   baseBranch,
-		userName:     userName,
-		userEmail:    userEmail,
-		cloneTimeout: defaultCloneTimeout,
-		opTimeout:    defaultOpTimeout,
+		remoteURL:  cleanURL,
+		cred:       cred,
+		baseBranch: baseBranch,
+		userName:   userName,
+		userEmail:  userEmail,
+		timeout:    timeout,
 	}
 	for _, opt := range opts {
 		opt(g)
 	}
+	g.remote = gitexec.NewRemote("git", cleanURL, g.cred, timeout)
 	return g
 }
 
@@ -104,44 +93,51 @@ func validateGitRef(ref string) error {
 	return nil
 }
 
-// cloneInto clones remoteURL into the existing empty directory dir, bounded by
-// timeout.
-func cloneInto(remoteURL string, cred gitexec.Credential, dir string, timeout time.Duration) error {
-	out, err := gitexec.RunBounded(timeout, func(ctx context.Context) *exec.Cmd {
-		return cred.Apply(exec.CommandContext(ctx, "git", append(append([]string{"clone"}, gitexec.NoAutoMaintenance("--config")...), remoteURL, dir)...), remoteURL)
-	})
-	if err != nil {
-		if !errors.Is(err, context.DeadlineExceeded) {
-			err = cred.Explain(err, out, remoteURL)
-		}
-		return fmt.Errorf("git clone %s: %w", gitexec.RedactURLCredentials(remoteURL), err)
-	}
-	return nil
-}
-
-// cloneToTemp clones remoteURL into a fresh temp directory and returns a helper
-// that runs git -C <dir> <args...>, plus a cleanup func the caller must defer.
-func cloneToTemp(remoteURL string, cred gitexec.Credential, prefix string, timeout time.Duration) (dir string, gitIn func(ctx context.Context, args ...string) *exec.Cmd, cleanup func(), err error) {
+// cloneToTemp clones the remote into a fresh temp directory and returns a helper
+// that runs git -C <dir> <args...> for local steps, plus a cleanup func the
+// caller must defer. op names the clone in its error.
+func cloneToTemp(remote gitexec.Remote, op, prefix string) (dir string, gitIn func(ctx context.Context, args ...string) *exec.Cmd, cleanup func(), err error) {
 	dir, err = os.MkdirTemp("", prefix)
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("mkdtemp: %w", err)
 	}
 	cleanup = func() { os.RemoveAll(dir) }
 
-	if err := cloneInto(remoteURL, cred, dir, timeout); err != nil {
+	if err := remote.Clone(op, dir, gitexec.ClonePlain); err != nil {
 		cleanup()
 		return "", nil, nil, err
 	}
 	gitIn = func(ctx context.Context, args ...string) *exec.Cmd {
-		return cred.Apply(exec.CommandContext(ctx, "git", gitexec.GuardedArgs(dir, args...)...), remoteURL)
+		return exec.CommandContext(ctx, "git", gitexec.GuardedArgs(dir, args...)...)
 	}
 	return dir, gitIn, cleanup, nil
 }
 
-// runGit runs git against gitIn's clone via gitexec.RunBounded, which bounds it
-// by g.opTimeout and reports a timeout distinctly from any other failure.
+// remoteStep reports a failed Remote operation as "git <step>: <raw error>",
+// the text the forge reported before it ran network git through gitexec.Remote.
+func remoteStep(err error, step string) error {
+	var re *gitexec.RemoteError
+	if !errors.As(err, &re) {
+		return err
+	}
+	return fmt.Errorf("git %s: %w", step, re.Err)
+}
+
+// cloneErr reports a failed clone as "git clone <url>: <cause>", where cause
+// carries the credential hint but not git's output. A nil err passes through
+// as nil.
+func (g *gitClient) cloneErr(err error) error {
+	var re *gitexec.RemoteError
+	if !errors.As(err, &re) {
+		return err
+	}
+	return fmt.Errorf("git clone %s: %w", gitexec.RedactURLCredentials(g.remoteURL), re.Cause())
+}
+
+// runGit runs a local git step against gitIn's clone via gitexec.RunBounded,
+// which bounds it by g.timeout and reports a timeout distinctly from any other failure.
 func (g *gitClient) runGit(gitIn func(ctx context.Context, args ...string) *exec.Cmd, args ...string) error {
-	_, err := gitexec.RunBounded(g.opTimeout, func(ctx context.Context) *exec.Cmd {
+	_, err := gitexec.RunBounded(g.timeout, func(ctx context.Context) *exec.Cmd {
 		return gitIn(ctx, args...)
 	})
 	// ErrWaitDelay means git exited 0 with a descendant still holding the pipe.
@@ -171,9 +167,9 @@ func (g *gitClient) Merge(branch string) error {
 	if err := validateGitRef(branch); err != nil {
 		return err
 	}
-	dir, gitIn, cleanup, err := cloneToTemp(g.remoteURL, g.cred, "spindrift-git-forge-merge-*", g.cloneTimeout)
+	dir, gitIn, cleanup, err := cloneToTemp(g.remote, "merge", "spindrift-git-forge-merge-*")
 	if err != nil {
-		return err
+		return g.cloneErr(err)
 	}
 	defer cleanup()
 
@@ -183,11 +179,11 @@ func (g *gitClient) Merge(branch string) error {
 	if err := g.runGit(gitIn, "checkout", g.baseBranch); err != nil {
 		return err
 	}
-	if err := g.runGit(gitIn, "fetch", "origin", branch); err != nil {
-		return err
+	if err := g.remote.Fetch("merge", dir, branch); err != nil {
+		return remoteStep(err, "fetch origin "+branch)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), g.opTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), g.timeout)
 	defer cancel()
 	var out bytes.Buffer
 	mergeCmd := gitIn(ctx, "merge", "--no-ff", "FETCH_HEAD")
@@ -197,19 +193,22 @@ func (g *gitClient) Merge(branch string) error {
 	if err := mergeCmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		// A fresh context: the merge's own may already have expired. A failed
 		// probe falls through to the wrapped error, which keeps git's output.
-		checkCtx, checkCancel := context.WithTimeout(context.Background(), g.opTimeout)
+		checkCtx, checkCancel := context.WithTimeout(context.Background(), g.timeout)
 		conflicted, _ := gitplumbing.HasUnmergedPaths(checkCtx, dir)
 		checkCancel()
 		_ = g.runGit(gitIn, "merge", "--abort")
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return fmt.Errorf("git merge %s: timed out after %s: %w", branch, g.opTimeout, ctx.Err())
+			return fmt.Errorf("git merge %s: timed out after %s: %w", branch, g.timeout, ctx.Err())
 		}
 		if conflicted {
 			return forge.ErrMergeConflict
 		}
 		return fmt.Errorf("git merge %s: %w: %s", branch, err, gitexec.RedactURLCredentials(strings.TrimSpace(out.String())))
 	}
-	return g.runGit(gitIn, "push", "origin", "HEAD:"+g.baseBranch)
+	if err := g.remote.Push("merge", dir, "HEAD:"+g.baseBranch); err != nil {
+		return remoteStep(err, "push origin HEAD:"+g.baseBranch)
+	}
+	return nil
 }
 
 // Rebase rebases branch onto baseBranch and force-pushes it back to the remote.
@@ -219,9 +218,9 @@ func (g *gitClient) Rebase(branch string) error {
 	if err := validateGitRef(branch); err != nil {
 		return err
 	}
-	dir, gitIn, cleanup, err := cloneToTemp(g.remoteURL, g.cred, "spindrift-git-forge-rebase-*", g.cloneTimeout)
+	dir, gitIn, cleanup, err := cloneToTemp(g.remote, "rebase", "spindrift-git-forge-rebase-*")
 	if err != nil {
-		return err
+		return g.cloneErr(err)
 	}
 	defer cleanup()
 
@@ -232,7 +231,7 @@ func (g *gitClient) Rebase(branch string) error {
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), g.opTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), g.timeout)
 	defer cancel()
 	var out bytes.Buffer
 	rebaseCmd := gitIn(ctx, "rebase", "origin/"+g.baseBranch)
@@ -242,19 +241,19 @@ func (g *gitClient) Rebase(branch string) error {
 	if err := rebaseCmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		// A fresh context: the rebase's own may already have expired. A failed
 		// probe falls through to the wrapped error, which keeps git's output.
-		checkCtx, checkCancel := context.WithTimeout(context.Background(), g.opTimeout)
+		checkCtx, checkCancel := context.WithTimeout(context.Background(), g.timeout)
 		conflicted, _ := gitplumbing.HasUnmergedPaths(checkCtx, dir)
 		checkCancel()
 		_ = g.runGit(gitIn, "rebase", "--abort")
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return fmt.Errorf("git rebase origin/%s: timed out after %s: %w", g.baseBranch, g.opTimeout, ctx.Err())
+			return fmt.Errorf("git rebase origin/%s: timed out after %s: %w", g.baseBranch, g.timeout, ctx.Err())
 		}
 		if conflicted {
 			return forge.ErrMergeConflict
 		}
 		return fmt.Errorf("git rebase origin/%s: %w: %s", g.baseBranch, err, gitexec.RedactURLCredentials(strings.TrimSpace(out.String())))
 	}
-	pushCtx, pushCancel := context.WithTimeout(context.Background(), g.opTimeout)
+	pushCtx, pushCancel := context.WithTimeout(context.Background(), g.timeout)
 	defer pushCancel()
 	return gitplumbing.GitForcePush(pushCtx, dir, g.cred, g.remoteURL)
 }
@@ -269,14 +268,12 @@ func (g *gitClient) BranchExists(branch string) (bool, error) {
 		return false, err
 	}
 	want := "refs/heads/" + branch
-	out, err := gitexec.RunBounded(g.opTimeout, func(ctx context.Context) *exec.Cmd {
-		return g.cred.Apply(exec.CommandContext(ctx, "git", "ls-remote", "--exit-code", "--heads", g.remoteURL, want), g.remoteURL)
-	})
-	// Reading out after ErrWaitDelay can lose pipe-buffered bytes; that fails
-	// closed to "absent", and ls-remote's output here is a single line. out is
-	// combined with stderr, but a match is the whole text after the tab, so a
-	// stray stderr line never matches.
-	if err == nil || errors.Is(err, exec.ErrWaitDelay) {
+	out, err := g.remote.LsRemote("branch exists", true, want)
+	// Remote reads ErrWaitDelay as success, and out can then lose pipe-buffered
+	// bytes; that fails closed to "absent", and ls-remote's output here is a
+	// single line. out is combined with stderr, but a match is the whole text
+	// after the tab, so a stray stderr line never matches.
+	if err == nil {
 		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 			if _, ref, ok := strings.Cut(line, "\t"); ok && ref == want {
 				return true, nil
@@ -288,26 +285,28 @@ func (g *gitClient) BranchExists(branch string) (bool, error) {
 	if errors.As(err, &exitErr) && exitErr.ExitCode() == 2 {
 		return false, nil
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return false, fmt.Errorf("git ls-remote %s: %w", branch, err)
+	var re *gitexec.RemoteError
+	if !errors.As(err, &re) {
+		return false, err
 	}
-	return false, fmt.Errorf("git ls-remote %s: %w", branch, g.cred.Explain(err, out, g.remoteURL))
+	return false, fmt.Errorf("git ls-remote %s: %w", branch, re.Cause())
 }
 
 // Probe checks that the configured remote is reachable.
 func (g *gitClient) Probe() (string, error) {
-	out, err := gitexec.RunBounded(g.opTimeout, func(ctx context.Context) *exec.Cmd {
-		return g.cred.Apply(exec.CommandContext(ctx, "git", "ls-remote", g.remoteURL), g.remoteURL)
-	})
-	if err != nil {
-		clean := gitexec.RedactURLCredentials(g.remoteURL)
-		if errors.Is(err, context.DeadlineExceeded) {
-			return "", fmt.Errorf("%w: timed out after %s: %s", forge.ErrRepoNotFound, g.opTimeout, clean)
+	clean := gitexec.RedactURLCredentials(g.remoteURL)
+	if _, err := g.remote.LsRemote("probe", false); err != nil {
+		var re *gitexec.RemoteError
+		if !errors.As(err, &re) {
+			return "", fmt.Errorf("%w: %w", forge.ErrRepoNotFound, err)
 		}
-		if explained := g.cred.Explain(err, out, clean); explained != err {
+		if errors.Is(re.Err, context.DeadlineExceeded) {
+			return "", fmt.Errorf("%w: timed out after %s: %s", forge.ErrRepoNotFound, g.timeout, clean)
+		}
+		if explained := g.cred.Explain(re.Err, re.Output, clean); explained != re.Err {
 			return "", fmt.Errorf("%w: %w", forge.ErrRepoNotFound, explained)
 		}
 		return "", fmt.Errorf("%w: %s", forge.ErrRepoNotFound, clean)
 	}
-	return gitexec.RedactURLCredentials(g.remoteURL), nil
+	return clean, nil
 }

@@ -471,64 +471,58 @@ func hangingRemoteURL(t *testing.T, secret string) string {
 	return "http://oauth2:" + secret + "@" + ln.Addr().String() + "/does-not-exist.git"
 }
 
-// cloneToTemp's timeout has to bound the `git clone` invocation itself: a
-// remote that accepts the connection and then hangs never fails on its own,
-// so without the timeout Merge blocks forever.
-func TestGitClient_Merge_CloneTimesOutOnHangingRemote(t *testing.T) {
+// hangBound is the per-subprocess bound for tests that stall one step after
+// local steps that must still finish: a loaded CI runner can take a while over
+// a local clone, so it is not the 200ms the remote-hang tests use. hangCeiling
+// covers the one step that hits the bound plus the second RunBounded or
+// gitOutputWaitDelay spends on a pipe its killed child still holds; the local
+// steps around it are the slack.
+const (
+	hangBound   = 2 * time.Second
+	hangCeiling = 3 * hangBound
+)
+
+// A remote that accepts the connection and then hangs never fails on its own,
+// so the construction-time bound has to cover the clone itself: without it
+// Merge and Rebase block forever. The error keeps the clone's prefix.
+func TestGitClient_CloneTimesOutOnHangingRemote(t *testing.T) {
 	const secret = "sometoken123"
-	g := NewGitClient(hangingRemoteURL(t, secret), "main", "Test Bot", "bot@example.com",
-		WithCloneTimeout(200*time.Millisecond))
+	for name, run := range map[string]func(*gitClient) error{
+		"Merge":  func(g *gitClient) error { return g.Merge("agent/issue-1") },
+		"Rebase": func(g *gitClient) error { return g.Rebase("agent/issue-1") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGitClient(hangingRemoteURL(t, secret), "main", "Test Bot", "bot@example.com", 200*time.Millisecond)
 
-	start := time.Now()
-	err := g.Merge("agent/issue-1")
-	elapsed := time.Since(start)
+			start := time.Now()
+			err := run(g)
+			elapsed := time.Since(start)
 
-	if err == nil {
-		t.Fatal("Merge against hanging remote: want error, got nil")
-	}
-	if elapsed > 5*time.Second {
-		t.Fatalf("Merge took %s to return, want it bounded by the configured clone timeout", elapsed)
-	}
-	if !strings.Contains(err.Error(), "timed out") {
-		t.Fatalf("Merge error = %q, want it to mention timing out", err.Error())
-	}
-	if strings.Contains(err.Error(), secret) {
-		t.Fatalf("Merge error leaks embedded credential: %v", err)
+			if err == nil {
+				t.Fatal("against hanging remote: want error, got nil")
+			}
+			if elapsed > 5*time.Second {
+				t.Fatalf("took %s to return, want it bounded by the construction-time timeout", elapsed)
+			}
+			if !strings.HasPrefix(err.Error(), "git clone http://") || !strings.Contains(err.Error(), "timed out after 200ms") {
+				t.Fatalf("error = %q, want the clone prefix and the timeout", err)
+			}
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("error = %v, want errors.Is(err, context.DeadlineExceeded)", err)
+			}
+			if strings.Contains(err.Error(), secret) {
+				t.Fatalf("error leaks embedded credential: %v", err)
+			}
+		})
 	}
 }
 
-// This is Rebase's counterpart to
-// TestGitClient_Merge_CloneTimesOutOnHangingRemote, since Rebase calls the
-// same cloneToTemp helper.
-func TestGitClient_Rebase_CloneTimesOutOnHangingRemote(t *testing.T) {
-	const secret = "sometoken123"
-	g := NewGitClient(hangingRemoteURL(t, secret), "main", "Test Bot", "bot@example.com",
-		WithCloneTimeout(200*time.Millisecond))
-
-	start := time.Now()
-	err := g.Rebase("agent/issue-1")
-	elapsed := time.Since(start)
-
-	if err == nil {
-		t.Fatal("Rebase against hanging remote: want error, got nil")
-	}
-	if elapsed > 5*time.Second {
-		t.Fatalf("Rebase took %s to return, want it bounded by the configured clone timeout", elapsed)
-	}
-	if !strings.Contains(err.Error(), "timed out") {
-		t.Fatalf("Rebase error = %q, want it to mention timing out", err.Error())
-	}
-	if strings.Contains(err.Error(), secret) {
-		t.Fatalf("Rebase error leaks embedded credential: %v", err)
-	}
-}
-
-// Probe bounds its `git ls-remote` invocation with the op timeout, so the
-// same hanging remote must not block it forever.
+// Probe's timeout reads as an unreachable repo, naming the bound and the
+// redacted URL.
 func TestGitClient_Probe_TimesOutOnHangingRemote(t *testing.T) {
 	const secret = "sometoken123"
-	g := NewGitClient(hangingRemoteURL(t, secret), "main", "Test Bot", "bot@example.com",
-		WithOpTimeout(200*time.Millisecond))
+	remote := hangingRemoteURL(t, secret)
+	g := newGitClient(remote, "main", "Test Bot", "bot@example.com", 200*time.Millisecond)
 
 	start := time.Now()
 	_, err := g.Probe()
@@ -538,13 +532,41 @@ func TestGitClient_Probe_TimesOutOnHangingRemote(t *testing.T) {
 		t.Fatal("Probe against hanging remote: want error, got nil")
 	}
 	if elapsed > 5*time.Second {
-		t.Fatalf("Probe took %s to return, want it bounded by the configured op timeout", elapsed)
+		t.Fatalf("Probe took %s to return, want it bounded by the construction-time timeout", elapsed)
 	}
-	if !strings.Contains(err.Error(), "timed out") {
-		t.Fatalf("Probe error = %q, want it to mention timing out", err.Error())
+	want := forge.ErrRepoNotFound.Error() + ": timed out after 200ms: " + strings.Replace(remote, "oauth2:"+secret+"@", "", 1)
+	if err.Error() != want {
+		t.Fatalf("Probe error = %q, want %q", err, want)
+	}
+	if !errors.Is(err, forge.ErrRepoNotFound) {
+		t.Fatalf("Probe error = %v, want errors.Is(err, forge.ErrRepoNotFound)", err)
+	}
+}
+
+// BranchExists's timeout keeps the ls-remote prefix and the bound, with no git
+// output to add.
+func TestGitClient_BranchExists_TimesOutOnHangingRemote(t *testing.T) {
+	const secret = "sometoken123"
+	g := newGitClient(hangingRemoteURL(t, secret), "main", "Test Bot", "bot@example.com", 200*time.Millisecond)
+
+	start := time.Now()
+	_, err := g.BranchExists("agent/issue-1")
+	elapsed := time.Since(start)
+
+	if err == nil {
+		t.Fatal("BranchExists against hanging remote: want error, got nil")
+	}
+	if elapsed > 5*time.Second {
+		t.Fatalf("BranchExists took %s to return, want it bounded by the construction-time timeout", elapsed)
+	}
+	if !strings.HasPrefix(err.Error(), "git ls-remote agent/issue-1: ") || !strings.Contains(err.Error(), "timed out after 200ms") {
+		t.Fatalf("error = %q, want the ls-remote prefix and the timeout", err)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v, want errors.Is(err, context.DeadlineExceeded)", err)
 	}
 	if strings.Contains(err.Error(), secret) {
-		t.Fatalf("Probe error leaks embedded credential: %v", err)
+		t.Fatalf("error leaks embedded credential: %v", err)
 	}
 }
 
@@ -563,12 +585,11 @@ func newBareRemoteWithHangingPush(t *testing.T) string {
 	return bare
 }
 
-// The op timeout has to cover Merge's post-clone subprocesses (checkout,
-// fetch, merge, push) too, not just the clone.
+// The bound has to cover Merge's post-clone subprocesses (checkout, fetch,
+// merge, push) too, not just the clone.
 func TestGitClient_Merge_TimesOutOnHangingPush(t *testing.T) {
 	bare := newBareRemoteWithHangingPush(t)
-	g := NewGitClient(bare, "main", "Test Bot", "bot@example.com",
-		WithOpTimeout(200*time.Millisecond))
+	g := newGitClient(bare, "main", "Test Bot", "bot@example.com", hangBound)
 
 	start := time.Now()
 	err := g.Merge("agent/issue-1")
@@ -577,15 +598,64 @@ func TestGitClient_Merge_TimesOutOnHangingPush(t *testing.T) {
 	if err == nil {
 		t.Fatal("Merge against hanging push: want error, got nil")
 	}
-	if elapsed > 5*time.Second {
-		t.Fatalf("Merge took %s to return, want it bounded by the configured op timeout", elapsed)
+	if elapsed > hangCeiling {
+		t.Fatalf("Merge took %s to return, want it bounded by the construction-time timeout", elapsed)
 	}
-	if !strings.Contains(err.Error(), "timed out") {
-		t.Fatalf("Merge error = %q, want it to mention timing out", err.Error())
+	if !strings.HasPrefix(err.Error(), "git push origin HEAD:main: ") || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("Merge error = %q, want the push prefix and the timeout", err)
 	}
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Merge error = %v, want errors.Is(err, context.DeadlineExceeded)", err)
 	}
+}
+
+// Each network step keeps the error prefix it reported before it ran through
+// gitexec.Remote, because callers and operators match on it.
+func TestGitClient_NetworkFailuresKeepTheirPrefixes(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "does-not-exist.git")
+
+	t.Run("clone", func(t *testing.T) {
+		g := NewGitClient(missing, "main", "Test Bot", "bot@example.com")
+		for name, err := range map[string]error{"Merge": g.Merge("agent/issue-1"), "Rebase": g.Rebase("agent/issue-1")} {
+			if err == nil || !strings.HasPrefix(err.Error(), "git clone "+missing+": ") {
+				t.Errorf("%s error = %v, want prefix %q", name, err, "git clone "+missing+": ")
+			}
+		}
+	})
+	t.Run("fetch", func(t *testing.T) {
+		g := NewGitClient(newBareRemoteWithBranches(t), "main", "Test Bot", "bot@example.com")
+		err := g.Merge("no-such-branch")
+		if err == nil || !strings.HasPrefix(err.Error(), "git fetch origin no-such-branch: ") {
+			t.Errorf("Merge error = %v, want prefix %q", err, "git fetch origin no-such-branch: ")
+		}
+	})
+	t.Run("push", func(t *testing.T) {
+		bare := newBareRemoteWithBranches(t)
+		rel := filepath.Join("hooks", "pre-receive")
+		testutil.WriteFixture(t, bare, rel, "#!/bin/sh\nexit 1\n")
+		if err := os.Chmod(filepath.Join(bare, rel), 0o755); err != nil {
+			t.Fatalf("chmod pre-receive hook: %v", err)
+		}
+		err := NewGitClient(bare, "main", "Test Bot", "bot@example.com").Merge("agent/issue-1")
+		if err == nil || !strings.HasPrefix(err.Error(), "git push origin HEAD:main: ") {
+			t.Errorf("Merge error = %v, want prefix %q", err, "git push origin HEAD:main: ")
+		}
+	})
+	t.Run("ls-remote", func(t *testing.T) {
+		_, err := NewGitClient(missing, "main", "Test Bot", "bot@example.com").BranchExists("agent/issue-1")
+		if err == nil || !strings.HasPrefix(err.Error(), "git ls-remote agent/issue-1: ") {
+			t.Errorf("BranchExists error = %v, want prefix %q", err, "git ls-remote agent/issue-1: ")
+		}
+	})
+	t.Run("probe", func(t *testing.T) {
+		_, err := NewGitClient(missing, "main", "Test Bot", "bot@example.com").Probe()
+		if want := forge.ErrRepoNotFound.Error() + ": " + missing; err == nil || err.Error() != want {
+			t.Errorf("Probe error = %v, want %q", err, want)
+		}
+		if !errors.Is(err, forge.ErrRepoNotFound) {
+			t.Errorf("Probe error = %v, want errors.Is(err, forge.ErrRepoNotFound)", err)
+		}
+	})
 }
 
 // installGitShim puts a "git" shim ahead of the real one on PATH. On a
@@ -626,13 +696,12 @@ func installHangingGitShim(t *testing.T, subcommand string) {
 	installGitShim(t, subcommand, "sleep 999")
 }
 
-// The op timeout has to cover the merge invocation itself, not just the
+// The construction-time bound has to cover the merge invocation itself, not just the
 // clone and the push around it.
 func TestGitClient_Merge_TimesOutOnHangingMerge(t *testing.T) {
 	bare := newBareRemoteWithBranches(t)
 	installHangingGitShim(t, "merge")
-	g := NewGitClient(bare, "main", "Test Bot", "bot@example.com",
-		WithOpTimeout(200*time.Millisecond))
+	g := newGitClient(bare, "main", "Test Bot", "bot@example.com", hangBound)
 
 	start := time.Now()
 	err := g.Merge("agent/issue-1")
@@ -641,8 +710,8 @@ func TestGitClient_Merge_TimesOutOnHangingMerge(t *testing.T) {
 	if err == nil {
 		t.Fatal("Merge against hanging merge invocation: want error, got nil")
 	}
-	if elapsed > 5*time.Second {
-		t.Fatalf("Merge took %s to return, want it bounded by the configured op timeout", elapsed)
+	if elapsed > hangCeiling {
+		t.Fatalf("Merge took %s to return, want it bounded by the construction-time timeout", elapsed)
 	}
 	if !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("Merge error = %q, want it to mention timing out", err.Error())
@@ -655,7 +724,7 @@ func TestGitClient_Merge_TimesOutOnHangingMerge(t *testing.T) {
 // A backgrounded grandchild inherits git's output pipe and outlives git; Merge
 // must not wait on it, and git's own exit 0 still means the step landed. The
 // subcommands reach different call sites: merge has its own WaitDelay, while
-// fetch and push go through runGit.
+// fetch and push tolerate ErrWaitDelay in gitexec.Remote.
 //
 // Serial: it puts a git shim on PATH via t.Setenv.
 func TestGitClient_Merge_SucceedsWhenGrandchildHoldsOutputPipe(t *testing.T) {
@@ -688,13 +757,12 @@ func TestGitClient_Merge_SucceedsWhenGrandchildHoldsOutputPipe(t *testing.T) {
 	}
 }
 
-// The op timeout has to cover Rebase's post-clone subprocesses (checkout,
+// The construction-time bound has to cover Rebase's post-clone subprocesses (checkout,
 // rebase) too, not just the clone.
 func TestGitClient_Rebase_TimesOutOnHangingRebase(t *testing.T) {
 	bare := newBareRemoteWithBranches(t)
 	installHangingGitShim(t, "rebase")
-	g := NewGitClient(bare, "main", "Test Bot", "bot@example.com",
-		WithOpTimeout(200*time.Millisecond))
+	g := newGitClient(bare, "main", "Test Bot", "bot@example.com", hangBound)
 
 	start := time.Now()
 	err := g.Rebase("agent/issue-1")
@@ -703,8 +771,8 @@ func TestGitClient_Rebase_TimesOutOnHangingRebase(t *testing.T) {
 	if err == nil {
 		t.Fatal("Rebase against hanging rebase invocation: want error, got nil")
 	}
-	if elapsed > 5*time.Second {
-		t.Fatalf("Rebase took %s to return, want it bounded by the configured op timeout", elapsed)
+	if elapsed > hangCeiling {
+		t.Fatalf("Rebase took %s to return, want it bounded by the construction-time timeout", elapsed)
 	}
 	if !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("Rebase error = %q, want it to mention timing out", err.Error())
@@ -714,7 +782,7 @@ func TestGitClient_Rebase_TimesOutOnHangingRebase(t *testing.T) {
 	}
 }
 
-// The op timeout also has to cover Rebase's trailing force-push
+// The construction-time bound also has to cover Rebase's trailing force-push
 // (gitplumbing.GitForcePush). Git skips the connection on a same-ref push and
 // reports everything up to date, so the hook never runs unless main is
 // advanced past the feature branch's base first, making the rebase produce a
@@ -739,11 +807,10 @@ func TestGitClient_Rebase_TimesOutOnHangingPush(t *testing.T) {
 		t.Fatalf("chmod pre-receive hook: %v", err)
 	}
 
-	// Every step gets its own op timeout, so it must outlast the local clone
+	// Every step gets its own bound, so it must outlast the local clone
 	// and rebase on a loaded CI runner: 200ms once expired mid-rebase there,
 	// failing before the push this test targets.
-	g := NewGitClient(bare, "main", "Test Bot", "bot@example.com",
-		WithOpTimeout(2*time.Second))
+	g := newGitClient(bare, "main", "Test Bot", "bot@example.com", hangBound)
 
 	start := time.Now()
 	err := g.Rebase("agent/issue-1")
@@ -752,8 +819,8 @@ func TestGitClient_Rebase_TimesOutOnHangingPush(t *testing.T) {
 	if err == nil {
 		t.Fatal("Rebase against hanging push: want error, got nil")
 	}
-	if elapsed > 15*time.Second {
-		t.Fatalf("Rebase took %s to return, want it bounded by the configured op timeout", elapsed)
+	if elapsed > hangCeiling {
+		t.Fatalf("Rebase took %s to return, want it bounded by the construction-time timeout", elapsed)
 	}
 	if !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("Rebase error = %q, want it to mention timing out", err.Error())
@@ -872,7 +939,7 @@ func TestCloneToTemp_GitInDisablesAutoMaintenance(t *testing.T) {
 	src := t.TempDir()
 	testutil.GitRun(t, src, "init", "-q")
 	testutil.GitRun(t, src, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init")
-	_, gitIn, cleanup, err := cloneToTemp(src, gitexec.Credential{}, "spindrift-git-forge-test-*", time.Minute)
+	_, gitIn, cleanup, err := cloneToTemp(gitexec.NewRemote("git", src, gitexec.Credential{}, time.Minute), "merge", "spindrift-git-forge-test-*")
 	if err != nil {
 		t.Fatalf("cloneToTemp: %v", err)
 	}
@@ -894,7 +961,7 @@ func TestCloneToTemp_PersistsAutoMaintenanceGuard(t *testing.T) {
 	src := t.TempDir()
 	testutil.GitRun(t, src, "init", "-q")
 	testutil.GitRun(t, src, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init")
-	dir, _, cleanup, err := cloneToTemp(src, gitexec.Credential{}, "spindrift-git-forge-test-*", time.Minute)
+	dir, _, cleanup, err := cloneToTemp(gitexec.NewRemote("git", src, gitexec.Credential{}, time.Minute), "merge", "spindrift-git-forge-test-*")
 	if err != nil {
 		t.Fatalf("cloneToTemp: %v", err)
 	}
