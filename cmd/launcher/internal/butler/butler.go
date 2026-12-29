@@ -429,13 +429,11 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 		patch:      patchRung{tree: r.tree, forge: r.patchForge, branchPrefix: r.policy.BranchPrefix, base: r.policy.Branch, gate: r.patchGate},
 		kind:       r.policy.Kind,
 	}
-	if p.arm != nil {
-		if err := p.arm(d, step); err != nil {
-			return Outcome{}, err
-		}
-		if r.wrapHook != nil && step.hook != nil {
-			step.hook = r.wrapHook(step.hook)
-		}
+	if err := p.arm(d, step); err != nil {
+		return Outcome{}, err
+	}
+	if r.wrapHook != nil {
+		step.hook = r.wrapHook(step.hook)
 	}
 	if c.FindingLabel != "" {
 		step.labels = []string{c.FindingLabel}

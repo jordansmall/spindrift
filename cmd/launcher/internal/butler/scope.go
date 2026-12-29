@@ -44,14 +44,14 @@ type prepared struct {
 	scope     chore.Scope
 	input     string
 	claimTime time.Time
-	// arm is the settle hook: run calls it, when non-nil, once the Box is
-	// built and before it runs. An error fails closed with the claim standing.
+	// arm installs the source's settle hook: run calls it once the Box is built
+	// and before it runs. An error fails closed with the claim standing.
 	arm func(d dispatch.Dispatcher, step *settleRun) error
 }
 
 // scopeSettle is a scope source's own part of settle, installed on the step by
-// its arm: the seam a source other than records plugs into settle through
-// (the records path still has its own branch on settleRun.records). validate
+// its arm: the seam every source plugs into settle through (the records path
+// still has its own branch on settleRun.records as well). validate
 // vets the raw findings before filing (an error fails the settle with the claim
 // standing, as a records vet failure does), filed sees each finding that
 // reached the tracker (url is "" when the tracker's was unusable), dedup is the
@@ -116,8 +116,28 @@ func (s *treeSource) Stage() error {
 }
 
 func (s *treeSource) Prepare(claim ledger.Tip) (prepared, error) {
-	return prepared{scope: chore.NextScope(claim.State, s.head, s.files, chore.DefaultSliceSize)}, nil
+	return prepared{
+		scope: chore.NextScope(claim.State, s.head, s.files, chore.DefaultSliceSize),
+		arm: func(_ dispatch.Dispatcher, step *settleRun) error {
+			step.hook = treeSettle{}
+			return nil
+		},
+	}, nil
 }
+
+// treeSettle is a tree Chore's part of settle: it changes nothing, so a code
+// Chore settles on the butler's own footer, labels and dedup.
+type treeSettle struct{}
+
+func (treeSettle) validate(_ string, raw []string) ([]string, []ledger.Drop, error) {
+	return raw, nil, nil
+}
+func (treeSettle) lead(settle.Finding) string     { return "" }
+func (treeSettle) trailer(settle.Finding) string  { return "" }
+func (treeSettle) labels(settle.Finding) []string { return nil }
+func (treeSettle) filed(settle.Finding, string)   {}
+func (treeSettle) dedup() settle.DedupPolicy      { return settle.DedupPolicy{} }
+func (treeSettle) finish(*ledger.State)           {}
 
 // recordsSource scopes a Chore to the Dispatch Records store (ADR 0062): it
 // owns the Record ID cursor, the settled-Records count that makes the Chore
@@ -234,6 +254,7 @@ func (s recordsSource) armSnapshot(d dispatch.Dispatcher, step *settleRun, diges
 	if err := s.policy.storeSnapshot(dispatchrecord.Snapshot{Chore: s.chore, RecordID: id, SHA256: ref.SHA256, Rendered: digest, CreatedAt: s.claimedAt}); err != nil {
 		return fmt.Errorf("butler: %s: %w", s.chore, err)
 	}
+	step.hook = treeSettle{}
 	step.records = &recordsSnapshot{chore: s.chore, ref: ref, digest: s.digest, knobs: s.knobs, policy: s.policy, tree: s.tree}
 	return nil
 }
