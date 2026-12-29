@@ -1321,11 +1321,10 @@ func logDiscoveryPoll(c config, issues []issue, first bool, seen map[string]bool
 }
 
 // recoverByNumber resolves the open PR for issueNum, draft or not, and drives
-// it through the adopt-and-gate path: the only way an agent-in-progress issue
-// is adopted, reached by a hand-run `recover <n>` or by the operator's explicit
-// agent-recover label (recoverLabeled), never an automatic sweep
-// (#600). With no open PR it falls back to adopting a relayed finished branch
-// out of the outbox (issue #2225).
+// it through the adopt-and-gate path for a hand-run `recover <n>` (cmdRecover,
+// which agent-recover.yml runs on the operator's agent-recover label), never an
+// automatic sweep (#600). With no open PR it falls back to adopting a relayed
+// finished branch out of the outbox (issue #2225).
 func recoverByNumber(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
 	// Installed once, ahead of it.Issue, exactly as run() places its own
 	// install ahead of discoverIssues (#3522): a signal that fired before this
@@ -1333,34 +1332,16 @@ func recoverByNumber(c config, it forge.IssueTracker, cf forge.CodeForge, caps f
 	// in flight.
 	stopCh, abortCh, stopCleanup := installStopSignal()
 	defer stopCleanup()
-	return recoverIssue(stopCh, abortCh, recoverHandRun, c, it, cf, caps, pwd, f, s, terminated, issueNum, stdout, stderr)
+	return recoverIssue(stopCh, abortCh, c, it, cf, caps, pwd, f, s, terminated, issueNum, stdout, stderr)
 }
 
-// recoverMode is which of recover's callers drives recoverIssue.
-type recoverMode int
-
-const (
-	// recoverHandRun is `recover <n>`: recoverIssue claims the per-issue lock
-	// itself and releases it before gate.Settle.
-	recoverHandRun recoverMode = iota
-	// recoverLockHeld is recoverLabeled's path: the caller already holds
-	// the per-issue lock, so it outlives gate.Settle and recoverLabeled's park.
-	recoverLockHeld
-	// recoverStrandedHeld is recoverStranded's path: the caller holds the lock
-	// like recoverLockHeld, but the strict queue eligibility applies and an
-	// issue with nothing to salvage is released rather than parked.
-	recoverStrandedHeld
-)
-
 // recoverIssue is the adopt path for a single issue already claimed by a
-// workflow or by recoverLabeled/recoverStranded: `recover <n>` and the two
-// queue arms that adopt agent-in-progress work. The agent-failed queue sweep
-// does not come through here; recovery.Taker claims and lands it. The caller
+// workflow: the hand-run `recover <n>`. The queue scan's agent-in-progress
+// arms and its agent-failed sweep do not come through here;
+// recovery.Taker claims and lands them. The caller
 // owns the one signal install, so a signal that fired earlier, even during the
 // scan's eligibility reads, still wins.
-func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
-	lockHeld := mode == recoverLockHeld || mode == recoverStrandedHeld
-	strict := mode == recoverStrandedHeld
+func recoverIssue(stopCh, abortCh <-chan struct{}, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
 	reaper := f.AsReaper()
 	// Read before the gate is built, but a fetch failure is only acted on after
 	// the first checkpoint below, so a pending stop still wins over it.
@@ -1390,17 +1371,15 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 	// A live Dispatch for this issue, in any process sharing pwd, holds this
 	// claim from Run through Close, i.e. through its owner's settle, so
 	// recover must not settle it too (issues #3885, #4364).
-	if !lockHeld {
-		release, claimErr := dispatch.ClaimIssue(pwd, iss.number)
-		if claimErr != nil {
-			if errors.Is(claimErr, dispatch.ErrIssueClaimed) {
-				skipOwned(stdout, issueNum)
-				return nil
-			}
-			return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: claim: %w", issueNum, claimErr), stdout, stderr)
+	release, claimErr := dispatch.ClaimIssue(pwd, iss.number)
+	if claimErr != nil {
+		if errors.Is(claimErr, dispatch.ErrIssueClaimed) {
+			skipOwned(stdout, issueNum)
+			return nil
 		}
-		defer release()
+		return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: claim: %w", issueNum, claimErr), stdout, stderr)
 	}
+	defer release()
 	branch := forge.AgentBranchName(c.BranchPrefix, iss.number)
 	backoff := retry.LinearBackoff{Unit: time.Duration(c.TransientBackoffSecs) * time.Second, Clock: retry.RealClock()}
 	// transientRetryMax counts retries everywhere else, so the first attempt
@@ -1436,7 +1415,7 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 	}()
 	// Attempted even with no self-report at all, since for the local push-only
 	// shape a bundle sitting in the outbox is evidence enough (issue #2378).
-	in := settle.RecoverInput{Num: iss.number, Resolved: resolved, Passes: passes, Strict: strict}
+	in := settle.RecoverInput{Num: iss.number, Resolved: resolved, Passes: passes}
 	if res.Found {
 		in.OpenPR = res.URL
 	}
@@ -1449,25 +1428,13 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 			return waves.ErrSignalledStop
 		}
 		return declineUnreviewed()
-	case settle.RecoverNothing:
-		if mode == recoverStrandedHeld {
-			// Same stop re-check as the Unreviewed case.
-			if !gate.Allowed(iss.number) {
-				return waves.ErrSignalledStop
-			}
-			// Strict declined, so there is nothing to salvage; recoverClaimed
-			// releases the issue unless it was complete before the claim.
-			return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: %w", issueNum, errNothingToSalvage), stdout, stderr)
-		}
 	}
 	// New arms this issue's kill latch, so it must run under Gate's own
 	// lock and before the in-flight registration, or a concurrent abort
 	// could snapshot the in-flight set without it (#3522).
 	if !gate.Launch(iss.number, func() { d = f.New(iss.number, iss.title) }) {
-		// Recover never calls gate.Hold (agent-recover.yml or, for a
-		// daemon/bare pickup, recoverLabeled holds the claim and its PR may
-		// still be open), so Launch's decline releases nothing; recoverLabeled
-		// parks the issue itself if recoverIssue stops before landing.
+		// Recover never calls gate.Hold (agent-recover.yml holds the claim and
+		// its PR may still be open), so Launch's decline releases nothing.
 		return waves.ErrSignalledStop
 	}
 	// This Dispatch never calls Run, so EnsureRunLineage gives it Run's
