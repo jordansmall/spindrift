@@ -126,3 +126,22 @@ about what the harnesses would cost, so they stay as they are. Fold them,
 on the pattern of `contract.Rendering`, when a third family lands. Decision
 6's core-resolved network plan (`runner/network.go`) is also intended, not
 a leak: core decides, and adapters only render.
+
+## Amendment (architecture review 2026-12-29): the generation hold keeps two holders
+
+After issue #8511 the review asked whether the store-closure hot-swap should
+have one owner. It stays as decision 2 has it. The Factory and the bwrap
+runner each keep the swapped generation, and they answer different questions:
+the Factory's says which generation a new Box binds, the runner's says which
+generation its lifetime hold is aiming at. The runner needs its own because
+the hold can be deferred (no snapshot root yet, or a flat snapshot still
+surviving) and is retried from construction, `EnsureReady` and the start of
+each `Run`, none of which is handed a generation. `Run` cannot borrow it from
+its Box: a Box dispatched before the swap still carries the old generation,
+and the retry would re-take the hold on the one being retired.
+
+Removing the runner's copy would mean passing the current generation into
+`EnsureReady` and `Run` for both families, or moving the generation onto the
+runner and deleting the Strategy hook. One incident, since fixed by moving the
+hold under the Factory's mutex, does not pay for either. Reconsider when a
+second sequencing bug appears between the Factory and a runner's hold.
