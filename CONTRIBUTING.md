@@ -390,6 +390,11 @@ and in the in-box `box` program; the only bash left is the generated shim that
   generated and pinned by a check; don't hand-edit it — neither are
   `registry_gen.go`, `kinds_gen.go`, nor `cliflags_gen.go` (generated from
   `lib/cli-flags.nix` by `renderers.nix`'s `renderCliFlagsGo`).
+  Network git commands (clone, fetch, push, `ls-remote`) are built only in
+  `internal/gitexec`, by its `Remote` type, which alone bounds the operation
+  and kills its process group; `TestNoNetworkGitOutsideGitexec` rejects one
+  built anywhere else in the module, and a local-only site sits on that
+  guard's `networkAllow` table with its reason.
   Go tests use standard `_test` files alongside the code.
 - **`dashboard/`** — the read-only Dashboard web view of the Daemon's status
   file and Events file ([ADR 0060](docs/adr/0060-the-dashboard-is-a-read-only-process-over-the-daemons-published-files.md)).
