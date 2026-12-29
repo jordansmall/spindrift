@@ -9833,11 +9833,16 @@ mounts it read-only at `/repo` on both runners, and removes it once that
 Pass's Box exits. The Box clones `/repo`, so the clone takes
 no forge URL, and a private repo works. The clone keeps
 a credential-free `forge` remote beside `origin` (the mount), made the push
-default, and the read-only guard points its pushurl at a decoy. A failed fetch fails the Pass (`seed mirror: host-side
-fetch of the <forge> Target repo: ...`) before the Box starts, and so does a
-fetch still running after 5 minutes, which is killed with its transport. `local`
-already worked this way, its Accumulation repo being the mirror, and so does
-the `git` forge, over one mirror re-seeded per Pass.
+default, and the read-only guard points its pushurl at a decoy. The mirror
+holds every remote branch with its `HEAD` at the base branch, whatever the
+remote's default branch is; no tag is fetched explicitly, so only tags that
+point into fetched branch history arrive. A failed fetch fails the Pass
+(`seed mirror: host-side fetch of the <forge> Target repo: ...`) before the
+Box starts, a base branch missing from the remote included (the error names
+the remote's default branch when it advertises one), and so does a fetch still
+running after 5 minutes, which is killed with its transport. `local` already
+worked this way, its Accumulation repo being the mirror, and so does the `git`
+forge, over one mirror re-seeded per Pass.
 
 The forge must implement the bundle relay, and the tracker must post comments
 host-side; the build throws naming the missing seam otherwise (see the

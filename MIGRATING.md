@@ -1,5 +1,27 @@
 # Migration Guide
 
+## A GitHub, Forgejo or Connector-forge Box's mirror has HEAD at the base branch (issue #8637)
+
+The per-Pass `/repo` mirror of a GitHub, Forgejo or Connector forge is now
+seeded the way the `git` forge's already was: every remote branch is fetched,
+the base branch is checked to exist, and the mirror's `HEAD` points at the base
+branch. It used to be a bare clone, so `HEAD` was the remote's default branch.
+A Box's clone of `/repo` now checks out the base branch even when that is not
+the default branch, and no tag is fetched explicitly, so only tags that point
+into fetched branch history arrive. The `git` and `local` forges' mirror
+contents are unchanged; the `git` forge's missing-base error gains the
+`, whose default branch is "Y"` suffix the other forges' now carry.
+
+Nothing in spindrift depended on the old shape. A Consumer needs to act only if
+a custom prompt or Box hook read a tag, or the remote's default branch through
+`origin/HEAD`, from the clone of `/repo`.
+
+A base branch missing from the remote now fails at the fetch step, as
+`seed mirror: host-side fetch of the <forge> Target repo: base branch "X" is
+not on the remote <url>, whose default branch is "Y"`. It used to read `base
+branch "X" is not on the <forge> Target repo, whose default branch is "Y"`. A
+script matching the old text needs the new one.
+
 ## `forge.checks` carries the CI run URL (issue #8595)
 
 Each merge-gate poll now makes one `forge.checks` call and takes both the
