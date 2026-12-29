@@ -1,0 +1,606 @@
+package recovery_test
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"spindrift.dev/launcher/internal/backend"
+	"spindrift.dev/launcher/internal/dispatch"
+	"spindrift.dev/launcher/internal/dispatchkey"
+	"spindrift.dev/launcher/internal/driver"
+	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/hostop"
+	"spindrift.dev/launcher/internal/passmanifest"
+	"spindrift.dev/launcher/internal/recovery"
+	"spindrift.dev/launcher/internal/recovery/record"
+	"spindrift.dev/launcher/internal/report"
+	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/seamtest"
+	"spindrift.dev/launcher/internal/settle"
+	"spindrift.dev/launcher/internal/testutil"
+)
+
+const draftPR = "https://example.test/pull/77"
+
+var errBoom = errors.New("boom")
+
+var testDrivers = sync.OnceValue(func() *driver.Set { return seamtest.Drivers(seamtest.Strategy()) })
+
+type settledCall struct {
+	num  string
+	v    settle.Verdict
+	note string
+}
+
+// takeFixture is fixture with a Settler that can land a relayed bundle and a
+// Taker over it.
+type takeFixture struct {
+	*fixture
+	taker   recovery.Taker
+	stop    chan struct{}
+	abort   chan struct{}
+	settled []settledCall
+	records func() []report.Record
+}
+
+func newTakeFixture(t *testing.T) *takeFixture {
+	t.Helper()
+	x := &takeFixture{fixture: newFixture(t), stop: make(chan struct{}), abort: make(chan struct{})}
+	x.records = testutil.InstallPipeReporter(t)
+	x.fc.CreateDraftPRURL = draftPR
+	x.fc.SetCheckStates(draftPR, []forge.RollupState{forge.StatePending, forge.StateSuccess, forge.StateSuccess})
+
+	cf := x.w.CodeForge
+	s := settle.New(settle.Config{
+		Capabilities:     x.caps(),
+		BranchPrefix:     prefix,
+		MergeMode:        "immediate",
+		MergePollTimeout: 100,
+		CompleteLabel:    labels.Complete,
+		OutboxDir:        func(num string) string { return dispatch.OutboxDirFor(x.pwd, num) },
+	}, x.fc, cf)
+	x.w.Settle = s
+
+	drivers := testDrivers()
+	drv, err := drivers.New("claude")
+	x.must(err)
+	f, err := dispatch.NewFactory(dispatch.Config{Kind: "work", Drivers: drivers}, x.pwd, runner.NewFake(), drv, dispatch.RealClock())
+	x.must(err)
+	t.Cleanup(f.Cleanup)
+
+	x.taker = recovery.Taker{
+		Config: x.cfg, Pwd: x.pwd, Tracker: x.fc, CodeForge: cf, Factory: f, Settle: s,
+		Terminated:    s.Registry(),
+		SettledLabels: []string{labels.Complete, labels.Failed},
+		OnSettled: func(num string, v settle.Verdict, note string) {
+			x.settled = append(x.settled, settledCall{num, v, note})
+			settle.RecoverSettled(dispatchkey.Issue(num), "", v, hostop.DispatchSettled{Note: note}, drivers)
+		},
+		Stop: x.stop, Abort: x.abort,
+	}
+	return x
+}
+
+func (x *takeFixture) caps() forge.Capabilities {
+	x.t.Helper()
+	return forge.ResolveCapabilities(x.w.CodeForge, x.fc, backendRow(x.t), backendRow(x.t))
+}
+
+// take plans num and takes the plan, failing the test if it is not takeable.
+func (x *takeFixture) take(num string) (recovery.Outcome, error) {
+	x.t.Helper()
+	return x.taker.Take(x.planFor(num))
+}
+
+func (x *takeFixture) labelsOf(num string) []string {
+	x.t.Helper()
+	iss, err := x.fc.Issue(num)
+	x.must(err)
+	return iss.Labels
+}
+
+// attemptOf is num's attempt record as stored, and whether a file exists.
+func (x *takeFixture) attemptOf(num string) (record.Record, bool) {
+	x.t.Helper()
+	id, err := record.BundleID(x.pwd, num)
+	x.must(err)
+	_, statErr := os.Stat(record.AttemptPath(x.pwd, num))
+	return record.LoadAttempt(x.pwd, num, id), statErr == nil
+}
+
+func (x *takeFixture) transitionsTo(to forge.DispatchState) int {
+	n := 0
+	for _, c := range x.fc.TransitionStateCalls {
+		if c.To == to {
+			n++
+		}
+	}
+	return n
+}
+
+// age moves num's recorded last attempt back so it is no longer backing off.
+func (x *takeFixture) age(num string) {
+	x.t.Helper()
+	rec, _ := x.attemptOf(num)
+	rec.Last = time.Now().Add(-48 * time.Hour)
+	x.must(rec.Save())
+}
+
+func (x *takeFixture) giveUpComments(num string) int {
+	n := 0
+	for _, c := range x.fc.CommentCalls {
+		if c.Num == num && strings.Contains(c.Body, "Auto-recover gave up") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestTake_RelayableBundleLandsAndClearsItsRecords(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.attempts("42", 1, time.Now().Add(-time.Hour), false)
+	x.must(record.LoadRelease(x.pwd, "42").Save())
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Landed || out.Signalled || len(out.Warnings) != 0 {
+		t.Errorf("outcome = %+v, want Landed, not signalled, no warnings", out)
+	}
+	if x.fc.Merged != draftPR {
+		t.Errorf("merged = %q, want the relayed draft PR %q", x.fc.Merged, draftPR)
+	}
+	if _, err := os.Stat(record.AttemptPath(x.pwd, "42")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("attempt record stat err = %v, want it removed", err)
+	}
+	if slices.Contains(x.labelsOf("42"), labels.Failed) {
+		t.Errorf("labels = %v, want agent-failed gone", x.labelsOf("42"))
+	}
+}
+
+func TestTake_ReportsBoxAfterTheClaimAndSettledLast(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.fc.On("TransitionState", func(n int) {
+		if n == 1 && len(x.fc.TransitionStateCalls) != 0 {
+			t.Errorf("claim write already recorded before it ran: %v", x.fc.TransitionStateCalls)
+		}
+	})
+
+	out, err := x.take("42")
+
+	if err != nil || out.Result != recovery.Landed {
+		t.Fatalf("take = %+v, %v; want Landed", out, err)
+	}
+	if first := x.fc.TransitionStateCalls[0]; first.From != forge.Failed || first.To != forge.InProgress {
+		t.Errorf("first transition = %+v, want the Failed->InProgress claim", first)
+	}
+	var events []string
+	for _, r := range x.records() {
+		events = append(events, r.Event+"/"+r.Phase)
+	}
+	if len(events) < 2 || events[0] != "box/"+report.PhaseRecover || !strings.HasPrefix(events[len(events)-1], "settled/") {
+		t.Errorf("report records = %v, want box/recover first and settled last", events)
+	}
+}
+
+func TestTake_FailedLandingParksWithCauseAndBacksOff(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.fc.RelayBundleErr = errBoom
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Parked || !strings.HasPrefix(out.Cause, "queue recover could not land the outbox bundle: ") || !strings.Contains(out.Cause, "boom") {
+		t.Errorf("outcome = %+v, want Parked with the relay's cause", out)
+	}
+	rec, ok := x.attemptOf("42")
+	if !ok || rec.Count != 1 || !strings.Contains(rec.LastError, "boom") || rec.GaveUp {
+		t.Errorf("attempt record = %+v (file %v), want one attempt naming boom", rec, ok)
+	}
+	if !slices.Contains(x.labelsOf("42"), labels.Failed) {
+		t.Errorf("labels = %v, want parked back on agent-failed", x.labelsOf("42"))
+	}
+	if got := x.planFor("42").Verdict; got != recovery.BackingOff {
+		t.Errorf("next verdict = %v, want %v", got, recovery.BackingOff)
+	}
+	if n := len(x.settled); n != 1 || x.settled[0].note != out.Cause {
+		t.Errorf("settled = %+v, want one report carrying the park note", x.settled)
+	}
+}
+
+// nothingRelayed is a Settler whose landing relays nothing and reports no error.
+type nothingRelayed struct{ settle.MergeSettler }
+
+func (nothingRelayed) LandRecover(dispatch.Dispatcher, settle.RecoverDecision) (settle.Settlement, error) {
+	return settle.Settlement{}, settle.ErrNothingRelayed
+}
+
+func TestTake_NothingRelayedParksWithoutACause(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.taker.Settle = nothingRelayed{x.taker.Settle}
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "queue recover could not land the outbox bundle"; out.Result != recovery.Parked || out.Cause != want {
+		t.Errorf("outcome = %+v, want Parked with the bare note %q", out, want)
+	}
+	if rec, _ := x.attemptOf("42"); rec.Count != 1 || rec.LastError != "" {
+		t.Errorf("record = %+v, want one attempt with no cause", rec)
+	}
+}
+
+// A failed attempt with no error of its own must not erase the cause an earlier
+// attempt stored: the give-up it triggers still names it.
+func TestTake_NothingRelayedKeepsTheEarlierCauseForTheGiveUp(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.taker.Settle = nothingRelayed{x.taker.Settle}
+	x.attempts("42", maxTry-1, time.Now().Add(-48*time.Hour), false)
+	rec, _ := x.attemptOf("42")
+	rec.LastError = "X"
+	x.must(rec.Save())
+
+	if _, err := x.take("42"); err != nil {
+		t.Fatal(err)
+	}
+
+	if body := fmt.Sprint(x.fc.CommentCalls); !strings.Contains(body, "failed with: X.") {
+		t.Errorf("comments %q, want the earlier cause X", body)
+	}
+}
+
+// A multi-line, over-long cause reaches the public comment, the status note and
+// the record as a single capped line.
+func TestTake_NormalizesTheCause(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.fc.RelayBundleErr = errors.New("line one\n\tline two\n" + strings.Repeat("é", 400))
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsAny(out.Cause, "\n\t") || !strings.Contains(out.Cause, "line one line two ") {
+		t.Errorf("cause = %q, want one line with whitespace collapsed", out.Cause)
+	}
+	saved, _ := x.attemptOf("42")
+	if len(saved.LastError) > 500+len("…") || !strings.HasSuffix(saved.LastError, "…") || !utf8.ValidString(saved.LastError) || strings.ContainsAny(saved.LastError, "\n\t") {
+		t.Errorf("stored cause = %q (%d bytes), want a single capped UTF-8 line", saved.LastError, len(saved.LastError))
+	}
+}
+
+func TestTake_GivesUpOnTheLastAttemptExactlyOnce(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.fc.RelayBundleErr = errBoom
+
+	for i := 1; i <= maxTry; i++ {
+		out, err := x.take("42")
+		if err != nil || out.Result != recovery.Parked {
+			t.Fatalf("attempt %d = %+v, %v; want Parked", i, out, err)
+		}
+		if want := 0; i < maxTry && x.giveUpComments("42") != want {
+			t.Errorf("attempt %d posted a give-up comment, want none before the bound", i)
+		}
+		x.age("42")
+	}
+
+	if got := x.giveUpComments("42"); got != 1 {
+		t.Errorf("give-up comments = %d, want 1 once the bound is reached", got)
+	}
+	if rec, _ := x.attemptOf("42"); !rec.GaveUp || rec.Count != maxTry {
+		t.Errorf("attempt record = %+v, want gave up at %d", rec, maxTry)
+	}
+	if got := x.planFor("42").Verdict; got != recovery.GaveUp {
+		t.Errorf("next verdict = %v, want %v", got, recovery.GaveUp)
+	}
+}
+
+func TestTake_GiveUpPendingPostsTheCommentAndClaimsNothing(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.attempts("42", maxTry, time.Now(), false)
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.NotTaken || out.Reason != recovery.ReasonGiveUpAttempted {
+		t.Errorf("outcome = %+v, want NotTaken/GiveUpAttempted", out)
+	}
+	if got := x.giveUpComments("42"); got != 1 {
+		t.Errorf("give-up comments = %d, want 1", got)
+	}
+	if rec, _ := x.attemptOf("42"); !rec.GaveUp {
+		t.Errorf("record = %+v, want GaveUp saved", rec)
+	}
+	if len(x.fc.TransitionStateCalls) != 0 {
+		t.Errorf("transitions = %v, want the issue left on agent-failed", x.fc.TransitionStateCalls)
+	}
+}
+
+func TestTake_FailedGiveUpPostIsAWarningAndRetriedNextPass(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.attempts("42", maxTry, time.Now(), false)
+	x.fc.CommentErr = errBoom
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Reason != recovery.ReasonGiveUpAttempted || len(out.Warnings) != 1 || !strings.Contains(out.Warnings[0], "boom") {
+		t.Errorf("outcome = %+v, want GiveUpAttempted with the failed post as a warning", out)
+	}
+	if rec, _ := x.attemptOf("42"); rec.GaveUp {
+		t.Error("record marked GaveUp though the comment failed")
+	}
+	if got := x.planFor("42").Verdict; got != recovery.GiveUpPending {
+		t.Errorf("next verdict = %v, want %v", got, recovery.GiveUpPending)
+	}
+}
+
+func TestTake_WorkflowPermissionRefusalGivesUpAtOnce(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.fc.RelayBundleErr = forge.ErrWorkflowPermissionDenied
+
+	out, err := x.take("42")
+
+	if err != nil || out.Result != recovery.Parked {
+		t.Fatalf("take = %+v, %v; want Parked", out, err)
+	}
+	if got := x.giveUpComments("42"); got != 1 {
+		t.Errorf("give-up comments = %d, want 1 on the first refusal", got)
+	}
+	if rec, _ := x.attemptOf("42"); !rec.GaveUp || !rec.WorkflowPermissionDenied {
+		t.Errorf("record = %+v, want gave up on a workflow permission refusal", rec)
+	}
+}
+
+func TestTake_FailedClaimWriteLeavesTheAttemptRecordAsItWas(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.attempts("42", 1, time.Now().Add(-48*time.Hour), false)
+	before, _ := x.attemptOf("42")
+	x.fc.TransitionStateErrByNum = map[string]error{"42": errBoom}
+
+	_, err := x.take("42")
+
+	if !errors.Is(err, errBoom) {
+		t.Fatalf("err = %v, want the claim's error", err)
+	}
+	if after, _ := x.attemptOf("42"); !reflect.DeepEqual(after, before) {
+		t.Errorf("attempt record = %+v, want unchanged %+v", after, before)
+	}
+	if len(x.settled) != 0 || len(x.records()) != 0 {
+		t.Errorf("settled %v: nothing was claimed, so nothing is reported", x.settled)
+	}
+}
+
+func TestTake_FailedParkRestoresThePriorAttemptRecord(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		count int
+	}{{"first failure leaves no record", 0}, {"a later failure keeps its count", 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := newTakeFixture(t)
+			x.addFailed("42")
+			if tc.count > 0 {
+				x.attempts("42", tc.count, time.Now().Add(-48*time.Hour), false)
+			}
+			before, hadFile := x.attemptOf("42")
+			x.fc.RelayBundleErr = errBoom
+			x.fc.On("TransitionState", func(n int) {
+				if n == 2 {
+					x.fc.TransitionStateErr = errBoom
+				}
+			})
+
+			out, err := x.take("42")
+
+			if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), "park #42") {
+				t.Fatalf("err = %v, want the park's error", err)
+			}
+			if !strings.HasPrefix(out.Cause, "queue recover could not land the outbox bundle: ") || out.Result != recovery.Parked {
+				t.Errorf("outcome = %+v, want Parked carrying the status note of the failed park", out)
+			}
+			after, hasFile := x.attemptOf("42")
+			if hasFile != hadFile || !reflect.DeepEqual(after, before) {
+				t.Errorf("attempt record = %+v (file %v), want prior %+v (file %v)", after, hasFile, before, hadFile)
+			}
+			if x.giveUpComments("42") != 0 {
+				t.Error("a give-up comment was posted for a park that failed")
+			}
+		})
+	}
+}
+
+func TestTake_StalePlanIsNotTaken(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stale  func(x *takeFixture)
+		reason recovery.Reason
+		count  int
+	}{
+		{"a live Dispatch took the lock", func(x *takeFixture) {
+			release, err := dispatch.ClaimIssue(x.pwd, "42")
+			x.must(err)
+			t.Cleanup(release)
+		}, recovery.ReasonLockHeld, 0},
+		{"the label moved", func(x *takeFixture) {
+			x.fc.SetIssue(forge.Issue{Number: "42", Labels: []string{labels.Dispatchable}})
+		}, recovery.ReasonNotFailed, 0},
+		{"another recover spent an attempt", func(x *takeFixture) {
+			x.attempts("42", 1, time.Now(), false)
+		}, recovery.ReasonBackingOff, 1},
+		{"another recover gave up", func(x *takeFixture) {
+			x.attempts("42", maxTry, time.Now(), true)
+		}, recovery.ReasonGaveUp, 0},
+		{"another actor claimed it", func(x *takeFixture) {
+			x.fc.TransitionStateErr = forge.ErrAlreadyClaimed
+		}, recovery.ReasonAlreadyClaimed, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := newTakeFixture(t)
+			x.addFailed("42")
+			p := x.planFor("42")
+			tc.stale(x)
+			before, hadFile := x.attemptOf("42")
+
+			out, err := x.taker.Take(p)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.Result != recovery.NotTaken || out.Reason != tc.reason || out.Count != tc.count {
+				t.Errorf("outcome = %+v, want NotTaken/%v count %d", out, tc.reason, tc.count)
+			}
+			if after, hasFile := x.attemptOf("42"); hasFile != hadFile || !reflect.DeepEqual(after, before) {
+				t.Errorf("attempt record = %+v, want unchanged %+v", after, before)
+			}
+			if x.transitionsTo(forge.Failed) != 0 || len(x.settled) != 0 || x.giveUpComments("42") != 0 {
+				t.Errorf("stale plan wrote: transitions=%v settled=%v", x.fc.TransitionStateCalls, x.settled)
+			}
+		})
+	}
+}
+
+func TestTake_StopBeforeTheClaimTouchesNothing(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	p := x.planFor("42")
+	close(x.stop)
+
+	out, err := x.taker.Take(p)
+
+	if err != nil || out.Result != recovery.Stopped {
+		t.Fatalf("take = %+v, %v; want Stopped", out, err)
+	}
+	if len(x.fc.TransitionStateCalls) != 0 || len(x.fc.CommentCalls) != 0 || len(x.records()) != 0 {
+		t.Errorf("a stop before the claim wrote: transitions=%v comments=%v", x.fc.TransitionStateCalls, x.fc.CommentCalls)
+	}
+	if _, ok := x.attemptOf("42"); ok {
+		t.Error("attempt record written by a stopped take")
+	}
+}
+
+func TestTake_AbortReclaimingTheLandingParksNothing(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.fc.RelayBundleErr = errBoom
+	// The abort must be reclaimed while the landing is still in flight, or the
+	// gate sees nothing to reclaim.
+	x.fc.On("RelayBundle", func(int) {
+		close(x.abort)
+		for deadline := time.Now().Add(5 * time.Second); !x.taker.Terminated.Marked("42", settle.RecoverGen) && time.Now().Before(deadline); {
+			time.Sleep(time.Millisecond)
+		}
+	})
+	p := x.planFor("42")
+
+	out, err := x.taker.Take(p)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Stopped {
+		t.Fatalf("outcome = %+v, want Stopped: the abort reclaimed the issue, which wins over the failed landing", out)
+	}
+	if !x.taker.Terminated.Marked("42", settle.RecoverGen) {
+		t.Error("registry does not mark #42, so the abort did not reclaim it")
+	}
+	if x.transitionsTo(forge.Failed) != 0 || len(x.settled) != 0 {
+		t.Errorf("a reclaimed landing was parked: transitions=%v settled=%v", x.fc.TransitionStateCalls, x.settled)
+	}
+	if _, ok := x.attemptOf("42"); ok {
+		t.Error("attempt record written for a reclaimed landing")
+	}
+}
+
+func TestTake_RefusesAPlanThatIsNotAFailedTake(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addLabeled("7")
+	x.addFailed("8")
+	x.attempts("8", 1, time.Now(), false)
+
+	for _, num := range []string{"7", "8"} {
+		if _, err := x.taker.Take(x.planFor(num)); err == nil {
+			t.Errorf("#%s: Take accepted a plan that is not a Failed Take/GiveUpPending", num)
+		}
+	}
+	if len(x.fc.TransitionStateCalls) != 0 {
+		t.Errorf("transitions = %v, want none", x.fc.TransitionStateCalls)
+	}
+}
+
+func backendRow(t *testing.T) backend.Descriptor {
+	t.Helper()
+	row, ok := backend.ByName("github")
+	if !ok {
+		t.Fatal("backend row github not found")
+	}
+	return row
+}
+
+func TestTake_CarriesEvidenceReadErrorsFromPlanningAsWarnings(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.attempts("42", 1, time.Now().Add(-time.Hour), false)
+	manifest := filepath.Join(dispatch.OutboxDirFor(x.pwd, "42"), passmanifest.FileName)
+	x.must(os.MkdirAll(dispatch.OutboxDirFor(x.pwd, "42"), 0o755))
+	x.must(os.WriteFile(manifest, []byte("{not json"), 0o644))
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Warnings) == 0 || !strings.HasPrefix(out.Warnings[0], "#42: pass-manifest scan: ") {
+		t.Errorf("warnings = %q, want the pass-manifest scan error first", out.Warnings)
+	}
+}
+
+func TestTake_HoldsBackPlanningWarningsUntilTheClaimIsHeld(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addFailed("42")
+	x.attempts("42", 1, time.Now().Add(-time.Hour), false)
+	x.must(os.MkdirAll(dispatch.OutboxDirFor(x.pwd, "42"), 0o755))
+	x.must(os.WriteFile(filepath.Join(dispatch.OutboxDirFor(x.pwd, "42"), passmanifest.FileName), []byte("{not json"), 0o644))
+	p := x.planFor("42")
+	release, err := dispatch.ClaimIssue(x.pwd, "42")
+	x.must(err)
+	t.Cleanup(release)
+
+	out, err := x.taker.Take(p)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.NotTaken || out.Reason != recovery.ReasonLockHeld || len(out.Warnings) != 0 {
+		t.Errorf("outcome = %+v, want NotTaken/LockHeld with no warnings", out)
+	}
+}
