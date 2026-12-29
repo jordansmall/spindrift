@@ -16,6 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkey"
+	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/hostop"
@@ -24,6 +25,7 @@ import (
 	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/seambundle"
 	"spindrift.dev/launcher/internal/seamtest"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/testutil"
@@ -512,14 +514,7 @@ func TestTake_AbortReclaimingTheLandingParksNothing(t *testing.T) {
 	x := newTakeFixture(t)
 	x.addFailed("42")
 	x.fc.RelayBundleErr = errBoom
-	// The abort must be reclaimed while the landing is still in flight, or the
-	// gate sees nothing to reclaim.
-	x.fc.On("RelayBundle", func(int) {
-		close(x.abort)
-		for deadline := time.Now().Add(5 * time.Second); !x.taker.Terminated.Marked("42", settle.RecoverGen) && time.Now().Before(deadline); {
-			time.Sleep(time.Millisecond)
-		}
-	})
+	x.abortDuring("RelayBundle", "42")
 	p := x.planFor("42")
 
 	out, err := x.taker.Take(p)
@@ -602,5 +597,461 @@ func TestTake_HoldsBackPlanningWarningsUntilTheClaimIsHeld(t *testing.T) {
 	}
 	if out.Result != recovery.NotTaken || out.Reason != recovery.ReasonLockHeld || len(out.Warnings) != 0 {
 		t.Errorf("outcome = %+v, want NotTaken/LockHeld with no warnings", out)
+	}
+}
+
+// addStrandedBundle seeds a stranded issue (marker, no claim time) whose Box
+// left a bundle; ready adds the success self-report the strict gate needs.
+func (x *takeFixture) addStrandedBundle(num string, ready bool) {
+	x.addStranded(num, time.Now().Add(-time.Hour))
+	outbox := dispatch.OutboxDirFor(x.pwd, num)
+	x.must(os.MkdirAll(outbox, 0o755))
+	x.must(os.WriteFile(filepath.Join(outbox, seambundle.FileName), []byte("bundle"), 0o644))
+	if !ready {
+		return
+	}
+	logs := dispatch.HostLogDirFor(x.pwd)
+	x.must(os.WriteFile(filepath.Join(logs, "issue-"+num+".run-lineage"), nil, 0o644))
+	report := "SPINDRIFT_OUTCOME: issue=" + num + " landing=" + prefix + num + " status=ready\n"
+	x.must(os.WriteFile(filepath.Join(logs, "issue-"+num+".log"), []byte(report), 0o644))
+}
+
+// releaseOf is num's release record as stored, and whether a file exists.
+func (x *takeFixture) releaseOf(num string) (record.Record, bool) {
+	x.t.Helper()
+	_, err := os.Stat(record.ReleasePath(x.pwd, num))
+	return record.LoadRelease(x.pwd, num), err == nil
+}
+
+func (x *takeFixture) seedRelease(num string, count int) {
+	x.t.Helper()
+	rec := record.LoadRelease(x.pwd, num)
+	rec.Count, rec.Last = count, time.Now().Add(-48*time.Hour)
+	x.must(rec.Save())
+}
+
+func (x *takeFixture) commentsOn(num, substr string) int {
+	n := 0
+	for _, c := range x.fc.CommentCalls {
+		if c.Num == num && strings.Contains(c.Body, substr) {
+			n++
+		}
+	}
+	return n
+}
+
+func TestTakeStranded_LandsAnOpenPRAndClearsTheReleaseRecord(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStranded("42", time.Now().Add(-time.Hour))
+	x.fc.SetPR(prefix+"42", forge.PR{URL: draftPR})
+	x.fc.SetDraft(draftPR, false)
+	x.seedRelease("42", 1)
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Landed || out.Signalled || len(out.Warnings) != 0 {
+		t.Errorf("outcome = %+v, want Landed, not signalled, no warnings", out)
+	}
+	if x.fc.Merged != draftPR {
+		t.Errorf("merged = %q, want the open PR %q", x.fc.Merged, draftPR)
+	}
+	if _, has := x.releaseOf("42"); has {
+		t.Error("release record kept after a landing")
+	}
+}
+
+func TestTakeStranded_RelaysABundleWithASuccessReport(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStrandedBundle("42", true)
+	x.seedRelease("42", 1)
+
+	out, err := x.take("42")
+
+	if err != nil || out.Result != recovery.Landed {
+		t.Fatalf("take = %+v, %v; want Landed", out, err)
+	}
+	if x.fc.Merged != draftPR {
+		t.Errorf("merged = %q, want the relayed draft PR %q", x.fc.Merged, draftPR)
+	}
+	if _, has := x.releaseOf("42"); has {
+		t.Error("release record kept after a landing")
+	}
+}
+
+func TestTakeStranded_NothingToSalvageIsReleasedAndBackedOff(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStranded("42", time.Now().Add(-time.Hour))
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCause := "no open PR on " + prefix + "42 and no bundle with a success self-report to relay"
+	if out.Result != recovery.Released || out.Cause != wantCause {
+		t.Errorf("outcome = %+v, want Released with cause %q", out, wantCause)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Dispatchable) || slices.Contains(got, labels.InProgress) {
+		t.Errorf("labels = %v, want released to %q", got, labels.Dispatchable)
+	}
+	if rec, has := x.releaseOf("42"); !has || rec.Count != 1 || rec.Last.IsZero() {
+		t.Errorf("release record = %+v (file %v), want Count 1 and a stamped Last", rec, has)
+	}
+	if len(x.settled) != 1 || x.settled[0].v.Reason() != dispatchrecord.ReasonReleased || x.settled[0].note != wantCause {
+		t.Errorf("settled = %+v, want one released report with the cause", x.settled)
+	}
+	if x.commentsOn("42", "released this issue") != 1 || len(x.fc.CommentCalls) != 1 {
+		t.Errorf("comments = %+v, want exactly the release comment", x.fc.CommentCalls)
+	}
+}
+
+func TestTakeStranded_AStrandThatReachesTheBoundParksAndClearsTheRecord(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStranded("42", time.Now().Add(-time.Hour))
+	x.seedRelease("42", maxTry-1)
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Parked || !strings.HasPrefix(out.Cause, "no open PR on "+prefix+"42") {
+		t.Errorf("outcome = %+v, want Parked with the no-open-PR cause", out)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Failed) || slices.Contains(got, labels.Dispatchable) {
+		t.Errorf("labels = %v, want parked on %q", got, labels.Failed)
+	}
+	if x.commentsOn("42", "stopped before settling on 3 consecutive runs") != 1 {
+		t.Errorf("comments = %+v, want the strand-count park comment", x.fc.CommentCalls)
+	}
+	if len(x.settled) != 1 || x.settled[0].v.Reason() != dispatchrecord.ReasonRelayFailed || !strings.Contains(x.settled[0].note, out.Cause) {
+		t.Errorf("settled = %+v, want one relay-failed report carrying the cause", x.settled)
+	}
+	if _, has := x.releaseOf("42"); has {
+		t.Error("release record kept after a park")
+	}
+}
+
+func TestTakeStranded_AFailedTrackerWriteRestoresTheReleaseRecord(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		count int // the record before the take
+		want  string
+	}{
+		{"release, first strand leaves no record", 0, "release #42"},
+		{"release, a later strand keeps its count", 1, "release #42"},
+		{"park at the bound keeps the prior count", maxTry - 1, "park #42"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := newTakeFixture(t)
+			x.addStranded("42", time.Now().Add(-time.Hour))
+			if tc.count > 0 {
+				x.seedRelease("42", tc.count)
+			}
+			before, hadFile := x.releaseOf("42")
+			x.fc.TransitionStateErr = errBoom
+
+			out, err := x.take("42")
+
+			if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want the %s write's error", err, tc.want)
+			}
+			if out.Result == recovery.Released || out.Result == recovery.Parked {
+				t.Errorf("outcome = %+v, want no verdict for a failed write", out)
+			}
+			after, hasFile := x.releaseOf("42")
+			if hasFile != hadFile || !reflect.DeepEqual(after, before) {
+				t.Errorf("release record = %+v (file %v), want prior %+v (file %v)", after, hasFile, before, hadFile)
+			}
+			if len(x.fc.CommentCalls) != 0 {
+				t.Errorf("comments = %+v, want none for a failed write", x.fc.CommentCalls)
+			}
+		})
+	}
+}
+
+func TestTakeStranded_StopBeforeTheClaimLeavesTheIssueStranded(t *testing.T) {
+	for _, sig := range []string{"stop", "abort"} {
+		t.Run(sig, func(t *testing.T) {
+			x := newTakeFixture(t)
+			x.addStranded("42", time.Now().Add(-time.Hour))
+			p := x.planFor("42")
+			marker := filepath.Join(dispatch.HostLogDirFor(x.pwd), "issue-42.claim")
+			before, err := os.ReadFile(marker)
+			x.must(err)
+			if sig == "stop" {
+				close(x.stop)
+			} else {
+				close(x.abort)
+			}
+
+			out, err := x.taker.Take(p)
+
+			if err != nil || out.Result != recovery.Stopped || out.Cause != "" {
+				t.Fatalf("take = %+v, %v; want Stopped with no cause", out, err)
+			}
+			if got := x.labelsOf("42"); !slices.Equal(got, []string{labels.InProgress}) {
+				t.Errorf("labels = %v, want untouched", got)
+			}
+			if after, err := os.ReadFile(marker); err != nil || string(after) != string(before) {
+				t.Errorf("marker = %q (err %v), want the original %q: the issue must stay stranded", after, err, before)
+			}
+			if _, has := x.releaseOf("42"); has || len(x.fc.TransitionStateCalls) != 0 || len(x.fc.CommentCalls) != 0 || len(x.records()) != 0 {
+				t.Errorf("a stop before the claim wrote: transitions=%v comments=%v", x.fc.TransitionStateCalls, x.fc.CommentCalls)
+			}
+		})
+	}
+}
+
+func TestTakeStranded_StopAfterTheFirstCheckpointParksAsStoppedNotReleased(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStranded("42", time.Now().Add(-time.Hour))
+	x.seedRelease("42", 1)
+	before, _ := x.releaseOf("42")
+	p := x.planFor("42")
+	x.stopDuring("OpenPRForBranch")
+
+	out, err := x.taker.Take(p)
+
+	if err != nil || out.Result != recovery.Stopped || out.Cause != "stopped before recover finished" {
+		t.Fatalf("take = %+v, %v; want Stopped carrying the stopped cause", out, err)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Failed) || slices.Contains(got, labels.Dispatchable) {
+		t.Errorf("labels = %v, want parked on %q and not released", got, labels.Failed)
+	}
+	if len(x.settled) != 1 || x.settled[0].v.Reason() != dispatchrecord.ReasonStopped {
+		t.Errorf("settled = %+v, want one stopped report", x.settled)
+	}
+	if after, _ := x.releaseOf("42"); !reflect.DeepEqual(after, before) {
+		t.Errorf("release record = %+v, want untouched %+v", after, before)
+	}
+}
+
+func TestTakeStranded_AStalePlanIsNotTaken(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stale  func(x *takeFixture)
+		reason recovery.Reason
+	}{
+		{"a live Dispatch took the lock", func(x *takeFixture) {
+			release, err := dispatch.ClaimIssue(x.pwd, "42")
+			x.must(err)
+			t.Cleanup(release)
+		}, recovery.ReasonLockHeld},
+		{"the issue left in-progress", func(x *takeFixture) {
+			x.fc.SetIssue(forge.Issue{Number: "42", Labels: []string{labels.Dispatchable}})
+		}, recovery.ReasonNotInProgress},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := newTakeFixture(t)
+			x.addStranded("42", time.Now().Add(-time.Hour))
+			p := x.planFor("42")
+			tc.stale(x)
+
+			out, err := x.taker.Take(p)
+
+			if err != nil || out.Result != recovery.NotTaken || out.Reason != tc.reason {
+				t.Fatalf("take = %+v, %v; want NotTaken/%v", out, err, tc.reason)
+			}
+			if len(x.fc.TransitionStateCalls) != 0 || len(x.fc.CommentCalls) != 0 || len(x.settled) != 0 {
+				t.Errorf("stale plan wrote: transitions=%v comments=%v", x.fc.TransitionStateCalls, x.fc.CommentCalls)
+			}
+		})
+	}
+}
+
+func TestTakeStranded_AFailedRelayParksWithTheMissAndTheRetryHint(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStrandedBundle("42", true)
+	x.fc.RelayBundleErr = errBoom
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Parked || out.Miss != recovery.MissRelayFailed || !errors.Is(out.MissErr, errBoom) {
+		t.Errorf("outcome = %+v, want Parked after a relay miss carrying its error", out)
+	}
+	if !strings.HasPrefix(out.Cause, "issue 42: ") || !strings.Contains(out.Cause, "boom") {
+		t.Errorf("cause = %q, want the normalized relay error", out.Cause)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Failed) {
+		t.Errorf("labels = %v, want parked on %q", got, labels.Failed)
+	}
+	if x.commentsOn("42", "run `spindrift recover 42` to try recover again, or `ready-for-agent`") != 1 {
+		t.Errorf("comments = %+v, want one park comment naming the hand-run and the dispatch label", x.fc.CommentCalls)
+	}
+}
+
+func TestTakeStranded_AMissOnAnIssueNoLongerInProgressIsSettled(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStrandedBundle("42", true)
+	x.fc.RelayBundleErr = errBoom
+	x.fc.On("RelayBundle", func(int) {
+		x.fc.SetIssue(forge.Issue{Number: "42", Labels: []string{labels.Complete}})
+	})
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Settled || out.Miss != recovery.MissRelayFailed {
+		t.Errorf("outcome = %+v, want Settled after a relay miss", out)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Complete) || slices.Contains(got, labels.Failed) {
+		t.Errorf("labels = %v, want left on %q and not parked", got, labels.Complete)
+	}
+	if len(x.settled) != 0 || len(x.fc.CommentCalls) != 0 {
+		t.Errorf("settled = %+v, comments = %+v, want nothing written for a settled issue", x.settled, x.fc.CommentCalls)
+	}
+}
+
+func TestTakeStranded_AnUnreviewedRunParksWithMissUnreviewed(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStrandedBundle("42", true)
+	manifest := `[{"pass":1,"kind":"implement","outcome_found":true}]`
+	x.must(os.WriteFile(filepath.Join(dispatch.OutboxDirFor(x.pwd, "42"), passmanifest.FileName), []byte(manifest), 0o644))
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Parked || out.Miss != recovery.MissUnreviewed {
+		t.Errorf("outcome = %+v, want Parked with MissUnreviewed", out)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Failed) {
+		t.Errorf("labels = %v, want parked on %q", got, labels.Failed)
+	}
+	if len(x.fc.RelayBundleCalls) != 0 {
+		t.Errorf("relay calls = %+v, want an unreviewed run never relayed", x.fc.RelayBundleCalls)
+	}
+}
+
+// stopDuring closes the Stop signal the first time the fake's method runs.
+func (x *takeFixture) stopDuring(method string) {
+	x.fc.On(method, func(int) {
+		select {
+		case <-x.stop:
+		default:
+			close(x.stop)
+		}
+	})
+}
+
+// abortDuring fires the abort from the fake's method and waits for the gate to
+// reclaim the issue. The abort must land while the landing is still in flight,
+// or the gate sees nothing to reclaim.
+func (x *takeFixture) abortDuring(method, num string) {
+	x.fc.On(method, func(int) {
+		close(x.abort)
+		for deadline := time.Now().Add(5 * time.Second); !x.taker.Terminated.Marked(num, settle.RecoverGen) && time.Now().Before(deadline); {
+			time.Sleep(time.Millisecond)
+		}
+	})
+}
+
+func TestTakeStranded_AnAbortReclaimingASuccessfulLandingWinsOverItsVerdict(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStrandedBundle("42", true)
+	x.seedRelease("42", 1)
+	before, _ := x.releaseOf("42")
+	x.abortDuring("RelayBundle", "42")
+	p := x.planFor("42")
+
+	out, err := x.taker.Take(p)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Stopped {
+		t.Fatalf("outcome = %+v, want Stopped: the abort reclaimed the issue, which wins over the successful landing", out)
+	}
+	if !x.taker.Terminated.Marked("42", settle.RecoverGen) {
+		t.Error("registry does not mark #42, so the abort did not reclaim it")
+	}
+	if x.transitionsTo(forge.Failed) != 0 || len(x.settled) != 0 {
+		t.Errorf("a reclaimed landing was parked: transitions=%v settled=%v", x.fc.TransitionStateCalls, x.settled)
+	}
+	if after, _ := x.releaseOf("42"); !reflect.DeepEqual(after, before) {
+		t.Errorf("release record = %+v, want untouched %+v", after, before)
+	}
+}
+
+func TestTakeStranded_AStopDuringAFailedLandingParksAsStopped(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStrandedBundle("42", true)
+	x.seedRelease("42", 1)
+	before, _ := x.releaseOf("42")
+	x.fc.RelayBundleErr = errBoom
+	x.stopDuring("RelayBundle")
+	p := x.planFor("42")
+
+	out, err := x.taker.Take(p)
+
+	if err != nil || out.Result != recovery.Stopped || out.Cause != "stopped before recover finished" {
+		t.Fatalf("take = %+v, %v; want Stopped carrying the stopped cause", out, err)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Failed) || slices.Contains(got, labels.Dispatchable) {
+		t.Errorf("labels = %v, want parked on %q and not released", got, labels.Failed)
+	}
+	if len(x.settled) != 1 || x.settled[0].v.Reason() != dispatchrecord.ReasonStopped {
+		t.Errorf("settled = %+v, want one stopped report", x.settled)
+	}
+	if after, _ := x.releaseOf("42"); !reflect.DeepEqual(after, before) {
+		t.Errorf("release record = %+v, want untouched %+v", after, before)
+	}
+}
+
+func TestTakeStranded_AStopDuringASuccessfulLandingLandsAndSignals(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStrandedBundle("42", true)
+	x.seedRelease("42", 1)
+	x.stopDuring("RelayBundle")
+	p := x.planFor("42")
+
+	out, err := x.taker.Take(p)
+
+	if err != nil || out.Result != recovery.Landed || !out.Signalled {
+		t.Fatalf("take = %+v, %v; want Landed and Signalled", out, err)
+	}
+	if x.fc.Merged != draftPR {
+		t.Errorf("merged = %q, want the relayed draft PR %q", x.fc.Merged, draftPR)
+	}
+	if _, has := x.releaseOf("42"); has {
+		t.Error("release record kept after a landing")
+	}
+}
+
+type priorComplete struct{}
+
+func (priorComplete) PriorClaimState(string) (forge.DispatchState, bool, error) {
+	return forge.Complete, true, nil
+}
+
+func TestTakeStranded_AMissOnAnIssueThatWasCompleteRestoresComplete(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStrandedBundle("42", true)
+	x.fc.RelayBundleErr = errBoom
+	x.taker.PriorClaim = priorComplete{}
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Declined || out.Miss != recovery.MissRelayFailed || !strings.HasPrefix(out.Cause, "issue 42: ") {
+		t.Errorf("outcome = %+v, want Declined after a relay miss, carrying the original error", out)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Complete) || slices.Contains(got, labels.Failed) {
+		t.Errorf("labels = %v, want %q restored and not parked", got, labels.Complete)
+	}
+	if len(x.settled) != 1 || x.settled[0].v.Reason() != dispatchrecord.ReasonRecoverDeclined {
+		t.Errorf("settled = %+v, want one recover-declined report", x.settled)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/report"
+	"spindrift.dev/launcher/internal/retry"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/shutdown"
 	"spindrift.dev/launcher/internal/terminate"
@@ -34,8 +35,38 @@ const (
 	// with its attempt recorded; Cause is the status note.
 	Parked
 	// Stopped means a stop or an abort won before a verdict was recorded.
-	// Nothing was parked and the attempt record is untouched.
+	// A Failed take parked nothing and left the attempt record untouched. A
+	// Stranded take that stopped before its claim moved nothing and has no Cause;
+	// one that stopped later put the issue back on agent-failed as stopped, with
+	// the release record untouched, and says so by setting Cause: a status line
+	// is owed.
 	Stopped
+	// Released means a stranded issue with nothing to salvage went back to
+	// dispatchable with its release record bumped; Cause is the status note.
+	Released
+	// Declined means the landing missed on an issue that was already
+	// agent-complete before the claim, and that state was restored; Cause is
+	// the error recover declined on.
+	Declined
+	// Settled means the landing missed and the issue was no longer in progress
+	// afterwards, so the take had nothing left to park.
+	Settled
+)
+
+// Miss is why a landing missed, when a status line naming it is owed ahead of
+// the Result's own.
+type Miss int
+
+const (
+	// MissNone means the landing did not miss, or no line is owed.
+	MissNone Miss = iota
+	// MissUnreviewed means the run's review loop stopped before its land pass.
+	MissUnreviewed
+	// MissRelayFailed means the bundle relay or draft PR creation failed;
+	// Outcome.MissErr is the error.
+	MissRelayFailed
+	// MissNoPR means nothing was relayed and no PR is open on the branch.
+	MissNoPR
 )
 
 // Reason is why a plan was not taken.
@@ -58,18 +89,26 @@ const (
 	ReasonNotFailed
 	// ReasonAlreadyClaimed means the claim write lost to another actor.
 	ReasonAlreadyClaimed
+	// ReasonNotInProgress means the issue no longer wears agent-in-progress, as
+	// re-listed under the claim lock.
+	ReasonNotInProgress
 )
 
 // Outcome is what Take did. On an error return Warnings are still meaningful;
-// Result and Cause only when Result is Parked: the status line is owed even
-// though the park write or a record save failed.
+// Result and Cause only when a Failed take's Result is Parked: the status line
+// is owed even though the park write or a record save failed. A Stranded take
+// sets Cause only once its write landed.
 type Outcome struct {
 	Result Result
 	Reason Reason // NotTaken only
 	Count  int    // ReasonBackingOff only
-	// Cause is the full status note of a Parked outcome, set even when the park
-	// write failed.
+	// Cause is the status note of a Parked, Released, Stopped or Declined
+	// outcome; a Failed take's is full and set even when the park write failed.
 	Cause string
+	// Miss and MissErr name a missed landing, whose status line is owed before
+	// the Result's own (Declined, Parked, Stopped or Settled).
+	Miss    Miss
+	MissErr error // MissRelayFailed only
 	// Signalled means a drain stop, or an abort that reclaimed nothing, arrived
 	// after a Landed or Parked verdict was recorded: the caller exits as stopped.
 	Signalled bool
@@ -80,7 +119,7 @@ type Outcome struct {
 }
 
 // Taker takes plans: it claims the issue and lands its work. Config's
-// BranchPrefix, FailedLabel, MaxAttempts and BackoffUnit apply.
+// BranchPrefix, the three state labels, MaxAttempts, BackoffUnit and PRAttempts apply.
 type Taker struct {
 	Config    Config
 	Pwd       string
@@ -88,6 +127,9 @@ type Taker struct {
 	CodeForge forge.CodeForge
 	Factory   *dispatch.Factory
 	Settle    settle.MergeSettler
+	// PriorClaim, when set, lets a Stranded take that missed restore an issue that
+	// was already agent-complete before the claim instead of parking it.
+	PriorClaim forge.PriorClaimStateReader
 	// Terminated is the settler's registry, read to tell an abort that reclaimed
 	// the issue from one that did not.
 	Terminated *terminate.Registry
@@ -101,13 +143,21 @@ type Taker struct {
 	Stop, Abort <-chan struct{}
 }
 
-// Take takes a Failed plan whose verdict is Take or GiveUpPending. The plan
-// was made without the issue's claim, so Take re-validates only what can have
-// gone stale since: the claim lock, the attempt record and the issue still
-// wearing agent-failed. Whether the issue is eligible is not re-derived; the
-// plan's decision lands as made. A stop checkpoint ahead of every label move
-// and Launch yields Stopped.
+// Take takes a Take plan from the Stranded source, or a Failed plan whose
+// verdict is Take or GiveUpPending.
 func (t Taker) Take(p Plan) (Outcome, error) {
+	if p.Source == Stranded && p.Verdict == Take {
+		return t.takeStranded(p.Num)
+	}
+	return t.takeFailed(p)
+}
+
+// takeFailed takes a Failed plan. The plan was made without the issue's claim,
+// so it re-validates only what can have gone stale since: the claim lock, the
+// attempt record and the issue still wearing agent-failed. Whether the issue is
+// eligible is not re-derived; the plan's decision lands as made. A stop
+// checkpoint ahead of every label move and Launch yields Stopped.
+func (t Taker) takeFailed(p Plan) (Outcome, error) {
 	if p.Source != Failed || (p.Verdict != Take && p.Verdict != GiveUpPending) ||
 		(p.decision.Action != settle.RecoverAdopt && p.decision.Action != settle.RecoverRelay) {
 		return Outcome{}, fmt.Errorf("recover: #%s: plan (source %d, verdict %v) is not takeable", p.Num, p.Source, p.Verdict)
@@ -381,4 +431,360 @@ func NormalizeCause(s string) string {
 		cut--
 	}
 	return s[:cut] + "…"
+}
+
+// errStopped is adopt's signal that a stop or an abort won after the first
+// checkpoint; settleMiss puts the issue back.
+var errStopped = errors.New("recover: stopped")
+
+// errNothingToSalvage is adopt's verdict that strict eligibility declined:
+// no open PR and no bundle with a success self-report. A relay that began and
+// then opened nothing is not this: that issue has work to retry.
+var errNothingToSalvage = errors.New("no open PR and no bundle with a success self-report")
+
+// adoption is how takeClaimed differs by source.
+type adoption struct {
+	// strict applies strict eligibility, and releases an issue with nothing to
+	// salvage to dispatchable (its launcher died, the work did not fail) where
+	// otherwise it is parked.
+	strict bool
+	// retryHint names how to try recover again, for a park comment.
+	retryHint string
+}
+
+// takeStranded adopts one stranded in-progress issue: its launcher died before
+// settling, leaving a claim marker and a free lock. It takes the lock and writes
+// a fresh marker, as a live Dispatch would, so the recover record is never seen
+// against an issue with no owner; the marker is removed before the lock drops.
+// The issue is already agent-in-progress, so no label moves unless there is
+// nothing to salvage, when it is released to dispatchable. Planning decided
+// nothing for a Stranded plan, so the whole decision is made here, under the
+// claim.
+func (t Taker) takeStranded(num string) (Outcome, error) {
+	var out Outcome
+	if t.signalled() {
+		out.Result = Stopped
+		return out, nil
+	}
+	claim, err := t.Factory.Claim(num)
+	if errors.Is(err, dispatch.ErrIssueClaimed) {
+		out.Reason = ReasonLockHeld
+		return out, nil
+	}
+	if err != nil {
+		return out, fmt.Errorf("recover: claim #%s: %w", num, err)
+	}
+	defer claim.Release()
+	// The stranded set predates the claim; only now, with the lock held, can
+	// nothing settle num underneath us.
+	inProgress, err := t.Tracker.ListIssues(forge.InProgress)
+	if err != nil {
+		return out, fmt.Errorf("recover: re-list %s issues for #%s: %w", t.Config.InProgressLabel, num, err)
+	}
+	if !slices.ContainsFunc(inProgress, func(i forge.Issue) bool { return i.Number == num }) {
+		out.Reason = ReasonNotInProgress
+		return out, nil
+	}
+	return t.takeClaimed(num, adoption{strict: true, retryHint: "run `spindrift recover " + num + "`"})
+}
+
+// signalled reports, without blocking, whether a stop or an abort has fired. An
+// adopt-style take checks it before its lock and any label move, where a stop
+// leaves everything as found; after them, only adopt's checkpoints apply.
+func (t Taker) signalled() bool {
+	select {
+	case <-t.Stop:
+		return true
+	case <-t.Abort:
+		return true
+	default:
+		return false
+	}
+}
+
+// takeClaimed is the tail every adopt source shares, entered with num's lock
+// held and the issue on agent-in-progress: it reports the recover record, runs
+// adopt, and settles an issue adopt left on agent-in-progress.
+func (t Taker) takeClaimed(num string, a adoption) (Outcome, error) {
+	var out Outcome
+	report.Box(dispatchkey.Issue(num), report.PhaseRecover, "", "")
+	if err := t.adopt(num, a, &out); err != nil {
+		return out, t.settleMiss(num, a, err, &out)
+	}
+	return out, nil
+}
+
+// adopt lands what num has: an open PR, or a relayable bundle. A nil return
+// means out holds the verdict (a landing or a decline); an error is a miss for
+// settleMiss. Every stop checkpoint yields errStopped, so the issue is put back.
+func (t Taker) adopt(num string, a adoption, out *Outcome) error {
+	// Read before the gate is built, but a fetch failure is only acted on after
+	// the first checkpoint, so a pending stop still wins over it.
+	fi, fetchErr := t.Tracker.Issue(num)
+	// A settled label the issue already wore is not this run's settle, while one
+	// the claim stripped first and this run rewrote is.
+	gateSettled := slices.DeleteFunc(slices.Clone(t.SettledLabels), func(l string) bool { return slices.Contains(fi.Labels, l) })
+	gate := shutdown.NewGate(t.Stop, t.Abort, t.Tracker, t.CodeForge, t.Config.BranchPrefix, t.Factory.AsReaper(), t.Terminated, gateSettled)
+	gate.Watch()
+	// Settle is idempotent, so the defer covers every early return. Registered
+	// right after Watch so it runs after d.Close()'s defer (LIFO): the watcher
+	// must outlive the Dispatch it might still reclaim through.
+	defer gate.Settle()
+
+	// The caller's claim holds the issue on agent-in-progress and releasing it
+	// drops the marker, so even this stop parks the issue as stopped rather than
+	// orphan it.
+	if !gate.Allowed(num) {
+		return errStopped
+	}
+	if fetchErr != nil {
+		return t.declineOr(num, fmt.Errorf("issue %s: %w", num, fetchErr), out)
+	}
+	branch := forge.AgentBranchName(t.Config.BranchPrefix, num)
+	backoff := retry.LinearBackoff{Unit: t.Config.BackoffUnit, Clock: retry.RealClock()}
+	res, prErr := forge.ResolveOpenPRWithRetry(t.CodeForge, branch, backoff, t.Config.PRAttempts)
+	if prErr != nil {
+		return t.declineOr(num, fmt.Errorf("issue %s: resolve PR: %w", num, prErr), out)
+	}
+	// A resolveErr is a warning, not a failure: the self-report walk runs
+	// alongside the genuine/synthetic tier (issue #2268), so an unparseable
+	// report must stay adoptable.
+	resolved, resolveErr := dispatch.ResolveFromLogs(t.Pwd, num, "")
+	if resolveErr != nil {
+		out.warnf(num, "resolve pass logs: %v", resolveErr)
+	}
+	if err := os.MkdirAll(dispatch.HostLogDirFor(t.Pwd), 0o755); err != nil {
+		return fmt.Errorf("mkdir logs: %w", err)
+	}
+	passes, passesErr := dispatch.ReadPasses(t.Pwd, num)
+	if passesErr != nil {
+		out.warnf(num, "pass-manifest scan: %v", passesErr)
+	}
+	var d *dispatch.Dispatch
+	defer func() {
+		if d != nil {
+			d.Close()
+		}
+	}()
+	// Attempted even with no self-report at all, since for the local push-only
+	// shape a bundle sitting in the outbox is evidence enough (issue #2378).
+	in := settle.RecoverInput{Num: num, Resolved: resolved, Passes: passes, Strict: a.strict}
+	if res.Found {
+		in.OpenPR = res.URL
+	}
+	dec := t.Settle.DecideRecover(in)
+	switch dec.Action {
+	case settle.RecoverUnreviewed:
+		// Allowed, not Signalled: only it latches a stop that closed since the
+		// first checkpoint.
+		if !gate.Allowed(num) {
+			return errStopped
+		}
+		out.Miss = MissUnreviewed
+		return t.declineOr(num, fmt.Errorf("issue %s: %s; needs human triage", num, dispatchrecord.UnreviewedNote), out)
+	case settle.RecoverNothing:
+		if a.strict {
+			if !gate.Allowed(num) {
+				return errStopped
+			}
+			return t.declineOr(num, fmt.Errorf("issue %s: %w", num, errNothingToSalvage), out)
+		}
+	}
+	// New arms this issue's kill latch, so it must run under Gate's own lock and
+	// before the in-flight registration, or a concurrent abort could snapshot the
+	// in-flight set without it (#3522). Launch's decline releases nothing: the
+	// claim is the caller's and its PR may still be open.
+	if !gate.Launch(num, func() { d = t.Factory.New(num, fi.Title) }) {
+		return errStopped
+	}
+	// This Dispatch never calls Run, so EnsureRunLineage gives it Run's
+	// quarantine-prior-run-logs guarantee (issue #2575). The pass logs were read
+	// before it existed, which can only make the Unreviewed check decline
+	// wrongly, never land a PR.
+	if err := d.EnsureRunLineage(); err != nil {
+		out.warnf(num, "ensure run lineage: %v", err)
+	}
+	_, landErr := t.Settle.LandRecover(d, dec)
+	// Leave must run before Settle's final abort re-check, or a signal landing
+	// the instant after settling finishes would still find this issue in-flight
+	// and reclaim it right back to Dispatchable (#3522).
+	gate.Leave(num)
+	gate.Settle()
+	// An abort that reclaimed this issue abandoned the settle and wins over its
+	// verdict; one that reclaimed nothing is handled like a drain stop, the
+	// verdict recorded first.
+	if gate.Aborted() && t.Terminated.Marked(num, settle.RecoverGen) {
+		return errStopped
+	}
+	relayed := landErr == nil
+	if relayed {
+		if err := record.ClearRelease(t.Pwd, num); err != nil {
+			out.warnf(num, "could not clear release record: %v", err)
+		}
+	}
+	if gate.Signalled() {
+		if relayed {
+			out.Result, out.Signalled = Landed, true
+			return nil
+		}
+		return errStopped
+	}
+	if relayed {
+		out.Result = Landed
+		return nil
+	}
+	// Nothing relayed is not a failure cause: it reports as no open PR.
+	if !errors.Is(landErr, settle.ErrNothingRelayed) {
+		out.Miss, out.MissErr = MissRelayFailed, landErr
+		return t.declineOr(num, fmt.Errorf("issue %s: %w", num, landErr), out)
+	}
+	out.Miss = MissNoPR
+	return t.declineOr(num, fmt.Errorf("issue %s: no open PR", num), out)
+}
+
+// declineOr is adopt's single terminal-failure exit, so a recover attempt on an
+// issue already agent-complete can never downgrade it to agent-failed (issue
+// #2477). The workflow's claim strips the prior terminal label before this
+// process starts, so the pre-claim state has to be read back out of the issue
+// timeline via PriorClaim. It returns nil, with Result Declined, once it has
+// restored agent-complete; otherwise origErr, for settleMiss.
+func (t Taker) declineOr(num string, origErr error, out *Outcome) error {
+	if t.PriorClaim == nil {
+		return origErr
+	}
+	prior, found, err := t.PriorClaim.PriorClaimState(num)
+	if err != nil {
+		out.warnf(num, "could not determine pre-claim state: %v", err)
+		return origErr
+	}
+	if !found || prior != forge.Complete {
+		return origErr
+	}
+	v := settle.ForReason(dispatchrecord.ReasonRecoverDeclined)
+	// The returned Verdict and note are dropped: the caller settles the failure.
+	if _, _, err := settle.Transition(t.Tracker, num, forge.InProgress, v, ""); err != nil {
+		out.warnf(num, "could not restore agent-complete: %v", err)
+		return origErr
+	}
+	note := fmt.Sprintf("recover attempted and declined to change anything: %v. This issue was already `agent-complete` before recover claimed it — that state is restored rather than parking `agent-failed`.", origErr)
+	// Reported only once the transition succeeded; a failed one returns origErr
+	// for settleMiss to settle.
+	t.settled(num, v, note)
+	t.comment(num, note, "recover-declined comment", out)
+	out.Result, out.Cause = Declined, origErr.Error()
+	return nil
+}
+
+// settleMiss handles an issue adopt left on agent-in-progress. One with nothing
+// to salvage is released when a.strict (its launcher died, the work did not
+// fail) and parked otherwise, with a comment whose retryHint names how to try
+// recover again. A stop parks it as stopped, with the release record untouched.
+func (t Taker) settleMiss(num string, a adoption, err error, out *Outcome) error {
+	stopped := errors.Is(err, errStopped)
+	inProgress, listErr := t.Tracker.ListIssues(forge.InProgress)
+	if listErr != nil {
+		return fmt.Errorf("recover: re-list %s issues for #%s: %w", t.Config.InProgressLabel, num, listErr)
+	}
+	// Settled or reclaimed by adopt itself: nothing left to park.
+	if !slices.ContainsFunc(inProgress, func(i forge.Issue) bool { return i.Number == num }) {
+		out.Result = Settled
+		if stopped {
+			out.Result = Stopped
+		}
+		return nil
+	}
+	if a.strict && !stopped && errors.Is(err, errNothingToSalvage) {
+		return t.release(num, out)
+	}
+	cause := NormalizeCause(err.Error())
+	reason := dispatchrecord.ReasonRelayFailed
+	if stopped {
+		cause, reason = "stopped before recover finished", dispatchrecord.ReasonStopped
+	}
+	v, note, parkErr := settle.Transition(t.Tracker, num, forge.InProgress, settle.ForReason(reason), cause)
+	t.settled(num, v, note)
+	if parkErr != nil {
+		return fmt.Errorf("recover: park #%s on %s: %w", num, t.Config.FailedLabel, parkErr)
+	}
+	out.Result, out.Cause = Parked, cause
+	if stopped {
+		out.Result = Stopped
+	}
+	t.comment(num, fmt.Sprintf("⚠️ `spindrift recover` did not land `%s`: %s. Parked to `%s`; %s to try recover again, or `%s` to re-dispatch from scratch.",
+		forge.AgentBranchName(t.Config.BranchPrefix, num), cause, t.Config.FailedLabel, a.retryHint, t.Config.DispatchLabel), "recover park comment", out)
+	return nil
+}
+
+// release hands a stranded issue with nothing to salvage back to dispatchable.
+// The release record is bumped first so a release never happens without the
+// backoff; a failed save leaves the issue in progress for the next scan. A
+// failed release or park restores the prior record, so a transient forge error
+// does not spend a strand. The strand reaching MaxAttempts parks the issue on
+// agent-failed instead, so a launcher that dies on it every dispatch cannot
+// loop release, dispatch, strand forever.
+func (t Taker) release(num string, out *Outcome) error {
+	// Not "no relayed bundle": a bundle may sit in the outbox without the
+	// success self-report the strict gate needs.
+	cause := "no open PR on " + forge.AgentBranchName(t.Config.BranchPrefix, num) + " and no bundle with a success self-report to relay"
+	rec := record.LoadRelease(t.Pwd, num)
+	prior := rec
+	rec.Count++
+	rec.Last = time.Now()
+	if err := rec.Save(); err != nil {
+		return fmt.Errorf("recover: release #%s: %w", num, err)
+	}
+	if rec.Exhausted(t.Config.MaxAttempts) {
+		return t.parkStrand(num, prior, rec.Count, cause, out)
+	}
+	v, note, err := settle.Transition(t.Tracker, num, forge.InProgress, settle.ForReason(dispatchrecord.ReasonReleased), cause)
+	t.settled(num, v, note)
+	if err != nil {
+		t.restoreRelease(num, prior, out)
+		return fmt.Errorf("recover: release #%s: %w", num, err)
+	}
+	out.Result, out.Cause = Released, cause
+	t.comment(num, fmt.Sprintf("↩️ `spindrift recover` released this issue: its launcher stopped before settling, with %s. It is back to dispatchable, so the next dispatch picks it up.", cause), "recover release comment", out)
+	return nil
+}
+
+// parkStrand parks a stranded issue on agent-failed after its launcher died on
+// it strands times running. The record is then removed: a human's re-dispatch
+// starts counting afresh, and nothing reads it while the issue is off
+// agent-in-progress. A failed park restores prior, so the next scan bumps back
+// to the cap and parks again with the same count.
+func (t Taker) parkStrand(num string, prior record.Record, strands int, cause string, out *Outcome) error {
+	v, note, err := settle.Transition(t.Tracker, num, forge.InProgress, settle.ForReason(dispatchrecord.ReasonRelayFailed), cause)
+	t.settled(num, v, note)
+	if err != nil {
+		t.restoreRelease(num, prior, out)
+		return fmt.Errorf("recover: park #%s on %s: %w", num, t.Config.FailedLabel, err)
+	}
+	if err := record.ClearRelease(t.Pwd, num); err != nil {
+		out.warnf(num, "could not clear release record: %v", err)
+	}
+	out.Result, out.Cause = Parked, cause
+	t.comment(num, fmt.Sprintf("⚠️ `spindrift recover` parked this issue on `%s`: its launcher stopped before settling on %d consecutive runs, with %s. Another dispatch would likely strand it again, so a human should look at why the launcher dies; then relabel it `%s` to re-dispatch.", t.Config.FailedLabel, strands, cause, t.Config.DispatchLabel), "recover park comment", out)
+	return nil
+}
+
+// restoreRelease puts back the record release bumped: prior, or no file when
+// none existed, so a failed first strand leaves no zero-count record.
+func (t Taker) restoreRelease(num string, prior record.Record, out *Outcome) {
+	var err error
+	if prior.Count == 0 {
+		err = record.ClearRelease(t.Pwd, num)
+	} else {
+		err = prior.Save()
+	}
+	if err != nil {
+		out.warnf(num, "could not restore release record: %v", err)
+	}
+}
+
+// comment posts body on num; a failed post is a warning, as the verdict it
+// narrates already landed.
+func (t Taker) comment(num, body, what string, out *Outcome) {
+	if err := t.Tracker.Comment(num, body); err != nil {
+		out.warnf(num, "could not post %s: %v", what, err)
+	}
 }
