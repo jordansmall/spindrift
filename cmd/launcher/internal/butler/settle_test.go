@@ -2270,6 +2270,9 @@ func newTestSettleRun(s settleRun) *settleRun {
 	if s.kindLabels == (kindLabels{}) {
 		s.kindLabels = testKindLabels
 	}
+	if s.hook == nil {
+		s.hook = treeSettle{}
+	}
 	return &s
 }
 

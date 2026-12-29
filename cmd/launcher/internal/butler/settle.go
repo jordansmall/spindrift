@@ -82,8 +82,7 @@ type settleRun struct {
 	// Chore.
 	records *recordsSnapshot
 
-	// hook is the armed scope source's part of settle; nil for a code or
-	// records Chore.
+	// hook is the armed scope source's part of settle; always set.
 	hook scopeSettle
 
 	// kind is the Ledger-keyed kind row owning chore's Dispatch key; nil means
@@ -152,7 +151,7 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 			result.IssueIntents, drops, err = s.validateFindings(num, result.IssueIntents)
 		}
 	}
-	if err == nil && s.hook != nil {
+	if err == nil {
 		var hookDrops []ledger.Drop
 		result.IssueIntents, hookDrops, err = s.hook.validate(num, result.IssueIntents)
 		drops = append(drops, hookDrops...)
@@ -170,14 +169,9 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 	// its own findings expire on it; a code Chore keeps site keys, forever.
 	// The cutoff must stay now-cooldown: a zero NotPlannedBefore never
 	// expires, but a zero cooldown would expire every not-planned close.
-	var dedup settle.DedupPolicy
+	dedup := s.hook.dedup()
 	if s.records != nil {
 		dedup = settle.DedupPolicy{Chore: s.chore, Terms: s.records.digest.DedupTerms, NotPlannedBefore: s.now().Add(-s.records.knobs.Cooldown)}
-	}
-	// A scope hook's policy replaces the records one; a source is one or the
-	// other.
-	if s.hook != nil {
-		dedup = s.hook.dedup()
 	}
 	filing := settle.FileButlerFindings(s.progress, s.it, num, result, s.room.Findings, s.kindLabels.finding, dedup, func(kept []settle.Finding) func(settle.Finding) settle.Decoration {
 		// An off policy reserves none of the day's shared promotion room.
@@ -225,10 +219,8 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 		// A source's lead takes the butler footer's place: a Security finding
 		// must never name the butler.
 		footer := func(f settle.Finding) string {
-			if s.hook != nil {
-				if lead := s.hook.lead(f); lead != "" {
-					return lead
-				}
+			if lead := s.hook.lead(f); lead != "" {
+				return lead
 			}
 			return butlerFooter(s.chore, f)
 		}
@@ -301,23 +293,21 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 				promoted = append(promoted, url)
 			}}
 		}
-		if s.hook != nil {
-			inner := decorate
-			decorate = func(f settle.Finding) settle.Decoration {
-				dec := inner(f)
-				if t := s.hook.trailer(f); t != "" {
-					dec.Backlink += "\n\n" + t
-				}
-				dec.ExtraLabels = append(dec.ExtraLabels, s.hook.labels(f)...)
-				prior := dec.OnFiled
-				dec.OnFiled = func(url string) {
-					if prior != nil {
-						prior(url)
-					}
-					s.hook.filed(f, url)
-				}
-				return dec
+		inner := decorate
+		decorate = func(f settle.Finding) settle.Decoration {
+			dec := inner(f)
+			if t := s.hook.trailer(f); t != "" {
+				dec.Backlink += "\n\n" + t
 			}
+			dec.ExtraLabels = append(dec.ExtraLabels, s.hook.labels(f)...)
+			prior := dec.OnFiled
+			dec.OnFiled = func(url string) {
+				if prior != nil {
+					prior(url)
+				}
+				s.hook.filed(f, url)
+			}
+			return dec
 		}
 		if s.records == nil || s.records.digest.Evidence == nil {
 			return decorate
@@ -377,9 +367,7 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 	if s.records != nil {
 		state.Snapshot = &s.records.ref
 	}
-	if s.hook != nil {
-		s.hook.finish(&state)
-	}
+	s.hook.finish(&state)
 	if _, err := ledger.Finish(s.ledger, s.chore, finishParent, state, s.now()); err != nil {
 		fmt.Fprintf(s.out, "    #%s  status=ledger-finish-failed  !! %v\n", num, err)
 		s.settled(d, dispatchrecord.ReasonLedgerFinishFailed, fmt.Sprintf("ledger finish failed: %v", err))

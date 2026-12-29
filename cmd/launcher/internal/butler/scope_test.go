@@ -74,8 +74,27 @@ func TestTreeSourcePrepare(t *testing.T) {
 	if !reflect.DeepEqual(got.scope, want) {
 		t.Errorf("scope = %+v, want %+v", got.scope, want)
 	}
-	if got.input != "" || !got.claimTime.IsZero() || got.arm != nil {
-		t.Errorf("tree source must hand no input, claim time or settle hook: %+v", got)
+	if got.input != "" || !got.claimTime.IsZero() {
+		t.Errorf("tree source must hand no input or claim time: %+v", got)
+	}
+	if got.arm == nil {
+		t.Fatal("tree source must hand an arm: every source takes part in settle through its hook")
+	}
+	step := &settleRun{}
+	if err := got.arm(dispatch.NewFake(), step); err != nil {
+		t.Fatalf("arm: %v", err)
+	}
+	if step.hook == nil {
+		t.Fatal("tree arm must install a settle hook")
+	}
+	raw := []string{"x"}
+	if got, drops, err := step.hook.validate("1", raw); err != nil || len(drops) != 0 || !reflect.DeepEqual(got, raw) {
+		t.Errorf("tree validate = %v, %v, %v; want the raw findings untouched", got, drops, err)
+	}
+	var st ledger.State
+	step.hook.finish(&st)
+	if !reflect.DeepEqual(st, ledger.State{}) {
+		t.Errorf("tree finish changed the state: %+v", st)
 	}
 }
 
