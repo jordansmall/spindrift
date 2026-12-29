@@ -128,11 +128,9 @@ type pushOnly struct {
 	clock  retry.Clock
 	target Target
 	git    forge.CodeForge
-	// cloneURL and cred are what core's own git clones with; remote runs those
-	// clones (relayClone, SeedMirror).
-	cloneURL string
-	cred     gitexec.Credential
-	remote   gitexec.Remote
+	// remote carries core's own git: the clones (relayClone, SeedMirror) and the
+	// relay's force pushes, each bounded.
+	remote gitexec.Remote
 	// base is Git.Base.
 	base string
 }
@@ -187,7 +185,7 @@ func ComposeCalling(c *connectorhost.Connector, call connectorcall.Call, policy 
 		}
 	}
 	p.git = g.Plumbing(cloneURL, g.Credential)
-	p.cloneURL, p.cred, p.base = cloneURL, g.Credential, g.Base
+	p.base = g.Base
 	p.remote = gitexec.NewRemote("connector forge", cloneURL, g.Credential, gitexec.CloneTimeout)
 	var cf forge.CodeForge = p
 	if !isPushOnly {
@@ -242,7 +240,7 @@ var _ forge.MirrorSeeder = (*pushOnly)(nil)
 
 // pushBranch creates branch from localRef in the repo at srcDir, create-only.
 func (p *pushOnly) pushBranch(srcDir, localRef, branch, base string) error {
-	return bundlerelay.PushBranch("connector forge", srcDir, localRef, branch, base, p.cred, p.cloneURL, p.relayClone("push branch"))
+	return bundlerelay.PushBranch("connector forge", srcDir, localRef, branch, base, p.remote, p.relayClone("push branch"))
 }
 
 // newPushOnly builds a pushOnly whose clock, a zero one included, sleeps.

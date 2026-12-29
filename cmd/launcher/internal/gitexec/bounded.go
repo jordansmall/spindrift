@@ -10,8 +10,8 @@ import (
 )
 
 // CloneTimeout is the default bound for one host-side network git operation (a
-// clone, fetch, ls-remote or push), sized for a cold clone of a large
-// repository.
+// clone, fetch, ls-remote, push or force push), sized for a cold clone of a
+// large repository.
 const CloneTimeout = 5 * time.Minute
 
 // boundedWaitDelay bounds how long a killed command waits on a pipe a

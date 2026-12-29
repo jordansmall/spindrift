@@ -2,22 +2,15 @@ package github
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
-	"time"
 
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/forge/gitplumbing"
 	"spindrift.dev/launcher/internal/gitexec"
 )
-
-// rebaseForcePushTimeout bounds Rebase's trailing force-push so a remote that
-// accepts the connection and then hangs server-side cannot block it forever.
-// Rebase's other subprocesses stay unbounded.
-const rebaseForcePushTimeout = 5 * time.Minute
 
 func (e *execClient) OpenPRForBranch(branch string) (forge.PR, bool, error) {
 	row, err := routeRow(e.connectors)
@@ -271,7 +264,7 @@ func (e *execClient) CreateLabel(name, description, color string) error {
 // method "merge" (WithSyncMethod) it merges the base in instead. Returns
 // ErrMergeConflict only when the sync stops on unmerged paths; any other sync
 // failure is returned wrapping git's own output. A force-push that fails with a
-// transport or server fault, or that rebaseForcePushTimeout kills, wraps
+// transport or server fault, or that overruns the push's bound, wraps
 // ErrTransientPushFailure. The head comes from a guest Connector, so an
 // unpinned Rebase is refused; RebasePRHead is the way in.
 func (e *execClient) Rebase(prURL string) error {
@@ -296,9 +289,9 @@ func (e *execClient) RebasePRHead(prURL, head string) error {
 }
 
 // syncBranch is Rebase's git half: clone with clone, sync head onto
-// origin/<base> the way e.syncMethod says, and force-push with cred (the zero
-// Credential leaves the push to the clone's own persisted helper).
-func (e *execClient) syncBranch(head, base string, clone func(dir string) error, cred gitexec.Credential, remoteURL string) error {
+// origin/<base> the way e.syncMethod says, and force-push through push (whose
+// zero Credential leaves the push to the clone's own persisted helper).
+func (e *execClient) syncBranch(head, base string, clone func(dir string) error, push gitexec.Remote) error {
 	dir, err := os.MkdirTemp("", "spindrift-rebase-*")
 	if err != nil {
 		return fmt.Errorf("mkdtemp: %w", err)
@@ -333,9 +326,7 @@ func (e *execClient) syncBranch(head, base string, clone func(dir string) error,
 		}
 		return fmt.Errorf("git %s origin/%s: %w: %s", syncVerb, base, err, syncOut)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), rebaseForcePushTimeout)
-	defer cancel()
-	return gitplumbing.GitForcePush(ctx, dir, cred, remoteURL)
+	return gitplumbing.ForcePush(push, dir)
 }
 
 // runRedacted runs cmd and returns its trimmed, credential-redacted stdout+stderr.

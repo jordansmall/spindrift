@@ -6,25 +6,18 @@
 package bundlerelay
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/forge/gitplumbing"
 	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/seambundle"
 )
-
-// RelayForcePushTimeout bounds Relay's trailing force-push so a remote that
-// accepts the connection and then hangs server-side cannot block the caller
-// forever.
-const RelayForcePushTimeout = 5 * time.Minute
 
 // invalidArg reports whether s is empty or starts with "-", the shared guard
 // against a git positional arg parsing as an option.
@@ -37,7 +30,7 @@ func invalidArg(s string) bool {
 // malformed bundle is an error, never a silent no-op: an absent bundle file
 // returns forge.ErrBundleNotFound, the benign "Box wrote nothing" case, and an
 // unreadable or unverifiable one returns a generic error (issue #2096).
-func Relay(backend, outboxDir, ref string, cred gitexec.Credential, remoteURL string, clone func(dir string) error) error {
+func Relay(backend, outboxDir, ref string, push gitexec.Remote, clone func(dir string) error) error {
 	dir, gitIn, cleanup, err := prepareBundleFetch(backend, outboxDir, ref, clone)
 	if err != nil {
 		return err
@@ -47,12 +40,10 @@ func Relay(backend, outboxDir, ref string, cred gitexec.Credential, remoteURL st
 	if out, err := gitIn("checkout", ref).CombinedOutput(); err != nil {
 		return fmt.Errorf("%s: relay bundle: git checkout %s: %w: %s", backend, ref, err, out)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), RelayForcePushTimeout)
-	defer cancel()
 	// ref came from a bundle fetch, so refs/heads/ref is fresh in this clone
 	// and has no upstream for a bare force-with-lease to target. The
 	// destination must be explicit, first push or retried force-update alike.
-	return gitplumbing.GitForcePush(ctx, dir, cred, remoteURL, "-u", "origin", ref)
+	return gitplumbing.ForcePush(push, dir, "-u", "origin", ref)
 }
 
 // Tip returns the commit outboxDir/seambundle.FileName records for
@@ -89,7 +80,7 @@ func Tip(outboxDir, ref string) (string, error) {
 // any branch that already exists on origin at push time: its one caller, the
 // butler patch rung, only ever publishes a just-filed finding's fresh agent
 // branch.
-func PushBranch(backend, srcDir, localRef, branch, base string, cred gitexec.Credential, remoteURL string, clone func(dir string) error) error {
+func PushBranch(backend, srcDir, localRef, branch, base string, push gitexec.Remote, clone func(dir string) error) error {
 	// srcDir, localRef, and branch reach git as positional args, where a
 	// leading "-" would parse as an option. base never does, but an empty or
 	// leading-"-" base names no real branch, so the equality guard below would
@@ -126,13 +117,11 @@ func PushBranch(backend, srcDir, localRef, branch, base string, cred gitexec.Cre
 	if out, err := gitIn("checkout", "-B", branch, "FETCH_HEAD").CombinedOutput(); err != nil {
 		return fmt.Errorf("%s: push branch: git checkout -B %s FETCH_HEAD: %w: %s", backend, branch, err, out)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), RelayForcePushTimeout)
-	defer cancel()
 	// The empty expect means refs/heads/branch must not exist on origin. For
 	// this ref it overrides the bare --force-with-lease's clone-relative
 	// lease, which covers only the clone-to-push window (issue #4104).
 	lease := "--force-with-lease=refs/heads/" + branch + ":"
-	if err := gitplumbing.GitForcePush(ctx, dir, cred, remoteURL, lease, "-u", "origin", branch); err != nil {
+	if err := gitplumbing.ForcePush(push, dir, lease, "-u", "origin", branch); err != nil {
 		// "stale info" is git's lease-mismatch marker, here only ever an
 		// existing branch; a timeout or hook rejection passes through as is.
 		if !strings.Contains(err.Error(), "stale info") {
