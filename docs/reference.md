@@ -13461,6 +13461,11 @@ landing mid-evaluation can't produce a build of a tree that never existed
 as a commit, and a child started an hour into the night is still pinned to
 the tip as it was when that slot came free, not the tip at daemon startup.
 
+The tip check (its fetch and, with a feature branch, its `ls-remote`) gives up
+after five minutes, or at once when the daemon stops, and kills its git with
+the transport child it started, so a stalled remote cannot hold a resolution
+open.
+
 **Check only.** `--check-only` is a smoke test: the daemon loads its
 `--input` document, resolves and validates the knobs a real start checks
 before its preflight, then exits 0 with one stderr line (`daemon:
