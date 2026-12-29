@@ -18,6 +18,11 @@ type SettleCall struct {
 	Result dispatch.Result
 }
 
+// BoxFailedCall records one SettleBoxFailed invocation.
+type BoxFailedCall struct {
+	Num, Note string
+}
+
 // SettlePatchCall records one SettlePatch invocation.
 type SettlePatchCall struct {
 	Owner      dispatchkey.Key
@@ -43,7 +48,8 @@ type Fake struct {
 
 	SettleCalls      []SettleCall
 	SettlePatchCalls []SettlePatchCall
-	// Settlement is what Settle, SettlePatch and LandRecover return.
+	BoxFailedCalls   []BoxFailedCall
+	// Settlement is what Settle, SettleBoxFailed, SettlePatch and LandRecover return.
 	Settlement   Settlement
 	RecoverCalls []RecoverCall
 	// RecoverErr is returned by LandRecover.
@@ -66,6 +72,14 @@ func (f *Fake) Settle(d dispatch.Dispatcher, num string, gen uint64, result disp
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.SettleCalls = append(f.SettleCalls, SettleCall{Num: num, Gen: gen, Result: result})
+	return f.Settlement
+}
+
+// SettleBoxFailed records the call.
+func (f *Fake) SettleBoxFailed(_ dispatch.Dispatcher, num, note string) Settlement {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.BoxFailedCalls = append(f.BoxFailedCalls, BoxFailedCall{Num: num, Note: note})
 	return f.Settlement
 }
 

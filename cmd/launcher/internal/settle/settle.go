@@ -119,6 +119,11 @@ type Settler interface {
 	// never calls Begin (recover, headless waves) passes 0 and still matches a
 	// Mark.
 	Settle(d dispatch.Dispatcher, num string, gen uint64, result dispatch.Result) Settlement
+	// SettleBoxFailed settles a Pass whose Box failed: it moves num off
+	// in-progress with note (the Pass's failure note), clears num's release record
+	// once that write landed, and records the box-failed settlement inline,
+	// returning it.
+	SettleBoxFailed(d dispatch.Dispatcher, num, note string) Settlement
 }
 
 // MergeSettler is the merge gate that work, recover and the Butler's unclaimed

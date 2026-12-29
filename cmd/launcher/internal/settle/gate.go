@@ -279,6 +279,15 @@ func TransitionLive(it forge.IssueTracker, num string, v Verdict, note string, c
 	return v, note
 }
 
+// settleBoxFailed settles num's failed Box inline. Unlike Settle.transitionState
+// it never latches for flushSettled and never skips an Unclaimed issue.
+func settleBoxFailed(d dispatch.Dispatcher, it forge.IssueTracker, num, note string, clearReleaseRecord func(num string) error) Settlement {
+	v, note := TransitionLive(it, num, ForReason(dispatchrecord.ReasonBoxFailed), note, clearReleaseRecord)
+	// Records even on a failed write (issue #3627): the record is what the
+	// host decided, not whether the tracker write landed.
+	return SettledBy(d, dispatchkey.Issue(num), v, note)
+}
+
 // settledLatch is one issue's most recently latched decision (terminal, or an
 // unrecorded in-progress one), awaiting flushSettled (issue #3627).
 type settledLatch struct {
@@ -597,4 +606,9 @@ func (s *Settle) failUnreviewed(d dispatch.Dispatcher, num string, result dispat
 		fmt.Fprintf(os.Stderr, "    ?? #%s: could not post %s comment: %v\n", num, commentKind, err)
 	}
 	s.postUsageComment(num, d)
+}
+
+// SettleBoxFailed moves num off in-progress to Failed with note after its Box failed, and returns the settlement recorded.
+func (s *Settle) SettleBoxFailed(d dispatch.Dispatcher, num, note string) Settlement {
+	return settleBoxFailed(d, s.it, num, note, s.cfg.ClearReleaseRecord)
 }
