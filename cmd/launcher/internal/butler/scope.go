@@ -50,16 +50,15 @@ type prepared struct {
 }
 
 // scopeSettle is a scope source's own part of settle, installed on the step by
-// its arm: the seam every source plugs into settle through (the records path
-// still has its own branch on settleRun.records as well). validate
-// vets the raw findings before filing (an error fails the settle with the claim
-// standing, as a records vet failure does), filed sees each finding that
-// reached the tracker (url is "" when the tracker's was unusable), dedup is the
-// filing's dedup policy (its OnDuplicate is how a skipped finding reaches the
-// source), and finish adds the source's state to the done commit. lead is a
-// filed finding's footer when non-empty, standing in for the butler's; trailer,
-// when non-empty, follows any promotion note. labels are host-derived labels
-// added to the filed finding, never the Box's.
+// its arm: the only way any source takes part in settle. validate vets the raw
+// findings before filing (an error fails the settle with the claim standing),
+// filed sees each finding that reached the tracker (url is "" when the
+// tracker's was unusable), dedup is the filing's dedup policy (its OnDuplicate
+// is how a skipped finding reaches the source), and finish adds the source's
+// state to the done commit. lead is a filed finding's footer when non-empty,
+// standing in for the butler's; trailer, when non-empty, follows any promotion
+// note. labels are host-derived labels added to the filed finding, never the
+// Box's.
 type scopeSettle interface {
 	validate(num string, raw []string) ([]string, []ledger.Drop, error)
 	lead(f settle.Finding) string
@@ -254,7 +253,6 @@ func (s recordsSource) armSnapshot(d dispatch.Dispatcher, step *settleRun, diges
 	if err := s.policy.storeSnapshot(dispatchrecord.Snapshot{Chore: s.chore, RecordID: id, SHA256: ref.SHA256, Rendered: digest, CreatedAt: s.claimedAt}); err != nil {
 		return fmt.Errorf("butler: %s: %w", s.chore, err)
 	}
-	step.hook = treeSettle{}
-	step.records = &recordsSnapshot{chore: s.chore, ref: ref, digest: s.digest, knobs: s.knobs, policy: s.policy, tree: s.tree}
+	step.hook = &recordsSettle{chore: s.chore, ref: ref, digest: s.digest, knobs: s.knobs, policy: s.policy, tree: s.tree, head: step.scope.Head, out: step.out, now: step.now}
 	return nil
 }
