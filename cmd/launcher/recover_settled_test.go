@@ -14,7 +14,7 @@ import (
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/hostop"
-	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/testutil"
 )
@@ -80,13 +80,13 @@ func TestParkQueueFailure_AppendsSettled(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
 	path := stampPrimaryLog(t, x.dir, "42")
-	id, err := recoverrecord.BundleID(x.dir, "42")
+	id, err := record.BundleID(x.dir, "42")
 	if err != nil {
 		t.Fatal(err)
 	}
 	read := testutil.InstallPipeReporter(t)
 
-	if err := parkQueueFailure(x.c, x.fc, "42", recoverrecord.Load(x.dir, "42", id), errors.New("boom"), time.Now(), io.Discard, io.Discard); err != nil {
+	if err := parkQueueFailure(x.c, x.fc, "42", record.LoadAttempt(x.dir, "42", id), errors.New("boom"), time.Now(), io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -159,7 +159,7 @@ func TestParkQueueFailure_RefusedParkCommentsAndSettlesDistinctReason(t *testing
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
 	path := stampPrimaryLog(t, x.dir, "42")
-	id, err := recoverrecord.BundleID(x.dir, "42")
+	id, err := record.BundleID(x.dir, "42")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestParkQueueFailure_RefusedParkCommentsAndSettlesDistinctReason(t *testing
 	x.fc.CommentCalls = nil
 
 	testutil.CaptureStderr(t, func() {
-		_ = parkQueueFailure(x.c, x.fc, "42", recoverrecord.Load(x.dir, "42", id), errors.New("boom"), time.Now(), io.Discard, io.Discard)
+		_ = parkQueueFailure(x.c, x.fc, "42", record.LoadAttempt(x.dir, "42", id), errors.New("boom"), time.Now(), io.Discard, io.Discard)
 	})
 
 	requireRecoverSettled(t, path, "failed", "transition-refused", report.OutcomeParked, read())

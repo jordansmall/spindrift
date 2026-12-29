@@ -17,7 +17,7 @@ import (
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/localloop"
-	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/waves"
 )
@@ -333,7 +333,7 @@ func strandedIssues(rc readContext, pwd string) ([]string, error) {
 	unit := time.Duration(rc.config.TransientBackoffSecs) * time.Second
 	now := time.Now()
 	for _, num := range g.MarkedFree {
-		if recoverrecord.LoadStranded(pwd, num).BackingOff(now, unit) {
+		if record.LoadRelease(pwd, num).BackingOff(now, unit) {
 			continue
 		}
 		t, err := dispatch.ClaimMarkerTime(pwd, num)
@@ -373,14 +373,14 @@ func failedRecoverable(c config, cf forge.CodeForge, s *settle.Settle, pwd, num 
 	if res.Found {
 		return false, nil
 	}
-	bundleID, err := recoverrecord.BundleID(pwd, num)
+	bundleID, err := record.BundleID(pwd, num)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil // no bundle: the strict check would decline it too
 	}
 	if err != nil {
 		return false, demandInternalError{fmt.Errorf("recover: #%s: identify bundle: %w", num, err)}
 	}
-	rec := recoverrecord.Load(pwd, num, bundleID)
+	rec := record.LoadAttempt(pwd, num, bundleID)
 	if !rec.Due(time.Now(), c.MaxRecoverAttempts, time.Duration(c.TransientBackoffSecs)*time.Second) || rec.Exhausted(c.MaxRecoverAttempts) {
 		return false, nil
 	}

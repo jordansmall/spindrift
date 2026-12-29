@@ -8,7 +8,7 @@ import (
 
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/localloop"
-	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/recovery/record"
 )
 
 // Both settle paths (a normal settle and a Box failure) must reach the real
@@ -24,15 +24,15 @@ func TestClearStrandedWiring_RemovesRealRecord(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			t.Chdir(dir)
-			if err := os.MkdirAll(filepath.Dir(recoverrecord.StrandedPath(dir, "7")), 0o755); err != nil {
+			if err := os.MkdirAll(filepath.Dir(record.ReleasePath(dir, "7")), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			rec := recoverrecord.LoadStranded(dir, "7")
+			rec := record.LoadRelease(dir, "7")
 			rec.Count = 2
 			if err := rec.Save(); err != nil {
 				t.Fatal(err)
 			}
-			path := recoverrecord.StrandedPath(dir, "7")
+			path := record.ReleasePath(dir, "7")
 
 			if clearFn == nil {
 				t.Fatal("ClearStranded unwired")

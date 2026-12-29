@@ -1,4 +1,4 @@
-package recoverrecord
+package record
 
 import (
 	"os"
@@ -40,7 +40,7 @@ func seedRecord(t *testing.T, pwd, num string, r Record) {
 	if err := os.MkdirAll(hostpaths.LogDir(pwd), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	loaded := Load(pwd, num, r.Bundle)
+	loaded := LoadAttempt(pwd, num, r.Bundle)
 	loaded.Count, loaded.Last, loaded.GaveUp = r.Count, r.Last, r.GaveUp
 	if err := loaded.Save(); err != nil {
 		t.Fatal(err)
@@ -243,61 +243,61 @@ func TestEligible_InFlight(t *testing.T) {
 
 // A release's attempt count and a failed landing's share an issue but not a
 // file: saving either must not reset the other.
-func TestStrandedRecordAndBundleRecordDoNotClobberEachOther(t *testing.T) {
+func TestReleaseRecordAndBundleRecordDoNotClobberEachOther(t *testing.T) {
 	pwd := t.TempDir()
 	if err := os.MkdirAll(hostpaths.LogDir(pwd), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	stranded := LoadStranded(pwd, "7")
-	stranded.Count = 2
-	stranded.Last = now
-	if err := stranded.Save(); err != nil {
+	release := LoadRelease(pwd, "7")
+	release.Count = 2
+	release.Last = now
+	if err := release.Save(); err != nil {
 		t.Fatal(err)
 	}
-	bundle := Load(pwd, "7", "abc")
+	bundle := LoadAttempt(pwd, "7", "abc")
 	bundle.Count = 1
 	if err := bundle.Save(); err != nil {
 		t.Fatal(err)
 	}
 
-	if got := LoadStranded(pwd, "7"); got.Count != 2 || !got.Last.Equal(now) {
-		t.Errorf("stranded record = %+v, want Count 2 and Last %v", got, now)
+	if got := LoadRelease(pwd, "7"); got.Count != 2 || !got.Last.Equal(now) {
+		t.Errorf("release record = %+v, want Count 2 and Last %v", got, now)
 	}
-	if got := Load(pwd, "7", "abc"); got.Count != 1 {
+	if got := LoadAttempt(pwd, "7", "abc"); got.Count != 1 {
 		t.Errorf("bundle record = %+v, want Count 1", got)
 	}
 }
 
 // Clearing the release record leaves the bundle's record alone, and clearing
 // one that is already gone is not an error.
-func TestClearStrandedRemovesOnlyTheReleaseRecord(t *testing.T) {
+func TestClearReleaseRemovesOnlyTheReleaseRecord(t *testing.T) {
 	pwd := t.TempDir()
 	if err := os.MkdirAll(hostpaths.LogDir(pwd), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	stranded := LoadStranded(pwd, "7")
-	stranded.Count = 2
-	if err := stranded.Save(); err != nil {
+	release := LoadRelease(pwd, "7")
+	release.Count = 2
+	if err := release.Save(); err != nil {
 		t.Fatal(err)
 	}
-	bundle := Load(pwd, "7", "abc")
+	bundle := LoadAttempt(pwd, "7", "abc")
 	bundle.Count = 1
 	if err := bundle.Save(); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := ClearStranded(pwd, "7"); err != nil {
-		t.Fatalf("ClearStranded: %v", err)
+	if err := ClearRelease(pwd, "7"); err != nil {
+		t.Fatalf("ClearRelease: %v", err)
 	}
-	if err := ClearStranded(pwd, "7"); err != nil {
-		t.Fatalf("second ClearStranded: %v", err)
+	if err := ClearRelease(pwd, "7"); err != nil {
+		t.Fatalf("second ClearRelease: %v", err)
 	}
 
-	if got := LoadStranded(pwd, "7"); got.Count != 0 {
-		t.Errorf("stranded record = %+v, want none", got)
+	if got := LoadRelease(pwd, "7"); got.Count != 0 {
+		t.Errorf("release record = %+v, want none", got)
 	}
-	if got := Load(pwd, "7", "abc"); got.Count != 1 {
+	if got := LoadAttempt(pwd, "7", "abc"); got.Count != 1 {
 		t.Errorf("bundle record = %+v, want Count 1 kept", got)
 	}
 }

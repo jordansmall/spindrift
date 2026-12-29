@@ -1,9 +1,10 @@
-// Package recoverrecord is queue-mode recover's host-side record of failed
-// landings for one issue's outbox bundle, plus the one rule deciding whether
-// that bundle is still eligible for another attempt (issues #4655, #4657).
-// The daemon's scheduler reads it too and cannot import package main; it
-// imports only leaf packages to keep the daemon's graph small.
-package recoverrecord
+// Package record holds what recover keeps on disk: the attempt record of failed
+// landings for one issue's outbox bundle, the release record counting an
+// issue's consecutive strands, and Eligible, the Daemon's upper bound on what
+// a recover pass would act on (issues #4655, #4657). The Daemon's scheduler
+// reads it and cannot import package main, so it stays a leaf: it must never
+// import settle or forge, or the Daemon's graph grows with it.
+package record
 
 import (
 	"crypto/sha256"
@@ -38,26 +39,26 @@ type Record struct {
 	// permission refusal, so a give-up posted on a later pass with no settle
 	// still carries the remedy rather than the generic attempts body.
 	WorkflowPermissionDenied bool `json:"workflow_permission_denied,omitempty"`
-	// Set only by Load, and where Save writes: a literal Record{} cannot be
+	// Set only when loaded, and where Save writes: a literal Record{} cannot be
 	// saved.
 	path string
 }
 
-// Path is where num's record lives.
-func Path(pwd, num string) string {
+// AttemptPath is where num's record lives.
+func AttemptPath(pwd, num string) string {
 	return filepath.Join(hostpaths.LogDir(pwd), "issue-"+num+".recover.json")
 }
 
-// StrandedPath is where num's release record lives, apart from Path so a
+// ReleasePath is where num's release record lives, apart from AttemptPath so a
 // release's backoff and a failed landing's attempt count never overwrite each
 // other.
-func StrandedPath(pwd, num string) string {
+func ReleasePath(pwd, num string) string {
 	return filepath.Join(hostpaths.LogDir(pwd), "issue-"+num+".stranded.json")
 }
 
-// ClearStranded removes num's release record; none is not an error.
-func ClearStranded(pwd, num string) error {
-	if err := os.Remove(StrandedPath(pwd, num)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+// ClearRelease removes num's release record; none is not an error.
+func ClearRelease(pwd, num string) error {
+	if err := os.Remove(ReleasePath(pwd, num)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return nil
@@ -73,17 +74,17 @@ func BundleID(pwd, num string) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// Load treats a missing, unreadable, or corrupt record, or one for another
-// bundle, as no attempts yet, so a damaged file can only cost a retry, never
-// wedge the issue.
-func Load(pwd, num, bundle string) Record {
-	return load(Path(pwd, num), bundle)
+// LoadAttempt treats a missing, unreadable, or corrupt record, or one for
+// another bundle, as no attempts yet, so a damaged file can only cost a retry,
+// never wedge the issue.
+func LoadAttempt(pwd, num, bundle string) Record {
+	return load(AttemptPath(pwd, num), bundle)
 }
 
-// LoadStranded loads num's release record, which carries no bundle: a released
+// LoadRelease loads num's release record, which carries no bundle: a released
 // issue had nothing to salvage and may have no outbox bundle to identify.
-func LoadStranded(pwd, num string) Record {
-	return load(StrandedPath(pwd, num), "")
+func LoadRelease(pwd, num string) Record {
+	return load(ReleasePath(pwd, num), "")
 }
 
 func load(path, bundle string) Record {
@@ -100,7 +101,7 @@ func load(path, bundle string) Record {
 	return rec
 }
 
-// Save writes the record to the path Load set.
+// Save writes the record back to the path it was loaded from.
 func (r Record) Save() error {
 	data, err := json.Marshal(r)
 	if err != nil {
@@ -169,7 +170,7 @@ func Eligible(pwd string, maxAttempts int, unit time.Duration, now time.Time, in
 			ids = append(ids, key)
 			continue
 		}
-		rec := Load(pwd, key, id)
+		rec := LoadAttempt(pwd, key, id)
 		if rec.Due(now, maxAttempts, unit) {
 			ids = append(ids, key+"@"+id)
 		}

@@ -21,7 +21,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/inputdoc"
-	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/report"
 )
 
@@ -216,7 +216,7 @@ type idReader interface {
 
 // outboxDemand answers a DemandHostOutbox kind's Demand probe from the host
 // filesystem alone: no tracker call and no child (ADR 0059). The count is an
-// upper bound (recoverrecord.Eligible), so a child may still exit 2. It leaves
+// upper bound (record.Eligible), so a child may still exit 2. It leaves
 // out the keys the pool's own children hold.
 type outboxDemand struct {
 	maxAttempts int
@@ -283,7 +283,7 @@ func (o *outboxDemand) withTrigger(tracker forge.IssueTracker) {
 // open issue carrying the trigger label as num@label, leaving out the keys
 // inFlight holds. An issue with an eligible bundle counts once, as its bundle.
 func (o *outboxDemand) ReadyIDs(inFlight dispatchkey.Set) ([]string, error) {
-	ids, err := recoverrecord.Eligible("", o.maxAttempts, o.backoffUnit, o.now(), inFlight)
+	ids, err := record.Eligible("", o.maxAttempts, o.backoffUnit, o.now(), inFlight)
 	if err != nil || o.triggered == nil {
 		return ids, err
 	}
