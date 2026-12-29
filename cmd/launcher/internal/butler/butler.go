@@ -412,9 +412,21 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 	}
 	d := r.newBox(dispatch.Chore{Name: choreName, Branch: r.policy.Branch, Scope: p.scope, PromotionClasses: promotionClasses, ClassList: c.ClassList, PatchClasses: patchClasses, MaxFindings: room.Findings, Input: p.input, MetricRequired: c.Records, ClaimTime: p.claimTime})
 	defer d.Close()
-	step := newSettleRun(r.it, r.backend, choreName, claim, p.scope, r.now, room, promo, patchRung{tree: r.tree, forge: r.patchForge, branchPrefix: r.policy.BranchPrefix, base: r.policy.Branch, gate: r.patchGate}, kindLabels{finding: r.policy.FindingLabel, patch: r.policy.PatchLabel}, r.out)
-	step.progress = r.progress
-	step.kind = r.policy.Kind
+	step := &settleRun{
+		it:         r.it,
+		ledger:     r.backend,
+		chore:      choreName,
+		claim:      claim,
+		scope:      p.scope,
+		now:        r.now,
+		room:       room,
+		policy:     promo,
+		out:        r.out,
+		progress:   r.progress,
+		kindLabels: kindLabels{finding: r.policy.FindingLabel, patch: r.policy.PatchLabel},
+		patch:      patchRung{tree: r.tree, forge: r.patchForge, branchPrefix: r.policy.BranchPrefix, base: r.policy.Branch, gate: r.patchGate},
+		kind:       r.policy.Kind,
+	}
 	if p.arm != nil {
 		if err := p.arm(d, step); err != nil {
 			return Outcome{}, err

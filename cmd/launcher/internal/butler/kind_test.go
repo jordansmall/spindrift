@@ -2,7 +2,6 @@ package butler
 
 import (
 	"bufio"
-	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -108,7 +107,13 @@ func TestSettleRun_ReportsKindKey(t *testing.T) {
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	claim := claimButlerChore(t, backend, "bugs", start)
 	now := start.Add(time.Minute)
-	s := newSettleRun(forge.NewFake().AsIssueFiler(), backend, "bugs", claim, chore.Scope{Head: "headsha", NextCursor: "c"}, func() time.Time { return now }, chore.Room{}, promotion{}, patchRung{}, testKindLabels, io.Discard)
+	s := newTestSettleRun(settleRun{
+		it:     forge.NewFake().AsIssueFiler(),
+		ledger: backend,
+		claim:  claim,
+		scope:  chore.Scope{Head: "headsha", NextCursor: "c"},
+		now:    func() time.Time { return now },
+	})
 	s.kind = syntheticKind
 
 	s.settle(dispatch.NewFake(), readyResult())

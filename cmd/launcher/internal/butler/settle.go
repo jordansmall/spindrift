@@ -49,10 +49,19 @@ type settleRun struct {
 	it     forge.IssueTracker
 	ledger ledger.Backend
 	chore  string
-	claim  ledger.Tip
-	scope  chore.Scope
-	now    func() time.Time
-	room   chore.Room
+	// claim is the Ledger tip Claim produced at the start of this run:
+	// ledger.Finish's compare-and-swap parent, unless settle first reserves
+	// promotion slots (issue #3926), in which case the reservation commit
+	// takes over as parent.
+	claim ledger.Tip
+	// scope's Head/NextCursor become the done commit's lastSwept/cursor on
+	// success.
+	scope chore.Scope
+	now   func() time.Time
+	// room is computed once per Sweep and handed down, never re-walked here
+	// (issue #3994); room.Findings 0 means no cap.
+	room chore.Room
+	// policy's zero value never promotes anything (issue #3880).
 	policy promotion
 
 	out      io.Writer
@@ -104,18 +113,6 @@ type kindLabels struct {
 // URL -- the two things settle's post-Finish gate calls need (issue #4076).
 type patchLanding struct {
 	issueNum, prURL string
-}
-
-// newSettleRun constructs a settleRun for one Chore run. claim is the Ledger
-// tip Claim produced at the start of this run -- ledger.Finish's
-// compare-and-swap parent, unless settle first reserves promotion slots
-// (issue #3926), in which case the reservation commit takes over as parent.
-// scope's Head/NextCursor become the done commit's lastSwept/cursor on
-// success. room is computed once per Sweep and handed down, never re-walked
-// here (issue #3994); room.Findings 0 means no cap. policy's zero value never
-// promotes anything (issue #3880).
-func newSettleRun(it forge.IssueTracker, backend ledger.Backend, choreName string, claim ledger.Tip, scope chore.Scope, now func() time.Time, room chore.Room, policy promotion, patch patchRung, labels kindLabels, out io.Writer) *settleRun {
-	return &settleRun{out: out, progress: settle.StdoutProgress{}, kindLabels: labels, it: it, ledger: backend, chore: choreName, claim: claim, scope: scope, now: now, room: room, policy: policy, patch: patch}
 }
 
 // settle files result's findings, if any, then writes the Chore's done

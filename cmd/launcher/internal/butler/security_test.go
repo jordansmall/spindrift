@@ -247,7 +247,16 @@ func TestSettleRunAlertsFooterKeepsThePromotionNote(t *testing.T) {
 	fc.PostIssueURL = "https://example.com/issues/707"
 	now := start.Add(time.Minute)
 	policy := promotion{enabled: true, classes: []string{"dependency-bump"}, maxFiles: 1, label: "ready-for-agent"}
-	s := newSettleRun(fc.AsIssueFiler(), backend, securitySource, claim, chore.Scope{Head: "headsha"}, func() time.Time { return now }, chore.Room{Promotions: 1}, policy, patchRung{}, testKindLabels, io.Discard)
+	s := newTestSettleRun(settleRun{
+		it:     fc.AsIssueFiler(),
+		ledger: backend,
+		chore:  securitySource,
+		claim:  claim,
+		scope:  chore.Scope{Head: "headsha"},
+		now:    func() time.Time { return now },
+		room:   chore.Room{Promotions: 1},
+		policy: policy,
+	})
 	s.hook = &alertsSettle{
 		chore: securitySource, kind: "dependency", out: io.Discard, ids: []string{"1"},
 		links:    map[string]string{"1": "https://forge.test/o/r/security/dependabot/1"},
