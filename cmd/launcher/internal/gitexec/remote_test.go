@@ -166,11 +166,12 @@ func TestRemoteOperationsAreBoundedAndKillTheWholeProcessGroup(t *testing.T) {
 		"shallow": {"stalled shallow", func(dir string) error {
 			return r.Fetch("stalled shallow", dir, "+refs/heads/*:refs/heads/*", FetchShallow)
 		}},
-		"push":      {"stalled push", func(dir string) error { return r.Push("stalled push", dir, "HEAD:refs/heads/x") }},
-		"lease":     {"stalled lease", func(dir string) error { return r.PushLease("stalled lease", dir, "HEAD", "refs/heads/main", "") }},
-		"ls-remote": {"stalled ls-remote", func(dir string) error { _, err := r.LsRemote("stalled ls-remote", false); return err }},
-		"ref id":    {"stalled ref id", func(string) error { _, err := r.RefID("stalled ref id", "refs/heads/main"); return err }},
-		"mirror":    {"fetch ", func(string) error { return r.RefreshMirror(mirror, "main") }},
+		"push":       {"stalled push", func(dir string) error { return r.Push("stalled push", dir, "HEAD:refs/heads/x") }},
+		"lease":      {"stalled lease", func(dir string) error { return r.PushLease("stalled lease", dir, "HEAD", "refs/heads/main", "") }},
+		"ls-remote":  {"stalled ls-remote", func(dir string) error { _, err := r.LsRemote("stalled ls-remote", false); return err }},
+		"ref id":     {"stalled ref id", func(string) error { _, err := r.RefID("stalled ref id", "refs/heads/main"); return err }},
+		"force push": {"timed out after", func(dir string) error { _, err := r.ForcePush(dir, "origin", "main"); return err }},
+		"mirror":     {"fetch ", func(string) error { return r.RefreshMirror(mirror, "main") }},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -200,7 +201,7 @@ func TestRemoteOperationsAreBoundedAndKillTheWholeProcessGroup(t *testing.T) {
 					t.Errorf("error leaks the token: %v", err)
 				}
 			case <-time.After(10 * time.Second):
-				t.Fatal("a stalled clone was never bounded")
+				t.Fatal("a stalled git call was never bounded")
 			}
 			pid := testutil.RecordedPid(pidFile)
 			if pid == 0 {
@@ -413,5 +414,91 @@ func TestRemoteWithGitArgsPrecedesEverySubcommand(t *testing.T) {
 	}
 	if err := r.PushLease("push", dir, "HEAD", "refs/heads/pushed", ""); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestRemoteForcePushMovesTheRemoteRef(t *testing.T) {
+	src := bareWithTwoBranches(t)
+	dir := filepath.Join(t.TempDir(), "clone")
+	r := NewRemote("test", src, Credential{}, time.Minute)
+	if err := r.Clone("clone it", dir, ClonePlain); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "commit", "-q", "--amend", "--allow-empty", "-m", "rewritten")
+	want := runGit(t, dir, "rev-parse", "HEAD")
+	if _, err := r.ForcePush(dir, "origin", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if got := runGit(t, src, "rev-parse", "refs/heads/main"); got != want {
+		t.Errorf("remote main = %s, want the rewritten %s", got, want)
+	}
+}
+
+// Serial: a git shim goes on PATH via t.Setenv.
+func TestRemoteForcePushSucceedsWhenADescendantHoldsTheOutputPipe(t *testing.T) {
+	shimDir := t.TempDir()
+	pidFile := filepath.Join(shimDir, "child.pid")
+	// The backgrounded sleep inherits the output pipe, as an ssh ControlPersist master would.
+	script := "#!/bin/sh\nsleep 120 & echo $! > " + pidFile + "; exit 0\n"
+	if err := os.WriteFile(filepath.Join(shimDir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Cleanup(func() {
+		if pid := testutil.RecordedPid(pidFile); pid > 0 {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
+
+	r := NewRemote("test", "https://example.invalid/r.git", Credential{}, 30*time.Second)
+	done := make(chan error, 1)
+	go func() { _, err := r.ForcePush(t.TempDir(), "origin", "main"); done <- err }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("ForcePush = %v, want nil: git exited 0", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("ForcePush never returned past the lingering descendant")
+	}
+}
+
+func TestRemoteForcePushSucceedsWhenTheDeadlineLandsWhileADescendantHoldsThePipe(t *testing.T) {
+	shimDir := t.TempDir()
+	pidFile := filepath.Join(shimDir, "child.pid")
+	script := "#!/bin/sh\nsleep 120 & echo $! > " + pidFile + "; exit 0\n"
+	if err := os.WriteFile(filepath.Join(shimDir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Cleanup(func() {
+		if pid := testutil.RecordedPid(pidFile); pid > 0 {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
+
+	r := NewRemote("test", "https://example.invalid/r.git", Credential{}, 300*time.Millisecond)
+	if _, err := r.ForcePush(t.TempDir(), "origin", "main"); err != nil {
+		t.Fatalf("ForcePush = %v, want nil: git exited 0 before the deadline", err)
+	}
+}
+
+func TestRemoteForcePushRefusesProgramNamingOptions(t *testing.T) {
+	shimDir := t.TempDir()
+	ran := filepath.Join(shimDir, "ran")
+	script := "#!/bin/sh\ntouch " + ran + "\n"
+	if err := os.WriteFile(filepath.Join(shimDir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	r := NewRemote("test", "https://example.invalid/r.git", Credential{}, 30*time.Second)
+	for _, arg := range []string{"--receive-pack=evil", "--receive-pack", "--exec=evil"} {
+		if _, err := r.ForcePush(t.TempDir(), arg, "origin", "main"); err == nil {
+			t.Errorf("ForcePush(%q) = nil, want a refusal", arg)
+		}
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("git ran despite a refused option")
 	}
 }
