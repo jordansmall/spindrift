@@ -68,13 +68,15 @@ func TestSeedMirror_UnreachableRemoteFails(t *testing.T) {
 func TestSeedMirror_BaseBranchMissingOnRemoteFails(t *testing.T) {
 	gitIdentity(t)
 	fx := forgetest.NewGitRepoFixture(t, "main")
+	// The fixture bare's HEAD follows init.defaultBranch, not the pushed branch.
+	testutil.GitRun(t, fx.Bare, "symbolic-ref", "HEAD", "refs/heads/main")
 	dir := filepath.Join(t.TempDir(), "mirror.git")
 
 	err := SeedMirror(fx.Bare, "trunk", dir)
 	if err == nil {
 		t.Fatal("SeedMirror with a base branch absent from the remote = nil, want an error")
 	}
-	want := fmt.Sprintf("base branch %q is not on the remote %s", "trunk", fx.Bare)
+	want := fmt.Sprintf("base branch %q is not on the remote %s, whose default branch is %q", "trunk", fx.Bare, "main")
 	if err.Error() != want {
 		t.Errorf("error = %q, want %q", err, want)
 	}

@@ -245,6 +245,18 @@ func TestRemoteRefreshMirrorMirrorsEveryBranchAndPointsHEADAtBase(t *testing.T) 
 
 func TestRemoteRefreshMirrorNamesAMissingBaseBranch(t *testing.T) {
 	src := bareWithTwoBranches(t)
+	runGit(t, src, "symbolic-ref", "HEAD", "refs/heads/main")
+	r := NewRemote("test", src, Credential{}, time.Minute)
+	err := r.RefreshMirror(filepath.Join(t.TempDir(), "m.git"), "nope")
+	if want := `base branch "nope" is not on the remote ` + src + `, whose default branch is "main"`; err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+}
+
+func TestRemoteRefreshMirrorOmitsTheDefaultWhenItIsUnreadable(t *testing.T) {
+	src := bareWithTwoBranches(t)
+	// A dangling HEAD advertises no symref, so there is no default to name.
+	runGit(t, src, "symbolic-ref", "HEAD", "refs/heads/gone")
 	err := NewRemote("test", src, Credential{}, time.Minute).RefreshMirror(filepath.Join(t.TempDir(), "m.git"), "nope")
 	if want := `base branch "nope" is not on the remote ` + src; err == nil || err.Error() != want {
 		t.Fatalf("error = %v, want %q", err, want)
