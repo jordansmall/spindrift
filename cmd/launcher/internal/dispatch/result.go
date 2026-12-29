@@ -137,8 +137,8 @@ var ErrLimitExhausted = errors.New("limit-exhausted")
 //  2. ResolveConflict's error return, which can be runner.ErrAlreadyRunning;
 //     callers must errors.Is it ahead of their generic error arm (settle's
 //     pr_lander.go does).
-//  3. ErrIssueClaimed from a direct ClaimIssue caller, such as recoverIssue
-//     in cmd/launcher/main.go (issue #4364).
+//  3. ErrIssueClaimed from a direct ClaimIssue caller, such as
+//     recovery.Taker.takeNamed (issue #4364).
 type Disposition struct {
 	kind   dispositionKind
 	result Result

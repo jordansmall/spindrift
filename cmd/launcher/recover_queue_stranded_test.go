@@ -261,7 +261,7 @@ func TestRecoverQueueScan_RecoverRecordWrittenUnderLockAndMarker(t *testing.T) {
 			return
 		}
 	}()
-	// recoverIssue is parked on its first PR lookup, after the record, until
+	// adopt is parked on its first PR lookup, after the record, until
 	// the reader has looked.
 	var res seen
 	x.fc.On("OpenPRForBranch", func(int) {

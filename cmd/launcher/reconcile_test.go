@@ -281,7 +281,7 @@ func TestRecoverByNumber_NoPRRestoresPriorComplete(t *testing.T) {
 	}
 }
 
-// recoverFailed restores only a prior agent-complete state, never a prior
+// The hand-run decline restores only a prior agent-complete state, never a prior
 // agent-failed one: an issue already agent-failed must still park there, as
 // before #2477.
 func TestRecoverByNumber_NoPRPriorFailedStillErrors(t *testing.T) {

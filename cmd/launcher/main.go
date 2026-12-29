@@ -40,6 +40,7 @@ import (
 	"spindrift.dev/launcher/internal/localloop"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/reconcile"
+	"spindrift.dev/launcher/internal/recovery"
 	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/registryproxy"
 	"spindrift.dev/launcher/internal/registryvocab"
@@ -47,7 +48,6 @@ import (
 	"spindrift.dev/launcher/internal/retry"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/settle"
-	"spindrift.dev/launcher/internal/shutdown"
 	"spindrift.dev/launcher/internal/signalsocket"
 	"spindrift.dev/launcher/internal/stopsignal"
 	"spindrift.dev/launcher/internal/terminate"
@@ -1327,191 +1327,30 @@ func logDiscoveryPoll(c config, issues []issue, first bool, seen map[string]bool
 func recoverByNumber(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
 	// Installed once, ahead of it.Issue, exactly as run() places its own
 	// install ahead of discoverIssues (#3522): a signal that fired before this
-	// call must win over recoverFailed below, not just over an adopt already
+	// call must win over the take's failure exits, not just an adopt already
 	// in flight.
 	stopCh, abortCh, stopCleanup := installStopSignal()
 	defer stopCleanup()
 	return recoverIssue(stopCh, abortCh, c, it, cf, caps, pwd, f, s, terminated, issueNum, stdout, stderr)
 }
 
-// recoverIssue is the adopt path for a single issue already claimed by a
-// workflow: the hand-run `recover <n>`. The queue scan's agent-in-progress
-// arms and its agent-failed sweep do not come through here;
-// recovery.Taker claims and lands them. The caller
-// owns the one signal install, so a signal that fired earlier, even during the
-// scan's eligibility reads, still wins.
+// recoverIssue is the hand-run `recover <n>` for a single issue already
+// claimed by agent-recover.yml: it takes the named plan through
+// recovery.Taker and renders the outcome. A miss comes back as the error, whose
+// text cmdRecover writes as the workflow's recover-reason. The caller owns the
+// one signal install, so a signal that fired earlier still wins.
 func recoverIssue(stopCh, abortCh <-chan struct{}, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
-	reaper := f.AsReaper()
-	// Read before the gate is built, but a fetch failure is only acted on after
-	// the first checkpoint below, so a pending stop still wins over it.
-	fi, fetchErr := it.Issue(issueNum)
-	// A hand-run claims nothing: a settled label the issue already wore is not
-	// this run's settle, while one the workflow's claim stripped first and this
-	// run rewrote is.
-	gateSettled := slices.DeleteFunc(settledLabels(c), func(l string) bool { return slices.Contains(fi.Labels, l) })
-	gate := shutdown.NewGate(stopCh, abortCh, it, cf, c.BranchPrefix, reaper, terminated, gateSettled)
-	gate.Watch()
-	// Settle is idempotent (gate.go), so the defer covers every early return.
-	// Registered right after Watch so it runs after d.Close()'s defer (LIFO):
-	// the watcher must outlive the Dispatch it might still reclaim through.
-	defer gate.Settle()
-
-	// First checkpoint: nothing is adopted yet, so a signal here must not
-	// reach recoverFailed below — a requested stop is not a recover failure
-	// and must never park the issue on agent-failed.
-	if !gate.Allowed(issueNum) {
+	taker := newRecoveryTaker(c, it, cf, caps, pwd, f, s, terminated, stopCh, abortCh)
+	out, err := taker.Take(recovery.PlanNamed(issueNum))
+	renderOutcome(c, issueNum, out, stdout, stderr)
+	switch {
+	case err != nil:
+		return err
+	case out.Result == recovery.Stopped || out.Signalled:
 		return waves.ErrSignalledStop
+	case out.Result == recovery.NotTaken && out.Reason == recovery.ReasonLockHeld:
+		skipOwned(stdout, issueNum)
 	}
-
-	if fetchErr != nil {
-		return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: %w", issueNum, fetchErr), stdout, stderr)
-	}
-	iss := newIssue(fi)
-	// A live Dispatch for this issue, in any process sharing pwd, holds this
-	// claim from Run through Close, i.e. through its owner's settle, so
-	// recover must not settle it too (issues #3885, #4364).
-	release, claimErr := dispatch.ClaimIssue(pwd, iss.number)
-	if claimErr != nil {
-		if errors.Is(claimErr, dispatch.ErrIssueClaimed) {
-			skipOwned(stdout, issueNum)
-			return nil
-		}
-		return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: claim: %w", issueNum, claimErr), stdout, stderr)
-	}
-	defer release()
-	branch := forge.AgentBranchName(c.BranchPrefix, iss.number)
-	backoff := retry.LinearBackoff{Unit: time.Duration(c.TransientBackoffSecs) * time.Second, Clock: retry.RealClock()}
-	// transientRetryMax counts retries everywhere else, so the first attempt
-	// sits on top of it: maxAttempts = retries + 1.
-	res, prErr := forge.ResolveOpenPRWithRetry(cf, branch, backoff, c.TransientRetryMax+1)
-	if prErr != nil {
-		return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: resolve PR: %w", issueNum, prErr), stdout, stderr)
-	}
-	// A resolveErr is logged, not returned: the self-report walk runs
-	// alongside the genuine/synthetic tier (issue #2268), so an unparseable
-	// report must stay adoptable.
-	resolved, resolveErr := dispatch.ResolveFromLogs(pwd, iss.number, "")
-	if resolveErr != nil {
-		fmt.Fprintf(stderr, "    ?? #%s: resolve pass logs: %v\n", issueNum, resolveErr)
-	}
-	if err := os.MkdirAll(dispatch.HostLogDirFor(pwd), 0o755); err != nil {
-		return fmt.Errorf("mkdir logs: %w", err)
-	}
-	passes, passesErr := dispatch.ReadPasses(pwd, iss.number)
-	if passesErr != nil {
-		fmt.Fprintf(stderr, "    ?? #%s: pass-manifest scan: %v\n", issueNum, passesErr)
-	}
-	declineUnreviewed := func() error {
-		note := dispatchrecord.UnreviewedNote + "; needs human triage"
-		fmt.Fprintf(stdout, "    #%s  status=skipped  note=%s\n", issueNum, note)
-		return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: %s", issueNum, note), stdout, stderr)
-	}
-	var d *dispatch.Dispatch
-	defer func() {
-		if d != nil {
-			d.Close()
-		}
-	}()
-	// Attempted even with no self-report at all, since for the local push-only
-	// shape a bundle sitting in the outbox is evidence enough (issue #2378).
-	in := settle.RecoverInput{Num: iss.number, Resolved: resolved, Passes: passes}
-	if res.Found {
-		in.OpenPR = res.URL
-	}
-	dec := s.DecideRecover(in)
-	switch dec.Action {
-	case settle.RecoverUnreviewed:
-		// Allowed, not Signalled: only it latches a stop that closed since
-		// the first checkpoint.
-		if !gate.Allowed(iss.number) {
-			return waves.ErrSignalledStop
-		}
-		return declineUnreviewed()
-	}
-	// New arms this issue's kill latch, so it must run under Gate's own
-	// lock and before the in-flight registration, or a concurrent abort
-	// could snapshot the in-flight set without it (#3522).
-	if !gate.Launch(iss.number, func() { d = f.New(iss.number, iss.title) }) {
-		// Recover never calls gate.Hold (agent-recover.yml holds the claim and
-		// its PR may still be open), so Launch's decline releases nothing.
-		return waves.ErrSignalledStop
-	}
-	// This Dispatch never calls Run, so EnsureRunLineage gives it Run's
-	// quarantine-prior-run-logs guarantee (issue #2575). The pass logs were
-	// read before it existed, which can only make the Unreviewed check
-	// decline wrongly, never land a PR.
-	if err := d.EnsureRunLineage(); err != nil {
-		fmt.Fprintf(stderr, "    ?? #%s: ensure run lineage: %v\n", issueNum, err)
-	}
-	_, err := s.LandRecover(d, dec)
-	// Leave must run before Settle's final abort re-check, or a signal
-	// landing the instant after settling finishes would still find this
-	// issue in-flight and reclaim it right back to Dispatchable (#3522).
-	gate.Leave(iss.number)
-	gate.Settle()
-	// Second checkpoint. An abort that reclaimed this issue (marked in the
-	// registry) abandoned the settle and wins over its verdict, recoverFailed
-	// included, as run()'s signalledOr does for a wave (#3522). An abort that
-	// reclaimed nothing is handled like a drain stop, the verdict recorded first.
-	if gate.Aborted() && terminated.Marked(iss.number, settle.RecoverGen) {
-		return waves.ErrSignalledStop
-	}
-	relayed := err == nil
-	// Nothing relayed is not a failure cause: it reports as no open PR below.
-	relayErr := err
-	if errors.Is(err, settle.ErrNothingRelayed) {
-		relayErr = nil
-	}
-	if gate.Signalled() {
-		return waves.ErrSignalledStop
-	}
-	if relayed {
-		return nil
-	}
-	if relayErr != nil {
-		note := relayErr.Error()
-		if errors.Is(relayErr, forge.ErrWorkflowPermissionDenied) {
-			note += "; " + forge.WorkflowPermissionRemedy(issueNum)
-		}
-		fmt.Fprintf(stdout, "    #%s  status=failed  note=%s\n", issueNum, note)
-		return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: %w", issueNum, relayErr), stdout, stderr)
-	}
-	fmt.Fprintf(stdout, "    #%s  status=skipped  note=no open PR on %s\n", issueNum, branch)
-	return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: no open PR", issueNum), stdout, stderr)
-}
-
-// recoverFailed is recoverIssue's single terminal-failure exit, so a recover
-// attempt on an issue already agent-complete can never downgrade it to
-// agent-failed (issue #2477). The workflow's claim strips the prior terminal
-// label before this process starts, so the pre-claim state has to be read back
-// out of the issue timeline via the optional PriorClaimStateReader.
-func recoverFailed(c config, it forge.IssueTracker, caps forge.Capabilities, num string, origErr error, stdout, stderr io.Writer) error {
-	if caps.PriorClaimStateReader == nil {
-		return origErr
-	}
-	prior, found, err := caps.PriorClaimStateReader.PriorClaimState(num)
-	if err != nil {
-		fmt.Fprintf(stderr, "    ?? #%s: could not determine pre-claim state: %v\n", num, err)
-		return origErr
-	}
-	if !found || prior != forge.Complete {
-		return origErr
-	}
-	v := settle.ForReason(dispatchrecord.ReasonRecoverDeclined)
-	// The returned Verdict and note are dropped: the caller settles the failure.
-	if _, _, err := settle.Transition(it, num, forge.InProgress, v, ""); err != nil {
-		fmt.Fprintf(stderr, "    ?? #%s: could not restore agent-complete: %v\n", num, err)
-		return origErr
-	}
-	note := fmt.Sprintf("recover attempted and declined to change anything: %v. This issue was already `agent-complete` before recover claimed it — that state is restored rather than parking `agent-failed`.", origErr)
-	// Emitted only once the transition succeeded; a failed one returns
-	// origErr for the caller to settle. Inline rather than via settle/gate.go's
-	// latch, which guards paths that can reach a second terminal transition.
-	recoverSettled(c, num, v, note)
-	if commentErr := it.Comment(num, note); commentErr != nil {
-		fmt.Fprintf(stderr, "    ?? #%s: could not post recover-declined comment: %v\n", num, commentErr)
-	}
-	fmt.Fprintf(stdout, "    #%s  status=recover-declined  note=%v\n", num, origErr)
 	return nil
 }
 
