@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
-	"slices"
 	"time"
 
 	"spindrift.dev/launcher/internal/connectorhost"
@@ -18,7 +16,6 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/localloop"
 	"spindrift.dev/launcher/internal/recovery"
-	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/waves"
 )
@@ -241,44 +238,6 @@ func inProgressGroups(rc readContext, pwd string) (demandInProgress, error) {
 	}
 	g, err := recovery.ClassifyInProgress(pwd, issues)
 	return demandInProgress(g), err
-}
-
-// strandedIssues is rc's MarkedFree in-progress group, oldest claim first with
-// tracker order breaking ties: issues whose launcher died before settling. One
-// still backing off after a release is left out, so a launcher that keeps dying
-// on an issue does not loop it through release.
-func strandedIssues(rc readContext, pwd string) ([]string, error) {
-	g, err := inProgressGroups(rc, pwd)
-	if err != nil {
-		return nil, err
-	}
-	type entry struct {
-		num     string
-		claimed time.Time
-	}
-	entries := make([]entry, 0, len(g.MarkedFree))
-	unit := time.Duration(rc.config.TransientBackoffSecs) * time.Second
-	now := time.Now()
-	for _, num := range g.MarkedFree {
-		if record.LoadRelease(pwd, num).BackingOff(now, unit) {
-			continue
-		}
-		t, err := dispatch.ClaimMarkerTime(pwd, num)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue // settled between the classification and this read
-		}
-		if err != nil {
-			return nil, demandInternalError{fmt.Errorf("#%s: %w", num, err)}
-		}
-		entries = append(entries, entry{num, t})
-	}
-	// A marker without a claim time reads as the zero time and so sorts first.
-	slices.SortStableFunc(entries, func(a, b entry) int { return a.claimed.Compare(b.claimed) })
-	nums := make([]string, len(entries))
-	for i, e := range entries {
-		nums[i] = e.num
-	}
-	return nums, nil
 }
 
 // withRunMemo returns rc with its tracker and code forge reading through m. The
