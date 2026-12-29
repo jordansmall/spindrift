@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"spindrift.dev/launcher/internal/dispatch"
-	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/passmanifest"
 )
@@ -14,10 +13,6 @@ import (
 // error. A run with no open PR and no relayable evidence is RecoverNothing
 // instead, decided before anything is claimed.
 var ErrNothingRelayed = errors.New("nothing relayed")
-
-// ErrNothingToRecover is the old name of ErrNothingRelayed, kept for the
-// Recover wrapper's callers until they migrate to DecideRecover.
-var ErrNothingToRecover = ErrNothingRelayed
 
 // RecoverInput is the evidence spindrift recover gathered for one issue.
 type RecoverInput struct {
@@ -29,9 +24,6 @@ type RecoverInput struct {
 	// the outbox and a success self-report, else DecideRecover says
 	// RecoverNothing. An unreviewed run is decided as such first, Strict or not.
 	Strict bool
-	// Begin claims the issue and starts its Dispatch once Recover commits to
-	// landing. Its error is returned unchanged.
-	Begin func() (dispatch.Dispatcher, error)
 }
 
 // RecoverGen is the terminate.Registry generation recover settles at: no Begin
@@ -121,24 +113,6 @@ func (s *Settle) LandRecover(d dispatch.Dispatcher, dec RecoverDecision) (Settle
 		return s.settleAdopted(d, dec.in.Num, RecoverGen, dec.in.OpenPR), nil
 	}
 	return s.recoverRelay(d, dec.in.Num, dec.sit, dec.in.Resolved)
-}
-
-// Recover is DecideRecover, Begin and LandRecover in one call, for callers not
-// yet split. It returns the unreviewed Settlement or ErrNothingToRecover
-// before Begin, Begin's error unchanged, else the landing's result.
-func (s *Settle) Recover(in RecoverInput) (Settlement, error) {
-	dec := s.DecideRecover(in)
-	switch dec.Action {
-	case RecoverUnreviewed:
-		return Settlement{Verdict: ForReason(dispatchrecord.ReasonUnreviewed), Note: dispatchrecord.UnreviewedNote}, nil
-	case RecoverNothing:
-		return Settlement{}, ErrNothingToRecover
-	}
-	d, err := in.Begin()
-	if err != nil {
-		return Settlement{}, err
-	}
-	return s.LandRecover(d, dec)
 }
 
 // recoverRelay lands num's relayed branch. Its Result carries no Passes, so a

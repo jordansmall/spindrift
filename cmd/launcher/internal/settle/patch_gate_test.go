@@ -235,8 +235,8 @@ func TestSettlePatch_ReportsUnderOwnerAndEmitsNoSettled(t *testing.T) {
 // A nil-Dispatcher settle that no Chore owns (no SettlePatch) still reports its
 // terminal record under the issue key: only an owned issue suppresses it.
 // Internal-seam test: SettlePatch, the only public entry that settles without a
-// Dispatcher, always latches an owner, and Recover passes one, so Settle cannot
-// reach the unowned shape; only a direct settleAdopted call does.
+// Dispatcher, always latches an owner, and LandRecover passes one, so Settle
+// cannot reach the unowned shape; only a direct settleAdopted call does.
 func TestInternalSeam_SettleAdoptedNilDispatcherUnownedEmitsIssueKeyedSettled(t *testing.T) {
 	readRecords := testutil.InstallPipeReporter(t)
 	c := baseConfig()

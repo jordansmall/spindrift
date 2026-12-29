@@ -1496,7 +1496,7 @@ func TestRecoverQueueOne_AbortAfterOwnFailedSettleSpared(t *testing.T) {
 	rf := newKillHook(runner.NewFake())
 	it := &issueReadCounter{IssueTracker: x.fc}
 	s := settle.NewFake()
-	s.On("Recover", func(int) { failThenAbort(it, "42", abort) })
+	s.On("LandRecover", func(int) { failThenAbort(it, "42", abort) })
 
 	err := recoverQueueOne(x.c, it, x.cf, capsFor(x.tracker, x.cf), x.dir, testFactory(t, x.dir, rf), s, terminate.NewRegistry(), io.Discard, io.Discard)
 

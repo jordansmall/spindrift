@@ -79,7 +79,7 @@ func unreviewedCases() []prCase {
 		return c
 	}
 	declines := func(c prCase) prCase {
-		c.shape, c.noPR, c.entry, c.want, c.wantAbandoned, c.wantDeclined = shapeGithubReadOnly, true, entryRelayed, unreviewed, true, true
+		c.shape, c.noPR, c.entry, c.want, c.wantAbandoned, c.wantDeclined = shapeGithubReadOnly, true, entryRelayed, Settlement{}, true, true
 		c.setup = readOnly
 		c.check = allOf(draftPRCalls(0), relayCalls(0))
 		return c

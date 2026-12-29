@@ -120,13 +120,13 @@ func TestCmdRecover_SignalledAbort_NoFailedLabel(t *testing.T) {
 	}
 }
 
-// abortDuringSettle closes abortCh from inside Recover: recoverByNumber has no
+// abortDuringSettle closes abortCh from inside LandRecover: recoverByNumber has no
 // Box goroutine to synchronize an external abort against, so the settle stub
 // stands in for "CI is being watched". It then waits on killSignal so the
 // watcher's whole reclaimInFlight call -- not just the Kill inside it -- has
-// provably started before Recover returns.
+// provably started before LandRecover returns.
 func abortDuringSettle(s *settle.Fake, abortCh chan struct{}, killSignal chan string) {
-	s.On("Recover", func(int) {
+	s.On("LandRecover", func(int) {
 		close(abortCh)
 		select {
 		case <-killSignal:
@@ -293,7 +293,7 @@ func completeThenAbort(s *settle.Fake, fc *forge.Fake, abortCh chan struct{}) {
 		}
 		close(abortCh)
 	}
-	s.On("Recover", hook)
+	s.On("LandRecover", hook)
 }
 
 // TestRecoverByNumber_AbortAfterAdoptSettled_NoReclaim pins that an abort
@@ -537,7 +537,7 @@ func TestRecoverByNumber_MidFlightAbort_OwnFailedSettleSpared(t *testing.T) {
 	rf := newKillHook(runner.NewFake())
 	it := &issueReadCounter{IssueTracker: fc}
 	s := settle.NewFake()
-	s.On("Recover", func(int) { failThenAbort(it, "42", abort) })
+	s.On("LandRecover", func(int) { failThenAbort(it, "42", abort) })
 
 	err := recoverByNumber(c, it, fc, capsFor(fc, fc), dir, testFactory(t, dir, rf), s, terminate.NewRegistry(), "42", io.Discard, io.Discard)
 

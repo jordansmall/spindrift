@@ -30,7 +30,7 @@ func bundleExists(t *testing.T, outbox string) bool {
 func bundleCases() []prCase {
 	g := &handoffRig{}
 	failed := []string{"agent-failed"}
-	// The leading Pending proves the checks registered, which Recover's open-PR arm waits for.
+	// The leading Pending proves the checks registered, which LandRecover's open-PR arm waits for.
 	registered := []forge.RollupState{forge.StatePending, green, green}
 	flipThenMerge := []string{"MarkReady:" + testPR, "Merge:" + testPR}
 	flipOnly := []string{"MarkReady:" + testPR}
@@ -138,7 +138,7 @@ func bundleCases() []prCase {
 			want:         Settlement{Verdict: ForReason(dispatchrecord.ReasonBlocked), PRURL: testPR, Note: "stuck"}, wantPRClosed: true, wantLabels: failed, wantComments: []string{"stuck"},
 			check: g.bundle(bundleKept),
 		},
-		// Recover's relay arm lands through the same gate and drops the bundle too.
+		// LandRecover's relay arm lands through the same gate and drops the bundle too.
 		{
 			name: "a relayed branch that merges drops the bundle", shape: shapeGithub, noPR: true,
 			wantStatuses: []Status{StatusAdopted, StatusVerifiedMerged},

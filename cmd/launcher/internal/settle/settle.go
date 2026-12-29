@@ -126,8 +126,6 @@ type Settler interface {
 // settles through ResearchSettle instead.
 type MergeSettler interface {
 	Settler
-	// Recover is DecideRecover, Begin and LandRecover in one; see Settle.Recover.
-	Recover(in RecoverInput) (Settlement, error)
 	// DecideRecover is spindrift recover's read-only decision; see Settle.DecideRecover.
 	DecideRecover(in RecoverInput) RecoverDecision
 	// LandRecover lands a decision the caller claimed; see Settle.LandRecover.

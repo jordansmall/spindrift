@@ -41,7 +41,7 @@ func verifyCases() []prCase {
 		c.OutboxDir = func(string) string { return outbox }
 		c.Policy.Max = 2
 	}
-	// The leading Pending proves the checks registered, which Recover's open-PR arm waits for.
+	// The leading Pending proves the checks registered, which LandRecover's open-PR arm waits for.
 	registered := []forge.RollupState{forge.StatePending, green, green}
 	bundle := func(kept bool) checkFn {
 		return func(t *testing.T, fc *forge.Fake, _ *dispatch.Fake) {

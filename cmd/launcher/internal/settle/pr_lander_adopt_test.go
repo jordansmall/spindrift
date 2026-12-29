@@ -57,7 +57,7 @@ func openedDraftPR(title, body string) checkFn {
 	}
 }
 
-// adoptCases are the rows where Settle, or Recover's relay arm,
+// adoptCases are the rows where Settle, or LandRecover's relay arm,
 // adopts a finished branch it relays in and opens a PR for although the Box's
 // own outcome line did not say ready (issues #2224, #2253, #2225): the
 // fingerprint that licenses the adoption, and each leg whose absence refuses it.
@@ -103,7 +103,7 @@ func adoptCases() []prCase {
 	adoptedNote := func(note string) []Step {
 		return []Step{stepAt(testPR, StatusAdopted, "note="+note)}
 	}
-	// declines is Recover's relay arm handing the issue back untouched to its caller.
+	// declines is LandRecover's relay arm handing the issue back untouched to its caller.
 	declines := func(c prCase) prCase {
 		c.shape, c.noPR, c.entry, c.wantAbandoned = shapeGithubReadOnly, true, entryRelayed, true
 		if c.setup == nil {
@@ -230,7 +230,7 @@ func adoptCases() []prCase {
 			want:         noOutcome,
 		}),
 
-		// Recover's arm: it needs neither a synthetic outcome nor a read-only Code Forge.
+		// LandRecover's arm: it needs neither a synthetic outcome nor a read-only Code Forge.
 		adopts(prCase{
 			name: "recover adopts a relayed branch on a success self-report", entry: entryRelayed,
 			wantStatuses: []Status{StatusAdopted, StatusVerifiedMerged},
@@ -277,7 +277,7 @@ func adoptCases() []prCase {
 		// A decline leaves the labels to recover's own no-open-PR fallback.
 		declines(prCase{
 			name: "recover does not adopt a self-report that is not a success", result: boxRun(false, "", outcome.StatusBlocked, ""),
-			wantErr: []error{ErrNothingToRecover},
+			wantErr: []error{ErrNothingRelayed},
 		}),
 		declines(prCase{
 			name: "recover surfaces a bundle that will not relay without touching the issue", result: &dispatch.Result{Resolved: selfReportReady().Resolved},
