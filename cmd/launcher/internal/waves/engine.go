@@ -120,29 +120,7 @@ func dispatchWave(cfg Config, it forge.IssueTracker, cf forge.CodeForge, f *disp
 			defer gate.Leave(iss.Number)
 			defer d.Close()
 			disp := d.Run()
-			switch {
-			case terminated.Marked(iss.Number, iss.Generation):
-				// See RunContinuous's identical case.
-				fmt.Printf("    ~~ #%s reclaimed; abandoning\n", iss.Number)
-			default:
-				dispatch.Route(disp,
-					func() struct{} {
-						// See RunContinuous's identical case (#562, #3633).
-						fmt.Printf("    ~~ #%s already in flight; skipping (live run continues)\n", iss.Number)
-						return struct{}{}
-					},
-					func(result dispatch.Result) struct{} {
-						fmt.Printf("    !! #%s FAILED (.spindrift/logs/issue-%s.log)\n", iss.Number, iss.Number)
-						result.ReportFailureReason(iss.Number)
-						session.record(iss.Number, s.SettleBoxFailed(d, iss.Number, result.FailureNote()))
-						return struct{}{}
-					},
-					func(result dispatch.Result) struct{} {
-						fmt.Printf("    <- #%s done  (.spindrift/logs/issue-%s.log)\n", iss.Number, iss.Number)
-						session.record(iss.Number, s.Settle(d, iss.Number, iss.Generation, result))
-						return struct{}{}
-					})
-			}
+			routeFinished(d, disp, iss, s, session, terminated, false /* countBoxFailure */)
 		})
 	}
 	wg.Wait()
