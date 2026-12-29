@@ -512,7 +512,7 @@ func HeadOf(cf forge.CodeForge, prURL string) (head string, crossRepo bool, err 
 	return "", false, errors.New("connector forge: not a Connector PR forge")
 }
 
-// SeedMirror clones the repo bare through core's git, as the push-only forge does.
+// SeedMirror refreshes the mirror through core's git, as the push-only forge does.
 func (f *prForge) SeedMirror(dir string) error { return f.push.SeedMirror(dir) }
 
 var _ forge.MirrorSeeder = (*prForge)(nil)

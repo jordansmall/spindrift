@@ -45,10 +45,11 @@ func (g *coreGit) Rebase(head string) error {
 	return g.e.syncBranch(head, base, g.clone, g.remote)
 }
 
-// seedMirror bare-clones the Connector's repository for the Box's mirror. The
-// pins are command-scope, so nothing persists into a repo the Box mounts.
+// seedMirror refreshes dir into a bare mirror of every branch of the
+// Connector's repository, HEAD at the base, for the Box's mirror. The pins are
+// command-scope, so nothing persists into a repo the Box mounts.
 func (g *coreGit) seedMirror(dir string) error {
-	return g.remote.BareClone("seed mirror", dir)
+	return g.remote.RefreshMirror(dir, g.e.baseBranch)
 }
 
 // forgeWrite runs fn over the Connector's full Code Forge, with core's own git
