@@ -470,33 +470,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 		panicguard.Go(func() {
 			defer d.Close()
 			disp := d.Run()
-			switch {
-			case terminated.Marked(iss.Number, iss.Generation):
-				// terminate.Reclaim (ADR 0024) already reaped the Box, moved
-				// the issue to Dispatchable, and logged, so neither a Failed
-				// transition nor a Settle belongs here.
-				fmt.Printf("    ~~ #%s reclaimed; abandoning\n", iss.Number)
-			default:
-				dispatch.Route(disp,
-					func() struct{} {
-						// A live run, possibly orphaned by a killed launcher, owns
-						// the container: leave its claim untouched (#562, #3633).
-						fmt.Printf("    ~~ #%s already in flight; skipping (live run continues)\n", iss.Number)
-						return struct{}{}
-					},
-					func(result dispatch.Result) struct{} {
-						fmt.Printf("    !! #%s FAILED (.spindrift/logs/issue-%s.log)\n", iss.Number, iss.Number)
-						result.ReportFailureReason(iss.Number)
-						session.record(iss.Number, s.SettleBoxFailed(d, iss.Number, result.FailureNote()))
-						session.boxFailed(iss.Number, iss.Generation)
-						return struct{}{}
-					},
-					func(result dispatch.Result) struct{} {
-						fmt.Printf("    <- #%s done  (.spindrift/logs/issue-%s.log)\n", iss.Number, iss.Number)
-						session.record(iss.Number, s.Settle(d, iss.Number, iss.Generation, result))
-						return struct{}{}
-					})
-			}
+			routeFinished(d, disp, iss, s, session, terminated, true /* countBoxFailure */)
 			// Released before the completion is visible: deferred alone, it runs
 			// after idle.Broadcast, so RunContinuous can return with the marker
 			// still on disk. The defer stays for the panic path; Close is idempotent.
