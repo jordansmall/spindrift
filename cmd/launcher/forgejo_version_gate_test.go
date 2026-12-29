@@ -48,7 +48,7 @@ func reportsVersion(v string, major int) backendkit.ServerVersionReader {
 
 func walkForgejoVersionGate(c config) (string, error) {
 	var buf bytes.Buffer
-	err := walkGateRegistry([]launchGate{forgejoVersionGate}, c, &buf, doctor.NewReporter(&buf, true), walkEnforce)
+	err := walkGateRegistry([]launchGate{forgejoVersionGate}, c, forge.Capabilities{}, &buf, doctor.NewReporter(&buf, true), walkEnforce)
 	return buf.String(), err
 }
 

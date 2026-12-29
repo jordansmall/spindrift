@@ -10,6 +10,7 @@ import (
 	"spindrift.dev/launcher/internal/connectorforge"
 	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/doctor"
+	"spindrift.dev/launcher/internal/forge"
 )
 
 // forgejoVersionGateName names the gate in gateRegistry.
@@ -27,7 +28,9 @@ var forgejoVersionGate = launchGate{
 	Name:       forgejoVersionGateName,
 	Applicable: forgejoVersionApplies,
 	Network:    true,
-	Check:      checkForgejoVersionGate,
+	Check: func(c config, _ forge.Capabilities, w io.Writer) error {
+		return checkForgejoVersionGate(c, w)
+	},
 }
 
 // forgejoVersionApplies reports whether PR review feedback runs against the
