@@ -5,13 +5,18 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
+	"strings"
+	"time"
 
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/hostpaths"
 	"spindrift.dev/launcher/internal/ledger"
 	"spindrift.dev/launcher/internal/recordsdigest"
+	"spindrift.dev/launcher/internal/settle"
+	"spindrift.dev/launcher/internal/signalwire"
 )
 
 // withStore runs fn against the Dispatch Records store, creating the store if
@@ -88,10 +93,12 @@ func (p Policy) loadSnapshot(chore, recordID string) (snap dispatchrecord.Snapsh
 	return snap, ok, nil
 }
 
-// recordsSnapshot is a records-scoped sweep's digest. chore and ref.Sweep key
-// the stored row; rendered is filled by load at settle; knobs are the values
-// digest read, so Render and Validate see the same sample floor.
-type recordsSnapshot struct {
+// recordsSettle is a records-scoped sweep's part of settle: it holds the
+// digest's stored snapshot, vets the Box's findings against it, and puts the
+// snapshot ref on the done commit. chore and ref.Sweep key the stored row;
+// rendered is filled by validate; knobs are the values digest read, so Render
+// and Validate see the same sample floor.
+type recordsSettle struct {
 	chore    string
 	ref      ledger.Snapshot
 	rendered string
@@ -99,13 +106,16 @@ type recordsSnapshot struct {
 	knobs    recordsdigest.Knobs
 	policy   Policy
 	tree     Tree
+	head     string
+	out      io.Writer
+	now      func() time.Time
 }
 
 // load fills rendered from the stored snapshot rather than the digest the Box
 // was handed, so validation holds the Box to what the store says it was served.
 // A missing row, or one whose text no longer hashes to ref.SHA256, is an error:
 // the settle fails and the claim stands.
-func (r *recordsSnapshot) load() error {
+func (r *recordsSettle) load() error {
 	snap, ok, err := r.policy.loadSnapshot(r.chore, r.ref.Sweep)
 	if err != nil {
 		return err
@@ -120,3 +130,58 @@ func (r *recordsSnapshot) load() error {
 	r.rendered = snap.Rendered
 	return nil
 }
+
+// validate loads the stored snapshot, then vets raw against its anchors and the
+// Digest's Validate hook (vetFindings). A tracked-files error fails the settle
+// so the next sweep retries.
+func (r *recordsSettle) validate(num string, raw []string) ([]string, []ledger.Drop, error) {
+	if err := r.load(); err != nil {
+		return nil, nil, err
+	}
+	var tracked map[string]bool
+	trackedFiles := func() (map[string]bool, error) {
+		if tracked != nil {
+			return tracked, nil
+		}
+		files, err := r.tree.TrackedFiles(r.head)
+		if err != nil {
+			return nil, fmt.Errorf("list tracked files at %s: %w", r.head, err)
+		}
+		tracked = make(map[string]bool, len(files))
+		for _, f := range files {
+			tracked[f] = true
+		}
+		return tracked, nil
+	}
+	var refuse func(signalwire.IssueIntent) (string, error)
+	if r.digest.Validate != nil {
+		refuse = func(in signalwire.IssueIntent) (string, error) {
+			return r.digest.Validate(in, r.rendered, r.knobs.Limits, trackedFiles)
+		}
+	}
+	return vetFindings(r.out, num, r.chore, raw, r.digest.Anchors(r.rendered), refuse)
+}
+
+func (*recordsSettle) lead(settle.Finding) string     { return "" }
+func (*recordsSettle) labels(settle.Finding) []string { return nil }
+func (*recordsSettle) filed(settle.Finding, string)   {}
+
+// trailer is the host-rendered evidence rows. They follow any promotion note,
+// so the visible body ends with them rather than the model's transcription.
+func (r *recordsSettle) trailer(f settle.Finding) string {
+	if r.digest.Evidence == nil {
+		return ""
+	}
+	return strings.TrimRight(r.digest.Evidence(r.rendered, f.Cites), "\n")
+}
+
+// dedup keys a finding on the pattern it names and sets the cutoff from the
+// Digest's cooldown knob, but only this Chore's own findings expire on it;
+// other Chores' site keys never do. The cutoff must stay now-cooldown: a zero
+// NotPlannedBefore never expires, but a zero cooldown would expire every
+// not-planned close.
+func (r *recordsSettle) dedup() settle.DedupPolicy {
+	return settle.DedupPolicy{Chore: r.chore, Terms: r.digest.DedupTerms, NotPlannedBefore: r.now().Add(-r.knobs.Cooldown)}
+}
+
+func (r *recordsSettle) finish(state *ledger.State) { state.Snapshot = &r.ref }

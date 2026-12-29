@@ -78,10 +78,6 @@ type settleRun struct {
 	// presence gates it (Runner.run).
 	patch patchRung
 
-	// records is the stored digest of a records-scoped sweep; nil for a code
-	// Chore.
-	records *recordsSnapshot
-
 	// hook is the armed scope source's part of settle; always set.
 	hook scopeSettle
 
@@ -146,16 +142,7 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 
 	var drops []ledger.Drop
 	var err error
-	if s.records != nil {
-		if err = s.records.load(); err == nil {
-			result.IssueIntents, drops, err = s.validateFindings(num, result.IssueIntents)
-		}
-	}
-	if err == nil {
-		var hookDrops []ledger.Drop
-		result.IssueIntents, hookDrops, err = s.hook.validate(num, result.IssueIntents)
-		drops = append(drops, hookDrops...)
-	}
+	result.IssueIntents, drops, err = s.hook.validate(num, result.IssueIntents)
 	if err != nil {
 		s.fail(d, num, err.Error())
 		return settled{}
@@ -164,15 +151,7 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 	finishParent := s.claim
 	var promoted []string
 	var landings []patchLanding
-	// A Digest with a DedupTerms hook keys on the pattern a finding names. A
-	// records Chore sets the cutoff from its Digest's cooldown knob, but only
-	// its own findings expire on it; a code Chore keeps site keys, forever.
-	// The cutoff must stay now-cooldown: a zero NotPlannedBefore never
-	// expires, but a zero cooldown would expire every not-planned close.
 	dedup := s.hook.dedup()
-	if s.records != nil {
-		dedup = settle.DedupPolicy{Chore: s.chore, Terms: s.records.digest.DedupTerms, NotPlannedBefore: s.now().Add(-s.records.knobs.Cooldown)}
-	}
 	filing := settle.FileButlerFindings(s.progress, s.it, num, result, s.room.Findings, s.kindLabels.finding, dedup, func(kept []settle.Finding) func(settle.Finding) settle.Decoration {
 		// An off policy reserves none of the day's shared promotion room.
 		// room.Promotions is Sweep's snapshot, so a promotion landed by a
@@ -309,19 +288,7 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 			}
 			return dec
 		}
-		if s.records == nil || s.records.digest.Evidence == nil {
-			return decorate
-		}
-		rendered, evidence := s.records.rendered, s.records.digest.Evidence
-		// Appended last, after any promotion note, so the visible body ends
-		// with the host-rendered rows rather than the model's transcription.
-		return func(f settle.Finding) settle.Decoration {
-			dec := decorate(f)
-			if ev := evidence(rendered, f.Cites); ev != "" {
-				dec.Backlink += "\n\n" + strings.TrimRight(ev, "\n")
-			}
-			return dec
-		}
+		return decorate
 	})
 
 	// One line per sweep, not per finding: with promotion off every finding
@@ -363,9 +330,6 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 		Usage:     d.CumulativeUsage(),
 		Dropped:   dropped,
 		Drops:     drops,
-	}
-	if s.records != nil {
-		state.Snapshot = &s.records.ref
 	}
 	s.hook.finish(&state)
 	if _, err := ledger.Finish(s.ledger, s.chore, finishParent, state, s.now()); err != nil {
@@ -612,34 +576,6 @@ func vetFindings(out io.Writer, num, choreName string, raw []string, anchors map
 		drops = append(drops, ledger.Drop{Title: in.Title, Reason: reason})
 	}
 	return kept, drops, nil
-}
-
-// validateFindings vets raw against the stored digest's anchors and the
-// Digest's Validate hook (vetFindings). A tracked-files error fails the
-// settle so the next sweep retries.
-func (s *settleRun) validateFindings(num string, raw []string) ([]string, []ledger.Drop, error) {
-	var tracked map[string]bool
-	trackedFiles := func() (map[string]bool, error) {
-		if tracked != nil {
-			return tracked, nil
-		}
-		files, err := s.records.tree.TrackedFiles(s.scope.Head)
-		if err != nil {
-			return nil, fmt.Errorf("list tracked files at %s: %w", s.scope.Head, err)
-		}
-		tracked = make(map[string]bool, len(files))
-		for _, f := range files {
-			tracked[f] = true
-		}
-		return tracked, nil
-	}
-	var refuse func(signalwire.IssueIntent) (string, error)
-	if s.records.digest.Validate != nil {
-		refuse = func(in signalwire.IssueIntent) (string, error) {
-			return s.records.digest.Validate(in, s.records.rendered, s.records.knobs.Limits, trackedFiles)
-		}
-	}
-	return vetFindings(s.out, num, s.chore, raw, s.records.digest.Anchors(s.records.rendered), refuse)
 }
 
 // key is chore's Dispatch key under the run's kind.
