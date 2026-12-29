@@ -19,6 +19,7 @@ import (
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/passmanifest"
+	"spindrift.dev/launcher/internal/recovery"
 	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/runner"
@@ -218,7 +219,7 @@ func TestRecoverQueueScan_RecoverRecordWrittenUnderLockAndMarker(t *testing.T) {
 	x.addStranded(t, "42")
 	x.openPR("42", false)
 	// The fixture's marker carries no claim_time, so a stamped one at the record
-	// can only be the fresh marker recoverStranded wrote.
+	// can only be the fresh marker the stranded take wrote.
 	if before, err := dispatch.ClaimMarkerTime(x.dir, "42"); err != nil || !before.IsZero() {
 		t.Fatalf("fixture marker claim time = %v (err %v), want the zero time", before, err)
 	}
@@ -474,7 +475,8 @@ func TestRecoverStranded_IssueSettledBeforeClaimIsSkipped(t *testing.T) {
 
 	ws := testNewSettle(x.c, x.tracker, testWired(x.tracker), x.cf)
 	var out strings.Builder
-	err = recoverStranded(make(chan struct{}), make(chan struct{}), x.c, x.tracker, x.cf, capsFor(x.tracker, x.cf), x.dir, testFactory(t, x.dir, nil), ws, ws.Registry(), "42", &out, io.Discard)
+	taker := newRecoveryTaker(x.c, x.tracker, x.cf, capsFor(x.tracker, x.cf), x.dir, testFactory(t, x.dir, nil), ws, ws.Registry(), make(chan struct{}), make(chan struct{}))
+	err = recoverTake(x.c, taker, recovery.Plan{Num: "42", Source: recovery.Stranded, Verdict: recovery.Take}, &out, io.Discard)
 
 	if !errors.Is(err, errRecoverIneligible) {
 		t.Fatalf("err = %v, want errRecoverIneligible", err)
