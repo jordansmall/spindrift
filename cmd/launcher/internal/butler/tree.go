@@ -110,6 +110,9 @@ func FetchTreeFrom(scratch, url, branch string, cred gitexec.CredentialSource) (
 	return GitTree{Repo: scratch, URL: url, Credential: cred}, nil
 }
 
+// fetchTimeout bounds the branch-tip fetch; a var so a test can shrink it.
+var fetchTimeout = gitexec.CloneTimeout
+
 // fetchBranchTip shallow-fetches branch's current tip from url into repo,
 // force-updating repo's local refs/heads/<branch>, so "the current base head"
 // always means "just fetched" (issue #4074).
@@ -119,11 +122,7 @@ func fetchBranchTip(src gitexec.CredentialSource, repo, url, branch string) erro
 		return fmt.Errorf("butler: fetch branch %s from %s: %w", branch, gitexec.RedactURLCredentials(url), err)
 	}
 	ref := "refs/heads/" + branch
-	cmd := cred.Apply(gitexec.Cmd(nil, "-C", repo, "fetch", "--depth=1", "-q", url, "+"+ref+":"+ref), url)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("butler: fetch branch %s from %s: %w: %s", branch, gitexec.RedactURLCredentials(url), cred.Explain(err, out, url), gitexec.RedactURLCredentials(string(out)))
-	}
-	return nil
+	return gitexec.NewRemote("butler", url, cred, fetchTimeout).Fetch("fetch branch "+branch, repo, "+"+ref+":"+ref, gitexec.FetchShallow)
 }
 
 // CommitPatch implements Tree. The dry-run apply against scanned (ADR 0057)

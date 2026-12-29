@@ -1,17 +1,21 @@
 package butler
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/gitexec/gitexectest"
 	"spindrift.dev/launcher/internal/ledger/ledgertest"
 	"spindrift.dev/launcher/internal/signalwire"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 // newTreeBareRepo builds a bare repo with one commit on "main" holding the
@@ -538,4 +542,22 @@ func TestGitTreeRefetchReadsCredentialSourceAtEachFetch(t *testing.T) {
 	if !remote.Presented("rotated-away-token") {
 		t.Error("the re-fetch after rotation never presented the rotated token")
 	}
+}
+
+// Serial: it puts a git shim on PATH via t.Setenv and shrinks a package var.
+func TestFetchTree_StalledFetchIsBoundedAndKillsTheWholeProcessGroup(t *testing.T) {
+	remote, _ := newTreeBareRepo(t, "a.go")
+	old := fetchTimeout
+	fetchTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { fetchTimeout = old })
+	pidFile := testutil.InstallStalledGitShim(t, "fetch")
+
+	err := testutil.RunBounded(t, 10*time.Second, func() error {
+		_, err := FetchTree(ledgertest.NewRepo(t), remote, "main", gitexec.Credential{})
+		return err
+	})
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "fetch branch main") {
+		t.Fatalf("error = %v, want a deadline error naming the fetch", err)
+	}
+	testutil.RequireChildKilled(t, pidFile)
 }
