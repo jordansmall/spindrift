@@ -1,6 +1,7 @@
 package ledger_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/ledger"
 	"spindrift.dev/launcher/internal/ledger/ledgertest"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 // remoteHarness is the ledgertest.Harness for Remote: Backend and Rival are
@@ -284,4 +286,78 @@ func TestNewRemote_ScratchDisablesAutoMaintenance(t *testing.T) {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
 	}
+}
+
+// requireBoundedDeadline fails unless err is a deadline error naming op.
+func requireBoundedDeadline(t *testing.T, err error, op string) {
+	t.Helper()
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), op) {
+		t.Fatalf("error = %v, want a deadline error naming %q", err, op)
+	}
+}
+
+// boundCeiling is the bound a 200ms timeout leaves ample slack under.
+const boundCeiling = 10 * time.Second
+
+// Serial: a git shim goes on PATH via t.Setenv.
+func TestNewRemote_StalledSyncIsBoundedAndKillsTheWholeProcessGroup(t *testing.T) {
+	setGitIdentityEnv(t)
+	bare := ledgertest.NewRepo(t)
+	t.Cleanup(ledger.SetNetworkTimeout(200 * time.Millisecond))
+	pidFile := testutil.InstallStalledGitShim(t, "fetch")
+
+	err := testutil.RunBounded(t, boundCeiling, func() error {
+		_, err := ledger.NewRemote(t.TempDir(), bare, gitexec.Credential{})
+		return err
+	})
+	requireBoundedDeadline(t, err, "sync mirror")
+	testutil.RequireChildKilled(t, pidFile)
+}
+
+// Serial: a git shim goes on PATH via t.Setenv.
+func TestRemoteLsRemote_StalledIsBoundedAndKillsTheWholeProcessGroup(t *testing.T) {
+	setGitIdentityEnv(t)
+	bare := ledgertest.NewRepo(t)
+	t.Cleanup(ledger.SetNetworkTimeout(200 * time.Millisecond))
+	r, err := ledger.NewRemote(t.TempDir(), bare, gitexec.Credential{})
+	if err != nil {
+		t.Fatalf("NewRemote: %v", err)
+	}
+	pidFile := testutil.InstallStalledGitShim(t, "ls-remote")
+
+	err = testutil.RunBounded(t, boundCeiling, func() error { _, err := r.LsRemote("refs/heads/main"); return err })
+	requireBoundedDeadline(t, err, "check refs/heads/main")
+	testutil.RequireChildKilled(t, pidFile)
+}
+
+// A push that times out means the remote is unreachable: Append must return
+// at once, as a deadline error rather than ErrLostRace, without spending
+// another bound on ls-remote or a re-sync fetch.
+//
+// Serial: git shims go on PATH via t.Setenv.
+func TestRemoteAppend_StalledPushIsBoundedAndSkipsRequeryAndResync(t *testing.T) {
+	setGitIdentityEnv(t)
+	bare := ledgertest.NewRepo(t)
+	t.Cleanup(ledger.SetNetworkTimeout(200 * time.Millisecond))
+	r, err := ledger.NewRemote(t.TempDir(), bare, gitexec.Credential{})
+	if err != nil {
+		t.Fatalf("NewRemote: %v", err)
+	}
+	ran := filepath.Join(t.TempDir(), "ran")
+	testutil.InstallGitShim(t, "ls-remote", "echo ls-remote >> '"+ran+"'")
+	testutil.InstallGitShim(t, "fetch", "echo fetch >> '"+ran+"'")
+	pidFile := testutil.InstallStalledGitShim(t, "push")
+
+	err = testutil.RunBounded(t, boundCeiling, func() error {
+		_, err := r.Append("chore-stalled-push", "", ledger.State{Phase: ledger.Claimed}, time.Now())
+		return err
+	})
+	requireBoundedDeadline(t, err, "push "+ledger.RefPrefix+"chore-stalled-push")
+	if errors.Is(err, ledger.ErrLostRace) {
+		t.Errorf("error = %v, want a timeout, not ErrLostRace", err)
+	}
+	if b, _ := os.ReadFile(ran); len(b) > 0 {
+		t.Errorf("Append ran network steps after the timed-out push:\n%s", b)
+	}
+	testutil.RequireChildKilled(t, pidFile)
 }

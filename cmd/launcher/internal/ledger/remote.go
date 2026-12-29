@@ -1,10 +1,10 @@
 package ledger
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
-	"strings"
 	"time"
 
 	"spindrift.dev/launcher/internal/dispatchkind"
@@ -82,20 +82,34 @@ func NewRemoteFromKind(kind *dispatchkind.Descriptor, scratch, url string, cred 
 	return r, nil
 }
 
+// networkTimeout bounds each git network step against the remote; a var so a
+// test can shrink it.
+var networkTimeout = gitexec.CloneTimeout
+
+// gitRemote resolves the credential now and returns the bounded network handle
+// for url; op and ref (empty for none) name the step in a credential failure,
+// url redacted.
+func (r Remote) gitRemote(op, ref string) (gitexec.Remote, error) {
+	cred, err := r.cred.Get()
+	if err != nil {
+		if ref != "" {
+			ref = " " + ref
+		}
+		return gitexec.Remote{}, fmt.Errorf("ledger: %s %s%s: %w", op, gitexec.RedactURLCredentials(r.url), ref, err)
+	}
+	return gitexec.NewRemote("ledger", r.url, cred, networkTimeout).WithGitArgs(r.gitArgs...), nil
+}
+
 // sync fetches every Ledger ref from url into the scratch repo, pruning any
 // gone on the remote; a ref never pushed stays absent, which Local's Read
 // already treats as a zero Tip. Called only from NewRemote and from Append
 // after a lost race or failed push, never routinely.
 func (r Remote) sync() error {
-	cred, err := r.cred.Get()
+	gr, err := r.gitRemote("fetch", "")
 	if err != nil {
-		return fmt.Errorf("ledger: fetch %s: %w", gitexec.RedactURLCredentials(r.url), err)
+		return err
 	}
-	out, err := cred.Apply(gitexec.Cmd(r.gitArgs, "-C", r.repo, "fetch", "--prune", "-q", r.url, r.refspec()), r.url).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("ledger: fetch %s: %w: %s", gitexec.RedactURLCredentials(r.url), cred.Explain(err, out, r.url), gitexec.RedactURLCredentials(string(out)))
-	}
-	return nil
+	return gr.Fetch("sync mirror", r.repo, r.refspec(), gitexec.FetchPrune)
 }
 
 // Read delegates to the mirror, synced once at construction: no fetch.
@@ -109,19 +123,11 @@ func (r Remote) History(chore string, since time.Time) ([]Entry, error) {
 // lsRemote queries url directly (no scratch repo involved) for ref's current
 // value, "" if absent, so Append can tell a lost race from a real push error.
 func (r Remote) lsRemote(ref string) (string, error) {
-	cred, err := r.cred.Get()
+	gr, err := r.gitRemote("ls-remote", ref)
 	if err != nil {
-		return "", fmt.Errorf("ledger: ls-remote %s %s: %w", gitexec.RedactURLCredentials(r.url), ref, err)
+		return "", err
 	}
-	out, err := cred.Apply(gitexec.Cmd(r.gitArgs, "ls-remote", r.url, ref), r.url).Output()
-	if err != nil {
-		return "", fmt.Errorf("ledger: ls-remote %s %s: %w", gitexec.RedactURLCredentials(r.url), ref, cred.Explain(err, nil, r.url))
-	}
-	fields := strings.Fields(string(out))
-	if len(fields) == 0 {
-		return "", nil
-	}
-	return fields[0], nil
+	return gr.RefID("check "+ref, ref)
 }
 
 // Append builds the state commit on the mirror and, if that wins, pushes it
@@ -130,7 +136,8 @@ func (r Remote) lsRemote(ref string) (string, error) {
 // mirror so a later Read sees where the remote stands; the "one refs fetch
 // per run" (issue #3995) thus holds only for a race-free run. If that re-sync
 // fails, the phantom commit mirror.Append wrote stays in the mirror until the
-// next Append loses its lease and repairs it.
+// next Append loses its lease and repairs it. A push that times out returns at
+// once, with neither re-query nor re-sync, as an error that is not ErrLostRace.
 func (r Remote) Append(chore, old string, s State, at time.Time) (string, error) {
 	newCommit, err := r.mirror.Append(chore, old, s, at)
 	if err != nil {
@@ -142,14 +149,16 @@ func (r Remote) Append(chore, old string, s State, at time.Time) (string, error)
 
 	// mirror.Append already rejected an invalid chore name.
 	ref := namespace(r.mirror.Kind) + chore
-	lease := fmt.Sprintf("--force-with-lease=%s:%s", ref, old)
-	refspec := fmt.Sprintf("%s:%s", newCommit, ref)
-	cred, err := r.cred.Get()
+	gr, err := r.gitRemote("push", ref)
 	if err != nil {
-		return "", fmt.Errorf("ledger: push %s %s: %w", gitexec.RedactURLCredentials(r.url), ref, err)
+		return "", err
 	}
-	pushOut, err := cred.Apply(gitexec.Cmd(r.gitArgs, "-C", r.repo, "push", "-q", r.url, lease, refspec), r.url).CombinedOutput()
-	if err != nil {
+	if err := gr.PushLease("push "+ref, r.repo, newCommit, ref, old); err != nil {
+		// A timeout means the remote is unreachable: ls-remote and sync would
+		// each stall another full bound, and it is no lost lease.
+		if errors.Is(err, context.DeadlineExceeded) {
+			return "", err
+		}
 		// The remote can hold newCommit despite a push error (the connection
 		// dropped after the server applied it): that is our win. The lease lost
 		// only if the ref moved off old (absent counts as "") to something
@@ -168,7 +177,7 @@ func (r Remote) Append(chore, old string, s State, at time.Time) (string, error)
 		if cur != old {
 			return "", fmt.Errorf("%w: %s", ErrLostRace, ref)
 		}
-		return "", fmt.Errorf("ledger: push %s: %w: %s", ref, cred.Explain(err, pushOut, r.url), gitexec.RedactURLCredentials(string(pushOut)))
+		return "", err
 	}
 	return newCommit, nil
 }
