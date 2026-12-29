@@ -179,7 +179,7 @@ func (g *gitClient) Merge(branch string) error {
 	if err := g.runGit(gitIn, "checkout", g.baseBranch); err != nil {
 		return err
 	}
-	if err := g.remote.Fetch("merge", dir, branch); err != nil {
+	if err := g.remote.Fetch("merge", dir, branch, gitexec.FetchPlain); err != nil {
 		return remoteStep(err, "fetch origin "+branch)
 	}
 

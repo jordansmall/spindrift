@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -22,6 +23,18 @@ const (
 	CloneAllBranches
 )
 
+// FetchShape is what a Remote.Fetch does beyond fetching the refspec.
+type FetchShape int
+
+const (
+	// FetchPlain is git's default fetch.
+	FetchPlain FetchShape = iota
+	// FetchPrune mirrors the refspec, deleting local refs the remote dropped.
+	FetchPrune
+	// FetchShallow fetches the refspec at depth 1.
+	FetchShallow
+)
+
 // Remote is one network repository a host reads or writes: clone, mirror,
 // fetch, ls-remote and push. Every operation runs bounded (RunBounded) with the
 // credential applied through the environment, so a stalled transport cannot
@@ -33,6 +46,7 @@ type Remote struct {
 	url     string
 	cred    Credential
 	timeout time.Duration
+	gitArgs []string
 }
 
 // NewRemote returns a Remote for url. name prefixes its errors (the caller's
@@ -40,6 +54,13 @@ type Remote struct {
 // non-positive timeout expires at once rather than meaning unbounded.
 func NewRemote(name, url string, cred Credential, timeout time.Duration) Remote {
 	return Remote{name: name, url: url, cred: cred, timeout: timeout}
+}
+
+// WithGitArgs returns r with leading git options (such as -c key=value) placed
+// before every subcommand it runs. The slice is copied.
+func (r Remote) WithGitArgs(args ...string) Remote {
+	r.gitArgs = append([]string{}, args...)
+	return r
 }
 
 // Clone clones the remote into dir, persisting the no-auto-maintenance pins in
@@ -93,9 +114,16 @@ func (r Remote) RefreshMirror(dir, baseBranch string) error {
 	return runLocalStep(r.timeout, "set mirror HEAD", "-C", dir, "symbolic-ref", "HEAD", "refs/heads/"+baseBranch)
 }
 
-// Fetch runs git fetch of refspecs from the remote in dir, leaving FETCH_HEAD.
-func (r Remote) Fetch(op, dir string, refspecs ...string) error {
-	return r.fetch(op, dir, nil, refspecs...)
+// Fetch runs git fetch of refspec from the remote in dir, leaving FETCH_HEAD.
+func (r Remote) Fetch(op, dir, refspec string, shape FetchShape) error {
+	var flags []string
+	switch shape {
+	case FetchPrune:
+		flags = []string{"--prune"}
+	case FetchShallow:
+		flags = []string{"--depth=1"}
+	}
+	return r.fetch(op, dir, flags, refspec)
 }
 
 func (r Remote) fetch(op, dir string, flags []string, refspecs ...string) error {
@@ -107,6 +135,14 @@ func (r Remote) fetch(op, dir string, flags []string, refspecs ...string) error 
 // Push runs git push of refspecs to the remote from dir. It is never forced.
 func (r Remote) Push(op, dir string, refspecs ...string) error {
 	_, err := r.run(op, "push", GuardedArgs(dir, append([]string{"push", r.url}, refspecs...)...), true)
+	return err
+}
+
+// PushLease pushes src to ref on the remote from dir, accepted only while the
+// remote's ref still holds old ("" meaning absent), so a concurrent writer's
+// move makes it fail rather than be overwritten.
+func (r Remote) PushLease(op, dir, src, ref, old string) error {
+	_, err := r.run(op, "push", GuardedArgs(dir, "push", r.url, "--force-with-lease="+ref+":"+old, src+":"+ref), true)
 	return err
 }
 
@@ -122,6 +158,29 @@ func (r Remote) LsRemote(op string, heads bool, patterns ...string) ([]byte, err
 	return r.run(op, "ls-remote", append(append(args, r.url), patterns...), true)
 }
 
+// RefID returns the object id the remote holds for ref, or "" when it holds
+// none. Only stdout is parsed, so a transport warning on stderr cannot be
+// mistaken for an id; a failure's RemoteError Output is git's stderr.
+func (r Remote) RefID(op, ref string) (string, error) {
+	const verb = "ls-remote"
+	out, err := runBoundedStdout(r.timeout, func(ctx context.Context) *exec.Cmd {
+		return r.command(ctx, []string{verb, r.url, ref})
+	})
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
+		var stderr []byte
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			stderr = ee.Stderr
+		}
+		return "", r.fail(op, verb, err, stderr)
+	}
+	fields := strings.Fields(string(out))
+	if len(fields) == 0 {
+		return "", nil
+	}
+	return fields[0], nil
+}
+
 // RemoteError is a failed Remote operation. Its text names the caller, the op
 // and the git verb, with the url and git's output redacted. A caller with its
 // own established error text rebuilds it from Err and Output.
@@ -131,7 +190,8 @@ type RemoteError struct {
 	// Err is RunBounded's failure: a timeout error wrapping
 	// context.DeadlineExceeded, or git's *exec.ExitError.
 	Err error
-	// Output is git's raw combined output, unredacted; redact it before
+	// Output is git's raw combined output (stderr alone for RefID),
+	// unredacted; redact it before
 	// rendering.
 	Output []byte
 }
@@ -159,12 +219,24 @@ func (e *RemoteError) Unwrap() error { return e.Err }
 // success: git itself exited 0 and only a grandchild held the output pipe open.
 func (r Remote) run(op, verb string, args []string, tolerateWaitDelay bool) ([]byte, error) {
 	out, err := RunBounded(r.timeout, func(ctx context.Context) *exec.Cmd {
-		return r.cred.Apply(exec.CommandContext(ctx, "git", args...), r.url)
+		return r.command(ctx, args)
 	})
 	if err == nil || (tolerateWaitDelay && errors.Is(err, exec.ErrWaitDelay)) {
 		return out, nil
 	}
-	return out, &RemoteError{name: r.name, op: op, verb: verb, url: r.url, cred: r.cred, Err: err, Output: out}
+	return out, r.fail(op, verb, err, out)
+}
+
+// command prompts for nothing: Apply sets GIT_TERMINAL_PROMPT=0 only for a
+// credentialed http(s) URL, and a missing credential must fail, not hang.
+func (r Remote) command(ctx context.Context, args []string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", append(append([]string{}, r.gitArgs...), args...)...)
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	return r.cred.Apply(cmd, r.url)
+}
+
+func (r Remote) fail(op, verb string, err error, out []byte) error {
+	return &RemoteError{name: r.name, op: op, verb: verb, url: r.url, cred: r.cred, Err: err, Output: out}
 }
 
 // runLocalStep runs a git step that touches only the local mirror: bounded, but
