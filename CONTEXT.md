@@ -934,9 +934,29 @@ working directory and whose per-issue lock is free (`demand`'s `marked_free`
 group): its launcher died before settling. Unlike [[Recoverable]], which
 settled with work to land, it never settled at all. With nothing to salvage,
 recover releases it back to dispatchable (Settle reason `released`) rather than
-parking it failed.
+parking it failed. Recover counts each such release in the [[Release record]].
 `spindrift recover --include-stranded` adopts it, and
 `spindrift demand --include-stranded` counts it.
+
+**Attempt record**:
+The per-issue count `spindrift recover` keeps of failed landings of one
+issue's outbox bundle. It is keyed to that bundle: a new bundle is a new Box
+run and starts the count over. It drives backoff between attempts and, at the
+configured attempt cap, the give-up that parks the issue on agent-failed. A
+landing that settles clears it. Distinct from the [[Release record]], which
+counts strands, not failed landings.
+_Avoid_: retry counter, recover state.
+
+**Release record**:
+The per-issue count of consecutive strands ([[Stranded]]). Each time
+`spindrift recover` releases a Stranded issue with nothing to salvage back to
+dispatchable it bumps the count; at the configured attempt cap it parks the
+issue on agent-failed instead, so a launcher that dies on every dispatch
+cannot loop forever. A live launcher settling the issue clears it, so only
+consecutive launcher deaths count. A failed tracker write during release or
+park restores the prior count. Not the [[Attempt record]], which is keyed to
+an outbox bundle.
+_Avoid_: stranded record, strand counter.
 
 **Research dispatch**:
 A Dispatch whose Agent (the "researcher") reviews a posted issue from inside
