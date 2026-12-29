@@ -119,7 +119,8 @@ type Outcome struct {
 }
 
 // Taker takes plans: it claims the issue and lands its work. Config's
-// BranchPrefix, the three state labels, MaxAttempts, BackoffUnit and PRAttempts apply.
+// BranchPrefix, the in-progress, failed, trigger and dispatch labels,
+// MaxAttempts, BackoffUnit and PRAttempts apply.
 type Taker struct {
 	Config    Config
 	Pwd       string
@@ -135,6 +136,14 @@ type Taker struct {
 	Terminated *terminate.Registry
 	// SettledLabels is the shutdown gate's settled set.
 	SettledLabels []string
+	// Unlabeler clears the trigger label and, for an issue already in progress,
+	// the settled labels a claim would have stripped. A Labeled take needs it.
+	Unlabeler forge.IssueUnlabeler
+	// ClaimStrips is what a claim of an issue strips on its way to
+	// agent-in-progress (forge.TransitionRemoveLabels over Dispatchable to
+	// InProgress, verdict labels included), for the already-claimed case where
+	// the claim itself edits nothing.
+	ClaimStrips []string
 	// OnSettled reports an attempt that ends outside the settler's own latch (a
 	// park, or a restore after a stop); a landing reports through the settler.
 	OnSettled func(num string, v settle.Verdict, note string)
@@ -143,11 +152,16 @@ type Taker struct {
 	Stop, Abort <-chan struct{}
 }
 
-// Take takes a Take plan from the Stranded source, or a Failed plan whose
-// verdict is Take or GiveUpPending.
+// Take takes a Take plan from the Labeled or Stranded source, or a Failed plan
+// whose verdict is Take or GiveUpPending.
 func (t Taker) Take(p Plan) (Outcome, error) {
-	if p.Source == Stranded && p.Verdict == Take {
-		return t.takeStranded(p.Num)
+	if p.Verdict == Take {
+		switch p.Source {
+		case Stranded:
+			return t.takeStranded(p.Num)
+		case Labeled:
+			return t.takeLabeled(p.Num)
+		}
 	}
 	return t.takeFailed(p)
 }
@@ -488,6 +502,57 @@ func (t Taker) takeStranded(num string) (Outcome, error) {
 	return t.takeClaimed(num, adoption{strict: true, retryHint: "run `spindrift recover " + num + "`"})
 }
 
+// takeLabeled adopts one issue the operator labeled with the recover trigger
+// label: it adopts the open PR (draft or not) or a relayed branch, and an issue
+// it could not land is parked agent-failed with a comment naming why and the
+// next step. The trigger is removed first by its own RemoveLabels call, so one
+// label application is at most one run; the claim then strips the settled
+// labels, or, for an issue stranded on agent-in-progress (ErrAlreadyClaimed),
+// they are stripped separately. RemoveLabels is idempotent, so on an issue
+// carrying both agent-recover and agent-recover-trigger the daemon cannot see
+// that agent-recover.yml claimed it between this child's list and its remove;
+// in that narrow window both sides recover. A held lock leaves the label for
+// the next scan.
+func (t Taker) takeLabeled(num string) (Outcome, error) {
+	var out Outcome
+	trigger := t.Config.TriggerLabel
+	if trigger == "" || t.Unlabeler == nil {
+		return out, fmt.Errorf("recover: #%s: a Labeled take needs a trigger label and an Unlabeler", num)
+	}
+	if t.signalled() {
+		out.Result = Stopped
+		return out, nil
+	}
+	// Held through the take: the recover record and the label moves all happen
+	// under it, so no process can claim the issue in between.
+	release, err := dispatch.ClaimIssue(t.Pwd, num)
+	if errors.Is(err, dispatch.ErrIssueClaimed) {
+		out.Reason = ReasonLockHeld
+		return out, nil
+	}
+	if err != nil {
+		return out, fmt.Errorf("recover: claim #%s: %w", num, err)
+	}
+	defer release()
+
+	if err := t.Unlabeler.RemoveLabels(num, []string{trigger}); err != nil {
+		return out, fmt.Errorf("recover: clear %s on #%s: %w", trigger, num, err)
+	}
+	// ErrAlreadyClaimed is the case this label exists for: an issue stranded on
+	// agent-in-progress, which the operator has vouched has no live runner.
+	// A successful claim strips the settled labels itself; a failed one must
+	// leave them, or the issue is orphaned with no lifecycle label.
+	if err := t.Tracker.TransitionState(num, forge.Dispatchable, forge.InProgress); errors.Is(err, forge.ErrAlreadyClaimed) {
+		// The claim edited nothing, so strip the stale settled labels here.
+		if err := t.Unlabeler.RemoveLabels(num, t.ClaimStrips); err != nil {
+			return out, fmt.Errorf("recover: clear settled labels on #%s: %w", num, err)
+		}
+	} else if err != nil {
+		return out, fmt.Errorf("recover: claim #%s: %w", num, err)
+	}
+	return t.takeClaimed(num, adoption{retryHint: "re-apply `" + trigger + "`"})
+}
+
 // signalled reports, without blocking, whether a stop or an abort has fired. An
 // adopt-style take checks it before its lock and any label move, where a stop
 // leaves everything as found; after them, only adopt's checkpoints apply.
@@ -644,9 +709,10 @@ func (t Taker) adopt(num string, a adoption, out *Outcome) error {
 
 // declineOr is adopt's single terminal-failure exit, so a recover attempt on an
 // issue already agent-complete can never downgrade it to agent-failed (issue
-// #2477). The workflow's claim strips the prior terminal label before this
-// process starts, so the pre-claim state has to be read back out of the issue
-// timeline via PriorClaim. It returns nil, with Result Declined, once it has
+// #2477). The claim strips the prior terminal label before adopt runs (in the
+// workflow for an agent-failed plan, in this process for a Stranded or Labeled
+// one), so the pre-claim state has to be read back out of the issue timeline
+// via PriorClaim. It returns nil, with Result Declined, once it has
 // restored agent-complete; otherwise origErr, for settleMiss.
 func (t Taker) declineOr(num string, origErr error, out *Outcome) error {
 	if t.PriorClaim == nil {
