@@ -13159,7 +13159,10 @@ straight onto the already-loaded image so long as it's still fresh, and a
 driving loop only needs to pull and rebuild when the launcher reports the
 image has actually gone stale (build is a no-op unless the merged diff
 changed the image hash) — see exit 4 in [Dispatch exit
-codes](#dispatch-exit-codes) above.
+codes](#dispatch-exit-codes) above. The freshness probe's fetch of the base
+branch gives up after five minutes and is killed with its process group; the
+probe treats that as any failed fetch, assuming a rebuild is needed. It never
+prompts for a password or passphrase, so use a credential helper or ssh-agent.
 
 **Deprecated.** Continuous dispatch is superseded by the daemon
 (`apps.daemon`, `nix run .#daemon` — see [Daemon](#daemon)), which holds the
