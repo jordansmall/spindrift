@@ -40,13 +40,16 @@ const (
 // (RunBounded) with the credential applied through the environment, so a
 // stalled transport cannot hang the host and a token never reaches argv, the
 // URL or a config file, provided the caller's url carries no userinfo. Remote
-// offers no way to run an arbitrary command and no unbounded path.
+// offers no way to run an arbitrary command and no unbounded path. An operation
+// also ends, its process group killed, when the context given to WithContext
+// is cancelled, except RefreshMirror's local branch check, which has no context.
 type Remote struct {
 	name    string
 	url     string
 	cred    Credential
 	timeout time.Duration
 	gitArgs []string
+	ctx     context.Context // nil means context.Background()
 }
 
 // NewRemote returns a Remote for url. name prefixes its errors (the caller's
@@ -62,6 +65,22 @@ func NewRemote(name, url string, cred Credential, timeout time.Duration) Remote 
 func (r Remote) WithGitArgs(args ...string) Remote {
 	r.gitArgs = append([]string{}, args...)
 	return r
+}
+
+// WithContext returns r whose operations also end when ctx is cancelled,
+// whichever comes first with the timeout. A cancel is reported as the exec
+// failure, not as a timeout. RefreshMirror's local HasBranch check is the one
+// step ctx does not reach.
+func (r Remote) WithContext(ctx context.Context) Remote {
+	r.ctx = ctx
+	return r
+}
+
+func (r Remote) parent() context.Context {
+	if r.ctx == nil {
+		return context.Background()
+	}
+	return r.ctx
 }
 
 // Clone clones the remote into dir, persisting the no-auto-maintenance pins in
@@ -84,7 +103,7 @@ func (r Remote) Clone(op, dir string, shape CloneShape) error {
 func (r Remote) RefreshMirror(dir, baseBranch string) error {
 	redacted := RedactURLCredentials(r.url)
 	if _, err := os.Stat(filepath.Join(dir, "HEAD")); os.IsNotExist(err) {
-		if err := runLocalStep(r.timeout, "init mirror", "init", "--bare", dir); err != nil {
+		if err := runLocalStep(r.parent(), r.timeout, "init mirror", "init", "--bare", dir); err != nil {
 			return err
 		}
 	} else if err != nil {
@@ -95,10 +114,7 @@ func (r Remote) RefreshMirror(dir, baseBranch string) error {
 		if !errors.As(err, &re) {
 			return err
 		}
-		if errors.Is(re.Err, context.DeadlineExceeded) {
-			return fmt.Errorf("fetch %s: %w", redacted, re.Err)
-		}
-		return fmt.Errorf("fetch %s: %w: %s", redacted, re.Cause(), RedactURLCredentials(string(bytes.TrimSpace(re.Output))))
+		return fmt.Errorf("fetch %s: %w", redacted, re.Detail())
 	}
 	if ok, err := HasBranch(dir, baseBranch); err != nil {
 		return fmt.Errorf("verify base branch %q: %w", baseBranch, err)
@@ -109,7 +125,7 @@ func (r Remote) RefreshMirror(dir, baseBranch string) error {
 		}
 		return errors.New(msg)
 	}
-	return runLocalStep(r.timeout, "set mirror HEAD", "-C", dir, "symbolic-ref", "HEAD", "refs/heads/"+baseBranch)
+	return runLocalStep(r.parent(), r.timeout, "set mirror HEAD", "-C", dir, "symbolic-ref", "HEAD", "refs/heads/"+baseBranch)
 }
 
 // defaultBranch is the branch the remote's HEAD points at, or "" when it
@@ -196,7 +212,7 @@ func (r Remote) ForcePush(dir string, extraArgs ...string) ([]byte, error) {
 // mistaken for an id; a failure's RemoteError Output is git's stderr.
 func (r Remote) RefID(op, ref string) (string, error) {
 	const verb = "ls-remote"
-	out, err := runBoundedStdout(r.timeout, func(ctx context.Context) *exec.Cmd {
+	out, err := runBoundedStdout(r.parent(), r.timeout, func(ctx context.Context) *exec.Cmd {
 		return r.command(ctx, []string{verb, r.url, ref})
 	})
 	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
@@ -246,6 +262,15 @@ func (e *RemoteError) Cause() error {
 	return e.cred.Explain(e.Err, e.Output, e.url)
 }
 
+// Detail is Cause followed by git's redacted output, or the bare timeout, which
+// has no output to show.
+func (e *RemoteError) Detail() error {
+	if errors.Is(e.Err, context.DeadlineExceeded) {
+		return e.Err
+	}
+	return fmt.Errorf("%w: %s", e.Cause(), RedactURLCredentials(string(bytes.TrimSpace(e.Output))))
+}
+
 func (e *RemoteError) Unwrap() error { return e.Err }
 
 func (r Remote) run(op, verb string, args []string) ([]byte, error) {
@@ -275,10 +300,10 @@ func (r Remote) fail(op, verb string, err error, out []byte) error {
 // says git failed.
 func (r Remote) git(args []string) ([]byte, error) {
 	var cmd *exec.Cmd
-	out, err := RunBounded(r.timeout, func(ctx context.Context) *exec.Cmd {
+	out, err := runBounded(r.parent(), r.timeout, func(ctx context.Context) *exec.Cmd {
 		cmd = r.command(ctx, args)
 		return cmd
-	})
+	}, (*exec.Cmd).CombinedOutput)
 	if err != nil && cmd.ProcessState != nil && cmd.ProcessState.Success() {
 		return out, nil
 	}
@@ -287,10 +312,10 @@ func (r Remote) git(args []string) ([]byte, error) {
 
 // runLocalStep runs a git step that touches only the local mirror: bounded, but
 // with no credential and no remote url in its error, which names step alone.
-func runLocalStep(timeout time.Duration, step string, args ...string) error {
-	out, err := RunBounded(timeout, func(ctx context.Context) *exec.Cmd {
+func runLocalStep(parent context.Context, timeout time.Duration, step string, args ...string) error {
+	out, err := runBounded(parent, timeout, func(ctx context.Context) *exec.Cmd {
 		return exec.CommandContext(ctx, "git", args...)
-	})
+	}, (*exec.Cmd).CombinedOutput)
 	if err == nil {
 		return nil
 	}

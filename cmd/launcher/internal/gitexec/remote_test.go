@@ -215,6 +215,61 @@ func TestRemoteOperationsAreBoundedAndKillTheWholeProcessGroup(t *testing.T) {
 	}
 }
 
+// Serial: a git shim goes on PATH via t.Setenv.
+func TestRemoteWithContextCancelEndsEveryOperationAndKillsTheWholeProcessGroup(t *testing.T) {
+	// Made before the shim is on PATH, so the first git call RefreshMirror makes is the fetch.
+	mirror := filepath.Join(t.TempDir(), "m.git")
+	runGit(t, "", "init", "-q", "--bare", mirror)
+	cases := map[string]func(r Remote, dir string) error{
+		"clone":      func(r Remote, dir string) error { return r.Clone("op", dir, ClonePlain) },
+		"fetch":      func(r Remote, dir string) error { return r.Fetch("op", dir, "+refs/heads/*:refs/heads/*", FetchPlain) },
+		"push":       func(r Remote, dir string) error { return r.Push("op", dir, "HEAD:refs/heads/x") },
+		"lease":      func(r Remote, dir string) error { return r.PushLease("op", dir, "HEAD", "refs/heads/main", "") },
+		"ls-remote":  func(r Remote, dir string) error { _, err := r.LsRemote("op", false); return err },
+		"ref id":     func(r Remote, dir string) error { _, err := r.RefID("op", "refs/heads/main"); return err },
+		"force push": func(r Remote, dir string) error { _, err := r.ForcePush(dir, "origin", "main"); return err },
+		"mirror":     func(r Remote, dir string) error { return r.RefreshMirror(mirror, "main") },
+	}
+	for name, call := range cases {
+		t.Run(name, func(t *testing.T) {
+			shimDir := t.TempDir()
+			pidFile := filepath.Join(shimDir, "child.pid")
+			script := "#!/bin/sh\nsleep 120 & echo $! > " + pidFile + "; wait\n"
+			if err := os.WriteFile(filepath.Join(shimDir, "git"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			t.Cleanup(func() {
+				if pid := testutil.RecordedPid(pidFile); pid > 0 {
+					_ = syscall.Kill(pid, syscall.SIGKILL)
+				}
+			})
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			// The timeout is far past the test's ceiling, so only the cancel can end the call.
+			r := NewRemote("test", "https://example.invalid/r.git", Credential{}, time.Minute).WithContext(ctx)
+			done := make(chan error, 1)
+			go func() { done <- call(r, filepath.Join(t.TempDir(), "dest")) }()
+			for deadline := time.Now().Add(5 * time.Second); testutil.RecordedPid(pidFile) == 0; time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the shim never started")
+				}
+			}
+			cancel()
+			select {
+			case err := <-done:
+				if err == nil || errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("error = %v, want a cancellation failure that is not a timeout", err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("cancelling the context did not end the call")
+			}
+			testutil.RequireChildKilled(t, pidFile)
+		})
+	}
+}
+
 // localRepo returns a one-commit repository for a Fetch or Push to run in.
 func localRepo(t *testing.T) string {
 	t.Helper()
