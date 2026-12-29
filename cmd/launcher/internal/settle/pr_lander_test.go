@@ -64,7 +64,7 @@ func (p *pinningForge) RebasePRHead(prURL, head string) error {
 type checkFn = func(*testing.T, *forge.Fake, *dispatch.Fake)
 
 // prCase is one PR-path row observed through Settle's public entry points: a
-// landing whatever its CI state, a no-PR hand-off, or a declined Recover. It pins
+// landing whatever its CI state, a no-PR hand-off, or a declined DecideRecover. It pins
 // the Settlement, the progress steps, the tracker's labels and the side effects
 // the Lander owns on the forge fake.
 type prCase struct {
@@ -106,7 +106,7 @@ type prCase struct {
 	wantPRComments  []string          // substring of each PR comment, in order; unchecked when nil
 	wantPRExact     string            // the sole PR comment, byte for byte
 	wantAbandoned   bool              // a stop or a decline left the issue untouched
-	wantDeclined    bool              // Recover returns its Settlement before Begin claims the issue
+	wantDeclined    bool              // DecideRecover declines (RecoverUnreviewed), so Begin never claims the issue
 	wantPRClosed    bool              // the settled reason leaves no open PR although nothing merged
 	wantFixes       int               // fix passes dispatched
 	wantReruns      int               // CI re-run calls on a rerun forge
@@ -114,8 +114,8 @@ type prCase struct {
 	wantRebases     int               // Rebase calls on the forge
 	wantStderr      []string          // substring each of stderr must hold; non-nil empty means silent; stderr uncaptured when nil
 	wantNoStderr    []string          // substring stderr must not hold
-	wantErr         []error           // an entryRelayed Recover's error must wrap each of these; nil error otherwise
-	wantNoErr       []error           // an entryRelayed Recover's error must wrap none of these
+	wantErr         []error           // an entryRelayed LandRecover's error must wrap each of these; nil error otherwise
+	wantNoErr       []error           // an entryRelayed LandRecover's error must wrap none of these
 	wantClosed      []string          // MergeCloser's CloseMergedIssueCalls; unchecked when nil, non-nil empty means none
 	wantStepsLike   []Step            // steps by Key, Landing, Status and a Detail substring
 	runURLs         []string          // the CI run URL each successive check poll reports; non-nil makes the forge a run URL reporter
@@ -450,7 +450,7 @@ func TestSettle_PRLander(t *testing.T) {
 			if tc.forgeRow.Name != "" {
 				s.cfg.Capabilities.ForgeDescriptor = tc.forgeRow
 			}
-			// Recover settles at RecoverGen and takes no Begin, so a stop marks that generation.
+			// LandRecover settles at RecoverGen and takes no Begin, so a stop marks that generation.
 			gen := RecoverGen
 			if tc.entry == entrySettle {
 				gen = s.term.Begin("1")
@@ -462,6 +462,7 @@ func TestSettle_PRLander(t *testing.T) {
 				tc.midCall(fc, d, func() { s.term.Mark("1") })
 			}
 			var got Settlement
+			var gotAct RecoverAction
 			result := settleReadyResult("1", testPR)
 			if tc.entry == entryRelayed {
 				result = selfReportReady()
@@ -472,25 +473,27 @@ func TestSettle_PRLander(t *testing.T) {
 			settle := func() {
 				switch tc.entry {
 				case entryAdopted:
-					st, err := s.Recover(RecoverInput{Num: "1", OpenPR: testPR, Begin: begin})
+					st, act, err := recoverThrough(s, begin, RecoverInput{Num: "1", OpenPR: testPR})
+					gotAct = act
 					got = st
 					if err != nil {
-						t.Errorf("Recover err = %v, want nil", err)
+						t.Errorf("LandRecover err = %v, want nil", err)
 					}
 				case entryRelayed:
-					st, err := s.Recover(RecoverInput{Num: "1", Resolved: result.Resolved, Passes: result.Passes, Begin: begin})
+					st, act, err := recoverThrough(s, begin, RecoverInput{Num: "1", Resolved: result.Resolved, Passes: result.Passes})
+					gotAct = act
 					got = st
 					if (err != nil) != (len(tc.wantErr) > 0) {
-						t.Errorf("Recover err = %v; want wrapping %v", err, tc.wantErr)
+						t.Errorf("LandRecover err = %v; want wrapping %v", err, tc.wantErr)
 					}
 					for _, w := range tc.wantErr {
 						if !errors.Is(err, w) {
-							t.Errorf("Recover err = %v, want it to wrap %v", err, w)
+							t.Errorf("LandRecover err = %v, want it to wrap %v", err, w)
 						}
 					}
 					for _, w := range tc.wantNoErr {
 						if errors.Is(err, w) {
-							t.Errorf("Recover err = %v, want it free of %v", err, w)
+							t.Errorf("LandRecover err = %v, want it free of %v", err, w)
 						}
 					}
 				default:
@@ -506,6 +509,9 @@ func TestSettle_PRLander(t *testing.T) {
 
 			fc.IssueErr = nil
 			iss, _ := fc.Issue("1")
+			if tc.entry != entrySettle && (gotAct == RecoverUnreviewed) != tc.wantDeclined {
+				t.Errorf("decision = %v; want RecoverUnreviewed exactly when declined (%v)", gotAct, tc.wantDeclined)
+			}
 			if tc.entry != entrySettle && (begins == 0) != tc.wantDeclined {
 				t.Errorf("Begin called %d times; want it skipped exactly when declined (%v)", begins, tc.wantDeclined)
 			}
@@ -646,16 +652,31 @@ func TestSettle_PRLander(t *testing.T) {
 	}
 }
 
-// recoverOpenPR settles num's already-discovered open PR through Recover with
-// d as the claimed Dispatch, the way spindrift recover reaches the adopt gate.
+// recoverOpenPR settles num's already-discovered open PR through DecideRecover
+// and LandRecover with d as the claimed Dispatch, the way spindrift recover
+// reaches the adopt gate.
 func recoverOpenPR(t *testing.T, s *Settle, d dispatch.Dispatcher, num, prURL string) Settlement {
 	t.Helper()
-	st, err := s.Recover(RecoverInput{
-		Num: num, OpenPR: prURL,
-		Begin: func() (dispatch.Dispatcher, error) { return d, nil },
-	})
+	st, _, err := recoverThrough(s, func() (dispatch.Dispatcher, error) { return d, nil }, RecoverInput{Num: num, OpenPR: prURL})
 	if err != nil {
-		t.Fatalf("Recover err = %v, want nil", err)
+		t.Fatalf("LandRecover err = %v, want nil", err)
 	}
 	return st
+}
+
+// recoverThrough is spindrift recover's sequence: decide, claim via begin only
+// when the decision is to land, then land. It returns the decision's Action; a
+// decline returns a zero Settlement before begin. No caller passes Strict, so
+// none meets RecoverNothing.
+func recoverThrough(s *Settle, begin func() (dispatch.Dispatcher, error), in RecoverInput) (Settlement, RecoverAction, error) {
+	dec := s.DecideRecover(in)
+	if dec.Action == RecoverUnreviewed {
+		return Settlement{}, dec.Action, nil
+	}
+	d, err := begin()
+	if err != nil {
+		return Settlement{}, dec.Action, err
+	}
+	st, err := s.LandRecover(d, dec)
+	return st, dec.Action, err
 }

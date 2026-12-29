@@ -1460,131 +1460,125 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 			d.Close()
 		}
 	}()
-	// begin runs only once Recover commits to landing, so its claim and Launch
-	// precede the landing and its Leave-before-Settle ordering below (#3522).
-	begin := func() (dispatch.Dispatcher, error) {
-		if queue {
-			bundleID, err := record.BundleID(pwd, iss.number)
-			if err != nil {
-				return nil, fmt.Errorf("recover: identify bundle for #%s: %w", issueNum, err)
-			}
-			rec = record.LoadAttempt(pwd, iss.number, bundleID)
-			// Re-ruled under the claim lock: planning read the record without it,
-			// and a concurrent recover may have spent an attempt or posted the
-			// give-up since.
-			switch recovery.AttemptVerdict(rec, time.Now(), c.MaxRecoverAttempts, backoff.Unit) {
-			case recovery.BackingOff:
-				skipBackingOff(stdout, issueNum, rec.Count)
-				return nil, errRecoverIneligible
-			case recovery.GaveUp:
-				return nil, errRecoverIneligible
-			case recovery.GiveUpPending:
-				// Count reaches here unposted when the bound was lowered
-				// below it, or when parkQueueFailure's comment failed.
-				giveUpRecover(&rec, it, issueNum, stderr)
-				if rec.GaveUp {
-					if err := rec.Save(); err != nil {
-						return nil, err
-					}
-				}
-				return nil, errRecoverIneligible
-			}
-			// Re-checked here, not only at the first checkpoint: a stop sent
-			// during the eligibility reads above must win before the issue's
-			// label is touched.
-			if !gate.Allowed(iss.number) {
-				return nil, waves.ErrSignalledStop
-			}
-			// The list is a snapshot and the claim cannot refuse an issue a human
-			// moved elsewhere, so re-list; Issue.Labels would miss a Failed held as
-			// a native status (Jira). This narrows the race window rather than
-			// closing it.
-			fresh, err := it.ListIssues(forge.Failed)
-			if err != nil {
-				return nil, fmt.Errorf("recover: re-list %s issues for #%s: %w", c.FailedLabel, issueNum, err)
-			}
-			if !slices.ContainsFunc(fresh, func(f forge.Issue) bool { return f.Number == iss.number }) {
-				fmt.Fprintf(stdout, "    #%s  status=skipped  note=no longer wears %s\n", issueNum, c.FailedLabel)
-				return nil, errRecoverIneligible
-			}
-			if err := it.TransitionState(iss.number, forge.Failed, forge.InProgress); err != nil {
-				if errors.Is(err, forge.ErrAlreadyClaimed) {
-					fmt.Fprintf(stdout, "    #%s  status=skipped  note=another actor already moved this issue off %s\n", issueNum, c.FailedLabel)
-					return nil, errRecoverIneligible
-				}
-				return nil, fmt.Errorf("recover: claim #%s: %w", issueNum, err)
-			}
-			report.Box(dispatchkey.Issue(iss.number), report.PhaseRecover, "", "")
-		}
-		// New arms this issue's kill latch, so it must run under Gate's own
-		// lock and before the in-flight registration, or a concurrent abort
-		// could snapshot the in-flight set without it (#3522).
-		if !gate.Launch(iss.number, func() { d = f.New(iss.number, iss.title) }) {
-			if queue {
-				// A stop arrived after the claim above: put the label back so
-				// the issue is not stranded agent-in-progress with no run.
-				v, note, restoreErr := settle.Transition(it, iss.number, forge.InProgress, settle.ForReason(dispatchrecord.ReasonStopped), "stopped before the bundle relay")
-				// Reported even if the restore failed, as transitionState does.
-				recoverSettled(c, iss.number, v, note)
-				if restoreErr != nil {
-					return nil, fmt.Errorf("recover: restore #%s to %s: %w", issueNum, c.FailedLabel, restoreErr)
-				}
-				return nil, waves.ErrSignalledStop
-			}
-			// Recover never calls gate.Hold (agent-recover.yml or, for a
-			// daemon/bare pickup, recoverLabeled holds the claim and its PR may
-			// still be open), so Launch's decline releases nothing; recoverLabeled
-			// parks the issue itself if recoverIssue stops before landing.
-			return nil, waves.ErrSignalledStop
-		}
-		// This Dispatch never calls Run, so EnsureRunLineage gives it Run's
-		// quarantine-prior-run-logs guarantee (issue #2575). The pass logs were
-		// read before it existed, which can only make the Unreviewed check
-		// decline wrongly, never land a PR.
-		if err := d.EnsureRunLineage(); err != nil {
-			fmt.Fprintf(stderr, "    ?? #%s: ensure run lineage: %v\n", issueNum, err)
-		}
-		return d, nil
-	}
 	// Attempted even with no self-report at all, since for the local push-only
 	// shape a bundle sitting in the outbox is evidence enough (issue #2378).
-	in := settle.RecoverInput{Num: iss.number, Resolved: resolved, Passes: passes, Strict: strict, Begin: begin}
+	in := settle.RecoverInput{Num: iss.number, Resolved: resolved, Passes: passes, Strict: strict}
 	if res.Found {
 		in.OpenPR = res.URL
 	}
-	st, err := s.Recover(in)
-	if d == nil {
-		// Begin never produced a Dispatch: Recover declined, or Begin refused.
-		switch {
-		case st.Reason() == dispatchrecord.ReasonUnreviewed:
-			if queue && in.OpenPR == "" {
-				// Skipped silently: settle already commented, so a decline
-				// would repeat on every daemon sweep. Other modes park it
-				// for triage rather than release or discard the work.
-				return errRecoverIneligible
-			}
-			// Allowed, not Signalled: only it latches a stop that closed since
-			// the first checkpoint.
+	dec := s.DecideRecover(in)
+	switch dec.Action {
+	case settle.RecoverUnreviewed:
+		if queue && in.OpenPR == "" {
+			// Skipped silently: settle already commented, so a decline
+			// would repeat on every daemon sweep. Other modes park it
+			// for triage rather than release or discard the work.
+			return errRecoverIneligible
+		}
+		// Allowed, not Signalled: only it latches a stop that closed since
+		// the first checkpoint.
+		if !gate.Allowed(iss.number) {
+			return waves.ErrSignalledStop
+		}
+		return declineUnreviewed()
+	case settle.RecoverNothing:
+		if mode == recoverStrandedHeld {
+			// Same stop re-check as the Unreviewed case.
 			if !gate.Allowed(iss.number) {
 				return waves.ErrSignalledStop
 			}
-			return declineUnreviewed()
-		case errors.Is(err, settle.ErrNothingToRecover):
-			if mode == recoverStrandedHeld {
-				// Same stop re-check as the Unreviewed case.
-				if !gate.Allowed(iss.number) {
-					return waves.ErrSignalledStop
+			// Strict declined, so there is nothing to salvage; recoverClaimed
+			// releases the issue unless it was complete before the claim.
+			return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: %w", issueNum, errNothingToSalvage), stdout, stderr)
+		}
+		// Queue mode skips silently: an ineligible issue would otherwise
+		// repeat a skip line on every daemon sweep.
+		return errRecoverIneligible
+	}
+	// The claim and Launch sit between DecideRecover and LandRecover, so they
+	// precede the landing and its Leave-before-Settle ordering below (#3522).
+	if queue {
+		bundleID, err := record.BundleID(pwd, iss.number)
+		if err != nil {
+			return fmt.Errorf("recover: identify bundle for #%s: %w", issueNum, err)
+		}
+		rec = record.LoadAttempt(pwd, iss.number, bundleID)
+		// Re-ruled under the claim lock: planning read the record without it,
+		// and a concurrent recover may have spent an attempt or posted the
+		// give-up since.
+		switch recovery.AttemptVerdict(rec, time.Now(), c.MaxRecoverAttempts, backoff.Unit) {
+		case recovery.BackingOff:
+			skipBackingOff(stdout, issueNum, rec.Count)
+			return errRecoverIneligible
+		case recovery.GaveUp:
+			return errRecoverIneligible
+		case recovery.GiveUpPending:
+			// Count reaches here unposted when the bound was lowered
+			// below it, or when parkQueueFailure's comment failed.
+			giveUpRecover(&rec, it, issueNum, stderr)
+			if rec.GaveUp {
+				if err := rec.Save(); err != nil {
+					return err
 				}
-				// Strict declined, so there is nothing to salvage; recoverClaimed
-				// releases the issue unless it was complete before the claim.
-				return recoverFailed(c, it, caps, issueNum, fmt.Errorf("issue %s: %w", issueNum, errNothingToSalvage), stdout, stderr)
 			}
-			// Queue mode skips silently: an ineligible issue would otherwise
-			// repeat a skip line on every daemon sweep.
 			return errRecoverIneligible
 		}
-		return err
+		// Re-checked here, not only at the first checkpoint: a stop sent
+		// during the eligibility reads above must win before the issue's
+		// label is touched.
+		if !gate.Allowed(iss.number) {
+			return waves.ErrSignalledStop
+		}
+		// The list is a snapshot and the claim cannot refuse an issue a human
+		// moved elsewhere, so re-list; Issue.Labels would miss a Failed held as
+		// a native status (Jira). This narrows the race window rather than
+		// closing it.
+		fresh, err := it.ListIssues(forge.Failed)
+		if err != nil {
+			return fmt.Errorf("recover: re-list %s issues for #%s: %w", c.FailedLabel, issueNum, err)
+		}
+		if !slices.ContainsFunc(fresh, func(f forge.Issue) bool { return f.Number == iss.number }) {
+			fmt.Fprintf(stdout, "    #%s  status=skipped  note=no longer wears %s\n", issueNum, c.FailedLabel)
+			return errRecoverIneligible
+		}
+		if err := it.TransitionState(iss.number, forge.Failed, forge.InProgress); err != nil {
+			if errors.Is(err, forge.ErrAlreadyClaimed) {
+				fmt.Fprintf(stdout, "    #%s  status=skipped  note=another actor already moved this issue off %s\n", issueNum, c.FailedLabel)
+				return errRecoverIneligible
+			}
+			return fmt.Errorf("recover: claim #%s: %w", issueNum, err)
+		}
+		report.Box(dispatchkey.Issue(iss.number), report.PhaseRecover, "", "")
 	}
+	// New arms this issue's kill latch, so it must run under Gate's own
+	// lock and before the in-flight registration, or a concurrent abort
+	// could snapshot the in-flight set without it (#3522).
+	if !gate.Launch(iss.number, func() { d = f.New(iss.number, iss.title) }) {
+		if queue {
+			// A stop arrived after the claim above: put the label back so
+			// the issue is not stranded agent-in-progress with no run.
+			v, note, restoreErr := settle.Transition(it, iss.number, forge.InProgress, settle.ForReason(dispatchrecord.ReasonStopped), "stopped before the bundle relay")
+			// Reported even if the restore failed, as transitionState does.
+			recoverSettled(c, iss.number, v, note)
+			if restoreErr != nil {
+				return fmt.Errorf("recover: restore #%s to %s: %w", issueNum, c.FailedLabel, restoreErr)
+			}
+			return waves.ErrSignalledStop
+		}
+		// Recover never calls gate.Hold (agent-recover.yml or, for a
+		// daemon/bare pickup, recoverLabeled holds the claim and its PR may
+		// still be open), so Launch's decline releases nothing; recoverLabeled
+		// parks the issue itself if recoverIssue stops before landing.
+		return waves.ErrSignalledStop
+	}
+	// This Dispatch never calls Run, so EnsureRunLineage gives it Run's
+	// quarantine-prior-run-logs guarantee (issue #2575). The pass logs were
+	// read before it existed, which can only make the Unreviewed check
+	// decline wrongly, never land a PR.
+	if err := d.EnsureRunLineage(); err != nil {
+		fmt.Fprintf(stderr, "    ?? #%s: ensure run lineage: %v\n", issueNum, err)
+	}
+	_, err := s.LandRecover(d, dec)
 	// Leave must run before Settle's final abort re-check, or a signal
 	// landing the instant after settling finishes would still find this
 	// issue in-flight and reclaim it right back to Dispatchable (#3522).
@@ -1600,7 +1594,7 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 	relayed := err == nil
 	// Nothing relayed is not a failure cause: parkQueueFailure records none.
 	relayErr := err
-	if errors.Is(err, settle.ErrNothingToRecover) {
+	if errors.Is(err, settle.ErrNothingRelayed) {
 		relayErr = nil
 	}
 	if queue {

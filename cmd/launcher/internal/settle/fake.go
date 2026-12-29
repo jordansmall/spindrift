@@ -24,8 +24,7 @@ type SettlePatchCall struct {
 	Num, PRURL string
 }
 
-// RecoverCall records one Recover or LandRecover invocation that passed its
-// pre-Begin declines and whose Begin succeeded.
+// RecoverCall records one LandRecover invocation.
 type RecoverCall struct {
 	Num, OpenPR string
 	Strict      bool
@@ -36,7 +35,7 @@ type RecoverCall struct {
 // Fake is an in-memory Settler for tests that assert call wiring rather than
 // merge-gate behavior. All methods are safe for concurrent use.
 type Fake struct {
-	// Hooks lets a test run a callback inside Recover, before the call is
+	// Hooks lets a test run a callback inside LandRecover, before the call is
 	// recorded; see fakehook.
 	fakehook.Hooks
 
@@ -44,16 +43,10 @@ type Fake struct {
 
 	SettleCalls      []SettleCall
 	SettlePatchCalls []SettlePatchCall
-	// Settlement is what Settle, SettlePatch and Recover return.
+	// Settlement is what Settle, SettlePatch and LandRecover return.
 	Settlement   Settlement
 	RecoverCalls []RecoverCall
-	// RecoverDecline, when non-zero, is returned by Recover before Begin, as
-	// the real Recover's unreviewed decline is.
-	RecoverDecline Settlement
-	// RecoverNothing makes Recover return ErrNothingToRecover before Begin.
-	RecoverNothing bool
-	// RecoverErr is returned by Recover after a successful Begin, and by
-	// LandRecover.
+	// RecoverErr is returned by LandRecover.
 	RecoverErr error
 	// RecoverAction overrides DecideRecover's Action; zero decides RecoverAdopt
 	// when the input has an open PR, else RecoverRelay.
@@ -82,27 +75,6 @@ func (f *Fake) SettlePatch(owner dispatchkey.Key, num, prURL string) Settlement 
 	defer f.mu.Unlock()
 	f.SettlePatchCalls = append(f.SettlePatchCalls, SettlePatchCall{Owner: owner, Num: num, PRURL: prURL})
 	return f.Settlement
-}
-
-// Recover returns RecoverDecline or ErrNothingToRecover without calling Begin
-// when set. Otherwise it calls Begin and returns its error unchanged, so a
-// declined Begin records nothing and RecoverCalls proves a landing was tried;
-// then it returns Settlement and RecoverErr.
-func (f *Fake) Recover(in RecoverInput) (Settlement, error) {
-	if f.RecoverDecline != (Settlement{}) {
-		return f.RecoverDecline, nil
-	}
-	if f.RecoverNothing {
-		return Settlement{}, ErrNothingToRecover
-	}
-	if _, err := in.Begin(); err != nil {
-		return Settlement{}, err
-	}
-	f.Fire("Recover")
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.RecoverCalls = append(f.RecoverCalls, RecoverCall{Num: in.Num, OpenPR: in.OpenPR, Strict: in.Strict, Resolved: in.Resolved, Passes: in.Passes})
-	return f.Settlement, f.RecoverErr
 }
 
 // DecideRecover returns the decision RecoverAction names, keeping in.

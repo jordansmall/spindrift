@@ -6,10 +6,10 @@ import (
 )
 
 // Situation is the shared read of relayed-branch adoption evidence that
-// Recover's decline policy and the landers' landRelayed both consult.
+// DecideRecover's decline policy and the landers' landRelayed both consult.
 type Situation struct {
 	// OpenPRFound is the caller's fact to supply, not one this package
-	// resolves; Recover takes it from RecoverInput.OpenPR.
+	// resolves; DecideRecover takes it from RecoverInput.OpenPR.
 	OpenPRFound       bool
 	BundlePresent     bool
 	SelfReportSuccess bool

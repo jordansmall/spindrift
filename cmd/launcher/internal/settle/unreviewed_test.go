@@ -147,7 +147,7 @@ func pushOnlyUnreviewedCases() []pushOnlyCase {
 			name: "recover declines an unreviewed local run: " + rc.name, entry: entryRelayed, local: true, bundle: true,
 			setup:  withPassesEnv(passes),
 			result: func(*pushOnlyEnv) dispatch.Result { return res },
-			want:   unreviewed, abandoned: true, declined: true, wantBundle: bundleKept,
+			want:   Settlement{}, abandoned: true, declined: true, wantBundle: bundleKept,
 			check: func(t *testing.T, e *pushOnlyEnv) {
 				t.Helper()
 				if len(e.fc.RecordLandingCalls) != 0 {

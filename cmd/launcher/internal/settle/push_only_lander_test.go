@@ -36,8 +36,8 @@ type pushOnlyEntry int
 
 const (
 	entrySettle  pushOnlyEntry = iota
-	entryRelayed               // Recover without an open PR: lands the relayed branch
-	entryAdopted               // Recover with an open PR: adopts it
+	entryRelayed               // recover without an open PR: lands the relayed branch
+	entryAdopted               // recover with an open PR: adopts it
 )
 
 type bundleFate int
@@ -66,7 +66,7 @@ type pushOnlyCase struct {
 
 	want         Settlement
 	abandoned    bool // a stop or a decline left the issue untouched
-	declined     bool // Recover returns its Settlement before Begin claims the issue
+	declined     bool // DecideRecover declines (RecoverUnreviewed), so Begin never claims the issue
 	wantSteps    []Step
 	wantLabels   []string
 	wantNoLabels []string
@@ -589,28 +589,25 @@ func TestSettle_PushOnlyLander(t *testing.T) {
 			}
 			res.Passes = env.passes
 			var got Settlement
+			var gotAct RecoverAction
 			var stderr string
 			begins := 0
 			begin := func() (dispatch.Dispatcher, error) { begins++; return dispatch.NewFake(), nil }
 			run := func() {
 				switch tc.entry {
 				case entryRelayed:
-					st, err := env.s.Recover(RecoverInput{
-						Num: "1", Resolved: res.Resolved, Passes: res.Passes,
-						Begin: begin,
-					})
+					st, act, err := recoverThrough(env.s, begin, RecoverInput{Num: "1", Resolved: res.Resolved, Passes: res.Passes})
+					gotAct = act
 					got = st
 					if err != nil {
-						t.Errorf("Recover err = %v, want nil", err)
+						t.Errorf("LandRecover err = %v, want nil", err)
 					}
 				case entryAdopted:
-					st, err := env.s.Recover(RecoverInput{
-						Num: "1", OpenPR: pushOnlyBranch,
-						Begin: begin,
-					})
+					st, act, err := recoverThrough(env.s, begin, RecoverInput{Num: "1", OpenPR: pushOnlyBranch})
+					gotAct = act
 					got = st
 					if err != nil {
-						t.Errorf("Recover err = %v, want nil", err)
+						t.Errorf("LandRecover err = %v, want nil", err)
 					}
 				default:
 					got = env.s.Settle(dispatch.NewFake(), "1", gen, res)
@@ -623,6 +620,9 @@ func TestSettle_PushOnlyLander(t *testing.T) {
 			}
 
 			iss, _ := fc.Issue("1")
+			if tc.entry != entrySettle && (gotAct == RecoverUnreviewed) != tc.declined {
+				t.Errorf("decision = %v; want RecoverUnreviewed exactly when declined (%v)", gotAct, tc.declined)
+			}
 			if tc.entry != entrySettle && (begins == 0) != tc.declined {
 				t.Errorf("Begin called %d times; want it skipped exactly when declined (%v)", begins, tc.declined)
 			}

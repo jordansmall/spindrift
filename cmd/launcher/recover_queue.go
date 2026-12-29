@@ -26,10 +26,11 @@ import (
 // landable and the scan should move on; it may have posted a give-up comment.
 var errRecoverIneligible = errors.New("recover: issue not eligible for queue recovery")
 
-// errNothingToSalvage is recoverIssue's verdict that strict declined an issue
-// before Begin ran: no open PR and no bundle with a success self-report. It lets
-// recoverStranded release the issue rather than park it. A relay that began and
-// then opened nothing is not this: that issue has work to retry.
+// errNothingToSalvage is recoverIssue's verdict that DecideRecover returned
+// RecoverNothing, so no claim was made: no open PR and no bundle with a success
+// self-report. It lets recoverStranded release the issue rather than park it. A
+// relay that began and then opened nothing is not this: that issue has work to
+// retry.
 var errNothingToSalvage = errors.New("no open PR and no bundle with a success self-report")
 
 // recoverQueueOne is recoverQueueScan with includeStranded=false, kept so the
