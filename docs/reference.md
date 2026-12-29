@@ -404,7 +404,9 @@ Each `ready` is how many issues a run started now would take:
   pull requests counts 0. With `--include-stranded`, the `marked_free` issues
   below (in progress, claim marker present, lock free) count too, matching what
   `spindrift recover --include-stranded` would adopt. A stranded issue still
-  backing off after a release is not counted.
+  backing off after a release is not counted. The count is the number of recover
+  plans whose verdict is take: the queue scan takes the first of those, so the
+  two cannot disagree (ADR 0087).
 
 The `work` kind also says why candidates are not ready, in two fields that
 are always present (`held` is `[]`, never `null`, when nothing is held):
