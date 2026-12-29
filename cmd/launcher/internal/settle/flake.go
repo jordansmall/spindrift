@@ -225,9 +225,9 @@ func (s prLander) fileFlakeFindings(num, pr, head, detail string) {
 	for _, group := range groupFlakeChecks(checks) {
 		fc := group.checks[0]
 		if ref, tracked := index[group.key]; tracked {
-			if n, isIssue := strings.CutPrefix(ref, "#"); isIssue {
-				if err := s.it.Comment(n, flakeComment(group.checks, pr, head)); err != nil {
-					fmt.Fprintf(os.Stderr, "    ?? #%s: comment on flake finding %s failed: %v\n", num, ref, err)
+			if ref.issue.ID != "" {
+				if err := s.it.Comment(ref.issue.ID, flakeComment(group.checks, pr, head)); err != nil {
+					fmt.Fprintf(os.Stderr, "    ?? #%s: comment on flake finding %s failed: %v\n", num, ref.label, err)
 				}
 			}
 			continue

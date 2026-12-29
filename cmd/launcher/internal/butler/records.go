@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/dispatchrecord"
+	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/hostpaths"
 	"spindrift.dev/launcher/internal/ledger"
 	"spindrift.dev/launcher/internal/recordsdigest"
@@ -162,9 +163,9 @@ func (r *recordsSettle) validate(num string, raw []string) ([]string, []ledger.D
 	return vetFindings(r.out, num, r.chore, raw, r.digest.Anchors(r.rendered), refuse)
 }
 
-func (*recordsSettle) lead(settle.Finding) string     { return "" }
-func (*recordsSettle) labels(settle.Finding) []string { return nil }
-func (*recordsSettle) filed(settle.Finding, string)   {}
+func (*recordsSettle) lead(settle.Finding) string           { return "" }
+func (*recordsSettle) labels(settle.Finding) []string       { return nil }
+func (*recordsSettle) filed(settle.Finding, forge.IssueRef) {}
 
 // trailer is the host-rendered evidence rows. They follow any promotion note,
 // so the visible body ends with them rather than the model's transcription.

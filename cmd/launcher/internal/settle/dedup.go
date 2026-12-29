@@ -211,13 +211,33 @@ func isFindingIssue(labels []string) bool {
 	return false
 }
 
+// dedupRef is what a dedup index key resolves to: label is the display text
+// ("#N", or this run's "<title>") and issue the typed reference callers act
+// on. A same-run twin has a zero issue, since its tracker id is not known to
+// the index, and a backlog entry has only an ID: forge.Issue carries no URL.
+type dedupRef struct {
+	label string
+	issue forge.IssueRef
+}
+
+// backlogRef is the dedupRef for a finding issue already on the tracker.
+func backlogRef(number string) dedupRef {
+	return dedupRef{label: "#" + number, issue: forge.IssueRef{ID: number}}
+}
+
+// runRef is the dedupRef for a finding this run filed under title. %q keeps
+// the label newline-free, backing up markdownInlineText.
+func runRef(title string) dedupRef {
+	return dedupRef{label: fmt.Sprintf("this run's %q", title)}
+}
+
 // indexFindingIssues folds each finding-labelled issue in issues into index,
-// keyed by its marker's dedup terms and valued "#" plus its number or key. A
+// keyed by its marker's dedup terms and valued by its backlogRef. A
 // non-finding issue is skipped: dedup only ever consults an issue
 // fileIssueIntentsDetailed itself filed. Later calls overwrite earlier ones for
 // a shared key. An issue that notPlannedExpired for chore at notPlannedBefore
 // is skipped too.
-func indexFindingIssues(index map[string]string, issues []forge.Issue, chore string, notPlannedBefore time.Time) {
+func indexFindingIssues(index map[string]dedupRef, issues []forge.Issue, chore string, notPlannedBefore time.Time) {
 	for _, iss := range issues {
 		if !isFindingIssue(iss.Labels) {
 			continue
@@ -225,7 +245,7 @@ func indexFindingIssues(index map[string]string, issues []forge.Issue, chore str
 		if notPlannedExpired(iss, chore, notPlannedBefore) {
 			continue
 		}
-		ref := "#" + iss.Number
+		ref := backlogRef(iss.Number)
 		for _, k := range parseDedupMarker(iss.Body) {
 			if isProvenanceTerm(k) {
 				continue
@@ -253,8 +273,8 @@ func notPlannedExpired(iss forge.Issue, chore string, cutoff time.Time) bool {
 // is indexed first so the open issue wins a shared key. Only a test fake
 // lacks forge.LabeledBacklogLister (jira and forgejo refuse a Connector
 // without tracker.labeled), and it falls back to open issues only.
-func backlogDedupIndex(it forge.IssueTracker, num, chore string, notPlannedBefore time.Time) map[string]string {
-	index := make(map[string]string)
+func backlogDedupIndex(it forge.IssueTracker, num, chore string, notPlannedBefore time.Time) map[string]dedupRef {
+	index := make(map[string]dedupRef)
 	lister, ok := forge.As[forge.LabeledBacklogLister](it)
 	if !ok {
 		issues, err := it.ListOpenIssues()
@@ -283,12 +303,12 @@ func backlogDedupIndex(it forge.IssueTracker, num, chore string, notPlannedBefor
 type dedupOverlap struct {
 	// covered is the subset of the intent's keys already tracked, sorted.
 	covered []string
-	// refs names the distinct references covering them, in covered's
+	// labels names the distinct references covering them, in covered's
 	// sorted order so it is deterministic despite map order.
-	refs []string
-	// refOf is the reference covering each covered key, which refs
+	labels []string
+	// refOf is the reference covering each covered key, which labels
 	// flattens.
-	refOf map[string]string
+	refOf map[string]forge.IssueRef
 	// full is true only when every key is covered and there was at least
 	// one: an empty key set must never read as "already tracked".
 	full bool
@@ -301,9 +321,9 @@ func (ov dedupOverlap) partial() bool { return !ov.full && len(ov.covered) > 0 }
 
 // matchDedup partitions keys against index, returning how much of the set
 // index already tracks.
-func matchDedup(index map[string]string, keys map[string]bool) dedupOverlap {
+func matchDedup(index map[string]dedupRef, keys map[string]bool) dedupOverlap {
 	var ov dedupOverlap
-	ov.refOf = make(map[string]string)
+	ov.refOf = make(map[string]forge.IssueRef)
 	total := 0
 	for k := range keys {
 		if isProvenanceTerm(k) {
@@ -312,16 +332,16 @@ func matchDedup(index map[string]string, keys map[string]bool) dedupOverlap {
 		total++
 		if ref, ok := index[k]; ok {
 			ov.covered = append(ov.covered, k)
-			ov.refOf[k] = ref
+			ov.refOf[k] = ref.issue
 		}
 	}
 	sort.Strings(ov.covered)
 	seen := make(map[string]bool)
 	for _, k := range ov.covered {
-		ref := index[k]
-		if !seen[ref] {
-			seen[ref] = true
-			ov.refs = append(ov.refs, ref)
+		label := index[k].label
+		if !seen[label] {
+			seen[label] = true
+			ov.labels = append(ov.labels, label)
 		}
 	}
 	ov.full = total > 0 && len(ov.covered) == total
@@ -392,8 +412,8 @@ func dedupLineOverlap(a, b string) bool {
 // Aliases join runKeys too, so a later key overlapping only an alias chains
 // onto the same ref, but only after the loop: joining mid-loop would let a key
 // chain onto its own sibling, making the result depend on map order.
-func applyRunLineOverlap(dedupIndex, runKeys map[string]string, keys map[string]bool) {
-	aliases := make(map[string]string)
+func applyRunLineOverlap(dedupIndex, runKeys map[string]dedupRef, keys map[string]bool) {
+	aliases := make(map[string]dedupRef)
 	for k := range keys {
 		if _, ok := dedupIndex[k]; ok {
 			continue
@@ -424,11 +444,11 @@ type DedupPolicy struct {
 	// key set and its marker terms.
 	Terms func(Finding) []string
 	// OnDuplicate, when set, sees each finding a full dedup overlap skips,
-	// with the ref covering each of its terms ("#" plus a backlog issue's
-	// number or key, a this-run ref for a same-run twin), keyed by the term as
-	// Terms (or the finding's own DedupTerms) returned it. A skipped finding
-	// never reaches OnFiled.
-	OnDuplicate func(f Finding, refByTerm map[string]string)
+	// with the reference covering each of its terms, keyed by the term as
+	// Terms (or the finding's own DedupTerms) returned it. A backlog issue's
+	// reference carries its ID only; a same-run twin's is the zero IssueRef.
+	// A skipped finding never reaches OnFiled.
+	OnDuplicate func(f Finding, refByTerm map[string]forge.IssueRef)
 	// Chore and NotPlannedBefore: a closed-not-planned finding of Chore
 	// (carrying its chore=<name> marker term) closed at or before
 	// NotPlannedBefore no longer suppresses; zero never expires.

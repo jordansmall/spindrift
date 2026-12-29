@@ -38,12 +38,12 @@ func (in issueIntent) finding() Finding {
 // beyond the provenance label, and OnFiled, run once the issue exists on the
 // tracker, never on a failed or skipped intent (see
 // fileIssueIntentsDetailedFunc), so a callback spending shared state (like
-// promotion room) commits the spend only once the filing is real. url is ""
-// when the tracker filed the issue but returned an unusable URL.
+// promotion room) commits the spend only once the filing is real. The ref is
+// zero when the tracker filed the issue but returned an unusable URL.
 type Decoration struct {
 	Backlink    string
 	ExtraLabels []string
-	OnFiled     func(url string)
+	OnFiled     func(ref forge.IssueRef)
 }
 
 // ButlerFiling is FileButlerFindings's tally: the URLs of the findings that
@@ -77,7 +77,7 @@ func FileButlerFindings(progress Progress, it forge.IssueTracker, num string, re
 	}
 	decide := plan(findings)
 
-	rawFiled := fileIssueIntentsDetailedFunc(progress, it, num, capped, findingLabel, dedup, func(in issueIntent) (string, []string, func(string)) {
+	rawFiled := fileIssueIntentsDetailedFunc(progress, it, num, capped, findingLabel, dedup, func(in issueIntent) (string, []string, func(forge.IssueRef)) {
 		d := decide(in.finding())
 		return d.Backlink, d.ExtraLabels, d.OnFiled
 	})

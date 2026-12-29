@@ -166,13 +166,13 @@ func TestMatchDedup_AcrossOldAndNewSeparatorStyle(t *testing.T) {
 
 	oldMarkerBody := "some finding body\n\n" +
 		"<!-- spindrift-dedup: cmd/launcher/internal/runner/mount.go:mountParams.boxForgeAndIssueAccess -->"
-	index := make(map[string]string)
+	index := make(map[string]dedupRef)
 	indexFindingIssues(index, []forge.Issue{
 		{Number: "9", Labels: []string{dispatchkind.Work.FindingLabel}, Body: oldMarkerBody},
 	}, "", time.Time{})
 
 	ov := matchDedup(index, keys)
-	if !ov.full || len(ov.refs) != 1 || ov.refs[0] != "#9" {
+	if !ov.full || len(ov.labels) != 1 || ov.labels[0] != "#9" {
 		t.Errorf("matchDedup = %+v, want full match against #9", ov)
 	}
 }
@@ -352,37 +352,37 @@ func TestBuildDedupMarker_AllInvalidTermsProducesEmpty(t *testing.T) {
 // them.
 func TestMatchDedup(t *testing.T) {
 	// Both keys covered by the same issue: full, refs names it once.
-	index := map[string]string{"site a": "#42", "site b": "#42"}
+	index := map[string]dedupRef{"site a": backlogRef("42"), "site b": backlogRef("42")}
 	ov := matchDedup(index, map[string]bool{"site a": true, "site b": true})
-	if !ov.full || len(ov.refs) != 1 || ov.refs[0] != "#42" {
+	if !ov.full || len(ov.labels) != 1 || ov.labels[0] != "#42" {
 		t.Errorf("matchDedup(all covered, one issue) = %+v, want full, refs [#42]", ov)
 	}
 
 	// Both keys covered, but by two different issues: full, refs names both
 	// in covered-key-sorted order.
-	index = map[string]string{"site a": "#42", "site b": "#43"}
+	index = map[string]dedupRef{"site a": backlogRef("42"), "site b": backlogRef("43")}
 	ov = matchDedup(index, map[string]bool{"site a": true, "site b": true})
-	if !ov.full || len(ov.refs) != 2 || ov.refs[0] != "#42" || ov.refs[1] != "#43" {
+	if !ov.full || len(ov.labels) != 2 || ov.labels[0] != "#42" || ov.labels[1] != "#43" {
 		t.Errorf("matchDedup(all covered, two issues) = %+v, want full, refs [#42 #43]", ov)
 	}
 
 	// Only one of two keys covered: the caller must still file, so covered
 	// must name exactly the tracked site, not the whole set.
 	ov = matchDedup(index, map[string]bool{"site a": true, "site c": true})
-	if ov.full || len(ov.covered) != 1 || ov.covered[0] != "site a" || len(ov.refs) != 1 || ov.refs[0] != "#42" {
+	if ov.full || len(ov.covered) != 1 || ov.covered[0] != "site a" || len(ov.labels) != 1 || ov.labels[0] != "#42" {
 		t.Errorf("matchDedup(partial) = %+v, want not full, covered [site a], refs [#42]", ov)
 	}
 
 	// Two of three keys covered, by two different issues: not full, but
 	// refs still names both -- the partial-overlap line prints them all.
 	ov = matchDedup(index, map[string]bool{"site a": true, "site b": true, "site c": true})
-	if ov.full || len(ov.covered) != 2 || len(ov.refs) != 2 || ov.refs[0] != "#42" || ov.refs[1] != "#43" {
+	if ov.full || len(ov.covered) != 2 || len(ov.labels) != 2 || ov.labels[0] != "#42" || ov.labels[1] != "#43" {
 		t.Errorf("matchDedup(partial, two issues) = %+v, want not full, covered [site a site b], refs [#42 #43]", ov)
 	}
 
 	// Disjoint key set: nothing covered, no refs.
 	ov = matchDedup(index, map[string]bool{"nothing here": true})
-	if ov.full || len(ov.covered) != 0 || len(ov.refs) != 0 {
+	if ov.full || len(ov.covered) != 0 || len(ov.labels) != 0 {
 		t.Errorf("matchDedup(disjoint) = %+v, want not full, empty covered and refs", ov)
 	}
 
@@ -390,7 +390,7 @@ func TestMatchDedup(t *testing.T) {
 	// TestFileIssueIntentsDetailed_Dedup_NoTermsWarns for the caller-side
 	// guard this backs.
 	ov = matchDedup(index, map[string]bool{})
-	if ov.full || len(ov.covered) != 0 || len(ov.refs) != 0 {
+	if ov.full || len(ov.covered) != 0 || len(ov.labels) != 0 {
 		t.Errorf("matchDedup(empty keys) = %+v, want not full, empty covered and refs", ov)
 	}
 }
@@ -399,10 +399,10 @@ func TestMatchDedup(t *testing.T) {
 // must both be deterministic: sorted key order, not whichever key the runtime
 // visits first. Looped to pin this against map-order flakiness.
 func TestMatchDedup_DeterministicRefsAcrossManyCoveredKeys(t *testing.T) {
-	index := map[string]string{
-		"a site": "#1",
-		"b site": "#2",
-		"c site": "#3",
+	index := map[string]dedupRef{
+		"a site": backlogRef("1"),
+		"b site": backlogRef("2"),
+		"c site": backlogRef("3"),
 	}
 	keys := map[string]bool{"a site": true, "b site": true, "c site": true}
 	for i := 0; i < 20; i++ {
@@ -410,7 +410,7 @@ func TestMatchDedup_DeterministicRefsAcrossManyCoveredKeys(t *testing.T) {
 		if !ov.full || len(ov.covered) != 3 || ov.covered[0] != "a site" || ov.covered[1] != "b site" || ov.covered[2] != "c site" {
 			t.Fatalf("iteration %d: matchDedup = %+v, want full, covered [a site b site c site]", i, ov)
 		}
-		if len(ov.refs) != 3 || ov.refs[0] != "#1" || ov.refs[1] != "#2" || ov.refs[2] != "#3" {
+		if len(ov.labels) != 3 || ov.labels[0] != "#1" || ov.labels[1] != "#2" || ov.labels[2] != "#3" {
 			t.Fatalf("iteration %d: matchDedup = %+v, want refs [#1 #2 #3]", i, ov)
 		}
 	}
@@ -483,14 +483,14 @@ func TestDedupLineOverlap(t *testing.T) {
 // map-order flakiness.
 func TestApplyRunLineOverlap_DeterministicRefAcrossOverlappingRunKeys(t *testing.T) {
 	for i := 0; i < 20; i++ {
-		dedupIndex := map[string]string{}
-		runKeys := map[string]string{
-			"pkg:file:go:80-85": "ref A",
-			"pkg:file:go:82-90": "ref B",
+		dedupIndex := map[string]dedupRef{}
+		runKeys := map[string]dedupRef{
+			"pkg:file:go:80-85": {label: "ref A"},
+			"pkg:file:go:82-90": {label: "ref B"},
 		}
 		keys := map[string]bool{"pkg:file:go:83": true}
 		applyRunLineOverlap(dedupIndex, runKeys, keys)
-		if got := dedupIndex["pkg:file:go:83"]; got != "ref A" {
+		if got := dedupIndex["pkg:file:go:83"].label; got != "ref A" {
 			t.Fatalf("iteration %d: dedupIndex[%q] = %q, want %q", i, "pkg:file:go:83", got, "ref A")
 		}
 	}
@@ -501,11 +501,11 @@ func TestApplyRunLineOverlap_DeterministicRefAcrossOverlappingRunKeys(t *testing
 // unaliased whichever key the map visits first. Looped against map order.
 func TestApplyRunLineOverlap_SiblingKeysNeverChain(t *testing.T) {
 	for i := 0; i < 200; i++ {
-		dedupIndex := map[string]string{"pkg:file:go:80": "ref A"}
-		runKeys := map[string]string{"pkg:file:go:80": "ref A"}
+		dedupIndex := map[string]dedupRef{"pkg:file:go:80": {label: "ref A"}}
+		runKeys := map[string]dedupRef{"pkg:file:go:80": {label: "ref A"}}
 		keys := map[string]bool{"pkg:file:go:80-83": true, "pkg:file:go:83-90": true}
 		applyRunLineOverlap(dedupIndex, runKeys, keys)
-		if got := dedupIndex["pkg:file:go:80-83"]; got != "ref A" {
+		if got := dedupIndex["pkg:file:go:80-83"].label; got != "ref A" {
 			t.Fatalf("iteration %d: dedupIndex[%q] = %q, want %q", i, "pkg:file:go:80-83", got, "ref A")
 		}
 		if got, ok := dedupIndex["pkg:file:go:83-90"]; ok {
@@ -608,8 +608,8 @@ func TestBacklogDedupIndex_PrefersLabeledBacklogLister(t *testing.T) {
 			}
 		}
 	}
-	if index["race in settle"] != "#9" {
-		t.Errorf("index[race in settle] = %q, want #9", index["race in settle"])
+	if index["race in settle"].label != "#9" {
+		t.Errorf("index[race in settle] = %q, want #9", index["race in settle"].label)
 	}
 	if _, ok := index["from list open issues"]; ok {
 		t.Error("index carries a key from ListOpenIssues; want the capability path used exclusively")
@@ -625,8 +625,8 @@ func TestBacklogDedupIndex_FallsBackToListOpenIssues(t *testing.T) {
 
 	index := backlogDedupIndex(fc, "100", "", time.Time{})
 
-	if index["race in settle"] != "#1" {
-		t.Errorf("index[race in settle] = %q, want #1", index["race in settle"])
+	if index["race in settle"].label != "#1" {
+		t.Errorf("index[race in settle] = %q, want #1", index["race in settle"].label)
 	}
 	if _, ok := index["not a finding"]; ok {
 		t.Error("index carries a key from an issue lacking a finding label")
@@ -646,7 +646,7 @@ func TestBacklogDedupIndex_ListFailureWarnsAndReturnsEmpty(t *testing.T) {
 		},
 	}
 
-	var index map[string]string
+	var index map[string]dedupRef
 	stderr := captureStderr(t, func() {
 		index = backlogDedupIndex(stub, "100", "", time.Time{})
 	})
@@ -674,8 +674,8 @@ func TestBacklogDedupIndex_IndexesClosedFindingIssue(t *testing.T) {
 
 	index := backlogDedupIndex(stub, "100", "", time.Time{})
 
-	if index["closed site"] != "#5" {
-		t.Errorf("index[closed site] = %q, want #5", index["closed site"])
+	if index["closed site"].label != "#5" {
+		t.Errorf("index[closed site] = %q, want #5", index["closed site"].label)
 	}
 }
 
@@ -694,8 +694,8 @@ func TestBacklogDedupIndex_IndexesClosedButlerFindingIssue(t *testing.T) {
 
 	index := backlogDedupIndex(stub, "100", "", time.Time{})
 
-	if index["closed butler site"] != "#7" {
-		t.Errorf("index[closed butler site] = %q, want #7", index["closed butler site"])
+	if index["closed butler site"].label != "#7" {
+		t.Errorf("index[closed butler site] = %q, want #7", index["closed butler site"].label)
 	}
 }
 
@@ -714,8 +714,8 @@ func TestBacklogDedupIndex_IndexesButlerPatchLabelledIssue(t *testing.T) {
 
 	index := backlogDedupIndex(stub, "100", "", time.Time{})
 
-	if index["patched butler site"] != "#9" {
-		t.Errorf("index[patched butler site] = %q, want #9", index["patched butler site"])
+	if index["patched butler site"].label != "#9" {
+		t.Errorf("index[patched butler site] = %q, want #9", index["patched butler site"].label)
 	}
 }
 
@@ -756,8 +756,8 @@ func TestBacklogDedupIndex_OpenRefWinsOverClosedForSharedKey(t *testing.T) {
 
 	index := backlogDedupIndex(stub, "100", "", time.Time{})
 
-	if index["shared site"] != "#9" {
-		t.Errorf("index[shared site] = %q, want #9 (open ref wins)", index["shared site"])
+	if index["shared site"].label != "#9" {
+		t.Errorf("index[shared site] = %q, want #9 (open ref wins)", index["shared site"].label)
 	}
 }
 
@@ -777,13 +777,13 @@ func TestBacklogDedupIndex_ClosedFailureWarnsAndKeepsOpenKeys(t *testing.T) {
 		},
 	}
 
-	var index map[string]string
+	var index map[string]dedupRef
 	stderr := captureStderr(t, func() {
 		index = backlogDedupIndex(stub, "100", "", time.Time{})
 	})
 
-	if index["open site"] != "#9" {
-		t.Errorf("index[open site] = %q, want #9 (open lookup unaffected by closed failure)", index["open site"])
+	if index["open site"].label != "#9" {
+		t.Errorf("index[open site] = %q, want #9 (open lookup unaffected by closed failure)", index["open site"].label)
 	}
 	if !strings.Contains(stderr, "?? #100") || !strings.Contains(stderr, "closed") || !strings.Contains(stderr, "boom") {
 		t.Errorf("stderr = %q, want a warning naming issue #100, \"closed\", and the underlying error", stderr)
@@ -805,13 +805,13 @@ func TestBacklogDedupIndex_OpenFailureWarnsAndKeepsClosedKeys(t *testing.T) {
 		},
 	}
 
-	var index map[string]string
+	var index map[string]dedupRef
 	stderr := captureStderr(t, func() {
 		index = backlogDedupIndex(stub, "100", "", time.Time{})
 	})
 
-	if index["closed site"] != "#5" {
-		t.Errorf("index[closed site] = %q, want #5 (closed lookup unaffected by open failure)", index["closed site"])
+	if index["closed site"].label != "#5" {
+		t.Errorf("index[closed site] = %q, want #5 (closed lookup unaffected by open failure)", index["closed site"].label)
 	}
 	if !strings.Contains(stderr, "?? #100") || !strings.Contains(stderr, "open") || !strings.Contains(stderr, "boom") {
 		t.Errorf("stderr = %q, want a warning naming issue #100, \"open\", and the underlying error", stderr)
@@ -879,7 +879,7 @@ func TestDedupMarker_RoundTripsTuningChoreTerm(t *testing.T) {
 // it must neither index nor count toward matching.
 func TestTuningChoreTermIsNotADedupKey(t *testing.T) {
 	label := dispatchkind.Work.FindingLabel
-	index := make(map[string]string)
+	index := make(map[string]dedupRef)
 	indexFindingIssues(index, []forge.Issue{
 		{Number: "7", Labels: []string{label}, Body: buildDedupMarker([]string{"site a", tuningTerm})},
 	}, "", time.Time{})
@@ -888,16 +888,16 @@ func TestTuningChoreTermIsNotADedupKey(t *testing.T) {
 	}
 
 	ov := matchDedup(index, map[string]bool{"site b": true, tuningTerm: true})
-	if ov.full || len(ov.covered) != 0 || len(ov.refs) != 0 {
+	if ov.full || len(ov.covered) != 0 || len(ov.labels) != 0 {
 		t.Errorf("matchDedup(distinct tuning finding) = %+v, want no overlap", ov)
 	}
 
 	ov = matchDedup(index, map[string]bool{"site a": true, tuningTerm: true})
-	if !ov.full || len(ov.covered) != 1 || len(ov.refs) != 1 || ov.refs[0] != "#7" {
+	if !ov.full || len(ov.covered) != 1 || len(ov.labels) != 1 || ov.labels[0] != "#7" {
 		t.Errorf("matchDedup(real keys covered + term) = %+v, want full against #7", ov)
 	}
 
-	ov = matchDedup(map[string]string{tuningTerm: "#7"}, map[string]bool{tuningTerm: true})
+	ov = matchDedup(map[string]dedupRef{tuningTerm: backlogRef("7")}, map[string]bool{tuningTerm: true})
 	if ov.full || len(ov.covered) != 0 {
 		t.Errorf("matchDedup(term-only intent) = %+v, want not full", ov)
 	}
@@ -928,7 +928,7 @@ func TestIndexFindingIssues_NotPlannedExpiry(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			c.iss.Number, c.iss.Labels = "5", []string{label}
-			index := make(map[string]string)
+			index := make(map[string]dedupRef)
 			indexFindingIssues(index, []forge.Issue{c.iss}, "tuning", c.cutoff)
 			if _, ok := index["k"]; ok != c.covered {
 				t.Errorf("key covered = %v, want %v", ok, c.covered)
@@ -967,7 +967,7 @@ func TestIndexFindingIssues_NotPlannedExpiryFromLocalAdapter(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListIssuesWithLabels: %v", err)
 			}
-			index := make(map[string]string)
+			index := make(map[string]dedupRef)
 			indexFindingIssues(index, issues, "tuning", cutoff)
 			if _, ok := index["k"]; ok != c.covered {
 				t.Errorf("key covered = %v, want %v", ok, c.covered)
@@ -1006,7 +1006,7 @@ func TestChoreTermsAreNotDedupKeys(t *testing.T) {
 	if !isProvenanceTerm(term) || isProvenanceTerm("site a") {
 		t.Fatalf("isProvenanceTerm: %q = %v, \"site a\" = %v", term, isProvenanceTerm(term), isProvenanceTerm("site a"))
 	}
-	index := make(map[string]string)
+	index := make(map[string]dedupRef)
 	indexFindingIssues(index, []forge.Issue{
 		{Number: "7", Labels: []string{dispatchkind.Work.FindingLabel}, Body: buildDedupMarker([]string{"site a", term})},
 	}, "", time.Time{})
@@ -1022,11 +1022,11 @@ func TestNonCatalogChoreTermIsADedupKey(t *testing.T) {
 	if isProvenanceTerm(foo) || !isProvenanceTerm(tuningTerm) {
 		t.Fatalf("isProvenanceTerm: %q = %v, %q = %v", foo, isProvenanceTerm(foo), tuningTerm, isProvenanceTerm(tuningTerm))
 	}
-	index := make(map[string]string)
+	index := make(map[string]dedupRef)
 	indexFindingIssues(index, []forge.Issue{
 		{Number: "7", Labels: []string{dispatchkind.Work.FindingLabel}, Body: buildDedupMarker([]string{"site a", foo, tuningTerm})},
 	}, "", time.Time{})
-	if index[foo] != "#7" {
+	if index[foo].label != "#7" {
 		t.Errorf("index = %v, want %q indexed to #7", index, foo)
 	}
 	if _, ok := index[tuningTerm]; ok {
@@ -1148,7 +1148,7 @@ func TestIndexFindingIssues_NotPlannedExpiryIsScopedToTheChore(t *testing.T) {
 		chore   string
 		covered bool
 	}{{"tuning", false}, {"other", true}, {"", true}} {
-		index := make(map[string]string)
+		index := make(map[string]dedupRef)
 		indexFindingIssues(index, []forge.Issue{iss}, c.chore, cutoff)
 		if _, ok := index["k"]; ok != c.covered {
 			t.Errorf("chore %q: key covered = %v, want %v", c.chore, ok, c.covered)
