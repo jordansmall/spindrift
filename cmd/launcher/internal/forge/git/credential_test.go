@@ -140,7 +140,7 @@ func TestCloneToTemp_PersistsNoCredentialInRepositoryConfig(t *testing.T) {
 	clean, _ := authFixture(t)
 	cred := gitexec.Credential{Username: authUser, Password: authToken}
 
-	dir, _, cleanup, err := cloneToTemp(clean, cred, "spindrift-git-forge-test-*", time.Minute)
+	dir, _, cleanup, err := cloneToTemp(gitexec.NewRemote("git", clean, cred, time.Minute), "merge", "spindrift-git-forge-test-*")
 	if err != nil {
 		t.Fatalf("cloneToTemp: %v", err)
 	}
@@ -206,9 +206,10 @@ func TestRelayBundle_UserinfoRemote_AuthenticatesCloneAndPush(t *testing.T) {
 // git's host-only prompt failure.
 func TestRedirectedRemote_ErrorNamesTheConfiguredTargetRepo(t *testing.T) {
 	r := gitexectest.NewAuthRemote(t, authUser, authToken)
-	cred := gitexec.Credential{Username: authUser, Password: authToken}
 	for name, run := range map[string]func() error{
-		"clone": func() error { return cloneInto(r.MovedURL, cred, t.TempDir(), time.Minute) },
+		"clone": func() error {
+			return NewGitClient(withUserinfo(r.MovedURL), "main", "Test Bot", "bot@example.com").Merge("agent/issue-1")
+		},
 		"seed mirror": func() error {
 			return SeedMirror(withUserinfo(r.MovedURL), "main", t.TempDir())
 		},
