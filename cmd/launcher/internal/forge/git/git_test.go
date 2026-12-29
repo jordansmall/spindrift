@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -658,42 +657,10 @@ func TestGitClient_NetworkFailuresKeepTheirPrefixes(t *testing.T) {
 	})
 }
 
-// installGitShim puts a "git" shim ahead of the real one on PATH. On a
-// non-abort `git ... <subcommand> ...` it runs action, a shell snippet, then
-// passes through to the real git; every other subcommand passes straight
-// through. Checkout, merge, and rebase run locally, with no network round trip
-// that hangingRemoteURL or a pre-receive hook could hang, so the shim is the
-// only deterministic way to stall them.
-func installGitShim(t *testing.T, subcommand, action string) {
-	t.Helper()
-	realGit, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatalf("look up real git: %v", err)
-	}
-	shimDir := t.TempDir()
-	script := "#!/bin/sh\n" +
-		"sub=; skip=0\n" +
-		"for a; do\n" +
-		"  if [ $skip = 1 ]; then skip=0; continue; fi\n" +
-		"  case $a in -C|-c) skip=1;; *) sub=$a; break;; esac\n" +
-		"done\n" +
-		"case \" $*\" in *\" --abort\"*) sub=;; esac\n" +
-		"if [ \"$sub\" = \"" + subcommand + "\" ]; then\n" +
-		"  " + action + "\n" +
-		"fi\n" +
-		"exec " + realGit + " \"$@\"\n"
-	shim := filepath.Join(shimDir, "git")
-	testutil.WriteFixture(t, shimDir, "git", script)
-	if err := os.Chmod(shim, 0o755); err != nil {
-		t.Fatalf("chmod git shim: %v", err)
-	}
-	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
 // installHangingGitShim makes a non-abort `git ... <subcommand> ...` sleep forever.
 func installHangingGitShim(t *testing.T, subcommand string) {
 	t.Helper()
-	installGitShim(t, subcommand, "sleep 999")
+	testutil.InstallGitShim(t, subcommand, "sleep 999")
 }
 
 // The construction-time bound has to cover the merge invocation itself, not just the
@@ -733,7 +700,7 @@ func TestGitClient_Merge_SucceedsWhenGrandchildHoldsOutputPipe(t *testing.T) {
 			bare := newBareRemoteWithBranches(t)
 			// The grandchild outlives the ceiling below by a wide margin: Merge's own
 			// clone, fetch, WaitDelay, and push take seconds on a loaded CI builder.
-			installGitShim(t, sub, "sleep 60 &")
+			testutil.InstallGitShim(t, sub, "sleep 60 &")
 			g := NewGitClient(bare, "main", "Test Bot", "bot@example.com")
 
 			start := time.Now()
