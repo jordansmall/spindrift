@@ -1274,8 +1274,11 @@ func TestLocalTracker_PostIssue_WritesFileWithFrontmatterAndBody(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PostIssue: %v", err)
 	}
-	if ref != "local:fix-the-thing" {
-		t.Errorf("ref = %q, want %q", ref, "local:fix-the-thing")
+	if ref.URL != "local:fix-the-thing" {
+		t.Errorf("ref.URL = %q, want %q", ref.URL, "local:fix-the-thing")
+	}
+	if ref.ID != "" {
+		t.Errorf("ref.ID = %q, want empty: a slug is not an issue number", ref.ID)
 	}
 
 	data, err := os.ReadFile(filepath.Join(dir, "fix-the-thing.md"))
@@ -1316,7 +1319,7 @@ func TestLocalTracker_PostIssue_ReadBack_NoEmptyLabel(t *testing.T) {
 		t.Fatalf("PostIssue: %v", err)
 	}
 
-	iss, err := lt.Issue(strings.TrimPrefix(ref, "local:"))
+	iss, err := lt.Issue(strings.TrimPrefix(ref.URL, forge.LocalIssueURLScheme+":"))
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
@@ -1339,8 +1342,8 @@ func TestLocalTracker_PostIssue_SlugCollision_AppendsSuffix(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PostIssue: %v", err)
 	}
-	if ref != "local:fix-the-thing-2" {
-		t.Errorf("ref = %q, want %q", ref, "local:fix-the-thing-2")
+	if ref.URL != "local:fix-the-thing-2" {
+		t.Errorf("ref.URL = %q, want %q", ref.URL, "local:fix-the-thing-2")
 	}
 
 	orig, err := lt.Issue("fix-the-thing")
@@ -1439,7 +1442,7 @@ func TestLocalTracker_PostIssue_NewlineTitle_NoFrontmatterInjection(t *testing.T
 		t.Fatalf("PostIssue: %v", err)
 	}
 
-	iss, err := lt.Issue(strings.TrimPrefix(ref, "local:"))
+	iss, err := lt.Issue(strings.TrimPrefix(ref.URL, forge.LocalIssueURLScheme+":"))
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
@@ -1485,7 +1488,7 @@ func TestLocalTracker_PostIssue_LabelInjection_RoundTripsExactLabels(t *testing.
 				t.Fatalf("PostIssue: %v", err)
 			}
 
-			iss, err := lt.Issue(strings.TrimPrefix(ref, "local:"))
+			iss, err := lt.Issue(strings.TrimPrefix(ref.URL, forge.LocalIssueURLScheme+":"))
 			if err != nil {
 				t.Fatalf("Issue: %v", err)
 			}
@@ -1545,8 +1548,8 @@ func TestLocalTracker_PostIssue_PunctuationTitle_FallsBackToIssueSlug(t *testing
 	if err != nil {
 		t.Fatalf("PostIssue: %v", err)
 	}
-	if ref != "local:issue" {
-		t.Errorf("ref = %q, want %q", ref, "local:issue")
+	if ref.URL != "local:issue" {
+		t.Errorf("ref.URL = %q, want %q", ref.URL, "local:issue")
 	}
 	iss, err := lt.Issue("issue")
 	if err != nil {
@@ -1705,7 +1708,7 @@ func TestLocalTracker_PostIssue_ThenIssue_OrdinarySlugRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PostIssue: %v", err)
 	}
-	slug := strings.TrimPrefix(ref, "local:")
+	slug := strings.TrimPrefix(ref.URL, forge.LocalIssueURLScheme+":")
 	iss, err := lt.Issue(slug)
 	if err != nil {
 		t.Fatalf("Issue(%q): %v", slug, err)
@@ -2039,7 +2042,7 @@ func TestLocalTracker_PostIssue_StampsRouteLabel(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		iss, err := lt.Issue(strings.TrimPrefix(ref, "local:"))
+		iss, err := lt.Issue(strings.TrimPrefix(ref.URL, forge.LocalIssueURLScheme+":"))
 		if err != nil {
 			t.Fatal(err)
 		}

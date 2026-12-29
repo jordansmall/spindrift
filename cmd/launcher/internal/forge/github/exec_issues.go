@@ -244,11 +244,11 @@ func (e *execClient) Comment(num, body string) error {
 
 // PostIssue files an issue against this adapter's own repo, never a
 // caller-supplied one, per the do-not-trust-the-agent-target invariant (issues
-// #2028, #1949). It returns the created issue's html_url.
-func (e *execClient) PostIssue(title, body string, labels []string) (string, error) {
+// #2028, #1949). It returns the created issue's reference.
+func (e *execClient) PostIssue(title, body string, labels []string) (forge.IssueRef, error) {
 	row, err := routeRow(e.connectors)
 	if err != nil {
-		return "", err
+		return forge.IssueRef{}, err
 	}
 	return e.fileIssue(row, title, body, labels)
 }

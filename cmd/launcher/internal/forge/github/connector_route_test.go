@@ -52,11 +52,11 @@ func TestExecClient_IssueRouteNarrowsReadsAndFilesWithItsLabel(t *testing.T) {
 		}
 	}
 
-	url, err := c.PostIssue("a finding", "body", []string{"agent-butler-finding"})
+	ref, err := c.PostIssue("a finding", "body", []string{"agent-butler-finding"})
 	if err != nil {
 		t.Fatalf("PostIssue: %v", err)
 	}
-	num := url[strings.LastIndex(url, "/")+1:]
+	num := ref.ID
 	h.backend.mu.Lock()
 	filed := h.backend.find(num)
 	var labels []string

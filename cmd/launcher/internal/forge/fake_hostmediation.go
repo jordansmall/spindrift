@@ -1,6 +1,10 @@
 package forge
 
-import "net/http"
+import (
+	"net/http"
+	"net/url"
+	"path"
+)
 
 // HostMediationFake holds every field the optional BundleRelay, DraftPRCreator,
 // HostPostedIssueFiler, LandingRef, LandingRepair, and LandingContainmentQuery
@@ -252,7 +256,7 @@ func (hm *HostMediationFake) integrationTip(parent string) (string, error) {
 // refuse, when set, runs under core.mu, the lock HostMediationFake and
 // IssueTrackerFake share and missingLabels requires, after the call is
 // recorded; its error is the backend refusing the filing.
-func (hm *HostMediationFake) postIssue(title, body string, labels []string, refuse func() error) (string, error) {
+func (hm *HostMediationFake) postIssue(title, body string, labels []string, refuse func() error) (IssueRef, error) {
 	var out string
 	err := hm.call(http.MethodPost, pathFileIssue, &out, func() (any, error) {
 		hm.mu.Lock()
@@ -274,5 +278,16 @@ func (hm *HostMediationFake) postIssue(title, body string, labels []string, refu
 		}
 		return hm.PostIssueURL, nil
 	})
-	return out, err
+	return fakeIssueRef(out), err
+}
+
+// fakeIssueRef reads the ID the way connectortracker does, as the last path
+// segment of an https URL, because the fake bypasses that URL check. A URL with
+// no host, such as "" or "local:slug", has no ID.
+func fakeIssueRef(raw string) IssueRef {
+	ref := IssueRef{URL: raw}
+	if u, err := url.Parse(raw); err == nil && u.Scheme == "https" && u.Host != "" {
+		ref.ID = path.Base(u.Path)
+	}
+	return ref
 }

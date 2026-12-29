@@ -34,7 +34,7 @@ func (f *Fake) AsIssueFiler() IssueTracker {
 	return issueFilerTracker{IssueTracker: f, wrappedFake: wrappedFake{f}}
 }
 
-func (i issueFilerTracker) PostIssue(title, body string, labels []string) (string, error) {
+func (i issueFilerTracker) PostIssue(title, body string, labels []string) (IssueRef, error) {
 	labels = i.f.Route.StampLabels(labels)
 	return i.f.postIssue(title, body, labels, func() error {
 		if missing := i.f.missingLabels(labels); len(missing) > 0 {
@@ -117,8 +117,10 @@ func (l localIssueFilerTracker) CloseIssue(num string) error {
 	return l.f.CloseIssue(num)
 }
 
-func (l localIssueFilerTracker) PostIssue(title, body string, labels []string) (string, error) {
-	return l.f.postIssue(title, body, l.f.Route.StampLabels(labels), nil)
+func (l localIssueFilerTracker) PostIssue(title, body string, labels []string) (IssueRef, error) {
+	ref, err := l.f.postIssue(title, body, l.f.Route.StampLabels(labels), nil)
+	ref.ID = "" // the local tracker's ref carries no ID
+	return ref, err
 }
 
 // AsLocalIssueFiler returns f in the local adapter's combined shape, AsLocalShaped plus HostPostedIssueFiler (issue #2592).

@@ -168,7 +168,7 @@ func testResearchMarkerSurvives(t *testing.T, w trackerWriteHarness) {
 func testFindingDedupMarkerSurvivesFiling(t *testing.T, w trackerWriteHarness) {
 	title, body, labels := w.SeedIssueFilerTarget(false)
 	title += " (dedup)"
-	url, err := w.h.tr.(forge.HostPostedIssueFiler).PostIssue(title, body, labels)
+	ref, err := w.h.tr.(forge.HostPostedIssueFiler).PostIssue(title, body, labels)
 	if err != nil {
 		t.Fatalf("PostIssue: %v", err)
 	}
@@ -176,8 +176,8 @@ func testFindingDedupMarkerSurvivesFiling(t *testing.T, w trackerWriteHarness) {
 	if len(nums) != 1 {
 		t.Fatalf("filed issues titled %q = %v, want one", title, nums)
 	}
-	if want := w.h.backend.web + "/issues/" + nums[0]; url != want {
-		t.Errorf("url = %q, want %q", url, want)
+	if want := w.h.backend.web + "/issues/" + nums[0]; ref.URL != want {
+		t.Errorf("url = %q, want %q", ref.URL, want)
 	}
 	got, err := w.h.tr.Issue(nums[0])
 	if err != nil {

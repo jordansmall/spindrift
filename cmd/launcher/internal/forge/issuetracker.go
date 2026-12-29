@@ -238,10 +238,22 @@ type HostPostedCommenter interface {
 // always come from the caller and the destination repo from the tracker
 // instance, never from the Box's payload (issue #1949).
 type HostPostedIssueFiler interface {
-	// PostIssue files a new issue and returns its URL.  An error wrapping
+	// PostIssue files a new issue and returns its reference.  An error wrapping
 	// ErrFiledUnusableURL means the issue WAS filed, only its URL was unusable:
-	// the caller must not file it again.
-	PostIssue(title, body string, labels []string) (url string, err error)
+	// the caller must not file it again, and no reference is returned.
+	PostIssue(title, body string, labels []string) (IssueRef, error)
+}
+
+// LocalIssueURLScheme is the scheme of the local tracker's filed-issue URL,
+// "local:<slug>", which carries no id.
+const LocalIssueURLScheme = "local"
+
+// IssueRef names a filed issue: ID is its number, or its key on a
+// project-key tracker such as Jira, and URL its web address. The local
+// tracker's ref has no ID, so its slug never reads as an issue number.
+type IssueRef struct {
+	ID  string
+	URL string
 }
 
 // DemandCounter is the optional IssueTracker capability for adapters that

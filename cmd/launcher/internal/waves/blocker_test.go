@@ -236,7 +236,7 @@ func TestReadinessStatus_LocalTracker_HoldsAndReportsUnfetchableBlocker(t *testi
 	if err != nil {
 		t.Fatalf("PostIssue: %v", err)
 	}
-	num := strings.TrimPrefix(ref, "local:")
+	num := strings.TrimPrefix(ref.URL, forge.LocalIssueURLScheme+":")
 
 	c := baseConfig()
 	c.BranchPrefix = "agent/issue-"

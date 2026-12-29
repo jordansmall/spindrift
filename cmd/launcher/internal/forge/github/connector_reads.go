@@ -402,8 +402,8 @@ func (e *execClient) closeMergedIssue(row backendrows.Row, num string) error {
 	})
 }
 
-func (e *execClient) fileIssue(row backendrows.Row, title, body string, labels []string) (string, error) {
-	return viaTrackerCap(e, row, connectortracker.CapFileIssue, "file an issue", func(f forge.HostPostedIssueFiler) (string, error) {
+func (e *execClient) fileIssue(row backendrows.Row, title, body string, labels []string) (forge.IssueRef, error) {
+	return viaTrackerCap(e, row, connectortracker.CapFileIssue, "file an issue", func(f forge.HostPostedIssueFiler) (forge.IssueRef, error) {
 		return f.PostIssue(title, body, labels)
 	})
 }

@@ -259,11 +259,11 @@ type filerLayer struct {
 func (l filerLayer) Unwrap() forge.IssueTracker { return l.IssueTracker }
 
 // PostIssue splits the dedup marker off body so the Connector stores it apart
-// from the description, and returns the new issue's URL.
-func (l filerLayer) PostIssue(title, body string, labels []string) (string, error) {
+// from the description, and returns the new issue's reference.
+func (l filerLayer) PostIssue(title, body string, labels []string) (forge.IssueRef, error) {
 	route, err := l.r.routeParam()
 	if err != nil {
-		return "", err
+		return forge.IssueRef{}, err
 	}
 	desc, marker := dedupmarker.Split(body)
 	p := fileIssueParams{l.r.target, issueRequest{
@@ -272,52 +272,60 @@ func (l filerLayer) PostIssue(title, body string, labels []string) (string, erro
 	}}
 	var res wireFiled
 	if err := l.r.call(context.Background(), CapFileIssue, p, &res); err != nil {
-		return "", err
+		return forge.IssueRef{}, err
 	}
-	return res.URL, nil
+	ref, reason := l.r.filedIssue(res.URL)
+	if reason != "" {
+		// CheckFiledURL already refuses an unusable url on the Connector's
+		// answer; this keeps a half-built reference from escaping if it did not.
+		return forge.IssueRef{}, fmt.Errorf("%w: %w: tracker.fileIssue returned url %q: %s", ErrAnswer, forge.ErrFiledUnusableURL, res.URL, reason)
+	}
+	return ref, nil
 }
 
-// unusableFiledURL names why raw cannot be a filed issue's URL, "" when it can:
-// an https URL with no userinfo, opaque part, percent-escaped path, query or
-// fragment whose path is exactly the tracker's Lifecycle.IssueURL shape.
+// filedIssue builds the reference for a filed issue's URL, or names why raw
+// cannot be one: an https URL with no userinfo, opaque part, percent-escaped
+// path, query or fragment whose path is exactly the tracker's
+// Lifecycle.IssueURL shape.
 // Filing and the butler turn the trailing id into a branch name and PR target,
 // so a same-host URL for another repo, a pull request or a deeper path must not
 // pass, and an escaped path must not read differently to the two.
-func (t *reads) unusableFiledURL(raw string) string {
+func (t *reads) filedIssue(raw string) (forge.IssueRef, string) {
 	u, err := url.Parse(raw)
 	switch {
 	case raw == "":
-		return "no url"
+		return forge.IssueRef{}, "no url"
 	case err != nil:
-		return "not a url"
+		return forge.IssueRef{}, "not a url"
 	case u.Scheme != "https":
-		return "scheme is not https"
+		return forge.IssueRef{}, "scheme is not https"
 	case u.User != nil:
-		return "url carries userinfo"
+		return forge.IssueRef{}, "url carries userinfo"
 	case u.Opaque != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "":
-		return "url carries an opaque part, query or fragment"
+		return forge.IssueRef{}, "url carries an opaque part, query or fragment"
 	case u.RawPath != "":
-		return "url path carries percent-escapes"
+		return forge.IssueRef{}, "url path carries percent-escapes"
 	}
 	if t.issueHost == "" {
-		return "tracker has no issue url shape"
+		return forge.IssueRef{}, "tracker has no issue url shape"
 	}
 	if u.Hostname() == "" {
-		return "url has no host"
+		return forge.IssueRef{}, "url has no host"
 	}
 	if !forge.SameHTTPSHost(u.Host, t.issueHost) {
-		return fmt.Sprintf("host is not %q", t.issueHost)
+		return forge.IssueRef{}, fmt.Sprintf("host is not %q", t.issueHost)
 	}
 	rest, ok := cutPrefixFold(u.Path, t.issuePrefix)
 	if !ok {
-		return fmt.Sprintf("path is not under the tracker's issue path %q", t.issuePrefix)
+		return forge.IssueRef{}, fmt.Sprintf("path is not under the tracker's issue path %q", t.issuePrefix)
 	}
 	// Validate the last segment, not rest: a project-key tracker (Jira,
 	// /browse/{repo}-{n}) has the id ENG-7 where rest is just 7.
-	if rest == "" || strings.Contains(rest, "/") || !t.ids.valid(path.Base(u.Path)) {
-		return "path does not end in an issue id"
+	id := path.Base(u.Path)
+	if rest == "" || strings.Contains(rest, "/") || !t.ids.valid(id) {
+		return forge.IssueRef{}, "path does not end in an issue id"
 	}
-	return ""
+	return forge.IssueRef{ID: id, URL: raw}, ""
 }
 
 // parseIssueURL splits an IssueURL template, with {repo} filled in, into its

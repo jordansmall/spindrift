@@ -580,9 +580,9 @@ func TestPostIssueSplitsDedupMarkerAndSendsIssueType(t *testing.T) {
 		t.Fatal("no filer")
 	}
 	marker := dedupmarker.Build([]string{"a", "b"})
-	url, err := filer.PostIssue("title", dedupmarker.Append("desc", marker), []string{"l1"})
-	if err != nil || url != "https://tracker.example/o/r/issues/7" {
-		t.Fatalf("url, err = %q, %v", url, err)
+	ref, err := filer.PostIssue("title", dedupmarker.Append("desc", marker), []string{"l1"})
+	if err != nil || ref != (forge.IssueRef{ID: "7", URL: "https://tracker.example/o/r/issues/7"}) {
+		t.Fatalf("ref, err = %+v, %v", ref, err)
 	}
 	p := g.last().Params
 	if g.last().Method != CapFileIssue || p["title"] != "title" || p["body"] != "desc" || p["dedupMarker"] != marker || p["issueType"] != "Bug" || !reflect.DeepEqual(strs(p["labels"]), []string{"l1"}) {
@@ -637,8 +637,8 @@ func TestPostIssueRefusesAnUnusableURLAsFiledWithoutRetry(t *testing.T) {
 			if !errors.Is(err, ErrAnswer) || !errors.Is(err, forge.ErrFiledUnusableURL) {
 				t.Fatalf("err = %v, want ErrAnswer and ErrFiledUnusableURL", err)
 			}
-			if got != "" || !strings.Contains(err.Error(), "filed") || !strings.Contains(err.Error(), "unusable") {
-				t.Errorf("url = %q, err = %v", got, err)
+			if got != (forge.IssueRef{}) || !strings.Contains(err.Error(), "filed") || !strings.Contains(err.Error(), "unusable") {
+				t.Errorf("ref = %+v, err = %v", got, err)
 			}
 			if len(g.calls) != 1 || g.calls[0].Method != CapFileIssue {
 				t.Errorf("calls = %+v, want exactly one fileIssue", g.calls)
@@ -649,7 +649,7 @@ func TestPostIssueRefusesAnUnusableURLAsFiledWithoutRetry(t *testing.T) {
 
 // postIssueURL files one issue against a tracker with the given issue-URL
 // template, whose guest answers url, and returns PostIssue's result.
-func postIssueURL(t *testing.T, template, repo, ids, url string) (string, error) {
+func postIssueURL(t *testing.T, template, repo, ids, url string) (forge.IssueRef, error) {
 	t.Helper()
 	lc := lifecycle(false)
 	lc.IssueURL = template
@@ -667,26 +667,26 @@ func TestPostIssueMatchesTheTrackersIssueURLShape(t *testing.T) {
 	const plain = "https://tracker.example/{repo}/issues/{n}"
 	const browse = "https://tracker.example/browse/{repo}-{n}"
 	for name, c := range map[string]struct {
-		template, repo, ids, url string
-		ok                       bool
+		template, repo, ids, url, id string
+		ok                           bool
 	}{
-		"plain":           {plain, "o/r", "", "https://tracker.example/o/r/issues/7", true},
-		"path any case":   {plain, "o/r", "", "https://Tracker.Example/O/R/Issues/7", true},
-		"subpath":         {"https://tracker.example/sub/{repo}/issues/{n}", "o/r", "", "https://tracker.example/sub/o/r/issues/7", true},
-		"subpath dropped": {"https://tracker.example/sub/{repo}/issues/{n}", "o/r", "", "https://tracker.example/o/r/issues/7", false},
-		"project key":     {browse, "ENG", CapProjectKeyIDs, "https://tracker.example/browse/ENG-7", true},
-		"other project":   {browse, "ENG", CapProjectKeyIDs, "https://tracker.example/browse/OPS-7", false},
-		"prefix of a key": {browse, "ENG", CapProjectKeyIDs, "https://tracker.example/browse/XENG-7", false},
-		"empty shape":     {"", "o/r", "", "https://tracker.example/o/r/issues/7", false},
-		"n holds a slash": {plain, "o/r", "", "https://tracker.example/o/r/issues/1/7", false},
+		"plain":           {plain, "o/r", "", "https://tracker.example/o/r/issues/7", "7", true},
+		"path any case":   {plain, "o/r", "", "https://Tracker.Example/O/R/Issues/7", "7", true},
+		"subpath":         {"https://tracker.example/sub/{repo}/issues/{n}", "o/r", "", "https://tracker.example/sub/o/r/issues/7", "7", true},
+		"subpath dropped": {"https://tracker.example/sub/{repo}/issues/{n}", "o/r", "", "https://tracker.example/o/r/issues/7", "", false},
+		"project key":     {browse, "ENG", CapProjectKeyIDs, "https://tracker.example/browse/ENG-7", "ENG-7", true},
+		"other project":   {browse, "ENG", CapProjectKeyIDs, "https://tracker.example/browse/OPS-7", "", false},
+		"prefix of a key": {browse, "ENG", CapProjectKeyIDs, "https://tracker.example/browse/XENG-7", "", false},
+		"empty shape":     {"", "o/r", "", "https://tracker.example/o/r/issues/7", "", false},
+		"n holds a slash": {plain, "o/r", "", "https://tracker.example/o/r/issues/1/7", "", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := postIssueURL(t, c.template, c.repo, c.ids, c.url)
-			if c.ok && (err != nil || got != c.url) {
-				t.Errorf("url, err = %q, %v; want accepted", got, err)
+			if c.ok && (err != nil || got != (forge.IssueRef{ID: c.id, URL: c.url})) {
+				t.Errorf("ref, err = %+v, %v; want id %q accepted", got, err, c.id)
 			}
 			if !c.ok && !errors.Is(err, forge.ErrFiledUnusableURL) {
-				t.Errorf("url, err = %q, %v; want ErrFiledUnusableURL", got, err)
+				t.Errorf("ref, err = %+v, %v; want ErrFiledUnusableURL", got, err)
 			}
 		})
 	}
@@ -738,15 +738,15 @@ func TestPostIssueTreatsTheDefaultHTTPSPortAsImplied(t *testing.T) {
 			if tc.host != "" {
 				template = "https://" + tc.host + "/{repo}/issues/{n}"
 			}
-			url, err := postIssueURL(t, template, "o/r", "", tc.url)
+			got, err := postIssueURL(t, template, "o/r", "", tc.url)
 			if tc.refused {
 				if !errors.Is(err, forge.ErrFiledUnusableURL) {
 					t.Errorf("err = %v, want ErrFiledUnusableURL", err)
 				}
 				return
 			}
-			if err != nil || url != tc.url {
-				t.Errorf("url, err = %q, %v; want %q", url, err, tc.url)
+			if err != nil || got.URL != tc.url || got.ID != "7" {
+				t.Errorf("ref, err = %+v, %v; want url %q, id 7", got, err, tc.url)
 			}
 		})
 	}
@@ -887,5 +887,15 @@ func TestClaimAlreadyClaimedWithoutStatusNamesTheLabel(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), `("wip")`) {
 		t.Errorf("err = %q, want it to name the in-progress label", err)
+	}
+}
+
+func TestPostIssueUnusableURLReturnsNoReferenceAndSaysFiled(t *testing.T) {
+	got, err := postIssueURL(t, "https://tracker.example/browse/{repo}-{n}", "ENG", CapProjectKeyIDs, "https://tracker.example/browse/OPS-7")
+	if got != (forge.IssueRef{}) || !errors.Is(err, forge.ErrFiledUnusableURL) {
+		t.Errorf("ref, err = %+v, %v; want the zero ref and ErrFiledUnusableURL", got, err)
+	}
+	if err != nil && !strings.Contains(err.Error(), "filed") {
+		t.Errorf("err = %q, want it to say the issue was filed", err)
 	}
 }

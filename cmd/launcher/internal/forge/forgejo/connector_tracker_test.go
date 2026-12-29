@@ -253,7 +253,7 @@ func testResearchMarkerSurvives(t *testing.T, w trackerHarness) {
 func testFindingDedupMarkerSurvivesFiling(t *testing.T, w trackerHarness) {
 	title, body, labels := w.SeedIssueFilerTarget(false)
 	title += " (dedup)"
-	url, err := w.tr.(forge.HostPostedIssueFiler).PostIssue(title, body, labels)
+	ref, err := w.tr.(forge.HostPostedIssueFiler).PostIssue(title, body, labels)
 	if err != nil {
 		t.Fatalf("PostIssue: %v", err)
 	}
@@ -261,8 +261,8 @@ func testFindingDedupMarkerSurvivesFiling(t *testing.T, w trackerHarness) {
 	if len(nums) != 1 {
 		t.Fatalf("filed issues titled %q = %v, want one", title, nums)
 	}
-	if want := w.web + "/owner/repo/issues/" + nums[0]; url != want {
-		t.Errorf("url = %q, want %q", url, want)
+	if want := w.web + "/owner/repo/issues/" + nums[0]; ref.URL != want {
+		t.Errorf("url = %q, want %q", ref.URL, want)
 	}
 	got, err := w.tr.Issue(nums[0])
 	if err != nil {
@@ -301,11 +301,11 @@ func TestConnectorTracker_IssueRouteNarrowsReadsAndFilesWithItsLabel(t *testing.
 		t.Errorf("routed ListIssuesWithLabels = %v, %v; want issue 1", got, err)
 	}
 
-	url, err := tr.(forge.HostPostedIssueFiler).PostIssue("routed finding", "body", []string{"finding"})
+	ref, err := tr.(forge.HostPostedIssueFiler).PostIssue("routed finding", "body", []string{"finding"})
 	if err != nil {
 		t.Fatalf("PostIssue: %v", err)
 	}
-	num := atoi(url[strings.LastIndex(url, "/")+1:])
+	num := atoi(ref.ID)
 	w.mu.Lock()
 	filed := w.trk.issues[num]
 	var labels []string
@@ -347,12 +347,12 @@ func TestConnectorTracker_FiledURLHostMatchesAcrossDefaultPortSpellings(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			url, err := tr.(forge.HostPostedIssueFiler).PostIssue("port spelling", "body", nil)
+			ref, err := tr.(forge.HostPostedIssueFiler).PostIssue("port spelling", "body", nil)
 			if err != nil {
 				t.Fatalf("PostIssue: %v", err)
 			}
-			if want := tc.web + "/owner/repo/issues/"; !strings.HasPrefix(url, want) {
-				t.Errorf("url = %q, want prefix %q", url, want)
+			if want := tc.web + "/owner/repo/issues/"; !strings.HasPrefix(ref.URL, want) {
+				t.Errorf("url = %q, want prefix %q", ref.URL, want)
 			}
 		})
 	}
