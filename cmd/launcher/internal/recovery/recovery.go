@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"spindrift.dev/launcher/internal/dispatch"
-	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/recovery/record"
@@ -111,7 +110,7 @@ type Config struct {
 
 // Settler is the part of settle recover's eligibility is asked of.
 type Settler interface {
-	Recover(settle.RecoverInput) (settle.Settlement, error)
+	DecideRecover(settle.RecoverInput) settle.RecoverDecision
 }
 
 // World is what planning reads.
@@ -131,10 +130,6 @@ type LocalError struct{ Err error }
 
 func (e LocalError) Error() string { return e.Err.Error() }
 func (e LocalError) Unwrap() error { return e.Err }
-
-// errProbe is the no-op Begin's return: Recover hands Begin's error back
-// unchanged, so reaching it proves the strict check passed without claiming.
-var errProbe = errors.New("recover eligible")
 
 // Plans yields a plan per issue recover would consider, in recover's order: the
 // trigger-labeled issues oldest first, then with IncludeStranded the stranded
@@ -302,21 +297,16 @@ func planFailed(cfg Config, w World, num string) (Plan, error) {
 	resolved, _ := dispatch.ResolveFromLogs(w.Pwd, num, "")
 	passes, _ := dispatch.ReadPasses(w.Pwd, num)
 	p.Evidence.Resolved = resolved
-	// Stop-gap until settle exposes its decision read-only: ask Recover with a
-	// Begin that only reports reaching it.
-	st, err := w.Settle.Recover(settle.RecoverInput{Num: num, Resolved: resolved, Passes: passes, Strict: true,
-		Begin: func() (dispatch.Dispatcher, error) { return nil, errProbe }})
-	switch {
-	case err == nil && st.Reason() == dispatchrecord.ReasonUnreviewed:
+	switch act := w.Settle.DecideRecover(settle.RecoverInput{Num: num, Resolved: resolved, Passes: passes, Strict: true}).Action; act {
+	case settle.RecoverUnreviewed:
 		p.Verdict = Unreviewed
 		return p, nil
-	case errors.Is(err, settle.ErrNothingToRecover):
+	case settle.RecoverNothing:
 		p.Verdict = NothingToRecover
 		return p, nil
-	case err != nil && !errors.Is(err, errProbe):
-		return p, fmt.Errorf("recover: #%s: settle probe: %w", num, err)
-	case err == nil:
-		return p, fmt.Errorf("recover: #%s: settle probe reached neither a decline nor Begin", num)
+	case settle.RecoverAdopt, settle.RecoverRelay:
+	default:
+		return p, fmt.Errorf("recover: #%s: unexpected decision %v", num, act)
 	}
 	bundleID, err := record.BundleID(w.Pwd, num)
 	if errors.Is(err, fs.ErrNotExist) {
