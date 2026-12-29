@@ -6,10 +6,11 @@
 package freshness
 
 import (
-	"bytes"
 	"fmt"
 	"os/exec"
 	"strings"
+
+	"spindrift.dev/launcher/internal/gitexec"
 )
 
 // Evaluator hermetically evaluates a flake attribute's output path at a git rev.
@@ -246,15 +247,18 @@ func freshnessMessage(loaded, baseBranch, rev string, launcherConfigured, imageF
 	}
 }
 
+// fetchTimeout bounds the base-branch fetch; a var so a test can shrink it.
+var fetchTimeout = gitexec.CloneTimeout
+
 // fetchBaseTip fetches baseBranch from origin at pwd with no checkout, pull, or
-// working-copy mutation. It returns the full-length sha: no --short/--abbrev is
-// passed, so the format matches the launcher's own revision strings.
+// working-copy mutation, giving up after fetchTimeout. It returns the
+// full-length sha: no --short/--abbrev is passed, so the format matches the
+// launcher's own revision strings.
 func fetchBaseTip(pwd, baseBranch string) (string, error) {
-	fetch := exec.Command("git", "-C", pwd, "fetch", "origin", baseBranch)
-	var stderr bytes.Buffer
-	fetch.Stderr = &stderr
-	if err := fetch.Run(); err != nil {
-		return "", fmt.Errorf("git fetch origin %s: %w: %s", baseBranch, err, strings.TrimSpace(stderr.String()))
+	// "origin" is a remote name, not a URL, and the zero Credential adds none:
+	// the fetch deliberately uses pwd's configured origin and ambient credentials.
+	if err := gitexec.NewRemote("freshness", "origin", gitexec.Credential{}, fetchTimeout).Fetch("base branch", pwd, baseBranch, gitexec.FetchPlain); err != nil {
+		return "", err
 	}
 	out, err := exec.Command("git", "-C", pwd, "rev-parse", "FETCH_HEAD").Output()
 	if err != nil {

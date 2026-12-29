@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"spindrift.dev/launcher/internal/testutil"
 )
@@ -887,4 +888,64 @@ func gitAdvanceOrigin(t *testing.T, pwd, baseBranch string) (string, error) {
 	testutil.GitRun(t, second, "commit", "-m", "advance")
 	testutil.GitRun(t, second, "push", "origin", baseBranch)
 	return testutil.GitOutput(t, second, "rev-parse", "HEAD"), nil
+}
+
+// Serial: it puts a git shim on PATH via t.Setenv and shrinks a package var.
+func TestProbe_StalledFetchIsBoundedAndKillsTheWholeProcessGroup(t *testing.T) {
+	pwd := testutil.NewCloneWithOrigin(t, "main")
+	old := fetchTimeout
+	fetchTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { fetchTimeout = old })
+	pidFile := testutil.InstallStalledGitShim(t, "fetch")
+	eval := &Fake{OutPath: "/nix/store/" + testutil.SameHash + "-agent-image"}
+
+	var res Result
+	_ = testutil.RunBounded(t, 10*time.Second, func() error {
+		res = Probe(ProbeSpec{
+			Artifact:       OCIImage,
+			Pwd:            pwd,
+			BaseBranch:     "main",
+			FlakeImageAttr: ".#packages.x86_64-linux.agent-image",
+			ImageTag:       "spindrift:" + testutil.SameHash,
+		}, eval)
+		return nil
+	})
+
+	if !res.Applicable || res.Fresh {
+		t.Errorf("Applicable=%v Fresh=%v, want a failed fetch's verdict (applicable, not fresh)", res.Applicable, res.Fresh)
+	}
+	if !strings.Contains(res.Message, "could not fetch main") {
+		t.Errorf("Message %q does not report a failed fetch", res.Message)
+	}
+	if !strings.Contains(res.Message, "deadline exceeded") {
+		t.Errorf("Message %q does not report the timeout", res.Message)
+	}
+	if len(eval.Calls) != 0 {
+		t.Errorf("Eval called %d times, want 0 when fetch times out", len(eval.Calls))
+	}
+	testutil.RequireChildKilled(t, pidFile)
+}
+
+// A credential in git's stderr never reaches the operator-visible message.
+// Real git strips a URL's password itself, so a shim echoes one unredacted.
+//
+// Serial: it puts a git shim on PATH via t.Setenv.
+func TestProbe_FetchFailureRedactsCredentialsInStderr(t *testing.T) {
+	pwd := testutil.NewCloneWithOrigin(t, "main")
+	testutil.InstallGitShim(t, "fetch", `echo "fatal: unable to access 'https://user:s3cret@example.invalid/nope.git/'" >&2; exit 128`)
+
+	res := Probe(ProbeSpec{
+		Artifact:       OCIImage,
+		Pwd:            pwd,
+		BaseBranch:     "main",
+		FlakeImageAttr: ".#packages.x86_64-linux.agent-image",
+		ImageTag:       "spindrift:" + testutil.SameHash,
+	}, &Fake{OutPath: "/nix/store/" + testutil.SameHash + "-agent-image"})
+
+	if !strings.Contains(res.Message, "example.invalid") {
+		t.Fatalf("Message %q does not surface git's stderr detail", res.Message)
+	}
+	if strings.Contains(res.Message, "s3cret") {
+		t.Errorf("Message %q leaks the origin URL credential", res.Message)
+	}
 }
