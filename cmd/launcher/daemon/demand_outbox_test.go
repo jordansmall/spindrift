@@ -16,7 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/hostpaths"
-	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/seambundle"
 )
 
@@ -37,14 +37,14 @@ func seedOutboxBundleT(t *testing.T, num string) {
 // seedAttemptT records count failed recover attempts for num, the last at last.
 func seedAttemptT(t *testing.T, num string, count int, last time.Time) {
 	t.Helper()
-	id, err := recoverrecord.BundleID("", num)
+	id, err := record.BundleID("", num)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(hostpaths.LogDir(""), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rec := recoverrecord.Load("", num, id)
+	rec := record.LoadAttempt("", num, id)
 	rec.Count, rec.Last = count, last
 	if err := rec.Save(); err != nil {
 		t.Fatal(err)
@@ -55,11 +55,11 @@ func seedAttemptT(t *testing.T, num string, count int, last time.Time) {
 func seedGaveUpT(t *testing.T, num string, count int, last time.Time) {
 	t.Helper()
 	seedAttemptT(t, num, count, last)
-	id, err := recoverrecord.BundleID("", num)
+	id, err := record.BundleID("", num)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := recoverrecord.Load("", num, id)
+	rec := record.LoadAttempt("", num, id)
 	rec.GaveUp = true
 	if err := rec.Save(); err != nil {
 		t.Fatal(err)

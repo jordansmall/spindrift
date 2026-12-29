@@ -40,7 +40,7 @@ import (
 	"spindrift.dev/launcher/internal/localloop"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/reconcile"
-	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/registryproxy"
 	"spindrift.dev/launcher/internal/registryvocab"
 	"spindrift.dev/launcher/internal/report"
@@ -1452,7 +1452,7 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 	}
 	var (
 		d   *dispatch.Dispatch
-		rec recoverrecord.Record
+		rec record.Record
 	)
 	defer func() {
 		if d != nil {
@@ -1463,11 +1463,11 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 	// precede the landing and its Leave-before-Settle ordering below (#3522).
 	begin := func() (dispatch.Dispatcher, error) {
 		if queue {
-			bundleID, err := recoverrecord.BundleID(pwd, iss.number)
+			bundleID, err := record.BundleID(pwd, iss.number)
 			if err != nil {
 				return nil, fmt.Errorf("recover: identify bundle for #%s: %w", issueNum, err)
 			}
-			rec = recoverrecord.Load(pwd, iss.number, bundleID)
+			rec = record.LoadAttempt(pwd, iss.number, bundleID)
 			now := time.Now()
 			if !rec.Due(now, c.MaxRecoverAttempts, backoff.Unit) {
 				if !rec.GaveUp {
@@ -2565,7 +2565,7 @@ func clearStrandedRecord(num string) error {
 	if err != nil {
 		return err
 	}
-	return recoverrecord.ClearStranded(pwd, num)
+	return record.ClearRelease(pwd, num)
 }
 
 // recoverSettled is a recover terminal settle that holds no Dispatcher: it

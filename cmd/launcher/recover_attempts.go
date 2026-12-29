@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"spindrift.dev/launcher/internal/forge"
-	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/recovery/record"
 )
 
 // maxCauseBytes bounds a stored cause: it lands verbatim in a public issue
@@ -32,7 +32,7 @@ func normalizeCause(s string) string {
 // logged and leaves GaveUp false, so a later pass retries. It does not save; the
 // caller does. A record flagged WorkflowPermissionDenied swaps the
 // attempt-count body for the cause and remedy: more attempts cannot help.
-func giveUpRecover(r *recoverrecord.Record, it forge.IssueTracker, num string, stderr io.Writer) {
+func giveUpRecover(r *record.Record, it forge.IssueTracker, num string, stderr io.Writer) {
 	var body string
 	if r.WorkflowPermissionDenied {
 		body = "Auto-recover gave up on this issue: the outbox bundle relay was refused because " + forge.WorkflowPermissionRemedy(num)

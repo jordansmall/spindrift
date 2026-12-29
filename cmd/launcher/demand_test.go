@@ -21,7 +21,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
-	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/recovery/record"
 )
 
 // demandFakeContext is a readContext over fc for kind, as newReadContext would
@@ -245,9 +245,9 @@ func TestRecoverReady_IneligibleFailedIssuesAreNotCounted(t *testing.T) {
 	x.addFailed(t, "4", "ready")
 	x.fc.SetPR(forge.AgentBranchName(x.c.BranchPrefix, "4"), forge.PR{URL: testReconcilePR}) // open PR
 	x.addFailed(t, "5", "ready")
-	x.seedRecord(t, "5", recoverrecord.Record{Count: 1, Last: time.Now()}) // backing off
+	x.seedRecord(t, "5", record.Record{Count: 1, Last: time.Now()}) // backing off
 	x.addFailed(t, "6", "ready")
-	x.seedRecord(t, "6", recoverrecord.Record{Count: x.c.MaxRecoverAttempts, GaveUp: true}) // gave up
+	x.seedRecord(t, "6", record.Record{Count: x.c.MaxRecoverAttempts, GaveUp: true}) // gave up
 	x.addFailed(t, "7", "ready")
 	release, err := dispatch.ClaimIssue(x.dir, "7") // a live run holds the lock
 	if err != nil {
@@ -263,7 +263,7 @@ func TestRecoverReady_IneligibleFailedIssuesAreNotCounted(t *testing.T) {
 func TestRecoverReady_BackoffThatHasElapsedCounts(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "1", "ready")
-	x.seedRecord(t, "1", recoverrecord.Record{Count: 1, Last: time.Now().Add(-time.Hour)})
+	x.seedRecord(t, "1", record.Record{Count: 1, Last: time.Now().Add(-time.Hour)})
 	x.c.TransientBackoffSecs = 1
 	if got := x.recoverReady(t); got != 1 {
 		t.Errorf("recoverReady = %d, want 1", got)

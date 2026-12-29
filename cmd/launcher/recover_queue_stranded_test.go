@@ -19,7 +19,7 @@ import (
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/passmanifest"
-	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/testutil"
@@ -167,12 +167,12 @@ func TestRecoverQueueScan_TakesExactlyWhatDemandCounts(t *testing.T) {
 	// A backoff no test run can outlast keeps #47 waiting.
 	x.c.TransientBackoffSecs = 3600
 	x.addFailed(t, "47", "ready")
-	x.seedRecord(t, "47", recoverrecord.Record{Count: 1, Last: time.Now()}) // backing off
+	x.seedRecord(t, "47", record.Record{Count: 1, Last: time.Now()}) // backing off
 	x.addFailed(t, "48", "ready")
-	x.seedRecord(t, "48", recoverrecord.Record{Count: 1, GaveUp: true}) // gave up
+	x.seedRecord(t, "48", record.Record{Count: 1, GaveUp: true}) // gave up
 	x.addFailed(t, "49", "ready")
-	x.seedRecord(t, "49", recoverrecord.Record{Count: x.c.MaxRecoverAttempts}) // exhausted, give-up unposted
-	x.addFailed(t, "50", "")                                                   // no self-report
+	x.seedRecord(t, "49", record.Record{Count: x.c.MaxRecoverAttempts}) // exhausted, give-up unposted
+	x.addFailed(t, "50", "")                                            // no self-report
 	x.addFailed(t, "51", "ready")
 	// Held lock: #45's stranded claim never reaches the failed path's lock check.
 	releaseFailed, err := dispatch.ClaimIssue(x.dir, "51")
@@ -300,7 +300,7 @@ func TestRecoverQueueScan_StrandedWithNothingToSalvageIsReleased(t *testing.T) {
 		t.Errorf("comments = %+v, want one saying the issue was released after its launcher stopped", x.fc.CommentCalls)
 	}
 	requireRecoverSettled(t, path, "dispatchable", "released", report.OutcomeReleased, read())
-	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 1 || rec.Last.IsZero() {
+	if rec := record.LoadRelease(x.dir, "42"); rec.Count != 1 || rec.Last.IsZero() {
 		t.Errorf("attempt record = %+v, want Count 1 and a stamped Last", rec)
 	}
 }
@@ -325,7 +325,7 @@ func TestRecoverQueueScan_StrandedBundleWithoutSuccessReportIsReleased(t *testin
 	if len(x.fc.CommentCalls) != 1 || strings.Contains(x.fc.CommentCalls[0].Body, "no relayed bundle") {
 		t.Errorf("comments = %+v, want one that does not claim there was no bundle", x.fc.CommentCalls)
 	}
-	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 1 {
+	if rec := record.LoadRelease(x.dir, "42"); rec.Count != 1 {
 		t.Errorf("attempt record = %+v, want Count 1", rec)
 	}
 }
@@ -347,7 +347,7 @@ func TestRecoverQueueScan_StrandedStopAfterFirstCheckpointIsParkedNotReleased(t 
 	if !slices.Contains(labels, x.c.FailedLabel) || slices.Contains(labels, x.c.Label) {
 		t.Errorf("labels = %v, want parked on %q and not released to %q", labels, x.c.FailedLabel, x.c.Label)
 	}
-	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 0 {
+	if rec := record.LoadRelease(x.dir, "42"); rec.Count != 0 {
 		t.Errorf("attempt record = %+v, want Count 0", rec)
 	}
 }
@@ -404,7 +404,7 @@ func TestRecoverQueueScan_StrandedRelayThatOpensNothingIsParkedNotReleased(t *te
 	if body := x.fc.CommentCalls[0].Body; !strings.Contains(body, "run `spindrift recover 42` to try recover again") {
 		t.Errorf("comment %q does not name the hand-run `spindrift recover 42`", body)
 	}
-	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 0 {
+	if rec := record.LoadRelease(x.dir, "42"); rec.Count != 0 {
 		t.Errorf("attempt record = %+v, want Count 0", rec)
 	}
 }
@@ -434,7 +434,7 @@ func TestRecoverQueueScan_StrandedUnreviewedBundleIsParkedNotReleased(t *testing
 	if len(x.fc.RelayBundleCalls) != 0 || x.fc.Merged != "" {
 		t.Errorf("relays = %+v, Merged = %q, want nothing landed", x.fc.RelayBundleCalls, x.fc.Merged)
 	}
-	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 0 {
+	if rec := record.LoadRelease(x.dir, "42"); rec.Count != 0 {
 		t.Errorf("attempt record = %+v, want Count 0", rec)
 	}
 }
@@ -516,14 +516,14 @@ func TestRecoverQueueScan_RepeatedlyStrandedIssueIsBackedOff(t *testing.T) {
 	if !slices.Contains(x.labels(t, "42"), x.c.InProgressLabel) || len(x.fc.CommentCalls) != comments {
 		t.Errorf("labels = %v, comments = %d, want #42 left in progress and no second release", x.labels(t, "42"), len(x.fc.CommentCalls))
 	}
-	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 1 {
+	if rec := record.LoadRelease(x.dir, "42"); rec.Count != 1 {
 		t.Errorf("attempt record = %+v, want Count 1", rec)
 	}
 	if n, err := recoverReady(x.recoverDemandContext(), x.dir, true); err != nil || n != 0 {
 		t.Errorf("demand counted %d (err %v), want 0 while backing off", n, err)
 	}
 
-	rec := recoverrecord.LoadStranded(x.dir, "42")
+	rec := record.LoadRelease(x.dir, "42")
 	rec.Last = time.Now().Add(-2 * time.Hour)
 	if err := rec.Save(); err != nil {
 		t.Fatal(err)
@@ -534,7 +534,7 @@ func TestRecoverQueueScan_RepeatedlyStrandedIssueIsBackedOff(t *testing.T) {
 	if code, out := x.runStranded(t); code != 0 {
 		t.Fatalf("third run exit = %d, stdout %q, want 0", code, out)
 	}
-	if rec := recoverrecord.LoadStranded(x.dir, "42"); rec.Count != 2 {
+	if rec := record.LoadRelease(x.dir, "42"); rec.Count != 2 {
 		t.Errorf("attempt record = %+v, want Count 2 after the second release", rec)
 	}
 }
@@ -557,14 +557,14 @@ func TestRecoverQueueScan_FailedReleaseDoesNotSpendAStrand(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addStranded(t, "42")
 	x.seedStrandedRecord(t, "42")
-	prior := recoverrecord.LoadStranded(x.dir, "42")
+	prior := record.LoadRelease(x.dir, "42")
 	x.tracker = failRelease{IssueTracker: x.fc}
 
 	if code, out := x.runStranded(t); code == 0 {
 		t.Fatalf("exit = %d, stdout %q, want the failed release surfaced", code, out)
 	}
 
-	got := recoverrecord.LoadStranded(x.dir, "42")
+	got := record.LoadRelease(x.dir, "42")
 	if got.Count != prior.Count || !got.Last.Equal(prior.Last) {
 		t.Errorf("stranded record = %+v, want the prior %+v restored", got, prior)
 	}
@@ -581,7 +581,7 @@ func TestRecoverQueueScan_FirstStrandFailedReleaseLeavesNoRecord(t *testing.T) {
 		t.Fatalf("exit = %d, stdout %q, want the failed release surfaced", code, out)
 	}
 
-	if _, err := os.Stat(recoverrecord.StrandedPath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(record.ReleasePath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("stranded record stat err = %v, want none after a failed first release", err)
 	}
 }
@@ -604,7 +604,7 @@ func TestRecoverQueueScan_FailedParkDoesNotSpendAStrand(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	max := x.c.MaxRecoverAttempts
 	x.addStranded(t, "42")
-	prior := recoverrecord.LoadStranded(x.dir, "42")
+	prior := record.LoadRelease(x.dir, "42")
 	prior.Count, prior.Last = max-1, time.Now().Add(-time.Hour)
 	if err := prior.Save(); err != nil {
 		t.Fatal(err)
@@ -614,7 +614,7 @@ func TestRecoverQueueScan_FailedParkDoesNotSpendAStrand(t *testing.T) {
 	if code, out := x.runStranded(t); code == 0 {
 		t.Fatalf("exit = %d, stdout %q, want the failed park surfaced", code, out)
 	}
-	got := recoverrecord.LoadStranded(x.dir, "42")
+	got := record.LoadRelease(x.dir, "42")
 	if got.Count != prior.Count || !got.Last.Equal(prior.Last) {
 		t.Fatalf("stranded record = %+v, want the prior %+v restored", got, prior)
 	}
@@ -644,7 +644,7 @@ func TestRecoverQueueScan_RepeatedlyStrandedIssueIsParkedAtTheCap(t *testing.T) 
 		if labels := x.labels(t, "42"); !slices.Contains(labels, x.c.Label) || slices.Contains(labels, x.c.FailedLabel) {
 			t.Fatalf("strand %d labels = %v, want released to %q", strand, labels, x.c.Label)
 		}
-		rec := recoverrecord.LoadStranded(x.dir, "42")
+		rec := record.LoadRelease(x.dir, "42")
 		rec.Last = time.Now().Add(-time.Hour)
 		if err := rec.Save(); err != nil {
 			t.Fatal(err)
@@ -671,7 +671,7 @@ func TestRecoverQueueScan_RepeatedlyStrandedIssueIsParkedAtTheCap(t *testing.T) 
 			t.Errorf("park comment %q lacks %q", body, want)
 		}
 	}
-	if _, err := os.Stat(recoverrecord.StrandedPath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(record.ReleasePath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("stranded record stat err = %v, want it removed once parked", err)
 	}
 }
@@ -711,7 +711,7 @@ func TestRecoverQueueScan_StrandedRedPRRunsFixPass(t *testing.T) {
 // another adoption.
 func (x *queueRecoverFixture) seedStrandedRecord(t *testing.T, num string) {
 	t.Helper()
-	rec := recoverrecord.LoadStranded(x.dir, num)
+	rec := record.LoadRelease(x.dir, num)
 	rec.Count, rec.Last = 1, time.Now().Add(-time.Hour)
 	if err := rec.Save(); err != nil {
 		t.Fatal(err)
@@ -742,7 +742,7 @@ func TestRecoverQueueScan_StrandedAdoptionThatLandsClearsTheStrandedRecord(t *te
 			if !x.complete(t, "42") {
 				t.Fatalf("labels = %v, want %q: the adoption should have landed", x.labels(t, "42"), x.c.CompleteLabel)
 			}
-			if _, err := os.Stat(recoverrecord.StrandedPath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
+			if _, err := os.Stat(record.ReleasePath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("stranded record stat err = %v, want it removed once settled", err)
 			}
 		})

@@ -13,7 +13,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
-	"spindrift.dev/launcher/internal/recoverrecord"
+	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/terminate"
@@ -265,7 +265,7 @@ func releaseStranded(c config, it forge.IssueTracker, pwd, num string, stdout, s
 	// Not noPRCause: a bundle may sit in the outbox without the success
 	// self-report the strict gate needs.
 	cause := "no open PR on " + forge.AgentBranchName(c.BranchPrefix, num) + " and no bundle with a success self-report to relay"
-	rec := recoverrecord.LoadStranded(pwd, num)
+	rec := record.LoadRelease(pwd, num)
 	prior := rec
 	rec.Count++
 	rec.Last = time.Now()
@@ -291,10 +291,10 @@ func releaseStranded(c config, it forge.IssueTracker, pwd, num string, stdout, s
 
 // restoreStranded puts back the record releaseStranded bumped: prior, or no
 // file when none existed, so a failed first strand leaves no zero-count record.
-func restoreStranded(pwd, num string, prior recoverrecord.Record, stderr io.Writer) {
+func restoreStranded(pwd, num string, prior record.Record, stderr io.Writer) {
 	var err error
 	if prior.Count == 0 {
-		err = recoverrecord.ClearStranded(pwd, num)
+		err = record.ClearRelease(pwd, num)
 	} else {
 		err = prior.Save()
 	}
@@ -308,14 +308,14 @@ func restoreStranded(pwd, num string, prior recoverrecord.Record, stderr io.Writ
 // re-dispatch starts counting afresh, and nothing reads it while the issue is
 // off agent-in-progress. A failed park restores prior, so the next scan bumps
 // back to the cap and parks again with the same count.
-func parkStranded(c config, it forge.IssueTracker, pwd, num string, prior recoverrecord.Record, strands int, cause string, stdout, stderr io.Writer) error {
+func parkStranded(c config, it forge.IssueTracker, pwd, num string, prior record.Record, strands int, cause string, stdout, stderr io.Writer) error {
 	v, note, err := settle.Transition(it, num, forge.InProgress, settle.ForReason(dispatchrecord.ReasonRelayFailed), cause)
 	recoverSettled(c, num, v, note)
 	if err != nil {
 		restoreStranded(pwd, num, prior, stderr)
 		return fmt.Errorf("recover: park #%s on %s: %w", num, c.FailedLabel, err)
 	}
-	if err := recoverrecord.ClearStranded(pwd, num); err != nil {
+	if err := record.ClearRelease(pwd, num); err != nil {
 		fmt.Fprintf(stderr, "    ?? #%s: could not clear stranded record: %v\n", num, err)
 	}
 	fmt.Fprintf(stdout, "    #%s  status=failed  note=%s\n", num, cause)
@@ -331,12 +331,12 @@ func parkStranded(c config, it forge.IssueTracker, pwd, num string, prior recove
 // record/park error; the caller records the verdict before honouring a drain
 // stop, which abandons nothing, since exiting early would strand a failed
 // settle on in-progress (#4679).
-func finishQueueSettle(c config, it forge.IssueTracker, pwd, num string, rec recoverrecord.Record, settled bool, settleErr error, stdout, stderr io.Writer) error {
+func finishQueueSettle(c config, it forge.IssueTracker, pwd, num string, rec record.Record, settled bool, settleErr error, stdout, stderr io.Writer) error {
 	if settled {
-		if err := os.Remove(recoverrecord.Path(pwd, num)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := os.Remove(record.AttemptPath(pwd, num)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			fmt.Fprintf(stderr, "    ?? #%s: remove recover attempts: %v\n", num, err)
 		}
-		if err := recoverrecord.ClearStranded(pwd, num); err != nil {
+		if err := record.ClearRelease(pwd, num); err != nil {
 			fmt.Fprintf(stderr, "    ?? #%s: could not clear stranded record: %v\n", num, err)
 		}
 	} else if err := parkQueueFailure(c, it, num, rec, settleErr, time.Now(), stdout, stderr); err != nil {
@@ -356,7 +356,7 @@ func finishQueueSettle(c config, it forge.IssueTracker, pwd, num string, rec rec
 // comment names the last attempt's cause; a nil settleErr keeps the earlier
 // one. A merge-gate failure is parked by the settler itself and never reaches
 // here.
-func parkQueueFailure(c config, it forge.IssueTracker, num string, rec recoverrecord.Record, settleErr error, now time.Time, stdout, stderr io.Writer) error {
+func parkQueueFailure(c config, it forge.IssueTracker, num string, rec record.Record, settleErr error, now time.Time, stdout, stderr io.Writer) error {
 	note := "queue recover could not land the outbox bundle"
 	if settleErr != nil {
 		rec.LastError = normalizeCause(settleErr.Error())
