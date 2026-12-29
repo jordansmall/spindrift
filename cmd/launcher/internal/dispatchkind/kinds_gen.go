@@ -72,6 +72,10 @@ type Descriptor struct {
 	// claimed: no fix passes, and a merge completes it through the configured work
 	// Complete label (ADR 0057, issue #4076); butler-only.
 	UnclaimedGate bool
+	// LandsPR is whether the kind can land a PR on the Code Forge: a SettleMerge
+	// settle or a PatchRef. Derived by lib/renderers.nix from those axes, never
+	// set on a row.
+	LandsPR bool
 	// Statuses are the SPINDRIFT_OUTCOME status values the kind's Box can emit:
 	// read by the Nix row from lib/prompt-contract.nix outcomeStatusSets
 	// (RESEARCH_VERDICTS can override research's at runtime, unseen here); empty
@@ -102,6 +106,7 @@ var (
 		AnnounceVerb:   "implementing",
 		Enablement:     EnabledAlways,
 		Preflight:      NoPreflight(),
+		LandsPR:        true,
 		Statuses:       []string{"ready", "blocked", "ambiguous", "already-resolved"},
 		PassRoles:      passRoles(),
 	}
@@ -154,6 +159,7 @@ var (
 		DoctorAdr:          "0056",
 		Knobs:              LedgerKnobs{Units: "BUTLER_CHORES", Every: "BUTLER_EVERY", Classes: "BUTLER_CHORE_CLASSES", PatchClasses: "BUTLER_PATCH_CLASSES", MaxSweepsPerDay: "BUTLER_MAX_SWEEPS_PER_DAY", MaxFindingsPerDay: "BUTLER_MAX_FINDINGS_PER_DAY", MaxFindingsPerSweep: "BUTLER_MAX_FINDINGS_PER_SWEEP", DailyTokenCeiling: "BUTLER_DAILY_TOKEN_CEILING", MaxPromotionsPerDay: "BUTLER_MAX_PROMOTIONS_PER_DAY", MaxPatchesPerDay: "BUTLER_MAX_PATCHES_PER_DAY"},
 		UnclaimedGate:      true,
+		LandsPR:            true,
 		PassRoles:          passRoles(),
 	}
 	// Recover is the recover Dispatch kind, declared in lib/dispatch-kinds/recover.nix.
@@ -173,6 +179,7 @@ var (
 		AnnounceVerb:   "recovering",
 		Enablement:     EnabledByOutboxRelay,
 		Preflight:      NoPreflight(),
+		LandsPR:        true,
 		PassRoles:      passRoles(),
 	}
 	// Security is the security Dispatch kind, declared in lib/dispatch-kinds/security.nix.
