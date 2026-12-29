@@ -148,7 +148,7 @@ func nextPrefix(last string) []string {
 }
 
 // Every issue demand --include-stranded counts is one recover takes, across
-// each failed-issue ineligibility failedRecoverable mirrors from recoverIssue.
+// each failed-issue ineligibility recovery.Plans rules on.
 func TestRecoverQueueScan_TakesExactlyWhatDemandCounts(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.seedThreeKinds(t)

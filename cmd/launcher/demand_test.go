@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -721,32 +720,6 @@ func TestRecoverReady_IncludeStrandedCountsAnIssueOnce(t *testing.T) {
 	}
 	if got := x.strandedRecoverReady(t); got != 1 {
 		t.Errorf("recoverReady = %d, want 1", got)
-	}
-}
-
-func TestStrandedIssues_OldestClaimFirstTrackerOrderBreaksTies(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	stamp := func(num string, claimed time.Time) {
-		t.Helper()
-		b := fmt.Sprintf(`{"kind":"work","claim_time":%q}`, claimed.Format(time.RFC3339Nano))
-		if err := os.WriteFile(filepath.Join(dispatch.HostLogDirFor(x.dir), "issue-"+num+".claim"), []byte(b), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	base := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	for _, n := range []string{"1", "2", "3", "4"} {
-		x.addInProgress(n)
-	}
-	writeClaimMarkerFile(t, x.dir, "1") // no claim_time: sorts first
-	stamp("2", base.Add(time.Hour))
-	stamp("3", base)
-	stamp("4", base)
-	got, err := strandedIssues(x.recoverDemandContext(), x.dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"1", "3", "4", "2"}; !slices.Equal(got, want) {
-		t.Errorf("strandedIssues = %v, want %v", got, want)
 	}
 }
 

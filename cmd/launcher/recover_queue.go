@@ -38,19 +38,18 @@ func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps f
 	return recoverQueueScan(c, it, cf, caps, pwd, f, s, terminated, false, stdout, stderr)
 }
 
-// recoverQueueScan is `spindrift recover` with no issue number: it first recovers
-// the oldest issue labeled with the recover trigger label (recoverLabeled), then,
-// with includeStranded, the oldest stranded in-progress issue (recoverStranded),
-// then walks the agent-failed issues and lands the first one carrying the evidence a
-// hand-run recover trusts, through recoverIssue's relayed-branch arm, doing in process
-// the label work agent-recover.yml does around a manual recover. At most one
-// issue is attempted. It returns errQueueEmpty when none qualified and
-// waves.ErrSignalledStop on an operator stop; a drain stop during a failing
-// settle, or an abort that reclaimed nothing, still parks the issue first; an
-// abort that took the issue is left to the watcher's reclaim. A
-// tracker or forge outage during the scan is an error, never "nothing
-// eligible", as is a failed restore or park that would strand the issue on
-// agent-in-progress.
+// recoverQueueScan is `spindrift recover` with no issue number: it walks
+// recover's plans (recovery.Plans) and takes the first Take or GiveUpPending
+// one, through recoverLabeled, recoverStranded or, for an agent-failed issue
+// carrying the evidence a hand-run recover trusts, recoverIssue's
+// relayed-branch arm, doing in process the label work agent-recover.yml does
+// around a manual recover. At most one issue is attempted. It returns
+// errQueueEmpty when none qualified and waves.ErrSignalledStop on an operator
+// stop; a drain stop during a failing settle, or an abort that reclaimed
+// nothing, still parks the issue first; an abort that took the issue is left
+// to the watcher's reclaim. A tracker or forge outage during the scan is an
+// error, never "nothing eligible", as is a failed restore or park that would
+// strand the issue on agent-in-progress.
 func recoverQueueScan(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, includeStranded bool, stdout, stderr io.Writer) error {
 	if caps.PRForge == nil {
 		return errors.New("recover: queue mode needs a PR-shaped Code Forge (github or forgejo); a CODE_FORGE=local Recoverable issue stays manual, run `spindrift recover <n>` (ADR 0039)")
@@ -63,67 +62,48 @@ func recoverQueueScan(c config, it forge.IssueTracker, cf forge.CodeForge, caps 
 	if waves.SignalledStopAlready(stopCh, abortCh) {
 		return waves.ErrSignalledStop
 	}
-	// The operator's explicit "no live runner owns this" signal: tried before
-	// the evidence-based scan below, and never inferred from agent-in-progress.
-	if label := recoverTriggerLabel(); label != "" && caps.LabeledBacklogLister != nil && caps.IssueUnlabeler != nil {
-		labeled, err := caps.LabeledBacklogLister.ListIssuesWithLabels(forge.IssueOpen, []string{label})
+	// The scan's PR lookup retries as recoverIssue's does: retries + 1 attempts.
+	for p, err := range recoverPlans(c, it, cf, caps, pwd, s, includeStranded, c.TransientRetryMax+1) {
 		if err != nil {
-			return fmt.Errorf("recover: list %s issues: %w", label, err)
-		}
-		// Newest first, so walk backwards to take the oldest request first.
-		for _, li := range slices.Backward(labeled) {
-			if waves.SignalledStopAlready(stopCh, abortCh) {
-				return waves.ErrSignalledStop
-			}
-			err := recoverLabeled(stopCh, abortCh, label, c, it, cf, caps, pwd, f, s, terminated, li.Number, stdout, stderr)
-			if errors.Is(err, errRecoverIneligible) {
-				continue
-			}
 			return err
 		}
-	}
-	if includeStranded {
-		stranded, err := strandedIssues(readContext{config: c, issueTracker: it, codeForge: cf, capabilities: caps}, pwd)
-		if err != nil {
-			return fmt.Errorf("recover: %w", err)
-		}
-		for _, num := range stranded {
-			if waves.SignalledStopAlready(stopCh, abortCh) {
-				return waves.ErrSignalledStop
-			}
-			err := recoverStranded(stopCh, abortCh, c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
-			if errors.Is(err, errRecoverIneligible) {
-				continue
-			}
-			return err
-		}
-	}
-	failed, err := it.ListIssues(forge.Failed)
-	if err != nil {
-		return fmt.Errorf("recover: list %s issues: %w", c.FailedLabel, err)
-	}
-	for _, fi := range failed {
 		if waves.SignalledStopAlready(stopCh, abortCh) {
 			return waves.ErrSignalledStop
 		}
-		err := recoverIssue(stopCh, abortCh, recoverQueueFailed, c, it, cf, caps, pwd, f, s, terminated, fi.Number, stdout, stderr)
-		if errors.Is(err, errRecoverIneligible) {
-			continue
+		switch p.Verdict {
+		case recovery.LockHeld:
+			skipOwned(stdout, p.Num)
+		case recovery.BackingOff:
+			skipBackingOff(stdout, p.Num, p.Evidence.Attempt.Count)
+		case recovery.Take, recovery.GiveUpPending:
+			// GiveUpPending goes the Failed route too: recoverIssue posts the
+			// give-up under the claim lock, where a concurrent scan cannot repeat it.
+			var err error
+			switch p.Source {
+			case recovery.Labeled:
+				err = recoverLabeled(stopCh, abortCh, recoverTriggerLabel(), c, it, cf, caps, pwd, f, s, terminated, p.Num, stdout, stderr)
+			case recovery.Stranded:
+				err = recoverStranded(stopCh, abortCh, c, it, cf, caps, pwd, f, s, terminated, p.Num, stdout, stderr)
+			case recovery.Failed:
+				err = recoverIssue(stopCh, abortCh, recoverQueueFailed, c, it, cf, caps, pwd, f, s, terminated, p.Num, stdout, stderr)
+			}
+			if !errors.Is(err, errRecoverIneligible) {
+				return err
+			}
 		}
-		return err
 	}
 	fmt.Fprintf(stdout, "recover: no %s issue has a landable bundle and a genuine ready self-report\n", c.FailedLabel)
 	return errQueueEmpty
 }
 
 // recoverPlans is the recovery module's plan stream over main's config and
-// capabilities. The labelled source is read only when the tracker can list by
+// capabilities. The labeled source is read only when the tracker can list by
 // label and strip it, the same condition recover acts on a trigger under.
 func recoverPlans(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, s recovery.Settler, includeStranded bool, prAttempts int) iter.Seq2[recovery.Plan, error] {
 	label := recoverTriggerLabel()
-	var labelled forge.LabeledBacklogLister
+	var labeled forge.LabeledBacklogLister
 	if label != "" && caps.IssueUnlabeler != nil {
-		labelled = caps.LabeledBacklogLister
+		labeled = caps.LabeledBacklogLister
 	}
 	return recovery.Plans(recovery.Config{
 		BranchPrefix:    c.BranchPrefix,
@@ -134,7 +114,7 @@ func recoverPlans(c config, it forge.IssueTracker, cf forge.CodeForge, caps forg
 		BackoffUnit:     time.Duration(c.TransientBackoffSecs) * time.Second,
 		PRAttempts:      prAttempts,
 		IncludeStranded: includeStranded,
-	}, recovery.World{Pwd: pwd, Tracker: it, CodeForge: cf, Labelled: labelled, Settle: s})
+	}, recovery.World{Pwd: pwd, Tracker: it, CodeForge: cf, Labeled: labeled, Settle: s})
 }
 
 // recoverLabeled adopts one issue the operator labeled with the recover kind's
@@ -181,6 +161,11 @@ func recoverLabeled(stopCh, abortCh <-chan struct{}, label string, c config, it 
 		return fmt.Errorf("recover: claim #%s: %w", num, err)
 	}
 	return recoverClaimed(stopCh, abortCh, recoverLockHeld, "re-apply `"+label+"`", c, it, cf, caps, pwd, f, s, terminated, num, stdout, stderr)
+}
+
+// skipBackingOff reports that num is waiting out its retry backoff.
+func skipBackingOff(stdout io.Writer, num string, count int) {
+	fmt.Fprintf(stdout, "    #%s  status=skipped  note=backing off after %d failed attempts\n", num, count)
 }
 
 // skipOwned reports that num's lock is held by another launcher process.

@@ -1089,6 +1089,45 @@ func TestRecoverIssue_HandRunWorkflowPermissionNoteCarriesRemedy(t *testing.T) {
 	}
 }
 
+// The scan stops ineligible plans before recoverIssue, so the under-lock
+// re-rule only fires when a concurrent recover changes the record between
+// planning and the claim. Calling recoverIssue directly stands in for that race.
+func TestRecoverIssue_QueueReRuleRefusesAttemptRecordChangedSincePlanning(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		seed record.Record
+	}{
+		{"backing off", record.Record{Count: 1, Last: time.Now()}},
+		{"gave up", record.Record{Count: 3, Last: time.Now().Add(-time.Hour), GaveUp: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := newQueueRecoverFixture(t)
+			x.c.TransientBackoffSecs = 3600
+			x.addFailed(t, "42", "ready")
+			x.seedRecord(t, "42", tc.seed)
+			stopCh, abortCh := make(chan struct{}), make(chan struct{})
+			ws := testNewSettle(x.c, x.tracker, testWired(x.tracker), x.cf)
+
+			err := recoverIssue(stopCh, abortCh, recoverQueueFailed, x.c, x.tracker, x.cf, capsFor(x.tracker, x.cf), x.dir, testFactory(t, x.dir, nil), ws, ws.Registry(), "42", io.Discard, io.Discard)
+
+			if !errors.Is(err, errRecoverIneligible) {
+				t.Errorf("err = %v, want errRecoverIneligible", err)
+			}
+			x.assertUntouched(t)
+			bundleID, berr := record.BundleID(x.dir, "42")
+			if berr != nil {
+				t.Fatal(berr)
+			}
+			if got := record.LoadAttempt(x.dir, "42", bundleID); got.Count != tc.seed.Count {
+				t.Errorf("attempt count = %d, want %d unchanged", got.Count, tc.seed.Count)
+			}
+			if x.fc.Merged != "" {
+				t.Errorf("Merged = %q, want none", x.fc.Merged)
+			}
+		})
+	}
+}
+
 // The give-up comment names the draft PR failure, not just the relay stage.
 func TestRecoverQueueOne_GiveUpCommentNamesDraftPRFailure(t *testing.T) {
 	x := newQueueRecoverFixture(t)

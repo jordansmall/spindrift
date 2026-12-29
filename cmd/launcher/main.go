@@ -40,6 +40,7 @@ import (
 	"spindrift.dev/launcher/internal/localloop"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/reconcile"
+	"spindrift.dev/launcher/internal/recovery"
 	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/registryproxy"
 	"spindrift.dev/launcher/internal/registryvocab"
@@ -1468,14 +1469,16 @@ func recoverIssue(stopCh, abortCh <-chan struct{}, mode recoverMode, c config, i
 				return nil, fmt.Errorf("recover: identify bundle for #%s: %w", issueNum, err)
 			}
 			rec = record.LoadAttempt(pwd, iss.number, bundleID)
-			now := time.Now()
-			if !rec.Due(now, c.MaxRecoverAttempts, backoff.Unit) {
-				if !rec.GaveUp {
-					fmt.Fprintf(stdout, "    #%s  status=skipped  note=backing off after %d failed attempts\n", issueNum, rec.Count)
-				}
+			// Re-ruled under the claim lock: planning read the record without it,
+			// and a concurrent recover may have spent an attempt or posted the
+			// give-up since.
+			switch recovery.AttemptVerdict(rec, time.Now(), c.MaxRecoverAttempts, backoff.Unit) {
+			case recovery.BackingOff:
+				skipBackingOff(stdout, issueNum, rec.Count)
 				return nil, errRecoverIneligible
-			}
-			if rec.Exhausted(c.MaxRecoverAttempts) {
+			case recovery.GaveUp:
+				return nil, errRecoverIneligible
+			case recovery.GiveUpPending:
 				// Count reaches here unposted when the bound was lowered
 				// below it, or when parkQueueFailure's comment failed.
 				giveUpRecover(&rec, it, issueNum, stderr)
