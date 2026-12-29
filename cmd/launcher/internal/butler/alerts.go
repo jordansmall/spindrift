@@ -246,14 +246,13 @@ type alertsSettle struct {
 	filedNow map[string]ledger.AlertDisposition
 }
 
-func (a *alertsSettle) validate(num string, raw []string) ([]string, []ledger.Drop) {
+func (a *alertsSettle) validate(num string, raw []string) ([]string, []ledger.Drop, error) {
 	anchors := make(map[string]bool, len(a.ids))
 	for _, id := range a.ids {
 		anchors[id] = true
 	}
-	// With no refuse hook vetFindings cannot fail.
-	kept, drops, _ := vetFindings(a.out, num, a.chore, raw, anchors, nil)
-	return kept, drops
+	// With no refuse hook vetFindings returns a nil error.
+	return vetFindings(a.out, num, a.chore, raw, anchors, nil)
 }
 
 // backlink is a finding's footer: who filed it and a link to each alert it

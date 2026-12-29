@@ -161,6 +161,8 @@ type Runner struct {
 	warn        io.Writer
 	out         io.Writer
 	progress    settle.Progress
+	// wrapHook is a test seam: it wraps the settle hook an arm installed.
+	wrapHook func(scopeSettle) scopeSettle
 }
 
 // New constructs a Runner. newBox builds the Dispatcher for one Chore run (a
@@ -430,6 +432,9 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 	if p.arm != nil {
 		if err := p.arm(d, step); err != nil {
 			return Outcome{}, err
+		}
+		if r.wrapHook != nil && step.hook != nil {
+			step.hook = r.wrapHook(step.hook)
 		}
 	}
 	if c.FindingLabel != "" {

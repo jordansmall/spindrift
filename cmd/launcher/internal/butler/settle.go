@@ -146,20 +146,20 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 	}
 
 	var drops []ledger.Drop
+	var err error
 	if s.records != nil {
-		err := s.records.load()
-		if err == nil {
+		if err = s.records.load(); err == nil {
 			result.IssueIntents, drops, err = s.validateFindings(num, result.IssueIntents)
 		}
-		if err != nil {
-			s.fail(d, num, err.Error())
-			return settled{}
-		}
 	}
-	if s.hook != nil {
+	if err == nil && s.hook != nil {
 		var hookDrops []ledger.Drop
-		result.IssueIntents, hookDrops = s.hook.validate(num, result.IssueIntents)
+		result.IssueIntents, hookDrops, err = s.hook.validate(num, result.IssueIntents)
 		drops = append(drops, hookDrops...)
+	}
+	if err != nil {
+		s.fail(d, num, err.Error())
+		return settled{}
 	}
 
 	finishParent := s.claim
