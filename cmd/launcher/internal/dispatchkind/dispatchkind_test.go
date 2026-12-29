@@ -587,3 +587,34 @@ func TestEnablementUnitsFrom(t *testing.T) {
 		}
 	}
 }
+
+// TestLandsPR pins which kinds can land a PR on the Code Forge (issue #8663).
+// Security shares Butler's SettleLedger settle but has no PatchRef, so
+// settle alone cannot derive it; a new kind must be pinned here rather than
+// default silently.
+func TestLandsPR(t *testing.T) {
+	want := map[string]bool{
+		"work":     true,
+		"research": false,
+		"butler":   true,
+		"recover":  true,
+		"security": false,
+	}
+	seen := map[string]bool{}
+	for _, d := range All {
+		seen[d.Name] = true
+		w, ok := want[d.Name]
+		if !ok {
+			t.Errorf("%s: a new kind must have its LandsPR pinned in TestLandsPR", d.Name)
+			continue
+		}
+		if d.LandsPR != w {
+			t.Errorf("%s: LandsPR = %v, want %v", d.Name, d.LandsPR, w)
+		}
+	}
+	for name := range want {
+		if !seen[name] {
+			t.Errorf("TestLandsPR pins %q, which is not in All", name)
+		}
+	}
+}

@@ -1112,8 +1112,9 @@ rec {
       # Fields in Descriptor struct order; `type` and `doc` render the struct
       # field itself in kinds_gen.go. `shape` selects the Go rendering (see
       # shapes): str and flag are omitted when ""/false, enum is a bare Go
-      # constant identifier and always rendered. passRoles is renderer-supplied,
-      # not a row attribute; its entry exists to render the struct field.
+      # constant identifier and always rendered. passRoles and landsPR are
+      # renderer-supplied, not row attributes; their entries exist to render
+      # the struct field.
       field = attr: go: shape: type: doc: {
         inherit
           attr
@@ -1211,6 +1212,11 @@ rec {
           "UnclaimedGate makes the merge gate settle a PR on an issue the kind never"
           "claimed: no fix passes, and a merge completes it through the configured work"
           "Complete label (ADR 0057, issue #4076); butler-only."
+        ])
+        (field "landsPR" "LandsPR" "landsPR" "bool" [
+          "LandsPR is whether the kind can land a PR on the Code Forge: a SettleMerge"
+          "settle or a PatchRef. Derived by lib/renderers.nix from those axes, never"
+          "set on a row."
         ])
         (field "statuses" "Statuses" "statuses" "[]string" [
           "Statuses are the SPINDRIFT_OUTCOME status values the kind's Box can emit:"
@@ -1339,6 +1345,9 @@ rec {
           throw "lib/dispatch-kinds/${row.name}.nix: preflight.when must be none, named, or drawn, got '${p.when}'";
       shapes = {
         passRoles = _: _: "PassRoles: passRoles(),\n";
+        landsPR =
+          row: _:
+          if row.settle == "SettleMerge" || (row.patchRef or "") != "" then "LandsPR: true,\n" else "";
         prompts = row: _: promptsLiteral (row.prompts or { });
         ledgerKnobs = row: _: knobsLiteral (row.knobs or { });
         preflight = row: _: "Preflight: ${preflightLiteral row},\n";
@@ -1372,13 +1381,14 @@ rec {
       # A misspelled row attribute or prompts key would otherwise render as the
       # Go zero value; fail the build instead, as renderBackendRegistryGo does.
       # goVar and default drive the var name and Default, not a Descriptor
-      # field; passRoles is renderer-supplied, so a row setting it is an error.
+      # field; passRoles and landsPR are renderer-supplied, so a row setting one
+      # is an error.
       knownFields = [
         "goVar"
         "default"
         "defaultLedger"
       ]
-      ++ map (f: f.attr) (builtins.filter (f: f.shape != "passRoles") rowFields);
+      ++ map (f: f.attr) (builtins.filter (f: f.shape != "passRoles" && f.shape != "landsPR") rowFields);
       checkRow =
         row:
         let

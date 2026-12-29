@@ -544,7 +544,8 @@ in
   # true` (issue #5668), so the renderer must throw on zero or several. The
   # control proves the real rows render, so the negatives are not vacuous. Also
   # covers the unknown-attribute guards (misspelled attr, unknown prompts key,
-  # row-set passRoles) and the ByChore Ledger-axis rules (issue #8310).
+  # row-set passRoles or landsPR) and the ByChore Ledger-axis rules (issue
+  # #8310).
   dispatch-kinds-default-count =
     let
       inherit (pkgs.lib) assertMsg imap0;
@@ -564,6 +565,7 @@ in
         }
       );
       setsPassRoles = tweakFirst (r: r // { passRoles = { }; });
+      setsLandsPR = tweakFirst (r: r // { landsPR = true; });
       # Ledger axes (issue #8310). The renderer rejects colliding values; each
       # fixture adds one synthetic ByChore row to the real rows, and `validExtra`
       # (no collision) proves a fixture fails for its own defect.
@@ -648,6 +650,8 @@ in
       "dispatch-kinds-default-count (issue #5668): renderDispatchKindsGo must reject a row with an unknown prompts key, but it rendered successfully";
     assert assertMsg (!(render setsPassRoles).success)
       "dispatch-kinds-default-count (issue #5668): renderDispatchKindsGo must reject a row that sets the renderer-supplied passRoles, but it rendered successfully";
+    assert assertMsg (!(render setsLandsPR).success)
+      "dispatch-kinds-default-count (issue #8663): renderDispatchKindsGo must reject a row that sets the renderer-supplied landsPR, but it rendered successfully";
     assert assertMsg (render validExtra).success
       "dispatch-kinds-default-count (issue #8310): a non-colliding extra ByChore row must render, or the Ledger-axis negatives are vacuous";
     assert assertMsg (!(render nestedKeyPrefix).success)
