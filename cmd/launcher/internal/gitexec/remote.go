@@ -110,9 +110,30 @@ func (r Remote) RefreshMirror(dir, baseBranch string) error {
 	if ok, err := HasBranch(dir, baseBranch); err != nil {
 		return fmt.Errorf("verify base branch %q: %w", baseBranch, err)
 	} else if !ok {
-		return fmt.Errorf("base branch %q is not on the remote %s", baseBranch, redacted)
+		msg := fmt.Sprintf("base branch %q is not on the remote %s", baseBranch, redacted)
+		if def := r.defaultBranch(); def != "" {
+			msg += fmt.Sprintf(", whose default branch is %q", def)
+		}
+		return errors.New(msg)
 	}
 	return runLocalStep(r.timeout, "set mirror HEAD", "-C", dir, "symbolic-ref", "HEAD", "refs/heads/"+baseBranch)
+}
+
+// defaultBranch is the branch the remote's HEAD points at, or "" when it
+// cannot be read: it only decorates an error, so a failure here must not mask it.
+func (r Remote) defaultBranch() string {
+	out, err := r.run("read default branch", "ls-remote", []string{"ls-remote", "--symref", r.url, "HEAD"})
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if ref, ok := strings.CutPrefix(line, "ref: refs/heads/"); ok {
+			if name, _, found := strings.Cut(ref, "\t"); found {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 // Fetch runs git fetch of refspec from the remote in dir, leaving FETCH_HEAD.
