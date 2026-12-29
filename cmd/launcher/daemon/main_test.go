@@ -903,15 +903,15 @@ func TestMainRun_BadDaemonIdleCapFailsStartup(t *testing.T) {
 }
 
 // checkOnlyNoNetworkT fails the test if the daemon reaches any process seam
-// (doctor, git fetch, exec, eval) that --check-only must never touch. The gh
+// (doctor, tip remote, exec, eval) that --check-only must never touch. The gh
 // demand probe and the token-refresh goroutine have no seam, so the early
 // return's position in mainRun (before them) is what keeps them out.
 func checkOnlyNoNetworkT(t *testing.T) {
 	t.Helper()
-	origDoctor, origFetch := runnerDoctorCommand, runnerFetchCommand
+	origDoctor, origTipRemote := runnerDoctorCommand, runnerTipRemote
 	origExec, origEval := runnerExecCommand, runnerEvalCommand
 	t.Cleanup(func() {
-		runnerDoctorCommand, runnerFetchCommand = origDoctor, origFetch
+		runnerDoctorCommand, runnerTipRemote = origDoctor, origTipRemote
 		runnerExecCommand, runnerEvalCommand = origExec, origEval
 	})
 	runnerExecCommand = func(name string, args ...string) *exec.Cmd {
@@ -926,9 +926,9 @@ func checkOnlyNoNetworkT(t *testing.T) {
 		t.Errorf("--check-only ran doctor: %s %v", name, args)
 		return exec.CommandContext(ctx, "/bin/sh", "-c", "exit 1")
 	}
-	runnerFetchCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		t.Errorf("--check-only fetched: %s %v", name, args)
-		return exec.CommandContext(ctx, "/bin/sh", "-c", "exit 1")
+	runnerTipRemote = func(context.Context, string) tipRemote {
+		t.Errorf("--check-only reached the tip remote")
+		return &fakeTip{}
 	}
 }
 
@@ -2206,10 +2206,10 @@ func TestStartupPreflight_FeatureBranchGone(t *testing.T) {
 // real ResolveTip has an eval half to wrongly reach; the eval stub fails, and
 // the assertion is zero calls, so a quietly passing stub cannot hide it.
 func TestStartupPreflight_NeverEvaluatesSelfPath(t *testing.T) {
-	origFetch, origEval, origDoctor := runnerFetchCommand, runnerEvalCommand, runnerDoctorCommand
-	t.Cleanup(func() { runnerFetchCommand, runnerEvalCommand, runnerDoctorCommand = origFetch, origEval, origDoctor })
+	origTipRemote, origEval, origDoctor := runnerTipRemote, runnerEvalCommand, runnerDoctorCommand
+	t.Cleanup(func() { runnerTipRemote, runnerEvalCommand, runnerDoctorCommand = origTipRemote, origEval, origDoctor })
 
-	runnerFetchCommand = scriptedFetchSeamT(t, func() string { return "deadbeef" }, nil)
+	runnerTipRemote = scriptedFetchSeam(func() string { return "deadbeef" }, nil)
 	var evalCalls int
 	runnerEvalCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
 		evalCalls++
@@ -2249,10 +2249,10 @@ func TestStartupPreflight_RunDoctorSeamFailure(t *testing.T) {
 // real RunDoctor seam error (the doctor binary missing) comes back with no
 // "daemon: " of its own — mainRun's preflight-halt print adds the only one.
 func TestStartupPreflight_RunDoctorSeamErrorCarriesNoDaemonPrefix(t *testing.T) {
-	origFetch, origDoctor := runnerFetchCommand, runnerDoctorCommand
-	t.Cleanup(func() { runnerFetchCommand, runnerDoctorCommand = origFetch, origDoctor })
+	origTipRemote, origDoctor := runnerTipRemote, runnerDoctorCommand
+	t.Cleanup(func() { runnerTipRemote, runnerDoctorCommand = origTipRemote, origDoctor })
 
-	runnerFetchCommand = scriptedFetchSeamT(t, func() string { return "deadbeef" }, nil)
+	runnerTipRemote = scriptedFetchSeam(func() string { return "deadbeef" }, nil)
 	runnerDoctorCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
 		return exec.CommandContext(ctx, "/nonexistent/spindrift-doctor")
 	}
@@ -4369,13 +4369,10 @@ func TestMainRun_ResumedImageThatRefusesToStartRollsBack(t *testing.T) {
 	}
 	// One per tip resolution, counted when it starts.
 	var resolves atomic.Int32
-	origFetch := runnerFetchCommand
-	t.Cleanup(func() { runnerFetchCommand = origFetch })
-	runnerFetchCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		if slices.Contains(args, "rev-parse") {
-			resolves.Add(1)
-		}
-		return origFetch(ctx, name, args...)
+	origTipRemote := runnerTipRemote
+	t.Cleanup(func() { runnerTipRemote = origTipRemote })
+	runnerTipRemote = func(ctx context.Context, repoPath string) tipRemote {
+		return countingTip{tipRemote: origTipRemote(ctx, repoPath), resolves: &resolves}
 	}
 	back := f.refuseAndRollBack(t)
 	failedPrebuilds := prebuilds.Load()
@@ -4937,4 +4934,16 @@ func TestGateKinds_SecuritySources(t *testing.T) {
 // so one row's list never enables another's.
 func unitsByKnob(set map[string]string) func(dispatchkind.LedgerKnobs) chore.Knobs {
 	return func(k dispatchkind.LedgerKnobs) chore.Knobs { return chore.Knobs{Chores: set[k.Units]} }
+}
+
+// countingTip counts the resolutions that reach FETCH_HEAD, passing every
+// step through to the wrapped tipRemote.
+type countingTip struct {
+	tipRemote
+	resolves *atomic.Int32
+}
+
+func (c countingTip) FetchHead() (string, error) {
+	c.resolves.Add(1)
+	return c.tipRemote.FetchHead()
 }

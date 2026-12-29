@@ -24,8 +24,10 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkey"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/doctor"
+	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/inputdoc"
 	"spindrift.dev/launcher/internal/report"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 // mustHostRunner is newHostRunner for tests that don't assert on its error.
@@ -1056,89 +1058,154 @@ func TestResolveTip_CancelledContext(t *testing.T) {
 	}
 }
 
-// helperGitSeam returns a runnerFetchCommand fake whose git subcommand sub
-// runs script, which backgrounds a sleep that keeps the output pipe open the
-// way a git-remote-* helper does, so killing the shell alone does not release
-// Wait. The script runs in its own process group, killed at cleanup, so the
-// sleep does not outlive the test.
-func helperGitSeam(t *testing.T, sub, script string) func(context.Context, string, ...string) *exec.Cmd {
-	t.Helper()
-	return func(ctx context.Context, _ string, args ...string) *exec.Cmd {
-		if len(args) < 3 {
-			// t.Errorf, not t.Fatalf: this runs on fetchRevision's goroutine.
-			t.Errorf("runnerFetchCommand args = %v, want at least 3", args)
-			return exec.CommandContext(ctx, "/bin/sh", "-c", "exit 1")
+// fakeTip is a tipRemote with no remote and no process: a nil step succeeds
+// (fetchHead defaults to "deadbeef"), so a test scripts only the step it
+// cares about.
+type fakeTip struct {
+	fetch     func(refspec string) error
+	lsRemote  func() error
+	fetchHead func() (string, error)
+}
+
+func (f *fakeTip) Fetch(_, _, refspec string, _ gitexec.FetchShape) error {
+	if f.fetch == nil {
+		return nil
+	}
+	return f.fetch(refspec)
+}
+
+func (f *fakeTip) LsRemote(string, bool, ...string) ([]byte, error) {
+	if f.lsRemote != nil {
+		if err := f.lsRemote(); err != nil {
+			return nil, err
 		}
-		switch args[2] { // git -C <repo> <sub> ...
-		case sub:
-			cmd := exec.CommandContext(ctx, "/bin/sh", "-c", script)
-			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-			t.Cleanup(func() {
-				if cmd.Process != nil {
-					_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-				}
-			})
-			return cmd
-		case "rev-parse":
-			return exec.CommandContext(ctx, "/bin/sh", "-c", "printf 0123456789abcdef0123456789abcdef01234567")
-		default:
-			return exec.CommandContext(ctx, "true")
+	}
+	return nil, nil
+}
+
+func (f *fakeTip) FetchHead() (string, error) {
+	if f.fetchHead == nil {
+		return "deadbeef", nil
+	}
+	return f.fetchHead()
+}
+
+// tipSeam is a runnerTipRemote value serving f for every run.
+func tipSeam(f tipRemote) func(context.Context, string) tipRemote {
+	return func(context.Context, string) tipRemote { return f }
+}
+
+// exitErrT is the error of a git that exited with code, as errors.As finds it
+// through the "git: %w" wrapping.
+func exitErrT(t *testing.T, code int) error {
+	t.Helper()
+	err := exec.Command("/bin/sh", "-c", fmt.Sprintf("exit %d", code)).Run()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		t.Fatalf("exit %d: err = %v, want an *exec.ExitError", code, err)
+	}
+	return fmt.Errorf("git: %w", err)
+}
+
+// shimTipSteps puts a git shim on PATH that answers each tip step of
+// fetchRevision except those in real: fetch and ls-remote succeed, and
+// rev-parse prints a fixed revision. A test then shims the one step it stalls
+// or fails; shims stack, the latest first.
+func shimTipSteps(t *testing.T, real ...string) {
+	t.Helper()
+	steps := map[string]string{
+		"fetch":     "exit 0",
+		"ls-remote": "exit 0",
+		"rev-parse": "printf 0123456789abcdef0123456789abcdef01234567; exit 0",
+	}
+	for sub, action := range steps {
+		if !slices.Contains(real, sub) {
+			testutil.InstallGitShim(t, sub, action)
 		}
 	}
 }
 
-// hangingGitSeam hangs git subcommand sub until its grandchild exits.
-func hangingGitSeam(t *testing.T, sub string) func(context.Context, string, ...string) *exec.Cmd {
-	return helperGitSeam(t, sub, "sleep 30 & wait")
+// runTipOnce runs r.fetchRevision(ctx) in a goroutine and returns its error,
+// failing the test if it does not return within ceiling.
+func runTipOnce(t *testing.T, r *hostRunner, ctx context.Context, ceiling time.Duration) error {
+	t.Helper()
+	return testutil.RunBounded(t, ceiling, func() error {
+		_, err := r.fetchRevision(ctx)
+		return err
+	})
 }
 
-// lingeringGitSeam exits git subcommand sub 0 while its grandchild lingers.
-func lingeringGitSeam(t *testing.T, sub string) func(context.Context, string, ...string) *exec.Cmd {
-	return helperGitSeam(t, sub, "sleep 10 >&2 & exit 0")
-}
-
-// TestFetchRevision_CancelHangingGitReturnsPromptly: a grandchild holding the
-// output pipe must not keep fetchRevision blocked past a cancelled ctx (issue
-// #5278); exec.CommandContext alone kills only the direct child.
+// TestFetchRevision_CancelHangingGitReturnsPromptly: a transport child holding
+// the output pipe must not keep fetchRevision blocked past a cancelled ctx
+// (issue #5278), and the whole process group goes with git. It drives the real
+// Remote against a stalled git, not a fake, so the bound it shows is the one
+// that ships.
 func TestFetchRevision_CancelHangingGitReturnsPromptly(t *testing.T) {
 	for _, sub := range []string{"fetch", "rev-parse", "ls-remote"} {
 		t.Run(sub, func(t *testing.T) {
-			orig := runnerFetchCommand
-			t.Cleanup(func() { runnerFetchCommand = orig })
-			runnerFetchCommand = hangingGitSeam(t, sub)
+			shimTipSteps(t, sub)
+			pidFile := testutil.InstallStalledGitShim(t, sub)
 
-			r := mustHostRunner(t, hostRunnerConfig{repoPath: "/repo", appAttr: ".#", baseBranch: "main", featureBranch: "feature-x", selfAttr: ".#daemon", nixSystem: "x86_64-linux", env: os.Environ()})
+			r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", featureBranch: "feature-x", selfAttr: ".#daemon", nixSystem: "x86_64-linux", env: os.Environ()})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			time.AfterFunc(200*time.Millisecond, cancel)
 
-			done := make(chan error, 1)
-			go func() {
-				_, err := r.fetchRevision(ctx)
-				done <- err
-			}()
-			select {
-			case err := <-done:
-				if err == nil {
-					t.Error("fetchRevision(cancelled mid-run) error = nil, want non-nil")
-				}
-			case <-time.After(10 * time.Second):
-				t.Fatalf("fetchRevision stuck on a hung git %s after ctx cancel", sub)
+			if err := runTipOnce(t, r, ctx, 10*time.Second); err == nil {
+				t.Errorf("fetchRevision(cancelled mid-%s) error = nil, want non-nil", sub)
+			}
+			if sub != "rev-parse" { // local, killed by exec alone, not the Remote's group kill
+				testutil.RequireChildKilled(t, pidFile)
 			}
 		})
 	}
 }
 
+// TestFetchRevision_StalledTransportIsBoundedAndKilled: a transport that never
+// answers ends the network steps at the Remote's timeout, with its child gone,
+// instead of holding the tip check forever.
+func TestFetchRevision_StalledTransportIsBoundedAndKilled(t *testing.T) {
+	const timeout = 200 * time.Millisecond
+	orig := runnerTipRemote
+	t.Cleanup(func() { runnerTipRemote = orig })
+	runnerTipRemote = func(ctx context.Context, repoPath string) tipRemote {
+		return newTipRemote(ctx, repoPath, timeout)
+	}
+
+	for _, sub := range []string{"fetch", "ls-remote"} {
+		t.Run(sub, func(t *testing.T) {
+			shimTipSteps(t, sub)
+			pidFile := testutil.InstallStalledGitShim(t, sub)
+			r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", featureBranch: "feature-x", nixSystem: "x86_64-linux", env: os.Environ()})
+
+			start := time.Now()
+			err := runTipOnce(t, r, context.Background(), 10*time.Second)
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("fetchRevision() error = %v, want it to wrap context.DeadlineExceeded", err)
+			}
+			if elapsed := time.Since(start); elapsed > 5*time.Second {
+				t.Errorf("fetchRevision took %v against a %v bound", elapsed, timeout)
+			}
+			testutil.RequireChildKilled(t, pidFile)
+		})
+	}
+}
+
 // TestFetchRevision_ZeroExitWithLingeringHelperSucceeds pins that a git which
-// exited 0 but left a helper holding its stderr is a success (exec.ErrWaitDelay).
+// exited 0 but left a helper holding its stderr is a success.
 func TestFetchRevision_ZeroExitWithLingeringHelperSucceeds(t *testing.T) {
 	for _, sub := range []string{"fetch", "ls-remote"} {
 		t.Run(sub, func(t *testing.T) {
-			orig := runnerFetchCommand
-			t.Cleanup(func() { runnerFetchCommand = orig })
-			runnerFetchCommand = lingeringGitSeam(t, sub)
+			shimTipSteps(t, sub)
+			pidFile := filepath.Join(t.TempDir(), "helper.pid")
+			testutil.InstallGitShim(t, sub, "sleep 10 >&2 & echo $! > '"+pidFile+"'; exit 0")
+			t.Cleanup(func() {
+				if pid := testutil.RecordedPid(pidFile); pid > 0 {
+					_ = syscall.Kill(pid, syscall.SIGKILL)
+				}
+			})
 
-			r := mustHostRunner(t, hostRunnerConfig{repoPath: "/repo", appAttr: ".#", baseBranch: "main", featureBranch: "feature-x", selfAttr: ".#daemon", nixSystem: "x86_64-linux", env: os.Environ()})
+			r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", featureBranch: "feature-x", nixSystem: "x86_64-linux", env: os.Environ()})
 			start := time.Now()
 			rev, err := r.fetchRevision(context.Background())
 			if err != nil {
@@ -1606,35 +1673,28 @@ func TestResolveTip_EmptySelfAttrSkipsEval(t *testing.T) {
 	}
 }
 
-// scriptedFetchSeamT fakes runnerFetchCommand with no remote: "fetch" runs
-// onFetch (to block the leader, or fail) and "rev-parse" echoes revision(),
-// so a test moves the tip between calls. args[2] is the subcommand, per
-// fetchRevision's "-C", repoPath, sub call shape.
-func scriptedFetchSeamT(t *testing.T, revision func() string, onFetch func()) func(ctx context.Context, name string, args ...string) *exec.Cmd {
-	t.Helper()
-	return func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		if len(args) < 3 {
-			// Not Fatalf: this may run off the test goroutine.
-			t.Errorf("runnerFetchCommand args = %v, want at least 3", args)
-			return exec.CommandContext(ctx, "/bin/sh", "-c", "exit 1")
-		}
-		if args[2] == "fetch" {
+// scriptedFetchSeam fakes runnerTipRemote with no remote: Fetch runs onFetch
+// (to block the leader), and FetchHead returns revision(), so a test moves the
+// tip between calls.
+func scriptedFetchSeam(revision func() string, onFetch func()) func(context.Context, string) tipRemote {
+	return tipSeam(&fakeTip{
+		fetch: func(string) error {
 			if onFetch != nil {
 				onFetch()
 			}
-			return exec.CommandContext(ctx, "/bin/sh", "-c", "exit 0")
-		}
-		return exec.CommandContext(ctx, "/bin/sh", "-c", fmt.Sprintf("printf '%s\\n'", revision()))
-	}
+			return nil
+		},
+		fetchHead: func() (string, error) { return revision(), nil },
+	})
 }
 
 // TestResolveTip_ConcurrentCallersCoalesceIntoOneFetchAndOneEval holds the
 // leader in the fetch seam until both others join (runnerFlightJoined), then
 // asserts one fetch, one eval, and an identical Tip for all three.
 func TestResolveTip_ConcurrentCallersCoalesceIntoOneFetchAndOneEval(t *testing.T) {
-	origFetch, origEval, origJoined := runnerFetchCommand, runnerEvalCommand, runnerFlightJoined
+	origTipRemote, origEval, origJoined := runnerTipRemote, runnerEvalCommand, runnerFlightJoined
 	t.Cleanup(func() {
-		runnerFetchCommand, runnerEvalCommand, runnerFlightJoined = origFetch, origEval, origJoined
+		runnerTipRemote, runnerEvalCommand, runnerFlightJoined = origTipRemote, origEval, origJoined
 	})
 
 	var fetchCalls, evalCalls int32
@@ -1642,7 +1702,7 @@ func TestResolveTip_ConcurrentCallersCoalesceIntoOneFetchAndOneEval(t *testing.T
 	leaderBlocked := make(chan struct{})
 	joins := make(chan struct{}, 2)
 
-	runnerFetchCommand = scriptedFetchSeamT(t, func() string { return "deadbeef" }, func() {
+	runnerTipRemote = scriptedFetchSeam(func() string { return "deadbeef" }, func() {
 		atomic.AddInt32(&fetchCalls, 1)
 		close(leaderBlocked)
 		<-gate
@@ -1694,11 +1754,11 @@ func TestResolveTip_ConcurrentCallersCoalesceIntoOneFetchAndOneEval(t *testing.T
 // already finished and cleared — each trigger their own `git fetch`: there
 // is no TTL caching a completed resolution.
 func TestResolveTip_NoTTLSequentialCallsEachFetch(t *testing.T) {
-	orig := runnerFetchCommand
-	t.Cleanup(func() { runnerFetchCommand = orig })
+	orig := runnerTipRemote
+	t.Cleanup(func() { runnerTipRemote = orig })
 
 	var fetchCalls int32
-	runnerFetchCommand = scriptedFetchSeamT(t, func() string { return "deadbeef" }, func() {
+	runnerTipRemote = scriptedFetchSeam(func() string { return "deadbeef" }, func() {
 		atomic.AddInt32(&fetchCalls, 1)
 	})
 
@@ -1717,11 +1777,11 @@ func TestResolveTip_NoTTLSequentialCallsEachFetch(t *testing.T) {
 // TestResolveTip_SelfPathMemoisedPerRevision asserts one `nix eval` per
 // distinct revision.
 func TestResolveTip_SelfPathMemoisedPerRevision(t *testing.T) {
-	origFetch, origEval := runnerFetchCommand, runnerEvalCommand
-	t.Cleanup(func() { runnerFetchCommand, runnerEvalCommand = origFetch, origEval })
+	origTipRemote, origEval := runnerTipRemote, runnerEvalCommand
+	t.Cleanup(func() { runnerTipRemote, runnerEvalCommand = origTipRemote, origEval })
 
 	revision := "deadbeef1"
-	runnerFetchCommand = scriptedFetchSeamT(t, func() string { return revision }, nil)
+	runnerTipRemote = scriptedFetchSeam(func() string { return revision }, nil)
 	var evalCalls int32
 	runnerEvalCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
 		atomic.AddInt32(&evalCalls, 1)
@@ -1755,11 +1815,11 @@ func TestResolveTip_SelfPathMemoisedPerRevision(t *testing.T) {
 // false again on the next one at that same new revision — then confirms
 // every caller sharing one flight sees the same value.
 func TestResolveTip_Moved(t *testing.T) {
-	origFetch, origJoined := runnerFetchCommand, runnerFlightJoined
-	t.Cleanup(func() { runnerFetchCommand, runnerFlightJoined = origFetch, origJoined })
+	origTipRemote, origJoined := runnerTipRemote, runnerFlightJoined
+	t.Cleanup(func() { runnerTipRemote, runnerFlightJoined = origTipRemote, origJoined })
 
 	revision := "rev1"
-	runnerFetchCommand = scriptedFetchSeamT(t, func() string { return revision }, nil)
+	runnerTipRemote = scriptedFetchSeam(func() string { return revision }, nil)
 
 	r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", nixSystem: "x86_64-linux", env: os.Environ()})
 
@@ -1802,7 +1862,7 @@ func TestResolveTip_Moved(t *testing.T) {
 	gate := make(chan struct{})
 	leaderBlocked := make(chan struct{})
 	joins := make(chan struct{}, 2)
-	runnerFetchCommand = scriptedFetchSeamT(t, func() string { return revision }, func() {
+	runnerTipRemote = scriptedFetchSeam(func() string { return revision }, func() {
 		close(leaderBlocked)
 		<-gate
 	})
@@ -1838,23 +1898,23 @@ func TestResolveTip_Moved(t *testing.T) {
 // TestResolveTip_FetchErrorReachesEveryJoiner asserts every caller sharing a
 // flight gets the leader's identical fetch error.
 func TestResolveTip_FetchErrorReachesEveryJoiner(t *testing.T) {
-	origFetch, origJoined := runnerFetchCommand, runnerFlightJoined
-	t.Cleanup(func() { runnerFetchCommand, runnerFlightJoined = origFetch, origJoined })
+	origTipRemote, origJoined := runnerTipRemote, runnerFlightJoined
+	t.Cleanup(func() { runnerTipRemote, runnerFlightJoined = origTipRemote, origJoined })
 
 	gate := make(chan struct{})
 	leaderBlocked := make(chan struct{})
 	joins := make(chan struct{}, 2)
-	runnerFetchCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		if len(args) < 3 {
-			t.Fatalf("runnerFetchCommand args = %v, want at least 3", args)
-		}
-		if args[2] != "fetch" {
-			t.Fatalf("runnerFetchCommand subcommand = %q, want \"fetch\" (rev-parse should never run after a fetch failure)", args[2])
-		}
-		close(leaderBlocked)
-		<-gate
-		return exec.CommandContext(ctx, "/bin/sh", "-c", `printf 'fatal: no such remote origin\n' >&2; exit 1`)
-	}
+	runnerTipRemote = tipSeam(&fakeTip{
+		fetch: func(string) error {
+			close(leaderBlocked)
+			<-gate
+			return errors.New("fatal: no such remote origin")
+		},
+		fetchHead: func() (string, error) {
+			t.Error("FetchHead ran after a fetch failure")
+			return "", nil
+		},
+	})
 	runnerFlightJoined = func() { joins <- struct{}{} }
 
 	r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", nixSystem: "x86_64-linux", env: os.Environ()})
@@ -1896,17 +1956,17 @@ func TestResolveTip_FetchErrorReachesEveryJoiner(t *testing.T) {
 // leader's cleanup (clear r.flight, close flight.done) runs via defer, so it
 // still fires while the panic unwinds.
 func TestResolveTip_LeaderPanicReleasesJoiner(t *testing.T) {
-	origFetch, origJoined := runnerFetchCommand, runnerFlightJoined
-	t.Cleanup(func() { runnerFetchCommand, runnerFlightJoined = origFetch, origJoined })
+	origTipRemote, origJoined := runnerTipRemote, runnerFlightJoined
+	t.Cleanup(func() { runnerTipRemote, runnerFlightJoined = origTipRemote, origJoined })
 
 	gate := make(chan struct{})
 	leaderBlocked := make(chan struct{})
 	joins := make(chan struct{}, 1)
-	runnerFetchCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
+	runnerTipRemote = tipSeam(&fakeTip{fetch: func(string) error {
 		close(leaderBlocked)
 		<-gate
 		panic("simulated leader panic")
-	}
+	}})
 	runnerFlightJoined = func() { joins <- struct{}{} }
 
 	r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", nixSystem: "x86_64-linux", env: os.Environ()})
@@ -1949,11 +2009,11 @@ func TestResolveTip_LeaderPanicReleasesJoiner(t *testing.T) {
 // resolution at that same revision evaluates again rather than serving a
 // path it never got.
 func TestResolveTip_SelfEvalFailureDoesNotPoisonMemo(t *testing.T) {
-	origFetch, origEval := runnerFetchCommand, runnerEvalCommand
-	t.Cleanup(func() { runnerFetchCommand, runnerEvalCommand = origFetch, origEval })
+	origTipRemote, origEval := runnerTipRemote, runnerEvalCommand
+	t.Cleanup(func() { runnerTipRemote, runnerEvalCommand = origTipRemote, origEval })
 
 	const revision = "deadbeef"
-	runnerFetchCommand = scriptedFetchSeamT(t, func() string { return revision }, nil)
+	runnerTipRemote = scriptedFetchSeam(func() string { return revision }, nil)
 	var evalCalls int32
 	runnerEvalCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
 		if atomic.AddInt32(&evalCalls, 1) == 1 {
@@ -2442,19 +2502,16 @@ func TestRunDoctor_FeatureBranchAppendsBaseBranchArg(t *testing.T) {
 // halts the daemon self-changed (issue #3882). selfAttr is set so the eval
 // actually runs.
 func TestResolveTip_FetchesBaseBranchNotFeatureBranch(t *testing.T) {
-	origFetch := runnerFetchCommand
-	t.Cleanup(func() { runnerFetchCommand = origFetch })
+	origTipRemote := runnerTipRemote
+	t.Cleanup(func() { runnerTipRemote = origTipRemote })
 	origEval := runnerEvalCommand
 	t.Cleanup(func() { runnerEvalCommand = origEval })
 
-	var gotFetchArgs []string
-	runnerFetchCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		if len(args) >= 3 && args[2] == "fetch" {
-			gotFetchArgs = append([]string(nil), args...)
-			return exec.CommandContext(ctx, "/bin/sh", "-c", "exit 0")
-		}
-		return exec.CommandContext(ctx, "/bin/sh", "-c", "printf 'deadbeef\\n'")
-	}
+	var gotRefspecs []string
+	runnerTipRemote = tipSeam(&fakeTip{fetch: func(refspec string) error {
+		gotRefspecs = append(gotRefspecs, refspec)
+		return nil
+	}})
 	var gotEvalArgs []string
 	runnerEvalCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
 		gotEvalArgs = append([]string{name}, args...)
@@ -2466,12 +2523,8 @@ func TestResolveTip_FetchesBaseBranchNotFeatureBranch(t *testing.T) {
 		t.Fatalf("ResolveTip() unexpected error: %v", err)
 	}
 
-	joined := strings.Join(gotFetchArgs, " ")
-	if !strings.Contains(joined, "main") {
-		t.Errorf("fetch args = %v, want it to name baseBranch %q", gotFetchArgs, "main")
-	}
-	if strings.Contains(joined, "feature-x") {
-		t.Errorf("fetch args = %v, want no featureBranch %q", gotFetchArgs, "feature-x")
+	if !slices.Equal(gotRefspecs, []string{"main"}) {
+		t.Errorf("fetched refspecs = %v, want only baseBranch %q, never featureBranch %q", gotRefspecs, "main", "feature-x")
 	}
 
 	evalJoined := strings.Join(gotEvalArgs, " ")
@@ -2483,29 +2536,24 @@ func TestResolveTip_FetchesBaseBranchNotFeatureBranch(t *testing.T) {
 	}
 }
 
-// scriptedFeatureBranchSeamT is scriptedFetchSeamT for the --feature-branch
-// check (issue #3883), except "fetch" always succeeds: "ls-remote" runs
-// onLsRemote and exits lsRemoteExit (0 exists, 2 no matching ref, else a
+// scriptedFeatureBranchSeam is scriptedFetchSeam for the --feature-branch
+// check (issue #3883), except Fetch always succeeds: LsRemote runs onLsRemote
+// and fails as git exiting lsRemoteExit (0 exists, 2 no matching ref, else a
 // remote error).
-func scriptedFeatureBranchSeamT(t *testing.T, revision func() string, lsRemoteExit int, onLsRemote func()) func(ctx context.Context, name string, args ...string) *exec.Cmd {
+func scriptedFeatureBranchSeam(t *testing.T, revision func() string, lsRemoteExit int, onLsRemote func()) func(context.Context, string) tipRemote {
 	t.Helper()
-	return func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		if len(args) < 3 {
-			t.Errorf("runnerFetchCommand args = %v, want at least 3", args)
-			return exec.CommandContext(ctx, "/bin/sh", "-c", "exit 1")
-		}
-		switch args[2] {
-		case "fetch":
-			return exec.CommandContext(ctx, "/bin/sh", "-c", "exit 0")
-		case "ls-remote":
+	return tipSeam(&fakeTip{
+		lsRemote: func() error {
 			if onLsRemote != nil {
 				onLsRemote()
 			}
-			return exec.CommandContext(ctx, "/bin/sh", "-c", fmt.Sprintf("exit %d", lsRemoteExit))
-		default:
-			return exec.CommandContext(ctx, "/bin/sh", "-c", fmt.Sprintf("printf '%s\\n'", revision()))
-		}
-	}
+			if lsRemoteExit == 0 {
+				return nil
+			}
+			return exitErrT(t, lsRemoteExit)
+		},
+		fetchHead: func() (string, error) { return revision(), nil },
+	})
 }
 
 // TestFetchRevision_FeatureBranchGoneReturnsTypedError pins ls-remote's exit
@@ -2513,9 +2561,9 @@ func scriptedFeatureBranchSeamT(t *testing.T, revision func() string, lsRemoteEx
 // the loop halts the pool on, carrying the configured branch and remote
 // through untouched.
 func TestFetchRevision_FeatureBranchGoneReturnsTypedError(t *testing.T) {
-	orig := runnerFetchCommand
-	t.Cleanup(func() { runnerFetchCommand = orig })
-	runnerFetchCommand = scriptedFeatureBranchSeamT(t, func() string { return "deadbeef" }, 2, nil)
+	orig := runnerTipRemote
+	t.Cleanup(func() { runnerTipRemote = orig })
+	runnerTipRemote = scriptedFeatureBranchSeam(t, func() string { return "deadbeef" }, 2, nil)
 
 	r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", featureBranch: "feature-x", nixSystem: "x86_64-linux", env: os.Environ()})
 
@@ -2539,9 +2587,9 @@ func TestFetchRevision_FeatureBranchGoneReturnsTypedError(t *testing.T) {
 // ls-remote exit (128, an auth/network stand-in) stays an ordinary error, so
 // a network blip never halts the campaign.
 func TestFetchRevision_FeatureBranchRemoteErrorIsOrdinary(t *testing.T) {
-	orig := runnerFetchCommand
-	t.Cleanup(func() { runnerFetchCommand = orig })
-	runnerFetchCommand = scriptedFeatureBranchSeamT(t, func() string { return "deadbeef" }, 128, nil)
+	orig := runnerTipRemote
+	t.Cleanup(func() { runnerTipRemote = orig })
+	runnerTipRemote = scriptedFeatureBranchSeam(t, func() string { return "deadbeef" }, 128, nil)
 
 	r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", featureBranch: "feature-x", nixSystem: "x86_64-linux", env: os.Environ()})
 
@@ -2559,10 +2607,10 @@ func TestFetchRevision_FeatureBranchRemoteErrorIsOrdinary(t *testing.T) {
 // from ls-remote lets fetchRevision return the resolved revision same as if
 // --feature-branch were never set.
 func TestFetchRevision_FeatureBranchExistsSucceeds(t *testing.T) {
-	orig := runnerFetchCommand
-	t.Cleanup(func() { runnerFetchCommand = orig })
+	orig := runnerTipRemote
+	t.Cleanup(func() { runnerTipRemote = orig })
 	var lsRemoteCalls int32
-	runnerFetchCommand = scriptedFeatureBranchSeamT(t, func() string { return "deadbeef" }, 0, func() { atomic.AddInt32(&lsRemoteCalls, 1) })
+	runnerTipRemote = scriptedFeatureBranchSeam(t, func() string { return "deadbeef" }, 0, func() { atomic.AddInt32(&lsRemoteCalls, 1) })
 
 	r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", featureBranch: "feature-x", nixSystem: "x86_64-linux", env: os.Environ()})
 
@@ -2582,10 +2630,10 @@ func TestFetchRevision_FeatureBranchExistsSucceeds(t *testing.T) {
 // check only ever runs when --feature-branch is set: with it empty, no
 // ls-remote invocation happens at all.
 func TestFetchRevision_NoFeatureBranchSkipsLsRemote(t *testing.T) {
-	orig := runnerFetchCommand
-	t.Cleanup(func() { runnerFetchCommand = orig })
+	orig := runnerTipRemote
+	t.Cleanup(func() { runnerTipRemote = orig })
 	var lsRemoteCalls int32
-	runnerFetchCommand = scriptedFeatureBranchSeamT(t, func() string { return "deadbeef" }, 0, func() { atomic.AddInt32(&lsRemoteCalls, 1) })
+	runnerTipRemote = scriptedFeatureBranchSeam(t, func() string { return "deadbeef" }, 0, func() { atomic.AddInt32(&lsRemoteCalls, 1) })
 
 	r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", nixSystem: "x86_64-linux", env: os.Environ()})
 
@@ -2599,7 +2647,7 @@ func TestFetchRevision_NoFeatureBranchSkipsLsRemote(t *testing.T) {
 
 // TestFetchRevision_RealGitMissingFeatureBranchReturnsTypedError pins real
 // `git ls-remote --exit-code` behaviour on a missing ref; the other
-// feature-branch tests script its exit code through runnerFetchCommand.
+// feature-branch tests script its exit code through runnerTipRemote.
 func TestFetchRevision_RealGitMissingFeatureBranchReturnsTypedError(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -2644,15 +2692,15 @@ func TestFetchRevision_RealGitMissingFeatureBranchReturnsTypedError(t *testing.T
 // TestResolveTip_FeatureBranchConcurrentCallersShareSingleLsRemote asserts
 // three coalesced callers cost one ls-remote, which rides the fetch's flight.
 func TestResolveTip_FeatureBranchConcurrentCallersShareSingleLsRemote(t *testing.T) {
-	origFetch, origJoined := runnerFetchCommand, runnerFlightJoined
-	t.Cleanup(func() { runnerFetchCommand, runnerFlightJoined = origFetch, origJoined })
+	origTipRemote, origJoined := runnerTipRemote, runnerFlightJoined
+	t.Cleanup(func() { runnerTipRemote, runnerFlightJoined = origTipRemote, origJoined })
 
 	var lsRemoteCalls int32
 	gate := make(chan struct{})
 	leaderBlocked := make(chan struct{})
 	joins := make(chan struct{}, 2)
 
-	runnerFetchCommand = scriptedFeatureBranchSeamT(t, func() string { return "deadbeef" }, 0, func() {
+	runnerTipRemote = scriptedFeatureBranchSeam(t, func() string { return "deadbeef" }, 0, func() {
 		atomic.AddInt32(&lsRemoteCalls, 1)
 		close(leaderBlocked)
 		<-gate
@@ -2686,6 +2734,12 @@ func TestResolveTip_FeatureBranchConcurrentCallersShareSingleLsRemote(t *testing
 			t.Errorf("caller %d: ResolveTip() error: %v", i, err)
 		}
 	}
+}
+
+// stderrExitScript is a git shim action that prints msg to stderr and exits
+// with code, so a failure reaches fetchRevision through the real Remote.
+func stderrExitScript(msg string, code int) string {
+	return fmt.Sprintf(`printf '%%s\n' "%s" >&2; exit %d`, msg, code)
 }
 
 // stderrExitCmd stubs a child that prints msg to stderr and exits with code.
@@ -2735,11 +2789,7 @@ func assertCredentialsRedacted(t *testing.T, err error) {
 }
 
 func TestFetchRevision_FetchErrorRedactsURLCredentials(t *testing.T) {
-	orig := runnerFetchCommand
-	t.Cleanup(func() { runnerFetchCommand = orig })
-	runnerFetchCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		return stderrExitCmd(ctx, credURLStderr, 128)
-	}
+	testutil.InstallGitShim(t, "fetch", stderrExitScript(credURLStderr, 128))
 
 	r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", nixSystem: "x86_64-linux", env: os.Environ()})
 	_, err := r.fetchRevision(context.Background())
@@ -2747,14 +2797,8 @@ func TestFetchRevision_FetchErrorRedactsURLCredentials(t *testing.T) {
 }
 
 func TestFetchRevision_LsRemoteErrorRedactsURLCredentials(t *testing.T) {
-	orig := runnerFetchCommand
-	t.Cleanup(func() { runnerFetchCommand = orig })
-	runnerFetchCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		if len(args) >= 3 && args[2] == "ls-remote" {
-			return stderrExitCmd(ctx, credURLStderr, 128)
-		}
-		return exec.CommandContext(ctx, "/bin/sh", "-c", `echo deadbeef`)
-	}
+	shimTipSteps(t, "ls-remote")
+	testutil.InstallGitShim(t, "ls-remote", stderrExitScript(credURLStderr, 128))
 
 	r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", featureBranch: "feature-x", nixSystem: "x86_64-linux", env: os.Environ()})
 	_, err := r.fetchRevision(context.Background())
@@ -3820,20 +3864,14 @@ func TestExecTarget_FeatureBranchNeverChoosesThePath(t *testing.T) {
 		baseSelf = "/nix/store/base-daemon/bin/daemon"
 		featSelf = "/nix/store/feat-daemon/bin/daemon"
 	)
-	origFetch, origEval := runnerFetchCommand, runnerEvalCommand
-	t.Cleanup(func() { runnerFetchCommand, runnerEvalCommand = origFetch, origEval })
+	origTipRemote, origEval := runnerTipRemote, runnerEvalCommand
+	t.Cleanup(func() { runnerTipRemote, runnerEvalCommand = origTipRemote, origEval })
 	sh := func(ctx context.Context, script string) *exec.Cmd {
 		return exec.CommandContext(ctx, "/bin/sh", "-c", script)
 	}
-	runnerFetchCommand = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
-		switch {
-		case slices.Contains(args, "rev-parse"):
-			return sh(ctx, "echo "+baseRev)
-		case slices.Contains(args, "ls-remote"):
-			return sh(ctx, "echo "+featRev+" refs/heads/feat")
-		}
-		return sh(ctx, "exit 0")
-	}
+	runnerTipRemote = tipSeam(&fakeTip{
+		fetchHead: func() (string, error) { return baseRev, nil },
+	})
 	var evalArgs [][]string
 	runnerEvalCommand = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
 		evalArgs = append(evalArgs, args)

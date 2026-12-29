@@ -140,16 +140,64 @@ func newHostRunner(cfg hostRunnerConfig) (*hostRunner, error) {
 	return r, nil
 }
 
-// runnerFetchCommand is fetchRevision's exec seam, so a test can skip a real
-// remote, count invocations, or block inside the leader's call.
-var runnerFetchCommand = exec.CommandContext
+// tipRemote is fetchRevision's view of the git remote, so a test can skip a
+// real one, count calls, or block inside the leader's call. Its network steps
+// are gitexec.Remote's, so each is bounded and group-killed; the interface has
+// no way to build a command of its own.
+type tipRemote interface {
+	Fetch(op, dir, refspec string, shape gitexec.FetchShape) error
+	LsRemote(op string, heads bool, patterns ...string) ([]byte, error)
+	// FetchHead resolves FETCH_HEAD, a local step with no network.
+	FetchHead() (string, error)
+}
 
-// fetchWaitDelay bounds how long fetchRevision waits on a git's output pipes
-// once it exits or ctx is cancelled: a remote helper (git-remote-https/ssh)
-// inherits stderr and can outlive a SIGKILLed git, which would otherwise keep
-// Run/Output blocked (issue #5278). exec.ErrWaitDelay only reports on a zero
-// exit, so fetch and ls-remote treat it as success; rev-parse does not, since
-// its captured output may be truncated.
+// runnerTipRemote builds fetchRevision's tipRemote for one run under ctx.
+var runnerTipRemote = func(ctx context.Context, repoPath string) tipRemote {
+	return newTipRemote(ctx, repoPath, gitexec.CloneTimeout)
+}
+
+// tipGit is the real tipRemote: repoPath's "origin", every operation ended at
+// ctx cancel or timeout.
+type tipGit struct {
+	remote   gitexec.Remote
+	ctx      context.Context
+	repoPath string
+}
+
+// newTipRemote names the remote "origin", never its configured URL: the URL
+// can carry userinfo, which must not reach argv or an error. A zero Credential
+// applies nothing, so git uses whatever repoPath's config already does.
+func newTipRemote(ctx context.Context, repoPath string, timeout time.Duration) tipGit {
+	remote := gitexec.NewRemote("daemon", tipRemoteName, gitexec.Credential{}, timeout).
+		WithGitArgs("-C", repoPath).
+		WithContext(ctx)
+	return tipGit{remote: remote, ctx: ctx, repoPath: repoPath}
+}
+
+func (g tipGit) Fetch(op, dir, refspec string, shape gitexec.FetchShape) error {
+	return g.remote.Fetch(op, dir, refspec, shape)
+}
+
+func (g tipGit) LsRemote(op string, heads bool, patterns ...string) ([]byte, error) {
+	return g.remote.LsRemote(op, heads, patterns...)
+}
+
+const tipRemoteName = "origin"
+
+// FetchHead has a WaitDelay because a remote helper (git-remote-https/ssh)
+// that inherited stderr can outlive a SIGKILLed git and keep Output blocked
+// (issue #5278). exec.ErrWaitDelay only reports on a zero exit, but is still
+// a failure here: the captured output may be truncated.
+func (g tipGit) FetchHead() (string, error) {
+	cmd := exec.CommandContext(g.ctx, "git", "-C", g.repoPath, "rev-parse", "FETCH_HEAD")
+	cmd.WaitDelay = fetchWaitDelay
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git rev-parse FETCH_HEAD: %w", err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 const fetchWaitDelay = time.Second
 
 // lsRemoteNoMatchExit is `git ls-remote --exit-code`'s "no matching refs"
@@ -163,6 +211,17 @@ func redactedStderr(b *bytes.Buffer) string {
 	return gitexec.RedactURLCredentials(strings.TrimSpace(b.String()))
 }
 
+// tipError renders a failed tip step as "git <step>: <cause>: <stderr>", or
+// without the stderr on a timeout, which has none. A failure that is not a
+// *gitexec.RemoteError (a test's fake) is carried as is.
+func tipError(step string, err error) error {
+	var re *gitexec.RemoteError
+	if !errors.As(err, &re) {
+		return fmt.Errorf("git %s: %w", step, err)
+	}
+	return fmt.Errorf("git %s: %w", step, re.Detail())
+}
+
 // fetchRevision fetches baseBranch and returns FETCH_HEAD, under ctx so a
 // stop tears the fetch down instead of hanging (issue #3538). It has no lock:
 // startupPreflight calls it strictly before Loop starts, and after that
@@ -170,39 +229,29 @@ func redactedStderr(b *bytes.Buffer) string {
 // on FETCH_HEAD (issue #3539). It also confirms r.featureBranch still exists
 // on the remote (issue #3883).
 func (r *hostRunner) fetchRevision(ctx context.Context) (string, error) {
-	const remote = "origin"
-	git := func(args ...string) *exec.Cmd {
-		cmd := runnerFetchCommand(ctx, "git", append([]string{"-C", r.repoPath}, args...)...)
-		cmd.WaitDelay = fetchWaitDelay
-		return cmd
-	}
-	fetch := git("fetch", remote, r.baseBranch)
-	var stderr bytes.Buffer
-	fetch.Stderr = &stderr
-	if err := fetch.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
-		return "", fmt.Errorf("git fetch %s %s: %w: %s", remote, r.baseBranch, err, redactedStderr(&stderr))
+	git := runnerTipRemote(ctx, r.repoPath)
+	// dir "." because the Remote's own -C already roots every command at
+	// repoPath.
+	if err := git.Fetch("fetch tip", ".", r.baseBranch, gitexec.FetchPlain); err != nil {
+		return "", tipError(fmt.Sprintf("fetch %s %s", tipRemoteName, r.baseBranch), err)
 	}
 	// FETCH_HEAD, not the local ref: a bare `fetch` never moves a local
 	// branch, so the local ref would pin a stale tip.
-	out, err := git("rev-parse", "FETCH_HEAD").Output()
+	revision, err := git.FetchHead()
 	if err != nil {
-		return "", fmt.Errorf("git rev-parse FETCH_HEAD: %w", err)
+		return "", err
 	}
-	revision := strings.TrimSpace(string(out))
 
 	if r.featureBranch != "" {
 		ref := "refs/heads/" + r.featureBranch
-		lsRemote := git("ls-remote", "--exit-code", remote, ref)
-		var lsStderr bytes.Buffer
-		lsRemote.Stderr = &lsStderr
-		if err := lsRemote.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
+		if _, err := git.LsRemote("check feature branch", true, ref); err != nil {
 			// Any failure but a definitive "no matching ref" stays an
 			// ordinary error for the breaker.
 			var exitErr *exec.ExitError
 			if errors.As(err, &exitErr) && exitErr.ExitCode() == lsRemoteNoMatchExit {
-				return "", &daemon.FeatureBranchGoneError{Remote: remote, Branch: r.featureBranch}
+				return "", &daemon.FeatureBranchGoneError{Remote: tipRemoteName, Branch: r.featureBranch}
 			}
-			return "", fmt.Errorf("git ls-remote %s %s: %w: %s", remote, ref, err, redactedStderr(&lsStderr))
+			return "", tipError(fmt.Sprintf("ls-remote %s %s", tipRemoteName, ref), err)
 		}
 	}
 
