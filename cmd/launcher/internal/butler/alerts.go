@@ -309,7 +309,7 @@ func (a *alertsSettle) filed(f settle.Finding, issueURL string) {
 // on GitHub-style forges, a key like PROJ-5 on Jira. A host-less URL (the
 // local tracker's "local:<slug>") names no readable issue, and a stored slug
 // would read as a missing, hence closed, issue and falsely resurface. The
-// tail is trusted as an id only because connectortracker.unusableFiledURL
+// tail is trusted as an id only because connectortracker.filedIssue
 // validated the filed URL upstream.
 func issueRefFromURL(issueURL string) (string, error) {
 	u, err := url.Parse(issueURL)

@@ -348,11 +348,11 @@ func testHostPostedIssueFiling(t *testing.T, ih IssueFilerHarness) {
 	f := mustHostPostedIssueFiler(t, ih)
 	title, body, labels := ih.SeedIssueFilerTarget(false)
 
-	url, err := f.PostIssue(title, body, labels)
+	ref, err := f.PostIssue(title, body, labels)
 	if err != nil {
 		t.Fatalf("PostIssue(%q, %q, %v): %v", title, body, labels, err)
 	}
-	if url == "" {
+	if ref.URL == "" {
 		t.Fatal("PostIssue(...) returned an empty URL")
 	}
 	if !ih.IssuePosted(title, body, labels) {

@@ -205,12 +205,15 @@ func TestConnector_FindingDedupFindsAConnectorFiledIssue(t *testing.T) {
 	for _, fl := range connectorFlavours {
 		t.Run(fl.name, func(t *testing.T) {
 			h := newConnectorHarnessWith(t, fl.cloud, hostLifecycle())
-			url, err := h.tr.(forge.HostPostedIssueFiler).PostIssue("widget leak", body, []string{"agent-review-finding"})
+			ref, err := h.tr.(forge.HostPostedIssueFiler).PostIssue("widget leak", body, []string{"agent-review-finding"})
 			if err != nil {
 				t.Fatalf("PostIssue: %v", err)
 			}
-			if want := h.srv.URL + "/browse/PROJ-1"; url != want {
-				t.Errorf("url = %q, want %q", url, want)
+			if want := h.srv.URL + "/browse/PROJ-1"; ref.URL != want {
+				t.Errorf("url = %q, want %q", ref.URL, want)
+			}
+			if ref.ID != "PROJ-1" {
+				t.Errorf("id = %q, want PROJ-1", ref.ID)
 			}
 
 			rec := h.issueRecord("PROJ-1")

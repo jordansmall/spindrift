@@ -195,7 +195,7 @@ func trackerChecks(t *reads) connectorcall.Checks {
 			return checkLabels(r.Labels)
 		}),
 		connectorprotocol.CheckFiledURL: connectorcall.Typed(func(_ fileIssueParams, r *wireFiled) error {
-			if reason := t.unusableFiledURL(r.URL); reason != "" {
+			if _, reason := t.filedIssue(r.URL); reason != "" {
 				// Filing is not idempotent: the Connector answered success, so the
 				// error says "filed" and the caller must not refile.
 				return fmt.Errorf("%w: %w: tracker.fileIssue returned url %q: %s", ErrAnswer, forge.ErrFiledUnusableURL, r.URL, reason)

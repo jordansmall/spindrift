@@ -291,7 +291,7 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 			ensureFilingLabel(it, l, &existingLabels)
 		}
 		labels = append(labels, extraLabels...)
-		url, err := filer.PostIssue(in.Title, body, labels)
+		ref, err := filer.PostIssue(in.Title, body, labels)
 		// Only a filed issue indexes its keys: a transient PostIssue error must
 		// not suppress a retry within this run, but an unusable URL means the
 		// tracker did file it, so a same-keyed intent must not file twice. %q
@@ -316,9 +316,9 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 			out = append(out, filedIntent{Title: in.Title, Failed: true, Body: in.Body})
 		default:
 			if onFiled != nil {
-				onFiled(url)
+				onFiled(ref.URL)
 			}
-			out = append(out, filedIntent{Title: in.Title, URL: url})
+			out = append(out, filedIntent{Title: in.Title, URL: ref.URL})
 		}
 	}
 	return out

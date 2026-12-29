@@ -93,7 +93,7 @@ func TestConnectorRow_PostedIssueKeepsItsMarkerAndLabels(t *testing.T) {
 	marker := dedupmarker.Build([]string{"pkg/a.go"})
 	labels := []string{"agent-butler-finding", "ready-for-agent"}
 
-	url, err := c.PostIssue("a finding", dedupmarker.Append("Finding detail.", marker), labels)
+	ref, err := c.PostIssue("a finding", dedupmarker.Append("Finding detail.", marker), labels)
 	if err != nil {
 		t.Fatalf("PostIssue: %v", err)
 	}
@@ -106,9 +106,13 @@ func TestConnectorRow_PostedIssueKeepsItsMarkerAndLabels(t *testing.T) {
 		t.Fatalf("backlog = %+v, want the one filed issue", backlog)
 	}
 	got := backlog[0]
-	// The butler reads the filed issue's number off the URL's last path segment.
-	if want := h.backend.web + "/issues/" + got.Number; url != want {
-		t.Errorf("url = %q, want %q", url, want)
+	// The reference names the filed issue: its URL, and the number that URL ends
+	// in.
+	if want := h.backend.web + "/issues/" + got.Number; ref.URL != want {
+		t.Errorf("url = %q, want %q", ref.URL, want)
+	}
+	if ref.ID != got.Number {
+		t.Errorf("id = %q, want the filed issue's number %q", ref.ID, got.Number)
 	}
 	if terms := dedupmarker.Parse(got.Body); !slices.Equal(terms, []string{"pkg/a.go"}) {
 		t.Errorf("backlog body %q parses to dedup terms %v, want [pkg/a.go]", got.Body, terms)

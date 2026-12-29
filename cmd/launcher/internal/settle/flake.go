@@ -232,7 +232,7 @@ func (s prLander) fileFlakeFindings(num, pr, head, detail string) {
 			continue
 		}
 		ensureFilingLabel(s.it, label, &existingLabels)
-		url, err := filer.PostIssue(flakeTitle(fc), flakeBody(group.checks, pr, head), []string{label})
+		ref, err := filer.PostIssue(flakeTitle(fc), flakeBody(group.checks, pr, head), []string{label})
 		unusable := errors.Is(err, forge.ErrFiledUnusableURL)
 		switch {
 		case err != nil && !unusable:
@@ -240,7 +240,7 @@ func (s prLander) fileFlakeFindings(num, pr, head, detail string) {
 		case unusable:
 			fmt.Fprintf(os.Stderr, "    ?? #%s: flake finding for %q was filed, but the tracker's reply is unusable: %v\n", num, fc.check, err)
 		default:
-			s.cfg.Progress.Step(Step{Key: num, Landing: pr, Detail: fmt.Sprintf("~~ filed flake finding for %q: %s", fc.check, url)})
+			s.cfg.Progress.Step(Step{Key: num, Landing: pr, Detail: fmt.Sprintf("~~ filed flake finding for %q: %s", fc.check, ref.URL)})
 		}
 	}
 }

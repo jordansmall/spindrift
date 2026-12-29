@@ -466,13 +466,13 @@ func (lt *LocalTracker) FlagAbandoned(num string) error {
 // slugified from title. State stays empty because an untriaged issue carries
 // no dispatch-state marker until someone applies one. A taken slug gets a
 // "-2", "-3", ... suffix, never an overwrite.
-func (lt *LocalTracker) PostIssue(title, body string, labels []string) (string, error) {
+func (lt *LocalTracker) PostIssue(title, body string, labels []string) (forge.IssueRef, error) {
 	if err := os.MkdirAll(lt.dir, 0o755); err != nil {
-		return "", fmt.Errorf("create local issues dir %s: %w", lt.dir, err)
+		return forge.IssueRef{}, fmt.Errorf("create local issues dir %s: %w", lt.dir, err)
 	}
 	slug, err := lt.uniqueSlug(slugify(title))
 	if err != nil {
-		return "", err
+		return forge.IssueRef{}, err
 	}
 	li := localIssue{
 		frontmatter: localFrontmatter{
@@ -483,9 +483,9 @@ func (lt *LocalTracker) PostIssue(title, body string, labels []string) (string, 
 		body: body,
 	}
 	if err := lt.writeIssueFile(slug, li); err != nil {
-		return "", err
+		return forge.IssueRef{}, err
 	}
-	return "local:" + slug, nil
+	return forge.IssueRef{URL: forge.LocalIssueURLScheme + ":" + slug}, nil
 }
 
 // uniqueSlug returns the first of base, base-2, base-3, ... with no existing

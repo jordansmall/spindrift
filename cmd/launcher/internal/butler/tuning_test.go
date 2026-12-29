@@ -187,7 +187,7 @@ func newBacklogTracker(t *testing.T, it forge.IssueTracker, open, closed []forge
 	return &backlogTracker{IssueTracker: it, filer: filer, labeler: labeler, open: open, closed: closed}
 }
 
-func (b *backlogTracker) PostIssue(title, body string, labels []string) (string, error) {
+func (b *backlogTracker) PostIssue(title, body string, labels []string) (forge.IssueRef, error) {
 	return b.filer.PostIssue(title, body, labels)
 }
 

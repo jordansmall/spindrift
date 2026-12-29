@@ -55,11 +55,11 @@ func TestHostileConnector_FiledURL(t *testing.T) {
 			}
 			got, err := filer.PostIssue("t", "b", []string{"l"})
 			if tc.unusable {
-				if !errors.Is(err, forge.ErrFiledUnusableURL) || !errors.Is(err, connectortracker.ErrAnswer) || got != "" {
-					t.Errorf("PostIssue = %q, %v; want ErrFiledUnusableURL and no url", got, err)
+				if !errors.Is(err, forge.ErrFiledUnusableURL) || !errors.Is(err, connectortracker.ErrAnswer) || got != (forge.IssueRef{}) {
+					t.Errorf("PostIssue = %+v, %v; want ErrFiledUnusableURL and no ref", got, err)
 				}
-			} else if err != nil || !strings.HasPrefix(got, "https://") || !strings.HasSuffix(got, "/o/r/issues/5") {
-				t.Errorf("PostIssue = %q, %v; want the https issue url", got, err)
+			} else if err != nil || !strings.HasPrefix(got.URL, "https://") || !strings.HasSuffix(got.URL, "/o/r/issues/5") || got.ID != "5" {
+				t.Errorf("PostIssue = %+v, %v; want the https issue url and id 5", got, err)
 			}
 			if n := h.(requester).Requests(http.MethodPost, issuesPath); n != 1 {
 				t.Errorf("Connector filed %d times, want exactly one", n)
