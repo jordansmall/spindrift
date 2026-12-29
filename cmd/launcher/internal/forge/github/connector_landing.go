@@ -24,7 +24,6 @@ type coreGit struct {
 	forge.CodeForge
 	e        *execClient
 	cloneURL string
-	cred     gitexec.Credential
 	remote   gitexec.Remote
 }
 
@@ -43,7 +42,7 @@ func (g *coreGit) Rebase(head string) error {
 			return fmt.Errorf("github: rebase: invalid git ref %q", ref)
 		}
 	}
-	return g.e.syncBranch(head, base, g.clone, g.cred, g.cloneURL)
+	return g.e.syncBranch(head, base, g.clone, g.remote)
 }
 
 // seedMirror bare-clones the Connector's repository for the Box's mirror. The
@@ -104,7 +103,7 @@ func (e *execClient) composedView(row backendrows.Row, spec connectorruntime.Ses
 			Plumbing: func(cloneURL string, cred gitexec.Credential) forge.CodeForge {
 				plumbing = &coreGit{
 					CodeForge: git.NewGitClient(cloneURL, e.baseBranch, e.userName, e.userEmail, git.WithCredential(cred)),
-					e:         e, cloneURL: cloneURL, cred: cred,
+					e:         e, cloneURL: cloneURL,
 					remote: gitexec.NewRemote("github", cloneURL, cred, gitexec.CloneTimeout),
 				}
 				return plumbing

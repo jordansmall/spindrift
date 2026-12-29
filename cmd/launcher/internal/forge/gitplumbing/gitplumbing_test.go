@@ -7,11 +7,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/forge/forgetest"
 	"spindrift.dev/launcher/internal/gitexec"
+	"spindrift.dev/launcher/internal/testutil"
 )
 
 func TestMatchesAnyMarker(t *testing.T) {
@@ -222,7 +225,7 @@ func TestIsMergeTransient(t *testing.T) {
 
 // A genuine stale-lease rejection must be terminal, not transient: a retry is
 // pointless. The stderr-substring assertion also covers #684.
-func TestGitForcePush_StaleLeaseIsNotTransient(t *testing.T) {
+func TestForcePush_StaleLeaseIsNotTransient(t *testing.T) {
 	dir := t.TempDir()
 	bare := filepath.Join(dir, "origin.git")
 	work := filepath.Join(dir, "work")
@@ -264,7 +267,7 @@ func TestGitForcePush_StaleLeaseIsNotTransient(t *testing.T) {
 	// work's remote-tracking ref is now stale relative to origin/main.
 	run(work, "commit", "--allow-empty", "-m", "local change")
 
-	err := GitForcePush(context.Background(), work, gitexec.Credential{}, "")
+	err := ForcePush(gitexec.NewRemote("test", "", gitexec.Credential{}, time.Minute), work)
 	if err == nil {
 		t.Fatal("want error, got nil")
 	}
@@ -278,7 +281,7 @@ func TestGitForcePush_StaleLeaseIsNotTransient(t *testing.T) {
 
 // A push to a missing repository is a permanent failure with no transport or
 // server marker in stderr, so callers must not retry it.
-func TestGitForcePush_MissingRepositoryIsPermanent(t *testing.T) {
+func TestForcePush_MissingRepositoryIsPermanent(t *testing.T) {
 	dir := t.TempDir()
 	work := filepath.Join(dir, "work")
 
@@ -302,7 +305,7 @@ func TestGitForcePush_MissingRepositoryIsPermanent(t *testing.T) {
 	// No real remote: the push fails with a missing-repository error.
 	run(work, "remote", "add", "origin", filepath.Join(dir, "does-not-exist"))
 
-	err := GitForcePush(context.Background(), work, gitexec.Credential{}, "")
+	err := ForcePush(gitexec.NewRemote("test", "", gitexec.Credential{}, time.Minute), work)
 	if err == nil {
 		t.Fatal("want error, got nil")
 	}
@@ -416,5 +419,44 @@ func TestHasUnmergedPaths(t *testing.T) {
 	got, err = HasUnmergedPaths(context.Background(), d)
 	if err != nil || !got {
 		t.Fatalf("conflicted repo: HasUnmergedPaths = %v, %v; want true, nil", got, err)
+	}
+}
+
+// A stalled transport is bounded by the Remote's timeout, its whole process
+// group is killed, and the overrun is transient so a retry is safe. Serial: a
+// git shim goes on PATH via t.Setenv.
+func TestForcePush_StalledTransportIsTransientAndBounded(t *testing.T) {
+	shimDir := t.TempDir()
+	pidFile := filepath.Join(shimDir, "child.pid")
+	script := "#!/bin/sh\nsleep 120 & echo $! > " + pidFile + "; wait\n"
+	if err := os.WriteFile(filepath.Join(shimDir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Cleanup(func() {
+		if pid := testutil.RecordedPid(pidFile); pid > 0 {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
+
+	r := gitexec.NewRemote("test", "", gitexec.Credential{}, 200*time.Millisecond)
+	done := make(chan error, 1)
+	go func() { done <- ForcePush(r, t.TempDir(), "-u", "origin", "main") }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, forge.ErrTransientPushFailure) {
+			t.Fatalf("error = %v, want errors.Is(err, forge.ErrTransientPushFailure)", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a stalled force push was never bounded")
+	}
+	pid := testutil.RecordedPid(pidFile)
+	if pid == 0 {
+		t.Fatal("the shim never recorded its transport child's pid")
+	}
+	for deadline := time.Now().Add(5 * time.Second); !testutil.PidGone(pid); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("transport child %d outlived the push's deadline", pid)
+		}
 	}
 }

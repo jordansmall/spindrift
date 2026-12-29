@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -80,48 +79,34 @@ func IsMergeTransient(stderr string) bool {
 	return MatchesAnyMarker(stderr+"\n", mergeTransientMarkers)
 }
 
-// GitForcePush force-with-lease-pushes the current branch checked out at dir to
-// the remote at remoteURL (origin's clone URL; the credential is scoped to it),
-// appending extraArgs after --force-with-lease (e.g. "-u", "origin", ref for a
-// branch with no upstream, issue #1918). A failure whose stderr carries a
-// transport or server marker, or a ctx deadline kill, wraps
-// forge.ErrTransientPushFailure so callers know a retry is safe. ctx bounds
-// the subprocess because git applies no timeout of its own.
-func GitForcePush(ctx context.Context, dir string, cred gitexec.Credential, remoteURL string, extraArgs ...string) error {
-	// stderr goes to a file, not an io.Writer: Cmd.Run's copy goroutine waits
-	// for EOF on the pipe, which a hung grandchild (git-receive-pack's
-	// pre-receive hook) holds open after the context kills git itself.
-	stderrFile, err := os.CreateTemp("", "spindrift-force-push-stderr-*")
-	if err != nil {
-		return fmt.Errorf("git push --force-with-lease: create stderr temp file: %w", err)
+// ForcePush force-with-lease-pushes the current branch checked out at dir
+// through r, appending extraArgs after --force-with-lease (e.g. "-u", "origin",
+// ref for a branch with no upstream, issue #1918). A failure whose output
+// carries a transport or server marker, or an overrun of r's timeout, wraps
+// forge.ErrTransientPushFailure so callers know a retry is safe. r bounds the
+// push and kills its whole process group, so a hung hook or transport helper
+// cannot outlive it.
+func ForcePush(r gitexec.Remote, dir string, extraArgs ...string) error {
+	out, err := r.ForcePush(dir, extraArgs...)
+	if err == nil {
+		return nil
 	}
-	defer os.Remove(stderrFile.Name())
-	defer stderrFile.Close()
-
-	args := append([]string{"-C", dir, "push", "--force-with-lease"}, extraArgs...)
-	cmd := cred.Apply(exec.CommandContext(ctx, "git", args...), remoteURL)
-	cmd.Stderr = stderrFile
-	if err := cmd.Run(); err != nil {
-		// A deadline kill is transient: every caller builds a fresh deadline per
-		// push, and a retry re-takes the lease. It carries no stderr markers, so
-		// it skips wrapForcePushError.
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return fmt.Errorf("git push --force-with-lease: timed out: %w: %w", ctx.Err(), forge.ErrTransientPushFailure)
-		}
-		stderr, _ := os.ReadFile(stderrFile.Name())
-		return wrapForcePushError(cred.Explain(err, stderr, remoteURL), string(stderr))
+	// A deadline kill is transient: a retry takes a fresh deadline and re-takes
+	// the lease. It carries no output markers, so it skips wrapForcePushError.
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("git push --force-with-lease: %w: %w", err, forge.ErrTransientPushFailure)
 	}
-	return nil
+	return wrapForcePushError(err, string(out))
 }
 
-// wrapForcePushError classifies the failure on raw stderr (the marker checks
-// need git's exact text) but redacts the stderr it embeds in the message: a
-// credential-bearing CODE_FORGE_REMOTE_URL can appear in git's diagnostics, and
-// this error reaches a public GitHub issue comment (settle.mergeImmediate).
-// Only a positive transport/server marker is transient; everything else,
-// including unrecognised stderr, is permanent.
-func wrapForcePushError(err error, stderr string) error {
-	s := strings.TrimSpace(stderr)
+// wrapForcePushError classifies the failure on git's raw combined output (the
+// marker checks need its exact text) but redacts the output it embeds in the
+// message: a credential-bearing CODE_FORGE_REMOTE_URL can appear in git's
+// diagnostics, and this error reaches a public GitHub issue comment
+// (settle.mergeImmediate). Only a positive transport/server marker is
+// transient; everything else, including unrecognised output, is permanent.
+func wrapForcePushError(err error, output string) error {
+	s := strings.TrimSpace(output)
 	suffix := ""
 	if s != "" {
 		suffix = ": " + gitexec.RedactURLCredentials(s)

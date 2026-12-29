@@ -750,7 +750,7 @@ func TestGitClient_Rebase_TimesOutOnHangingRebase(t *testing.T) {
 }
 
 // The construction-time bound also has to cover Rebase's trailing force-push
-// (gitplumbing.GitForcePush). Git skips the connection on a same-ref push and
+// (gitplumbing.ForcePush). Git skips the connection on a same-ref push and
 // reports everything up to date, so the hook never runs unless main is
 // advanced past the feature branch's base first, making the rebase produce a
 // commit the remote lacks.

@@ -28,19 +28,18 @@ const gitOutputWaitDelay = time.Second
 // Merge/Rebase land code by pushing directly to the remote.
 type gitClient struct {
 	// remoteURL never carries userinfo: newGitClient splits it into cred, which
-	// Rebase's and RelayBundle's force pushes present out of band
-	// (gitexec.Credential.Apply); both run outside remote.
+	// remote presents out of band (gitexec.Credential.Apply).
 	remoteURL  string
 	cred       gitexec.Credential
 	baseBranch string
 	userName   string
 	userEmail  string
-	// remote runs every clone, fetch, push and ls-remote but the force pushes
-	// above; built after the options apply, since WithCredential replaces cred.
+	// remote runs every clone, fetch, push, force push and ls-remote; built
+	// after the options apply, since WithCredential replaces cred.
 	remote gitexec.Remote
-	// timeout bounds each local git subprocess and the force push, not a whole
-	// Merge or Rebase, so a sequence of calls can take a small multiple of it
-	// in the worst case.
+	// timeout bounds each local git subprocess and each remote operation, not
+	// a whole Merge or Rebase, so a sequence of calls can take a small multiple
+	// of it in the worst case.
 	timeout time.Duration
 }
 
@@ -253,9 +252,7 @@ func (g *gitClient) Rebase(branch string) error {
 		}
 		return fmt.Errorf("git rebase origin/%s: %w: %s", g.baseBranch, err, gitexec.RedactURLCredentials(strings.TrimSpace(out.String())))
 	}
-	pushCtx, pushCancel := context.WithTimeout(context.Background(), g.timeout)
-	defer pushCancel()
-	return gitplumbing.GitForcePush(pushCtx, dir, g.cred, g.remoteURL)
+	return gitplumbing.ForcePush(g.remote, dir)
 }
 
 // BranchExists reports whether branch exists on the remote. Under
