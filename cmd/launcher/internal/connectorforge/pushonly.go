@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os/exec"
 	"slices"
 	"strings"
 
@@ -129,9 +128,11 @@ type pushOnly struct {
 	clock  retry.Clock
 	target Target
 	git    forge.CodeForge
-	// cloneURL and cred are what core's own git (relayClone) clones with.
+	// cloneURL and cred are what core's own git clones with; remote runs those
+	// clones (relayClone, SeedMirror).
 	cloneURL string
 	cred     gitexec.Credential
+	remote   gitexec.Remote
 	// base is Git.Base.
 	base string
 }
@@ -187,6 +188,7 @@ func ComposeCalling(c *connectorhost.Connector, call connectorcall.Call, policy 
 	}
 	p.git = g.Plumbing(cloneURL, g.Credential)
 	p.cloneURL, p.cred, p.base = cloneURL, g.Credential, g.Base
+	p.remote = gitexec.NewRemote("connector forge", cloneURL, g.Credential, gitexec.CloneTimeout)
 	var cf forge.CodeForge = p
 	if !isPushOnly {
 		cf = composePR(p, c.Capabilities, webHost, webPath)
@@ -225,41 +227,15 @@ func (p *pushOnly) DeleteBranch(branch, base string) error {
 	return p.call(context.Background(), "forge.deleteBranch", branchParams{p.target, branch}, nil)
 }
 
-// cloneTimeout bounds one host-side clone (a relay clone or the mirror seed),
-// so a stalled transport fails the attempt for the caller's retry instead of
-// hanging it. A var so tests can shrink it.
-var cloneTimeout = gitexec.CloneTimeout
-
-// cloneInto is a `git clone` step in core's git over the validated clone URL;
-// the credential rides the environment, never the URL, and the error carries
-// only redacted output. The clone is bounded by cloneTimeout and killed with
-// its whole process group, so a transport child (ssh) cannot outlive it. That
-// group is its own, so a terminal Ctrl-C no longer reaches the clone and a
-// launcher that dies mid-clone leaves it to finish on its own.
-func (p *pushOnly) cloneInto(op, shapeFlag string) func(dir string) error {
-	return func(dir string) error {
-		out, err := gitexec.RunBounded(cloneTimeout, func(ctx context.Context) *exec.Cmd {
-			return p.cred.Apply(exec.CommandContext(ctx, "git", "clone", shapeFlag, p.cloneURL, dir), p.cloneURL)
-		})
-		if err != nil {
-			if errors.Is(err, context.DeadlineExceeded) {
-				return fmt.Errorf("connector forge: %s: git clone %s: %w", op, forge.RedactURLCredentials(p.cloneURL), err)
-			}
-			return fmt.Errorf("connector forge: %s: git clone %s: %w%s", op, forge.RedactURLCredentials(p.cloneURL), p.cred.Explain(err, out, p.cloneURL), forge.RedactedOutputTail(out))
-		}
-		return nil
-	}
-}
-
 // relayClone is the clone step bundlerelay's helpers take.
 func (p *pushOnly) relayClone(op string) func(dir string) error {
-	return p.cloneInto(op, "--no-single-branch")
+	return func(dir string) error { return p.remote.Clone(op, dir, gitexec.CloneAllBranches) }
 }
 
 // SeedMirror clones the repo bare into dir for a credential-less Box,
 // whatever the Box kind: the caller decides when a mirror is wanted.
 func (p *pushOnly) SeedMirror(dir string) error {
-	return p.cloneInto("seed mirror", "--bare")(dir)
+	return p.remote.BareClone("seed mirror", dir)
 }
 
 var _ forge.MirrorSeeder = (*pushOnly)(nil)
