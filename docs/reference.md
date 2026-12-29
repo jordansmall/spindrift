@@ -11249,7 +11249,12 @@ authenticated with the backend row's Connector credential (`GH_TOKEN` for
 GitHub, `FORGEJO_TOKEN` for Forgejo).
 That push has its own refspec — it never goes through the bundle relay and
 never touches `refs/heads/` — and a lost lease is a lost claim, not an
-error. `git log refs/spindrift/butler/<chore>` (after `git fetch origin
+error. The Butler's git state is read and written under a five-minute bound: the
+Ledger remote's fetch, `ls-remote` and push, and the Butler tree's fetch of
+the base branch each give up at that bound and are killed with their
+process group, so a sweep against a stalled remote fails with an error naming
+the operation instead of hanging.
+`git log refs/spindrift/butler/<chore>` (after `git fetch origin
 '+refs/spindrift/butler/*:refs/spindrift/butler/*'` on a hosted forge) is
 the Chore's full run history: every claim, every done commit's `lastSwept`
 (the base branch revision), `cursor` (where in the tree the next run picks
