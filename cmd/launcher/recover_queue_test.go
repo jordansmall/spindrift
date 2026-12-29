@@ -11,7 +11,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkind"
@@ -696,9 +695,9 @@ func TestRecoverQueueOne_StopAfterClaimFailedRestoreExitsOne(t *testing.T) {
 	}
 }
 
-// A landing failure whose park transition fails exits 1, not 0, but the
-// attempt record is saved first so the next pass still backs off.
-func TestRecoverQueueOne_FailedParkExitsOneAndKeepsRecord(t *testing.T) {
+// A landing failure whose park transition fails exits 1, not 0, and the failed
+// park costs no attempt: the record it bumped is restored.
+func TestRecoverQueueOne_FailedParkExitsOneAndRestoresRecord(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
 	x.fc.RelayBundleErr = errors.New("relay: boom")
@@ -712,8 +711,11 @@ func TestRecoverQueueOne_FailedParkExitsOneAndKeepsRecord(t *testing.T) {
 	if code != 1 {
 		t.Errorf("exit = %d, want 1", code)
 	}
-	if rec := record.LoadAttempt(x.dir, "42", id); rec.Count != 1 {
-		t.Errorf("attempt count = %d, want 1", rec.Count)
+	if rec := record.LoadAttempt(x.dir, "42", id); rec.Count != 0 {
+		t.Errorf("attempt count = %d, want 0 after a failed first park", rec.Count)
+	}
+	if _, err := os.Stat(record.AttemptPath(x.dir, "42")); !os.IsNotExist(err) {
+		t.Errorf("attempt record file: err = %v, want none", err)
 	}
 }
 
@@ -1089,45 +1091,6 @@ func TestRecoverIssue_HandRunWorkflowPermissionNoteCarriesRemedy(t *testing.T) {
 	}
 }
 
-// The scan stops ineligible plans before recoverIssue, so the under-lock
-// re-rule only fires when a concurrent recover changes the record between
-// planning and the claim. Calling recoverIssue directly stands in for that race.
-func TestRecoverIssue_QueueReRuleRefusesAttemptRecordChangedSincePlanning(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		seed record.Record
-	}{
-		{"backing off", record.Record{Count: 1, Last: time.Now()}},
-		{"gave up", record.Record{Count: 3, Last: time.Now().Add(-time.Hour), GaveUp: true}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			x := newQueueRecoverFixture(t)
-			x.c.TransientBackoffSecs = 3600
-			x.addFailed(t, "42", "ready")
-			x.seedRecord(t, "42", tc.seed)
-			stopCh, abortCh := make(chan struct{}), make(chan struct{})
-			ws := testNewSettle(x.c, x.tracker, testWired(x.tracker), x.cf)
-
-			err := recoverIssue(stopCh, abortCh, recoverQueueFailed, x.c, x.tracker, x.cf, capsFor(x.tracker, x.cf), x.dir, testFactory(t, x.dir, nil), ws, ws.Registry(), "42", io.Discard, io.Discard)
-
-			if !errors.Is(err, errRecoverIneligible) {
-				t.Errorf("err = %v, want errRecoverIneligible", err)
-			}
-			x.assertUntouched(t)
-			bundleID, berr := record.BundleID(x.dir, "42")
-			if berr != nil {
-				t.Fatal(berr)
-			}
-			if got := record.LoadAttempt(x.dir, "42", bundleID); got.Count != tc.seed.Count {
-				t.Errorf("attempt count = %d, want %d unchanged", got.Count, tc.seed.Count)
-			}
-			if x.fc.Merged != "" {
-				t.Errorf("Merged = %q, want none", x.fc.Merged)
-			}
-		})
-	}
-}
-
 // The give-up comment names the draft PR failure, not just the relay stage.
 func TestRecoverQueueOne_GiveUpCommentNamesDraftPRFailure(t *testing.T) {
 	x := newQueueRecoverFixture(t)
@@ -1435,54 +1398,6 @@ func TestRecoverByNumber_IgnoresAttemptRecord(t *testing.T) {
 	after, err := os.ReadFile(record.AttemptPath(x.dir, "42"))
 	if err != nil || string(after) != string(before) {
 		t.Errorf("record changed: err=%v before=%q after=%q", err, before, after)
-	}
-}
-
-// A failed attempt with no error of its own must not erase the cause an
-// earlier attempt stored: the give-up it triggers still names it.
-func TestParkQueueFailure_NilErrorKeepsEarlierCause(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addFailed(t, "42", "ready")
-	x.seedRecord(t, "42", record.Record{Count: 2, Last: time.Now().Add(-time.Hour), LastError: "X"})
-	id, err := record.BundleID(x.dir, "42")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := record.LoadAttempt(x.dir, "42", id)
-
-	if err := parkQueueFailure(x.c, x.fc, "42", rec, nil, time.Now(), io.Discard, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-
-	if body := fmt.Sprint(x.fc.CommentCalls); !strings.Contains(body, "failed with: X.") {
-		t.Errorf("comment %q, want the earlier cause X", body)
-	}
-}
-
-// A multi-line, over-long cause reaches the public comment and the one-line
-// stdout note as a single capped line.
-func TestParkQueueFailure_NormalizesCause(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addFailed(t, "42", "ready")
-	x.seedRecord(t, "42", record.Record{Count: 2, Last: time.Now().Add(-time.Hour)})
-	id, err := record.BundleID(x.dir, "42")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := record.LoadAttempt(x.dir, "42", id)
-	cause := "line one\n\tline two\n" + strings.Repeat("é", 400)
-	var out strings.Builder
-
-	if err := parkQueueFailure(x.c, x.fc, "42", rec, errors.New(cause), time.Now(), &out, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-
-	if strings.Count(out.String(), "\n") != 1 || !strings.Contains(out.String(), "line one line two ") {
-		t.Errorf("stdout = %q, want one line with whitespace collapsed", out.String())
-	}
-	saved := record.LoadAttempt(x.dir, "42", id).LastError
-	if len(saved) > maxCauseBytes+len("…") || !strings.HasSuffix(saved, "…") || !utf8.ValidString(saved) || strings.ContainsAny(saved, "\n\t") {
-		t.Errorf("stored cause = %q (%d bytes), want a single capped UTF-8 line", saved, len(saved))
 	}
 }
 

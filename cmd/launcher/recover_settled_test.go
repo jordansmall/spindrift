@@ -8,13 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/hostop"
-	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/testutil"
 )
@@ -76,18 +74,15 @@ func requireRecoverSettled(t *testing.T, path, state, reason string, outcome rep
 	}
 }
 
-func TestParkQueueFailure_AppendsSettled(t *testing.T) {
+func TestRecoverQueueOne_ParkAppendsSettled(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
+	x.fc.RelayBundleErr = errors.New("relay: boom")
 	path := stampPrimaryLog(t, x.dir, "42")
-	id, err := record.BundleID(x.dir, "42")
-	if err != nil {
-		t.Fatal(err)
-	}
 	read := testutil.InstallPipeReporter(t)
 
-	if err := parkQueueFailure(x.c, x.fc, "42", record.LoadAttempt(x.dir, "42", id), errors.New("boom"), time.Now(), io.Discard, io.Discard); err != nil {
-		t.Fatal(err)
+	if code, _ := x.run(t); code != 0 {
+		t.Fatalf("exit = %d, want 0", code)
 	}
 
 	requireRecoverSettled(t, path, "failed", "relay-failed", report.OutcomeParked, read())
@@ -155,21 +150,20 @@ func TestRecoverFailed_DeclinedAppendsSettled(t *testing.T) {
 
 // JIRA_LIFECYCLE=status (issue #6353): a refused park comments on the card and
 // settles transition-refused rather than relay-failed.
-func TestParkQueueFailure_RefusedParkCommentsAndSettlesDistinctReason(t *testing.T) {
+func TestRecoverQueueOne_RefusedParkCommentsAndSettlesDistinctReason(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
+	x.fc.RelayBundleErr = errors.New("relay: boom")
 	path := stampPrimaryLog(t, x.dir, "42")
-	id, err := record.BundleID(x.dir, "42")
-	if err != nil {
-		t.Fatal(err)
-	}
 	read := testutil.InstallPipeReporter(t)
-	x.fc.TransitionStateErr = &forge.TransitionRefusedError{Issue: "42", From: "In Progress", To: "Blocked"}
-	x.fc.CommentCalls = nil
-
-	testutil.CaptureStderr(t, func() {
-		_ = parkQueueFailure(x.c, x.fc, "42", record.LoadAttempt(x.dir, "42", id), errors.New("boom"), time.Now(), io.Discard, io.Discard)
+	// The hook runs ahead of each call: the claim is the first, the park the second.
+	x.fc.On("TransitionState", func(n int) {
+		if n == 2 {
+			x.fc.TransitionStateErr = &forge.TransitionRefusedError{Issue: "42", From: "In Progress", To: "Blocked"}
+		}
 	})
+
+	testutil.CaptureStderr(t, func() { x.run(t) })
 
 	requireRecoverSettled(t, path, "failed", "transition-refused", report.OutcomeParked, read())
 	if len(x.fc.CommentCalls) != 1 || !strings.Contains(x.fc.CommentCalls[0].Body, "could not move") {

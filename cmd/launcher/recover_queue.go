@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"os"
 	"slices"
 	"time"
 
@@ -22,8 +21,9 @@ import (
 	"spindrift.dev/launcher/internal/waves"
 )
 
-// errRecoverIneligible is recoverIssue's queue-mode verdict that an issue is not
-// landable and the scan should move on; it may have posted a give-up comment.
+// errRecoverIneligible is a queue path's verdict that its issue is not takeable
+// (another process owns it, or it went stale since planning) and the scan
+// should move on; a Failed take may have posted a give-up comment.
 var errRecoverIneligible = errors.New("recover: issue not eligible for queue recovery")
 
 // errNothingToSalvage is recoverIssue's verdict that DecideRecover returned
@@ -41,16 +41,15 @@ func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps f
 
 // recoverQueueScan is `spindrift recover` with no issue number: it walks
 // recover's plans (recovery.Plans) and takes the first Take or GiveUpPending
-// one, through recoverLabeled, recoverStranded or, for an agent-failed issue
-// carrying the evidence a hand-run recover trusts, recoverIssue's
-// relayed-branch arm, doing in process the label work agent-recover.yml does
-// around a manual recover. At most one issue is attempted. It returns
-// errQueueEmpty when none qualified and waves.ErrSignalledStop on an operator
-// stop; a drain stop during a failing settle, or an abort that reclaimed
-// nothing, still parks the issue first; an abort that took the issue is left
-// to the watcher's reclaim. A tracker or forge outage during the scan is an
-// error, never "nothing eligible", as is a failed restore or park that would
-// strand the issue on agent-in-progress.
+// one, through recoverLabeled, recoverStranded or, for an agent-failed issue,
+// recoverTakeFailed (the recovery module's Taker), doing in process the label
+// work agent-recover.yml does around a manual recover. At most one issue is
+// attempted. It returns errQueueEmpty when none qualified and
+// waves.ErrSignalledStop on an operator stop; a drain stop during a failing
+// settle, or an abort that reclaimed nothing, still parks the issue first; an
+// abort that took the issue is left to the watcher's reclaim. A tracker or
+// forge outage during the scan is an error, never "nothing eligible", as is a
+// failed restore or park that would strand the issue on agent-in-progress.
 func recoverQueueScan(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, includeStranded bool, stdout, stderr io.Writer) error {
 	if caps.PRForge == nil {
 		return errors.New("recover: queue mode needs a PR-shaped Code Forge (github or forgejo); a CODE_FORGE=local Recoverable issue stays manual, run `spindrift recover <n>` (ADR 0039)")
@@ -77,8 +76,8 @@ func recoverQueueScan(c config, it forge.IssueTracker, cf forge.CodeForge, caps 
 		case recovery.BackingOff:
 			skipBackingOff(stdout, p.Num, p.Evidence.Attempt.Count)
 		case recovery.Take, recovery.GiveUpPending:
-			// GiveUpPending goes the Failed route too: recoverIssue posts the
-			// give-up under the claim lock, where a concurrent scan cannot repeat it.
+			// GiveUpPending goes the Failed route too: the Taker posts the give-up
+			// under the claim lock, where a concurrent scan cannot repeat it.
 			var err error
 			switch p.Source {
 			case recovery.Labeled:
@@ -86,7 +85,7 @@ func recoverQueueScan(c config, it forge.IssueTracker, cf forge.CodeForge, caps 
 			case recovery.Stranded:
 				err = recoverStranded(stopCh, abortCh, c, it, cf, caps, pwd, f, s, terminated, p.Num, stdout, stderr)
 			case recovery.Failed:
-				err = recoverIssue(stopCh, abortCh, recoverQueueFailed, c, it, cf, caps, pwd, f, s, terminated, p.Num, stdout, stderr)
+				err = recoverTakeFailed(stopCh, abortCh, c, it, cf, pwd, f, s, terminated, p, stdout, stderr)
 			}
 			if !errors.Is(err, errRecoverIneligible) {
 				return err
@@ -101,21 +100,71 @@ func recoverQueueScan(c config, it forge.IssueTracker, cf forge.CodeForge, caps 
 // capabilities. The labeled source is read only when the tracker can list by
 // label and strip it, the same condition recover acts on a trigger under.
 func recoverPlans(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, s recovery.Settler, includeStranded bool, prAttempts int) iter.Seq2[recovery.Plan, error] {
-	label := recoverTriggerLabel()
 	var labeled forge.LabeledBacklogLister
-	if label != "" && caps.IssueUnlabeler != nil {
+	if recoverTriggerLabel() != "" && caps.IssueUnlabeler != nil {
 		labeled = caps.LabeledBacklogLister
 	}
-	return recovery.Plans(recovery.Config{
+	cfg := recoveryConfig(c)
+	cfg.PRAttempts, cfg.IncludeStranded = prAttempts, includeStranded
+	return recovery.Plans(cfg, recovery.World{Pwd: pwd, Tracker: it, CodeForge: cf, Labeled: labeled, Settle: s})
+}
+
+// recoveryConfig is main's config as the recovery module reads it, shared by
+// planning and taking so the two cannot disagree on a bound or a wait.
+func recoveryConfig(c config) recovery.Config {
+	return recovery.Config{
 		BranchPrefix:    c.BranchPrefix,
-		TriggerLabel:    label,
+		TriggerLabel:    recoverTriggerLabel(),
 		FailedLabel:     c.FailedLabel,
 		InProgressLabel: c.InProgressLabel,
 		MaxAttempts:     c.MaxRecoverAttempts,
 		BackoffUnit:     time.Duration(c.TransientBackoffSecs) * time.Second,
-		PRAttempts:      prAttempts,
-		IncludeStranded: includeStranded,
-	}, recovery.World{Pwd: pwd, Tracker: it, CodeForge: cf, Labeled: labeled, Settle: s})
+	}
+}
+
+// recoverTakeFailed takes one agent-failed plan through the recovery module and
+// renders what came of it. A plan gone stale since planning is
+// errRecoverIneligible, so the scan moves to the next; anything tried ends the
+// scan, with waves.ErrSignalledStop if a stop arrived. The settled labels are
+// unfiltered: the Failed->InProgress claim strips every one, so any the issue
+// wears afterwards is this run's own.
+func recoverTakeFailed(stopCh, abortCh <-chan struct{}, c config, it forge.IssueTracker, cf forge.CodeForge, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, p recovery.Plan, stdout, stderr io.Writer) error {
+	out, err := recovery.Taker{
+		Config: recoveryConfig(c), Pwd: pwd, Tracker: it, CodeForge: cf, Factory: f, Settle: s,
+		Terminated:    terminated,
+		SettledLabels: settledLabels(c),
+		OnSettled:     func(num string, v settle.Verdict, note string) { recoverSettled(c, num, v, note) },
+		Stop:          stopCh, Abort: abortCh,
+	}.Take(p)
+	for _, w := range out.Warnings {
+		fmt.Fprintf(stderr, "    ?? %s\n", w)
+	}
+	if out.Result == recovery.Parked {
+		fmt.Fprintf(stdout, "    #%s  status=failed  note=%s\n", p.Num, out.Cause)
+	}
+	if err != nil {
+		return err
+	}
+	switch out.Result {
+	case recovery.Stopped:
+		return waves.ErrSignalledStop
+	case recovery.NotTaken:
+		switch out.Reason {
+		case recovery.ReasonLockHeld:
+			skipOwned(stdout, p.Num)
+		case recovery.ReasonBackingOff:
+			skipBackingOff(stdout, p.Num, out.Count)
+		case recovery.ReasonNotFailed:
+			fmt.Fprintf(stdout, "    #%s  status=skipped  note=no longer wears %s\n", p.Num, c.FailedLabel)
+		case recovery.ReasonAlreadyClaimed:
+			fmt.Fprintf(stdout, "    #%s  status=skipped  note=another actor already moved this issue off %s\n", p.Num, c.FailedLabel)
+		}
+		return errRecoverIneligible
+	}
+	if out.Signalled {
+		return waves.ErrSignalledStop
+	}
+	return nil
 }
 
 // recoverLabeled adopts one issue the operator labeled with the recover kind's
@@ -238,7 +287,7 @@ func recoverClaimed(stopCh, abortCh <-chan struct{}, mode recoverMode, retryHint
 	if stopped {
 		cause, reason = "stopped before recover finished", dispatchrecord.ReasonStopped
 	} else if !errors.Is(err, errRecoverIneligible) {
-		cause = normalizeCause(err.Error())
+		cause = recovery.NormalizeCause(err.Error())
 	}
 	v, note, parkErr := settle.Transition(it, num, forge.InProgress, settle.ForReason(reason), cause)
 	recoverSettled(c, num, v, note)
@@ -333,66 +382,6 @@ func parkStranded(c config, it forge.IssueTracker, pwd, num string, prior record
 		fmt.Fprintf(stderr, "    ?? #%s: could not post recover park comment: %v\n", num, commentErr)
 	}
 	return nil
-}
-
-// finishQueueSettle records queue mode's settle verdict: a landed issue's
-// attempt record is cleared, a failed one is parked. It returns only the
-// record/park error; the caller records the verdict before honouring a drain
-// stop, which abandons nothing, since exiting early would strand a failed
-// settle on in-progress (#4679).
-func finishQueueSettle(c config, it forge.IssueTracker, pwd, num string, rec record.Record, settled bool, settleErr error, stdout, stderr io.Writer) error {
-	if settled {
-		if err := os.Remove(record.AttemptPath(pwd, num)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			fmt.Fprintf(stderr, "    ?? #%s: remove recover attempts: %v\n", num, err)
-		}
-		if err := record.ClearRelease(pwd, num); err != nil {
-			fmt.Fprintf(stderr, "    ?? #%s: could not clear release record: %v\n", num, err)
-		}
-	} else if err := parkQueueFailure(c, it, num, rec, settleErr, time.Now(), stdout, stderr); err != nil {
-		return err
-	}
-	return nil
-}
-
-// parkQueueFailure parks an issue queue mode claimed but could not land back on
-// agent-failed and records the failed attempt. It returns nil (an issue was
-// tried, so the run exits 0) unless the record save or the park fails; a
-// failed park leaves the issue on agent-in-progress, which queue mode never
-// revisits. Only the
-// attempt reaching c.MaxRecoverAttempts, or a Workflows-permission refusal a
-// retry cannot fix (issue #5411), comments once that auto-recover gave up
-// (issue #4655); earlier failures stay silent and retry after a backoff. The
-// comment names the last attempt's cause; a nil settleErr keeps the earlier
-// one. A merge-gate failure is parked by the settler itself and never reaches
-// here.
-func parkQueueFailure(c config, it forge.IssueTracker, num string, rec record.Record, settleErr error, now time.Time, stdout, stderr io.Writer) error {
-	note := "queue recover could not land the outbox bundle"
-	if settleErr != nil {
-		rec.LastError = normalizeCause(settleErr.Error())
-		note += ": " + rec.LastError
-	}
-	fmt.Fprintf(stdout, "    #%s  status=failed  note=%s\n", num, note)
-	rec.Count++
-	rec.Last = now
-	workflowDenied := errors.Is(settleErr, forge.ErrWorkflowPermissionDenied)
-	if settleErr != nil {
-		rec.WorkflowPermissionDenied = workflowDenied
-	}
-	if rec.Count >= c.MaxRecoverAttempts || workflowDenied {
-		giveUpRecover(&rec, it, num, stderr)
-	}
-	// Without the record the next pass would retry with no backoff and no bound.
-	saveErr := rec.Save()
-	var parkErr error
-	v, note, err := settle.Transition(it, num, forge.InProgress, settle.ForReason(dispatchrecord.ReasonRelayFailed), note)
-	if err != nil {
-		parkErr = fmt.Errorf("recover: park #%s on %s: %w", num, c.FailedLabel, err)
-	}
-	// Emitted here, not through the settler's latch: a landing that returns
-	// false never reaches a terminal transition there, so nothing else reports
-	// this attempt's end.
-	recoverSettled(c, num, v, note)
-	return errors.Join(saveErr, parkErr)
 }
 
 // recoverTriggerLabel is the label the operator applies to ask the daemon for a
