@@ -88,14 +88,20 @@ type IssueFilerHarness interface {
 }
 
 // MirrorSeedHarness is implemented by harnesses whose CodeForge() also
-// satisfies forge.MirrorSeeder (github, forgejo). RunHostMediationContract
-// type-asserts for it and skips the mirror scenarios when it is absent.
+// satisfies forge.MirrorSeeder (github, forgejo, the Connector forge).
+// RunHostMediationContract type-asserts for it and skips the mirror scenarios
+// when it is absent.
 type MirrorSeedHarness interface {
 	// MirrorBase is the backing repo's default branch.
 	MirrorBase() string
 	// RefSHA returns the sha refs/heads/<ref> points at in the backing repo;
 	// a missing branch fails the test (forgetest.RevParse is fatal).
 	RefSHA(ref string) string
+	// BackingRepo is the filesystem path of the backing repo, a bare repository.
+	BackingRepo() string
+	// SeedBranch creates branch in the backing repo, one commit ahead of the
+	// base.
+	SeedBranch(branch string)
 	// UnseedableCodeForge returns a CodeForge over a target the backend
 	// refuses or cannot reach, and the credential it authenticates with, which
 	// SeedMirror's error must not leak.
@@ -417,9 +423,35 @@ func testMirrorSeedCloneRelayLands(t *testing.T, h HostMediationHarness, mh Mirr
 	base := mh.MirrorBase()
 	const ref = "agent/issue-hm104"
 
+	// The remote's own HEAD names a non-base branch, as a default branch that
+	// is not the base would: a bare clone would inherit it.
+	const other = "agent/issue-hm104-other"
+	mh.SeedBranch(other)
+	backing := mh.BackingRepo()
+	gitOut := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
+		if err != nil {
+			t.Fatalf("git -C %s %v: %v", dir, args, err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	was := gitOut(backing, "symbolic-ref", "HEAD")
+	gitOut(backing, "symbolic-ref", "HEAD", "refs/heads/"+other)
+	t.Cleanup(func() { gitOut(backing, "symbolic-ref", "HEAD", was) })
+	heads := strings.Fields(gitOut(backing, "for-each-ref", "--format=%(refname:short)", "refs/heads"))
+
 	mirror := filepath.Join(t.TempDir(), "mirror")
 	if err := ms.SeedMirror(mirror); err != nil {
 		t.Fatalf("SeedMirror(%q): %v", mirror, err)
+	}
+	if got, want := gitOut(mirror, "symbolic-ref", "HEAD"), "refs/heads/"+base; got != want {
+		t.Errorf("mirror HEAD = %s, want %s", got, want)
+	}
+	for _, head := range heads {
+		if got, want := RevParse(t, mirror, "refs/heads/"+head), mh.RefSHA(head); got != want {
+			t.Errorf("mirror %s = %s, want %s", head, got, want)
+		}
 	}
 
 	work := filepath.Join(t.TempDir(), "work")

@@ -2,9 +2,12 @@ package connectorforgetest
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 
+	"spindrift.dev/launcher/internal/connectorforge"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/forge/forgetest"
 )
@@ -90,3 +93,30 @@ func (h *HostMediationHarness) PostedComments(num string) []string {
 }
 
 var errSimulatedComment = errors.New("simulated comment failure")
+
+var _ forgetest.MirrorSeedHarness = (*HostMediationHarness)(nil)
+
+func (h *HostMediationHarness) MirrorBase() string { return "main" }
+
+func (h *HostMediationHarness) BackingRepo() string { return h.Repo.Bare }
+
+func (h *HostMediationHarness) SeedBranch(branch string) { h.Repo.SeedBranch(branch, "mirror") }
+
+func (h *HostMediationHarness) RefSHA(ref string) string {
+	return forgetest.RevParse(h.t, h.Repo.Bare, "refs/heads/"+ref)
+}
+
+// UnseedableCodeForge's web base names a closed server outside the insteadOf
+// rewrite to the local repository, so the clone fails.
+func (h *HostMediationHarness) UnseedableCodeForge() (forge.CodeForge, string) {
+	h.t.Helper()
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	srv.Close()
+	g := h.git()
+	g.WebBase = srv.URL
+	cf, _, err := connectorforge.Compose(h.Conn, h.target, g)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return cf, h.Credential.Password
+}
