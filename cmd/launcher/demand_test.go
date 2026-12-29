@@ -21,6 +21,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/recovery"
 	"spindrift.dev/launcher/internal/recovery/record"
 )
 
@@ -347,6 +348,7 @@ func TestClassifyDemand_InternalAndConfigAreTheirOwnClasses(t *testing.T) {
 	}{
 		{"internal", demandInternalError{errors.New("getwd failed")}, exitcode.DemandInternal, "internal"},
 		{"wrapped internal", fmt.Errorf("outer: %w", demandInternalError{errors.New("getwd failed")}), exitcode.DemandInternal, "internal"},
+		{"recover local failure", fmt.Errorf("recover: %w", recovery.LocalError{Err: errors.New("claim lock: disk full")}), exitcode.DemandInternal, "internal"},
 		{"config", demandConfigError{errors.New("bad flag")}, exitcode.DemandConfigInvalid, "config"},
 	}
 	for _, tt := range tests {

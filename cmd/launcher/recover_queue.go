@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"os"
 	"slices"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/recovery"
 	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/settle"
@@ -112,6 +114,27 @@ func recoverQueueScan(c config, it forge.IssueTracker, cf forge.CodeForge, caps 
 	}
 	fmt.Fprintf(stdout, "recover: no %s issue has a landable bundle and a genuine ready self-report\n", c.FailedLabel)
 	return errQueueEmpty
+}
+
+// recoverPlans is the recovery module's plan stream over main's config and
+// capabilities. The labelled source is read only when the tracker can list by
+// label and strip it, the same condition recover acts on a trigger under.
+func recoverPlans(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, s recovery.Settler, includeStranded bool, prAttempts int) iter.Seq2[recovery.Plan, error] {
+	label := recoverTriggerLabel()
+	var labelled forge.LabeledBacklogLister
+	if label != "" && caps.IssueUnlabeler != nil {
+		labelled = caps.LabeledBacklogLister
+	}
+	return recovery.Plans(recovery.Config{
+		BranchPrefix:    c.BranchPrefix,
+		TriggerLabel:    label,
+		FailedLabel:     c.FailedLabel,
+		InProgressLabel: c.InProgressLabel,
+		MaxAttempts:     c.MaxRecoverAttempts,
+		BackoffUnit:     time.Duration(c.TransientBackoffSecs) * time.Second,
+		PRAttempts:      prAttempts,
+		IncludeStranded: includeStranded,
+	}, recovery.World{Pwd: pwd, Tracker: it, CodeForge: cf, Labelled: labelled, Settle: s})
 }
 
 // recoverLabeled adopts one issue the operator labeled with the recover kind's
