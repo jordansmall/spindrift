@@ -21,3 +21,14 @@ func TestRunBoundedReturnsOutputAndPlainErrors(t *testing.T) {
 		t.Errorf("output = %q, want hi", out)
 	}
 }
+
+func TestRunBoundedParentDeadlineIsNotReportedAsTheTimeout(t *testing.T) {
+	parent, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := runBounded(parent, time.Hour, func(ctx context.Context) *exec.Cmd {
+		return exec.CommandContext(ctx, "sleep", "30")
+	}, (*exec.Cmd).CombinedOutput)
+	if err == nil || strings.Contains(err.Error(), "timed out after") {
+		t.Fatalf("error = %v, want the plain exec error, not a timeout", err)
+	}
+}

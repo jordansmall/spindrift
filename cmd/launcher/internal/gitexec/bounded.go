@@ -25,17 +25,19 @@ const boundedWaitDelay = time.Second
 // exec error unchanged. The group is not the caller's, so a terminal Ctrl-C no
 // longer reaches the command.
 func RunBounded(timeout time.Duration, build func(ctx context.Context) *exec.Cmd) ([]byte, error) {
-	return runBounded(timeout, build, (*exec.Cmd).CombinedOutput)
+	return runBounded(context.Background(), timeout, build, (*exec.Cmd).CombinedOutput)
 }
 
 // runBoundedStdout is RunBounded returning stdout alone, for output a caller
 // parses; a failing command's stderr rides on the error's *exec.ExitError.
-func runBoundedStdout(timeout time.Duration, build func(ctx context.Context) *exec.Cmd) ([]byte, error) {
-	return runBounded(timeout, build, (*exec.Cmd).Output)
+func runBoundedStdout(parent context.Context, timeout time.Duration, build func(ctx context.Context) *exec.Cmd) ([]byte, error) {
+	return runBounded(parent, timeout, build, (*exec.Cmd).Output)
 }
 
-func runBounded(timeout time.Duration, build func(ctx context.Context) *exec.Cmd, collect func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+// runBounded is RunBounded under a parent context: cancelling parent kills the
+// group too, and that failure is the plain exec error, not a timeout.
+func runBounded(parent context.Context, timeout time.Duration, build func(ctx context.Context) *exec.Cmd, collect func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	cmd := build(ctx)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -43,7 +45,8 @@ func runBounded(timeout time.Duration, build func(ctx context.Context) *exec.Cmd
 	// A descendant that escaped the group must not hold the output pipe open.
 	cmd.WaitDelay = boundedWaitDelay
 	out, err := collect(cmd)
-	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	// A parent's own earlier deadline also trips ctx, but it is not this bound.
+	if err != nil && parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return out, fmt.Errorf("timed out after %s: %w", timeout, ctx.Err())
 	}
 	return out, err
