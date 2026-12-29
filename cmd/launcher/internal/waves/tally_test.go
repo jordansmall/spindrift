@@ -40,6 +40,18 @@ func wantBoxFailed(t *testing.T, tally *settle.Tally) {
 	}
 }
 
+// wantFailedLabels asserts issue 1 ended up failed, no longer in progress.
+func wantFailedLabels(t *testing.T, c Config, fc *forge.Fake) {
+	t.Helper()
+	iss, err := fc.Issue("1")
+	if err != nil {
+		t.Fatalf("Issue(1): %v", err)
+	}
+	if !containsLabel(iss.Labels, c.FailedLabel) || containsLabel(iss.Labels, testInProgressLabel) {
+		t.Errorf("labels = %v, want %q and not %q", iss.Labels, c.FailedLabel, testInProgressLabel)
+	}
+}
+
 func TestDispatch_FoldsReturnedSettlementIntoSessionTally(t *testing.T) {
 	c, fc, fr, claimer, dir := oneIssueFixture(t, false)
 	s := settle.NewFake()
@@ -59,22 +71,24 @@ func TestDispatch_FoldsBoxFailedSettlementIntoSessionTally(t *testing.T) {
 	tally := &settle.Tally{}
 
 	in := Input{Origin: OriginDiscovered, Batch: Batch{Issues: []Issue{{Number: "1", Title: "first"}}}}
-	if err := Dispatch(c, &Session{Tally: tally}, fc, fc, dir, testFactory(t, dir, fr), settle.NewFake(), in, claimer); err != nil {
+	if err := Dispatch(c, &Session{Tally: tally}, fc, fc, dir, testFactory(t, dir, fr), newSettle(fc, fc), in, claimer); err != nil {
 		t.Fatalf("Dispatch: %v", err)
 	}
 
 	wantBoxFailed(t, tally)
+	wantFailedLabels(t, c, fc)
 }
 
-func runContinuousOnce(t *testing.T, boxFails bool, s settle.Settler, tally *settle.Tally) {
+func runContinuousOnce(t *testing.T, boxFails bool, mk func(*forge.Fake) settle.Settler, tally *settle.Tally) (Config, *forge.Fake) {
 	t.Helper()
 	c, fc, fr, _, dir := oneIssueFixture(t, boxFails)
 	q := NewFakeQueue()
 	q.DiscoverReturn = Batch{Issues: []Issue{{Number: "1"}}, Edges: map[string][]string{}}
 	fresh := func() (bool, bool, string) { return true, true, "fresh" }
-	if err := RunContinuous(c, &Session{Tally: tally}, fc, fc, testFactory(t, dir, fr), s, q, fresh); err != nil {
+	if err := RunContinuous(c, &Session{Tally: tally}, fc, fc, testFactory(t, dir, fr), mk(fc), q, fresh); err != nil {
 		t.Fatalf("RunContinuous: %v", err)
 	}
+	return c, fc
 }
 
 func TestRunContinuous_FoldsReturnedSettlementIntoSessionTally(t *testing.T) {
@@ -82,7 +96,7 @@ func TestRunContinuous_FoldsReturnedSettlementIntoSessionTally(t *testing.T) {
 	s.Settlement = settle.Settlement{Verdict: settle.ForReason(dispatchrecord.ReasonMerged), PRURL: "https://example.test/pr/1"}
 	tally := &settle.Tally{}
 
-	runContinuousOnce(t, false, s, tally)
+	runContinuousOnce(t, false, func(*forge.Fake) settle.Settler { return s }, tally)
 
 	wantOutcome(t, tally, s.Settlement)
 }
@@ -90,7 +104,8 @@ func TestRunContinuous_FoldsReturnedSettlementIntoSessionTally(t *testing.T) {
 func TestRunContinuous_FoldsBoxFailedSettlementIntoSessionTally(t *testing.T) {
 	tally := &settle.Tally{}
 
-	runContinuousOnce(t, true, settle.NewFake(), tally)
+	c, fc := runContinuousOnce(t, true, func(fc *forge.Fake) settle.Settler { return newSettle(fc, fc) }, tally)
 
 	wantBoxFailed(t, tally)
+	wantFailedLabels(t, c, fc)
 }

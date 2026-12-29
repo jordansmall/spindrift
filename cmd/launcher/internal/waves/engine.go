@@ -10,26 +10,13 @@ import (
 
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/dispatch"
-	"spindrift.dev/launcher/internal/dispatchkey"
 	"spindrift.dev/launcher/internal/dispatchkind"
-	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/panicguard"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/shutdown"
 	"spindrift.dev/launcher/internal/terminate"
 )
-
-// transitionState logs a failed dispatch-state transition rather than
-// propagating the error, and returns the Settlement it recorded. note is the
-// call site's most specific reason, or "". Unlike settle.Settle's method of
-// the same name it always settles d's Record directly rather than latching.
-func transitionState(d dispatch.Dispatcher, it forge.IssueTracker, num string, v settle.Verdict, note string, clearReleaseRecord func(num string) error) settle.Settlement {
-	v, note = settle.TransitionLive(it, num, v, note, clearReleaseRecord)
-	// Records even on a failed write (issue #3627): the record is what the
-	// host decided, not whether the tracker write landed.
-	return settle.SettledBy(d, dispatchkey.Issue(num), v, note)
-}
 
 // blockedMarker is the file under .spindrift/logs/ that tells the dispatching
 // pipeline to release a claimed issue that cannot run yet. The release
@@ -147,7 +134,7 @@ func dispatchWave(cfg Config, it forge.IssueTracker, cf forge.CodeForge, f *disp
 					func(result dispatch.Result) struct{} {
 						fmt.Printf("    !! #%s FAILED (.spindrift/logs/issue-%s.log)\n", iss.Number, iss.Number)
 						result.ReportFailureReason(iss.Number)
-						session.record(iss.Number, transitionState(d, it, iss.Number, settle.ForReason(dispatchrecord.ReasonBoxFailed), result.FailureNote(), cfg.ClearReleaseRecord))
+						session.record(iss.Number, s.SettleBoxFailed(d, iss.Number, result.FailureNote()))
 						return struct{}{}
 					},
 					func(result dispatch.Result) struct{} {

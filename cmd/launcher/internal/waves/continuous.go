@@ -9,7 +9,6 @@ import (
 
 	"spindrift.dev/launcher/internal/backend"
 	"spindrift.dev/launcher/internal/dispatch"
-	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/panicguard"
 	"spindrift.dev/launcher/internal/retry"
@@ -488,7 +487,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 					func(result dispatch.Result) struct{} {
 						fmt.Printf("    !! #%s FAILED (.spindrift/logs/issue-%s.log)\n", iss.Number, iss.Number)
 						result.ReportFailureReason(iss.Number)
-						session.record(iss.Number, transitionState(d, it, iss.Number, settle.ForReason(dispatchrecord.ReasonBoxFailed), result.FailureNote(), cfg.ClearReleaseRecord))
+						session.record(iss.Number, s.SettleBoxFailed(d, iss.Number, result.FailureNote()))
 						session.boxFailed(iss.Number, iss.Generation)
 						return struct{}{}
 					},

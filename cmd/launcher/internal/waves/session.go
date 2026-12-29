@@ -22,7 +22,7 @@ type Session struct {
 	Tally *settle.Tally
 
 	// BoxFailed, when non-nil, is called after a Box that exited non-zero was
-	// transitioned to Failed (issue #705).
+	// settled as box-failed (issue #705).
 	BoxFailed func(num string, gen uint64)
 }
 

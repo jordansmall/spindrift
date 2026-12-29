@@ -996,12 +996,14 @@ func TestRunContinuous_TerminatedIssueSkipsFailedTransitionAndSettle(t *testing.
 	if len(fakeSettle.SettleCalls) != 0 {
 		t.Errorf("Settle must not be called after termination; got %+v", fakeSettle.SettleCalls)
 	}
+	if len(fakeSettle.BoxFailedCalls) != 0 {
+		t.Errorf("BoxFailedCalls: got %+v, want none", fakeSettle.BoxFailedCalls)
+	}
 }
 
 // TestRunContinuous_FailedBoxCallsBoxFailedHook verifies that when a Box exits
-// non-zero with no termination in play, RunContinuous transitions the tracker
-// issue to Failed and calls Session.BoxFailed, the optional observer hook
-// (issue #705).
+// non-zero with no termination in play, RunContinuous calls Session.BoxFailed,
+// the optional observer hook (issue #705).
 func TestRunContinuous_FailedBoxCallsBoxFailedHook(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1027,20 +1029,8 @@ func TestRunContinuous_FailedBoxCallsBoxFailedHook(t *testing.T) {
 		t.Fatalf("RunContinuous: got %v, want nil", err)
 	}
 
-	found := false
-	for _, call := range fc.TransitionStateCalls {
-		if call.To == forge.Failed {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("must transition to Failed; got %+v", fc.TransitionStateCalls)
-	}
 	if len(failed) != 1 || failed[0] != "1" {
 		t.Errorf("BoxFailed calls = %v, want one call for #1", failed)
-	}
-	if len(fakeSettle.SettleCalls) != 0 {
-		t.Errorf("Settle must not be called on a Box failure; got %+v", fakeSettle.SettleCalls)
 	}
 }
 
@@ -1085,6 +1075,9 @@ func TestRunContinuous_AlreadyInFlightSkipsWithoutFailedTransition(t *testing.T)
 	}
 	if len(fakeSettle.SettleCalls) != 0 {
 		t.Errorf("Settle must not be called when already in flight; got %+v", fakeSettle.SettleCalls)
+	}
+	if len(fakeSettle.BoxFailedCalls) != 0 {
+		t.Errorf("BoxFailedCalls: got %+v, want none", fakeSettle.BoxFailedCalls)
 	}
 	if len(fc.TransitionStateCalls) != 0 {
 		t.Errorf("must not transition state when already in flight; got %+v", fc.TransitionStateCalls)
@@ -2309,6 +2302,9 @@ func TestRunContinuous_AbortClosedWhileBoxInFlight_ReclaimsAndAbandons(t *testin
 	if len(s.SettleCalls) != 0 {
 		t.Fatalf("SettleCalls: got %+v, want none (abort abandons, never settles)", s.SettleCalls)
 	}
+	if len(s.BoxFailedCalls) != 0 {
+		t.Fatalf("BoxFailedCalls: got %+v, want none", s.BoxFailedCalls)
+	}
 	if !strings.Contains(out, "==> abort requested; terminating 1 outstanding Box(es)") {
 		t.Fatalf("stdout: got %q, want the abort-terminating line", out)
 	}
@@ -2392,6 +2388,9 @@ func TestRunContinuous_AbortClosedWithMultipleBoxesInFlight_ReclaimsEachOne(t *t
 	}
 	if len(s.SettleCalls) != 0 {
 		t.Fatalf("SettleCalls: got %+v, want none", s.SettleCalls)
+	}
+	if len(s.BoxFailedCalls) != 0 {
+		t.Fatalf("BoxFailedCalls: got %+v, want none", s.BoxFailedCalls)
 	}
 }
 
@@ -2836,6 +2835,9 @@ func TestRunContinuous_AbortBeforeContainerCreated_StopsBoxAndReleasesIssue(t *t
 	}
 	if len(s.SettleCalls) != 0 {
 		t.Fatalf("SettleCalls: got %+v, want none (abort abandons)", s.SettleCalls)
+	}
+	if len(s.BoxFailedCalls) != 0 {
+		t.Fatalf("BoxFailedCalls: got %+v, want none", s.BoxFailedCalls)
 	}
 	if !strings.Contains(out, "reclaimed; abandoning") {
 		t.Fatalf("stdout: got %q, want the abandon line from the reclaimed Box's own goroutine", out)
