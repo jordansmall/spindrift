@@ -50,13 +50,11 @@ also doing it.
    issues are eligible.
 
 4. **The decision stays in settle.** Settle still owns whether a bundle may
-   land, as the original single-entry design intended. Until settle exposes
-   that decision on its own, planning probes settle's recover path with a
-   `Begin` callback that returns a sentinel, so the landing never starts.
-   Sibling work splits settle's recover into a read-only decision and a
-   landing call that takes that decision, which removes the callback and the
-   sentinel. Only sequencing moves into the Recover module, never the rule
-   for what settles an issue.
+   land, as the original single-entry design intended. It exposes that
+   decision as a read-only `DecideRecover` and a `LandRecover` that takes
+   the decision, so planning reads the decision directly and the landing
+   starts only once a caller has claimed the issue. Only sequencing moves
+   into the Recover module, never the rule for what settles an issue.
 
 5. **The module is meant to take as well as plan.** Further sibling work moves
    the taking of a plan into the module, returning an outcome (landed,
@@ -88,9 +86,8 @@ also doing it.
   taken means adding a verdict, and demand and the scan both see it.
 - A plan names why an issue was skipped, so a later change can show it to an
   operator without re-deriving the rules.
-- Until settle splits its decision from its landing, planning depends on a
-  probe: a settle change that runs side effects before `Begin` would break
-  planning's read-only guarantee until the split lands.
+- Planning's read-only guarantee rests on `DecideRecover` claiming and
+  writing nothing, which settle's recover tests pin.
 - [ADR 0017](0017-lifecycle-stays-call-site-transitions.md)'s re-open trigger
   was examined for the edges recover added and answered by this module, not
   by a lifecycle table; its instruction not to re-suggest the table stands.
