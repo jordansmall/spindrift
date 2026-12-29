@@ -17,6 +17,7 @@ import (
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/localloop"
+	"spindrift.dev/launcher/internal/recovery"
 	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/waves"
@@ -117,7 +118,7 @@ func classifyDemand(err error) (demandError, exitcode.Demand) {
 	var reset string
 	var rl *forge.RateLimitError
 	switch {
-	case errors.As(err, new(demandInternalError)):
+	case errors.As(err, new(demandInternalError)), errors.As(err, new(recovery.LocalError)):
 		code = exitcode.DemandInternal
 	case errors.As(err, new(demandConfigError)):
 		code = exitcode.DemandConfigInvalid
@@ -202,118 +203,44 @@ func workDemand(rc readContext) (demandWork, error) {
 	return w, nil
 }
 
-// errRecoverEligible is the no-op Begin's return: settle.Recover hands Begin's
-// error back unchanged, so reaching it proves the strict eligibility check
-// passed without claiming anything.
-var errRecoverEligible = errors.New("recover eligible")
-
 // recoverReady is how many issues queue-mode recover would take now, read-only:
-// issues wearing the recover trigger label whose lock is free, plus agent-failed
-// issues that pass recover's strict eligibility check, have no open PR, and
-// whose attempt backoff is due, plus, with includeStranded, the stranded
-// in-progress issues. An issue is counted once. A forge without PRs is 0:
-// queue-mode recover refuses it outright.
+// the Take plans of the recovery module, with the stranded in-progress issues
+// planned only under includeStranded. A forge without PRs is 0: queue-mode
+// recover refuses it outright.
 func recoverReady(work readContext, pwd string, includeStranded bool) (int, error) {
 	c, caps := work.config, work.capabilities
 	if caps.PRForge == nil {
 		return 0, nil
-	}
-	counted := map[string]bool{}
-	if label := recoverTriggerLabel(); label != "" && caps.LabeledBacklogLister != nil && caps.IssueUnlabeler != nil {
-		labeled, err := caps.LabeledBacklogLister.ListIssuesWithLabels(forge.IssueOpen, []string{label})
-		if err != nil {
-			return 0, fmt.Errorf("recover: list %s issues: %w", label, err)
-		}
-		for _, li := range labeled {
-			free, err := lockFree(pwd, li.Number)
-			if err != nil {
-				return 0, fmt.Errorf("recover: %w", err)
-			}
-			counted[li.Number] = free
-		}
-	}
-	failed, err := work.issueTracker.ListIssues(forge.Failed)
-	if err != nil {
-		return 0, fmt.Errorf("recover: list %s issues: %w", c.FailedLabel, err)
 	}
 	// Settle's own config, as recover builds it, so the eligibility check is
 	// the one recover applies; the outbox is read from pwd, not the cwd.
 	sc := settleConfig(c, localloop.Wire(localloopConfig(c), work.issueTracker), work.codeForge, caps)
 	sc.OutboxDir = func(num string) string { return dispatch.OutboxDirFor(pwd, num) }
 	s := settle.New(sc, work.issueTracker, work.codeForge)
-	for _, fi := range failed {
-		if _, seen := counted[fi.Number]; seen {
-			continue
-		}
-		ok, err := failedRecoverable(c, work.codeForge, s, pwd, fi.Number)
+	n := 0
+	// One PR lookup, no retry: demand is a read-only count and does not wait
+	// out transient errors.
+	for p, err := range recoverPlans(c, work.issueTracker, work.codeForge, caps, pwd, s, includeStranded, 1) {
 		if err != nil {
 			return 0, err
 		}
-		counted[fi.Number] = ok
-	}
-	if includeStranded {
-		stranded, err := strandedIssues(work, pwd)
-		if err != nil {
-			return 0, fmt.Errorf("recover: %w", err)
-		}
-		for _, num := range stranded {
-			if _, seen := counted[num]; !seen {
-				counted[num] = true
-			}
-		}
-	}
-	n := 0
-	for _, ok := range counted {
-		if ok {
+		if p.Verdict == recovery.Take {
 			n++
 		}
 	}
 	return n, nil
 }
 
-// lockFree reports whether no live Dispatch holds num's claim, releasing it at
-// once when it is free.
-func lockFree(pwd, num string) (bool, error) {
-	release, err := dispatch.ClaimIssue(pwd, num)
-	if errors.Is(err, dispatch.ErrIssueClaimed) {
-		return false, nil
-	}
-	if err != nil {
-		return false, demandInternalError{fmt.Errorf("#%s: claim lock: %w", num, err)}
-	}
-	release()
-	return true, nil
-}
-
-// inProgressGroups classifies rc's in-progress issues, in tracker order. The
-// marker's kind is ignored: the lock is per number across kinds. A claim that
-// holds a lock but has written no marker lands in Unmarked.
+// inProgressGroups classifies rc's in-progress issues, in tracker order. A claim
+// that holds a lock but has written no marker lands in Unmarked.
 func inProgressGroups(rc readContext, pwd string) (demandInProgress, error) {
-	g := demandInProgress{Unmarked: []string{}, MarkedLocked: []string{}, MarkedFree: []string{}}
 	issues, err := rc.issueTracker.ListIssues(forge.InProgress)
 	if err != nil {
-		return g, fmt.Errorf("list %s issues: %w", rc.config.InProgressLabel, err)
+		return demandInProgress{Unmarked: []string{}, MarkedLocked: []string{}, MarkedFree: []string{}},
+			fmt.Errorf("list %s issues: %w", rc.config.InProgressLabel, err)
 	}
-	for _, iss := range issues {
-		marked, err := dispatch.ClaimMarkerPresent(pwd, iss.Number)
-		if err != nil {
-			return g, demandInternalError{fmt.Errorf("#%s: %w", iss.Number, err)}
-		}
-		if !marked {
-			g.Unmarked = append(g.Unmarked, iss.Number)
-			continue
-		}
-		free, err := lockFree(pwd, iss.Number)
-		if err != nil {
-			return g, err
-		}
-		if free {
-			g.MarkedFree = append(g.MarkedFree, iss.Number)
-		} else {
-			g.MarkedLocked = append(g.MarkedLocked, iss.Number)
-		}
-	}
-	return g, nil
+	g, err := recovery.ClassifyInProgress(pwd, issues)
+	return demandInProgress(g), err
 }
 
 // strandedIssues is rc's MarkedFree in-progress group, oldest claim first with
@@ -352,45 +279,6 @@ func strandedIssues(rc readContext, pwd string) ([]string, error) {
 		nums[i] = e.num
 	}
 	return nums, nil
-}
-
-// failedRecoverable mirrors recoverIssue's queue-mode eligibility for num, in
-// its order, without claiming or writing: a free lock, no open PR, a due
-// attempt record, then settle's strict check with a Begin that only reports
-// reaching it.
-func failedRecoverable(c config, cf forge.CodeForge, s *settle.Settle, pwd, num string) (bool, error) {
-	free, err := lockFree(pwd, num)
-	if err != nil {
-		return false, fmt.Errorf("recover: %w", err)
-	}
-	if !free {
-		return false, nil
-	}
-	res, err := forge.ResolveOpenPR(cf, forge.AgentBranchName(c.BranchPrefix, num))
-	if err != nil {
-		return false, fmt.Errorf("recover: #%s: resolve PR: %w", num, err)
-	}
-	if res.Found {
-		return false, nil
-	}
-	bundleID, err := record.BundleID(pwd, num)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil // no bundle: the strict check would decline it too
-	}
-	if err != nil {
-		return false, demandInternalError{fmt.Errorf("recover: #%s: identify bundle: %w", num, err)}
-	}
-	rec := record.LoadAttempt(pwd, num, bundleID)
-	if !rec.Due(time.Now(), c.MaxRecoverAttempts, time.Duration(c.TransientBackoffSecs)*time.Second) || rec.Exhausted(c.MaxRecoverAttempts) {
-		return false, nil
-	}
-	// Errors are ignored as recoverIssue logs and continues: an unparseable
-	// report must stay adoptable.
-	resolved, _ := dispatch.ResolveFromLogs(pwd, num, "")
-	passes, _ := dispatch.ReadPasses(pwd, num)
-	_, err = s.Recover(settle.RecoverInput{Num: num, Resolved: resolved, Passes: passes, Strict: true,
-		Begin: func() (dispatch.Dispatcher, error) { return nil, errRecoverEligible }})
-	return errors.Is(err, errRecoverEligible), nil
 }
 
 // withRunMemo returns rc with its tracker and code forge reading through m. The
