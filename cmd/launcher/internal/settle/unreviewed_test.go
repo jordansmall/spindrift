@@ -32,16 +32,12 @@ func TestRecover_UnreviewedFollowsSelfReportAndPasses(t *testing.T) {
 		{"no success self-report, no passes", outcome.Resolved{}, nil, false},
 		{"blocked self-report, implement last", blocked, implementReadyPasses(), true},
 	}
-	unreviewed := Settlement{Verdict: ForReason(dispatchrecord.ReasonUnreviewed), Note: dispatchrecord.UnreviewedNote}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newRecoverEnv(t, true)
-			st, err := e.s.Recover(e.in("", tc.resolved, tc.passes, false))
-			if declined := err == nil && st == unreviewed; declined != tc.want {
-				t.Errorf("Recover = %+v, %v; unreviewed decline = %v, want %v", st, err, declined, tc.want)
-			}
-			if (e.begins == 0) != tc.want {
-				t.Errorf("Begin called %d times; want it skipped exactly when declined (%v)", e.begins, tc.want)
+			dec := e.s.DecideRecover(e.in("", tc.resolved, tc.passes, false))
+			if declined := dec.Action == RecoverUnreviewed; declined != tc.want {
+				t.Errorf("Action = %d; unreviewed decline = %v, want %v", dec.Action, declined, tc.want)
 			}
 		})
 	}

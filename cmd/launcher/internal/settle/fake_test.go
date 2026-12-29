@@ -72,3 +72,49 @@ func TestFake_RecoverDeclinesSkipBegin(t *testing.T) {
 		t.Errorf("nothing: err=%v, want ErrNothingToRecover", err)
 	}
 }
+
+func TestFake_LandRecoverRecordsDecisionInputAndFiresHook(t *testing.T) {
+	f := NewFake()
+	fired := 0
+	f.On("LandRecover", func(int) { fired++ })
+	f.RecoverErr = errors.New("relay: boom")
+	f.Settlement = Settlement{PRURL: "u"}
+
+	dec := f.DecideRecover(RecoverInput{Num: "1", OpenPR: "u", Strict: true})
+	st, err := f.LandRecover(dispatch.NewFake(), dec)
+
+	if dec.Action != RecoverAdopt || fired != 1 || !errors.Is(err, f.RecoverErr) || st.PRURL != "u" {
+		t.Errorf("action=%v fired=%d st=%+v err=%v, want adopt, hook once, Settlement and RecoverErr", dec.Action, fired, st, err)
+	}
+	if len(f.RecoverCalls) != 1 || f.RecoverCalls[0].Num != "1" || f.RecoverCalls[0].OpenPR != "u" || !f.RecoverCalls[0].Strict {
+		t.Errorf("RecoverCalls = %+v, want one call for num=1", f.RecoverCalls)
+	}
+}
+
+func TestFake_DecideRecoverDefaultsAndOverride(t *testing.T) {
+	f := NewFake()
+	if a := f.DecideRecover(RecoverInput{}).Action; a != RecoverRelay {
+		t.Errorf("no open PR: action=%v, want relay", a)
+	}
+	if a := f.DecideRecover(RecoverInput{OpenPR: "u"}).Action; a != RecoverAdopt {
+		t.Errorf("open PR: action=%v, want adopt", a)
+	}
+	f.RecoverAction = RecoverNothing
+	if a := f.DecideRecover(RecoverInput{OpenPR: "u"}).Action; a != RecoverNothing {
+		t.Errorf("override: action=%v, want nothing", a)
+	}
+}
+
+func TestFake_LandRecoverRejectsNonLandableDecisions(t *testing.T) {
+	for _, act := range []RecoverAction{RecoverUnreviewed, RecoverNothing, 0} {
+		f := NewFake()
+		fired := 0
+		f.On("LandRecover", func(int) { fired++ })
+		dec := f.DecideRecover(RecoverInput{Num: "1"})
+		dec.Action = act
+		st, err := f.LandRecover(dispatch.NewFake(), dec)
+		if err == nil || st != (Settlement{}) || fired != 0 || len(f.RecoverCalls) != 0 {
+			t.Errorf("action %v: st=%+v err=%v fired=%d calls=%+v, want zero, an error, no hook and no call", act, st, err, fired, f.RecoverCalls)
+		}
+	}
+}

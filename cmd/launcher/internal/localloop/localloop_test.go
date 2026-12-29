@@ -689,12 +689,9 @@ func TestWire_ComposedLoop_NoOutcomeBundlePresentRecoversAndLands(t *testing.T) 
 	// The recover path hands Recover the driver's last self-report from the
 	// pass logs, as main does.
 	recovered := outcome.Resolved{SelfReport: outcome.SelfReport{Status: "ready"}, SelfReportFound: true}
-	if _, err := s.Recover(settle.RecoverInput{
-		Num:      num,
-		Resolved: recovered,
-		Begin:    func() (dispatch.Dispatcher, error) { return dispatch.NewFake(), nil },
-	}); err != nil {
-		t.Fatalf("Recover(%s) err = %v, want nil", num, err)
+	dec := s.DecideRecover(settle.RecoverInput{Num: num, Resolved: recovered})
+	if _, err := s.LandRecover(dispatch.NewFake(), dec); err != nil {
+		t.Fatalf("LandRecover(%s) err = %v, want nil", num, err)
 	}
 
 	iss, err = it.Issue(num)

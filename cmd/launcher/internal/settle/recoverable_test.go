@@ -355,12 +355,10 @@ func TestRecover_PushOnlyWithoutBundleRelayRelaysNothing(t *testing.T) {
 	c.OutboxDir = func(num string) string { return t.TempDir() }
 	s := newTestSettle(c, fc, fc.AsPushOnly())
 
-	_, err := s.Recover(RecoverInput{
-		Num: issNum, Resolved: readyReport(),
-		Begin: func() (dispatch.Dispatcher, error) { return dispatch.NewFake(), nil },
-	})
-	if !errors.Is(err, ErrNothingToRecover) {
-		t.Fatalf("Recover err = %v, want ErrNothingToRecover for a push-only forge without a BundleRelay", err)
+	dec := s.DecideRecover(RecoverInput{Num: issNum, Resolved: readyReport()})
+	_, err := s.LandRecover(dispatch.NewFake(), dec)
+	if dec.Action != RecoverRelay || !errors.Is(err, ErrNothingRelayed) {
+		t.Fatalf("action = %v, LandRecover err = %v, want RecoverRelay landing ErrNothingRelayed for a push-only forge without a BundleRelay", dec.Action, err)
 	}
 	if fc.Merged != "" {
 		t.Errorf("expected no merge to have run; fc.Merged=%q", fc.Merged)
@@ -472,12 +470,10 @@ func TestRecover_LocalPushOnlyNoBundleNoSelfReportRelaysNothing(t *testing.T) {
 	c.OutboxDir = func(num string) string { return outbox }
 	s := newTestSettle(c, fc, fc.AsLocal())
 
-	_, err := s.Recover(RecoverInput{
-		Num:   issNum,
-		Begin: func() (dispatch.Dispatcher, error) { return dispatch.NewFake(), nil },
-	})
-	if !errors.Is(err, ErrNothingToRecover) {
-		t.Fatalf("Recover err = %v, want ErrNothingToRecover with neither a bundle nor a self-report", err)
+	dec := s.DecideRecover(RecoverInput{Num: issNum})
+	_, err := s.LandRecover(dispatch.NewFake(), dec)
+	if dec.Action != RecoverRelay || !errors.Is(err, ErrNothingRelayed) {
+		t.Fatalf("action = %v, LandRecover err = %v, want RecoverRelay landing ErrNothingRelayed with neither a bundle nor a self-report", dec.Action, err)
 	}
 	if fc.Merged != "" {
 		t.Errorf("expected no merge to have run; fc.Merged=%q", fc.Merged)
