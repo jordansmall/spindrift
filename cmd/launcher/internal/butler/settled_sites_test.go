@@ -3,7 +3,6 @@ package butler
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,7 +64,13 @@ func newSettledRun(t *testing.T, backend ledger.Backend, fc *forge.Fake) *settle
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	claim := claimButlerChore(t, backend, "bugs", start)
 	now := start.Add(time.Minute)
-	return newSettleRun(fc.AsIssueFiler(), backend, "bugs", claim, chore.Scope{Head: "h", NextCursor: "c"}, func() time.Time { return now }, chore.Room{}, promotion{}, patchRung{}, testKindLabels, io.Discard)
+	return newTestSettleRun(settleRun{
+		it:     fc.AsIssueFiler(),
+		ledger: backend,
+		claim:  claim,
+		scope:  chore.Scope{Head: "h", NextCursor: "c"},
+		now:    func() time.Time { return now },
+	})
 }
 
 func TestSettleRun_CompleteAppendsSettled(t *testing.T) {
