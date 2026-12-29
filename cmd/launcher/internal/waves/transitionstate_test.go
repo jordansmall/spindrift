@@ -130,9 +130,9 @@ func TestTransitionState_Refused_CommentsAndSettlesDistinctReason(t *testing.T) 
 }
 
 // A Box failure is a live launcher settling the issue, so it drops the
-// stranded-launcher count; a refused tracker write leaves the issue in
+// release record; a refused tracker write leaves the issue in
 // progress, so the count survives.
-func TestTransitionState_ClearsStrandedAfterSuccessfulTransition(t *testing.T) {
+func TestTransitionState_ClearsReleaseRecordAfterSuccessfulTransition(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		err        error
@@ -154,7 +154,7 @@ func TestTransitionState_ClearsStrandedAfterSuccessfulTransition(t *testing.T) {
 			})
 
 			if !slices.Equal(cleared, tc.wantClears) {
-				t.Errorf("ClearStranded calls = %v, want %v", cleared, tc.wantClears)
+				t.Errorf("ClearReleaseRecord calls = %v, want %v", cleared, tc.wantClears)
 			}
 		})
 	}

@@ -556,7 +556,7 @@ func (w failRelease) TransitionState(num string, from, to forge.DispatchState) e
 func TestRecoverQueueScan_FailedReleaseDoesNotSpendAStrand(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addStranded(t, "42")
-	x.seedStrandedRecord(t, "42")
+	x.seedReleaseRecord(t, "42")
 	prior := record.LoadRelease(x.dir, "42")
 	x.tracker = failRelease{IssueTracker: x.fc}
 
@@ -566,7 +566,7 @@ func TestRecoverQueueScan_FailedReleaseDoesNotSpendAStrand(t *testing.T) {
 
 	got := record.LoadRelease(x.dir, "42")
 	if got.Count != prior.Count || !got.Last.Equal(prior.Last) {
-		t.Errorf("stranded record = %+v, want the prior %+v restored", got, prior)
+		t.Errorf("release record = %+v, want the prior %+v restored", got, prior)
 	}
 }
 
@@ -582,7 +582,7 @@ func TestRecoverQueueScan_FirstStrandFailedReleaseLeavesNoRecord(t *testing.T) {
 	}
 
 	if _, err := os.Stat(record.ReleasePath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("stranded record stat err = %v, want none after a failed first release", err)
+		t.Errorf("release record stat err = %v, want none after a failed first release", err)
 	}
 }
 
@@ -616,7 +616,7 @@ func TestRecoverQueueScan_FailedParkDoesNotSpendAStrand(t *testing.T) {
 	}
 	got := record.LoadRelease(x.dir, "42")
 	if got.Count != prior.Count || !got.Last.Equal(prior.Last) {
-		t.Fatalf("stranded record = %+v, want the prior %+v restored", got, prior)
+		t.Fatalf("release record = %+v, want the prior %+v restored", got, prior)
 	}
 
 	x.tracker = x.fc
@@ -672,7 +672,7 @@ func TestRecoverQueueScan_RepeatedlyStrandedIssueIsParkedAtTheCap(t *testing.T) 
 		}
 	}
 	if _, err := os.Stat(record.ReleasePath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("stranded record stat err = %v, want it removed once parked", err)
+		t.Errorf("release record stat err = %v, want it removed once parked", err)
 	}
 }
 
@@ -707,9 +707,9 @@ func TestRecoverQueueScan_StrandedRedPRRunsFixPass(t *testing.T) {
 	}
 }
 
-// seedStrandedRecord leaves num a count from an earlier launcher death, due for
+// seedReleaseRecord leaves num a count from an earlier launcher death, due for
 // another adoption.
-func (x *queueRecoverFixture) seedStrandedRecord(t *testing.T, num string) {
+func (x *queueRecoverFixture) seedReleaseRecord(t *testing.T, num string) {
 	t.Helper()
 	rec := record.LoadRelease(x.dir, num)
 	rec.Count, rec.Last = 1, time.Now().Add(-time.Hour)
@@ -719,8 +719,8 @@ func (x *queueRecoverFixture) seedStrandedRecord(t *testing.T, num string) {
 }
 
 // A live launcher settling an adopted issue ends the run of launcher deaths the
-// stranded record counts, so a later death starts at one, not at the cap.
-func TestRecoverQueueScan_StrandedAdoptionThatLandsClearsTheStrandedRecord(t *testing.T) {
+// release record counts, so a later death starts at one, not at the cap.
+func TestRecoverQueueScan_StrandedAdoptionThatLandsClearsTheReleaseRecord(t *testing.T) {
 	cases := map[string]func(x *queueRecoverFixture, t *testing.T){
 		"open PR": func(x *queueRecoverFixture, t *testing.T) { x.openPR("42", false) },
 		"relayed bundle": func(x *queueRecoverFixture, t *testing.T) {
@@ -733,7 +733,7 @@ func TestRecoverQueueScan_StrandedAdoptionThatLandsClearsTheStrandedRecord(t *te
 			x := newQueueRecoverFixture(t)
 			x.addStranded(t, "42")
 			seed(x, t)
-			x.seedStrandedRecord(t, "42")
+			x.seedReleaseRecord(t, "42")
 
 			if code, out := x.runStranded(t); code != 0 {
 				t.Fatalf("exit = %d, stdout %q, want 0", code, out)
@@ -743,7 +743,7 @@ func TestRecoverQueueScan_StrandedAdoptionThatLandsClearsTheStrandedRecord(t *te
 				t.Fatalf("labels = %v, want %q: the adoption should have landed", x.labels(t, "42"), x.c.CompleteLabel)
 			}
 			if _, err := os.Stat(record.ReleasePath(x.dir, "42")); !errors.Is(err, os.ErrNotExist) {
-				t.Errorf("stranded record stat err = %v, want it removed once settled", err)
+				t.Errorf("release record stat err = %v, want it removed once settled", err)
 			}
 		})
 	}
