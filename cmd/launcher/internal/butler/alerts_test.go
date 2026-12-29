@@ -1054,3 +1054,39 @@ func TestSweepOverAlertsDeferredFixPRTurningRedMakesTheUnitDue(t *testing.T) {
 		t.Errorf("alert 1 = %+v, want %+v", tip.State.AlertDispositions["1"], want)
 	}
 }
+
+// failingVet is the alerts hook with a vetting step that fails.
+type failingVet struct{ scopeSettle }
+
+func (failingVet) validate(string, []string) ([]string, []ledger.Drop, error) {
+	return nil, nil, errors.New("vet exploded")
+}
+
+func TestSweepOverAlertsVetFailureLeavesTheClaimAndFilesNothing(t *testing.T) {
+	t.Parallel()
+	day := 24 * time.Hour
+	h := newAlertsHarness(t, 0, alertAt("1", 3*day, nil))
+	h.r.wrapHook = func(s scopeSettle) scopeSettle { return failingVet{s} }
+	var log bytes.Buffer
+	h.r.out = &log
+	h.r.newBox = func(dispatch.Chore) dispatch.Dispatcher {
+		d := dispatch.NewFake()
+		d.RunResult = dispatch.Succeeded(readyResult(alertIntent(t, "bump left-pad", "1")))
+		return d
+	}
+	out, err := h.r.Sweep([]string{alertsChore})
+	if err != nil || out.Kind != ClaimLeft {
+		t.Fatalf("Sweep = %+v, %v, want ClaimLeft", out, err)
+	}
+	for _, want := range []string{"status=failed", "vet exploded"} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("settle output = %q, want it to contain %q", log.String(), want)
+		}
+	}
+	if len(h.fake.PostIssueCalls) != 0 {
+		t.Errorf("PostIssueCalls = %d, want 0", len(h.fake.PostIssueCalls))
+	}
+	if tip := h.tip(t); tip.State.Phase == ledger.Done || tip.State.ClaimedBy == nil {
+		t.Errorf("tip = %+v, want the claim standing", tip.State)
+	}
+}
