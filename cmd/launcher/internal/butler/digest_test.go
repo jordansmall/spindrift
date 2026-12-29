@@ -1,6 +1,7 @@
 package butler
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/recordsdigest"
 	"spindrift.dev/launcher/internal/settle"
+	"spindrift.dev/launcher/internal/signalwire"
 	"spindrift.dev/launcher/internal/tuning"
 )
 
@@ -330,10 +332,28 @@ func TestRecordsChoreNotPlannedCooldownExpiresItsOwnFindings(t *testing.T) {
 // synthetic records Chore and returns the body that was filed.
 func sweepOneCitedFinding(t *testing.T, name string) string {
 	t.Helper()
+	return sweepCitedFinding(t, name, false)
+}
+
+// sweepCitedFinding is sweepOneCitedFinding, with the finding promoted when
+// promote is set.
+func sweepCitedFinding(t *testing.T, name string, promote bool) string {
+	t.Helper()
 	root := t.TempDir()
 	seedRecords(t, root, 1, 3, tuningNow.Add(-48*time.Hour))
 	p := tuningPolicy(root, 1)
 	p.Chores = []chore.Chore{{Name: name, Every: time.Hour, Records: true, FindingLabel: chore.FindingLabel(name)}}
+	intent := tuningIntent(t, "cited", "prompt-gap", []string{noPriorAnchor}, "c.go:Foo")
+	if promote {
+		p.Chores = withClasses(p.Chores, name, "prompt-gap")
+		p.PromotionMaxFiles = 3
+		p.Budgets.MaxPromotionsPerDay = 1
+		raw, err := json.Marshal(signalwire.IssueIntent{Title: "cited", Body: "tune it", Class: "prompt-gap", Cites: []string{noPriorAnchor}, DedupTerms: []string{"c.go:Foo"}, Concurrence: "agreed"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		intent = string(raw)
+	}
 	fc := forge.NewFake()
 	fc.PostIssueURL = "https://example.com/issues/77"
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -342,7 +362,7 @@ func sweepOneCitedFinding(t *testing.T, name string) string {
 		d.RunResult = dispatch.Succeeded(dispatch.Result{
 			Resolved:          outcome.Resolved{Found: true, Outcome: outcome.Outcome{Issue: "butler-" + name, Status: outcome.StatusReady, Note: "swept"}},
 			IssueIntentsFound: true,
-			IssueIntents:      []string{tuningIntent(t, "cited", "prompt-gap", []string{noPriorAnchor}, "c.go:Foo")},
+			IssueIntents:      []string{intent},
 		})
 		d.RecordIDResult = dispatchrecord.RecordID(name, c.Name, c.ClaimTime)
 		return d
@@ -366,6 +386,21 @@ func TestRecordsChoreEvidenceHookOutputEndsFiledBody(t *testing.T) {
 	want := "host-evidence[digest|" + noPriorAnchor + "]"
 	if !strings.Contains(body, "\n\n"+want+"\n") {
 		t.Errorf("body = %q, want it to contain %q after the backlink", body, want)
+	}
+}
+
+// The host-rendered rows are the last visible thing in a promoted finding's
+// body, after the promotion note, not the model's transcription.
+func TestRecordsChoreEvidenceFollowsThePromotionNote(t *testing.T) {
+	t.Parallel()
+	body := sweepCitedFinding(t, evidenceChore, true)
+	want := "host-evidence[digest|" + noPriorAnchor + "]"
+	note, rows := strings.Index(body, "**Auto-promoted**"), strings.LastIndex(body, want)
+	if note < 0 || rows < note {
+		t.Fatalf("body = %q, want the promotion note, then the evidence rows", body)
+	}
+	if visible := strings.TrimSpace(body[:strings.LastIndex(body, "<!-- spindrift-dedup:")]); !strings.HasSuffix(visible, want) {
+		t.Errorf("visible body = %q, want it to end with %q", visible, want)
 	}
 }
 
