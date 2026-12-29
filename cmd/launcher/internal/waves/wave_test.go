@@ -19,6 +19,7 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/seamtest"
 	"spindrift.dev/launcher/internal/settle"
+	"spindrift.dev/launcher/internal/terminate"
 	"spindrift.dev/launcher/internal/testutil"
 )
 
@@ -242,8 +243,8 @@ func TestDispatchWave_AlreadyInFlightSkipsWithoutFailedTransition(t *testing.T) 
 	if len(fc.CommentCalls) != 0 {
 		t.Errorf("must not comment when already in flight; got %+v", fc.CommentCalls)
 	}
-	if !strings.Contains(out, "#1") || !strings.Contains(out, "already in flight") {
-		t.Errorf("want a distinct 'already in flight' line naming #1; got output=%q", out)
+	if !strings.Contains(out, "    ~~ #1 already in flight; skipping (live run continues)\n") {
+		t.Errorf("want the skip line for #1; got output=%q", out)
 	}
 }
 
@@ -587,5 +588,84 @@ func TestDispatchWave_LimitNeverClearsSettlesLimitExhausted(t *testing.T) {
 	}
 	if note := settled[0].Note; !strings.HasPrefix(note, "limit-exhausted: ") {
 		t.Errorf("settled note = %q, want a limit-exhausted: prefix", note)
+	}
+}
+
+// waveOutcome runs dispatchWave over issue #1 with a settle.Fake, returning
+// its stdout, the Fake and the issues Session.BoxFailed was called for. A
+// non-nil reg marks #1 reclaimed before the Box runs.
+func waveOutcome(t *testing.T, fr *runner.Fake, reg *terminate.Registry) (string, *settle.Fake, []string) {
+	t.Helper()
+	c := baseConfig()
+	c.MaxParallel = 1
+	label := "agent-trigger"
+
+	fc := forge.NewFake(dispatchLabels(c, label))
+	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{label}})
+	f := testFactory(t, tempLogDir(t), fr)
+	fs := settle.NewFake()
+	claimer := NewLabelClaimer(fc, label, testInProgressLabel)
+
+	var failed []string
+	session := &Session{Terminated: reg, BoxFailed: func(num string, _ uint64) { failed = append(failed, num) }}
+	out := testutil.CaptureStdout(t, func() {
+		dispatchWave(c, fc, fc, f, fs, []Issue{{Number: "1", Title: "first"}}, OriginDiscovered, claimer, session)
+	})
+	return out, fs, failed
+}
+
+// TestDispatchWave_FailedBoxSettlesBoxFailedWithoutBreakerHook pins that the
+// wave engine, unlike RunContinuous, never calls the breaker hook
+// Session.BoxFailed.
+func TestDispatchWave_FailedBoxSettlesBoxFailedWithoutBreakerHook(t *testing.T) {
+	fr := runner.NewFake()
+	fr.RunErr = boxErr
+	out, fs, failed := waveOutcome(t, fr, nil)
+
+	if !strings.Contains(out, "    !! #1 FAILED (.spindrift/logs/issue-1.log)\n") {
+		t.Errorf("want the FAILED line for #1; got output=%q", out)
+	}
+	if len(fs.BoxFailedCalls) != 1 || fs.BoxFailedCalls[0].Num != "1" {
+		t.Errorf("BoxFailedCalls: got %+v, want one for #1", fs.BoxFailedCalls)
+	}
+	if len(fs.SettleCalls) != 0 {
+		t.Errorf("SettleCalls: got %+v, want none", fs.SettleCalls)
+	}
+	if len(failed) != 0 {
+		t.Errorf("BoxFailed hook: got %v, want no calls from the wave engine", failed)
+	}
+}
+
+// TestDispatchWave_DoneBoxSettlesOnce pins a clean Box exit: one Settle of #1
+// and the done line.
+func TestDispatchWave_DoneBoxSettlesOnce(t *testing.T) {
+	out, fs, failed := waveOutcome(t, runner.NewFake(), nil)
+
+	if !strings.Contains(out, "    <- #1 done  (.spindrift/logs/issue-1.log)\n") {
+		t.Errorf("want the done line for #1; got output=%q", out)
+	}
+	if len(fs.SettleCalls) != 1 || fs.SettleCalls[0].Num != "1" {
+		t.Errorf("SettleCalls: got %+v, want one for #1", fs.SettleCalls)
+	}
+	if len(fs.BoxFailedCalls) != 0 || len(failed) != 0 {
+		t.Errorf("BoxFailedCalls %+v, BoxFailed hook %v: want none", fs.BoxFailedCalls, failed)
+	}
+}
+
+// TestDispatchWave_ReclaimedBoxPrintsAbandonedWithoutSettling pins that an
+// issue marked on Session.Terminated is abandoned: its line prints and neither
+// Settle, SettleBoxFailed nor the BoxFailed hook runs.
+func TestDispatchWave_ReclaimedBoxPrintsAbandonedWithoutSettling(t *testing.T) {
+	reg := terminate.NewRegistry()
+	reg.Mark("1")
+	fr := runner.NewFake()
+	fr.RunErr = boxErr
+	out, fs, failed := waveOutcome(t, fr, reg)
+
+	if !strings.Contains(out, "    ~~ #1 reclaimed; abandoning\n") {
+		t.Errorf("want the reclaimed line for #1; got output=%q", out)
+	}
+	if len(fs.SettleCalls) != 0 || len(fs.BoxFailedCalls) != 0 || len(failed) != 0 {
+		t.Errorf("SettleCalls %+v, BoxFailedCalls %+v, BoxFailed hook %v: want none", fs.SettleCalls, fs.BoxFailedCalls, failed)
 	}
 }
