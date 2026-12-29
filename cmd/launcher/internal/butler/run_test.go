@@ -2158,8 +2158,8 @@ func TestSweep_PatchFallbackCommentFailsStillCountsPromotion(t *testing.T) {
 }
 
 // (r10) ISSUE_TRACKER=local paired with a patch-capable CODE_FORGE (issue
-// #4074): the local tracker's PostIssue returns "local:"+slug, so
-// issueNumberFromURL must reject it before reaching patchForge -- no push,
+// #4074): the local tracker's PostIssue returns "local:"+slug and no issue
+// ID, so the patch rung must reject it before reaching patchForge -- no push,
 // no draft PR, no promotion -- and the sweep still reaches its done commit.
 // Production never hands local a PatchForge (it has no IssueLabeler), so
 // this pins the guard as defense in depth.
@@ -2202,6 +2202,104 @@ func TestSweep_PatchLocalTrackerIssueURLLeavesFindingFiled(t *testing.T) {
 	}
 	if tip.State.Phase != ledger.Done {
 		t.Errorf("Phase = %q, want %q", tip.State.Phase, ledger.Done)
+	}
+}
+
+// The patch rung opens a PR only against a positive issue number: a Jira-style
+// key or a non-positive number files the finding with its patch label but
+// pushes no branch and opens no PR, and the sweep still reaches its done
+// commit.
+func TestSweep_PatchOnlyLandsForAPositiveIssueNumber(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, url string
+	}{
+		{"jira key", "https://jira.test/browse/PROJ-5"},
+		{"zero", "https://example.com/issues/0"},
+		{"negative", "https://example.com/issues/-3"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
+			tree := fakeTree{head: "headsha", files: []string{"a.go"}, commitPatch: PatchCommit{Dir: "/repo", Ref: "refs/butler/patch"}}
+			fc := forge.NewFake()
+			fc.PostIssueURL = tt.url
+			pf := &fakePatchForge{IssueLabeler: fc}
+			newBox := func(c dispatch.Chore) dispatch.Dispatcher { return patchableDispatcher("docs-drift") }
+
+			now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			r := New(backend, tree, fc.AsIssueFiler(), newBox, patchTestPolicy(), func() time.Time { return now }).WithPatchForge(pf, &fakePatchGate{})
+			out, err := r.Sweep([]string{"bugs"})
+			if err != nil {
+				t.Fatalf("Sweep: %v", err)
+			}
+			if out.Kind != Swept || out.Filed != 1 || out.Patched != 0 {
+				t.Fatalf("Outcome = %+v, want Kind=Swept Filed=1 Patched=0", out)
+			}
+			if len(pf.pushCalls) != 0 || len(pf.draftCalls) != 0 {
+				t.Errorf("pushCalls = %+v, draftCalls = %+v, want none", pf.pushCalls, pf.draftCalls)
+			}
+			tip, err := backend.Read("bugs")
+			if err != nil {
+				t.Fatalf("Read: %v", err)
+			}
+			if len(tip.State.Patched) != 0 || tip.State.Phase != ledger.Done {
+				t.Errorf("Patched = %v, Phase = %q, want none and %q", tip.State.Patched, tip.State.Phase, ledger.Done)
+			}
+		})
+	}
+}
+
+// A finding the tracker filed but returned no usable URL for is recorded in
+// the Ledger under fixed placeholder text, never the Connector's own URL, so
+// the Ledger still counts it.
+func TestSweep_UnusableFiledURLIsRecordedAsAPlaceholder(t *testing.T) {
+	t.Parallel()
+	// Copied from unusableFiledRef on purpose: pins the text, not the constant.
+	const placeholder = "(filed; the tracker returned an unusable URL)"
+	unusable := fmt.Errorf("%w: url %q", forge.ErrFiledUnusableURL, "elsewhere")
+	for _, tt := range []struct {
+		name      string
+		promotion bool
+	}{
+		{"filed", false},
+		{"promoted", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
+			tree := fakeTree{head: "headsha", files: []string{"a.go"}}
+			fc := forge.NewFake()
+			fc.PostIssueErr = unusable
+			newBox := func(c dispatch.Chore) dispatch.Dispatcher { return promotableDispatcher("error-handling") }
+
+			policy := testRunPolicy(noRunEvery, "bugs")
+			policy.Chores = withClasses(policy.Chores, "bugs", "error-handling")
+			policy.PromotionMaxFiles = 3
+			if tt.promotion {
+				policy.Budgets.MaxPromotionsPerDay = 1
+			}
+
+			now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			r := New(backend, tree, fc.AsIssueFiler(), newBox, policy, func() time.Time { return now })
+			if _, err := r.Sweep([]string{"bugs"}); err != nil {
+				t.Fatalf("Sweep: %v", err)
+			}
+			tip, err := backend.Read("bugs")
+			if err != nil {
+				t.Fatalf("Read: %v", err)
+			}
+			if want := []string{placeholder}; !slices.Equal(tip.State.Filed, want) {
+				t.Errorf("Filed = %q, want %q", tip.State.Filed, want)
+			}
+			wantPromoted := []string(nil)
+			if tt.promotion {
+				wantPromoted = []string{placeholder}
+			}
+			if !slices.Equal(tip.State.Promoted, wantPromoted) {
+				t.Errorf("Promoted = %q, want %q", tip.State.Promoted, wantPromoted)
+			}
+		})
 	}
 }
 
