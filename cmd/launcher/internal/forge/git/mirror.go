@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/gitexec"
 )
 
@@ -24,7 +23,7 @@ var seedTimeout = gitexec.CloneTimeout
 // argv or in the mirror's config.
 func SeedMirror(remoteURL, baseBranch, dir string) error {
 	cleanURL, cred := gitexec.SplitCredential(remoteURL)
-	redacted := forge.RedactURLCredentials(cleanURL)
+	redacted := gitexec.RedactURLCredentials(cleanURL)
 
 	run := func(step string, args ...string) error {
 		out, err := gitexec.RunBounded(seedTimeout, func(ctx context.Context) *exec.Cmd {

@@ -72,7 +72,7 @@ func GuardedArgs(dir string, args ...string) []string {
 // OutputErr wraps err from a git command run with Output() as "<prefix>:
 // <msg>: <err>: <stderr>", appending the stderr captured on *exec.ExitError
 // when there is any. stderr goes in unredacted: for a remote git command,
-// which can echo a tokened URL, use forge.RedactURLCredentials instead.
+// which can echo a tokened URL, use RedactURLCredentials instead.
 func OutputErr(prefix string, err error, format string, args ...any) error {
 	msg := fmt.Sprintf(format, args...)
 	var exitErr *exec.ExitError

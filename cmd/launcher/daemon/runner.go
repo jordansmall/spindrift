@@ -23,7 +23,7 @@ import (
 	"spindrift.dev/launcher/internal/daemon"
 	"spindrift.dev/launcher/internal/dispatchkey"
 	"spindrift.dev/launcher/internal/doctor"
-	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/report"
 )
 
@@ -160,7 +160,7 @@ const lsRemoteNoMatchExit = 2
 // those errors reach the event stream and status file, so URL userinfo is
 // redacted here, at the source.
 func redactedStderr(b *bytes.Buffer) string {
-	return forge.RedactURLCredentials(strings.TrimSpace(b.String()))
+	return gitexec.RedactURLCredentials(strings.TrimSpace(b.String()))
 }
 
 // fetchRevision fetches baseBranch and returns FETCH_HEAD, under ctx so a

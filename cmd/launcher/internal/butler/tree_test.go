@@ -451,7 +451,7 @@ func TestVerifyDiffMatchesGit_AgreesWithParserOnHunkShape(t *testing.T) {
 
 // TestFetchTree_RedactsCredentialsOnError pins that a failed fetch's error
 // never leaks a URL's embedded token, the same guarantee ledger.Remote's own
-// git wrappers give (forge.RedactURLCredentials) -- the port at 1 refuses
+// git wrappers give (gitexec.RedactURLCredentials) -- the port at 1 refuses
 // the connection immediately rather than hanging on GIT_TERMINAL_PROMPT=0.
 func TestFetchTree_RedactsCredentialsOnError(t *testing.T) {
 	t.Parallel()

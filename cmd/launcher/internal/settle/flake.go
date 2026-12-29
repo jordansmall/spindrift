@@ -12,6 +12,7 @@ import (
 	"spindrift.dev/launcher/internal/dedupmarker"
 	"spindrift.dev/launcher/internal/doctor"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/gitexec"
 	"spindrift.dev/launcher/internal/promptfence"
 )
 
@@ -78,7 +79,7 @@ func parseFlakeChecks(detail string) []flakeCheck {
 // redactAndDerive redacts the assembled excerpt (continuations included), then derives
 // check, leg and test from it.
 func (fc *flakeCheck) redactAndDerive() {
-	fc.excerpt = forge.RedactURLCredentials(fc.excerpt)
+	fc.excerpt = gitexec.RedactURLCredentials(fc.excerpt)
 	header, _, _ := strings.Cut(fc.excerpt, "\n")
 	// Safe: flakeHeaderRE matched the header upstream, and redaction cannot eat its ": STATE".
 	name := header[:strings.LastIndex(header, ": ")]

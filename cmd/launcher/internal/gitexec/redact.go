@@ -1,4 +1,4 @@
-package forge
+package gitexec
 
 import (
 	"regexp"

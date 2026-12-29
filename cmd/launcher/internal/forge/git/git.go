@@ -114,7 +114,7 @@ func cloneInto(remoteURL string, cred gitexec.Credential, dir string, timeout ti
 		if !errors.Is(err, context.DeadlineExceeded) {
 			err = cred.Explain(err, out, remoteURL)
 		}
-		return fmt.Errorf("git clone %s: %w", forge.RedactURLCredentials(remoteURL), err)
+		return fmt.Errorf("git clone %s: %w", gitexec.RedactURLCredentials(remoteURL), err)
 	}
 	return nil
 }
@@ -207,7 +207,7 @@ func (g *gitClient) Merge(branch string) error {
 		if conflicted {
 			return forge.ErrMergeConflict
 		}
-		return fmt.Errorf("git merge %s: %w: %s", branch, err, forge.RedactURLCredentials(strings.TrimSpace(out.String())))
+		return fmt.Errorf("git merge %s: %w: %s", branch, err, gitexec.RedactURLCredentials(strings.TrimSpace(out.String())))
 	}
 	return g.runGit(gitIn, "push", "origin", "HEAD:"+g.baseBranch)
 }
@@ -252,7 +252,7 @@ func (g *gitClient) Rebase(branch string) error {
 		if conflicted {
 			return forge.ErrMergeConflict
 		}
-		return fmt.Errorf("git rebase origin/%s: %w: %s", g.baseBranch, err, forge.RedactURLCredentials(strings.TrimSpace(out.String())))
+		return fmt.Errorf("git rebase origin/%s: %w: %s", g.baseBranch, err, gitexec.RedactURLCredentials(strings.TrimSpace(out.String())))
 	}
 	pushCtx, pushCancel := context.WithTimeout(context.Background(), g.opTimeout)
 	defer pushCancel()
@@ -300,7 +300,7 @@ func (g *gitClient) Probe() (string, error) {
 		return g.cred.Apply(exec.CommandContext(ctx, "git", "ls-remote", g.remoteURL), g.remoteURL)
 	})
 	if err != nil {
-		clean := forge.RedactURLCredentials(g.remoteURL)
+		clean := gitexec.RedactURLCredentials(g.remoteURL)
 		if errors.Is(err, context.DeadlineExceeded) {
 			return "", fmt.Errorf("%w: timed out after %s: %s", forge.ErrRepoNotFound, g.opTimeout, clean)
 		}
@@ -309,5 +309,5 @@ func (g *gitClient) Probe() (string, error) {
 		}
 		return "", fmt.Errorf("%w: %s", forge.ErrRepoNotFound, clean)
 	}
-	return forge.RedactURLCredentials(g.remoteURL), nil
+	return gitexec.RedactURLCredentials(g.remoteURL), nil
 }
