@@ -938,6 +938,25 @@ parking it failed. Recover counts each such release in the [[Release record]].
 `spindrift recover --include-stranded` adopts it, and
 `spindrift demand --include-stranded` counts it.
 
+**Recover**:
+The operation of landing or releasing work a launcher left behind, ending
+landed, released or parked. It takes a [[Recoverable]] issue's outbox bundle,
+an agent-failed issue's relayable bundle or open PR, a trigger-labeled issue,
+or a [[Stranded]] issue. Which issues it takes, in what order and why one is
+skipped are a [[Recover plan]]'s to say. Distinct from [[Reconcile]], which
+never lands code.
+_Avoid_: retry, resume, salvage.
+
+**Recover plan**:
+What recover would do with one issue and why: a take verdict, or the reason it
+is not taken (lock held, open PR, unreviewed, nothing to recover, backing off,
+give-up pending, gave up), plus the evidence the verdict rests on. Making one
+is read-only: it writes nothing to the tracker or any record, and only takes
+and drops claim locks. `spindrift demand` counts the plans that say take, and
+the queue scan takes the first, so the two cannot disagree about which issues
+are eligible.
+_Avoid_: recover dry run, recover preview.
+
 **Attempt record**:
 The per-issue count `spindrift recover` keeps of failed landings of one
 issue's outbox bundle. It is keyed to that bundle: a new bundle is a new Box
