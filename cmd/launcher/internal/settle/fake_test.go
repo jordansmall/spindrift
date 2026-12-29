@@ -26,6 +26,17 @@ func TestFake_RecordsCalls(t *testing.T) {
 	}
 }
 
+func TestFake_SettleBoxFailedRecordsCall(t *testing.T) {
+	f := NewFake()
+	f.Settlement = Settlement{Note: "n"}
+
+	got := f.SettleBoxFailed(dispatch.NewFake(), "42", "boom")
+
+	if got.Note != "n" || len(f.BoxFailedCalls) != 1 || f.BoxFailedCalls[0] != (BoxFailedCall{Num: "42", Note: "boom"}) {
+		t.Errorf("got %+v, calls %+v", got, f.BoxFailedCalls)
+	}
+}
+
 func TestFake_LandRecoverRecordsDecisionInputAndFiresHook(t *testing.T) {
 	f := NewFake()
 	fired := 0

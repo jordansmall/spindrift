@@ -18,6 +18,9 @@ import (
 type ResearchSettle struct {
 	progress Progress
 	it       forge.IssueTracker
+	// clearReleaseRecord drops a Box-failed issue's release record once its
+	// write landed; nil disables it.
+	clearReleaseRecord func(num string) error
 	// findingLabel is the label a filed research finding wears, read from the
 	// dispatched kind's row.
 	findingLabel string
@@ -41,6 +44,18 @@ func NewResearchSettle(it forge.IssueTracker, verdicts forge.VerdictLabels, find
 func (r *ResearchSettle) WithProgress(p Progress) *ResearchSettle {
 	r.progress = p
 	return r
+}
+
+// WithClearReleaseRecord has r drop an issue's release record when
+// SettleBoxFailed's tracker write lands. Returns r so a caller can chain it.
+func (r *ResearchSettle) WithClearReleaseRecord(fn func(num string) error) *ResearchSettle {
+	r.clearReleaseRecord = fn
+	return r
+}
+
+// SettleBoxFailed moves num off in-progress to Failed with note after its Box failed, and returns the settlement recorded.
+func (r *ResearchSettle) SettleBoxFailed(d dispatch.Dispatcher, num, note string) Settlement {
+	return settleBoxFailed(d, r.it, num, note, r.clearReleaseRecord)
 }
 
 // Settle drives num to its terminal research label: a parsed verdict applies
