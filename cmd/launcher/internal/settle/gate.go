@@ -263,17 +263,17 @@ func Transition(it forge.IssueTracker, num string, from forge.DispatchState, v V
 }
 
 // TransitionLive is a live launcher's best-effort move off in-progress: it logs
-// a failed write rather than returning it. clearStranded (nil disables it) drops
-// num's stranded-launcher count, but only once the write landed: a failed one
+// a failed write rather than returning it. clearReleaseRecord (nil disables it) drops
+// num's release record, but only once the write landed: a failed one
 // leaves the issue in progress for recover to count again.
-func TransitionLive(it forge.IssueTracker, num string, v Verdict, note string, clearStranded func(num string) error) (Verdict, string) {
+func TransitionLive(it forge.IssueTracker, num string, v Verdict, note string, clearReleaseRecord func(num string) error) (Verdict, string) {
 	v, note, err := Transition(it, num, forge.InProgress, v, note)
 	switch {
 	case err != nil:
 		fmt.Fprintf(os.Stderr, "    ?? #%s: could not transition to state %s: %v\n", num, v.State(), err)
-	case clearStranded != nil:
-		if err := clearStranded(num); err != nil {
-			fmt.Fprintf(os.Stderr, "    ?? #%s: could not clear stranded record: %v\n", num, err)
+	case clearReleaseRecord != nil:
+		if err := clearReleaseRecord(num); err != nil {
+			fmt.Fprintf(os.Stderr, "    ?? #%s: could not clear release record: %v\n", num, err)
 		}
 	}
 	return v, note
@@ -304,7 +304,7 @@ func (s *Settle) transitionState(num string, v Verdict, note string) {
 	if s.cfg.Unclaimed && v.State() != forge.Complete {
 		return
 	}
-	v, note = TransitionLive(s.it, num, v, note, s.cfg.ClearStranded)
+	v, note = TransitionLive(s.it, num, v, note, s.cfg.ClearReleaseRecord)
 	// Latched, not emitted (issue #3627): verifyMerged can demote a
 	// Complete to Failed on the same run, and emitting per call would let
 	// the stale Complete race the real Failed to the daemon. Last write

@@ -194,10 +194,10 @@ type Config struct {
 	// CODE_FORGE=local; nil elsewhere, where PR/issue state alone decides.
 	SeedScopeOf func(num string) forge.SeedScope
 
-	// ClearStranded drops num's stranded-launcher count when a Box failure
-	// settles it, as settle.Config.ClearStranded does for a normal settle. Nil
+	// ClearReleaseRecord drops num's release record when a Box failure
+	// settles it, as settle.Config.ClearReleaseRecord does for a normal settle. Nil
 	// disables it.
-	ClearStranded func(num string) error
+	ClearReleaseRecord func(num string) error
 
 	// pollInterval overrides RunContinuous's refill-poll defaultPollInterval
 	// when nonzero (#1637); tests only.

@@ -255,7 +255,7 @@ func noPRCause(c config, num string) string {
 }
 
 // releaseStranded hands a stranded issue with nothing to salvage back to
-// dispatchable. The attempt record is bumped first so a release never happens
+// dispatchable. The release record is bumped first so a release never happens
 // without the backoff; a failed save leaves the issue in progress for the next
 // scan. A failed release or park restores the prior record, so a transient
 // forge error does not spend a strand. The strand reaching
@@ -278,7 +278,7 @@ func releaseStranded(c config, it forge.IssueTracker, pwd, num string, stdout, s
 	v, note, err := settle.Transition(it, num, forge.InProgress, settle.ForReason(dispatchrecord.ReasonReleased), cause)
 	recoverSettled(c, num, v, note)
 	if err != nil {
-		restoreStranded(pwd, num, prior, stderr)
+		restoreReleaseRecord(pwd, num, prior, stderr)
 		return fmt.Errorf("recover: release #%s: %w", num, err)
 	}
 	fmt.Fprintf(stdout, "    #%s  status=released  note=%s\n", num, cause)
@@ -289,9 +289,9 @@ func releaseStranded(c config, it forge.IssueTracker, pwd, num string, stdout, s
 	return nil
 }
 
-// restoreStranded puts back the record releaseStranded bumped: prior, or no
+// restoreReleaseRecord puts back the record releaseStranded bumped: prior, or no
 // file when none existed, so a failed first strand leaves no zero-count record.
-func restoreStranded(pwd, num string, prior record.Record, stderr io.Writer) {
+func restoreReleaseRecord(pwd, num string, prior record.Record, stderr io.Writer) {
 	var err error
 	if prior.Count == 0 {
 		err = record.ClearRelease(pwd, num)
@@ -299,7 +299,7 @@ func restoreStranded(pwd, num string, prior record.Record, stderr io.Writer) {
 		err = prior.Save()
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "    ?? #%s: could not restore stranded record: %v\n", num, err)
+		fmt.Fprintf(stderr, "    ?? #%s: could not restore release record: %v\n", num, err)
 	}
 }
 
@@ -312,11 +312,11 @@ func parkStranded(c config, it forge.IssueTracker, pwd, num string, prior record
 	v, note, err := settle.Transition(it, num, forge.InProgress, settle.ForReason(dispatchrecord.ReasonRelayFailed), cause)
 	recoverSettled(c, num, v, note)
 	if err != nil {
-		restoreStranded(pwd, num, prior, stderr)
+		restoreReleaseRecord(pwd, num, prior, stderr)
 		return fmt.Errorf("recover: park #%s on %s: %w", num, c.FailedLabel, err)
 	}
 	if err := record.ClearRelease(pwd, num); err != nil {
-		fmt.Fprintf(stderr, "    ?? #%s: could not clear stranded record: %v\n", num, err)
+		fmt.Fprintf(stderr, "    ?? #%s: could not clear release record: %v\n", num, err)
 	}
 	fmt.Fprintf(stdout, "    #%s  status=failed  note=%s\n", num, cause)
 	comment := fmt.Sprintf("⚠️ `spindrift recover` parked this issue on `%s`: its launcher stopped before settling on %d consecutive runs, with %s. Another dispatch would likely strand it again, so a human should look at why the launcher dies; then relabel it `%s` to re-dispatch.", c.FailedLabel, strands, cause, c.Label)
@@ -337,7 +337,7 @@ func finishQueueSettle(c config, it forge.IssueTracker, pwd, num string, rec rec
 			fmt.Fprintf(stderr, "    ?? #%s: remove recover attempts: %v\n", num, err)
 		}
 		if err := record.ClearRelease(pwd, num); err != nil {
-			fmt.Fprintf(stderr, "    ?? #%s: could not clear stranded record: %v\n", num, err)
+			fmt.Fprintf(stderr, "    ?? #%s: could not clear release record: %v\n", num, err)
 		}
 	} else if err := parkQueueFailure(c, it, num, rec, settleErr, time.Now(), stdout, stderr); err != nil {
 		return err

@@ -12,13 +12,13 @@ import (
 )
 
 // Both settle paths (a normal settle and a Box failure) must reach the real
-// stranded record, resolved against the working directory at call time.
-func TestClearStrandedWiring_RemovesRealRecord(t *testing.T) {
+// release record, resolved against the working directory at call time.
+func TestClearReleaseRecordWiring_RemovesRealRecord(t *testing.T) {
 	fc := forge.NewFake()
 	c := minimalValidConfig()
 	clears := map[string]func(string) error{
-		"settleConfig": settleConfig(c, localloop.Wire(localloopConfig(c), fc), fc, forge.Capabilities{}).ClearStranded,
-		"wavesConfig":  wavesConfig(c).ClearStranded,
+		"settleConfig": settleConfig(c, localloop.Wire(localloopConfig(c), fc), fc, forge.Capabilities{}).ClearReleaseRecord,
+		"wavesConfig":  wavesConfig(c).ClearReleaseRecord,
 	}
 	for name, clearFn := range clears {
 		t.Run(name, func(t *testing.T) {
@@ -35,13 +35,13 @@ func TestClearStrandedWiring_RemovesRealRecord(t *testing.T) {
 			path := record.ReleasePath(dir, "7")
 
 			if clearFn == nil {
-				t.Fatal("ClearStranded unwired")
+				t.Fatal("ClearReleaseRecord unwired")
 			}
 			if err := clearFn("7"); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-				t.Errorf("stranded record at %s survived: stat err = %v", path, err)
+				t.Errorf("release record at %s survived: stat err = %v", path, err)
 			}
 		})
 	}

@@ -907,7 +907,7 @@ func settleConfig(c config, lw *localloop.Wired, cf forge.CodeForge, caps forge.
 		PreflightStaleBase: c.PreflightStaleBase,
 		OutboxDir:          lw.OutboxDir,
 		LogPath:            primaryLogPath,
-		ClearStranded:      clearStrandedRecord,
+		ClearReleaseRecord: clearReleaseRecord,
 		CodeForgeForIssue: func(num string) forge.CodeForge {
 			if !caps.ForgeDescriptor.HostMediatedRemote {
 				return cf
@@ -957,15 +957,15 @@ func newSettlers(strategy dispatchkind.Settle, c config, it forge.IssueTracker, 
 // needs.
 func wavesConfig(c config) waves.Config {
 	return waves.Config{
-		MaxParallel:    c.MaxParallel,
-		MaxJobs:        c.MaxJobs,
-		OverlapGate:    c.OverlapGate,
-		SettledLabels:  settledLabels(c),
-		FailedLabel:    c.FailedLabel,
-		BranchPrefix:   c.BranchPrefix,
-		IgnoreBlockers: c.kind().AdviseOnly,
-		Verb:           c.kind().Verb,
-		ClearStranded:  clearStrandedRecord,
+		MaxParallel:        c.MaxParallel,
+		MaxJobs:            c.MaxJobs,
+		OverlapGate:        c.OverlapGate,
+		SettledLabels:      settledLabels(c),
+		FailedLabel:        c.FailedLabel,
+		BranchPrefix:       c.BranchPrefix,
+		IgnoreBlockers:     c.kind().AdviseOnly,
+		Verb:               c.kind().Verb,
+		ClearReleaseRecord: clearReleaseRecord,
 		// The same tuning dispatch's exit-retry path and settleConfig thread
 		// (issue #2866, #2928), here reaching RunContinuous's rate-limited
 		// re-discover loop. RunContinuous fills Clock.
@@ -2558,9 +2558,9 @@ func primaryLogPath(num string) string {
 	return dispatch.LogPathFor(pwd, num)
 }
 
-// clearStrandedRecord drops num's stranded-launcher count, reading os.Getwd at
+// clearReleaseRecord drops num's release record, reading os.Getwd at
 // call time like primaryLogPath.
-func clearStrandedRecord(num string) error {
+func clearReleaseRecord(num string) error {
 	pwd, err := os.Getwd()
 	if err != nil {
 		return err
