@@ -1014,26 +1014,6 @@ func build(connectors *connectorruntime.Runtime) error {
 	return s.EnsureConnectorSandbox(rc, c.artifacts, c.knobLookup, pwd)
 }
 
-// checkAutoMergePreflight verifies that the repo allows the forge's native
-// auto-merge when MERGE_MODE=auto. It is a no-op for other modes.
-func checkAutoMergePreflight(c config, caps forge.Capabilities) error {
-	if c.MergeMode != "auto" {
-		return nil
-	}
-	if caps.PRForge == nil {
-		return fmt.Errorf("MERGE_MODE=auto requires CODE_FORGE=%s (got %q) — auto-merge is a native PR-forge feature with no meaning off a PR forge; switch to MERGE_MODE=manual or immediate", backendkit.AutoMergeForges(backendkit.Strategies()), c.CodeForge)
-	}
-	canAuto, err := caps.PRForge.CanAutoMerge()
-	if err != nil {
-		return fmt.Errorf("MERGE_MODE=auto: auto-merge capability check failed: %w", err)
-	}
-	if !canAuto {
-		s, _ := backendkit.ByName(c.CodeForge)
-		return fmt.Errorf("MERGE_MODE=auto: the repo does not allow auto-merge%s; or switch to MERGE_MODE=manual", s.AutoMergeRemedyClause(backendShared(c)))
-	}
-	return nil
-}
-
 // errLaunchGateConfigInvalid wraps the misconfiguration errors of the
 // config-only launch gates (gateRegistry entries without Network). It is
 // distinct from bootstrap.go's errConfigInvalid because bootstrap, preview and
@@ -1054,6 +1034,23 @@ func (e *launchGateConfigError) Unwrap() error { return errLaunchGateConfigInval
 
 func newLaunchGateConfigError(format string, args ...any) error {
 	return &launchGateConfigError{msg: fmt.Sprintf(format, args...)}
+}
+
+// launchGateConnectivityError is what a network launch gate returns when the
+// forge could not be reached. Error() stays the bare operator-facing text (the
+// wording the pre-gate preflight printed) while Unwrap() classifies it as
+// doctor.ErrConnectivity for doctorExitCodeFor and keeps the forge's own error
+// reachable.
+type launchGateConnectivityError struct {
+	msg string
+	err error
+}
+
+func (e *launchGateConnectivityError) Error() string   { return e.msg }
+func (e *launchGateConnectivityError) Unwrap() []error { return []error{doctor.ErrConnectivity, e.err} }
+
+func newLaunchGateConnectivityError(err error, format string, args ...any) error {
+	return &launchGateConnectivityError{msg: fmt.Sprintf(format, args...), err: err}
 }
 
 // checkReadOnlyCapabilityGate enforces the host-mediated Box's requirement
@@ -1363,10 +1360,6 @@ func run(lc *launchContext, stdout, stderr io.Writer) error {
 	lp := reconcile.NewFSProbe(pwd, lc.runner)
 
 	fmt.Fprintln(stdout, repoBanner(c))
-
-	if err := checkAutoMergePreflight(c, caps); err != nil {
-		return err
-	}
 
 	// A bare agent-in-progress issue is never adopted automatically: with no
 	// liveness signal it is indistinguishable from one a live runner is
