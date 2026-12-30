@@ -21,7 +21,6 @@ import (
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/recovery"
-	"spindrift.dev/launcher/internal/recovery/record"
 )
 
 // demandFakeContext is a readContext over fc for kind, as newReadContext would
@@ -207,134 +206,57 @@ func TestMainRun_Demand_UnparseableFlagIsConfigError(t *testing.T) {
 	}
 }
 
-// recoverDemandContext is x's work context with the capabilities queue-mode
-// recover reads, so recoverReady sees what recoverQueueOne would.
-func (x *queueRecoverFixture) recoverDemandContext() readContext {
-	return readContext{config: x.c, issueTracker: x.tracker, codeForge: x.cf, capabilities: capsFor(x.tracker, x.cf)}
+// recoverDemandContext is s's work context with the capabilities queue-mode
+// recover reads, so the count sees what recover would.
+func recoverDemandContext(s demandStage) readContext {
+	return readContext{config: s.c, issueTracker: s.tracker, codeForge: s.cf, capabilities: capsFor(s.tracker, s.cf)}
 }
 
-func (x *queueRecoverFixture) recoverReady(t *testing.T) int {
-	t.Helper()
-	n, err := recoverReady(x.recoverDemandContext(), x.dir, false)
-	if err != nil {
-		t.Fatalf("recoverReady: %v", err)
-	}
-	return n
-}
-
-func TestRecoverReady_FailedIssueWithBundleAndReportCounts(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addFailed(t, "1", "ready")
-	x.addFailed(t, "2", "ready")
-	if got := x.recoverReady(t); got != 2 {
-		t.Errorf("recoverReady = %d, want 2", got)
-	}
-	x.assertUntouched(t)
-	if got := x.claimed(); len(got) != 0 {
-		t.Errorf("claimed = %v, want none: demand is read-only", got)
-	}
-}
-
-func TestRecoverReady_IneligibleFailedIssuesAreNotCounted(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.c.TransientBackoffSecs = 60
-	x.addFailed(t, "1", "ready") // eligible
-	x.addFailed(t, "2", "")      // bundle but no self-report
-	x.fc.SetIssue(forge.Issue{Number: "3", Labels: []string{x.c.FailedLabel}})
-	x.seedReport(t, "3", forge.AgentBranchName(x.c.BranchPrefix, "3"), "ready") // report but no bundle
-	x.addFailed(t, "4", "ready")
-	x.fc.SetPR(forge.AgentBranchName(x.c.BranchPrefix, "4"), forge.PR{URL: testReconcilePR}) // open PR
-	x.addFailed(t, "5", "ready")
-	x.seedRecord(t, "5", record.Record{Count: 1, Last: time.Now()}) // backing off
-	x.addFailed(t, "6", "ready")
-	x.seedRecord(t, "6", record.Record{Count: x.c.MaxRecoverAttempts, GaveUp: true}) // gave up
-	x.addFailed(t, "7", "ready")
-	release, err := dispatch.ClaimIssue(x.dir, "7") // a live run holds the lock
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-
-	if got := x.recoverReady(t); got != 1 {
-		t.Errorf("recoverReady = %d, want 1 (only #1)", got)
-	}
-}
-
-func TestRecoverReady_BackoffThatHasElapsedCounts(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addFailed(t, "1", "ready")
-	x.seedRecord(t, "1", record.Record{Count: 1, Last: time.Now().Add(-time.Hour)})
-	x.c.TransientBackoffSecs = 1
-	if got := x.recoverReady(t); got != 1 {
-		t.Errorf("recoverReady = %d, want 1", got)
-	}
-}
-
-func TestRecoverReady_TriggerLabelledIssueCountsWhenLockIsFree(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addLabeled("1")
-	x.addLabeled("2")
-	release, err := dispatch.ClaimIssue(x.dir, "2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	// Also failed and eligible: one issue, counted once.
-	x.addFailed(t, "3", "ready")
-	x.addLabeled("3", x.c.FailedLabel)
-
-	if got := x.recoverReady(t); got != 2 {
-		t.Errorf("recoverReady = %d, want 2 (#1 and #3 once)", got)
-	}
-}
-
-func TestRecoverReady_WorkflowTriggerLabelIsNotDemand(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.tracker = labeledTracker{x.fc}
-	x.fc.SetIssue(forge.Issue{Number: "1", Labels: []string{workflowTrigger}})
-	x.addLabeled("2")
-
-	if got := x.recoverReady(t); got != 1 {
-		t.Errorf("recoverReady = %d, want 1 (only #2, the %s issue)", got, queueTrigger)
-	}
-}
-
-func TestRecoverReady_PRLessForgeCountsZero(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addFailed(t, "1", "ready")
-	rc := x.recoverDemandContext()
-	rc.capabilities.PRForge = nil
-	n, err := recoverReady(rc, x.dir, false)
-	if err != nil || n != 0 {
-		t.Errorf("recoverReady = %d, %v, want 0, nil", n, err)
-	}
-}
-
-func TestRecoverReady_ReadFailuresReturnTheError(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addFailed(t, "1", "ready")
-	x.fc.OpenPRForBranchErr = errors.New("forge: boom")
-	if _, err := recoverReady(x.recoverDemandContext(), x.dir, false); err == nil {
-		t.Error("recoverReady with a failing PR lookup returned no error")
-	}
-	x = newQueueRecoverFixture(t)
-	x.fc.ListIssuesErr = forge.ErrRateLimit
-	if _, err := recoverReady(x.recoverDemandContext(), x.dir, false); !errors.Is(err, forge.ErrRateLimit) {
-		t.Errorf("err = %v, want the rate limit", err)
-	}
-}
-
-func TestDemandReport_RecoverCountReachesTheRecord(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addFailed(t, "1", "ready")
+// demandRecoverRecord runs demandReport over rc and the empty research kind.
+func demandRecoverRecord(rc readContext, dir string) (int, demandWire, string) {
 	research := demandFakeContext(forge.NewFake(forge.ResearchDispatchLabels()), dispatchkind.Research)
 	var stdout, stderr bytes.Buffer
-	code := demandReport(x.recoverDemandContext(), research, x.dir, false, noSandboxFailure, &stdout, &stderr)
+	code := demandReport(rc, research, dir, false, noSandboxFailure, &stdout, &stderr)
+	var rec demandWire
+	_ = json.Unmarshal(stdout.Bytes(), &rec)
+	return code, rec, stderr.String()
+}
+
+// The count is the recovery module's Take plans (#1 labeled, #2 failed); the
+// workflow-only trigger label on #3 is not demand.
+func TestDemandReport_RecoverCountReachesTheRecord(t *testing.T) {
+	s := stageRecoverQueue(t)
+	s.tracker.(labeledTracker).SetIssue(forge.Issue{Number: "3", Labels: []string{workflowTrigger}})
+	code, rec, stderr := demandRecoverRecord(recoverDemandContext(s), s.dir)
 	if code != 0 {
-		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
+		t.Fatalf("code = %d; stderr = %q", code, stderr)
 	}
-	if rec := decodeOneRecord(t, stdout.String()); rec.Kinds == nil || rec.Kinds.Recover.Ready != 1 {
-		t.Errorf("record = %+v, want recover ready 1", rec)
+	if rec.Kinds == nil || rec.Kinds.Recover.Ready != 2 {
+		t.Errorf("record = %+v, want recover ready 2", rec)
+	}
+}
+
+// Queue-mode recover refuses a forge without PRs outright, so demand counts 0
+// rather than erroring.
+func TestDemandReport_PRLessForgeRecoversZero(t *testing.T) {
+	s := stageRecoverQueue(t)
+	s.cf = s.tracker.(labeledTracker).AsPushOnly()
+	rc := recoverDemandContext(s)
+	code, rec, stderr := demandRecoverRecord(rc, s.dir)
+	if code != 0 {
+		t.Fatalf("code = %d; stderr = %q", code, stderr)
+	}
+	if rec.Kinds == nil || rec.Kinds.Recover.Ready != 0 {
+		t.Errorf("record = %+v, want recover ready 0", rec)
+	}
+}
+
+func TestDemandReport_RecoverReadFailureIsTheRecordsError(t *testing.T) {
+	s := stageRecoverQueue(t)
+	s.tracker.(labeledTracker).OpenPRForBranchErr = errors.New("forge: boom")
+	code, rec, _ := demandRecoverRecord(recoverDemandContext(s), s.dir)
+	if code == 0 || rec.Kinds != nil || rec.Error == nil {
+		t.Errorf("code = %d, record = %+v, want a failure record with an error and no kinds", code, rec)
 	}
 }
 
@@ -666,60 +588,6 @@ func TestDemandReport_InProgressMarkerKindDoesNotFilter(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), `"research":{"ready":0,"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}}`) {
 		t.Errorf("research groups not empty arrays: %s", stdout.String())
-	}
-}
-
-// strandedRecoverReady is recoverReady with stranded issues counted.
-func (x *queueRecoverFixture) strandedRecoverReady(t *testing.T) int {
-	t.Helper()
-	n, err := recoverReady(x.recoverDemandContext(), x.dir, true)
-	if err != nil {
-		t.Fatalf("recoverReady: %v", err)
-	}
-	return n
-}
-
-func (x *queueRecoverFixture) addInProgress(num string) {
-	x.fc.SetIssue(forge.Issue{Number: num, Labels: []string{x.c.InProgressLabel}})
-}
-
-func TestRecoverReady_IncludeStrandedCountsMarkedFreeInProgress(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addFailed(t, "1", "ready")
-	x.addInProgress("2")
-	writeClaimMarkerFile(t, x.dir, "2")
-	if got := x.recoverReady(t); got != 1 {
-		t.Errorf("recoverReady without the flag = %d, want 1 (the stranded issue is not counted)", got)
-	}
-	if got := x.strandedRecoverReady(t); got != 2 {
-		t.Errorf("recoverReady with the flag = %d, want 2 (the failed issue and the stranded one)", got)
-	}
-}
-
-func TestRecoverReady_IncludeStrandedSkipsHeldLockAndUnmarked(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addInProgress("3")
-	writeClaimMarkerFile(t, x.dir, "3")
-	release, err := dispatch.ClaimIssue(x.dir, "3")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	x.addInProgress("4") // no marker: a live recover claim or an unclaimed issue
-	if got := x.strandedRecoverReady(t); got != 0 {
-		t.Errorf("recoverReady = %d, want 0 (held lock and unmarked never count)", got)
-	}
-}
-
-func TestRecoverReady_IncludeStrandedCountsAnIssueOnce(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addInProgress("5")
-	writeClaimMarkerFile(t, x.dir, "5")
-	if label := recoverTriggerLabel(); label != "" {
-		x.fc.SetIssue(forge.Issue{Number: "5", Labels: []string{x.c.InProgressLabel, label}})
-	}
-	if got := x.strandedRecoverReady(t); got != 1 {
-		t.Errorf("recoverReady = %d, want 1", got)
 	}
 }
 
