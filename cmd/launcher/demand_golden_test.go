@@ -31,6 +31,27 @@ type demandStage struct {
 	research *forge.Fake
 }
 
+// stageRecoverQueue stages a trigger-labelled issue #1 and an agent-failed
+// issue #2 holding a bundle and a ready self-report: the two sources recover
+// takes.
+func stageRecoverQueue(t *testing.T) demandStage {
+	t.Helper()
+	c := reconcileConfig()
+	c.MaxRecoverAttempts = 3
+	fc := forge.NewFake(dispatchLabels(c))
+	dir := tempLogDir(t)
+	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{queueTrigger}})
+	seedFailedIssue(t, fc, c, dir, "2")
+	return demandStage{c: c, tracker: labeledTracker{fc}, cf: fc.AsGithub(), dir: dir}
+}
+
+// seedFailedIssue seeds an agent-failed issue num with a bundle and a ready
+// self-report, the evidence that makes recover take it.
+func seedFailedIssue(t *testing.T, fc *forge.Fake, c config, dir, num string) {
+	t.Helper()
+	(&queueRecoverFixture{c: c, fc: fc, dir: dir}).addFailed(t, num, "ready")
+}
+
 // demandRouteLabel is the Issue route the route-blocker queues are staged under.
 const demandRouteLabel = "team-a"
 
@@ -39,10 +60,7 @@ const demandRouteLabel = "team-a"
 func stageDemandQueue(t *testing.T, name string) demandStage {
 	t.Helper()
 	if name == "recover" {
-		x := newQueueRecoverFixture(t)
-		x.addLabeled("1")
-		x.addFailed(t, "2", "ready")
-		return demandStage{c: x.c, tracker: x.tracker, cf: x.cf, dir: x.dir}
+		return stageRecoverQueue(t)
 	}
 	c := reconcileConfig()
 	fc := forge.NewFake(dispatchLabels(c))

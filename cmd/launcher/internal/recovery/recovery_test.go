@@ -405,6 +405,45 @@ func TestPlans_AnIssueIsPlannedOnceUnderTheFirstSourceNamingIt(t *testing.T) {
 	}
 }
 
+func TestPlans_AStrandedIssueAlsoLabeledIsPlannedOnceAsLabeled(t *testing.T) {
+	x := newFixture(t)
+	x.addStranded("5", time.Now())
+	x.fc.SetIssue(forge.Issue{Number: "5", Labels: []string{trigger, labels.InProgress}})
+
+	got := x.plans()
+
+	if len(got) != 1 || got[0].Source != recovery.Labeled {
+		t.Errorf("plans = %+v, want one Labeled plan for #5", got)
+	}
+}
+
+func TestPlans_OnlyTheConfiguredTriggerLabelNamesALabeledIssue(t *testing.T) {
+	x := newFixture(t)
+	x.fc.SetIssue(forge.Issue{Number: "1", Labels: []string{"some-other-trigger"}})
+	x.addLabeled("2")
+
+	if got, want := nums(x.plans()), []string{"2"}; !slices.Equal(got, want) {
+		t.Errorf("plans = %v, want %v", got, want)
+	}
+}
+
+func TestPlans_AFailedPRLookupIsYieldedAsAnError(t *testing.T) {
+	x := newFixture(t)
+	x.addFailed("1")
+	x.fc.OpenPRForBranchErr = fmt.Errorf("forge: boom")
+
+	var errs int
+	for _, err := range recovery.Plans(x.cfg, x.w) {
+		if err != nil {
+			errs++
+		}
+	}
+
+	if errs != 1 {
+		t.Errorf("errors = %d, want the PR lookup failure yielded once", errs)
+	}
+}
+
 func TestPlans_StopsReadingSourcesOnceTheCallerStops(t *testing.T) {
 	x := newFixture(t)
 	x.addLabeled("7")
