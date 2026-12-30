@@ -331,9 +331,9 @@ func newScratchMirrorDir(pwd string) (string, error) {
 // (local, git) re-seeds one shared mirror via the forge Strategy's SeedMirror
 // (the Accumulation repo, else a per-process scratch dir) without taking the
 // Accumulation lock: bootstrap's flock holds it all run and a second open
-// would conflict. Otherwise the launcher has seeder refresh a fresh mirror (every
-// branch, HEAD at the base, verified on the remote) with its own credential,
-// since the Box has none (issue #6897).
+// would conflict. Otherwise the launcher seeds a fresh mirror through seeder,
+// with its own credential since the Box has none (issue #6897); seeder takes
+// every branch, points HEAD at the base, and verifies the base on the remote.
 func seedMirrorHook(c config, pwd string, seeder forge.MirrorSeeder) func() (string, func(), error) {
 	if hostSeedsMirror(c) {
 		row, _ := backendkit.ByName(c.CodeForge)
