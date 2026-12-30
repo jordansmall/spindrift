@@ -212,7 +212,7 @@ func (e *execClient) SubIssuesOf(num string) (forge.SubIssues, error) {
 
 // PriorClaimState reads issue num's timeline for the most recent "unlabeled"
 // event naming the Complete or Failed label (issue #2477). A claim's
-// TransitionState(_, InProgress) strips that label before recoverByNumber runs,
+// TransitionState(_, InProgress) strips that label before the recovery Taker runs,
 // so the timeline is the only route back to it.
 func (e *execClient) PriorClaimState(num string) (forge.DispatchState, bool, error) {
 	row, err := routeRow(e.connectors)

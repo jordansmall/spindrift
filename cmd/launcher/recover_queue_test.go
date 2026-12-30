@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 
@@ -19,17 +18,22 @@ import (
 )
 
 // queueRecoverFixture is a github-shaped tracker plus a working dir whose
-// outbox and logs recoverQueueOne reads. The working dir is also the process's
+// outbox and logs the recover scan reads. The working dir is also the process's
 // cwd, because the settler resolves the outbox through os.Getwd.
 type queueRecoverFixture struct {
 	c  config
 	fc *forge.Fake
-	// tracker is what recoverQueueOne drives: fc itself by default, or fc in
-	// another adapter shape.
+	// tracker is what the scan drives: fc itself by default, or fc in another
+	// adapter shape.
 	tracker forge.IssueTracker
 	cf      forge.CodeForge
 	dir     string
+	// stopCh is the scan's stop channel; stop closes it, safely more than once.
+	stopCh   chan struct{}
+	stopOnce sync.Once
 }
+
+func (x *queueRecoverFixture) stop() { x.stopOnce.Do(func() { close(x.stopCh) }) }
 
 func newQueueRecoverFixture(t *testing.T) *queueRecoverFixture {
 	t.Helper()
@@ -40,7 +44,7 @@ func newQueueRecoverFixture(t *testing.T) *queueRecoverFixture {
 	fc.SetCheckStates(testReconcilePR, []forge.RollupState{forge.StatePending, forge.StateSuccess, forge.StateSuccess})
 	dir := tempLogDir(t)
 	t.Chdir(dir)
-	return &queueRecoverFixture{c: c, fc: fc, tracker: fc, cf: fc.AsGithub(), dir: dir}
+	return &queueRecoverFixture{c: c, fc: fc, tracker: fc, cf: fc.AsGithub(), dir: dir, stopCh: make(chan struct{})}
 }
 
 // addFailed seeds an agent-failed issue with a bundle and a self-report line.
@@ -96,12 +100,26 @@ func (x *queueRecoverFixture) claimed() []string {
 	return nums
 }
 
-func (x *queueRecoverFixture) run(t *testing.T) (int, string) {
+// scan runs one queue-mode pass against it (x.tracker, or a wrapper of it) and
+// returns its exit code.
+func (x *queueRecoverFixture) scan(t *testing.T, it forge.IssueTracker) int {
 	t.Helper()
-	var out strings.Builder
-	ws := testNewSettle(x.c, x.tracker, testWired(x.tracker), x.cf)
-	err := recoverQueueOne(x.c, x.tracker, x.cf, capsFor(x.tracker, x.cf), x.dir, testFactory(t, x.dir, nil), ws, ws.Registry(), &out, io.Discard)
-	return exitCodeFor(err), out.String()
+	return x.scanWith(t, it, capsFor(x.tracker, x.cf))
+}
+
+// scanWith is scan under caps other than the fixture's own.
+func (x *queueRecoverFixture) scanWith(t *testing.T, it forge.IssueTracker, caps forge.Capabilities) int {
+	t.Helper()
+	// A real runner, not nil: an abort whose watcher wins the race reaps
+	// through the factory's runner.Kill.
+	s := testNewSettle(x.c, x.tracker, testWired(x.tracker), x.cf)
+	err := recoverQueueScan(x.stopCh, nil, x.c, it, x.cf, caps, x.dir, testFactory(t, x.dir, runner.NewFake()), s, s.Registry(), false, io.Discard, io.Discard)
+	return exitCodeFor(err)
+}
+
+func (x *queueRecoverFixture) run(t *testing.T) int {
+	t.Helper()
+	return x.scan(t, x.tracker)
 }
 
 func (x *queueRecoverFixture) assertUntouched(t *testing.T) {
@@ -131,27 +149,12 @@ func (x *queueRecoverFixture) seedRecord(t *testing.T, num string, seed record.R
 	}
 }
 
-// withControlledStop stubs the signal install with a stop channel the test
-// closes mid-run, so a stop can land at an exact seam rather than before the
-// first checkpoint. The returned func is safe to call more than once.
-func withControlledStop(t *testing.T) (stop func()) {
-	t.Helper()
-	stopCh := make(chan struct{})
-	orig := installStopSignal
-	installStopSignal = func() (<-chan struct{}, <-chan struct{}, func()) {
-		return stopCh, make(chan struct{}), func() {}
-	}
-	t.Cleanup(func() { installStopSignal = orig })
-	var once sync.Once
-	return func() { once.Do(func() { close(stopCh) }) }
-}
-
 // stopOnClaim stops the run on the claim, the first transition the
 // fixture's tracker sees (addFailed seeds the issue without one).
-func (x *queueRecoverFixture) stopOnClaim(stop func()) {
+func (x *queueRecoverFixture) stopOnClaim() {
 	x.fc.On("TransitionState", func(n int) {
 		if n == 1 {
-			stop()
+			x.stop()
 		}
 	})
 }
@@ -167,14 +170,6 @@ func (w failRestore) TransitionState(num string, from, to forge.DispatchState) e
 		return errors.New("transition: boom")
 	}
 	return w.IssueTracker.TransitionState(num, from, to)
-}
-func (x *queueRecoverFixture) runOn(t *testing.T, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities) int {
-	t.Helper()
-	// A real runner, not nil: an abort whose watcher wins the race reaps
-	// through the factory's runner.Kill.
-	s := testNewSettle(x.c, x.tracker, testWired(x.tracker), x.cf)
-	err := recoverQueueOne(x.c, it, cf, caps, x.dir, testFactory(t, x.dir, runner.NewFake()), s, s.Registry(), io.Discard, io.Discard)
-	return exitCodeFor(err)
 }
 
 // labeledTracker adds the LabeledBacklogLister capability the shared fake

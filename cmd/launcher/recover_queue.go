@@ -22,12 +22,6 @@ import (
 // should move on; a Failed take may have posted a give-up comment.
 var errRecoverIneligible = errors.New("recover: issue not eligible for queue recovery")
 
-// recoverQueueOne is recoverQueueScan with includeStranded=false, kept so the
-// existing recover tests can call it; production calls recoverQueueScan.
-func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, stdout, stderr io.Writer) error {
-	return recoverQueueScan(c, it, cf, caps, pwd, f, s, terminated, false, stdout, stderr)
-}
-
 // recoverQueueScan is `spindrift recover` with no issue number: it walks
 // recover's plans (recovery.Plans) and takes the first Take or GiveUpPending
 // one through the recovery module's Taker, whatever its source, doing in
@@ -37,15 +31,13 @@ func recoverQueueOne(c config, it forge.IssueTracker, cf forge.CodeForge, caps f
 // settle, or an abort that reclaimed nothing, still parks the issue first; an
 // abort that took the issue is left to the watcher's reclaim. A tracker or
 // forge outage during the scan is an error, never "nothing eligible", as is a
-// failed restore or park that would strand the issue on agent-in-progress.
-func recoverQueueScan(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, includeStranded bool, stdout, stderr io.Writer) error {
+// failed restore or park that would strand the issue on agent-in-progress. The
+// caller owns the one signal install, handed to every candidate: a second
+// install inside a take would miss a stop sent during these reads.
+func recoverQueueScan(stopCh, abortCh <-chan struct{}, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, includeStranded bool, stdout, stderr io.Writer) error {
 	if caps.PRForge == nil {
 		return errors.New("recover: queue mode needs a PR-shaped Code Forge (github or forgejo); a CODE_FORGE=local Recoverable issue stays manual, run `spindrift recover <n>` (ADR 0039)")
 	}
-	// The one install for the whole scan, handed to every candidate: a second
-	// install inside a take would miss a stop sent during these reads.
-	stopCh, abortCh, stopCleanup := installStopSignal()
-	defer stopCleanup()
 
 	if waves.SignalledStopAlready(stopCh, abortCh) {
 		return waves.ErrSignalledStop

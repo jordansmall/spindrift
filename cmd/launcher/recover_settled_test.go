@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -75,29 +74,28 @@ func requireRecoverSettled(t *testing.T, path, state, reason string, outcome rep
 	}
 }
 
-func TestRecoverQueueOne_ParkAppendsSettled(t *testing.T) {
+func TestRecoverQueueScan_ParkAppendsSettled(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
 	x.fc.RelayBundleErr = errors.New("relay: boom")
 	path := stampPrimaryLog(t, x.dir, "42")
 	read := testutil.InstallPipeReporter(t)
 
-	if code, _ := x.run(t); code != 0 {
+	if code := x.run(t); code != 0 {
 		t.Fatalf("exit = %d, want 0", code)
 	}
 
 	requireRecoverSettled(t, path, "failed", "relay-failed", report.OutcomeParked, read())
 }
 
-func TestRecoverQueueOne_StoppedAfterClaimAppendsSettled(t *testing.T) {
+func TestRecoverQueueScan_StoppedAfterClaimAppendsSettled(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
 	path := stampPrimaryLog(t, x.dir, "42")
-	stop := withControlledStop(t)
 	read := testutil.InstallPipeReporter(t)
 
-	x.stopOnClaim(stop)
-	if code := x.runOn(t, x.fc, x.cf, capsFor(x.tracker, x.cf)); code != int(exitcode.SignalledStop) {
+	x.stopOnClaim()
+	if code := x.scan(t, x.fc); code != int(exitcode.SignalledStop) {
 		t.Fatalf("exit = %d, want %d", code, int(exitcode.SignalledStop))
 	}
 
@@ -107,13 +105,13 @@ func TestRecoverQueueOne_StoppedAfterClaimAppendsSettled(t *testing.T) {
 // A recover that lands the prior Dispatch's work settles through the work
 // settler's flushSettled with a never-Run Dispatch, so the stamp supplies the
 // Record ID.
-func TestRecoverQueueOne_LandedAppendsSettledFromStamp(t *testing.T) {
+func TestRecoverQueueScan_LandedAppendsSettledFromStamp(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
 	path := stampPrimaryLog(t, x.dir, "42")
 	read := testutil.InstallPipeReporter(t)
 
-	if code, _ := x.run(t); code != 0 {
+	if code := x.run(t); code != 0 {
 		t.Fatalf("exit = %d, want 0", code)
 	}
 
@@ -147,7 +145,7 @@ func recoverMissFixture(t *testing.T) (config, *forge.Fake, string) {
 	return c, fc, dir
 }
 
-func TestRecoverByNumber_DeclinedAppendsSettled(t *testing.T) {
+func TestRecoverIssue_DeclinedAppendsSettled(t *testing.T) {
 	c, fc, dir := recoverMissFixture(t)
 	path := stampPrimaryLog(t, dir, "42")
 	// The prior Run left its lineage marker, so adopt does not quarantine the
@@ -158,20 +156,17 @@ func TestRecoverByNumber_DeclinedAppendsSettled(t *testing.T) {
 	read := testutil.InstallPipeReporter(t)
 	ws := testNewSettle(c, fc, testWired(fc), fc)
 
-	var stdout bytes.Buffer
-	if err := recoverByNumber(c, fc, fc, capsFor(fc, fc), dir, testFactory(t, dir, nil), ws, ws.Registry(), "42", &stdout, io.Discard); err != nil {
+	if err := recoverIssue(nil, nil, c, fc, fc, capsFor(fc, fc), dir, testFactory(t, dir, nil), ws, ws.Registry(), "42", io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
-	if want := "    #42  status=recover-declined  note=issue 42: no open PR\n"; !strings.Contains(stdout.String(), want) {
-		t.Errorf("stdout = %q, want %q", stdout.String(), want)
-	}
 	requireRecoverSettled(t, path, "complete", "recover-declined", report.OutcomeLanded, read())
 }
 
-// JIRA_LIFECYCLE=status (issue #6353): a refused park comments on the card and
-// settles transition-refused rather than relay-failed.
-func TestRecoverQueueOne_RefusedParkCommentsAndSettlesDistinctReason(t *testing.T) {
+// JIRA_LIFECYCLE=status (issue #6353): a refused park settles the log and the
+// report transition-refused rather than relay-failed; the comment is pinned in
+// the recovery module.
+func TestRecoverQueueScan_RefusedParkSettlesDistinctReason(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
 	x.fc.RelayBundleErr = errors.New("relay: boom")
@@ -187,55 +182,4 @@ func TestRecoverQueueOne_RefusedParkCommentsAndSettlesDistinctReason(t *testing.
 	testutil.CaptureStderr(t, func() { x.run(t) })
 
 	requireRecoverSettled(t, path, "failed", "transition-refused", report.OutcomeParked, read())
-	if len(x.fc.CommentCalls) != 1 || !strings.Contains(x.fc.CommentCalls[0].Body, "could not move") {
-		t.Errorf("comments = %+v, want one naming the refusal", x.fc.CommentCalls)
-	}
-}
-
-func TestRecoverByNumber_RefusedRestoreCommentsRefusal(t *testing.T) {
-	c, fc, dir := recoverMissFixture(t)
-	fc.TransitionStateErr = &forge.TransitionRefusedError{Issue: "42", From: "In Progress", To: "Done"}
-	ws := testNewSettle(c, fc, testWired(fc), fc)
-
-	var got error
-	testutil.CaptureStderr(t, func() {
-		got = recoverByNumber(c, fc, fc, capsFor(fc, fc), dir, testFactory(t, dir, nil), ws, ws.Registry(), "42", io.Discard, io.Discard)
-	})
-
-	if got == nil || got.Error() != "issue 42: no open PR" {
-		t.Errorf("err = %v, want the original miss", got)
-	}
-	if len(fc.CommentCalls) != 1 || !strings.Contains(fc.CommentCalls[0].Body, `"Done"`) {
-		t.Errorf("comments = %+v, want one naming the refusal", fc.CommentCalls)
-	}
-}
-
-// refuseRestore refuses the InProgress->Failed move (the stop-after-claim
-// restore) the way a status-lifecycle workflow without that edge would.
-type refuseRestore struct{ forge.IssueTracker }
-
-func (w refuseRestore) TransitionState(num string, from, to forge.DispatchState) error {
-	if from == forge.InProgress && to == forge.Failed {
-		return &forge.TransitionRefusedError{Issue: num, From: "In Progress", To: "Blocked"}
-	}
-	return w.IssueTracker.TransitionState(num, from, to)
-}
-
-func TestRecoverQueueOne_RefusedRestoreCommentsAndSettlesDistinctReason(t *testing.T) {
-	x := newQueueRecoverFixture(t)
-	x.addFailed(t, "42", "ready")
-	path := stampPrimaryLog(t, x.dir, "42")
-	stop := withControlledStop(t)
-	read := testutil.InstallPipeReporter(t)
-	x.fc.CommentCalls = nil
-	x.stopOnClaim(stop)
-
-	testutil.CaptureStderr(t, func() {
-		x.runOn(t, refuseRestore{x.fc}, x.cf, capsFor(x.tracker, x.cf))
-	})
-
-	requireRecoverSettled(t, path, "failed", "transition-refused", report.OutcomeParked, read())
-	if len(x.fc.CommentCalls) != 1 || !strings.Contains(x.fc.CommentCalls[0].Body, "could not move") {
-		t.Errorf("comments = %+v, want one naming the refusal", x.fc.CommentCalls)
-	}
 }
