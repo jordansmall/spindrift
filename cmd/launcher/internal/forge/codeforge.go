@@ -182,9 +182,9 @@ type BranchPusher interface {
 	PushBranch(srcDir, localRef, branch, base string) error
 }
 
-// MirrorSeeder is the optional host-credentialed repo-fetch interface: github
-// and forgejo base adapters implement it, backed by the host's own git
-// credential. It is how a read-only Box gets the target repo with no
+// MirrorSeeder is the optional host-credentialed repo-fetch interface: the
+// github adapter and the Connector forge (forgejo only through it) implement
+// it, backed by the host's own git credential. It is how a read-only Box gets the target repo with no
 // forge credential: the host seeds a mirror, the Box clones that.
 type MirrorSeeder interface {
 	// SeedMirror makes dir a bare mirror of the target repo's branches, with
