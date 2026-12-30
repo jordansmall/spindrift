@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/passmanifest"
 	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/seambundle"
@@ -1693,5 +1695,41 @@ func TestRecoverQueueOne_OutboxPathStillRunsBesideTheLabeledScan(t *testing.T) {
 
 	if code, _ := x.run(t); code != 0 || x.fc.Merged != testReconcilePR {
 		t.Errorf("exit = %d, Merged = %q, want the outbox path unchanged", code, x.fc.Merged)
+	}
+}
+
+// seedManifest writes num's outbox pass manifest, as the Box's review loop
+// leaves it.
+func (x *queueRecoverFixture) seedManifest(t *testing.T, num string, entries ...passmanifest.Entry) {
+	t.Helper()
+	passmanifest.Write(filepath.Join(dispatch.OutboxDirFor(x.dir, num), passmanifest.FileName), entries)
+}
+
+// issueReadCounter counts tracker Issue reads. The Gate's abort pass reads the
+// issue to see whether its settle already wrote a terminal label, so a new read
+// is the proof the watcher examined it.
+type issueReadCounter struct {
+	forge.IssueTracker
+	reads atomic.Int64
+}
+
+func (r *issueReadCounter) Issue(num string) (forge.Issue, error) {
+	r.reads.Add(1)
+	return r.IssueTracker.Issue(num)
+}
+
+// failThenAbort stands in for a settle that writes InProgress->Failed itself
+// (settle/pr_lander.go: red CI after the fix passes), then aborts before
+// gate.Leave and waits until the watcher's abort pass has read the issue.
+func failThenAbort(it *issueReadCounter, num string, abort func()) {
+	before := it.reads.Load()
+	if err := it.TransitionState(num, forge.InProgress, forge.Failed); err != nil {
+		panic(err)
+	}
+	abort()
+	for deadline := time.Now().Add(5 * time.Second); it.reads.Load() == before; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			panic("timed out waiting for the watcher to examine " + num)
+		}
 	}
 }

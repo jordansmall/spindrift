@@ -384,8 +384,7 @@ func TestCmdDispatchSelective_SignalledStop_StillRunsCleanup(t *testing.T) {
 // killHook wraps runner.Fake so a test can wait for terminate.Reclaim's Kill
 // to land, like waves/continuous_test.go's killHook (#3521/#3522): in
 // production Kill is what makes a Box's Run() return, which the plain Fake,
-// recording Kill only, cannot reproduce. recover_stop_test.go shares it,
-// handing the same killed chan to abortDuringSettle too.
+// recording Kill only, cannot reproduce.
 type killHook struct {
 	*runner.Fake
 	killed chan string
