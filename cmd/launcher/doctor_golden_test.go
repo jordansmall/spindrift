@@ -82,19 +82,49 @@ func TestRunDoctor_ReadOnlyForgejo_Golden(t *testing.T) {
 	assertDoctorGolden(t, f, c, "testdata/golden/doctor-readonly-forgejo-report.txt")
 }
 
+// TestRunDoctor_AutoMerge_Golden pins the healthy report under MERGE_MODE=auto
+// on a repo that allows auto-merge: the healthy golden plus the auto-merge gate
+// row, which that golden (MERGE_MODE=manual) must not carry. The gate is last
+// in gateRegistry, so its row is the report's final line. It reuses the
+// healthy golden rather than adding a file because testdata is byte-budgeted
+// (nix/checks/testdata-budget.nix).
+func TestRunDoctor_AutoMerge_Golden(t *testing.T) {
+	f, c := healthyGoldenFixture()
+	c.MergeMode = "auto"
+	f.AutoMergeAllowed = true
+
+	healthy, err := os.ReadFile("testdata/golden/doctor-healthy-report.txt")
+	if err != nil {
+		t.Fatalf("reading golden file: %v", err)
+	}
+	if strings.Contains(string(healthy), "auto-merge") {
+		t.Fatalf("doctor-healthy-report.txt carries an auto-merge row; MERGE_MODE=manual must not")
+	}
+	if got, want := doctorGoldenOutput(t, f, capsFor(f, f), c), string(healthy)+"ok: auto-merge\n"; got != want {
+		t.Errorf("runDoctor() under MERGE_MODE=auto\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+}
+
 func assertDoctorGolden(t *testing.T, f *forge.Fake, c config, goldenPath string) {
 	t.Helper()
-	var buf bytes.Buffer
-	if err := runDoctor(f, f, forge.Capabilities{}, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, nil); err != nil {
-		t.Fatalf("runDoctor() unexpected error: %v", err)
-	}
 	want, err := os.ReadFile(goldenPath)
 	if err != nil {
 		t.Fatalf("reading golden file: %v", err)
 	}
-	if got := buf.String(); got != string(want) {
+	if got := doctorGoldenOutput(t, f, forge.Capabilities{}, c); got != string(want) {
 		t.Errorf("runDoctor() output does not match %s\n--- got ---\n%s\n--- want ---\n%s", goldenPath, got, want)
 	}
+}
+
+// doctorGoldenOutput runs runDoctor through a verbose Reporter and returns the
+// report text.
+func doctorGoldenOutput(t *testing.T, f *forge.Fake, caps forge.Capabilities, c config) string {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := runDoctor(f, f, caps, c, doctor.NewReporter(&buf, true), &buf, strings.NewReader(""), false, false, nil); err != nil {
+		t.Fatalf("runDoctor() unexpected error: %v", err)
+	}
+	return buf.String()
 }
 
 // TestRunDoctor_HealthyReport_Quiet_PrintsNothing is the golden test's quiet

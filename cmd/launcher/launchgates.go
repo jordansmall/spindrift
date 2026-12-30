@@ -56,7 +56,7 @@ var gateRegistry = append([]launchGate{
 	{Name: "signal-carrier-network-mode", Check: func(c config, _ forge.Capabilities, _ io.Writer) error {
 		return checkSignalCarrierNetworkModeGate(c)
 	}},
-}, connectorWriteGate, forgejoVersionGate)
+}, connectorWriteGate, forgejoVersionGate, autoMergeGate)
 
 // connectorWriteGate is the first Network gate (checkConnectorWriteGate).
 var connectorWriteGate = launchGate{

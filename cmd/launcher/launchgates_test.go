@@ -322,13 +322,14 @@ func gateNames(gates []launchGate) []string {
 	return names
 }
 
-// A read-only Box holds no forge token, so no gate scope-checks one: the
-// registry's network gates are the Connector write gate and the Forgejo
-// version floor, which reads only the server's public version.
+// No network gate scope-checks a forge token: the registry's network gates are
+// the Connector write gate, the Forgejo version floor (which reads only the
+// server's public version), and the auto-merge check (which reads the repo's
+// auto-merge setting with the launcher's own host credential).
 func TestGateRegistry_NetworkGates(t *testing.T) {
 	_, network := splitGateRegistryByNetwork(gateRegistry)
 	// The literals pin the user-visible gate ids, not the constants.
-	want := []string{"connector-write-github", "forgejo-version"}
+	want := []string{"connector-write-github", "forgejo-version", "auto-merge"}
 	if got := gateNames(network); !reflect.DeepEqual(got, want) {
 		t.Errorf("network gates = %v, want %v", got, want)
 	}
