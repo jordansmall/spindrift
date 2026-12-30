@@ -229,6 +229,17 @@ can never work under; see [Signal
 socket](#signal-socket-box_signal_carriersocket)). These are the same gates
 `dispatch`'s bootstrap and `preview` enforce before launching a Box.
 
+An `auto-merge` row appears only under `MERGE_MODE=auto`. Doctor carries no
+Dispatch kind, so it shows the row whenever `MERGE_MODE=auto`; the launching
+verbs apply it only to a kind that can land a PR (work, which `dispatch` and
+`recover` run, and Butler; not research or Security). It refuses a
+`CODE_FORGE` that is not a PR forge, or a repo that does not allow auto-merge
+(both config invalid), or an auto-merge capability check that fails
+(connectivity). It is a network gate, so a failure stops the walk before any
+later network probe runs. `dispatch`, `recover`, the Butler and `preview`
+refuse at startup on it (exit 1 from the launching verbs) rather than running a
+Box that would settle `merge-blocked`.
+
 **Registry-proxy rows**
 
 - When `REGISTRY_PROXY_ROUTES_FILE` (ADR 0045) is set, a
@@ -5597,7 +5608,7 @@ When a vault's naming isn't uniform, fall back to the per-secret
 | `IN_PROGRESS_LABEL`       | `agent-in-progress` (baked) | label a dispatched issue is swapped to |
 | `FAILED_LABEL`            | `agent-failed` (baked) | label an issue gets when its Box fails or its PR can't merge |
 | `COMPLETE_LABEL`          | `agent-complete` (baked) | label the launcher swaps on when CI reaches green (agent is done; the merge is a separate step) |
-| `MERGE_MODE`              | `manual` (baked)       | post-green merge policy: `manual` (leave the green PR for a human), `immediate` (rebase-merge on green), `auto` (enqueue the forge's native auto-merge — meaningful on any `PRForge` backend, `github` or `forgejo`; on `github` the repo must have auto-merge enabled, on `forgejo` the repo must allow rebase merges). Under `CODE_FORGE=git`, `manual`/`immediate` map to remote pushes instead (leave the pushed branch / push straight to the target branch); `auto` has no meaning off a `PRForge` backend and fails fast at startup. Under `CODE_FORGE=local`, only `immediate` relays the seam bundle into the Accumulation repo — `manual`/`auto` have no meaning under `local` and fail fast at startup. |
+| `MERGE_MODE`              | `manual` (baked)       | post-green merge policy: `manual` (leave the green PR for a human), `immediate` (rebase-merge on green), `auto` (enqueue the forge's native auto-merge — meaningful on any `PRForge` backend, `github` or `forgejo`; on `github` the repo must have auto-merge enabled, on `forgejo` the repo must allow rebase merges). Under `CODE_FORGE=git`, `manual`/`immediate` map to remote pushes instead (leave the pushed branch / push straight to the target branch); `auto` has no meaning off a `PRForge` backend; under `auto`, the one `auto-merge` launch gate refuses at startup a `CODE_FORGE` that is not a PR forge and a repo that does not allow auto-merge, for the kinds that can land a PR (not research or Security). Under `CODE_FORGE=local`, only `immediate` relays the seam bundle into the Accumulation repo — `manual`/`auto` have no meaning under `local` and fail fast at startup. |
 | `MERGE_METHOD`            | `rebase` (baked)       | how the final integration commits land on green: `merge` (merge commit), `squash`, or `rebase`; the `github` and `forgejo` Connectors merge by rebase only and refuse `merge` or `squash` at launch (`github` and `forgejo` Code Forge merge paths only) |
 | `SYNC_METHOD`             | `rebase` (baked)       | how a behind branch is brought current before landing: `rebase` (linear history) or `merge` (merge the base in); governs both the preflight-stale-base proactive sync and the reactive on-conflict sync during an immediate merge (`github` Code Forge PR-landing path only; the sync commits as `GIT_USER_NAME`/`GIT_USER_EMAIL`) |
 | `MERGE_GUARD_PATHS`       | `.github/**,.forgejo/**,**/CLAUDE.md,**/AGENTS.md,.claude/**,.opencode/**,.pi/**,spindrift-connector-routes.json` (baked) | comma-separated globs; a green PR touching a matched path downgrades to manual regardless of `MERGE_MODE` (`github` and `forgejo` Code Forges only; empty disables — see [Merge guard](#merge-guard)) |

@@ -1,5 +1,22 @@
 # Migration Guide
 
+## `MERGE_MODE=auto` is checked at startup for every run that can land a PR (issue #8664)
+
+The `MERGE_MODE=auto` check (the repo must allow the forge's native
+auto-merge) used to run only in bare `spindrift dispatch`. It is now the
+`auto-merge` launch gate, so `spindrift dispatch <n>`, `spindrift recover`, the
+Butler, and bare `dispatch` (continuous or not) all refuse at startup, before
+any Box runs. A run that used to start, finish its Pass, and settle
+`merge-blocked` now exits at once with `MERGE_MODE=auto: the repo does not
+allow auto-merge`. A check that cannot reach the forge also refuses the launch
+(`spindrift doctor` reports it as a connectivity failure, exit 3). Research and Security runs land no PR and are not held. `spindrift
+preview` and `spindrift doctor` enforce and report the gate too: doctor lists
+an `auto-merge` row under `--verbose` only when `MERGE_MODE=auto`.
+
+To clear it, enable auto-merge on the repo (on Forgejo, the `MERGE_METHOD`
+merge style), or set `MERGE_MODE=manual` or `immediate`. A setting that
+changes mid-run still settles `merge-blocked` at merge time.
+
 ## A GitHub, Forgejo or Connector-forge Box's mirror has HEAD at the base branch (issue #8637)
 
 The per-Pass `/repo` mirror of a GitHub, Forgejo or Connector forge is now
