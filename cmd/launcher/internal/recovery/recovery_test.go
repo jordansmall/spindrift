@@ -241,6 +241,21 @@ func TestPlans_UnreviewedReadyIsDeclinedAsUnreviewed(t *testing.T) {
 	requireSelfReport(t, p, "42")
 }
 
+func TestPlans_ReadyAfterALandPassIsStillTaken(t *testing.T) {
+	x := newFixture(t)
+	x.addFailed("42")
+	passmanifest.Write(filepath.Join(dispatch.OutboxDirFor(x.pwd, "42"), passmanifest.FileName),
+		[]passmanifest.Entry{
+			{Pass: 1, Kind: "implement", OutcomeFound: true},
+			{Pass: 2, Kind: "review"},
+			{Pass: 3, Kind: "land", OutcomeFound: true},
+		})
+
+	if p := x.planFor("42"); p.Verdict != recovery.Take {
+		t.Errorf("verdict = %v, want %v", p.Verdict, recovery.Take)
+	}
+}
+
 func TestPlans_NoBundleOrNoSuccessReportIsNothingToRecover(t *testing.T) {
 	x := newFixture(t)
 	x.addFailed("1")

@@ -226,6 +226,9 @@ func TestTake_FailedLandingParksWithCauseAndBacksOff(t *testing.T) {
 	if n := len(x.settled); n != 1 || x.settled[0].note != out.Cause {
 		t.Errorf("settled = %+v, want one report carrying the park note", x.settled)
 	}
+	if x.settled[0].v.Reason() != dispatchrecord.ReasonRelayFailed {
+		t.Errorf("settled reason = %q, want %q", x.settled[0].v.Reason(), dispatchrecord.ReasonRelayFailed)
+	}
 }
 
 // nothingRelayed is a Settler whose landing relays nothing and reports no error.
@@ -963,12 +966,17 @@ func (x *takeFixture) stopDuring(method string) {
 // reclaim the issue. The abort must land while the landing is still in flight,
 // or the gate sees nothing to reclaim.
 func (x *takeFixture) abortDuring(method, num string) {
-	x.fc.On(method, func(int) {
+	x.fc.On(method, x.abortAndAwaitReclaim(num))
+}
+
+// abortAndAwaitReclaim is abortDuring's hook, also usable on a settle.Fake.
+func (x *takeFixture) abortAndAwaitReclaim(num string) func(int) {
+	return func(int) {
 		close(x.abort)
 		for deadline := time.Now().Add(5 * time.Second); !x.taker.Terminated.Marked(num, settle.RecoverGen) && time.Now().Before(deadline); {
 			time.Sleep(time.Millisecond)
 		}
-	})
+	}
 }
 
 func TestTakeStranded_AnAbortReclaimingASuccessfulLandingWinsOverItsVerdict(t *testing.T) {
@@ -1366,6 +1374,20 @@ func TestTakeNamed_AMissIsReturnedAndParksNothing(t *testing.T) {
 			x.seedBundle("42", true)
 			x.must(os.WriteFile(filepath.Join(dispatch.OutboxDirFor(x.pwd, "42"), passmanifest.FileName), []byte(unreviewed), 0o644))
 		}, recovery.MissUnreviewed, "issue 42: " + dispatchrecord.UnreviewedNote + "; needs human triage"},
+		{"unreviewed with an open PR", func(x *takeFixture) {
+			x.seedBundle("42", true)
+			x.must(os.WriteFile(filepath.Join(dispatch.OutboxDirFor(x.pwd, "42"), passmanifest.FileName), []byte(unreviewed), 0o644))
+			x.openPR("42")
+		}, recovery.MissUnreviewed, "issue 42: " + dispatchrecord.UnreviewedNote + "; needs human triage"},
+		{"stopped before the land pass", func(x *takeFixture) {
+			x.seedManifest("42", passmanifest.Entry{Pass: 1, Kind: "implement"})
+		}, recovery.MissUnreviewed, "issue 42: " + dispatchrecord.UnreviewedNote + "; needs human triage"},
+		{"stopped in a fix pass", func(x *takeFixture) {
+			x.seedManifest("42",
+				passmanifest.Entry{Pass: 1, Kind: "implement", OutcomeFound: true},
+				passmanifest.Entry{Pass: 2, Kind: "review", Verdict: "REQUEST_CHANGES"},
+				passmanifest.Entry{Pass: 3, Kind: "fix"})
+		}, recovery.MissUnreviewed, "issue 42: " + dispatchrecord.UnreviewedNote + "; needs human triage"},
 		{"relay failure", func(x *takeFixture) {
 			x.seedBundle("42", true)
 			x.fc.RelayBundleErr = errBoom
@@ -1391,6 +1413,9 @@ func TestTakeNamed_AMissIsReturnedAndParksNothing(t *testing.T) {
 			if !x.wroteNothing() {
 				t.Errorf("a hand-run miss wrote: transitions=%v comments=%v settled=%v", x.fc.TransitionStateCalls, x.fc.CommentCalls, x.settled)
 			}
+			if x.fc.Merged != "" {
+				t.Errorf("merged = %q, want nothing landed", x.fc.Merged)
+			}
 			if _, err := os.Stat(record.AttemptPath(x.pwd, "42")); err == nil {
 				t.Error("a hand-run miss wrote an attempt record")
 			}
@@ -1413,6 +1438,9 @@ func TestTakeNamed_AMissOnAnIssueThatWasCompleteRestoresComplete(t *testing.T) {
 	}
 	if x.commentsOn("42", "declined") != 1 {
 		t.Errorf("comments = %+v, want the recover-declined comment", x.fc.CommentCalls)
+	}
+	if len(x.settled) != 1 || x.settled[0].v.Reason() != dispatchrecord.ReasonRecoverDeclined {
+		t.Errorf("settled = %+v, want one recover-declined report", x.settled)
 	}
 }
 
