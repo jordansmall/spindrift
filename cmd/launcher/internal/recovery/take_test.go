@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -30,6 +31,7 @@ import (
 	"spindrift.dev/launcher/internal/seambundle"
 	"spindrift.dev/launcher/internal/seamtest"
 	"spindrift.dev/launcher/internal/settle"
+	"spindrift.dev/launcher/internal/terminate"
 	"spindrift.dev/launcher/internal/testutil"
 )
 
@@ -318,6 +320,12 @@ func TestTake_GivesUpOnTheLastAttemptExactlyOnce(t *testing.T) {
 	if got := x.giveUpComments("42"); got != 1 {
 		t.Errorf("give-up comments = %d, want 1 once the bound is reached", got)
 	}
+	body := x.fc.CommentCalls[len(x.fc.CommentCalls)-1].Body
+	for _, sub := range []string{fmt.Sprintf("%d attempts", maxTry), "spindrift recover 42", "boom"} {
+		if !strings.Contains(body, sub) {
+			t.Errorf("give-up comment %q missing %q", body, sub)
+		}
+	}
 	if rec, _ := x.attemptOf("42"); !rec.GaveUp || rec.Count != maxTry {
 		t.Errorf("attempt record = %+v, want gave up at %d", rec, maxTry)
 	}
@@ -385,8 +393,17 @@ func TestTake_WorkflowPermissionRefusalGivesUpAtOnce(t *testing.T) {
 	if got := x.giveUpComments("42"); got != 1 {
 		t.Errorf("give-up comments = %d, want 1 on the first refusal", got)
 	}
-	if rec, _ := x.attemptOf("42"); !rec.GaveUp || !rec.WorkflowPermissionDenied {
-		t.Errorf("record = %+v, want gave up on a workflow permission refusal", rec)
+	if rec, _ := x.attemptOf("42"); !rec.GaveUp || !rec.WorkflowPermissionDenied || rec.Count != 1 {
+		t.Errorf("record = %+v, want one attempt that gave up on a workflow permission refusal", rec)
+	}
+	body := x.fc.CommentCalls[len(x.fc.CommentCalls)-1].Body
+	for _, sub := range []string{"Workflows permission", "by hand", "spindrift recover 42"} {
+		if !strings.Contains(body, sub) {
+			t.Errorf("give-up comment %q missing %q", body, sub)
+		}
+	}
+	if strings.Contains(body, "attempts") {
+		t.Errorf("give-up comment %q should not claim exhausted attempts", body)
 	}
 }
 
@@ -537,6 +554,9 @@ func TestTake_AbortReclaimingTheLandingParksNothing(t *testing.T) {
 	}
 	if x.transitionsTo(forge.Failed) != 0 || len(x.settled) != 0 {
 		t.Errorf("a reclaimed landing was parked: transitions=%v settled=%v", x.fc.TransitionStateCalls, x.settled)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Dispatchable) || slices.Contains(got, labels.Failed) || slices.Contains(got, labels.InProgress) {
+		t.Errorf("labels = %v, want reclaimed to dispatchable alone", got)
 	}
 	if _, ok := x.attemptOf("42"); ok {
 		t.Error("attempt record written for a reclaimed landing")
@@ -1711,5 +1731,62 @@ func TestTakeNamed_AnAbortReclaimingTheLandingIsStopped(t *testing.T) {
 
 	if err != nil || out.Result != recovery.Stopped {
 		t.Fatalf("take = %+v, %v; want Stopped: the abort reclaimed the issue", out, err)
+	}
+}
+
+// issueReadCounter counts tracker Issue reads. The gate's abort pass reads the
+// issue to see whether its settle already wrote a terminal label, so a new read
+// is the proof the watcher examined it.
+type issueReadCounter struct {
+	forge.IssueTracker
+	reads atomic.Int64
+}
+
+func (r *issueReadCounter) Issue(num string) (forge.Issue, error) {
+	r.reads.Add(1)
+	return r.IssueTracker.Issue(num)
+}
+
+// The claim strips agent-failed, so an agent-failed the issue wears at abort is
+// this run's own settle and must be spared, not reclaimed beside it (#4888).
+func TestTake_AnAbortAfterItsOwnFailedSettleSparesTheLabel(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		seed  func(x *takeFixture)
+		taken func(x *takeFixture) (recovery.Outcome, error)
+	}{
+		{"take", func(x *takeFixture) { x.addFailed("42") }, func(x *takeFixture) (recovery.Outcome, error) { return x.take("42") }},
+		{"takeNamed", func(x *takeFixture) { x.addNamed("42"); x.openPR("42") }, func(x *takeFixture) (recovery.Outcome, error) { return x.takeNamed("42") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := newTakeFixture(t)
+			tc.seed(x)
+			it := &issueReadCounter{IssueTracker: x.fc}
+			x.taker.Tracker = it
+			s := x.fakeSettle()
+			s.On("LandRecover", func(int) {
+				before := it.reads.Load()
+				x.must(it.TransitionState("42", forge.InProgress, forge.Failed))
+				close(x.abort)
+				for deadline := time.Now().Add(5 * time.Second); it.reads.Load() == before; time.Sleep(time.Millisecond) {
+					if time.Now().After(deadline) {
+						panic("timed out waiting for the watcher to examine #42")
+					}
+				}
+			})
+
+			out, err := tc.taken(x)
+
+			if err != nil || !out.Signalled {
+				t.Fatalf("take = %+v, %v; want a signalled stop", out, err)
+			}
+			got := x.labelsOf("42")
+			if !slices.Contains(got, labels.Failed) || slices.Contains(got, labels.Dispatchable) {
+				t.Errorf("labels = %v, want %q kept and no %q", got, labels.Failed, labels.Dispatchable)
+			}
+			if x.commentsOn("42", terminate.CommentSuffix) != 0 {
+				t.Errorf("comments = %+v, want no reclaim of a settled issue", x.fc.CommentCalls)
+			}
+		})
 	}
 }

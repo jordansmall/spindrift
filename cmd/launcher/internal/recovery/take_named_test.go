@@ -2,19 +2,20 @@ package recovery_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
-	"sync/atomic"
+	"strings"
 	"testing"
 	"time"
 
 	"spindrift.dev/launcher/internal/dispatch"
-	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/passmanifest"
 	"spindrift.dev/launcher/internal/recovery"
+	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/terminate"
 )
@@ -320,53 +321,6 @@ func TestTakeNamed_AnAbortAfterAFailedLandingSettledIsStoppedNotParked(t *testin
 	}
 }
 
-// issueReadCounter counts tracker Issue reads. The gate's abort pass reads the
-// issue to see whether its settle already wrote a terminal label, so a new read
-// is the proof the watcher examined it.
-type issueReadCounter struct {
-	forge.IssueTracker
-	reads atomic.Int64
-}
-
-func (r *issueReadCounter) Issue(num string) (forge.Issue, error) {
-	r.reads.Add(1)
-	return r.IssueTracker.Issue(num)
-}
-
-// A hand-run whose own settle wrote agent-failed must not have that terminal
-// label reclaimed when an abort lands before the gate leaves the issue.
-func TestTakeNamed_AnAbortAfterItsOwnFailedSettleSparesTheLabel(t *testing.T) {
-	x := newTakeFixture(t)
-	x.addNamed("42")
-	x.openPR("42")
-	it := &issueReadCounter{IssueTracker: x.fc}
-	x.taker.Tracker = it
-	s := x.fakeSettle()
-	s.On("LandRecover", func(int) {
-		before := it.reads.Load()
-		x.must(it.TransitionState("42", forge.InProgress, forge.Failed))
-		close(x.abort)
-		for deadline := time.Now().Add(5 * time.Second); it.reads.Load() == before; time.Sleep(time.Millisecond) {
-			if time.Now().After(deadline) {
-				panic("timed out waiting for the watcher to examine #42")
-			}
-		}
-	})
-
-	out, err := x.takeNamed("42")
-
-	if err != nil || !out.Signalled {
-		t.Fatalf("take = %+v, %v; want a signalled stop", out, err)
-	}
-	got := x.labelsOf("42")
-	if !slices.Contains(got, labels.Failed) || slices.Contains(got, labels.Dispatchable) {
-		t.Errorf("labels = %v, want %q kept and no %q", got, labels.Failed, labels.Dispatchable)
-	}
-	if x.commentsOn("42", terminate.CommentSuffix) != 0 {
-		t.Errorf("comments = %+v, want no reclaim of a settled issue", x.fc.CommentCalls)
-	}
-}
-
 // pollGoroutines waits up to 2s for the goroutine count to fall back to at
 // most baseline, rather than asserting on a single racy sample.
 func pollGoroutines(baseline int) int {
@@ -398,79 +352,41 @@ func TestTakeNamed_AFailedIssueFetchLeaksNoWatcher(t *testing.T) {
 	}
 }
 
-// A Failed take that a stop reaches right after its claim puts the issue back
-// on agent-failed and reports it stopped.
-func TestTake_AStopAfterTheClaimRestoresAgentFailedAndReportsStopped(t *testing.T) {
+// A hand-run takes the issue it was named for whatever its attempt record says,
+// and leaves the record as it found it.
+func TestTakeNamed_IgnoresTheAttemptRecord(t *testing.T) {
 	x := newTakeFixture(t)
-	x.addFailed("42")
-	x.stopDuring("TransitionState")
+	x.addNamed("42")
+	x.openPR("42")
+	x.seedBundle("42", true)
+	x.attempts("42", maxTry, time.Now(), false)
+	before, err := os.ReadFile(record.AttemptPath(x.pwd, "42"))
+	x.must(err)
 
-	out, err := x.take("42")
+	out, err := x.takeNamed("42")
 
-	if err != nil || out.Result != recovery.Stopped {
-		t.Fatalf("take = %+v, %v; want Stopped", out, err)
+	if err != nil || out.Result != recovery.Landed {
+		t.Fatalf("take = %+v, %v; want Landed", out, err)
 	}
-	if !slices.Contains(x.labelsOf("42"), labels.Failed) {
-		t.Errorf("labels = %v, want restored to %q", x.labelsOf("42"), labels.Failed)
-	}
-	if len(x.settled) != 1 || x.settled[0].v.Reason() != dispatchrecord.ReasonStopped {
-		t.Errorf("settled = %+v, want one stopped report", x.settled)
+	if after, err := os.ReadFile(record.AttemptPath(x.pwd, "42")); err != nil || string(after) != string(before) {
+		t.Errorf("attempt record = %q (err %v), want untouched %q", after, err, before)
 	}
 }
 
-// A status-lifecycle tracker that refuses the restore move gets a comment and a
-// transition-refused report instead of the stopped one.
-func TestTake_ARefusedRestoreAfterAStopCommentsAndSettlesTransitionRefused(t *testing.T) {
+// A relay that fails is reported as a miss carrying its own cause, not
+// misread as a missing PR, and keeps the cause's type for the remedy.
+func TestTakeNamed_ARelayFailureIsAMissCarryingItsCause(t *testing.T) {
 	x := newTakeFixture(t)
-	x.addFailed("42")
-	x.taker.Tracker = refuseRestore{x.fc}
-	x.stopDuring("TransitionState")
+	x.addNamed("42")
+	x.seedBundle("42", true)
+	x.fc.RelayBundleErr = fmt.Errorf("git push: %w", forge.ErrWorkflowPermissionDenied)
 
-	out, err := x.take("42")
+	out, err := x.takeNamed("42")
 
-	if err == nil || !errors.As(err, new(*forge.TransitionRefusedError)) {
-		t.Fatalf("take = %+v, %v; want the restore's refusal as the error", out, err)
+	if err == nil || out.Miss != recovery.MissRelayFailed {
+		t.Fatalf("take = %+v, %v; want a relay-failed miss as the error", out, err)
 	}
-	if len(x.settled) != 1 || x.settled[0].v.Reason() != dispatchrecord.ReasonTransitionRefused {
-		t.Errorf("settled = %+v, want one transition-refused report", x.settled)
-	}
-	if x.commentsOn("42", "could not move") != 1 {
-		t.Errorf("comments = %+v, want one naming the refusal", x.fc.CommentCalls)
-	}
-}
-
-// refuseRestore refuses the InProgress->Failed move the way a status-lifecycle
-// workflow without that edge would.
-type refuseRestore struct{ forge.IssueTracker }
-
-func (w refuseRestore) TransitionState(num string, from, to forge.DispatchState) error {
-	if from == forge.InProgress && to == forge.Failed {
-		return &forge.TransitionRefusedError{Issue: num, From: "In Progress", To: "Blocked"}
-	}
-	return w.IssueTracker.TransitionState(num, from, to)
-}
-
-// A refused park comments on the card and settles transition-refused rather
-// than relay-failed.
-func TestTake_ARefusedParkCommentsAndSettlesTransitionRefused(t *testing.T) {
-	x := newTakeFixture(t)
-	x.addFailed("42")
-	x.fc.RelayBundleErr = errBoom
-	// The hook runs ahead of each call: the claim is the first, the park the second.
-	x.fc.On("TransitionState", func(n int) {
-		if n == 2 {
-			x.fc.TransitionStateErr = &forge.TransitionRefusedError{Issue: "42", From: "In Progress", To: "Blocked"}
-		}
-	})
-
-	if _, err := x.take("42"); !errors.As(err, new(*forge.TransitionRefusedError)) {
-		t.Fatalf("take error = %v, want the park's refusal", err)
-	}
-
-	if len(x.settled) != 1 || x.settled[0].v.Reason() != dispatchrecord.ReasonTransitionRefused {
-		t.Errorf("settled = %+v, want one transition-refused report", x.settled)
-	}
-	if x.commentsOn("42", "could not move") != 1 {
-		t.Errorf("comments = %+v, want one naming the refusal", x.fc.CommentCalls)
+	if !strings.Contains(out.MissErr.Error(), "relay bundle failed") || !errors.Is(out.MissErr, forge.ErrWorkflowPermissionDenied) {
+		t.Errorf("MissErr = %v, want the relay's cause wrapping the workflow permission refusal", out.MissErr)
 	}
 }
