@@ -2,6 +2,8 @@ package github
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -311,6 +313,26 @@ type routedHostMediationHarness struct {
 
 func (h *routedHostMediationHarness) CodeForge() forge.CodeForge  { return h.cf }
 func (h *routedHostMediationHarness) Tracker() forge.IssueTracker { return h.tr }
+
+// UnseedableCodeForge is the production forge under a row whose gitRemote is a
+// closed host, outside the insteadOf rewrite to the local repository, so its
+// seed fails at the fetch. Its credential is the row's token. GH_HOST and the
+// decoded rows follow the remote for the rest of the test: the seed is the last
+// scenario this harness runs.
+func (h *routedHostMediationHarness) UnseedableCodeForge() (forge.CodeForge, string) {
+	h.t.Helper()
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	closed := srv.Listener.Addr().String()
+	srv.Close()
+	decodeGithubRow(h.t, h.backend.host, func(r *backendrows.Row) { r.GitRemote = "https://" + closed })
+	h.t.Setenv("GH_HOST", closed)
+	s := backendkit.Shared{Connectors: testRuntime(h.t), RepoSlug: connectorRepo, Labels: testLabels, BaseBranch: "main"}
+	cf, err := Strategy.NewCodeForge(s, nil, forge.SanitizedParent{}, nil)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return cf, connectorToken
+}
 
 func (h *routedHostMediationHarness) SeedCommentTarget(failing bool) string {
 	return trackerWriteHarness{h.connectorHarness}.SeedCommentTarget(failing)
