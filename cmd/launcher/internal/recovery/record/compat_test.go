@@ -9,6 +9,23 @@ import (
 	"spindrift.dev/launcher/internal/hostpaths"
 )
 
+// A record written before LastError existed still loads, with no cause.
+func TestARecordWrittenBeforeLastErrorExistedStillLoads(t *testing.T) {
+	pwd := t.TempDir()
+	if err := os.MkdirAll(hostpaths.LogDir(pwd), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(AttemptPath(pwd, "42"), []byte(`{"count":2,"last":"2026-01-02T03:04:05Z","bundle":"abc","gave_up":false}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := LoadAttempt(pwd, "42", "abc")
+
+	if rec.Count != 2 || rec.LastError != "" {
+		t.Errorf("rec = %+v, want count 2 and no LastError", rec)
+	}
+}
+
 // Record file names, locations and formats are unchanged by the move into this
 // package, so records an older launcher wrote still read. The bytes below are
 // what the previous code's json.Marshal produced; do not regenerate them from

@@ -262,8 +262,11 @@ func TestPlans_NoBundleOrNoSuccessReportIsNothingToRecover(t *testing.T) {
 	x.must(os.Remove(filepath.Join(dispatch.OutboxDirFor(x.pwd, "1"), seambundle.FileName)))
 	x.addFailed("2")
 	x.must(os.Remove(filepath.Join(dispatch.HostLogDirFor(x.pwd), "issue-2.log")))
+	x.addFailed("3")
+	x.must(os.WriteFile(filepath.Join(dispatch.HostLogDirFor(x.pwd), "issue-3.log"),
+		[]byte("SPINDRIFT_OUTCOME: issue=3 landing=none status=blocked\n"), 0o644))
 
-	for _, n := range []string{"1", "2"} {
+	for _, n := range []string{"1", "2", "3"} {
 		if p := x.planFor(n); p.Verdict != recovery.NothingToRecover {
 			t.Errorf("#%s verdict = %v, want %v", n, p.Verdict, recovery.NothingToRecover)
 		}
