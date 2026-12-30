@@ -485,8 +485,8 @@ func TestQuarantinePriorRunLogs_HoldSleepBlindSpot(t *testing.T) {
 }
 
 // TestEnsureRunLineage_QuarantinesWhenMarkerAbsent pins the recover/adopt
-// entry point's quarantine (issue #2575): a Dispatch built the way main.go's
-// recoverByNumber builds one never Runs, so without EnsureRunLineage it
+// entry point's quarantine (issue #2575): a Dispatch built the way the recovery
+// Taker builds one never Runs, so without EnsureRunLineage it
 // would inherit an unmarked leftover's spend.
 func TestEnsureRunLineage_QuarantinesWhenMarkerAbsent(t *testing.T) {
 	dir := tempLogDir(t)
@@ -504,7 +504,7 @@ func TestEnsureRunLineage_QuarantinesWhenMarkerAbsent(t *testing.T) {
 		t.Fatalf("NewFactory: %v", err)
 	}
 	defer f.Cleanup()
-	// Mirrors main.go's recoverByNumber: Factory.New, then EnsureRunLineage,
+	// Mirrors the recovery Taker: Factory.New, then EnsureRunLineage,
 	// then straight to CumulativeUsage, with Run never called.
 	d := f.New("20", "test issue")
 

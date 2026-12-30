@@ -1316,26 +1316,14 @@ func logDiscoveryPoll(c config, issues []issue, first bool, seen map[string]bool
 	}
 }
 
-// recoverByNumber resolves the open PR for issueNum, draft or not, and drives
-// it through the adopt-and-gate path for a hand-run `recover <n>` (cmdRecover,
-// which agent-recover.yml runs on the operator's agent-recover label), never an
-// automatic sweep (#600). With no open PR it falls back to adopting a relayed
-// finished branch out of the outbox (issue #2225).
-func recoverByNumber(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
-	// Installed once, ahead of it.Issue, exactly as run() places its own
-	// install ahead of discoverIssues (#3522): a signal that fired before this
-	// call must win over the take's failure exits, not just an adopt already
-	// in flight.
-	stopCh, abortCh, stopCleanup := installStopSignal()
-	defer stopCleanup()
-	return recoverIssue(stopCh, abortCh, c, it, cf, caps, pwd, f, s, terminated, issueNum, stdout, stderr)
-}
-
-// recoverIssue is the hand-run `recover <n>` for a single issue already
-// claimed by agent-recover.yml: it takes the named plan through
-// recovery.Taker and renders the outcome. A miss comes back as the error, whose
-// text cmdRecover writes as the workflow's recover-reason. The caller owns the
-// one signal install, so a signal that fired earlier still wins.
+// recoverIssue is the hand-run `recover <n>` (cmdRecover, which
+// agent-recover.yml runs on the operator's agent-recover label), never an
+// automatic sweep (#600): it takes the named plan through recovery.Taker, which
+// drives the open PR, draft or not, through adopt-and-gate and falls back to
+// adopting a relayed finished branch out of the outbox (issue #2225). A miss
+// comes back as the error, whose text cmdRecover writes as the workflow's
+// recover-reason. The caller owns the one signal install, so a signal that
+// fired earlier still wins.
 func recoverIssue(stopCh, abortCh <-chan struct{}, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, issueNum string, stdout, stderr io.Writer) error {
 	taker := newRecoveryTaker(c, it, cf, caps, pwd, f, s, terminated, stopCh, abortCh)
 	out, err := taker.Take(recovery.PlanNamed(issueNum))
@@ -1731,7 +1719,18 @@ func writeGithubOutput(key, value string) error {
 // every exit.
 func cmdRecover(lc *launchContext, issueNum string, stdout, stderr io.Writer) int {
 	defer lc.cleanup()
-	err := recoverByNumber(lc.config, lc.issueTracker, lc.codeForge, lc.capabilities, lc.pwd, lc.factory, lc.merge, lc.terminated, issueNum, stdout, stderr)
+	// Installed once, ahead of it.Issue, exactly as run() places its own
+	// install ahead of discoverIssues (#3522): a signal that fired before the
+	// take must win over its failure exits, not just an adopt already in flight.
+	stopCh, abortCh, stopCleanup := installStopSignal()
+	defer stopCleanup()
+	return recoverExit(recoverIssue(stopCh, abortCh, lc.config, lc.issueTracker, lc.codeForge, lc.capabilities, lc.pwd, lc.factory, lc.merge, lc.terminated, issueNum, stdout, stderr), stderr)
+}
+
+// recoverExit maps a hand-run recover's result to its exit code. A signalled
+// stop is not a failure, so it writes neither the recover-reason output nor a
+// stderr line.
+func recoverExit(err error, stderr io.Writer) int {
 	if err == nil {
 		return int(exitcode.Dispatched)
 	}
@@ -1745,12 +1744,6 @@ func cmdRecover(lc *launchContext, issueNum string, stdout, stderr io.Writer) in
 	return int(exitcode.Failed)
 }
 
-// cmdRecoverQueue is cmdRecoverQueueScan with includeStranded=false, kept so
-// the existing recover tests can call it; production calls cmdRecoverQueueScan.
-func cmdRecoverQueue(lc *launchContext, stdout, stderr io.Writer) int {
-	return cmdRecoverQueueScan(lc, false, stdout, stderr)
-}
-
 // cmdRecoverQueueScan is `recover` with no issue number: one queue-mode pass
 // that attempts at most one issue, and also adopts stranded in-progress issues
 // when includeStranded. Exit codes follow exitCodeFor (0 attempted, 2 none
@@ -1758,7 +1751,9 @@ func cmdRecoverQueue(lc *launchContext, stdout, stderr io.Writer) int {
 // failures, so neither prints to stderr.
 func cmdRecoverQueueScan(lc *launchContext, includeStranded bool, stdout, stderr io.Writer) int {
 	defer lc.cleanup()
-	err := recoverQueueScan(lc.config, lc.issueTracker, lc.codeForge, lc.capabilities, lc.pwd, lc.factory, lc.merge, lc.terminated, includeStranded, stdout, stderr)
+	stopCh, abortCh, stopCleanup := installStopSignal()
+	defer stopCleanup()
+	err := recoverQueueScan(stopCh, abortCh, lc.config, lc.issueTracker, lc.codeForge, lc.capabilities, lc.pwd, lc.factory, lc.merge, lc.terminated, includeStranded, stdout, stderr)
 	code := exitCodeFor(err)
 	if code == int(exitcode.Failed) && err != nil {
 		fmt.Fprintf(stderr, "%s\n", err)

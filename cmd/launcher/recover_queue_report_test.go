@@ -22,12 +22,12 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-func TestRecoverQueueOne_ReportsBoxCIWaitThenSettledComplete(t *testing.T) {
+func TestRecoverQueueScan_ReportsBoxCIWaitThenSettledComplete(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
 	read := testutil.InstallPipeReporter(t)
 
-	if code, _ := x.run(t); code != 0 {
+	if code := x.run(t); code != 0 {
 		t.Fatalf("exit = %d, want 0", code)
 	}
 
@@ -47,13 +47,13 @@ func TestRecoverQueueOne_ReportsBoxCIWaitThenSettledComplete(t *testing.T) {
 	}
 }
 
-func TestRecoverQueueOne_ReportsBoxThenSettledFailedOnRelayFailure(t *testing.T) {
+func TestRecoverQueueScan_ReportsBoxThenSettledFailedOnRelayFailure(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
 	x.fc.RelayBundleErr = errors.New("relay: boom")
 	read := testutil.InstallPipeReporter(t)
 
-	if code, _ := x.run(t); code != 0 {
+	if code := x.run(t); code != 0 {
 		t.Fatalf("exit = %d, want 0", code)
 	}
 
@@ -70,12 +70,12 @@ func TestRecoverQueueOne_ReportsBoxThenSettledFailedOnRelayFailure(t *testing.T)
 	}
 }
 
-func TestRecoverQueueOne_IneligibleScanReportsNothing(t *testing.T) {
+func TestRecoverQueueScan_IneligibleScanReportsNothing(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "blocked")
 	read := testutil.InstallPipeReporter(t)
 
-	if code, _ := x.run(t); code != 2 {
+	if code := x.run(t); code != 2 {
 		t.Fatalf("exit = %d, want 2", code)
 	}
 	if got := read(); len(got) != 0 {
@@ -87,7 +87,6 @@ func TestRecoverQueueOne_IneligibleScanReportsNothing(t *testing.T) {
 // --continuous-dispatch=0`, verb first and flags after; the flags must be
 // consumed before the handler picks queue mode, not read as an issue number.
 func TestMainRun_Recover_DaemonChildArgvReachesQueueMode(t *testing.T) {
-	setKnob(t, "REPO_SLUG", "")
 	cmd, err := daemon.ChildCommand(daemon.ChildSpec{
 		RepoPath: "/repo", AppAttr: ".#", Revision: strings.Repeat("a", 40), Kind: daemon.KindOf(dispatchkind.Recover),
 	})
@@ -110,14 +109,13 @@ func TestMainRun_Recover_DaemonChildArgvReachesQueueMode(t *testing.T) {
 	}
 }
 
-func TestRecoverQueueOne_ReportsSettledFailedWhenStoppedAfterClaim(t *testing.T) {
+func TestRecoverQueueScan_ReportsSettledFailedWhenStoppedAfterClaim(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
-	stop := withControlledStop(t)
 	read := testutil.InstallPipeReporter(t)
 
-	x.stopOnClaim(stop)
-	code := x.runOn(t, x.fc, x.cf, capsFor(x.tracker, x.cf))
+	x.stopOnClaim()
+	code := x.scan(t, x.fc)
 
 	if code != int(exitcode.SignalledStop) {
 		t.Fatalf("exit = %d, want %d", code, int(exitcode.SignalledStop))
@@ -137,15 +135,14 @@ func TestRecoverQueueOne_ReportsSettledFailedWhenStoppedAfterClaim(t *testing.T)
 
 // The daemon must see a settled record for every box record even when the
 // restore write fails (#3627): the host decided Failed regardless.
-func TestRecoverQueueOne_ReportsSettledFailedWhenRestoreAfterStopFails(t *testing.T) {
+func TestRecoverQueueScan_ReportsSettledFailedWhenRestoreAfterStopFails(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
-	stop := withControlledStop(t)
 	read := testutil.InstallPipeReporter(t)
 
-	x.stopOnClaim(stop)
+	x.stopOnClaim()
 	it := failRestore{IssueTracker: x.fc}
-	if code := x.runOn(t, it, x.cf, capsFor(x.tracker, x.cf)); code != 1 {
+	if code := x.scan(t, it); code != 1 {
 		t.Fatalf("exit = %d, want 1", code)
 	}
 
@@ -162,15 +159,14 @@ func TestRecoverQueueOne_ReportsSettledFailedWhenRestoreAfterStopFails(t *testin
 	}
 }
 
-func TestRecoverQueueOne_DrainStopDuringFailedSettleReportsOneSettled(t *testing.T) {
+func TestRecoverQueueScan_DrainStopDuringFailedSettleReportsOneSettled(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
 	x.fc.RelayBundleErr = errors.New("relay: boom")
-	stop := withControlledStop(t)
-	x.fc.On("RelayBundle", func(int) { stop() })
+	x.fc.On("RelayBundle", func(int) { x.stop() })
 	read := testutil.InstallPipeReporter(t)
 
-	if code := x.runOn(t, x.fc, x.cf, capsFor(x.tracker, x.cf)); code != int(exitcode.SignalledStop) {
+	if code := x.scan(t, x.fc); code != int(exitcode.SignalledStop) {
 		t.Fatalf("exit = %d, want %d", code, int(exitcode.SignalledStop))
 	}
 
@@ -253,7 +249,7 @@ func (a awaitOnIssue) Issue(num string) (forge.Issue, error) {
 	return a.IssueTracker.Issue(num)
 }
 
-func TestRecoverQueueOne_TriggerLabelRecordIsSentUnderThePerIssueLock(t *testing.T) {
+func TestRecoverQueueScan_TriggerLabelRecordIsSentUnderThePerIssueLock(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addLabeled("42")
 	x.openPR("42", false)
@@ -265,7 +261,7 @@ func TestRecoverQueueOne_TriggerLabelRecordIsSentUnderThePerIssueLock(t *testing
 		}
 	}}
 
-	if code := x.runOn(t, it, x.cf, capsFor(x.tracker, x.cf)); code != 0 {
+	if code := x.scan(t, it); code != 0 {
 		t.Fatalf("exit = %d, want 0", code)
 	}
 
@@ -274,7 +270,7 @@ func TestRecoverQueueOne_TriggerLabelRecordIsSentUnderThePerIssueLock(t *testing
 	}
 }
 
-func TestRecoverQueueOne_FailedIssueRecordIsSentUnderThePerIssueLock(t *testing.T) {
+func TestRecoverQueueScan_FailedIssueRecordIsSentUnderThePerIssueLock(t *testing.T) {
 	x := newQueueRecoverFixture(t)
 	x.addFailed(t, "42", "ready")
 	heldAtBox := lockAtBox(t, x.dir, "42")
@@ -287,7 +283,7 @@ func TestRecoverQueueOne_FailedIssueRecordIsSentUnderThePerIssueLock(t *testing.
 		}
 	})
 
-	if code, _ := x.run(t); code != 0 {
+	if code := x.run(t); code != 0 {
 		t.Fatalf("exit = %d, want 0", code)
 	}
 

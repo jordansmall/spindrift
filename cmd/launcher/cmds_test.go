@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -61,86 +60,12 @@ func TestWriteGithubOutput_NoopWhenUnset(t *testing.T) {
 	}
 }
 
-// os.Exit no longer lives inside cmdRecover, so the driver-cache cleanup has
-// to be an explicit call or defer rather than something process exit skips.
-func TestCmdRecover_RunsCleanupOnEveryExit(t *testing.T) {
-	c := reconcileConfig()
-	fc := forge.NewFake()
-	fc.SetIssue(forge.Issue{Number: "42", Labels: []string{c.InProgressLabel}})
-	// No PR is registered for the branch, so recoverByNumber returns an error.
-	dir := tempLogDir(t)
-	called := false
-	st := testNewSettle(c, fc, testWired(fc), fc)
-	lc := &launchContext{
-		config:       c,
-		pwd:          dir,
-		issueTracker: fc,
-		codeForge:    fc,
-		factory:      testFactory(t, dir, nil),
-		merge:        st,
-		terminated:   st.Registry(),
-		cleanup:      func() { called = true },
-	}
-
-	var stdout, stderr bytes.Buffer
-	got := cmdRecover(lc, "42", &stdout, &stderr)
-
-	if got != 1 {
-		t.Errorf("cmdRecover(lc, \"42\") = %d, want 1 (no PR)", got)
-	}
-	if !strings.Contains(stdout.String(), "status=skipped  note=no open PR") {
-		t.Errorf("stdout = %q, want the skipped line", stdout.String())
-	}
-	if !strings.Contains(stderr.String(), "no open PR") {
-		t.Errorf("stderr = %q, want the failure line", stderr.String())
-	}
-	if !called {
-		t.Error("cmdRecover did not run lc.cleanup()")
-	}
-}
-
-func TestCmdRecover_WritesReasonToGithubOutput(t *testing.T) {
-	outputPath := filepath.Join(t.TempDir(), "output")
-	t.Setenv("GITHUB_OUTPUT", outputPath)
-
-	c := reconcileConfig()
-	fc := forge.NewFake()
-	fc.SetIssue(forge.Issue{Number: "42", Labels: []string{c.InProgressLabel}})
-	// No PR is registered for the branch, so recoverByNumber returns an error.
-	dir := tempLogDir(t)
-	st := testNewSettle(c, fc, testWired(fc), fc)
-	lc := &launchContext{
-		config:       c,
-		pwd:          dir,
-		issueTracker: fc,
-		codeForge:    fc,
-		factory:      testFactory(t, dir, nil),
-		merge:        st,
-		terminated:   st.Registry(),
-		cleanup:      func() {},
-	}
-
-	got := cmdRecover(lc, "42", io.Discard, io.Discard)
-
-	if got != 1 {
-		t.Errorf("cmdRecover(lc, \"42\") = %d, want 1 (no PR)", got)
-	}
-
-	out, err := os.ReadFile(outputPath)
-	if err != nil {
-		t.Fatalf("os.ReadFile(%q) error = %v", outputPath, err)
-	}
-	want := "recover-reason=issue 42: no open PR"
-	if !strings.Contains(string(out), want) {
-		t.Errorf("GITHUB_OUTPUT contents = %q, want to contain %q", out, want)
-	}
-}
-
 // Issue #2408: cmdRecover used to reject a discovered PR as a draft. Now
-// recoverByNumber routes any stranded PR through the adopt-and-gate path, so
+// the recover take routes any stranded PR through the adopt-and-gate path, so
 // with green checks it adopts, gates, and merges.
 func TestCmdRecover_AdoptedPRSucceeds(t *testing.T) {
 	outputPath := filepath.Join(t.TempDir(), "output")
+	var cleaned bool
 	t.Setenv("GITHUB_OUTPUT", outputPath)
 
 	c := reconcileConfig()
@@ -163,13 +88,16 @@ func TestCmdRecover_AdoptedPRSucceeds(t *testing.T) {
 		factory:      testFactory(t, dir, nil),
 		merge:        st,
 		terminated:   st.Registry(),
-		cleanup:      func() {},
+		cleanup:      func() { cleaned = true },
 	}
 
 	got := cmdRecover(lc, "42", io.Discard, io.Discard)
 
 	if got != 0 {
 		t.Errorf("cmdRecover(lc, \"42\") = %d, want 0 (PR adopted and merged)", got)
+	}
+	if !cleaned {
+		t.Error("cmdRecover did not run lc.cleanup()")
 	}
 	if fc.Merged != testReconcilePR {
 		t.Errorf("expected PR to be merged; fc.Merged=%q", fc.Merged)

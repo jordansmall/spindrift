@@ -417,7 +417,7 @@ func TestWatch_AbortAfterStart_ReclaimsPromptly(t *testing.T) {
 }
 
 // TestSettle_CalledTwice_DoesNotPanic pins Settle as call-once-safe: every
-// early-return call site in recoverByNumber defers Settle right after Watch,
+// early-return call site in `recovery.Taker.Take` defers Settle right after Watch,
 // so a caller that also settles inline on its happy path (main.go's
 // Recover arm) must be able to call Settle a
 // second time on the way out without the unguarded `close(g.watchDone)`
