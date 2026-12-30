@@ -400,9 +400,10 @@ Each `ready` is how many issues a run started now would take:
   an in-progress issue. Research ignores blockers and the overlap gate.
 - `recover`: issues wearing the recover trigger label whose lock is free, plus
   agent-failed issues that pass `queue recover`'s strict check, have no open
-  PR and are past their attempt backoff, each counted once. A forge without
-  pull requests counts 0. With `--include-stranded`, the `marked_free` issues
-  below (in progress, claim marker present, lock free) count too, matching what
+  PR, are past their attempt backoff and are under the attempt cap, each
+  counted once. A forge without pull requests counts 0. With
+  `--include-stranded`, the `marked_free` issues below (in progress, claim
+  marker present, lock free) count too, matching what
   `spindrift recover --include-stranded` would adopt. A stranded issue still
   backing off after a release is not counted. The count is the number of recover
   plans whose verdict is take: the queue scan takes the first of those, so the
@@ -466,8 +467,9 @@ Tracker-call cost, one run, rate limits counted in calls:
 - Work only, under `CODE_FORGE=local`: one issue read per candidate, to look up
   its parent for the seed scope its blockers are checked against.
 - `recover`: one trigger-label listing and one failed listing, then per
-  lock-free failed issue one open-PR lookup. It claims and releases each
-  issue's lock to probe it, a local file operation.
+  lock-free failed issue one open-PR lookup, plus one in-progress listing under
+  `--include-stranded`. It claims and releases each issue's lock to probe it, a
+  local file operation.
 
 The first rate-limited read fails the record as `rate_limited`, with `reset`
 when the forge reports one; a rate limit during blocker evaluation, route

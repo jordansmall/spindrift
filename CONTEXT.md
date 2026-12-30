@@ -966,6 +966,23 @@ landing that settles clears it. Distinct from the [[Release record]], which
 counts strands, not failed landings.
 _Avoid_: retry counter, recover state.
 
+**Land**:
+A [[Recover]] outcome: the issue's work landed, through an adopted open PR or
+a relayed outbox bundle, and the issue settles as complete. It clears the
+issue's [[Release record]]; a failed issue's land also clears its
+[[Attempt record]].
+
+**Release**:
+A [[Recover]] outcome for a [[Stranded]] issue with nothing to salvage: it goes
+back to dispatchable with a comment, and the [[Release record]] counts the
+strand.
+
+**Park**:
+A [[Recover]] outcome: the issue goes back to agent-failed with a status note.
+A failed landing parks with its [[Attempt record]] bumped, so a later queue
+recover retries it after the back-off; a [[Stranded]] issue parks for a human
+once its [[Release record]] reaches the bound, which clears that record.
+
 **Release record**:
 The per-issue count of consecutive strands ([[Stranded]]). Each time
 `spindrift recover` releases a Stranded issue with nothing to salvage back to
