@@ -1,6 +1,8 @@
 package recovery_test
 
 import (
+	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -681,6 +683,23 @@ func TestTakeStranded_LandsAnOpenPRAndClearsTheReleaseRecord(t *testing.T) {
 	}
 }
 
+func TestTakeStranded_ARedOpenPRIsLeftUnmerged(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStranded("42", time.Now().Add(-time.Hour))
+	x.fc.SetPR(prefix+"42", forge.PR{URL: draftPR})
+	x.fc.SetDraft(draftPR, false)
+	x.fc.SetCheckStates(draftPR, []forge.RollupState{forge.StateFailure})
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatalf("take = %+v, %v; want a nil error: the gate's result is expressed through labels", out, err)
+	}
+	if x.fc.Merged != "" {
+		t.Errorf("merged = %q, want no merge of a red PR", x.fc.Merged)
+	}
+}
+
 func TestTakeStranded_RelaysABundleWithASuccessReport(t *testing.T) {
 	x := newTakeFixture(t)
 	x.addStrandedBundle("42", true)
@@ -850,18 +869,19 @@ func TestTakeStranded_StopAfterTheFirstCheckpointParksAsStoppedNotReleased(t *te
 
 func TestTakeStranded_AStalePlanIsNotTaken(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		stale  func(x *takeFixture)
-		reason recovery.Reason
+		name       string
+		stale      func(x *takeFixture)
+		reason     recovery.Reason
+		liveHolder bool // the lock's holder owns the marker, so a skip leaves it
 	}{
 		{"a live Dispatch took the lock", func(x *takeFixture) {
 			release, err := dispatch.ClaimIssue(x.pwd, "42")
 			x.must(err)
 			t.Cleanup(release)
-		}, recovery.ReasonLockHeld},
+		}, recovery.ReasonLockHeld, true},
 		{"the issue left in-progress", func(x *takeFixture) {
 			x.fc.SetIssue(forge.Issue{Number: "42", Labels: []string{labels.Dispatchable}})
-		}, recovery.ReasonNotInProgress},
+		}, recovery.ReasonNotInProgress, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			x := newTakeFixture(t)
@@ -876,6 +896,20 @@ func TestTakeStranded_AStalePlanIsNotTaken(t *testing.T) {
 			}
 			if len(x.fc.TransitionStateCalls) != 0 || len(x.fc.CommentCalls) != 0 || len(x.settled) != 0 {
 				t.Errorf("stale plan wrote: transitions=%v comments=%v", x.fc.TransitionStateCalls, x.fc.CommentCalls)
+			}
+			if n := len(x.records()); n != 0 {
+				t.Errorf("stale plan reported %d records, want no recover record", n)
+			}
+			_, markerErr := os.Stat(filepath.Join(dispatch.HostLogDirFor(x.pwd), "issue-42.claim"))
+			if present := markerErr == nil; present != tc.liveHolder {
+				t.Errorf("marker present = %v, want %v", present, tc.liveHolder)
+			}
+			if !tc.liveHolder {
+				release, err := dispatch.ClaimIssue(x.pwd, "42")
+				if err != nil {
+					t.Fatalf("lock still held after the skip: %v", err)
+				}
+				release()
 			}
 		})
 	}
@@ -949,6 +983,157 @@ func TestTakeStranded_AnUnreviewedRunParksWithMissUnreviewed(t *testing.T) {
 	if len(x.fc.RelayBundleCalls) != 0 {
 		t.Errorf("relay calls = %+v, want an unreviewed run never relayed", x.fc.RelayBundleCalls)
 	}
+	if _, has := x.releaseOf("42"); has {
+		t.Error("release record written for a parked unreviewed run, want none")
+	}
+}
+
+func TestTakeStranded_ABundleWithoutASuccessReportIsReleasedNotRelayed(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStrandedBundle("42", false)
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Released || strings.Contains(out.Cause, "no relayed bundle") {
+		t.Errorf("outcome = %+v, want Released with a cause that does not claim there was no bundle", out)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Dispatchable) || slices.Contains(got, labels.InProgress) {
+		t.Errorf("labels = %v, want released to %q", got, labels.Dispatchable)
+	}
+	if len(x.fc.RelayBundleCalls) != 0 {
+		t.Errorf("relay calls = %+v, want none: the strict gate needs a success report", x.fc.RelayBundleCalls)
+	}
+	if len(x.fc.CommentCalls) != 1 || strings.Contains(x.fc.CommentCalls[0].Body, "no relayed bundle") {
+		t.Errorf("comments = %+v, want one that does not claim there was no bundle", x.fc.CommentCalls)
+	}
+	if rec, _ := x.releaseOf("42"); rec.Count != 1 {
+		t.Errorf("release record = %+v, want Count 1", rec)
+	}
+}
+
+// A relay that opens nothing without error is a failed relay, not nothing to
+// salvage: the bundle carried a success report, so releasing the issue would
+// redispatch it over its work (issue #8462).
+func TestTakeStranded_ARelayThatOpensNothingParksNotReleases(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStrandedBundle("42", true)
+	x.taker.Settle = nothingRelayed{x.taker.Settle}
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Parked || out.Miss != recovery.MissNoPR {
+		t.Errorf("outcome = %+v, want Parked after a MissNoPR", out)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Failed) || slices.Contains(got, labels.Dispatchable) || slices.Contains(got, labels.InProgress) {
+		t.Errorf("labels = %v, want parked on %q and not released", got, labels.Failed)
+	}
+	if x.commentsOn("42", "run `spindrift recover 42` to try recover again") != 1 || len(x.fc.CommentCalls) != 1 {
+		t.Errorf("comments = %+v, want one park comment naming the hand-run", x.fc.CommentCalls)
+	}
+	if _, has := x.releaseOf("42"); has {
+		t.Error("release record written for a parked relay, want none")
+	}
+}
+
+func TestTakeStranded_NothingToSalvageOnAnIssueThatWasCompleteRestoresComplete(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStranded("42", time.Now().Add(-time.Hour))
+	x.taker.PriorClaim = priorComplete{}
+
+	out, err := x.take("42")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result != recovery.Declined {
+		t.Errorf("outcome = %+v, want Declined", out)
+	}
+	if got := x.labelsOf("42"); !slices.Contains(got, labels.Complete) || slices.Contains(got, labels.Dispatchable) {
+		t.Errorf("labels = %v, want %q restored and %q not set", got, labels.Complete, labels.Dispatchable)
+	}
+	if _, has := x.releaseOf("42"); has {
+		t.Error("release record written for a restored complete issue, want none")
+	}
+}
+
+// The recover record is the host's signal that a launcher owns the issue, so
+// the lock and a freshly stamped marker must already be in place when it is
+// written, and both must be gone once the take returns.
+func TestTakeStranded_ReportsBoxUnderTheLockAndAFreshMarker(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStrandedNoClaimTime("42")
+	x.openPR("42")
+	p := x.planFor("42")
+	if before, err := dispatch.ClaimMarkerTime(x.pwd, "42"); err != nil || !before.IsZero() {
+		t.Fatalf("seeded marker claim time = %v (err %v), want the zero time", before, err)
+	}
+
+	r, w, err := os.Pipe()
+	x.must(err)
+	t.Cleanup(func() { r.Close() })
+	t.Cleanup(func() { w.Close() })
+	t.Cleanup(report.Install(report.FromEnv(func(string) string { return fmt.Sprint(int(w.Fd())) }, os.Stderr)))
+
+	type seen struct {
+		locked, marker bool
+		claimed        time.Time
+		err            error
+	}
+	got := make(chan seen, 1)
+	go func() {
+		sc := bufio.NewScanner(r)
+		for sc.Scan() {
+			var rec report.Record
+			if err := json.Unmarshal(sc.Bytes(), &rec); err != nil || rec.Event != report.EventBox || rec.Phase != report.PhaseRecover {
+				continue
+			}
+			var s seen
+			release, claimErr := dispatch.ClaimIssue(x.pwd, "42")
+			if claimErr == nil {
+				release()
+			}
+			s.locked = errors.Is(claimErr, dispatch.ErrIssueClaimed)
+			s.marker, s.err = dispatch.ClaimMarkerPresent(x.pwd, "42")
+			if s.err == nil {
+				s.claimed, s.err = dispatch.ClaimMarkerTime(x.pwd, "42")
+			}
+			got <- s
+			return
+		}
+	}()
+	// The take is parked on its first PR lookup, after the record, until the
+	// reader has looked.
+	var res seen
+	x.fc.On("OpenPRForBranch", func(int) {
+		select {
+		case res = <-got:
+		case <-time.After(10 * time.Second):
+			t.Error("no recover record reached the report pipe")
+		}
+	})
+
+	out, err := x.taker.Take(p)
+
+	if err != nil || out.Result != recovery.Landed {
+		t.Fatalf("take = %+v, %v; want Landed", out, err)
+	}
+	if res.err != nil || !res.locked || !res.marker || res.claimed.IsZero() {
+		t.Errorf("at the recover record: lock held = %v, marker present = %v, claim time = %v (err %v), want a lock and a freshly stamped marker", res.locked, res.marker, res.claimed, res.err)
+	}
+	if present, _ := dispatch.ClaimMarkerPresent(x.pwd, "42"); present {
+		t.Error("claim marker left behind after the adopt settled")
+	}
+	release, err := dispatch.ClaimIssue(x.pwd, "42")
+	if err != nil {
+		t.Fatalf("lock still held after the take: %v", err)
+	}
+	release()
 }
 
 // stopDuring closes the Stop signal the first time the fake's method runs.
