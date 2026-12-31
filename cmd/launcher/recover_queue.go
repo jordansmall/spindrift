@@ -11,6 +11,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/recovery"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/terminate"
@@ -79,7 +80,7 @@ func newRecoveryTaker(c config, it forge.IssueTracker, cf forge.CodeForge, caps 
 		ClaimStrips:   forge.TransitionRemoveLabels(dispatchLabels(c), researchVerdictLabels(c), forge.Dispatchable, forge.InProgress),
 		Terminated:    terminated,
 		SettledLabels: settledLabels(c),
-		OnSettled:     func(num string, v settle.Verdict, note string) { recoverSettled(c, num, v, note) },
+		OnSettled:     func(num string, v settle.Verdict, st hostop.DispatchSettled) { recoverSettled(c, num, v, st) },
 		Stop:          stopCh, Abort: abortCh,
 	}
 }

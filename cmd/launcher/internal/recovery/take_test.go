@@ -42,9 +42,10 @@ var errBoom = errors.New("boom")
 var testDrivers = sync.OnceValue(func() *driver.Set { return seamtest.Drivers(seamtest.Strategy()) })
 
 type settledCall struct {
-	num  string
-	v    settle.Verdict
-	note string
+	num   string
+	v     settle.Verdict
+	note  string
+	prURL string
 }
 
 // takeFixture is fixture with a Settler that can land a relayed bundle and a
@@ -89,9 +90,9 @@ func newTakeFixture(t *testing.T) *takeFixture {
 		SettledLabels: []string{labels.Complete, labels.Failed},
 		Unlabeler:     x.fc,
 		ClaimStrips:   forge.TransitionRemoveLabels(labels, forge.VerdictLabels{}, forge.Dispatchable, forge.InProgress),
-		OnSettled: func(num string, v settle.Verdict, note string) {
-			x.settled = append(x.settled, settledCall{num, v, note})
-			settle.RecoverSettled(dispatchkey.Issue(num), "", v, hostop.DispatchSettled{Note: note}, drivers)
+		OnSettled: func(num string, v settle.Verdict, st hostop.DispatchSettled) {
+			x.settled = append(x.settled, settledCall{num, v, st.Note, st.PRURL})
+			settle.RecoverSettled(dispatchkey.Issue(num), "", v, st, drivers)
 		},
 		Stop: x.stop, Abort: x.abort,
 	}
@@ -229,6 +230,9 @@ func TestTake_FailedLandingParksWithCauseAndBacksOff(t *testing.T) {
 	}
 	if n := len(x.settled); n != 1 || x.settled[0].note != out.Cause {
 		t.Errorf("settled = %+v, want one report carrying the park note", x.settled)
+	}
+	if x.settled[0].prURL != "" {
+		t.Errorf("settled prURL = %q, want none: the relay failed before any PR resolved", x.settled[0].prURL)
 	}
 	if x.settled[0].v.Reason() != dispatchrecord.ReasonRelayFailed {
 		t.Errorf("settled reason = %q, want %q", x.settled[0].v.Reason(), dispatchrecord.ReasonRelayFailed)
@@ -1788,5 +1792,22 @@ func TestTake_AnAbortAfterItsOwnFailedSettleSparesTheLabel(t *testing.T) {
 				t.Errorf("comments = %+v, want no reclaim of a settled issue", x.fc.CommentCalls)
 			}
 		})
+	}
+}
+
+func TestTakeStranded_AStopAfterTheOpenPRResolvedNamesItOnTheStoppedRecord(t *testing.T) {
+	x := newTakeFixture(t)
+	x.addStranded("42", time.Now().Add(-time.Hour))
+	x.openPR("42")
+	p := x.planFor("42")
+	x.stopDuring("OpenPRForBranch")
+
+	out, err := x.taker.Take(p)
+
+	if err != nil || out.Result != recovery.Stopped {
+		t.Fatalf("take = %+v, %v; want Stopped", out, err)
+	}
+	if len(x.settled) != 1 || x.settled[0].v.Reason() != dispatchrecord.ReasonStopped || x.settled[0].prURL != draftPR {
+		t.Errorf("settled = %+v, want one stopped report naming %q", x.settled, draftPR)
 	}
 }
