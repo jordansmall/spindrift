@@ -11,6 +11,41 @@ the previous [breaking series](VERSIONING.md#breaking-series-and-a-shared-workin
 
 ---
 
+## 0.40.2 — 2026-12-30
+
+Host-side git can no longer hang on a stalled remote, and a repo that
+refuses auto-merge is caught before any Box runs.
+
+No breaking changes.
+
+- **Network git calls give up after five minutes.** A stalled remote could
+  hang a Butler sweep, the Daemon's tip check, or a continuous-dispatch
+  launcher between waves, sometimes forever. Every host-side fetch, push
+  and remote lookup now has a five-minute limit and takes its helper
+  processes down with it, so nothing is left running behind a timed-out
+  call. A timeout is treated like any other failed fetch or push.
+- **`MERGE_MODE=auto` is checked at startup, everywhere.** The check that
+  the repo allows auto-merge used to run only in bare `spindrift dispatch`.
+  `dispatch <n>`, `recover` and the Butler now refuse at startup too,
+  instead of running a Box, waiting for green CI and then settling
+  `merge-blocked`. `preview` and `doctor` report the same failure. Research
+  and Security runs land no PR, so they aren't held to it. To clear it,
+  enable auto-merge on the repo or set `MERGE_MODE` to `manual` or
+  `immediate`.
+- **A Box's repo mirror points at the base branch.** On GitHub, Forgejo and
+  Connector forges, the mirror a Box clones now holds every remote branch
+  with `HEAD` at the base branch, as the `git` forge's already did. It used
+  to sit on the remote's default branch. Tags are no longer fetched
+  explicitly, so only tags reachable from a fetched branch arrive. This
+  only matters if a custom prompt or Box hook reads a tag or `origin/HEAD`
+  from that clone.
+- **A missing base branch fails with one clearer error.** It now fails at
+  the mirror fetch on every network forge and names the remote's default
+  branch. The wording changed, so update any script that matches the old
+  text.
+
+---
+
 ## 0.40.1 — 2026-12-27
 
 Fewer reads against your tracker, a credential-free "can this host start a
