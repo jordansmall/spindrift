@@ -14,6 +14,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkey"
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/recovery/record"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/retry"
@@ -110,6 +111,10 @@ type Outcome struct {
 	// the Result's own (Declined, Parked, Stopped or Settled).
 	Miss    Miss
 	MissErr error // MissRelayFailed only
+	// PRURL is the open PR adopt resolved, which the Taker's own settled records
+	// name. A landing names its PR through the settler's latch instead, and
+	// takeFailed paths never have one.
+	PRURL string
 	// Signalled means a drain stop, or an abort that reclaimed nothing, arrived
 	// after a Landed or Parked verdict was recorded: the caller exits as stopped.
 	Signalled bool
@@ -147,7 +152,8 @@ type Taker struct {
 	ClaimStrips []string
 	// OnSettled reports an attempt that ends outside the settler's own latch (a
 	// park, or a restore after a stop); a landing reports through the settler.
-	OnSettled func(num string, v settle.Verdict, note string)
+	// The record's PRURL is the attempt's resolved open PR, empty when none.
+	OnSettled func(num string, v settle.Verdict, settled hostop.DispatchSettled)
 	// Stop and Abort are the caller's one signal install, so a signal that
 	// fired during planning still wins.
 	Stop, Abort <-chan struct{}
@@ -288,7 +294,7 @@ func (t Taker) takeFailed(p Plan) (Outcome, error) {
 		// is not stranded agent-in-progress with no run.
 		v, note, restoreErr := settle.Transition(t.Tracker, num, forge.InProgress, settle.ForReason(dispatchrecord.ReasonStopped), "stopped before the bundle relay")
 		// Reported even if the restore failed.
-		t.settled(num, v, note)
+		t.settled(num, v, note, "")
 		if restoreErr != nil {
 			return out, fmt.Errorf("recover: restore #%s to %s: %w", num, t.Config.FailedLabel, restoreErr)
 		}
@@ -336,9 +342,9 @@ func (t Taker) takeFailed(p Plan) (Outcome, error) {
 	return out, nil
 }
 
-func (t Taker) settled(num string, v settle.Verdict, note string) {
+func (t Taker) settled(num string, v settle.Verdict, note, prURL string) {
 	if t.OnSettled != nil {
-		t.OnSettled(num, v, note)
+		t.OnSettled(num, v, hostop.DispatchSettled{Note: note, PRURL: prURL})
 	}
 }
 
@@ -370,7 +376,7 @@ func (t Taker) park(prior record.Record, num string, cause error, out *Outcome) 
 	// Emitted here, not through the settler's latch: a landing that returns
 	// false never reaches a terminal transition there, so nothing else reports
 	// this attempt's end.
-	t.settled(num, v, settledNote)
+	t.settled(num, v, settledNote, "")
 	if err != nil {
 		if rerr := restoreAttempt(t.Pwd, num, prior); rerr != nil {
 			out.warnf(num, "could not restore attempt record: %v", rerr)
@@ -661,6 +667,7 @@ func (t Taker) adopt(num string, a adoption, out *Outcome) error {
 	in := settle.RecoverInput{Num: num, Resolved: resolved, Passes: passes, Strict: a.source == Stranded}
 	if res.Found {
 		in.OpenPR = res.URL
+		out.PRURL = res.URL
 	}
 	dec := t.Settle.DecideRecover(in)
 	switch dec.Action {
@@ -760,7 +767,7 @@ func (t Taker) declineOr(num string, origErr error, out *Outcome) error {
 	note := fmt.Sprintf("recover attempted and declined to change anything: %v. This issue was already `agent-complete` before recover claimed it — that state is restored rather than parking `agent-failed`.", origErr)
 	// Reported only once the transition succeeded; a failed one returns origErr
 	// for settleMiss to settle.
-	t.settled(num, v, note)
+	t.settled(num, v, note, out.PRURL)
 	t.comment(num, note, "recover-declined comment", out)
 	out.Result, out.Cause = Declined, origErr.Error()
 	return nil
@@ -803,7 +810,7 @@ func (t Taker) settleMiss(num string, a adoption, err error, out *Outcome) error
 		cause, reason = "stopped before recover finished", dispatchrecord.ReasonStopped
 	}
 	v, note, parkErr := settle.Transition(t.Tracker, num, forge.InProgress, settle.ForReason(reason), cause)
-	t.settled(num, v, note)
+	t.settled(num, v, note, out.PRURL)
 	if parkErr != nil {
 		return fmt.Errorf("recover: park #%s on %s: %w", num, t.Config.FailedLabel, parkErr)
 	}
@@ -838,7 +845,7 @@ func (t Taker) release(num string, out *Outcome) error {
 		return t.parkStrand(num, prior, rec.Count, cause, out)
 	}
 	v, note, err := settle.Transition(t.Tracker, num, forge.InProgress, settle.ForReason(dispatchrecord.ReasonReleased), cause)
-	t.settled(num, v, note)
+	t.settled(num, v, note, out.PRURL)
 	if err != nil {
 		t.restoreRelease(num, prior, out)
 		return fmt.Errorf("recover: release #%s: %w", num, err)
@@ -855,7 +862,7 @@ func (t Taker) release(num string, out *Outcome) error {
 // to the cap and parks again with the same count.
 func (t Taker) parkStrand(num string, prior record.Record, strands int, cause string, out *Outcome) error {
 	v, note, err := settle.Transition(t.Tracker, num, forge.InProgress, settle.ForReason(dispatchrecord.ReasonRelayFailed), cause)
-	t.settled(num, v, note)
+	t.settled(num, v, note, out.PRURL)
 	if err != nil {
 		t.restoreRelease(num, prior, out)
 		return fmt.Errorf("recover: park #%s on %s: %w", num, t.Config.FailedLabel, err)

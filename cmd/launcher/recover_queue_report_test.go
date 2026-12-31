@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/passmanifest"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/testutil"
 )
@@ -65,8 +67,8 @@ func TestRecoverQueueScan_ReportsBoxThenSettledFailedOnRelayFailure(t *testing.T
 	if got[0].Event != report.EventBox || got[0].Key != key {
 		t.Errorf("first record = %+v, want box for #42", got[0])
 	}
-	if got[1].Event != report.EventSettled || got[1].Key != key || got[1].State != forge.Failed.String() || got[1].Note == "" {
-		t.Errorf("second record = %+v, want settled(%s) with a note for #42", got[1], forge.Failed)
+	if got[1].Event != report.EventSettled || got[1].Key != key || got[1].State != forge.Failed.String() || got[1].Note == "" || got[1].PRURL != "" {
+		t.Errorf("second record = %+v, want settled(%s) with a note and no pr_url for #42", got[1], forge.Failed)
 	}
 }
 
@@ -292,5 +294,65 @@ func TestRecoverQueueScan_FailedIssueRecordIsSentUnderThePerIssueLock(t *testing
 	}
 	if !held {
 		t.Error("per-issue lock was free when the recover record arrived, want it held")
+	}
+}
+
+// unreviewedWithOpenPR seeds a trigger-labelled issue whose open PR and
+// success self-report cannot be vouched for: its manifest stops before the
+// land pass, so recover refuses to land it.
+func (x *queueRecoverFixture) unreviewedWithOpenPR(t *testing.T) {
+	t.Helper()
+	x.addLabeled("42")
+	x.openPR("42", false)
+	x.seedReport(t, "42", forge.AgentBranchName(x.c.BranchPrefix, "42"), "ready")
+	manifest := `[{"pass":1,"kind":"implement","outcome_found":true}]`
+	if err := os.WriteFile(filepath.Join(x.seedOutbox(t, "42"), passmanifest.FileName), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// settledRecord is the one settled record in recs, failing the test otherwise.
+func settledRecord(t *testing.T, recs []report.Record) report.Record {
+	t.Helper()
+	var settled []report.Record
+	for _, r := range recs {
+		if r.Event == report.EventSettled {
+			settled = append(settled, r)
+		}
+	}
+	if len(settled) != 1 {
+		t.Fatalf("records = %+v, want exactly one settled", recs)
+	}
+	return settled[0]
+}
+
+func TestRecoverQueueScan_ParkedSettledNamesTheOpenPR(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.unreviewedWithOpenPR(t)
+	read := testutil.InstallPipeReporter(t)
+
+	if code := x.run(t); code != 0 {
+		t.Fatalf("exit = %d, want 0", code)
+	}
+
+	got := settledRecord(t, read())
+	if got.Outcome != report.OutcomeParked || got.PRURL != testReconcilePR {
+		t.Errorf("settled = %+v, want parked naming %s", got, testReconcilePR)
+	}
+}
+
+func TestRecoverQueueScan_DeclinedSettledNamesTheOpenPR(t *testing.T) {
+	x := newQueueRecoverFixture(t)
+	x.unreviewedWithOpenPR(t)
+	x.fc.PriorClaimStates = map[string]forge.DispatchState{"42": forge.Complete}
+	read := testutil.InstallPipeReporter(t)
+
+	if code := x.run(t); code != 0 {
+		t.Fatalf("exit = %d, want 0", code)
+	}
+
+	got := settledRecord(t, read())
+	if got.State != forge.Complete.String() || got.PRURL != testReconcilePR {
+		t.Errorf("settled = %+v, want complete naming %s", got, testReconcilePR)
 	}
 }
