@@ -1,5 +1,5 @@
 {
-  ".": "0.40.1",
+  ".": "0.40.2",
   "connectors/claude": "0.4.3",
   "connectors/forgejo": "0.4.5",
   "connectors/github": "0.6.8",

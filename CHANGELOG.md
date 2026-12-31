@@ -1,5 +1,102 @@
 # Changelog
 
+## [0.40.2](https://github.com/jordansmall/spindrift/compare/v0.40.1...v0.40.2) (2026-12-31)
+
+
+### Features
+
+* **butler:** let a scope hook's vetting step fail the settle ([f1934e7](https://github.com/jordansmall/spindrift/commit/f1934e735f27507f8383ce5d168fb1833a6fe3b9)), closes [#8655](https://github.com/jordansmall/spindrift/issues/8655)
+* **dispatchkind:** derive whether a kind can land a PR ([8d9d51a](https://github.com/jordansmall/spindrift/commit/8d9d51a5de88590682173a0798cf170771719130)), closes [#8663](https://github.com/jordansmall/spindrift/issues/8663)
+* **gitexec:** add a bounded Remote type for host-side clones ([5c7d69b](https://github.com/jordansmall/spindrift/commit/5c7d69bde5fe8ae8302e8a4736ff79b60f7d11d0)), closes [#8646](https://github.com/jordansmall/spindrift/issues/8646)
+* **gitexec:** add a bounded, group-killed force push to Remote ([6f7cdb8](https://github.com/jordansmall/spindrift/commit/6f7cdb86e686352870d9da6301277090cd49c2f5)), closes [#8648](https://github.com/jordansmall/spindrift/issues/8648)
+* **gitexec:** add shaped fetch, ref lookup and lease push to Remote ([de6b309](https://github.com/jordansmall/spindrift/commit/de6b309db667a8eb1d0398754791b95edd6b9582)), closes [#8649](https://github.com/jordansmall/spindrift/issues/8649)
+* **gitexec:** give Remote fetch, push, ls-remote and mirror refresh ([1f75c3e](https://github.com/jordansmall/spindrift/commit/1f75c3ec02837219aff0ce8516cab3bef96f8bd4)), closes [#8647](https://github.com/jordansmall/spindrift/issues/8647)
+* **gitexec:** let a caller's context end a Remote operation ([c6de627](https://github.com/jordansmall/spindrift/commit/c6de627f5824ea8117418f9df3718b605d8af58a)), closes [#8651](https://github.com/jordansmall/spindrift/issues/8651)
+* **gitexec:** name the remote's default branch on a missing base ([ecbec9e](https://github.com/jordansmall/spindrift/commit/ecbec9e182c4cad94a2417f048edb07f1dcbab16)), closes [#8637](https://github.com/jordansmall/spindrift/issues/8637)
+* **launcher:** make the auto-merge check a launch gate ([9b0fd5f](https://github.com/jordansmall/spindrift/commit/9b0fd5fe2b52bd80c0e1a54775d62dfeee5dc071)), closes [#8664](https://github.com/jordansmall/spindrift/issues/8664)
+* **mirror:** seed every network forge's mirror with RefreshMirror ([7cc1a01](https://github.com/jordansmall/spindrift/commit/7cc1a01af158c9c5a61bec7d9ea289ac8f5a6f90)), closes [#8637](https://github.com/jordansmall/spindrift/issues/8637)
+* **recovery:** take a hand-run's named issue through the module ([41a90f7](https://github.com/jordansmall/spindrift/commit/41a90f77e1019ef85da121255157b767cd5c76b0)), closes [#8644](https://github.com/jordansmall/spindrift/issues/8644)
+* **recovery:** take a Stranded plan to landed, released or parked ([63de3c7](https://github.com/jordansmall/spindrift/commit/63de3c7a6f2839e6bf7a3110dc66a1d7f95e2df1)), closes [#8643](https://github.com/jordansmall/spindrift/issues/8643)
+* **recovery:** take a trigger-labelled plan through the module ([3c232f3](https://github.com/jordansmall/spindrift/commit/3c232f3068566eb8f33835ed2f977b4cfc78a629)), closes [#8643](https://github.com/jordansmall/spindrift/issues/8643)
+* **recovery:** take an agent-failed plan and return its outcome ([f255a01](https://github.com/jordansmall/spindrift/commit/f255a01ba4de5c2353fe6ca5d38f48de9410c4fc)), closes [#8642](https://github.com/jordansmall/spindrift/issues/8642)
+* **settle:** settle a failed Box through the Settler ([0459592](https://github.com/jordansmall/spindrift/commit/0459592209953431fc04b6a6cc98c61038cd196e)), closes [#8659](https://github.com/jordansmall/spindrift/issues/8659)
+* **tracker:** return a typed reference from issue filing ([db1903a](https://github.com/jordansmall/spindrift/commit/db1903a397d89e9e327a1129f2a1267da23929c7)), closes [#8656](https://github.com/jordansmall/spindrift/issues/8656)
+
+
+### Bug Fixes
+
+* **butler:** bound the tree's shallow fetch of the base branch ([c27e714](https://github.com/jordansmall/spindrift/commit/c27e7148687a8b5af0194a16019ea6fd52a7ea82)), closes [#8649](https://github.com/jordansmall/spindrift/issues/8649)
+* **connectorforge:** clone through gitexec.Remote with maintenance pins ([0c9ba90](https://github.com/jordansmall/spindrift/commit/0c9ba907bc191e24601250beb866e0008fd445f9)), closes [#8646](https://github.com/jordansmall/spindrift/issues/8646)
+* **daemon:** bound the tip check's fetch and ls-remote ([d2685fd](https://github.com/jordansmall/spindrift/commit/d2685fd55021795b73cb83a560528d2b15322293)), closes [#8651](https://github.com/jordansmall/spindrift/issues/8651)
+* **forge:** force-push through gitexec.Remote so an overrun kills its group ([53ec575](https://github.com/jordansmall/spindrift/commit/53ec575a606f697af7b8778737bacf5037836bf2)), closes [#8648](https://github.com/jordansmall/spindrift/issues/8648)
+* **freshness:** bound the probe's fetch of the base branch ([5f270a2](https://github.com/jordansmall/spindrift/commit/5f270a207f30de46fdaf8d73fcce159098badb5a)), closes [#8650](https://github.com/jordansmall/spindrift/issues/8650)
+* **ledger:** bound the remote's fetch, ls-remote and lease push ([dd6691e](https://github.com/jordansmall/spindrift/commit/dd6691ec29ab53940711c1fa152ae5f0e9e0bc4b)), closes [#8649](https://github.com/jordansmall/spindrift/issues/8649)
+* **recover:** name the open PR on recover's own settled records ([d3c5cc1](https://github.com/jordansmall/spindrift/commit/d3c5cc1b1ee31aa22c5ab5fb0ebf8a56e317bc06)), closes [#8695](https://github.com/jordansmall/spindrift/issues/8695)
+
+
+### Documentation
+
+* add 0.40.2 release notes ([663a037](https://github.com/jordansmall/spindrift/commit/663a0373f35c709f549c8558a058c5a9a21921a3))
+* **adr:** amend ADR 0069 on the generation hold's two holders ([5f198d2](https://github.com/jordansmall/spindrift/commit/5f198d202cb970f3681ff427c3cb09eb99398bdb))
+* **adr:** describe recover's decision and landing as shipped ([a7b82a4](https://github.com/jordansmall/spindrift/commit/a7b82a4f1675962680aeb516ca1769bbfa1b5486)), closes [#8641](https://github.com/jordansmall/spindrift/issues/8641)
+* **adr:** record the Recover module and its plan-then-take shape ([44766c4](https://github.com/jordansmall/spindrift/commit/44766c49c34fd8562c84001db9d7a31c6f711ca8)), closes [#8640](https://github.com/jordansmall/spindrift/issues/8640)
+* **contributing:** say only gitexec.Remote builds network git ([706c647](https://github.com/jordansmall/spindrift/commit/706c647a4ad1926e265d64d67f54aa2eb5958a00)), closes [#8652](https://github.com/jordansmall/spindrift/issues/8652)
+* describe the auto-merge launch gate ([f491884](https://github.com/jordansmall/spindrift/commit/f491884a1174f9b58b3c8b6c191c21ec6a39b183)), closes [#8664](https://github.com/jordansmall/spindrift/issues/8664)
+* describe the refreshed mirror a forge Box clones ([0869a8a](https://github.com/jordansmall/spindrift/commit/0869a8a1121cb984f119b84f25ae7894a1c6ac24)), closes [#8637](https://github.com/jordansmall/spindrift/issues/8637)
+* **glossary:** define the attempt record and the release record ([28e1b5a](https://github.com/jordansmall/spindrift/commit/28e1b5a1b7c5dc8e0fdf3b6f689534d61f73bc19)), closes [#8639](https://github.com/jordansmall/spindrift/issues/8639)
+* **launcher:** correct the MirrorSeeder and seedMirrorHook docs ([ff6cfcb](https://github.com/jordansmall/spindrift/commit/ff6cfcb98e79cf019d608e19acb8c6cc69961ae7)), closes [#8676](https://github.com/jordansmall/spindrift/issues/8676)
+* **recover:** define land, release and park as Recover outcomes ([32297da](https://github.com/jordansmall/spindrift/commit/32297da2bfc79ea2b4edcfec3e3362d81e4b9a97)), closes [#8645](https://github.com/jordansmall/spindrift/issues/8645)
+* **reference:** note the Butler's git state is bounded ([fbcd1cd](https://github.com/jordansmall/spindrift/commit/fbcd1cd8aa17859ab9966a376e0a4b5ef780a325)), closes [#8649](https://github.com/jordansmall/spindrift/issues/8649)
+* **reference:** note the freshness fetch gives up after five minutes ([245c920](https://github.com/jordansmall/spindrift/commit/245c92006ffddb8e06f2bc6d21f0269b194660b5)), closes [#8650](https://github.com/jordansmall/spindrift/issues/8650)
+* **reference:** say an overrunning force push dies with its transport ([60ff741](https://github.com/jordansmall/spindrift/commit/60ff741595ae2b591eabb0687aa9b68748b2d538)), closes [#8648](https://github.com/jordansmall/spindrift/issues/8648)
+* **reference:** say the daemon's tip check gives up after five minutes ([f964bb1](https://github.com/jordansmall/spindrift/commit/f964bb1170074068b422f382b2f57f71750b48c9)), closes [#8651](https://github.com/jordansmall/spindrift/issues/8651)
+
+
+### Code Refactoring
+
+* **butler:** build a settle step from named parts ([f28c39b](https://github.com/jordansmall/spindrift/commit/f28c39b30bdb2aaf2e4b62324395462f7a90227f)), closes [#8654](https://github.com/jordansmall/spindrift/issues/8654)
+* **butler:** hand settle's callbacks the filed issue reference ([f31f4e0](https://github.com/jordansmall/spindrift/commit/f31f4e04fa654dd876084a264c471e098836aefa)), closes [#8658](https://github.com/jordansmall/spindrift/issues/8658)
+* **butler:** settle a records Chore through the scope hook ([dd20119](https://github.com/jordansmall/spindrift/commit/dd201198daa5086594859fb513318bc9d30b45d0)), closes [#8657](https://github.com/jordansmall/spindrift/issues/8657)
+* **butler:** settle a tree Chore through a no-op scope hook ([e45db57](https://github.com/jordansmall/spindrift/commit/e45db57228c50b1aac81bcb538c48c693fcd22df)), closes [#8657](https://github.com/jordansmall/spindrift/issues/8657)
+* **butler:** state a scope hook's footer as a lead and a trailer ([d4aa019](https://github.com/jordansmall/spindrift/commit/d4aa01956dddaaae93503dffd8dd168ed80341e5)), closes [#8655](https://github.com/jordansmall/spindrift/issues/8655)
+* **demand:** count recover's take plans instead of mirroring it ([42d5261](https://github.com/jordansmall/spindrift/commit/42d52611b837a4af829af72b8e1fc5b0514f8d52)), closes [#8640](https://github.com/jordansmall/spindrift/issues/8640)
+* **gitexec:** move the git output redaction helpers into gitexec ([958fb71](https://github.com/jordansmall/spindrift/commit/958fb71a477f06c48ffa757220120cb38f8512d1)), closes [#8646](https://github.com/jordansmall/spindrift/issues/8646)
+* **github:** clone through gitexec.Remote ([b035b5d](https://github.com/jordansmall/spindrift/commit/b035b5dc25d32ddd7175c507df10e84710d7f44f)), closes [#8646](https://github.com/jordansmall/spindrift/issues/8646)
+* **git:** run the git forge's network git through gitexec.Remote ([14d4d48](https://github.com/jordansmall/spindrift/commit/14d4d48101054a70dc9e641bf5c52b3b5adf124d)), closes [#8647](https://github.com/jordansmall/spindrift/issues/8647)
+* **launcher:** hand launch gates the resolved capabilities ([bee4fc9](https://github.com/jordansmall/spindrift/commit/bee4fc90ac973b291c7a6f1a094126c53de92e2f)), closes [#8662](https://github.com/jordansmall/spindrift/issues/8662)
+* **recover:** claim and launch between settle's decide and land ([2defc0b](https://github.com/jordansmall/spindrift/commit/2defc0bebaf9486d4746977d931c74f4637d071e)), closes [#8641](https://github.com/jordansmall/spindrift/issues/8641)
+* **recover:** delete the forwarders and thin the verb seam ([44559ce](https://github.com/jordansmall/spindrift/commit/44559ce6b7e0eba9d959724f14c3e3d6c3f467dd)), closes [#8645](https://github.com/jordansmall/spindrift/issues/8645)
+* **recover:** plan what queue recover would take, read-only ([6fb103e](https://github.com/jordansmall/spindrift/commit/6fb103e102c5cb5115c7a79f3fe7fd44b4d857b5)), closes [#8640](https://github.com/jordansmall/spindrift/issues/8640)
+* **recover:** take every queue recover source through recovery ([1356f92](https://github.com/jordansmall/spindrift/commit/1356f92c5eddf1b22c8cf1e3275da613c8eeef38)), closes [#8643](https://github.com/jordansmall/spindrift/issues/8643)
+* **recover:** take queue recover's agent-failed plans via recovery ([9a438e5](https://github.com/jordansmall/spindrift/commit/9a438e53a8071a2da313fe771829b60b182850db)), closes [#8642](https://github.com/jordansmall/spindrift/issues/8642)
+* **recover:** take the hand-run through the recovery module ([32a21a1](https://github.com/jordansmall/spindrift/commit/32a21a193bb9de2d7d9f13aae6c215634211cd1c)), closes [#8644](https://github.com/jordansmall/spindrift/issues/8644)
+* **recover:** take the queue scan's issue from recover's plans ([2f2f49a](https://github.com/jordansmall/spindrift/commit/2f2f49ad315defdb35570b13cafe85e75a8c2610)), closes [#8640](https://github.com/jordansmall/spindrift/issues/8640)
+* **recovery:** call the strand-count file the release record ([7b2d28d](https://github.com/jordansmall/spindrift/commit/7b2d28d6ed9664f462d21342f152bb2ef1ff8355)), closes [#8639](https://github.com/jordansmall/spindrift/issues/8639)
+* **recovery:** fold the record package into the Recover module ([fccc8b3](https://github.com/jordansmall/spindrift/commit/fccc8b318d1692ee2ad75b2c5959dfe606328e5e)), closes [#8639](https://github.com/jordansmall/spindrift/issues/8639)
+* **recovery:** read settle's recover decision instead of probing ([5504d70](https://github.com/jordansmall/spindrift/commit/5504d70d6b94907aa151e20914e5c4386306eec2)), closes [#8641](https://github.com/jordansmall/spindrift/issues/8641)
+* **settle:** split recover into a decision and a landing call ([2ee9ab3](https://github.com/jordansmall/spindrift/commit/2ee9ab3a96c8361315b8bdd119b40016322be488)), closes [#8641](https://github.com/jordansmall/spindrift/issues/8641)
+* **waves:** route a finished Pass through one function ([da2643c](https://github.com/jordansmall/spindrift/commit/da2643c706ee5f66781c348fb33448e56b30adc7)), closes [#8660](https://github.com/jordansmall/spindrift/issues/8660)
+* **waves:** settle a failed Box through settle ([95a1568](https://github.com/jordansmall/spindrift/commit/95a1568a031af2d1c0e070975bd6981662dab16c)), closes [#8659](https://github.com/jordansmall/spindrift/issues/8659)
+
+
+### Tests
+
+* **butler:** pin a records finding's evidence after its promotion note ([e37e6b1](https://github.com/jordansmall/spindrift/commit/e37e6b1a8c3d414d919a4ee0dc692714152c2bd3)), closes [#8657](https://github.com/jordansmall/spindrift/issues/8657)
+* **butler:** pin the patch rung's issue-number gate and the placeholder ([63b997e](https://github.com/jordansmall/spindrift/commit/63b997e15fc830a4cf1aaf943a2e01890e146f0f)), closes [#8658](https://github.com/jordansmall/spindrift/issues/8658)
+* **demand:** fold the recover-count tests into plan tests ([eb5c71a](https://github.com/jordansmall/spindrift/commit/eb5c71a6f6ff3b50b2fc905e5d90a33258104397)), closes [#8645](https://github.com/jordansmall/spindrift/issues/8645)
+* **dispatch:** compare the drain's dispatched set, not its order ([f211e52](https://github.com/jordansmall/spindrift/commit/f211e52d7a9d85f75b1c0fda05bdb325f4403720))
+* **forgetest:** pin the mirror's HEAD and branches in the contract ([7621468](https://github.com/jordansmall/spindrift/commit/76214680f7cf50d57fbb5484a8476585f28e7d3a)), closes [#8637](https://github.com/jordansmall/spindrift/issues/8637)
+* **gitexec:** fail on network git built outside the core package ([72e131a](https://github.com/jordansmall/spindrift/commit/72e131a2df4663b2e7c78133a32011eb55aae47c)), closes [#8652](https://github.com/jordansmall/spindrift/issues/8652)
+* **github:** seed-fail the routed forge in the mirror-seed contract ([9a7f140](https://github.com/jordansmall/spindrift/commit/9a7f140b649f00bfa13133e610b97fb4786f6f4f)), closes [#8676](https://github.com/jordansmall/spindrift/issues/8676) [#8637](https://github.com/jordansmall/spindrift/issues/8637)
+* **launcher:** delete the hand-run's legacy recover tests ([a19d9df](https://github.com/jordansmall/spindrift/commit/a19d9dff94f58ad77bde9909dd7d732c3c1928c3)), closes [#8645](https://github.com/jordansmall/spindrift/issues/8645)
+* **launcher:** pin the capabilities a gate observes at both entry points ([6a8f4c8](https://github.com/jordansmall/spindrift/commit/6a8f4c8590fd8a2f6fd994851b62832eca01cd55)), closes [#8662](https://github.com/jordansmall/spindrift/issues/8662)
+* **recover:** move the queue suite's assertions into the module ([cd9d517](https://github.com/jordansmall/spindrift/commit/cd9d5174cb80b56717b7ea2a19677f2e14b341ae)), closes [#8645](https://github.com/jordansmall/spindrift/issues/8645)
+* **recover:** move the stranded suite's assertions into the module ([0c90635](https://github.com/jordansmall/spindrift/commit/0c906350bb61061668ce855541b4fbecd9e05d34)), closes [#8645](https://github.com/jordansmall/spindrift/issues/8645)
+* **recovery:** pin the hand-run's legacy assertions at the module ([05c651b](https://github.com/jordansmall/spindrift/commit/05c651b044cae84be09d5ca7c93fd4ee25523a36)), closes [#8645](https://github.com/jordansmall/spindrift/issues/8645)
+* **testutil:** share the git shim that stalls one subcommand ([b02a42e](https://github.com/jordansmall/spindrift/commit/b02a42ed0229e0252d11e353658577f9d4ac44c8)), closes [#8649](https://github.com/jordansmall/spindrift/issues/8649)
+* **tracker:** check the filed reference in the contract kit ([e977652](https://github.com/jordansmall/spindrift/commit/e977652e781291348bdd5f5559bb4950a13d9630)), closes [#8656](https://github.com/jordansmall/spindrift/issues/8656)
+* **waves:** pin each finished-Pass outcome in both engines ([baf1ddc](https://github.com/jordansmall/spindrift/commit/baf1ddcb441af64676c41a52df3216826fffdaee)), closes [#8660](https://github.com/jordansmall/spindrift/issues/8660)
+
 ## [0.40.1](https://github.com/jordansmall/spindrift/compare/v0.40.0...v0.40.1) (2026-12-27)
 
 
