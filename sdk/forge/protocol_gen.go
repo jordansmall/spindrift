@@ -100,7 +100,9 @@ type Target struct {
 // Reader-only Connector may leave them zero. Head is the head branch name; Base
 // is the branch the PR targets.
 // Mergeable is the raw "MERGEABLE", "CONFLICTING" or "UNKNOWN"; core fails
-// closed on anything else. MergeCommit is the commit a merged PR landed as,
+// closed on anything else. It speaks for a rebase merge, the only method core
+// merges with, so a forge that tells the methods apart reports a PR that would
+// not rebase as "CONFLICTING". MergeCommit is the commit a merged PR landed as,
 // "" when none.
 type PR struct {
 	Number      string `json:"number"`
