@@ -82,6 +82,29 @@ func (g *GitRepoFixture) SeedBranch(branch, num string) {
 	g.run(work, "push", "-u", "origin", branch)
 }
 
+// SeedRebaseOnlyConflict creates branch with two commits that rewrite
+// base.txt (base -> middle -> final), then moves the base branch to the same
+// final content. The branch's tree merges cleanly with base, but its first
+// commit conflicts when replayed onto it, so a rebase fails where a merge
+// does not.
+func (g *GitRepoFixture) SeedRebaseOnlyConflict(branch string) {
+	g.t.Helper()
+	work := g.t.TempDir()
+	g.clone(work)
+	file := filepath.Join(work, "base.txt")
+	g.run(work, "checkout", g.base)
+	g.run(work, "checkout", "-b", branch)
+	for _, content := range []string{"middle\n", "final\n"} {
+		g.writeFile(file, content)
+		g.run(work, "commit", "-am", "rewrite to "+strings.TrimSpace(content))
+	}
+	g.run(work, "push", "-u", "origin", branch)
+	g.run(work, "checkout", g.base)
+	g.writeFile(file, "final\n")
+	g.run(work, "commit", "-am", "base rewrites to final")
+	g.run(work, "push", "origin", g.base)
+}
+
 // AdvanceBranch commits onto branch's own tip and pushes it, as a fix pass
 // does. AdvanceBase instead advances the base branch underneath it.
 func (g *GitRepoFixture) AdvanceBranch(branch, marker string) {

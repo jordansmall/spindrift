@@ -2,6 +2,7 @@ package github
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os/exec"
@@ -55,9 +56,9 @@ func (b *restBackend) headExists(p *restPR) bool {
 	return err == nil
 }
 
-// rebaseTree is the tree of p's head rebased onto its base, and false when the
-// two conflict. A PR whose head is not a real branch never conflicts.
-func (b *restBackend) rebaseTree(p *restPR) (string, bool) {
+// mergeTree is the tree of p's head merged whole onto its base, and false when
+// the two conflict. A PR whose head is not a real branch never conflicts.
+func (b *restBackend) mergeTree(p *restPR) (string, bool) {
 	if !b.headExists(p) {
 		return "", true
 	}
@@ -66,6 +67,29 @@ func (b *restBackend) rebaseTree(p *restPR) (string, bool) {
 		return "", false
 	}
 	return tree, true
+}
+
+// rebaseable reports whether p's commits replay one by one onto its base. That
+// is stricter than mergeTree: a commit can conflict with a base change that a
+// later commit of the head makes agree with, leaving the final trees clean.
+func (b *restBackend) rebaseable(p *restPR) bool {
+	if !b.headExists(p) {
+		return true
+	}
+	base, head := "refs/heads/"+p.base, "refs/heads/"+p.branch
+	list, err := b.gitOut("rev-list", "--reverse", "--topo-order", "--no-merges", base+".."+head)
+	if err != nil {
+		return false
+	}
+	acc := base
+	for _, c := range strings.Fields(list) {
+		tree, err := b.gitOut("merge-tree", "--write-tree", "--merge-base="+c+"^", acc, c)
+		if err != nil {
+			return false
+		}
+		acc = tree
+	}
+	return true
 }
 
 func (b *restBackend) prByNumber(num string) *restPR {
@@ -292,9 +316,13 @@ func (b *restBackend) mergePR(w http.ResponseWriter, r *http.Request, p *restPR,
 		refuse()
 		return
 	}
+	if !b.rebaseable(p) {
+		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"message": "This branch can't be rebased"})
+		return
+	}
 	sha := b.headSHA(p)
 	if b.headExists(p) {
-		tree, ok := b.rebaseTree(p)
+		tree, ok := b.mergeTree(p)
 		if !ok {
 			refuse()
 			return
@@ -358,11 +386,13 @@ func (b *restBackend) mutation(w http.ResponseWriter, query, id string, reject f
 		return
 	case field == "markPullRequestReadyForReview":
 		p.draft = false
+		b.draftFlips = append(b.draftFlips, "ready")
 	case field == "convertPullRequestToDraft" && p.draft:
 		gqlError(w, "Pull request is already a draft")
 		return
 	case field == "convertPullRequestToDraft":
 		p.draft = true
+		b.draftFlips = append(b.draftFlips, "draft")
 	case field == "enablePullRequestAutoMerge" && !strings.Contains(query, "mergeMethod:REBASE"):
 		reject("auto-merge enabled with a method other than rebase")
 		return
@@ -926,5 +956,41 @@ func testSecurityAlerts(t *testing.T, h *connectorHarness) {
 	if err != nil || len(code) != 1 || code[0].Kind != "code" || code[0].Severity != "high" || code[0].Dependency != nil ||
 		code[0].Code == nil || *code[0].Code != (forge.AlertCode{RuleID: "js/sql-injection", Tool: "CodeQL", Path: "src/db.js", Line: 42, Message: "tainted value"}) {
 		t.Errorf("code alerts = %+v, err = %v", code, err)
+	}
+}
+
+// SeedRebaseOnlyConflictPR is SeedLandablePR for a PR whose head merges cleanly
+// with its base as a whole tree but cannot be rebased onto it.
+func (h *connectorHarness) SeedRebaseOnlyConflictPR(num string) string {
+	h.t.Helper()
+	h.backend.repo.SeedRebaseOnlyConflict(forge.AgentBranchName(h.BranchPrefix(), num))
+	return h.SeedOpenPR(num)
+}
+
+// While GitHub still computes rebaseable (null), a refused merge is undetermined,
+// neither a conflict nor a checks block.
+func TestConnector_MergeWhileRebaseableComputingIsUndetermined(t *testing.T) {
+	h := newComposedHarness(t)
+	url := h.SeedRebaseOnlyConflictPR("442")
+	h.mutatePR("442", func(p *restPR) { p.rebaseableUnknown = true })
+	h.backend.mu.Lock()
+	_, ok := h.backend.mergeTree(h.backend.prs[442])
+	h.backend.mu.Unlock()
+	if !ok {
+		t.Fatal("fixture: the whole-tree merge conflicts, so the PR is not rebase-only conflicting")
+	}
+
+	if got, err := h.caps.PRForge.Mergeable(url); err != nil || got != forge.MergeableUnknown {
+		t.Errorf("Mergeable = (%q, %v), want %q", got, err, forge.MergeableUnknown)
+	}
+	err := h.cf.Merge(url)
+	if err == nil || errors.Is(err, forge.ErrMergeTransient) {
+		t.Fatalf("Merge = %v, want a permanent error", err)
+	}
+	if errors.Is(err, forge.ErrMergeConflict) || errors.Is(err, forge.ErrMergeBlockedByChecks) {
+		t.Errorf("Merge = %v, want it neither a conflict nor blocked by checks", err)
+	}
+	if h.Merged(url) {
+		t.Error("a refused merge landed")
 	}
 }

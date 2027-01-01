@@ -110,6 +110,9 @@ type restPR struct {
 	comments []string
 	rollups  []string
 	contexts []scriptedContext
+	// rebaseableUnknown makes the PR report rebaseable null, as GitHub does
+	// while it is still computing.
+	rebaseableUnknown bool
 	// fork is the full name of the repository the head lives in when it is not
 	// the base repository; empty is a same-repository PR.
 	fork string
@@ -164,6 +167,8 @@ type restBackend struct {
 	reruns []string
 	// threadReplies is each review-thread reply request, as "thread: body".
 	threadReplies []string
+	// draftFlips is each accepted draft-state mutation, "draft" or "ready".
+	draftFlips []string
 	// labels is the repository's label registry; hits counts every request the
 	// server received, accepted or not; tokens are extra Authorization values
 	// it accepts beside connectorToken's, and auths the Authorization of each
@@ -408,9 +413,12 @@ func (b *restBackend) wirePR(p *restPR) map[string]any {
 	if p.merged {
 		mergedAt = "2026-01-01T00:00:00Z"
 	}
-	var mergeable any
+	var mergeable, rebaseable any
 	if !p.merged && !p.closed {
-		_, mergeable = b.rebaseTree(p)
+		_, mergeable = b.mergeTree(p)
+		if !p.rebaseableUnknown {
+			rebaseable = b.rebaseable(p)
+		}
 	}
 	// An open PR carries GitHub's test-merge commit, which is not a landing.
 	mergeCommit := fakeSHA(p.num)
@@ -423,7 +431,7 @@ func (b *restBackend) wirePR(p *restPR) map[string]any {
 	}
 	return map[string]any{
 		"number": p.num, "html_url": b.prURL(p.num), "state": state, "merged_at": mergedAt, "draft": p.draft,
-		"node_id": nodeID(p.num), "mergeable": mergeable, "rebaseable": mergeable, "merge_commit_sha": mergeCommit,
+		"node_id": nodeID(p.num), "mergeable": mergeable, "rebaseable": rebaseable, "merge_commit_sha": mergeCommit,
 		"user": map[string]string{"login": p.author},
 		"head": map[string]any{"ref": p.branch, "sha": b.headSHA(p), "repo": map[string]string{"full_name": headRepo}},
 		"base": map[string]any{"ref": p.base, "repo": map[string]string{"full_name": connectorRepo}},
