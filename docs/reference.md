@@ -383,9 +383,10 @@ as a `config` record on stdout. An argument after the verb is a `config`
 error; a flag ahead of the verb that fails to parse prints no record and exits
 1. A Connector that will not load, or a Connector sandbox that did not start,
 is an `internal` record. With `SECURITY_SOURCES` set, a malformed Security knob
-is a `config` record, and a failed alert or Ledger read fails the whole record,
-the `work`, `research` and `recover` counts included; a source whose alert read
-is refused is not a failure, it reads not due.
+is a `config` record, and a failed Ledger read fails the whole record, the
+`work`, `research` and `recover` counts included; a source whose alert read
+fails, is refused, or has no reader is not a failure, it is listed
+`unreadable` with its reason.
 
 | exit | constant | event label | meaning |
 |------|----------|---------|-------------|
@@ -482,7 +483,15 @@ sweep it now:
 - `next_due`: present only when `due` is false and a later time lifts it, as
   UTC RFC 3339 with nanoseconds, the instant a not-due `security` run's
   `not_due` report record carries. It is absent when nothing time-based
-  does, for example a source whose token is refused reading alerts.
+  does.
+- `unreadable` and `reason`: present only when the source's alerts could not
+  be read: the forge refused the read for lack of permission, the Code Forge
+  has no security-alert reader, or the read failed any other way. `reason` is
+  the error text. An unreadable source is never due and carries no
+  `next_due`, but it is not a failure: the exit code, the `work`, `research`
+  and `recover` counts, and the other sources' entries are what they would be
+  without it. A forge that reports the alerts as not enabled is not
+  unreadable; that source is plain not due.
 
 The entry shape is generic, so a later section for Butler Chores can reuse it.
 
