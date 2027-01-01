@@ -8,8 +8,12 @@ import (
 	"os"
 	"time"
 
+	"spindrift.dev/launcher/internal/backendkit"
+	"spindrift.dev/launcher/internal/butler"
+	"spindrift.dev/launcher/internal/chore"
 	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/connectorruntime"
+	"spindrift.dev/launcher/internal/daemon"
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkind"
 	"spindrift.dev/launcher/internal/exitcode"
@@ -37,6 +41,8 @@ type demandKinds struct {
 	Work     demandWork      `json:"work"`
 	Research demandIssueKind `json:"research"`
 	Recover  demandCount     `json:"recover"`
+	// Security is never nil, so no enabled source prints [].
+	Security []demandUnit `json:"security"`
 }
 
 // demandIssueKind is an issue-backed kind's entry: what it would take, and
@@ -44,6 +50,16 @@ type demandKinds struct {
 type demandIssueKind struct {
 	Ready      int              `json:"ready"`
 	InProgress demandInProgress `json:"in_progress"`
+}
+
+// demandUnit is one enabled Ledger-keyed unit's entry (a Security source; a
+// Butler Chore later): whether it is due now, else NextDue, the instant it may
+// next be due, in the encoding a run's next_due record carries. NextDue is
+// omitted when no instant lifts it.
+type demandUnit struct {
+	Name    string `json:"name"`
+	Due     bool   `json:"due"`
+	NextDue string `json:"next_due,omitempty"`
 }
 
 // demandInProgress splits the Issue route's in-progress issues by whether this
@@ -265,12 +281,13 @@ func selectionView(c config, it forge.IssueTracker, cf forge.CodeForge, caps for
 }
 
 // demandReport answers from the already-built per-kind contexts (pwd holds the
-// recover count's locks, bundles and logs), prints the
-// record, and returns the exit code. The first failing read fails the record.
+// recover count's locks, bundles and logs) and the Security section's read,
+// prints the record, and returns the exit code. The first failing read fails
+// the record.
 // A load site may swallow a Connector sandbox start failure and answer from
 // its fallback, so sandboxFailure is consulted after the reads and, when set,
 // fails the record as internal rather than letting a success record stand.
-func demandReport(work, research readContext, pwd string, includeStranded bool, sandboxFailure func() error, stdout, stderr io.Writer) int {
+func demandReport(work, research readContext, pwd string, includeStranded bool, security func() ([]demandUnit, error), sandboxFailure func() error, stdout, stderr io.Writer) int {
 	// One memo per run: every step shares the in-progress lists and the object
 	// reads (issues, routes, blockers, PRs) the others already made.
 	memo := forge.NewRunMemo()
@@ -291,7 +308,10 @@ func demandReport(work, research readContext, pwd string, includeStranded bool, 
 		if kinds.Research.InProgress, err = inProgressGroups(research, pwd); err != nil {
 			return err
 		}
-		kinds.Recover.Ready, err = recoverReady(work, pwd, includeStranded)
+		if kinds.Recover.Ready, err = recoverReady(work, pwd, includeStranded); err != nil {
+			return err
+		}
+		kinds.Security, err = security()
 		return err
 	}()
 	if sf := sandboxFailure(); sf != nil {
@@ -317,12 +337,88 @@ func newDemandContext(connectors *connectorruntime.Runtime, kind *dispatchkind.D
 	return rc, nil
 }
 
+// loadSecuritySection reads SECURITY_SOURCES and returns the Security section's
+// read. With no source enabled it builds no context and no Ledger, so an
+// operator without Security gains no failure path. Configuration problems are
+// found here, before any read.
+func loadSecuritySection(connectors *connectorruntime.Runtime, kind *dispatchkind.Descriptor) (func() ([]demandUnit, error), error) {
+	sources, err := loadSecuritySources(applyDispatchKind(loadConfig(connectors), kind))
+	if err != nil {
+		return nil, demandConfigError{err}
+	}
+	if len(sources) == 0 {
+		return func() ([]demandUnit, error) { return []demandUnit{}, nil }, nil
+	}
+	rc, err := newDemandContext(connectors, kind)
+	if err != nil {
+		return nil, err
+	}
+	policy, err := securityDemandPolicy(rc.config, sources)
+	if err != nil {
+		return nil, demandConfigError{err}
+	}
+	row, err := ledgerStrategy("demand", rc.config)
+	if err != nil {
+		return nil, demandConfigError{err}
+	}
+	return func() ([]demandUnit, error) { return securityDemand(rc, policy, row) }, nil
+}
+
+// securityDemandPolicy is the part of cmdButler's Policy the due decision
+// reads; Verdicts claims nothing and starts no Box, so the rest is left zero.
+func securityDemandPolicy(cfg config, sources []chore.Chore) (butler.Policy, error) {
+	claimTimeout, err := parseButlerClaimTimeout(cfg.ButlerClaimTimeout)
+	if err != nil {
+		return butler.Policy{}, err
+	}
+	window, err := daemon.ParseWindow(cfg.DaemonAwakeWindow)
+	if err != nil {
+		return butler.Policy{}, err
+	}
+	return butler.Policy{
+		Branch:       cfg.BaseBranch,
+		Chores:       sources,
+		ClaimTimeout: claimTimeout,
+		Budgets:      butlerBudgets(cfg),
+		Zone:         window.Location(),
+		Kind:         cfg.dispatchKind,
+	}, nil
+}
+
+// securityDemand is each enabled source's due verdict, in policy order, judged
+// as a `security` run would and without claiming, running a Box or writing the
+// Ledger. The first failing read fails the section.
+func securityDemand(rc readContext, policy butler.Policy, row backendkit.Strategy) ([]demandUnit, error) {
+	// Not a config error: a hosted Ledger is cloned or fetched here, so a
+	// failure classifies like any forge read.
+	backend, tree, cleanup, err := ledgerFor(rc.config, row)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	names := make([]string, len(policy.Chores))
+	for i, c := range policy.Chores {
+		names[i] = c.Name
+	}
+	noBox := func(dispatch.Chore) dispatch.Dispatcher { panic("demand: a verdict starts no Box") }
+	runner := butler.New(backend, tree, rc.issueTracker, noBox, policy, time.Now).WithAlertReader(rc.capabilities.SecurityAlertReader)
+	verdicts, err := runner.Verdicts(names)
+	if err != nil {
+		return nil, err
+	}
+	units := make([]demandUnit, len(verdicts))
+	for i, v := range verdicts {
+		units[i] = demandUnit{Name: v.Name, Due: v.Due, NextDue: v.Next.Wire()}
+	}
+	return units, nil
+}
+
 // cmdDemand is the `demand` verb: one JSON record on stdout of how many issues
 // each kind would take now, with no Record store, runner, or claim held past
 // the recover count's lock probes. The research family's labels are fixed
 // names, not operator knobs, so an unconfigured research kind is simply a count
 // of zero, never an error.
-func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind *dispatchkind.Descriptor, args []string, stdout, stderr io.Writer) int {
+func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind, securityKind *dispatchkind.Descriptor, args []string, stdout, stderr io.Writer) int {
 	rest, includeStranded, err := extractBareFlag(args, "include-stranded")
 	var answerCache bool
 	if err == nil {
@@ -353,7 +449,11 @@ func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind *dis
 	if err != nil {
 		return writeDemandFailure(err, stdout, stderr)
 	}
-	code := demandReport(work, research, pwd, includeStranded, connectors.SandboxFailure, stdout, stderr)
+	security, err := loadSecuritySection(connectors, securityKind)
+	if err != nil {
+		return writeDemandFailure(err, stdout, stderr)
+	}
+	code := demandReport(work, research, pwd, includeStranded, security, connectors.SandboxFailure, stdout, stderr)
 	// A failed probe saw only part of the queue, and a save keeps only what the
 	// run used, so saving would evict the rest. A failed save costs only the
 	// next run's replays, never this answer.

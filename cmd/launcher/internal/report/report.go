@@ -93,9 +93,9 @@ func (n NextDue) Merge(o NextDue) NextDue {
 	return n
 }
 
-// wire is n's next_due string: UTC at full nanosecond precision, since a live
+// Wire is n's next_due string: UTC at full nanosecond precision, since a live
 // claim lifts one nanosecond past its timeout. "" for the zero value.
-func (n NextDue) wire() string {
+func (n NextDue) Wire() string {
 	switch {
 	case n.OnTipMove:
 		return NextDueOnTipMove
@@ -141,7 +141,7 @@ type recordWire struct {
 
 func (r Record) MarshalJSON() ([]byte, error) {
 	issue, chore := r.Key.Fields()
-	return json.Marshal(recordWire{V: recordVersion, Event: r.Event, Issue: issue, Chore: chore, KeyKind: r.Key.Kind(), Phase: r.Phase, State: r.State, Reason: r.Reason, Outcome: r.Outcome, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.wire(), ResetAt: r.ResetAt, Model: r.Model, ModelRole: r.ModelRole})
+	return json.Marshal(recordWire{V: recordVersion, Event: r.Event, Issue: issue, Chore: chore, KeyKind: r.Key.Kind(), Phase: r.Phase, State: r.State, Reason: r.Reason, Outcome: r.Outcome, Note: r.Note, PassLog: r.PassLog, RecordID: r.RecordID, PRURL: r.PRURL, RunURL: r.RunURL, NextDue: r.NextDue.Wire(), ResetAt: r.ResetAt, Model: r.Model, ModelRole: r.ModelRole})
 }
 
 // UnmarshalJSON leaves Key zero, without error, when neither issue nor chore

@@ -152,7 +152,7 @@ func TestDemandReportReadsFixtureGraph(t *testing.T) {
 		defer stopResearch()
 
 		var out, stderr bytes.Buffer
-		if code := demandReport(x.workCtx, x.researchCtx, x.dir, includeStranded, noSandboxFailure, &out, &stderr); code != 0 {
+		if code := demandReport(x.workCtx, x.researchCtx, x.dir, includeStranded, noSecurity, noSandboxFailure, &out, &stderr); code != 0 {
 			t.Fatalf("code = %d; stderr = %q", code, stderr.String())
 		}
 		return out.Bytes(), workReads(), researchReads()
@@ -216,7 +216,7 @@ func TestDemandReportReadsEachObjectOnce(t *testing.T) {
 	x.workCtx.capabilities = capsFor(x.workCtx.issueTracker, x.workCtx.codeForge)
 
 	var out, stderr bytes.Buffer
-	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSandboxFailure, &out, &stderr); code != 0 {
+	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSecurity, noSandboxFailure, &out, &stderr); code != 0 {
 		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
 	}
 	for _, tc := range []struct {
@@ -274,7 +274,7 @@ func TestDemandReportDoesNotReuseAFailedRead(t *testing.T) {
 
 	x, f := failing(t)
 	var out, stderr bytes.Buffer
-	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSandboxFailure, &out, &stderr); code != 0 {
+	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSecurity, noSandboxFailure, &out, &stderr); code != 0 {
 		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
 	}
 	got := decodeOneRecord(t, out.String()).Kinds.Work
@@ -312,7 +312,7 @@ func TestDemandReportReadsASharedCrossRepoBlockerOnce(t *testing.T) {
 	defer stop()
 
 	var out, stderr bytes.Buffer
-	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSandboxFailure, &out, &stderr); code != 0 {
+	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSecurity, noSandboxFailure, &out, &stderr); code != 0 {
 		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
 	}
 	if got := reads()["/tracker/foreignIssue"]; got != 1 {
@@ -348,7 +348,7 @@ func TestDemandReportReadsASharedPRBlockerOnce(t *testing.T) {
 	defer stop()
 
 	var out, stderr bytes.Buffer
-	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSandboxFailure, &out, &stderr); code != 0 {
+	if code := demandReport(x.workCtx, x.researchCtx, x.dir, false, noSecurity, noSandboxFailure, &out, &stderr); code != 0 {
 		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
 	}
 	if got := reads()["/tracker/pullRequest"]; got != 1 {
@@ -380,7 +380,7 @@ func TestDemandReportMemoDoesNotOutliveARun(t *testing.T) {
 	var records [2][]byte
 	for i := range records {
 		var out, stderr bytes.Buffer
-		if code := demandReport(x.workCtx, x.researchCtx, x.dir, true, noSandboxFailure, &out, &stderr); code != 0 {
+		if code := demandReport(x.workCtx, x.researchCtx, x.dir, true, noSecurity, noSandboxFailure, &out, &stderr); code != 0 {
 			t.Fatalf("run %d: code = %d; stderr = %q", i, code, stderr.String())
 		}
 		records[i] = out.Bytes()
