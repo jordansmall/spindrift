@@ -348,3 +348,24 @@ func TestClaimIssue_CrossProcess(t *testing.T) {
 	}
 	release()
 }
+
+func TestIssueLockHeld(t *testing.T) {
+	dir := tempLogDir(t)
+	if held, err := IssueLockHeld(dir, "7"); err != nil || held {
+		t.Fatalf("free lock: held=%v err=%v, want false, nil", held, err)
+	}
+	release, err := ClaimIssue(dir, "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held, err := IssueLockHeld(dir, "7"); err != nil || !held {
+		t.Errorf("live holder: held=%v err=%v, want true, nil", held, err)
+	}
+	release()
+	if err := os.WriteFile(issueClaimMarkerPath(dir, "7"), []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := IssueLockHeld(dir, "7"); err != nil || held {
+		t.Errorf("free lock with leftover marker: held=%v err=%v, want false, nil", held, err)
+	}
+}

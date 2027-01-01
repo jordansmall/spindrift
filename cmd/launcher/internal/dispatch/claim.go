@@ -53,6 +53,21 @@ func ClaimIssue(pwd, number string) (release func(), err error) {
 	return func() { _ = file.Close() }, nil
 }
 
+// IssueLockHeld reports whether a live run holds number's claim, by taking the
+// lock and dropping it at once. It writes no marker, so a free lock reads as
+// free even when a dead launcher left its marker behind.
+func IssueLockHeld(pwd, number string) (bool, error) {
+	release, err := ClaimIssue(pwd, number)
+	if errors.Is(err, ErrIssueClaimed) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	release()
+	return false, nil
+}
+
 // issueClaimMarkerPath sits beside the lock and, like it, never matches
 // AllAttemptLogPaths' names. A marker with a free lock means the launcher
 // holding the claim died before settling.
