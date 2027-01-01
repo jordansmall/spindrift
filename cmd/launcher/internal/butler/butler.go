@@ -243,38 +243,137 @@ func (r *Runner) mergeLookup(choreName string) recordsdigest.MergeLookup {
 	}
 }
 
-// Sweep picks the first due Chore out of chores (in order) and runs it, or
-// reports why none is due (ADR 0056). A name absent from Policy.Chores is an
-// error, since its Every and PromotionClasses would otherwise silently read
-// as zero. tree.Head and now() are read once so "what's due" is consistent
-// across the whole pass. The due check reads the backend's own view, which
-// for a hosted Ledger is the mirror fetched once at run start (issue #3995):
-// a rival's commit since then is invisible here but still wins the remote's
-// compare-and-swap, so this run's Claim reports LostRace.
-func (r *Runner) Sweep(chores []string) (Outcome, error) {
-	if len(chores) == 0 {
-		return Outcome{}, errors.New("butler: no chores to check")
+// sweepPass is what one pass over a set of Chores judges them against:
+// tree.Head and now() read once, so "what's due" is consistent across the whole
+// pass, and the one budget room shared by every enabled Chore.
+type sweepPass struct {
+	candidates []chore.Chore
+	head       string
+	now        time.Time
+	room       chore.Room
+}
+
+// newPass resolves names against Policy.Chores, in order. A name absent from
+// it is an error, since its Every and PromotionClasses would otherwise
+// silently read as zero.
+func (r *Runner) newPass(names []string) (sweepPass, error) {
+	if len(names) == 0 {
+		return sweepPass{}, errors.New("butler: no chores to check")
 	}
-	candidates := make([]chore.Chore, len(chores))
-	for i, name := range chores {
+	candidates := make([]chore.Chore, len(names))
+	for i, name := range names {
 		j := slices.IndexFunc(r.policy.Chores, func(c chore.Chore) bool { return c.Name == name })
 		if j < 0 {
-			return Outcome{}, fmt.Errorf("butler: chore %q is not configured", name)
+			return sweepPass{}, fmt.Errorf("butler: chore %q is not configured", name)
 		}
 		candidates[i] = r.policy.Chores[j]
 	}
 
 	head, err := r.tree.Head(r.policy.Branch)
 	if err != nil {
+		return sweepPass{}, err
+	}
+	now := r.now()
+
+	today, err := ledger.DayTotalsAll(r.backend, r.policy.choreNames(), now.In(r.policy.Zone))
+	if err != nil {
+		return sweepPass{}, fmt.Errorf("butler: total today's ledgers: %w", err)
+	}
+	return sweepPass{candidates: candidates, head: head, now: now, room: r.policy.Budgets.Room(today)}, nil
+}
+
+// judgement is one Chore's read-only due decision: Sweep and Verdicts both
+// take it from judge, so the two cannot disagree.
+type judgement struct {
+	// src is built once and handed to run, so a records-scoped Chore's digest
+	// renders the very Records it was judged due on. Nil when srcErr is set.
+	src     scopeSource
+	tip     ledger.Tip
+	verdict chore.NotDue
+	// next is zero when due, and when nothing time- or head-based lifts a
+	// not-due verdict.
+	next report.NextDue
+	// srcErr is why the Chore's source could not be built; errSecuritySourceRefused
+	// marks a source that declined to read rather than one that failed.
+	srcErr error
+}
+
+// judge decides whether c is due in the pass. It reads the Ledger and the
+// source but writes nothing: no claim, no Box, no recordObserved. An error is a
+// failed Ledger read; a source that cannot be read is judgement.srcErr.
+func (r *Runner) judge(p sweepPass, c chore.Chore) (judgement, error) {
+	tip, err := r.backend.Read(c.Name)
+	if err != nil {
+		return judgement{}, fmt.Errorf("butler: read %s ledger: %w", c.Name, err)
+	}
+	recent, err := r.backend.History(c.Name, p.now.Add(-c.Every))
+	if err != nil {
+		return judgement{}, fmt.Errorf("butler: read %s ledger history: %w", c.Name, err)
+	}
+	cfg := chore.DueConfig{Every: c.Every, ClaimTimeout: r.policy.ClaimTimeout}
+	src, err := r.scopeSourceFor(c, p.head, tip, p.now)
+	if err != nil {
+		// The warn line carries the Connector's message, so a token that cannot
+		// read alerts never looks like a repo with none.
+		fmt.Fprintf(r.warn, "    ?? %s: %v\n", c.Name, err)
+		return judgement{tip: tip, srcErr: err}, nil
+	}
+	j := judgement{src: src, tip: tip, verdict: src.Due(tip, recent, p.now, p.room, cfg)}
+	if j.verdict != chore.Due {
+		// NextDue reads the budget day from now's Location, so it gets the
+		// policy zone, as the day totals did.
+		at, onTipMove := src.NextDue(tip, recent, p.now.In(r.policy.Zone), p.room, cfg)
+		j.next = report.NextDue{At: at, OnTipMove: onTipMove}
+	}
+	return j, nil
+}
+
+// Verdict is whether one Chore is due, judged read-only.
+type Verdict struct {
+	Name string
+	Due  bool
+	// Next is when a not-due Chore may next be due, or whether a tip move lifts
+	// it; zero when Due and when nothing time- or tip-based lifts it.
+	Next report.NextDue
+}
+
+// Verdicts judges every named Chore the way Sweep would, without claiming,
+// running a Box or recording anything. A source that refuses to read is not
+// due; any other read failure is an error, since a verdict built on it would
+// be a guess.
+func (r *Runner) Verdicts(names []string) ([]Verdict, error) {
+	p, err := r.newPass(names)
+	if err != nil {
+		return nil, err
+	}
+	verdicts := make([]Verdict, 0, len(p.candidates))
+	for _, c := range p.candidates {
+		j, err := r.judge(p, c)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case errors.Is(j.srcErr, errSecuritySourceRefused):
+			verdicts = append(verdicts, Verdict{Name: c.Name})
+		case j.srcErr != nil:
+			return nil, fmt.Errorf("butler: %s: %w", c.Name, j.srcErr)
+		default:
+			verdicts = append(verdicts, Verdict{Name: c.Name, Due: j.verdict == chore.Due, Next: j.next})
+		}
+	}
+	return verdicts, nil
+}
+
+// Sweep picks the first due Chore out of chores (in order) and runs it, or
+// reports why none is due (ADR 0056). The due check reads the backend's own
+// view, which for a hosted Ledger is the mirror fetched once at run start
+// (issue #3995): a rival's commit since then is invisible here but still wins
+// the remote's compare-and-swap, so this run's Claim reports LostRace.
+func (r *Runner) Sweep(chores []string) (Outcome, error) {
+	p, err := r.newPass(chores)
+	if err != nil {
 		return Outcome{}, err
 	}
-	whenNow := r.now()
-
-	today, err := ledger.DayTotalsAll(r.backend, r.policy.choreNames(), whenNow.In(r.policy.Zone))
-	if err != nil {
-		return Outcome{}, fmt.Errorf("butler: total today's ledgers: %w", err)
-	}
-	room := r.policy.Budgets.Room(today)
 
 	var reasons []string
 	type answer struct {
@@ -283,54 +382,38 @@ func (r *Runner) Sweep(chores []string) (Outcome, error) {
 	}
 	var answers []answer
 	var readErr error
-	for _, c := range candidates {
-		tip, err := r.backend.Read(c.Name)
+	for _, c := range p.candidates {
+		j, err := r.judge(p, c)
 		if err != nil {
-			return Outcome{}, fmt.Errorf("butler: read %s ledger: %w", c.Name, err)
+			return Outcome{}, err
 		}
-		recent, err := r.backend.History(c.Name, whenNow.Add(-c.Every))
-		if err != nil {
-			return Outcome{}, fmt.Errorf("butler: read %s ledger history: %w", c.Name, err)
-		}
-		cfg := chore.DueConfig{Every: c.Every, ClaimTimeout: r.policy.ClaimTimeout}
-		// The source is built once here and handed to run, so a records-scoped
-		// Chore's digest renders the very Records it was judged due on.
-		src, err := r.scopeSourceFor(c, head, tip, whenNow)
-		if err != nil {
-			if errors.Is(err, errSecuritySourceRefused) {
-				// The warn line carries the Connector's message, so a token that
-				// cannot read alerts never looks like a repo with none. A refusal
-				// is not a sweep failure, so it never sends the Daemon backing off
-				// toward its breaker; the sweep ends not-due only when nothing
-				// else runs.
-				fmt.Fprintf(r.warn, "    ?? %s: %v\n", c.Name, err)
-				reasons = append(reasons, fmt.Sprintf("Security source %q refused: %v", c.Name, err))
+		if j.srcErr != nil {
+			if errors.Is(j.srcErr, errSecuritySourceRefused) {
+				// A refusal is not a sweep failure, so it never sends the Daemon
+				// backing off toward its breaker; the sweep ends not-due only when
+				// nothing else runs.
+				reasons = append(reasons, fmt.Sprintf("Security source %q refused: %v", c.Name, j.srcErr))
 				continue
 			}
 			// A source that cannot be read must not stop a later one running,
 			// but it is a sweep failure, so when nothing else runs the first
 			// such error is returned and the Daemon backs off.
-			fmt.Fprintf(r.warn, "    ?? %s: %v\n", c.Name, err)
 			if readErr == nil {
-				readErr = fmt.Errorf("butler: %s: %w", c.Name, err)
+				readErr = fmt.Errorf("butler: %s: %w", c.Name, j.srcErr)
 			}
 			continue
 		}
-		verdict := src.Due(tip, recent, whenNow, room, cfg)
-		if verdict != chore.Due {
-			reasons = append(reasons, fmt.Sprintf("chore %q not due: %s", c.Name, verdict))
-			// NextDue reads the budget day from now's Location, so it gets the
-			// policy zone, as the day totals above did.
-			at, onTipMove := src.NextDue(tip, recent, whenNow.In(r.policy.Zone), room, cfg)
+		if j.verdict != chore.Due {
+			reasons = append(reasons, fmt.Sprintf("chore %q not due: %s", c.Name, j.verdict))
 			// (zero, false): nothing time- or head-based lifts it, so there is
 			// nothing to tell the daemon.
-			if !at.IsZero() || onTipMove {
-				answers = append(answers, answer{name: c.Name, next: report.NextDue{At: at, OnTipMove: onTipMove}})
+			if !j.next.IsZero() {
+				answers = append(answers, answer{name: c.Name, next: j.next})
 			}
-			r.recordObserved(c.Name, src, tip, whenNow)
+			r.recordObserved(c.Name, j.src, j.tip, p.now)
 			continue
 		}
-		return r.run(c, src, tip, whenNow, room)
+		return r.run(c, j.src, j.tip, p.now, p.room)
 	}
 
 	if readErr != nil {
