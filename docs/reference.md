@@ -21,8 +21,8 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift research`             | advise-only research dispatch: launch one container per `agent-research` issue, post a verdict comment, apply the terminal label — see [Research dispatch](#research-dispatch) |
 | `spindrift research 42 57`       | research exactly these issues, same selective semantics as `dispatch <nums>`    |
 | `spindrift research --self-contained` | review each issue from its body and comments alone, cloning no Target repo and needing no `REPO_SLUG` or `GH_TOKEN`; `dispatch` and `recover` reject it — see [Self-contained research mode](#self-contained-research-mode) |
-| `spindrift butler [--chore <name>]` | one-shot butler sweep of the first due enabled Chore (`BUTLER_CHORES` order), or only the one named — claims the Chore's Ledger, scans the next slice of the tree, runs one advise-only Box, files findings (the host, never the Box, may promote a finding to `ready-for-agent` or land it as a patch PR, ADR 0057; both opt-in, off while `BUTLER_MAX_PROMOTIONS_PER_DAY` / `BUTLER_MAX_PATCHES_PER_DAY` stay `0`), writes a done Ledger commit; exits "no work" (2) if none is due — `local`, `github`, or `forgejo` forge, see [Butler](#butler) |
-| `spindrift security [--source <name>]` | one-shot sweep of the first due Security source (`SECURITY_SOURCES` order), or only the one named — claims the source's Ledger, runs one advise-only Box over its forge alerts, files findings; refuses naming `SECURITY_SOURCES` when it lists none (ADR 0083) — see [Security kind](#security-kind) |
+| `spindrift butler [--chore <name>]` | one-shot butler sweep of the first due enabled Chore (`BUTLER_CHORES` order), or only the one named — claims the Chore's Ledger, scans the next slice of the tree, runs one advise-only Box, files findings (the host, never the Box, may promote a finding to `ready-for-agent` or land it as a patch PR, ADR 0057; both opt-in, off while `BUTLER_MAX_PROMOTIONS_PER_DAY` / `BUTLER_MAX_PATCHES_PER_DAY` stay `0`), writes a done Ledger commit; exits "no work" (2) if none is due, 7 on an operator stop, which ends the Box and releases the claim — `local`, `github`, or `forgejo` forge, see [Butler](#butler) |
+| `spindrift security [--source <name>]` | one-shot sweep of the first due Security source (`SECURITY_SOURCES` order), or only the one named — claims the source's Ledger, runs one advise-only Box over its forge alerts, files findings; refuses naming `SECURITY_SOURCES` when it lists none (ADR 0083); exits 7 on an operator stop, which ends the Box and releases the claim — see [Security kind](#security-kind) |
 | `spindrift preview [issue...]`   | dry run: show what `dispatch` would pick up, and the wave ordering               |
 | `spindrift demand [--include-stranded] [--answer-cache]` | print one JSON record of how many issues each kind would take now, then exit — see [`spindrift demand` exit codes](#spindrift-demand-exit-codes) |
 | `spindrift build`                | realize/load the agent image and the Connector sandbox (or store closures and `connector-host`) without running any agent |
@@ -11287,7 +11287,14 @@ invocation exit as "no work"; a claim older than `BUTLER_CLAIM_TIMEOUT`
 (schema key `butlerClaimTimeout`, default `6h`) is treated as a crashed
 worker's leftover and taken over, carrying `lastSwept` and `cursor` forward
 from the last done commit so the takeover resumes the sweep rather than
-restarting it. A run that itself crashes leaves the claim standing and exits
+restarting it. A run stopped by SIGTERM or SIGINT is not a crash: the first
+signal kills the Box, releases the claim with a `recorded` Ledger commit, not a
+done one, leaving `lastSwept` and `cursor` unchanged, so the release restarts
+neither `BUTLER_CLAIM_TIMEOUT` nor `BUTLER_EVERY` (the stopped run still counts
+toward `BUTLER_MAX_SWEEPS_PER_DAY`), settles the run with reason `stopped`, and
+exits 7; a signal before the Box starts takes no claim. If the kill itself
+fails, the claim stays held and the run settles when the Box ends. A run that
+itself crashes leaves the claim standing and exits
 non-zero, so the next invocation's staleness check is the only recovery path
 — there is no separate `recover` for butler. A sweep whose findings all fail
 to file (typically a missing provenance label) counts as such a crash: the run
@@ -13045,7 +13052,7 @@ happens next (the table lives in `cmd/launcher/internal/exitcode`):
 | 4    | `exitcode.ImageStale` | `image-stale` | `CONTINUOUS_DISPATCH` mode: the freshness probe found the loaded host launcher is stale relative to the flake's launcher-currency attr (or that the loaded image would also be rebuilt against the current base-branch tip: always under the OCI runtime, and under bwrap only when its hot-swap is unconfigured or fails); in-flight Boxes finished, no new ones launched |
 | 5    | `exitcode.HostTainted` | `host-tainted` | the loaded image is stale in a way no rebuild converges (host-tainted: a host-system derivation reached the image graph, so the same base tip stays stale after a rebuild against it) |
 | 6    | `exitcode.ConfigInvalid` | `config-invalid` | bootstrap rejected the config — e.g. a missing required setting, or flags that cannot combine |
-| 7    | `exitcode.SignalledStop` | `signalled-stop` | an operator asked the run to stop — the one-shot dispatch wave, selective dispatch, research, and the `recover` gate all share this same two-stage latch, not just `CONTINUOUS_DISPATCH` mode. On one signal the launcher stopped claiming new issues, let in-flight Boxes finish and settle, ran its normal teardown, and exited; on a second signal it instead reaped every in-flight Box and released their issues back to the dispatchable pool before exiting. Both are the same code deliberately — each means "you asked me to stop" |
+| 7    | `exitcode.SignalledStop` | `signalled-stop` | an operator asked the run to stop — the one-shot dispatch wave, selective dispatch, research, and the `recover` gate all share this same two-stage latch, not just `CONTINUOUS_DISPATCH` mode (a `butler` or `security` sweep is one Box, so it has no drain stage: the first signal ends the Box and releases the sweep's Ledger claim without advancing `lastSwept` or the cursor, so the release restarts neither the claim timeout nor the interval; a signal before the Box starts takes no claim; either way the verb exits 7). On one signal the launcher stopped claiming new issues, let in-flight Boxes finish and settle, ran its normal teardown, and exited; on a second signal it instead reaped every in-flight Box and released their issues back to the dispatchable pool before exiting. Both are the same code deliberately — each means "you asked me to stop" |
 | 8    | `exitcode.BoxAbsent` | `box-absent` | a `--no-build` start found the Box or its Connector sandbox absent, before any tracker call |
 
 Exit 4's own rebuild cost differs by which dimension is stale. When the image
