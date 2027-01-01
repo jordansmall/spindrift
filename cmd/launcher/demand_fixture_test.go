@@ -25,8 +25,19 @@ func TestDemandRecordFixture(t *testing.T) {
 	reset := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	var stdout, stderr bytes.Buffer
 
+	// The first answer has no source enabled; the second and third between them
+	// show each verdict: due, not due until an instant, and not due with nothing
+	// that lifts it.
+	security := [][]demandUnit{
+		{},
+		{
+			{Name: "code", Due: true},
+			{Name: "dependency", NextDue: "2030-01-02T03:04:05.000000001Z"},
+		},
+		{{Name: "dependency"}},
+	}
 	none := demandInProgress{Unmarked: []string{}, MarkedLocked: []string{}, MarkedFree: []string{}}
-	for _, work := range []demandWork{
+	for i, work := range []demandWork{
 		{Ready: 3, Held: []demandHeld{}, InProgress: demandInProgress{
 			Unmarked: []string{"12"}, MarkedLocked: []string{"14"}, MarkedFree: []string{"15"},
 		}},
@@ -34,9 +45,10 @@ func TestDemandRecordFixture(t *testing.T) {
 			{Issue: "20", Blocker: "acme/x#4", State: "open"},
 			{Issue: "21", Blocker: "33", State: "unreadable", Error: "read issue 33: 502 bad gateway"},
 		}, InProgress: none},
+		{Ready: 0, Held: []demandHeld{}, InProgress: none},
 	} {
 		code := writeDemand(demandRecord{V: demandRecordVersion, Kinds: &demandKinds{
-			Work: work, Research: demandIssueKind{Ready: 1, InProgress: none},
+			Work: work, Research: demandIssueKind{Ready: 1, InProgress: none}, Security: security[i],
 		}}, exitcode.DemandAnswered, &stdout, &stderr)
 		if code != int(exitcode.DemandAnswered) {
 			t.Fatalf("answered: exit code = %d", code)

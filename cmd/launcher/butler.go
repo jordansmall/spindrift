@@ -101,6 +101,16 @@ type choreCatalog struct {
 	known bool
 }
 
+// ledgerStrategy is cfg.CodeForge's backend row, refused when that forge has no
+// Ledger site; verb prefixes the refusal.
+func ledgerStrategy(verb string, cfg config) (backendkit.Strategy, error) {
+	row, ok := backendkit.ByName(cfg.CodeForge)
+	if !ok || row.NewLedger == nil {
+		return backendkit.Strategy{}, fmt.Errorf("%s: CODE_FORGE=%q cannot host a %s Ledger (supported: %s)", verb, cfg.CodeForge, cfg.ledgerKind().Name, strings.Join(ledgerCapableNames(), ", "))
+	}
+	return row, nil
+}
+
 // butlerPreflight holds the guards cmdButler checks before it claims
 // anything. It rejects a malformed BUTLER_CHORE_CLASSES, or
 // BUTLER_PATCH_CLASSES when BUTLER_MAX_PATCHES_PER_DAY > 0 (a Chore with no
@@ -121,9 +131,8 @@ func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler 
 	if bySources {
 		noUnits = chore.ErrNoSources
 	}
-	row, ok := backendkit.ByName(cfg.CodeForge)
-	if !ok || row.NewLedger == nil {
-		return nil, fmt.Errorf("%s: CODE_FORGE=%q cannot host a %s Ledger (supported: %s)", verb, cfg.CodeForge, kind.Name, strings.Join(ledgerCapableNames(), ", "))
+	if _, err := ledgerStrategy(verb, cfg); err != nil {
+		return nil, err
 	}
 	if choreName != "" && !promptassembly.ValidChoreName(choreName) {
 		return nil, fmt.Errorf("%s: %s %q: invalid name format: %s", verb, unit, choreName, promptassembly.ChoreNameRule)
@@ -132,12 +141,7 @@ func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler 
 	var chores []chore.Chore
 	var err error
 	if bySources {
-		chores, err = chore.LoadSources(chore.Knobs{
-			Chores:             units,
-			Classes:            cfg.ledgerString(names.Classes),
-			SeverityFloor:      cfg.ledgerString(names.SeverityFloor),
-			SeverityPriorities: cfg.ledgerString(names.SeverityPriorities),
-		})
+		chores, err = loadSecuritySources(cfg)
 	} else {
 		chores, err = chore.Load(chore.Knobs{
 			Chores:           units,
@@ -201,6 +205,19 @@ func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler 
 		return nil, err
 	}
 	return chores, nil
+}
+
+// loadSecuritySources is the Security sources SECURITY_SOURCES enables, in
+// order; none when it is empty. butlerPreflight and demand read them here, so
+// they cannot disagree on which sources are enabled.
+func loadSecuritySources(cfg config) ([]chore.Chore, error) {
+	names := cfg.ledgerKind().Knobs
+	return chore.LoadSources(chore.Knobs{
+		Chores:             cfg.ledgerString(names.Units),
+		Classes:            cfg.ledgerString(names.Classes),
+		SeverityFloor:      cfg.ledgerString(names.SeverityFloor),
+		SeverityPriorities: cfg.ledgerString(names.SeverityPriorities),
+	})
 }
 
 // checkRecordsDigests fails when a records-scoped catalog row, enabled or not,

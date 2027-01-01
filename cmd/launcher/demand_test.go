@@ -50,6 +50,11 @@ type demandWire struct {
 		} `json:"work"`
 		Research struct{ Ready int } `json:"research"`
 		Recover  struct{ Ready int } `json:"recover"`
+		Security []struct {
+			Name    string `json:"name"`
+			Due     bool   `json:"due"`
+			NextDue string `json:"next_due"`
+		} `json:"security"`
 	} `json:"kinds"`
 	Error *struct {
 		Class   string `json:"class"`
@@ -78,12 +83,12 @@ func TestDemandReport_CountsReadyIssuesPerKind(t *testing.T) {
 	research.SetIssue(forge.Issue{Number: "3", Labels: []string{"agent-research"}})
 
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSecurity, noSandboxFailure, &stdout, &stderr)
 
 	if code != int(exitcode.DemandAnswered) {
 		t.Fatalf("code = %d, want 0; stderr = %q", code, stderr.String())
 	}
-	want := `{"v":1,"kinds":{"work":{"ready":2,"held_on_route":0,"held":[],"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}},"research":{"ready":1,"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}},"recover":{"ready":0}},"error":null}` + "\n"
+	want := `{"v":1,"kinds":{"work":{"ready":2,"held_on_route":0,"held":[],"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}},"research":{"ready":1,"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}},"recover":{"ready":0},"security":[]},"error":null}` + "\n"
 	if stdout.String() != want {
 		t.Errorf("stdout = %q, want %q", stdout.String(), want)
 	}
@@ -92,7 +97,7 @@ func TestDemandReport_CountsReadyIssuesPerKind(t *testing.T) {
 func TestDemandReport_EmptyQueueAnswersZero(t *testing.T) {
 	work, research := demandFakes()
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSecurity, noSandboxFailure, &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("code = %d, want 0", code)
 	}
@@ -122,7 +127,7 @@ func TestDemandReport_ErrorsClassify(t *testing.T) {
 			work, research := demandFakes()
 			work.ListIssuesErr = tt.err
 			var stdout, stderr bytes.Buffer
-			code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
+			code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSecurity, noSandboxFailure, &stdout, &stderr)
 
 			if code != int(tt.wantCode) {
 				t.Fatalf("code = %d, want %d", code, tt.wantCode)
@@ -145,7 +150,7 @@ func TestDemandReport_ResearchFailureFailsTheRecord(t *testing.T) {
 	work, research := demandFakes()
 	research.ListIssuesErr = forge.ErrAuthFailure
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSecurity, noSandboxFailure, &stdout, &stderr)
 	if code != int(exitcode.DemandTracker) {
 		t.Fatalf("code = %d, want %d", code, exitcode.DemandTracker)
 	}
@@ -216,7 +221,7 @@ func recoverDemandContext(s demandStage) readContext {
 func demandRecoverRecord(rc readContext, dir string) (int, demandWire, string) {
 	research := demandFakeContext(forge.NewFake(forge.ResearchDispatchLabels()), dispatchkind.Research)
 	var stdout, stderr bytes.Buffer
-	code := demandReport(rc, research, dir, false, noSandboxFailure, &stdout, &stderr)
+	code := demandReport(rc, research, dir, false, noSecurity, noSandboxFailure, &stdout, &stderr)
 	var rec demandWire
 	_ = json.Unmarshal(stdout.Bytes(), &rec)
 	return code, rec, stderr.String()
@@ -291,7 +296,7 @@ func TestDemandReport_DepsOfRateLimitFailsRecord(t *testing.T) {
 	work.IssueErrByNum = map[string]error{"1": &forge.RateLimitError{Reset: time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)}}
 
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSecurity, noSandboxFailure, &stdout, &stderr)
 
 	if code != int(exitcode.DemandRateLimited) {
 		t.Fatalf("code = %d, want %d; stdout = %q", code, exitcode.DemandRateLimited, stdout.String())
@@ -321,7 +326,7 @@ func TestDemandReport_RouteReadRateLimitFailsRecord(t *testing.T) {
 	wc.issueTracker = rateLimitedRoute{work}
 
 	var stdout, stderr bytes.Buffer
-	code := demandReport(wc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
+	code := demandReport(wc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSecurity, noSandboxFailure, &stdout, &stderr)
 
 	if code != int(exitcode.DemandRateLimited) {
 		t.Fatalf("code = %d, want %d; stdout = %q", code, exitcode.DemandRateLimited, stdout.String())
@@ -360,7 +365,7 @@ func TestDemandReport_ParentReadFailures(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			var code int
 			if leaked := captureStdout(t, func() {
-				code = demandReport(wc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
+				code = demandReport(wc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSecurity, noSandboxFailure, &stdout, &stderr)
 			}); leaked != "" {
 				t.Errorf("demandReport wrote to os.Stdout: %q", leaked)
 			}
@@ -380,6 +385,9 @@ func TestDemandReport_ParentReadFailures(t *testing.T) {
 }
 
 func noSandboxFailure() error { return nil }
+
+// noSecurity is the section of an operator with SECURITY_SOURCES empty.
+func noSecurity() ([]demandUnit, error) { return []demandUnit{}, nil }
 
 // erroringSandbox is the in-process engine reporting a start failure, as a
 // sandbox whose runner did not start does after a load site swallowed it.
@@ -406,6 +414,9 @@ func TestMainRun_Demand_CountsReadyIssuesFromTheTracker(t *testing.T) {
 	rec := decodeOneRecord(t, stdout.String())
 	if rec.Error != nil || rec.Kinds == nil || rec.Kinds.Work.Ready != 1 {
 		t.Errorf("record = %+v, want work.ready = 1 and no error", rec)
+	}
+	if rec.Kinds.Security == nil || len(rec.Kinds.Security) != 0 {
+		t.Errorf("security = %#v, want [] with SECURITY_SOURCES empty", rec.Kinds.Security)
 	}
 }
 
@@ -480,7 +491,7 @@ func TestDemandReport_ResearchCountsABlockedCandidate(t *testing.T) {
 	research.NativeDeps = map[string][]string{"3": {"9"}}
 
 	var stdout, stderr bytes.Buffer
-	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
+	code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSecurity, noSandboxFailure, &stdout, &stderr)
 
 	if code != 0 {
 		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
@@ -523,7 +534,7 @@ func TestDemandReport_InProgressLockProbeNeverBlocksOrHolds(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	done := make(chan int, 1)
 	go func() {
-		done <- demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), pwd, false, noSandboxFailure, &stdout, &stderr)
+		done <- demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), pwd, false, noSecurity, noSandboxFailure, &stdout, &stderr)
 	}()
 	select {
 	case code := <-done:
@@ -560,7 +571,7 @@ func TestDemandReport_InProgressListFailureFailsTheRecord(t *testing.T) {
 	rc := demandFakeContext(work, dispatchkind.Work)
 	rc.issueTracker = failInProgressTracker{work, &forge.RateLimitError{}}
 	var stdout, stderr bytes.Buffer
-	code := demandReport(rc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
+	code := demandReport(rc, demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSecurity, noSandboxFailure, &stdout, &stderr)
 	if code != int(exitcode.DemandRateLimited) {
 		t.Fatalf("code = %d, want %d; stderr = %q", code, exitcode.DemandRateLimited, stderr.String())
 	}
@@ -576,7 +587,7 @@ func TestDemandReport_InProgressMarkerKindDoesNotFilter(t *testing.T) {
 	work.SetIssue(forge.Issue{Number: "7", Labels: []string{testDispatchLabels.InProgress}})
 	writeClaimMarkerFile(t, pwd, "7") // kind "work"; the research kind has no #7 in progress
 	var stdout, stderr bytes.Buffer
-	if code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), pwd, false, noSandboxFailure, &stdout, &stderr); code != 0 {
+	if code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), pwd, false, noSecurity, noSandboxFailure, &stdout, &stderr); code != 0 {
 		t.Fatalf("code = %d; stderr = %q", code, stderr.String())
 	}
 	var rec demandRecord
@@ -761,7 +772,7 @@ func TestDemandReport_PullRequestBlocker(t *testing.T) {
 			work.PullRequests = map[string]forge.PRState{"85": tc.state}
 
 			var stdout, stderr bytes.Buffer
-			code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSandboxFailure, &stdout, &stderr)
+			code := demandReport(demandFakeContext(work, dispatchkind.Work), demandFakeContext(research, dispatchkind.Research), t.TempDir(), false, noSecurity, noSandboxFailure, &stdout, &stderr)
 
 			if code != 0 {
 				t.Fatalf("code = %d; stderr = %q", code, stderr.String())

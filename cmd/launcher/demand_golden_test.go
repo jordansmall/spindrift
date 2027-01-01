@@ -174,7 +174,7 @@ func TestDemandReport_GoldenQueuesAgreeWithDispatch(t *testing.T) {
 			// that prints there would corrupt it without touching the buffer.
 			var code int
 			if leaked := captureStdout(t, func() {
-				code = demandReport(s.workContext(), research, s.dir, false, noSandboxFailure, &stdout, &stderr)
+				code = demandReport(s.workContext(), research, s.dir, false, noSecurity, noSandboxFailure, &stdout, &stderr)
 			}); leaked != "" {
 				t.Errorf("demandReport wrote to os.Stdout: %q", leaked)
 			}
