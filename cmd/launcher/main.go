@@ -1398,6 +1398,11 @@ func run(lc *launchContext, stdout, stderr io.Writer) error {
 	claimer := waves.NewLabelClaimer(it, c.Label, c.InProgressLabel)
 	tally := &settle.Tally{}
 	if err := waves.Dispatch(cfg, &waves.Session{Terminated: terminated, Tally: tally}, it, cf, pwd, f, s, in, claimer); err != nil {
+		if errors.Is(err, waves.ErrAllLockHeld) {
+			if rerr := reconcileAfterDispatch(c, it, cf, lp, caps, pwd, stdout); rerr != nil {
+				return rerr
+			}
+		}
 		return err
 	}
 
@@ -1784,6 +1789,9 @@ func selectiveDispatchExitCode(lc *launchContext, nums []string, forceYes bool, 
 	if errors.Is(err, waves.ErrSignalledStop) {
 		return int(exitcode.SignalledStop)
 	}
+	if errors.Is(err, waves.ErrAllLockHeld) {
+		return int(exitcode.QueueEmpty)
+	}
 	if errors.Is(err, waves.ErrOpenNoneDispatchable) {
 		return int(exitcode.NoneDispatchable)
 	}
@@ -1810,7 +1818,7 @@ func exitCodeFor(err error) int {
 		return int(exitcode.Dispatched)
 	case errors.Is(err, waves.ErrSignalledStop):
 		return int(exitcode.SignalledStop)
-	case errors.Is(err, errQueueEmpty):
+	case errors.Is(err, errQueueEmpty), errors.Is(err, waves.ErrAllLockHeld):
 		return int(exitcode.QueueEmpty)
 	case errors.Is(err, waves.ErrOpenNoneDispatchable):
 		return int(exitcode.NoneDispatchable)
