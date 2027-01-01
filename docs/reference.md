@@ -24,7 +24,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift butler [--chore <name>]` | one-shot butler sweep of the first due enabled Chore (`BUTLER_CHORES` order), or only the one named — claims the Chore's Ledger, scans the next slice of the tree, runs one advise-only Box, files findings (the host, never the Box, may promote a finding to `ready-for-agent` or land it as a patch PR, ADR 0057; both opt-in, off while `BUTLER_MAX_PROMOTIONS_PER_DAY` / `BUTLER_MAX_PATCHES_PER_DAY` stay `0`), writes a done Ledger commit; exits "no work" (2) if none is due — `local`, `github`, or `forgejo` forge, see [Butler](#butler) |
 | `spindrift security [--source <name>]` | one-shot sweep of the first due Security source (`SECURITY_SOURCES` order), or only the one named — claims the source's Ledger, runs one advise-only Box over its forge alerts, files findings; refuses naming `SECURITY_SOURCES` when it lists none (ADR 0083) — see [Security kind](#security-kind) |
 | `spindrift preview [issue...]`   | dry run: show what `dispatch` would pick up, and the wave ordering               |
-| `spindrift demand [--include-stranded] [--answer-cache]` | print one JSON record of how many issues each kind would take now, then exit — see [`spindrift demand` exit codes](#spindrift-demand-exit-codes) |
+| `spindrift demand [--include-stranded] [--answer-cache]` | print one JSON record of how many issues each kind would take now and whether each enabled Security source is due, then exit — see [`spindrift demand` exit codes](#spindrift-demand-exit-codes) |
 | `spindrift build`                | realize/load the agent image and the Connector sandbox (or store closures and `connector-host`) without running any agent |
 | `spindrift recover <issue>`      | re-run the merge gate for one issue (adopt a stranded `agent-in-progress`, or land a parked relay) |
 | `spindrift recover`              | with no issue, first adopt the oldest open issue labeled `agent-recover` (queue mode, no workflow needed; see [Daemon](#daemon)), else land one `agent-failed` issue whose outbox holds a `seam.bundle` from a run that self-reported `status=ready` (from its land pass, if it ran a review loop), has no open PR, has a free host claim, and is outside its backoff and under `MAX_RECOVER_ATTEMPTS` for that bundle; exits 2 when none qualifies, 7 on an operator stop; `github`/`forgejo` only, refused on `local` (ADR 0039); `--include-stranded` (queue mode only, refused beside an issue number) also adopts stranded `agent-in-progress` issues, the oldest claim first (releasing one with nothing to salvage back to dispatchable, or parking it on `agent-failed` on its `MAX_RECOVER_ATTEMPTS`th strand; a live launcher settling the issue clears its release record), after the trigger-label issues and before the `agent-failed` ones |
@@ -365,13 +365,14 @@ evaluation before doctor runs); see
 ### `spindrift demand` exit codes
 
 `spindrift demand` answers how many issues each dispatch kind would take
-right now, then exits. It is read-only: it holds no lock (it probes a recover
-candidate's per-issue lock and releases it at once), writes no Record,
-builds no runner, and claims nothing. Standard output holds exactly one JSON
+right now, and whether each enabled Security source is due, then exits. It is
+read-only: it holds no lock (it probes a recover candidate's per-issue lock
+and releases it at once), writes no Record or Ledger entry, builds no runner,
+and claims nothing. Standard output holds exactly one JSON
 record and a newline; stderr may carry the error text.
 
 ```json
-{"v":1,"kinds":{"work":{"ready":3,"held_on_route":0,"held":[],"in_progress":{"unmarked":["12"],"marked_locked":["14"],"marked_free":["15"]}},"research":{"ready":1,"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}},"recover":{"ready":0}},"error":null}
+{"v":1,"kinds":{"work":{"ready":3,"held_on_route":0,"held":[],"in_progress":{"unmarked":["12"],"marked_locked":["14"],"marked_free":["15"]}},"research":{"ready":1,"in_progress":{"unmarked":[],"marked_locked":[],"marked_free":[]}},"recover":{"ready":0},"security":[]},"error":null}
 ```
 
 On failure `kinds` is absent and `error` is `{"class", "message"}`, with
@@ -381,7 +382,10 @@ RFC 3339 `reset` when the forge reported when a rate limit lifts. A broken
 as a `config` record on stdout. An argument after the verb is a `config`
 error; a flag ahead of the verb that fails to parse prints no record and exits
 1. A Connector that will not load, or a Connector sandbox that did not start,
-is an `internal` record.
+is an `internal` record. With `SECURITY_SOURCES` set, a malformed Security knob
+is a `config` record, and a failed alert or Ledger read fails the whole record,
+the `work`, `research` and `recover` counts included; a source whose alert read
+is refused is not a failure, it reads not due.
 
 | exit | constant | event label | meaning |
 |------|----------|---------|-------------|
@@ -459,6 +463,29 @@ holds reads as `unmarked`; a stranded issue adopted by `recover
 --include-stranded` writes a marker, so it reads as `marked_locked` while the
 run lives. `recover` itself has no `in_progress`.
 
+`security` is an array, not an object with a `ready`: one entry per source
+`SECURITY_SOURCES` enables, in that order, always present and `[]` when none
+is enabled. An entry names the source and says whether a `security` run would
+sweep it now:
+
+```json
+"security":[{"name":"code","due":true},
+            {"name":"dependency","due":false,"next_due":"2030-01-02T03:04:05.000000001Z"}]
+```
+
+- `due`: the decision the `security` verb makes (alerts needing a decision, a
+  live claim, the daily budgets), read through the same verdict, so the two
+  cannot disagree. Asking claims nothing, starts no Box and writes nothing to
+  the Ledger, not even the disposition record a not-due `security` run may
+  write; a hosted Ledger is fetched into a scratch directory, as a `security`
+  run does.
+- `next_due`: present only when `due` is false and a later time lifts it, as
+  UTC RFC 3339 with nanoseconds, the instant a not-due `security` run's
+  `not_due` report record carries. It is absent when nothing time-based
+  does, for example a source whose token is refused reading alerts.
+
+The entry shape is generic, so a later section for Butler Chores can reuse it.
+
 Tracker-call cost, one run, rate limits counted in calls:
 
 - Per issue kind, one in-progress listing for `in_progress`; the marker and
@@ -481,6 +508,11 @@ Tracker-call cost, one run, rate limits counted in calls:
   lock-free failed issue one open-PR lookup, plus one in-progress listing under
   `--include-stranded`. It claims and releases each issue's lock to probe it, a
   local file operation.
+- `security`, per enabled source: one alert read from the forge, any
+  finding-issue reads its due decision needs, and one Ledger read plus one
+  Ledger history read; once per record, one day-totals Ledger read across all
+  enabled sources (for a hosted Ledger, a fetch of its mirror into a scratch
+  directory). With no source enabled it makes none of these.
 
 The first rate-limited read fails the record as `rate_limited`, with `reset`
 when the forge reports one; a rate limit during blocker evaluation, route
@@ -12953,6 +12985,9 @@ hands the Box only those that need a decision: a new alert, one whose fix PR
 went red or closed, one with no fix PR after 24 hours, or one whose finding
 issue closed while the alert stayed open. A source with nothing to decide is
 not due, so the sweep starts no Box; the command then exits "no work" (2).
+`spindrift demand` reports the same due decision per enabled source in its
+`security` array, read-only (see [`spindrift demand` counts and
+cost](#spindrift-demand-counts-and-cost)).
 Only fields the host can check reach the Box (for a dependency alert:
 package, ecosystem, manifest path, vulnerable range, patched version,
 severity), never advisory prose. A finding is filed with `agent-security-finding` and links each alert it cites
