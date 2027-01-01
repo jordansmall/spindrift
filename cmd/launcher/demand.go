@@ -55,11 +55,14 @@ type demandIssueKind struct {
 // demandUnit is one enabled Ledger-keyed unit's entry (a Security source; a
 // Butler Chore later): whether it is due now, else NextDue, the instant it may
 // next be due, in the encoding a run's next_due record carries. NextDue is
-// omitted when no instant lifts it.
+// omitted when no instant lifts it. Unreadable marks a source whose alerts
+// could not be read, never due; Reason is why, set only then.
 type demandUnit struct {
-	Name    string `json:"name"`
-	Due     bool   `json:"due"`
-	NextDue string `json:"next_due,omitempty"`
+	Name       string `json:"name"`
+	Due        bool   `json:"due"`
+	NextDue    string `json:"next_due,omitempty"`
+	Unreadable bool   `json:"unreadable,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 // demandInProgress splits the Issue route's in-progress issues by whether this
@@ -387,7 +390,8 @@ func securityDemandPolicy(cfg config, sources []chore.Chore) (butler.Policy, err
 
 // securityDemand is each enabled source's due verdict, in policy order, judged
 // as a `security` run would and without claiming, running a Box or writing the
-// Ledger. The first failing read fails the section.
+// Ledger. Only a Ledger read fails the section: a source whose alerts cannot
+// be read is an unreadable entry, so it never fails the record.
 func securityDemand(rc readContext, policy butler.Policy, row backendkit.Strategy) ([]demandUnit, error) {
 	// Not a config error: a hosted Ledger is cloned or fetched here, so a
 	// failure classifies like any forge read.
@@ -409,6 +413,9 @@ func securityDemand(rc readContext, policy butler.Policy, row backendkit.Strateg
 	units := make([]demandUnit, len(verdicts))
 	for i, v := range verdicts {
 		units[i] = demandUnit{Name: v.Name, Due: v.Due, NextDue: v.Next.Wire()}
+		if v.Unreadable != nil {
+			units[i].Unreadable, units[i].Reason = true, v.Unreadable.Error()
+		}
 	}
 	return units, nil
 }
