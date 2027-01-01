@@ -34,8 +34,9 @@ type rawPR struct {
 		Ref  string     `json:"ref"`
 		Repo *rawPRRepo `json:"repo"`
 	} `json:"base"`
-	// Mergeable is null while GitHub is still computing it.
+	// Mergeable and Rebaseable are null while GitHub is still computing them.
 	Mergeable      *bool  `json:"mergeable"`
+	Rebaseable     *bool  `json:"rebaseable"`
 	MergeCommitSHA string `json:"merge_commit_sha"`
 }
 
@@ -65,11 +66,14 @@ func (r rawPR) pr() forge.PR {
 		CrossRepo: r.crossRepo(),
 		Mergeable: "UNKNOWN",
 	}
-	if r.Mergeable != nil {
+	// The merge always rebases, and GitHub's mergeable speaks for a merge
+	// commit: a PR whose commits conflict one by one reads mergeable but
+	// not rebaseable, and the rebase merge is refused with a 405.
+	switch {
+	case isFalse(r.Mergeable), isFalse(r.Rebaseable):
 		p.Mergeable = "CONFLICTING"
-		if *r.Mergeable {
-			p.Mergeable = "MERGEABLE"
-		}
+	case r.Mergeable != nil && r.Rebaseable != nil:
+		p.Mergeable = "MERGEABLE"
 	}
 	// An open PR's merge_commit_sha is a test-merge commit, not a landing.
 	if p.Merged {
@@ -77,6 +81,9 @@ func (r rawPR) pr() forge.PR {
 	}
 	return p
 }
+
+// isFalse reports an explicit false; null and absent are both not false.
+func isFalse(b *bool) bool { return b != nil && !*b }
 
 // forgePath is a REST path under the target repository; rest starts with "/".
 func forgePath(t forge.Target, rest string) string { return "/repos/" + t.Repo + rest }
