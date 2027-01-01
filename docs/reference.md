@@ -531,9 +531,10 @@ reads included, fails the record too and never shortens `held`.
 
 `spindrift demand --answer-cache` keeps conditional-request validators (`ETag`,
 `Last-Modified`) and the answers they validate, so a read the tracker or forge
-says is unchanged is replayed instead of read in full. It is opt-in, and only
-`demand` accepts it: a run that claims an issue always reads fresh, and the
-daemon never passes it. The record, its `v` and its exit codes are the same
+says is unchanged is replayed instead of read in full. It also keeps, for each
+enabled Security source, the instant a not-due verdict reported. It is opt-in,
+and only `demand` accepts it: a run that claims an issue always reads fresh, and
+the daemon never passes it. The record, its `v` and its exit codes are the same
 with or without the flag.
 
 The launcher keeps the cache, in the place it sends a Connector's HTTP
@@ -546,9 +547,28 @@ flag is safe for every tracker. A request that already carries
 `If-None-Match` or `If-Modified-Since` passes through untouched. The audit log
 records the wire status, so a replay reads as a `304`.
 
+A `security` entry that reads not due with a `next_due` is kept with that
+instant. Until the instant passes, the source is answered from the cache with
+the same not-due entry: no alert read, and when every enabled source is
+answered that way, no Security Ledger fetch. A due verdict, a tip-move lift
+(`next_due` is the tip-move sentinel) and a verdict with no `next_due` are never
+cached, so they are read on every ask. An entry is keyed on the source's
+configuration (cadence, grace, severity floor, budgets, claim timeout, branch,
+zone and Ledger row), the list of enabled sources (their budget room is shared)
+and its target (repository, backends, dispatch kind, forge host and every
+non-credential backend knob, the Ledger location among them), so an edit to any
+of them misses instead of replaying a stale instant. The instants are saved under
+the same rules as the HTTP answers: only on an answered record, and only the
+entries used this run. The trade-off is that any change to the source's
+alerts, Fix PRs or findings (an alert opened, a Fix PR turning red or
+disappearing, a finding closed) or a claim made before the instant is not seen
+until it passes, and a live claim released or failing before the instant leaves
+the cached instant later than the source's true re-check. Without the flag every
+ask reads afresh.
+
 The store is one versioned file,
 `<working-dir>/.spindrift/demand-answer-cache.json`, written whole and renamed
-into place with mode `0600`. An entry's key is a one-way digest of the
+into place with mode `0600`. An HTTP answer's key is a one-way digest of the
 Connector's name, the credential's identity (a digest of the `Authorization`
 value the Connector's row attached), the method, the URL, the other request
 headers and the body. The credential itself is never stored, and a different
