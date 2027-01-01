@@ -102,7 +102,7 @@ func (f *landingForge) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"number": 1, "html_url": f.URL + "/o/r/pull/1", "state": state, "merged": f.merged > 0,
-			"draft": f.draft, "mergeable": f.merged == 0,
+			"draft": f.draft, "mergeable": f.merged == 0, "rebaseable": f.merged == 0,
 			"head": map[string]string{"ref": f.head, "sha": f.branchSHA(f.head)}, "base": map[string]string{"ref": "main"},
 		})
 	}

@@ -423,7 +423,7 @@ func (b *restBackend) wirePR(p *restPR) map[string]any {
 	}
 	return map[string]any{
 		"number": p.num, "html_url": b.prURL(p.num), "state": state, "merged_at": mergedAt, "draft": p.draft,
-		"node_id": nodeID(p.num), "mergeable": mergeable, "merge_commit_sha": mergeCommit,
+		"node_id": nodeID(p.num), "mergeable": mergeable, "rebaseable": mergeable, "merge_commit_sha": mergeCommit,
 		"user": map[string]string{"login": p.author},
 		"head": map[string]any{"ref": p.branch, "sha": b.headSHA(p), "repo": map[string]string{"full_name": headRepo}},
 		"base": map[string]any{"ref": p.base, "repo": map[string]string{"full_name": connectorRepo}},

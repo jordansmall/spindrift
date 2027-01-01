@@ -69,7 +69,7 @@ func (p *seamPR) reply() map[string]any {
 		state = "closed"
 	}
 	pr := map[string]any{
-		"number": p.number, "state": state, "merged": p.merged, "mergeable": true,
+		"number": p.number, "state": state, "merged": p.merged, "mergeable": true, "rebaseable": true,
 		"html_url": "https://github.com/" + smokeRepo + "/pull/" + strconv.Itoa(p.number),
 		"head":     map[string]any{"ref": p.head, "sha": "abc"},
 		"base":     map[string]any{"ref": "main"},
