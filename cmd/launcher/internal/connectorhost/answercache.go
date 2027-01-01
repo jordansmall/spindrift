@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"time"
 )
 
 // answerCacheVersion tags the on-disk payload shape. Within one breaking series
@@ -27,6 +28,9 @@ type cachedAnswer struct {
 	LastModified string      `json:"lastModified,omitempty"`
 	Header       http.Header `json:"header,omitempty"`
 	Body         []byte      `json:"body,omitempty"`
+	// NotDueUntil is set instead of the HTTP fields by a Security source's
+	// "not due until" answer; nil for an HTTP entry.
+	NotDueUntil *time.Time `json:"notDueUntil,omitempty"`
 }
 
 // Entries stay raw so one undecodable entry is a miss, not a lost file.
@@ -102,6 +106,37 @@ func (c *AnswerCache) put(key string, a cachedAnswer) {
 	defer c.mu.Unlock()
 	c.entries[key] = a
 	c.markUsed(key)
+}
+
+// notDueKey namespaces a Security key apart from the HTTP entries' bare-hex
+// keys, so the two kinds of entry share one file without colliding.
+func notDueKey(key string) string { return "security " + key }
+
+// NotDueUntil reports the instant stored for key when it is still after now.
+// An elapsed instant is a miss and is not marked used, so it ages out on Save
+// unless re-put. A nil cache always misses, so a caller without --answer-cache
+// needs no branch.
+func (c *AnswerCache) NotDueUntil(key string, now time.Time) (time.Time, bool) {
+	if c == nil {
+		return time.Time{}, false
+	}
+	key = notDueKey(key)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	a, ok := c.entries[key]
+	if !ok || a.NotDueUntil == nil || !a.NotDueUntil.After(now) {
+		return time.Time{}, false
+	}
+	c.markUsed(key)
+	return *a.NotDueUntil, true
+}
+
+// PutNotDueUntil stores at for key. A nil cache is a no-op.
+func (c *AnswerCache) PutNotDueUntil(key string, at time.Time) {
+	if c == nil {
+		return
+	}
+	c.put(notDueKey(key), cachedAnswer{NotDueUntil: &at})
 }
 
 // markUsed records key as used this run, which is what lets Save keep it.
