@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"spindrift.dev/launcher/internal/promptassembly"
 	"spindrift.dev/launcher/internal/recordsdigest"
 	"spindrift.dev/launcher/internal/runner"
+	"spindrift.dev/launcher/internal/waves"
 )
 
 // parseButlerClaimTimeout parses BUTLER_CLAIM_TIMEOUT (schema key
@@ -87,6 +89,8 @@ func butlerOutcomeErr(verb, unit string, o butler.Outcome) error {
 		return fmt.Errorf("%s: %s %q claimed by another run first: %w", verb, unit, o.Chore, errQueueEmpty)
 	case butler.ClaimLeft:
 		return fmt.Errorf("%s: %s %q run did not complete (claim left standing)", verb, unit, o.Chore)
+	case butler.Stopped:
+		return fmt.Errorf("%s: %s %q stopped: %w", verb, unit, o.Chore, waves.ErrSignalledStop)
 	default:
 		return nil
 	}
@@ -347,17 +351,31 @@ func butlerPatchForge(caps forge.Capabilities) butler.PatchForge {
 func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 	defer lc.cleanup()
 
+	// Installed before any setup so a signal during it still counts: the
+	// Sweep's Box is the only long step, and it is killed on a signal.
+	stopCh, abortCh, stopCleanup := installStopSignal()
+	defer stopCleanup()
+
+	// A signal coinciding with a setup error still exits 7, as at every early
+	// return of dispatch (#3522).
+	earlyExit := func(a exitcode.Dispatch) int {
+		if waves.SignalledStopAlready(stopCh, abortCh) {
+			return int(exitcode.SignalledStop)
+		}
+		return int(a)
+	}
+
 	verb := lc.config.ledgerKind().Verb
 	settings, err := resolveButlerSettings(lc.config, lc.capabilities, choreName)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
-		return int(exitcode.ConfigInvalid)
+		return earlyExit(exitcode.ConfigInvalid)
 	}
 	// config.kind() would silently resolve a nil kind to work's, filing findings
 	// under the wrong label.
 	if lc.config.dispatchKind == nil {
 		fmt.Fprintln(stderr, "butler: no dispatch kind set; refusing to file findings under another kind's label")
-		return int(exitcode.ConfigInvalid)
+		return earlyExit(exitcode.ConfigInvalid)
 	}
 	budgets := butlerBudgets(lc.config)
 
@@ -368,14 +386,14 @@ func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 	host, err := os.Hostname()
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: hostname: %v\n", verb, err)
-		return int(exitcode.Failed)
+		return earlyExit(exitcode.Failed)
 	}
 	// butlerPreflight already checked row.NewLedger != nil for this CODE_FORGE.
 	row, _ := backendkit.ByName(lc.config.CodeForge)
 	backend, tree, ledgerCleanup, err := ledgerFor(lc.config, row)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", verb, err)
-		return int(exitcode.Failed)
+		return earlyExit(exitcode.Failed)
 	}
 	defer ledgerCleanup()
 
@@ -413,12 +431,25 @@ func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 		Knobs:             lc.config.knobLookup,
 	}
 
-	sweeper := butler.New(backend, tree, lc.issueTracker, newDispatcher, policy, time.Now).WithPatchForge(butlerPatchForge(lc.capabilities), lc.merge).WithMergeReader(butlerMergeReader(lc.capabilities)).WithAlertReader(lc.capabilities.SecurityAlertReader)
+	sweeper := butler.New(backend, tree, lc.issueTracker, newDispatcher, policy, time.Now).
+		WithPatchForge(butlerPatchForge(lc.capabilities), lc.merge).
+		WithMergeReader(butlerMergeReader(lc.capabilities)).
+		WithAlertReader(lc.capabilities.SecurityAlertReader).
+		WithStop(stopCh, abortCh, lc.factory.Kill)
 	o, err := sweeper.Sweep(candidates)
 	if err == nil {
 		err = butlerOutcomeErr(verb, lc.config.ledgerKind().Enablement.UnitNoun(), o)
 	}
-	if err != nil {
+	// A stop that lands after the Box settled still wins over the ordinary
+	// verdict, as in waves.Dispatch, so the Daemon sees one stop exit.
+	if waves.SignalledStopAlready(stopCh, abortCh) {
+		if err != nil && !errors.Is(err, waves.ErrSignalledStop) {
+			fmt.Fprintf(stderr, "    ?? %s: %v\n", verb, err)
+		}
+		err = waves.ErrSignalledStop
+	}
+	// A requested stop is not a failure, so it prints nothing.
+	if err != nil && !errors.Is(err, waves.ErrSignalledStop) {
 		fmt.Fprintf(stderr, "%s\n", err)
 	}
 	return exitCodeFor(err)

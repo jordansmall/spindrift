@@ -58,6 +58,12 @@ func TestButlerOutcomeErr(t *testing.T) {
 			wantCode: 1,
 		},
 		{
+			name:     "Stopped wraps the signalled-stop sentinel and exits 7",
+			outcome:  butler.Outcome{Kind: butler.Stopped, Chore: "bugs"},
+			wantErr:  `butler: chore "bugs" stopped: stop requested; drained outstanding work`,
+			wantCode: 7,
+		},
+		{
 			name:     "Swept prints nothing and exits 0",
 			outcome:  butler.Outcome{Kind: butler.Swept, Chore: "bugs", Filed: 2, Promoted: 1},
 			wantErr:  "",
