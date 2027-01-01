@@ -47,8 +47,9 @@ type alertsSource struct {
 
 // errSecuritySourceRefused marks an alerts read the forge refused for want of a
 // permission: Sweep reports that source loudly and moves on, never as
-// "nothing to decide".
-var errSecuritySourceRefused = errors.New("the forge refused to read the Security source's alerts")
+// "nothing to decide". Its text is the published demand reason, so editing it
+// changes contracts/demand/records.jsonl.
+var errSecuritySourceRefused = errors.New("the forge refused to read the Security source's alerts for lack of permission")
 
 // newAlertsSource fetches the open alerts and the state of each recorded
 // finding issue once, so the unit is judged due on the very alerts the digest
@@ -57,7 +58,7 @@ var errSecuritySourceRefused = errors.New("the forge refused to read the Securit
 // counts as closed, and an unreadable one only warns.
 func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, claimedAt time.Time) (alertsSource, error) {
 	if r.alerts == nil {
-		return alertsSource{}, fmt.Errorf("alerts-scoped chore %q has no security-alert reader", c.Name)
+		return alertsSource{}, fmt.Errorf("the forge serves no security-alert read, so Security source %q cannot be read", c.Name)
 	}
 	src := alertsSource{chore: c.Name, kind: c.AlertKind, head: head, warn: r.warn, claimedAt: claimedAt, priorities: c.SeverityPriorities}
 	alerts, err := r.alerts.SecurityAlerts(c.AlertKind)

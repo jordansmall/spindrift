@@ -148,32 +148,67 @@ func TestVerdictsNotDueMatchesSweepAndWritesNothing(t *testing.T) {
 	}
 }
 
-func TestVerdictsTreatsARefusedSourceAsNotDueNotAnError(t *testing.T) {
+// The demand seam shows the reason and the untouched Ledger; only the
+// errors.Is wrapping, which Sweep's refusal handling relies on, is not visible there.
+func TestVerdictsWrapsAPermissionRefusalAsUnreadable(t *testing.T) {
 	fake := forge.NewFake()
 	fake.SetSecurityAlerts(securityAlert("1"))
 	fake.SetSecurityAlertsRefusalFor("", connectorhost.PermissionDenied, permissionText)
-	r, backend := verdictRunner(t, fake)
-	before := ledgerRefs(t, backend)
+	r, _ := verdictRunner(t, fake)
 
 	got, err := r.Verdicts([]string{securitySource})
 	if err != nil {
-		t.Fatalf("Verdicts error = %v, want a refusal to be not due", err)
+		t.Fatalf("Verdicts error = %v, want the reason on the verdict", err)
 	}
-	if len(got) != 1 || got[0].Due || !got[0].Next.IsZero() {
-		t.Errorf("Verdicts = %+v, want %s not due with no next instant", got, securitySource)
-	}
-	if after := ledgerRefs(t, backend); after != before {
-		t.Errorf("Ledger refs changed:\n%s\n->\n%s", before, after)
+	if len(got) != 1 || got[0].Due || !errors.Is(got[0].Unreadable, errSecuritySourceRefused) {
+		t.Errorf("Verdicts = %+v, want %s unreadable, wrapping %v", got, securitySource, errSecuritySourceRefused)
 	}
 }
 
-func TestVerdictsFailsOnAnUnreadableSourceOrUnknownName(t *testing.T) {
+var errBadGateway = errors.New("502 bad gateway")
+
+func TestVerdictsJudgesTheReadableSourceBesideAnUnreadableOne(t *testing.T) {
 	fake := forge.NewFake()
-	fake.SetSecurityAlertsErrorFor(forge.AlertKindDependency, errors.New("502 bad gateway"))
+	fake.SetSecurityAlerts(securityAlert("1"))
+	fake.SetSecurityAlertsErrorFor(forge.AlertKindCode, errBadGateway)
 	r, _ := verdictRunner(t, fake)
-	if got, err := r.Verdicts([]string{securitySource}); err == nil {
-		t.Errorf("Verdicts = %+v, nil, want the read error", got)
+	chores, err := chore.LoadSources(chore.Knobs{Chores: securitySource + " " + codeSource})
+	if err != nil {
+		t.Fatal(err)
 	}
+	r.policy.Chores = chores
+
+	got, err := r.Verdicts([]string{codeSource, securitySource})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("Verdicts = %+v, want two", got)
+	}
+	if got[0].Name != codeSource || !errors.Is(got[0].Unreadable, errBadGateway) || got[0].Due {
+		t.Errorf("first = %+v, want %s unreadable and not due", got[0], codeSource)
+	}
+	if got[1].Name != securitySource || got[1].Unreadable != nil || !got[1].Due {
+		t.Errorf("second = %+v, want %s read and due", got[1], securitySource)
+	}
+}
+
+func TestVerdictsTreatsANotEnabledSourceAsReadAndNotDue(t *testing.T) {
+	fake := forge.NewFake()
+	fake.SetSecurityAlertsRefusal(connectorhost.NotEnabled)
+	r, _ := verdictRunner(t, fake)
+
+	got, err := r.Verdicts([]string{securitySource})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Due || got[0].Unreadable != nil {
+		t.Errorf("Verdicts = %+v, want %s read and not due", got, securitySource)
+	}
+}
+
+func TestVerdictsFailsOnAnUnknownName(t *testing.T) {
+	r, _ := verdictRunner(t, forge.NewFake())
 	if got, err := r.Verdicts([]string{"nope"}); err == nil {
 		t.Errorf("Verdicts = %+v, nil, want an unconfigured-chore error", got)
 	}

@@ -283,7 +283,7 @@ func (r *Runner) newPass(names []string) (sweepPass, error) {
 }
 
 // judgement is one Chore's read-only due decision: Sweep and Verdicts both
-// take it from judge, so the two cannot disagree.
+// take the due decision from judge, so they cannot disagree on it.
 type judgement struct {
 	// src is built once and handed to run, so a records-scoped Chore's digest
 	// renders the very Records it was judged due on. Nil when srcErr is set.
@@ -294,7 +294,8 @@ type judgement struct {
 	// not-due verdict.
 	next report.NextDue
 	// srcErr is why the Chore's source could not be built; errSecuritySourceRefused
-	// marks a source that declined to read rather than one that failed.
+	// marks a source that declined to read rather than one that failed. Each
+	// caller decides what either means.
 	srcErr error
 }
 
@@ -335,12 +336,15 @@ type Verdict struct {
 	// Next is when a not-due Chore may next be due, or whether a tip move lifts
 	// it; zero when Due and when nothing time- or tip-based lifts it.
 	Next report.NextDue
+	// Unreadable is why the source could not be read, nil when it was; Due is
+	// then false and Next zero.
+	Unreadable error
 }
 
-// Verdicts judges every named Chore the way Sweep would, without claiming,
-// running a Box or recording anything. A source that refuses to read is not
-// due; any other read failure is an error, since a verdict built on it would
-// be a guess.
+// Verdicts judges every named Chore's due decision as Sweep would, without
+// claiming, running a Box or recording anything. A source that cannot be read is
+// Unreadable with the reason, and never stops the others being judged; a Ledger
+// read failure is still an error.
 func (r *Runner) Verdicts(names []string) ([]Verdict, error) {
 	p, err := r.newPass(names)
 	if err != nil {
@@ -352,12 +356,9 @@ func (r *Runner) Verdicts(names []string) ([]Verdict, error) {
 		if err != nil {
 			return nil, err
 		}
-		switch {
-		case errors.Is(j.srcErr, errSecuritySourceRefused):
-			verdicts = append(verdicts, Verdict{Name: c.Name})
-		case j.srcErr != nil:
-			return nil, fmt.Errorf("butler: %s: %w", c.Name, j.srcErr)
-		default:
+		if j.srcErr != nil {
+			verdicts = append(verdicts, Verdict{Name: c.Name, Unreadable: j.srcErr})
+		} else {
 			verdicts = append(verdicts, Verdict{Name: c.Name, Due: j.verdict == chore.Due, Next: j.next})
 		}
 	}
@@ -392,7 +393,7 @@ func (r *Runner) Sweep(chores []string) (Outcome, error) {
 				// A refusal is not a sweep failure, so it never sends the Daemon
 				// backing off toward its breaker; the sweep ends not-due only when
 				// nothing else runs.
-				reasons = append(reasons, fmt.Sprintf("Security source %q refused: %v", c.Name, j.srcErr))
+				reasons = append(reasons, fmt.Sprintf("Security source %q: %v", c.Name, j.srcErr))
 				continue
 			}
 			// A source that cannot be read must not stop a later one running,
