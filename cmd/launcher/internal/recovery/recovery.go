@@ -406,16 +406,11 @@ func ClassifyInProgress(pwd string, issues []forge.Issue) (InProgressGroups, err
 	return g, nil
 }
 
-// lockFree reports whether no live Dispatch holds num's claim, releasing it at
-// once when it is free.
+// lockFree reports whether no live Dispatch holds num's claim.
 func lockFree(pwd, num string) (bool, error) {
-	release, err := dispatch.ClaimIssue(pwd, num)
-	if errors.Is(err, dispatch.ErrIssueClaimed) {
-		return false, nil
-	}
+	held, err := dispatch.IssueLockHeld(pwd, num)
 	if err != nil {
 		return false, LocalError{fmt.Errorf("#%s: claim lock: %w", num, err)}
 	}
-	release()
-	return true, nil
+	return !held, nil
 }
