@@ -46,7 +46,8 @@ const (
 	Dispatched Dispatch = iota
 	Failed
 	// QueueEmpty means there are no open issues with the dispatch label, or
-	// every one is held by another family's in-progress label.
+	// every one is held by another family's in-progress label, or a live run in
+	// this checkout already has every one in flight.
 	QueueEmpty
 	// NoneDispatchable means open, unheld issues exist but none are
 	// dispatchable, distinct from QueueEmpty: the loop uses it to tell a

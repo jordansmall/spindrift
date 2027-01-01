@@ -18,6 +18,13 @@ import (
 // caller stops instead of hot-looping. main.go maps it to exit code 3.
 var ErrOpenNoneDispatchable = errors.New("open issues exist but none are dispatchable")
 
+// ErrAllLockHeld reports that every listed issue is held by a live run in this
+// checkout, so a discovered or selective drain dispatched nothing (an
+// OriginClaimed drain returns nil, as its claimed-origin path always does).
+// main.go maps it to exit code 2, the same "nothing to do" an empty listing
+// gets.
+var ErrAllLockHeld = errors.New("every listed issue is held by a live run in this checkout")
+
 // Origin records how a Plan's issue batch was resolved.
 type Origin int
 

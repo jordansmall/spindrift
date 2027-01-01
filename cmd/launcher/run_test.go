@@ -11,8 +11,11 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchkind"
+	"spindrift.dev/launcher/internal/exitcode"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/hostpaths"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/terminate"
@@ -252,6 +255,79 @@ func TestSelectiveDispatchExitCode_ZeroSelected_ReturnsExitCode3(t *testing.T) {
 
 	if got := selectiveDispatchExitCode(lc, []string{"10"}, true, io.Discard, io.Discard); got != 3 {
 		t.Errorf("selectiveDispatchExitCode(lc, [10], true) = %d, want 3 (ErrOpenNoneDispatchable)", got)
+	}
+}
+
+// A drain that passed over every issue for a live run dispatched nothing: it
+// exits as an empty queue does, so the caller waits instead of refilling.
+func TestAllLockHeldExitsQueueEmpty(t *testing.T) {
+	err := fmt.Errorf("drain: %w", waves.ErrAllLockHeld)
+	if got := exitCodeFor(err); got != int(exitcode.QueueEmpty) {
+		t.Errorf("exitCodeFor = %d, want %d", got, exitcode.QueueEmpty)
+	}
+}
+
+// A selective dispatch whose every listed issue a live run holds passes them
+// over and exits 2 (queue-empty), not the generic exit 1.
+func TestSelectiveDispatchExitCode_AllLockHeld_ReturnsExitCode2(t *testing.T) {
+	c := baseConfig()
+	c.Label = "ready-for-agent"
+	dir := tempLogDir(t)
+
+	fc := forge.NewFake(testDispatchLabels)
+	fc.SetIssue(forge.Issue{Number: "10", State: "OPEN", Labels: []string{c.Label}})
+	release, err := dispatch.ClaimIssue(dir, "10")
+	if err != nil {
+		t.Fatalf("ClaimIssue: %v", err)
+	}
+	t.Cleanup(release)
+
+	lc := &launchContext{
+		config:       c,
+		pwd:          dir,
+		issueTracker: fc,
+		codeForge:    fc,
+		factory:      testFactory(t, dir, nil),
+		merge:        settle.NewFake(),
+		terminated:   terminate.NewRegistry(),
+	}
+
+	if got := selectiveDispatchExitCode(lc, []string{"10"}, true, io.Discard, io.Discard); got != int(exitcode.QueueEmpty) {
+		t.Errorf("selectiveDispatchExitCode(lc, [10], true) = %d, want %d (ErrAllLockHeld)", got, exitcode.QueueEmpty)
+	}
+}
+
+// A queue drain that passes over every issue for a live run still reconciles:
+// the late-merge sweep claims its stamp before the run exits 2 (queue-empty).
+func TestRunExitCode_AllLockHeld_ReconcilesAfterDispatch(t *testing.T) {
+	c := baseConfig()
+	c.Label = "ready-for-agent"
+	dir := tempLogDir(t)
+
+	fc := forge.NewFake(testDispatchLabels)
+	fc.SetIssue(forge.Issue{Number: "10", State: "OPEN", Labels: []string{c.Label}})
+	release, err := dispatch.ClaimIssue(dir, "10")
+	if err != nil {
+		t.Fatalf("ClaimIssue: %v", err)
+	}
+	t.Cleanup(release)
+
+	lc := &launchContext{
+		config:       c,
+		pwd:          dir,
+		issueTracker: fc,
+		codeForge:    fc,
+		capabilities: testCapabilities(t, c, fc, fc),
+		factory:      testFactory(t, dir, nil),
+		merge:        settle.NewFake(),
+		terminated:   terminate.NewRegistry(),
+	}
+
+	if got := runExitCode(lc, io.Discard, io.Discard); got != int(exitcode.QueueEmpty) {
+		t.Errorf("runExitCode(lc) = %d, want %d (ErrAllLockHeld)", got, exitcode.QueueEmpty)
+	}
+	if _, err := os.Stat(hostpaths.LateMergeSweepLock(dir)); err != nil {
+		t.Errorf("late-merge sweep lock: %v (reconcileAfterDispatch did not run)", err)
 	}
 }
 

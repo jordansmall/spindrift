@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -128,16 +129,16 @@ func dispatchWave(cfg Config, it forge.IssueTracker, cf forge.CodeForge, f *disp
 	return gate.Signalled()
 }
 
-// heldIssues returns the unselected issues a later invocation could dispatch,
-// in the order they appear in issues.
-func heldIssues(issues, selected []Issue) []Issue {
-	dispatched := make(map[string]bool, len(selected))
-	for _, iss := range selected {
-		dispatched[iss.Number] = true
+// heldIssues returns the issues a later invocation could dispatch, in the
+// order they appear in issues: those not in accounted (selected or passed over).
+func heldIssues(issues, accounted []Issue) []Issue {
+	accountedSet := make(map[string]bool, len(accounted))
+	for _, iss := range accounted {
+		accountedSet[iss.Number] = true
 	}
 	var held []Issue
 	for _, iss := range issues {
-		if !dispatched[iss.Number] {
+		if !accountedSet[iss.Number] {
 			held = append(held, iss)
 		}
 	}
@@ -174,12 +175,29 @@ func drainMaxJobs(cfg Config, it forge.IssueTracker, cf forge.CodeForge, pwd str
 	// blocker gate reads only PRForge and LandingContainmentQuery.
 	caps := forge.ResolveCapabilities(selCF, selIt, backend.Descriptor{}, backend.Descriptor{})
 	var selected []Issue
+	// passedOver are lock-held issues: a live run owns them, so they are
+	// neither candidates nor part of the blocked remainder.
+	var passedOver []Issue
 	// Kept so the claimed-path marker does not re-fetch the touch-set: a
 	// failed re-fetch fails open and would strand the claim.
 	deferredBy := map[string]string{}
 	resolved := Readiness{Edges: b.Edges, Sources: b.Sources, Failed: b.Failed}
 outer:
 	for _, iss := range b.Issues {
+		// Before the blocker read and the MaxJobs count: a lock-held issue takes
+		// no job and costs no tracker read, except OriginClaimed's marker check
+		// below. A probe error fails open. The probe briefly takes the flock, so
+		// a sibling's ClaimIssue landing in that window skips as already in
+		// flight (same trade-off as recovery's lockFree).
+		locked, lockErr := dispatch.IssueLockHeld(pwd, iss.Number)
+		if lockErr != nil {
+			fmt.Printf("    ~~ #%s lock probe failed: %v; treating as free\n", iss.Number, lockErr)
+		}
+		if locked {
+			fmt.Printf("    ~~ #%s held by a live run in this checkout; passing over\n", iss.Number)
+			passedOver = append(passedOver, iss)
+			continue
+		}
 		if b.Lazy {
 			deps, depsErr := forge.DepsOf(selIt, iss.Number)
 			resolved.fold(iss.Number, deps, depsErr)
@@ -218,6 +236,7 @@ outer:
 			return err
 		}
 	}
+	accounted := slices.Concat(selected, passedOver)
 	if len(selected) == 0 {
 		// The caller already claimed the issue, so a bare skip would strand it
 		// in-progress; the marker makes the pipeline release the claim.
@@ -251,7 +270,7 @@ outer:
 		}
 		// ErrOpenNoneDispatchable stops an unattended caller instead of letting
 		// it hot-loop over issues that are all still held.
-		held := heldIssues(b.Issues, selected)
+		held := heldIssues(b.Issues, accounted)
 		if len(held) > 0 {
 			if origin == OriginSelective {
 				printSelectiveRerunHint(cfg, held)
@@ -261,11 +280,16 @@ outer:
 			return ErrOpenNoneDispatchable
 		}
 		fmt.Println("no unblocked issues to drain — nothing to do.")
+		// Passed-over issues dispatched nothing: a caller must read that as
+		// idle (exit 2), not as dispatched work.
+		if len(passedOver) > 0 {
+			return ErrAllLockHeld
+		}
 		return nil
 	}
 	fmt.Printf("==> draining %d unblocked issue(s) (MAX_JOBS=%d)\n", len(selected), cfg.MaxJobs)
 	signalled := dispatchWave(cfg, it, cf, f, s, selected, origin, claimer, session)
-	if held := heldIssues(b.Issues, selected); len(held) > 0 {
+	if held := heldIssues(b.Issues, accounted); len(held) > 0 {
 		// A signalled stop still leaves this remainder for a later invocation
 		// (#3522); only the return value changes.
 		if origin == OriginSelective {
