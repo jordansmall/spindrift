@@ -4959,7 +4959,8 @@ description and a regen.
   A PR is `{number, url, state, merged}`, plus, for a PR-capable forge,
   `{draft, head, headSha, base, mergeable, mergeCommit, crossRepo}` (each omitted
   when empty; `base` is the branch the PR targets; `mergeable` is `MERGEABLE`,
-  `CONFLICTING` or `UNKNOWN`;
+  `CONFLICTING` or `UNKNOWN`, read for a rebase merge (the only method core
+  merges with), so a PR that would not rebase is `CONFLICTING`;
   `crossRepo` is true when the PR's head lives in a different repository than
   its base, and absent means same-repo); a check is
   `{kind, name, conclusion, summary, jobId, neverStarted}`, with `kind` `"CheckRun"` or `"StatusContext"`, and `jobId`
