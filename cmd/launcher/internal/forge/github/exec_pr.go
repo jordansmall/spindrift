@@ -135,10 +135,11 @@ func (e *execClient) HeadCommitSHA(url string) (string, error) {
 	return e.headCommitSHA(row, url)
 }
 
-// Mergeable returns the PR's content-mergeability state: the GraphQL
-// `mergeable` field, not the statusCheckRollup that CheckState queries, so
-// Merge can tell a genuine conflict (CONFLICTING) apart from a PR merely
-// blocked by pending or failing checks (MERGEABLE).
+// Mergeable returns the PR's content-mergeability state: the Connector's
+// mergeable/rebaseable fold (CONFLICTING if GitHub won't rebase-merge it), not
+// the statusCheckRollup that CheckState queries, so Merge can tell a genuine
+// conflict (CONFLICTING) apart from a PR merely blocked by pending or failing
+// checks (MERGEABLE).
 func (e *execClient) Mergeable(url string) (forge.MergeableState, error) {
 	row, err := routeRow(e.connectors)
 	if err != nil {
