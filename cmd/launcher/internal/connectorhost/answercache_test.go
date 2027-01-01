@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestAnswerCacheRoundTrip(t *testing.T) {
@@ -274,5 +275,94 @@ func TestAnswerCacheConcurrentSavesLeaveOneWritersFile(t *testing.T) {
 	got := cacheKeys(ReadAnswerCache(pwd))
 	if len(got) != 1 {
 		t.Fatalf("keys = %v, want exactly one writer's set", got)
+	}
+}
+
+func TestAnswerCacheNotDueUntilHitsOnlyStrictlyBeforeTheInstant(t *testing.T) {
+	c := ReadAnswerCache("")
+	at := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	c.PutNotDueUntil("k", at)
+	if got, ok := c.NotDueUntil("k", at.Add(-time.Nanosecond)); !ok || !got.Equal(at) {
+		t.Fatalf("before the instant = (%v, %v), want (%v, true)", got, ok, at)
+	}
+	if _, ok := c.NotDueUntil("k", at); ok {
+		t.Fatal("now == instant hit, want a miss")
+	}
+	if _, ok := c.NotDueUntil("k", at.Add(time.Hour)); ok {
+		t.Fatal("now after instant hit, want a miss")
+	}
+	if _, ok := c.NotDueUntil("other", at.Add(-time.Hour)); ok {
+		t.Fatal("unknown key hit")
+	}
+}
+
+func TestAnswerCacheNotDueUntilHTTPEntryIsAMiss(t *testing.T) {
+	c := ReadAnswerCache("")
+	c.put(notDueKey("k"), cachedAnswer{ETag: `"abc"`, Body: []byte("x")})
+	if _, ok := c.NotDueUntil("k", time.Unix(0, 0)); ok {
+		t.Fatal("an entry with no instant hit")
+	}
+}
+
+func TestAnswerCacheNotDueUntilRoundTripsAtNanosecondPrecision(t *testing.T) {
+	pwd := t.TempDir()
+	c := ReadAnswerCache(pwd)
+	at := time.Date(2027, 1, 1, 12, 0, 0, 123456789, time.UTC)
+	c.PutNotDueUntil("k", at)
+	if err := c.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, ok := ReadAnswerCache(pwd).NotDueUntil("k", at.Add(-time.Second))
+	if !ok || !got.Equal(at) {
+		t.Fatalf("reloaded = (%v, %v), want (%v, true)", got, ok, at)
+	}
+}
+
+func TestAnswerCacheNotDueUntilHitIsKeptAndExpiredEntryAgesOut(t *testing.T) {
+	pwd := t.TempDir()
+	at := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	seed := ReadAnswerCache(pwd)
+	seed.PutNotDueUntil("live", at)
+	seed.PutNotDueUntil("stale", at.Add(-time.Hour))
+	if err := seed.Save(); err != nil {
+		t.Fatal(err)
+	}
+	c := ReadAnswerCache(pwd)
+	if _, ok := c.NotDueUntil("live", at.Add(-time.Minute)); !ok {
+		t.Fatal("live entry missed")
+	}
+	if _, ok := c.NotDueUntil("stale", at.Add(-time.Minute)); ok {
+		// stale's instant is an hour before at, so at-1m is past it
+		t.Fatal("expired entry hit")
+	}
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	got := cacheKeys(ReadAnswerCache(pwd))
+	if !got[notDueKey("live")] || got[notDueKey("stale")] {
+		t.Fatalf("kept keys = %v, want only live", got)
+	}
+}
+
+// A Security entry shares the file with the HTTP replay entries, so saving and
+// reloading one must not cost the other its validators or body.
+func TestAnswerCacheNotDueUntilLeavesHTTPEntriesIntactAcrossSave(t *testing.T) {
+	pwd := t.TempDir()
+	at := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	want := cachedAnswer{ETag: `"abc"`, LastModified: "Wed, 21 Oct 2015 07:28:00 GMT", Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte("{}")}
+	seed := ReadAnswerCache(pwd)
+	seed.put("deadbeef", want)
+	seed.PutNotDueUntil("deadbeef", at)
+	if err := seed.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	c := ReadAnswerCache(pwd)
+	got, ok := c.get("deadbeef")
+	if !ok || !reflect.DeepEqual(got, want) {
+		t.Fatalf("HTTP entry after reload = (%+v, %v), want (%+v, true)", got, ok, want)
+	}
+	if next, ok := c.NotDueUntil("deadbeef", at.Add(-time.Minute)); !ok || !next.Equal(at) {
+		t.Fatalf("Security instant after reload = (%v, %v), want (%v, true)", next, ok, at)
 	}
 }
