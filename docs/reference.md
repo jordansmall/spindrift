@@ -6086,7 +6086,7 @@ row to also say "(its `--flag` is accepted but inert)" (issue #3855).
 
 | var                    | default | `settings` section | meaning                                                |
 | ---------------------- | ------- | ------------------ | ------------------------------------------------------ |
-| `MAX_JOBS`             | `0`     | `concurrency`      | caps the wave size (`0` = uncapped); a capped drain resolves blockers per candidate in priority order and stops once the cap is met, while `0`, preview, and selective dispatch resolve the whole blocker graph first |
+| `MAX_JOBS`             | `0`     | `concurrency`      | caps the wave size (`0` = uncapped; an issue a live run in this checkout holds is passed over and takes no job); a capped drain resolves blockers per candidate in priority order and stops once the cap is met, while `0`, preview, and selective dispatch resolve the whole blocker graph first |
 | `CONTINUOUS_DISPATCH`  | `` (off) | `concurrency`     | **deprecated**, superseded by [Daemon](#daemon) (issue #3547) — opt-in slot-refill dispatch mode: refills each freed slot from a live re-discovery, gated by the freshness probe before every launch; exits with a new documented code when the probe finds the loaded image or the loaded host launcher stale (see the [exit-code table](#dispatch-exit-codes)) |
 | `DAEMON_APP`           | `.#`    | — (post-freeze; no legacy alias — set `dispatch.daemonApp`) | flake app attribute the daemon re-invokes for each child Dispatch, pinned to the fetched revision — the Consumer's own CLI app, e.g. `.#` or `.#dogfood-bwrap`; read by the daemon only, the launcher itself ignores it (its `--flag` is accepted but inert) — see [Daemon](#daemon) |
 | `DAEMON_AWAKE_WINDOW`  | `` (always awake) | — (post-freeze; no legacy alias — set `dispatch.daemonAwakeWindow`) | daily local-time span the daemon may start a new Box in, `HH:MM-HH:MM IANA-zone` (e.g. `22:00-06:00 Europe/London`); gates only starting a Box, not one already running; the zone is explicit and never inherited from the host; read by the daemon, and by `spindrift butler` for the zone its daily budgets reset in — see [Daemon](#daemon) |
@@ -7493,6 +7493,17 @@ exits, so a crashed launcher leaves no stale lock; the file itself stays on
 disk. An issue whose lock is already held is skipped with
 `~~ #<n> already in flight; skipping (live run continues)`, without touching
 the tracker.
+
+The wave engine also checks the lock at selection, before it reads any blocker
+or counts jobs. It passes over an issue a live run in this checkout holds with
+`~~ #<n> held by a live run in this checkout; passing over` and takes the next
+dispatchable issue, so a held issue never takes one of the `MAX_JOBS`. The check
+makes no tracker write, and no tracker read beyond the blocker check a claimed
+issue already gets. A lock a dead run left behind is free, so its issue stays
+a candidate even with a leftover claim marker. A passed-over issue is not a
+blocked or deferred remainder: a queue or selective `dispatch` run with every
+listed issue held ends as an empty queue does, printing `no unblocked issues
+to drain — nothing to do.` and exiting 2 (`queue-empty`).
 
 While holding the lock the launcher writes the claim marker
 `.spindrift/logs/issue-<n>.claim`: JSON with `kind` (the Dispatch kind),
@@ -13111,7 +13122,7 @@ happens next (the table lives in `cmd/launcher/internal/exitcode`):
 |------|----------|---------|-------------|
 | 0    | `exitcode.Dispatched` | `dispatched` | dispatched work |
 | 1    | `exitcode.Failed` | `error` | general failure: an unclassified error, and also what the daemon reads any unrecognised exit code as; it backs off that slot alone and refills it, never halting the pool |
-| 2    | `exitcode.QueueEmpty` | `queue-empty` | queue empty: no open issues with the dispatch label, or every one is held by another family's in-progress label |
+| 2    | `exitcode.QueueEmpty` | `queue-empty` | queue empty: no open issues with the dispatch label, or every one is held by another family's in-progress label, or a live run in this checkout already has every one in flight |
 | 3    | `exitcode.NoneDispatchable` | `none-dispatchable` | open, unheld issues exist but none are dispatchable |
 | 4    | `exitcode.ImageStale` | `image-stale` | `CONTINUOUS_DISPATCH` mode: the freshness probe found the loaded host launcher is stale relative to the flake's launcher-currency attr (or that the loaded image would also be rebuilt against the current base-branch tip: always under the OCI runtime, and under bwrap only when its hot-swap is unconfigured or fails); in-flight Boxes finished, no new ones launched |
 | 5    | `exitcode.HostTainted` | `host-tainted` | the loaded image is stale in a way no rebuild converges (host-tainted: a host-system derivation reached the image graph, so the same base tip stays stale after a rebuild against it) |
