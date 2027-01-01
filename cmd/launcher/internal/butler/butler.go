@@ -20,9 +20,11 @@ import (
 	"spindrift.dev/launcher/internal/driver"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/ledger"
+	"spindrift.dev/launcher/internal/panicguard"
 	"spindrift.dev/launcher/internal/recordsdigest"
 	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/settle"
+	"spindrift.dev/launcher/internal/waves"
 )
 
 // Policy is a Runner's resolved butler knobs (ADR 0056).
@@ -115,7 +117,7 @@ type PatchGate interface {
 	SettlePatch(owner dispatchkey.Key, num, prURL string) settle.Settlement
 }
 
-// Kind names which of Sweep's four outcomes happened.
+// Kind names which of Sweep's outcomes happened.
 type Kind int
 
 const (
@@ -132,6 +134,10 @@ const (
 	// skipped because a live run already holds the Chore (issue #3705): the
 	// claim stands for the next run to resume from.
 	ClaimLeft
+	// Stopped means a stop or abort signal ended the sweep: either before its
+	// Box started, with no claim taken, or by killing the Box, with the claim
+	// released and lastSwept/cursor unmoved so the unit stays due.
+	Stopped
 )
 
 // Outcome is Sweep's result.
@@ -161,6 +167,8 @@ type Runner struct {
 	warn        io.Writer
 	out         io.Writer
 	progress    settle.Progress
+	stop, abort <-chan struct{}
+	kill        func(key string) error
 	// wrapHook is a test seam: it wraps the settle hook an arm installed.
 	wrapHook func(scopeSettle) scopeSettle
 }
@@ -193,6 +201,52 @@ func (r *Runner) WithAlertReader(a forge.SecurityAlertReader) *Runner {
 func (r *Runner) WithProgress(p settle.Progress) *Runner {
 	r.progress = p
 	return r
+}
+
+// WithStop ends a sweep on the first signal on stop or abort (either may be
+// nil): a sweep is one Box, so unlike dispatch there is no drain stage. kill
+// reaps the Box by its Dispatch key. It returns r.
+func (r *Runner) WithStop(stop, abort <-chan struct{}, kill func(key string) error) *Runner {
+	r.stop, r.abort, r.kill = stop, abort, kill
+	return r
+}
+
+// watchStop kills key's Box on the first stop or abort signal until the
+// returned end is called. end joins the watcher and reports whether it killed:
+// a failed kill, or a signal that lands after the Box ended, reports false.
+func (r *Runner) watchStop(key string) (end func() bool) {
+	if r.kill == nil {
+		return func() bool { return false }
+	}
+	done := make(chan struct{})
+	killed := make(chan bool, 1)
+	panicguard.Go(func() {
+		select {
+		case <-r.stop:
+		case <-r.abort:
+		case <-done:
+			killed <- false
+			return
+		}
+		// select picks at random when a signal and done are both ready; a sweep
+		// that already finished must not be discarded as stopped.
+		select {
+		case <-done:
+			killed <- false
+			return
+		default:
+		}
+		if err := r.kill(key); err != nil {
+			fmt.Fprintf(r.warn, "    ?? %s: kill on stop: %v\n", key, err)
+			killed <- false
+			return
+		}
+		killed <- true
+	})
+	return func() bool {
+		close(done)
+		return <-killed
+	}
 }
 
 // MergeReader reads whether a PR has merged, so a Records digest can show a
@@ -448,6 +502,11 @@ func (p Policy) choreNames() []string {
 func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt time.Time, room chore.Room) (Outcome, error) {
 	choreName := c.Name
 
+	// Before the claim, so a stop leaves no standing claim to wait out.
+	if waves.SignalledStopAlready(r.stop, r.abort) {
+		return Outcome{Kind: Stopped, Chore: choreName}, nil
+	}
+
 	// Staged before the claim, so a failure leaves the Ledger untouched and the
 	// next sweep retries.
 	if err := src.Stage(); err != nil {
@@ -522,7 +581,17 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 		step.labels = []string{c.FindingLabel}
 	}
 	settle := func(result dispatch.Result) settled { return step.settle(d, result) }
-	s := dispatch.Route(d.Run(),
+	// newBox armed the Factory's kill latch, so a signal that fired before
+	// this point still keeps the Box from launching.
+	endWatch := r.watchStop(r.key(choreName).String())
+	disp := d.Run()
+	if endWatch() {
+		if err := step.stopped(d); err != nil {
+			fmt.Fprintf(r.warn, "    ?? %s: release claim: %v\n", choreName, err)
+		}
+		return Outcome{Kind: Stopped, Chore: choreName}, nil
+	}
+	s := dispatch.Route(disp,
 		func() settled {
 			// A live run already holds this Chore's Box (#562): settling would
 			// read the empty result as a crash (#3705).

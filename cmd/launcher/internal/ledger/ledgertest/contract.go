@@ -49,6 +49,7 @@ func RunContract(t *testing.T, newHarness func(t *testing.T) Harness) {
 	t.Run("DayTotals", func(t *testing.T) { testDayTotals(t, newHarness(t)) })
 	t.Run("Reserve", func(t *testing.T) { testReserve(t, newHarness(t)) })
 	t.Run("Record", func(t *testing.T) { testRecord(t, newHarness(t)) })
+	t.Run("Release", func(t *testing.T) { testRelease(t, newHarness(t)) })
 }
 
 // requireNoBranchesMoved fails t if h's refs/heads/* snapshot at call time
@@ -795,6 +796,59 @@ func testRecord(t *testing.T, h Harness) {
 		}
 		if _, err := ledger.Record(b, chore, ledger.Tip{}, disp, day); !errors.Is(err, ledger.ErrLostRace) {
 			t.Fatalf("Record on a moved tip: err = %v, want ErrLostRace", err)
+		}
+	})
+
+	requireNoBranchesMoved(t, h, before)
+}
+
+func testRelease(t *testing.T, h Harness) {
+	before := h.Branches(t)
+	b := h.Backend()
+	day := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	disp := map[string]ledger.AlertDisposition{"1": {State: ledger.AlertDeferred, FixPR: "9"}}
+
+	t.Run("ReleasesAClaimAsRecorded", func(t *testing.T) {
+		const chore = "chore-release"
+		first, err := ledger.Claim(b, chore, ledger.Tip{}, ledger.ClaimedBy{Host: "w", Start: day})
+		if err != nil {
+			t.Fatalf("Claim: %v", err)
+		}
+		done, err := ledger.Finish(b, chore, first, ledger.State{LastSwept: "abc", Cursor: "c1", AlertDispositions: disp}, day.Add(time.Minute))
+		if err != nil {
+			t.Fatalf("Finish: %v", err)
+		}
+		claim, err := ledger.Claim(b, chore, done, ledger.ClaimedBy{Host: "w", Start: day.Add(2 * time.Minute)})
+		if err != nil {
+			t.Fatalf("Claim: %v", err)
+		}
+		rel, err := ledger.Release(b, chore, claim, day.Add(3*time.Minute))
+		if err != nil {
+			t.Fatalf("Release: %v", err)
+		}
+		got, err := b.Read(chore)
+		if err != nil {
+			t.Fatalf("Read: %v", err)
+		}
+		if got.Commit != rel.Commit || got.State.Phase != ledger.Recorded || got.State.ClaimedBy != nil {
+			t.Fatalf("tip = %+v, want the unclaimed Recorded commit %s", got, rel.Commit)
+		}
+		if got.State.LastSwept != "abc" || got.State.Cursor != "c1" || !reflect.DeepEqual(got.State.AlertDispositions, disp) {
+			t.Errorf("state = %+v, want position and dispositions carried", got.State)
+		}
+	})
+
+	t.Run("LosesTheRaceOnAMovedTip", func(t *testing.T) {
+		const chore = "chore-release-race"
+		claim, err := ledger.Claim(b, chore, ledger.Tip{}, ledger.ClaimedBy{Host: "w", Start: day})
+		if err != nil {
+			t.Fatalf("Claim: %v", err)
+		}
+		if _, err := ledger.Finish(b, chore, claim, ledger.State{}, day.Add(time.Minute)); err != nil {
+			t.Fatalf("Finish: %v", err)
+		}
+		if _, err := ledger.Release(b, chore, claim, day.Add(2*time.Minute)); !errors.Is(err, ledger.ErrLostRace) {
+			t.Fatalf("Release on a moved tip: err = %v, want ErrLostRace", err)
 		}
 	})
 

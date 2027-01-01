@@ -22,8 +22,9 @@ const (
 	// Done marks a state committed by Finish: the claim is over.
 	Done Phase = "done"
 	// Recorded marks a state committed by Record: a not-due sweep kept a
-	// scope source's per-unit state current. It is neither a claim nor a Done,
-	// so it counts toward no total and does not restart the Chore's interval.
+	// scope source's per-unit state current; or by Release: a stopped run gave
+	// its claim back. It is neither a claim nor a Done, so it counts toward no
+	// total and does not restart the Chore's interval.
 	Recorded Phase = "recorded"
 )
 
@@ -164,13 +165,9 @@ type Backend interface {
 // of a crashed claim resumes rather than restarts a sweep. Refusing to claim
 // over a live claim is the caller's check.
 func Claim(b Backend, chore string, tip Tip, by ClaimedBy) (Tip, error) {
-	s := State{
-		LastSwept:         tip.State.LastSwept,
-		Cursor:            tip.State.Cursor,
-		AlertDispositions: tip.State.AlertDispositions,
-		Phase:             Claimed,
-		ClaimedBy:         &by,
-	}
+	s := carried(tip.State)
+	s.Phase = Claimed
+	s.ClaimedBy = &by
 	commit, err := b.Append(chore, tip.Commit, s, by.Start)
 	if err != nil {
 		return Tip{}, err
@@ -186,17 +183,34 @@ func Record(b Backend, chore string, tip Tip, dispositions map[string]AlertDispo
 	if tip.State.Phase == Claimed {
 		return Tip{}, ErrClaimed
 	}
-	s := State{
-		LastSwept:         tip.State.LastSwept,
-		Cursor:            tip.State.Cursor,
-		AlertDispositions: dispositions,
-		Phase:             Recorded,
-	}
+	s := carried(tip.State)
+	s.AlertDispositions = dispositions
+	s.Phase = Recorded
 	commit, err := b.Append(chore, tip.Commit, s, at)
 	if err != nil {
 		return Tip{}, err
 	}
 	return Tip{Commit: commit, State: s}, nil
+}
+
+// Release appends a Recorded state on top of claim, conditional on claim being
+// unchanged, carrying everything forward and dropping the claimant. A stopped
+// run uses it rather than Finish: a Done would restart the Chore's interval,
+// holding the unit although it swept nothing.
+func Release(b Backend, chore string, claim Tip, at time.Time) (Tip, error) {
+	s := carried(claim.State)
+	s.Phase = Recorded
+	commit, err := b.Append(chore, claim.Commit, s, at)
+	if err != nil {
+		return Tip{}, err
+	}
+	return Tip{Commit: commit, State: s}, nil
+}
+
+// carried is the part of a State every successor commit keeps, so a new
+// carried field is added in one place and no successor drops it.
+func carried(s State) State {
+	return State{LastSwept: s.LastSwept, Cursor: s.Cursor, AlertDispositions: s.AlertDispositions}
 }
 
 // Finish appends s as chore's new tip on top of claim, conditional on claim
