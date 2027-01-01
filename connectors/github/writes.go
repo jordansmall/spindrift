@@ -202,11 +202,11 @@ func threadReply(t forge.Target, number, thread, body string) error {
 }
 
 // merge always rebases: the protocol carries no method (core refuses any other
-// MERGE_METHOD for a routed row). GitHub answers 405 both for a genuine refusal
-// (failing checks, missing review, merge conflicts) and for a disallowed
-// method, so only a 405 whose message names the former is NotMergeable, the
-// class core re-reads the PR for; a repo with rebase disabled must fail fast
-// instead.
+// MERGE_METHOD for a routed row). GitHub answers 405 both for a genuine
+// refusal (failing checks, missing review, merge conflicts, can't be rebased)
+// and for a disallowed method, so only a 405 whose message names the former is
+// NotMergeable, the class core re-reads the PR for; a repo with rebase
+// disabled must fail fast instead.
 func merge(t forge.Target, number string) error {
 	if _, err := parseNumber(number); err != nil {
 		return err
@@ -232,12 +232,14 @@ func merge(t forge.Target, number string) error {
 }
 
 // refusesPRState reports whether a 405 message blames the PR's own state
-// (checks, review, conflicts) rather than the repository's merge settings.
+// (checks, review, conflicts, rebase) rather than the repository's merge
+// settings.
 func refusesPRState(message string) bool {
 	message = strings.ToLower(message)
 	return strings.Contains(message, "not mergeable") ||
 		strings.Contains(message, "status check") ||
 		strings.Contains(message, "merge conflicts") ||
+		strings.Contains(message, "can't be rebased") ||
 		strings.Contains(message, "review is required")
 }
 
