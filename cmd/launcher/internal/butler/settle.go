@@ -1,6 +1,7 @@
 package butler
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -514,6 +515,22 @@ func patchPRBody(choreName string, f settle.Finding, findingURL, issueNum string
 func (s *settleRun) fail(d dispatch.Dispatcher, num, note string) {
 	s.settled(d, dispatchrecord.ReasonChoreFailed, note)
 	fmt.Fprintf(s.out, "    #%s  status=failed  note=%s\n", num, note)
+}
+
+// stopped settles a run a stop signal ended: it releases the claim without
+// moving lastSwept or the cursor. The release writes no Done, so it restarts
+// neither the claim timeout nor the Chore's interval; the stopped run still
+// counts toward the day's sweep budget. A lost race means another run already
+// took the claim over, which needs no release.
+func (s *settleRun) stopped(d dispatch.Dispatcher) error {
+	const note = "stopped by signal"
+	_, err := ledger.Release(s.ledger, s.chore, s.claim, s.now())
+	s.settled(d, dispatchrecord.ReasonStopped, note)
+	fmt.Fprintf(s.out, "    #%s  status=stopped  note=%s\n", s.key(), note)
+	if errors.Is(err, ledger.ErrLostRace) {
+		return nil
+	}
+	return err
 }
 
 // settled is the Chore Dispatch's one terminal settle: it appends
