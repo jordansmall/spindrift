@@ -1,10 +1,13 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"time"
 
@@ -20,6 +23,7 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/localloop"
 	"spindrift.dev/launcher/internal/recovery"
+	"spindrift.dev/launcher/internal/report"
 	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/waves"
 )
@@ -344,7 +348,7 @@ func newDemandContext(connectors *connectorruntime.Runtime, kind *dispatchkind.D
 // read. With no source enabled it builds no context and no Ledger, so an
 // operator without Security gains no failure path. Configuration problems are
 // found here, before any read.
-func loadSecuritySection(connectors *connectorruntime.Runtime, kind *dispatchkind.Descriptor) (func() ([]demandUnit, error), error) {
+func loadSecuritySection(connectors *connectorruntime.Runtime, kind *dispatchkind.Descriptor, cache *connectorhost.AnswerCache) (func() ([]demandUnit, error), error) {
 	sources, err := loadSecuritySources(applyDispatchKind(loadConfig(connectors), kind))
 	if err != nil {
 		return nil, demandConfigError{err}
@@ -364,7 +368,7 @@ func loadSecuritySection(connectors *connectorruntime.Runtime, kind *dispatchkin
 	if err != nil {
 		return nil, demandConfigError{err}
 	}
-	return func() ([]demandUnit, error) { return securityDemand(rc, policy, row) }, nil
+	return func() ([]demandUnit, error) { return securityDemand(rc, policy, row, cache, time.Now) }, nil
 }
 
 // securityDemandPolicy is the part of cmdButler's Policy the due decision
@@ -391,8 +395,26 @@ func securityDemandPolicy(cfg config, sources []chore.Chore) (butler.Policy, err
 // securityDemand is each enabled source's due verdict, in policy order, judged
 // as a `security` run would and without claiming, running a Box or writing the
 // Ledger. Only a Ledger read fails the section: a source whose alerts cannot
-// be read is an unreadable entry, so it never fails the record.
-func securityDemand(rc readContext, policy butler.Policy, row backendkit.Strategy) ([]demandUnit, error) {
+// be read is an unreadable entry, so it never fails the record. A source the
+// cache holds as not due past now is answered from it, and when every source
+// is, the Ledger is never fetched: newPass reads the day totals, so a partial
+// hit still fetches.
+func securityDemand(rc readContext, policy butler.Policy, row backendkit.Strategy, cache *connectorhost.AnswerCache, now func() time.Time) ([]demandUnit, error) {
+	units := make([]demandUnit, len(policy.Chores))
+	keys := make([]string, len(policy.Chores))
+	var misses []int
+	asked := now()
+	for i, c := range policy.Chores {
+		keys[i] = securityAnswerKey(rc.config, policy, row, c)
+		if at, ok := cache.NotDueUntil(keys[i], asked); ok {
+			units[i] = demandUnit{Name: c.Name, NextDue: report.NextDue{At: at}.Wire()}
+			continue
+		}
+		misses = append(misses, i)
+	}
+	if len(misses) == 0 {
+		return units, nil
+	}
 	// Not a config error: a hosted Ledger is cloned or fetched here, so a
 	// failure classifies like any forge read.
 	backend, tree, cleanup, err := ledgerFor(rc.config, row)
@@ -400,24 +422,74 @@ func securityDemand(rc readContext, policy butler.Policy, row backendkit.Strateg
 		return nil, err
 	}
 	defer cleanup()
-	names := make([]string, len(policy.Chores))
-	for i, c := range policy.Chores {
-		names[i] = c.Name
-	}
 	noBox := func(dispatch.Chore) dispatch.Dispatcher { panic("demand: a verdict starts no Box") }
-	runner := butler.New(backend, tree, rc.issueTracker, noBox, policy, time.Now).WithAlertReader(rc.capabilities.SecurityAlertReader)
+	runner := butler.New(backend, tree, rc.issueTracker, noBox, policy, now).WithAlertReader(rc.capabilities.SecurityAlertReader)
+	names := make([]string, len(misses))
+	for j, i := range misses {
+		names[j] = policy.Chores[i].Name
+	}
 	verdicts, err := runner.Verdicts(names)
 	if err != nil {
 		return nil, err
 	}
-	units := make([]demandUnit, len(verdicts))
-	for i, v := range verdicts {
+	for j, v := range verdicts {
+		i := misses[j]
 		units[i] = demandUnit{Name: v.Name, Due: v.Due, NextDue: v.Next.Wire()}
 		if v.Unreadable != nil {
 			units[i].Unreadable, units[i].Reason = true, v.Unreadable.Error()
+			continue
+		}
+		// A due verdict, a tip-move lift and a zero Next have no instant to replay.
+		if !v.Due && !v.Next.OnTipMove && !v.Next.At.IsZero() {
+			cache.PutNotDueUntil(keys[i], v.Next.At)
 		}
 	}
 	return units, nil
+}
+
+// securityAnswerKey names one source's not-due answer. It digests the source's
+// configuration, the enabled source list (budget room is shared across it, so
+// dropping a sibling changes the verdict) and the target it is read for
+// (repository, backends, kind, forge web URL and every non-credential row
+// knob), so an edited Every, grace or budget, another repository or another
+// Ledger location misses instead of replaying a stale instant. Every backend's
+// token knob is left out, used or not: a credential decides whether the read
+// succeeds, not what it says. Nothing here opens a Connector session.
+func securityAnswerKey(cfg config, policy butler.Policy, row backendkit.Strategy, c chore.Chore) string {
+	key := struct {
+		Chore        chore.Chore
+		Sources      []string
+		Branch       string
+		ClaimTimeout time.Duration
+		Budgets      chore.Budgets
+		Zone         string
+		LedgerRow    string
+		Repo         string
+		IssueTracker string
+		CodeForge    string
+		Kind         string
+		WebURL       string
+		Knobs        map[string]string
+	}{
+		Chore: c, Branch: policy.Branch, ClaimTimeout: policy.ClaimTimeout, Budgets: policy.Budgets,
+		Zone: policy.Zone.String(), LedgerRow: row.Name, Repo: cfg.RepoSlug,
+		IssueTracker: cfg.IssueTracker, CodeForge: cfg.CodeForge, Knobs: maps.Clone(cfg.RowKnobs),
+	}
+	for _, sc := range policy.Chores {
+		key.Sources = append(key.Sources, sc.Name)
+	}
+	if policy.Kind != nil {
+		key.Kind = policy.Kind.Name
+	}
+	if row.WebURL != nil {
+		key.WebURL = row.WebURL(backendShared(cfg), cfg.knobLookup)
+	}
+	for _, b := range backendkit.Strategies() {
+		delete(key.Knobs, b.TokenEnvVar)
+	}
+	h := sha256.New()
+	fmt.Fprintf(h, "%+v", key)
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // cmdDemand is the `demand` verb: one JSON record on stdout of how many issues
@@ -456,7 +528,7 @@ func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind, sec
 	if err != nil {
 		return writeDemandFailure(err, stdout, stderr)
 	}
-	security, err := loadSecuritySection(connectors, securityKind)
+	security, err := loadSecuritySection(connectors, securityKind, cache)
 	if err != nil {
 		return writeDemandFailure(err, stdout, stderr)
 	}
