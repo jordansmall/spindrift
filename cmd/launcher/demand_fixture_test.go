@@ -26,15 +26,18 @@ func TestDemandRecordFixture(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 
 	// The first answer has no source enabled; the second and third between them
-	// show each verdict: due, not due until an instant, and not due with nothing
-	// that lifts it.
+	// show each verdict: due, not due until an instant, not due with nothing that
+	// lifts it, and unreadable with its reason.
 	security := [][]demandUnit{
 		{},
 		{
 			{Name: "code", Due: true},
 			{Name: "dependency", NextDue: "2030-01-02T03:04:05.000000001Z"},
 		},
-		{{Name: "dependency"}},
+		{
+			{Name: "code", Unreadable: true, Reason: "the forge refused to read the Security source's alerts for lack of permission: grant the alerts permission"},
+			{Name: "dependency"},
+		},
 	}
 	none := demandInProgress{Unmarked: []string{}, MarkedLocked: []string{}, MarkedFree: []string{}}
 	for i, work := range []demandWork{
