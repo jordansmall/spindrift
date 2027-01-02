@@ -88,10 +88,12 @@ let
       (entry "permanent" "Every other failure, and any answer naming no class or one core does not know.")
     ];
 
-    # The header sets the host and the fake host both enforce on an http_request,
-    # in canonical (textproto) form. A route may send or read the fixed sets with
-    # no declaration; the never sets carry the credential and the connection's
-    # identity, which the host owns, so no route may declare them.
+    # The header sets the host and the fake host both enforce on an http_request.
+    # Every set but fixedResponse is in canonical (textproto) form; fixedResponse
+    # holds "ETag", which the reader canonicalizes before lookup. A route may send
+    # or read the fixed sets with no declaration; the never sets carry the
+    # credential and the connection's identity, which the host owns, so no route
+    # may declare them.
     headers = {
       fixedRequest = [
         "Accept"

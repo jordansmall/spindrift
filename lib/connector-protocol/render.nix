@@ -1398,7 +1398,7 @@ let
               ) limits
             )
             + "// The header sets FakeHost applies, rendered from the same description as the\n"
-            + "// host's; names are canonical.\n"
+            + "// host's; every set but fixedResponseHeaders holds canonical names.\n"
             + "var fixedRequestHeaders = ${goList (map goString desc.headers.fixedRequest)}\n\n"
             + "var fixedResponseHeaders = ${goList (map goString desc.headers.fixedResponse)}\n\n"
             + "var neverRequestHeaders = ${goList (map goString desc.headers.neverRequest)}\n\n"
