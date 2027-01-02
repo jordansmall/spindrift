@@ -69,7 +69,7 @@ func TestRunContinuous_RealProbe_LauncherStaleImageFresh(t *testing.T) {
 	var runErr error
 	select {
 	case runErr = <-resultCh:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return")
 	}
 

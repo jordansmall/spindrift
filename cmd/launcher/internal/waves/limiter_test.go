@@ -64,7 +64,7 @@ func TestLimiter_AcquireBlocksUntilReleased(t *testing.T) {
 
 	select {
 	case <-acquired:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("second Acquire never returned after Release")
 	}
 }
