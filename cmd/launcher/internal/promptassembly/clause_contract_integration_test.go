@@ -2799,9 +2799,9 @@ var clauseContracts = []clauseContract{
 		reason:   "a read-only Box cannot comment, so the SPINDRIFT_OUTCOME note is the comment the launcher posts for it.",
 	},
 	{
-		fragment: "local/issue-blocked-comment-relay.md",
-		clause:   "the launcher posts the SPINDRIFT_OUTCOME",
-		reason:   "a local tracker has no in-Box client, so the SPINDRIFT_OUTCOME note is the comment the launcher posts for the Box.",
+		fragment: "jira/issue-blocked-comment-relay.md",
+		clause:   "no client that can post a comment to this tracker",
+		reason:   "a jira Box must be told why it does nothing here, or it reaches for a comment client it does not have (issue #6857).",
 	},
 
 	// push and PR open/blocked arms: the Box hands off
@@ -3639,7 +3639,7 @@ type sharedClause struct {
 
 // readOnlyCommentRelayFragments relay a blocked note or research verdict
 // instead of commenting themselves.
-var readOnlyCommentRelayFragments = []string{"research-verdict-relay.md", "research-verdict-relay-socket.md", "local/research-verdict-relay-socket.md", "fragments/local/research-verdict-relay.md", "research-outcome-landing-relayed.md", "research-outcome-landing-relayed-socket.md", "issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md"}
+var readOnlyCommentRelayFragments = []string{"research-verdict-relay.md", "research-verdict-relay-socket.md", "local/research-verdict-relay-socket.md", "fragments/local/research-verdict-relay.md", "research-outcome-landing-relayed.md", "research-outcome-landing-relayed-socket.md", "issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md", "jira/issue-blocked-comment-relay.md"}
 
 // filerDedupFragments are the per-tracker Filer dedup fragments whose search
 // runs through the Signal socket verb.
@@ -4037,10 +4037,17 @@ var sharedClauses = []sharedClause{
 		},
 	},
 	{
-		fragments: []string{"issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md"},
+		fragments: []string{"issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md", "jira/issue-blocked-comment-relay.md"},
 		clauseContract: clauseContract{
 			clause: "note=",
 			reason: readOnlyCommentRelayReason,
+		},
+	},
+	{
+		fragments: []string{"local/issue-blocked-comment-relay.md", "jira/issue-blocked-comment-relay.md"},
+		clauseContract: clauseContract{
+			clause: "the launcher posts the SPINDRIFT_OUTCOME",
+			reason: "a local or jira tracker has no in-Box comment client, so the SPINDRIFT_OUTCOME note is the comment the launcher posts for the Box.",
 		},
 	},
 	{
