@@ -450,11 +450,9 @@ func TestSettle_PRLander(t *testing.T) {
 			if tc.forgeRow.Name != "" {
 				s.cfg.Capabilities.ForgeDescriptor = tc.forgeRow
 			}
-			// LandRecover settles at RecoverGen and takes no Begin, so a stop marks that generation.
-			gen := RecoverGen
-			if tc.entry == entrySettle {
-				gen = s.term.Begin("1")
-			}
+			// LandRecover settles at RecoverGen, so every entry stops at the same
+			// generation.
+			const gen = RecoverGen
 			begins := 0
 			begin := func() (dispatch.Dispatcher, error) { begins++; return d, nil }
 

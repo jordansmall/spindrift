@@ -2894,7 +2894,7 @@ const awaitingSettleSpinDeadline = 10 * time.Second
 
 // Settle spins on reg.Marked via runtime.Gosched rather than a channel
 // receive because terminate.Registry exposes no notification seam
-// (Begin/Mark/Marked only), and adding one would be production code grown
+// (Mark/Marked only), and adding one would be production code grown
 // solely for this test's need.
 func (a *awaitingSettle) Settle(d dispatch.Dispatcher, num string, gen uint64, result dispatch.Result) settle.Settlement {
 	a.started <- num

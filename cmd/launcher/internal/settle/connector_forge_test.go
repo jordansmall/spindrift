@@ -30,7 +30,7 @@ func TestSettle_PushOnlyLanderThroughConnectorForge(t *testing.T) {
 		t.Fatalf("lander = %T, want pushOnlyLander for a push-only handshake", s.lander)
 	}
 
-	gen := s.term.Begin("1")
+	const gen = RecoverGen
 	got := s.Settle(dispatch.NewFake(), "1", gen, settleReadyResult("1", h.BranchPrefix()+"1"))
 
 	if want := (Settlement{Verdict: ForReason(dispatchrecord.ReasonMerged)}); got != want {
@@ -107,7 +107,7 @@ func TestSettle_PRLanderThroughConnectorForge(t *testing.T) {
 				t.Errorf("CanAutoMerge = (%v, %v), want (%v, nil)", canAuto, err, tc.wantCanAuto)
 			}
 
-			gen := s.term.Begin("1")
+			const gen = RecoverGen
 			got := s.Settle(dispatch.NewFake(), "1", gen, settleReadyResult("1", handoffBranch))
 
 			if want := tc.want(url); got != want {
@@ -158,7 +158,7 @@ func readOnlySettle(t *testing.T, caps forge.Capabilities, cf forge.CodeForge, o
 	cfg.OutboxDir = func(string) string { return outbox }
 	cfg.Policy = retry.Policy{Max: maxRetries, Unit: time.Second}
 	s := New(cfg, fc, cf)
-	gen := s.term.Begin("1")
+	const gen = RecoverGen
 	return s.Settle(dispatch.NewFake(), "1", gen, *handoffResult("ready")), fc, rec
 }
 
@@ -275,7 +275,7 @@ func TestSettle_ConflictingMergeRefusalRespondsToConflictThroughConnectorForge(t
 	cfg.Capabilities = h.Capabilities()
 	s := New(cfg, fc, h.CodeForge())
 
-	gen := s.term.Begin("1")
+	const gen = RecoverGen
 	settled := s.Settle(dispatch.NewFake(), "1", gen, settleReadyResult("1", handoffBranch))
 
 	if got := statusesOf(rec, StatusRebaseRetry, StatusMergeBlocked, StatusVerifiedMerged); !slices.Equal(got, []Status{StatusRebaseRetry, StatusVerifiedMerged}) {
@@ -315,7 +315,7 @@ func TestSettle_MergeGuardHoldsOnMalformedFileListThroughConnectorForge(t *testi
 			cfg.Capabilities = h.Capabilities()
 			s := New(cfg, fc, h.CodeForge())
 
-			gen := s.term.Begin("1")
+			const gen = RecoverGen
 			got := s.Settle(dispatch.NewFake(), "1", gen, settleReadyResult("1", handoffBranch))
 
 			if want := (Settlement{Verdict: ForReason(dispatchrecord.ReasonMergeGuardCheckError), PRURL: url}); got != want {
@@ -372,7 +372,7 @@ func TestSettle_MergeGatePollMakesOneChecksCallThroughConnectorForge(t *testing.
 			cfg.Capabilities = h.Capabilities()
 			s := New(cfg, fc, h.CodeForge())
 
-			gen := s.term.Begin("1")
+			const gen = RecoverGen
 			got := s.Settle(dispatch.NewFake(), "1", gen, settleReadyResult("1", handoffBranch))
 
 			if want := tc.want(url); got != want {

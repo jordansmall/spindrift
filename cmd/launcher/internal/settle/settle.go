@@ -114,10 +114,8 @@ type Config struct {
 // depends on: the waves engine and the launcher's selective list dispatch.
 type Settler interface {
 	// Settle interprets result and drives num to its terminal label. gen is the
-	// terminate.Registry generation (issue #743) this dispatch launched under,
-	// so a re-pick's later generation is never mistaken for it; a caller that
-	// never calls Begin (recover, headless waves) passes 0 and still matches a
-	// Mark.
+	// terminate.Registry generation (issue #743) the dispatch launched under;
+	// callers pass RecoverGen, the only generation a Mark records.
 	Settle(d dispatch.Dispatcher, num string, gen uint64, result dispatch.Result) Settlement
 	// SettleBoxFailed settles a Pass whose Box failed: it moves num off
 	// in-progress with note (the Pass's failure note), clears num's release record
@@ -195,7 +193,7 @@ type Settle struct {
 func (s *Settle) Registry() *terminate.Registry { return s.term }
 
 // terminated reports whether num was marked terminated at generation gen
-// specifically (issue #743), not whether some other generation of num was.
+// (issue #743).
 func (s *Settle) terminated(num string, gen uint64) bool {
 	return s.term.Marked(num, gen)
 }

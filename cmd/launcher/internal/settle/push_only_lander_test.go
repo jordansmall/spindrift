@@ -573,7 +573,7 @@ func TestSettle_PushOnlyLander(t *testing.T) {
 			} else {
 				env.s = newTestSettle(env.c, tracker, cf)
 			}
-			gen := env.s.term.Begin("1")
+			const gen = RecoverGen
 			if tc.arm != nil {
 				tc.arm(env)
 			}
