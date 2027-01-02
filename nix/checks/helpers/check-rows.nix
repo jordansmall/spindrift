@@ -439,10 +439,11 @@
     attrs = 1;
   };
   promptassembly-linux = {
-    guards = "The Linux-only golden regeneration app exists, so prompt-assembly goldens can always be refreshed.";
+    guards = "The Linux-only golden regeneration app exists and runs to completion without leaving any file it regenerates stale, so the goldens can always be refreshed.";
     dependsOn = "CI";
-    attrs = 1;
-    linuxOnly = "flake.nix only exposes apps.regen-goldens under isLinux, because it pulls in fixtures.seamFixtures, rendered off the Linux-only batsHarness, so on darwin the app is absent and the check's own existence assert would throw.";
+    attrs = 2;
+    docsLane = "Runs the golden tests in update mode, which read and rewrite docs/reference.md and check docs/ against the stats dimensions; it also copies the whole repo, so a comment-only edit rebuilds it too.";
+    linuxOnly = "flake.nix only exposes apps.regen-goldens under isLinux, because it pulls in fixtures.seamFixtures, rendered off the Linux-only batsHarness, so on darwin the app is absent and the wiring check's existence assert would throw.";
   };
   prompts = {
     guards = "The configured prompt renders correctly, and the outcome contract is injected exactly once.";
