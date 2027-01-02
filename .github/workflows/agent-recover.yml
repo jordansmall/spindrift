@@ -11,9 +11,11 @@ name: Agent recover
 # -> agent-failed. Those swaps read *from* agent-in-progress, so the claim step
 # normalises the issue onto agent-in-progress before recover runs. The take
 # step below clears agent-recover-trigger first, so the label self-clears and
-# will not re-fire; it is a compare-and-swap: the daemon's recover kind may be
-# counting the same label from another host, and whichever removes it first
-# runs the recover while the other backs off.
+# will not re-fire. agent-recover-trigger is this workflow's trigger only: the
+# daemon's recover kind reads agent-recover, and nothing on the host reads the
+# trigger. The take is still a compare-and-swap, since every claim strips both
+# recover labels (#8545): when another claim on the issue removed the trigger
+# first, this run backs off.
 on:
   issues:
     types: [labeled]
@@ -67,10 +69,11 @@ jobs:
           app-id: ${{ vars.SPINDRIFT_AGENT_WORKER_APP_ID }}
           private-key: ${{ secrets.SPINDRIFT_AGENT_WORKER_APP_PRIVATE_KEY }}
 
-      # The label is the cross-host token. REST DELETE of a label absent from
-      # the issue returns 404 (unlike `gh issue edit --remove-label`, which
-      # succeeds either way), so a 404 means the daemon's recover child took it
-      # first and this run skips.
+      # The label is the token. REST DELETE of a label absent from the issue
+      # returns 404 (unlike `gh issue edit --remove-label`, which succeeds
+      # either way), so a 404 means another claim on the issue stripped it
+      # first and this run skips. That claim is never the daemon's recover
+      # kind reading this label: it reads agent-recover.
       - name: Take the agent-recover-trigger label
         id: take
         env:
@@ -80,7 +83,7 @@ jobs:
             "repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/labels/agent-recover-trigger" 2>&1 >/dev/null); then
             echo "held=true" >> "$GITHUB_OUTPUT"
           elif grep -q 'HTTP 404' <<<"$err"; then
-            echo "::notice::agent-recover-trigger was already removed by another runner (the daemon's recover kind); skipping this run."
+            echo "::notice::agent-recover-trigger was already removed by another runner; skipping this run."
             echo "held=false" >> "$GITHUB_OUTPUT"
           else
             echo "$err" >&2

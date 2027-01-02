@@ -71,12 +71,14 @@ jobs:
           issue-number: ${{ github.event.issue.number }}
           repo: ${{ github.repository }}
           claim-add-label: agent-research-in-progress
-          # Strip only the research-family labels (ADR 0022): the claim never
+          # List only the research-family labels (ADR 0022): the claim never
           # touches ready-for-agent/agent-in-progress/agent-complete/
           # agent-failed — an issue wearing a work lifecycle label keeps it
           # through a research claim, since the two kinds are disjoint and a
           # research dispatch may legitimately run alongside a work dispatch
-          # on the same issue.
+          # on the same issue. The exception is the recover pair: agent-setup
+          # itself strips agent-recover and agent-recover-trigger on every
+          # claim, this one included (#8545).
           claim-remove-labels: >-
             agent-research-trigger agent-research agent-research-recommend
             agent-research-reject agent-research-unclear agent-research-failed
