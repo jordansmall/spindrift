@@ -22,8 +22,8 @@ var Strategy = backendkit.Strategy{
 		return "branches pushed on " + s.RepoSlug
 	},
 	IssueReadScope: func(s backendkit.Shared, _ backendkit.Lookup) string { return s.RepoSlug },
-	AutoMergeRemedy: func(s backendkit.Shared) string {
-		return fmt.Sprintf(`enable the %q merge style (MERGE_METHOD) in the repo's settings`, MergeStyle(s.MergeMethod))
+	AutoMergeRemedy: func(backendkit.Shared) string {
+		return `enable the "rebase" merge style (MERGE_METHOD) in the repo's settings`
 	},
 	NewIssueTracker: func(s backendkit.Shared, l backendkit.Lookup) (forge.IssueTracker, error) {
 		k, err := ReadKnobs(l)

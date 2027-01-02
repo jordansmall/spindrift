@@ -57,22 +57,6 @@ func TestAutoMergeGate(t *testing.T) {
 			wantErrOmits:    "Allow auto-merge",
 		},
 		{
-			name:            "forgejo with MERGE_METHOD=merge — remedy names merge",
-			codeForge:       "forgejo",
-			mergeMethod:     "merge",
-			wantConfig:      true,
-			wantErrContains: `enable the "merge" merge style (MERGE_METHOD)`,
-			wantErrOmits:    "Allow auto-merge",
-		},
-		{
-			name:            "forgejo with MERGE_METHOD=squash — remedy names squash",
-			codeForge:       "forgejo",
-			mergeMethod:     "squash",
-			wantConfig:      true,
-			wantErrContains: `enable the "squash" merge style (MERGE_METHOD)`,
-			wantErrOmits:    "Allow auto-merge",
-		},
-		{
 			name:         "CanAutoMerge API error — abort",
 			autoMergeErr: fmt.Errorf("gh api graphql: 403 Forbidden"),
 			wantErrExact: "MERGE_MODE=auto: auto-merge capability check failed: gh api graphql: 403 Forbidden",

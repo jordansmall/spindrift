@@ -205,7 +205,7 @@ func TestConnectorForge_RefusesAMergeMethodTheConnectorCannotHonour(t *testing.T
 	srv := httptest.NewTLSServer(nil)
 	t.Cleanup(srv.Close)
 	rt := useForgejoRow(t, srv.URL, func(*backendrows.Row) {})
-	for _, method := range []string{"squash", "merge"} {
+	for _, method := range []string{"squash", "merge", "bogus"} {
 		cf, err := buildForge(t, rt, srv, method)
 		if !errors.Is(err, forgejo.ErrMergeMethod) || !strings.Contains(err.Error(), "MERGE_METHOD") || cf != nil {
 			t.Errorf("MERGE_METHOD=%s: buildForge = (%v, %v), want (nil, ErrMergeMethod)", method, cf, err)
@@ -222,8 +222,10 @@ func TestPlainRow_BuildsTheConnectorForgeAndTracker(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	rt := useForgejoRow(t, srv.URL, func(*backendrows.Row) {})
-	if _, err := buildForge(t, rt, srv, ""); err != nil {
-		t.Fatal(err)
+	for _, method := range []string{"", "rebase"} {
+		if _, err := buildForge(t, rt, srv, method); err != nil {
+			t.Fatalf("MERGE_METHOD=%q: %v", method, err)
+		}
 	}
 	tr, err := buildTracker(t, rt, srv)
 	if err != nil {
