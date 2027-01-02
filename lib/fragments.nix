@@ -31,8 +31,8 @@
 # the end of this file, before an image can bake from a malformed one.
 # Two rows may share one `var` only when their gates are never on together
 # (issue #6344's issue-read arms): the on row's fragment binds the var and an
-# off row leaves it alone. Nothing checks that exclusivity outside an
-# `inverseOf` pair; overlapping gates mean the last on row silently wins.
+# off row leaves it alone. Nothing checks that exclusivity statically outside
+# an `inverseOf` pair; prompt assembly fails when two on rows bind one var.
 
 # `signalChannel` (issue #3726) names which lib/prompt-contract.nix
 # markerChannels row ("comment" | "pr-intent" | "issue-intent") a _LOG/_SOCKET
